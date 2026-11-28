@@ -635,7 +635,9 @@ General's `UpdatesField`. ponytail: no channels, no daemon restart.
 On Linux (`src/main/appimage.ts`, no electron in it: `test/appimage.test.ts` runs it on node with a local server):
 `install` is `appImageOf` (packaged, `$APPIMAGE` an absolute file it can write, in a folder it can write); the feed is
 `releaseOf`'s Linux one (`appImageName` for this arch, x64 as x86_64, and `SHA256SUMS.txt` both in the release).
-`download` is `appImageGet`: the sums first (`sumOf`), the AppImage streamed to `.<name>.download` beside it (0600,
+`download` is `appImageGet`: the sums first, used only once `sumsGet` verifies `SHA256SUMS.txt.sig` (Ed25519, base64)
+over the file's exact bytes with `SUMS_KEY` (shared/update.ts; none built in, a missing `.sig` or a bad one: refused,
+said in the error line; `scripts/sums-key.ts` signs at release), then `sumOf`; the AppImage streamed to `.<name>.download` beside it (0600,
 `wx`, hashed as it comes, net.fetch with a 30-minute timeout), refused and removed on a mismatch, then given the running
 one's mode; `ready` keeps its path in memory (`appImageTidy` removes one a quit left, as the updater starts). `install`
 is `appImageSwap` (the running file to `<name>.previous`, the download to its name, put back if that fails;

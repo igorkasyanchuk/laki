@@ -126,10 +126,13 @@ helper binary of its own in the bundle, with its own bundle id and none of those
 ([SECURITY.md › Known limits](../SECURITY.md#known-limits)). A build from source
 (`npm run pack`) is ad-hoc signed and not notarized: macOS asks you to allow it once.
 
-On Linux the AppImage isn't signed. An update Laki installs itself is checked against the same release's
-`SHA256SUMS.txt` before it goes in: a download cut short or changed on the way is refused, but both come from one
-GitHub release over TLS, so whoever could publish a release there could publish both. A signature of Laki's own is
-the step after. To check one by hand: `sha256sum -c --ignore-missing SHA256SUMS.txt` beside it.
+On Linux the AppImage isn't signed, but its release's `SHA256SUMS.txt` is: an Ed25519 signature, `SHA256SUMS.txt.sig`,
+made with Laki's release key, whose private half never leaves the releasing Mac's Keychain. The public half built
+into the app (`src/shared/update.ts` `SUMS_KEY`) is the root of that trust: an update Laki installs itself is used only
+when the signature verifies over the file's exact bytes with it, then the download is checked against its sum. A
+missing or wrong signature, a changed file, or a build with no key refuses the update (Settings › Updates says why),
+so publishing a release on GitHub isn't enough to install one. Versions before this one check the sum only. To check
+by hand: `sha256sum -c --ignore-missing SHA256SUMS.txt` beside it.
 
 ## Who maintains Laki
 

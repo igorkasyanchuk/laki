@@ -69,7 +69,7 @@ chmod +x ~/Applications/Laki.AppImage && ~/Applications/Laki.AppImage
 No libfuse2 to install: its starter is static (with no FUSE at all, `--appimage-extract-and-run`). On Ubuntu 24.04,
 `sudo apt install libnss3 libasound2t64 xdg-utils` if they're missing. It updates itself (Settings › General ›
 Updates): *Update to x.y* downloads the release's AppImage beside yours, checks it against the release's
-`SHA256SUMS.txt`, and *Restart to update* puts it in under the same name, the one before kept as
+`SHA256SUMS.txt` once that file's signature (`SHA256SUMS.txt.sig`, Laki's release key) verifies, and *Restart to update* puts it in under the same name, the one before kept as
 `Laki.AppImage.previous` for *Go back*. In a folder you can't write (`/opt`), *Download* opens the release page and you
 replace it. [The guide](guide.md#linux-and-windows-through-wsl) has the rest; on a server with no screen,
 [headless](headless.md). `npm run pack:linux` builds it yourself in Docker (`ARCH=x64` for Intel/AMD).

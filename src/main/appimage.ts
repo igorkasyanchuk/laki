@@ -4,13 +4,14 @@
 // gives it the running one's mode; Restart to update swaps it in by rename under the same name, the one it replaces
 // kept as <name>.previous (one only, for Go back), then starts it. Anything else (not an AppImage, a file or folder it
 // can't write, a release with none for this architecture): Download, the release's page, as before.
-// ponytail: the trust limit is TLS (GitHub's) plus a checksum from the same release, no signature: someone who could
-// publish a release could publish both. docs/trust.md says so; a signature of its own (minisign) is the upgrade.
+// SHA256SUMS.txt is used only once its .sig (Ed25519, base64, scripts/sums-key.ts at release) verifies over its exact
+// bytes with the key built in (shared/update.ts SUMS_KEY): a missing or bad one, or none built in, refuses the update.
+// Publishing a release that installs takes the key in the releasing Mac's Keychain, not only GitHub (docs/trust.md).
 // No electron here (test/appimage.test.ts runs it on node): update.ts passes Electron's net.fetch
-import { createHash } from 'node:crypto'
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { appImageName, type Kept, newer, STATE_V, sumOf } from '../shared/update.ts'
+import { appImageName, type Kept, newer, STATE_V, SUMS_KEY, sumOf } from '../shared/update.ts'
 
 // the AppImage this copy started from, when it's one Laki may replace
 export function appImageOf(env: Record<string, string | undefined> = process.env, platform = process.platform): string | undefined {
@@ -47,11 +48,24 @@ async function get(fetch: Fetch, url: string, signal: AbortSignal) {
   if (!r.ok) throw new Error(`the release answered ${r.status} for ${basename(new URL(url).pathname)}`)
   return r
 }
+// the release's SHA256SUMS.txt, its signature checked over its exact bytes with key (SPKI DER, base64): its text
+export async function sumsGet(fetch: Fetch, base: string, signal: AbortSignal, key = SUMS_KEY): Promise<string> {
+  if (!key) throw new Error('this build has no release key to check an update with: download it instead')
+  const sums = Buffer.from(await (await get(fetch, `${base}/SHA256SUMS.txt`, signal)).arrayBuffer())
+  const r = await fetch(`${base}/SHA256SUMS.txt.sig`, { signal, headers: { 'user-agent': 'Laki' } })
+  if (r.status === 404) throw new Error("the release's SHA256SUMS.txt isn't signed: not installed")
+  if (!r.ok) throw new Error(`the release answered ${r.status} for SHA256SUMS.txt.sig`)
+  const sig = Buffer.from((await r.text()).trim(), 'base64')
+  const pub = createPublicKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'spki' })
+  if (sig.length !== 64 || !verify(null, sums, pub, sig)) throw new Error("the release's SHA256SUMS.txt signature isn't Laki's: not installed")
+  return sums.toString('utf8')
+}
 // the release's AppImage for this architecture (base: its download folder's URL), beside f, checked; its path
-export async function appImageGet(o: { f: string; base: string; version: string; arch: string; fetch: Fetch; progress?: (got: number, all: number) => void; ms?: number }): Promise<string> {
+// key: the release key's public half (tests' own; else SUMS_KEY)
+export async function appImageGet(o: { f: string; base: string; version: string; arch: string; fetch: Fetch; progress?: (got: number, all: number) => void; ms?: number; key?: string }): Promise<string> {
   const name = appImageName(o.version, o.arch)
   const signal = AbortSignal.timeout(o.ms ?? 30 * 60_000)
-  const want = sumOf(await (await get(o.fetch, `${o.base}/SHA256SUMS.txt`, signal)).text(), name)
+  const want = sumOf(await sumsGet(o.fetch, o.base, signal, o.key), name)
   if (!want) throw new Error(`the release's SHA256SUMS.txt has no ${name}`)
   const r = await get(o.fetch, `${o.base}/${name}`, signal)
   const all = Number(r.headers.get('content-length')) || 0

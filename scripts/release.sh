@@ -57,6 +57,18 @@ upload() {
   f=$(files "$v")
   (cd "$dir" && shasum -a 256 $f > SHA256SUMS.txt)
   f="$f SHA256SUMS.txt"
+  # the Linux updater's trust (src/main/appimage.ts): SHA256SUMS.txt signed with the Keychain's release key, its .sig
+  # uploaded beside it; no key here (an ad-hoc build): said loudly, no .sig, and Linux copies won't update from it
+  local k=0
+  node --experimental-strip-types --no-warnings scripts/sums-key.ts sign "$dir/SHA256SUMS.txt" || k=$?
+  case $k in
+    0) f="$f SHA256SUMS.txt.sig" ;;
+    3)
+      rm -f "$dir/SHA256SUMS.txt.sig"
+      printf '\n!!! NO RELEASE KEY in the Keychain: SHA256SUMS.txt is NOT signed, so Linux copies will not update\n!!! themselves from v%s (scripts/sums-key.ts makes one: docs/manual-release.md › Once)\n\n' "$v" >&2
+      ;;
+    *) rm -f "$notes"; die "SHA256SUMS.txt not signed (above): nothing uploaded" ;;
+  esac
   local s
   s=$(rel "$v")
   case $s in

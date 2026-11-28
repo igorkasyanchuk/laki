@@ -78,7 +78,17 @@ release, like one published before these feeds existed, is offered as *Download*
 4. **The Homebrew tap**, public, the releases repo's owner's `homebrew-laki` (`TAP` in the script; Homebrew reads
    `<owner>/laki` as `github.com/<owner>/homebrew-laki`): [igorkasyanchuk/homebrew-laki](https://github.com/igorkasyanchuk/homebrew-laki),
    made, a README only until the first publish writes `Casks/laki.rb`.
-5. **Tools**: an Apple silicon Mac (it builds Intel too, and runs it under Rosetta); `gh auth login`; Docker Desktop running (the Linux builds); Rosetta for the Intel smoke test
+5. **The release key** for Linux updates, in the Keychain:
+   ```bash
+   node --experimental-strip-types scripts/sums-key.ts
+   ```
+   makes an Ed25519 pair once (another run prints the public half again), keeps the private half as the Keychain's
+   *Laki release key* and prints the public half: commit it as `src/shared/update.ts`' `SUMS_KEY`. Each upload signs
+   `SHA256SUMS.txt` with it (`SHA256SUMS.txt.sig`, `sums-key.ts sign`); with no key the script says so loudly and
+   uploads no signature, and Linux copies won't update themselves from that release; a key that isn't `SUMS_KEY`
+   stops the upload. Back it up as you do the Developer ID (Keychain Access › the item › *Show password*, into a
+   password manager): a new key means every copy out there refuses updates until it's downloaded again.
+6. **Tools**: an Apple silicon Mac (it builds Intel too, and runs it under Rosetta); `gh auth login`; Docker Desktop running (the Linux builds); Rosetta for the Intel smoke test
    (`softwareupdate --install-rosetta --agree-to-license`).
 
 No Developer ID yet? `npm run release -- --adhoc` signs as `npm run dmg` does: the release works, but a download

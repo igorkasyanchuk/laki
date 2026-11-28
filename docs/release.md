@@ -56,6 +56,10 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    `lakiMem`, 10% allowed (`npm run release` runs it; it uses a `--user-data-dir` of its own, so an open Laki can stay;
    `npm run mem -- --write` raises the budget on purpose). Go back (Settings › Updates) is checked by hand once on a
    signed build: update it, then *Go back to <version>*.
+   Linux copies update themselves only from a release whose `SHA256SUMS.txt.sig` verifies with `src/shared/update.ts`
+   `SUMS_KEY`: `scripts/release.sh` signs it with the Keychain's release key (`scripts/sums-key.ts`, made once:
+   [manual-release.md](manual-release.md) › Once) and stops if that key isn't `SUMS_KEY`; with none it uploads no
+   signature, loudly.
 6. Open the app once by hand: a project, a workspace with an agent, a turn's notification, Settings.
 7. Commit (`Release x.y.z`), tag `vx.y.z`.
 
