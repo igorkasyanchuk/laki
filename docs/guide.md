@@ -1156,6 +1156,9 @@ last 7, 30 or 90 days, from every Claude Code, Codex, Grok, OpenCode and Antigra
 answer counted once however many chats copied it; off: Laki's own tabs only; nothing leaves the Mac) and Laki AI's own
 calls. A Laki tab's chat shows under its workspace; any other under the Laki project or worktree whose folder it ran
 in, else *Outside Laki · <its last two folders>*. *In Laki*, *Outside Laki* or *All* (the default), one agent or all.
+Your SSH hosts' Claude Code and Codex chats count too, once an hour while Laki is connected to the host (it never
+connects just for this; only what changed there is read, and only the numbers are kept): *Hosts* shows each host's,
+this Mac's or every machine's.
 A model with no price says *no price for <model>* with *Set price*: its rates (USD per million tokens) or *the same
 as* a priced model; Settings › Usage › *Model prices* lists yours, and the days kept re-price at once. A bar a day
 (*$* or *Tokens*) stacked by agent, each in its color with a legend (Laki AI is one); the total, a day's average, and

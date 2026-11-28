@@ -312,9 +312,9 @@ function UsagePop({ anchor, rows, top, today, or, asks, onAsk, onUse, onDays, on
 // then each model's share
 // priced: false, no price for its model (its tokens counted, not their cost); old: some kept before Laki kept each part,
 // at the price then; read of input: what came from the cache (an older daemon's: none of these)
-export type UsageDay = { day: string; agent: string; model: string; ws?: string; where?: string /* a chat no Laki tab ran: its folder's name */; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number }
+export type UsageDay = { day: string; agent: string; model: string; ws?: string; where?: string /* a chat no Laki tab ran: its folder's name */; host?: string /* the SSH host it ran on (API 238) */; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number }
 export type UsageAi = { day: string; from: AiFrom; model: string; tokens: number; cost: number }
-type Row = { day: string; agent: string; model: string; src: string; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number } // src: ws:<id>, out:<where> (a chat no Laki tab ran) or ai:<from>
+type Row = { day: string; agent: string; model: string; src: string; host?: string; tokens: number; cost: number; priced?: boolean; old?: boolean; read?: number; input?: number } // src: ws:<id>, out:<where> (a chat no Laki tab ran) or ai:<from>
 const OUTSIDE = /^Outside Laki · /
 const PLACES = [['in', 'In Laki'], ['out', 'Outside Laki'], ['', 'All']] as const
 const RANGES = [7, 30, 90]
@@ -423,6 +423,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
   const [agent, setAgent] = useState('')
   const [model, setModel] = useState('')
   const [place, setPlace] = useState<'' | 'in' | 'out'>('')
+  const [machine, setMachine] = useState('') // Hosts: '' every machine, 'mac' this Mac's, else an SSH host's
   const [pricing, setPricing] = useState('') // the model whose Set price is open
   const [again, setAgain] = useState(0) // a price set: read again
   const [by, setBy] = useState<'cost' | 'tokens'>('cost')
@@ -435,7 +436,8 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
     [scan?.at, again],
   )
   const days = Array.from({ length: range }, (_, i) => (t => dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - (range - 1 - i))))(new Date())) // by the calendar: a DST day is still one
-  const inRange = (d?.rows ?? []).filter(r => r.day >= days[0] && (!place || (place === 'out') === r.src.startsWith('out:')))
+  const machines = [...new Set((d?.rows ?? []).flatMap(r => (r.host ? [r.host] : [])))].sort() // the SSH hosts in the rows: the Hosts filter shows with one
+  const inRange = (d?.rows ?? []).filter(r => r.day >= days[0] && (!place || (place === 'out') === r.src.startsWith('out:')) && (!machine || (machine === 'mac' ? !r.host : r.host === machine)))
   const agents = SERIES.filter(a => inRange.some(r => r.agent === a)).concat([...new Set(inRange.map(r => r.agent))].filter(a => !SERIES.includes(a)))
   const models = [...new Set(inRange.filter(r => !agent || r.agent === agent).map(r => r.model))].sort()
   const rows = inRange.filter(r => (!agent || r.agent === agent) && (!model || r.model === model))
@@ -511,6 +513,17 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
               </button>
             ))}
           </span>
+          {(machines.length > 0 || machine) && (
+            <select value={machine} aria-label="Hosts" onChange={e => (setMachine(e.target.value), setAgent(''), setModel(''))}>
+              <option value="">Every machine</option>
+              <option value="mac">This Mac</option>
+              {machines.map(h => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+          )}
           <select value={model} aria-label="Model" onChange={e => setModel(e.target.value)}>
             <option value="">All models</option>
             {models.map(m => (

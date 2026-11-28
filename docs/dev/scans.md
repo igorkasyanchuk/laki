@@ -870,6 +870,20 @@ again from 0, the ledger's keys counting nothing twice; a DB: its rows past `pos
 32 MB/s on average (Orca's `UsageScanReadBudget`: a debt past 5 s forgiven, under 50 ms not waited: a small scan never
 waits), 1 MB reads of whole lines (one buffer a file; a longer line: a bigger read, past 128 MB skipped; 8 MB reads took
 the process to 510 MB at its peak, 1 MB to 345 MB, the same CPU).
+SSH hosts' (`hostScan`, the same switch): each host a project is on whose connection is already up (hosts.ts `live`:
+none is made for this), at most once an hour (`LAKI_HOST_SCAN_MS`: tests'), one host at a time, its worker ended at 5
+minutes; asked with the machine scan (`usageDays`, the tick), the next host due chained as one ends. The worker gets
+`host` and `ssh` (`sshOpts(host)` and the host: the host's ControlMaster) and its home's `.claude` and `.codex`: one
+`sh -s` there lists the transcripts changed in the days kept (`find -H … -mtime`, then GNU's `stat -c`, else BSD's
+`stat -f`: inode, size, mtime), and each changed one is read from `pos` by `tail -c +N | head -c` an 8 MB window at a
+time (`hostSrc`, the script on stdin, paths quoted), parsed here as this Mac's; only records go to the main thread, the
+text is never kept or logged. Their `cwd` is `host:path`; the files' state by host in `<data>/usage-hosts-v1.json`
+(`{ v, hosts: { <host>: { at, files } } }`, saved as one ends and as the daemon stops). A failed read is tried at the
+host's next scan; a host that's down keeps the numbers it gave. Claude and Codex only there (Pi's, Grok's and the
+DBs need more than sh). The ledger keeps a chat on the machine that claimed it first (`machineOf` of its folder): a
+host's scan never moves this Mac's chat, nor this Mac's a host's; its answers count once either way (the keys).
+`usageDays`' rows carry `host` (the chat's workspace's, else its folder's; meters.ts `hostOf`, share.ts `daysRows`),
+and `whereOf` names a host's chat by its project or worktree there (`host:path`), else *Outside Laki · <host> · …*.
 
 Measured on this Mac (M-series, 2026-11-28; 447 files, 1.3 GB of Claude transcripts, Antigravity's 59 MB and OpenCode's
 7 MB; read only: `npm run usage:check -- --scan`, and an isolated daemon of this build with the chats linked in): the

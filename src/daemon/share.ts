@@ -424,17 +424,19 @@ export type Row = { p: Parts } | { tokens: number; cost?: number; own?: true }
 export const isOld = (r: Row) => !('p' in r) && !r.own
 export const rowTokens = (r: Row) => ('p' in r ? partsTokens(r.p) : (r.tokens ?? 0))
 export const rowCost = (model: string, r: Row) => ('p' in r ? costOf(model, r.p) : r.cost)
-// where: a chat no Laki tab ran (ws ''), named by its folder (meters.ts whereOf)
-export function daysRows(chats: Record<string, { ws: string; agent: string; days: Record<string, Record<string, Row>>; dir?: string }>, where: (dir?: string) => string = () => '') {
-  type Day = { day: string; agent: string; model: string; ws: string; where?: string; tokens: number; cost: number; priced: boolean; old?: true; read?: number; input?: number }
+// where: a chat no Laki tab ran (ws ''), named by its folder (meters.ts whereOf); host: the SSH host it ran on (its
+// workspace's, or its folder's host:path: usageScan.ts hostScan), none on this Mac
+export function daysRows(chats: Record<string, { ws: string; agent: string; days: Record<string, Record<string, Row>>; dir?: string }>, where: (dir?: string) => string = () => '', hostOf: (c: { ws: string; dir?: string }) => string | undefined = () => undefined) {
+  type Day = { day: string; agent: string; model: string; ws: string; where?: string; host?: string; tokens: number; cost: number; priced: boolean; old?: true; read?: number; input?: number }
   const sum = new Map<string, Day>()
   for (const c of Object.values(chats)) {
     const w = c.ws ? undefined : where(c.dir)
+    const host = hostOf(c)
     for (const [d, models] of Object.entries(c.days))
       for (const [model, r] of Object.entries(models)) {
         const day = (([y, m, dd]) => `${y}-${String(m).padStart(2, '0')}-${String(dd).padStart(2, '0')}`)(d.split('-'))
-        const key = `${day}|${c.agent}|${model}|${c.ws}|${w ?? ''}`
-        const x = sum.get(key) ?? (sum.set(key, { day, agent: c.agent, model, ws: c.ws, ...(w !== undefined && { where: w }), tokens: 0, cost: 0, priced: true }), sum.get(key)!)
+        const key = `${day}|${c.agent}|${model}|${c.ws}|${w ?? ''}|${host ?? ''}`
+        const x = sum.get(key) ?? (sum.set(key, { day, agent: c.agent, model, ws: c.ws, ...(w !== undefined && { where: w }), ...(host && { host }), tokens: 0, cost: 0, priced: true }), sum.get(key)!)
         const usd = rowCost(model, r)
         x.tokens += rowTokens(r)
         x.cost += usd ?? 0

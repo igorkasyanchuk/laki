@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A profile whose agent has no plan limits Laki reads says why: OpenCode and Pi run on many providers, a quota source covers them.
 - Search in files (⇧⌘P) can search every workspace of the project at once: matches under each workspace, a file it changed marked, Enter opens it there.
 - Usage, Workflows, Specs, Notes and an extension's page get the large title that shrinks into the head as you scroll, as Schedule, Board and Settings have.
+- Usage counts your SSH hosts' Claude Code and Codex chats too, read once an hour through Laki's connection to each; *Hosts* filters by machine.
 - Lists and tables that load (Usage, Workflows, Specs, the side panel's Changes, Settings' lists) show faint rows that shimmer until they're in, instead of a *Loading…* line.
 - On Linux, Laki's head is the window's title bar, with its own minimize, maximize and close buttons; Settings › Appearance › Window brings the system's back. [Try it](laki://settings/appearance?spot=Use%20the%20system's%20title%20bar)
 - The sidebar and the head's and status bar's capsules take a little of the open project's color, so you can tell projects apart at a glance; Settings › Appearance › Window turns it off. [Try it](laki://settings/appearance?spot=Tint%20with%20the%20project's%20color)

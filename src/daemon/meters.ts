@@ -424,13 +424,15 @@ function ownersNow() {
 }
 // one answer into the ledger: false when another chat owns it (or Laki's own run made the chat). ws: a Laki tab's
 // workspace (the chat's rows move there: an outside chat resumed in a tab); none: the scan's (the chat's folder kept
-// while no tab claimed it)
+// while no tab claimed it, on the machine that claimed it first: an SSH host's scan (host:path) never moves this Mac's
+// chat, nor this Mac's scan a host's)
+const machineOf = (d: string) => (d.startsWith('/') ? '' : d.slice(0, d.indexOf(':')))
 export function ledger(r: UseRec, ws?: string): boolean {
   const k = keptNow()
   if (k.skip?.[r.chat]) return false
   const c = (k.chats[r.chat] ??= { ws: ws ?? '', agent: r.agent, days: {} })
   if (ws !== undefined && c.ws !== ws) (c.ws = ws), delete c.dir, todo.add(r.chat), daysLater()
-  else if (ws === undefined && !c.ws && r.cwd && c.dir !== r.cwd) (c.dir = r.cwd), daysLater()
+  else if (ws === undefined && !c.ws && r.cwd && c.dir !== r.cwd && (!c.dir || machineOf(c.dir) === machineOf(r.cwd))) (c.dir = r.cwd), daysLater()
   const o = ownersNow()
   if (c.pre) {
     // read again: the recount replaces what was kept before keys outright; those days' answers 0.68.0 claimed (its parts
@@ -528,7 +530,12 @@ export function daysWrite() {
 // and its workspace's id (ws: the Usage page's Where it went names it, or says it's gone), priced by today's table
 // (costOf). priced: false, tokens with no price (none for its model; agy's); old: some kept before parts, at their cost
 // then; read and input: its cache reads of all its input (the cache's share), parts' only
-export const usageDays = () => ({ keep: USAGE_KEEP, rows: daysRows(Object.fromEntries(Object.entries(keptNow().chats).map(([id, c]) => [id, c.pre ? { ...c, days: daysJoin(c.days, c.pre) } : c])), whereOf()) })
+export const usageDays = () => ({ keep: USAGE_KEEP, rows: daysRows(Object.fromEntries(Object.entries(keptNow().chats).map(([id, c]) => [id, c.pre ? { ...c, days: daysJoin(c.days, c.pre) } : c])), whereOf(), hostOf()) })
+// the SSH host a chat ran on: its workspace's, else its folder's (host:path, a host's scan); none: this Mac
+const hostOf = () => {
+  const ws = new Map(state.workspaces.map(w => [w.id, w.host]))
+  return (c: { ws: string; dir?: string }) => (c.ws ? ws.get(c.ws) : c.dir && !c.dir.startsWith('/') && c.dir.includes(':') ? c.dir.slice(0, c.dir.indexOf(':')) : undefined) || undefined
+}
 // where a chat no Laki tab ran shows: the Laki project or worktree with the longest folder that holds its folder (both
 // resolved), else Outside Laki · its last two folders; none said: Unknown folder. Recording mode: a private one unnamed
 export function whereOf(): (dir?: string) => string {
@@ -545,11 +552,15 @@ export function whereOf(): (dir?: string) => string {
   const mac = state.projects.filter(p => !p.kind && !p.host) // never the sidebar's Terminals or Browsers (your home folder) or an SSH host's
   for (const p of mac) places.push([real(p.path), hid(p) ? 'A private project' : p.name])
   for (const w of state.workspaces) if (!w.host && mac.some(p => p.id === w.project)) (p => places.push([real(w.path), hid(p) || hid(w) ? 'A private workspace' : `${p?.name ? `${p.name} · ` : ''}${w.name || w.id}`]))(state.projects.find(p => p.id === w.project))
+  // an SSH host's (a host's scan: its chats' folders host:path), as they are there
+  for (const p of state.projects.filter(p => !p.kind && p.host)) places.push([`${p.host}:${p.path}`, hid(p) ? 'A private project' : p.name])
+  for (const w of state.workspaces) if (w.host) (p => p && places.push([`${w.host}:${w.path}`, hid(p) || hid(w) ? 'A private workspace' : `${p.name} · ${w.name || w.id}`]))(state.projects.find(p => p.id === w.project && p.host))
   places.sort((a, b) => b[0].length - a[0].length)
   return dir => {
     if (!dir) return 'Unknown folder'
     const hit = places.find(([p]) => dir === p || dir.startsWith(p.endsWith('/') ? p : `${p}/`))
-    return hit ? hit[1] : `Outside Laki · ${dir.split('/').filter(Boolean).slice(-2).join('/')}`
+    const at = dir.startsWith('/') ? -1 : dir.indexOf(':')
+    return hit ? hit[1] : `Outside Laki · ${at > 0 ? `${dir.slice(0, at)} · ` : ''}${dir.slice(at + 1).split('/').filter(Boolean).slice(-2).join('/')}`
   }
 }
 const daysJoin = (a: Days, b: Days): Days => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(d => [d, { ...b[d], ...a[d] }]))

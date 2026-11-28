@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { dayOf } from '../src/daemon/share.ts'
+import type { UseRec } from '../src/daemon/share.ts'
 import { type FileState, scan, type ScanOut } from '../src/daemon/usageScanWorker.ts'
 import { fresh, until } from './helpers.ts'
 
@@ -192,4 +193,61 @@ test('scan: lines appended after a restart count once; 0.68.0’s old rows recou
   await rows(off)
   await new Promise(r => setTimeout(r, 1000))
   assert.deepEqual([total(await rows(off)), existsSync(join(off.data, 'usage-scan-v1.json'))], [0, false])
+})
+
+// an SSH host's (usageScan.ts hostScan): fakes/ssh runs its commands here, so the host is a folder of this machine
+test('scan on an SSH host: listed and read through ssh, records only, their cwd host:path; only what changed there read again', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-host-'))
+  const log = join(home, 'ssh.log')
+  const was = { PATH: process.env.PATH, FAKE_LOG: process.env.FAKE_LOG }
+  Object.assign(process.env, { PATH: `${join(import.meta.dirname, 'fakes')}:${was.PATH}`, FAKE_LOG: log })
+  t.after(() => (Object.assign(process.env, was), was.FAKE_LOG === undefined && delete process.env.FAKE_LOG, rmSync(home, { recursive: true, force: true })))
+  const p = join(home, ".claude/projects/-srv-it's app") // a quote and a space in its folder: quoted there
+  write(join(p, 'h1.jsonl'), ans('x1', 10, 1, { cwd: '/srv/app' }))
+  write(join(p, 'h1/subagents/agent-a.jsonl'), ans('x2', 5, 1, { cwd: '/srv/app', isSidechain: true }))
+  write(join(home, '.codex/sessions/2026/11/28/rollout-a.jsonl'), meta('cx-1') + tc(40))
+  const files: Record<string, FileState> = {}
+  const go = async () => {
+    const recs: UseRec[] = []
+    await scan({ claude: [join(home, '.claude')], codex: [join(home, '.codex')], files, since: Date.now() - 90 * 864e5, rate: 1e12, host: 'box', ssh: ['box'] }, o => {
+      recs.push(...o.recs)
+      for (const [f, st] of Object.entries(o.files)) st ? (files[f] = st) : delete files[f]
+    })
+    return recs
+  }
+  const first = await go()
+  assert.deepEqual(first.map(r => `${r.agent} ${r.chat} ${r.cwd}`).sort(), ['claude h1 box:/srv/app', 'claude h1 box:/srv/app', 'codex cx-1 box:/tmp'])
+  assert.ok(first.every(r => Object.keys(r).every(k => ['chat', 'agent', 'key', 'day', 'model', 'p', 'cwd'].includes(k))), 'records only: no text')
+  assert.deepEqual(Object.keys(files).sort(), [join(home, '.codex/sessions/2026/11/28/rollout-a.jsonl'), join(p, 'h1.jsonl'), join(p, 'h1/subagents/agent-a.jsonl')].sort(), "the host's files' state, here")
+  assert.ok(readFileSync(log, 'utf8').trim().split('\n').every(l => JSON.parse(l).host === 'box'), 'every read through the host')
+  assert.equal((await go()).length, 0, 'nothing changed there: nothing read')
+  appendFileSync(join(p, 'h1.jsonl'), ans('x3', 3, 1, { cwd: '/srv/app' }))
+  assert.deepEqual((await go()).map(r => r.p?.in), [3], 'appended: only the new line')
+})
+
+test("an SSH host's chats: through its connection into the ledger, each answer once; named by its project there, a row's host for the Hosts filter; this Mac's chat stays this Mac's", async t => {
+  const macClaude = mkdtempSync(join(tmpdir(), 'laki-mac-claude-')) // this Mac's Claude folder: not the host's home (the rig's)
+  t.after(() => rmSync(macClaude, { recursive: true, force: true }))
+  const rig = await fresh(t, { env: { ...SCAN, LAKI_HOST_SCAN_MS: '300', CLAUDE_CONFIG_DIR: macClaude } })
+  const repo = realpathSync(rig.repo)
+  const p = await rig.rpc('projectAdd', { path: `devbox:${repo}` }) // its git there: the connection up
+  const there = join(rig.home, '.claude/projects/-repo')
+  write(join(there, 'h1.jsonl'), ans('h1', 100, 10, { cwd: join(repo, 'src') }))
+  write(join(there, 'h2.jsonl'), ans('h2', 20, 2, { cwd: '/srv/other' }))
+  write(join(macClaude, 'projects/-tmp/m1.jsonl'), ans('m1', 7, 1)) // this Mac's own
+  const got = (await until(async () => (rs => (total(rs) === 110 + 22 + 8 ? rs : undefined))(await rows(rig)), "the host's and this Mac's", 20000)) as any[]
+  const of = (rs: any[]) => Object.fromEntries([...new Set(rs.map(r => `${r.host ?? 'mac'}|${r.where}`))].map(k => [k, total(rs.filter(r => `${r.host ?? 'mac'}|${r.where}` === k))]))
+  const tmp = realpathSync('/tmp').split('/').filter(Boolean).slice(-2).join('/')
+  assert.deepEqual(of(got), { [`devbox|${p.name}`]: 110, 'devbox|Outside Laki · devbox · srv/other': 22, [`mac|Outside Laki · ${tmp}`]: 8 })
+  assert.ok(existsSync(join(rig.data, 'usage-hosts-v1.json')), "the host's files' state kept here")
+  // again past its hour (the test's): nothing new counted twice; an appended answer once; the same chat seen from this
+  // Mac too (its copy here) stays the host's
+  await new Promise(r => setTimeout(r, 400))
+  appendFileSync(join(there, 'h1.jsonl'), ans('h3', 5, 1, { cwd: join(repo, 'src') }))
+  write(join(macClaude, 'projects/-repo/h1.jsonl'), readFileSync(join(there, 'h1.jsonl'), 'utf8'))
+  await until(async () => total(await rows(rig)) === 110 + 22 + 8 + 6, 'the new answer once', 20000)
+  await new Promise(r => setTimeout(r, 1500))
+  const end = await rows(rig)
+  assert.equal(total(end), 146, 'each answer once')
+  assert.equal(of(end)[`devbox|${p.name}`], 116, "the host's chat stays the host's")
 })

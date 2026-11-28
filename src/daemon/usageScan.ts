@@ -5,6 +5,10 @@
 // since) and every 15 minutes (main.ts' tick); the page answers at once with what's kept and changed() goes out as the
 // scan ends. Its files' state in <data>/usage-scan-v1.json (the version in the name: an older Laki never writes a newer
 // one's), saved every SAVE_MS and as the daemon stops (the ledger first): a quit mid-scan picks up where it stopped.
+// SSH hosts' too (hostScan): each host a project is on whose connection is already up (hosts.ts live: none is made for
+// this), at most once an HOUR, one at a time, HOST_MS at most; the same worker reads its Claude and Codex transcripts
+// through that connection; their files' state here by host (usage-hosts-v1.json): only what changed there read again.
+// Its records' cwd is host:path; a host that's down or failing keeps the numbers it gave.
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,6 +18,7 @@ import { accounts, homeDir } from './accounts.ts'
 import { AGY, grokRoot, ocDb } from './agentUsage.ts'
 import { changed, log, presets, state } from './core.ts'
 import { dir } from './dir.ts'
+import { hosts, live, sshOpts } from './hosts.ts'
 import { daysWrite, ledger, USAGE_KEEP } from './meters.ts'
 import { piDir } from './share.ts'
 import type { FileState, ScanIn, ScanOut } from './usageScanWorker.ts'
@@ -44,6 +49,7 @@ function roots(agent: 'claude' | 'codex', sub: string) {
   }
   return out
 }
+const workerFile = () => (here => [join(here, 'usageScanWorker.js'), join(here, '../usageScanWorker.js'), join(here, 'usageScanWorker.ts')].find(p => existsSync(p)))(dirname(fileURLToPath(import.meta.url)))
 function save() {
   if (!files) return
   daysWrite() // the ledger first: a state past what it has would skip records it never kept
@@ -56,8 +62,7 @@ export function usageScan(ask = false) {
   if (ask && Date.now() - scanNow.at < AGAIN && now === places) return
   places = now
   files ??= readJson<{ files?: Record<string, FileState> }>(scanPath)?.files ?? {}
-  const here = dirname(fileURLToPath(import.meta.url))
-  const file = [join(here, 'usageScanWorker.js'), join(here, '../usageScanWorker.js'), join(here, 'usageScanWorker.ts')].find(p => existsSync(p))
+  const file = workerFile()
   if (!file) return
   const agy = join(AGY(), 'conversations')
   let agyCwd: Record<string, string> | undefined
@@ -88,10 +93,56 @@ export function usageScan(ask = false) {
     changed()
   })
 }
-// as the daemon stops: what it applied saved, the worker ended
+// as the daemon stops: what it applied saved, the workers ended
 export function usageScanStop() {
   const w = worker
   worker = undefined
   save()
   void w?.terminate()
+  hostSave()
+  void hostWorker?.terminate()
+}
+
+const hostsPath = join(dir, 'usage-hosts-v1.json')
+const HOUR = Number(process.env.LAKI_HOST_SCAN_MS) || 3600_000 // the env: tests'
+const HOST_MS = 5 * 60_000
+type HostKept = { at: number; files: Record<string, FileState> }
+let hostKept: Record<string, HostKept> | undefined
+let hostWorker: Worker | undefined
+let hostBusy = false
+function hostSave() {
+  if (!hostKept) return
+  daysWrite()
+  writeAtomic(hostsPath, JSON.stringify({ v: 1, hosts: hostKept }))
+}
+// the next host due (a project there, its connection up, its last scan an HOUR ago), then the one after
+export async function hostScan() {
+  if (!usageAllOn() || hostBusy) return
+  hostKept ??= readJson<{ hosts?: Record<string, HostKept> }>(hostsPath)?.hosts ?? {}
+  const host = [...new Set(state.projects.filter(p => p.host && !p.archived && !p.kind).map(p => p.host!))].find(h => live.has(h) && Date.now() - (hostKept![h]?.at ?? 0) >= HOUR)
+  const file = workerFile()
+  if (!host || !file) return
+  hostBusy = true
+  const h = await hosts.get(host)?.catch(() => undefined)
+  if (!h) return void (hostBusy = false)
+  const k = (hostKept[host] ??= { at: 0, files: {} })
+  const input: ScanIn = { claude: [`${h.home}/.claude`], codex: [`${h.home}/.codex`], files: k.files, since: Date.now() - USAGE_KEEP * 864e5, host, ssh: [...sshOpts(host), host] }
+  const w = (hostWorker = new Worker(file, { workerData: input, resourceLimits: { maxOldGenerationSizeMb: 512 } }))
+  const t = setTimeout(() => void w.terminate(), HOST_MS)
+  t.unref?.()
+  w.on('message', (m: ScanOut & { done?: true; error?: string }) => {
+    if (m.error) log(`usage scan, ${host}:`, m.error)
+    for (const r of m.recs ?? []) ledger(r)
+    for (const [f, s] of Object.entries(m.files ?? {})) s ? (k.files[f] = s) : delete k.files[f]
+  })
+  w.once('error', e => log(`usage scan, ${host}:`, e))
+  w.once('exit', () => {
+    clearTimeout(t)
+    hostWorker = undefined
+    hostBusy = false
+    k.at = Date.now()
+    hostSave()
+    changed()
+    void hostScan()
+  })
 }
