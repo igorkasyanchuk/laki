@@ -431,6 +431,15 @@ are tested in `test/units-more.test.ts`.
     pages: workflows and specs) go into a ⋯ More menu, lit while its page is open. `settings.railOrder` and `railHide` (Settings › Appearance › Rail's
     `RailField`: `RAIL_ITEMS`' boxes, an HTML5 drag; `railSorted`; AI fixed at the foot): the order and the ones put
     into More; a right click on the rail (`railMenu`) colors one (`settings.railColors`, by its `data-rail` key, a pinned spec's `plan:<project>/<kind>/<slug>`; `.rail-icon.tinted` in `--tab-c`) or moves one there, More's foot shows them all again or opens it.
+- **Linux's head** (`own-head`): main makes the window with `frame: false` unless `userData/system-title-bar` exists
+  (`ownHead`, read as it's made; Settings › Appearance › Window's *Use the system's title bar*, settings `systemBar`, Linux
+  only: App's effect sends `systemBar`, the `system-bar` IPC writes or removes that file, so it takes from the next
+  start) and passes `--laki-own-head` to the preload, which only then gives `winBtn`, `winMaxed` and `onWinMaxed`. App
+  puts `.own-head` on `.app` and draws Chrome.tsx `WinButtons` (minimize, maximize or restore by `win-maxed`, close:
+  `win.close()`, which quits there as the system's ✕ did) fixed at the top right over the bars; `.tabbar` and
+  `.settings-head` keep `--win-btns` (112px) at their right end. The bars are `.drag` already (the head moves the
+  window), a double click on their empty room is `titleDbl` (main's `dblClickAction`: zoom off a Mac), and Chromium's
+  frameless view keeps resizing at the edges. All of it under `.own-head`, which a Mac and a phone never get.
 - **Phones** (`App.tsx`, `useMedia`): `narrow` (≤640px, under the window's minWidth) puts `.narrow` on `.app` (styles.css' last block: the
   sidebar as a drawer, one pane per tab, panels and pages over the main area, terminal font at most 11px);
   `touch` (`pointer: coarse`) shows `KeyBar` (Esc, Tab, ⇧Tab, ⌃C, arrows, ⏎ to the focused pane, ⌨ focuses

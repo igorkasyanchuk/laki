@@ -285,6 +285,7 @@ In a folder you own, it updates itself (Settings › Updates): the release's App
 against the release's `SHA256SUMS.txt`, and put in under the same name on *Restart to update*, the one before kept as
 `<name>.previous` for *Go back*. In a folder you can't write, *Download* opens the release page and you replace it
 (your data stays).
+Laki's head is the window's title bar there: drag its bars to move the window, double-click their empty room to maximize, its edges resize it, and its own minimize, maximize and close buttons sit at the top right (close quits, as before). Settings › Appearance › Window › *Use the system's title bar* puts your desktop's back above it, from the next start.
 
 On a server with no screen, `./Laki-*.AppImage --headless --tailscale` runs Laki for a browser instead of a window:
 [headless.md](headless.md).

@@ -13,8 +13,9 @@ import { RAIL_ITEMS, railSorted, type RowMark, rowMarkOn } from './settingsBase'
 import { ciText, type FixWhat, type PRAct, prState, REVIEW } from './Info'
 import { type Action, type Dialog, extOf, type Find, flowsOf, notesOf, type Place, type RailKind, settingsOf, specsOf, STATE_WORDS, STEP_ICON, tabGlyph, type Timer, type Watch, wsName } from './appCtx'
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
+import { useEffect, useState } from 'react'
 import { counted, nextStep, type Step } from '../../shared/nextStep'
-import { api, openExternal, pageNow } from './api'
+import { api, bridge, openExternal, pageNow } from './api'
 import { autoColor, initials, spins } from './text'
 import { ICON_WIDTHS, iconLook, isIconName } from '../../shared/icons'
 import { isKeyId, type KeyId } from '../../shared/keys'
@@ -458,4 +459,18 @@ export function chromeOf(r: ChromeIn) {
     </>
   )
   return { AI_TIP, achAll, achHidden, achN, aiFab, aiNames, projTint, calOn, costsOn, ctxLook, ctxOn, deskOn, doStep, footButtons, histNav, label, labels, listOff, mark, noBar, notesOn, ownWidgets, pageBar, phoneItems, pinPlan, portStop, portUp, ports, radarKey, radarOf, railBar, railColor, railUp, samePlan, schedulesFor, shownWidgets, stepItem, stepOf, stepsOn, strip, stripBar, tabsAt, toAi, toSettings, todosOn, whereNow, wideBar, wsMore, wsTint } as const // the literal types App had (tabsAt, ctxLook)
+}
+
+// Linux, Laki's own head (main's ownHead, no system frame: bridge.winBtn): minimize, maximize or restore, and close (it
+// quits, as the system's did) at the window's top right, over the bars, which keep room for them (styles.css .own-head)
+export function WinButtons() {
+  const [maxed, setMaxed] = useState(false)
+  useEffect(() => (bridge?.winMaxed?.().then(setMaxed), bridge?.onWinMaxed?.(setMaxed)), [])
+  return (
+    <div className="win-btns" role="group" aria-label="Window">
+      <IconButton icon="minus" title="Minimize" tip={false} onClick={() => bridge?.winBtn?.('min')} />
+      <IconButton icon={maxed ? 'copy' : 'square'} title={maxed ? 'Restore' : 'Maximize'} tip={false} onClick={() => bridge?.winBtn?.('max')} />
+      <IconButton icon="x" title="Close" tip={false} className="win-close" onClick={() => bridge?.winBtn?.('close')} />
+    </div>
+  )
 }

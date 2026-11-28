@@ -194,6 +194,13 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .warn { color: var(--error); }
 .pad { padding: var(--sp-4) var(--sp-5); }
 .drag { -webkit-app-region: drag; }
+/* Linux, Laki's own head (App's .own-head: main's frame: false): the window's three buttons at its top right, over the
+   bars, which keep their room (--win-btns) at their right end; the bars (.drag) move the window, a double click on
+   their empty room maximizes (ui.tsx titleDbl). Nothing here on a Mac or a phone: the class is only there */
+.own-head { --win-btns: 112px; }
+.win-btns { position: fixed; top: 0; right: 0; z-index: var(--z-ask); height: 40px; display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); -webkit-app-region: no-drag; }
+.win-btns .win-close:hover { color: var(--tc-red); background: color-mix(in srgb, var(--tc-red) 16%, transparent); }
+.own-head :is(.tabbar, .settings-head) { padding-right: var(--win-btns); }
 .nodrag, .drag button, .drag input { -webkit-app-region: no-drag; }
 /* a decoration takes no part: a pseudo-element inherits its element's drag and, last in tree order, drags over its no-drag
    buttons (Grain's ::after over the rail made every rail button a window drag in Electron: no click, no pointer) */

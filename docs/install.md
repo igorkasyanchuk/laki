@@ -74,6 +74,8 @@ Updates): *Update to x.y* downloads the release's AppImage beside yours, checks 
 replace it. [The guide](guide.md#linux-and-windows-through-wsl) has the rest; on a server with no screen,
 [headless](headless.md). `npm run pack:linux` builds it yourself in Docker (`ARCH=x64` for Intel/AMD).
 
+Laki's head is the window's title bar there: drag its bars to move the window, double-click their empty room to maximize, its edges resize it, and its own minimize, maximize and close buttons sit at the top right (close quits, as before). Settings › Appearance › Window › *Use the system's title bar* puts your desktop's back above it, from the next start.
+
 ### Chromium's sandbox on Ubuntu 23.10 and later
 
 Ubuntu 23.10 and later let only programs with an AppArmor profile make the user namespaces Chromium's sandbox needs.

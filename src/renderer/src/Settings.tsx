@@ -153,7 +153,8 @@ export type AppSettings = Paint & {
   diffStat?: boolean // each workspace's +/- in the sidebar (unset: off)
   dimPanes?: boolean // a split's other panes faded (unset: on)
   wsTint?: boolean
-  projTint?: boolean // Glass › Tint with the project's color (unset: on)
+  projTint?: boolean // Window › Tint with the project's color (unset: on)
+  systemBar?: boolean // Linux: Window › Use the system's title bar, from the next start (unset: Laki's own head)
   menus?: 'laki' | 'macos' // Layout › Menus: a workspace's and a tab's menu drawn by macOS (unset: Laki's)
   paneInset?: boolean // Terminal › Inset panes: each pane a rounded card with room around it (off unless true; not on a phone)
   hoverFocus?: boolean // the pane under the mouse gets the keyboard (unset: on)
@@ -2355,6 +2356,11 @@ export function SettingsPage(p: {
                 </Switch>
                 {(glassy || (s.sideClear ?? 0) > 0 || (s.translucent !== false && /Mac/.test(navigator.userAgent))) && matchMedia('(prefers-reduced-transparency: reduce)').matches && (
                   <div className="muted small">macOS's Reduce transparency is on, so the window stays solid: turn it off in System Settings › Accessibility › Display.</div>
+                )}
+                {bridge?.systemBar && (
+                  <Switch className="switch-row" on={s.systemBar === true} onChange={v => set({ systemBar: v || undefined })}>
+                    <Says title="Use the system's title bar" hint="Your desktop's title bar and buttons above Laki's head instead of in it. From the next start" />
+                  </Switch>
                 )}
                 <Switch className="switch-row" on={s.projTint !== false} onChange={v => set({ projTint: v ? undefined : false })}>
                   <Says title="Tint with the project's color" hint="A little of the open project's color (its badge's) in the sidebar and the capsules of the head and the status bar. Not in the flat looks, full glass or with Reduce transparency" />

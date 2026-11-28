@@ -61,7 +61,7 @@ import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MORE, NARROW, PinForm
 import { useDaemon } from './useDaemon'
 import { statusBarOf } from './StatusBar'
 import { mainOf } from './MainArea'
-import { chromeOf } from './Chrome'
+import { chromeOf, WinButtons } from './Chrome'
 import { wsActionsOf } from './WsActions'
 import { widgetsOf } from './AppWidgets'
 import { extCfgOf } from './ExtCfg'
@@ -2330,6 +2330,7 @@ export function App() {
     return () => window.removeEventListener('keydown', f, true)
   }, [])
   useEffect(() => void bridge?.keys?.(settings.keys ?? {}), [JSON.stringify(settings.keys ?? {})]) // the menu bar's items show them
+  useEffect(() => void bridge?.systemBar?.(settings.systemBar === true), [settings.systemBar]) // Linux: the title bar main makes at the next start
 
   // the actions, once: the ⋯ menus and the palette show the same ones
   const newTabIn = (w: WorkspaceView | null): Action[] => [
@@ -2456,8 +2457,9 @@ export function App() {
       (minimized to the status bar, or off): no room kept for it */, '--page-zoom': (fontSize / FONT_SIZE) * pageZoom, '--page-own': own, ...(projTint && { '--proj': `var(--tc-${projTint})` }) } as CSSProperties /* the
       list pages' size (styles.css), as Settings'; the open page's own
       */} className={`app ${sideOpen || railUp ? '' : 'side-closed'} ${rail ? 'rail-on' : ''} ${listOff || (railUp && !sideOpen) ? 'list-off' : ''} ${narrow ? 'narrow phone-bar-on' : ''} ${bare ? 'bare' : ''} \
-${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${settings.dimPanes !== false ? 'dim-panes' : ''} ${full ? 'full' : ''} ${wideBar ? 'wide-status' : ''} ${strip ? `strip-${strip}` : ''} ${fromSnap.current ? 'from-snap' : ''} ${projTint ? 'proj-tint' : ''}`} data-pad={settings.termPad} data-inset={settings.paneInset ? '' : undefined} data-glow={settings.edgeGlow === true && !narrow && waitsElsewhere(view, tab?.id, front) ? '' : undefined} data-hdr={hdrOn(settings.hdrGlow, matchMedia('(dynamic-range: high)').matches, matchMedia('(prefers-reduced-motion: reduce)').matches, matchMedia('(prefers-reduced-transparency: reduce)').matches) ? '' : undefined} {...(dz => dz && !narrow && !full && { 'data-design': settings.design, 'data-dz': dz })(designTraits(settings.design)) /* Appearance › Design: none on a phone or in full screen */}>
+${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${settings.dimPanes !== false ? 'dim-panes' : ''} ${full ? 'full' : ''} ${wideBar ? 'wide-status' : ''} ${strip ? `strip-${strip}` : ''} ${fromSnap.current ? 'from-snap' : ''} ${projTint ? 'proj-tint' : ''} ${bridge?.winBtn ? 'own-head' : ''}`} data-pad={settings.termPad} data-inset={settings.paneInset ? '' : undefined} data-glow={settings.edgeGlow === true && !narrow && waitsElsewhere(view, tab?.id, front) ? '' : undefined} data-hdr={hdrOn(settings.hdrGlow, matchMedia('(dynamic-range: high)').matches, matchMedia('(prefers-reduced-motion: reduce)').matches, matchMedia('(prefers-reduced-transparency: reduce)').matches) ? '' : undefined} {...(dz => dz && !narrow && !full && { 'data-design': settings.design, 'data-dz': dz })(designTraits(settings.design)) /* Appearance › Design: none on a phone or in full screen */}>
       {bare && <div className="bare-drag drag" aria-hidden="true" />}
+      {bridge?.winBtn && <WinButtons /> /* Linux, Laki's own head: the window's buttons */}
       {railBar}
       {(sideOpen || video) && <Sidebar app={app} /> /* hidden, not gone, while a video plays */}
       {strip === 'left' && stripBar}

@@ -54,6 +54,10 @@ type Bridge = {
   dictationSettings?(): void
   glass?(on: boolean, light?: boolean, float?: boolean, side?: boolean): void // side: V5's sidebar material
   titlebarDblClick?(): void // the title bar's empty room double clicked: main does what macOS's setting says
+  winBtn?(act: 'min' | 'max' | 'close'): void // Linux, Laki's own head (no system frame): its three buttons (main's win-btn); only then there
+  winMaxed?(): Promise<boolean>
+  onWinMaxed?(cb: (on: boolean) => void): void
+  systemBar?(on: boolean): void // Linux: Settings' Use the system's title bar, for the next start (main's system-bar)
   fullScreen?(on: boolean): void // ⌘⇧⏎: the window full screen (the tab alone in it), or as it was
   dockMenu?(list: { ws: string; tab: string; name: string }[]): void // the Dock's menu: up to five agents waiting (names only)
   recent?(path: string): void // a project's folder for the Dock's recent items (this Mac's only)

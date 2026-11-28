@@ -379,6 +379,11 @@ async function moveStorage() {
 // where the window was left (window.json in userData): its bounds out of maximized and full screen, and whether it
 // was either. Only when they're on a screen still there (a monitor unplugged: maximized again, as the first start)
 const winFile = () => join(app.getPath('userData'), 'window.json')
+// Linux: Laki's own head as the title bar (frame: false: its bars are the drag region, its three buttons: win-btn),
+// unless Settings › Appearance's *Use the system's title bar* left this file (system-bar), read as the window is made:
+// on the next start
+const sysBarFile = () => join(app.getPath('userData'), 'system-title-bar')
+const ownHead = () => !mac && !existsSync(sysBarFile())
 type WinAt = { x: number; y: number; width: number; height: number; max?: boolean; full?: boolean; float?: boolean }
 let float = false // the Frosted design (glass IPC), kept beside the bounds: the first frame needs it, before the renderer has the settings
 const lights = () => (float ? { x: 22, y: 20 } : { x: 14, y: 13 }) // inside the sidebar's panel, else centered in the 40px sidebar header
@@ -404,6 +409,7 @@ const keepWin = () => (clearTimeout(winSave), (winSave = setTimeout(saveWin, 500
 
 function create(hidden = false) {
   const at = winAt()
+  const own = ownHead()
   float = !!at?.float
   win = new BrowserWindow({
     width: 1440,
@@ -418,7 +424,7 @@ function create(hidden = false) {
     // the page that was over it, a translucent tint redrawn piled up to solid, and a view transition's fade took the
     // desktop behind the sidebar and the rail with it (seen only on the real screen: Chromium's own frames are right)
     ...(mac && { transparent: true }),
-    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: lights() } : { autoHideMenuBar: true }), // Alt shows the menu
+    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: lights() } : { autoHideMenuBar: true, ...(own && { frame: false }) }), // Alt shows the menu (the system's bar)
     show: false, // shown once ready: where it was left (winAt), else maximized
     webPreferences: {
       preload: fileURLToPath(new URL('../preload/index.cjs', import.meta.url)),
@@ -426,8 +432,10 @@ function create(hidden = false) {
       nodeIntegration: false,
       sandbox: true,
       webviewTag: true, // the preview pane; will-attach-webview locks it down
+      additionalArguments: own ? ['--laki-own-head'] : [], // the preload's winBtn: the renderer draws the buttons
     },
   })
+  if (own) for (const e of ['maximize', 'unmaximize'] as const) win.on(e as 'maximize', () => win?.webContents.send('win-maxed', win.isMaximized())) // its middle button's look
   win.once('ready-to-show', () => {
     const place = () => (!at || at.max ? win?.maximize() : undefined, at?.full && win?.setFullScreen(true)) // either shows it
     if (hidden) return void win?.once('show', place) // opened at login: made, not shown (the Dock icon or the menu bar's Open shows it), placed then
@@ -708,6 +716,22 @@ ipcMain.on('titlebar-dblclick', e => {
   const act = dblClickAction(mac ? systemPreferences.getUserDefault('AppleActionOnDoubleClick', 'string') : undefined)
   if (act === 'minimize') win.minimize()
   else if (act === 'zoom') win.isMaximized() ? win.unmaximize() : win.maximize()
+})
+// Linux, its own head (ownHead): the three buttons; close as the system's ✕ (quits: window-all-closed)
+ipcMain.on('win-btn', (e, act: unknown) => {
+  if (!from(e) || !win || win.isDestroyed() || mac) return
+  if (act === 'min') win.minimize()
+  else if (act === 'max') win.isMaximized() ? win.unmaximize() : win.maximize()
+  else if (act === 'close') win.close()
+})
+ipcMain.handle('win-maxed', e => !!from(e) && !!win && !win.isDestroyed() && win.isMaximized())
+// Settings › Appearance › Use the system's title bar (Linux): the file the next start reads (ownHead)
+ipcMain.on('system-bar', (e, on: unknown) => {
+  if (!from(e) || mac) return
+  try {
+    if (on === true) writeFileSync(sysBarFile(), '')
+    else rmSync(sysBarFile(), { force: true })
+  } catch {}
 })
 ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, side?: boolean) => {
   if (!from(e)) return
