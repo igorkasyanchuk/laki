@@ -2,6 +2,8 @@
 // empty page, a Browsers page; App's, read from AppCtx
 import type { AppCtx } from './appCtx'
 import { type AgentDid, type Doctor, placesOf, type TabView } from '../../shared/types'
+import { clipHash, pasteAsks } from '../../shared/osc52'
+import type { Clipped } from '../../shared/osc52'
 import { Backdrop } from './Backdrop'
 import { BrowserPane } from './Browser'
 import { CheckStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, PlanStrip, QueueStrip, Ready, SecretStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
@@ -54,7 +56,21 @@ async function clipCopy(t: TabView | undefined, text: string, how: 'ask' | 'all'
     }
     if (!(await asked)) return
   }
-  if (await bridge?.copyText?.(text).catch(() => false)) (n => sbSay(`Copied ${n} line${n === 1 ? '' : 's'}`))(text.replace(/\r?\n$/, '').split('\n').length)
+  if (await bridge?.copyText?.(text).catch(() => false)) (clipped = { hash: clipHash(text), tab: t.id, at: Date.now() }), (n => sbSay(`Copied ${n} line${n === 1 ? '' : 's'}`))(text.replace(/\r?\n$/, '').split('\n').length)
+}
+// the paste guard (shared/osc52.ts pasteAsks): the last copy a program made, and the ask before it's pasted into another
+// terminal tab with a line break in it: the text (20 lines), where it came from, Paste, don't run (pasteSafe), as is, or not
+let clipped: Clipped | undefined
+function pasteGuard(tab: string, text: string, from: (id: string) => TabView | undefined) {
+  if (!pasteAsks(clipped, text, tab)) return
+  const lines = text.replace(/[\r\n]+$/, '').split(/\r?\n|\r/)
+  const shown = lines.slice(0, 20).join('\n') + (lines.length > 20 ? `\n… ${lines.length - 20} more lines` : '')
+  const name = from(clipped!.tab)?.name ?? 'another tab'
+  return choose(
+    'Paste what a program copied?',
+    `A program in ${name} put this on the clipboard. Pasted as it is, its lines may run here.\n\n${shown}`,
+    [{ label: "Paste, don't run", primary: true }, { label: 'Paste as is' }, { label: 'Cancel' }],
+  ).then(i => (i === 0 ? 'safe' : i === 1 ? 'as-is' : undefined))
 }
 
 export function bodyOf(app: AppCtx) {
@@ -130,6 +146,7 @@ export function bodyOf(app: AppCtx) {
                     text={path => paneNow.current.peekText(id)(path)}
                     cwd={view?.workspaces.find(x => x.id === byId(id)?.workspace)?.path}
                     onClip={text => void clipCopy(byId(id), text, settings.termClip)}
+                    pasteGuard={text => pasteGuard(id, text, byId)}
                     pictures={settings.termPictures !== false}
                     savePicture={f => keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext })).then(r => r.path)}
                   />

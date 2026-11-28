@@ -61,7 +61,9 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Terminals**: real PTYs in tmux-style tabs and panes (drag to split), kept by a daemon while the app is
   closed. ⌘F finds with every match in yellow; copy on select; a copy in vim, tmux or over ssh (OSC 52) reaches the
   Mac's clipboard (a shell tab asks once; Settings › Terminal › *Programs may copy to the clipboard*: also agents, or
-  never); drop files on one to type their paths; font,
+  never); pasted into another tab with a line break in it, such a copy is shown first (its first 20 lines and the tab
+  it came from): *Paste, don't run* (its last line break gone, pasted as one block your shell shows to edit), *Paste
+  as is* or *Cancel*; your own copies, a paste back into the same tab and one line never ask; drop files on one to type their paths; font,
   size, line height, weight, cursor and zoom, with a live preview.
 - **New workspace prompt**: type, dictate (macOS dictation) or paste/drop screenshots and any other file; the agent
   gets the text and their paths. Prompt templates wrap it (`{{prompt}}`).

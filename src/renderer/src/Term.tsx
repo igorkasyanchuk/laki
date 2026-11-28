@@ -18,7 +18,7 @@ import { wordTrim } from './text'
 import { termTheme, transparent } from './themes'
 import { closeTo, Icon, type IconName, openFrom } from './ui'
 import { cellRange, wrappedLine } from './termLines'
-import { osc52 } from '../../shared/osc52'
+import { osc52, pasteSafe } from '../../shared/osc52'
 
 export const xterms = new Map<string, Terminal>() // per tab: the KeyBar asks for its cursor-key mode
 // K1: two views of one terminal in a window (an extension's cell and its full view) share the window's socket: it
@@ -66,6 +66,7 @@ export function Term({
   pictures = true,
   savePicture,
   onClip,
+  pasteGuard,
 }: {
   tab: string
   active?: boolean
@@ -88,6 +89,7 @@ export function Term({
   pictures?: boolean // its last pictures pasted or dropped, as chips at its top (Settings › Terminal: termPictures)
   savePicture?: (f: File) => Promise<string> // a pasted picture kept (imageSave): its path, typed in as a drop's
   onClip?: (text: string) => void // OSC 52: a program's copy (vim's, tmux's, over ssh), parsed (shared/osc52.ts); none: dropped
+  pasteGuard?: (text: string) => Promise<'safe' | 'as-is' | undefined> | undefined // text to paste: a promise when it asks first (Body's: another tab's program copied it)
 }) {
   const copy = useRef(copyOnSelect)
   copy.current = copyOnSelect
@@ -96,8 +98,8 @@ export function Term({
   const box = useRef<HTMLDivElement>(null)
   const file = useRef(onFile)
   file.current = onFile
-  const props = useRef({ onReply, onSelection, onCode, codeTo, image, text, cwd, onClip })
-  props.current = { onReply, onSelection, onCode, codeTo, image, text, cwd, onClip }
+  const props = useRef({ onReply, onSelection, onCode, codeTo, image, text, cwd, onClip, pasteGuard })
+  props.current = { onReply, onSelection, onCode, codeTo, image, text, cwd, onClip, pasteGuard }
   // a link's hover card (LinkPeek): shown 400 ms after the pointer rests on one, gone 250 ms after it leaves both. xterm
   // drops the hovered link as its rows redraw and finds it again at once (a leave, then a hover): a TUI that redraws
   // often (claude's and codex's spinners) would start the wait over each time, so a card on its way, or shown, for that
@@ -409,6 +411,21 @@ export function Term({
         // a picture pasted (⌘V of a screenshot, no text with it): kept, its path typed in as a drop's, before xterm,
         // which pastes text only, sees it
         onPasteCapture={e => {
+          // text a program in another tab copied (OSC 52), with a line break: asked first, shown (pasteGuard, from
+          // Body); its safe choice sends it bracketed without its last line break (pasteSafe), as typed input
+          const said = !readOnly && xt ? e.clipboardData.getData('text/plain') : ''
+          const asking = said ? props.current.pasteGuard?.(said) : undefined
+          if (asking && xt) {
+            e.preventDefault()
+            e.stopPropagation()
+            void asking.then(how => {
+              if (!xt.term.element?.isConnected || !how) return
+              if (how === 'safe') xt.term.input(pasteSafe(said))
+              else xt.term.paste(said)
+              xt.term.focus()
+            })
+            return
+          }
           const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/'))
           if (!f || !savePicture || !xt || readOnly || e.clipboardData.getData('text/plain')) return
           e.preventDefault()

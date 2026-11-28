@@ -8,6 +8,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An Antigravity chat resumed after a restart no longer shows as waiting for you: its start's sign-in check counts as an ask only while its login menu is on screen.
 - Telegram names a workspace you never named by its words (do-we-need-to is *do we need to*), in its pushes too, and `/screen` takes those words; a screen sent there drops its rule lines, so it wraps less on a phone.
 - A quota source's token goes to its own address only: a redirect to another host is an error on its row (*the source moved to …*), and any other redirect Laki follows to another host drops credentials.
+- Text a program copied in one terminal tab (vim, tmux, ssh) is shown before it's pasted into another with a line break in it: paste it without running it, as it is, or not.
 - The status bar shows `$PORT` as its globe alone (its popup says the port, whether it listens, and opens it), and all its text in one font and size; Needs you's ✕ and Snooze take no room until you point at the card.
 
 ## 0.69.0 · Nov 28, 2026

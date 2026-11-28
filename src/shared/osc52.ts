@@ -21,3 +21,18 @@ export function osc52(data: string): { text: string } | undefined {
   const text = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)))
   return text ? { text } : undefined
 }
+
+// the paste guard: what a program last put on the clipboard (Body's clipCopy, once it's there): its text's hash, its
+// tab, when. Pasted into another terminal tab, text that holds a line break is asked about first: each line may run there
+export type Clipped = { hash: string; tab: string; at: number }
+export const clipHash = (s: string) => {
+  let h = 0x811c9dc5 // FNV-1a: an equality check, never a secret's
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  return `${s.length}:${(h >>> 0).toString(36)}`
+}
+// ask or not: that text, a program's copy from another tab, with a line break (a trailing one runs it too); never your
+// own copy, a paste back where it came from, or one line
+export const pasteAsks = (last: Clipped | undefined, text: string, tab: string) => !!last && last.tab !== tab && /[\r\n]/.test(text) && last.hash === clipHash(text)
+// "Paste, don't run": the final line break gone, the rest bracketed (a shell shows it to edit, its lines don't run),
+// any bracket inside it taken out so the text can't end the paste early
+export const pasteSafe = (text: string) => `\x1b[200~${text.replace(/\x1b\[20[01]~/g, '').replace(/[\r\n]+$/, '').replace(/\r?\n/g, '\r')}\x1b[201~`

@@ -529,7 +529,11 @@ are tested in `test/units-more.test.ts`.
   never; `all`: shells and agents; `never`), then the bridge's `copyText` (main's `copy-text`: the app window's
   sender only, a string of at most `OSC52_MAX`; the window focused or not, which `navigator.clipboard` needs) and
   StatusBar's `sbSay` (*Copied N lines*, 2 s). test:ui's `osc52` flow prints one in a shell tab and reads main's
-  clipboard. Recent pictures (`TermPics`, `pictures`: settings.termPictures unless false): the
+  clipboard. The paste guard: once copied, Body keeps `clipped` (`clipHash` of the text, its tab, when; in memory);
+  Term's `onPasteCapture` asks its `pasteGuard` first, and `pasteAsks` (shared/osc52.ts: that text, another tab, a
+  line break; `test/osc52.test.ts`) makes it a `choose` with the first 20 lines and the source tab's name: *Paste,
+  don't run* sends `pasteSafe` (the last line break gone, inner breaks as ⏎, bracketed with any bracket in the text
+  taken out) by `term.input`, as typed; *Paste as is* `term.paste`; *Cancel* nothing. Recent pictures (`TermPics`, `pictures`: settings.termPictures unless false): the
   last `PICS` (4) dropped or pasted pictures' paths as chips at the top right (`.term-pics`, hidden while find is open),
   a hover card with the picture (LinkPeek's `image`, the daemon's `imageRead`), its path, size and time, *Open* (the big
   view), *Copy path*, *Reveal in Finder* (main's `reveal` IPC: an absolute path that exists). A paste of a picture alone
