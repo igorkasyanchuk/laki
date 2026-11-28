@@ -15,7 +15,7 @@ import { type Action, type Dialog, extOf, type Find, flowsOf, notesOf, type Plac
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import { counted, nextStep, type Step } from '../../shared/nextStep'
 import { api, openExternal, pageNow } from './api'
-import { initials, spins } from './text'
+import { autoColor, initials, spins } from './text'
 import { ICON_WIDTHS, iconLook, isIconName } from '../../shared/icons'
 import { isKeyId, type KeyId } from '../../shared/keys'
 import { onDesk } from './Desk'
@@ -388,6 +388,9 @@ export function chromeOf(r: ChromeIn) {
   }
   // the rail stays while Projects' sidebar is open: a kind whose list is hidden (Terminals, Browsers) keeps it
   const railUp = rail && (sideOpen || (sideOpens.projects ?? true))
+  // the open project's color in the glass (Glass › Tint with the project's color, on unless off): its badge's, the auto one
+  // of a letters badge with none picked; a picture or an icon with none picked: no tint
+  const projTint = settings.projTint !== false && project && !project.kind ? (project.color && project.color !== 'none' ? project.color : !project.color && !project.icon && !(typeof project.picture === 'string' && project.picture) ? autoColor(project.id, TAB_COLORS) : undefined) : undefined
   const wsTint = settings.wsTint && ws?.color && ws.color !== 'none' ? ws.color : undefined // the open workspace's color in the glass (none on a page: .main[data-pages])
   const railBar = railUp && (
     <nav className="rail drag" aria-label="Projects, the board, scheduled tasks, terminals, browsers and settings" data-bare={railWords ? undefined : ''} style={{ width: railW }} onContextMenu={e => !e.defaultPrevented && railMenu(e)}>
@@ -454,5 +457,5 @@ export function chromeOf(r: ChromeIn) {
           )}
     </>
   )
-  return { AI_TIP, achAll, achHidden, achN, aiFab, aiNames, calOn, costsOn, ctxLook, ctxOn, deskOn, doStep, footButtons, histNav, label, labels, listOff, mark, noBar, notesOn, ownWidgets, pageBar, phoneItems, pinPlan, portStop, portUp, ports, radarKey, radarOf, railBar, railColor, railUp, samePlan, schedulesFor, shownWidgets, stepItem, stepOf, stepsOn, strip, stripBar, tabsAt, toAi, toSettings, todosOn, whereNow, wideBar, wsMore, wsTint } as const // the literal types App had (tabsAt, ctxLook)
+  return { AI_TIP, achAll, achHidden, achN, aiFab, aiNames, projTint, calOn, costsOn, ctxLook, ctxOn, deskOn, doStep, footButtons, histNav, label, labels, listOff, mark, noBar, notesOn, ownWidgets, pageBar, phoneItems, pinPlan, portStop, portUp, ports, radarKey, radarOf, railBar, railColor, railUp, samePlan, schedulesFor, shownWidgets, stepItem, stepOf, stepsOn, strip, stripBar, tabsAt, toAi, toSettings, todosOn, whereNow, wideBar, wsMore, wsTint } as const // the literal types App had (tabsAt, ctxLook)
 }

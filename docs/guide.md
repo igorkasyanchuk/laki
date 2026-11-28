@@ -2691,7 +2691,8 @@ title large at the top and small in the glass head once you scroll.
   wait. A hover on the pill lists the sessions: a row opens its tab, its › shows its last answer. Hidden while Laki is
   in front, when nothing runs, and over a full-screen app),
   *Background image* (a picture behind the sidebar and terminals in any theme, with *Dim* and *Blur*; Glass shows the
-  desktop instead), *Glass* (a see-through
+  desktop instead), *Tint with the project's color* (on by default: a little of the open project's badge color in the
+  sidebar and the head's and status bar's capsules; not in a flat look, full glass or with Reduce transparency), *Glass* (a see-through
   window: the desktop shows through, blurred; sliders for how see-through the window (the main area), the sidebar (the rail too) and the
   terminals are (as see-through as text on it still reads over any wallpaper: past that it stays as it is), *Strength*
   (*Clear*, *Regular*, *Tinted*, as macOS 26 has: how much of the theme's color the menus, capsules and cards have,

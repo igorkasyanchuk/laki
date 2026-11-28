@@ -21,6 +21,7 @@ const PAIRS: [string, string, number][] = [
 ]
 const WS_MIX = 0.08 // styles.css' --ws-mix: the workspace's color in the glass
 const WS_HINT = 0.35 // and how far a tinted capsule's hints go toward its text
+const PROJ_MIX = 0.05 // styles.css' --proj-mix: the project's color in the sidebar and the capsules, under the workspace's
 const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
 const hex = (c: number[]) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
 // a see-through color (#rrggbbaa) over a solid one
@@ -112,13 +113,23 @@ test('contrast: every theme is readable', () => {
       // a tinted capsule's hints a step toward the text (styles.css: --muted mixed with --fg by WS_HINT there)
       const hint = hex(rgb(c.muted).map((x, i) => x * (1 - WS_HINT) + rgb(c.fg)[i] * WS_HINT))
       for (const u of under.map(u => over(top, u))) need(`capsule text on its ${name} tint`, c.fg, tint(col, u), 4.5), need(`capsule hints on its ${name} tint`, hint, tint(col, u), 4.5)
+      // the project's color (styles.css: --proj-mix, 5%): the sidebar's text and hints on it, a capsule's on it; a capsule
+      // the workspace's color tints has none of the project's (never both: .main.ws-tint .capsule, asserted below)
+      const ptint = (col2: string, base: string) => hex(rgb(col2).map((x, i) => x * PROJ_MIX + rgb(base)[i] * (1 - PROJ_MIX)))
+      need(`sidebar text on its ${name} project tint`, c.fg, ptint(col, c.side), 4.5)
+      need(`sidebar hints on its ${name} project tint`, c.muted, ptint(col, c.side), 4.5)
+      for (const u of under.map(u => over(top, u))) {
+        need(`capsule hints on its ${name} project tint`, hint, ptint(col, u), 4.5) // a step toward the text there too (WS_HINT)
+      }
     }
   }
   assert.deepEqual(bad, [])
   const css = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')
   assert.match(css, /--cap-bg: color-mix\(in srgb, var\(--panel\) var\(--surface-a\), transparent\)/, "V11: a capsule's fill is the floating surface's, whose text the pairs above check")
   assert.match(css, new RegExp(`\\.main\\.ws-tint \\{ --ws-mix: ${WS_MIX * 100}%;`), "the workspace's tint is the mix checked above")
-  assert.match(css, new RegExp(`\\.main\\.ws-tint \\.capsule \\{ --muted: color-mix\\(in srgb, var\\(--muted\\) ${Math.round((1 - WS_HINT) * 100)}%, var\\(--fg\\)\\); \\}`), "and its hints' step is the one checked above")
+  assert.match(css, new RegExp(`\\.app\\.proj-tint \\{ --proj-mix: ${PROJ_MIX * 100}%; \\}`), "the project's tint is the mix checked above")
+  assert.match(css, /\.main\.ws-tint \.capsule \{ --muted: [^}]*--proj-mix: 0%; \}/, "a capsule the workspace's color tints has none of the project's")
+  assert.match(css, new RegExp(`\\.main\\.ws-tint \\.capsule \\{ --muted: color-mix\\(in srgb, var\\(--muted\\) ${Math.round((1 - WS_HINT) * 100)}%, var\\(--fg\\)\\);`), "and its hints' step is the one checked above")
 })
 
 test("contrast: readable keeps a color that reads, else darkens it on light (lightens on dark), the hue kept", () => {

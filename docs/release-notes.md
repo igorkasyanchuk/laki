@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A profile whose agent has no plan limits Laki reads says why: OpenCode and Pi run on many providers, a quota source covers them.
 - Search in files (⇧⌘P) can search every workspace of the project at once: matches under each workspace, a file it changed marked, Enter opens it there.
 - Usage, Workflows, Specs, Notes and an extension's page get the large title that shrinks into the head as you scroll, as Schedule, Board and Settings have.
+- The sidebar and the head's and status bar's capsules take a little of the open project's color, so you can tell projects apart at a glance; Settings › Appearance › Window turns it off. [Try it](laki://settings/appearance?spot=Tint%20with%20the%20project's%20color)
 - The status bar shows `$PORT` as its globe alone (its popup says the port, whether it listens, and opens it), and all its text in one font and size; Needs you's ✕ and Snooze take no room until you point at the card.
 
 ## 0.69.0 · Nov 28, 2026

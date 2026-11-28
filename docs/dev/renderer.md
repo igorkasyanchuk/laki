@@ -1663,6 +1663,16 @@ capsule's rim mixes `--ws-rim`. `--ws-mix` (8%) and `--ws-rim` (20%) are 0% unle
 otherwise; never in a text color, but a tinted capsule's `--muted` goes 35% toward `--fg` so hints still read
 (test/contrast.test.ts `WS_MIX`, `WS_HINT`, every theme and color). The three are `@property` (a color, two
 percentages), so a workspace switch cross-fades them at `--t-slow`.
+The project's tint (settings `projTint`, Appearance › Window's *Tint with the project's color*, under Glass; unset:
+on): Chrome.tsx `projTint` is the open project's badge color, or `autoColor` of its id for a letters badge with none
+picked (a picture or an icon with no color: none); App puts `--proj` (`var(--tc-<color>)`) on `.app` and `.proj-tint`.
+The sidebar's fill and every capsule's (the head's, the status bar's at rest and on a hover) are
+`color-mix(in srgb, var(--proj) var(--proj-mix), <the fill as it was>)`, under the workspace's own mix. `--proj-mix` is
+5% on `.app.proj-tint` except in `html.opaque` (the flat looks), `html.glass-full` and Reduce transparency, else 0%, so
+every fill is exactly as before; never a text color. A tinted capsule's `--muted` goes 35% toward `--fg`, as the
+workspace's; a capsule the workspace tints zeroes `--proj-mix` (two tints stacked failed contrast on Forest).
+test/contrast.test.ts `PROJ_MIX`: the sidebar's text and hints, and a capsule's hints, on every color's tint in every
+theme. Both are `@property`, so a project switch cross-fades at `--t-slow` (Motion: None: at once).
 `.edge-blur` (macOS 26's scroll edge): on a page's head (ui.tsx `Page`, Settings, Help), the Review tab's sticky file
 rows and the side panel's tabs. No background or rule of their own; two layers behind their content (`::before`: a
 `--edge-blur-1` blur and `--edge-tint`, the floating surface's color, fading over its upper two thirds; `::after`: a

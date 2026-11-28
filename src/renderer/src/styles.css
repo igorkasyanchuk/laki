@@ -304,7 +304,7 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .hdr-bright { background: var(--sdr-white); }
 @media (dynamic-range: high) { .hdr-bright { background: color(srgb-linear 4 4 4); dynamic-range-limit: no-limit; } }
 @media (pointer: coarse) { .app[data-glow]::after { display: none; } } /* a phone */
-.sidebar { width: 240px; flex: none; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.sidebar { width: 240px; flex: none; background: color-mix(in srgb, var(--proj) var(--proj-mix), var(--side)); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
 .sidebar[hidden] { display: none !important; } /* hidden, not unmounted: its video plays on */
 /* a rail page (Board, Schedule…) or a strip in its place: hidden but still laid out where it was (Sidebar.tsx' margin
    takes its width back, so the main area lies over it), not display: none, which played every entrance in it again on
@@ -4183,17 +4183,28 @@ html:is(.opaque, .away) { --glass-hi: transparent; --glass-lo: transparent; --gl
 @property --ws-rim { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
 .main { transition: --ws var(--t-slow) var(--ease), --ws-mix var(--t-slow) var(--ease), --ws-rim var(--t-slow) var(--ease); }
 html:not(.opaque) .main.ws-tint { --ws-mix: 8%; --ws-rim: 20%; }
-.main.ws-tint .capsule { --muted: color-mix(in srgb, var(--muted) 65%, var(--fg)); } /* its hints a step toward its text: they read on the tinted fill (test/contrast.test.ts WS_HINT) */
+.main.ws-tint .capsule { --muted: color-mix(in srgb, var(--muted) 65%, var(--fg)); --proj-mix: 0%; } /* its hints a step toward its text: they read on the tinted fill (test/contrast.test.ts WS_HINT) */
 html .main.ws-tint[data-pages] { --ws-mix: 0%; --ws-rim: 0%; }
 html.away .main.ws-tint { --ws-rim: 0%; } /* the rim's light goes with the glass depth's */
 @media (prefers-reduced-transparency: reduce) { html .main.ws-tint { --ws-mix: 0%; --ws-rim: 0%; } }
-html[data-motion='none'] .main { transition: none; }
+/* the open project's color in the glass (Glass › Tint with the project's color, on unless off: App sets --proj, a --tc-*
+   color, and .proj-tint on .app): 5% of it in the sidebar and in the capsules (the head's, the status bar's), under the
+   workspace's own tint; never in text. --proj-mix is 0% unless it's on, so no project (or one with a picture and no
+   color), html.opaque (the flat looks), full glass and Reduce transparency keep each fill as it was (test/contrast.test.ts
+   PROJ_MIX: every theme's text on each color's tint) */
+@property --proj { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --proj-mix { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+.app.proj-tint { transition: --proj var(--t-slow) var(--ease), --proj-mix var(--t-slow) var(--ease); }
+html:not(.opaque, .glass-full) .app.proj-tint { --proj-mix: 5%; }
+.app.proj-tint .capsule { --muted: color-mix(in srgb, var(--muted) 65%, var(--fg)); } /* its hints a step toward its text, as .main.ws-tint's: they read on the tinted fill */
+@media (prefers-reduced-transparency: reduce) { html .app.proj-tint { --proj-mix: 0%; } }
+html[data-motion='none'] :is(.main, .app.proj-tint) { transition: none; }
 html[data-motion='none'] { --glass-light: transparent; }
 @media (prefers-reduced-transparency: reduce) { :root { --glass-hi: transparent; --glass-lo: transparent; --glass-rim: transparent; --glass-light: transparent; } }
 html.opaque { --cap-bg: var(--panel); --cap-blur: none; }
 html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 18%)), transparent); --cap-blur: none; } /* no blur there: near solid, by Strength (Regular's 72%: 90%) */
 @media (prefers-reduced-transparency: reduce) { :root { --cap-bg: var(--panel); --cap-blur: none; } }
-.capsule { position: relative; background: color-mix(in srgb, var(--ws) var(--ws-mix), var(--cap-bg)); backdrop-filter: var(--cap-blur); border: 0.5px solid var(--surface-edge); border-radius: var(--r-pill); box-shadow: inset 0 1px 0 var(--cap-spec), inset 0 -1px 0 var(--glass-lo), inset 0 0 0 0.5px color-mix(in srgb, var(--ws) var(--ws-rim), var(--glass-rim)), var(--lift-1); }
+.capsule { position: relative; background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), var(--cap-bg))); backdrop-filter: var(--cap-blur); border: 0.5px solid var(--surface-edge); border-radius: var(--r-pill); box-shadow: inset 0 1px 0 var(--cap-spec), inset 0 -1px 0 var(--glass-lo), inset 0 0 0 0.5px color-mix(in srgb, var(--ws) var(--ws-rim), var(--glass-rim)), var(--lift-1); }
 .capsule::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(circle 110px at var(--mx, 50%) var(--my, 50%), var(--glass-light), transparent 70%); opacity: 0; transition: opacity 0.2s; } /* the pointer's light: a soft pool, wider than the capsule is tall */
 .capsule[data-lit]::after { opacity: 1; }
 /* its rim lit near the pointer (a capsule's, ⌘K's, Find a file's and Search chats'): the same light through a 1px ring (the box minus its content box).
@@ -4221,8 +4232,8 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 /* the status bar stays quiet under the terminal: its groups' edge and fill soft at rest, as they are on a hover or
    the keyboard; its numbers in even columns */
 .status { font-variant-numeric: tabular-nums; }
-.status .sb-group.capsule { border-color: color-mix(in srgb, var(--surface-edge) 55%, transparent); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--panel) calc(var(--surface-a) * 0.7), transparent)); transition: border-color var(--t-mid) var(--ease-out), background-color var(--t-mid) var(--ease-out); }
-.status .sb-group.capsule:is(:hover, :focus-within) { border-color: var(--surface-edge); background: color-mix(in srgb, var(--ws) var(--ws-mix), var(--cap-bg)); }
+.status .sb-group.capsule { border-color: color-mix(in srgb, var(--surface-edge) 55%, transparent); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), color-mix(in srgb, var(--panel) calc(var(--surface-a) * 0.7), transparent))); transition: border-color var(--t-mid) var(--ease-out), background-color var(--t-mid) var(--ease-out); }
+.status .sb-group.capsule:is(:hover, :focus-within) { border-color: var(--surface-edge); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), var(--cap-bg))); }
 .status .sb-group:empty { display: none; }
 /* the scroll edge (ui.tsx ScrollEdge): a list scrolled under its header fades into it instead of a line */
 .scroll-edge { display: block; height: 1px; margin-bottom: -1px; flex: none; pointer-events: none; }

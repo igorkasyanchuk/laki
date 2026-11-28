@@ -153,6 +153,7 @@ export type AppSettings = Paint & {
   diffStat?: boolean // each workspace's +/- in the sidebar (unset: off)
   dimPanes?: boolean // a split's other panes faded (unset: on)
   wsTint?: boolean
+  projTint?: boolean // Glass › Tint with the project's color (unset: on)
   menus?: 'laki' | 'macos' // Layout › Menus: a workspace's and a tab's menu drawn by macOS (unset: Laki's)
   paneInset?: boolean // Terminal › Inset panes: each pane a rounded card with room around it (off unless true; not on a phone)
   hoverFocus?: boolean // the pane under the mouse gets the keyboard (unset: on)
@@ -2355,6 +2356,9 @@ export function SettingsPage(p: {
                 {(glassy || (s.sideClear ?? 0) > 0 || (s.translucent !== false && /Mac/.test(navigator.userAgent))) && matchMedia('(prefers-reduced-transparency: reduce)').matches && (
                   <div className="muted small">macOS's Reduce transparency is on, so the window stays solid: turn it off in System Settings › Accessibility › Display.</div>
                 )}
+                <Switch className="switch-row" on={s.projTint !== false} onChange={v => set({ projTint: v ? undefined : false })}>
+                  <Says title="Tint with the project's color" hint="A little of the open project's color (its badge's) in the sidebar and the capsules of the head and the status bar. Not in the flat looks, full glass or with Reduce transparency" />
+                </Switch>
                 {glassy && (
                   <>
                     {/* Glass › Strength, as macOS 26's: the floating surfaces (menus, capsules, cards) clearer or more tinted;
