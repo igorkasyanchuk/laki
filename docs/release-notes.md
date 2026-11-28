@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- On Linux, the release key is built in: from this version on, Laki updates itself from each signed release. 0.70.0 was made without it and can't: download this version once.
+
 ## 0.70.0 · Nov 28, 2026
 
 - An Antigravity chat resumed after a restart no longer shows as waiting for you: its start's sign-in check counts as an ask only while its login menu is on screen.

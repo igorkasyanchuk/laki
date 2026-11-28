@@ -131,7 +131,8 @@ made with Laki's release key, whose private half never leaves the releasing Mac'
 into the app (`src/shared/update.ts` `SUMS_KEY`) is the root of that trust: an update Laki installs itself is used only
 when the signature verifies over the file's exact bytes with it, then the download is checked against its sum. A
 missing or wrong signature, a changed file, or a build with no key refuses the update (Settings › Updates says why),
-so publishing a release on GitHub isn't enough to install one. Versions before this one check the sum only. To check
+so publishing a release on GitHub isn't enough to install one. Versions before 0.70.0 check the sum only; 0.70.0 was built
+with no key and refuses every update (download the next one by hand once). To check
 by hand: `sha256sum -c --ignore-missing SHA256SUMS.txt` beside it.
 
 ## Who maintains Laki

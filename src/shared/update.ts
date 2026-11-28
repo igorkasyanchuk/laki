@@ -105,7 +105,7 @@ export const appImageName = (version: string, arch: string) => `Laki-${version}-
 // the release key's public half (Ed25519, SPKI DER as base64): a Linux build updates itself only from a release whose
 // SHA256SUMS.txt.sig it verifies (main/appimage.ts). The root of that trust: scripts/sums-key.ts makes the pair once (its
 // private half stays in the releasing Mac's Keychain) and prints this; '' refuses every update (no key yet)
-export const SUMS_KEY = ''
+export const SUMS_KEY = 'MCowBQYDK2VwAyEAk245SjJZkqzOQCUGmCu0LAsnqs8XRSf8gvVSesJiQ4k='
 // a file's hash in a SHA256SUMS.txt (shasum -a 256's lines: <64 hex>, two spaces or a space and *, its name)
 export function sumOf(text: string, name: string): string | undefined {
   for (const l of text.split('\n')) {
