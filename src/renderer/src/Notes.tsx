@@ -15,6 +15,7 @@ const SIDE_INIT = 290
 
 // the daemon's own (T14: its noteGet has no preview, which this page's copy of the type said it had)
 import type { Note, NoteItem as Item } from '../../daemon/notes'
+import './pagetitle.css'
 type Head = Omit<Item, 'preview'> // a list row's or an open note's: what a menu or a delete needs
 export type NotesApi = { call: Call; undo?: (text: string, undo: () => void) => void } // undo: App's toast with Undo (a daemon that keeps a trash)
 type Change = { title?: string; blocks?: unknown[]; md?: string; color?: string | null; pinned?: boolean }
@@ -93,9 +94,10 @@ export default function NotesPage({ id, api, onOpen, onClose }: { id: string; ap
       head={
         <>
           {sideBtn}
-          <b>Notes</b>
+          <b className="page-title-s">Notes</b>
         </>
       }
+      big
       wide
       esc={false} /* a page to stay on, as the rail's others: Esc never closes it (the editor's own Esc) */
       onClose={onClose}

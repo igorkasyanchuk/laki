@@ -27,6 +27,7 @@ import { extMenuItems } from './extMenu'
 import { CELL_W, CellButton, Glyph, inWs, status, type WidgetApi, WidgetBody } from './Widgets'
 import { bindable, Builder, DataTree } from './Builder'
 import './extension.css'
+import './pagetitle.css'
 
 const WHERE: Record<string, string> = { side: 'In the sidebar', top: 'In the top bar', status: 'In the status bar', rail: 'On the rail', foot: "In the sidebar's foot", desk: 'On My Desk', panel: 'In the right panel', row: 'On each workspace’s row', none: 'Nowhere: in the background' }
 const half = (d: number) => (d === 0.5 ? '½' : String(d))
@@ -139,6 +140,7 @@ export function ExtensionPage({ id, tab: first, edit, start, widgets, cfg, api, 
   return (
     <Page
       title={name}
+      big
       wide
       esc={false} /* Esc: ours, above (a field keeps it) */
       onClose={close}
@@ -148,8 +150,8 @@ export function ExtensionPage({ id, tab: first, edit, start, widgets, cfg, api, 
             <button className="crumb" onClick={close}>
               <Icon name="chevronLeft" size={12} /> {back}
             </button>
-            <span className="muted">›</span>
-            <b className="crumb here">{name}</b>
+            <span className="muted page-title-s">›</span>
+            <b className="crumb here page-title-s">{name}</b>
           </nav>
           {w?.repo && (
             <span className="tag" data-tip="It comes with the repo: its files are the repo's, its settings yours">

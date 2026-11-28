@@ -16,6 +16,7 @@ import { api as daemon, bridge, daemonBase } from './api'
 import { DiagramView } from './diagram'
 import { Markdown } from './MarkdownView'
 import './plans.css'
+import './pagetitle.css'
 import { ReadDiagram, SpecEditor, useEscape } from './SpecEditor'
 import { PromptInput, useDraft } from './PromptInput'
 import { normalizeDiagram } from './specmd'
@@ -119,7 +120,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
           Specs & Brainstorms
         </button>
       ) : (
-        <b className="crumb here">Specs & Brainstorms</b>
+        <b className="crumb here page-title-s">Specs & Brainstorms</b>
       )}
       {level === 'templates' && <span className="crumb-sep">›</span>}
       {level === 'templates' && <b className="crumb here">Templates</b>}
@@ -144,6 +145,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
     <Page
       title="Specs & Brainstorms"
       head={crumbs}
+      big={!level && !sel}
       tools={
         <>
           {sel && (n => <IconButton icon="columns" on={width !== 'normal'} title={`Width: ${width} (click: ${n})`} onClick={() => (setWidth(n), keep('laki.planWidth', n))} />)(WIDTHS[(WIDTHS.indexOf(width) + 1) % WIDTHS.length])}

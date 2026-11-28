@@ -512,14 +512,18 @@ are tested in `test/units-more.test.ts`.
   the action's name in `--waiting`, `--error` or `--accent`. A drag (`data-lifted`) cancels it. Settings › Layout ›
   *Swipe on rows* (`rowSwipe`, unset: on on a Mac), off on a phone (its own swipes) and with Motion: None. Tested in
   `test/swipe.test.ts` and test:ui's `row-swipe`.
-- **Page titles** (`ui.tsx` `usePageTitle`, `pagetitle.css`): `Page`'s `big` (Schedule, Board) draws its title large
+- **Page titles** (`ui.tsx` `usePageTitle`, `pagetitle.css`): `Page`'s `big` (Schedule, Board, Usage, Notes, an
+  extension's page, and Workflows' and Specs' lists: their index only) draws its title large
   at the top of its body (`.page-title-l`) and small in its head (`.page-title-s`); Settings' are its section's h2 and
   its name after *Settings* (`.page-title-sub`). One passive capture `scroll` listener on the frame sets `data-scrolled`
   while `.page-body` or `.settings-main` is past 40px; the large one fades and shrinks over those 40px on the `--page`
   scroll timeline (a transition on `data-scrolled` without one), the small one fades in; Motion: None and Reduce motion
   at once. Only with a glass head: `.app[data-design]` (not Classic, a phone or full screen), not `html.opaque`,
-  `.glass-full` or Reduce transparency. The CSS is each page's own import (lazy); Usage's page is in the first load
-  (the status bar's), so not it. test:ui's `schedule-scrolled` (under Soft) and the sheet's page of that name.
+  `.glass-full` or Reduce transparency. A page with a head of its own marks its small title: `page-title-s` on a child
+  of the head (Notes) or on its crumb trail's current crumb and the › before it (Workflows, Specs, an extension); its
+  buttons stay. The CSS is each page's own import (lazy); Usage's page is in the first load (the status bar's), so it
+  imports pagetitle.css as it opens, and styles.css hides `.page-title-l` until then. test:ui's `schedule-scrolled`
+  (under Soft) and the sheet's page of that name.
 - **`Term.tsx`**: one xterm per pane. OSC 52 (a program's copy: vim's, tmux's, one over ssh): `registerOscHandler(52)`
   hands `shared/osc52.ts`' parse (`<targets>;<base64>`: c, s or none, at most `OSC52_MAX` 100 KB decoded, else
   dropped silently; a read, `?`, never answered) to `onClip`, only in the app's own window (`bridge`: a phone's page

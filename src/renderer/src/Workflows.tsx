@@ -20,6 +20,7 @@ import { Modal } from './panels'
 import { DiffRows, lineClass } from './Diff'
 import { Ghosts, ask, choose, Icon, IconButton, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
 import './workflows.css'
+import './pagetitle.css'
 
 export type WorkflowsApi = {
   call: Call
@@ -210,7 +211,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
   const crumbs = (
     <nav className="crumbs" aria-label="Where you are">
       {at.kind === 'index' ? (
-        <b className="crumb here">Workflows</b>
+        <b className="crumb here page-title-s">Workflows</b>
       ) : (
         <button className="crumb" onClick={() => (setAt({ kind: 'index' }), refresh())}>
           Workflows
@@ -257,7 +258,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
                   )
   }
   return (
-    <Page title="Workflows" head={crumbs} wide={at.kind !== 'index'} esc={false} onClose={onClose}>
+    <Page title="Workflows" head={crumbs} big={at.kind === 'index'} wide={at.kind !== 'index'} esc={false} onClose={onClose}>
       {at.kind === 'index' ? (
         <div className="schedules wf-index">
           <header className="sched-hero">

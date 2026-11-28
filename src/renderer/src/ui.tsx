@@ -609,7 +609,7 @@ export function Page({ title, head, tools, onClose, children, wide, esc = true, 
         {tools}
         <IconButton icon="x" title={esc ? 'Close (Esc)' : 'Close'} onClick={onClose} />
       </div>
-      {(body => (side ? <div className="page-split">{body}{side}</div> : body))((body => (backdrop ? <div className="page-frame">{backdrop}{body}</div> /* under the body, in its card (a chrome design's), never under the head */ : body))(<div className={`page-body ${wide ? 'wide' : ''}`}>{big && !head && <h1 className="page-title-l" aria-hidden>{title}</h1>}{children}</div>))}
+      {(body => (side ? <div className="page-split">{body}{side}</div> : body))((body => (backdrop ? <div className="page-frame">{backdrop}{body}</div> /* under the body, in its card (a chrome design's), never under the head */ : body))(<div className={`page-body ${wide ? 'wide' : ''}`}>{big && <h1 className="page-title-l" aria-hidden>{title}</h1> /* a head of its own marks its small title page-title-s */}{children}</div>))}
       {toTop}
     </div>
   )

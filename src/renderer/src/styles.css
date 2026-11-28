@@ -600,6 +600,7 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .need-boxed code { overflow-wrap: anywhere; }
 .need-acts button { text-align: center; }
 /* each card's chevron shows or hides its detail; Earlier folds the stale finishes (done a while ago), dimmed */
+.page-title-l { display: none; } /* a page's large title: pagetitle.css shows it (Usage's loads it as it opens) */
 .need-chev { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin: -2px -4px -2px 0; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: var(--cur-act); }
 .need-x { flex: none; display: none; place-items: center; width: 18px; height: 18px; margin: -2px 0; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: var(--cur-act); } /* ✕ and Snooze take no room till hover or focus: the time sits by the chevron */
 .need:is(:hover, :focus-within) .need-x { display: grid; }

@@ -416,6 +416,7 @@ export function QuotaSources({ list, call }: { list: QuotaSource[]; call: <T>(me
 // scan: the machine scan's (View.usageScan): read again as one ends; all: settings.usageAll; onPrice: a model's price of
 // your own (Set price)
 export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[] }>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
+  useEffect(() => void import('./pagetitle.css'), []) // its large title's rules as it opens: this file is in the first load (the status bar's), they aren't
   const [d, setD] = useState<{ keep: number; rows: Row[]; where: boolean } | null>(null) // where: rows name their workspace (a daemon from API 213)
   const [err, setErr] = useState('')
   const [range, setRange] = useState(30)
@@ -486,7 +487,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
     )
   }
   return (
-    <Page title="Usage" onClose={onClose} wide>
+    <Page title="Usage" big onClose={onClose} wide>
       <div className="usage-page">
         <div className="usage-filters" role="toolbar" aria-label="Filters">
           <span className="seg">
