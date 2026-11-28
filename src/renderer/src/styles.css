@@ -2139,6 +2139,11 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .ff-modes .link.on { color: var(--fg); font-weight: 600; }
 .ff-file { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-1); font-size: var(--fs-3); white-space: nowrap; overflow: hidden; }
 .ff-file > svg { flex: none; color: var(--muted); }
+.ff-ws { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-1); font-size: var(--fs-3); border-top: 1px solid var(--line); } /* All in the project: a workspace's matches under it */
+.ff-ws:first-child { border-top: 0; }
+.ff-ws > svg { flex: none; color: var(--muted); }
+.ff-changed { flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--waiting) 16%, transparent); color: var(--waiting); font-size: var(--fs-1); }
+.ff-scope { margin-left: var(--sp-3); }
 .ff-file .muted { overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-2); }
 .ff-file .sp-count { margin-left: auto; }
 .ff-hit { padding-left: var(--sp-6); }

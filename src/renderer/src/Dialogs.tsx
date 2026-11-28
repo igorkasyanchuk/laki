@@ -11,7 +11,7 @@ import { api, bridge, openExternal } from './api'
 import { AGENT_NAMES, type ChatHit, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
 import { ask, type MenuItem, Icon } from './ui'
-import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound } from './SidePanel'
+import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
 import { DigestCard, NoticeCard, ShownDialog, ShownPops } from './Shown'
 import { SharePop } from './Tunnel'
 import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, ArtifactsBar, type Artifact, ArtifactView, AddProject, Prompt, GroupEdit, Modal, TimerDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
@@ -759,7 +759,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           }}
         />
       )}
-      {(dialog === 'files' || dialog === 'search') && ws && <FileFinder key={dialog} text={dialog === 'search'} where={ws.name || ws.id} files={() => api.call<FileList>('files', { ws: ws.id })} search={o => api.call<TextFound>('fileSearch', { ws: ws.id, ...o })} onPick={(path, line) => panelApi(ws).preview(path, line)} onClose={() => setDialog(null)} />}
+      {(dialog === 'files' || dialog === 'search') && ws && <FileFinder key={dialog} text={dialog === 'search'} where={ws.name || ws.id} files={() => api.call<FileList>('files', { ws: ws.id })} search={o => api.call<TextFound>('fileSearch', { ws: ws.id, ...o })} searchAll={o => api.call<TextFoundAll>('fileSearchAll', { project: ws.project, ...o })} onPickIn={(id, path, line) => (w => w && (setWsId(w.id), panelApi(w).preview(path, line)))(view.workspaces.find(x => x.id === id))} onPick={(path, line) => panelApi(ws).preview(path, line)} onClose={() => setDialog(null)} />}
       {dialog === 'chats' && (
         <ChatSearch
           search={q => call('chatSearch', { q })}

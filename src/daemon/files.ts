@@ -756,6 +756,47 @@ export async function fileSearch(o: { ws: string; q: string; case?: boolean; wor
   return { files: [...byFile].map(([path, hits]) => ({ path, hits })), total, cut: total > SEARCH_MAX }
 }
 
+// fileSearchAll: the finder's All in the project: fileSearch in each of its workspaces that isn't archived, the same
+// limits each (SEARCH_MAX), SEARCH_ALL matches in all; one on an SSH host is skipped and named, as is one that failed (its
+// folder gone); a bad regex is the answer's error. Each file says changed: it differs from its workspace's base (the
+// Changes view's files: git diff --name-only <base>, its untracked ones too). ponytail: one workspace after another
+const SEARCH_ALL = 2000
+export async function fileSearchAll(o: { project: string; q: string; case?: boolean; word?: boolean; regex?: boolean }) {
+  const p = state.projects.find(x => x.id === o.project)
+  if (!p) throw new Error(`no project ${o.project}`)
+  const all = state.workspaces.filter(w => w.project === p.id && !w.archived)
+  const skipped = all.filter(w => w.host).map(w => ({ name: w.name || w.id, why: 'on an SSH host' }))
+  const groups: { ws: string; name: string; files: { path: string; hits: { line: number; text: string }[]; changed?: true }[]; total: number; cut: boolean }[] = []
+  let n = 0
+  let cut = false
+  for (const w of all.filter(w => !w.host)) {
+    if (n >= SEARCH_ALL) {
+      cut = true
+      break
+    }
+    let r: Awaited<ReturnType<typeof fileSearch>>
+    try {
+      r = await fileSearch({ ws: w.id, q: o.q, case: o.case, word: o.word, regex: o.regex })
+    } catch (e) {
+      if (/^not a regex|characters at most/.test((e as Error).message)) throw e
+      skipped.push({ name: w.name || w.id, why: firstLine((e as Error).message) })
+      continue
+    }
+    if (!r.files.length) continue
+    const changed = await changedFiles(w)
+    groups.push({ ws: w.id, name: w.name || w.id, files: r.files.map(f => ({ ...f, ...(changed.has(f.path) && { changed: true as const }) })), total: r.total, cut: r.cut })
+    n += Math.min(r.total, SEARCH_MAX)
+  }
+  return { groups, skipped, cut }
+}
+// a workspace's files that differ from its base, untracked ones too (none: no base, a folder's own workspace)
+async function changedFiles(w: Workspace) {
+  if (!w.base || w.kind !== 'worktree') return new Set<string>()
+  const z = (args: string[]) => exec(w, 'git', ['--no-optional-locks', ...args]).then(r => r.stdout.split('\0').filter(Boolean), () => [] as string[])
+  const [diff, untracked] = await Promise.all([z(['diff', '--name-only', '-z', w.base]), z(['ls-files', '-z', '--others', '--exclude-standard'])])
+  return new Set([...diff, ...untracked])
+}
+
 // a folder's entries, its folders ending in / (a link to one too: pnpm's node_modules) (an ignored one opened in Files:
 // git lists nothing in it)
 async function oneLevel(ws: Workspace, rel: string) {

@@ -1146,7 +1146,9 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   writes it back the same way; no commit, push or resolve. Tested in `test/suggest.test.ts`), Preview (above; a narrow panel shows the other tabs as icons, a container query); `FilePreview` (a click in Files, or a thread's line; App keeps several, `openFiles`, a tab each over it, `.pv-tabs`,
   by `fileKey`, each with its own `edit`; `shownFile`: each workspace's in front; ⌘W or a middle click closes one, an
   edit asked first; its left edge is a `PanelHandle`, `previewW`), `FileFinder` (⌘P, `findFiles`: a
-  basename match first); a right click in Files is menus.ts' `fileMenu` (`PanelApi.menu`: default app, browsers for `WEB` files, Open in, Copy path); `RunButton` and `actionMenu` (Run ▾'s Agent and Shell actions, each item's `tip` its text, cut at `ACTION_TIP`; App's `runMenu(w)`, the toolbar's and a sidebar row's *Run ›*). App.tsx passes a `PanelApi` over the daemon.
+  basename match first; ⇧⌘P's Text with `searchAll`: *This workspace* / *All in the project*, `laki.searchAll`, the
+  daemon's `fileSearchAll` grouped by workspace, `.ff-ws` heads with counts, `.ff-changed` on a file that differs from
+  its base, Enter `onPickIn`: Dialogs.tsx selects that workspace, then its preview at the line); a right click in Files is menus.ts' `fileMenu` (`PanelApi.menu`: default app, browsers for `WEB` files, Open in, Copy path); `RunButton` and `actionMenu` (Run ▾'s Agent and Shell actions, each item's `tip` its text, cut at `ACTION_TIP`; App's `runMenu(w)`, the toolbar's and a sidebar row's *Run ›*). App.tsx passes a `PanelApi` over the daemon.
 - **`Tunnel.tsx`**: Expose to the world: the status bar's globe next to each port (`TunnelButton`), `$PORT`'s alone
   (`main`: its popup's first line is the port, its name, listening or not, and *Open localhost:n*), and its
   popup: install instructions when cloudflared is missing, who can open it (anyone with the link, the default,

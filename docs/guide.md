@@ -1353,6 +1353,10 @@ before folders. ↑↓ and Enter preview the file; ⌘W closes the preview.
 (tracked and new files, not what git ignores; a plain folder's by `grep -r`, its dependencies' folders left out). Matches
 group by file with the line and its number; *Aa* matches case, *ab* whole words, *.\** a regular expression (kept for
 next time). ↑↓ and Enter open the file at that line. The first 500 matches show; Tab goes back to finding a file by name.
+*This workspace* / *All in the project* (kept for next time) searches every workspace of the project at once, the same
+limits each and 2,000 matches in all: matches group under each workspace with its count, a file that differs from that
+workspace's base says *changed*, and Enter opens the file at the line in its workspace. One on an SSH host isn't
+searched and is named.
 
 **Info** (the side panel's first tab; ⓘ or ⌘I): its name (the pencil renames it), then a card of the workspace's
 facts, a line each (rest on one for all of it; a copy button on hover): its id, branch, path, storage folder, `$PORT`
@@ -2519,7 +2523,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘⇧⏎ | full screen: just the tab's content (no rail, sidebar, tab bar, panels or status bar), the window full screen too; again (or the faint ⤡ in the corner) brings it all back. Also the tab bar's ⋯ › *Full screen* |
 | ⌘K | palette |
 | ⌘P | find a file in the workspace |
-| ⇧⌘P | search the text of the workspace's files |
+| ⇧⌘P | search the text of the workspace's files (or every workspace of the project: *All in the project*) |
 | ⌘⇧O | a Markdown file's outline (*Go to heading…*), while its preview has the keyboard |
 | ⌘D | changes (the side panel) |
 | ⌥⌘B | side panel: info, files, changes, review, preview |
