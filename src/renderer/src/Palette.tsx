@@ -281,6 +281,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   a({ id: 'icons', label: 'Icons: every icon an extension can use, by name', icon: 'smile', run: () => setDialog({ uikit: true, icons: true }) })
   a({ id: 'extCan', label: 'What an extension can do: run in the background, notify, dialogs, alerts, control Laki…', icon: 'puzzle', run: () => setDialog({ uikit: true, can: true }) })
   a({ id: 'resources', label: 'Resources: memory and CPU by tab', icon: 'memory', run: () => setDialog({ section: 'resources' }) })
+  a({ label: "Security: what's open", icon: 'lock', run: () => setDialog({ section: 'security' }) }) // Settings › Security's What's open
   a({ label: 'Help: keys and commands', icon: 'help', hint: kh('help'), run: () => setDialog('help') })
   a({ id: 'about', label: 'About Laki', icon: 'info', run: () => setDialog('about') })
   a({ id: 'diagnostics', label: 'Copy diagnostics: versions, checks and logs for a bug report (redacted)', icon: 'copy', run: () => void copyDiagnostics().then(() => done('Diagnostics copied: paste them in a bug report'), fail) })

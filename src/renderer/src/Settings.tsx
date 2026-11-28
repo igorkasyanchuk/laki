@@ -4,7 +4,8 @@
 import { personalOutput, speakable } from '../../shared/speak'
 import { onOutput, outputLabel } from './say'
 import type { Call } from '../../shared/api'
-import { Terminals, TrustedClients } from './SettingsClients'
+import { Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
+import type { OpenFrom } from '../../shared/whatsOpen'
 import { FitAddon } from '@xterm/addon-fit'
 import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '../../shared/settingsMap'
 import { Terminal } from '@xterm/xterm'
@@ -1053,7 +1054,7 @@ export function SettingsPage(p: {
   managed?: { from: string; keys: string[]; remote?: false; bypass?: false; agents?: string[] } // a managed policy's locks (view.managed)
   ptyHostOff?: string // R9: why new terminals run in the daemon (view.ptyHostOff)
   backupLast?: { at: number; file: string; bytes: number } // #B2: the last weekly backup (view.backupLast)
-  clients?: { show: (label: string) => void; copy: (text: string) => void } // T12: Security › Trusted clients (the app's window: a client's list is yours)
+  clients?: { show: (label: string) => void; copy: (text: string) => void; view?: OpenFrom } // T12: Security › Trusted clients (the app's window: a client's list is yours); view: What's open's
   onUpdateIdle?: (on: boolean) => void
   projectFile?: (id: string) => Promise<ProjectConfig> // its .laki.json
   onSaveProject?: (id: string, o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string }) => unknown
@@ -3031,6 +3032,7 @@ export function SettingsPage(p: {
           {sec === 'security' && p.clients && (
             <>
               <h2>Security</h2>
+              {p.clients.view && <WhatsOpen view={p.clients.view} settings={s} openSec={openSec} />}
               <TrustedClients showWorkspaces={p.clients.show} copy={p.clients.copy} />
               <Terminals />
             </>

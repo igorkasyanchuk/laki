@@ -33,3 +33,12 @@
 /* #6: Import's list of the agents' own MCP servers: the checkbox its own size (not an input's full width), the text the rest */
 .mcp-import > label.switch-row > input[type='checkbox'] { flex: none; width: auto; }
 .mcp-import > label.switch-row > .grow { min-width: 0; overflow-wrap: anywhere; }
+
+/* Security › What's open (SettingsClients.tsx WhatsOpen): a row each, its risk as a chip, its one button at the end */
+.open-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.open-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+.open-row:last-child { border-bottom: 0; }
+.open-what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.open-risk { flex: none; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--muted); font-size: var(--fs-1); white-space: nowrap; }
+.open-risk.risk-anyone { color: var(--error); border-color: color-mix(in srgb, var(--error) 50%, transparent); }
+.open-risk.risk-full { color: var(--waiting); border-color: color-mix(in srgb, var(--waiting) 50%, transparent); }

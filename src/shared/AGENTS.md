@@ -10,6 +10,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/update.ts` | updates' pure parts: `newer`, `releaseOf`, `feedOf`, `RELEASES`; Go back's `keepWhy`, `backRefused`, `backOf`, `STATE_V` |
 | `src/shared/pins.ts` | #P1: the remote page pinned: `Pins`, `pinDecide` (swap only when every fetched file matches; its source goes into the service worker) |
 | `src/shared/helper.ts` | `helperBin`: the binary what runs as node runs on (Laki Node.app, Linux's `laki-node`, when the build has it, else the binary given), `appOf`, `appBinOk` (S1's window binary), `NODE_APP` (docs/dev/helper.md) |
+| `src/shared/whatsOpen.ts` | Settings › Security › What's open (`whatsOpen`): remote access, paired devices, Telegram, trusted clients, shared tabs, tunnels and profiles that never ask, as rows (risk, since, last used, unused, not bound) with the existing method that closes each; nothing secret (`test/whats-open.test.ts`) |
 | `src/shared/tgmd.ts` | an agent's Markdown as Telegram's HTML (`mdToTg`): telegram.ts' pushes and a workspace card's last reply; a terminal's screen narrowed for a phone (`tgScreen`: /screen, a card's 📺) |
 | `src/shared/env.ts` | `envSplit`: the secret-looking names hideSecrets keeps from agent tabs, `AGENT_KEY_ENV` (each agent's own sign-in key), `envAllowOf` |
 | `src/shared/plans.ts` | specs' and brainstorms' words for agents: the prompts, what a brainstorm writes, the diagram format |

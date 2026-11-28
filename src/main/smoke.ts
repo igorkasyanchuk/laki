@@ -97,7 +97,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['settings-shell', link('laki://settings/terminal?spot=Shell'), () => js<boolean>(`[...document.querySelectorAll('.settings-main select')].some(s => s.options[0]?.textContent.startsWith('Your login shell') && s.options[s.options.length - 1].value === '…')`)],
     // Settings › Notifications: an old link to a setting General held lands there, its table drawn (6 rows and more)
     ['settings-notify', link('laki://settings/general?spot=Quiet'), async () => (await hasText('.settings-nav > button.on', 'Notifications')) && (await js<number>("document.querySelectorAll('.nt-table tbody tr').length")) >= 6],
-    ['board', link('laki://board'), '.board'],
+    // Settings › Security: What's open drawn first, a profile that never asks in it (yolo, made for the shot, gone at
+    // the next step) with its Change it
+    ['settings-security', async () => (await rpc('presetSave', { name: 'yolo', add: true, set: { agent: 'claude', args: '--dangerously-skip-permissions' } }), await link('laki://settings/security')()), async () => (await hasText('.settings-nav > button.on', 'Security')) && (await hasText('.settings-main .open-row', 'Profile yolo'))],
+    ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await link('laki://board')()), '.board'],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it
     ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && Math.abs(s.getBoundingClientRect().height - m.getBoundingClientRect().height) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],
     ['schedule', link('laki://schedules'), '.sched-empty, .sched-row, .ghosts'],

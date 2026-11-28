@@ -451,3 +451,20 @@ once an hour, a notice with *Stop remote access*. Tests: test/pins.test.ts (`pin
 inside the sealed socket, never in a clear frame or response; the worker parses). The worker itself was walked once in
 headless Chrome over CDP (pin, a changed file served from the cache, a changed index.html, a mismatched update kept, a
 matching one swapped); the in-app browser pane registers no service workers.
+
+### What's open (Settings › Security)
+
+`shared/whatsOpen.ts` `whatsOpen(view, settings, clients)`: one row per way in from outside the window, as the view
+has it (remote access and its devices, Telegram when paired and on, each tab's `share`, each workspace's `tunnels`,
+the profiles `neverAsks` says never ask) plus `clientList`'s trusted clients: its kind, label, risk (`anyone`: open to
+anyone with the link, remote access's `open`, a shared tab, a tunnel with no emails; `full`; `bound`: answer only, a
+client bound to a program or kept to projects, Telegram's Answer, a tunnel for some emails; `read`), since, last used,
+until, `unused` (last used, or never used and made, over 30 days ago: `UNUSED_AFTER`) and `notBound` (a client neither
+bound nor to be on its first use), sorted by risk, then last used. Its act is the method the row's own page calls
+(`remoteStop`, `remoteDeviceRm`, `telegramSet { unpair }`, `clientRm`, `shareStop`, `tunnelStop`; remote access and a
+client ask first) or, for a profile, the Settings section that changes it: no new daemon method. Nothing secret: no
+link, URL, token or PIN (a tunnel by its port, a shared tab by its name). SSH hosts aren't rows: the connection goes out
+from this Mac and its one forward (`-L`) binds localhost here to reach the host. SettingsClients.tsx `WhatsOpen` draws
+it at the top of Settings › Security (*bind it*: `clientRotate`, whose Allow card binds); ⌘K's *Security: what's open*.
+Tested in `test/whats-open.test.ts` (test:fast) and test:ui's `settings-security` (a never-asking profile made for the
+shot, removed at the next step).

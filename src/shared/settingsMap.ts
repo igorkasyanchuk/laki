@@ -191,6 +191,7 @@ export const FIND: [string, string, string?][] = [
   ['open', 'Per project', 'editor xcode project own each per project ⌘e'],
   ['presets', 'Agents & profiles', 'claude codex gemini args flags env model effort permission mode fast presets'],
   ['presets', 'Sandbox', "agent's sandbox writes only worktree isolate protect mac workspace-write network"],
+  ['security', "What's open", 'open exposed reach outside remote access devices telegram clients shared tabs tunnels profiles never asks revoke stop close unused bound'],
   ['security', 'Trusted clients', 'client token app mcp script scopes rotate revoke log refused grok bot outside'],
   ['security', 'Terminals', 'terminal tty allowed allow revoke laki command shell outside'],
   ['presets', 'Network', "sandbox network hosts domains allow list allowedDomains registry offline internet"],

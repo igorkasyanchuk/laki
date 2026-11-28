@@ -3447,6 +3447,17 @@ grok mcp add -s user laki -- laki mcp
 OpenCode's `mcp add` only asks questions: put `"mcp": { "laki": { "type": "local", "command": ["laki", "mcp"] } }` in
 `~/.config/opencode/opencode.json`.
 
+### What's open
+
+Settings › Security › *What's open* (⌘K: *Security: what's open*) lists everything that can reach Laki from outside
+the window right now: remote access, its paired devices, Telegram, trusted clients, shared tabs, tunnels and the
+profiles that never ask before they act. The riskiest first (open to anyone with the link, then full access, bound,
+read only), then the most recently used; each says since when and when it was last used, *unused* after 30 days, and a
+client that isn't bound to one program says *not bound* with *bind it* (a new token: its Allow card binds it to the
+program that brings it). One button each closes it as its own page does: *Stop*, *Revoke*, *Unpair*, *Stop sharing*;
+a profile's *Change it* opens Agents & profiles. The head says *Nothing is open* when nothing is. No link, token or
+address shows there. An SSH host isn't in it: Laki connects out to it, and it can't reach Laki.
+
 ### Terminals
 
 `laki` from a terminal outside Laki (one `script`, `expect` or a tmux server made, or your own Terminal's) asks once in

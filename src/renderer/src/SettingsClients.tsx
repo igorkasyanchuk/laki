@@ -3,12 +3,15 @@
 // (asks here first); its log (what it did, a filter for refusals); today's calls with a token Laki doesn't know; Add a
 // client… (the command to run in your own terminal: the Allow card follows); Show its workspaces (the sidebar's filter).
 // Terminals (S1): the terminals you allowed to act as you (core.ts termList), each with Revoke (its next call asks again);
-// the one Laki's daemon was started from shows as started Laki and stays.
+// the one Laki's daemon was started from shows as started Laki and stays. What's open (shared/whatsOpen.ts): everything
+// that can reach Laki from outside the window, the riskiest first, each with the one button that closes it.
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Group } from './SettingsKit'
 import { ask, IconButton } from './ui'
 import { RECIPE_IDS, RECIPES } from '../../shared/clientRecipes'
+import { RISK_WORDS, whatsOpen } from '../../shared/whatsOpen'
+import type { OpenClient, OpenFrom, OpenRow } from '../../shared/whatsOpen'
 
 type Row = { bind?: true; bound?: { name: string; path: string; team?: string }; id: string; label: string; scopes: string[]; projects?: string[]; at: number; lastAt?: number; calls?: number; today?: number; daysLeft?: number; unused?: boolean; file: string }
 type Did = { at: number; method: string; target?: string; ok: boolean; why?: string; n?: number }
@@ -167,6 +170,60 @@ export function Terminals() {
         </table>
       ) : (
         <p className="muted small">None allowed.</p>
+      )}
+    </Group>
+  )
+}
+
+// What's open: the view's remote access, devices, Telegram, shared tabs, tunnels and never-asking profiles, with the
+// trusted clients clientList gives; a row's button calls what its own page does (an ask first where that page asks)
+export function WhatsOpen({ view, settings, openSec }: { view: OpenFrom; settings: { remoteLevel?: string }; openSec: (id: string) => void }) {
+  const [clients, setClients] = useState<OpenClient[] | null>(null)
+  const [err, setErr] = useState('')
+  const load = () => void api.call<OpenClient[]>('clientList').then(setClients, (e: Error) => setErr(e.message))
+  useEffect(load, [])
+  const rows = whatsOpen(view, { remoteLevel: settings.remoteLevel === 'answer' ? 'answer' : undefined }, clients ?? [])
+  const close = async (r: OpenRow) => {
+    const a = r.act
+    if ('open' in a) return openSec(a.open)
+    if (a.ask && !(await ask(a.ask, { ok: a.label, danger: true }))) return
+    setErr('')
+    await api.call(a.call, (a.params ?? {}) as never).catch((e: Error) => setErr(e.message))
+    if (r.kind === 'client') load()
+  }
+  const bind = (r: OpenRow) => void api.call('clientRotate', { id: r.id.slice('client:'.length) }).then(load, (e: Error) => setErr(e.message)) // its Allow card, in this window, binds it
+  const when = (at?: number) => (at ? new Date(at).toLocaleDateString([], { dateStyle: 'medium' }) : 'never')
+  return (
+    <Group title="What's open" hint={rows.length ? `${rows.length} open: what can reach Laki from outside this window now, the riskiest first` : 'Nothing is open: no remote access, device, Telegram, client, shared tab, tunnel or profile that never asks'}>
+      {err && <p className="err small">{err}</p>}
+      {rows.length > 0 && (
+        <ul className="open-list">
+          {rows.map(r => (
+            <li key={r.id} className="open-row">
+              <span className={`open-risk risk-${r.risk}`}>{RISK_WORDS[r.risk]}</span>
+              <span className="open-what">
+                <b>{r.label}</b>
+                <span className="muted small">
+                  {r.since !== undefined && ` · since ${when(r.since)}`}
+                  {r.kind === 'client' || r.kind === 'device' || r.lastUsed !== undefined ? ` · last used ${when(r.lastUsed)}` : ''}
+                  {r.until !== undefined && ` · until ${new Date(r.until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`}
+                  {r.unused && ' · unused'}
+                </span>
+                {r.notBound && (
+                  <span className="small">
+                    {' · not bound: '}
+                    <button type="button" className="link" data-tip="A new token, its Allow card in this window: the program that brings it first is the only one it works for" onClick={() => bind(r)}>
+                      bind it
+                    </button>
+                  </span>
+                )}
+              </span>
+              <button type="button" className={'open' in r.act ? '' : 'danger'} onClick={() => void close(r)}>
+                {r.act.label}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </Group>
   )
