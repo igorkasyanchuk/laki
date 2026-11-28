@@ -53,4 +53,5 @@ test("paste guard: asks only for a program's copy from another tab with a line b
   assert.notEqual(clipHash('ab'), clipHash('ba'))
   assert.equal(pasteSafe(cmd), '\x1b[200~echo one\rrm -rf ~/x\x1b[201~', 'the final break gone, bracketed')
   assert.equal(pasteSafe('a\x1b[201~\nb\r\n\n'), '\x1b[200~a\rb\x1b[201~', "a bracket in it can't end the paste early")
+  assert.equal(pasteSafe('echo one\r\nrm -rf ~/x\rls\n', false), 'echo one rm -rf ~/x ls', 'no bracketed paste mode: one line, no break to run it')
 })

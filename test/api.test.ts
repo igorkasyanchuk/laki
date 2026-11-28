@@ -612,5 +612,12 @@ test('fileSearchAll: every workspace of the project, its matches under it; a fil
   // a file both have from the base, untouched: found in each, not changed
   const both = await rig.rpc('fileSearchAll', { project: p.id, q: 'README', case: false })
   for (const g of both.groups) for (const f of g.files) if (!['cart.ts', 'notes.md'].includes(f.path)) assert.equal(f.changed, undefined, f.path)
+  // what landed on the base since a workspace branched isn't its change (its merge base, as the Changes view)
+  writeFileSync(join(rig.repo, 'README.md'), 'hello\nlanded on main\n')
+  execFileSync('git', ['commit', '-qam', 'on main'], { cwd: rig.repo, env: rig.env })
+  const landed = await rig.rpc('fileSearchAll', { project: p.id, q: 'hello' })
+  const readme = landed.groups.find((g: { ws: string }) => g.ws === a.id)?.files.find((f: { path: string }) => f.path === 'README.md')
+  assert.ok(readme, JSON.stringify(landed))
+  assert.equal(readme.changed, undefined, 'README.md changed on main only')
   await assert.rejects(rig.rpc('fileSearchAll', { project: p.id, q: '(x', regex: true }), /not a regex|git grep failed/)
 })

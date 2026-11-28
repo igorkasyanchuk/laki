@@ -34,5 +34,7 @@ export const clipHash = (s: string) => {
 // own copy, a paste back where it came from, or one line
 export const pasteAsks = (last: Clipped | undefined, text: string, tab: string) => !!last && last.tab !== tab && /[\r\n]/.test(text) && last.hash === clipHash(text)
 // "Paste, don't run": the final line break gone, the rest bracketed (a shell shows it to edit, its lines don't run),
-// any bracket inside it taken out so the text can't end the paste early
-export const pasteSafe = (text: string) => `\x1b[200~${text.replace(/\x1b\[20[01]~/g, '').replace(/[\r\n]+$/, '').replace(/\r?\n/g, '\r')}\x1b[201~`
+// any bracket inside it taken out so the text can't end the paste early. bracketed: the program asked for bracketed
+// paste (DECSET 2004); one that didn't would run each line break, so there its lines are joined into one by spaces
+export const pasteSafe = (text: string, bracketed = true) =>
+  (t => (bracketed ? `\x1b[200~${t.replace(/\r?\n/g, '\r')}\x1b[201~` : t.replace(/\r\n|\r|\n/g, ' ')))(text.replace(/\x1b\[20[01]~/g, '').replace(/[\r\n]+$/, ''))

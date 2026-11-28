@@ -99,6 +99,7 @@ export function usageScanStop() {
   worker = undefined
   save()
   void w?.terminate()
+  hostStopped = true // its exit below starts no next host
   hostSave()
   void hostWorker?.terminate()
 }
@@ -110,6 +111,7 @@ type HostKept = { at: number; files: Record<string, FileState> }
 let hostKept: Record<string, HostKept> | undefined
 let hostWorker: Worker | undefined
 let hostBusy = false
+let hostStopped = false
 function hostSave() {
   if (!hostKept) return
   daysWrite()
@@ -117,7 +119,7 @@ function hostSave() {
 }
 // the next host due (a project there, its connection up, its last scan an HOUR ago), then the one after
 export async function hostScan() {
-  if (!usageAllOn() || hostBusy) return
+  if (!usageAllOn() || hostBusy || hostStopped) return
   hostKept ??= readJson<{ hosts?: Record<string, HostKept> }>(hostsPath)?.hosts ?? {}
   const host = [...new Set(state.projects.filter(p => p.host && !p.archived && !p.kind).map(p => p.host!))].find(h => live.has(h) && Date.now() - (hostKept![h]?.at ?? 0) >= HOUR)
   const file = workerFile()
@@ -127,7 +129,12 @@ export async function hostScan() {
   if (!h) return void (hostBusy = false)
   const k = (hostKept[host] ??= { at: 0, files: {} })
   const input: ScanIn = { claude: [`${h.home}/.claude`], codex: [`${h.home}/.codex`], files: k.files, since: Date.now() - USAGE_KEEP * 864e5, host, ssh: [...sshOpts(host), host] }
-  const w = (hostWorker = new Worker(file, { workerData: input, resourceLimits: { maxOldGenerationSizeMb: 512 } }))
+  let w: Worker
+  try {
+    w = hostWorker = new Worker(file, { workerData: input, resourceLimits: { maxOldGenerationSizeMb: 512 } })
+  } catch (e) {
+    return void ((hostBusy = false), log(`usage scan, ${host}:`, e))
+  }
   const t = setTimeout(() => void w.terminate(), HOST_MS)
   t.unref?.()
   w.on('message', (m: ScanOut & { done?: true; error?: string }) => {

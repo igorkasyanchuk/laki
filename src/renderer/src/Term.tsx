@@ -412,7 +412,8 @@ export function Term({
         // which pastes text only, sees it
         onPasteCapture={e => {
           // text a program in another tab copied (OSC 52), with a line break: asked first, shown (pasteGuard, from
-          // Body); its safe choice sends it bracketed without its last line break (pasteSafe), as typed input
+          // Body); its safe choice sends it bracketed without its last line break (pasteSafe), as typed input (one line
+          // when the program never asked for bracketed paste)
           const said = !readOnly && xt ? e.clipboardData.getData('text/plain') : ''
           const asking = said ? props.current.pasteGuard?.(said) : undefined
           if (asking && xt) {
@@ -420,7 +421,7 @@ export function Term({
             e.stopPropagation()
             void asking.then(how => {
               if (!xt.term.element?.isConnected || !how) return
-              if (how === 'safe') xt.term.input(pasteSafe(said))
+              if (how === 'safe') xt.term.input(pasteSafe(said, xt.term.modes.bracketedPasteMode))
               else xt.term.paste(said)
               xt.term.focus()
             })

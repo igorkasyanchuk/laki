@@ -759,7 +759,7 @@ export async function fileSearch(o: { ws: string; q: string; case?: boolean; wor
 // fileSearchAll: the finder's All in the project: fileSearch in each of its workspaces that isn't archived, the same
 // limits each (SEARCH_MAX), SEARCH_ALL matches in all; one on an SSH host is skipped and named, as is one that failed (its
 // folder gone); a bad regex is the answer's error. Each file says changed: it differs from its workspace's base (the
-// Changes view's files: git diff --name-only <base>, its untracked ones too). ponytail: one workspace after another
+// Changes view's files: git diff --name-only against its merge base, its untracked ones too). ponytail: one workspace after another
 const SEARCH_ALL = 2000
 export async function fileSearchAll(o: { project: string; q: string; case?: boolean; word?: boolean; regex?: boolean }) {
   const p = state.projects.find(x => x.id === o.project)
@@ -789,11 +789,12 @@ export async function fileSearchAll(o: { project: string; q: string; case?: bool
   }
   return { groups, skipped, cut }
 }
-// a workspace's files that differ from its base, untracked ones too (none: no base, a folder's own workspace)
+// a workspace's files that differ from its base (its merge base, as the Changes view: not what landed on the base
+// since), untracked ones too (none: no base, a folder's own workspace)
 async function changedFiles(w: Workspace) {
   if (!w.base || w.kind !== 'worktree') return new Set<string>()
   const z = (args: string[]) => exec(w, 'git', ['--no-optional-locks', ...args]).then(r => r.stdout.split('\0').filter(Boolean), () => [] as string[])
-  const [diff, untracked] = await Promise.all([z(['diff', '--name-only', '-z', w.base]), z(['ls-files', '-z', '--others', '--exclude-standard'])])
+  const [diff, untracked] = await Promise.all([diffBase(w).then(b => z(['diff', '--name-only', '-z', b])), z(['ls-files', '-z', '--others', '--exclude-standard'])])
   return new Set([...diff, ...untracked])
 }
 

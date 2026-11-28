@@ -104,25 +104,26 @@ function hostSrc(ssh: string[], file: string): Src {
     close: async () => {},
   }
 }
-// a host's transcripts changed in the days kept: one find there, each with its inode, size and time (GNU's stat, else BSD's)
+// a host's transcripts changed in the days kept: one find there, each with its inode, size, time and birth time (GNU's
+// stat, else BSD's)
 async function hostJobs(i: ScanIn, stats: Map<string, Stat>): Promise<Job[]> {
   const days = Math.ceil((Date.now() - i.since) / 864e5) + 1
   const dirs = [...i.claude.map(r => `${r}/projects`), ...i.codex.map(r => `${r}/sessions`)].map(sq).join(' ')
   const find = `find -H "$@" -maxdepth 5 -type f -name '*.jsonl' -mtime -${days} -exec stat`
-  const out = await onHost(i.ssh!, `set --; for d in ${dirs}; do [ -d "$d" ] && set -- "$@" "$d"; done; [ $# -gt 0 ] || exit 0\nif stat -c %i / >/dev/null 2>&1; then ${find} -c '%i %s %Y %n' {} +; else ${find} -f '%i %z %m %N' {} +; fi\n`)
+  const out = await onHost(i.ssh!, `set --; for d in ${dirs}; do [ -d "$d" ] && set -- "$@" "$d"; done; [ $# -gt 0 ] || exit 0\nif stat -c %i / >/dev/null 2>&1; then ${find} -c '%i %s %Y %W %n' {} +; else ${find} -f '%i %z %m %B %N' {} +; fi\n`)
   const jobs: Job[] = []
   for (const l of out.toString('utf8').split('\n')) {
-    const m = /^(\d+) (\d+) (\d+) (\/.+)$/.exec(l)
+    const m = /^(\d+) (\d+) (\d+) (\S*) (\/.+)$/.exec(l) // birth: a number, 0 or - when the filesystem keeps none
     if (!m) continue
-    const f = m[4]
-    stats.set(f, { size: +m[2], mtime: +m[3] * 1000, ctime: +m[3] * 1000, ino: +m[1] })
+    const f = m[5]
+    stats.set(f, { size: +m[2], mtime: +m[3] * 1000, ctime: +m[3] * 1000, ino: +m[1], born: (Number(m[4]) || 0) * 1000 })
     const cl = i.claude.find(r => f.startsWith(`${r}/projects/`))
     const rel = cl ? f.slice(cl.length + 10).split('/') : []
     if (rel.length === 2) jobs.push({ file: f, agent: 'claude', chat: rel[1].slice(0, -6) })
     else if (rel.length === 4 && rel[2] === 'subagents') jobs.push({ file: f, agent: 'claude', chat: rel[1] })
     else if (i.codex.some(r => f.startsWith(`${r}/sessions/`)) && basename(f).startsWith('rollout-')) jobs.push({ file: f, agent: 'codex' })
   }
-  return jobs.sort((a, b) => (a.file < b.file ? -1 : 1)) // a codex thread before the ones it spawned (by name: its time)
+  return jobs.sort((a, b) => (a.file < b.file ? -1 : 1)) // by name (a codex rollout's: its time) where no birth time is kept: scan's sort is stable
 }
 
 async function jobs(i: ScanIn): Promise<Job[]> {
@@ -166,7 +167,7 @@ async function jobs(i: ScanIn): Promise<Job[]> {
 }
 
 const sqlite = (j: Job) => j.agent === 'gemini' || j.agent === 'opencode'
-type Stat = { size: number; mtime: number; ctime: number; ino: number }
+type Stat = { size: number; mtime: number; ctime: number; ino: number; born?: number } // born: a host's birth time, its listing's
 // a file's (a DB's: with its WAL) size, times and inode; none: gone
 async function statOf(j: Job): Promise<Stat | undefined> {
   const s = await stat(j.file).catch(() => undefined)
@@ -245,7 +246,7 @@ export async function scan(i: ScanIn, post: (o: ScanOut) => void | Promise<void>
   }
   // the oldest first (birth time, else mtime): a chat before its forks and resumes, whose copies of its answers are its
   const born = new Map<string, number>()
-  await Promise.all(all.map(async j => born.set(j.file, i.ssh ? stats.get(j.file)!.mtime : (s => (s ? s.birthtimeMs || s.mtimeMs : 0))(await stat(j.file).catch(() => undefined)))))
+  await Promise.all(all.map(async j => born.set(j.file, i.ssh ? (s => s.born || s.mtime)(stats.get(j.file)!) : (s => (s ? s.birthtimeMs || s.mtimeMs : 0))(await stat(j.file).catch(() => undefined)))))
   all.sort((a, b) => born.get(a.file)! - born.get(b.file)!)
   for (let b = 0; b < all.length; b += BATCH) {
     const recs: UseRec[] = []
@@ -275,7 +276,7 @@ export async function scan(i: ScanIn, post: (o: ScanOut) => void | Promise<void>
         } catch {
           return // unreadable now: next time
         }
-        const s: FileState = { ...st, ...got } as FileState
+        const s: FileState = { ...st, born: undefined, ...got } as FileState // born: the listing's, not kept
         if (s.id) byId.set(s.id, s)
         files[j.file] = s
         recs.push(...mine)
