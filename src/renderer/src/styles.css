@@ -2802,6 +2802,12 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 .ghosts.tiles { flex-direction: row; flex-wrap: wrap; justify-content: center; } /* My Desk's: tiles side by side */
 .ghosts.tiles .ghost { flex: 0 1 200px; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-height: 84px; text-align: left; }
 .todo-ghosts { align-self: stretch; text-align: left; }
+/* ui.tsx Ghosts' loading: skeleton rows while a list or table loads, two bars each in the text's own color, faint,
+   shimmering (.ai-shimmer: still under Reduce motion and Motion: None); a row's height as a real one's */
+.ghosts.skel .ghost { align-items: center; min-height: var(--h-l); }
+.ghosts.skel .ghost :is(b, span) { height: 0.7em; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 16%, transparent); }
+.ghosts.skel .ghost b { flex: none; width: 28%; }
+.ghosts.skel .ghost span { flex: 1; max-width: 45%; }
 .todo-ghosts .ghost { align-items: center; border: 0; background: none; padding: var(--sp-1) 0; }
 .todo-ghosts .done { text-decoration: line-through; color: var(--muted); }
 .ghost span { color: var(--muted); font-size: var(--fs-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -279,8 +279,22 @@ export function Countdown({ to }: { to: number }) {
 // the turn timer (settings.timers): since the earliest turn going among these tabs
 // B6: an empty page shows what it will hold: a few sample rows, faint, not for the screen reader or the pointer
 // children: the page's own rows, drawn from sample items (inert: no click, no Tab stop); rows: a title and a line each,
-// where a page has no row to borrow (My Desk's tiles are extensions)
-export function Ghosts({ rows, children, className = '' }: { rows?: [string, string][]; children?: ReactNode; className?: string }) {
+// where a page has no row to borrow (My Desk's tiles are extensions). loading: that many skeleton rows while a list or
+// table loads instead (their bars shimmer: .ai-shimmer, still under Reduce motion and Motion: None), busy for the
+// screen reader with a hidden Loading
+export function Ghosts({ rows, children, className = '', loading }: { rows?: [string, string][]; children?: ReactNode; className?: string; loading?: number }) {
+  if (loading)
+    return (
+      <div className={`ghosts skel ${className}`} role="status" aria-busy="true">
+        <span className="num-sr">Loading</span>
+        {Array.from({ length: loading }, (_, i) => (
+          <div key={i} className="ghost ai-shimmer" aria-hidden>
+            <b />
+            <span />
+          </div>
+        ))}
+      </div>
+    )
   return (
     <div className={`ghosts ${className}`} aria-hidden inert>
       {children ??

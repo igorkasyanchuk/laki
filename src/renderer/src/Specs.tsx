@@ -195,7 +195,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
             </div>
           </div>
           {list === null ? (
-            <p className="muted small">Loading…</p>
+            <Ghosts loading={3} />
           ) : shown.length ? (
             <div className="plans-rows">{shown.map(row)}</div>
           ) : (

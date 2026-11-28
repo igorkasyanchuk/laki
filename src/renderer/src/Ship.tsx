@@ -8,6 +8,7 @@ import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } fro
 import { risksOf } from '../../shared/walk'
 import { Modal } from './panels'
 import { shipPrimary } from './text'
+import { Ghosts } from './ui'
 
 type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string }
 export type ShipMode = 'commit' | 'push' | 'pr'
@@ -163,7 +164,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
         )}
         <div className="ship-cols">
           <div className="ship-files">
-            {!d && !err && <div className="muted small">Loading…</div>}
+            {!d && !err && <Ghosts loading={3} />}
             {d && (
               <div className="ship-head small muted">
                 <label>

@@ -3,7 +3,7 @@
 // sign-in, at most every 5 minutes (usage.ts); Settings › Appearance picks the agents. Under them, today's tokens and
 // their ≈ cost at API prices (the daemon's meters, View.today); and the words a tab's context and usage are said in.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Backdrop, Icon, IconButton, Page, act } from './ui'
+import { Ghosts, Backdrop, Icon, IconButton, Page, act } from './ui'
 import { ago as agoOf } from './Info'
 
 import { AGENT_NAMES, AI_FROM, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type OwnPrice, ownPriceOk, QUOTA_MAX, type QuotaSource, type Today, type UsageWindow, usageOld } from '../../shared/types'
@@ -526,7 +526,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
           </span>
         </div>
         {err && <p className="warn">{err}</p>}
-        {!d && !err && <p className="muted">Loading…</p>}
+        {!d && !err && <Ghosts loading={4} />}
         {d && (
           <>
             <div className="usage-tiles">

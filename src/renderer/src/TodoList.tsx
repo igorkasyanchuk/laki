@@ -55,7 +55,7 @@ export default function TodoListPage({ api, onClose }: { api: TodoListApi; onClo
           </div>
         )}
         {!list ? (
-          !err && <p className="muted small">Loading…</p>
+          !err && <Ghosts loading={3} />
         ) : (
           <SpecEditor
             initial={{ blocks: list.blocks.length ? list.blocks : FIRST }}

@@ -11,7 +11,7 @@ import { NotesView } from './panels'
 import { at, soon, WHERE } from './Schedules'
 import { Says } from './SettingsKit'
 import { ProjectSection } from './SettingsProject'
-import { ask, Icon, IconButton, keep, load, Page, Switch } from './ui'
+import { Ghosts, ask, Icon, IconButton, keep, load, Page, Switch } from './ui'
 
 export const PROJECT_TABS = [
   ['notes', 'Notes'],
@@ -142,7 +142,7 @@ function Specs({ specs }: { specs: NonNullable<ProjectApi['specs']> }) {
         </button>
       </div>
       {list === null ? (
-        <p className="muted small">Loading…</p>
+        <Ghosts loading={3} />
       ) : list.length ? (
         <div className="sched-list">
           {list.map(x => (

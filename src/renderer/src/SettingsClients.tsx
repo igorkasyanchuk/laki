@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { Group } from './SettingsKit'
-import { ask, IconButton } from './ui'
+import { Ghosts, ask, IconButton } from './ui'
 import { RECIPE_IDS, RECIPES } from '../../shared/clientRecipes'
 import { RISK_WORDS, whatsOpen } from '../../shared/whatsOpen'
 import type { OpenClient, OpenFrom, OpenRow } from '../../shared/whatsOpen'
@@ -45,7 +45,7 @@ export function TrustedClients({ showWorkspaces, copy }: { showWorkspaces: (labe
     <Group title="Trusted clients" hint="Apps outside Laki (an MCP server, a script) that drive it with a token of their own, within the scopes you allowed">
       {err && <p className="err small">{err}</p>}
       {rows === null ? (
-        <p className="muted small">Loading…</p>
+        <Ghosts loading={3} />
       ) : rows.length ? (
         <table className="clients">
           <thead>
@@ -141,7 +141,7 @@ export function Terminals() {
     <Group title="Terminals" hint="Terminals outside Laki you allowed to run laki as you. One goes when it closes, or after 12 hours with no call">
       {err && <p className="err small">{err}</p>}
       {rows === null ? (
-        <p className="muted small">Loading…</p>
+        <Ghosts loading={3} />
       ) : rows.length ? (
         <table className="clients">
           <thead>

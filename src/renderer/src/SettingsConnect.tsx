@@ -4,7 +4,7 @@ import { ANSWER_WHY, answerOk, type InHook, type NamedTunnel, type SimCheck, typ
 import { openExternal } from './api'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Group, Says } from './SettingsKit'
-import { Icon, IconButton, Switch } from './ui'
+import { Ghosts, Icon, IconButton, Switch } from './ui'
 import { QR } from './Tunnel'
 
 // the webhook's formats (Settings › Phone pushes): id, name, an example URL
@@ -1071,7 +1071,7 @@ function RemoteActivity({ load }: { load: NonNullable<RemoteApi['log']> }) {
     <Group title="Activity" hint="What was done over remote access, from which device, and when it started, paired, unlocked, took a wrong PIN or stopped. Only on this Mac" act={<button type="button" onClick={() => (open ? load().then(setList, () => {}) : setOpen(true))}>{open ? 'Refresh' : 'Show'}</button>}>
       {open && (
         <div className="setting-box remote-log">
-          {!list ? <p className="muted small">Loading…</p> : !list.length ? <p className="muted small">Nothing yet.</p> : list.map((e, i) => (
+          {!list ? <Ghosts loading={3} /> : !list.length ? <p className="muted small">Nothing yet.</p> : list.map((e, i) => (
             <div key={i} className="remote-log-row small">
               <span className="muted mono">{new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
               {e.device && <b>{e.device}</b>}

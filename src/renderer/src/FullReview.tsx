@@ -22,7 +22,7 @@ import { HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, 
 import { ago, Avatar } from './Info'
 import { Folded, Markdown } from './MarkdownView'
 import type { PanelApi, Thread } from './SidePanel'
-import { Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
+import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
 import { fileTree, hunkNext, prName, prNo, reviewList } from './text'
 import './review.css'
 import { reviewFile } from './reviewFile'
@@ -1118,7 +1118,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
               ) : (
                 <>
                   {thErr && <div className="warn small">{thErr}</div>}
-                  {!threads && !thErr && <span className="muted small">Loading…</span>}
+                  {!threads && !thErr && <Ghosts loading={2} />}
                   {threads && !live.length && <span className="muted small">{resolved.length ? 'No open review comments' : 'No review comments on the code'}</span>}
                   {live.map(t => (
                     <div key={threadKey(t)} className="fr-gh">
@@ -1148,7 +1148,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                   )}
                   <h4 className="fr-talk-head">Conversation</h4>
                   {talkErr && <div className="warn small">{talkErr}</div>}
-                  {!talk && !talkErr && <span className="muted small">Loading…</span>}
+                  {!talk && !talkErr && <Ghosts loading={2} />}
                   {talk && !talk.length && <span className="muted small">No comments on the PR itself</span>}
                   {talk?.map((c, i) => (
                     <div key={`${c.at}:${i}`} className="sp-comment fr-talk">

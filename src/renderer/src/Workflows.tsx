@@ -360,7 +360,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
               {!!mine?.length && <span className="muted small">{mine.length}</span>}
             </div>
             {mine === null ? (
-              <p className="muted small">Loading…</p>
+              <Ghosts loading={3} />
             ) : mine.length ? (
               <Grouped
                 items={mine}
@@ -1395,7 +1395,7 @@ function HistoryDialog({ item, dirty, api, onClose, onBack }: { item: WorkflowIt
   return (
     <Modal title={`History · ${item.name}`} onClose={onClose} wide>
       {list === null ? (
-        <p className="wf-hint">Loading…</p>
+        <Ghosts loading={3} />
       ) : !list.length ? (
         <p className="wf-hint">No earlier versions yet: each save keeps the one before it (the last 20).</p>
       ) : (
@@ -2768,7 +2768,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
     const t = setInterval(() => api.call<FlowRun>('flowGet', { id }).then(setR, () => {}), 3000)
     return () => clearInterval(t)
   }, [mode, id, entry?.status])
-  if (!r) return <div className="wf-empty">Loading…</div>
+  if (!r) return <Ghosts loading={3} />
   const over = ended(r)
   const w = ws.find(x => x.id === r.ws)
   const lit: Lit = { state: {}, taken: new Set(), visits: r.visits, kids: Object.assign({}, ...Object.values(r.par ?? {})) }

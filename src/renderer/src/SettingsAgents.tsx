@@ -6,7 +6,7 @@ import { heardText, micTest, TEST_MS, useLevel } from './voice'
 import { SILENCES } from '../../shared/talk'
 import { api, bridge } from './api'
 import { Group, Says } from './SettingsKit'
-import { ask, askText, Icon, IconButton, Switch } from './ui'
+import { Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
 import { BACKENDS, money, tokens } from './Ai'
 import { mostRoom } from './Usage'
 import { shortPath } from './text'
@@ -716,7 +716,7 @@ export function SkillSection({ api }: { api: SkillApi }) {
           </button>
         </div>
       )}
-      {!rows && !err && <div className="muted small">Loading…</div>}
+      {!rows && !err && <Ghosts loading={3} />}
       {SKILL_KINDS.filter(([k]) => rows?.some(r => (r.skill ?? 'laki') === k)).map(([k, title, what]) => (
         <Group key={k} title={title} hint={`Teaches them to ${what}.`}>
           {rows!.filter(r => (r.skill ?? 'laki') === k).map(r => (
@@ -815,7 +815,7 @@ export function WhatItSees({ agent, projects, project: first, onType }: { agent:
         </label>
       </div>
       {err && <p className="err small">{err}</p>}
-      {!c && !err && <p className="muted small">Reading…</p>}
+      {!c && !err && <Ghosts loading={2} />}
       {c && (
         <>
           <h4>Rules, in the order it reads them</h4>
@@ -1035,7 +1035,7 @@ export function AgentCalls() {
   const [r, setR] = useState<Calls | null>(null)
   const [open, setOpen] = useState('')
   useEffect(() => void api.call<Calls>('agentCalls').then(setR, () => setR({ days: 7, rows: [], unused: [] })), [])
-  if (!r) return <div className="muted small">Reading…</div>
+  if (!r) return <Ghosts loading={3} />
   return (
     <>
       {r.rows.length ? (

@@ -10,7 +10,7 @@ import { HideTests, OnlyTests, useHideTests, Near, SplitToggle, useSplit, AnnotR
 import type { Annotations, MergeMethod, TurnKept } from '../../shared/types'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
 import { type actionsFor, csvSep, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
-import { ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
+import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
 
 export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
 export type FileList = { files: string[]; changed: Record<string, string>; cut?: boolean; ignored?: string[] } // changed: M, A, D, R; ignored: what git ignores, asked for (a folder: one entry ending in /)
@@ -240,7 +240,7 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
       <div className="sp-body sp-tree">
         <ScrollEdge />
         {err && <div className="warn small pad">{err}</div>}
-        {!d && !err && <div className="muted small pad">Loading…</div>}
+        {!d && !err && <Ghosts className="pad" loading={4} />}
         {query
           ? found.map(f => (
               <div key={f} className={`sp-row ${sel === f ? 'sel' : ''}`} data-tip={f} {...act(() => (setSel(f), preview(f)), look(f))} {...drag(f)} onContextMenu={e => (setSel(f), menu(e, f, false))}>
@@ -587,7 +587,7 @@ function CommitView({ api, c, onBack }: { api: PanelApi; c: Commit; onBack: () =
       </div>
       <div className="sp-body" ref={scroller}>
         {err && <div className="warn small pad">{err}</div>}
-        {!d && !err && <div className="muted small pad">Loading…</div>}
+        {!d && !err && <Ghosts className="pad" loading={4} />}
         {d && !files.length && <div className="muted small pad">This commit changes no file's text.</div>}
         {files.map((f, i) => (
           <div key={f.path} className="sp-change">
@@ -638,7 +638,7 @@ function ReviewTab(p: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void;
             <IconButton icon="refresh" title="Refresh" onClick={reload} />
           </h3>
           {err && <div className="warn small">{err}</div>}
-          {!threads && !err && <span className="muted small">Loading…</span>}
+          {!threads && !err && <Ghosts loading={2} />}
           {threads && !open.length && <span className="muted small">{resolved.length ? 'No open review comments' : 'No review comments'}</span>}
           {open.map(t => (
             <ThreadCard key={threadKey(t)} t={t} api={p.api} {...props(t)} acts={{ head: pr.head, done: reload }} />

@@ -22,7 +22,7 @@ import { Markdown } from './MarkdownView'
 import { Modal } from './panels'
 import { PromptInput, useDraft } from './PromptInput'
 import { extAgent, KitHero, SourceField, StudioSessions, WidgetCard, type WidgetsApi } from './Settings'
-import { ask, askText, escapes, Icon, IconButton, ON, Page, Switch, useMenu } from './ui'
+import { Ghosts, ask, askText, escapes, Icon, IconButton, ON, Page, Switch, useMenu } from './ui'
 import { extMenuItems } from './extMenu'
 import { CELL_W, CellButton, Glyph, inWs, status, type WidgetApi, WidgetBody } from './Widgets'
 import { bindable, Builder, DataTree } from './Builder'
@@ -1114,7 +1114,7 @@ function Inspector({ w, cfg, tab, draft, setDraft, copy }: { w: WidgetView; cfg:
         )}
       </div>
       {files === null ? (
-        <p className="muted small">Reading…</p>
+        <Ghosts loading={3} />
       ) : (
         <FileView w={w} cfg={cfg} files={files} sel={draft && Object.hasOwn(files, draft.path) ? draft.path : sel && Object.hasOwn(files, sel) ? sel : (Object.keys(files).find(f => f === 'widget.json') ?? Object.keys(files)[0] ?? '')} onSel={setSel} draft={draft} setDraft={setDraft} onSaved={() => setRead(n => n + 1)} />
       )}
@@ -1185,7 +1185,7 @@ function Examples({ w, cfg, files, onShown }: { w: WidgetView; cfg: WidgetsApi; 
         )}
       </div>
       {files === null ? (
-        <p className="muted small">Reading…</p>
+        <Ghosts loading={3} />
       ) : !all.length ? (
         <p className="muted small">None: widget.json’s sample and files in fixtures/ (busy.json, empty.json…) show here. Edit them in Files.</p>
       ) : (
