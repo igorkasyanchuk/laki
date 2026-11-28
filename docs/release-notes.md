@@ -11,6 +11,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Text a program copied in one terminal tab (vim, tmux, ssh) is shown before it's pasted into another with a line break in it: paste it without running it, as it is, or not.
 - On Linux, Laki updates itself only from a release whose checksums carry Laki's own signature; a missing or wrong one stops the update and says why.
 - Settings › Security › What's open: everything that can reach Laki from outside the window, the riskiest first, when each was last used, and one button that closes it. [Try it](laki://settings/security)
+- A profile whose agent has no plan limits Laki reads says why: OpenCode and Pi run on many providers, a quota source covers them.
 - The status bar shows `$PORT` as its globe alone (its popup says the port, whether it listens, and opens it), and all its text in one font and size; Needs you's ✕ and Snooze take no room until you point at the card.
 
 ## 0.69.0 · Nov 28, 2026

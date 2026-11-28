@@ -7,6 +7,7 @@ import { hasCap } from '../../shared/caps'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
 import { type Suggestion, GOAL_SAYS, REPO, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { capOf } from '../../shared/agentCaps'
 import { api, bridge, fileOf, openExternal, openKeptLink } from './api'
 import icon from './icon.svg'
 import { Glyph, rollup } from './Glyph'
@@ -663,7 +664,7 @@ const ZONE = (() => {
 const pad = (n: number) => String(n).padStart(2, '0')
 const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 // why a profile shows no plan left (StartChip's After usage limit resets, the profile list's tooltip): known, the usage read
-const noLimitOf = (agent: string | undefined, known: boolean) => (!agent || !LIMIT_AGENTS.includes(agent) ? `${agent ?? 'This agent'} has no plan limits Laki reads: ${LIMIT_AGENTS.join(', ')} only` : !known ? "Laki can't read this account's plan usage (signed out, or Settings › Theme & type turned it off)" : undefined)
+const noLimitOf = (agent: string | undefined, known: boolean) => (!agent || !LIMIT_AGENTS.includes(agent) ? (r => (typeof r === 'string' ? r : `${agent ?? 'This agent'} has no plan limits Laki reads: ${LIMIT_AGENTS.join(', ')} only`))(capOf(agent, 'limits')) : !known ? "Laki can't read this account's plan usage (signed out, or Settings › Theme & type turned it off)" : undefined)
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 function StartChip({ start, onStart, agent, account, usageAt, off }: { start?: number | 'limit'; onStart: (s?: number | 'limit') => void; agent?: string; account?: string; usageAt: number; off?: string }) {
   const [open, setOpen] = useState(false)
