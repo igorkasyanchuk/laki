@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.70.0 · Nov 28, 2026
 
 - An Antigravity chat resumed after a restart no longer shows as waiting for you: its start's sign-in check counts as an ask only while its login menu is on screen.
 - Telegram names a workspace you never named by its words (do-we-need-to is *do we need to*), in its pushes too, and `/screen` takes those words; a screen sent there drops its rule lines, so it wraps less on a phone.
