@@ -720,6 +720,20 @@ export function taskTitle(prompt: string, words = 6) {
   return c.length > 36 ? `${c.slice(0, 35).join('').trimEnd()}…` : t
 }
 
+// a workspace's name as shown: one that numbers its PR (pr-14885-sq3-…, Review PR 14810 …, #14810) shows the PR's title,
+// whatever named it (a prompt's words, a template, gh failing as it was made: pr-<n>)
+export function wsShown(w: { id: string; name?: string; pr?: { number: number; title?: string } }) {
+  const n = w.name || w.id
+  return w.pr?.title && new RegExp(`(?:\\bpr[\\s#-]*|#)${w.pr.number}\\b`, 'i').test(n) ? w.pr.title : n
+}
+// its name in words for outside the window (Telegram, a phone's push): as shown, or, no name kept, its id's words (the
+// id is its first prompt's or its typed name's words: do-we-need-to is "do we need to"); one made with no prompt
+// (ws-k3x9) as it is
+export function wsWords(w: { id: string; name?: string; pr?: { number: number; title?: string } }) {
+  const n = wsShown(w)
+  return n !== w.id || /^ws-[a-z0-9]{4}$/.test(n) ? n : n.replace(/[-_]+/g, ' ').trim() || n
+}
+
 // how an agent starts: one of AGENTS with extra args, or any command; env on top of the project's
 // off: switched off in Settings: out of the pickers (new tab, new workspace, races, scheduled tasks); its tabs still start
 // a profile (Settings › Agents & profiles; the code's word is preset): how an agent starts. laki: false: no note about

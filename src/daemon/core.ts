@@ -5616,7 +5616,7 @@ export function sweepRunning(now = Date.now()) {
     const screen = tracked(t) && !HOOKED.has(t.preset!) && !r?.hooked // no hooks: the screen and title are all it says
     // unless it says over OSC 7501 (programSeen): working or asking is its word; idle, done or error with the tab still
     // running (a send it took no turn for: a /command) ends as a quiet screen does
-    const native = screen && t.preset !== 'acp' ? s?.program.root()?.state : undefined
+    const native = screen && t.preset !== 'acp' && s ? rootOf(s)?.state : undefined
     if (native === 'working' || native === 'blocked') continue
     if (screen && !native && s && !s.exited && r && r.status !== 'idle') {
       const asks = ASKS.test(s.title)
@@ -5676,8 +5676,15 @@ function hookWhy(t: Tab, ws: Workspace) {
 // runs a turn, blocked waits (its ask still read off the screen), idle or done ends one, error fails it. Status only:
 // never an answer
 const natives = new Map<string, NativeSeen>()
-function programSeen(tab: Tab, s: Session) {
+// agy says blocked:kind=auth ("Sign in required") as every start begins, before it has read its saved sign-in, and may
+// say nothing more once it has (a resumed chat after a restart: its prompt up, the tab held waiting with no menu). Only
+// its login menu on screen makes that one an ask. ponytail: a menu drawn after the 2 s settle waits for its next report
+function rootOf(s: Session) {
   const root = s.program.root()
+  return root?.state === 'blocked' && root.kind === 'auth' && !s.ask() ? undefined : root
+}
+function programSeen(tab: Tab, s: Session) {
+  const root = rootOf(s)
   if (!root || !tab.preset || !tracked(tab) || asleep.has(tab.id) || s.exited) return
   const n = natives.get(tab.preset) ?? { agree: 0, differ: 0 }
   natives.set(tab.preset, n)

@@ -800,8 +800,8 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
   - Resting on an action shows what it sends or runs.
 
 **Status bar** (bottom): the branch (short, without the branch prefix; hover for all of it and its base, click to
-show it whole: Laki remembers), `$PORT` (green while something listens on it) and the other
-listening ports (click one to open it in the browser; a name from `.laki.json`'s `ports` beside it; ✕ stops what
+show it whole: Laki remembers), `$PORT` as a globe (green while something listens on it; its popup says the port
+and opens it) and the other listening ports (click one to open it in the browser; a name from `.laki.json`'s `ports` beside it; ✕ stops what
 listens there, after you confirm: SIGTERM, then SIGKILL 3 seconds later if it's still there; only your own processes
 of that workspace; not what an agent listens on itself, such as its browser bridge or an MCP server, nor a browser it
 tests in: a dev server it starts shows), the PR (click to open it; a right click copies its link or `#number`), its CI (`✓ 4/4`,
@@ -810,7 +810,8 @@ right click for *Refresh from GitHub*), *⚠ conflicts* when it has merge confli
 switches (see PRs below), and
 the workspace's path, short (`~/…/app/fix-login`; hover for all of it) with a button that copies the whole path.
 
-**Expose to the world** (the globe next to `$PORT` and each listening port): publishes the port at a random
+**Expose to the world** (the globe for `$PORT`, the workspace's own port, and the one next to each listening port;
+`$PORT`'s popup says its number, whether something listens on it, and opens it): publishes the port at a random
 `https://….trycloudflare.com` link through Cloudflare Quick Tunnels, with no Cloudflare account, or at a permanent
 address on your own domain (below). It needs
 `cloudflared` on your PATH (`brew install cloudflared`; the popup says so when it's missing).

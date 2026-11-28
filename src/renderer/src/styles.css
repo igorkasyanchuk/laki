@@ -601,10 +601,10 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .need-acts button { text-align: center; }
 /* each card's chevron shows or hides its detail; Earlier folds the stale finishes (done a while ago), dimmed */
 .need-chev { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin: -2px -4px -2px 0; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: var(--cur-act); }
-.need-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin: -2px 0; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: var(--cur-act); opacity: 0; }
-.need:is(:hover, :focus-within) .need-x, .need-x:focus-visible { opacity: 1; }
+.need-x { flex: none; display: none; place-items: center; width: 18px; height: 18px; margin: -2px 0; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: var(--cur-act); } /* ✕ and Snooze take no room till hover or focus: the time sits by the chevron */
+.need:is(:hover, :focus-within) .need-x { display: grid; }
 .need-x:hover { color: var(--fg); background: var(--hover); }
-@media (hover: none) { .need-x { opacity: 1; } }
+@media (hover: none) { .need-x { display: grid; } }
 .need-chev:hover { background: var(--hover); color: var(--fg); }
 .need.need-stale { opacity: 0.7; }
 .need-earlier { display: flex; align-items: center; gap: var(--sp-3); }
@@ -2172,6 +2172,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .tunnel-btn:hover { color: var(--fg); background: none; }
 .tunnel-btn.on { color: var(--accent-ink); }
 .tunnel-btn.starting { color: var(--waiting); }
+.tunnel-btn.listening:not(.on, .starting, :hover) { color: var(--done); } /* $PORT's globe: green while something listens on it, as $PORT was */
 /* a daemon older than the app (ui.tsx StaleDaemon): a bar at the top of the main area, hard to miss; its words in --fg
    (--waiting on its tint is under 3:1 in the light themes) */
 .stale-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); padding: var(--sp-4) var(--sp-5); background: color-mix(in srgb, var(--waiting) 18%, var(--bg)); border-bottom: 1px solid var(--waiting); color: var(--fg); font: var(--fs-3)/1.4 var(--ui-font); }
@@ -2213,6 +2214,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .bg-foot { display: flex; align-items: center; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .tunnel-pop a { color: var(--accent-ink); }
 .tunnel-head { display: flex; align-items: center; gap: var(--sp-4); }
+.tunnel-port { display: flex; align-items: center; gap: var(--sp-3); } /* $PORT's line: the status bar's globe for it */
 .tunnel-qr { width: 200px; height: 200px; align-self: center; border-radius: var(--r-m); }
 .tunnel-code { display: flex; align-items: center; gap: var(--sp-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-4); }
 .tunnel-code code { flex: 1; min-width: 0; word-break: break-all; font: var(--fs-2) var(--mono); }
@@ -4140,9 +4142,9 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 
 .form label.tunnel-host:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 
-/* V2: the status bar in the interface font; only what you'd type stays mono: the branch, the port */
+/* V2: the status bar in the interface font, its text one size (the bar's --fs-1): the branch, the ports and Artifacts too */
 .status * { font-family: inherit; }
-.status :is(.sb-branch, .port-item, .port-item *) { font-family: var(--mono); }
+.status :is(.listen, .pr, .sb-say) { font-size: inherit; }
 /* a Markdown file's card: as wide as a page's column (LinkPeek's left keeps its 680 on screen), the text as Reader's */
 .link-peek.md { width: min(680px, calc(100vw - 24px)); max-width: none; }
 .link-peek .lp-md { max-height: min(560px, 70vh); overflow: auto; overscroll-behavior: contain; }

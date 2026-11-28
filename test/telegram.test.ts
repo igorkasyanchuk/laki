@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { AGENT_NO, clientMethod, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
 import { esc, scrub, tgHtml } from '../src/daemon/telegram.ts'
-import { mdToTg } from '../src/shared/tgmd.ts'
+import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
+import { wsWords } from '../src/shared/types.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const TOKEN = '11111:fake-secret-fake-secret-fake-secret'
@@ -540,6 +541,15 @@ test("Markdown to Telegram's HTML: code, bold, italic, links, lists, quotes, hea
   const p = { event: 'done', workspace: 'w', tab: 't', agent: 'claude', question: '**Ready**: run `npm test`' } as const
   assert.equal(tgHtml(p), '<b>claude in w is done</b>\n<b>Ready</b>: run <code>npm test</code>')
   assert.doesNotMatch(tgHtml({ ...p, question: `${'x'.repeat(400)}\n\`\`\`\ncode\n\`\`\`` }), /blockquote/)
+})
+
+test("a screen for a phone: no rule lines, trailing spaces or runs of blank lines; a workspace never named, as words", () => {
+  assert.equal(tgScreen('\n╭────────╮\n│ > hi   │   \n╰────────╯\n\n\n\n● done  \n───────────\n? for shortcuts\n\n'), '│ > hi   │\n\n● done\n? for shortcuts')
+  assert.equal(tgScreen('\n   ● Ran 2\n     done'), '   ● Ran 2\n     done') // the first line's indent kept
+  assert.equal(wsWords({ id: 'do-we-need-to' }), 'do we need to')
+  assert.equal(wsWords({ id: 'do-we-need-to', name: 'аналіз' }), 'аналіз')
+  assert.equal(wsWords({ id: 'ws-k3x9' }), 'ws-k3x9') // made with no prompt: its id
+  assert.equal(wsWords({ id: 'pr-14810', pr: { number: 14810, title: 'Fix the cart' } }), 'Fix the cart')
 })
 
 test('buttons: /menu › a project › a workspace (⬆ ⬇ ⬅); Talk here; where to?; a new task; a voice note heard', async t => {

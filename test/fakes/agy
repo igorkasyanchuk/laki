@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // fake agy (Antigravity CLI, the gemini agent): records its args, no hooks: says what it does over OSC 7501 once the
 // terminal answers its query (as agy does), shows "esc to cancel" while it works; "ask…" blocks on a permission menu
-// until 1; a /command takes no turn (no report); on exit prints its resume line, agy --conversation=<id>
+// until 1; a /command takes no turn (no report); on exit prints its resume line, agy --conversation=<id>. A resumed chat
+// (-c, --conversation) leaves the "Sign in required" report agy sends as it starts standing at its prompt; "signin"
+// works, then asks for a sign-in on its login menu
 const fs = require('fs')
 const args = process.argv.slice(2)
 fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'agy', tab: process.env.LAKI_TAB, args, ...(process.env.HTTPS_PROXY && { proxy: process.env.HTTPS_PROXY }), ...(process.env.AGY_CLI_DISABLE_AUTO_UPDATE && { noUpdate: process.env.AGY_CLI_DISABLE_AUTO_UPDATE }) }) + '\n')
@@ -21,6 +23,7 @@ const turn = all => {
   if (t.startsWith('/')) return void process.stdout.write(`${t}: done here, no turn\r\n> `) // a command of its own: no OSC 7501
   say('working')
   process.stdout.write('⠋ Thinking... (esc to cancel)\r\n')
+  if (t === 'signin') return void setTimeout(() => (say('blocked:kind=auth'), process.stdout.write('Select login method:\r\n> 1. Google OAuth\r\n  2. Use a Google Cloud project\r\n')), 200)
   if (t.startsWith('ask')) return void setTimeout(() => ((asking = t), say('blocked:kind=permission'), process.stdout.write('Allow this command?\r\n❯ 1. Allow once\r\n  2. Deny\r\n')), 200)
   if (t.startsWith('fail')) return void setTimeout(() => (process.stdout.write('Error: the model is overloaded\r\n> '), say('error')), 300)
   setTimeout(() => (process.stdout.write(`answer: ${t}\r\n> `), say('done')), 300)
@@ -35,7 +38,7 @@ const start = () => {
   started = true
   const i = args.indexOf('-i')
   if (i >= 0) turn(args[i + 1])
-  else (process.stdout.write('> '), say('idle'))
+  else (process.stdout.write('> '), say('idle'), (args.includes('-c') || args.some(a => a.startsWith('--conversation='))) && say('blocked:kind=auth'))
 }
 process.stdout.write('\x1b]7501;?\x07') // does the terminal speak it? (agy asks first)
 const wait = setTimeout(start, 1000)

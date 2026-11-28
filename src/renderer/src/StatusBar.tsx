@@ -162,15 +162,8 @@ export function statusBarOf(app: AppCtx) {
             <>
               {!project?.kind && ( // a terminal in your home folder: no $PORT of its own to show
               <span className="port-item">
-                <button
-                  className={`listen ${portUp ? '' : 'port-main'}`}
-                  data-tip={`$PORT · ${portUp ? 'listening · ' : ''}open http://localhost:${ws.port}`}
-                  onClick={() => openPort(ws.port)}
-                >
-                  $PORT {ws.port}
-                  {ws.portNames?.[ws.port] && <span className="port-name">{ws.portNames[ws.port]}</span>}
-                </button>
-                <TunnelButton key={ws.id} port={ws.port} tunnel={ws.tunnels?.find(t => t.port === ws.port)} api={tunnelApi(ws)} />
+                {/* only its globe: the popup says $PORT, whether it listens, and opens it */}
+                <TunnelButton key={ws.id} port={ws.port} tunnel={ws.tunnels?.find(t => t.port === ws.port)} api={tunnelApi(ws)} main={{ up: portUp, name: ws.portNames?.[ws.port], open: () => openPort(ws.port) }} />
                 {portStop(ws, ws.port)}
               </span>
               )}

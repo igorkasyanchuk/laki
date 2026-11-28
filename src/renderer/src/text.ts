@@ -2,7 +2,7 @@
 
 import { tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
-import { HIDDEN, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { HIDDEN, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 // a group's defaults for a new workspace under it (Edit group): where it's made, permission mode ('ask': Ask first),
@@ -51,12 +51,7 @@ export const noteCut = (s: string) => (s.length > NOTE_MAX ? `${s.slice(0, NOTE_
 // the app has
 export const noteWhole = (s: string) => s.length <= NOTE_MAX && !HIDDEN.test(s)
 
-// a workspace's name as shown: one that numbers its PR (pr-14885-sq3-…, Review PR 14810 …, #14810) shows the PR's title,
-// whatever named it (a prompt's words, a template, gh failing as it was made: pr-<n>)
-export function wsShown(w: { id: string; name?: string; pr?: { number: number; title?: string } }) {
-  const n = w.name || w.id
-  return w.pr?.title && new RegExp(`(?:\\bpr[\\s#-]*|#)${w.pr.number}\\b`, 'i').test(n) ? w.pr.title : n
-}
+export { wsShown } // shared: Telegram's words for a workspace build on it (wsWords)
 
 // a path for the status bar: ~ for the home folder, and only the last two folders of a long one
 export function shortPath(p: string) {

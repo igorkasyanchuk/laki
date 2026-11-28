@@ -58,3 +58,15 @@ export function mdToTg(md: string): string {
   flush()
   return out.join('\n')
 }
+
+// a terminal's screen for a phone (/screen, a card's 📺). A bot can't set a font size (the reader's own text size
+// does), so it's made narrower instead: no rule lines (a box's ──── wraps into rows of them on a phone), no trailing
+// spaces, one blank line at most between others, none at the ends
+export const tgScreen = (s: string) =>
+  s
+    .split('\n')
+    .map(l => l.trimEnd())
+    .filter(l => !l || !/^[\s─━═╌╍┄┅╭╮╰╯┌┐└┘├┤┬┴┼│|-]+$/.test(l))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+|\n+$/g, '') // its first line's indent kept: it lines up with the rest

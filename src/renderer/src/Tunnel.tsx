@@ -39,21 +39,23 @@ export const RELEASES = 'https://github.com/cloudflare/cloudflared/releases'
 // the ports to list: the listening ones, and any with a tunnel (it stays visible after its server stops)
 export const portsOf = (listening: number[] = [], tunnels: Tunnel[] = []) => [...new Set([...listening, ...tunnels.map(t => t.port)])].sort((a, b) => a - b)
 
-export function TunnelButton({ port, tunnel, api }: { port: number; tunnel?: Tunnel; api: TunnelApi }) {
+// main: the workspace's own port ($PORT): the status bar shows only this globe for it, its popup says the port first
+export type PortMain = { up: boolean; name?: string; open: () => void }
+export function TunnelButton({ port, tunnel, api, main }: { port: number; tunnel?: Tunnel; api: TunnelApi; main?: PortMain }) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const up = !!tunnel?.url && !tunnel.down
-  const tip = up ? `exposed at ${tunnel!.url}${tunnel!.host ? ' (permanent)' : ''}` : tunnel?.down ? `reconnecting: ${tunnel.down}` : tunnel ? 'starting the tunnel…' : `expose localhost:${port} to the world`
+  const tip = `${main ? `$PORT ${port}${main.up ? ', listening' : ''} · ` : ''}${up ? `exposed at ${tunnel!.url}${tunnel!.host ? ' (permanent)' : ''}` : tunnel?.down ? `reconnecting: ${tunnel.down}` : tunnel ? 'starting the tunnel…' : main ? 'click: open it or expose it' : `expose localhost:${port} to the world`}`
   return (
     <>
-      <button className={`tunnel-btn ${tunnel ? (up ? 'on' : 'starting') : ''}`} data-tip={tip} aria-label={tip} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
+      <button className={`tunnel-btn ${tunnel ? (up ? 'on' : 'starting') : ''}${main?.up ? ' listening' : ''}`} data-tip={tip} aria-label={tip} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
         <Icon name="globe" size={12} />
       </button>
-      {at && <TunnelPop anchor={at} port={port} tunnel={tunnel} api={api} onClose={() => setAt(null)} />}
+      {at && <TunnelPop anchor={at} port={port} tunnel={tunnel} api={api} main={main} onClose={() => setAt(null)} />}
     </>
   )
 }
 
-function TunnelPop({ anchor, port, tunnel, api, onClose }: { anchor: DOMRect; port: number; tunnel?: Tunnel; api: TunnelApi; onClose: () => void }) {
+function TunnelPop({ anchor, port, tunnel, api, main, onClose }: { anchor: DOMRect; port: number; tunnel?: Tunnel; api: TunnelApi; main?: PortMain; onClose: () => void }) {
   const [cf, setCf] = useState<Cloudflared | null | 'failed'>(null)
   const [mails, setMails] = useState<string | null>(null) // null: not typed in yet
   const [only, setOnly] = useState(false) // only some emails; else anyone with the link
@@ -290,6 +292,17 @@ function TunnelPop({ anchor, port, tunnel, api, onClose }: { anchor: DOMRect; po
           <span className="grow" />
           <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
         </div>
+        {main && (
+          <div className="tunnel-port">
+            <span>
+              <code>$PORT</code> {port}
+              {main.name && <span className="muted"> · {main.name}</span>}
+              <span className="muted"> · {main.up ? 'listening' : 'nothing listens yet'}</span>
+            </span>
+            <span className="grow" />
+            <button onClick={() => (main.open(), onClose())}>Open localhost:{port}</button>
+          </div>
+        )}
         {body}
         {err && <div className="tunnel-err">{err}</div>}
       </div>

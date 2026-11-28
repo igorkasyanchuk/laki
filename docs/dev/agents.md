@@ -452,7 +452,9 @@ codex and those on PATH):
   worktree is the workspace's own). `--model`, `--effort`, permission modes as `--mode accept-edits|auto|plan` and
   `--dangerously-skip-permissions` (`PERMS`). Hooks only from `~/.gemini/config` or the repo's `.agents` (files Laki
   doesn't write), so none: it sends OSC 7501 once the terminal answers its query (Session does), and `programSeen`
-  makes the root's state the tab's status (working: running, blocked: waiting, idle, done or error: idle), for any
+  makes the root's state the tab's status (working: running, blocked: waiting, idle, done or error: idle; blocked
+  `kind=auth` only with its login menu on screen, `rootOf`: agy says it as every start begins, before it reads its
+  saved sign-in, and a resumed chat may say nothing after it), for any
   agent with no hooks (not `HOOKED`, no `Runtime.hooked`, not an ACP one); `sweepRunning` leaves a tab with a root
   record alone. Its ask's menu is read off the screen. Its version: `agy --version`, its update `agy update` (no npm).
   No plan-limit meter (Gemini CLI's quota went with it).

@@ -9,8 +9,8 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync, rmSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { readCapped, writeAtomic } from '../shared/conn.ts'
-import { esc, mdToTg } from '../shared/tgmd.ts'
-import { type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook } from '../shared/types.ts'
+import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
+import { type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
 import { LIMITS, limitsOf } from './clients.ts'
 import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, save, sessions, state, tracked } from './core.ts'
 import { dir } from './dir.ts'
@@ -119,7 +119,7 @@ function spend(kind: 'send' | 'ws') {
 // refusal, a message's first 80 characters, never a secret
 const said = (line: string) => activity({ device: 'Telegram', line }, Date.now(), 'telegram-log')
 export const telegramLog = (p: { n?: unknown } = {}) => activityList(Math.min(1000, Math.max(1, Number(p?.n) || 200)), 'telegram-log')
-const tabWords = (id: unknown) => (t => (t ? `${state.workspaces.find(w => w.id === t.workspace)?.name ?? t.workspace} · ${t.name}` : String(id)))(state.tabs.find(x => x.id === id))
+const tabWords = (id: unknown) => (t => (t ? `${wsName(t.workspace)} · ${t.name}` : String(id)))(state.tabs.find(x => x.id === id))
 const lineOf = (method: string, p: Record<string, unknown>) =>
   method === 'send' ? `to ${tabWords(p.target)}: "${clip80(p.text)}"` : method === 'answer' ? `answered ${tabWords(p.tab)}: ${clip80(p.label ?? p.n)}` : method === 'wsNew' ? `new workspace in ${p.project}: "${clip80(p.prompt)}"` : method === 'dndSet' ? (p.off ? 'Do not disturb off' : `Do not disturb for ${p.minutes} minutes`) : method === 'stopAll' ? `stopped ${tabWords(p.tab)}` : method === 'aiQuestion' ? `Laki AI asked: "${clip80(p.text)}"` : method === 'prAct' ? `merged ${String(p.ws)}'s PR` : `${method}${p.ws || p.target ? ` (${p.ws ?? tabWords(p.target)})` : ''}`
 const READ = new Set(['state', 'screen', 'diff', 'chatRead']) // chatRead: a card's last reply, read as it shows
@@ -175,7 +175,8 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 // unless it holds code or a quote of its own: those don't nest), secrets' shapes masked; the choices as lines when no
 // buttons go (choices)
 export function tgHtml(p: Push, choices = false) {
-  const { title, body } = pushText(choices ? p : { ...p, options: undefined })
+  const w = state.workspaces.find(x => x.id === p.workspace && !x.name) // never named: its words, here only (a webhook's JSON keeps its id)
+  const { title, body } = pushText({ ...p, ...(!choices && { options: undefined }), ...(w && { workspace: wsWordsOf(w) }) })
   const b = redact(cut(body, 3000))
   const h = mdToTg(b)
   const fold = (b.length > 300 || b.split('\n').length > 6) && !/<(pre|blockquote)>/.test(h)
@@ -224,7 +225,7 @@ async function threadOf(tab?: string) {
   if (!making.has(ws.id))
     making.set(
       ws.id,
-      out<{ message_thread_id: number }>('createForumTopic', { chat_id: chat(), name: cut(ws.name || ws.id, 128), icon_color: COLORS[[...ws.id].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length] }) // ponytail: a color by its id, not its own color's nearest
+      out<{ message_thread_id: number }>('createForumTopic', { chat_id: chat(), name: cut(wsWordsOf(ws), 128), icon_color: COLORS[[...ws.id].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length] }) // ponytail: a color by its id, not its own color's nearest
         .then(
           r => {
             if (!state.workspaces.some(w => w.id === ws.id)) return void out('deleteForumTopic', { chat_id: chat(), message_thread_id: r.message_thread_id }).catch(() => {}) // gone meanwhile
@@ -474,7 +475,14 @@ const wsIn = (p: string) => state.workspaces.filter(w => w.project === p && show
 const agentsOf = (ws: string) => state.tabs.filter(t => t.workspace === ws && tracked(t))
 const wsState = (ws: string) => (st => (st.some(r => r.status === 'waiting') ? 'waiting' : st.some(r => r.status === 'running') ? 'running' : st.some(r => r.done) ? 'done' : st.length ? 'idle' : 'none'))(agentsOf(ws).map(t => rtOf(t.id)))
 const DOTS: Record<string, string> = { waiting: '🟡', running: '🔵', done: '🟢', idle: '⚪', none: '▫️' }
-const wsName = (id: string) => (w => (w ? w.name || w.id : id))(state.workspaces.find(x => x.id === id))
+// a workspace as words (wsWords: no name kept, its id's: do-we-need-to is "do we need to"; a PR-named one its PR's title)
+const wsWordsOf = (w: Pick<Workspace, 'id' | 'name'>) => wsWords({ ...w, pr: prs.get(w.id) })
+const wsName = (id: string) => (w => (w ? wsWordsOf(w) : id))(state.workspaces.find(x => x.id === id))
+// a workspace a command names (ok: the ones it may be): by its name or words first, then by its id
+const wsIs = (arg: string, ok: (w: Workspace) => boolean) => {
+  const a = arg.toLowerCase()
+  return state.workspaces.find(w => ok(w) && [w.name, wsWordsOf(w)].some(n => n?.toLowerCase() === a)) ?? state.workspaces.find(w => ok(w) && w.id.toLowerCase() === a)
+}
 // ◀ n/m ▶ under a list longer than a page
 const pager = (n: number, at: number, data: (page: number) => string): Btn[][] =>
   n <= PAGE ? [] : [[...(at > 0 ? [btn('◀', data(at - 1))] : []), btn(`${at + 1}/${Math.ceil(n / PAGE)}`, 'nav:noop'), ...((at + 1) * PAGE < n ? [btn('▶', data(at + 1))] : [])]]
@@ -499,7 +507,7 @@ function projectView(id: string, page = 0): NavView | undefined {
   return {
     text: `<b>${esc(p.name)}</b> · ${ws.length} workspace${ws.length === 1 ? '' : 's'}${ws.length ? '\n🟡 needs you · 🔵 working · 🟢 done' : ''}${talkLine()}`,
     kb: [
-      ...ws.slice(at * PAGE, (at + 1) * PAGE).map(w => [btn(`${DOTS[wsState(w.id)]} ${w.name || w.id}${state.telegram?.focus === w.id ? ' 💬' : ''}`, `nav:w:${kOf(`w:${w.id}`)}`)]),
+      ...ws.slice(at * PAGE, (at + 1) * PAGE).map(w => [btn(`${DOTS[wsState(w.id)]} ${wsWordsOf(w)}${state.telegram?.focus === w.id ? ' 💬' : ''}`, `nav:w:${kOf(`w:${w.id}`)}`)]),
       ...pager(ws.length, at, n => `nav:p:${pk}:${n}`),
       [btn('⬅ Projects', 'nav:P:0'), ...(levelAtLeast('control') ? [btn('➕ New task', `nav:n:${pk}`)] : []), btn('🔄', `nav:p:${pk}:${at}`)],
     ],
@@ -524,7 +532,7 @@ async function wsView(id: string): Promise<NavView | undefined> {
   const last = titles ? '' : await lastSaid(tabs[0]?.id)
   const proj = state.projects.find(x => x.id === w.project)
   return {
-    text: [`<b>${esc(w.name || w.id)}</b> in ${esc(proj?.name ?? w.project)}${w.branch ? ` · <code>${esc(w.branch)}</code>` : ''}`, ...(lines.length ? lines : ['No agent in it now.']), ...(last ? ['', mdToTg(redact(cut(last, 1500)))] : []), ...(talking ? ['', '💬 Your messages go here.'] : [])].join('\n'),
+    text: [`<b>${esc(wsWordsOf(w))}</b> in ${esc(proj?.name ?? w.project)}${w.branch ? ` · <code>${esc(w.branch)}</code>` : ''}`, ...(lines.length ? lines : ['No agent in it now.']), ...(last ? ['', mdToTg(redact(cut(last, 1500)))] : []), ...(talking ? ['', '💬 Your messages go here.'] : [])].join('\n'),
     kb: [
       [...(tabs.length ? [btn(talking ? '🔇 Stop talking here' : '💬 Talk here', `nav:t:${k}`)] : []), ...(titles || !tabs.length ? [] : [btn('📺 Screen', `nav:s:${k}`), btn('📝 Diff', `nav:d:${k}`)])],
       [...(levelAtLeast('control') && tabs.some(t => rtOf(t.id).status === 'running') ? [btn('⏹ Stop', `nav:x:${k}`)] : []), ...(levelAtLeast('control') && greenPr(w.id) ? [btn(`🔀 Merge #${greenPr(w.id)!.number}`, `nav:m1:${k}`)] : [])],
@@ -545,7 +553,7 @@ function whereTo(m: TgMessage, words: string) {
   const k = (++pendN).toString(36)
   pend.set(k, { text: words, until: Date.now() + TEN_MIN })
   const agents = state.workspaces.filter(w => shownWs(w.id) && agentsOf(w.id).length).slice(-6).reverse()
-  const kb = [...(aiNo() ? [] : [[btn('🤖 Laki AI', `nav:ta:${k}`)]]), ...agents.map(w => [btn(`💬 ${w.name || w.id}`, `nav:to:${k}:${kOf(`w:${w.id}`)}`)]), ...(levelAtLeast('control') ? projectsOk().slice(0, 6).map(p => [btn(`➕ New in ${p.name}`, `nav:mk:${k}:${kOf(`p:${p.id}`)}`)]) : [])]
+  const kb = [...(aiNo() ? [] : [[btn('🤖 Laki AI', `nav:ta:${k}`)]]), ...agents.map(w => [btn(`💬 ${wsWordsOf(w)}`, `nav:to:${k}:${kOf(`w:${w.id}`)}`)]), ...(levelAtLeast('control') ? projectsOk().slice(0, 6).map(p => [btn(`➕ New in ${p.name}`, `nav:mk:${k}:${kOf(`p:${p.id}`)}`)]) : [])]
   if (!kb.length) return void sayIn(m, 'Nothing to send it to: no agent here, and starting one needs the Control level (Settings › Telegram).')
   void out('sendMessage', { chat_id: chat(), text: 'Where should this go? Laki AI, an agent, or a new workspace with it as its task. (A reply to a push, or 💬 Talk here in /menu, skips this.)', ...(m.message_thread_id && { message_thread_id: m.message_thread_id }), reply_parameters: { message_id: m.message_id }, reply_markup: { inline_keyboard: kb } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
 }
@@ -556,7 +564,7 @@ async function started(project: string, task: string) {
   const w = await act<{ id: string; name?: string }>('wsNew', { project: p.id, prompt: task })
   T().focus = w.id
   save()
-  return `Started <b>${esc(w.name ?? w.id)}</b> in ${esc(p.name)}. Your next messages go to it (/talk off stops that); its pushes come here.`
+  return `Started <b>${esc(wsWordsOf(w))}</b> in ${esc(p.name)}. Your next messages go to it (/talk off stops that); its pushes come here.`
 }
 // a tap on a menu's button: its view in place, or what it does
 async function nav(q: Tap, gap: boolean) {
@@ -790,7 +798,7 @@ function tabFor(m: TgMessage, arg: string) {
   const by = id ? state.tabs.find(t => t.id === id) : undefined
   if (by) return shownWs(by.workspace) && by
   const here = !arg && wsOfThread(m.message_thread_id) // in a workspace's topic: that one
-  const w = here ? shownWs(here) : arg && state.workspaces.find(x => shownWs(x.id) && (x.name ?? x.id).toLowerCase() === arg.toLowerCase())
+  const w = here ? shownWs(here) : arg && wsIs(arg, x => !!shownWs(x.id))
   return w ? state.tabs.find(t => t.workspace === w.id && tracked(t)) : undefined
 }
 const DOT: Record<string, string> = { waiting: '🟡', running: '🔵', idle: '🟢' }
@@ -812,7 +820,7 @@ async function command(c: string, arg: string, m: TgMessage) {
   if (c === 'talk') {
     const f = state.telegram?.focus
     if (/^off$/i.test(arg)) return void ((T().focus = undefined), save(), said('talking stopped'), sayIn(m, 'Your messages go nowhere now: reply to a push, or pick a workspace in /menu.'))
-    const named = arg && state.workspaces.find(x => shownWs(x.id) && agentsOf(x.id).length && (x.name || x.id).toLowerCase() === arg.toLowerCase())
+    const named = arg && wsIs(arg, x => !!shownWs(x.id) && agentsOf(x.id).length > 0)
     if (arg && !named) return void sayIn(m, `No workspace ${esc(arg)} with an agent: /menu lists them.`)
     if (named) (T().focus = named.id), save(), said(`talking to ${wsName(named.id)}`)
     if (!named && f === AI) return void sayIn(m, AI_HELLO)
@@ -824,7 +832,7 @@ async function command(c: string, arg: string, m: TgMessage) {
     const v = await act<{ tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[] }>('state', {})
     const rows = v.tabs.filter(t => tracked(state.tabs.find(x => x.id === t.id) ?? ({} as never)) && shownWs(t.workspace))
     const group = (title: string, l: typeof rows, q = false) =>
-      l.length ? [`<b>${title} · ${l.length}</b>`, ...l.slice(0, 15).map(t => `${DOT[t.status] ?? '⚪'} ${esc(shownWs(t.workspace)!.name ?? t.workspace)} · ${esc(t.name)}${q && !titles ? (p => (p ? `: <code>${esc(redact(cut(`${p.tool}: ${p.what}`, 120)))}</code>` : ''))(rtOf(t.id).perm) : ''}`)] : []
+      l.length ? [`<b>${title} · ${l.length}</b>`, ...l.slice(0, 15).map(t => `${DOT[t.status] ?? '⚪'} ${esc(wsName(t.workspace))} · ${esc(t.name)}${q && !titles ? (p => (p ? `: <code>${esc(redact(cut(`${p.tool}: ${p.what}`, 120)))}</code>` : ''))(rtOf(t.id).perm) : ''}`)] : []
     const all = [...group('Needs you', rows.filter(t => t.status === 'waiting'), true), ...group('Working', rows.filter(t => t.status === 'running')), ...group('Done', rows.filter(t => t.status === 'idle' && t.done))]
     // Telegram takes 4,096 characters: the lines that fit, then how many more
     let size = 0
@@ -854,7 +862,7 @@ async function command(c: string, arg: string, m: TgMessage) {
     // the push it replies to, else the workspace it names (or the one talked to): its agents' turns under way, each Esc
     const one = m.reply_to_message && tabFor(m, '')
     // a reply to a push whose tab isn't shown (Recording mode) or known: which one, never the talked-to one instead
-    const w = one ? one.workspace : arg ? state.workspaces.find(x => shownWs(x.id) && (x.name ?? x.id).toLowerCase() === arg.toLowerCase())?.id : m.reply_to_message ? undefined : (f => (f && f !== AI && shownWs(f) ? f : undefined))(state.telegram?.focus)
+    const w = one ? one.workspace : arg ? wsIs(arg, x => !!shownWs(x.id))?.id : m.reply_to_message ? undefined : (f => (f && f !== AI && shownWs(f) ? f : undefined))(state.telegram?.focus)
     if (!w) return void sayIn(m, 'Which one? Reply /stop to an agent\'s push, or /stop &lt;workspace&gt;.')
     return void sayIn(m, await stopIn(w, one || undefined))
   }
@@ -863,7 +871,7 @@ async function command(c: string, arg: string, m: TgMessage) {
   if (!t) return void sayIn(m, `Which one? Reply /${c} to an agent's push, or /${c} &lt;workspace&gt;.`)
   return void sayIn(m, c === 'screen' ? await screenOf(t) : await diffOf(t))
 }
-const headOf = (t: Tab) => `<b>${esc(t.name)}</b> in <b>${esc(shownWs(t.workspace)?.name ?? t.workspace)}</b>`
+const headOf = (t: Tab) => `<b>${esc(t.name)}</b> in <b>${esc(wsName(t.workspace))}</b>`
 // /stop's and a card's ⏹ (Control): each agent turn under way in a workspace (or one tab's) gets Esc, as its Stop
 async function stopIn(ws: string, one?: Tab) {
   const ts = (one ? [one] : agentsOf(ws)).filter(t => rtOf(t.id).status === 'running') // a waiting one's Esc would be a No: answer it instead
@@ -877,7 +885,7 @@ const greenPr = (ws: string) => (p => (p && p.state === 'OPEN' && !p.draft && p.
 // /screen's and a card's 📺: its last 40 lines
 async function screenOf(t: Tab) {
   const text = await act<string>('screen', { target: t.id, lines: 40 })
-  return `${headOf(t)}\n<pre>${esc(redact(text.trimEnd()).slice(-3500))}</pre>`
+  return `${headOf(t)}\n<pre>${esc(tgScreen(redact(text)).slice(-3500))}</pre>`
 }
 // /diff's and a card's 📝: its changed files, the ones that fit (Telegram takes 4,096 characters), then how many more
 async function diffOf(t: Tab) {

@@ -117,7 +117,9 @@ export function InterfacePreview() {
         <span>
           <Icon name="fork" size={11} /> laki/csv-export
         </span>
-        <span>$PORT 3440</span>
+        <span>
+          <Icon name="globe" size={12} />
+        </span>
         <span>Artifacts: 2</span>
       </div>
     </div>

@@ -544,9 +544,12 @@ minutes: `started`, `wsNew` then talked to), else the workspace you talk to (`st
 here, `/talk <workspace>`; `/talk off`; gone with the workspace, Unpair or another bot), else *Where should this go?*
 (`whereTo`: the words kept 10 minutes under a key, `pend`; a button per agent's workspace, the newest six, and at
 Control ➕ New in each project: `nav:to` sends and talks there, `nav:mk` starts one; refused after a gap). Buttons
-(`/menu`, `/help`'s 📂 Projects; `nav:` callbacks, never an ask's `nonce:n`): `projectsView` › `projectView` (a page of
+(`/menu`, `/help`'s 📂 Projects; `nav:` callbacks, never an ask's `nonce:n`; a workspace named by `wsWords`, shared:
+its name, else its id's words, which `/screen`, `/diff` and `/talk` take too, before an id, `wsIs`; its pushes too,
+`tgHtml`, while a webhook's JSON keeps the id): `projectsView` › `projectView` (a page of
 `PAGE` 8, ◀ ▶) › `wsView` (its agents' state, a waiting one's ask, the last thing its agent said by `chatRead` as
-Markdown, unless titles only; 💬 Talk here, 📺 Screen, 📝 Diff (`screenOf`, `diffOf`, /screen's and /diff's too), ⬆ ⬇
+Markdown, unless titles only; 💬 Talk here, 📺 Screen, 📝 Diff (`screenOf`, `diffOf`, /screen's and /diff's too; a
+screen through `tgmd.ts` `tgScreen`: no rule lines, trailing spaces or runs of blank lines, as a bot sets no font size), ⬆ ⬇
 the workspace before or after, ⬅ its project; at Control ⏹ Stop while an agent's turn runs (`nav:x`, `stopIn`:
 `stopAll` with its tab, each one under way) and 🔀 Merge #n on a green PR (`greenPr`: open, no draft, checks passed,
 GitHub's `ready`, no conflict, not GitLab's nor a fork's): `nav:m1` edits the card into what it merges with ✅ Merge #n

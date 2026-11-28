@@ -191,6 +191,13 @@ test('agy (the gemini agent): no hooks, its OSC 7501 says each turn and ask; the
   await rig.rpc('input', { tab: tab.id, data: '\r' }) // Enter on an ended agent starts it again
   await until(() => rig.fakeLog().filter(l => l.bin === 'agy').length === 2, 'agy again')
   assert.deepEqual(rig.fakeLog().filter(l => l.bin === 'agy')[1].args, [`--conversation=${id}`])
+  // resumed, its start's "Sign in required" (blocked:kind=auth) left standing at its prompt: no ask, no menu
+  await until(async () => (await rig.screen(tab.id)).includes(`fake agy --conversation=${id}`), 'resumed')
+  await sleep(3000) // past the report's 2 s settle and several sweeps
+  assert.notEqual((await rig.tab(ws.id)).status, 'waiting')
+  // its login menu under that report: an ask
+  await rig.rpc('input', { tab: tab.id, data: 'signin\r' })
+  await until(async () => (await rig.tab(ws.id)).status === 'waiting', 'waiting: the login menu')
 })
 
 test('opencode: Laki\'s plugin reports its session and turns (not a subagent\'s), a restart resumes the session', async t => {
