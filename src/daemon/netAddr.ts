@@ -70,18 +70,29 @@ export async function getPublic(u: string, signal: AbortSignal, headers: Record<
 }
 
 // getPublic, its redirects followed: at most 5, each to https and its address checked again as the first was (an
-// extension's URL source: a public host answering 302 to this Mac, a router or 169.254.169.254 is refused). get: the
-// tests' stand-in for the first hop
-export async function getFollow(u: string, signal: AbortSignal, headers: Record<string, string>, get = getPublic): Promise<IncomingMessage> {
-  let url = u
+// extension's URL source: a public host answering 302 to this Mac, a router or 169.254.169.254 is refused). A redirect
+// to another origin (scheme, host, port) drops the credential headers (CREDS, and those the caller names in secret)
+// for that hop and every one after it: a token goes to the host it was given for only; sameOrigin: refused instead
+// (a quota source's, which can't work without its token). get: the tests' stand-in for every hop
+const CREDS = ['authorization', 'cookie', 'proxy-authorization']
+export type Get = typeof getPublic
+export async function getFollow(u: string, signal: AbortSignal, headers: Record<string, string>, o: { get?: Get; secret?: string[]; sameOrigin?: boolean } = {}): Promise<IncomingMessage> {
+  const get = o.get ?? getPublic
+  const drop = new Set([...CREDS, ...(o.secret ?? [])].map(k => k.toLowerCase()))
+  let url = new URL(u)
+  let h = headers
   for (let hops = 0; ; hops++) {
-    const res = await (hops ? getPublic : get)(url, signal, headers)
+    const res = await get(url.href, signal, h)
     const to = res.headers.location
     if (!res.statusCode || res.statusCode < 300 || res.statusCode > 399 || !to) return res
     res.resume()
     if (hops === 5) throw new Error('more than 5 redirects')
     const next = new URL(to, url)
     if (next.protocol !== 'https:') throw new Error(`a redirect to ${next.protocol}// refused: https only`)
-    url = next.href
+    if (next.origin !== url.origin) {
+      if (o.sameOrigin) throw new Error(`the source moved to ${next.host}: update its address`)
+      h = Object.fromEntries(Object.entries(h).filter(([k]) => !drop.has(k.toLowerCase())))
+    }
+    url = next
   }
 }

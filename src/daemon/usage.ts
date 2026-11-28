@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { type AgentUsage, HOME_ACCOUNT, QUOTA_MAX, type QuotaSource, type UsageWindow } from '../shared/types.ts'
 import { getFollow, localUrl } from './netAddr.ts'
+import type { Get } from './netAddr.ts'
 import { newer } from '../shared/update.ts'
 
 const run = promisify(execFile)
@@ -454,7 +455,8 @@ async function gemini(): Promise<Got> {
 // session|weekly|monthly|other, label, usedPercent, resetsAt? }] }] }, GET every 5 minutes with its token as a Bearer (the
 // Keychain's, quota-<id>: never state.json, a log or the view), through netAddr's getFollow (https, a public address,
 // each redirect checked again; a URL on this Mac, a local hub, asked directly). Each account a row (agent and source
-// 'quota'); another version or shape: one row with the error. At most QUOTA_MAX sources, accounts and windows each.
+// 'quota'); another version or shape: one row with the error. A redirect to another origin is that error ("the source
+// moved to <host>"), the token never sent there. At most QUOTA_MAX sources, accounts and windows each.
 // No reader of Laki's own takes another app's token (Copilot, Cursor, z.ai…): a quota source covers them
 const KIND: Record<string, string> = { session: 'Session', weekly: 'Weekly', monthly: 'Monthly', other: 'Limit' }
 export function quotaRead(doc: unknown): { accounts: { id: string; label: string; windows: UsageWindow[] }[] } | { error: string } {
@@ -476,7 +478,8 @@ export function quotaRead(doc: unknown): { accounts: { id: string; label: string
   }
   return { accounts }
 }
-async function quotaGet(s: QuotaSource, token: string): Promise<AgentUsage[]> {
+// get: the tests' stand-in for netAddr's getPublic
+export async function quotaGet(s: QuotaSource, token: string, get?: Get): Promise<AgentUsage[]> {
   const row = (r: Partial<AgentUsage>): AgentUsage => ({ agent: 'quota', source: 'quota', windows: [], at: Date.now(), account: s.id, name: s.name, ...r })
   try {
     const signal = AbortSignal.timeout(10_000)
@@ -488,7 +491,7 @@ async function quotaGet(s: QuotaSource, token: string): Promise<AgentUsage[]> {
       const r = await fetch(s.url, { signal, headers, redirect: 'error' })
       ;[status, body, drop] = [r.status, r.body ?? [], () => void r.body?.cancel().catch(() => {})]
     } else {
-      const r = await getFollow(s.url, signal, headers)
+      const r = await getFollow(s.url, signal, headers, { get, sameOrigin: true }) // moved elsewhere: an error on its row, the token never sent there
       ;[status, body, drop] = [r.statusCode ?? 0, r, () => r.destroy()]
     }
     if (status === 401 || status === 403) return drop(), [row({ error: 'Turned away: check its token (Settings › Usage)' })]

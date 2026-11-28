@@ -707,7 +707,11 @@ user's only: gates.ts, never `settingsSet`, which leaves `quotaSources` as they 
 this Mac, a local hub) and an optional token, kept by keychain.ts as `quota-<id>` (the Keychain, else a 0600 file:
 never state.json, a log or the view; `settings.quotaSources`' `token: true` says one's kept). GET every 5 minutes (a
 change of URL or token: at once) through netAddr.ts `getFollow` (https, a public address, each redirect checked again;
-this Mac's directly), `Authorization: Bearer` with the token, 1 MB read at most. T3 Code's HTTP quota format (its
+this Mac's directly, `redirect: 'error'`), `Authorization: Bearer` with the token, 1 MB read at most. A redirect to
+another origin (scheme, host or port) is refused before it's asked (`sameOrigin`): the row says *the source moved to
+<host>: update its address*, and the token never goes there (`quotaGet`; `test/net-addr.test.ts`). Every other
+`getFollow` drops `Authorization`, `Cookie`, `Proxy-Authorization` and the headers its caller marks `secret` from a
+redirect to another origin on, for that hop and every one after it. T3 Code's HTTP quota format (its
 `docs/user/usage.md`): `{ version: 1, accounts: [{ id, label, windows: [{ id, kind: session|weekly|monthly|other, label,
 usedPercent, resetsAt? }] }] }` (`quotaRead`): each account a row (agent and source `quota`, its name `<source> ·
 <label>`) in the Plan limits popover; another version or shape: the source's row with the error. At most 8 sources, 8
