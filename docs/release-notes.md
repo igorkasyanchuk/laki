@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.71.0 · Nov 29, 2026
 
 - Search (⇧⌘P) looks in your chats, notes and memory too: *Files*, *Chats*, *Notes & Memory* or *All* in one list, and Enter opens the chat in the Reader, the note or the Memory.
 - Pi tabs get the Reader: your words, its answers and its tools from its session file, as Claude Code's and Codex's.
