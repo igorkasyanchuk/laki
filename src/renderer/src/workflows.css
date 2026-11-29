@@ -305,3 +305,4 @@
 .flow-trust-diff { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-s); }
 .flow-trust-diff .dl.risky { box-shadow: inset 3px 0 0 var(--waiting); color: var(--waiting); }
 .flow-trust > .row { justify-content: flex-end; }
+@supports (corner-shape: squircle) { .wf-node { corner-shape: squircle; } } /* its corners as the app's cards' (styles.css' list) */

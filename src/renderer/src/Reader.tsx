@@ -47,7 +47,7 @@ export type ReaderApi = { explain?: (tab: string) => Promise<AskExplained> /* a 
   // block's command typed into the workspace's terminal
 
 // the agents whose chats Laki reads (meters.ts' tailOf)
-export const readable = (t?: TabView) => !!t && t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'acp') // acp: an ACP agent's (Labs), the Reader only
+export const readable = (t?: TabView) => !!t && t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'pi' || t.preset === 'acp') // acp: an ACP agent's (Labs), the Reader only; pi: its session file (share.ts chatOf)
 // Settings › Appearance's: which tool calls show (text.ts readerShown), and whether sending scrolls to the latest (on unless false)
 export type ReaderLook = { tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean } // times: F6, on unless false
 

@@ -7,7 +7,8 @@ import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
 import { Markdown, outlineItems } from './MarkdownView'
 import { HideTests, OnlyTests, useHideTests, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
-import type { Annotations, MergeMethod, TurnKept } from '../../shared/types'
+import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
+import type { NoteItem } from '../../daemon/notes'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
 import { type actionsFor, csvSep, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
@@ -1944,7 +1945,18 @@ export function FilePreview(p: {
 export type TextFound = { files: { path: string; hits: { line: number; text: string }[]; changed?: true }[]; total: number; cut: boolean }
 export type TextFoundAll = { groups: (TextFound & { ws: string; name: string })[]; skipped: { name: string; why: string }[]; cut: boolean }
 type TextOpts = { q: string; case?: boolean; word?: boolean; regex?: boolean }
-export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: TextOpts) => Promise<TextFound>; searchAll?: (o: TextOpts) => Promise<TextFoundAll>; onPickIn?: (ws: string, path: string, line: number) => void; text?: boolean; where?: string; onPick: (path: string, line?: number) => void; onClose: () => void }) {
+// Search's scopes (⇧⌘P, the text side): the files, the chats (the daemon's chatSearch), your notes and the memory (the
+// project's and Settings' global), or all of them in one list; Enter opens a file at its line, a chat in the Reader at
+// that message, a note, or the project's Memory
+type FindScope = 'files' | 'chats' | 'notes' | 'all'
+const SCOPES: [FindScope, string][] = [['files', 'Files'], ['chats', 'Chats'], ['notes', 'Notes & Memory'], ['all', 'All']]
+type Extra = { kind: 'chat'; h: ChatHit } | { kind: 'note'; n: NoteItem } | { kind: 'mem'; m: { text: string; project?: string } }
+export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: TextOpts) => Promise<TextFound>; searchAll?: (o: TextOpts) => Promise<TextFoundAll>; onPickIn?: (ws: string, path: string, line: number) => void; text?: boolean; where?: string; onPick: (path: string, line?: number) => void; onClose: () => void; chats?: (q: string) => Promise<{ hits: ChatHit[] }>; onChat?: (h: ChatHit) => void; notes?: (q: string) => Promise<NoteItem[]>; onNote?: (id: string) => void; memory?: { text: string; project?: string }[]; onMemory?: (project?: string) => void }) {
+  const scoped = !!(p.chats || p.notes || p.memory)
+  const [scope, setScope] = useState<FindScope>(() => (scoped ? load<FindScope>('laki.searchScope', 'files') : 'files'))
+  const [chatHits, setChatHits] = useState<ChatHit[]>([])
+  const [noteHits, setNoteHits] = useState<NoteItem[]>([])
+  const wants = (k: Exclude<FindScope, 'all'>) => scope === k || scope === 'all'
   const [text, setText] = useState(!!p.text && !!p.search)
   const [wide, setWide] = useState(() => !!p.searchAll && load<boolean>('laki.searchAll', false)) // All in the project
   const [found2, setFound2] = useState<TextFoundAll | null>(null)
@@ -1959,24 +1971,31 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => void (!text && !all && p.files().then(f => setAll(f?.files ?? []), e => setErr(String(e?.message ?? e)))), [text])
   const found = useMemo(() => (text ? [] : findFiles(q, all ?? [])), [q, all, text])
-  // Text: asked 250 ms after the last key, the newest answer kept
+  // Text: asked 120 ms after the last key, each scope's at once, only the newest answers kept
   const asked = useRef(0)
   useEffect(() => {
     if (!text || !p.search) return
     setErr('')
-    if (!q.trim()) return setHits(null), setFound2(null), setBusy(false)
+    if (!q.trim()) return setHits(null), setFound2(null), setChatHits([]), setNoteHits([]), setBusy(false)
     const n = ++asked.current
+    const now = () => n === asked.current
     setBusy(true)
-    const fail = (e: Error) => n === asked.current && (setErr(e.message), setHits(null), setFound2(null), setBusy(false))
-    const t = setTimeout(
-      () =>
-        wide && p.searchAll
-          ? p.searchAll({ q, ...opts }).then(r => n === asked.current && (setFound2(r), setHits(null), setBusy(false)), fail)
-          : p.search!({ q, ...opts }).then(r => n === asked.current && (setHits(r), setFound2(null), setBusy(false)), fail),
-      250,
-    )
+    const fail = (e: Error) => now() && setErr(e.message)
+    const t = setTimeout(() => {
+      const files = !wants('files') ? Promise.resolve().then(() => now() && (setHits(null), setFound2(null))) : wide && p.searchAll ? p.searchAll({ q, ...opts }).then(r => now() && (setFound2(r), setHits(null)), fail) : p.search!({ q, ...opts }).then(r => now() && (setHits(r), setFound2(null)), fail)
+      const chats = wants('chats') && p.chats ? p.chats(q.trim()).then(r => now() && setChatHits(r.hits), fail) : Promise.resolve(now() && setChatHits([]))
+      const notes = wants('notes') && p.notes ? p.notes(q.trim()).then(r => now() && setNoteHits(r), fail) : Promise.resolve(now() && setNoteHits([]))
+      void Promise.allSettled([files, chats, notes]).then(() => now() && setBusy(false))
+    }, 120)
     return () => clearTimeout(t)
-  }, [q, text, wide, opts.case, opts.word, opts.regex])
+  }, [q, text, wide, scope, opts.case, opts.word, opts.regex])
+  // the memory's lines with every word, here (it's in the view)
+  const extra = useMemo<Extra[]>(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+    const mem = wants('notes') && words.length ? (p.memory ?? []).filter(m => words.every(w => m.text.toLowerCase().includes(w))).slice(0, 20) : []
+    return [...chatHits.map(h => ({ kind: 'chat' as const, h })), ...noteHits.slice(0, 20).map(n => ({ kind: 'note' as const, n })), ...mem.map(m => ({ kind: 'mem' as const, m }))]
+  }, [chatHits, noteHits, q, scope, p.memory])
+  const openExtra = (x?: Extra) => x && (p.onClose(), x.kind === 'chat' ? p.onChat?.(x.h) : x.kind === 'note' ? p.onNote?.(x.n.id) : p.onMemory?.(x.m.project))
   // each match a row; in All, its workspace's id and name on it too
   const rows = useMemo(
     () =>
@@ -1986,8 +2005,8 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
     [hits, found2],
   )
   const totals = found2 ? { n: found2.groups.reduce((a, g) => a + g.total, 0), shown: rows.length, cut: found2.cut || found2.groups.some(g => g.cut) } : undefined
-  const count = text ? rows.length : found.length
-  useEffect(() => setI(0), [q, text, hits, found2])
+  const count = text ? rows.length + extra.length : found.length
+  useEffect(() => setI(0), [q, text, hits, found2, scope])
   useEffect(() => void list.current?.querySelector('.ff-item.sel')?.scrollIntoView({ block: 'nearest' }), [i])
   const pick = (path?: string, line?: number, ws?: string) => path && (p.onClose(), ws && p.onPickIn ? p.onPickIn(ws, path, line ?? 1) : p.onPick(path, line))
   const flip = (k: 'case' | 'word' | 'regex') => setOpts(o => (n => (keep('laki.searchOpts', n), n))({ ...o, [k]: !o[k] || undefined }))
@@ -2043,7 +2062,7 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
                 setI(x => Math.max(0, Math.min(count - 1, x + (e.key === 'ArrowDown' ? 1 : -1))))
               } else if (e.key === 'Enter') {
                 e.preventDefault() // or its keypress reaches the terminal focused after the finder closes
-                text ? (r => r && pick(r.path, r.line, r.ws))(rows[i]) : pick(found[i]?.path)
+                text ? (i < rows.length ? (r => r && pick(r.path, r.line, r.ws))(rows[i]) : openExtra(extra[i - rows.length])) : pick(found[i]?.path)
               } else if (e.key === 'Tab' && p.search && !e.shiftKey) (e.preventDefault(), setText(t => !t))
               else if (e.key === 'Escape') (e.stopPropagation(), p.onClose())
             }}
@@ -2072,7 +2091,16 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
             <button type="button" className={`link small ${text ? 'on' : ''}`} onMouseDown={e => e.preventDefault()} onClick={() => setText(true)}>
               Text
             </button>
-            {text && p.searchAll && (
+            {text && scoped && (
+              <span className="ff-scope seg" role="radiogroup" aria-label="What to search">
+                {SCOPES.filter(([k]) => k === 'files' || k === 'all' || (k === 'chats' ? !!p.chats : !!(p.notes || p.memory))).map(([k, l]) => (
+                  <button key={k} type="button" role="radio" aria-checked={scope === k} className={scope === k ? 'on' : ''} onMouseDown={e => e.preventDefault()} onClick={() => (setScope(k), keep('laki.searchScope', k), input.current?.focus())}>
+                    {l}
+                  </button>
+                ))}
+              </span>
+            )}
+            {text && p.searchAll && wants('files') && (
               <span className="ff-scope seg" role="radiogroup" aria-label="Where to search">
                 {([[false, 'This workspace'], [true, 'All in the project']] as const).map(([v, l]) => (
                   <button key={l} type="button" role="radio" aria-checked={wide === v} className={wide === v ? 'on' : ''} onMouseDown={e => e.preventDefault()} onClick={() => (setWide(v), keep('laki.searchAll', v), input.current?.focus())}>
@@ -2127,8 +2155,35 @@ export function FileFinder(p: { files: () => Promise<FileList>; search?: (o: Tex
               )
             })}
           {!text && all && !found.length && <div className="muted small pad">{q ? 'No file matches.' : 'No files here.'}</div>}
-          {text && !q.trim() && <div className="muted small pad">Type to search the text of its files (what git ignores is left out). Tab: find a file by its name.</div>}
-          {text && (hits || found2) && !rows.length && !busy && <div className="muted small pad">No matches{found2 ? ' in its workspaces' : ''}.</div>}
+          {text && !q.trim() && <div className="muted small pad">{scope === 'chats' ? 'Type to search every chat Laki knows.' : scope === 'notes' ? 'Type to search your notes and memory.' : scope === 'all' ? 'Type to search the files, chats, notes and memory.' : 'Type to search the text of its files (what git ignores is left out).'} Tab: find a file by its name.</div>}
+          {text &&
+            extra.map((x, j) => {
+              const k = rows.length + j
+              const head = j === 0 || extra[j - 1].kind !== x.kind
+              return (
+                <Fragment key={`x:${x.kind}:${j}`}>
+                  {head && <div className="ff-ws">{x.kind === 'chat' ? <><Icon name="robot" /><b>Chats</b></> : x.kind === 'note' ? <><Icon name="note" /><b>Notes</b></> : <><Icon name="memory" /><b>Memory</b></>}</div>}
+                  <div className={`ff-item ff-hit ${k === i ? 'sel' : ''}`} onMouseEnter={() => setI(k)} {...act(() => openExtra(x))}>
+                    {x.kind === 'chat' ? (
+                      <>
+                        <Icon name={x.h.who === 'you' ? 'user' : x.h.who === 'tool' ? 'terminal' : 'robot'} />
+                        <span className="ff-hit-text">{lit(x.h.text)}</span>
+                        <span className="cs-where small muted">{x.h.name}</span>
+                      </>
+                    ) : x.kind === 'note' ? (
+                      <>
+                        <span className="ff-hit-text">
+                          <b>{x.n.title || 'Untitled'}</b> <span className="muted">{lit(x.n.preview)}</span>
+                        </span>
+                      </>
+                    ) : (
+                      <span className="ff-hit-text">{lit(x.m.text)}</span>
+                    )}
+                  </div>
+                </Fragment>
+              )
+            })}
+          {text && q.trim() && !busy && !rows.length && !extra.length && (hits || found2 || !wants('files')) && <div className="muted small pad">No matches{found2 ? ' in its workspaces' : ''}.</div>}
         </div>
         <div className="ff-foot muted small">↑↓ move · ⏎ open{text ? ' at the line' : ''} · Tab {text ? 'files by name' : 'search the text'} · Esc close</div>
       </div>

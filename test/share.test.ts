@@ -158,3 +158,23 @@ test('share: a tab read-only at its link, kept up to date; the API out of its re
   assert.equal((await rig.tab(ws.id)).share, undefined, 'its hours are up')
   await until(() => /cloudflared \d+ stopped/.test(readFileSync(rig.env.FAKE_LOG, 'utf8')), 'the tunnel stopped')
 })
+
+test("pi: its session file as what was said (chatOf): your words, its answers, its tools by name (a failed one counted); the Reader reads a pi tab's as it grows", async t => {
+  const pi = (message: object) => line({ type: 'message', id: 'm', parentId: null, timestamp: '2026-11-29T10:00:00.000Z', message })
+  const ids = new Map<string, number>()
+  const said = chatOf('pi', line({ type: 'session', version: 3, id: 's', cwd: '/r' }) + pi({ role: 'user', content: 'add CSV export' }) + pi({ role: 'assistant', content: [{ type: 'thinking', thinking: 'hm' }, { type: 'text', text: 'On it.' }, { type: 'toolCall', id: 'c1', name: 'read', arguments: { path: '/r/a.ts' } }] }) + pi({ role: 'assistant', content: [{ type: 'toolCall', id: 'c2', name: 'bash', arguments: { command: 'npm test' } }] }) + pi({ role: 'toolResult', toolCallId: 'c2', toolName: 'bash', content: [{ type: 'text', text: 'no' }], isError: true }) + line({ type: 'model_change', provider: 'x', modelId: 'y' }) + pi({ role: 'assistant', content: [{ type: 'text', text: 'Done.' }] }), [], undefined, ids)
+  assert.deepEqual(said.map(s => [s.who, s.text, s.fail]), [['you', 'add CSV export', undefined], ['agent', 'On it.', undefined], ['tool', 'Read: /r/a.ts\nBash: npm test', 1], ['agent', 'Done.', undefined]])
+  assert.equal(said[0].at, Date.parse('2026-11-29T10:00:00.000Z'))
+  // a pi tab: chatRead reads its session file, then only what's new
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'pi', prompt: 'hello pi' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its session')
+  const r = await until(async () => (x => x.said?.some((s: any) => s.who === 'agent') && x)(await rig.rpc('chatRead', { tab: tab.id })), 'its answer')
+  assert.deepEqual(r.said.map((s: any) => [s.who, s.text]), [['you', 'hello pi'], ['agent', 'answer: hello pi']])
+  assert.deepEqual(await rig.rpc('chatRead', { tab: tab.id, v: r.v }), { v: r.v }, 'nothing new')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle')
+  await rig.rpc('input', { tab: tab.id, data: 'use a tool\r' })
+  const r2 = await until(async () => (x => x.said?.length === 5 && x)(await rig.rpc('chatRead', { tab: tab.id, v: r.v })), 'the next turn')
+  assert.deepEqual(r2.said.slice(2).map((s: any) => [s.who, s.text, s.fail]), [['you', 'use a tool', undefined], ['tool', 'Bash: npm test', 1], ['agent', 'answer: use a tool', undefined]])
+})

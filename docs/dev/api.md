@@ -965,4 +965,8 @@ Origin check: any Origin is refused (403), a key that isn't the tab's or a serve
 405, DELETE 200. A POST's JSON-RPC message or batch: `initialize` answered from the daemon's own initialize of the
 server (once per process), `ping` here, `notifications/initialized` dropped, any other request passed on with an id of
 the daemon's and answered `application/json` (`mcp-session-id: laki-<tab>`), an agent's notification dropped (202: a cancel names the agent's own ids). The
-server's own requests are refused (-32601), its notifications dropped.
+server's own requests are refused (-32601), its notifications dropped. `sandbox` (a shared one's, macOS): its process
+under `sandbox-exec` with shared/wrap.ts' `mcpProfile` (no read of `SECRET_HOME`, other agents' settings or a file in
+the data folder, no unix socket there), so a wrapped agent can't reach those through it; switched, the process starts
+again at the same URL; off a Mac, or sandbox-exec gone, it doesn't start (502). Diagnostics' *Shared MCP servers* line
+says each running one and whether it's sandboxed.

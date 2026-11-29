@@ -90,7 +90,7 @@ export function chatRead(p: { tab: string; v?: number }): { none?: boolean; v?: 
     ;(r.said = []), (r.bg = bgNew()), (r.calls = new Map()), (r.ids = new Map()), r.v++
   })
   if (text === undefined && !r.past) return { none: true } // a /clear's chat not written yet: the earlier ones and the line
-  if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, tab.preset === 'claude' ? r.ids : undefined), tab.preset === 'claude' && bgOf(text, r.bg), r.v++
+  if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, tab.preset === 'claude' || tab.preset === 'pi' ? r.ids : undefined), tab.preset === 'claude' && bgOf(text, r.bg), r.v++ // pi: its failed tools counted too
   if (r.calls.size > 300) for (const k of [...r.calls.keys()].slice(0, r.calls.size - 200)) r.calls.delete(k) // the newest 200 (callsOf's)
   if (r.ids.size > 3000) for (const k of [...r.ids.keys()].slice(0, r.ids.size - 2000)) r.ids.delete(k) // a result comes soon after its call
   if (p.v === r.v) return { v: r.v }

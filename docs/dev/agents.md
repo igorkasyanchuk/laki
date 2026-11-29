@@ -259,7 +259,11 @@ hiding it refuses it too) rides as `to: { ws, tab?, name }`. Each window keeps i
 connection that opens starts over, then the daemon's replay): App's `NoticeCard`s at the top of `ShownPops`' corner
 stack, × or a choice calls `alertAnswer`, *Open* leaves any page for `to`'s tab or workspace (else the sender's tab) and
 closes one without choices; floated windows (a tab's, Laki AI's, the simulator's: main.tsx' `FloatNotices`) show the
-same cards without Open; `alertDone` drops it in every window.
+same cards without Open; `alertDone` drops it in every window. Kept across a restart in `<data>/alerts.json` (0600,
+`keep` a moment after each change, `alertsLoad` as the daemon starts): the notices up (`KEPT_DAYS`, 7, at most), and
+each alert or notice that waited (but Laki's own: their caller asks again) as a notice without choices that says Laki
+restarted while it waited, `to` its tab; none from or about a workspace Recording mode hides as it's written. A caller
+that goes while it waits (main.ts' `call`: its socket's `close`, as `gone`) closes its card.
 
 ### Asks
 

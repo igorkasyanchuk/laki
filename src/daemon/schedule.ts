@@ -7,7 +7,7 @@ import { flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
-import { addTab, branches, broadcast, byTab, cfgWait, changed, clients, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { addTab, branches, broadcast, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { fillEvent, plain } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { redact } from './share.ts'
@@ -164,8 +164,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after'>>
-const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs'>>
+const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -292,6 +292,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   // workflow has its own budget, an extension's run ends at once
   if (s.maxMinutes != null && (!Number.isInteger(s.maxMinutes) || s.maxMinutes < 0 || s.maxMinutes > 1440)) throw new Error('time limit? minutes, 0 (none) to 1440')
   if (s.maxMinutes == null || s.workflow || s.widget) delete s.maxMinutes
+  if (s.keepTabs != null && (!Number.isInteger(s.keepTabs) || s.keepTabs < 0 || s.keepTabs > 100)) throw new Error('keep how many of its tabs? 0 (all) to 100')
+  if (s.keepTabs == null || !s.fresh) delete s.keepTabs // Start fresh's only
   if (!s.on || o.archived) delete s.queued
   // T6: edited (on again, a field fixed): its failures start over
   if (s.on) delete s.fails, delete s.pausedWhy, delete s.pausedField
@@ -911,7 +913,7 @@ export async function runSchedule(s: Schedule, now = Date.now(), o: { asked?: bo
       const ws = prWs ?? (s.ws === 'local' ? await wsNew({ project: s.project, local: true, preset: 'none' }) : s.ws === 'same' ? sameOf(s)! : s.ws === 'parent' ? parentWs(s) : findWs(s.ws)) // T9's parent: the run it ran after; a /laki comment's PR: its workspace
       if (ws.archived) throw new Error(`${ws.id} is archived`)
       r.ws = ws.id
-      // ponytail: Start fresh opens a tab each run and closes none (an earlier run's chat may be yours now): close them yourself
+      if (s.fresh) freshTidy(s, ws.id)
       const live = s.fresh ? undefined : tabsOf(ws.id).find(t => t.kind === 'agent' && (t.profile ?? t.preset) === s.preset && isLive(t))
       if (live) {
         const sent = send({ target: live.id, text: prompt, whenIdle: tracked(live), vars: true })
@@ -919,6 +921,7 @@ export async function runSchedule(s: Schedule, now = Date.now(), o: { asked?: bo
         r.what = 'queued' in sent ? `queued for its tab, ${live.name} (it was working)` : `sent to its tab, ${live.name}`
       } else {
         const t = addTab(ws.id, { preset: s.preset, prompt, vars: true })
+        if (s.fresh) (t.schedule = s.id), save()
         r.tab = t.id
         r.what = `started ${s.fresh ? 'fresh ' : ''}in a new tab, ${t.name}`
       }
@@ -938,6 +941,21 @@ export async function runSchedule(s: Schedule, now = Date.now(), o: { asked?: bo
   if (ended) afterEnded(r)
   if (r.ok && r.ws && s.ws !== 'local-new' && !s.workflow && !s.widget) void keepTidy(s).catch(e => log(`scheduled task ${s.id}: ${firstLine(e)}`)) // T5
   return r
+}
+
+// Start fresh: before a run opens its tab, this task's older ones past keepTabs (unset: 3, the new one counted; 0: all
+// kept) close, the oldest first (one whose agent ended too), but never one you typed in, messaged or answered
+// (Tab.userTouched), one at work or asking, or one of another task
+export const KEEP_TABS = 3
+export function freshTidy(s: Schedule, ws: string) {
+  const keep = s.keepTabs ?? KEEP_TABS
+  if (!keep) return
+  const mine = tabsOf(ws).filter(t => t.schedule === s.id)
+  for (const t of mine.slice(0, Math.max(0, mine.length - (keep - 1))))
+    if (!t.userTouched && ['idle', 'exited'].includes(tabStatus(t.id)) && !t.queue?.length) {
+      log(`scheduled task ${s.id}: its old tab ${t.id} closed (keep ${keep})`)
+      closeTab(t.id)
+    }
 }
 
 export function scheduleRun(id: string) {

@@ -107,6 +107,27 @@ test('the pty host: a socket of the user alone; spawn, write, resize, attach fro
   await until(() => !running(h.pid!) && !running(two) && !existsSync(join(home, 'pty.sock')) && !existsSync(join(home, 'pty.secret')), 'the host, its terminal and its secret gone')
 })
 
+test('the pty host: a buffer cut past 2 MB is attached from a clean start (a line break or an escape, never inside a sequence), a reset before it', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-pty-'))
+  const h = host(home)
+  t.after(() => (h.kill('SIGKILL'), rmSync(home, { recursive: true, force: true })))
+  const a = await client(home)
+  // 2.5 MB of colored lines (CSI sequences all through), then it waits
+  a.post({ op: 'spawn', id: 'big', file: '/bin/sh', args: ['-c', `awk 'BEGIN { for (i = 0; i < 60000; i++) printf "\\033[1;3%dmline %d of the colored output\\033[0m\\n", i % 8, i; print "END" }'; sleep 30`], cwd: home, env: { PATH: process.env.PATH ?? '' }, cols: 80, rows: 24 })
+  await until(() => a.text('big').includes('END'), 'all of it', 30000)
+  const full = a.text('big')
+  assert.ok(full.length > 2 << 20)
+  const m = await a.ask({ op: 'attach', id: 'big', from: 0 })
+  assert.equal(m.cut, true)
+  assert.equal(m.pre, '\x1b[0m\x1b[?25h', 'a reset first')
+  assert.equal(full.slice(m.at), m.d, 'the rest, whole')
+  assert.ok(full[m.at - 1] === '\n' || m.d[0] === '\x1b', `starts clean: ${JSON.stringify(m.d.slice(0, 20))}`)
+  assert.ok(m.at - (full.length - (2 << 20)) < 4096 + 256, 'at most 4 KB past the cut')
+  // from an offset still kept: as it is, no reset
+  const later = await a.ask({ op: 'attach', id: 'big', from: m.at + 10 })
+  assert.deepEqual([later.cut, later.pre, later.d], [false, undefined, full.slice(m.at + 10)])
+})
+
 test("the pty host: a daemon that stops reading is dropped past LAKI_PTY_SEND_MAX, its terminal kept for the next", async t => {
   const home = mkdtempSync(join(tmpdir(), 'laki-pty-'))
   const h = host(home, { LAKI_PTY_SEND_MAX: String(6 << 20) })

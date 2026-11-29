@@ -58,7 +58,7 @@ const SAMPLES: [string, string, string, string][] = [
   ['Update dependencies', 'every monday at 8:00', 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
   ['Check the nightly build', 'every day at 7:30', 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
 ]
-type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number } // after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
+type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number } // keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
 // a changed form as the page closed (Esc, ✕, a click elsewhere), and what it was as it opened: back as the page opens
 // again, until it's saved or discarded
 const DRAFT = 'laki.scheduleDraft'
@@ -263,7 +263,7 @@ export function SchedulesPage({ view, api, project: start = '', onSeen, onClose 
     if (!form || !ready) return
     setSaving(true)
     setErr('')
-    await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
+    await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
     setSaving(false)
   }
   const run = async (s: Schedule) => {
@@ -276,7 +276,7 @@ export function SchedulesPage({ view, api, project: start = '', onSeen, onClose 
     // the project's local workspace is its folder; one that's gone: what Where's menu offers, not an id it lacks
     const w = view.workspaces.find(x => x.id === s.ws && x.project === s.project && !x.archived)
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
-    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes })
+    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs })
   }
   // T6: Fix on a task that's off after failing: its form, at the field that broke
   const [spot, setSpot] = useState<{ id: string; field: string }>() // the task's form, once it's open (a discard ask may come first)
@@ -320,6 +320,12 @@ export function SchedulesPage({ view, api, project: start = '', onSeen, onClose 
       ...KEEPS.map(n => ({ label: n ? `Keep the last ${n}` : 'Keep them all', sub: n === 5 ? 'The default' : undefined, icon: 'archive', hint: (form?.keep ?? 5) === n ? ON : undefined, run: () => set({ keep: n }) }) as MenuItem),
       null,
       { label: 'Archive a run that changed nothing', sub: 'As its agent ends: no diff, no PR', icon: 'archive', hint: form?.emptyGone !== false ? ON : undefined, run: () => set({ emptyGone: form?.emptyGone === false ? undefined : false }) },
+    ])
+  // Start fresh: how many of its tabs stay, the newest (schedule.ts freshTidy)
+  const tabsMenu = (e: React.MouseEvent) =>
+    openMenu(e, [
+      { head: 'Its tabs, a new one each run' },
+      ...[1, 3, 5, 10, 0].map(n => ({ label: n ? `Keep the last ${n}` : 'Keep them all', sub: n === 3 ? 'The default' : undefined, icon: 'agent', hint: (form?.keepTabs ?? 3) === n ? ON : undefined, run: () => set({ keepTabs: n }) }) as MenuItem),
     ])
   // T8: its runs' time limit (its agent's working time: a wait for you isn't counted), and every task's
   const allMax = view.settings.scheduleMaxMinutes ?? 60
@@ -669,6 +675,13 @@ export function SchedulesPage({ view, api, project: start = '', onSeen, onClose 
               <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="What a run tells the agent there: the session it has, or a new one" onClick={e => openMenu(e, [{ label: 'Continue its session', icon: 'agent', sub: 'Its agent there gets the prompt (after its turn)', hint: !form.fresh ? ON : undefined, run: () => set({ fresh: false }) }, { label: 'Start fresh', icon: 'plus', sub: 'A new agent tab there each run', hint: form.fresh ? ON : undefined, run: () => set({ fresh: true }) }])}>
                 <Icon name={form.fresh ? 'plus' : 'agent'} />
                 <span className="nw-chip-text">{form.fresh ? 'start fresh' : 'continue'}</span>
+                <Icon name="chevron" size={11} />
+              </button>
+            )}
+            {shares && form.fresh && (
+              <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="Its older tabs closed as a run opens one: never one you typed in or answered, one at work or one asking" onClick={tabsMenu}>
+                <Icon name="agent" />
+                <span className="nw-chip-text">{form.keepTabs === 0 ? 'keeps every tab' : form.keepTabs === 1 ? 'keeps its last tab' : `keeps its last ${form.keepTabs ?? 3} tabs`}</span>
                 <Icon name="chevron" size={11} />
               </button>
             )}

@@ -92,7 +92,7 @@ const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous fil
 // next: the workspace to review after this one (shared/nextStep.ts reviewQueue: App's), its bar once every file is viewed
 // (asked only then: the queue walks every workspace)
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
-export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next }: { ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined }) {
+export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary }: { ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), on the bar once every file is viewed
   const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty) // Diff.tsx: Branch, Uncommitted, PR #n
   const all = scope === 'pr'
   const unc = scope === 'uncommitted'
@@ -623,6 +623,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     return () => window.removeEventListener('keydown', f)
   }, [])
   const nx = d && nViewed === files.length ? next?.() : undefined
+  const prim = d && files.length && nViewed === files.length ? primary?.() : undefined // every file viewed: what's next for this one
   const goNext = useRef(nx?.go)
   goNext.current = nx?.go
   useEffect(() => {
@@ -900,6 +901,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
             return (
               <section key={f.path} className={`sp-change fr-file ${viewed(f.path) ? 'viewed' : ''}`}>
                 <div className="sp-row edge-blur" data-file={f.path} {...act(fold)} onContextMenu={e => fileMenu(e, f.path)}>
+                  <span className="fr-stuck" aria-hidden />
                   <span className="sp-chev">
                     <Icon name={shown(f.path) ? 'chevron' : 'chevronRight'} />
                   </span>
@@ -907,7 +909,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                   <span className="sp-name">{f.path}</span>
                   {blaming && blameWhy(f.path) && <span className="muted small fr-why">{blameWhy(f.path)}</span>}
                   {f.add !== undefined && !IMAGE.test(f.path) && (
-                    <span className="mono small">
+                    <span className="mono small fr-counts">
                       <span className="add">+<Num value={f.add} /></span> <span className="del">−<Num value={f.del ?? 0} /></span>
                     </span>
                   )}
@@ -1178,17 +1180,32 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           </>
         )}
       </div>
-      {nx && (
-        // every file viewed (or none changed): the next one to review, ⌘⏎ (keydown.ts reviewNext) unless comments wait to go
-        <div className="fr-next" data-go={fresh.length ? undefined : ''} role="status">
+      {(nx || prim) && (
+        // every file viewed (or none changed): this one's Ship primary (Open PR, Push to PR, Merge…), and the next one to
+        // review, ⌘⏎ (keydown.ts reviewNext) unless comments wait to go
+        <div className="fr-next" data-go={fresh.length || !nx ? undefined : ''} role="status">
           <Icon name="check" />
           <span className="grow">
-            Next: <b>{nx.name}</b>{nx.files !== undefined && ` · ${nx.files} file${nx.files === 1 ? '' : 's'}`} · {nx.pr}
-            {nx.more > 0 && <span className="muted"> · {nx.more} more to review</span>}
+            {nx ? (
+              <>
+                Next: <b>{nx.name}</b>
+                {nx.files !== undefined && ` · ${nx.files} file${nx.files === 1 ? '' : 's'}`} · {nx.pr}
+                {nx.more > 0 && <span className="muted"> · {nx.more} more to review</span>}
+              </>
+            ) : (
+              'All files viewed'
+            )}
           </span>
-          <button type="button" className="primary sm" onClick={nx.go} data-tip={fresh.length ? 'Your comments here stay; ⌘⏎ sends them first' : undefined}>
-            Review it{nx.key && !fresh.length && <kbd>{nx.key}</kbd>}
-          </button>
+          {prim && (
+            <button type="button" className="primary sm" onClick={prim.run} data-tip={fresh.length ? 'Your comments here stay: ⌘⏎ sends them to the agent' : undefined}>
+              {prim.label}
+            </button>
+          )}
+          {nx && (
+            <button type="button" className={`${prim ? '' : 'primary '}sm`} onClick={nx.go} data-tip={fresh.length ? 'Your comments here stay; ⌘⏎ sends them first' : undefined}>
+              Review it{nx.key && !fresh.length && <kbd>{nx.key}</kbd>}
+            </button>
+          )}
         </div>
       )}
       {menu}

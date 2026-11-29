@@ -525,8 +525,18 @@ export function VoiceBar() {
   )
 }
 function VoiceLevel() {
-  const l = useLevel()
-  return <span className="voice-level" aria-hidden><i style={{ transform: `scaleX(${l})` }} /></span>
+  return <LevelBars l={useLevel()} />
+}
+// a level as 5 bars, the middle tallest (styles.css .voice-level: scaleY, still under Reduce motion)
+const SHAPE = [0.55, 0.8, 1, 0.8, 0.55]
+export function LevelBars({ l, className = '' }: { l: number; className?: string }) {
+  return (
+    <span className={`voice-level ${className}`} aria-hidden>
+      {SHAPE.map((s, k) => (
+        <i key={k} style={{ transform: `scaleY(${Math.max(0.12, Math.min(1, l * s))})` }} />
+      ))}
+    </span>
+  )
 }
 // the cap's countdown (Q6: its last 20 s)
 function VoiceLeft({ ends }: { ends: number }) {

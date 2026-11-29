@@ -4,7 +4,7 @@
 // the agent's own config. claude: a 0600 file of { mcpServers } for one more --mcp-config (core.ts mcpFile); codex: -c
 // mcp_servers.<name>.… overrides (codexMcpArgs, its TOML values quoted here); opencode: its inline config's mcp
 // (OPENCODE_CONFIG_CONTENT, openCodeMcp); the others take none yet. Pure: test/units-more.test.ts
-export type McpServer = { name: string; command?: string; args?: string[]; url?: string; env?: Record<string, string>; presets?: string[]; shared?: boolean /* #5: a command's, one process for every agent (daemon/mcpShare.ts) */; bearer?: string /* #5: a shared one's key for its tab, sent as Authorization: Bearer (never saved, never on argv) */ }
+export type McpServer = { name: string; command?: string; args?: string[]; url?: string; env?: Record<string, string>; presets?: string[]; shared?: boolean /* #5: a command's, one process for every agent (daemon/mcpShare.ts) */; sandbox?: boolean /* a shared one's process under the macOS sandbox (shared/wrap.ts mcpProfile): it reads no keys, tokens or Laki's data; off unless set */; bearer?: string /* #5: a shared one's key for its tab, sent as Authorization: Bearer (never saved, never on argv) */ }
 export const MCP_NAME = /^[\w-]{1,40}$/
 export const MCP_AGENTS = ['claude', 'codex', 'opencode'] // the ones that take them
 // every project's, then the project's own: one of the same name is the project's
@@ -98,7 +98,7 @@ export function mcpOk(v: unknown, cur: McpServer[] | undefined, mask: string, en
     const kept = Object.fromEntries(Object.entries(env as Record<string, string>).flatMap(([k, val]) => (val !== mask ? [[k, val]] : was?.[k] !== undefined ? [[k, was[k]]] : []))) // a mask with nothing behind it (a renamed server's): dropped
     const presets = x.presets === undefined ? [] : Array.isArray(x.presets) && x.presets.length <= 50 && x.presets.every((p: unknown) => typeof p === 'string' && p.length <= 64) ? (x.presets as string[]) : null
     if (!presets) throw new Error(`mcp: ${name}: presets, a list of profiles' ids`)
-    return { name, ...(command ? { command } : { url }), ...(!url && args.length && { args }), ...(!url && Object.keys(kept).length && { env: kept }), ...(presets.length && { presets }), ...(command && x.shared === true && { shared: true }) }
+    return { name, ...(command ? { command } : { url }), ...(!url && args.length && { args }), ...(!url && Object.keys(kept).length && { env: kept }), ...(presets.length && { presets }), ...(command && x.shared === true && { shared: true }), ...(command && x.shared === true && x.sandbox === true && { sandbox: true }) }
   })
   return out.length ? out : undefined
 }

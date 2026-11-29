@@ -295,7 +295,9 @@ it has, so each run is a sidebar row), or uses that folder (`local`: its local w
 same workspace (`same`: the first run's is `new`'s, kept as the task's `sameWs`; `sameOf` gone or archived, the next run
 makes another; another `ws` or project drops it) or a workspace (its id); in those last three, the prompt goes to the
 workspace's running agent of that preset (`send` whenIdle), else a new tab with it; `fresh` (Start fresh: only where a
-workspace is shared) always a new tab, the earlier ones left open. Every run, or a missed one (more
+workspace is shared) always a new tab (`Tab.schedule`: its task), and `freshTidy` first closes this task's older ones past
+`keepTabs` (unset: `KEEP_TABS`, 3, the new one counted; 0: all), the oldest first, but never one you typed in, messaged
+or answered (core's `touched`: `Tab.userTouched`), one at work or asking, or one with a queue. Every run, or a missed one (more
 than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (the last 200; the view has 50). A tick moves
 every due task on before it runs any, so a slow worktree isn't started twice. Removing a project removes its tasks; a
 gone or archived workspace is a failed run.

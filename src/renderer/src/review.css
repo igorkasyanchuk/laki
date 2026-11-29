@@ -72,3 +72,15 @@ html[data-glide] .fr-cols { transition: grid-template-columns var(--t-spring-sof
   .fr-file-more { display: inline-flex; }
 }
 html[data-motion='none'] .fr-file-acts { transition: none; }
+
+/* a file's head stuck at the top over the colored lines below it: its frosted backing a little stronger and a hairline
+   under it, only while it's stuck (scroll-state queries: Chromium 133 and on; before, as it was). The query styles what's
+   in the head, so the backing is a span of its own (.fr-stuck) under the row's text. Its +N −M in a capsule of even
+   figures */
+.fr-file > .sp-row.edge-blur { container-type: scroll-state; }
+.fr-stuck { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; background: color-mix(in srgb, var(--edge-tint) 55%, transparent); border-bottom: 0.5px solid var(--surface-edge, var(--line)); transition: opacity var(--t-fast) var(--ease-out); }
+@container scroll-state(stuck: top) { .fr-stuck { opacity: 1; } }
+html:is(.opaque, .glass-full) .fr-stuck { display: none; } /* a solid head and its line already */
+@media (prefers-reduced-transparency: reduce) { .fr-stuck { display: none; } }
+html[data-motion='none'] .fr-stuck { transition: none; }
+.fr-counts { flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 7%, transparent); font-variant-numeric: tabular-nums; }

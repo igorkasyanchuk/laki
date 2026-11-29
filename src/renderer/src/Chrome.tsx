@@ -146,7 +146,7 @@ export function chromeOf(r: ChromeIn) {
   const radarOf = (w: WorkspaceView) => (w.overlaps ?? []).filter(c => !radarHid.includes(radarKey(w, c)))
   // One next step (shared/nextStep.ts): the toolbar's button (⌘G) and a row's chip; a click does it
   const stepsOn = settings.nextStep !== false
-  // a row's marks (Settings › Appearance › Sidebar rows); Show ›, in the sidebar's right clicks, turns each on or off
+  // a row's marks (Settings › Layout › Sidebar rows); Show ›, in the sidebar's right clicks, turns each on or off
   const mark = (m: RowMark) => rowMarkOn(settings, m)
   const stepOf = (w: WorkspaceView) => nextStep(w, view!.tabs, { merge: allows(w, 'merge'), git: projOf(w)?.git !== false })
   const doStep = (w: WorkspaceView, s: Step) => {

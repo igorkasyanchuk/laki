@@ -16,6 +16,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/files.ts` | the diff against the base and its size, Changes' revert and redo, the side panel's files; `mergeCheck` (#C1): where merging the base in conflicts, each file's places and kind |
 | `src/daemon/db.ts` | #1: a SQLite database for Files (fileRead's `db`, `dbRead`): its tables with their counts and schema, a table's first 200 rows sorted and filtered, a SELECT-only query; read-only `node:sqlite`; pure; run in a worker (`dbWorker.ts`, files.ts' `dbOf`: 5 s, 256 MB) |
 | `src/daemon/dbWorker.ts` | `dbRead` off the daemon's main thread (`out/main/dbWorker.js`) |
+| `src/daemon/flowEvalWorker.ts` | a workflow case block's `js:` expression off the daemon's thread and memory (`out/main/flowEvalWorker.js`): no env, its helpers made inside the vm context, 200 ms (workflow.ts' `js`) |
 | `src/daemon/sheet.ts` | an Excel workbook's sheets as tables (fileRead's `sheets`): the zip through node's zlib, values, dates by their style, each part once and 96 MB in all; pure; run in a worker (`sheetWorker.ts`, files.ts' `sheetsOf`: 3 s, 256 MB) |
 | `src/daemon/remote.ts` | tunnels (cloudflared, tailscale), shared tabs, remote access |
 | `src/daemon/safe.ts` | safe mode: `starts.json`'s last 5 starts (alive after a minute, clean at shutdown, suspects at an uncaught error); three young deaths in a row turn it on until `safeOff`; `safeOn` gates extensions, scheduled tasks, workflows, the PR and port scans and git tidy (docs/dev/api.md) |

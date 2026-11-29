@@ -200,6 +200,24 @@ test("voice: voiceModels lists OpenRouter's speech-to-text models with prices, n
   await assert.rejects(other.rpc('voiceModels'), /OpenRouter 503: its model list/)
 })
 
+test('ai: Stop ends an ask in the middle of a tool call (laki_wait: 1.5 s at least), not after it', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('settingsSet', { ai: { on: true } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-abc123' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  or.answers.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_wait', arguments: JSON.stringify({ targets: [ws.id] }) } }] }))
+  const asking = rig.rpc('aiAsk', { text: 'wait for it' })
+  await until(async () => (await rig.rpc('aiState')).chat.some((m: any) => m.role === 'tool' && /laki_wait/.test(m.text)), 'the tool under way')
+  const t0 = Date.now()
+  assert.deepEqual(await rig.rpc('aiStop'), { stopped: true })
+  await assert.rejects(asking, /stopped/)
+  assert.ok(Date.now() - t0 < 500, `ended in ${Date.now() - t0} ms`)
+  assert.equal((await rig.rpc('aiState')).busy, false)
+  assert.equal(or.hits.length, 1, 'no round after it')
+})
+
 test('ai: a pasted image goes to OpenRouter as a data URL; one from elsewhere never does; Stop ends an ask', async t => {
   const or = await openrouter(t, [reply({ content: 'Three PRs.' }), { slow: true }])
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })

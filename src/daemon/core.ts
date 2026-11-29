@@ -71,7 +71,7 @@ import { phone, phoneLong, prune, pushed } from './phone.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { daemonPort, remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { stuck, stuckScan } from './stuck.ts'
-import { mcpShareStop, sharedFor } from './mcpShare.ts'
+import { mcpShareStop, mcpShareWhere, sharedFor } from './mcpShare.ts'
 import { bgLeft, chatRead, goalOf, goalSeen, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { capOver, capParse, capSet, capToolEnd, capView, costWarnParse, wsCost } from './cap.ts'
@@ -2356,7 +2356,7 @@ export function wrapped(tab: Tab) {
 export const sandboxBin = () => (inRig() && process.env.LAKI_TEST_NO_SANDBOX_EXEC === '1' ? undefined : (process.env.PATH ?? '').split(':').filter(Boolean).map(d => join(d, 'sandbox-exec')).find(f => existsSync(f))) // a test's Mac without it
 export const WRAP_MISSING = "macOS's sandbox-exec (/usr/bin/sandbox-exec) isn't on this Mac: the profile's wrapper sandbox can't start, so the agent doesn't (turn it off in its profile to run it without)"
 // a path as the sandbox sees it: its realpath, or its nearest folder's and the rest (one not made yet)
-function realOf(p: string): string {
+export function realOf(p: string): string {
   try {
     return realpathSync(p)
   } catch {
@@ -2755,7 +2755,8 @@ export async function ptyAdopt() {
       }
       try {
         const hp = new HostPty(p.id)
-        spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } }).replay(await hp.attach())
+        const d = await hp.attach()
+        spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } }).replay(d, hp.cutOff)
         hp.flow() // what it printed meanwhile: after its buffer
         tab.again = undefined // keepShells' (a stop that kept it): it still runs, nothing to bring back at a later start
         log(`${tab.id}: its terminal outlived the daemon (pid ${p.pid})`)
@@ -5774,6 +5775,13 @@ export function promptList() {
   return [...prompts].reverse()
 }
 export const agentCaller = (from?: unknown) => agentTab(from)?.workspace
+// a scheduled task's Start fresh tab you typed in, messaged or answered (main.ts' input, send, answer): yours now, so
+// its tidy never closes it (schedule.ts freshTidy). An agent's message doesn't count
+export function touched(ref: unknown, from?: unknown) {
+  if (agentCaller(from) || typeof ref !== 'string') return
+  const t = state.tabs.find(x => x.id === ref) ?? (() => { try { return resolveTarget(ref) } catch { return undefined } })()
+  if (t?.schedule && !t.userTouched) (t.userTouched = true), save()
+}
 // a tab's agent in its sandbox (agentCmd's): the tab's switch, else its profile's; none with bypass permissions (its
 // mode or its profile's flags)
 export function sandboxed(tab: Tab) {
@@ -6209,6 +6217,7 @@ export async function diagnostics(): Promise<string> {
     `${state.projects.filter(p => !p.archived).length} projects, ${live.length} workspaces (${state.workspaces.length - live.length} archived), ${state.tabs.length} tabs (${sessions.size} running)`,
     `Labs on: ${labs.join(', ') || 'none'} (the Labs switch ${s.labs ? 'on' : 'off'})`,
     `Keys and secret values: ${keysWhere()}`,
+    `Shared MCP servers: ${mcpShareWhere()}`,
     ...(trouble ? [`${trouble.n} uncaught error${trouble.n === 1 ? '' : 's'} since the daemon started, the last: ${trouble.last}`] : []),
     '',
     '## Agents',

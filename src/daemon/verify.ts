@@ -16,7 +16,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync 
 import { basename, join } from 'node:path'
 import { CHECK_STEPS, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
-import { broadcast, changed, checkHooks, checks, git, plainEnv, presets, projectConfig, proofs, ring, save, send, settingUp, shell, state, storageOf, streakReset, tabStatus, tracked, turnEnds, turnStarts, wsLog } from './core.ts'
+import { broadcast, changed, checkHooks, checks, git, plainEnv, presets, projectConfig, proofs, q, ring, save, send, settingUp, shell, state, storageOf, streakReset, tabStatus, tracked, turnEnds, turnStarts, wsLog } from './core.ts'
+import { hostScript, hostUp, slot, sshOpts } from './hosts.ts'
 import { redact } from './share.ts'
 import { dir } from './dir.ts'
 import { diff, treeOf } from './files.ts'
@@ -47,12 +48,13 @@ export const factsOf = (paths: string[]): ProofFacts => {
 }
 
 const running = new Map<string, ChildProcess | 'review'>() // a workspace's check under way: its script, or the review
+const stops = new Map<string, number>() // each workspace's Stops so far: a host's step that began before one isn't run (step)
 const again = new Set<string>() // a turn ended while its check ran: once more after
 const lastTree = new Map<string, string>() // the worktree as the last check saw it: the same again, nothing to check
 
 // the project's check: the app's (projectSet's check, even with none ticked) over a trusted .laki.json's
 export function checkOf(ws: Workspace): DoneCheck | undefined {
-  if (state.settings?.doneCheck === false || ws.host) return undefined // ponytail: not on SSH hosts or codespaces
+  if (state.settings?.doneCheck === false) return undefined // an SSH host's or a codespace's too: its scripts run there (step)
   const own = state.projects.find(p => p.id === ws.project)?.config?.check
   const c = own ?? checkOk(projectConfig(ws).check)
   const cfg = projectConfig(ws)
@@ -63,7 +65,7 @@ export function checkOf(ws: Workspace): DoneCheck | undefined {
 // a turn end this module checks: an agent's own turn, not a workflow's (it has its own loops), nothing queued after it
 const wants = (tab: Tab) => {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
-  return !!ws && !ws.archived && tracked(tab) && !tab.flow && !tab.queue?.length && tab.goalRun?.state !== 'working' && !!checkOf(ws) && existsSync(ws.path) // a goal's tab: the goal checks it (A1b)
+  return !!ws && !ws.archived && tracked(tab) && !tab.flow && !tab.queue?.length && tab.goalRun?.state !== 'working' && !!checkOf(ws) && (!!ws.host || existsSync(ws.path)) // a goal's tab: the goal checks it (A1b)
 }
 
 // the worktree's whole state as a tree (its own index file under <data>/check: git's stat cache keeps it quick), and
@@ -84,12 +86,31 @@ const tail = (s: string, lines = OUT_LINES, max = 6000) =>
     .slice(-max)
 const fence = (s: string) => (f => `${f}text\n${s}\n${f}`)('`'.repeat(Math.max(3, ...[...s.matchAll(/`+/g)].map(m => m[0].length + 1))))
 
-// one script in the worktree, as a workflow's run block: the workspace's env, CI=1, its own process group
+// one script in the worktree, as a workflow's run block: the workspace's env, CI=1, its own process group. On an SSH
+// host (or a codespace): there, through its connection (hosts.ts' slot and sshOpts), in its folder with its PATH, the
+// env as a script's exports on ssh's stdin (never a command line: hostScript), the same time limit and output caps.
+// ponytail: past the limit the ssh ends, and a script on the host that ignores the hang-up may run on there
 function step(ws: Workspace, name: CheckStepName, cmd: string, own = true): Promise<{ code: number; out: string; raw: string; late: boolean }> {
+  if (ws.host) {
+    const host = ws.host
+    const env = { ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, CI: '1' }
+    // its connection not coming up: as ssh's own failure (255), never a check left running. A Stop while it comes up
+    // (no process yet for checkStop to end): not run, as a stopped one ends
+    const at = stops.get(ws.id) ?? 0
+    return hostUp(host).then(
+      h => slot(host, () => (own && (stops.get(ws.id) ?? 0) !== at ? Promise.resolve({ code: -1, out: 'stopped', raw: '', late: false }) : ran(ws, name, cmd, own, spawn('ssh', [...sshOpts(host), host, 'sh -s'], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] }), hostScript(ws, env, `sh -lc ${q(cmd)}`, [`export PATH=${q(h.path)}`])))),
+      e => ({ code: 255, out: `couldn't reach ${host}: ${(e as Error).message}`, raw: '', late: false }),
+    )
+  }
+  const storage = storageOf(ws)
+  return ran(ws, name, cmd, own, spawn(shell, ['-lc', cmd], { cwd: ws.path, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), CI: '1' } }))
+}
+// its output, time limit and end; script: what goes to its stdin (a host's), else none
+function ran(ws: Workspace, name: CheckStepName, cmd: string, own: boolean, child: ChildProcess, script?: string): Promise<{ code: number; out: string; raw: string; late: boolean }> {
   return new Promise(ok => {
-    const storage = storageOf(ws)
-    const child = spawn(shell, ['-lc', cmd], { cwd: ws.path, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), CI: '1' } })
     if (own) running.set(ws.id, child) // a goal's (A1b) isn't the Done check's
+    child.stdin?.on('error', () => {}) // it ended first: its exit says why
+    child.stdin?.end(script)
     let out = ''
     const take = (d: Buffer) => (out = (out + d.toString()).slice(-64000))
     child.stdout!.on('data', take)
@@ -277,6 +298,7 @@ export function checkAgain(o: { ws: string }) {
 // the app's Stop: the script under way
 export function checkStop(o: { ws: string }) {
   const c = running.get(o.ws)
+  stops.set(o.ws, (stops.get(o.ws) ?? 0) + 1)
   if (c && c !== 'review') killGroup(c)
   return {}
 }

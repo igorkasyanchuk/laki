@@ -10,6 +10,7 @@ import { Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
 import { BACKENDS, money, tokens } from './Ai'
 import { mostRoom } from './Usage'
 import { shortPath } from './text'
+import { LevelBars } from './PromptInput'
 
 // Settings › AI: Laki's own AI (daemon/ai.ts, the AI page): on, how it runs, the OpenRouter key (a file only you can
 // read: sent once, never shown again), each backend's model, the steps an ask may take, and what it cost
@@ -115,9 +116,7 @@ function MicTest({ cloud }: { cloud: boolean }) {
             <span className="mic-test-rec" role="status">
               ● Recording {sec(Date.now() - rec)} of {sec(TEST_MS)}
             </span>
-            <span className="voice-level mic-test-level" aria-hidden>
-              <i style={{ transform: `scaleX(${level})` }} />
-            </span>
+            <LevelBars l={level} className="mic-test-level" />
             <button type="button" onClick={() => test.current?.stop()}>
               Stop
             </button>

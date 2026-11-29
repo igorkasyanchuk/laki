@@ -11,12 +11,12 @@ import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { basename, join, sep } from 'node:path'
 import { AGENT_NAMES, aiOn, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
-import { addTab, broadcast, changed, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
+import { addTab, broadcast, changed, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
 import { phoneLong } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { diff, g, inside, treeOf, turnDir } from './files.ts'
+import { diff, g as gHere, inside, treeOf, turnDir } from './files.ts'
 import { chatRead, usageWs } from './meters.ts'
 import { aiOnce, hasKey } from './ai.ts'
 import { accountEnv, accountFor, accountNamed, homeDir } from './accounts.ts'
@@ -213,13 +213,24 @@ export async function handoverPics(tab: Tab, ws: Workspace, text: string, to: st
 // (claude's UserPromptSubmit; codex has no start: its last turn's end) and as it ends: what differs is the turn's. Undo
 // writes those files back as they were before it, only while they're still as it left them.
 // The card is the last turn per tab, in memory; every turn that changed something is also kept on disk (F1, below).
-// ponytail: this Mac's git workspaces (no host)
+// An SSH host's workspace too: its git through the host's connection (g), a file the turn added removed there (rmIn).
 export const TURN_FILES = 50
+// git in the worktree, here or on its host (core's exec: its connection, noNested's guards; env's author as git's own
+// user there: commit-tree's)
+const g = (ws: Workspace, args: string[], env?: NodeJS.ProcessEnv): Promise<string> =>
+  ws.host ? exec(ws, 'git', ['-c', 'core.quotePath=false', ...(env?.GIT_AUTHOR_NAME ? ['-c', `user.name=${env.GIT_AUTHOR_NAME}`, '-c', `user.email=${env.GIT_AUTHOR_EMAIL ?? ''}`] : []), '--literal-pathspecs', ...args]).then(r => r.stdout) : gHere(ws, args, env)
+// a file of the worktree removed, never one outside it: here inside() follows links; on a host, its folder's real path
+// (cd, pwd -P) must be under the worktree's
+const rmIn = (ws: Workspace, rel: string) => {
+  const abs = inside(ws, rel)
+  if (!ws.host) return void rmSync(abs, { force: true })
+  return exec(ws, 'sh', ['-c', 'root=$(cd "$2" && pwd -P) && d=$(cd "$(dirname -- "$1")" 2>/dev/null && pwd -P) || exit 0; case "$d/" in "$root"/*) rm -f -- "$d/$(basename -- "$1")" ;; esac', 'sh', abs, ws.path]).then(() => {})
+}
 type Turn = { before: string; after: string; files: TurnFile[] }
 const cuts = new Map<string, { start?: Promise<string | undefined>; at?: number; last?: string; turn?: Turn }>() // by tab; at: when its turn started
 const wsFor = (tab: Tab) => {
   const ws = state.workspaces.find(w => w.id === tab.workspace)
-  const ok = ws && !ws.archived && !ws.host && state.settings?.turnChanges !== false && tracked(tab) && (tab.preset === 'claude' || tab.preset === 'codex') && state.projects.find(p => p.id === ws.project)?.git !== false && existsSync(ws.path)
+  const ok = ws && !ws.archived && state.settings?.turnChanges !== false && tracked(tab) && (tab.preset === 'claude' || tab.preset === 'codex') && state.projects.find(p => p.id === ws.project)?.git !== false && (!!ws.host || existsSync(ws.path))
   return ok ? ws : undefined
 }
 const cutOf = (id: string) => cuts.get(id) ?? (cuts.set(id, {}), cuts.get(id)!)
@@ -279,7 +290,7 @@ async function filesOf(ws: Workspace, from: string, to: string): Promise<TurnFil
 // removed all of them (turnsTidy, after wsRm). turnList reads them; turnDiff one's diff; turnRewind puts the worktree's
 // files back as they were before turn n, keeping what was there as a turn of its own (a rewind of that one undoes it);
 // turnFork starts a workspace on turn n's commit. Rewind and fork are yours, not an agent's (main.ts' AGENT_NO).
-// ponytail: files only (not installs, migrations or pushes), nothing git ignores, no SSH hosts; a turn that changed
+// ponytail: files only (not installs, migrations or pushes), nothing git ignores; a turn that changed
 // nothing isn't kept; a rewind names every path on one git command line
 const KEEP_DAYS = 14
 const ME = { GIT_AUTHOR_NAME: 'Laki', GIT_AUTHOR_EMAIL: 'laki@localhost', GIT_COMMITTER_NAME: 'Laki', GIT_COMMITTER_EMAIL: 'laki@localhost' }
@@ -384,7 +395,7 @@ export async function turnRewind(o: { ws?: string; tab?: string; n?: number }) {
   for (const f of files)
     if (f.status === 'D')
       try {
-        rmSync(inside(ws, f.path), { force: true }) // inside: links followed, never a file outside the worktree
+        await rmIn(ws, f.path) // never a file outside the worktree
       } catch {}
   // the cards are of turns the files no longer show; codex's next turn starts from here
   const last = await treeOf(ws).catch(() => undefined)
@@ -431,7 +442,7 @@ export async function turnUndo(o: { tab?: string }) {
   for (const f of t.files)
     if (f.status === 'A')
       try {
-        rmSync(inside(ws, f.path), { force: true }) // inside: links followed, never a file outside the worktree
+        await rmIn(ws, f.path) // never a file outside the worktree
       } catch {}
   const c = cutOf(tab.id)
   c.turn = undefined

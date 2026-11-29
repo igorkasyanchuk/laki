@@ -142,8 +142,8 @@ export type AppSettings = Paint & {
   avatars?: boolean // GitHub's pictures of PR authors and reviewers (unset: on; off: none loaded)
   prMarks?: PRMarks // the sidebar's ✓, ✓✓ and 👀 on an open PR
   groupCount?: boolean // Layout › Sidebar rows › Group counts: a group's count of workspaces (on unless false)
-  hideEmpty?: boolean // Appearance › Sidebar rows › Empty projects off: a project with no row to show is left out
-  foldAfter?: number // Appearance › Sidebar rows › Long projects: its first this many rows, then Show N more (unset: FOLD_AFTER; 0: all)
+  hideEmpty?: boolean // Layout › Sidebar rows › Empty projects off: a project with no row to show is left out
+  foldAfter?: number // Layout › Sidebar rows › Long projects: its first this many rows, then Show N more (unset: FOLD_AFTER; 0: all)
   simpleRow?: boolean // B4: a row is its name and one chip
   rowMarks?: Partial<Record<'step' | 'author' | 'conflict' | 'ci' | 'radar' | 'plan' | 'ticket', boolean>> // the sidebar rows' other marks (ROW_MARKS)
   timers?: boolean // a turn's time on its tab and row (unset: off)
@@ -3144,7 +3144,7 @@ export function SettingsPage(p: {
           {sec === 'resources' && s.usageNote && (
             <div className="setting-box note-box" role="status">
               <p>
-                Plan limits now come from the agents' own numbers: Claude Code's status line and what Codex reports as it works. Laki no longer asks Anthropic's or OpenAI's servers with your sign-in unless you turn that on (Settings › Appearance › <i>ask … for plan limits</i>).
+                Plan limits now come from the agents' own numbers: Claude Code's status line and what Codex reports as it works. Laki no longer asks Anthropic's or OpenAI's servers with your sign-in unless you turn that on (Settings › Layout › <i>ask … for its plan limits</i>).
               </p>
               <button type="button" onClick={() => set({ usageNote: false })}>
                 OK

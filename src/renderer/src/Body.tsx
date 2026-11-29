@@ -1,7 +1,7 @@
 // the main area's body (App's .body): the workspace's panes, the file preview, the side panel and Review tab, the
 // empty page, a Browsers page; App's, read from AppCtx
 import type { AppCtx } from './appCtx'
-import { type AgentDid, type Doctor, placesOf, type TabView } from '../../shared/types'
+import { type AgentDid, type Doctor, placesOf, prAllows, type TabView, type WorkspaceView } from '../../shared/types'
 import { clipHash, pasteAsks } from '../../shared/osc52'
 import type { Clipped } from '../../shared/osc52'
 import { Backdrop } from './Backdrop'
@@ -28,7 +28,7 @@ import { colorOf, wsName } from './appCtx'
 import { hasCap } from '../../shared/caps'
 import { isCopilot, isCursor, notInstalled, tabAgent } from '../../shared/install'
 import { keepFile } from './PromptInput'
-import { pendingWords, prNo } from './text'
+import { pendingWords, prNo, shipPrimary } from './text'
 import { resize, tabsOf } from '../../shared/layout'
 import { reviewQueue } from '../../shared/nextStep'
 import { termLook } from './settingsBase'
@@ -76,6 +76,14 @@ function pasteGuard(tab: string, text: string, from: (id: string) => TabView | u
 export function bodyOf(app: AppCtx) {
   const { artsIn, attachable, browsed, byId, call, checkHid, ciLog, closeFile, closePreview, closeTabs, copy, detachPr, dialog, done, fail, finds, floated, floatTab, full, git, group, groups, guests, hookHid, infoOf, inReader, kh, kt, label, labelApi, laterCancel, laterChange, laterNow, live, narrow, newTabActions, newWs, noBar, openIn, openProject, ownWidgets, pageSeen, paneDeps, panelApi,
     panelHost, setNewFor, setNewInit, showNew, panelShown, panelTab, panelW, paneNow, prAct, previewed, previewW, prFix, project, queueRemove, queueSave, quickNew, railKind, readerLive, readSwitch, replyTo, reviewApi, reviewGo, reviewOn, reviewTight, ring, selectTab, setArtsIn, setAuto, setCheckHid, setDialog, setGroups, setHookHid, setOpenFiles, setPanelOpen, setPanelTab, setPanelW, setPreviewW, setReply, setReveal, setReviewTight, setShownFile, setTimer, settings, setWsId, sizeOf, start, statKey, tab, tabMenu, tabsAt, theme, timers, toast, turnLive, view, welcomeRun, welcomeSample, widgetApi, workerAsks, ws, wsFiles, wsTabMenu, drag } = app
+  // FullReview's bar once every file is viewed: this workspace's Ship primary by name (shipPrimary), opening the Ship
+  // sheet, whose own primary (⌘↵) knows what's unpushed (its draft's ahead: the view's stat doesn't), so a Merge never
+  // leaves a commit behind
+  const reviewPrimary = (w: WorkspaceView) => {
+    if (w.kind !== 'worktree') return undefined
+    const cfg = view.projects.find(x => x.id === w.project)?.config
+    return { label: shipPrimary(w.pr, (w.stat?.dirty ?? 0) > 0, { merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land') }, !!w.autoLand).label, run: () => setDialog('ship') }
+  }
   // the workers dock's Stop all: each turn under way gets Esc (stopAll's one tab, as its Stop), after you say so
   const stopWorkers = async (ts: TabView[]) => {
     if (!(await ask(`Stop ${ts.length} ${ts.length === 1 ? "worker's turn" : "workers' turns"}?`, { text: 'Each agent gets Esc, as its own Stop: what it was doing ends there; its tab and its work stay.', ok: `Stop ${ts.length}`, danger: true }))) return
@@ -222,7 +230,7 @@ export function bodyOf(app: AppCtx) {
               const w = live.find(x => x.id === id)
               return w?.browser !== undefined ? [<BrowserPane key={id} onGuest={g => (g ? guests.current.set(id, g) : guests.current.delete(id))} url={w.browser} hidden={id !== ws?.id || !!dialog} onPage={(url, title) => pageSeen(id, url, title)} onOpen={openExternal} onShot={r => (r.error ? toast(`No screenshot: ${r.error}`) : r.path ? toast(`Saved to Downloads: ${r.path.split('/').pop()}`, () => void bridge?.openPath?.(r.path!), 'Open', true) : done('Screenshot copied'))} />] : []
             })}
-            {reviewOn && ws && <Suspense fallback={null}><FullReview key={ws.id} ws={ws.id} project={ws.project} base={ws.base} branch={ws.branch} pr={ws.pr} linked={ws.prLinked} empty={!ws.stat?.files} worktree={ws.kind === 'worktree'} api={reviewApi(ws)} stat={statKey} notesAt={ws.notesAt} caps={!settings.design || settings.design === 'classic' || settings.design === 'frosted'} onOpen={openExternal} onTight={() => setReviewTight(true)} next={() => (q => q[0] && { name: wsName(q[0]), files: q[0].stat?.files, pr: q[0].pr?.state === 'OPEN' ? `${prNo(q[0].pr)} ${q[0].pr.checks === 'pass' ? 'checks pass' : q[0].pr.checks === 'fail' ? 'checks fail' : 'in review'}` : 'no PR', more: q.length - 1, key: kh('reviewNext'), go: () => reviewGo(q[0]) })(reviewQueue(view, ws.id))} /></Suspense>}
+            {reviewOn && ws && <Suspense fallback={null}><FullReview key={ws.id} ws={ws.id} project={ws.project} base={ws.base} branch={ws.branch} pr={ws.pr} linked={ws.prLinked} empty={!ws.stat?.files} worktree={ws.kind === 'worktree'} api={reviewApi(ws)} stat={statKey} notesAt={ws.notesAt} caps={!settings.design || settings.design === 'classic' || settings.design === 'frosted'} onOpen={openExternal} onTight={() => setReviewTight(true)} next={() => (q => q[0] && { name: wsName(q[0]), files: q[0].stat?.files, pr: q[0].pr?.state === 'OPEN' ? `${prNo(q[0].pr)} ${q[0].pr.checks === 'pass' ? 'checks pass' : q[0].pr.checks === 'fail' ? 'checks fail' : 'in review'}` : 'no PR', more: q.length - 1, key: kh('reviewNext'), go: () => reviewGo(q[0]) })(reviewQueue(view, ws.id))} primary={() => reviewPrimary(ws)} /></Suspense>}
           </div>
           {tabsAt === 'right' && <TabStrip app={app} />}
           {previewed && ws && (

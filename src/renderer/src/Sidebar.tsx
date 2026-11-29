@@ -246,6 +246,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         className={`ws ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${rows.at('ws', w.id)}`}
         style={{ ...colorVar(w.color), ...(pc && ({ '--proj-c': `var(--tc-${pc})` } as CSSProperties)), ...(pct >= 0 && ({ '--p': `${pct}%` } as CSSProperties)) }}
         data-state={status ? (w.setup || going[w.id] ? 'running' : rollup(wt)) : undefined}
+        data-run={w.setup || going[w.id] || rollup(wt) === 'running' ? '' : undefined /* an agent at work (Frosted's edge pill), in every sidebar style */}
         data-row={`ws:${w.id}`}
         data-flip={pin ? undefined : w.id}
         role="treeitem"

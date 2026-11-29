@@ -23,7 +23,7 @@ import { vocabFix, vocabOf } from '../shared/vocab.ts'
 import { diff } from './files.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
-import { keyRead, keyWrite } from './keychain.ts'
+import { keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import { execGroup, own } from './resources.ts'
 import { accountEnv, accountUsed } from './accounts.ts'
 import { planGet, planOfChat } from './plans.ts'
@@ -61,11 +61,11 @@ const api = () => {
 // its calls aren't priced
 const endpointKeyPath = join(dir, 'ai-endpoint-key')
 const readEndpointKey = () => keyRead('endpoint', endpointKeyPath)
-export function aiEndpointKey(o: { key?: string | null }) {
+export async function aiEndpointKey(o: { key?: string | null }) {
   const key = o.key?.trim()
   if (!key) return keyWrite('endpoint', endpointKeyPath, ''), { key: false }
   if (!/^[\x21-\x7e]{1,400}$/.test(key)) throw new Error('that does not look like an API key')
-  keyWrite('endpoint', endpointKeyPath, key)
+  await keyWriteSafe('endpoint', endpointKeyPath, key)
   return { key: true }
 }
 // where a chat-completions call goes: Your endpoint (backend 'endpoint'), else OpenRouter
@@ -187,12 +187,13 @@ const toolsFor = (to: Rpc, chat: string, rpc = aiRpc(to, chat)) => [...tools(rpc
 
 export const hasKey = () => !!readKey()
 const readKey = () => keyRead('openrouter', keyPath)
-export function aiKey(o: { key?: string | null }) {
+export async function aiKey(o: { key?: string | null }) {
   const key = o.key?.trim()
   credits = undefined // Usage's credits: the next ask is the new key's, or none
   if (!key) return keyWrite('openrouter', keyPath, ''), { key: false }
   if (!/^[\x21-\x7e]{8,400}$/.test(key)) throw new Error('that does not look like an API key')
-  keyWrite('openrouter', keyPath, key)
+  await keyWriteSafe('openrouter', keyPath, key)
+  credits = undefined // one asked for while it was wrapped: the old key's
   return { key: true }
 }
 
@@ -802,6 +803,8 @@ async function openrouter(o: Opts) {
   let shown = 0
   const partial = (text: string) => Date.now() - shown >= 100 && ((shown = Date.now()), broadcast({ ev: 'ai', of: o.t.id, partial: text }))
   let shot: object | undefined // the message with laki_screenshot's pictures, until a round has taken it
+  const stopped = new Promise<never>((_, no) => o.signal.addEventListener('abort', () => no(new Error('stopped')), { once: true }))
+  stopped.catch(() => {}) // a Stop with no tool under way: nothing waits on it
   for (let i = 0; ; i++) {
     const quiet = new AbortController()
     let timer: NodeJS.Timeout | undefined
@@ -838,14 +841,16 @@ async function openrouter(o: Opts) {
     if (i >= (s.steps || AI_STEPS)) throw new Error(`stopped after ${i} rounds of tools (Settings › AI › Steps)`)
     messages.push(m) // as it came: a reasoning model's next request needs its reasoning_details
     if (m.content) say(o.t, 'ai', m.content)
-    // ponytail: Stop takes effect between tools: one under way (a wsNew) finishes first
+    // Stop ends the ask at once, a tool under way too: the chat goes on without it. ponytail: the tool itself runs to its
+    // end (a wsNew half made would be worse), its result dropped
     for (const c of m.tool_calls) {
       let args: unknown = {}
       try {
         args = JSON.parse(c.function?.arguments || '{}')
       } catch {}
+      if (o.signal.aborted) throw new Error('stopped')
       r.calls++
-      messages.push({ role: 'tool', tool_call_id: c.id, content: await runTool(o.t, list, c.function?.name, args) })
+      messages.push({ role: 'tool', tool_call_id: c.id, content: await Promise.race([runTool(o.t, list, c.function?.name, args), stopped]) })
     }
     if (o.t.asked) return void (r.text = '') // it asked the user: their pick goes on from here, as the next ask
     // laki_screenshot's pictures: a tool's result is text, so they follow as a message the model sees

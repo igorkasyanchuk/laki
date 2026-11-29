@@ -118,9 +118,10 @@ each frame is AES-256-GCM with its own counter (a repeated or lower one closes t
 10 minutes is refused). The secret is the link's `#k=` (a browser never sends the hash), or for a paired device a key
 of its own the daemon gives it inside its first sealed socket, which the page keeps in IndexedDB as a key it can't read
 back, and the daemon keeps wrapped with the device's cookie (state.json has neither the cookie nor the key in clear). A
-page from before this, or a call in clear, is refused with *open a new link*. The passkey unlock and Answer only apply
-to what's opened, as before. Still in clear through the tunnel: the page's files, `/pin` (the link's token and the PIN:
-neither seals anything) and `/push`.
+stable address's link secret, kept so its page reconnects after a restart, is in the Keychain (or a 0600 file of its
+own, as secret variables are), never in state.json or its dated copies. A page from before this, or a call in clear,
+is refused with *open a new link*. The passkey unlock and Answer only apply to what's opened, as before. Still in clear
+through the tunnel: the page's files, `/pin` (the link's token and the PIN: neither seals anything) and `/push`.
 
 ### Remote access: answer only
 
@@ -281,8 +282,9 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   so a program running as you can read it with that tool. While Laki's window is open, each value is stored wrapped:
   `v10:` and Electron's safeStorage encryption of it, whose key is the app's own Keychain item (another program reading
   that item is asked about), so `security find-generic-password` from an agent's tab gets the wrapped value, not the
-  secret. A new value goes in plain first and is wrapped once the window gives it back (a few hundred milliseconds), and
-  a plain one from before is wrapped the first time it's read with the window open. Not wrapped: a daemon with no window
+  secret. A key you type in (Laki AI's, the Telegram bot's token) is wrapped first and only then stored, so it is never
+  in the Keychain plain; any other new value goes in plain first and is wrapped once the window gives it back (a few
+  hundred milliseconds), and a plain one from before is wrapped the first time it's read with the window open. Not wrapped: a daemon with no window
   (headless, one the CLI started and the app never opened), a build that isn't Developer ID signed, and any value
   written while the window was closed, until it opens; Copy diagnostics says *not wrapped* then. A wrapped value needs
   the window to be read: with the app closed, a new tab doesn't get it until it opens. An ad-hoc build, a custom
@@ -300,8 +302,8 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   started on it directly gets none of Laki's grants, but the Keychain items Laki Node itself may read (none: Laki AI's
   keys go through `/usr/bin/security`, below) and
   what the daemon does for the app (started by the app, it is Laki's to macOS) are its. The `--inspect` and
-  `NODE_OPTIONS` fuses are off on both, and Chromium's debugging switches are refused. On Linux (a preview) there are
-  no per-binary grants; `laki-node` beside `laki` is the same split.
+  `NODE_OPTIONS` fuses are off on both, and Chromium's debugging switches are refused. On Linux there are no
+  per-binary grants; `laki-node` beside `laki` is the same split.
 - A public tunnel (Expose to the world, *anyone with the link*) comes back after Laki restarts or updates, at a new
   address, until its time runs out or you stop it. A permanent tunnel (your own domain) has no lock of Laki's: protect
   it with Cloudflare Access, as Settings › Tunnels says.
@@ -316,11 +318,14 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
 Laki sends no analytics and no crash reports. [docs/trust.md](docs/trust.md) lists every host it connects to, what
 stays on your Mac and how to verify the build. With nothing set up, it calls:
 
-- Nothing for plan limits: they come from what Claude Code (its status line) and Codex (its session files) report
-  themselves. Anthropic (`api.anthropic.com`), OpenAI (`chatgpt.com`) and Google are asked, with the agent's own sign-in,
-  only once you turn that agent's *Ask … for plan limits* on (Settings › Appearance): undocumented endpoints;
+- Nothing for plan limits of its own: Claude Code (its status line, and its own usage answer), Codex (`codex
+  app-server`) and Antigravity (`agy -p /usage`) are asked for theirs, each with its own sign-in (Settings › Layout ›
+  *Ask … for its plan limits*, on by default). Anthropic (`api.anthropic.com`), OpenAI (`chatgpt.com`) and Grok
+  (`grok.com`) are asked by Laki, with the agent's own sign-in, only once you turn that on (Grok's switch in Settings ›
+  Layout; *Ask api.anthropic.com* or *Ask chatgpt.com* under a Claude Code or Codex row too old to say): undocumented
+  endpoints;
 - GitHub, through your `gh`: PRs, checks, reviews;
-- GitHub's avatars (`avatars.githubusercontent.com`): PR authors' pictures (Settings › Appearance › GitHub pictures);
+- GitHub's avatars (`avatars.githubusercontent.com`): PR authors' pictures (Settings › Layout › GitHub pictures);
 - GitHub's API (`api.github.com`), every 4 hours: whether a newer release is out (Settings › General › Updates turns
   it off). It sends what any web request does (your IP address, and Laki's version as its user agent), nothing
   else.

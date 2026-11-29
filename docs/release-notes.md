@@ -5,6 +5,20 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Search (⇧⌘P) looks in your chats, notes and memory too: *Files*, *Chats*, *Notes & Memory* or *All* in one list, and Enter opens the chat in the Reader, the note or the Memory.
+- Pi tabs get the Reader: your words, its answers and its tools from its session file, as Claude Code's and Codex's.
+- Notices and questions agents left you survive a restart or an update: one that was waiting for your answer comes back as a notice that says Laki restarted, its Open going to the tab.
+- On an SSH host or a codespace, the Done check runs its scripts there and a turn's changes card has Undo, as on this Mac.
+- Review's bar, once every file is viewed, has the workspace's next step beside *Review it*: Open PR, Push to PR or Merge.
+- Scheduled tasks that *Start fresh* keep their last 3 tabs (its chip: 1 to 10, or all), closing older ones it opened, never one you typed in or answered.
+- A shared MCP server can run sandboxed on macOS (*Sandbox it*): it can't read your keys, tokens or Laki's data.
+- Stop in Laki AI ends the ask at once, in the middle of a tool too.
+- Webhooks over Tailscale Funnel use port 8443, so remote access over Tailscale keeps working beside them.
+- A key you type in (Laki AI's, the Telegram bot's) is wrapped before it reaches the Keychain, never stored there plain; remote access's link secret moved out of state.json into the Keychain.
+- A terminal taken back after a restart whose output passed 2 MB starts clean (no garbled colors), and a full-screen agent draws itself again.
+- Frosted: segmented controls and Settings' sections slide their pick, a working agent's row has a soft light on its edge, and the bar's cards, menu and voice window are glass; the talk pill and voice bar show a 5-bar level.
+- macOS: the window's close button has a dot while its workspace has uncommitted changes, and the window tells macOS which folder it shows.
+
 - On Linux, the release key is built in: from this version on, Laki updates itself from each signed release. 0.70.0 was made without it and can't: download this version once.
 
 ## 0.70.0 · Nov 28, 2026

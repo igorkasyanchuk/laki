@@ -180,22 +180,26 @@ async function tsReady() {
 }
 // tailscale serve in the foreground: https on this machine's tailnet name, for the tailnet's devices only, until it's
 // stopped; funnel: tailscale funnel, the same on the internet (the tailnet's policy must allow it: its output says
-// where to turn it on). ponytail: port 443, its root; another foreground serve there (yours, or one an older Laki's stop
-// left running: publisher) refuses it, and the error says how to find that one
-function tailscale(bin: string, target: string, ended: (why: string) => void, who: [name: string, stop: string], funnel = false) {
-  const p = publisher(`tailscale ${funnel ? 'funnel' : 'serve'}`, bin, [funnel ? 'funnel' : 'serve', '--https=443', target], TAILNET_URL, ended, who)
+// where to turn it on). at: its port, the root of it (remote access 443, webhooks HOOK_PORT); another foreground serve
+// there (yours, or one an older Laki's stop left running: publisher) is refused by tailscale, and the error says how to
+// find that one. The URL says its port when it isn't 443
+function tailscale(bin: string, target: string, ended: (why: string) => void, who: [name: string, stop: string], funnel = false, at = 443) {
+  const p = publisher(`tailscale ${funnel ? 'funnel' : 'serve'}`, bin, tsArgs(target, funnel, at), TAILNET_URL, ended, who)
   const taken = (e: Error) => {
-    throw /listener already exists for port 443/.test(e.message) ? new Error(`${e.message}\nAnother tailscale serve has port 443: find it with ps ax | grep -i "tailscale serve", then stop it`) : e
+    throw new RegExp(`listener already exists for port ${at}\\b`).test(e.message) ? new Error(`${e.message}\nAnother tailscale serve has port ${at}: find it with ps ax | grep -i "tailscale serve", then stop it`) : e
   }
-  return { cf: p.cf, url: p.url.catch(taken) }
+  return { cf: p.cf, url: p.url.then(u => u && tsUrl(u, at)).catch(taken) }
 }
+const tsArgs = (target: string, funnel: boolean, at: number) => [funnel ? 'funnel' : 'serve', `--https=${at}`, target]
+const tsUrl = (u: string, at: number) => (u = u.replace(/\/+$/, ''), at === 443 || /:\d+$/.test(u) ? u : `${u}:${at}`)
+const HOOK_PORT = 8443 // one of the three Funnel takes (443, 8443, 10000): 443's root is remote access's
 
 // the webhook server's public address (inbound.ts): a quick cloudflared tunnel to its port, or tailscale funnel (on the
-// internet, so GitHub reaches it). ponytail: funnel takes port 443's root, as remote access over tailscale does
+// internet, so GitHub reaches it) on HOOK_PORT, so remote access over tailscale keeps 443
 export async function hookPublish(port: number, via: 'cloudflared' | 'tailscale', ended: (why: string) => void) {
   policyRemote('a public address for webhooks')
   const who: [string, string] = ['Webhooks', 'hooks:expose']
-  if (via === 'tailscale') return tailscale((await tsReady()).bin, `http://127.0.0.1:${port}`, ended, who, true)
+  if (via === 'tailscale') return tailscale((await tsReady()).bin, `http://127.0.0.1:${port}`, ended, who, true, HOOK_PORT)
   await cfReady(false)
   return cloudflare(`http://localhost:${port}`, [], ended, who)
 }
@@ -786,7 +790,10 @@ export function remoteBack(now = Date.now()) {
   const ts = s.via === 'tailscale'
   const mail = typeof s.mail === 'string' ? s.mail : ''
   if ((s.until && s.until <= now) || (!ts && !s.pin && !s.open && !s.host && !ONE_MAIL.test(mail)) || (s.host !== undefined && (typeof s.host !== 'string' || typeof s.named !== 'string'))) return forget()
-  const r: RemoteRun = { e2e: typeof s.e2e === 'string' && Buffer.from(s.e2e, 'base64').length === 32 ? Buffer.from(s.e2e, 'base64') : e2eSecret(), mail: ts || s.pin || s.open ? '' : mail, until: typeof s.until === 'number' ? s.until : undefined, token: hex(), access: typeof s.access === 'string' ? s.access : '', used: typeof s.access === 'string', tries: 0, was: typeof s.url === 'string' ? s.url : undefined, down: 'starting again after a restart', ...(s.open && { open: true }), ...(ts && { via: 'tailscale' as const, funnel: !!s.funnel }), ...(s.host && { host: s.host, named: s.named }) }
+  const kept = typeof s.e2e === 'string' && Buffer.from(s.e2e, 'base64').length === 32 ? Buffer.from(s.e2e, 'base64') : undefined
+  // S14: the secret's in the Keychain (envKeys.ts); '' when it didn't answer as Laki started: a new one, so a link's page needs a new link (a paired device has its own key)
+  if (!kept && 'e2e' in s) log(`remote access: its end-to-end secret ${s.e2e === '' ? "wasn't read back (the Keychain didn't answer)" : "wasn't one Laki can use"}: a new one, so a link's page needs a new link`)
+  const r: RemoteRun = { e2e: kept ?? e2eSecret(), mail: ts || s.pin || s.open ? '' : mail, until: typeof s.until === 'number' ? s.until : undefined, token: hex(), access: typeof s.access === 'string' ? s.access : '', used: typeof s.access === 'string', tries: 0, was: typeof s.url === 'string' ? s.url : undefined, down: 'starting again after a restart', ...(s.open && { open: true }), ...(ts && { via: 'tailscale' as const, funnel: !!s.funnel }), ...(s.host && { host: s.host, named: s.named }) }
   if (s.pin || s.host) Object.assign(r, { pin: newPin(), left: triesOf() })
   if (s.serve) r.serve = true
   if (s.start && typeof s.start === 'object' && typeof s.start.hours === 'number') r.start = s.start // Turn on again's (remoteStart checks it all again)

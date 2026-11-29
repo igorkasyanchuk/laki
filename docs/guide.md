@@ -690,7 +690,9 @@ selected workspace's PR is in the status bar.
   click folds or unfolds every folder. In a tree the diffs follow its order, and j / k too.
   Once every file is viewed (or there are none), a bar at the bottom names the next workspace to review (*Next: <name> ·
   n files · its PR*, and how many more): a PR with green checks first, then the change that has waited longest; *Review
-  it* or ⌘⏎ opens its Review tab (⌘K: *Review next*). Private workspaces stay out of it in Recording mode.
+  it* or ⌘⏎ opens its Review tab (⌘K: *Review next*). Private workspaces stay out of it in Recording mode. On a
+  worktree the bar also has this workspace's next step by name (*Open PR*, *Push to PR*, *Merge*, *Merge when green*):
+  it opens the Ship sheet, where ⌘↵ does it.
 - A tab closes by itself when its shell exits, or its command ends cleanly (exit code 0). An agent that ends (you
   quit it, or it failed) stays open to read, its chat id on the screen, its name dimmed, and ⏎ resumes it.
 - Each workspace remembers its tabs and splits.
@@ -1079,7 +1081,8 @@ run fails, saying so.
   project's own checkout or folder, a new agent and sidebar row every run; *In its folder, one session*: the same
   agent gets every run; or one of the project's workspaces: its running agent of that kind gets the prompt, queued
   while it works, or a new tab starts; for these three, *Continue* (the agent there gets it) or *Start fresh* (a new
-  agent tab each run; earlier ones stay until you close them; `--fresh`)), the base branch a new workspace starts off (its chip: the repo's main on a new
+  agent tab each run, its last 3 kept by default (its *keeps its last … tabs* chip: 1 to 10, or all): an older one closes as a
+  new one opens, but never one you typed in or answered, one at work or one asking; `--fresh`)), the base branch a new workspace starts off (its chip: the repo's main on a new
   task, any branch typed or picked; empty, the one the project has checked out; a branch gone by the time it runs fails
   that run, saying so, `laki schedule add … --base release/2.0`), whether it skips the project's setup script (Where's *A new
   workspace each run, no setup*, when the project has one; the row says *no setup*; `--no-setup`), the prompt, and when: `every day at 2am except weekends`, `weekdays at 9:00`,
@@ -1360,7 +1363,9 @@ next time). ↑↓ and Enter open the file at that line. The first 500 matches s
 *This workspace* / *All in the project* (kept for next time) searches every workspace of the project at once, the same
 limits each and 2,000 matches in all: matches group under each workspace with its count, a file that differs from that
 workspace's base says *changed*, and Enter opens the file at the line in its workspace. One on an SSH host isn't
-searched and is named.
+searched and is named. *Files* / *Chats* / *Notes & Memory* / *All* (kept for next time) picks what it searches: the
+files, every chat Laki knows (as Search chats does; Enter opens it in the Reader at that message), your notes and the
+project's and the global memory (Enter opens the note, or the Memory it's in), or all of them in one list.
 
 **Info** (the side panel's first tab; ⓘ or ⌘I): its name (the pencil renames it), then a card of the workspace's
 facts, a line each (rest on one for all of it; a copy button on hover): its id, branch, path, storage folder, `$PORT`
@@ -2148,7 +2153,7 @@ Reader at that message. An archived workspace's opens only from its *Restore*. T
 search (`laki screen` reads one tab); in Recording mode, private workspaces' chats are left out. Change its key in
 Settings › Keys.
 
-Each Claude Code and Codex tab has a *Terminal | Reader* switch: in the tab bar, or in a split pane's header (never over the terminal). Reader shows its chat as a
+Each Claude Code, Codex and Pi tab has a *Terminal | Reader* switch: in the tab bar, or in a split pane's header (never over the terminal). Reader shows its chat as a
 conversation, read from the agent's own transcript: your messages on the right (a long one folds to 10 lines: *Show more*), its answers as formatted text, each run
 of tool calls folded into one line (click for the list), and what it's doing now. When it asks something, its choices
 are buttons (asked to edit or write a file, the change shows above them, red and green: the first 8 lines, *Expand* for
@@ -2191,7 +2196,8 @@ A turn that changed files gets a card under its last answer: *Edited 3 files +42
 folds them), *Review* (the side panel's Changes on *This turn*: only that turn's diff) and *Undo* (asked first: the files
 back as they were before the turn, the ones it made removed; refused once one of them changed since, and nothing is
 committed or staged). Laki notes the worktree as each turn starts and ends (Codex has no start: its last turn's end),
-with an index of its own; Settings › Git & worktrees › *Each turn's changes* turns it off.
+with an index of its own (on an SSH host too, through its connection); Settings › Git & worktrees › *Each turn's
+changes* turns it off.
 
 Every turn that changed files is kept, per workspace, across restarts: the status bar's *Turns* (a clock and a count)
 for the agent tab you're in; hover it for the last turn, click it for all of them, newest first, each with its prompt,
@@ -2324,8 +2330,8 @@ one), with *Send to the agent* and *Check again*. The reviewer's notes show in t
 changed. A turn that changed nothing since the last check that passed isn't checked again. A repo can bring its own in
 `.laki.json` (`"check": { "steps": ["lint", "test"], "review": "codex" }`), trusted like its setup script; the
 project's settings win. The first time a turn ends in a project with a test or lint script and no check, a toast offers
-to turn one on. Settings › Git & worktrees › *Done check* turns them all off. Not on SSH hosts or codespaces, nor for a
-workflow's agent blocks (they have their own loops).
+to turn one on. Settings › Git & worktrees › *Done check* turns them all off. On an SSH host or a codespace the scripts run there,
+through its connection. Not for a workflow's agent blocks (they have their own loops).
 
 ### Collision radar
 
@@ -3229,7 +3235,10 @@ tab). Saved as you type:
   default): Laki starts that server once, as the first agent calls it, and every agent talks to it over HTTP on Laki's
   daemon (each tab with a key of its own), instead of each agent starting its own copy; it stops when you turn it off
   or change it. A server that keeps state per session (a browser with its tabs, a login) may not suit sharing; the
-  macOS wrapper sandbox's *Listed hosts* network doesn't reach it.
+  macOS wrapper sandbox's *Listed hosts* network doesn't reach it. *Sandbox it* (macOS, off by default) runs that one
+  process in macOS's sandbox: it can't read ~/.ssh, ~/.aws, ~/.gnupg, ~/.config/gh, your keychains, other agents'
+  settings or Laki's data, so a sandboxed agent can't reach them through it (a server that signs in with one of those,
+  as gh's does, needs it off).
 - *Notes*: yours, in Markdown (links, how to run it, who to ask). ⋯ on the project › *Notes* shows them rendered, with
   *Edit*; agents never see them (not in `laki ls --json` or MCP).
 - *Scripts*, one tab each, any number of lines; *Import* fills one from a script file:

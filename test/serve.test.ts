@@ -24,8 +24,8 @@ function fakeTailscale(rig: Rig) {
 echo "$*" >> "$HOME/ts.log"
 case "$1" in
   status) [ -e "$HOME/ts-alone" ] && p='{}' || p='{"a":{"Online":true},"b":{"Online":false}}'; echo "{\\"BackendState\\":\\"$(cat "$HOME/ts-state" 2>/dev/null || echo Running)\\",\\"Peer\\":$p}" ;;
-  serve|funnel) [ -e "$HOME/ts-taken" ] && { echo "sending serve config: updating config: listener already exists for port 443" >&2; exit 1; }
-    echo "Available within your tailnet:"; echo; echo "https://box.tail1234.ts.net/"; echo "|-- proxy $3"; trap 'echo stopped >> "$HOME/ts.log"; exit 0' TERM; while :; do sleep 1; done ;;
+  serve|funnel) at="\${2#--https=}"; [ -e "$HOME/ts-taken" ] && [ "$(cat "$HOME/ts-taken")" = "" -o "$(cat "$HOME/ts-taken")" = "$at" ] && { echo "sending serve config: updating config: listener already exists for port $at" >&2; exit 1; }
+    [ "$at" = 443 ] && p= || p=":$at"; echo "Available within your tailnet:"; echo; echo "https://box.tail1234.ts.net$p/"; echo "|-- proxy $3"; trap 'echo stopped >> "$HOME/ts.log"; exit 0' TERM; while :; do sleep 1; done ;;
 esac
 `,
   )
@@ -97,6 +97,26 @@ test('remote access through tailscale: the tailnet only, its token from its orig
   assert.equal(alone.code, 0, alone.err)
   assert.match(alone.out, /laki: remote access\nhttps:\/\/box\.tail1234\.ts\.net\/#t=[0-9a-f]{64}&k=[\w-]{43} \(it pairs one device\)\n[^]*laki: Laki --headless ended: stopping/)
   await until(() => readFileSync(join(rig.home, 'ts.log'), 'utf8').match(/stopped/g)?.length === 4, 'its tailscale serve went with it')
+})
+
+test('webhooks over Tailscale Funnel: port 8443, so remote access over tailscale keeps 443; both at once; 8443 taken: said', async t => {
+  const rig = await fresh(t)
+  const { port } = rig.info()
+  fakeTailscale(rig)
+  const on = await rig.rpc('remoteStart', { hours: 0, via: 'tailscale' })
+  assert.equal(on.url, 'https://box.tail1234.ts.net')
+  await rig.rpc('hookAdd', { name: 'gh', kind: 'github' })
+  const h = await rig.rpc('hookExpose', { on: true, via: 'tailscale' })
+  assert.equal(h.url, 'https://box.tail1234.ts.net:8443')
+  assert.equal(h.hooks.find((x: any) => x.name === 'gh').url, 'https://box.tail1234.ts.net:8443/hook/gh')
+  const log = readFileSync(join(rig.home, 'ts.log'), 'utf8')
+  assert.match(log, new RegExp(`serve --https=443 http://127\\.0\\.0\\.1:${port}\n`), 'remote access: 443')
+  assert.match(log, new RegExp(`funnel --https=8443 http://127\\.0\\.0\\.1:${h.port}\n`), "webhooks: 8443, their own server's port")
+  assert.notEqual(h.port, port)
+  assert.equal((await rig.rpc('stateOwn')).remote.url, 'https://box.tail1234.ts.net', 'remote access still up')
+  await rig.rpc('hookExpose', { on: false })
+  writeFileSync(join(rig.home, 'ts-taken'), '8443')
+  await assert.rejects(rig.rpc('hookExpose', { on: true, via: 'tailscale' }), /listener already exists for port 8443\nAnother tailscale serve has port 8443/)
 })
 
 test("Run ▾'s scripts: a tab each, named as it, replaced when run again; Enter runs an ended one again; refusals", async t => {

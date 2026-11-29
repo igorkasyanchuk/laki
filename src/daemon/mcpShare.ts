@@ -13,11 +13,14 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
 import type { McpServer } from '../shared/mcp.ts'
 import { envSplit } from '../shared/env.ts'
-import { log, mcpOf, state } from './core.ts'
+import { mcpProfile } from '../shared/wrap.ts'
+import { ptySock } from '../ptyhost/proto.ts'
+import { log, mcpOf, realOf, sandboxBin, state } from './core.ts'
 import { dir } from './dir.ts'
 import { daemonPort } from './remote.ts'
 
@@ -50,17 +53,30 @@ const isShared = (s: McpServer) => !!s.shared && !!s.command && !s.url
 // every server marked shared now: Settings' and each project's own
 const allShared = () => [...(state.settings?.mcp ?? []), ...state.projects.flatMap(p => p.config?.mcp ?? [])].filter(isShared)
 
-type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; init: Promise<Rpc> }
+type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean }
 type Rpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string } }
 const kids = new Map<string, Child>() // by idOf
+
+// its process: under sandbox-exec when it says so, on a Mac (wrap.ts mcpProfile: the same URL either way, so a switch
+// of it starts the process again, not the agents); off a Mac, or sandbox-exec gone: refused, never run unboxed
+function spawnOf(s: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
+  if (!s.sandbox) return spawn(s.command!, s.args ?? [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+  const bin = process.platform === 'darwin' ? sandboxBin() : undefined
+  if (!bin) throw new Error("its sandbox is macOS's sandbox-exec, not on this machine: turn its Sandbox off to run it")
+  const { text, params } = mcpProfile({ home: realOf(homedir()), data: realOf(dir), ptySock: realOf(ptySock()) }) // the pty host's socket too (its own, out of the data folder when that's long)
+  return spawn(bin, ['-p', text, ...params, s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+}
+// what diagnostics says of them: each one running, sandboxed or not
+export const mcpShareWhere = () => [...kids.values()].filter(c => c.p.exitCode === null).map(c => `${c.name} (pid ${c.p.pid}${c.boxed ? ', sandboxed' : ''})`).join(', ') || 'none running'
 
 function child(s: McpServer): Child {
   const id = idOf(s)
   const was = kids.get(id)
-  if (was && was.p.exitCode === null && !was.p.killed) return was
+  if (was && was.p.exitCode === null && !was.p.killed && was.boxed === !!s.sandbox) return was
+  if (was) was.p.kill(), kids.delete(id) // its Sandbox switched: started again
   const base = state.settings?.hideSecrets ? envSplit(process.env).pass : process.env // as an agent's environment has it
-  const p = spawn(s.command!, s.args ?? [], { env: { ...base, ...(s.env ?? {}) }, stdio: ['pipe', 'pipe', 'pipe'] })
-  const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), init: Promise.resolve({}) }
+  const p = spawnOf(s, { ...base, ...(s.env ?? {}) })
+  const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox }
   p.stdout!.setEncoding('utf8')
   p.stdout!.on('data', (d: string) => {
     c.buf += d
@@ -89,7 +105,7 @@ function child(s: McpServer): Child {
   p.on('error', e => (log(`mcp share ${s.name}: ${e.message}`), gone(`couldn't start: ${e.message}`)))
   c.init = ask(c, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'laki', version: '1' } }).then(r => (r.error ? p.kill() : send(c, { jsonrpc: '2.0', method: 'notifications/initialized' }), r)) // refused: stopped, the next call starts it again
   kids.set(id, c)
-  log(`mcp share ${s.name}: started (pid ${p.pid})`)
+  log(`mcp share ${s.name}: started (pid ${p.pid}${c.boxed ? ', sandboxed' : ''})`)
   return c
 }
 const send = (c: Child, m: Rpc) => void c.p.stdin!.write(`${JSON.stringify(m)}\n`)
@@ -125,7 +141,12 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
   } catch {
     return out(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'not JSON' } })
   }
-  const c = child(s)
+  let c: Child
+  try {
+    c = child(s)
+  } catch (e) {
+    return out(502, { jsonrpc: '2.0', id: null, error: { code: -32000, message: `the shared MCP server ${s.name} couldn't start: ${(e as Error).message}` } })
+  }
   const init = await c.init
   if (init.error) return out(502, { jsonrpc: '2.0', id: null, error: init.error })
   const one = async (r: Rpc): Promise<Rpc | undefined> => {

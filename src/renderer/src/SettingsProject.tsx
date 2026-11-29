@@ -162,6 +162,11 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
               <Switch className="switch-row" on={!!s.shared} onChange={on => set(i, { shared: on || undefined })}>
                 <Says title="One process for every agent" hint="Laki starts it once and every agent talks to it, instead of each agent starting its own copy: less memory and CPU with many agents. Off by default: a server that keeps state per session (a browser with its tabs, a login) may not suit sharing" />
               </Switch>
+              {s.shared && navigator.platform.startsWith('Mac') && (
+                <Switch className="switch-row" on={!!s.sandbox} onChange={on => set(i, { sandbox: on || undefined })}>
+                  <Says title="Sandbox it" hint="Its one process runs in macOS's sandbox: it can't read your keys and tokens (~/.ssh, ~/.aws, ~/.config/gh, the Keychains), other agents' settings or Laki's own data, so a sandboxed agent can't reach them through it. Off by default: a server that signs in with one of those (gh's) needs it off" />
+                </Switch>
+              )}
             </>
           )}
           {profiles.some(x => MCP_AGENTS.includes(x.agent)) && (

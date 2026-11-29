@@ -46,7 +46,8 @@ async function issuesOf(p: Project) {
   const head = cut < 0 ? out : out.slice(0, cut)
   if (!out || /^HTTP\/[\d.]+ 304/.test(head)) return // nothing new
   const etag = /^etag:\s*(.+?)\s*$/im.exec(head)?.[1]
-  const events = JSON.parse(out.slice(cut).trim() || '[]') as any[]
+  type IssueEvent = { id?: unknown; event?: unknown; label?: { name?: unknown }; actor?: { login?: unknown }; issue?: { number?: unknown; title?: unknown; html_url?: unknown; body?: unknown; pull_request?: unknown } }
+  const events = JSON.parse(out.slice(cut).trim() || '[]') as IssueEvent[] | null
   if (!Array.isArray(events)) return
   const top = Math.max(mark?.id ?? 0, ...events.map(e => Number(e?.id)).filter(Number.isFinite))
   if (mark)
@@ -167,7 +168,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
     const slot = s && now - s.at < 60000 ? s : { at: now, n: 0 }
     seen.set(name, slot)
     if (++slot.n > RATE) return void (res.setHeader('retry-after', String(Math.ceil((slot.at + 60000 - now) / 1000))), answer(res, 429, { error: 'too many: 60 a minute' }))
-    const event = String(req.headers['x-github-event'] ?? (body && typeof body === 'object' ? ((body as any).type ?? (body as any).action ?? '') : ''))
+    const event = String(req.headers['x-github-event'] ?? (body && typeof body === 'object' ? ((body as { type?: unknown; action?: unknown }).type ?? (body as { action?: unknown }).action ?? '') : ''))
     const p = hook.project ? state.projects.find(x => x.id === hook.project) : undefined
     widgetEvent('webhook', { name, event, body, ...(p && { project: { id: p.id, name: p.name } }) }, undefined, undefined, { from: { agent: 'webhook' } })
     scheduleHook(name, event, body, p?.id, now) // scheduled tasks on this webhook: its body fenced in their prompt

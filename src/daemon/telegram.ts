@@ -14,7 +14,7 @@ import { type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, ty
 import { LIMITS, limitsOf } from './clients.ts'
 import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, save, sessions, state, tracked } from './core.ts'
 import { dir } from './dir.ts'
-import { keyRead, keyUnread, keyWrite } from './keychain.ts'
+import { keyRead, keyUnread, keyWrite, keyWriteSafe } from './keychain.ts'
 import { askOfMsg, hidden, pickedFor, takeTap, tgDrop } from './phone.ts'
 import { activity, activityList, clip80 } from './remoteLog.ts'
 import { type Push, pushText, tapOf } from './push.ts'
@@ -925,7 +925,7 @@ export async function telegramSet(p: { token?: unknown; level?: unknown; off?: u
       if (!TOKEN.test(tok)) throw new Error("that isn't a bot token: BotFather's looks like 123456789:AA… (35 characters after the colon)")
       const me = await tg<{ id: number; username?: string; first_name?: string; has_topics_enabled?: boolean }>('getMe', {}, { tok })
       if (!me.username) throw new Error('Telegram says that token is no bot')
-      keyWrite(KEY, keyFile(), tok)
+      await keyWriteSafe(KEY, keyFile(), tok)
       t.keyed = true
       if (t.bot?.id !== me.id) Object.assign(t, { user: undefined, threads: undefined, focus: undefined }), forget() // another bot: pair again
       Object.assign(t, { bot: { id: me.id, username: me.username, name: me.first_name ?? me.username, topics: !!me.has_topics_enabled }, notice: undefined, off: undefined })

@@ -106,21 +106,24 @@ export class HostPty {
   // before the caller has drawn the buffer) until flow(): then onData, in order after it
   async attach() {
     this.held = []
-    const m = await ask<{ gone?: boolean; pid: number; d: string; at: number }>({ op: 'attach', id: this.id, from: 0 })
+    const m = await ask<{ gone?: boolean; pid: number; d: string; at: number; cut?: boolean; pre?: string }>({ op: 'attach', id: this.id, from: 0 })
     if (m.gone) throw new Error('that terminal is gone')
     this.pid = m.pid
     this.end = this.offset = m.at + m.d.length
-    return m.d
+    this.cutOff = !!m.cut
+    return (m.pre ?? '') + m.d // pre: the host's reset before a cut buffer (not in its offsets)
   }
+  cutOff = false // attach's buffer began past what the host dropped: core has it draw again (session.ts redraw)
   // after a lost connection, on the same host: attached again from where its output got to here, what it printed
   // meanwhile drawn in order, then what was typed and the last size sent; one the host no longer has ends
   async again() {
     this.held = []
-    const m = await ask<{ gone?: boolean; pid: number; d: string; at: number; exit?: number }>({ op: 'attach', id: this.id, from: this.offset })
+    const m = await ask<{ gone?: boolean; pid: number; d: string; at: number; exit?: number; pre?: string }>({ op: 'attach', id: this.id, from: this.offset })
     if (m.gone) return (this.held = undefined), this.got({ ev: 'exit', code: 1, error: 'the pty host is gone' })
     if (m.at > this.offset) log(`${this.id}: ${m.at - this.offset} bytes of its output gone from the host's buffer meanwhile`)
     this.end = this.offset = m.at + m.d.length
-    if (m.d) for (const f of this.data) f(m.d)
+    const d = (m.pre ?? '') + m.d
+    if (d) for (const f of this.data) f(d)
     this.flow()
     for (const d of this.typed.splice(0)) post({ op: 'write', id: this.id, data: d })
     this.typedBytes = 0

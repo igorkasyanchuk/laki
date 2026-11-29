@@ -90,6 +90,20 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
   ].join('\n')
   return { text, params }
 }
+// #5: a shared MCP server's process (McpServer.sandbox; daemon/mcpShare.ts): one process every agent's calls go
+// through, so a wrapped agent's tab can't reach past its own sandbox by it. It reads none of SECRET_HOME (keys, tokens,
+// the Keychains), no other agent's settings and no file in Laki's data folder (its token, each tab's key; walked
+// through: file-read-data only, as wrapProfile's), nor reaches a unix socket there; it writes as it would (its caches).
+// Paths as -D parameters, realpathed by the caller
+export function mcpProfile(o: { home: string; data: string; ptySock?: string }): { text: string; params: string[] } {
+  const params: string[] = []
+  const ref = (path: string, kind: 'subpath' | 'literal' | 'path-literal' = 'subpath') => (k => (params.push('-D', `${k}=${path}`), `(${kind} (param "${k}"))`))(`P${params.length / 2}`)
+  const h = (rel: string) => `${o.home.replace(/\/+$/, '')}/${rel}`
+  const reads = [...SECRET_HOME, ...Object.values(AGENT_WRITES).flat()].map(rel => ref(h(rel), /\.json$/.test(rel) ? 'literal' : 'subpath'))
+  const data = ref(o.data)
+  const text = ['(version 1)', '(allow default)', `(deny file-read-data ${data})`, `(deny file-read*\n  ${reads.join('\n  ')})`, `(deny file-read-data\n  ${reads.join('\n  ')})`, `(deny network-outbound (remote unix-socket ${data}))`, ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []), ''].join('\n')
+  return { text, params }
+}
 // a refused write in what a wrapped tab printed: the path, when the line says Operation not permitted (macOS's EPERM)
 export function wrapRefused(out: string): string | undefined {
   const t = out.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')

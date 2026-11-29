@@ -103,9 +103,17 @@
          background as a tint, a lit top edge, the window's corners; solid under Reduce transparency (main makes it solid too) */
       @media (prefers-reduced-transparency: no-preference) {
         body[data-os='mac'] #talk { background: color-mix(in srgb, var(--bg) 62%, transparent); border-color: color-mix(in srgb, var(--fg) 13%, transparent); border-radius: 12px; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent); }
+        /* the bar's card, menu and voice window the same (main's popGlass): the window's own corners, so no squircle of ours */
+        body[data-os='mac'] :is(#card, #menu, #voice) { background: color-mix(in srgb, var(--bg) 66%, transparent); border-color: color-mix(in srgb, var(--fg) 13%, transparent); border-radius: 12px; corner-shape: round; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent); }
       }
-      .t-level { flex: none; width: 64px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 10%, var(--bg)); overflow: hidden; }
-      .t-level > i { display: block; height: 100%; width: 0; background: var(--running); transition: width 0.06s; }
+      /* the level: 5 rounded bars that rise with the voice's bands (floater.ts setLevel: scaleY, the GPU's alone); Reduce
+         motion: a calm, still mic mark */
+      .t-level { flex: none; display: inline-flex; align-items: center; gap: 2px; width: 23px; height: 14px; }
+      .t-level > i { flex: none; width: 3px; height: 100%; border-radius: 1.5px; background: var(--running); transform: scaleY(0.12); transform-origin: center; transition: transform 0.06s linear; will-change: transform; }
+      #talk.speaking .t-level > i { background: var(--accent); animation: t-say 0.9s ease-in-out infinite alternate; } /* Laki reading its answer out: a soft pulse */
+      #talk.speaking .t-level > i:nth-child(2n) { animation-delay: -0.45s; }
+      @keyframes t-say { from { transform: scaleY(0.25); } to { transform: scaleY(0.7); } }
+      @media (prefers-reduced-motion: reduce) { .t-level > i, #talk.speaking .t-level > i { animation: none; transition: none; transform: scaleY(0.4) !important; } }
       .t-time { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
       .t-to { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .t-to.moved { color: var(--waiting); }
@@ -238,7 +246,7 @@
       <div class="v-note">Dictation starts by itself · ⏎ sends · ⇧⏎ a new line · Esc closes</div>
     </div>
     <div id="talk" role="dialog" aria-label="Talk to an agent">
-      <div class="t-row"><i class="t-rec" title="Recording"></i><span class="t-level"><i></i></span><span class="t-time">0:00</span><b class="t-to"></b><span class="t-heard" title="What it heard last" hidden></span><button class="t-undo" hidden>Undo</button></div>
+      <div class="t-row"><i class="t-rec" title="Recording"></i><span class="t-level"><i></i><i></i><i></i><i></i><i></i></span><span class="t-time">0:00</span><b class="t-to"></b><span class="t-heard" title="What it heard last" hidden></span><button class="t-undo" hidden>Undo</button></div>
       <div class="t-row"><span class="t-sel" hidden><span></span><button aria-label="Leave the selection out" title="Leave it out">×</button></span><div class="t-note"></div></div>
     </div>
     <script type="module" src="/src/floater.ts"></script>

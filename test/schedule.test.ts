@@ -245,6 +245,34 @@ test('scheduled tasks: a new workspace each run, or the workspace’s agent; onc
   await assert.rejects(rig.rpc('projectRm', { id: np.id }), new RegExp(`has workspaces: delete them first \\(${r2.ws}\\)`))
 })
 
+test('scheduled tasks: Start fresh keeps its last keepTabs tabs, closing older ones it opened, never one you typed in', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await assert.rejects(rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', fresh: true, keepTabs: -1, prompt: 'x', when: 'every day at 2am' }), /keep how many of its tabs/)
+  const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', fresh: true, keepTabs: 2, prompt: 'nightly', when: 'every day at 2am' })
+  assert.equal(s.keepTabs, 2)
+  assert.equal((await rig.rpc('scheduleSet', { id: s.id, fresh: false })).keepTabs, undefined, "Continue's: none")
+  await rig.rpc('scheduleSet', { id: s.id, fresh: true, keepTabs: 2 })
+  const tabs = async () => (await rig.rpc('state')).tabs.filter((x: any) => x.kind === 'agent')
+  const run = async () => {
+    const r = await rig.rpc('scheduleRun', { id: s.id })
+    assert.equal(r.ok, true, r.what)
+    await until(async () => (await tabs()).find((x: any) => x.id === r.tab)?.last === 'answer: nightly', 'its turn ended')
+    return r.tab as string
+  }
+  const a = await run()
+  const b = await run()
+  await rig.rpc('input', { tab: a, data: 'mine now\r' }) // you typed in it: yours
+  const c = await run()
+  assert.deepEqual((await tabs()).map((x: any) => x.id), [a, b, c], 'past 2, but the oldest is yours')
+  const d = await run()
+  assert.deepEqual((await tabs()).map((x: any) => x.id), [a, c, d], 'the older untouched one closed')
+  // 0: every one kept
+  await rig.rpc('scheduleSet', { id: s.id, keepTabs: 0 })
+  const e = await run()
+  assert.deepEqual((await tabs()).map((x: any) => x.id), [a, c, d, e])
+})
+
 test('scheduled tasks: the same workspace each run (its first run makes it), Continue or Start fresh', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

@@ -32,6 +32,7 @@ const built = () => (builtAt ??= (() => {
   return false
 })())
 const entry = (src: string, out: string) => join(root, built() ? out : src)
+export const daemonCmd = () => [...node, entry('src/daemon/main.ts', 'out/main/daemon.js')] // as rig.start runs it (api.test.ts: several at once)
 
 // R9: one multiplier for every wait's limit (until, seen; not sleep): LAKI_TEST_SLOW, else from the load as this file
 // starts (1 on a quiet machine, up to 3 with more runnable processes than cores: a release build beside the tests)
@@ -189,7 +190,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     out: '', // what the daemon said (its daemon.log when detached), every start's
     app: '', // S1: the app's token, as main reads it from the daemon it starts (fd 3): the rig's calls are the app's window
     async start() {
-      daemon = spawn(node[0], [...node.slice(1), entry('src/daemon/main.ts', 'out/main/daemon.js')], { env: { ...env, LAKI_APP_PIPE: '3' }, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
+      daemon = spawn(node[0], daemonCmd().slice(1), { env: { ...env, LAKI_APP_PIPE: '3' }, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
       daemon.stdout!.on('data', d => (rig.out += d))
       daemon.stderr!.on('data', d => (rig.out += d))
       let said = ''

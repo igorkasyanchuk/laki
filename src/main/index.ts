@@ -7,7 +7,7 @@ import { execFile, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pidRunning, pingStep, rpc, stopDaemon } from '../shared/conn.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
@@ -648,10 +648,25 @@ ipcMain.handle('conn', async e => {
 // a page's title for its own window only (the one its webContents is in), cleaned again here (shared/title.ts); the
 // hidden title bar stays hidden: it's for Mission Control, the Window menu, Stage Manager, screen-share pickers and
 // Linux's system title bar
-ipcMain.on('win-title', (e, text: unknown, hide: unknown) => {
+// macOS: doc's folder as the window's represented file (the title bar is hidden: no proxy icon to click) and its uncommitted changes as the close
+// button's dot, only a local folder that's there (a page, a host's workspace: none)
+ipcMain.on('win-title', (e, text: unknown, hide: unknown, doc: unknown) => {
   if (!fromApp(e)) return
   const w = BrowserWindow.fromWebContents(e.sender)
-  if (w && !w.isDestroyed()) w.setTitle(titleOf(text, Array.isArray(hide) ? hide.filter((x): x is string => typeof x === 'string').slice(0, 200) : []))
+  if (!w || w.isDestroyed()) return
+  w.setTitle(titleOf(text, Array.isArray(hide) ? hide.filter((x): x is string => typeof x === 'string').slice(0, 200) : []))
+  if (!mac) return
+  const d = doc && typeof doc === 'object' ? (doc as { path?: unknown; dirty?: unknown }) : {}
+  const dirOk = (p: string) => {
+    try {
+      return !!statSync(p, { throwIfNoEntry: false })?.isDirectory()
+    } catch {
+      return false // EACCES, ENOTDIR: none, never the last one's
+    }
+  }
+  const path = typeof d.path === 'string' && d.path.length < 4096 && isAbsolute(d.path) && dirOk(d.path) ? d.path : ''
+  w.setRepresentedFilename(path)
+  w.setDocumentEdited(!!path && d.dirty === true)
 })
 
 // the daemon's Keychain values wrapped (keychain.ts, through the app window's socket): Electron's safeStorage, whose key

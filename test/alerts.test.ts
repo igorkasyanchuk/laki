@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
 
@@ -185,4 +187,43 @@ test("S10: an alert's origin line is the daemon's (its project, workspace and ta
   assert.equal(ev.title, 'Laki: Allow Bash needed')
   const b = await rig.rpc('alertShow', { text: 'from a script' })
   assert.equal((await until(() => app.events.find(e => e.ev === 'alert' && e.id === b.id), 'the second')).origin, 'message from a script (in no Laki tab)')
+})
+
+test('a notice and what waited survive a daemon restart (alerts.json, 0600): the notice as it was, an interrupted question as a notice that says so', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'fix-login' })
+  const tab = (await rig.rpc('tabNew', { ws: w.id })).id
+  const n = await rig.rpc('noticeShow', { text: 'Ready for review', to: w.id })
+  const asking = rig.cli('notice', 'Merge', 'fix-login?', '--choice', 'Merge', '--choice', 'Later', '--to', `${w.id}/1`)
+  await until(() => existsSync(join(rig.data, 'alerts.json')) && readFileSync(join(rig.data, 'alerts.json'), 'utf8').includes('Merge fix-login?'), 'kept')
+  assert.equal(statSync(join(rig.data, 'alerts.json')).mode & 0o777, 0o600)
+  await rig.stop()
+  assert.notEqual((await asking).code, 0, 'its caller got an error')
+  await rig.start()
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  const kept = await until(() => ws.events.find(e => e.ev === 'notice' && e.id === n.id), 'the notice, again')
+  assert.deepEqual([kept.text, kept.to], ['Ready for review', { ws: w.id, name: 'fix-login' }])
+  const back = await until(() => ws.events.find(e => e.ev === 'notice' && /Laki restarted while this waited/.test(e.text)), 'the question, as a notice')
+  assert.match(back.text, /Merge fix-login\?$/)
+  assert.deepEqual([back.choices, back.to.tab, back.to.ws], [[], tab, w.id], 'Open goes to its tab; nothing to pick')
+  // closed: not kept for the next start
+  await rig.rpc('alertAnswer', { id: back.id })
+  await rig.rpc('alertAnswer', { id: n.id })
+  await until(() => !readFileSync(join(rig.data, 'alerts.json'), 'utf8').includes('fix-login'), 'gone from the file')
+})
+
+test('an alert whose caller goes while it waits (its socket closed) takes its card with it', async t => {
+  const rig = await fresh(t)
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  const { port } = rig.info()
+  const stop = new AbortController()
+  const asked = fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${rig.app}`, 'content-type': 'application/json' }, body: JSON.stringify({ method: 'alertShow', params: { text: 'Deploy now?', choices: ['Yes', 'No'] } }), signal: stop.signal }).catch(() => 'aborted')
+  const q = await until(() => ws.events.find(e => e.ev === 'alert' && e.text === 'Deploy now?'), 'its card')
+  stop.abort()
+  assert.equal(await asked, 'aborted')
+  await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === q.id), 'its card goes')
+  assert.deepEqual(await rig.rpc('alertAnswer', { id: q.id, choice: 'Yes' }), { gone: true })
 })

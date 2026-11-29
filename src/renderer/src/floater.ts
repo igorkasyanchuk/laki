@@ -759,11 +759,26 @@ function voicePage() {
 // from an AnalyserNode on the same stream, the time, who gets it (Tab, ⇧Tab: another). The key again or ⏎: stopped,
 // written down (main's talk-text: the daemon's voiceText), sent; Esc drops it. Then "Sent to …" for 4 s, with Undo
 // while it's still queued (typed into a terminal, it can't be taken back)
+// the 5 bars: a level alone, its shape; with the mic's spectrum, a voice's bands (100 Hz to 4.8 kHz, an octave or so
+// each), louder ones taller, lifted so speech fills them. Pure enough to read: bins of fftSize at the context's rate
+const SHAPE = [0.55, 0.8, 1, 0.8, 0.55]
+const BANDS = [100, 300, 600, 1200, 2400, 4800]
+function bandsOf(freq: Uint8Array, rate: number, fft: number) {
+  const bin = rate / fft
+  return BANDS.slice(0, -1).map((lo, k) => {
+    const [a, b] = [Math.floor(lo / bin), Math.max(Math.floor(lo / bin) + 1, Math.ceil(BANDS[k + 1] / bin))]
+    let sum = 0
+    for (let i = a; i < b && i < freq.length; i++) sum += freq[i]
+    return Math.min(1, (sum / Math.max(1, b - a) / 255) * 1.8)
+  })
+}
 function talkPage() {
   const box = document.getElementById('talk')!
   const toEl = box.querySelector<HTMLElement>('.t-to')!
   const timeEl = box.querySelector<HTMLElement>('.t-time')!
-  const level = box.querySelector<HTMLElement>('.t-level > i')!
+  // the level: 5 bars (scaleY: GPU only), the mic's voice bands (bandsOf) or one level shaped (SHAPE: the middle tallest)
+  const bars = [...box.querySelectorAll<HTMLElement>('.t-level > i')]
+  const setLevel = (l: number, bands?: number[]) => bars.forEach((b, k) => (b.style.transform = `scaleY(${Math.max(0.12, Math.min(1, bands ? bands[k] : l * SHAPE[k]))})`))
   const note = box.querySelector<HTMLElement>('.t-note')!
   const undo = box.querySelector<HTMLButtonElement>('.t-undo')!
   const selEl = box.querySelector<HTMLElement>('.t-sel')!
@@ -974,15 +989,17 @@ function talkPage() {
     const an = ctx?.createAnalyser()
     if (an && ctx && stream) (an.fftSize = 512), ctx.createMediaStreamSource(stream).connect(an)
     const buf = new Uint8Array(512)
+    const freq = new Uint8Array(256) // fftSize / 2
     const device = stream?.getAudioTracks()[0]?.label
     let loud = Date.now()
     let deaf = false // Q6: flat for QUIET_MS: "I can't hear you", the input named, until it hears something
     const tick = setInterval(() => {
       timeEl.textContent = talkTime(Date.now() - at)
-      if (!an) return void (level.style.width = `${30 + 20 * Math.sin(Date.now() / 200)}%`)
+      if (!an) return void setLevel(0, SHAPE.map((_, k) => 0.3 + 0.2 * Math.sin(Date.now() / 200 + k)))
       an.getByteTimeDomainData(buf)
       const l = levelOf(buf)
-      level.style.width = `${l * 100}%`
+      an.getByteFrequencyData(freq)
+      setLevel(l, l < FLAT ? undefined : bandsOf(freq, ctx!.sampleRate, an.fftSize))
       if (l >= FLAT) loud = Date.now()
       if (convo) {
         if (ep.from !== undefined) spoke = ep.from
@@ -1007,7 +1024,7 @@ function talkPage() {
         stream?.getTracks().forEach(t => t.stop()) // the mic off
         void ctx?.close()
         box.classList.remove('rec')
-        level.style.width = '0'
+        setLevel(0)
         if (!send) return convo ? next() : close()
         if (Date.now() - at < VOICE_SHORT_MS && !convo) return void (say('Too short: say it, then press the key again', true), setTimeout(close, 1500))
         void heard(smoke ? 'smoke test' : undefined, r && new Blob(chunks, { type: r.mimeType }), spoke === undefined ? 0 : Math.max(0, spoke - at - 400))
@@ -1041,7 +1058,7 @@ function talkPage() {
       void bridge?.talkFix(text).then(w => heard(w?.text ?? text), () => heard(text))
     }
     onHeard = x => {
-      if (x.kind === 'level') (level.style.width = `${x.level * 100}%`), x.level >= FLAT && (loud = Date.now()), convo && (ep = convoEp(ep, x.level))
+      if (x.kind === 'level') setLevel(x.level), x.level >= FLAT && (loud = Date.now()), convo && (ep = convoEp(ep, x.level))
       else if (x.kind === 'partial') (partial = x.text), phase === 'rec' && !deaf && say(x.text.length > 70 ? `…${x.text.slice(-70)}` : x.text)
       else if (x.kind === 'final') phase === 'writing' && end(x.text.trim() || partial)
       else if (x.kind === 'error') (ended = true), (convo = undefined), clearInterval(tick), clearTimeout(limit), stopRec?.(false), say(`${x.error}${x.code === 'no-on-device' || x.code === 'locale' ? ': Settings › Voice › Talk key, Cloud' : ''}`, true), setTimeout(close, 5000)
@@ -1059,7 +1076,7 @@ function talkPage() {
       clearTimeout(limit)
       clearInterval(tick)
       box.classList.remove('rec')
-      level.style.width = '0'
+      setLevel(0)
       if (!keep || Date.now() - at < VOICE_SHORT_MS) bridge?.talkListenStop(false)
       if (!keep) return void (ended || ((ended = true), (onHeard = undefined), convo ? next() : close()))
       if (Date.now() - at < VOICE_SHORT_MS) return void (say('Too short: say it, then press the key again', true), after(1500))

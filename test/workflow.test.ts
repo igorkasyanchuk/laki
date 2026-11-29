@@ -286,6 +286,34 @@ test('workflow case: if / elsif / else, a branch testing its own variable; what 
   assert.equal(await rig.rpc('ping'), 'pong')
 })
 
+test('workflow case js: runs in a worker (flowEvalWorker.ts): vars, num and json; a loop ends at 200 ms; nothing of the daemon in reach', async t => {
+  const flow = (expr: string) => `# JS\n\nruns in: main · session: new\n\n## start\ninput: task\nnext: size\n\n## size\nrun: echo 3\nok: route\nfail: no\n\n## route\ncase: task\n- js: ${expr} → yes\n- else → no\n\n## yes\nend: success\n\n## no\nend: success\n`
+  const rig = await fresh(t, { env: { LAKI_FAKE_DAEMON_SECRET: 'fake-daemon-secret' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  const went = async (expr: string) => {
+    await rig.rpc('flowSave', { id: 'js', text: flow(expr) })
+    const run = await rig.rpc('flowStart', { workflow: 'js', project: p.id, task: 'hello' })
+    return until(async () => (x => x.status !== 'running' && x)(await rig.rpc('flowGet', { id: run.id })), expr, 15000)
+  }
+  const exit = (r: any) => r.decisions.find((d: any) => d.block === 'route')?.exit
+  for (const [expr, yes] of [[`vars.task === 'hello' && num('steps.size.output') === 3 && json('steps.size.output') === 3`, true], [`num('nothing') > 0`, false], ['typeof process === "undefined" && typeof require === "undefined"', true], ["num.constructor('return typeof process')() === 'undefined'", true]] as const) {
+    const r = await went(expr)
+    assert.equal(r.status, 'done', r.log.join('\n'))
+    assert.equal(exit(r), yes ? `js: ${expr}` : 'else', expr)
+  }
+  // a frozen vars: a write changes nothing
+  assert.equal(exit(await went(`((vars.task = 'x'), vars.task === 'hello')`)), `js: ((vars.task = 'x'), vars.task === 'hello')`)
+  // a loop: ended at 200 ms, the run's error way; the daemon still answers and the next one runs
+  const t0 = Date.now()
+  const loop = await went('(() => { while (true) {} })()')
+  assert.equal(loop.wait?.kind, 'stuck')
+  assert.match(loop.wait.question, /js: .*Script execution timed out after 200ms/)
+  assert.ok(Date.now() - t0 < 10000)
+  assert.equal(await rig.rpc('ping'), 'pong')
+  assert.equal(exit(await went(`vars.task.length === 5`)), 'js: vars.task.length === 5')
+})
+
 test('workflow outputs: an AI call (OpenRouter) gives named outputs, a command uses them, a webhook posts them with a secret header', async t => {
   // a fake OpenRouter and a webhook's receiver, both recording
   const asked: any[] = []

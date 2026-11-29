@@ -4,8 +4,13 @@
 // on a group's items, read only there); a group is drawn so only from its first change on, starting where the old pick
 // was, so nothing slides as a page first draws or as a group's items come. An item come or gone, a change of its size
 // (Density, the zoom) or the window's puts them back without moving. Motion: Off / Reduce motion: styles.css' catch-all.
-// The rail's list too, down it: its fill is the pick's icon's (.rail-icon), not the whole button with its word
-const GROUP = '.reader-switch, .sp-tabs, .rail-list'
+// The rail's list too, down it: its fill is the pick's icon's (.rail-icon), not the whole button with its word. In
+// Frosted a segmented control's pick and Settings' section slide too (looks/frosted.css: a thumb on the spring, a
+// moment's stretch as it travels: data-moving); every other look keeps their fills standing still
+const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav'
+const SLIDES_IN = 'frosted' // the look .seg and .settings-nav slide in
+const MOVING_MS = 180
+const moving = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
 const PICKED = ':scope > :is(.on, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"])'
 
 function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
@@ -18,6 +23,11 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   g.style.setProperty('--ind-w', `${b.width}px`)
   g.style.setProperty('--ind-h', `${b.height}px`)
   if (still) void g.offsetWidth, g.removeAttribute('data-still') // drawn there at once, then free to move
+  else if (g.matches('.seg, .settings-nav')) {
+    g.setAttribute('data-moving', '')
+    clearTimeout(moving.get(g))
+    moving.set(g, setTimeout(() => g.removeAttribute('data-moving'), MOVING_MS))
+  }
 }
 
 // a look that fills the side panel's pick its own way (looks/): its fill is the mark, an underline sliding over it
@@ -33,6 +43,7 @@ const bg = (e: HTMLElement) => {
   return { ...v, none: v.image === 'none' && (v.color === 'transparent' || /[,/]\s*0\)$/.test(v.color)), key: `${v.color} ${v.image}` }
 }
 function filled(g: HTMLElement, pick: Element | null) {
+  if (g.matches('.seg, .settings-nav')) return document.documentElement.dataset.look !== SLIDES_IN // its own fill elsewhere
   if (!(pick instanceof HTMLElement) || g.matches('.reader-switch, .rail-list')) return false // the Reader switch's slide is a fill itself; the rail's pick is styles.css' or Frosted's (looks/frosted.css: its fill slides too)
   const plain = [...g.children].find((c): c is HTMLElement => c !== pick && c instanceof HTMLElement && c.tagName === pick.tagName && !c.matches(':hover'))
   const p = bg(pick)

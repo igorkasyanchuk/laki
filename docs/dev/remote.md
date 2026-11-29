@@ -129,10 +129,11 @@ optional `X-Laki-Timestamp` (Unix ms or seconds) within it and `X-Laki-Id` once 
 keeps them through a restart (`test/inbound.test.ts`). Then `webhook` `{ name, event, body, project? }`, 202. `hookAdd` (a name,
 `NAME`; a kind; a project) writes its secret to `<data>/hooks/<name>` (0600, never state.json) and returns it once;
 `hookSecret` reads it again, `hookRm` drops both, `hookList` the hooks with their local and public URLs. `hookExpose`:
-remote.ts' `hookPublish`, a quick cloudflared tunnel to that port (`cloudflare`) or `tailscale funnel` (`tailscale`,
-funnel), its `url`, `down` when it went. All four but `hookList` refused from an agent (`AGENT_NO`), and over remote access
-(`REMOTE_NO`). Settings › Tunnels › Webhooks (SettingsConnect.tsx `WebhooksSection`).
-ponytail: funnel takes port 443's root, as remote access over tailscale does.
+remote.ts' `hookPublish`, a quick cloudflared tunnel to that port (`cloudflare`) or `tailscale funnel --https=8443`
+(`tailscale`, funnel, `HOOK_PORT`: remote access over tailscale keeps 443; the URL says `:8443`), its `url`, `down` when
+it went; 8443 held by another serve: tailscale refuses it and the error says how to find that one. All four but
+`hookList` refused from an agent (`AGENT_NO`), and over remote access (`REMOTE_NO`). Settings › Tunnels › Webhooks
+(SettingsConnect.tsx `WebhooksSection`).
 
 ### Remote access
 

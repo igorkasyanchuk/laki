@@ -1,21 +1,29 @@
 // An important alert (laki alert "<text>" [--choice A]…, MCP's laki_alert): an agent or a script puts a card on your
 // screen, the app's cards on screen (main's addCard: bottom right, over every app, until you close it). With choices it
 // waits for your pick (or ×, or ALERT_WAIT) and the caller gets it, so an agent can ask you a question that can't be
-// missed. main.ts imports it. ponytail: in memory, so a daemon restart drops a wait (the caller's command fails); a
-// caller killed while it waits (a tool's timeout) leaves its card up to ALERT_WAIT, its pick going nowhere: the RPC
-// layer has no cancel to hear it by.
+// missed. main.ts imports it. A caller that goes while it waits (its process killed, a command's timeout: its socket
+// closes, main.ts' call says so through gone) takes its card with it. ponytail: laki mcp's laki_alert cancelled by
+// its agent keeps waiting (cli/mcp.ts drops notifications/cancelled), so its card stays to ALERT_WAIT
 // A notice (laki notice, MCP's laki_notice) is the same card inside Laki's window instead: bottom right over whatever
 // page is open, kept here until it's answered or closed, so a window that opens or connects later shows it too
-// (noticesTo); --to names the session it's about, its Open button goes there
+// (noticesTo); --to names the session it's about, its Open button goes there.
+// Kept across a restart (an update, a crash) in <data>/alerts.json (0600; alertsLoad, as the daemon starts): the notices
+// up, KEPT_DAYS at most, and what an alert or notice was waiting for, which comes back as a notice that says the daemon
+// restarted while it waited (its caller got an error then), Open going to its tab. None from or about a workspace
+// Recording mode hides as it's written; none of Laki's own waits (their caller asks again)
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { readJson, writeAtomic } from '../shared/conn.ts'
 import { ALERT_WAIT, HIDDEN, type Tab } from '../shared/types.ts'
+import { dir } from './dir.ts'
 import { broadcast, clients, findWs, log, resolveTarget, shown, state, type Conn } from './core.ts'
 import { aiMayAlert } from './ai.ts'
 import { hidden } from './phone.ts'
 
 const CHOICES = 6
 type Answer = { id: string; choice?: string; closed?: true; timedOut?: true }
-const waits = new Map<string, { choices: string[]; finish: (a: Answer) => void; mac?: string[] }>()
+const waits = new Map<string, { choices: string[]; finish: (a: Answer) => void; mac?: string[]; ev: Ev; own?: boolean }>()
+type Ev = Record<string, unknown> & { id: string; title: string; text: string; tab?: string; to?: { ws: string; tab?: string; name: string } }
 // what it says as you'd read it: nothing HIDDEN (a direction or zero-width character would make a choice look like another)
 const UNSEEN = new RegExp(HIDDEN.source, 'gu')
 const clean = (v: unknown, max: number) => String(v ?? '').replace(UNSEEN, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, max)
@@ -23,8 +31,9 @@ const clean = (v: unknown, max: number) => String(v ?? '').replace(UNSEEN, ' ').
 // ponytail: in memory, a minute's window
 const RATE = 5
 const sent = new Map<string, number[]>()
-// the notices up (their events, as sent), oldest first. ponytail: in memory, the newest NOTICES
+// the notices up (their events, as sent), oldest first; born: when each was (alerts.json's KEPT_DAYS), the newest NOTICES
 const notices = new Map<string, Record<string, unknown>>()
+const born = new Map<string, number>()
 const NOTICES = 20
 // the alerts up that only tell (no choices), from a tab: id → that tab. A focused window showing the tab closes them
 // (alertsSeen): you're where it was sent from. ponytail: in memory, the newest TOLD
@@ -56,7 +65,7 @@ function originOf(tab: Tab | undefined, by: unknown) {
 
 // own: Laki's own notice (the daemon's, never an RPC's: api passes no third argument), its origin line; limit: who it
 // counts against, a few a minute (an extension's: widgets.ts tell), Laki's own counting against none
-export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknown; to?: unknown; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown }, kind: 'alert' | 'notice' = 'alert', own?: string, limit?: string, mac?: string[]) { // mac: choices only you pick on the Mac (a spend cap's raise: cap.ts), never remote access at Answer only
+export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknown; to?: unknown; from?: { tab?: string; ws?: string }; by?: unknown; chat?: unknown; gone?: unknown }, kind: 'alert' | 'notice' = 'alert', own?: string, limit?: string, mac?: string[]) { // mac: choices only you pick on the Mac (a spend cap's raise: cap.ts), never remote access at Answer only
   // Laki AI's (aiRpc's by and chat): only when you asked for one, or allowed it
   if (kind === 'alert' && o.by === 'ai' && !aiMayAlert(typeof o.chat === 'string' ? o.chat : undefined)) throw new Error("not sent: Laki AI puts an important alert on the user's screen only when they ask for one (or Settings › AI › Important alerts on its own is on). Say it in the chat instead")
   const text = clean(o.text, 600)
@@ -77,13 +86,14 @@ export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknow
   if (counts) sent.set(by, [...recent, now])
   const id = randomUUID().slice(0, 8)
   const title = clean(String(o.title ?? '').replace(MD_LINK, '$1'), 80) || (tab ? named(tab) : 'Laki') // S10: a link's words only: no link to click in a title
-  const ev = { ev: kind, id, title, text, choices, origin: own ? `message from ${clean(own.replace(/\s+/g, ' '), 100)}` : originOf(tab, o.by), ...(tab && { tab: tab.id }), ...(to && { to: { ws: to.ws, ...(to.tab && { tab: to.tab.id }), name: to.tab ? named(to.tab) : wsName(to.ws) } }) }
+  const ev: Ev = { ev: kind, id, title, text, choices, origin: own ? `message from ${clean(own.replace(/\s+/g, ' '), 100)}` : originOf(tab, o.by), ...(tab && { tab: tab.id }), ...(to && { to: { ws: to.ws, ...(to.tab && { tab: to.tab.id }), name: to.tab ? named(to.tab) : wsName(to.ws) } }) }
   if (kind === 'notice') {
     // past NOTICES, the oldest that only tell go: one that waits stays (its caller would hear a close you never
     // made); its wait ends by ALERT_WAIT anyway
     const told = [...notices.keys()].filter(k => !waits.has(k))
     for (const old of told.slice(0, Math.max(0, notices.size + 1 - NOTICES))) close(old)
     notices.set(id, ev)
+    born.set(id, now)
   }
   if (kind === 'alert' && !choices.length && tab) {
     tells.set(id, tab.id)
@@ -91,18 +101,61 @@ export function alertShow(o: { text?: unknown; title?: unknown; choices?: unknow
   }
   broadcast(ev)
   log(`${kind} ${id}${tab ? ` from ${tab.id}` : ''}${to ? ` about ${to.tab?.id ?? to.ws}` : ''}: ${text.slice(0, 80)}`)
-  if (!choices.length) return { id, shown: true }
+  if (!choices.length) return keep(), { id, shown: true }
   return new Promise<Answer>(ok => {
     const timer = setTimeout(() => finish({ id, timedOut: true }), ALERT_WAIT)
     const finish = (a: Answer) => {
       clearTimeout(timer)
       waits.delete(id)
       notices.delete(id)
+      born.delete(id)
       broadcast({ ev: 'alertDone', id }) // its card goes, in every window
+      keep()
       ok(a)
     }
-    waits.set(id, { choices, finish, ...(mac?.length && { mac }) })
+    waits.set(id, { choices, finish, ev, ...(own && { own: true }), ...(mac?.length && { mac }) })
+    keep()
+    // its caller gone (main.ts' call: its socket closed): the card with it, its pick going nowhere
+    if (o.gone instanceof Promise) void o.gone.then(() => waits.has(id) && (log(`${kind} ${id}: its caller went`), finish({ id, closed: true })))
   })
+}
+
+// ---------- alerts.json: what's up now, written a moment after each change
+const FILE = () => join(dir, 'alerts.json')
+const KEPT_DAYS = 7
+type Kept = { notices?: { ev: Ev; at: number }[]; waits?: { ev: Ev; at: number }[] }
+let writing = false
+function keep() {
+  if (writing) return
+  writing = true
+  setImmediate(() => {
+    writing = false
+    const seen = (ev: Ev) => !hides(state.tabs.find(t => t.id === ev.tab)?.workspace) && !hides(ev.to?.ws)
+    const kept: Kept = {
+      notices: [...notices.entries()].filter(([id, ev]) => !waits.has(id) && seen(ev as Ev)).map(([id, ev]) => ({ ev: ev as Ev, at: born.get(id) ?? Date.now() })),
+      waits: [...waits.values()].filter(w => !w.own && seen(w.ev)).map(w => ({ ev: w.ev, at: born.get(w.ev.id) ?? Date.now() })),
+    }
+    try {
+      writeAtomic(FILE(), JSON.stringify(kept), 0o600)
+    } catch (e) {
+      log(`alerts.json: ${(e as Error).message}`)
+    }
+  })
+}
+// as the daemon starts (main.ts, once the state is in): the notices kept, and each wait as a notice that says so
+export function alertsLoad(now = Date.now()) {
+  const k = readJson<Kept>(FILE())
+  const fresh = (x: unknown): x is { ev: Ev; at: number } => !!x && typeof x === 'object' && typeof (x as { at?: unknown }).at === 'number' && now - (x as { at: number }).at < KEPT_DAYS * 86400e3 && typeof (x as { ev?: Ev }).ev?.id === 'string'
+  for (const n of (Array.isArray(k?.notices) ? k.notices : []).filter(fresh).slice(-NOTICES)) notices.set(n.ev.id, { ...n.ev, ev: 'notice' }), born.set(n.ev.id, n.at)
+  for (const w of (Array.isArray(k?.waits) ? k.waits : []).filter(fresh)) {
+    const tab = state.tabs.find(t => t.id === w.ev.tab)
+    const id = randomUUID().slice(0, 8)
+    const to = w.ev.to ?? (tab ? { ws: tab.workspace, tab: tab.id, name: named(tab) } : undefined)
+    notices.set(id, { ev: 'notice', id, title: clean(w.ev.title, 80), text: clean(`Laki restarted while this waited for your answer, so it went nowhere: ${w.ev.text}`, 700), choices: [], origin: w.ev.origin, ...(tab && { tab: tab.id }), ...(to && { to }) })
+    born.set(id, now)
+  }
+  for (const id of [...notices.keys()].slice(0, Math.max(0, notices.size - NOTICES))) notices.delete(id), born.delete(id)
+  if (k) keep() // the waits are notices now
 }
 
 // a notice without a wait goes on its ×; one with, as a close
@@ -111,7 +164,9 @@ const close = (id: string) => {
   const w = waits.get(id)
   if (w) return w.finish({ id, closed: true }), true
   if (!notices.delete(id)) return false
+  born.delete(id)
   broadcast({ ev: 'alertDone', id })
+  keep()
   return true
 }
 

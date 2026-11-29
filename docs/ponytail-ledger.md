@@ -178,7 +178,6 @@ risk, the limit as the code has it, the way up, the proposal.
 | `src/daemon/skill.ts:531` | polish | the / menu lists no other plugins' commands and no built-ins | read plugins' folders | fine as it is |
 | `src/daemon/turns.ts:50` | polish | a handover is the chat as said, not a summary; a host's goes in the prompt | a model's summary | fine as it is |
 | `src/daemon/turns.ts:217` | polish | side chats in memory | none needed | fine as it is |
-| `src/daemon/verify.ts:30` | polish | Done check is off on SSH hosts and codespaces | run its scripts over ssh | fine as it is |
 | `src/shared/types.ts:45` | polish | never-asks read from flags only | none: no env var known | fine as it is |
 
 ### Files, diffs and artifacts (17)

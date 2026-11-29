@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { badgeOf } from '../shared/nextStep.ts'
 import { answerOk, pushOn, type Tab, type Webhook, type Workspace } from '../shared/types.ts'
 import { answered } from './askStreak.ts'
-import { answer, changed, log, rtOf, save, sessions, state, view } from './core.ts'
+import { answer, changed, log, rtOf, save, sessions, state, touched, view } from './core.ts'
 import { dir } from './dir.ts'
 import { stats } from './files.ts'
 import { type Push, pushTo, replies, type Tap, tapOf, type Vapid, vapidNew, webPush } from './push.ts'
@@ -216,7 +216,7 @@ export async function takeTap(tap: Tap, tg = false): Promise<string | undefined>
   if (!o) return done(undefined) // it moved on
   const perm = rtOf(a.tab).perm // the ask as it was, for F15's count (askStreak.ts), as main.ts' answer does
   return answer({ tab: a.tab, n: o.n, label: o.label }).then(
-    r => (answered(state.tabs.find(t => t.id === a.tab)?.workspace, perm, r.picked), log(`answered ${a.tab} from the phone: ${o.label}`), done(`Picked: ${r.picked}`)),
+    r => (answered(state.tabs.find(t => t.id === a.tab)?.workspace, perm, r.picked), touched(a.tab), log(`answered ${a.tab} from the phone: ${o.label}`), done(`Picked: ${r.picked}`)), // touched: yours, as main.ts' answer has it
     e => void (log(`answer from the phone ${a.tab}: ${e.message}`), done(undefined)),
   )
 }

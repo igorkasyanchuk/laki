@@ -7,6 +7,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
+import { Worker } from 'node:worker_threads'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -900,7 +901,9 @@ async function work(r: FlowRun, b: Block) {
         if (!br) throw new Error(`“${o.label}” isn't a branch`)
         if (br === 'else') return leave(r, b, o.label, 'nothing above matched: else')
         if (br.test === 'js') {
-          if (js(br.value, vars)) return leave(r, b, o.label, `js: ${clip(br.value, 60)}`)
+          const yes = await js(br.value, vars)
+          if (!live(r) || r.cur !== b.id) return // stopped meanwhile
+          if (yes) return leave(r, b, o.label, `js: ${clip(br.value, 60)}`)
           continue
         }
         const of = br.of ?? b.of ?? ''
@@ -990,9 +993,12 @@ async function extension(r: FlowRun, b: Block) {
 const valueOf = (_r: FlowRun, vars: Record<string, string>, of = '') => vars[of] ?? vars[`steps.${of}.answer`] ?? vars[`steps.${of}.output`] ?? '' // vars: varsOf's, a call's own inside it
 
 // a case's js: branch: a JS expression over the run's variables (vars, num(name): NaN when it's empty, json(name)), 200
-// ms at most; one that throws stops the run on that block (Try again or Stop), saying why. ponytail: node:vm is no sandbox, but it runs what a run: block could
-// (an agent's workflow runs only after you save it)
-// holds, a matches test under js' 200 ms (a pattern that backtracks for ever, (a+)+$, ends there, not the daemon)
+// ms at most; one that throws stops the run on that block (Try again or Stop), saying why. Run in a worker
+// (flowEvalWorker.ts: no env, none of the daemon's memory), one kept for every run's: past JS_KILL it's terminated (a
+// loop vm's timeout didn't end) and the next call starts another. ponytail: one that overruns fails every expression
+// waiting on that worker with it (they're each a few ms)
+// holds, a matches test under js' 200 ms (a pattern that backtracks for ever, (a+)+$, ends there, not the daemon). Here:
+// its script is fixed and v and want are strings, so nothing of the daemon is in its reach
 function held(v: string, test: string | undefined, want: string) {
   if (test !== 'matches') return holds(v, test, want)
   try {
@@ -1001,17 +1007,40 @@ function held(v: string, test: string | undefined, want: string) {
     throw new Error(`matches "${clip(want, 60)}": ${(e as Error).message}`)
   }
 }
-function js(expr: string, vars: Record<string, string>) {
-  const v = Object.freeze({ ...vars })
-  const json = (k: string) => {
-    try {
-      return JSON.parse(v[k] ?? '')
-    } catch {
-      return undefined
-    }
+const JS_KILL = 400 // vm's own 200 ms inside, then the worker's end
+type JsWorker = { w: Worker; ready: Promise<void>; waits: Map<number, { ok: (v: boolean) => void; no: (e: Error) => void }> }
+let jsW: JsWorker | undefined
+let jsN = 0
+function evalWorker(): JsWorker {
+  if (jsW) return jsW
+  const here = dirname(fileURLToPath(import.meta.url))
+  const file = [join(here, 'flowEvalWorker.js'), join(here, '../flowEvalWorker.js'), join(here, 'flowEvalWorker.ts')].find(f => existsSync(f))
+  if (!file) throw new Error('js: its worker (flowEvalWorker) not found')
+  const w = new Worker(file, { env: {}, resourceLimits: { maxOldGenerationSizeMb: 64 } })
+  w.unref() // never what keeps the daemon up
+  const me: JsWorker = { w, ready: new Promise((ok, no) => (w.once('online', () => ok()), w.once('error', no), w.once('exit', () => no(new Error('its worker ended'))))), waits: new Map() }
+  me.ready.catch(() => {}) // js() says it, when one waits
+  const end = (why: string) => {
+    if (jsW === me) jsW = undefined
+    for (const x of me.waits.values()) x.no(new Error(why))
+    me.waits.clear()
   }
+  w.on('message', (m: { id: number; ok: boolean; result?: boolean; error?: string }) => (x => x && (me.waits.delete(m.id), m.ok ? x.ok(!!m.result) : x.no(new Error(m.error))))(me.waits.get(m.id)))
+  w.once('error', e => end((e as NodeJS.ErrnoException).code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'it used too much memory' : (e as Error).message))
+  w.once('exit', () => end('its worker ended'))
+  return (jsW = me)
+}
+async function js(expr: string, vars: Record<string, string>): Promise<boolean> {
   try {
-    return !!runInNewContext(`(${expr})`, { vars: v, num: (k: string) => (v[k]?.trim() ? Number(v[k]) : NaN), json }, { timeout: 200 })
+    const me = evalWorker()
+    await me.ready // its start isn't the expression's time
+    if (jsW !== me) throw new Error('its worker ended') // meanwhile (another's overrun)
+    const id = ++jsN
+    return await new Promise<boolean>((ok, no) => {
+      const t = setTimeout(() => (no(new Error('Script execution timed out after 200ms')), me.waits.delete(id), jsW === me && (jsW = undefined), void me.w.terminate()), JS_KILL) // the next call: a new worker, never this one ending
+      me.waits.set(id, { ok: v => (clearTimeout(t), ok(v)), no: e => (clearTimeout(t), no(e)) })
+      me.w.postMessage({ id, expr, vars: { ...vars } })
+    })
   } catch (e) {
     throw new Error(`js: ${clip(expr, 60)}: ${(e as Error).message}`)
   }

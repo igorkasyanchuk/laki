@@ -8,14 +8,17 @@
       :root { --bg: #161a21; --fg: #d5d9e3; --muted: #7a8294; --line: #232833; --waiting: #e0af68; --done: #9ece6a; --error: #f7768e; --accent: #7aa2f7; --font: -apple-system, system-ui, sans-serif; color-scheme: dark; }
       html, body { margin: 0; background: transparent; color: var(--fg); font: 12.5px/1.4 var(--font); }
       body { box-sizing: border-box; max-height: 100vh; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-      .card { position: relative; display: flex; flex-direction: column; gap: 7px; padding: 11px 12px 12px; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--waiting); border-radius: 10px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.4); }
-      .card.alert { border-left-color: var(--muted); } .card.alert .dot { background: var(--muted); animation: none; } .origin { color: var(--muted); font-size: 11px; margin: 0 22px 4px 0; overflow-wrap: anywhere; } /* S10: a message's own look, never an ask's */
-      .card.ok { border-left-color: var(--done); } .card.bad { border-left-color: var(--error); } .card.info { border-left-color: var(--accent); }
+      .card { --tone: var(--waiting); position: relative; display: flex; flex-direction: column; gap: 7px; padding: 11px 12px 12px; background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--tone) 14%, transparent), transparent 60%), var(--bg); border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--line)); border-radius: 12px; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent), 0 6px 24px rgb(0 0 0 / 0.35), 0 0 0 0.5px rgb(0 0 0 / 0.4); } /* its state as a soft tint from its top left, the dot beside its title, not a hard edge; solid under it (a card over any app must read) */
+      .card.alert { --tone: var(--muted); } .card.alert .dot { background: var(--muted); animation: none; } .origin { color: var(--muted); font-size: 11px; margin: 0 22px 4px 0; overflow-wrap: anywhere; } /* S10: a message's own look, never an ask's */
+      .card.ok { --tone: var(--done); } .card.bad { --tone: var(--error); } .card.info { --tone: var(--accent); }
       .card.ok .dot { background: var(--done); animation: none; } .card.bad .dot { background: var(--error); animation: none; } .card.info .dot { background: var(--accent); animation: none; }
       .all { display: flex; justify-content: flex-end; padding: 0 4px; }
       .all .open { padding: 3px 9px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); font-size: 11px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); }
       .all .open:hover { color: var(--fg); text-decoration: none; }
-      .card.new { animation: in 0.28s cubic-bezier(0.3, 1.3, 0.5, 1); }
+      .card.new { animation: in 0.34s var(--spring-soft); }
+      :root { --spring-soft: linear(0, 0.016 2.5%, 0.058 5%, 0.115 7.5%, 0.18 10%, 0.25 12.5%, 0.321 15%, 0.39 17.5%, 0.455 20%, 0.517 22.5%, 0.573 25%, 0.625 27.5%, 0.671 30%, 0.713 32.5%, 0.75 35%, 0.783 37.5%, 0.812 40%, 0.838 42.5%, 0.86 45%, 0.88 47.5%, 0.897 50%, 0.911 52.5%, 0.924 55%, 0.935 57.5%, 0.945 60%, 0.953 62.5%, 0.96 65%, 0.966 67.5%, 0.971 70%, 0.979 75%, 0.985 80%, 0.991 87.5%, 0.995 97.5%, 1); } /* styles.css' soft spring (scripts/spring.ts), copied: this page loads none of its sheets */
+      @supports (corner-shape: squircle) { .card { corner-shape: squircle; border-radius: 15px; } }
+      @media (prefers-reduced-motion: reduce) { .card.new { animation: none; } .dot { animation: none; } }
       @keyframes in { from { opacity: 0; transform: translateX(40px); } }
       .head { display: flex; align-items: center; gap: 7px; min-width: 0; padding-right: 22px; }
       .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--waiting); animation: pulse 1.4s ease-in-out infinite; }
@@ -63,6 +66,7 @@
       /* the menu bar's Inbox: on the popover's material (or solid), no shadow under the cards */
       .inbox, .inbox body { background: transparent; } .inbox.solid body { background: var(--bg); }
       .inbox .card { box-shadow: none; } .inbox .card.new { animation: none; }
+      .inbox:not(.solid) .card { background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--tone) 14%, transparent), transparent 60%), color-mix(in srgb, var(--bg) 55%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent); } /* the inbox window is the popover material itself (cards.ts): its cards a tint over it, not boxes on it */
       .empty { padding: 10px 4px; color: var(--muted); text-align: center; }
       .new-task input { box-sizing: border-box; width: 100%; font: inherit; color: var(--fg); padding: 7px 10px; background: color-mix(in srgb, #000 22%, var(--bg)); border: 1px solid var(--line); border-radius: 7px; outline: none; }
       .new-task input:focus { border-color: var(--accent); }

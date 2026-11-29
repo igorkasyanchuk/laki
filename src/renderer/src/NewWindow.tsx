@@ -30,7 +30,7 @@ import { Glyph as ExtGlyph, imagesVia, insertMenus, inWs, WidgetPanel } from './
 import type { WidgetApi } from './Widgets'
 import { placesOf } from '../../shared/types'
 import { whenOk } from '../../shared/widgetSchema'
-import { hiddenNames, useWinTitle, veiledWs } from './winTitle'
+import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 const PANEL_NAME: Record<string, string> = { info: 'Info', files: 'Files', changes: 'Changes', commits: 'Commits', review: 'Review', preview: 'Preview', device: 'Simulator', side: 'Side panel' }
 
 // no glass, no see-through sidebar: the window has no blur behind it
@@ -75,7 +75,7 @@ export function TabWindow() {
   useEffect(() => void (view && !t && window.close()), [view, t]) // closed in the app (or gone): the window goes too
   // on screen here: no ● while you look. No tab: the app's pane keeps the keyboard's
   useEffect(() => (id ? reportView(() => ({ tab: null, tabs: [id] })) : undefined), [id])
-  useWinTitle(t && !veiledWs(view, ws) ? `${t.name}${ws ? ` — ${ws.name || ws.id}` : ''}` : 'Laki', hiddenNames(view)) // "<tab> — <workspace>"; Recording mode: a private one's, Laki
+  useWinTitle(t && !veiledWs(view, ws) ? `${t.name}${ws ? ` — ${ws.name || ws.id}` : ''}` : 'Laki', hiddenNames(view), t && !veiledWs(view, ws) ? docOf(ws) : undefined) // "<tab> — <workspace>"; Recording mode: a private one's, Laki
   if (!view || !t) return null
   const s = view.settings
   const zoom = Number(load<Record<string, unknown> | null>('laki.zoom', {})?.[t.id]) || 0 // the tab's ⌘± in the app (App's sizeOf)

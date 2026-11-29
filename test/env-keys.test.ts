@@ -3,7 +3,7 @@
 // old state.json migrates
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, until } from './helpers.ts'
@@ -225,8 +225,69 @@ test("the app's window wraps the Keychain's values (keychain.ts): the item holds
   for (const s of [SECRETS[0], 'ghp_fake_rewrapped']) assert.ok(!rig.out.includes(s), 'in no log')
 })
 
+test("a key you save with the app's window open (Laki AI's, keychain.ts keyWriteSafe) is wrapped first: no Keychain write ever has it plain", async t => {
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1' } })
+  // the fake, behind a shim that keeps every security -i's stdin (where a write's value is)
+  writeFileSync(join(rig.home, 'bin', 'security-real'), SECURITY, { mode: 0o755 })
+  writeFileSync(join(rig.home, 'bin', 'security'), `#!/bin/sh\nif [ "$1" = "-i" ]; then tee -a "$HOME/kc-writes" | "$HOME/bin/security-real" "$@"; else exec "$HOME/bin/security-real" "$@"; fi\n`, { mode: 0o755 })
+  const fake = (op: string, v: string) => (op === 'wrap' ? Buffer.from([...v].reverse().join('')).toString('base64') : [...Buffer.from(v, 'base64').toString()].reverse().join(''))
+  const app = await connect(rig)
+  app.ws.on('message', raw => (m => m.ev === 'kcWrap' && void app.call('kcWrapped', { req: m.req, value: fake(m.op, m.value) }))(JSON.parse(String(raw))))
+  await app.call('kcWrapper', { on: true })
+  const key = 'sk-or-v1-fake-wrapped-first'
+  assert.deepEqual(await rig.rpc('aiKey', { key }), { key: true })
+  await rig.rpc('aiEndpointKey', { key: 'fake-endpoint-key-2' })
+  const writes = readFileSync(join(rig.home, 'kc-writes'), 'utf8')
+  for (const k of [key, 'fake-endpoint-key-2']) assert.ok(!writes.includes(k), `${k} never written plain`)
+  const item = readFileSync(join(rig.home, 'keychain', 'Laki AI__openrouter'), 'utf8')
+  assert.equal(fake('unwrap', item.replace(/^v10:/, '')), key)
+  assert.equal((await rig.rpc('aiState')).key, true, 'read as itself')
+  assert.match(await rig.rpc('diagnostics'), /openrouter in Keychain \(wrapped\)/)
+  // no window that wraps: plain, as before
+  app.ws.close()
+  await until(async () => !/wrapped by the app/.test(await rig.rpc('diagnostics')), 'the window gone')
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake-plain-now' })
+  assert.equal(readFileSync(join(rig.home, 'keychain', 'Laki AI__openrouter'), 'utf8'), 'sk-or-v1-fake-plain-now')
+})
+
 test("a daemon that keeps no value in the Keychain (a test world, another data folder) says so: the window never asks main's safeStorage there (macOS's Keychain dialog in a home with no login keychain)", async t => {
   const rig = await fresh(t)
   const app = await connect(rig)
   assert.deepEqual(await app.call('kcWrapper', {}), { on: false, keychain: false })
+})
+
+test("S14: a stable address's end-to-end secret (state.remote.e2e): in the Keychain, null in state.json and its dated copies; the same after a restart; gone with remote access", async t => {
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1' } })
+  writeFileSync(join(rig.home, 'bin', 'security'), SECURITY, { mode: 0o755 })
+  // My domain on the fake cloudflared's named tunnel (remote-access.test.ts' named)
+  symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
+  mkdirSync(join(rig.home, '.cloudflared'), { recursive: true })
+  writeFileSync(join(rig.home, '.cloudflared', 'cert.pem'), 'a certificate')
+  writeFileSync(join(rig.home, '.cloudflared', '6f1e0c1a-0000-4000-8000-000000000001.json'), '{}')
+  await rig.rpc('settingsSet', { tunnel: { name: 'laki', domain: 'example.dev' } })
+  const kOf = (link?: string) => /[#&]k=([^&]+)/.exec(link ?? '')?.[1]
+  const on = await rig.rpc('remoteStart', { hours: 4, host: '' })
+  const secret = Buffer.from(kOf(on.link)!, 'base64url').toString('base64')
+  const item = join(rig.home, 'keychain', 'Laki AI__remote:e2e')
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).remote
+  await until(() => saved()?.url === 'https://laki.example.dev', 'kept in state.json')
+  assert.equal(saved().e2e, null, 'its name only')
+  assert.equal(readFileSync(item, 'utf8'), secret)
+  assert.ok(!onDisk(rig.data).includes(secret))
+  // a dated copy from before (the secret in clear): scrubbed as Laki starts
+  await rig.stop()
+  const old = JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8'))
+  old.remote.e2e = secret
+  writeFileSync(join(rig.data, 'state.json.bak-2026-01-01'), JSON.stringify(old, null, 2), { mode: 0o600 })
+  writeFileSync(join(rig.data, 'state.json'), JSON.stringify(old, null, 2), { mode: 0o600 })
+  await rig.start()
+  await until(() => !onDisk(rig.data).includes(secret), 'out of state.json and its copies')
+  assert.equal(JSON.parse(readFileSync(join(rig.data, 'state.json.bak-2026-01-01'), 'utf8')).remote.e2e, null)
+  await until(async () => (r => r?.url === 'https://laki.example.dev' && !r.down)((await rig.rpc('stateOwn')).remote), 'back at its address')
+  assert.equal(kOf((await rig.rpc('stateOwn')).remote.link), kOf(on.link), 'the same secret: its page reconnects')
+  assert.ok(!rig.out.includes(secret), 'in no log')
+  // stopped: state.remote goes, the secret with it
+  await rig.rpc('remoteStop')
+  await until(() => !existsSync(item), 'out of the Keychain')
+  assert.equal(saved(), undefined)
 })

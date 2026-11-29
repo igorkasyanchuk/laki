@@ -59,6 +59,11 @@ function toolLine(name: string, input: unknown) {
 // came, its result: the Reader's MCP Apps (mcpApps.ts). ids: a claude chat's every tool call, the said line it's in: a
 // result that failed counts on it (fail)
 export type McpCall = { id: string; server: string; tool: string; input: unknown; at: number; result?: unknown; error?: boolean }
+// a transcript's line as JSON.parse gives it (claude's, codex's, pi's): what chatOf and bgOf read, each field checked
+// where it's used
+type Part = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown; arguments?: unknown }
+type Line = { type?: string; timestamp?: string; isSidechain?: boolean; isMeta?: boolean; content?: unknown; toolUseResult?: unknown; message?: { id?: string; model?: string; role?: string; usage?: Record<string, number>; content?: unknown; toolCallId?: unknown; isError?: boolean }; payload?: { type?: string; message?: unknown; name?: string; arguments?: unknown; input?: unknown; action?: unknown } }
+const partsIn = (c: unknown): Part[] => (typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [])
 export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: Map<string, McpCall>, ids?: Map<string, number>): Said[] {
   let at: number | undefined // the line's time
   const add = (who: Said['who'], t: unknown) => {
@@ -71,54 +76,73 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
   }
   // F6: a claude answer's usage, at API prices, onto the message that started its turn. An answer is a line per block,
   // each with its usage so far: the last one counts, by its id (ids' "$" keys: what was counted for it)
-  const spent = (j: any) => {
+  const spent = (j: Line) => {
     const u = j.message?.usage
-    const you = ids && u && j.message.model !== '<synthetic>' ? out.findLast(x => x.who === 'you') : undefined
-    const cost = you && costOf(j.message.model, usageParts(j.message.model, u))
+    const you = ids && u && j.message!.model !== '<synthetic>' ? out.findLast(x => x.who === 'you') : undefined
+    const msg = j.message!
+    const cost = you && costOf(msg.model, usageParts(msg.model, u ?? {}))
     if (!you || cost === undefined) return
-    const key = '$' + (j.message.id ?? '')
-    you.cost = (you.cost ?? 0) + cost - (j.message.id ? (ids!.get(key) ?? 0) : 0)
-    if (j.message.id) ids!.set(key, cost)
+    const key = '$' + (msg.id ?? '')
+    you.cost = (you.cost ?? 0) + cost - (msg.id ? (ids!.get(key) ?? 0) : 0)
+    if (msg.id) ids!.set(key, cost)
   }
   for (const line of jsonl.split('\n')) {
-    let j: any
+    let j: Line
     try {
       j = JSON.parse(line)
     } catch {
       continue
     }
-    at = (t => (Number.isFinite(t) ? t : undefined))(Date.parse(j.timestamp))
+    if (!j || typeof j !== 'object') continue
+    at = (t => (Number.isFinite(t) ? t : undefined))(Date.parse(String(j.timestamp)))
     if (agent === 'claude') {
       if (j.isSidechain || j.isMeta) continue // a subagent's, or what Laki or a command added
       if (j.type === 'assistant') spent(j)
-      const c = j.message?.content
-      const parts: any[] = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []
-      for (const x of parts) {
+      for (const x of partsIn(j.message?.content)) {
         if (j.type === 'user' && x.type === 'text') add('you', x.text)
         else if (j.type === 'user' && x.type === 'image') add('you', '[an image]')
         else if (j.type === 'assistant' && x.type === 'text') add('agent', x.text)
         else if (j.type === 'assistant' && x.type === 'tool_use') {
-          add('tool', toolLine(x.name, x.input))
+          add('tool', toolLine(String(x.name), x.input))
           if (ids && typeof x.id === 'string') ids.set(x.id, out.length - 1)
           const m = calls && typeof x.id === 'string' && /^mcp__(.+?)__(.+)$/.exec(String(x.name))
-          if (m) calls!.set(x.id, { id: x.id, server: m[1], tool: m[2], input: x.input ?? {}, at: out.length - 1 })
+          if (m && typeof x.id === 'string') calls!.set(x.id, { id: x.id, server: m[1], tool: m[2], input: x.input ?? {}, at: out.length - 1 })
         } else if (j.type === 'user' && x.type === 'tool_result') {
-          const at = x.is_error ? ids?.get(x.tool_use_id) : undefined
+          const use = String(x.tool_use_id)
+          const at = x.is_error ? ids?.get(use) : undefined
           if (at !== undefined && out[at]) out[at].fail = (out[at].fail ?? 0) + 1
-          if (!calls?.has(x.tool_use_id)) continue
-          const c = calls.get(x.tool_use_id)!
-          const r = j.toolUseResult
+          if (!calls?.has(use)) continue
+          const c = calls.get(use)!
+          const r = j.toolUseResult as { structuredContent?: unknown } | undefined
           // what the app is told (ui/notifications/tool-result): its content blocks, and structuredContent when claude kept it
-          c.result = { content: typeof x.content === 'string' ? [{ type: 'text', text: x.content }] : Array.isArray(x.content) ? x.content : [], ...(r && typeof r === 'object' && !Array.isArray(r) && r.structuredContent && { structuredContent: r.structuredContent }) }
+          c.result = { content: typeof x.content === 'string' ? [{ type: 'text', text: x.content }] : Array.isArray(x.content) ? x.content : [], ...(r && typeof r === 'object' && !Array.isArray(r) && r.structuredContent ? { structuredContent: r.structuredContent } : {}) }
           if (x.is_error) c.error = true
         }
       }
+    } else if (agent === 'pi') {
+      // pi's session file: a message entry each (user, assistant: text, thinking, toolCall; toolResult: isError on its
+      // call), the rest (its model, thinking level, compaction) not said. Its tools by name as a claude's are (Bash, Read)
+      const m = j.type === 'message' ? j.message : undefined
+      const parts = partsIn(m?.content)
+      if (m?.role === 'toolResult') {
+        const at = m.isError ? ids?.get(String(m.toolCallId)) : undefined
+        if (at !== undefined && out[at]) out[at].fail = (out[at].fail ?? 0) + 1
+      } else
+        for (const x of parts) {
+          if (m?.role === 'user' && x?.type === 'text') add('you', x.text)
+          else if (m?.role === 'user' && x?.type === 'image') add('you', '[an image]')
+          else if (m?.role === 'assistant' && x?.type === 'text') add('agent', x.text)
+          else if (m?.role === 'assistant' && x?.type === 'toolCall') {
+            add('tool', toolLine(String(x.name ?? 'tool').replace(/^\w/, ch => ch.toUpperCase()), x.arguments))
+            if (ids && typeof x.id === 'string') ids.set(x.id, out.length - 1)
+          }
+        }
     } else {
       // ponytail: codex's event messages (what its own UI shows); a codex too old to write them shows tool calls only
       const p = j.payload
       if (j.type === 'event_msg' && p?.type === 'user_message') add('you', p.message)
       else if (j.type === 'event_msg' && p?.type === 'agent_message') add('agent', p.message)
-      else if (j.type === 'response_item' && ['function_call', 'custom_tool_call', 'local_shell_call'].includes(p?.type)) add('tool', toolLine(p.name ?? 'shell', args(p.arguments ?? p.input ?? p.action)))
+      else if (j.type === 'response_item' && p && ['function_call', 'custom_tool_call', 'local_shell_call'].includes(p.type ?? '')) add('tool', toolLine(p.name ?? 'shell', args(p.arguments ?? p.input ?? p.action)))
     }
   }
   return out
@@ -153,18 +177,16 @@ export function bgOf(jsonl: string, r: BgRead): BgRead {
   }
   for (const line of jsonl.split('\n')) {
     if (!line.includes('tool_use') && !line.includes('task-notification')) continue // most lines: not parsed
-    let j: any
+    let j: Line
     try {
       j = JSON.parse(line)
     } catch {
       continue
     }
-    if (j.isSidechain) continue // a subagent's own calls
-    at = (t => (Number.isFinite(t) ? t : undefined))(Date.parse(j.timestamp))
+    if (!j || typeof j !== 'object' || j.isSidechain) continue // a subagent's own calls
+    at = (t => (Number.isFinite(t) ? t : undefined))(Date.parse(String(j.timestamp)))
     if (j.type === 'queue-operation' && typeof j.content === 'string') ended(j.content)
-    const c = j.message?.content
-    const parts: any[] = typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []
-    for (const x of parts) {
+    for (const x of partsIn(j.message?.content)) {
       if (j.type === 'user' && x.type === 'text' && typeof x.text === 'string') ended(x.text)
       else if (j.type === 'assistant' && x.type === 'tool_use' && typeof x.id === 'string') {
         const i = x.input ?? {}
@@ -173,8 +195,8 @@ export function bgOf(jsonl: string, r: BgRead): BgRead {
         else if (x.name === 'Bash' && i.run_in_background === true) r.wait.set(x.id, { name, ...(typeof i.command === 'string' && { cmd: i.command.replace(/\s+/g, ' ').trim().slice(0, 200) }) })
         else if (x.name === 'KillShell' || x.name === 'KillBash' || x.name === 'TaskStop') end(String(i.shell_id ?? i.task_id ?? i.id ?? ''))
       } else if (j.type === 'user' && x.type === 'tool_result' && typeof x.tool_use_id === 'string') {
-        const res = j.toolUseResult && typeof j.toolUseResult === 'object' ? j.toolUseResult : {}
-        const said = typeof x.content === 'string' ? x.content : Array.isArray(x.content) ? x.content.map((y: any) => y?.text ?? '').join('\n') : ''
+        const res = (j.toolUseResult && typeof j.toolUseResult === 'object' ? j.toolUseResult : {}) as Record<string, unknown>
+        const said = typeof x.content === 'string' ? x.content : partsIn(x.content).map(y => y?.text ?? '').join('\n')
         const a = r.bg.get(x.tool_use_id)
         if (a) {
           // a subagent's result: it's done, or (a background one) it runs on under its own id

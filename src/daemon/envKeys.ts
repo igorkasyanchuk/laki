@@ -2,7 +2,8 @@
 // profile's, a project's or one of its MCP servers', and the phone push's URL and reply topic (a token in either), kept
 // by keychain.ts as Laki AI's keys are (the Keychain on a signed release with the default data folder, else a 0600 file
 // of its own in <data>/env-keys); a value that is a secret whatever its name too (shared/env.ts secretValue: a URL with
-// a password, a token's shape). state.json keeps the name, its value null. In memory the state is whole, so every
+// a password, a token's shape); remote access's end-to-end secret at a stable address too (S14: state.remote.e2e).
+// state.json keeps the name, its value null. In memory the state is whole, so every
 // place that builds an env (childEnv, scripts, ai.ts…) reads it as before: load() restores (envRestore), save() stores
 // what's new or changed and drops what's gone (envStash), then writes the copy with them null (envJson). No core
 // import: tested through the daemon (test/env-keys.test.ts)
@@ -15,7 +16,7 @@ import { keyRead, keyWrite } from './keychain.ts'
 
 type Holder = Record<string, unknown>
 type Spot = { key: string; at: Holder; field: string }
-type S = { settings?: { env?: Holder; presets?: { name: string; env?: Holder }[] | null; webhook?: Holder; mcp?: { name: string; env?: Holder }[] }; projects?: { id: string; config?: { env?: Holder; mcp?: { name: string; env?: Holder }[] } }[] }
+type S = { settings?: { env?: Holder; presets?: { name: string; env?: Holder }[] | null; webhook?: Holder; mcp?: { name: string; env?: Holder }[] }; remote?: Holder; projects?: { id: string; config?: { env?: Holder; mcp?: { name: string; env?: Holder }[] } }[] }
 
 // every place a secret can sit, by its key-store name; a value of any kind (null: kept, its value in the store)
 function spots(s: S): Spot[] {
@@ -38,6 +39,8 @@ function spots(s: S): Spot[] {
   }
   const w = s.settings?.webhook
   if (w && typeof w === 'object') for (const f of ['url', 'replyTopic']) if (f in w) out.push({ key: `push:${f}`, at: w, field: f })
+  const r = s.remote // remote.ts keepRemote: its page reconnects after a restart with it; forget() takes it with state.remote
+  if (r && typeof r === 'object' && 'e2e' in r) out.push({ key: 'remote:e2e', at: r, field: 'e2e' })
   return out
 }
 // its own file when the Keychain isn't used: by the name's hash (a profile's name can be anything)

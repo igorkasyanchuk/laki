@@ -5,6 +5,10 @@ import { type Bar, type Layout, place, type Spot } from '../../shared/layout'
 import { colorVar, Kept, snapped, snapStart } from './ui'
 
 export type Drag = { tab: string; whole: boolean; x: number; y: number; over?: Spot; line?: { left: number; top: number; width: number; height: number } }
+// a drop's place in the panes, as parts of them: the half of the pane its edge names, the whole pane for its center.
+// One element for the whole drag (Panes), so it glides from half to half and pane to pane (styles.css .drop-zone)
+export const dropBox = (b: { x: number; y: number; w: number; h: number } | undefined, edge: string) =>
+  !b ? undefined : edge === 'left' ? { ...b, w: b.w / 2 } : edge === 'right' ? { ...b, x: b.x + b.w / 2, w: b.w / 2 } : edge === 'top' ? { ...b, h: b.h / 2 } : edge === 'bottom' ? { ...b, y: b.y + b.h / 2, h: b.h / 2 } : b
 
 const THIRDS = [1 / 3, 1 / 2, 2 / 3] // a split's and a right panel's snap points, of the room
 
@@ -155,9 +159,9 @@ export function Panes(p: {
               {p.foot?.(tab)}
             </>
           )} />
-          {over && 'pane' in over && over.pane === tab && <div className={`drop-zone ${over.edge}`} />}
         </div>
       ))}
+      {over && 'pane' in over && (z => z && <div key="drop" className="drop-zone" style={{ left: pct(z.x), top: pct(z.y), width: pct(z.w), height: pct(z.h) }} />)(dropBox(panes.find(x => x.tab === over.pane)?.box, over.edge))}
       {bars.map(b => (
         <div
           key={b.path}

@@ -10,7 +10,7 @@
 
 <p align="center"><b>Run a dozen coding agents at once without losing track: Laki shows which one needs you, checks
 what each did, and gets it merged.</b><br>
-Claude Code · Codex · Antigravity · Grok · OpenCode · any command · macOS (Apple silicon) · MIT · <a href="https://laki.sh">laki.sh</a></p>
+Claude Code · Codex · Antigravity · Grok · OpenCode · Pi · any command · macOS (Apple silicon) · Linux · MIT · <a href="https://laki.sh">laki.sh</a></p>
 
 ### One inbox for every agent
 

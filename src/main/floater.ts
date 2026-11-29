@@ -82,6 +82,10 @@ export function protectFloats() {
   guarded = k
   for (const [k, w] of [['bar', floater], ['card', card], ['menu', menu], ['voice', voice], ['ask', cardWin], ['inbox', inboxWin], ['quick', quickW], ['talk', talkW]] as const) guardFloat(k, w)
 }
+// macOS's popover material behind a float that fills its window (the talk pill, the bar's card, menu and voice window:
+// floater.html tints it, under prefers-reduced-transparency: no-preference), the window's corners rounded; solid under
+// Reduce transparency and off a Mac. Not the ask cards' window: its cards stack with room between them
+export const popGlass = (): BrowserWindowConstructorOptions => (mac && !nativeTheme.prefersReducedTransparency ? { backgroundColor: '#00000000', vibrancy: 'popover', visualEffectState: 'active', roundedCorners: true } : {})
 export const floatOpts = (width: number, height: number, focusable = true): BrowserWindowConstructorOptions => ({
   ...barAt,
   width,
@@ -127,7 +131,7 @@ function barWin() {
     const k = kind(url)
     if (k === 'voice' && voice && !voice.isDestroyed()) voice.focus()
     if (!k || (k === 'card' ? card : k === 'menu' ? menu : voice)?.isDestroyed() === false) return { action: 'deny' }
-    return { action: 'allow', overrideBrowserWindowOptions: k === 'card' ? floatOpts(280, 60, false) : k === 'menu' ? floatOpts(MENU.width, menuH()) : floatOpts(VOICE.width, VOICE.height) }
+    return { action: 'allow', overrideBrowserWindowOptions: { ...(k === 'card' ? floatOpts(280, 60, false) : k === 'menu' ? floatOpts(MENU.width, menuH()) : floatOpts(VOICE.width, VOICE.height)), ...popGlass() } }
   })
   f.webContents.on('did-create-window', (w, { url }) => {
     pin(w, url)
@@ -669,7 +673,7 @@ export function talk() {
   const d = screen.getDisplayNearestPoint(p).workArea
   // macOS's popover material behind the pill's tint (floater.html's #talk under prefers-reduced-transparency:
   // no-preference), the window's corners rounded as the quick bar's; solid under Reduce transparency and off a Mac
-  const glass: BrowserWindowConstructorOptions = mac && !nativeTheme.prefersReducedTransparency ? { backgroundColor: '#00000000', vibrancy: 'popover', visualEffectState: 'active', roundedCorners: true } : {}
+  const glass = popGlass()
   const wide = floats.talkConvo ? 420 : TALK.width // Q14: a conversation's turns and the last thing it heard beside who gets it
   const w = (talkW = new BrowserWindow({ ...floatOpts(wide, TALK.height), ...glass, x: clamp(p.x + 14, d.x, d.x + d.width - wide), y: clamp(p.y + 18, d.y, d.y + d.height - TALK.height) }))
   const url = pageURL('floater.html', '#talk')

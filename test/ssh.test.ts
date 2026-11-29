@@ -258,3 +258,28 @@ test("a codespace gh can't make: the workspace and its tab say why; deleting it 
   await rig.rpc('wsRm', { id: ws.id })
   assert.ok(!ghSaid().some(l => l.startsWith('gh codespace delete')))
 })
+
+test("an SSH host's workspace: the Done check's scripts run there (a failure goes back to the agent), and a turn's changes and Undo", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '300' } })
+  const p = await rig.rpc('projectAdd', { path: `devbox:${rig.repo}` })
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'test -f ok.txt && echo "$CI on the host"', check: { steps: ['test'] } } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > a.txt' })
+  const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  const failed = await until(async () => ((await view()).check?.status === 'failed' ? (await view()).check : undefined), 'the check fails there', 20000)
+  assert.deepEqual(failed.steps.map((s: { name: string; state: string }) => [s.name, s.state]), [['test', 'fail']])
+  await until(async () => JSON.stringify(await rig.rpc('screen', { target: failed.tab, lines: 40 })).includes("Laki checked your work before telling the user it's done"), 'sent back to the agent')
+  assert.ok(rig.fakeLog().some(l => l.bin === 'ssh' && l.host === 'devbox' && !l.op && !l.master), 'through ssh')
+  writeFileSync(join(ws.path, 'ok.txt'), 'fixed\n') // the agent's fix, during its turn
+  const passed = await until(async () => ((await view()).check?.status === 'passed' ? (await view()).check : undefined), 'it passes there', 20000)
+  assert.match(passed.steps[0].out ?? '', /1 on the host/)
+  // a turn's changes there, and its Undo: the file it made goes, through ssh
+  const tab = await rig.tab(ws.id)
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle')
+  await rig.rpc('send', { target: tab.id, text: 'run echo new > b.txt' })
+  const ch = await until(async () => (x => x?.files?.some((f: any) => f.path === 'b.txt') && x)((await rig.tab(ws.id)).changes), "its turn's changes")
+  assert.deepEqual(ch.files.map((f: any) => `${f.status} ${f.path}`), ['A b.txt'])
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle again')
+  assert.deepEqual(await rig.rpc('turnUndo', { tab: tab.id }), { files: 1 })
+  assert.ok(!existsSync(join(ws.path, 'b.txt')), 'removed on the host')
+  assert.ok(existsSync(join(ws.path, 'a.txt')), "the earlier turn's stays")
+})

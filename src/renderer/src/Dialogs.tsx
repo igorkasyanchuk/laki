@@ -701,7 +701,7 @@ export function Pages({ app }: { app: AppCtx }) {
 
 // the dialogs over everything (and the keys overlay, between them as it always was)
 export function Dialogs({ app }: { app: AppCtx }) {
-  const { addTimer, byId, call, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
+  const { addTimer, byId, call, notesOn, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
   // a chat search's hit: its tab in the Reader at that message; a closed tab's: its workspace, ⇧⌘T to reopen it
   const openHit = (h: ChatHit) => {
     if (!h.tab || !view.tabs.some(t => t.id === h.tab)) return void (setWsId(h.ws), toast(`${h.name} is closed: ⇧⌘T reopens it`))
@@ -759,7 +759,8 @@ export function Dialogs({ app }: { app: AppCtx }) {
           }}
         />
       )}
-      {(dialog === 'files' || dialog === 'search') && ws && <FileFinder key={dialog} text={dialog === 'search'} where={ws.name || ws.id} files={() => api.call<FileList>('files', { ws: ws.id })} search={o => api.call<TextFound>('fileSearch', { ws: ws.id, ...o })} searchAll={o => api.call<TextFoundAll>('fileSearchAll', { project: ws.project, ...o })} onPickIn={(id, path, line) => (w => w && (setWsId(w.id), panelApi(w).preview(path, line)))(view.workspaces.find(x => x.id === id))} onPick={(path, line) => panelApi(ws).preview(path, line)} onClose={() => setDialog(null)} />}
+      {(dialog === 'files' || dialog === 'search') && ws && <FileFinder key={dialog} text={dialog === 'search'} where={ws.name || ws.id} files={() => api.call<FileList>('files', { ws: ws.id })} search={o => api.call<TextFound>('fileSearch', { ws: ws.id, ...o })} searchAll={o => api.call<TextFoundAll>('fileSearchAll', { project: ws.project, ...o })} onPickIn={(id, path, line) => (w => w && (setWsId(w.id), panelApi(w).preview(path, line)))(view.workspaces.find(x => x.id === id))} onPick={(path, line) => panelApi(ws).preview(path, line)} onClose={() => setDialog(null)}
+        chats={q => call('chatSearch', { q })} onChat={openHit} {...(notesOn && { notes: (q: string) => call('noteList', { q }), onNote: (note: string) => setDialog({ note }) })} memory={[...(view.projects.find(x => x.id === ws.project)?.memory ?? []).map(m => ({ text: m.text, project: ws.project })), ...(settings.memory ?? []).map(m => ({ text: m.text }))]} onMemory={proj => setDialog(proj ? { project: proj, tab: 'memory' } : { section: 'memory' })} />}
       {dialog === 'chats' && (
         <ChatSearch
           search={q => call('chatSearch', { q })}

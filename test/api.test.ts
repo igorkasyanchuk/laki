@@ -1,13 +1,13 @@
 // The daemon's API beyond the happy paths: errors, tabs and sessions, files, images and open in, the daemon's start,
 // timers, the view's sends (remote access: api-remote.test.ts; workspaces and projects: api-workspaces.test.ts)
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join } from 'node:path'
 import { test } from 'node:test'
-import { connect, fresh, until, sleep } from './helpers.ts'
+import { connect, daemonCmd, fresh, until, sleep } from './helpers.ts'
 test('errors name what is wrong: methods, lookups, the WebSocket', async t => {
   const rig = await fresh(t)
   await assert.rejects(rig.rpc('frob'), /unknown method frob/)
@@ -401,6 +401,31 @@ test("daemon start: its starter's GIT_DIR, FORCE_COLOR and npm_* are left out (S
   const named = (await rig.rpc('doctor')).starterEnv as string[]
   for (const k of Object.keys(starter)) assert.ok(named.includes(k), `doctor names ${k}`)
   assert.ok(!named.includes('HOME') && !named.includes('PATH'), 'names it left out only')
+})
+
+test('daemon start: four at once over a stale lock: exactly one takes it and stays, the others say so and end', async t => {
+  const rig = await fresh(t)
+  await rig.stop()
+  const lock = join(rig.data, 'daemon.lock')
+  writeFileSync(lock, String(spawnSync('true').pid)) // that process is gone
+  const [bin, ...args] = daemonCmd()
+  const kids = Array.from({ length: 4 }, () => spawn(bin, args, { env: rig.env, stdio: ['ignore', 'pipe', 'pipe'] }))
+  t.after(() => kids.forEach(k => k.exitCode === null && k.kill('SIGKILL')))
+  const said = kids.map(k => {
+    let out = ''
+    k.stdout!.on('data', d => (out += d))
+    return () => out
+  })
+  await until(() => kids.filter(k => k.exitCode !== null).length === 3, 'three of them ended', 30000)
+  const live = kids.filter(k => k.exitCode === null)
+  assert.equal(live.length, 1, 'one daemon')
+  assert.deepEqual(kids.filter(k => k.exitCode !== null).map(k => k.exitCode), [0, 0, 0])
+  for (const [i, k] of kids.entries()) if (k !== live[0]) assert.match(said[i](), /laki daemon already running/)
+  await until(() => existsSync(join(rig.data, 'daemon.json')), 'it listens')
+  assert.equal(readFileSync(lock, 'utf8'), String(live[0].pid))
+  assert.deepEqual(readdirSync(rig.data).filter(f => f.startsWith('daemon.lock.')), [], 'no file of the lock left')
+  live[0].kill('SIGTERM')
+  await until(() => live[0].exitCode !== null || live[0].signalCode !== null, 'it ended')
 })
 
 test('daemon start: a stale lock is taken over; from the app, the login shell\'s PATH; a dev origin when configured', async t => {

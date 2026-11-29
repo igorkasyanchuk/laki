@@ -15,7 +15,7 @@
 // is asked about), so a plain `security find-generic-password` from an agent's tab gets that and not the secret. The
 // app's window does it for the daemon (setWrapper: main.ts' kcWrap over the window's socket, 3 s each, else the plain
 // way). A write goes in plain first, then wrapped once the app gives it back (never lost to a crash in between; the
-// plain one is there that long); a plain one read is wrapped then too. A wrapped one read with no app open: unread
+// plain one is there that long), but a secret you save (keyWriteSafe) is wrapped first; a plain one read is wrapped then too. A wrapped one read with no app open: unread
 // until the app is (keyUnread; onKeys tells core, which fills what it missed). Headless (no window ever): plain, as
 // before, and keysWhere says so
 // kcWarm (main.ts, before the state loads): the names it will read asked for together, KC_AT_ONCE at a time, async, 5 s
@@ -145,6 +145,7 @@ export function keyRead(name: string, path: string): string {
 export const keyUnread = (name: string) => retry.has(name)
 // '': none (removed)
 export function keyWrite(name: string, path: string, key: string) {
+  writes.set(name, (writes.get(name) ?? 0) + 1) // a keyWriteSafe waiting on its wrap: this one is newer
   wrappedRaw.delete(name)
   warm.delete(name)
   if (keychainOn() && (key ? kcSet(name, key) : kcRm(name))) {
@@ -160,6 +161,24 @@ export function keyWrite(name: string, path: string, key: string) {
   }
   kept.set(name, key)
   retry.delete(name)
+}
+const writes = new Map<string, number>() // each name's writes so far: a wrap that comes back after a newer write is dropped
+// a secret you save (Laki AI's keys, the Telegram bot's token): with the app's window there to wrap it, wrapped first
+// and only then into the Keychain, so it never sits there plain (keyWrite's plain-then-wrapped is for writes that
+// can't wait: a crash between the two keeps the plain one). No window, a wrap refused or the Keychain not taking it:
+// keyWrite's way. Never logged
+export async function keyWriteSafe(name: string, path: string, key: string) {
+  if (!key || !keychainOn() || !wrapper) return keyWrite(name, path, key)
+  const n = (writes.get(name) ?? 0) + 1
+  writes.set(name, n)
+  const w = await wrapper('wrap', key).catch(() => undefined) // 3 s at most (main.ts' wrapVia)
+  if (writes.get(name) !== n) return // a newer write meanwhile: its value stands
+  if (!w || !ONE_LINE.test(w) || !kcSet(name, WRAP + w)) return keyWrite(name, path, key)
+  for (const m of [wrappedRaw, warm, retry]) m.delete(name)
+  plain.delete(name)
+  rmSync(path, { force: true })
+  kept.set(name, key)
+  where.set(name, 'Keychain (wrapped)')
 }
 // the diagnostics' line: where each key read or written so far is kept
 export const keysWhere = () => (keychainOn() ? `the Keychain${wrapper ? ' (wrapped by the app)' : " (not wrapped: no Laki window that can, a Developer ID build's)"}${where.size ? `: ${[...where].map(([k, w]) => `${k} in ${w}`).join(', ')}` : ''}` : 'files (0600)')

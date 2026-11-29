@@ -173,3 +173,31 @@
 [data-look='frosted'] .settings-nav > button.on svg { color: inherit; }
 [data-look='frosted'] .setting-box:not(.set-group > *, .set-subgroup > *) { border-color: var(--f-edge); border-radius: var(--rs, 12px); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi); }
 [data-look='frosted'] .theme { border-radius: var(--rs, 12px); }
+/* light from the top left: a float's or a card's top edge lit (as every glass surface's) and its left one, fainter, so
+   it reads as a raised pane; Reduce transparency: flat, as before */
+@media (prefers-reduced-transparency: no-preference) {
+  [data-look='frosted'] .modal { box-shadow: inset 0 1px 0 var(--f-hi), inset 1px 0 0 color-mix(in srgb, var(--f-hi) 55%, transparent), 0 0 0 0.5px rgb(0 0 0 / 0.25), 0 24px 70px var(--f-drop); }
+  [data-look='frosted'] .need { box-shadow: inset 0 1px 0 var(--f-hi), inset 1px 0 0 color-mix(in srgb, var(--f-hi) 55%, transparent), var(--lift-1); }
+  [data-look='frosted'] .board-col { box-shadow: inset 0 1px 0 var(--f-hi), inset 1px 0 0 color-mix(in srgb, var(--f-hi) 55%, transparent); }
+}
+/* a row whose agent works (Sidebar.tsx data-run): a short pill of light on its leading edge in the running color,
+   breathing in and out; still (lit, no breath) under Motion: None or Reduce motion, paused with the window away. It
+   sits over the row's own edge bar, takes no room and repaints only itself, never a terminal */
+[data-look='frosted'] .ws[data-run] { position: relative; }
+[data-look='frosted'] .ws[data-run]::after { content: ''; position: absolute; left: 1px; top: 28%; bottom: 28%; width: 2px; border-radius: var(--r-pill); background: var(--running); box-shadow: 0 0 6px color-mix(in srgb, var(--running) 65%, transparent); pointer-events: none; animation: f-run 1.6s var(--ease-out) infinite alternate; }
+@keyframes f-run { from { opacity: 0.35; } to { opacity: 1; } }
+html.away[data-look='frosted'] .ws[data-run]::after, [data-look='frosted'] .sidebar[data-away] .ws[data-run]::after { animation-play-state: paused; }
+html[data-motion='none'][data-look='frosted'] .ws[data-run]::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { [data-look='frosted'] .ws[data-run]::after { animation: none; } }
+/* slide.ts: a segmented control's pick and Settings' section slide here: the thumb is the group's ::before, its
+   squircle in the accent lit along its top as the picked button's was, on the spring, a moment's stretch as it travels
+   (data-moving); the picked button's own fill gives way to it. Motion: None and Reduce motion: styles.css' catch-all */
+[data-look='frosted'] :is(.seg, .settings-nav).slid { position: relative; }
+[data-look='frosted'] :is(.seg, .settings-nav).slid::before { content: ''; position: absolute; left: 0; top: 0; z-index: 0; width: var(--ind-w); height: var(--ind-h); translate: var(--ind-x) var(--ind-y); border-radius: var(--rs, 7px); background: var(--accent); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.25); pointer-events: none; transition: translate var(--t-spring) var(--spring), width var(--t-spring) var(--spring), height var(--t-spring) var(--spring), scale var(--t-fast) var(--ease-out); }
+[data-look='frosted'] :is(.seg, .settings-nav).slid[data-moving]::before { scale: 1.05 0.94; }
+[data-look='frosted'] :is(.seg, .settings-nav)[data-still]::before, html.away[data-look='frosted'] :is(.seg, .settings-nav).slid::before { transition: none; }
+[data-look='frosted'] :is(.seg, .settings-nav).slid > button { position: relative; z-index: 1; }
+[data-look='frosted'] :is(.seg, .settings-nav).slid > button.on { background: transparent; box-shadow: none; }
+@supports (corner-shape: squircle) { [data-look='frosted'] :is(.seg, .settings-nav).slid::before { corner-shape: squircle; } }
+@media (prefers-reduced-motion: reduce) { [data-look='frosted'] :is(.seg, .settings-nav).slid::before { transition: none; } }
+html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::before { transition: none; }

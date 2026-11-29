@@ -37,7 +37,7 @@ npm run dev                       # Electron + renderer dev server on :5199
 
 - **Tests** are `node --test` with type stripping (`test/*.test.ts`), no framework.
   The rig (fresh(), the fakes, waits, sleeps), test:ui and trying the UI in a browser: `test/AGENTS.md`.
-- **Linux** (`scripts/linux.sh`, a preview): node:22-trixie with Electron's libraries; `npm ci` there gets node-pty's
+- **Linux** (`scripts/linux.sh`): node:22-trixie with Electron's libraries; `npm ci` there gets node-pty's
   Linux binary. Main's `mac`: off it, Laki's head is the title bar (`frame: false`, or the system's: Alt shows the menu)
   and close quits (no Dock to bring a hidden window back); the renderer's `.electron` (the traffic lights' room) is macOS only. ⌘ keys
   are Super (`metaKey`); macOS-only parts (`open`, `afplay`, `screencapture`, the Keychain, `open-url` links, panel
@@ -95,7 +95,7 @@ for the part you change, and keep it up to date with the change.
 
 - [docs/dev/api.md](docs/dev/api.md): the daemon's API (`src/daemon/main.ts` `api`): each method over `/rpc` and the
   WebSocket, its events and the view; `laki mcp`, the MCP server.
-- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 238. Bump `API` (`src/shared/types.ts`)
+- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 239. Bump `API` (`src/shared/types.ts`)
   when the renderer starts relying on a new method or daemon behavior (a setting needs no bump); the next one goes at its end.
 - [docs/dev/agents.md](docs/dev/agents.md): profiles and accounts, layouts, agent variables, turns, asks, sessions, sleep,
   terminal queries, agents and their hooks, projects and their trust, presets, interrupts, resume after a restart.

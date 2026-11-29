@@ -5,8 +5,9 @@
 // no live terminal and no daemon for 10 minutes, or no daemon at all for 3 days, or (tests) once LAKI_TEST_PARENT is gone. A connection's
 // first frame is hello with the secret it wrote to the data folder (ptySecret), else it's closed: any process of the
 // user can reach the socket, only one that reads the data folder gets in (a wrapped agent can't: wrap.ts).
-// ponytail: a resize isn't kept in the buffer: a replay is drawn at the size the pty has now, and one cut at 2 MB may
-// start inside an escape sequence
+// ponytail: a resize isn't kept in the buffer: a replay is drawn at the size the pty has now. One cut at 2 MB starts
+// at its first line break or escape in its first 4 KB (never inside a sequence), with a reset before it (pre): the
+// daemon then has a full-screen agent draw itself again (session.ts redraw)
 import pty from '@lydell/node-pty'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, rmSync } from 'node:fs'
@@ -15,6 +16,8 @@ import { writeAtomic } from '../shared/conn.ts'
 import { frame, PTY_PROTO, ptySecret, ptySock, reader } from './proto.ts'
 
 const RING = 2 << 20 // characters of output kept per terminal
+const CLEAN_IN = 4096 // a cut ring's start: its first line break or escape within this
+const RESET = '\x1b[0m\x1b[?25h' // before a cut one: no colors or a hidden cursor left from what was dropped
 const IDLE = Number(process.env.LAKI_PTY_IDLE_MS) || 600_000
 const ORPHAN = Number(process.env.LAKI_PTY_ORPHAN_MS) || 72 * 3600_000 // no daemon that long: its terminals are ended (Laki not opened again, or removed)
 const VERSION = Number(process.env.LAKI_PTY_VERSION) || PTY_PROTO // tests': a host of another version
@@ -99,9 +102,16 @@ const ops: Record<string, (s: Socket, m: any) => void> = {
     const p = ptys.get(String(m.id))
     if (!p) return send(s, { re: m.re, ev: 'attached', id: m.id, gone: true })
     const want = Number(m.from) || 0
-    const from = Math.max(p.start, Math.min(want, p.start + p.size))
+    let from = Math.max(p.start, Math.min(want, p.start + p.size))
+    let d = p.buf.join('').slice(from - p.start)
+    const cut = want < p.start
+    if (cut) {
+      const i = d.slice(0, CLEAN_IN).search(/[\n\x1b]/)
+      const skip = i < 0 ? 0 : d[i] === '\n' ? i + 1 : i // past the line break, or at the escape: a sequence's start
+      ;(from += skip), (d = d.slice(skip))
+    }
     p.subs.add(s)
-    send(s, { re: m.re, ev: 'attached', id: p.id, at: from, d: p.buf.join('').slice(from - p.start), cut: want < p.start, pid: p.pty.pid, cols: p.cols, rows: p.rows, exit: p.exit })
+    send(s, { re: m.re, ev: 'attached', id: p.id, at: from, d, cut, ...(cut && { pre: RESET }), pid: p.pty.pid, cols: p.cols, rows: p.rows, exit: p.exit })
   },
   write(_, m) {
     const p = ptys.get(String(m.id))

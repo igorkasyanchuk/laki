@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, REMOTE_KEYS } from '../src/daemon/gates.ts'
 import { THEMES } from '../src/renderer/src/themes.ts'
 import { ACHIEVEMENTS } from '../src/shared/achievements.ts'
-import { API } from '../src/shared/types.ts'
+import { AGENT_NAMES, API } from '../src/shared/types.ts'
 
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
 
@@ -20,6 +20,17 @@ test("the docs' numbers: API's range and last entry, the achievements, the theme
   const looks = THEMES.filter(t => t.look).length
   assert.match(read('docs/features.md'), new RegExp(`\\b${THEMES.length} themes, ${looks} of which`), 'docs/features.md: N themes, M of which change shapes')
   assert.match(read('docs/guide.md'), new RegExp(`\\b${THEMES.length} themes\\b`), 'docs/guide.md: N themes')
+})
+
+// every agent Laki runs is named where people look first: the README's line under its title and docs/features.md
+test('every agent (AGENT_NAMES) in the README and docs/features.md', () => {
+  const [readme, features] = [read('README.md'), read('docs/features.md')]
+  const hero = /<p align="center"><b>[^]*?<\/p>/.exec(readme)?.[0] ?? '' // its one-line pitch, the agents under it
+  for (const name of Object.values(AGENT_NAMES)) {
+    const word = new RegExp(`\\b${name}\\b`)
+    assert.match(hero, word, `README.md's line under its title: ${name}`)
+    assert.match(features, word, `docs/features.md: ${name}`)
+  }
 })
 
 // no line over 1,000 characters in the daemon's, main's or the renderer's source: a diff, a review or a blame can't
@@ -56,7 +67,7 @@ test('no more any in src than test/any-baseline.txt', () => {
 
 // T14: the api table's handlers whose params are typed ((p: In<typeof fn>), or a shape of their own): their calls get
 // params and results checked. Never fewer than this floor (raise it as more are typed; lower it only on purpose)
-const TYPED_MIN = 74
+const TYPED_MIN = 217
 test(`main.ts' api: ${TYPED_MIN} handlers with typed params at least`, () => {
   const table = read('src/daemon/main.ts').split('\nconst api = {')[1].split('\n} satisfies Record<string, Handler>')[0]
   // (p: In<typeof fn>), (p: { … }), ({ caller, ...p }: In<…> & { … }), (p: Parameters<…>[1]): a type after the params

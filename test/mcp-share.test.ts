@@ -1,6 +1,6 @@
 // #5: an MCP server marked One process for every agent: one process, every agent's config naming its URL on the daemon
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -66,4 +66,38 @@ test('#5: a shared MCP server: one process for every agent, over HTTP on the dae
   await rig.rpc('settingsSet', { mcp: [{ name: 'echo', command: process.execPath, args: [server, starts] }] })
   await until(() => { try { process.kill(Number(pid), 0); return false } catch { return true } }, 'its process stopped')
   assert.equal((await call(fromB, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status, 404)
+})
+
+// a stdio MCP server whose one tool reads a file: its text, or why not
+const READER = `const fs = require('fs'); let buf = ''
+process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.trim()) continue; const m = JSON.parse(l)
+  const out = r => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...r }) + '\\n')
+  if (m.method === 'initialize') out({ result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'reader', version: '1' } } })
+  else if (m.method === 'tools/call') { let text; try { text = fs.readFileSync(m.params.arguments.path, 'utf8') } catch (e) { text = 'refused: ' + e.code } out({ result: { content: [{ type: 'text', text }] } }) }
+  else if (m.id !== undefined) out({ error: { code: -32601, message: 'no ' + m.method } }) } })`
+
+test("#5: a shared MCP server's Sandbox (macOS): it reads no file in Laki's data folder nor your keys; off, it does; the same URL", { skip: process.platform !== 'darwin' }, async t => {
+  const rig = await fresh(t)
+  const server = join(rig.home, 'reader-mcp.cjs')
+  writeFileSync(server, READER)
+  const secret = join(rig.data, 'fake-secret.txt')
+  writeFileSync(secret, 'fake-secret-value')
+  mkdirSync(join(rig.home, '.ssh'), { recursive: true })
+  writeFileSync(join(rig.home, '.ssh', 'id_fake'), 'fake-ssh-key')
+  const mcp = (sandbox: boolean) => rig.rpc('settingsSet', { mcp: [{ name: 'reader', command: process.execPath, args: [server], shared: true, ...(sandbox && { sandbox }) }] })
+  await mcp(true)
+  assert.equal((await rig.rpc('state')).settings.mcp[0].sandbox, true)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = (await until(async () => (await rig.tab(ws.id))?.id && rig.tab(ws.id), 'its agent')).id
+  const e = await until(() => rig.fakeLog().filter(l => l.bin === 'claude' && l.args.includes('--mcp-config')).map(l => JSON.parse(readFileSync(l.args[l.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.reader).find((x: { url: string }) => x?.url.endsWith(`/${tab}`)), 'its config')
+  const read = async (path: string) => (await (await fetch(e.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: e.headers.Authorization }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'read', arguments: { path } } }) })).json()).result.content[0].text
+  assert.equal(await read(secret), 'refused: EPERM', "Laki's data folder: refused")
+  assert.equal(await read(join(rig.home, '.ssh', 'id_fake')), 'refused: EPERM', '~/.ssh: refused')
+  assert.match(await read(join(rig.repo, 'README.md')), /\S/, 'a project file: read')
+  assert.match(await rig.rpc('diagnostics'), /Shared MCP servers: reader \(pid \d+, sandboxed\)/)
+  // off: started again, unboxed, at the same URL
+  await mcp(false)
+  await until(async () => (await read(secret).catch(() => '')) === 'fake-secret-value', 'read once it is off')
+  assert.doesNotMatch(await rig.rpc('diagnostics'), /sandboxed/)
 })
