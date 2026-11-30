@@ -359,7 +359,16 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   assert.ok(names(by[5]).includes('laki_pr_draft') && !names(by[5]).includes('laki_schedules'), 'the group asked for, no other')
   assert.equal(by[6].result.isError, true)
   const every = (m: any) => assert.ok(names(m).includes('laki_workflow_run') && !names(m).includes('laki_more'))
-  every((await mcp(rig, [list(1)], '--all')).by[1])
+  const listedAll = (await mcp(rig, [list(1)], '--all')).by[1]
+  every(listedAll)
+  // MCP's annotations on each: a title, and read only, destructive and open world said, never left to the client's default
+  for (const x of listedAll.result.tools) {
+    const a = x.annotations ?? {}
+    assert.ok(x.title && a.title === x.title && [a.readOnlyHint, a.destructiveHint, a.openWorldHint].every(h => typeof h === 'boolean'), `${x.name}: its annotations`)
+    assert.ok(!(a.readOnlyHint && a.destructiveHint), `${x.name}: read only and destructive`)
+  }
+  const ann = (n: string) => listedAll.result.tools.find((x: any) => x.name === n).annotations
+  assert.deepEqual([ann('laki_diff').readOnlyHint, ann('laki_workflow_write').destructiveHint, ann('laki_new_workspace').openWorldHint, ann('laki_state').openWorldHint], [true, true, true, false])
   rig.env.LAKI_MCP_ALL = '1'
   const e = await mcp(rig, [{ jsonrpc: '2.0', id: 1, method: 'initialize' }, list(2)])
   every(e.by[2])

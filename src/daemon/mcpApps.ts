@@ -216,7 +216,7 @@ export function appsFor(tab: Tab): AppView[] {
 }
 
 // the Reader's chat read (meters.ts chatRead) with its MCP Apps, each by the said line it's in (of those sent)
-export function chatWithApps(p: { tab: string; v?: number }) {
+export function chatWithApps(p: { tab: string; v?: number; limit?: number }) {
   const r = chatRead(p)
   if (!r.said) return r
   const apps = appsFor(findTab(p.tab))

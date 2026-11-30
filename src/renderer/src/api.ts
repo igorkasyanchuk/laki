@@ -74,6 +74,7 @@ type Bridge = {
   tellKey?(label: string): Promise<boolean> // Q7: show and tell's global keys ('' none)
   talkKey?(label: string): Promise<boolean> // Q2: the talk key ('' none)
   speechLocales?(): Promise<{ locales?: string[]; none?: true; error?: string }> // the talk key's on-device engine's languages (none: not in this build)
+  sidebarState?(shown: boolean): void // View's Hide Sidebar or Show Sidebar (menu.ts)
   fnWatch?(on: boolean): void // hold Fn: main watches Fn for this page (voice.ts; Chromium drops Fn's key events on macOS)
   onFn?(cb: (down: boolean) => void): void
   onTell?(cb: (t: { png: string; mic?: string; dictation?: boolean; note?: string; edited?: boolean; quiet?: boolean }) => void): void // the quick bar's: show and tell's picture (and the editor's, edited)
@@ -94,18 +95,21 @@ type Bridge = {
   floatPanel?(on?: boolean): void // the side panel in a window of its own (main's panelOpen, ?window=panel), or back (on false)
   panelFloating?(): Promise<boolean> // whether it is out, as the app window loads (main opens it again if it was at quit)
   onPanelFloating?(cb: (on: boolean) => void): void
-  badge?(n: number, items?: { tab: string; label: string }[], tray?: boolean, recording?: boolean, state?: Partial<TrayInfo>, progress?: number, inbox?: InboxItem[]): void // the Dock's count; the menu bar's item (its Recording Mode ticked; state: Q8, its picture, title and tooltip); progress: U15's Dock bar (tray.ts dockProgress)
+  badge?(n: number, items?: { tab: string; label: string }[], tray?: boolean, recording?: boolean, state?: Partial<TrayInfo>, progress?: number, inbox?: InboxItem[], sum?: { today: string }): void // the Dock's count; the menu bar's item (its Recording Mode ticked; state: Q8, its picture, title and tooltip); progress: U15's Dock bar (tray.ts dockProgress)
   floats?(items: object[], colors: Record<string, string>, opts?: { style: string; cards: boolean; add: boolean; menu: string; voiceTo: string }): void // the floating bubbles' workspaces (none, no buttons: hidden)
   procs?(): Promise<{ pid: number; name: string; stop?: string }[]>
   procStop?(what: string): void
   browserMem?(ids: number[]): Promise<{ kb: number } | null>
   browserGuard?(id: number): Promise<string | undefined>
+  browserMute?(id: number, muted: boolean): Promise<{ muted: boolean; on: boolean } | null>
+  onBrowserAudio?(cb: (id: number, on: boolean) => void): void
   handoff?(r: { url?: string; via?: string; host?: string } | null): void // remote access's address for Handoff (none: off or not running)
   onDeepLink?(cb: (url: string) => void): void
   onFolders?(cb: (paths: string[]) => void): () => void // folders dropped on the Dock icon: projects, as a drop on the window
   capture?(webContentsId: number): Promise<string>
   pageShot?(webContentsId: number, whole: boolean, save: boolean): Promise<string> // a Browsers page's screenshot: copied (''), or saved (its path)
   captureRect?(r: { x: number; y: number; width: number; height: number }): Promise<string> // the app window's pixels there, a PNG in base64 (the element picker's)
+  drawOn?(png: string): Promise<string | null> // a prompt box's picture in the screenshot editor (base64): the drawn PNG, null: closed without
   shoot?(): Promise<string | null> // a part of the screen picked with macOS's screencapture, a PNG in base64; null: cancelled
   onShot?(cb: (png: string, note?: string) => void): void
   onNewPrompt?(cb: (prompt: string, project?: string, add?: boolean) => void): void // the new-workspace window's: a voice prompt while it's open

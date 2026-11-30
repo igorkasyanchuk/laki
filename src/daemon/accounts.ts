@@ -9,7 +9,7 @@ import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } 
 import { readJson } from '../shared/conn.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { type Account, ACCOUNT_AGENTS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
+import { type Account, ACCOUNT_AGENTS, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
 import { keyRead, keyWrite } from './keychain.ts'
 import { localUrl } from './netAddr.ts'
 import { changed, presetNamed, q, save, state } from './core.ts'
@@ -77,6 +77,7 @@ export function accountAdd(p: { agent?: string; name?: string }): Account {
   const name = String(p.name ?? '').trim().slice(0, 40) || `${AGENT_NAMES[p.agent]} ${accounts(p.agent).length + 2}`
   const id = randomBytes(4).toString('hex')
   const a: Account = { id, agent: p.agent, name, dir: join(dir, 'accounts', `${p.agent}-${id}`) }
+  a.color = accountMark(a, [...accounts(p.agent), a]).color // #9: kept, so that it stays as others come and go
   mkdirSync(a.dir, { recursive: true, mode: 0o700 })
   linkShared(a)
   // Claude's first start in a new folder asks for a theme and walks through its intro: done already, in your theme
@@ -88,10 +89,16 @@ export function accountAdd(p: { agent?: string; name?: string }): Account {
   return a
 }
 
-export function accountSet(p: { id: string; name?: string }) {
+// #9: letters and color: its badge's (shared accountMark), '' back to picked
+export function accountSet(p: { id: string; name?: string; letters?: string; color?: string }) {
   const a = accountNamed(p.id)
   if (!a) throw new Error(`no account ${p.id}`)
+  const letters = typeof p.letters === 'string' ? p.letters.trim().toUpperCase() : undefined
+  if (letters && !/^[\p{L}\p{N}]{1,2}$/u.test(letters)) throw new Error('letters: one or two letters or digits')
+  if (typeof p.color === 'string' && p.color && !TAB_COLORS.includes(p.color)) throw new Error(`color: one of ${TAB_COLORS.join(', ')}`)
   if (typeof p.name === 'string' && p.name.trim()) a.name = p.name.trim().slice(0, 40)
+  if (letters !== undefined) a.letters = letters || undefined
+  if (typeof p.color === 'string') a.color = p.color || undefined
   save()
   changed()
   return a
@@ -138,7 +145,7 @@ export const accountUsed = (agent: AccountAgent) => ok(agent, state.settings?.ac
 export async function accountView(agent: AccountAgent, id: string): Promise<AccountView> {
   const a = accountNamed(id)
   const d = a?.dir ?? homeDir(agent)
-  const base = { id, agent, name: a?.name ?? 'Default', dir: d, default: accountUsed(agent) === id }
+  const base = { id, agent, name: a?.name ?? 'Default', dir: d, default: accountUsed(agent) === id, ...(a && { letters: a.letters, color: a.color }) }
   if (agent === 'codex') {
     const auth = readJson(join(d, 'auth.json'))
     const claims = jwt(auth?.tokens?.id_token)

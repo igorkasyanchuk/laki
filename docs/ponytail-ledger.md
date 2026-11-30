@@ -365,7 +365,6 @@ risk, the limit as the code has it, the way up, the proposal.
 | `src/main/index.ts:902` | polish | an auto-hiding menu bar: the island shows over full-screen apps too | none needed | fine as it is |
 | `src/main/index.ts:1249` | polish | the bubbles' spot not kept on a write error | none needed | fine as it is |
 | `src/main/index.ts:1505` | polish | copying a file off macOS copies its path | none needed | fine as it is |
-| `src/main/index.ts:1532` | polish | Toggle Sidebar has one title in the menu | none needed | fine as it is |
 | `src/main/update.ts:5` | polish | no Linux self-update, no beta channel | none without a new dependency | fine as it is |
 | `src/renderer/src/dock.ts:3` | polish | Finder keeps build/icon.icns | none needed | fine as it is |
 | `src/shared/island.ts:8` | polish | the notch's width assumed (200 pt) | none needed | fine as it is |

@@ -75,7 +75,14 @@ test('accounts: shared folder, a tab keeps its account, restart on another, prof
   writeFileSync(join(a.dir, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'work@example.com' } }))
   await rig.rpc('accountSet', { id: a.id, name: 'Day job' })
   views = await rig.rpc('accounts')
-  assert.deepEqual(views[1], { id: a.id, agent: 'claude', name: 'Day job', dir: a.dir, email: 'work@example.com', plan: 'max', signedIn: true, default: false })
+  assert.deepEqual(views[1], { id: a.id, agent: 'claude', name: 'Day job', dir: a.dir, color: 'red', email: 'work@example.com', plan: 'max', signedIn: true, default: false }) // #9: its color picked as it was added, kept
+  // #9: its badge on tabs: letters and a color, yours (checked), '' back to picked
+  await rig.rpc('accountSet', { id: a.id, letters: 'dj', color: 'teal' })
+  assert.deepEqual((x => [x.letters, x.color])((await rig.rpc('accounts'))[1]), ['DJ', 'teal'])
+  await assert.rejects(rig.rpc('accountSet', { id: a.id, letters: 'abc' }), /one or two letters/)
+  await assert.rejects(rig.rpc('accountSet', { id: a.id, color: 'mauve' }), /color: one of red/)
+  await rig.rpc('accountSet', { id: a.id, letters: '', color: '' })
+  assert.deepEqual((await rig.rpc('accounts'))[1], (({ color, ...v }) => v)(views[1]), 'picked again (accountMark), none kept')
   // sign in: a new terminal with the agent's login typed and run in the account's folder
   const sw = await rig.rpc('accountLogin', { id: a.id, agent: 'claude' })
   assert.equal(sw.name, 'sign in: Day job')

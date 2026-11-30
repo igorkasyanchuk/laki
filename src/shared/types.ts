@@ -225,13 +225,16 @@ export function partsOf(model: string | undefined, n: { in?: number; out?: numbe
   for (const k of ['in', 'out', 'w5', 'w1', 'rd'] as const) if (n[k]) out[k + tag] = n[k]!
   return out
 }
-export const partsTokens = (p: Parts) => Object.values(p).reduce((a, b) => a + b, 0)
+// usd: no tokens but what the agent itself said its answers cost (Pi's usage.cost): costOf takes it as it is, no price
+// needed. ponytail: a day's answers of one model with it and without it (an agent's update) cost what it said only
+export const partsTokens = (p: Parts) => Object.entries(p).reduce((a, [k, v]) => (k === 'usd' ? a : a + v), 0)
 export function partsAdd(to: Parts, p: Parts, by = 1) {
   for (const [k, v] of Object.entries(p)) (to[k] = (to[k] ?? 0) + by * v), to[k] === 0 && delete to[k]
   return to
 }
 // what tokens cost at those prices; undefined: a model with no row
 export function costOf(model: string | undefined, n: Parts): number | undefined {
+  if (n.usd !== undefined) return n.usd
   const p = priceOf(model)
   if (!p) return
   let usd = 0
@@ -445,6 +448,7 @@ export type Workspace = {
   issue?: { number: number; url: string; title: string } // the GitHub issue it was started from (laki new --issue)
   prUrl?: string // its primary PR, by URL (a fork's, another repo's): laki new --pr's, a prompt's, one attached or its agent named; else its branch's
   prLinked?: boolean // prUrl isn't its branch's (a prompt's, one attached): no auto switches (fix and push)
+  turnBranch?: string // #8: the branch its first agent turn ended on (pr.ts branchTurnEnd): branch other than it, the Branch changed card till Keep (this one from then) or Switch back
   prOff?: string // its branch's own PR, detached (prDetach): the scan leaves it out until it's attached again (a new one on the branch is its PR)
   prSaid?: boolean // prUrl a guess, a PR its prompt or its agent (prFromSaid) named, not one attached or asked for (--link): a worktree's branch's own PR, once pushed, replaces it
   related?: string[] // GitHub PRs and issues it's about, not its primary: its prompt's (a session an agent started), a primary its own PR replaced, one you moved off
@@ -748,11 +752,22 @@ export type Preset = { name: string; agent: Agent | 'command'; cap?: Cap /* its 
 export type AccountAgent = 'claude' | 'codex'
 export const ACCOUNT_AGENTS: AccountAgent[] = ['claude', 'codex']
 export const isAccountAgent = (a?: string): a is AccountAgent => a === 'claude' || a === 'codex'
-export type Account = { id: string; agent: AccountAgent; name: string; dir: string }
+export type Account = { id: string; agent: AccountAgent; name: string; dir: string; letters?: string; color?: string } // letters, color: its badge (accountMark), yours; unset: picked
+// #9: an added account's badge, on its tabs and in Settings: its letters (yours, else its name's initials: Work Mail
+// WM, Claude 2 C2) and color (accountAdd keeps the one picked; yours; else the first of TAB_COLORS none of the others
+// has), so that two accounts of an agent never look alike. all: that agent's added accounts (the agent's own sign-in has none: no badge is it)
+export function accountMark(a: { id: string; name: string; letters?: string; color?: string }, all: { id: string; color?: string }[]) {
+  const words = a.name.trim().split(/\s+/).filter(Boolean).map(w => [...w]) // code points: an emoji stays whole
+  const letters = [...(a.letters || (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? ['?']).slice(0, 2).join(''))).toUpperCase()].slice(0, 2).join('')
+  const taken = new Set(all.filter(x => x.id !== a.id && x.color).map(x => x.color))
+  const free = TAB_COLORS.filter(c => !taken.has(c))
+  const auto = all.filter(x => !x.color)
+  return { letters, color: a.color || free[Math.max(0, auto.findIndex(x => x.id === a.id)) % (free.length || 1)] || 'gray' }
+}
 // the agent's own sign-in (~/.claude, ~/.codex): an account with no folder of Laki's
 export const HOME_ACCOUNT = 'home'
 // who an account signs in as (accounts): its email and plan, read from its folder; signedIn: it has a sign-in
-export type AccountView = { id: string; agent: AccountAgent; name: string; dir: string; email?: string; plan?: string; signedIn: boolean; default: boolean }
+export type AccountView = { id: string; agent: AccountAgent; name: string; dir: string; letters?: string; color?: string; email?: string; plan?: string; signedIn: boolean; default: boolean }
 
 // what a notification is about: an agent waiting for you, done with its turn, at a usage limit; a plan limit nearly used (the app's own: usage)
 export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error' // OSC 7501's (daemon/program.ts)
@@ -823,6 +838,7 @@ export type Settings = {
   scheduleMaxMinutes?: number // T8: a scheduled run's time limit, its agent's working time, for a task that sets none (unset: 60; 0: none)
   scheduleAtOnce?: number // T8: scheduled runs going at once; a due one past it waits its turn (unset: 2; 0: no cap)
   notifySound?: string // a macOS sound's name (Glass, Ping…), 'none', or unset: the default
+  needsSound?: string // a waiting turn's (an ask, a permission, a question): a macOS sound's name, 'none', or unset: notifySound's
   quietMinutes?: number // U8: Quiet's default length, in minutes (laki quiet, the phone's button): unset 60
   timerAlert?: 'dialog' | 'notification' // what a sidebar timer's end shows (unset: Laki's dialog)
   timerSound?: string // a macOS sound or 'none' as a timer ends (unset: Glass)
@@ -1048,6 +1064,7 @@ export type Settings = {
   updateCheck?: boolean // the app asks GitHub for its newest release at launch, then daily (main's update.ts; on unless false)
   tgAi?: TgAi // Settings › AI › From Telegram: Laki AI's backend for the chat (tgBackend); mac: the Mac's own, full access (typed confirm)
   talkConvo?: boolean // Settings › Voice › Talk key › Conversation (Q14): the key opens a conversation (talk.ts endpoint, the pill's loop); on only if true; never in Quiet or Recording mode (AGENT_SETTINGS_NO, REMOTE_KEYS)
+  talkHold?: 'off' | 'rightOption' // Settings › Voice › Talk key › Hold to talk (Q15, a Mac's): hold Right Option to talk, let go to send (main's fnWatch: its flag); unset: off; never in Quiet or Recording mode (AGENT_SETTINGS_NO, REMOTE_KEYS)
   talkCards?: boolean // Settings › Voice › Answer cards: the talk key answers the newest ask card on screen (talk.ts cardPick; on only if true; AGENT_SETTINGS_NO, REMOTE_KEYS)
   recording?: boolean // Recording mode: private workspaces and projects out of every window's view (veiled), the phone's pushes too; they keep running
   background?: { file?: string; dim?: number; blur?: number } // Settings › Appearance › Background image: <data>/background/<file> (core's bgSet), how much the theme covers it (%) and its blur (px)
@@ -1646,7 +1663,14 @@ export type UninstallRow = { id: 'cli' | 'skills' | 'daemon' | 'worktrees' | 'da
 export type AgentCli = { newestAt?: number; offerAt?: number; noDelay?: true; id: string; name: string; path?: string; version?: string; newest?: string; how?: string; cmd?: string; running?: number; update?: { tab: string; ws: string; state: 'running' | 'done' | 'failed'; code?: number } }
 export type BackupLast = { at: number; file: string; bytes: number }
 export type SafeSuspect = { kind: 'extension' | 'workflow' | 'task'; id: string; name: string; source?: string; project?: string }
-export type View = { backupLast?: BackupLast /* #B2: the last weekly backup */; envUnread?: number /* secret env values the Keychain hasn't given yet (envKeys.ts): their tabs miss them until it does */; agentUpdates?: string[] /* A9: the agent CLIs with a newer version out (agentCli.ts): a dot on Settings */; mergeQueues?: MergeQueue[] /* pr.ts: each project's last merge queue */; ptyHostOff?: string /* R9: settings.ptyHost on, yet new terminals run in the daemon: why */; archivedSoon?: { id: string; name: string; what: string[] }[] /* R8: archived workspaces deleted within a day, what of theirs goes to the trash */; digest?: Digest; dnd?: { until: number } /* U8: Do not disturb is on, until then: no notifications but an important workspace's ask */; modelNeeds?: Record<string, string> /* a model the installed Claude Code is too old for: the version it needs (accounts.ts modelRefused) */; claudeHas?: string /* the installed claude's version */; projects: Project[]; diskFull?: { free: number } /* R4: the state couldn't be saved, the disk is full (bytes free): kept in memory, tried again */; secretsKept?: SecretKept[] /* the secrets kept for next time: names only (secrets.ts) */; archivedProjects?: ArchivedProject[]; updateIdle?: { at: number; by?: string } /* Update when idle: asked then (by: the agent that asked) */; managed?: { from: string; keys: string[]; remote?: false; bypass?: false; agents?: string[]; allowRules?: false } /* a managed policy (policy.ts): what's locked */; workspaces: WorkspaceView[]; tabs: TabView[]; layouts?: Record<string, Layout[]>; presets: Preset[]; settings: Settings; remote?: Remote; remoteDevices?: RemoteDevice[] /* D3: remote access's paired devices, kept while it's off too */; schedules?: Schedule[]; runs?: ScheduleRun[]; todos?: Todo[]; reminders?: Reminder[]; widgets?: WidgetView[]; widgetHome?: string; imgKey?: string; flows?: FlowView[]; flowFiles?: number; flowHeard?: number; api?: number; caps?: string[] /* what it can do by name (caps.ts) */; built?: string; today?: Today; usageScan?: { at: number; running?: true } /* the machine scan (usageScan.ts): when it last ended, one under way: the Usage page reads again */; whenDone?: { act: WhenDone; at: number }; trouble?: { n: number; last: string; at: number } /* R6: the daemon's uncaught errors since it started: how many, the last one's first line */; safe?: { since: number; suspects: SafeSuspect[] } /* safe mode after three young deaths in a row (daemon/safe.ts): what Laki starts on its own is off until you leave it; suspects: what ran before a crash */; newerData?: number /* R7: state.json's v, a newer Laki's: kept aside as state.json.v<N> */; telegram?: TelegramView /* Settings › Telegram: no token, no code */ } // whenDone: its countdown, when it acts (settings.whenDone); built: its build's time (none from source); flowFiles: when a workflow file last changed; flowHeard: when a workflow last heard an event; today: what the agents used today
+// #1: the Mac short on memory or overloaded (resources.ts loadTick): level 1 elevated, 2 severe; why: what's past its
+// mark (memory first); mem: macOS's memory pressure as 0 normal, 1 warn, 2 critical; perCore: the 1-minute load over the
+// cores; since: when the spell began; heavy: the three agents holding the most memory (MB), to put to sleep
+// #10: a search step's results in the Reader (share.ts foundOf): a web search's pages (title, url), or a file search's
+// files (path; line: its first match; n: its matches), under its step of the tool line; more: past the ones kept
+export type Found = { step: number; kind: 'web' | 'files'; query?: string; items: { title?: string; url?: string; path?: string; line?: number; n?: number }[]; more?: number }
+export type MachineLoad = { level: 1 | 2; why: 'memory' | 'cpu'; mem: number; perCore: number; cores: number; since: number; heavy: { tab: string; ws: string; name: string; agent?: string; mb: number }[] }
+export type View = { load?: MachineLoad /* #1: the Mac short on memory or overloaded, while it is */; backupLast?: BackupLast /* #B2: the last weekly backup */; envUnread?: number /* secret env values the Keychain hasn't given yet (envKeys.ts): their tabs miss them until it does */; agentUpdates?: string[] /* A9: the agent CLIs with a newer version out (agentCli.ts): a dot on Settings */; mergeQueues?: MergeQueue[] /* pr.ts: each project's last merge queue */; ptyHostOff?: string /* R9: settings.ptyHost on, yet new terminals run in the daemon: why */; archivedSoon?: { id: string; name: string; what: string[] }[] /* R8: archived workspaces deleted within a day, what of theirs goes to the trash */; digest?: Digest; dnd?: { until: number } /* U8: Do not disturb is on, until then: no notifications but an important workspace's ask */; modelNeeds?: Record<string, string> /* a model the installed Claude Code is too old for: the version it needs (accounts.ts modelRefused) */; claudeHas?: string /* the installed claude's version */; projects: Project[]; diskFull?: { free: number } /* R4: the state couldn't be saved, the disk is full (bytes free): kept in memory, tried again */; secretsKept?: SecretKept[] /* the secrets kept for next time: names only (secrets.ts) */; archivedProjects?: ArchivedProject[]; updateIdle?: { at: number; by?: string } /* Update when idle: asked then (by: the agent that asked) */; managed?: { from: string; keys: string[]; remote?: false; bypass?: false; agents?: string[]; allowRules?: false } /* a managed policy (policy.ts): what's locked */; workspaces: WorkspaceView[]; tabs: TabView[]; layouts?: Record<string, Layout[]>; presets: Preset[]; settings: Settings; remote?: Remote; remoteDevices?: RemoteDevice[] /* D3: remote access's paired devices, kept while it's off too */; schedules?: Schedule[]; runs?: ScheduleRun[]; todos?: Todo[]; reminders?: Reminder[]; widgets?: WidgetView[]; widgetHome?: string; imgKey?: string; flows?: FlowView[]; flowFiles?: number; flowHeard?: number; api?: number; caps?: string[] /* what it can do by name (caps.ts) */; built?: string; today?: Today; usageScan?: { at: number; running?: true } /* the machine scan (usageScan.ts): when it last ended, one under way: the Usage page reads again */; whenDone?: { act: WhenDone; at: number }; trouble?: { n: number; last: string; at: number } /* R6: the daemon's uncaught errors since it started: how many, the last one's first line */; safe?: { since: number; suspects: SafeSuspect[] } /* safe mode after three young deaths in a row (daemon/safe.ts): what Laki starts on its own is off until you leave it; suspects: what ran before a crash */; newerData?: number /* R7: state.json's v, a newer Laki's: kept aside as state.json.v<N> */; telegram?: TelegramView /* Settings › Telegram: no token, no code */ } // whenDone: its countdown, when it acts (settings.whenDone); built: its build's time (none from source); flowFiles: when a workflow file last changed; flowHeard: when a workflow last heard an event; today: what the agents used today
 // S7: the view an agent, MCP or Laki AI gets while Recording mode is on: no private workspace (its own or its project's
 // private), its tabs, layout and today's use, nor a private project; the app's window gets them all and veils the rows
 export function recorded(v: View): View {
@@ -1728,7 +1752,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 239
+export const API = 241
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

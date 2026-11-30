@@ -29,7 +29,7 @@ short version.
   ask a decision model yes/no, choice or score questions (a way out per answer, or asking you when it isn't sure),
 show you what a run made (a window, a popover in the corner, a macOS notification), and name outputs (`{{steps.sum.title}}`) the next blocks use; your own
 variables (`{{vars.REPO}}`), a workflow's or global. A schedule can start one, and Laki AI makes or changes one with
-you. Each run keeps its decisions and log: run it again, or again from any block; pause it after the block it's on
+you (a change of only its settings, such as its budget or inputs' defaults, keeps it running). Each run keeps its decisions and log: run it again, or again from any block; pause it after the block it's on
 and resume later; a run in a workspace you have, its
 worktree archived when it's done, each agent block's permission mode, a deleted one in the trash for 30 days,
 `laki flow check` for a repo's CI, and each workflow's runs at a glance (one failing by itself 5 times pauses;
@@ -38,7 +38,7 @@ on an event, the last one or a sample (`laki flow run --event`), questions answe
 time and AI money per run (`budget: 60 min, $5`).
 - **Agents & profiles, accounts**: each agent's profiles (model, effort, account, flags, env, a system prompt of its own), and more than one Claude
   Code or Codex sign-in: a default for new sessions, each account's plan limits (`laki limits` for agents too), a tab restarted on another account
-  with its chat, and *Auto fallback*: accounts in an order, a tab at its plan limit going on on the next one by itself. A `/goal` (Claude Code, Codex): a band with its state and *Pause*, *Resume*, *Clear*, the tab running until the goal stops and one *Goal reached* then. An MCP server that needs a sign-in: a band with *Sign in* too (Codex's `codex mcp login`, Claude Code's `/mcp`). Signed out mid-turn: a band with *Sign in* (the agent's own login, for that tab's account), and the message goes once you're in, wherever you signed in. Cursor as a ready-made profile (`cursor-agent acp`): its models and effort in the new-workspace menus, its chats resumed after a restart. *Versions*: each agent CLI's version and the newest, *Update* (or several at once) in a terminal tab you can watch, a dot on Settings when one is out. *What agents call*: their calls to Laki over the last 7 days, per method, the failing ones first, with the tools none called. On a Mac, a wrapper sandbox (`sandbox-exec`) for an agent with none of its own on: it writes only in its worktree and can't read your keys. Actions, templates and scheduled prompts take `{{branch}}`, `{{path}}`, `{{pr}}` and more.
+  with its chat, and *Auto fallback*: accounts in an order, a tab at its plan limit going on on the next one by itself. Each added account's two letters in its own color on its tabs (yours, or picked so no two look alike). A `/goal` (Claude Code, Codex): a band with its state and *Pause*, *Resume*, *Clear*, the tab running until the goal stops and one *Goal reached* then. An MCP server that needs a sign-in: a band with *Sign in* too (Codex's `codex mcp login`, Claude Code's `/mcp`). Signed out mid-turn: a band with *Sign in* (the agent's own login, for that tab's account), and the message goes once you're in, wherever you signed in. Cursor as a ready-made profile (`cursor-agent acp`): its models and effort in the new-workspace menus, its chats resumed after a restart. *Versions*: each agent CLI's version and the newest, *Update* (or several at once) in a terminal tab you can watch, a dot on Settings when one is out. *What agents call*: their calls to Laki over the last 7 days, per method, the failing ones first, with the tools none called. On a Mac, a wrapper sandbox (`sandbox-exec`) for an agent with none of its own on: it writes only in its worktree and can't read your keys. Actions, templates and scheduled prompts take `{{branch}}`, `{{path}}`, `{{pr}}` and more.
 - **Pi** (`pi`, Mario Zechner's pi-coding-agent): its model (`provider/id`) and thinking level, its turns, last answer and context from Laki's own extension (loaded by a flag; `~/.pi` is never written), its cost from its session files, its chat resumed after sleep or a restart, Laki's skills by `--skill`. No permission prompts and no MCP: Pi has neither.
 - **Antigravity** (Google's `agy`, Gemini CLI's successor) as the gemini agent: its model, effort and permission modes (`--mode`), its status from what it tells the terminal (OSC 7501), its chat resumed by the id it prints as it exits.
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
@@ -47,7 +47,7 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Reader view**: a Claude Code, Codex or Pi tab as its chat (your messages, its answers, its steps folded), with a box to
   write in (`@` names another workspace or project for the agent; a long message of yours folds to 10 lines, *Show more*); a switch per tab, phones open in it. Under a turn that changed files, a card: what it changed, *Review*
   (only that turn's diff) and *Undo*. Optionally a guess at your next message, greyed out in the box (Tab takes it).
-  Tool calls: show all, hide the ones that worked, or the final answer only; `/clear` keeps the earlier chat above a
+  Tool calls: show all, hide the ones that worked, or the final answer only; a web search's pages and a file search's files listed under the step that found them (a click opens one); `/clear` keeps the earlier chat above a
   *New session* line; a prompt stopped before an answer: *Edit and resend*; Claude Code waiting out a rate limit says so;
   ←/→ between the questions of one ask; ⏎ or ⌘⏎ sends (Settings › Keys). Any ⌘K command can get its own key there.
   *Continue in Codex* (or Claude Code) hands the chat and its changes to the other agent; *Compacting…* shows while
@@ -75,7 +75,7 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Prompt history**: ↑ in an empty prompt box (or ⌥↑) searches every prompt you've sent; a pick fills the box.
 - **Long pastes as files**: a big log or stack trace pasted into a prompt box becomes a chip (*pasted-text.txt · 312
   lines*) the agent gets as a file; a click reads or edits it, ⇧⌘V pastes it as text.
-- **Notifications** (Settings › Notifications, after General): Quiet, macOS notifications and their sound, then a table
+- **Notifications** (Settings › Notifications, after General): Quiet, macOS notifications and their sound (and one of its own for an ask, *Needs you sound*), then a table
   of what tells you where: a row per event (an agent waits, a turn finished, CI failing, a plan limit, a long turn, a
   workspace's cost past your amounts, a timer), a column per place (macOS, a card on screen, the phone, the sound), the edge glow and the Dock's bounce. Phone pushes wait while you're at the Mac (unlocked, used in the last 2 minutes): a finished turn shows here only, an ask reaches the phone if nobody answers it here in 90 s (Settings › Phone pushes).
 - **Quiet**: no notifications, sounds, cards or phone pushes for 30 minutes, an hour or until 9:00 (the menu bar's
@@ -135,7 +135,7 @@ time and AI money per run (`budget: 60 min, $5`).
   a Viewed box per file, the same as GitHub's; revert a hunk, picked lines or a whole file, with Undo), the branch's commits (pushed or not, each one's diff), review threads (*Reply…*, *Resolve*, *Fixed in <commit>* and *Unresolve*, as you on GitHub), and a preview of the dev
   server that sends screenshots to the agent, and a design mode: pick an element (⌥⌘P), say what to change, and its
   selector, text, styles, a screenshot and its likely source file go to the agent. Drag a file's row (Changes, Files,
-  Artifacts, a turn's files) straight to Finder or any app. Agents can drive a browser of their own on it (`laki browser`: click, fill, hover, keys, scroll, select, check, drag, back, tabs). The Simulator (Settings › Simulators turns it on and checks what
+  Artifacts, a turn's files) straight to Finder or any app. Agents can drive a browser of their own on it (`laki browser`: click, fill, hover, keys, scroll, select, check, drag, back, tabs; `laki browser batch`: a flow's steps in one call). The Simulator (Settings › Simulators turns it on and checks what
   this Mac has, and starts and stops its iPhones, iPads and Android emulators): one live in the panel, a click to tap,
   a drag to swipe, your keyboard to type, a screenshot into the agent's prompt; a device per workspace, or floated over
   every app; an emulator it starts has no window but Laki's. A *Review* tab puts every changed file's diff in one page, with comments gathered and
@@ -164,11 +164,20 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Resources**: memory and CPU for Laki and each agent, a graph of the last minutes; put an idle agent to sleep (now, or after a while) and it wakes as you
   look; the video, extensions, the preview or the floating bubbles stop with a click. A notice before the disk fills up
   (a worktree's disk under 5 GB free, or what you set), *Make room…* opening what each workspace takes, biggest first.
+- **Short on memory**: when the Mac's memory pressure or its load per core is up, a pill in the status bar names the
+  agents holding the most memory, each a click from sleep (*Hide*: till it clears, an hour, today); agents ask
+  `laki load` before a heavy build or test run.
 - **Safe mode**: after the daemon stops three times in a row in its first minute, Laki starts nothing on its own
   (extensions, scheduled tasks, workflows, the PR and port scans) until you pick on its banner: *Turn on without* what
   ran before the crash, or *Turn everything on*. Terminals and agents work meanwhile.
 - **Hidden browser pages**: an optional memory budget unloads the oldest Browsers page you aren't on; it never touches one playing,
-  downloading, being inspected, or with typing or form edits.
+  downloading, being inspected, or with typing or form edits. A page that plays sound shows a speaker on its row: a click mutes just it.
+- **Branch changed**: a card above an agent's prompt when its workspace's branch moved since its first turn ended
+  (its agent's `git checkout`, or yours), with *Switch back* and *Keep*.
+- **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll or a pinch), pans (a drag) and grows
+  taller by its corner; a double click fits it again.
+- **MCP tool hints**: each of `laki mcp`'s tools says whether it only reads, deletes or overwrites, or reaches outside
+  Laki, so an agent's app can run the read ones without asking.
 - **Get started**: the first steps in a window that ticks them as you go, what's left at the sidebar's bottom.
 - **Rail**: like Slack's (Projects, Board, Schedule, Terminal, Browser, with what needs you on each) beside a list of
   the one you pick, and up to 5 pins: workspaces in their color, specs and brainstorms.
@@ -189,11 +198,12 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Drop on the menu bar icon**: text, files or pictures dropped on Laki's mark open the quick bar with them, quoted,
   as paths or as pictures; nothing goes until ⏎.
 - **Screenshots to agents**: from the menu bar, drawn on (crop, arrows, text, boxes) with a note, straight to a new
-  workspace's prompt. Agents take their own of the iOS Simulator or any app's window (`laki screen shot`), and with
+  workspace's prompt; a picture in a prompt box too, by its pencil. Agents take their own of the iOS Simulator or any app's window (`laki screen shot`), and with
   idb tap, swipe and type in the simulator to check what they built.
 - **Talk to agents**: a key from any app opens a pill that hears you and sends it to an agent or Laki AI; say yes or
   no to answer an ask. *Conversation* keeps it going hands-free: it sends when you pause, reads the answer out and
-  listens again until you say "stop" (on headphones you can talk over it).
+  listens again until you say "stop" (on headphones you can talk over it). *Push to talk* (a Mac's): hold Right Option
+  to talk, let go to send.
 - **A video while you work**: a YouTube link plays at the bottom of the sidebar.
 - **Laki AI** (optional): ask in plain words, or paste a screenshot of PR links, and it starts workspaces, reviews
   PRs, sends prompts, tells you what your agents are doing and makes extensions (saved off until you turn them on); with Laki's skill it also

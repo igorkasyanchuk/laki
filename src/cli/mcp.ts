@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { alive, asClient, ensureDaemon, rpcAny as conn } from '../shared/conn.ts' // T14: tools call by name
-import { aiRpc, extCall, GROUPS, obj, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
+import { aiRpc, extCall, GROUPS, mcpHints, obj, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
 import { AGENT_VARS, API, type Template, templated, templatesFor, type View } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import type { TabPlan } from '../shared/todos.ts'
@@ -37,6 +37,8 @@ const own = process.env.LAKI_AI === '1' ? aiRpc(conn, process.env.LAKI_AI_CHAT) 
 // the chat, as claude wants it back. An extension's (LAKI_PERM_EXT, its id): the app's dialog, and only this tool here
 const permission: Tool = {
   name: 'laki_permission',
+  title: 'Permission',
+  does: 'read',
   description: "Laki's own: Claude Code asks the user through it before a tool it may not use unasked. Never call it yourself.",
   inputSchema: obj({ tool_name: str('the tool'), input: { type: 'object', description: 'its input' } }, ['tool_name']),
   run: async a => {
@@ -53,6 +55,8 @@ const opened = new Set(['core'])
 let changed = () => {}
 const more: Tool = {
   name: 'laki_more',
+  title: 'More tools',
+  does: 'read',
   description: `More of Laki's tools, a group at a time: call it before a laki_* tool you don't have yet, and that group's tools are listed from then on. Groups:\n${Object.entries(GROUPS)
     .filter(([g]) => g !== 'core')
     .map(([g, x]) => `- ${g}: ${x.words}`)
@@ -175,7 +179,8 @@ async function answer(m: any): Promise<object | undefined> {
     case 'ping':
       return {}
     case 'tools/list':
-      return { tools: [...(await listed()).map(({ run, max, ...t }) => t), ...[...extNames(client ? [] : await extTools())].map(([name, t]) => ({ name, description: `${t.name}: ${t.description}${t.agents ? `\n\n${t.agents}` : ''}`, inputSchema: t.input }))] }
+      // an extension's tool runs a command of the user's: not read only, maybe destructive (MCP's default), outside Laki
+      return { tools: [...(await listed()).map(({ run, max, title, does, world, ...t }) => ({ ...t, ...mcpHints({ title, does, world }) })), ...[...extNames(client ? [] : await extTools())].map(([name, t]) => ({ name, description: `${t.name}: ${t.description}${t.agents ? `\n\n${t.agents}` : ''}`, inputSchema: t.input, ...mcpHints({ title: t.name, does: 'delete', world: true }) }))] }
     case 'resources/list':
       return { resources: await resources() }
     case 'resources/templates/list':

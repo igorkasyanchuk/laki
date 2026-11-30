@@ -7,11 +7,11 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { esc, imgsAsLinks, markdownHtml } from '../shared/markdown.ts'
 import { planFrom, type TabPlan } from '../shared/todos.ts'
-import { costOf, type Goal, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, type Retry, type SecretFound, type UsageWindow } from '../shared/types.ts'
+import { costOf, type Found, type Goal, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, type Retry, type SecretFound, type UsageWindow } from '../shared/types.ts'
 import { codexRateWindows } from './usage.ts'
 import { SECRETS } from '../shared/secrets.ts'
 
-export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new'; text: string; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
+export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new'; text: string; found?: Found[]; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
 
 // claude's: <its config>/projects/<the folder's>/<session>.jsonl; codex's: <its home>/sessions/y/m/d/rollout-…-<thread>.jsonl;
 // pi's: <its agent folder>/sessions/--<the folder's>--/<time>_<session>.jsonl (piDir: PI_CODING_AGENT_DIR, else ~/.pi/agent)
@@ -64,6 +64,28 @@ export type McpCall = { id: string; server: string; tool: string; input: unknown
 type Part = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown; arguments?: unknown }
 type Line = { type?: string; timestamp?: string; isSidechain?: boolean; isMeta?: boolean; content?: unknown; toolUseResult?: unknown; message?: { id?: string; model?: string; role?: string; usage?: Record<string, number>; content?: unknown; toolCallId?: unknown; isError?: boolean }; payload?: { type?: string; message?: unknown; name?: string; arguments?: unknown; input?: unknown; action?: unknown } }
 const partsIn = (c: unknown): Part[] => (typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [])
+// #10: claude's WebSearch, Grep and Glob calls not answered yet, by the list they're in (chatOf reads a chat a chunk at a
+// time): their line and step, for the results to go on (found)
+const seeking = new WeakMap<Said[], Map<string, { at: number; step: number; kind: Found['kind'] }>>()
+const FOUND_MAX = 30
+// a search's results from claude's toolUseResult: WebSearch's { query, results: [{ content: [{ title, url }] }, text] };
+// Grep's { mode, filenames, content } (content's path:line: lines: each file's first line and count; count's path:n);
+// Glob's { filenames }. None found: nothing (the step's line says what it did)
+export function foundOf(kind: Found['kind'], r: unknown): Omit<Found, 'step'> | undefined {
+  const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+  const cut = <T>(items: T[], more: object) => (items.length ? { kind, items: items.slice(0, FOUND_MAX), ...more, ...(items.length > FOUND_MAX && { more: items.length - FOUND_MAX }) } : undefined)
+  if (kind === 'web') {
+    const pages = (Array.isArray(o.results) ? o.results : []).flatMap(x => (x && typeof x === 'object' && Array.isArray(x.content) ? x.content : []))
+    const items = pages.filter(c => c && typeof c.url === 'string' && /^https?:\/\//.test(c.url)).map(c => ({ title: String(c.title ?? '').slice(0, 200), url: String(c.url).slice(0, 2000) }))
+    return cut(items, typeof o.query === 'string' ? { query: o.query.slice(0, 200) } : {})
+  }
+  const hits = new Map<string, { line?: number; n: number }>()
+  const lines = typeof o.content === 'string' ? o.content.split('\n') : []
+  if (o.mode === 'content') for (const l of lines) (m => m && (h => (h ? h.n++ : hits.set(m[1], { line: Number(m[2]), n: 1 })))(hits.get(m[1])))(/^(.+?):(\d+)[:-]/.exec(l))
+  if (o.mode === 'count') for (const l of lines) (m => m && hits.set(m[1], { n: Number(m[2]) }))(/^(.+):(\d+)$/.exec(l))
+  for (const f of Array.isArray(o.filenames) ? o.filenames : []) if (typeof f === 'string' && f && !hits.has(f)) hits.set(f, { n: 0 })
+  return cut([...hits].map(([path, h]) => ({ path: path.slice(0, 1000), ...(h.line && { line: h.line }), ...(h.n && { n: h.n }) })), {})
+}
 export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: Map<string, McpCall>, ids?: Map<string, number>): Said[] {
   let at: number | undefined // the line's time
   const add = (who: Said['who'], t: unknown) => {
@@ -105,12 +127,16 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
         else if (j.type === 'assistant' && x.type === 'tool_use') {
           add('tool', toolLine(String(x.name), x.input))
           if (ids && typeof x.id === 'string') ids.set(x.id, out.length - 1)
+          if (typeof x.id === 'string' && (x.name === 'WebSearch' || x.name === 'Grep' || x.name === 'Glob') && out.at(-1)?.who === 'tool')
+            (s => (seeking.set(out, s), s.set(x.id as string, { at: out.length - 1, step: out.at(-1)!.text.split('\n').length - 1, kind: x.name === 'WebSearch' ? 'web' : 'files' })))(seeking.get(out) ?? new Map())
           const m = calls && typeof x.id === 'string' && /^mcp__(.+?)__(.+)$/.exec(String(x.name))
           if (m && typeof x.id === 'string') calls!.set(x.id, { id: x.id, server: m[1], tool: m[2], input: x.input ?? {}, at: out.length - 1 })
         } else if (j.type === 'user' && x.type === 'tool_result') {
           const use = String(x.tool_use_id)
           const at = x.is_error ? ids?.get(use) : undefined
           if (at !== undefined && out[at]) out[at].fail = (out[at].fail ?? 0) + 1
+          const sk = seeking.get(out)?.get(use)
+          if (sk) seeking.get(out)!.delete(use), (f => f && out[sk.at] && (out[sk.at].found ??= []).push({ step: sk.step, ...f }))(x.is_error ? undefined : foundOf(sk.kind, j.toolUseResult))
           if (!calls?.has(use)) continue
           const c = calls.get(use)!
           const r = j.toolUseResult as { structuredContent?: unknown } | undefined
@@ -410,12 +436,13 @@ export function meterOf(agent: string, jsonl: string, m: Meter, now = Date.now()
 
 // Pi's session file: each assistant message's usage (input, output, cacheRead, cacheWrite) as parts at Laki's prices by
 // its model, once by its entry's id and time (a /fork's or /clone's copy of it is the first chat's); the context its last
-// one filled (input and cache). ponytail: Pi's own cost (usage.cost) isn't read: Laki's table and your prices price it,
-// as claude's and codex's; its window comes from Laki's extension (meters.ts piCtx)
+// one filled (input and cache). Its cost: what Pi itself recorded (usage.cost, a number or { total }: its parts' usd,
+// costOf's), else Laki's table and your prices, as claude's and codex's (0: Pi had no price for it, so not free); its
+// window comes from Laki's extension (meters.ts piCtx)
 function piMeter(jsonl: string, m: Meter, now: number, owns?: Owns): Meter {
   for (const line of jsonl.split('\n')) {
     if (!line.includes('"usage"') || !line.includes('"assistant"')) continue
-    type Usage = { input?: unknown; output?: unknown; cacheRead?: unknown; cacheWrite?: unknown }
+    type Usage = { input?: unknown; output?: unknown; cacheRead?: unknown; cacheWrite?: unknown; cost?: unknown }
     let j: { type?: unknown; id?: unknown; timestamp?: unknown; message?: { role?: unknown; model?: unknown; usage?: Usage; timestamp?: unknown } }
     try {
       j = JSON.parse(line)
@@ -428,6 +455,8 @@ function piMeter(jsonl: string, m: Meter, now: number, owns?: Owns): Meter {
     const model = String(msg.model || 'unknown')
     const p = partsOf(model, { in: num(u.input), out: num(u.output), rd: num(u.cacheRead), w5: num(u.cacheWrite) })
     if (!Object.keys(p).length) continue
+    const usd = typeof u.cost === 'number' ? u.cost : u.cost && typeof u.cost === 'object' ? (u.cost as { total?: unknown }).total : undefined
+    if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0 && usd < 1000) p.usd = usd
     const t = Date.parse(String(j.timestamp)) || num(msg.timestamp) || now
     const day = dayOf(t)
     if (owns && !owns(answerKey(`pi:${String(j.id)}:${t}`), day, model, p)) continue
@@ -464,7 +493,7 @@ export function daysRows(chats: Record<string, { ws: string; agent: string; days
         x.cost += usd ?? 0
         if (usd === undefined || (isOld(r) && !usd && !priceOf(model))) x.priced = false
         if (isOld(r)) x.old = true
-        if ('p' in r) for (const [k, v] of Object.entries(r.p)) k.startsWith('rd') && (x.read = (x.read ?? 0) + v), k.startsWith('out') || (x.input = (x.input ?? 0) + v)
+        if ('p' in r) for (const [k, v] of Object.entries(r.p)) if (k !== 'usd') k.startsWith('rd') && (x.read = (x.read ?? 0) + v), k.startsWith('out') || (x.input = (x.input ?? 0) + v)
       }
   }
   return [...sum.values()].map(r => ({ ...r, cost: Math.round(r.cost * 1e4) / 1e4 })).sort((a, b) => a.day.localeCompare(b.day))

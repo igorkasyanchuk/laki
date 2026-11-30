@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { tabAgent } from '../shared/install.ts'
 import { agentVars, eventOk, findAction, flowsOn, isAgent, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
-import { queueOrder, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { queueOrder, settingsOnly, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, ship, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
 import { flowFiles, flowHooks, scheduleFlowEnded } from './schedule.ts'
@@ -251,16 +251,22 @@ export function flowFind(o: Ref): WorkflowItem {
 }
 
 // saved as it is, problems and all (the page shows them; a run refuses them); what was there goes to its history first
-export function flowSave(o: Ref & { text: string; by?: 'agent' }): WorkflowItem {
+// by: 'agent' (MCP's, an agent tab's: main.ts), marked until you save it; 'ai' (Laki AI's, aiRpc): as yours when it
+// changed only the settings of one that runs (settingsOnly: one you saved, a project's trusted as it was), else an agent's
+export function flowSave(o: Ref & { text: string; by?: 'agent' | 'ai' }): WorkflowItem {
   on()
   const text = String(o.text ?? '')
   if (Buffer.byteLength(text) > MAX_FILE) throw new Error('a workflow file is 256 KB at most')
-  const f = fileOf({ ...o, source: o.source ?? 'yours' })
+  const source = o.source ?? 'yours'
+  const f = fileOf({ ...o, source })
+  const k = agentKey(source, o.id, f.project)
+  const old = o.by === 'ai' && existsSync(f.path) ? readFileSync(f.path, 'utf8') : undefined
+  const agent = o.by === 'agent' || (o.by === 'ai' && !(old !== undefined && !byAgent(k) && (source !== 'project' || state.flowTrust?.[k] === textHash(old)) && settingsOnly(old, text)))
   mkdirSync(f.d, { recursive: true })
   keepOld(histOf({ ...o, project: f.project }), f.path, text)
   writeAtomic(f.path, text) // R7: whole or not at all
-  markAgent(agentKey(o.source ?? 'yours', o.id, f.project), o.by === 'agent')
-  if (o.by !== 'agent') trust(o.source ?? 'yours', o.id, f.project, text) // saved in the editor: you've read it
+  markAgent(k, agent)
+  if (!agent) trust(source, o.id, f.project, text) // saved in the editor: you've read it; Laki AI's settings only: as it was
   flowFiles.at = Date.now()
   changed()
   return item(readFileSync(f.path, 'utf8'), o.id, o.source ?? 'yours', f.project, f.path)

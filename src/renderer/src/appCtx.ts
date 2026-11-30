@@ -454,6 +454,8 @@ export type AppBase = {
   detachPr: (w: WorkspaceView) => undefined
   finds: Record<string, number>
   guests: RefObject<Map<string, number>>
+  sound: Record<string, 'on' | 'muted'> // a Browsers page's sound, by its workspace: heard, or muted (till unmuted); none: quiet
+  muteWs: (ws: string) => void
   hookHid: string[]
   label: (id: string) => ReactNode | undefined
   labelApi: (w: WorkspaceView) => LabelApi

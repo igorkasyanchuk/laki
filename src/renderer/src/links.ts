@@ -1,5 +1,5 @@
 // laki:// links (macOS opens the app with them): a workspace or tab, the new-workspace page filled in, Scheduled
-// tasks, the board, achievements, the AI page, My Desk, the UI kit and its icons, the extension starters, Settings, Help,
+// tasks, the board, achievements, the AI page, Usage, My Desk, the UI kit and its icons, the extension starters, Settings, Help,
 // About and Get started (the app menu's). They select and fill in, never start anything: a link from anywhere can't run an agent.
 export type Link =
   | { to: 'ws'; ws: string; tab?: string }
@@ -17,6 +17,7 @@ export type Link =
   | { to: 'desk' }
   | { to: 'uikit'; icons?: boolean; can?: boolean } // laki://uikit[/icons|/can]: the UI kit's page, its icon gallery, or What it can do
   | { to: 'toolbar' } // laki://toolbar: Customize toolbar (View › Customize Toolbar…)
+  | { to: 'usage' } // laki://usage: the Usage page (the menu bar Inbox's Today line)
   | { to: 'starters' } // laki://starters: the starter picker (New extension from a starter…); a pick makes one
 
 const decode = (s: string) => {
@@ -70,6 +71,8 @@ export function parseLink(url: string): Link | null {
       return { to: 'starters' }
     case 'toolbar':
       return { to: 'toolbar' }
+    case 'usage':
+      return { to: 'usage' }
   }
   return null
 }

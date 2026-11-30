@@ -2040,7 +2040,7 @@ how it tells you), then writes it, and the workflow opens as it's written. A row
 ⋯ in a workflow's head. A deleted one goes to the trash for 30 days: *Undo* on the note brings it back, and so does
 `laki flow restore <id>` (`laki flow trash` lists them). Each save keeps the file it replaces (the last 20): the head's
 ⋯ › *History…* shows them, newest first, and *Put this one back* saves one again.
-Laki AI and your agents (the laki skill) write them too (*New workflow ▾ › With Laki AI…* opens a box to say what it should do, ⌘⏎ makes it): ask for one, read it, then *Save* it before it runs. For example: a plan
+Laki AI and your agents (the laki skill) write them too (*New workflow ▾ › With Laki AI…* opens a box to say what it should do, ⌘⏎ makes it): ask for one, read it, then *Save* it before it runs. Ask Laki AI to change only a workflow's settings (its budget, turns, at once, when done, Start's inputs and their defaults, a block's timeout, retries, model or effort) and it keeps running as before; a change to what it runs, says, sends or starts on waits for your *Save*. Laki AI changes a scheduled task the same way, when you ask: its times, prompt, agent, where it runs, workflow, time limit, what it keeps, when it tells you. For example: a plan
 you approve, the build, tests until they pass (at most 3 fixes), a PR, CI until green. A workflow opens on a canvas: drag blocks, pick one to change it
 on the right (its prompt, model, where each exit goes). The sidebar on the left has *Blocks* (a click adds one after the
 picked block, else at the end; a drag onto the canvas drops it where you let go) and *Variables*. A block's right
@@ -3089,7 +3089,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   at the pointer records (a red dot while the microphone is on, a level, the time) and names who gets it: the agent
   that asked last, else the one you last sent to, else a new task (Tab, ⇧Tab: another). Press it again or ⏎ to send
   (an agent at work gets it when its turn ends, and *Undo* takes it back for 4 s; typed into an idle one's terminal it
-  can't be), Esc to drop it. Say just *yes* or *no* (allow, deny, так, ні…) while an agent waits on a permission and the
+  can't be), Esc to drop it. *Push to talk* (a Mac's, off until set): hold Right Option in any app instead and let go to
+  send; a quick tap does nothing (leave it off if you type accents with Right Option), never in Quiet or Recording mode.
+  Say just *yes* or *no* (allow, deny, так, ні…) while an agent waits on a permission and the
   pill answers it: it shows what it answers, ⏎ answers (a plain command: by itself in 1.5 s), Tab sends your words as a
   message instead; a question, a plan, a secret or a risky command stays for Laki's window (*Answer asks* turns it off).
   *Answer cards* (off until on): while an ask's card is on screen (an important workspace's), the key answers the
@@ -3334,6 +3336,7 @@ laki new app --after-limit --prompt "…"                 # its agent once the p
 laki new . --preset codex --prompt "…"                  # in a Laki tab: . is its own project (an agent's /laki:new)
 laki ls [--json]
 laki limits [--agent claude] [--json]      # each plan's use and when it resets (agents: laki_limits over MCP)
+laki load [--json]                         # the Mac's memory pressure and load: agents ask before a heavy build or test run
 laki spend <ws> [--json]                   # where a workspace's tokens went: file reads, command output, the carried chat; hints
 laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   # Laki's events as they happen, a line each (extensions' events; never starts Laki; exit 3: --timeout passed)
 laki send fix-the-login "now add tests"                 # queued while it works (--queue, the default); typed in when the turn ends
@@ -3366,6 +3369,7 @@ laki browser fix-the-login fill "#email" a@b.c | click "button[type=submit]" | t
 laki browser fix-the-login click "#save" --expect-url /settings   # refused, nothing done, on any other page
 laki browser fix-the-login hover "nav .menu" | press Meta+K | scroll --to bottom | select "#plan" Pro | check "#terms"
 laki browser fix-the-login drag ".card" "#done" | back | forward | reload | tabs [list | new /admin | select 2 | close 2]
+laki browser fix-the-login batch < steps.txt              # those ops in order, a line each; stops at the first that fails
 laki archive fix-the-login | restore … | fork … | rm …
 laki archive fix-the-login --force   # with uncommitted work too (kept, back with restore); rm --force: unpushed work goes
 laki rm fix-the-login --delete-artifacts   # its artifacts too (by default they're kept: Settings › Resources › Artifacts of deleted workspaces)
@@ -3580,6 +3584,7 @@ give it the fewest scopes it needs (with `cmd` or `yolo` it's as good as a shell
 | `laki://board` | the Board |
 | `laki://achievements` | Achievements |
 | `laki://desk` | My Desk |
+| `laki://usage` | Usage (the menu bar Inbox's Today line) |
 | `laki://uikit[/icons|/can]` | the extensions' UI kit, its icons, or What it can do |
 | `laki://starters` | the extension starters to pick from (a pick makes one) |
 | `laki://settings/widgets/<id>[/inspect]` | an extension's page, or its inspector |

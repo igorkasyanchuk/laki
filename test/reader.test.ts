@@ -27,6 +27,17 @@ test("chatRead: a tab's chat as what was said, read on as it grows", async t => 
   assert.equal(b.said.at(-1).text, 'Fixed: **rounding**.')
   // from an agent's tab: refused
   await assert.rejects(rig.rpc('chatRead', { tab: tab.id, from: { tab: tab.id } }), /read a tab's chat/)
+  // a long chat: the newest 400 and how many came before; Load earlier's limit, 200 more: the rest, nothing before
+  appendFileSync(file, Array.from({ length: 497 }, (_, i) => line({ type: 'user', message: { content: `ask ${i}` } })).join(''))
+  const all = await until(async () => (r => r.said?.at(-1)?.text === 'ask 496' && r)(await rig.rpc('chatRead', { tab: tab.id })), 'the long chat')
+  assert.equal(all.said.length, 400)
+  assert.equal(all.earlier, 101, '501 in all')
+  assert.equal(all.said[0].text, 'ask 97') // 4 before the asks
+  const more = await rig.rpc('chatRead', { tab: tab.id, limit: 600 })
+  assert.equal(more.said.length, 501)
+  assert.equal(more.earlier, undefined)
+  assert.deepEqual(more.said.slice(101), all.said, 'the same newest, more above them')
+  assert.equal((await rig.rpc('chatRead', { tab: tab.id, limit: 450 })).earlier, 51)
 })
 
 test('tabHandover: a codex tab beside the claude one, told to read a handover of the chat and the changes', async t => {

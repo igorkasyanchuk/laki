@@ -181,6 +181,7 @@ export type AppSettings = Paint & {
   hdrGlow?: boolean // Labs: that glow and the newest Needs you card's ring brighter than white on an HDR display (text.ts hdrOn; on only if true)
   usageAt?: number // a plan limit's % that notifies: 75, 90, 95 (unset: 90)
   notifySound?: string // a macOS sound, 'none', or unset: the default
+  needsSound?: string // an ask's, a permission's or a question's (a turn that waits): a macOS sound, 'none', or unset: notifySound's
   quietMinutes?: number // U8: Quiet's default length in minutes (unset: 60)
   longTurn?: number // minutes: a turn working that long notifies (unset, 0: off)
   costWarn?: CostWarn // #3: a workspace's cost past these dollars: colored, told once each (on only if true)
@@ -311,6 +312,7 @@ export type AppSettings = Paint & {
   tgAi?: TgAi // Settings › AI › From Telegram (types.ts Settings)
   talkCards?: boolean // Settings › Voice › Answer cards (types.ts Settings)
   talkConvo?: boolean // Settings › Voice › Talk key › Conversation (Q14, types.ts Settings)
+  talkHold?: 'off' | 'rightOption' // Hold Right Option to talk (Q15, a Mac's)
   talkKey?: string // its keys (unset: TALK_KEY)
   talkTo?: 'ai' // Q10: who it goes to: Laki AI (unset: an agent, Q2's)
   updateCheck?: boolean // Check for updates at launch, then daily (main's update.ts), on unless false
@@ -732,11 +734,12 @@ function UpdatesField({ on, onOn, delay, onDelay, idle, onIdle }: { on: boolean;
   const run = (op: 'check' | 'download' | 'install' | 'skip' | 'pass' | 'unpass') =>
     void bridge!.update!(op).then(setU, (e: Error) => setU(x => x && { ...x, status: 'error', error: e.message }))
   const l = u.latest
+  const mb = (n: number) => (n / 1048576).toFixed(n < 10 * 1048576 ? 1 : 0)
   const page = () => openExternal(l?.url ?? RELEASES_URL)
   const here = !!l && u.install && l.feed // Laki replaces itself; else the release's page
   const says =
     u.status === 'checking' ? 'Checking…'
-    : u.status === 'downloading' ? `Downloading ${l?.version}…`
+    : u.status === 'downloading' ? `Downloading ${l?.version}…${u.bytes?.all ? ` ${Math.floor((100 * u.bytes.got) / u.bytes.all)}% · ${mb(u.bytes.got)} of ${mb(u.bytes.all)} MB` : u.bytes ? ` ${mb(u.bytes.got)} MB` : ''}`
     : u.status === 'ready' ? `${l?.version} is downloaded: restart to finish. Your agents keep running.`
     : u.status === 'error' ? u.error
     : l ? outLine(l.version, /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'linux' : '', !!(u.install && l.feed))
@@ -784,6 +787,7 @@ function UpdatesField({ on, onOn, delay, onDelay, idle, onIdle }: { on: boolean;
           Check now
         </button>
       </div>
+      {u.status === 'downloading' && u.bytes && <progress className="update-bar" {...(u.bytes.all > 0 && { value: u.bytes.got, max: u.bytes.all })} aria-label="Download" />}
       {l && u.status !== 'ready' && (
         <div className="update-notes">
           {l.notes && <Markdown src={l.notes} />}
@@ -1955,6 +1959,16 @@ export function SettingsPage(p: {
                     ))}
                   </select>
                   <Says title="Sound" hint="macOS notifications' sound, as in System Settings › Sound" />
+                </label>
+                <label className="switch-row">
+                  <select value={s.needsSound ?? ''} disabled={s.notify === false} onChange={e => set({ needsSound: e.target.value })}>
+                    <option value="">Same as finished</option>
+                    <option value="none">None</option>
+                    {SOUNDS.map(x => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                  <Says title="Needs you sound" hint="When an agent asks you something or wants a permission: a sound of its own tells you by ear to come now" />
                 </label>
               </div>
               {(() => {
@@ -3219,6 +3233,15 @@ export function SettingsPage(p: {
                       }
                     />
                   </label>
+                  {/Mac/.test(navigator.userAgent) && (
+                    <label className="switch-row">
+                      <select value={s.talkHold === 'rightOption' ? 'rightOption' : 'off'} onChange={e => set({ talkHold: e.target.value === 'rightOption' ? 'rightOption' : undefined })}>
+                        <option value="off">Off</option>
+                        <option value="rightOption">Hold Right Option</option>
+                      </select>
+                      <Says title="Push to talk" hint="Hold Right Option in any app: the pill opens and records; let go and it sends. A quick tap does nothing. If you hold Right Option for accents or shortcuts (⌥← to jump a word), leave it off. Never in Quiet or Recording mode" />
+                    </label>
+                  )}
                   <Switch className="switch-row" on={s.voice?.answers !== false} onChange={on => set({ voice: { ...s.voice, answers: on ? undefined : false } })}>
                     <Says title="Answer asks" hint="Say just yes or no (allow, deny, так, ні…) while an agent waits on a permission: the pill shows the ask, and ⏎ answers it. A plain command it answers by itself in 1.5 s; a question, a plan, a secret or a risky command stays for Laki's window. Tab sends your words as a message instead" />
                   </Switch>

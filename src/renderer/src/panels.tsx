@@ -707,7 +707,7 @@ function StartChip({ start, onStart, agent, account, usageAt, off }: { start?: n
         {word && <span className="ib-label">{word}</span>}
       </button>
       {open && (
-        <div className="nw-start-pop" role="dialog" aria-label="Start task">
+        <div className="nw-start-pop" role="dialog" aria-label="Start task" style={{ '--ox': `calc(100% - ${(box.current?.offsetWidth ?? 0) / 2}px)` } as CSSProperties /* it grows from its button: under its right end */}>
           <b>Start task</b>
           <label className="nw-start-opt">
             <input type="radio" checked={start === undefined} onChange={() => onStart(undefined)} /> Now
@@ -3015,6 +3015,29 @@ export function InstallStrip({ agent, onCopy, onInstall, onAgain }: { agent: Age
       ) : (
         <div className="show-text">Install it as its own docs say, then Check again.</div>
       )}
+    </div>
+  )
+}
+// #8: its workspace's branch moved since its first turn ended (pr.ts turnBranch: its agent's git checkout, or yours),
+// over each agent tab's prompt: the next turn works on the new one. Switch back checks the old one out; Keep takes it
+export function BranchStrip({ ws, onAct }: { ws: { id: string; name?: string; branch: string; turnBranch?: string }; onAct: (act: 'keep' | 'back') => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  if (!ws.turnBranch || ws.turnBranch === ws.branch) return null
+  const go = (act: 'keep' | 'back') => (setBusy(true), void onAct(act).finally(() => setBusy(false)))
+  return (
+    <div className="queue-strip show-strip branch-strip" data-dock="bottom" role="region" aria-label="Branch changed">
+      <div className="queue-head">
+        <Icon name="gitBranch" size={13} />
+        <span className="queue-what">
+          Branch changed: <span className="mono">{ws.turnBranch}</span> → <span className="mono">{ws.branch}</span> since the last turn. The next turn works on <span className="mono">{ws.branch}</span>.
+        </span>
+        <button type="button" disabled={busy} onClick={() => go('back')}>
+          Switch back
+        </button>
+        <button type="button" disabled={busy} onClick={() => go('keep')}>
+          Keep
+        </button>
+      </div>
     </div>
   )
 }

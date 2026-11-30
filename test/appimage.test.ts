@@ -38,11 +38,14 @@ test('appimage: downloaded and checked beside the running one; a wrong sum or no
   t.after(() => srv.close())
   const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}/v0.70.0`
   const seen: number[] = []
-  const part = await appImageGet({ f, base, version: '0.70.0', arch: 'x64', fetch, key, progress: got => seen.push(got) })
+  const alls = new Set<number>()
+  const part = await appImageGet({ f, base, version: '0.70.0', arch: 'x64', fetch, key, progress: (got, all) => (seen.push(got), alls.add(all)) })
   assert.equal(part, join(d, '.Laki.AppImage.download'))
   assert.deepEqual(readFileSync(part), body)
   assert.equal(statSync(part).mode & 0o777, 0o755, "the running one's mode")
   assert.equal(seen.at(-1), body.length)
+  assert.ok(seen.every((n, i) => i === 0 || n > seen[i - 1]), 'its bytes only grow: a bar that never goes back')
+  assert.deepEqual([...alls], [body.length], 'its size, as the release said it')
   // arm64's sum doesn't match its bytes: refused, nothing left; a release whose sums don't name it: refused
   await assert.rejects(appImageGet({ f, base, version: '0.70.0', arch: 'arm64', fetch, key }), /doesn't match the release's SHA256SUMS\.txt/)
   assert.ok(!existsSync(join(d, '.Laki.AppImage.download')))

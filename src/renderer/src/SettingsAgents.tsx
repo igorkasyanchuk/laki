@@ -1,7 +1,7 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
-import { type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, EFFORTS, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
-import { useEffect, useRef, useState } from 'react'
+import { accountMark, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, EFFORTS, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel } from './voice'
 import { SILENCES } from '../../shared/talk'
 import { api, bridge } from './api'
@@ -606,20 +606,35 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
 export type SkillInfo = { agent: string; skill?: string; name: string; path: string; state: 'missing' | 'installed' | 'outdated'; foreign?: boolean; mcp?: string; mcpIn?: string } // mcpIn: a config file the lines go in; skill: laki (none: an older daemon's), laki-widget, laki-orchestrate or laki-specs
 
 // Settings › Agents & profiles' accounts (the daemon's accounts.ts): who each signs in as, and what to do with them
-export type AccountsApi = { load: () => Promise<AccountView[]>; usage: () => Promise<AgentUsage[]>; add: (agent: AccountAgent, name: string) => Promise<Account>; rename: (id: string, name: string) => Promise<unknown>; remove: (a: AccountView) => Promise<unknown>; login: (a: AccountView) => Promise<unknown> }
+export type AccountsApi = { load: () => Promise<AccountView[]>; usage: () => Promise<AgentUsage[]>; add: (agent: AccountAgent, name: string) => Promise<Account>; rename: (id: string, name: string) => Promise<unknown>; mark: (id: string, o: { letters?: string; color?: string }) => Promise<unknown>; remove: (a: AccountView) => Promise<unknown>; login: (a: AccountView) => Promise<unknown> }
 
 // an agent's accounts: its own sign-in, then the ones added; a click on the circle makes one the default for new
 // sessions (running tabs keep theirs), Sign in opens a terminal with the agent's login in its folder
 // fallback: Auto fallback's order (settings.limitFallback): a tab at its plan limit goes on on the next of these
 export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback }: { agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void }) {
   const [names, setNames] = useState<Record<string, string>>({})
+  const [letters, setLetters] = useState<Record<string, string>>({})
   const mine = views.filter(v => v.agent === agent)
+  const added = mine.filter(v => v.id !== HOME_ACCOUNT) // #9: their badges (accountMark)
   const most = mostRoom(usage, agent)
   return (
     <div className="accounts" role="radiogroup" aria-label={`${AGENT_NAMES[agent]} accounts`}>
       {mine.map(v => (
         <div key={v.id} className={`account-row${v.id === use ? ' on' : ''}`}>
           <button type="button" role="radio" aria-checked={v.id === use} aria-label="The default account for new sessions" className="account-pick" data-tip={v.id === use ? 'New sessions start on it' : 'Make it the default for new sessions (running tabs keep theirs)'} onClick={() => onUse(v.id)} />
+          {v.id !== HOME_ACCOUNT &&
+            (m => (
+              // #9: its badge on tabs: letters you type (empty: its name's) and a color (Picked: one no other has)
+              <span className="acct-edit">
+                <input className="acct-badge" style={{ '--acct': `var(--tc-${m.color})` } as CSSProperties} value={letters[v.id] ?? m.letters} maxLength={2} size={2} aria-label="Its letters on tabs" data-tip="Its letters on tabs (empty: its name's initials)" onChange={e => setLetters(l => ({ ...l, [v.id]: e.target.value.replace(/[^\p{L}\p{N}]/gu, '') }))} onBlur={e => letters[v.id] !== undefined && (setLetters(({ [v.id]: _, ...l }) => l), e.target.value.toUpperCase() !== m.letters && api.mark(v.id, { letters: e.target.value }).then(reload, () => {}))} />
+                <select value={v.color ?? ''} aria-label="Its color on tabs" onChange={e => api.mark(v.id, { color: e.target.value }).then(reload, () => {})}>
+                  <option value="">Picked ({m.color})</option>
+                  {TAB_COLORS.map(c => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </span>
+            ))(accountMark(v, added))}
           <div className="account-who">
             {v.id === HOME_ACCOUNT ? (
               <b>Default sign-in</b>

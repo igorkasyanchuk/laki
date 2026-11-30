@@ -353,4 +353,11 @@ test('cli: new --fan, --issue, browser', async t => {
   assert.match(r.err, /localhost only/)
   r = await rig.cli('browser', 'race-codex', 'nope')
   assert.match(r.err, /usage: laki browser/)
+  // batch: a step a line on stdin; the first that fails stops it (exit 1), saying which; a line that's no op: none run
+  r = await rig.cliIn('# a login\nopen https://example.com\nclick "button[type=submit]"\n', 'browser', 'batch')
+  assert.equal(r.code, 1)
+  assert.match(r.out, /^step 1 open failed: .*localhost only/)
+  assert.doesNotMatch(r.out, /step 2/)
+  r = await rig.cliIn('open /x\nfly away\n', 'browser', 'batch')
+  assert.match(r.err, /step 2: fly is no op/)
 })

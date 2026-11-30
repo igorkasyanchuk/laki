@@ -4,7 +4,8 @@
 // Keys once it's clicked: 1-9 the top card's choices, E a command's ? (Laki AI's words for it), Esc its ×.
 // A laki alert's words as Markdown (links open in the browser: main's window-open handler), a line break kept as one
 // ?window=inbox: the menu bar's Inbox (main's inboxOpen): the same cards under the tray, no ×, then New task… (the
-// quick bar with what's typed); Esc closes it, nothing waiting says so
+// quick bar with what's typed) and its Today line (what agents cost today, a click: the Usage page); Esc closes it,
+// nothing waiting says so
 import { imgsAsLinks, lineBreaks, markdownHtml } from '../../shared/markdown'
 import { askScope } from '../../shared/ask'
 type Action = { text: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
@@ -12,7 +13,7 @@ type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo
 type Card = { key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
 type Bridge = {
   ask: {
-    onCards(cb: (cards: Card[], colors: Record<string, string>) => void): void
+    onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: { today: string }) => void): void
     size(h: number): void
     act(key: string, i: number): Promise<void>
     explain(key: string): Promise<void>
@@ -20,6 +21,7 @@ type Bridge = {
     closeAll(): void
     open(key: string): void
     newTask(text: string): void
+    usage(): void
   }
 }
 const bridge = (window as unknown as { laki?: Bridge }).laki?.ask
@@ -34,6 +36,13 @@ function newTask() {
   f.append(i)
   f.onsubmit = e => (e.preventDefault(), bridge?.newTask(i.value))
   return f
+}
+function todayEl(today: string) {
+  const b = el('button', today, 'today') as HTMLButtonElement
+  b.type = 'button'
+  b.title = 'What agents cost today: the Usage page'
+  b.onclick = () => bridge?.usage()
+  return b
 }
 const seen = new Set<string>() // cards already drawn (key and time): only a new one slides in
 const id = (c: Card) => `${c.key}@${c.at}`
@@ -124,14 +133,14 @@ function cardEl(c: Card) {
   return box
 }
 
-bridge?.onCards((cards, colors) => {
+bridge?.onCards((cards, colors, sum) => {
   for (const [k, v] of Object.entries(colors ?? {})) if (/^[a-z]+$/.test(k) && typeof v === 'string') document.documentElement.style.setProperty(`--${k}`, v)
   shown = cards
   const all = el('div', '', 'all')
   const shut = el('button', `Close all ${cards.length}`, 'open')
   shut.onclick = () => bridge.closeAll()
   all.append(shut)
-  document.body.replaceChildren(...(cards.length > 1 && !inbox ? [all] : []), ...cards.map(cardEl), ...(inbox ? [...(cards.length ? [] : [el('div', 'Nothing waits on you', 'empty')]), newTask()] : []))
+  document.body.replaceChildren(...(cards.length > 1 && !inbox ? [all] : []), ...cards.map(cardEl), ...(inbox ? [...(cards.length ? [] : [el('div', 'Nothing waits on you', 'empty')]), newTask(), ...(sum?.today ? [todayEl(sum.today)] : [])] : []))
   const now = new Set(cards.map(id))
   for (const c of now) seen.add(c)
   for (const t of seen) if (!now.has(t)) seen.delete(t)

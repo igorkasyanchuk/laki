@@ -804,6 +804,8 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .accounts { display: flex; flex-direction: column; gap: var(--sp-3); }
 .account-row { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--bg); }
 .account-row.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.acct-edit { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); }
+.acct-edit input.acct-badge { width: 4ch; border: 0; text-align: center; text-transform: uppercase; font-size: var(--fs-2); }
 .account-fb { flex: none; width: 22px; height: var(--h-s); padding: 0; border-radius: 50%; font-size: var(--fs-1); color: var(--muted); }
 .account-fb.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
 .account-pick { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: none; cursor: var(--cur-act); }
@@ -870,7 +872,8 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
    Run; the sidebar's top row the same way. A look's capsule (glass or flat) is the .capsule rule's */
 .tabbar > .tool-group, .tabbar > .tool-end { margin: 0 0 0 var(--sp-2); }
 .tabbar > .tool-end { margin-right: var(--sp-1); }
-.tool-group .widget-strip { margin: 0; }
+.tool-group .widget-strip { margin: 0; height: 24px; } /* as high as the groups' buttons (.ib), so its capsule matches theirs */
+.tool-group .widget-strip .widget { border-radius: var(--r-in); }
 .side-head .tool-group { margin: 0; }
 /* Customize toolbar (ToolbarSheet.tsx) */
 .tb-sheet { display: flex; flex-direction: column; gap: var(--sp-4); min-height: 0; }
@@ -918,6 +921,9 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .status .sb-cost[data-level] { border-radius: var(--r-pill); background: color-mix(in srgb, var(--sb-cost) 18%, transparent); color: var(--sb-cost); }
 .status .sb-cost[data-level='yellow'] { --sb-cost: var(--waiting); }
 .status .sb-cost[data-level='red'] { --sb-cost: var(--error); }
+/* #1: the Mac short on memory or overloaded (StatusBar's LoadPill): the cost warning's pill, yellow, red when severe */
+.status .sb-load { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); font-size: var(--fs-1); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--sb-load) 18%, transparent); color: var(--sb-load); --sb-load: var(--waiting); }
+.status .sb-load[data-level='2'] { --sb-load: var(--error); }
 .status .sb-behind { flex: none; padding: 0 var(--sp-3); border: none; border-radius: var(--r-pill); background: color-mix(in srgb, var(--waiting) 18%, transparent); color: var(--waiting); font-size: var(--fs-1); line-height: 16px; cursor: var(--cur-act); }
 /* every control in the bar at least 20px (macOS's smallest), the icon-only ones that wide too */
 .status button { min-height: 20px; }
@@ -1465,6 +1471,7 @@ html[data-motion='none'] .lift { transform: none; }
 .prompt-image { position: relative; width: 64px; height: 48px; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; background: var(--bg); }
 .prompt-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .prompt-image button { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: var(--fs-1); line-height: 16px; }
+.prompt-image .prompt-draw { right: auto; left: 2px; display: grid; place-items: center; } /* its pencil: the screenshot editor on it (PromptInput's drawOn) */
 .prompt-file { display: inline-flex; align-items: center; gap: var(--sp-3); max-width: 260px; height: var(--h-m); padding: 0 var(--sp-2) 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--bg); color: var(--fg); font-size: var(--fs-2); }
 .prompt-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prompt-file .muted { flex: none; font-size: var(--fs-1); }
@@ -2370,6 +2377,7 @@ html[data-kb] { --safe-b: 0px; }
   .project-head .ib { opacity: 1; }
   .project-head { height: 36px; }
   .ib { width: 32px; height: 32px; }
+  .tool-group .widget-strip { height: 32px; }
   .menu-item, .menu.rich .menu-item { padding: var(--sp-4) var(--sp-4); font-size: var(--fs-4); }
   .tab .x { visibility: visible; padding: 0 var(--sp-4); }
 }
@@ -2672,6 +2680,7 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 /* Settings › General › Updates: the newest release's notes, scrolled past a few lines */
 .update-notes { max-height: 220px; overflow: auto; margin: 2px 0 10px; padding: var(--sp-4) var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-l); font-size: var(--fs-3); }
 .update-notes > a { color: var(--accent-ink); }
+.update-bar { display: block; width: 100%; margin: var(--sp-2) 0 var(--sp-4); accent-color: var(--accent); } /* an AppImage's download: its bytes so far */
 .update-top { flex-wrap: wrap; } /* a narrow column: its buttons under what it says */
 .update-top > .switch-text { flex: 1 1 240px; }
 .update-delay { flex-wrap: wrap-reverse; } /* a narrow column: the words on top, the days under them */
@@ -2897,6 +2906,9 @@ html.away .dim-panes .pane.multi:not(.active) .pane-body { opacity: 1; } /* the 
 .toasts-close { align-self: flex-end; font-size: var(--fs-1); padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); }
 .ws.going .ws-name { opacity: 0.55; }
 .ws-going { flex: none; font-size: var(--fs-1); color: var(--muted); }
+.ws-sound { flex: none; display: inline-grid; place-items: center; padding: 0 var(--sp-1); border: 0; border-radius: var(--r-xs); background: none; color: var(--accent); cursor: var(--cur-act); } /* a Browsers page that plays sound (App's sound): a click mutes it */
+.ws-sound:hover { background: var(--hover); }
+.ws-sound.muted { color: var(--muted); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .toast.ok { animation: none; } }
 /* no project yet */
@@ -3132,8 +3144,10 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .csv tr:hover .csv-del { display: inline-grid; place-items: center; }
 .csv-del:hover { color: var(--error); }
 /* a Markdown file's ```mermaid diagram (MarkdownView.tsx) */
-.md .mermaid { margin: 0 0 12px; overflow-x: auto; text-align: center; }
-.md .mermaid img { max-width: 100%; height: auto; }
+.md .mermaid { position: relative; margin: 0 0 12px; overflow: hidden; resize: vertical; text-align: center; } /* its corner: taller (Zoom) */
+.md .mermaid img { max-width: 100%; height: auto; transform-origin: 0 0; }
+.md .mermaid.zoomed { cursor: grab; }
+.md .mermaid.zoomed:active { cursor: grabbing; }
 /* an agent's estimate of its task (laki progress) on its tab: the number over a bar that fills */
 .tab:has(> .tab-ctx) { position: relative; }
 .tab > .usage-ring { flex: none; } /* contextMeter 'ring': the status bar's ring on its tab */
@@ -3347,6 +3361,8 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 /* Reply on a terminal's selected text: Term's pill, then panels.tsx' ReplyPop */
 .tab-compact { flex: none; margin-left: 4px; color: var(--muted); font-size: 0.9em; font-style: italic; } /* claude's PreCompact: summing up its chat */
 .tab-alias { flex: none; margin-left: 4px; color: var(--accent-ink); font: 600 0.9em var(--mono); } /* a tab's @name (laki name) */
+/* #9: an added account's letters in its color (shared accountMark), on its tab and in Settings › Agents & profiles */
+.acct-badge { flex: none; padding: 0 var(--sp-1); border-radius: var(--r-xs); background: var(--acct); color: var(--bg); font: 700 0.8em/1.4 var(--mono); }
 .term-pics { position: absolute; top: var(--sp-3); right: 52px; z-index: 9; /* a terminal's recent pictures (Term.tsx TermPics): left of the scroll jump, over xterm's layers */ display: flex; gap: var(--sp-2); max-width: 60%; }
 .term-pic { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-s); max-width: 160px; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--muted); font-size: var(--fs-1); opacity: 0.8; }
 .term-pic span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3373,6 +3389,12 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .rd-tool-fail { color: var(--error); }
 .rd-tool .rd-skill { margin-left: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); } /* B7: a turn that loaded a skill */ .rd-tool summary { cursor: var(--cur-act); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rd-tool pre { margin: 4px 0 0; padding: var(--sp-3) var(--sp-4); max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
+/* #10: a search step's results under it (Reader's FoundList): a row each, a click opens the page or the file */
+.rd-found { margin-top: var(--sp-2); }
+.rd-found ul { margin: var(--sp-1) 0 0; padding: 0; list-style: none; }
+.rd-found li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-found button.link { max-width: 100%; text-align: left; color: var(--fg); }
+.rd-found-name { color: var(--accent-ink); }
 .rd-working { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-3); }
 .rd-tool.fail summary { color: var(--error); }
 .rd-steps { display: flex; align-items: center; gap: var(--sp-4); color: var(--muted); } .rd-steps .link { padding: 0 var(--sp-2); font-size: var(--fs-4); }
@@ -3864,11 +3886,15 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
   /* V14: floats come in by @starting-style (no keyframes, no JS): a fade on a plain ease, a scale on the soft spring;
      a display flip (allow-discrete) goes out the same way. What React removes leaves through motion.ts' exits (a copy:
      CSS can't animate a node that's gone), which a starting style mustn't catch */
-  :where(.menu, .modal, .toast, .tunnel-pop, .shown-pop, .link-peek, .ws-peek) { transition: opacity var(--t-fast) ease-out, scale var(--t-spring-soft) var(--spring-soft), display var(--t-fast) allow-discrete, overlay var(--t-fast) allow-discrete; }
-  @starting-style { :where(.menu, .modal, .toast, .tunnel-pop, .shown-pop, .link-peek, .ws-peek):not(.leaving) { opacity: 0; scale: 0.96; } }
-  /* where each grows from: its button's middle or the pointer (ui.tsx Menu, LinkPeek), a submenu's item, a peek's row */
-  :where(.menu, .link-peek, .ws-peek) { transform-origin: clamp(0px, var(--ox, 0px), 100%) clamp(0px, var(--oy, 0px), 100%); }
-  :where(.ws-peek.pr-peek) { --oy: 100%; } /* held by its bottom, over its button */
+  :where(.menu, .modal, .toast, .tunnel-pop, .shown-pop, .link-peek, .ws-peek, .nw-start-pop) { transition: opacity var(--t-fast) ease-out, scale var(--t-spring-soft) var(--spring-soft), display var(--t-fast) allow-discrete, overlay var(--t-fast) allow-discrete; }
+  @starting-style { :where(.menu, .modal, .toast, .tunnel-pop, .shown-pop, .link-peek, .ws-peek, .nw-start-pop):not(.leaving) { opacity: 0; scale: 0.96; } }
+  /* where each grows from: its button's middle or the pointer (ui.tsx Menu, LinkPeek), a submenu's item, a peek's row;
+     a status bar popover's button under it (Tunnel, BgTasks, Usage: --ox), Start task's under its right end, a notice
+     from the window's bottom right corner, Share's from the top middle */
+  :where(.menu, .link-peek, .ws-peek, .shown-pop, .tunnel-pop, .nw-start-pop) { transform-origin: clamp(0px, var(--ox, 0px), 100%) clamp(0px, var(--oy, 0px), 100%); }
+  :where(.ws-peek.pr-peek, .tunnel-pop, .nw-start-pop) { --oy: 100%; } /* held by its bottom, over its button */
+  :where(.shown-pop) { --ox: 100%; --oy: 100%; }
+  :where(.tunnel-pop.share-pop) { --ox: 50%; --oy: 0px; }
   :where(.tip) { transition: opacity var(--t-fast) ease-out, display var(--t-fast) allow-discrete; }
   @starting-style { :where(.tip):not(.leaving, [data-warm]) { opacity: 0; } }
   :where(.needs-cards > div, .needs-cards > button) { animation: v-rise var(--t-spring) var(--spring), v-fade-in var(--t-mid) ease-out; }
@@ -4132,6 +4158,8 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .disk-row .res-name { flex: 1; min-width: 0; }
 .disk-project { padding-top: var(--sp-3); }
 .disk-tidy { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.reader-earlier { align-self: center; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: var(--muted); font-size: var(--fs-2); cursor: var(--cur-act); } /* the Reader's Load earlier messages */
+.reader-earlier:hover { color: var(--fg); background: var(--hover); }
 .reader-kept { align-self: center; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); border: 1px solid var(--line); } /* the Reader's chat read from Laki's copy */
 .info-agentlog { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-5); } /* the Info tab's What its agents did */
 .agentlog-row { display: flex; gap: var(--sp-3); align-items: baseline; min-width: 0; }
@@ -4279,7 +4307,7 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
    shape: ui-smoke's Ship sheet */
 @supports (corner-shape: squircle) {
   :root { --r-window: calc(var(--r-xl) * 1.25); --r-panel: calc(var(--r-l) * 1.25); --r-control: calc((var(--r-m) + 1px) * 1.25); }
-  :is(.menu, .modal, .finder, .help-card, .toast, .whats-new, .ach-toast, .shown-pop, .tunnel-pop, .ws-peek, .link-peek, .nw-start-pop, .pi-complete, .key-strip, .web-pick, .set-group, .need, .remote-risk, .ws, .menu-item, .palette-item, input, select, textarea, button:not([class]), button.primary, .buttons button, .side-panel, .info, .rd-proof, .preset, .account-row, .theme, .seg, .seg button, .run-btn, .rail-icon, .pin-card, .ext-peek, .ext-layout-bar, .outbox-item, .voice-hist, .set-subgroup, .two-ways > div, .board-col, .board-card, .md pre, .ext-tile, .widget-card),
+  :is(.menu, .modal, .finder, .help-card, .toast, .whats-new, .ach-toast, .shown-pop, .tunnel-pop, .ws-peek, .link-peek, .nw-start-pop, .ai-float, .pi-complete, .key-strip, .web-pick, .set-group, .need, .remote-risk, .ws, .menu-item, .palette-item, input, select, textarea, button:not([class]), button.primary, .buttons button, .side-panel, .info, .rd-proof, .preset, .account-row, .theme, .seg, .seg button, .run-btn, .rail-icon, .pin-card, .ext-peek, .ext-layout-bar, .outbox-item, .voice-hist, .set-subgroup, .two-ways > div, .board-col, .board-card, .md pre, .ext-tile, .widget-card),
   html.material .app:not([data-dz], .narrow, .full) .main,
   :where(:root:not([data-look='clay'], [data-look='groovy'], [data-look='diner'])) .app:not([data-dz], .narrow) .tabbar > .tab-list > .tab { corner-shape: squircle; }
   .capsule, .capsule :is(button, textarea) { corner-shape: round; }

@@ -35,3 +35,36 @@ test('disk low: one notice a low spell, Make room… opens the Disk page, again 
   rmSync(low)
   app.close()
 })
+
+// #1: the Mac short on memory or overloaded: the view's load while either is up (the status bar's pill), laki load for
+// agents; the load per core enters a level at its mark and leaves it only under a lower one
+test('load: memory pressure and load per core, a level with a lower mark to leave it; the view, laki load, an agent may ask', async t => {
+  const rig = await fresh(t, { env: { LAKI_LOAD_MS: '600000' } }) // its tick: laki load's own look moves it
+  const at = join(rig.data, 'test-load')
+  const set = (mem: number, perCore: number) => writeFileSync(at, JSON.stringify({ mem, perCore }))
+  set(1, 0.4)
+  let r = await rig.rpc('load')
+  assert.deepEqual([r.level, r.mem, r.perCore, r.why], [0, 0, 0.4, undefined])
+  assert.equal((await rig.rpc('state')).load, undefined)
+  set(4, 0.4) // macOS's critical
+  r = await rig.rpc('load')
+  assert.deepEqual([r.level, r.why, r.mem], [2, 'memory', 2])
+  const v = (await rig.rpc('state')).load
+  assert.deepEqual([v.level, v.why, v.heavy], [2, 'memory', []])
+  set(1, 2.2) // memory fine, the load up: elevated
+  assert.deepEqual([(r = await rig.rpc('load')).level, r.why], [1, 'cpu'])
+  set(1, 1.7) // under its mark, over the lower one: still
+  assert.equal((await rig.rpc('load')).level, 1)
+  set(1, 3.1)
+  assert.equal((await rig.rpc('load')).level, 2)
+  set(1, 2.7)
+  assert.equal((await rig.rpc('load')).level, 2, 'severe till under 2.5')
+  set(1, 1.2)
+  assert.equal((await rig.rpc('load')).level, 0)
+  assert.equal((await rig.rpc('state')).load, undefined, 'gone from the view')
+  set(2, 0.2)
+  const c = await rig.cli('load')
+  assert.equal(c.code, 0, c.err)
+  assert.match(c.out, /^Memory pressure: warn · load 0\.2 per core \(\d+ cores\)\nMemory is slowing agents down \(elevated, 1 min\): hold off/)
+  rmSync(at)
+})

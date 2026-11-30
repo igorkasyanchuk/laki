@@ -133,7 +133,7 @@ export function useDaemon(a: DaemonCtx) {
             m.kind !== 'waiting' || cut ? undefined : t.ask ? t.ask.options.map(o => ({ text: scopes.has(o) ? 'Allow always' : `${o.n}. ${o.label}`, n: o.n, label: o.label, ...(scopes.has(o) && { scope: optLabel(t.ask!, o) }) })) : /permission/i.test(m.text ?? '') ? [{ text: 'Allow', pick: 'first' }, { text: 'Deny', pick: 'last' }] : [{ text: 'Reply', reply: true }] // U15: a free-text question: a Reply field
           const card = !w?.important && !m.bell ? undefined : m.kind === 'waiting' ? { ask: true, ...(perm?.diff && { diff: perm.diff }), ...(perm?.tool === 'Bash' && aiOn(s) && hasCap(viewRef.current, 'ask.explain') && { explain: true }) } : { tone: m.kind === 'limit' || m.kind === 'signedout' ? ('bad' as const) : ('ok' as const) } // an important workspace's: a card on screen (main's addCard)
           const speak = m.kind === 'waiting' || m.kind === 'done' ? spoken(viewRef.current, m.kind === 'waiting' ? 'ask' : 'done', w, (m.kind === 'waiting' && perm?.what) || m.text || '', shown) : undefined
-          notify(`${w ? wsName(w) : t.workspace} · ${t.name}${perm ? ` ${permVerb(perm.tool!)}` : ''}`, noteCut(told), t.id, () => selectTab(t.id), s?.notifySound, actions, card, speak)
+          notify(`${w ? wsName(w) : t.workspace} · ${t.name}${perm ? ` ${permVerb(perm.tool!)}` : ''}`, noteCut(told), t.id, () => selectTab(t.id), (m.kind === 'waiting' && s?.needsSound) || s?.notifySound, actions, card, speak) // an ask: its own sound, if set
         }
         // Q14: to the talk pill's conversation too (main passes it on only while one is open), mutes and notify aside; a
         // turn a usage limit or a sign-out ended is its finish too, said so (the pill waits for it)

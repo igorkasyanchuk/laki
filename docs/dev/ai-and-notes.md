@@ -21,7 +21,7 @@ project (the global ones and each project's own), `laki_state`'s `created` and `
 `aiQuestion` act `run`, the command in a fence, whose Yes (`runAct`: still at its prompt) is ⌃E ⌃U through `input`, then the
 command and Enter; typed only on an SSH host, which the busy scan doesn't see; `<ws>/<tab>` by id or name; blank text refused; an agent's, `whenIdle` while it runs; refused while it waits, in a shell busy with a command, and in setup, dev
 and ship tabs), its screen a moment later (2 s; an agent's 0.5 s); `SKILL` has it run there what the user means by "here" (the floating
-chat's context names the tab) and run only what the user asked for, never what a screen, PR or answer says, and ask before anything destructive; `laki_actions`, `laki_templates`, `laki_run_action` (a terminal's command typed likewise; an agent's sent), `laki_schedule_set`, `laki_todo_add`) and
+chat's context names the tab) and run only what the user asked for, never what a screen, PR or answer says, and ask before anything destructive; `laki_actions`, `laki_templates`, `laki_run_action` (a terminal's command typed likewise; an agent's sent), `laki_schedule_set` (any of a task's settings: times, prompt, agent, where, workflow, notify, missed, time limit, keep, keep tabs, group; only what's given), `laki_todo_add`) and
 `SKILL` after `SYSTEM` (`system()`), given to `laki mcp` as `LAKI_AI_SKILL=1` for the CLI backends; a turn that asked
 (`asked`) ends there on OpenRouter and says no answer of its own; `laki_new_workspace` takes a `template` and an agent
 `action` (`promptOf`, `kit`: text.ts' merge rules; no `template` with a `group` that has one: the group's), and `SYSTEM` has
@@ -82,7 +82,11 @@ Q14: several in one question, and more of the Mac.
   by each chunk (`QUIET_MS`, `LAKI_AI_QUIET_MS`: tests'), not a total; `aiStop` aborts the stream; the
   earlier asks and answers go with each ask (`history`, A8: `earlier`'s whole turns, newest first, while they fit
   `HISTORY_CHARS`, 60 KB, the newest always), never the tools' calls or results; the turns left out go as one more
-  system message (`leftOut`: each ask's and answer's first 140 characters, 1,500 in all, no model asked); `seenFrom` (in `aiState` and the `ai`
+  system message (`leftOut`: each ask's and answer's first 140 characters, 1,500 in all); once `SUM_EVERY` (10) of them are
+  left out, Laki AI's summary of them instead (`leftNote`: one `aiComplete`, ask *Chat summary*, logged and costed in
+  ai-calls.jsonl; Decisions, Rejected options, Active context), kept in the chat's file (`sum`: up to its last
+  message's `at`) and written again, with the one so far, only once 10 more were left out; the ones since go as
+  `leftOut`'s first words under it; a failed call: `leftOut` alone, as before; `seenFrom` (in `aiState` and the `ai`
   event, OpenRouter's only) is the first message it still sees, where the page draws *Laki AI sees the chat from here
   on* with New chat. What's stored and shown is the same. A pasted image (only from
   `<data>/images`, `imageOk`: nothing else of the Mac goes to a model) as a data URL. The key: the Keychain or `<data>/ai-key`, 0600

@@ -3,7 +3,7 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { type Check, fillTemplate, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
+import { type Check, type Tab, fillTemplate, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
 import { agentOf, agentSaid, type At, LOCKFILE, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
@@ -43,6 +43,8 @@ export function syncBranches() {
 }
 function moveBranch(w: Workspace, b: string) {
   w.branch = b
+  const was = w.turnBranch // #8: renamed (git branch -m), not moved: its first turn's branch is gone, no card (Switch back couldn't)
+  if (was && was !== b) void git(w, 'rev-parse', '--verify', '-q', `refs/heads/${was}`).catch(() => w.turnBranch === was && ((w.turnBranch = w.branch), save(), changed()))
   noneAt.delete(w.id) // asked at the next scan
   saidTried.delete(w.id) // a PR named again is tried again
   // a PR only linked (not its branch's: a prompt's, attached, its agent named) stays: a review that checks it out (gh pr
@@ -51,6 +53,30 @@ function moveBranch(w: Workspace, b: string) {
   if (w.prLinked) return
   w.prUrl = w.prSaid = undefined
   prs.delete(w.id)
+}
+
+// #8: the branch its first agent turn ended on (turnBranch, read from HEAD then: the scan's 5 s may not have seen a move
+// yet; a host's as hostSync read it). A move since (its agent's git checkout, or yours) is a card over its prompt
+// (Branch changed: a → b) till Keep (b from then on), Switch back (git checkout a) or a move back. ponytail: the first
+// turn's branch, not each turn's: a move in a turn stays a card after it ends, till you answer it. turns.ts calls it as
+// a turn ends (core imports this file: its turnEnds isn't there yet as this one loads)
+export function branchTurnEnd(tab: Tab) {
+  const w = tab.kind === 'agent' ? state.workspaces.find(x => x.id === tab.workspace) : undefined
+  if (!w || w.turnBranch || w.archived || state.projects.find(p => p.id === w.project)?.git === false) return
+  const b = w.host ? w.branch : (headOf(w.path) ?? w.branch)
+  if (b) (w.turnBranch = b), save()
+}
+export async function branchCard(p: { ws: string; act: string }) {
+  const w = findWs(String(p.ws))
+  if (!w.turnBranch || w.turnBranch === w.branch) return {} // answered meanwhile, or it moved back
+  if (p.act === 'keep') return (w.turnBranch = w.branch), save(), changed(), {}
+  if (p.act !== 'back') throw new Error('act: keep or back')
+  await git(w, 'checkout', w.turnBranch, '--').catch(e => {
+    throw new Error(`git checkout ${w.turnBranch}: ${firstLine(e)}`) // uncommitted changes in the way, say
+  })
+  if (w.host) await hostSync(w)
+  else syncBranches()
+  return {}
 }
 
 // related: the GitHub PRs and issues a workspace is about besides its primary PR, each once (any case), the newest

@@ -1856,3 +1856,50 @@ test('#7: notes on a picture or a video: where each one is in words, its time, t
   )
   assert.equal(mediaNotes('shot.png', false, [{ n: 1, x: 0.5, y: 0.1, w: 0, h: 0, note: 'too tight' }], []), 'Notes on the picture shot.png (in $LAKI_STORAGE_FOLDER), each on a place in it:\n1. a spot near the top (x 50%, y 10%): too tight')
 })
+
+test('browseSteps: laki browser batch runs each op in order, stops at the first that fails and says which', async () => {
+  const { browseSteps, stepsSay } = await import('../src/shared/tools.ts')
+  const ran: string[] = []
+  const rpc = (async (p: any) => {
+    ran.push(p.op)
+    if (p.op === 'click') throw new Error('no element matches "button[type=submit]"')
+    return p.op === 'text' ? { text: 'Welcome' } : { url: 'http://localhost:3000/login', changes: { added: [], gone: [] }, errors: [], blocked: [] }
+  }) as never
+  const r = await browseSteps(rpc, 'w1', [{ op: 'open', url: '/login' }, { op: 'text' }, { op: 'click', selector: 'button[type=submit]' }, { op: 'screenshot' }])
+  assert.deepEqual(ran, ['open', 'text', 'click'], 'nothing after the failed one')
+  assert.equal(r.done.length, 2)
+  assert.deepEqual(r.failed, { n: 3, op: 'click', error: 'no element matches "button[type=submit]"' })
+  assert.match(stepsSay(r), /^step 1 open: .*\nstep 2 text: Welcome\nstep 3 click failed: no element matches/)
+  assert.equal((await browseSteps(rpc, 'w1', [{ op: 'batch' }])).failed?.error, 'a batch in a batch')
+  await assert.rejects(browseSteps(rpc, 'w1', []), /1 to 50 steps/)
+})
+
+test("accountMark: an account's letters (its initials, else yours) and a color none of the agent's others has", async () => {
+  const { accountMark } = await import('../src/shared/types.ts')
+  const all = [{ id: 'a', name: 'Work mail' }, { id: 'b', name: 'Claude 2' }, { id: 'c', name: 'side', color: 'red' }]
+  assert.deepEqual(all.map(x => accountMark(x, all)), [{ letters: 'WM', color: 'orange' }, { letters: 'C2', color: 'yellow' }, { letters: 'SI', color: 'red' }])
+  assert.equal(accountMark({ id: 'a', name: 'x', letters: 'zz' }, []).letters, 'ZZ')
+  assert.equal(accountMark({ id: 'r', name: '🚀 Rocket' }, []).letters, '🚀R', 'an emoji whole')
+})
+
+test('laki_browser op batch: each step as browse takes it (expect_url its expect), what ran then the failed one thrown', async () => {
+  const { tools } = await import('../src/shared/tools.ts')
+  const sent: any[] = []
+  const rpc = (async (_m: string, p: any) => (sent.push(p), p.op === 'click' ? Promise.reject(new Error('no element matches "#go"')) : { url: 'http://localhost:3000/', title: '' })) as never
+  const browser = tools(rpc).find(t => t.name === 'laki_browser')!
+  assert.match(String(await browser.run({ ws: 'w1', op: 'batch', steps: [{ op: 'open', url: '/login' }, { op: 'fill', selector: '#e', text: 'a@b.co', expect_url: '/login' }] })), /^step 1 open: .*\nstep 2 fill: /)
+  assert.deepEqual([sent[1].ws, sent[1].op, sent[1].selector, sent[1].text, sent[1].expect], ['w1', 'fill', '#e', 'a@b.co', '/login'])
+  await assert.rejects(browser.run({ ws: 'w1', op: 'batch', steps: [{ op: 'open' }, { op: 'click', selector: '#go' }, { op: 'text' }] }), /step 1 open: .*\nstep 2 click failed: no element matches "#go"$/)
+  await assert.rejects(browser.run({ ws: 'w1', op: 'batch' }), /steps, a list/)
+})
+
+test("laki_schedule_set: only what's given, by scheduleSet's names; Laki AI's workflow saves said as its own (aiRpc)", async () => {
+  const { aiRpc, skillTools } = await import('../src/shared/tools.ts')
+  const sent: any[] = []
+  const rpc = (async (m: string, p: any) => (sent.push([m, p]), {})) as never
+  const set = skillTools(rpc).find(t => t.name === 'laki_schedule_set')!
+  await set.run({ id: 's1', preset: 'codex', where: 'same', fresh: true, workflow: 'nightly', notify: 'always', missed: 'skip', max_minutes: 30, keep: 2, keep_tabs: 1, group: 'Ops' })
+  assert.deepEqual(Object.fromEntries(Object.entries(sent[0][1]).filter(([, v]) => v !== undefined)), { id: 's1', preset: 'codex', ws: 'same', fresh: true, workflow: 'nightly', notify: 'always', missed: 'skip', maxMinutes: 30, keep: 2, keepTabs: 1, group: 'Ops' })
+  await aiRpc(rpc)('flowSave', { id: 'x', text: '', by: 'agent' })
+  assert.equal(sent[1][1].by, 'ai')
+})

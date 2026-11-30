@@ -3,6 +3,30 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- When the Mac runs short on memory or is overloaded, the status bar says so and names the agents holding the most memory, each one click from sleep; agents can ask `laki load` before a heavy build or test run.
+- Draw on a picture in the prompt box before sending: its pencil opens the screenshot editor (crop, arrows, text, boxes) and *Done* puts the marked-up one in its place.
+- A card above an agent's prompt says when its workspace's branch changed since its last turn (*Branch changed: feature → main*), with *Switch back* and *Keep*.
+- Each added Claude or Codex account gets two letters and a color of its own on its tabs (Settings › Agents & profiles to change them), so you see which account a tab spends.
+- The Reader lists a web search's pages and a file search's files under the step that found them: a click opens the page, or the file at its first match.
+- Diagrams zoom with ⌘-scroll or a pinch, pan with a drag, and their corner drags them taller; a double click fits them again.
+- A Browsers page that plays sound shows a speaker on its row: a click mutes just that page.
+- *Needs you sound* (Settings › Notifications): a sound of its own for an ask or a permission, so you can tell by ear whether to come now.
+- `laki browser batch` runs a browser flow (fill, click, wait, read) in one call from a list of steps, stopping at the first that fails.
+- Laki's MCP tools say which only read and which delete or overwrite, so agents' apps can run the read ones without asking.
+- Push to talk: hold Right Option in any app to talk to an agent, let go to send (Settings › Voice › Talk key). [Try it](laki://settings/voice)
+- The Reader's *Load earlier messages* shows a long chat past its newest 400, without the page jumping.
+- Hold Fn to talk listens for the key instead of checking it 25 times a second: no CPU while you're not talking.
+- The menu bar's Inbox ends with what agents cost today; a click opens Usage.
+- View › Hide Sidebar says Show Sidebar while it's hidden.
+- Linux: an update's download shows its progress, in percent and MB.
+- Laki AI keeps what a long chat decided: once its earlier turns no longer fit, it writes a short summary of them (one call every few turns, in the call log with its cost) instead of their first words.
+- Pi's own cost of each answer counts in Usage, so a model Laki has no price for is priced too.
+- issue.labeled works for a project on an SSH host: its extensions hear GitHub's labels.
+- Ask Laki AI to change a scheduled task (its times, prompt, agent, where it runs, time limit…) or a workflow's settings (budget, inputs' defaults, timeouts, model): a settings-only change keeps the workflow running, no new *Save* needed.
+- An extension's button in the top bar is as high as the buttons beside it.
+
 ## 0.71.0 · Nov 29, 2026
 
 - Search (⇧⌘P) looks in your chats, notes and memory too: *Files*, *Chats*, *Notes & Memory* or *All* in one list, and Enter opens the chat in the Reader, the note or the Memory.

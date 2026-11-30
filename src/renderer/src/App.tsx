@@ -255,6 +255,7 @@ export function App() {
   keyNow.current = sideKey // the kind in sight when it's called: a timer's ring is an older render's
   const narrowNow = useRef(narrow)
   narrowNow.current = narrow
+  useEffect(() => bridge?.sidebarState?.(sideOpen || bare), [sideOpen, bare]) // View's Hide Sidebar or Show Sidebar (bare: nothing to toggle)
   const setSideOpen = (v: boolean | ((o: boolean) => boolean)) => bareNow.current || (narrowNow.current ? setDrawer(v) : setSideOpens(m => (k => ({ ...m, [k]: typeof v === 'function' ? v(m[k] ?? m.projects ?? true) : v }))(keyNow.current)))
   useDrawerSwipe(narrow, sideOpen, setSideOpen)
   useEffect(() => {
@@ -644,7 +645,9 @@ export function App() {
   }, [resetAt])
   const dockBar = view ? dockProgress(view) : -1 // U15: a Ship or a workflow run at work: the Dock's progress bar
   const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain')) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
-  const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked], trayQuiet, dockBar, inboxItems])
+  // the Inbox's Today line (costs on, not in Recording mode): its click opens Usage
+  const inboxSum = inboxItems && view?.today && view.settings.costs !== false && !view.settings.recording ? { today: `Today $${view.today.cost.toFixed(2)}` } : undefined
+  const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked], trayQuiet, dockBar, inboxItems, inboxSum])
   // Handoff: remote access's address while it runs, with Settings' switch on (main offers only a lasting https one)
   const rem = view?.remote
   useEffect(() => bridge?.handoff?.(view?.settings.remoteHandoff && rem?.url ? { url: rem.url, via: rem.via, host: rem.host } : null), [view?.settings.remoteHandoff, rem?.url, rem?.via, rem?.host])
@@ -669,7 +672,7 @@ export function App() {
       })
       .catch(() => {})
   }, [schedOn, view?.settings.loginAsked])
-  useEffect(() => bridge?.badge?.(trayItems.length, trayItems, view?.settings.menuBar !== false, !!view?.settings.recording, trayInfo || trayQuiet ? { ...trayInfo, quiet: trayQuiet } : undefined, dockBar, inboxItems), [trayKey])
+  useEffect(() => bridge?.badge?.(trayItems.length, trayItems, view?.settings.menuBar !== false, !!view?.settings.recording, trayInfo || trayQuiet ? { ...trayInfo, quiet: trayQuiet } : undefined, dockBar, inboxItems, inboxSum), [trayKey])
   // the remote page installed as an app: its icon's badge, the same count (its service worker sets it as a push comes)
   const pageBadge = !bridge && view ? badgeOf(view) : 0
   useEffect(() => {
@@ -830,6 +833,7 @@ export function App() {
     ...(talkOn && { talk: pool }), ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
     ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
     ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !((view?.dnd?.until ?? 0) > Date.now()) && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }),
+    ...(talkOn && fs?.talkHold === 'rightOption' && !fs?.recording && !((view?.dnd?.until ?? 0) > Date.now()) && { hold: true }) /* Q15: never in Quiet or Recording mode */,
     ...(talkOn && aiOn(fs) && fs?.voice?.speak === 'short' && !fs?.recording && !((view?.dnd?.until ?? 0) > Date.now()) && { speak: true }) /* never in Quiet or
     Recording mode */, ...(fs?.voice?.route !== false && { route: { projects: (view?.projects ?? []).filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })),
     note: fs?.voice?.routeNote !== false, todo: fs?.voice?.routeTodo !== false, aiWord: fs?.voice?.aiWord, fixes: fs?.voice?.fixes } }) } // Q5: Route by first
@@ -1086,6 +1090,7 @@ export function App() {
     else if (l?.to === 'uikit') setDialog({ uikit: true, ...(l.icons && { icons: true }), ...(l.can && { can: true }) })
     else if (l?.to === 'starters') setDialog('starters')
     else if (l?.to === 'toolbar') setDialog('toolbar')
+    else if (l?.to === 'usage') setDialog('usage')
     else toast(`Laki can't open ${link.slice(0, 80)}`)
   }, [link, view])
 
@@ -2102,7 +2107,7 @@ export function App() {
     dismiss: tab => call('failDismiss', { tab }),
     draft: (tab, text) => api.call('tabDraft', { tab, text: text && maskSecrets(text) }), // a pasted secret kept masked (secretHint)
     setMode: (tab, mode) => call('tabMode', { tab, mode }),
-    read: (tab, v) => api.call('chatRead', { tab, v }),
+    read: (tab, v, limit) => api.call('chatRead', { tab, v, ...(limit && { limit }) }),
     keys: (tab, data) => void api.call('input', { tab, data }).catch(() => {}), // ←/→ between its questions
     bgOutput: (tab, id) => api.call('bgOutput', { tab, id }),
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),
@@ -2121,7 +2126,7 @@ export function App() {
     openProof: (t, path) => openFile({ ws: t.workspace, path, storage: true }),
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),
     files: t => (w => (w ? api.call<FileList>('files', { ws: w.id }).then(r => ({ files: r.files, root: w.path })) : Promise.resolve({ files: [] })))(view?.workspaces.find(x => x.id === t.workspace)), // #8: its answers' paths
-    openAt: (t, path, line, editor) => (w => w && (editor ? panelApi(w).openFile(path) : panelApi(w).preview(path, line)))(view?.workspaces.find(x => x.id === t.workspace)),
+    openAt: (t, path, line, editor) => (w => w && (p => (editor ? panelApi(w).openFile(p) : panelApi(w).preview(p, line)))(path.startsWith(`${w.path}/`) ? path.slice(w.path.length + 1) : path))(view?.workspaces.find(x => x.id === t.workspace)), // an absolute one inside it (Glob's): as the panel reads it
     drag: bridge?.dragOut && ((t, path) => (w => w?.path && !w.host && bridge!.dragOut!(`${w.path}/${path}`, w.path))(view?.workspaces.find(x => x.id === t.workspace))),
     spend: hasCap(view, 'ws.spend') ? t => call<SpendView>('wsSpend', { ws: t.workspace }) : undefined,
     turnChips: (t, marks) => <TurnChips marks={marks} widgets={view?.widgets ?? []} open={m => setDialog({ widget: m.widget, turn: { tab: t.id, at: m.at }, back: dialog })} />,
@@ -2182,6 +2187,21 @@ export function App() {
   // Settings › Resources' memory budget (shared/browserBudget.ts): over it, the oldest hidden page nothing holds is unloaded,
   // the way Stop does; opening it loads its saved address. budgetSaid: why nothing could be, for that page
   const guests = useRef(new Map<string, number>())
+  // a Browsers page's sound (main's browser-audio): its sidebar row's speaker, a click mutes it or not (main's browser-mute).
+  // A muted one keeps it till unmuted, heard or not. ponytail: a page unloaded while heard keeps it till a click
+  const [sound, setSound] = useState<Record<string, 'on' | 'muted'>>({})
+  const soundSet = (ws: string, to?: 'on' | 'muted') => setSound(({ [ws]: _, ...rest }) => (to ? { ...rest, [ws]: to } : rest))
+  useEffect(() => {
+    bridge?.onBrowserAudio?.((id, on) => {
+      const ws = [...guests.current].find(([, g]) => g === id)?.[0]
+      if (ws) setSound(({ [ws]: was, ...rest }) => (was === 'muted' ? { ...rest, [ws]: was } : on ? { ...rest, [ws]: 'on' } : rest))
+    })
+  }, [])
+  const muteWs = (ws: string) => {
+    const id = guests.current.get(ws)
+    if (!id || !bridge?.browserMute) return soundSet(ws)
+    bridge.browserMute(id, sound[ws] !== 'muted').then(r => soundSet(ws, r?.muted ? 'muted' : r?.on ? 'on' : undefined), () => {})
+  }
   const usedAt = useRef(new Map<string, number>())
   const budgetSaid = useRef('')
   useEffect(() => {
@@ -2442,7 +2462,7 @@ export function App() {
     todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, video, view, waits, watches,
     whereNow, wideBar, widgetApi, ws, wsActions, wsAt, wsHere, wsMore, zoom, cur,
     AI_TIP, achMore, aiFab, aiFloat, behindMenu, branchFull, connected, fly, infoOf, limits, noBar, pageBar, portStop, portUp, ports, problem, readerApi, setBranchFull, shortBranch, toAi, tracked, tunnelApi, turnApi, upd,
-    artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, welcomeSample, workerAsks, wsFiles,
+    artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, welcomeSample, workerAsks, wsFiles,
     drag,
     alwaysAllow, glow, hung, keyOffer, locked, news, newsSeen, oldSkills, restartDaemon, setGlow, setHung, setKeyOffer, setLink, setOldSkills, setTroubleSeen, skillsLater, troubleSeen, updateSkills,
   }

@@ -240,7 +240,8 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const needs = wt.some(needsYou)
     const cs = clashes.get(w.id)
     // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones)
-    const deps = [w, pin, crew.length, crewSum, settings, view.projects, view.widgets, view.flows, narrow, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), cs && clashTip(cs), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
+    const heard = w.browser !== undefined ? app.sound[w.id] : undefined // a Browsers page's sound: its speaker
+    const deps = [heard, w, pin, crew.length, crewSum, settings, view.projects, view.widgets, view.flows, narrow, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), cs && clashTip(cs), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
         className={`ws ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${rows.at('ws', w.id)}`}
@@ -278,6 +279,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
           </span>
         )}
         {queued > 0 && <span className="badge">+{queued}</span>}
+        {heard && <button className={`ws-sound ${heard}`} aria-label={heard === 'muted' ? 'Unmute this page' : 'Mute this page'} data-tip={heard === 'muted' ? 'Muted: click to hear it' : 'Playing sound: click to mute it'} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().muteWs(w.id))}><Icon name={heard === 'muted' ? 'volumeX' : 'volume'} size={12} /></button>}
         {dropOn === w.id && <span className="ws-drop">{(a => (a ? `to ${a.name}` : w.pending ? 'its agent starts later' : 'to a new agent'))(dropAgent(w))}</span>}
         <span className="spacer" />
         {st && !st.busy && (simple || !['conflict', 'ci'].includes(st.id)) /* its ⚠ and red mark say those (B4: a simple row has no marks) */ && <span className={`ws-step t-${st.tone ?? 'none'}`} aria-label={STEP_CHIP[st.id] ?? st.label} data-tip={`${st.label}: ${st.tip}`} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().doStep(w, st)))}><Icon name={STEP_ICON[st.id]} size={11} /><span className="ws-step-w">{STEP_CHIP[st.id] ?? st.label}</span></span>}

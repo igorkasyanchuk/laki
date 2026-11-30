@@ -106,10 +106,12 @@ export function updater(send: (s: UpdateState) => void) {
       const f = appImage()
       if (!f) return set({ status: 'error', error: "This copy isn't an AppImage Laki can replace: download it instead" }), s
       const v = s.latest.version
-      set({ status: 'downloading', error: undefined })
-      void appImageGet({ f, base: `https://github.com/${RELEASES}/releases/download/v${v}`, version: v, arch: process.arch, fetch: (u, o) => net.fetch(u, o) }).then(
-        p => ((part = p), set({ status: 'ready', back: undefined })),
-        (e: Error) => set({ status: 'error', error: `The download failed: ${e.message}` }),
+      set({ status: 'downloading', error: undefined, bytes: undefined })
+      let told = 0 // its bytes so far to Settings, 5 a second at most
+      const progress = (got: number, all: number) => s.status === 'downloading' && Date.now() - told >= 200 && ((told = Date.now()), set({ bytes: { got, all } }))
+      void appImageGet({ f, base: `https://github.com/${RELEASES}/releases/download/v${v}`, version: v, arch: process.arch, fetch: (u, o) => net.fetch(u, o), progress }).then(
+        p => ((part = p), set({ status: 'ready', back: undefined, bytes: undefined })),
+        (e: Error) => set({ status: 'error', error: `The download failed: ${e.message}`, bytes: undefined }),
       )
       return s
     }

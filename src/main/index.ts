@@ -197,6 +197,7 @@ app.on('web-contents-created', (_e, wc) => {
     guest.on('did-navigate', () => ((g.typed = false), (g.media = 0))) // a new document: what was typed in the last one is gone anyway
     guest.on('media-started-playing', () => g.media++) // per player: one pausing leaves the others
     guest.on('media-paused', () => (g.media = Math.max(0, g.media - 1)))
+    guest.on('audio-state-changed', e => !wc.isDestroyed() && wc.send('browser-audio', guest.id, e.audible)) // its sidebar row's speaker (browser-mute)
     guest.on('before-input-event', (_e, i) => {
       if (i.type === 'keyDown' && !NOT_TYPING.test(i.key) && (!(i.meta || i.control) || /^[vxz]$/i.test(i.key))) g.typed = true // IME and dead keys too: uncertain counts
     })
@@ -222,6 +223,13 @@ ipcMain.handle('browser-mem', (e, ids: unknown) => {
   if (e.sender !== win?.webContents || !Array.isArray(ids)) return null
   const pids = new Set(ids.map(guestOf).flatMap(wc => wc?.getOSProcessId() || []))
   return { kb: app.getAppMetrics().reduce((n, m) => n + (pids.has(m.pid) ? m.memory.workingSetSize : 0), 0) }
+})
+// a Browsers page muted or not (its sidebar row's speaker): whether it's muted now and heard (playing, muted or not)
+ipcMain.handle('browser-mute', (e, id: unknown, muted: unknown) => {
+  const wc = e.sender === win?.webContents ? guestOf(id) : undefined
+  if (!wc) return null
+  wc.setAudioMuted(muted === true)
+  return { muted: wc.isAudioMuted(), on: wc.isCurrentlyAudible() }
 })
 ipcMain.handle('browser-guard', async (e, id: unknown) => {
   if (e.sender !== win?.webContents) return 'can’t tell what it’s doing'

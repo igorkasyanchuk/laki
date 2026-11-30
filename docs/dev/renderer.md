@@ -65,7 +65,9 @@ ones opened since start stay mounted, `visibility: hidden`) is a `<webview>` in 
 place and gives a `window.open` popup (`disposition` new-window: a sign-in's) a small sandboxed window in the same
 session, its opener kept (`allowpopups` plus `setWindowOpenHandler`), a link to a new tab (`disposition` background-tab: a middle click or ⌘-click, or the menu's *Open Link in New Tab*;
 foreground-tab: target=_blank, selected) goes to the app as `browser-tab` (preload's `onBrowserTab`), App's `quickNew`
-with its `url`: a Browsers workspace of its own, named by its host until its title (⌘T or the tab bar's + there: an
+with its `url`: a Browsers workspace of its own (a page that plays sound: main's `audio-state-changed` as `browser-audio`,
+App's `sound` by workspace, a speaker on its sidebar row, `.ws-sound`, that mutes it through `browser-mute`; muted, it
+keeps the speaker till unmuted), named by its host until its title (⌘T or the tab bar's + there: an
 empty one; ⌘W: App's `closePage`, `wsRm` at once, the next one of the project selected, Undo a `quickNew` of its URL;
 from inside the page, main's `before-input-event` takes ⌘W and ⌘T from it and sends `browser-key`, preload's
 `onBrowserKey`, App's keys as if typed there); a right click is main's `pageMenu` (link, image, selection or field, back, forward, reload, Inspect Element: `inspectElement`; the toolbar's `</>`: the webview's `openDevTools`), its session gets `PREVIEW_OK` permissions only and Chrome's user
@@ -612,7 +614,10 @@ are tested in `test/units-more.test.ts`.
   window main keeps on top (`annotate()` in main, `bridge.annotate`): crop, arrow, text, rectangle, pen, six colors,
   ⌘Z, a note; *Add to prompt* sends the PNG and note to main (only from that window), which sends `shot` (png, note)
   to the app: the new-workspace page with the image and the note as its prompt. Vanilla TS; in a browser (the dev
-  server) a stand-in picture.
+  server) a stand-in picture. A prompt box's picture too (PromptInput's pencil, `bridge.drawOn`, main's `annotate-edit`
+  from Laki's own pages: the window, New workspace's, Laki AI's, a tab's own, the side panel's; the one that asked comes
+  to the front at Done): `annotate-image`'s `edit` hides the note and names the button *Done*, whose PNG goes back
+  as the call's answer (closed without: null) and replaces the picture (`keepFile` again, as if pasted there).
 - **`floater.ts`** (`floater.html`, the third renderer entry): the floating bubbles (Settings › Appearance;
   `settings.floater`, unset: on). App's `floats` (each workspace whose agent tab works or waits, waiting first, then
   `floaterRecent` (0-5, 3 unset) workspaces whose agent worked last, by `laki.active`, as `idle` or `done` (a fresh done first:
@@ -965,7 +970,9 @@ are tested in `test/units-more.test.ts`.
   `dbWorker.ts`: 256 MB, 5 s); Copy as CSV. ponytail: no editing yet, nor a host's database. ```` ```mermaid ```` blocks: `MarkdownView.tsx` `Mermaid`, the `mermaid` package imported on first use
   (`securityLevel: strict`), each chart an `<img>` of its SVG (inline, a brainstorm's 50 were 18k nodes that every
   next chart laid out again), in `FONT` (an image has no web fonts), drawn once ui.tsx' `useNear` says it nears the
-  screen, one at a time with a yield between (`turn`), kept by theme and text (`pics`, 200). `useNear` also holds back
+  screen, one at a time with a yield between (`turn`), kept by theme and text (`pics`, 200). Drawn, it's `Zoom`: ⌘-scroll
+  or a pinch (a wheel with ctrlKey, a non-passive listener) zooms 1× to 8× about the pointer (a `transform` on the
+  `<img>`), a drag pans once zoomed, a double click fits it and drops its height; CSS `resize: vertical` is its grip. `useNear` also holds back
   diagram.tsx' `DiagramView` (a React Flow each) until scrolled to; a prototype's frame is `loading="lazy"`.
 - **`shared/markdown.ts`**: `markdown` (blocks) and `inline` (shared: a shared tab's page renders it too): a Markdown file as a tree (GitHub's common subset; `html`: GitHub's text and a repo's files, `fromHtml` reads its tags into the same tree, `<details>` a `details` block, unknown tags and code left as text; never for what people and agents say), which
   `MarkdownView.tsx`'s `Markdown` (and `Folded`: a few lines, Show more) renders as React nodes (a table as `MdTable`: its hover
@@ -1085,7 +1092,7 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   tabIndex 0, Enter and Space) or carries a role of its own (a backdrop's `presentation`): `test/a11y.test.ts` `mute`.
   Inputs ring on `:focus-visible`; a PR's mark has a shape per state (merged, ×, dashed draft) and an `aria-label`;
   the context meters say their level in words (Usage.tsx `levelWord`).
-- **Settings › Notifications** (`notifications`, after General): Quiet (`p.quiet`), `notify` and `notifySound`, then
+- **Settings › Notifications** (`notifications`, after General): Quiet (`p.quiet`), `notify`, `notifySound` and `needsSound` (a waiting turn's), then
   `.nt-table` (settings.css: `.nt-wrap` scrolls it sideways on a phone): a row per event, a cell per place bound to the
   setting there is (`notifyOn` waiting, done, limit, usage with `usageAt`; CI failing is `notifyOn.waiting` too;
   `longTurn` in its row's words; `timerAlert` as macOS, `timerSound`; the phone's `webhook.waiting`/`done`, disabled
@@ -1874,7 +1881,9 @@ and its 39px-round pill would show it as a frame.
   edge) and `.app > main` (toward its left) to 0.992 with `brightness(0.92)` on `--spring-soft`, inside the
   no-preference media and off with Motion none. The side panel's and the sidebar's entrances take `--spring-soft` too.
 - **The Reader**: a folded run of tool calls is `.rd-tool-pill` (`text.ts` `toolSummary`: each tool once, a count or
-  its file's name, three at most), `ai-shimmer` on the last row while the tab runs; a chat's code block
+  its file's name, three at most); open, a search step's results (a line's `found`, share.ts `foundOf`: claude's
+  WebSearch pages, Grep's and Glob's files) are `FoundList` rows under it: a page opens in the browser, a file in the
+  side panel at its first match (`openAt`); `ai-shimmer` on the last row while the tab runs; a chat's code block
   (`MarkdownView.tsx` `Code` with `InChat`) has `.md-code-head` (its language, lines, ▷ Run, Copy with a check; a whole
   HTML page, Code | Preview: `.md-code-page`, `sandbox=""`, `text.ts` `sealed`); its paths (`pathAt`, `BARE_PATH`; none
   in a link's words) are `.md-file` links where `FileRefs` knows the files (the Reader's `ReaderApi.files`, read again

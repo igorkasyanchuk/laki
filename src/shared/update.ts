@@ -18,6 +18,7 @@ export type UpdateState = {
   held?: { version: string; until: number } // a newer release Settings' Update delay holds back until then (ms)
   passed?: string // R7: the newest release is one you chose to skip (Skip this version): not offered until a newer one is out
   back?: Back // #G1: Settings' Go back to <version>: the version before an update, kept and verified
+  bytes?: { got: number; all: number } // an AppImage's download so far (all: its size, 0 not said), while downloading: Settings' bar
   sandboxOff?: boolean // Linux: started with --no-sandbox (the AppImage's starter adds it where user namespaces are off: Ubuntu 23.10 and up), SANDBOX_DOCS says how to turn it on
 }
 // docs/install.md's AppArmor profile for the AppImage (Settings › Updates links it while Chromium's sandbox is off)

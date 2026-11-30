@@ -5,12 +5,13 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, statfsSync } from 'node:fs'
 import { stat, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { DISK_LOW, type DiskPart, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, SLEEP_AFTER, type Tab } from '../shared/types.ts'
+import { cpus, loadavg } from 'node:os'
+import { DISK_LOW, type DiskPart, wsShown, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, SLEEP_AFTER, type Tab } from '../shared/types.ts'
 import { dir, inRig } from './dir.ts'
 import { alertShow } from './alerts.ts'
 import { agyChat } from './agentUsage.ts'
 import { scanArtifacts } from './artifacts.ts'
-import { archivedTidy, bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, ports, prs, procs, projectConfig, queued, restoreNow, rt, rtOf, run, save, sessions, spawnTab, state, storageFull, storageTrash, tabStatus } from './core.ts'
+import { archivedTidy, bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, rt, rtOf, run, save, sessions, spawnTab, state, storageFull, storageTrash, tabStatus } from './core.ts'
 import { syncBranches } from './pr.ts'
 import { gitFacts } from './gitTidy.ts'
 import { Session } from './session.ts'
@@ -500,4 +501,42 @@ export async function diskLowTick() {
       .then(a => (a as { choice?: string }).choice === 'Make room…' && broadcast({ ev: 'ui', do: 'link', link: 'laki://settings/resources?spot=Disk' }))
       .catch(e => log(`disk low: ${(e as Error).message}`))
   }
+}
+
+// #1: the Mac short on memory or overloaded, every LAKI_LOAD_MS (30 s): macOS's memory pressure (sysctl
+// kern.memorystatus_vm_pressure_level: 1 normal, 2 warn, 4 critical; the kernel's own level, already steady) and the
+// 1-minute load over the cores, which enters a level at its mark and leaves it under a lower one (no flicker at the
+// edge): elevated from 2 per core (under 1.5 it's over), severe from 3 (under 2.5). The view's load while either is
+// up (the status bar's pill, with the three agents holding the most memory to put to sleep), told again only as its
+// level or cause changes; laki load reads it fresh (agents, before a heavy build or test run). Off a Mac: the load
+// alone. <data>/test-load: a test's { mem, perCore } (a rig's daemon only)
+const CPU_MARKS: [number, number][] = [[2, 1.5], [3, 2.5]]
+let sample = { mem: 0, perCore: 0, cores: 1 }
+let cpuWas = 0 // the load's level at the last look
+export async function loadTick(now = Date.now()) {
+  const fake = inRig() && existsSync(join(dir, 'test-load')) ? (JSON.parse(readFileSync(join(dir, 'test-load'), 'utf8')) as { mem?: number; perCore?: number }) : undefined
+  const raw = fake?.mem ?? (process.platform === 'darwin' ? Number((await run('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']).catch(() => ({ stdout: '1' }))).stdout.trim()) : 1)
+  const mem = raw >= 4 ? 2 : raw >= 2 ? 1 : 0
+  const cores = Math.max(1, cpus().length)
+  const perCore = fake?.perCore ?? loadavg()[0] / cores
+  const was = machine.load
+  const cpu = (cpuWas = CPU_MARKS.reduce((l, [enter, leave], i) => (perCore >= enter || (cpuWas > i && perCore >= leave) ? i + 1 : l), 0))
+  sample = { mem, perCore, cores }
+  const level = Math.max(mem, cpu) as 0 | 1 | 2
+  if (!level) return void (was && ((machine.load = undefined), log('load: back to normal'), changed()))
+  const why = mem >= cpu ? 'memory' : 'cpu'
+  const r = await resources().catch(() => undefined) // the heaviest now, each look: one put to sleep or closed meanwhile goes
+  const heavy = (r?.tabs ?? [])
+    .flatMap(x => (t => (t?.kind === 'agent' ? [{ tab: t.id, ws: t.workspace, name: (w => (w ? wsShown(w) : t.workspace))(state.workspaces.find(w => w.id === t.workspace)), agent: t.preset, mb: Math.round(x.rss / 1024) }] : []))(state.tabs.find(t => t.id === x.tab)))
+    .sort((a, b) => b.mb - a.mb)
+    .slice(0, 3)
+  const same = was && was.level === level && was.why === why && JSON.stringify(was.heavy.map(h => h.tab)) === JSON.stringify(heavy.map(h => h.tab))
+  if (same) return void Object.assign(was, { perCore, heavy }) // the same spell, the same agents: no new view
+  machine.load = { level, why, mem, perCore, cores, since: was?.since ?? now, heavy }
+  if (!was || was.level !== level || was.why !== why) log(`load: ${why === 'memory' ? `memory pressure ${['normal', 'warn', 'critical'][mem]}` : `${perCore.toFixed(1)} per core`}, ${level === 2 ? 'severe' : 'elevated'}`)
+  changed()
+}
+export async function loadNow() {
+  await loadTick()
+  return { level: machine.load?.level ?? 0, ...sample, ...(machine.load && { why: machine.load.why, since: machine.load.since, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) }) } // Recording mode: a private one's name not said, as view()'s
 }

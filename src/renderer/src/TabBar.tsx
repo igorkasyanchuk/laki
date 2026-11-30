@@ -4,7 +4,7 @@ import type { AppBase, AppCtx } from './appCtx'
 import { type RoleLayout, type SavedLayout, type Role, fillRoles, tabsOf, toRoles, LAYOUT_PRESETS, allAgents } from '../../shared/layout'
 import { type PanelTab, RunButton } from './SidePanel'
 import { askText, type MenuItem, ON, Icon, colorVar, TurnTime, IconButton, act, MidText, titleDbl, Kept } from './ui'
-import { type TabView, GOAL_SAYS, HOME_ACCOUNT, PERMS, creatorOf } from '../../shared/types'
+import { accountMark, type TabView, GOAL_SAYS, HOME_ACCOUNT, PERMS, creatorOf } from '../../shared/types'
 import { ctxPct, ctxText, usageText, level, levelWord, Ring } from './Usage'
 import { colorOf, tabGlyph, wsName } from './appCtx'
 import { timeLeft } from './Tunnel'
@@ -158,9 +158,11 @@ export function TabList({ app }: { app: AppCtx }) {
         const ctx = ctxOn ? ts.flatMap(t => t.context ?? []).sort((a, b) => ctxPct(b) - ctxPct(a))[0] : undefined // a split's: the fullest
         const isNew = fresh(ts[0]?.id)
         const accounts = ts.map(t => accountsOf(t.preset).find(a => a.id === t.account)?.name)
+        // #9: an added account's letters and color on its tab (the agent's own sign-in: none)
+        const marks = ts.map(t => (all => (a => (a ? accountMark(a, all) : undefined))(all.find(a => a.id === t.account)))(accountsOf(t.preset).filter(a => a.id !== HOME_ACCOUNT)))
         // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones); its
         // handlers call the latest app's (ui.tsx Kept)
-        const deps = [g === group && !reviewOn, gi, keyOff, settings, ctxOn, costsOn, ctxLook, narrow, isNew, accounts.join('\0'), kt('Close', 'closeTab'), ts.some(t => t.runAt || t.share) && Math.floor(Date.now() / 10_000) /* its tip's time: running, shared */, ts.length, ...ts]
+        const deps = [g === group && !reviewOn, gi, keyOff, settings, ctxOn, costsOn, ctxLook, narrow, isNew, accounts.join('\0'), marks.map(m => m && m.letters + m.color).join(), kt('Close', 'closeTab'), ts.some(t => t.runAt || t.share) && Math.floor(Date.now() / 10_000) /* its tip's time: running, shared */, ts.length, ...ts]
         const L = () => app.cur.current
         return <Kept key={ts[0]?.id} deps={deps} render={() => (
           <div
@@ -177,6 +179,7 @@ export function TabList({ app }: { app: AppCtx }) {
             data-tip={tabTip(ts, { ctxOn, costsOn, key: gi + keyOff < 9 ? `⌘${gi + 1 + keyOff}` : undefined, account: t => accounts[ts.indexOf(t)] })}
           >
             <Glyph s={ts.length > 1 ? rollup(ts) : ts[0] ? tabGlyph(ts[0]) : 'idle'} />
+            {marks.map((m, i) => m && <span key={ts[i].id} className="acct-badge" style={{ '--acct': `var(--tc-${m.color})` } as CSSProperties} aria-label={`Account: ${accounts[i]}`}>{m.letters}</span>)}
             <MidText text={ts.map(t => t.name).join(' · ')} />
             {ts.some(t => t.compacting) && <span className="tab-compact">Compacting…</span>}
             {ts.some(retrying) && <span className="tab-compact">Retrying…</span>}

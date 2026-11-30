@@ -490,9 +490,11 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   listeners from the module's load, before App's keys, `stopImmediatePropagation`; the mic opens after `HOLD_MS`, so a tap
   or Fn + a key never opens it; another key while held or Esc drops it, Esc while it's written down too; under
   `SHORT_MS`: *Too short*; on macOS Chromium drops Fn's own key events, a flagsChanged of keyCode 63, so main's `fnWatch`
-  polls NSEvent's modifier flags through osascript's JXA every `FN_MS` while Laki is the front app (`front`, or `fnFocus`:
-  a page that asked has the focus, the AI or new-workspace window over another app) and a page asked
-  (`fn-watch`), and sends the focused one `fn` down or up: voice.ts' `fnDown`, never with another key held (`down`);
+  runs osascript's JXA with an NSEvent global monitor of flagsChanged in NSApp's run loop (no poll: idle, no CPU; no
+  Accessibility or Input Monitoring, which only keys need), saying each change of Fn (1) and Right Option alone (2, Q15's
+  Push to talk: `floats.hold`, `holdFlag`), while Laki is the front app (`front`, or `fnFocus`: a page that asked has the
+  focus, the AI or new-workspace window over another app) and a page asked (`fn-watch`), or all the time while Push to
+  talk is on (killed as Laki quits), and sends the focused one `fn` down or up: voice.ts' `fnDown`, never with another key held (`down`);
   Q6: Fn's rules are `talk.ts` `fnStep`, pure (`test/talk.test.ts`): hold, a double tap's lock (`TAP2_MS`, each press
   under `HOLD_MS`; `settings.voice.lock`), the next press's stop, a key, a blur, a recording ended elsewhere (`end`), and `other`: a recording
   the mic button or a screenshot started (`voiceStart` `'free'`; the bar: *Fn or the mic*) stops at a press, as a locked one;
@@ -581,7 +583,15 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   `selector`, `text` (fill's, select's option), `to` (drag's target), `key` (press's: `keyEvent` checks it first),
   `px`/`edge` (scroll's), `off` (check's), `act`/`n` (tabs': list, new, select, close), `expect`) goes to the newest client whose `view` says `browse` as a `browse`
   event (`req`: its id; an `id` would make it a reply), and waits up to 30 s for its `browseDone` (`id`, `ok`, `result` or `error`); a screenshot's PNG is saved
-  (`imageSave`) and its path returned. The CLI's `laki browser`, MCP's `laki_browser`.
+  (`imageSave`) and its path returned. The CLI's `laki browser`, MCP's `laki_browser`. `laki browser batch` (steps from
+  stdin, a line each as after `laki browser`) and `laki_browser`'s `op: 'batch'` (`steps`, a list of its own inputs) run
+  them in order through `browse` (shared/tools.ts `browseSteps`, `STEPS_MAX` 50): the first that fails stops them, its
+  number, op and error said (`stepsSay`; the CLI exits 1, MCP's result is an error).
+- `load` (OPEN, an agent's too): the Mac's memory pressure and load now (resources.ts `loadNow`: `loadTick` first), `{
+  level, mem, perCore, cores }` and while a level holds `why`, `since`, `heavy`; `laki load`. The view's `load` while it
+  holds (docs/dev/scans.md).
+- `branchCard` (`ws`, `act`: keep or back; the user's: AGENT_NO): the Branch changed card (pr.ts): keep sets `turnBranch`
+  to the branch now, back runs `git checkout <turnBranch>` (git's refusal said) and follows it at once.
 
 WebSocket events:
 - `state`: the whole view, debounced 30 ms; whole only for your window (a local connection of no tab: `own`), else
@@ -641,7 +651,9 @@ window: it can run the agent browser). Tabs on screen in a focused window get no
 
 `src/cli/mcp.ts`, `laki mcp`: JSON-RPC 2.0 over stdio, a message per line (`initialize` echoes the client's
 protocol version; `tools/list`, `tools/call`, `ping`, `resources/list`, `resources/templates/list`, `resources/read`,
-`prompts/list`, `prompts/get`; notifications get no answer, other methods -32601). Resources: `laki://ws/<id>/diff` (the
+`prompts/list`, `prompts/get`; notifications get no answer, other methods -32601). Each listed tool carries a `title` and MCP's
+annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`, all said: shared/tools.ts `mcpHints` of a `Tool`'s required
+`title`, `does` and `world`); an extension's tool is never read only, destructive by MCP's default, open world. Resources: `laki://ws/<id>/diff` (the
 `laki_diff` tool's `diff`, cut at 200 KB with a note), `laki://ws/<id>/plan` (its tabs' plans from `state` as a Markdown
 checklist, `planMd`), `laki://project/<id>/memory` (the `laki_memory` tool's): listed for `$LAKI_WORKSPACE`'s own in a tab,
 every live one otherwise (a trusted client's `state` keeps to its projects); read through those same calls, so their gates

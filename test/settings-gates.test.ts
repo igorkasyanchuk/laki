@@ -16,4 +16,5 @@ test("every Settings key is an agent's to change (the look and layout) or said t
   assert.deepEqual([...AGENT_SETTINGS_OK, ...AGENT_SETTINGS_NO].filter(k => !keys.includes(k)), [], 'no longer a setting')
   assert.deepEqual([...AGENT_SETTINGS_OK].filter(k => REMOTE_KEYS.test(k)), [], "a phone's no is an agent's no")
   for (const k of ['memory', 'flowVars', 'storageDir', 'worktrees', 'notify', 'env', 'presets']) assert.ok(AGENT_SETTINGS_NO.has(k), k)
+  for (const k of ['talkOn', 'talkKey', 'talkConvo', 'talkHold']) assert.ok(AGENT_SETTINGS_NO.has(k) && REMOTE_KEYS.test(k), `${k}: a global key or the mic from any app, neither an agent's nor a phone's`)
 })

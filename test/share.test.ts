@@ -4,11 +4,29 @@ import assert from 'node:assert/strict'
 import { appendFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { chatOf, redact, shareBody, shareMd } from '../src/daemon/share.ts'
+import { chatOf, meterCost, meterNew, meterOf, redact, shareBody, shareMd } from '../src/daemon/share.ts'
+import { costOf, partsTokens } from '../src/shared/types.ts'
 import { fresh, until } from './helpers.ts'
 
 const line = (o: object) => `${JSON.stringify(o)}\n`
 const claudeSays = (type: 'user' | 'assistant', content: unknown, more = {}) => line({ type, message: { role: type, content }, ...more })
+
+test("#10: a search step's results on its tool line (found): WebSearch's pages, Grep's files with their first line and count, Glob's; a failed one none; read a chunk at a time", () => {
+  const use = (id: string, name: string, input: object) => claudeSays('assistant', [{ type: 'tool_use', id, name, input }])
+  const res = (id: string, r: object, err = false) => claudeSays('user', [{ type: 'tool_result', tool_use_id: id, content: 'x', ...(err && { is_error: true }) }], { toolUseResult: r })
+  const out: any[] = []
+  chatOf('claude', claudeSays('user', 'find it') + use('t1', 'Bash', { command: 'ls' }) + use('t2', 'WebSearch', { query: 'electron mute' }), out)
+  chatOf('claude', res('t2', { query: 'electron mute', results: [{ tool_use_id: 's', content: [{ title: 'webContents', url: 'https://www.electronjs.org/docs/api/web-contents' }, { title: 'bad', url: 'javascript:alert(1)' }] }, 'a summary'] }) +
+    use('t3', 'Grep', { pattern: 'mute' }) + use('t4', 'Glob', { pattern: '**/*.tsx' }) + use('t5', 'Grep', { pattern: 'x' }) +
+    res('t3', { mode: 'content', filenames: [], content: 'src/a.ts:12:mute()\nsrc/a.ts:40:muted\nsrc/b/c.ts:3-  mute' }) + res('t4', { filenames: ['src/App.tsx', 'src/ui.tsx'], numFiles: 2 }) + res('t5', { mode: 'files_with_matches', filenames: ['x.ts'] }, true), out)
+  const tool = out.find(x => x.who === 'tool')
+  assert.equal(tool.text.split('\n').length, 5)
+  assert.deepEqual(tool.found, [
+    { step: 1, kind: 'web', query: 'electron mute', items: [{ title: 'webContents', url: 'https://www.electronjs.org/docs/api/web-contents' }] },
+    { step: 2, kind: 'files', items: [{ path: 'src/a.ts', line: 12, n: 2 }, { path: 'src/b/c.ts', line: 3, n: 1 }] },
+    { step: 3, kind: 'files', items: [{ path: 'src/App.tsx' }, { path: 'src/ui.tsx' }] },
+  ])
+})
 
 test('share: transcripts as what was said, Markdown, the page escaped', () => {
   const claude =
@@ -177,4 +195,18 @@ test("pi: its session file as what was said (chatOf): your words, its answers, i
   await rig.rpc('input', { tab: tab.id, data: 'use a tool\r' })
   const r2 = await until(async () => (x => x.said?.length === 5 && x)(await rig.rpc('chatRead', { tab: tab.id, v: r.v })), 'the next turn')
   assert.deepEqual(r2.said.slice(2).map((s: any) => [s.who, s.text, s.fail]), [['you', 'use a tool', undefined], ['tool', 'Bash: npm test', 1], ['agent', 'answer: use a tool', undefined]])
+})
+
+test("pi's own cost: usage.cost (a number or its total) as it is; none, 0 or a wild one: Laki's prices; tokens without it", () => {
+  const ans = (id: string, model: string, cost?: unknown) => JSON.stringify({ type: 'message', id, timestamp: '2026-11-29T10:00:00.000Z', message: { role: 'assistant', model, usage: { input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, ...(cost !== undefined && { cost }) } } }) + '\n'
+  const m = meterOf('pi', ans('a', 'claude-sonnet-4-5', { input: 0.003, output: 0.0015, total: 0.0045 }) + ans('b', 'claude-sonnet-4-5', 0.01) + ans('c', 'kimi-k9', { total: 0.002 }) + ans('d', 'claude-haiku-4-5') + ans('e', 'local-q', { total: 0 }) + ans('f', 'claude-haiku-4-5', 5000), meterNew())
+  assert.ok(Math.abs(m.by['claude-sonnet-4-5'].usd - 0.0145) < 1e-12, 'its own, added up')
+  assert.equal(partsTokens(m.by['claude-sonnet-4-5']), 2200, 'usd is no tokens')
+  assert.equal(m.tokens, 6600)
+  assert.equal(costOf('kimi-k9', m.by['kimi-k9']), 0.002, 'a model no table has: priced by what pi said')
+  assert.equal(m.by['claude-haiku-4-5'].usd, undefined, "none, or past $1,000: Laki's table")
+  assert.equal(costOf('claude-haiku-4-5', m.by['claude-haiku-4-5']), costOf('claude-haiku-4-5', { in: 2000, out: 200 }))
+  const c = meterCost(m.by)
+  assert.deepEqual(c.none, { 'local-q': 1100 }, '0: pi had no price for it, not free')
+  assert.ok(Math.abs(c.cost - (0.0145 + 0.002 + costOf('claude-haiku-4-5', { in: 2000, out: 200 })!)) < 1e-12)
 })

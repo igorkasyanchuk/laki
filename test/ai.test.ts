@@ -1283,7 +1283,8 @@ test('A7: OpenRouter streams: its text as it comes (partial), tool calls in piec
 test("A8: a long chat's history goes by size: whole turns, newest first, under the budget; the page learns where the model's view starts", async t => {
   const N = 30
   const answer = (i: number) => `${i}: ${'all good. '.repeat(500)}` // 5 KB each
-  const or = await openrouter(t, Array.from({ length: N }, (_, i) => reply({ content: answer(i) })))
+  let n = 0 // the asks' answers in turn; the summary of what's left out (no tools: aiComplete's) a short one
+  const or = await openrouter(t, [], body => (body.tools ? reply({ content: answer(n++) }) : reply({ content: 'Decisions:\n- all good' })))
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-abc123' })
   for (let i = 0; i < N; i++) await rig.rpc('aiAsk', { text: `ask ${i}` })
@@ -1461,6 +1462,55 @@ test("A8: the turns left out of a long chat go as one short note of their first 
   assert.match(n, /- Asked: Pick Postgres or SQLite\?\n  Answer: SQLite: one file, no server\./)
   assert.ok(n.length <= 1500)
   assert.equal(leftOut(chat.slice(0, 2)), undefined, 'nothing left out: no note')
+})
+
+// a long chat: 30 messages of 4,900 characters, so 18 are left out of what the model sees (HISTORY_CHARS)
+const longChat = () => ({ chat: Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? 'ai' : 'user', text: `${i % 2 ? 'answer' : 'ask'} ${i} ${'x'.repeat(4900)}`, at: 1000 + i })), resume: {}, at: 1029 })
+const sysOf = (hit: any) => hit.body.messages.filter((m: any) => m.role === 'system').map((m: any) => (typeof m.content === 'string' ? m.content : m.content[0].text)).join('\n')
+
+test('A8: a long chat\'s left-out turns summed up once by Laki AI, kept in its file, reused the next turn; its cost in the call log', async t => {
+  const or = await openrouter(t, [reply({ content: 'Decisions:\n- SQLite, one file' }, { prompt_tokens: 900, completion_tokens: 40, cost: 0.004 }), reply({ content: `first answer ${'y'.repeat(20_000)}` }), reply({ content: 'second answer' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('settingsSet', { ai: { on: true } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-abc123' })
+  writeFileSync(join(rig.data, 'ai-chat.json'), JSON.stringify(longChat()))
+  await rig.rpc('aiAsk', { text: 'and now?' })
+  await until(() => or.hits.length === 2, 'the summary, then the ask')
+  assert.equal(or.hits[0].body.tools, undefined, 'the summary: no tools')
+  assert.match(or.hits[0].body.messages[0].content, /Decisions .*Rejected options .*Active context/)
+  const asked = or.hits[0].body.messages[1].content
+  assert.ok(asked.includes('ask 0 ') && asked.includes('answer 17 ') && !asked.includes('ask 18 '), 'the 18 left out, not the ones it sees')
+  assert.match(sysOf(or.hits[1]), /summed up:\nDecisions:\n- SQLite, one file/)
+  const kept = await until(() => (f => f.sum && f)(JSON.parse(readFileSync(join(rig.data, 'ai-chat.json'), 'utf8'))), 'kept in its file')
+  assert.deepEqual(kept.sum, { upTo: 1017, text: 'Decisions:\n- SQLite, one file' })
+  const log = readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
+  assert.ok(log.some(c => c.ask === 'Chat summary' && c.cost === 0.004 && c.ok), 'its cost logged')
+  // the next turn: its long answer leaves 4 more out, fewer than SUM_EVERY: no call, the summary again and their first
+  // words under it
+  await until(async () => (await rig.rpc('aiState', {})).busy === false, 'the first ask done')
+  await rig.rpc('aiAsk', { text: 'and then?' })
+  await until(() => or.hits.length === 3, 'the second ask')
+  assert.match(sysOf(or.hits[2]), /summed up:\nDecisions:\n- SQLite, one file\n\nAfter that \(their first words\):\n- Asked: ask 18/)
+})
+
+test('A8: a summary that fails: the note of first words, as before; not asked again for a while', async t => {
+  const or = await openrouter(t, [{ error: { message: 'model overloaded' } }, reply({ content: 'answered anyway' }), reply({ content: 'and again' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('settingsSet', { ai: { on: true } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-abc123' })
+  writeFileSync(join(rig.data, 'ai-chat.json'), JSON.stringify(longChat()))
+  await rig.rpc('aiAsk', { text: 'and now?' })
+  await until(() => or.hits.length === 2, 'the failed summary, then the ask')
+  assert.match(sysOf(or.hits[1]), /their first words, for what was decided\):\n- Asked: ask 0/)
+  assert.equal(JSON.parse(readFileSync(join(rig.data, 'ai-chat.json'), 'utf8')).sum, undefined)
+  const log = readFileSync(join(rig.data, 'ai-calls.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
+  assert.ok(log.some(c => c.ask === 'Chat summary' && !c.ok && /model overloaded/.test(c.error)), 'its error logged')
+  // the next turn: no summary asked (a model that hangs would hold up each one), the note again
+  await until(async () => (await rig.rpc('aiState', {})).busy === false, 'the first ask done')
+  await rig.rpc('aiAsk', { text: 'and then?' })
+  await until(() => or.hits.length === 3, 'the second ask')
+  assert.ok(or.hits[2].body.tools, 'the ask itself, no summary before it')
+  assert.match(sysOf(or.hits[2]), /their first words, for what was decided\):/)
 })
 
 test('ai: what you queued survives a restart: kept in the chat file, sent as the daemon starts again', async t => {

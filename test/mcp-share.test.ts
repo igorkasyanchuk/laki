@@ -11,7 +11,9 @@ process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n'))
   const out = r => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...r }) + '\\n')
   if (m.method === 'initialize') out({ result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'echo', version: '1' } } })
   else if (m.method === 'tools/list') out({ result: { tools: [{ name: 'pid', inputSchema: { type: 'object' } }] } })
-  else if (m.method === 'tools/call') out({ result: { content: [{ type: 'text', text: 'pid ' + process.pid + ' ' + JSON.stringify(m.params.arguments) }] } })
+  else if (m.method === 'tools/call') { if (m.params.arguments.n === 3) for (const x of [{ method: 'notifications/progress', params: { progressToken: 't', progress: 1, total: 2 } }, { method: 'notifications/tools/list_changed' }, { id: 99, method: 'roots/list' }]) process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...x }) + '\\n')
+    out({ result: { content: [{ type: 'text', text: 'pid ' + process.pid + ' ' + JSON.stringify(m.params.arguments) }] } }) }
+  else if (m.id === 99) fs.appendFileSync(process.argv[2], 'roots: ' + m.error.message + '\\n')
   else if (m.id !== undefined) out({ error: { code: -32601, message: 'no ' + m.method } }) } })`
 
 test('#5: a shared MCP server: one process for every agent, over HTTP on the daemon with each tab its key; off, it stops', async t => {
@@ -57,6 +59,11 @@ test('#5: a shared MCP server: one process for every agent, over HTTP on the dae
   assert.equal(two[0].result.content[0].text, `pid ${pid} {"n":2}`)
   assert.equal(two[1].result.tools[0].name, 'pid')
   assert.equal(readFileSync(starts, 'utf8').trim().split('\n').length, 1, 'one process')
+  // in a call: its progress (dropped), its tools changed (logged), a request of its own (refused): the call still answered
+  const three = await (await call(fromB, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pid', arguments: { n: 3 }, _meta: { progressToken: 't' } } })).json()
+  assert.equal(three.result.content[0].text, `pid ${pid} {"n":3}`)
+  await until(() => readFileSync(starts, 'utf8').includes('roots: Laki shares this server: it takes no requests from it'), 'its request refused')
+  await until(() => /mcp share echo: its tools changed/.test(rig.out), 'its list_changed logged')
   // another tab's key, none, a page's Origin, a GET: refused
   assert.equal((await call(fromB, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { authorization: ea.headers.Authorization })).status, 404)
   assert.equal((await call(fromB, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { authorization: '' })).status, 404)

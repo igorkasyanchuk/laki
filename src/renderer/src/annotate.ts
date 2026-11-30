@@ -1,11 +1,12 @@
 // The menu bar's screenshot, drawn on before it goes to an agent (annotate.html, a small window main keeps over the
 // others): crop, arrow, text, rectangle, pen, in one of six colors; ⌘Z undoes; the note goes in the prompt with it.
 // Add to prompt (⌘⏎) hands the PNG and the note to main, which opens the new-workspace page with them; Esc cancels.
+// A prompt box's picture too (its chip's pencil: main's annotate-edit): Done instead, no note, the drawn one in its place.
 // Shapes are kept in the picture's own pixels and drawn again whole on each change.
 type Pt = { x: number; y: number }
 type Shape = { kind: 'arrow' | 'rect' | 'pen'; color: string; pts: Pt[] } | { kind: 'text'; color: string; pts: Pt[]; text: string }
 type Tool = 'crop' | 'arrow' | 'text' | 'rect' | 'pen'
-type Bridge = { annotate?: { onImage: (cb: (png: string) => void) => void; done: (png: string, note: string) => void; cancel: () => void } }
+type Bridge = { annotate?: { onImage: (cb: (png: string, edit?: boolean) => void) => void; done: (png: string, note: string) => void; cancel: () => void } }
 
 const TOOLS: [Tool, string, string][] = [
   ['crop', 'Crop', 'c'],
@@ -263,7 +264,8 @@ img.onload = () => {
   draw()
 }
 // main sends the screenshot once the page is in; in a browser (the dev server) a stand-in to draw on
-if (bridge) bridge.onImage(png => (img.src = `data:image/png;base64,${png}`))
+// edit: a prompt box's picture: Done puts the drawn one in its place, no note (the box has its text)
+if (bridge) bridge.onImage((png, edit) => ((img.src = `data:image/png;base64,${png}`), edit && ((add.textContent = 'Done'), (note.parentElement!.hidden = true))))
 else {
   const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 700 })
   const x = c.getContext('2d')!

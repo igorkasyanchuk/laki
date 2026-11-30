@@ -82,7 +82,9 @@ function TunnelPop({ anchor, port, tunnel, api, main, onClose }: { anchor: DOMRe
   // above the status bar, kept inside the window
   useLayoutEffect(() => {
     const el = box.current!
-    el.style.left = `${Math.max(8, Math.min(anchor.left - 16, window.innerWidth - el.offsetWidth - 8))}px`
+    const left = Math.max(8, Math.min(anchor.left - 16, window.innerWidth - el.offsetWidth - 8))
+    el.style.left = `${left}px`
+    el.style.setProperty('--ox', `${anchor.left + anchor.width / 2 - left}px`) // it grows from its button
     el.style.bottom = `${window.innerHeight - anchor.top + 6}px`
   })
   const defaults = cf && cf !== 'failed' ? cf.expose || cf.mails?.join(', ') : undefined

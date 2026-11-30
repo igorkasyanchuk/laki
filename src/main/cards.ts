@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process'
 import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { cardPick } from '../shared/talk.ts'
-import { from, fromApp, mac, notifyLog, pageURL, quickWin, show, win } from './index.ts'
+import { from, fromApp, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { tray } from './menu.ts'
 
 // sound: a macOS sound's name (Settings › General), 'none', or unset: the default. actions: buttons (a waiting agent's
@@ -112,12 +112,13 @@ const cardOf = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, key: unk
 const INBOX_W = 360
 export let inboxWin: BrowserWindow | null = null
 let inboxList: Card[] = []
+let inboxSum: { today: string } | undefined // its Today line (the app window's: costs on, not in Recording mode)
 let inboxShow = false // opened by a click: shown at its next size (the page's), not on every list update
 let inboxHid = 0 // when the blur hid it: the tray's own click (which blurred it) doesn't open it again
 export let barInbox = false
 const inboxSender = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!inboxWin && !inboxWin.isDestroyed() && e.sender === inboxWin.webContents && from(e, 'inbox')
 export const inboxHide = () => ((inboxShow = false), inboxWin?.isDestroyed() || inboxWin?.hide())
-export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors)
+export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, inboxSum)
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
 // each item as a card; diff (an Edit's or Write's, cut), explain (a command's ?) and each choice's scope (the card warns on a
 // broad one) as the cards on screen have them. was: the list before, its explanations kept for the same ask
@@ -147,12 +148,16 @@ export function inboxOpen() {
   w.loadURL(pageURL('ask.html', `?window=inbox${solid ? '&solid' : ''}`))
 }
 // the app window's list for the Inbox, with each badge (inbox: none, an older page or Menu bar click isn't Inbox)
-export function inboxSet(inbox: unknown) {
+export function inboxSet(inbox: unknown, sum?: unknown) {
   barInbox = mac && Array.isArray(inbox) // Menu bar click: Inbox (macOS: a tray's left and right clicks are its own)
   inboxList = inboxCards(inbox, inboxList)
+  const today = sum && typeof sum === 'object' ? str((sum as { today?: unknown }).today, 60) : ''
+  inboxSum = today ? { today } : undefined
   if (inboxWin?.isVisible()) sendInbox()
   else if (!barInbox) inboxHide()
 }
+// its Today line: the Usage page in Laki's window
+ipcMain.on('inbox-usage', e => inboxSender(e) && (inboxHide(), openLink('laki://usage')))
 // New task…: the quick bar with what was typed
 ipcMain.on('inbox-new', (e, text: unknown) => inboxSender(e) && (inboxHide(), quickWin(str(text, 20000).trim() || undefined)))
 // its height (the page's, every card in it), kept to the screen; bottom right of the work area

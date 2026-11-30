@@ -77,12 +77,16 @@ type Reader = Tail & { said: Said[]; v: number; bg: BgRead; calls: Map<string, M
 const readers = new Map<string, Reader>()
 const bgNew = (): BgRead => ({ bg: new Map(), wait: new Map() })
 const bgDone = (): BgRead => ({ ...bgNew(), done: { n: 0, last: [] } })
-export function chatRead(p: { tab: string; v?: number }): { none?: boolean; v?: number; said?: Said[]; bg?: BgTask[]; from?: number; kept?: true } {
+// limit: the newest this many (400 unless asked: the Reader's Load earlier asks 200 more each time, up to READ_MAX);
+// earlier: how many came before them (the Reader's Load earlier)
+const READ_MAX = 4000
+export function chatRead(p: { tab: string; v?: number; limit?: number }): { none?: boolean; v?: number; said?: Said[]; bg?: BgTask[]; from?: number; kept?: true; earlier?: number } {
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) throw new Error('no such tab')
   for (const id of readers.keys()) if (!state.tabs.some(t => t.id === id)) readers.delete(id) // closed tabs'
+  const n = Number.isInteger(p.limit) ? Math.min(Math.max(p.limit!, 1), READ_MAX) : 400
   const acp = acpChat(tab.id) // an ACP tab's: what acp.ts kept as it came
-  if (acp) return p.v === acp.v ? { v: acp.v } : { v: acp.v, said: acp.said.slice(-400) }
+  if (acp) return p.v === acp.v ? { v: acp.v } : { v: acp.v, said: acp.said.slice(-n), ...(acp.said.length > n && { earlier: acp.said.length - n }) }
   const r = readers.get(tab.id) ?? (readers.set(tab.id, { said: [], v: 0, bg: bgNew(), calls: new Map(), ids: new Map(), ...(k => k && { past: [...keptSaid(tab.preset!, k), { who: 'new', text: '' } as Said], old: true })(keptOnly(tab)) }), readers.get(tab.id)!)
   const text = tailOf(tab, r, was => {
     if (r.chat && r.chat !== tab.resumeId && r.said.length) (r.past = [...(r.past ?? []), ...r.said, { who: 'new', text: '' } as Said].slice(-400)), was && (r.old = true) // the chat read from Laki's copy, now above a new one
@@ -95,9 +99,9 @@ export function chatRead(p: { tab: string; v?: number }): { none?: boolean; v?: 
   if (r.ids.size > 3000) for (const k of [...r.ids.keys()].slice(0, r.ids.size - 2000)) r.ids.delete(k) // a result comes soon after its call
   if (p.v === r.v) return { v: r.v }
   const all = r.past ? [...r.past, ...r.said] : r.said
-  const cut = Math.max(0, all.length - 400)
+  const cut = Math.max(0, all.length - n)
   const from = cut - (r.past?.length ?? 0) // said[k] is what's sent's [k - from]: MCP Apps' at (mcpApps.ts)
-  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }) }
+  return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }) }
 }
 // a kept copy's chat, whole (its newest SHARE_READ): what a restored tab's agent deleted, above its New session line
 function keptSaid(agent: string, file: string): Said[] {

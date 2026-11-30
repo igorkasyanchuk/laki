@@ -217,7 +217,11 @@ as Laki started), and `agent()` sends that chat, when its tab is live with the s
 restarted while you were on this step. Finish it, then stop.*: no new turn) instead of its prompt, else (no chat then,
 a new one since, its tab gone) the whole prompt; either way the mark goes and the log says which; with workflows off it waits for `flowTick`
 to see them on, and only runs started before the daemon (`boot`) come back. Agents (MCP's `laki_workflow_write`, `by:
-'agent'`) mark what they write in `state.flowsByAgent` until the user saves it; `flowStart` refuses those unless
+'agent'`) mark what they write in `state.flowsByAgent` until the user saves it (Laki AI's, `by: 'ai'` from aiRpc: not
+when it changed only the settings of one that runs, `settingsOnly` in shared/workflow.ts: both parsed, keys sorted, equal
+but for the name and line under it, budget, turns, at once, when done, group and each block's place, name, timeout,
+retries, model, effort, ask's wait and reminder, each's max and Start's inputs; one you saved, or a project's trusted as
+it was: trusted again as changed; an agent tab's `caller` is `'agent'` whatever it says); `flowStart` refuses those unless
 `editor` (StartRun's, the app's; never with `by: 'agent'`): schedules, events, Run again, Run from here, the CLI and MCP
 can't; `flowRm` keeps the mark in `trash.json` (`byAgent`), `flowRestore` puts it back. A project's (`.laki/workflows`,
 the repo's) is trusted by its text's sha256 (`state.flowTrust`, by `agentKey`; the text itself, 0600, in
@@ -274,7 +278,8 @@ entry moves, every 3 s while the log shows). The CLI's `laki flow`. Tested in `t
 blocks), `workflow-runs`, `workflow-agents` and `workflow-events`.
 Events from outside (`inbound.ts`): `issue.labeled` (`issueTick`, every `LAKI_ISSUE_TICK_MS` or 60 s, slow while idle,
 only while `listened` (an extension that's on, or `eventHooks.listens`: a workflow's `on:`) and the GraphQL quota isn't
-low (pr.ts `quotaLow`): `gh api -i repos/{o}/{r}/issues/events?per_page=50` with `If-None-Match`, a 304 nothing; each
+low (pr.ts `quotaLow`): `gh api -i repos/{o}/{r}/issues/events?per_page=50` with `If-None-Match`, a 304 nothing (an SSH
+host's project too: its origin read over SSH once, `hostRepo`, then gh from this Mac; its workflows still don't run there); each
 `labeled` event on an issue past the project's `issueMark` (state.json; the first read only sets it), oldest first)
 and `webhook` (`hookServe`: its own server, below in remote.md). Both are emitted `from: { agent }` ('github',
 'webhook'), so `fromEvent` refuses them what an agent's event is; neither has a workspace: `fromEvent` takes the

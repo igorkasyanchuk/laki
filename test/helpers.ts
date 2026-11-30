@@ -394,14 +394,14 @@ export async function connect(rig: { info(): { port: number; token: string }; ap
   }
 }
 
-// a fake OpenRouter: each request to `answers`' next, recorded
-export async function openrouter(t: { after: (f: () => void) => void }, answers: object[]) {
+// a fake OpenRouter: each request to `answers`' next (or what `answer` gives for its body), recorded
+export async function openrouter(t: { after: (f: () => void) => void }, answers: object[], answer?: (body: any) => object) {
   const hits: { auth?: string; title?: string; url?: string; body: any }[] = []
   const srv = createServer(async (q, r) => {
     let body = ''
     for await (const c of q) body += c
     hits.push({ auth: q.headers.authorization, title: q.headers['x-title'] as string | undefined, url: q.url, body: JSON.parse(body) })
-    const a = answers[hits.length - 1] ?? { error: { message: 'no more answers' } }
+    const a = (answer ? answer(hits.at(-1)!.body) : answers[hits.length - 1]) ?? { error: { message: 'no more answers' } }
     if ('slow' in a) return // never answers: a stop ends it
     if ('sse' in a) {
       // A7: a streamed answer, a chunk at a time (gap ms apart), after a keep-alive comment

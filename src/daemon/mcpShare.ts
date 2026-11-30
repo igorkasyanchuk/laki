@@ -6,9 +6,11 @@
 // of its id under a key kept in <data>/mcp-share.key, 0600) comes as Authorization: Bearer (claude's 0600 config file,
 // codex's environment, OpenCode's inline config: never argv): it survives a daemon restart, as the tab does, and names
 // who calls. Its process gets the environment an agent's would: Hide secrets' filter when that's on. The server's process: started at the first call, again if it ended, stopped as the
-// daemon stops or its command changes. ponytail: its notifications (list_changed, progress) and requests to the client
-// are dropped, an agent's GET stream is refused (405, as the spec allows), one stdio pipe serves the calls in turn as
-// the server answers them; it counts once in Resources as the daemon's own child, not per tab
+// daemon stops or its command changes. Its requests to the client (roots, sampling, elicitation) are refused; its
+// tools/list_changed is logged. ponytail: its other notifications (progress, logging) are dropped: an agent's POST is
+// answered as JSON and its GET stream is refused (405, as the spec allows), so there's no stream to pass them on (an
+// agent sees changed tools as its next chat lists them); one stdio pipe serves the calls in turn as the server answers
+// them; it counts once in Resources as the daemon's own child, not per tab
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -92,6 +94,7 @@ function child(s: McpServer): Child {
       }
       if (typeof m.id === 'number' && !m.method) (f => f && (c.waits.delete(m.id as number), f(m)))(c.waits.get(m.id))
       else if (m.method && m.id !== undefined) send(c, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Laki shares this server: it takes no requests from it' } }) // roots, sampling, elicitation
+      else if (m.method === 'notifications/tools/list_changed') log(`mcp share ${s.name}: its tools changed (an agent's next chat lists them)`)
     }
   })
   p.stderr!.on('data', () => {}) // ponytail: its log isn't kept

@@ -115,9 +115,9 @@ app.whenReady().then(() => {
 app.whenReady().then(() => (screen.on('display-added', trayMenu), screen.on('display-removed', trayMenu), screen.on('display-metrics-changed', trayMenu))) // its sizes
 // st (Q8, Settings › General › Menu bar's Show state): the state its picture shows (stateOf's), its title's ! and its
 // tooltip's words; none (off, or an older page): the filled mark and the count, as before
-ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [], on = true, rec: unknown = false, st?: Partial<TrayInfo>, progress?: unknown, inbox?: unknown) => {
+ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [], on = true, rec: unknown = false, st?: Partial<TrayInfo>, progress?: unknown, inbox?: unknown, sum?: unknown) => {
   if (!from(e)) return
-  inboxSet(inbox)
+  inboxSet(inbox, sum)
   recording = rec === true
   handoffNow() // Recording mode on: offered nowhere
   protectFloats()
@@ -188,7 +188,6 @@ export function trayIcon(state: TrayState = 'waiting', quiet = false, drop = fal
 // the renderer owns ⌘W/⌘N/⌘T/⌘K…: the menu shows each key without registering it (the key still goes to App's
 // keys), and a click sends it there as browser-key, as a Browsers page does: a fixed one's key, or one of Settings ›
 // Keys' by its id (bound: its keys in keysNow, from the app window's keys IPC, which builds the menu again)
-// ponytail: Toggle Sidebar has one title; Show/Hide by its state would need the renderer to rebuild the menu
 export let keysNow = keyMap()
 const key = (label: string, accelerator: string, k: string): MenuItemConstructorOptions => ({
   label,
@@ -203,6 +202,9 @@ const bound = (label: string, id: KeyId): MenuItemConstructorOptions => ({
   click: () => (show(), win?.webContents.send('browser-key', id)),
 })
 ipcMain.on('keys', (e, over: unknown) => from(e) && ((keysNow = keyMap(over)), appMenu()))
+// View's Hide Sidebar or Show Sidebar, as the app window's sidebar is (sidebar-state: shown or not)
+let sideShown = true
+ipcMain.on('sidebar-state', (e, on: unknown) => from(e) && typeof on === 'boolean' && on !== sideShown && ((sideShown = on), appMenu()))
 export const appMenu = () => Menu.setApplicationMenu(
   Menu.buildFromTemplate([
     {
@@ -260,7 +262,7 @@ export const appMenu = () => Menu.setApplicationMenu(
     {
       label: 'View',
       submenu: [
-        bound('Toggle Sidebar', 'sidebar'),
+        bound(sideShown ? 'Hide Sidebar' : 'Show Sidebar', 'sidebar'),
         bound('Filter the Sidebar', 'filter'),
         bound('Workspace Info', 'info'),
         key('Changes', 'CmdOrCtrl+D', 'd'),

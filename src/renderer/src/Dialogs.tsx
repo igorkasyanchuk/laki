@@ -127,6 +127,7 @@ export function Pages({ app }: { app: AppCtx }) {
     usage: () => api.call<AgentUsage[]>('usage'),
     add: (agent, name) => call<Account>('accountAdd', { agent, name }),
     rename: (id, name) => call('accountSet', { id, name }),
+    mark: (id, o) => call('accountSet', { id, ...o }),
     remove: async a => {
       if (!(await ask(`Remove the account ${a.name}?`, { text: `Its sign-in goes with it (${a.email ?? 'its folder'}, and Claude's Keychain item for it). Its chats stay: they're shared. Tabs on it start on the default next time.`, ok: 'Remove', danger: true }))) throw new Error('kept')
       return call('accountRm', { id: a.id })

@@ -15,7 +15,7 @@ import { mcp } from './mcp.ts'
 import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecipes.ts'
 import type { Spend } from '../shared/spend.ts'
 import { completion } from './completion.ts'
-import { askAgent, groupDefaults, newWsKit, parseWait, sentLine, state, waitTabs } from '../shared/tools.ts'
+import { askAgent, browseSteps, groupDefaults, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { blockName, check, filesFinder, FLOW_ENDED, parse, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { atOrThrow, describe } from '../shared/when.ts'
 import { COMMON, UI, UI_SAMPLES, type UiProblem, type UiType } from '../shared/widgetUi.ts'
@@ -558,22 +558,40 @@ async function main() {
       // laki browser [ws] <op> …: open, screenshot, click, fill, text, hover, press, scroll, select, check, drag, back,
       // forward, reload, tabs; in a tab, its workspace
       const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport']
-      const [ws, op, ...more] = ops.includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
-      if (!ws || !ops.includes(op)) throw new Error(`usage: laki browser [ws] ${ops.join(' | ')} … [--expect-url <url|/path>] (laki help browser)`)
-      const by = typeof flags.by === 'string' ? Number(flags.by) : undefined
-      if (by !== undefined && !Number.isFinite(by)) throw new Error('laki browser scroll --by: a number of pixels (negative goes up)')
-      const p =
-        op === 'open' ? { url: more[0] }
-        : op === 'click' || op === 'hover' || op === 'check' ? { selector: more.join(' '), ...(op === 'check' && flags.off && { off: true }) }
-        : op === 'fill' || op === 'select' ? { selector: more[0], text: more.slice(1).join(' ') }
-        : op === 'press' ? { key: more.join(' ') }
-        : op === 'viewport' ? { text: more.join(' ') }
-        : op === 'drag' ? { selector: more[0], to: more[1] }
-        : op === 'scroll' ? { selector: more.join(' ') || undefined, px: by, edge: typeof flags.to === 'string' ? flags.to : undefined }
-        : op === 'tabs' ? { act: more[0] ?? 'list', ...(more[0] === 'new' ? { url: more[1] } : more[1] !== undefined && { n: Number(more[1]) }) }
-        : {}
-      const expect = typeof flags['expect-url'] === 'string' ? flags['expect-url'] : undefined // refused, nothing done, when the page isn't that
-      const r = await rpc('browse', { ws, op, ...p, expect }, 45000)
+      const [ws, op, ...more] = [...ops, 'batch'].includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
+      if (!ws || ![...ops, 'batch'].includes(op)) throw new Error(`usage: laki browser [ws] ${ops.join(' | ')} | batch … [--expect-url <url|/path>] (laki help browser)`)
+      // an op's words and flags as browse takes them (a line of batch's has its own)
+      const stepOf = (op: string, more: string[], f: Record<string, unknown>) => {
+        const by = typeof f.by === 'string' ? Number(f.by) : undefined
+        if (by !== undefined && !Number.isFinite(by)) throw new Error('laki browser scroll --by: a number of pixels (negative goes up)')
+        const p =
+          op === 'open' ? { url: more[0] }
+          : op === 'click' || op === 'hover' || op === 'check' ? { selector: more.join(' '), ...(op === 'check' && !!f.off && { off: true }) }
+          : op === 'fill' || op === 'select' ? { selector: more[0], text: more.slice(1).join(' ') }
+          : op === 'press' ? { key: more.join(' ') }
+          : op === 'viewport' ? { text: more.join(' ') }
+          : op === 'drag' ? { selector: more[0], to: more[1] }
+          : op === 'scroll' ? { selector: more.join(' ') || undefined, px: by, edge: typeof f.to === 'string' ? f.to : undefined }
+          : op === 'tabs' ? { act: more[0] ?? 'list', ...(more[0] === 'new' ? { url: more[1] } : more[1] !== undefined && { n: Number(more[1]) }) }
+          : {}
+        return { op, ...p, expect: typeof f['expect-url'] === 'string' ? f['expect-url'] : undefined } // refused, nothing done, when the page isn't that
+      }
+      if (op === 'batch') {
+        // a step a line from stdin, as its op's command after `laki browser` (words in "…" or '…'; # a comment)
+        if (process.stdin.isTTY) throw new Error("laki browser batch: its steps on stdin, a line each: laki browser batch <<'EOF' … EOF")
+        const steps = (await stdinText()).split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map((l, i) => {
+          const words = [...l.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)].map(m => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[3])))
+          const f: Record<string, unknown> = {}
+          const plain: string[] = []
+          for (let j = 0; j < words.length; j++) if (words[j] === '--off') f.off = true; else if (/^--(expect-url|to|by)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
+          if (!ops.includes(plain[0])) throw new Error(`laki browser batch: step ${i + 1}: ${plain[0]} is no op (${ops.join(', ')})`)
+          return stepOf(plain[0], plain.slice(1), f)
+        })
+        const r = await browseSteps(p => rpc('browse', p, 45000), ws, steps)
+        out(r, stepsSay(r))
+        return r.failed && process.exit(1)
+      }
+      const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 45000)
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
       return out(r, op === 'text' ? r.text : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : browseSays(r)) // what it caused: read it before a screenshot
     }
@@ -816,6 +834,16 @@ async function main() {
       out(r, r.tabs.map(t => `${t.ws}/${t.name}  ${t.status}${t.text ? `: ${t.text}` : ''}`).join('\n') || 'no agent tab there')
       process.exitCode = r.timedOut ? 3 : r.waiting ? 2 : 0
       return
+    }
+    case 'load': {
+      // #1: the Mac's memory pressure and load now: agents ask before a heavy build or test run
+      const r = await rpc<{ level: number; mem: number; perCore: number; cores: number; why?: string; since?: number; heavy?: { name: string; agent?: string; mb: number }[] }>('load')
+      const said = [
+        `Memory pressure: ${['normal', 'warn', 'critical'][r.mem] ?? r.mem} · load ${r.perCore.toFixed(1)} per core (${r.cores} cores)`,
+        r.level ? `${r.why === 'memory' ? 'Memory is slowing agents down' : 'Mac overloaded'} (${r.level === 2 ? 'severe' : 'elevated'}, ${Math.max(1, Math.round((Date.now() - (r.since ?? Date.now())) / 60000))} min): hold off a heavy build or test run, or run less at once` : 'OK: room for a heavy build or test run',
+        ...(r.level && r.heavy?.length ? ['Holding the most memory:', ...r.heavy.map(h => `  ${h.name}  ${h.agent ?? ''}  ${(h.mb / 1024).toFixed(1)} GB`)] : []),
+      ]
+      return out(r, said.join('\n'))
     }
     case 'doctor': {
       // R6: --bundle: the diagnostics to paste in a bug report (versions, the doctor, counts, Labs, the logs' ends;

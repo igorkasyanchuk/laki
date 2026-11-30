@@ -38,7 +38,16 @@
   and SIGKILL 3 s later if `ps`'s uid and start time are the same. First,
   `syncBranches`: each workspace's `branch` follows its folder's HEAD (`headOf` reads the file, no git run; detached
   stays), so an agent's `git checkout -b` moves the PR lookup, status bar, ship and restore with it (a PR only linked
-  stays: its branch's own replaces a guessed one once pushed), and scans PRs now.
+  stays: its branch's own replaces a guessed one once pushed), and scans PRs now. A workspace's first agent turn's end
+  keeps the branch it ended on (`turnBranch`, from HEAD then: turns.ts calls pr.ts `branchTurnEnd`); while `branch` is
+  another, each agent tab shows the Branch changed card (panels.tsx `BranchStrip`) till `branchCard`'s keep or back, or
+  a move back.
+- **Short on memory** (resources.ts `loadTick`, every `LAKI_LOAD_MS`, 30 s): macOS's memory pressure (`sysctl
+  kern.memorystatus_vm_pressure_level`: 1, 2 warn, 4 critical, as 0 to 2) and the 1-minute load per core (`CPU_MARKS`:
+  elevated from 2, left under 1.5; severe from 3, left under 2.5); the higher is the level, memory first. While it's up
+  the view's `load` (`MachineLoad`: why, since, the three agent tabs with the most memory from `resources()`), told
+  again only as its level or cause changes. StatusBar's `LoadPill` (Sleep each; Hide till it clears, an hour, today:
+  localStorage `laki.loadHid`); `laki load`. `<data>/test-load`: a test's `{ mem, perCore }`.
   A turn's end scans its workspace's PR 2 s later too (`prSoon`, at most every 20 s each; `scanPRs`' `only`, a branch
   move's too): `gh pr create` shows up without the minute's wait.
 - Done check (`daemon/verify.ts`, main.ts imports it, core doesn't: `turnEnds`, core's `checkHooks.will` and `checks`;
@@ -425,7 +434,8 @@ when a Done check follows, at the check's end (verify.ts `say`; a failed check l
 and the event carries `bell`, which the app tells as an important workspace's (a card, its answers) whatever `notify`,
 `notifyOn` and a mute say, and `phone(…, bell)` pushes whatever the webhook's `waiting` and `done` say. Do not disturb
 holds it (`ring` returns false, the bell stays); Recording mode's hidden workspaces stay quiet (QUIET, `hidden`).
-`settings.notifySound` (a macOS sound's name, `none`, unset: the default) goes to main's `Notification`. A waiting
+`settings.notifySound` (a macOS sound's name, `none`, unset: the default) goes to main's `Notification`, a waiting
+turn's `needsSound` instead when set (Settings' *Needs you sound*, unset: *Same as finished*). A waiting
 turn is posted 800 ms later (its menu is often drawn after the hook; none if it isn't waiting by then), with an action
 per choice of the tab's `ask` (`NotifyAction`: `n` and `label`, main calls `answer` with both), else, when its text
 says "permission", *Allow* / *Deny* (`pick` first / last); none when its body (a permission ask's command) is past

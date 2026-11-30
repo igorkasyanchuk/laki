@@ -1513,3 +1513,17 @@ export function trustLines(was: string | undefined, now: string): { lines: Trust
   }
   return { lines, cmds: cmds.size, prompts: prompts.size }
 }
+
+// Laki AI's change of only a workflow's settings (workflow.ts flowSave, asked by the user): what it runs, says, sends,
+// where it goes and what starts it the same. Its name and line under it, budget, turns, at once, when done, group; a
+// block's place, name, timeout, retries, model, effort, an ask's wait and reminder, an each's max, Start's inputs may
+// differ. Compared parsed, keys sorted: a line moved is the same. Pure: test/workflow.test.ts
+const FREE_WF = ['id', 'name', 'desc', 'group', 'budget', 'turns', 'runs', 'done']
+const FREE_BLOCK = ['at', 'name', 'timeout', 'retry', 'retryOn', 'model', 'effort', 'deadline', 'remind', 'limit', 'inputs']
+export function settingsOnly(was: string, now: string): boolean {
+  const drop = (o: object, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)))
+  const block = (b: Block): object => drop({ ...b, ...(b.children && { children: b.children.map(block) }) }, FREE_BLOCK)
+  const sorted = (_: string, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v)
+  const core = (t: string) => (w => JSON.stringify({ ...drop(w, FREE_WF), blocks: w.blocks.map(block) }, sorted))(parse(t).workflow)
+  return core(was) === core(now)
+}

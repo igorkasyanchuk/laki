@@ -25,7 +25,7 @@ import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, keyEvent, 
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, type Net, NET_OK, NET_NO, NET_HOST, netList, type PR, type PRAllow, prAllows, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript, type ScriptRun,
   type SecretFound, type Sep, type Settings, SLEEP_AFTER, specsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
-  type View, type TurnChanges, type TabLoop, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, VIEWPORTS, viewportOf, type TabStuck } from '../shared/types.ts'
+  type MachineLoad, type View, type TurnChanges, type TabLoop, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, VIEWPORTS, viewportOf, type TabStuck } from '../shared/types.ts'
 import { CAPS } from '../shared/caps.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
 import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
@@ -369,6 +369,9 @@ export function load() {
 // says so (diskFull: the bytes free), and it's written at the next save and every 30 s (main.ts' diskTick) until one
 // works. Any other error is thrown as before. <data>/test-disk-full: a test's full disk (a rig's daemon only)
 let diskFull: { free: number } | undefined
+export const machine: { load?: MachineLoad } = {} // #1: resources.ts loadTick's, while the Mac is short on memory or overloaded
+// Recording mode hides it (a private workspace, or one of a private project), as phone.ts' hidden
+export const recHidden = (id: string) => (w => !!w && !!state.settings?.recording && (!!w.private || !!state.projects.find(p => p.id === w.project)?.private))(state.workspaces.find(x => x.id === id))
 export const diskFullNow = () => diskFull
 // secret env values the Keychain didn't give as Laki started (envKeys.ts): asked again as an app window connects or
 // comes to the front (main.ts), a minute apart at most; the view's envUnread while any still waits
@@ -1213,6 +1216,7 @@ export function view(): View {
     ...(flowsOn(state.settings) && { flows: state.flows?.map(flowView), flowFiles: flowFiles.at, flowHeard: flowFiles.heard }),
     api: API,
     ...(diskFull && { diskFull }),
+    ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
     ...(envUnread() && { envUnread: envUnread() }),
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
     ...(dndOn() && { dnd: { until: state.dnd!.until } }), // U8

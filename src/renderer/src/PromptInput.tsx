@@ -324,6 +324,17 @@ export function PromptInput(p: {
     const t = setTimeout(() => window.removeEventListener('focus', go), 5000)
     return () => (clearTimeout(t), window.removeEventListener('focus', go))
   }, [p.shot?.n])
+  // a picture drawn on in the screenshot editor (the app's): Done keeps the drawn PNG in its place, as if pasted there
+  const drawOn = async (i: Img) => {
+    const png = i.url && (await bridge?.drawOn?.(i.url.slice(i.url.indexOf(',') + 1)).catch(() => null))
+    if (!png) return
+    try {
+      const k = await keepFile(new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], 'drawn.png', { type: 'image/png' }), p.save)
+      p.onImages(x => x.map(y => (y === i ? { path: k.path, url: k.url } : y)))
+    } catch (e) {
+      setErr(`drawn picture: ${(e as Error).message}`)
+    }
+  }
   const filesOf = (l: DataTransferItemList | FileList) => Array.from(l as ArrayLike<DataTransferItem | File>).map(x => (x instanceof File ? x : x.kind === 'file' ? x.getAsFile() : null)).filter((f): f is File => !!f)
   // images to the daemon, other files to the caller's files, else saveFile's (neither: left out); false: nothing taken
   const take = (fs: File[]) => {
@@ -442,6 +453,11 @@ export function PromptInput(p: {
                 <button type="button" aria-label="Remove" onClick={() => p.onImages(x => x.filter(y => y !== i))}>
                   ×
                 </button>
+                {bridge?.drawOn && (
+                  <button type="button" className="prompt-draw" aria-label="Draw on it" data-tip="Draw on it: crop, arrows, text, boxes" onClick={() => drawOn(i)}>
+                    <Icon name="pencil" size={11} />
+                  </button>
+                )}
               </div>
             ) : (
               <FileChip key={i.path} path={i.path} size={i.size} lines={i.text === undefined ? undefined : linesOf(i.text)} onOpen={i.text === undefined ? undefined : () => pasteOpen(i)} onRemove={() => p.onImages(x => x.filter(y => y !== i))} />

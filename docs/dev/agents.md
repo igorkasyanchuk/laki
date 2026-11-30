@@ -31,7 +31,9 @@ agent starts with no `perm` takes its lead's mode now, core.ts `leadMode` (#6): 
 worker's agent has it, never one that never asks or that leaves a sandbox its profile keeps; `permFrom` names the lead,
 kept in `pending` for a later start; TabBar's tip says it started in that mode, a ⇧⇥ since being the footer's), and
 `account`. `daemon/accounts.ts`: an
-`Account` (`settings.accounts`, only through `accountAdd`/`accountSet`/`accountRm`: `settingsSet` drops `accounts`, so an
+`Account` (`letters` and `color`: its badge on tabs and in Settings, shared/types.ts `accountMark`: yours through
+`accountSet`, else its name's initials and a color none of that agent's others has, kept as `accountAdd` makes it; the agent's own sign-in has none)
+(`settings.accounts`, only through `accountAdd`/`accountSet`/`accountRm`: `settingsSet` drops `accounts`, so an
 import never brings folders) is a folder `<data>/accounts/<agent>-<id>` given as `CLAUDE_CONFIG_DIR` / `CODEX_HOME`
 (`accountEnv`, in `lakiEnv`, not on a host); `HOME_ACCOUNT` (`home`) is the agent's own sign-in, no env at all (that
 variable set to `~/.claude` would read another Keychain item). `linkShared` links `SHARED` (claude: projects, file-history,

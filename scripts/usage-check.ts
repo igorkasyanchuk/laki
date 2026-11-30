@@ -11,7 +11,7 @@ import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readJson, dataDir } from '../src/shared/conn.ts'
-import { costOf, type OwnPrice, priceYours } from '../src/shared/types.ts'
+import { costOf, type OwnPrice, partsTokens, priceYours } from '../src/shared/types.ts'
 import { isOld, meterNew, meterOf, type Row, rowCost, rowTokens } from '../src/daemon/share.ts'
 import { type FileState, scan } from '../src/daemon/usageScanWorker.ts'
 
@@ -113,7 +113,7 @@ function check() {
       for (const [day, by] of Object.entries(m.days ?? {})) {
         // the days the ledger keeps (90 back), not one with a row from before parts (listed above, not recounted)
         if (timeOf(day) < from || c.pre?.[day] || Object.values(c.days[day] ?? {}).some(isOld)) continue
-        for (const [model, p] of Object.entries(by)) (rt += Object.values(p).reduce((a, b) => a + b, 0)), (rc += costOf(model, p) ?? 0)
+        for (const [model, p] of Object.entries(by)) (rt += partsTokens(p)), (rc += costOf(model, p) ?? 0)
       }
     }
     lines.push({ id, agent: c.agent, kt, kc, rt, rc, old })

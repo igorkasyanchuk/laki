@@ -48,6 +48,24 @@ test('issue.labeled: the first read a baseline; each new label once, not a PR’
   assert.equal((await mark()).id, 13)
 })
 
+test("issue.labeled on an SSH host's project: its origin read there, gh asked from this Mac", async t => {
+  const rig = await fresh(t, { env: { LAKI_ISSUE_TICK_MS: '150' } })
+  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
+  const gh = join(rig.home, 'gh')
+  mkdirSync(gh, { recursive: true })
+  const events = (list: object[], etag: string) => (writeFileSync(join(gh, 'issue-events.json'), JSON.stringify(list)), writeFileSync(join(gh, 'issue-etag'), etag))
+  events([labeled(10, 1, 'laki')], '"e1"')
+  const p = await rig.rpc('projectAdd', { path: `devbox:${rig.repo}` }) // fake ssh: devbox is this machine
+  assert.equal(p.host, 'devbox')
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'lab', text: '# Lab\nruns in: main · on: issue.labeled\n\n## start\nnext: e\n\n## e\nend: success\n' })
+  const mark = async () => (await rig.rpc('state')).projects.find((x: any) => x.id === p.id).issueMark
+  assert.deepEqual(await until(mark, 'the baseline'), { id: 10, etag: '"e1"' })
+  events([labeled(11, 2, 'laki'), labeled(10, 1, 'laki')], '"e2"')
+  const heard = await until(async () => (l => l.length && l)((await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'issue.labeled')), 'the new one', 15000)
+  assert.equal(heard.length, 1, 'the new label, once')
+})
+
 test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 404, over 1 MB refused; the secret 0600 outside state.json; Expose; agents refused', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

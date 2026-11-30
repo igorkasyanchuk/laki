@@ -25,7 +25,7 @@ import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { planNow } from '../../shared/todos'
 import { CLAUDE_MODES, HIDDEN, type TabView } from '../../shared/types'
-import type { AskExplained, Proof, TurnMark } from '../../shared/types'
+import type { AskExplained, Found, Proof, TurnMark } from '../../shared/types'
 
 type Said = ReaderLine // fail: a run of tool calls' failed ones; stopped: you stopped it there; new: a New session line (a /clear)
 // what a claude chat runs in the background (the daemon's share.ts bgOf): subagents and background shells
@@ -35,8 +35,8 @@ type BgOut = { text: string; size: number; cut?: boolean }
 type App = { id: string; at: number; server: string; tool: string; src: string; input: unknown; result?: unknown; error?: boolean }
 export type ReaderApi = { explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
-  text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number) => Promise<{ none?: boolean;
-  v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; appCall?: (tab: string,
+  text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
+  v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; appCall?: (tab: string,
   id: string, name: string, args: unknown) => Promise<unknown>; send: (tab: string, text: string) => Promise<unknown>; answer: (tab: string, n: number,
   label: string, say?: string) => void; alwaysAllow?: (tab: TabView) => void; review: (tab: TabView) => void; undo: (tab: TabView) => void;
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
@@ -110,6 +110,12 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   const [apps, setApps] = useState<App[]>([])
   const [none, setNone] = useState(false)
   const [keptBy, setKeptBy] = useState(false) // its chat (or an earlier one) read from Laki's copy: the agent deleted its own
+  // Load earlier: this tab's newest `n` messages (unset: the daemon's 400), `earlier` more above them; anchor: the
+  // distance from the bottom as it asked, kept once they come (the page doesn't jump)
+  const [wider, setWider] = useState<{ tab: string; n: number }>()
+  const limit = wider?.tab === tab.id ? wider.n : undefined
+  const [earlier, setEarlier] = useState(0)
+  const anchor = useRef<number>(undefined)
   const [text, setText] = useState(() => drafts.get(tab.id) ?? '') // what's typed and not sent: kept (keepDraft)
   const kept = useRef(text)
   useEffect(() => {
@@ -156,20 +162,26 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   useEffect(() => {
     let alive = true
     v.current = undefined
-    setOpened(new Set())
+    setOpened(new Set()) // by their place in the list: another tab's, or more above them
     const go = () =>
-      api.read(tab.id, v.current).then(
-        r => alive && (setNone(!!r.none), r.said && ((v.current = r.v), setSaid(r.said), setBg(r.bg ?? []), setApps(r.apps ?? []), setKeptBy(!!r.kept))),
+      api.read(tab.id, v.current, limit).then(
+        r => alive && (setNone(!!r.none), r.said && ((v.current = r.v), setSaid(r.said), setEarlier(r.earlier ?? 0), setBg(r.bg ?? []), setApps(r.apps ?? []), setKeptBy(!!r.kept))),
         () => {},
       )
     go()
     const t = setInterval(() => document.visibilityState === 'visible' && go(), 1500)
     return () => ((alive = false), clearInterval(t))
-  }, [tab.id])
+  }, [tab.id, limit])
   useLayoutEffect(() => {
     const s = scroll.current
+    if (s && anchor.current !== undefined) return void ((s.scrollTop = s.scrollHeight - anchor.current), (anchor.current = undefined))
     if (s && pinned.current) s.scrollTop = s.scrollHeight
   }, [said, tab.status])
+  const more = () => {
+    const s = scroll.current
+    if (s) anchor.current = s.scrollHeight - s.scrollTop
+    setWider({ tab: tab.id, n: (said?.length ?? 0) + 200 })
+  }
   useEffect(() => {
     if (active && !tab.ask) box.current?.focus({ preventScroll: true })
   }, [active, !!tab.ask])
@@ -324,6 +336,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           {(a => a.length > 0 && <span className="rd-allowed" data-tip={a.map(r => `${r.tool} ${r.what}: allowed by the project's rule ${r.rule}`).join('\n')}> · {a.length} allowed by rule</span>)((tab.allowed ?? []).filter(r => x.text.includes(r.what)))}
         </summary>
         <pre>{linkify(x.text)}</pre>
+        {x.found?.map(f => <FoundList key={f.step} f={f} line={x.text.split('\n')[f.step] ?? ''} onOpen={(path, line) => api.openAt?.(tab, path, line)} />)}
       </details>
     ) : (
       <div key={i} data-i={i} className="rd-agent">
@@ -379,6 +392,11 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
             if (img) openFrom(img, () => setBig({ src: img.currentSrc || img.src, alt: img.alt }))
           }}
         >
+          {earlier > 0 && (said?.length ?? 0) < 4000 /* the daemon's most (meters.ts READ_MAX) */ && (
+            <button type="button" className="reader-earlier" onClick={more}>
+              Load earlier messages ({earlier} more)
+            </button>
+          )}
           {keptBy && <div className="reader-kept small muted" title="The agent deleted its own file of this chat: Laki kept a copy as the workspace was archived. Its session can't be resumed: a new one goes on below the New session line.">Kept by Laki</div>}
           {none && !said?.length && (
             <div className="reader-empty muted">
@@ -557,6 +575,33 @@ function UiBlock({ json, onSend }: { json: string; onSend: (text: string) => voi
   return <div ref={host} className="widget-body rd-ui" />
 }
 
+// #10: a search step's results (share.ts foundOf), under the tool line it's on: a web search's pages (a click opens one in
+// your browser), a file search's files (name, folder, matches; a click opens it at its first match)
+function FoundList({ f, line, onOpen }: { f: Found; line: string; onOpen: (path: string, line?: number) => void }) {
+  return (
+    <div className="rd-found">
+      <div className="rd-found-head muted small">{line}</div>
+      <ul>
+        {f.items.map((x, k) => (
+          <li key={k}>
+            {x.url ? (
+              <button type="button" className="link" data-tip={x.url} onClick={() => openExternal(x.url!)}>
+                <span className="rd-found-name">{x.title || x.url}</span>
+                <span className="muted small"> {(u => (u ? u.hostname.replace(/^www\./, '') : ''))(URL.parse(x.url))}</span>
+              </button>
+            ) : (
+              <button type="button" className="link" data-tip={`${x.path}${x.line ? `:${x.line}` : ''}`} onClick={() => onOpen(x.path!, x.line)}>
+                <span className="rd-found-name mono">{x.path!.split('/').pop()}</span>
+                <span className="muted small"> {x.path!.split('/').slice(0, -1).join('/') || '.'}{x.n ? ` · ${x.n} ${x.n === 1 ? 'match' : 'matches'}` : ''}</span>
+              </button>
+            )}
+          </li>
+        ))}
+        {f.more ? <li className="muted small">{f.more} more</li> : null}
+      </ul>
+    </div>
+  )
+}
 // An MCP App: the tool's own page (the server's ui:// resource, served by the daemon with its CSP) in a sandboxed frame
 // that talks to Laki by postMessage (JSON-RPC, the MCP Apps extension): it's told the call's input and result; it may
 // open a link (http(s), in the browser), ask its server to run a tool or send a message to the agent, each only once

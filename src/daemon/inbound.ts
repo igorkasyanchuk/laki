@@ -6,6 +6,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { InHook, Project } from '../shared/types.ts'
 import * as cs from './codespace.ts'
@@ -24,21 +25,33 @@ export const BODY_CUT = 8000 // an issue's body in the event, cut there
 // extension listens: gh api repos/{o}/{r}/issues/events with If-None-Match (a 304 costs no quota). Each `labeled` event
 // on an issue (not a PR) newer than the project's mark emits issue.labeled; the first read only sets the mark, kept in
 // state.json, so a restart doesn't fire again. Waits while GitHub's GraphQL quota is low, as the PR scans do.
-// ponytail: an SSH host's project isn't read; the newest 50 events a minute
+// An SSH host's project too: its origin read there once (hostRepo), then gh asks GitHub from this Mac as for any other.
+// ponytail: the newest 50 events a minute
 export async function issueTick(now = Date.now()) {
   if (!listened('issue.labeled') || (await quotaLow(now))) return
   for (const p of state.projects) {
-    if (p.archived || p.host || p.kind || p.git === false || !onGitHub(p.path)) continue
-    await issuesOf(p).catch(e => log(`issue.labeled ${p.name}: ${firstLine(e)}`))
+    if (p.archived || p.kind || p.git === false || (!p.host && !onGitHub(p.path))) continue
+    await issuesOf(p, now).catch(e => log(`issue.labeled ${p.name}: ${firstLine(e)}`))
   }
 }
-async function issuesOf(p: Project) {
-  const repo = cs.ghRepo(await git(p, 'remote', 'get-url', 'origin').catch(() => ''))
+// an SSH host's project's GitHub repo, by its id: its origin read over SSH, kept an hour (none: asked again in 10
+// minutes, a host that was down)
+const hostRepo = new Map<string, { repo?: string; at: number }>()
+async function repoOf(p: Project, now: number) {
+  if (!p.host) return cs.ghRepo(await git(p, 'remote', 'get-url', 'origin').catch(() => ''))
+  const had = hostRepo.get(p.id)
+  if (had && now - had.at < (had.repo ? 3600e3 : 10 * 60_000)) return had.repo
+  const repo = cs.ghRepo(await git(p, 'remote', 'get-url', 'origin').catch(() => '')) || undefined
+  hostRepo.set(p.id, { repo, at: now })
+  return repo
+}
+async function issuesOf(p: Project, now: number) {
+  const repo = await repoOf(p, now)
   if (!repo) return
   const mark = p.issueMark
   const args = ['api', '-i', `repos/${repo}/issues/events?per_page=50`, ...(mark?.etag ? ['-H', `If-None-Match: ${mark.etag}`] : [])]
   ghCount(args)
-  const out = await run('gh', args, { cwd: p.path, timeout: 20000, maxBuffer: 16 << 20 }).then(
+  const out = await run('gh', args, { cwd: p.host ? homedir() : p.path, timeout: 20000, maxBuffer: 16 << 20 }).then( // a host's folder isn't on this Mac
     r => String(r.stdout),
     e => (/\b304\b/.test(`${e.stdout ?? ''}${e.stderr ?? ''}`) ? '' : Promise.reject(e)), // gh may call a 304 a failure
   )

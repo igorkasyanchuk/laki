@@ -2,7 +2,7 @@
 
 import { tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
-import { HIDDEN, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type Found, HIDDEN, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 // a group's defaults for a new workspace under it (Edit group): where it's made, permission mode ('ask': Ask first),
@@ -875,7 +875,7 @@ export function retryText(r: NonNullable<TabView['retry']>, now = Date.now()) {
 // run of tool calls shows only when one of them failed; final: your messages and each turn's last answer (an answer
 // right before your next message, a new session, or the end). The last line while it runs, and a run you stopped, show
 // either way
-export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new'; text: string; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
+export type ReaderLine = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new'; text: string; found?: Found[] /* #10: its search steps' results */; fail?: number; stopped?: true; at?: number; end?: number; cost?: number }
 // a turn's cost, about: $0.21, a small one $0.0040; none: nothing
 const usd = (n?: number) => (n ? (n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`) : '')
 // F6: a message's time: today's as 14:02, an older one's with its day (9 Nov 14:02; another year's with the year)

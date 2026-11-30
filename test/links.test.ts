@@ -23,6 +23,7 @@ test('links: workspaces, tabs, pages; nothing else', () => {
   assert.deepEqual(parseLink('laki://ai'), { to: 'ai' })
   // #24: My Desk, the UI kit and its icons, the starter picker (beside an extension's own ids: never laki://settings/widgets/<word>)
   assert.deepEqual(parseLink('laki://desk'), { to: 'desk' })
+  assert.deepEqual(parseLink('laki://usage'), { to: 'usage' }) // the menu bar Inbox's Today line
   assert.deepEqual(parseLink('laki://uikit'), { to: 'uikit' })
   assert.deepEqual(parseLink('laki://uikit/icons'), { to: 'uikit', icons: true })
   assert.deepEqual(parseLink('laki://uikit/can'), { to: 'uikit', can: true })

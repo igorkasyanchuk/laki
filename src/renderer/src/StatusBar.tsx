@@ -1,7 +1,7 @@
 // the status bar (settings.statusBar, on unless false): under the terminals, or the wide one under everything (wideBar); App's, read from AppCtx
 import type { AppCtx } from './appCtx'
 import { type AgentUsage, ctxPct, ctxText, level, levelWord, UsageButton, usageText } from './Usage'
-import { type AiCredits, aiOn, costWords, type WorkspaceView } from '../../shared/types'
+import { type AiCredits, aiOn, costWords, type MachineLoad, type WorkspaceView } from '../../shared/types'
 import { BgButton } from './BgTasks'
 import { FLOW_ENDED } from '../../shared/workflow'
 import { Icon, IconButton, type MenuItem, MidText, Num } from './ui'
@@ -29,6 +29,35 @@ function SbSay() {
     return () => (clearTimeout(t), window.removeEventListener('laki-sb-say', on))
   }, [])
   return say ? <span className="sb-say muted small" role="status">{say}</span> : null
+}
+
+// #1: the Mac short on memory or overloaded (resources.ts loadTick): a pill till it clears, its menu the three agents
+// holding the most memory, each to put to sleep, and Hide: till it clears (this spell), an hour, or today (kept in
+// laki.loadHid: when it shows again; -1 till it clears)
+const HID = 'laki.loadHid'
+function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (tab: string) => void; openMenu: AppCtx['openMenu'] }) {
+  const [hid, setHid] = useState(() => Number(localStorage.getItem(HID)) || 0)
+  const hide = (until: number) => (localStorage.setItem(HID, String(until)), setHid(until))
+  useEffect(() => void (!load && hid === -1 && (localStorage.removeItem(HID), setHid(0))), [load, hid]) // this spell's over: the next one shows
+  if (!load || hid === -1 || hid > Date.now()) return null
+  const what = load.why === 'memory' ? 'Memory is slowing agents down' : 'Mac overloaded'
+  const head = load.why === 'memory' ? `Memory pressure: ${load.level === 2 ? 'severe' : 'elevated'}` : `Load: ${load.perCore.toFixed(1)} per core (${load.cores} cores)`
+  const min = Math.max(1, Math.round((Date.now() - load.since) / 60000))
+  const items: MenuItem[] = [
+    { head: `${head} (${min} min)` },
+    ...load.heavy.map(h => ({ label: `Sleep ${h.name}`, sub: `${h.agent ?? 'agent'} · ${(h.mb / 1024).toFixed(1)} GB`, icon: 'moon' as const, run: () => onSleep(h.tab) })),
+    null,
+    { head: 'Hide' },
+    { label: 'Until it clears', run: () => hide(-1) },
+    { label: 'For an hour', run: () => hide(Date.now() + 3600e3) },
+    { label: 'For today', run: () => hide(new Date().setHours(24, 0, 0, 0)) },
+  ]
+  return (
+    <button className="sb-load" data-level={load.level} data-tip={`${what}: ${load.why === 'memory' ? 'agents wait on the disk instead of working' : 'agents, builds and tests share too few cores'}. Click: the agents holding the most memory, to put to sleep`} onClick={e => openMenu(e, items)}>
+      <Icon name="alertCircle" size={11} />
+      {what}
+    </button>
+  )
 }
 
 export function statusBarOf(app: AppCtx) {
@@ -180,6 +209,7 @@ export function statusBarOf(app: AppCtx) {
             </>
           )}
           {tracked.length > 0 && ws?.browser === undefined && <UsageButton key={tracked.join()} asks={settings.usage} onAsk={agent => call('settingsSet', { usage: { ...settings.usage, [agent]: true } })} load={() => api.call<AgentUsage[]>('usage').then(limits)} credits={hasCap(view, 'ai.credits') ? () => api.call<AiCredits | null>('aiCredits') : undefined} onDays={() => setDialog('usage')} onUse={(agent, id) => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: id } }).catch(() => {})} today={costsOn && view.today ? { ...view.today, ws: view.today.ws.map(w => ({ ...w, ...(x => (x ? { name: wsName(x) } : { name: w.name || 'a removed workspace', gone: true }))(view.workspaces.find(x => x.id === w.ws)) })) } : undefined} /> /* remounts as agents are turned on or off */}
+          <LoadPill load={view.load} openMenu={openMenu} onSleep={tab => void call('tabSleep', { tab }).catch(fail)} />
           {view.dnd && ( // U8: Quiet: until when; a click ends it now (its digest shows)
             <button className="sb-rec" data-tip="Quiet: no notifications, sounds, cards or phone pushes, but an important workspace's ask and laki alert's · click: end now, and see what happened meanwhile" onClick={() => void call('dndSet', { off: true }).catch(() => {})}>
               <Icon name="moon" size={11} />

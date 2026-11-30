@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { basename, join, sep } from 'node:path'
 import { AGENT_NAMES, aiOn, type Tab, type TurnFile, type TurnKept, type Workspace } from '../shared/types.ts'
+import { branchTurnEnd } from './pr.ts'
 import { addTab, broadcast, changed, exec, findWs, input, presets, reviewNotesTurn, rtOf, save, sessions, state, storageOf, tabsOf, tracked, turnEnds, turnStarts, wsLog, wsNew } from './core.ts'
 import { phoneLong } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
@@ -46,6 +47,7 @@ export async function suggestNext(tab: Tab, last: string) {
 const LONG_GAP = 300_000
 const longs = new Map<string, { worked: number; at?: number; said?: boolean }>()
 turnEnds.add(tab => void longs.delete(tab.id))
+turnEnds.add(branchTurnEnd) // #8: the branch its first turn ended on
 turnStarts.add(tab => void longs.delete(tab.id)) // an Esc ends a turn with no hook: the next one starts over
 const spell = (ms: number) => (m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`))(Math.round(ms / 60000))
 export function longTurnTick(now = Date.now()) {

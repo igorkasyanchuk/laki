@@ -56,11 +56,13 @@ export function screenPick() {
 // the screenshot's editor (annotate.html): a small window over the others to crop it, draw on it and say what to do
 // with it; Add to prompt sends both to the new-workspace page, Esc drops them
 export let annot: BrowserWindow | null = null
-let annotTo: 'app' | 'quick' = 'app' // where its picture goes: the new-workspace page, or back to the quick bar (Q7)
+let annotTo: 'app' | 'quick' | 'edit' = 'app' // where its picture goes: the new-workspace page, back to the quick bar (Q7), or to the prompt box that asked (edit: annotate-edit)
+let annotBack: ((png: string | null) => void) | undefined // edit's: the drawn PNG, or null as it closes without
 const quickBack = () => quickW && !quickW.isDestroyed() && (quickW.show(), quickW.focus())
-export function annotate(png: string, to: 'app' | 'quick' = 'app') {
+export function annotate(png: string, to: 'app' | 'quick' | 'edit' = 'app', back?: (png: string | null) => void) {
   annot?.destroy()
   annotTo = to
+  annotBack = back
   const { width, height } = nativeImage.createFromBuffer(Buffer.from(png, 'base64')).getSize()
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) // the screen you're on, likely the one shot
   const a = d.workArea
@@ -86,13 +88,15 @@ export function annotate(png: string, to: 'app' | 'quick' = 'app') {
   w.setAlwaysOnTop(true, 'floating')
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.webContents.on('will-navigate', e => e.preventDefault())
-  w.webContents.once('did-finish-load', () => w.webContents.send('annotate-image', png))
-  w.on('closed', () => (annot === w && (annot = null), to === 'quick' && quickBack())) // the bar back, even when another editor took this one's place
+  w.webContents.once('did-finish-load', () => w.webContents.send('annotate-image', png, to === 'edit')) // edit: Done, no note
+  w.on('closed', () => (annot === w && (annot = null), to === 'quick' && quickBack(), back?.(null))) // the bar back, even when another editor took this one's place; edit's box told nothing changed (after Done: already answered)
   w.loadURL(pageURL('annotate.html'))
 }
 ipcMain.on('annotate-done', (e, png: unknown, note: unknown) => {
   if (!annot || e.sender !== annot.webContents || typeof png !== 'string') return
+  if (annotTo === 'edit') annotBack?.(png) // before it closes (closed's null after it is too late to count)
   annot.destroy()
+  if (annotTo === 'edit') return // its page's window in front again (annotate-edit)
   if (annotTo === 'quick' && quickW && !quickW.isDestroyed()) return void (quickW.webContents.send('quick-tell', { png, note: typeof note === 'string' ? note.slice(0, 4000) : '', edited: true }), quickBack())
   const s: [string, string] = [png, typeof note === 'string' ? note.slice(0, 4000) : '']
   sendShot(s)
@@ -160,6 +164,14 @@ ipcMain.handle('capture-rect', async (e, r: { x: unknown; y: unknown; width: unk
   const [x, y, width, height] = [r?.x, r?.y, r?.width, r?.height].map(n => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0))
   if (!width || !height) throw new Error('nothing to capture')
   return (await win.webContents.capturePage({ x, y, width, height })).toPNG().toString('base64')
+})
+// a prompt box's picture to draw on (its chip's pencil, a PNG or another image in base64), from any of Laki's own pages
+// with a prompt box (the window, New workspace's, Laki AI's, a tab's own, the side panel's): the editor on it, the drawn PNG back at
+// Done and that page's window in front again, null when it closes without
+ipcMain.handle('annotate-edit', (e, png: unknown) => {
+  if (!from(e, 'new', 'ai', 'tab', 'panel') || typeof png !== 'string' || png.length > 30e6) return null
+  const asker = BrowserWindow.fromWebContents(e.sender)
+  return new Promise<string | null>(done => annotate(png, 'edit', p => (done(p), p && asker && !asker.isDestroyed() && (asker.show(), asker.focus()))))
 })
 // a part of the screen for a prompt (the Desk's Build with AI): screenshot's, the PNG back in base64; null: cancelled
 ipcMain.handle('shoot', e => (!win || e.sender !== win.webContents ? null : new Promise<string | null>(done => screenshot(true, undefined, done, () => done(null)))))

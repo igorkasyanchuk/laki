@@ -50,7 +50,9 @@ function BgPop({ anchor, tabs, cleared, api, onClear, onClose }: { anchor: DOMRe
   }, [onClose])
   useLayoutEffect(() => {
     const el = box.current!
-    el.style.left = `${Math.max(8, Math.min(anchor.left - 8, window.innerWidth - el.offsetWidth - 8))}px`
+    const left = Math.max(8, Math.min(anchor.left - 8, window.innerWidth - el.offsetWidth - 8))
+    el.style.left = `${left}px`
+    el.style.setProperty('--ox', `${anchor.left + anchor.width / 2 - left}px`) // it grows from its button
     el.style.bottom = `${window.innerHeight - anchor.top + 6}px`
   })
   // a running task's output, read on every 2 s while shown (the Reader's way); ended: its last output stays

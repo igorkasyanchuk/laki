@@ -37,6 +37,7 @@ const mac = process.platform === 'darwin' // index.ts' too: this module's own, r
 type Float = { tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
 type FloatOpts = {
   talkConvo?: boolean /* Q14: Settings › Voice › Talk key › Conversation, on (never in Quiet or Recording mode: the app window says) */
+  hold?: boolean /* Q15: Settings › Voice › Talk key › Hold Right Option, on (a Mac's; never in Quiet or Recording mode: the app window says) */
   speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */; speech?: string /* the talk key's on-device engine's locale (Settings › Voice: On this Mac) */; style: string; cards: boolean; add: boolean; menu: 'stack' | 'card'; voiceTo: 'pick' | 'new'; doneAlert: boolean; ai: boolean; at: 'edge' | 'notch'; talk?: Float[]; talkAi?: boolean; aiShow?: boolean; route?: RouteCfg; selection?: boolean /* Q11: the talk key carries the selected text */; islandOn?: IslandOn /* the island's screen (island.ts islandDisplay): unset, the built-in one */
 } // talk: the talk pill's agents, the bubbles' list even with the bubbles off (Q2); talkAi: the talk key goes to Laki AI (Q10, Settings › Voice); route: Q5's Route by first words, on (its projects, Laki AI's word, the word fixes)
 type RouteCfg = { projects: { id: string; name: string }[]; aiWord?: string; fixes?: string; note?: boolean; todo?: boolean }
@@ -224,6 +225,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
   const o = (opts && typeof opts === 'object' ? opts : {}) as Partial<FloatOpts>
   const was = floats.at
   const convoWas = floats.talkConvo
+  const holdWas = !!floats.hold
   floats = {
     items: Array.isArray(items) ? items.slice(0, 12).map(x => (({ started: _s, usual: _u, ...rest }) => ({ ...rest, ...floatTimes(x) }))((x && typeof x === 'object' ? x : {}) as Float & { started?: unknown; usual?: unknown })) : [], // a turn's started and usual: checked (guards.ts)
     colors: colors && typeof colors === 'object' ? (colors as Record<string, string>) : {},
@@ -243,11 +245,13 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.noAnswers === true && { noAnswers: true }),
     ...(o.talkCards === true && { talkCards: true }),
     ...(o.talkConvo === true && { talkConvo: true }),
+    ...(o.hold === true && { hold: true }),
     ...(o.speak === true && { speak: true }),
     ...(o.hide === true && { hide: true }),
     ...(o.aiShow === true && { aiShow: true }),
     ...(o.route && typeof o.route === 'object' && Array.isArray(o.route.projects) && { route: { projects: o.route.projects.slice(0, 200), aiWord: typeof o.route.aiWord === 'string' ? o.route.aiWord.slice(0, 40) : undefined, fixes: typeof o.route.fixes === 'string' ? o.route.fixes.slice(0, 20000) : undefined, note: o.route.note !== false, todo: o.route.todo !== false } }),
   }
+  if (holdWas !== !!floats.hold) fnWatch() // Q15: its watch on or off
   if (convoWas && !floats.talkConvo && talkW && !talkW.isDestroyed()) talkW.webContents.send('talk-note', { tab: '', kind: 'end', text: '', list: [] }) // Q14: Quiet, Recording mode or the switch off: an open conversation ends
   if (!floats.cards && hover?.tab !== TIP) (hover = null), card?.hide()
   if (floats.menu !== 'card' || !floats.add || floats.at === 'notch') menu?.close()
@@ -598,8 +602,8 @@ ipcMain.on('voice-close', e => voice && e.sender === voice.webContents && voice.
 // once (the cloud engine: voiceText), with a live level, the time and who gets it (talkDefault: the agent that asked
 // last, else the one you last sent to, else a new task; Tab changes it). The key again or ⏎: it stops, is written down
 // and sent (send whenIdle, as Say it's; a new task: the new-workspace window with it); Esc drops it. The mic is open
-// only while it records. ponytail: press to start, press to stop: globalShortcut has no key-up, so holding the key to
-// talk needs a native helper (a CGEventTap) later
+// only while it records. globalShortcut has no key-up: press to start, press to stop; Hold Right Option (Q15, a Mac's:
+// fnWatch's flags) is the hold to talk
 const TALK = { width: 320, height: 78 }
 // Laki AI asked in the background (its chat has the answer: the AI page); only while it's on. Settings › AI › Show its
 // work (aiShow, on unless off): its window opens with the ask (Q13: what it does, its Yes / No, without the app)
@@ -622,6 +626,7 @@ async function aiTalk(said: string, text = said): Promise<{ ai?: boolean; speak?
   return path ? { ...aiAsked(text, [path], true), shot: true } : { ...aiAsked(text, undefined, true), noShot: "the picture wasn't saved" }
 }
 export let talkW: BrowserWindow | null = null
+let talkReady = false // its page has 'talk' (it records, or is about to): the key's second press reaches it
 let talkTo = new Set<string>() // the agents the pill offered
 let talkLast = '' // the one you last sent to (talkDefault's second choice)
 let talkUndo: { tab: string; text: string } | null = null // a send that's still in its queue: Undo takes it back
@@ -675,6 +680,7 @@ export function talk() {
   // no-preference), the window's corners rounded as the quick bar's; solid under Reduce transparency and off a Mac
   const glass = popGlass()
   const wide = floats.talkConvo ? 420 : TALK.width // Q14: a conversation's turns and the last thing it heard beside who gets it
+  talkReady = false
   const w = (talkW = new BrowserWindow({ ...floatOpts(wide, TALK.height), ...glass, x: clamp(p.x + 14, d.x, d.x + d.width - wide), y: clamp(p.y + 18, d.y, d.y + d.height - TALK.height) }))
   const url = pageURL('floater.html', '#talk')
   pin(w, url)
@@ -686,6 +692,7 @@ export function talk() {
     if (w.isDestroyed()) return
     const list = talkList()
     talkTo = new Set(list.map(f => f.tab))
+    talkReady = talkW === w
     w.webContents.send('talk', { ...(floats.speech && speechBin() && { speech: floats.speech }), ...(floats.talkConvo && { convo: true }), answers: !floats.noAnswers, ...(floats.talkCards && { cards: true }), list, to: (floats.talkAi || floats.talkConvo) && floats.ai ? AI_TO : talkDefault(list, talkLast), ai: floats.ai, colors: floats.colors, mic: mac ? systemPreferences.getMediaAccessStatus('microphone') : 'granted', smoke: !!smoke, route: routeFor(), ...(talkSel && { selection: { label: selLabel(talkSel), head: talkSel.split('\n')[0].slice(0, 120) } }) })
     w.show()
     w.focus() // its keys (Tab, ⏎, Esc) without bringing Laki's window forward (a panel)
@@ -874,38 +881,67 @@ ipcMain.on('floater-card', (e, tab: string, w: number, h: number) => {
 // in front: one of Laki's own windows has the focus. A press on the drop makes Laki the active app too (its panel
 // takes the click), so being active alone isn't it: the drop would hide under the pointer as a drag starts
 const own = (w: BrowserWindow | null) => !!w && w !== floater && w !== card && w !== menu && w !== voice && w !== talkW && w !== newWin && w !== aiW // the bubbles stay over another app while the new-workspace or AI window is up
-export const setFront = (on: boolean) => on !== front && ((front = on), placeFloater(), fnWatch(), win?.webContents.send('front', on)) // the app window: its animations pause behind another app (App's away)
+export const setFront = (on: boolean) => on !== front && ((front = on), on && (fnFails = 0), placeFloater(), fnWatch(), win?.webContents.send('front', on)) // in front: the flags watch tries again // the app window: its animations pause behind another app (App's away)
 
 // hold Fn to talk (Settings › Voice, the cloud; voice.ts): Chromium drops Fn's own key events on macOS (a flagsChanged of
 // keyCode 63, as Safari does), so no page ever sees Fn go down. Main watches its flag instead, only while Laki is the
-// front app and a page with a prompt asked (fn-watch: the app, the new-workspace and AI windows): osascript's JXA reads
-// NSEvent's modifier flags every FN_MS and says each change of Fn's (NSEventModifierFlagFunction); the focused page that
-// asked gets 'fn' true or false. Off-Mac Fn never reaches an app. ponytail: a poll (about 2% of a core while Laki is in
-// front), a native NSEvent monitor later. In front: the app window's `front`, or a page that asked has the focus (the AI
-// or new-workspace window over another app: `own` leaves them out, so `front` stays false there)
+// front app and a page with a prompt asked (fn-watch: the app, the new-workspace and AI windows), or all the time while
+// Hold Right Option is on (floats.hold). osascript's JXA, an NSEvent global monitor of flagsChanged in NSApp's run loop
+// (no poll: idle, it uses no CPU; modifier flags need no Accessibility or Input Monitoring, unlike keys), says each
+// change of the two flags as a number: 1 Fn (NSEventModifierFlagFunction), 2 Right Option alone (NX_DEVICERALTKEYMASK,
+// no ⇧ ⌃ ⌘ with it); the focused page that asked gets 'fn' true or false. Off-Mac Fn never reaches an app. In front: the
+// app window's `front`, or a page that asked has the focus (the AI or new-workspace window over another app: `own`
+// leaves them out, so `front` stays false there)
 const fnFocus = () => (wc => !!wc && fnWant.has(wc))(BrowserWindow.getFocusedWindow()?.webContents)
-const FN_MS = 40
-const FN_JXA = `ObjC.import('Cocoa'); let was = 0; for (;;) { const f = Number($.NSEvent.modifierFlags) & 0x800000 ? 1 : 0; if (f !== was) { was = f; console.log(f) } delay(${FN_MS / 1000}) }`
+const FN_JXA = `ObjC.import('Cocoa'); const a = $.NSApplication.sharedApplication; a.setActivationPolicy($.NSApplicationActivationPolicyProhibited)
+let was = 0; const say = f => { const n = (f & 0x800000 ? 1 : 0) | (f & 0x40 && !(f & 0x160000) ? 2 : 0); if (n !== was) { was = n; console.log(n) } }
+say(Number($.NSEvent.modifierFlags)); $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler($.NSEventMaskFlagsChanged, e => say(Number(e.modifierFlags))); a.run`
 const fnWant = new Set<Electron.WebContents>()
 let fnProc: ChildProcess | null = null
 let fnFails = 0 // quick exits in a row: at 3 it waits until Laki is in front again (osascript refused, say)
+let flags = 0 // the watch's last word (1 Fn, 2 Right Option)
 function fnWatch() {
-  const on = mac && (front || fnFocus()) && fnWant.size > 0
-  if (!on) return void (fnProc?.kill(), (fnProc = null), front || fnFocus() || (fnFails = 0))
+  const on = mac && (((front || fnFocus()) && fnWant.size > 0) || !!floats.hold)
+  if (!on) return void (fnProc?.kill(), (fnProc = null), holdFlag(false), front || fnFocus() || (fnFails = 0))
   if (fnProc || fnFails >= 3) return
   const at = Date.now()
   const p = (fnProc = spawn('/usr/bin/osascript', ['-l', 'JavaScript', '-e', FN_JXA], { stdio: ['ignore', 'ignore', 'pipe'] }))
+  flags = 0
   let buf = ''
   p.stderr!.on('data', (d: Buffer) => {
     buf += d.toString()
     const lines = buf.split('\n')
     buf = lines.pop() ?? ''
-    const to = BrowserWindow.getFocusedWindow()?.webContents
-    for (const l of lines) if ((l === '0' || l === '1') && to && fnWant.has(to)) to.send('fn', l === '1') // JXA's console.log is stderr
+    for (const l of lines) {
+      if (!/^[0-3]$/.test(l)) continue // JXA's console.log is stderr
+      const n = Number(l)
+      const d = n ^ flags
+      flags = n
+      const to = BrowserWindow.getFocusedWindow()?.webContents
+      if (d & 1 && to && fnWant.has(to)) to.send('fn', !!(n & 1))
+      if (d & 2) holdFlag(!!(n & 2) && !!floats.hold)
+    }
   })
-  p.on('exit', () => fnProc === p && ((fnProc = null), (fnFails = Date.now() - at < 10e3 ? fnFails + 1 : 0), setTimeout(fnWatch, 2000))) // gone by itself: again in a moment
+  p.on('exit', () => fnProc === p && ((fnProc = null), holdFlag(false), (fnFails = Date.now() - at < 10e3 ? fnFails + 1 : 0), setTimeout(fnWatch, 2000))) // gone by itself: again in a moment
   p.on('error', () => {})
 }
+// Q15: hold Right Option to talk (Settings › Voice › Talk key, a Mac's): held HOLD_MS (a tap isn't), the talk pill
+// opens recording; let go, it stops and sends, as the key's second press would (a conversation's pill goes on: its own
+// turns). A pill already open stays as it is. ponytail: an accent or a shortcut (⌥←) with Right Option held past
+// HOLD_MS opens the pill too (flagsChanged sees no other key; a key monitor needs Input Monitoring): the hint says so
+const HOLD_MS = 200
+let holdT: NodeJS.Timeout | undefined
+let holding = false // this hold opened the pill
+function holdFlag(down: boolean) {
+  clearTimeout(holdT)
+  if (down) return void (holdT = setTimeout(() => !(talkW && !talkW.isDestroyed()) && ((holding = true), talk()), HOLD_MS))
+  if (!holding) return
+  holding = false
+  if (!talkW || talkW.isDestroyed() || floats.talkConvo) return
+  if (!talkReady) talkW.close() // let go before its page took 'talk': nothing recorded yet, and the key would be lost
+  else talkW.webContents.send('talk-key')
+}
+app.on('will-quit', () => fnProc?.kill()) // Hold Right Option keeps it on with no window: never left behind
 ipcMain.on('fn-watch', (e, on: unknown) => {
   if (!from(e, 'new', 'ai')) return
   const wc = e.sender

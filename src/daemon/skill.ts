@@ -513,6 +513,7 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
     laki send <ws>[/<tab>] '…'                            # a follow-up, queued until its turn ends (--steer: into the turn; --interrupt: stop it, then send)
     laki diff <ws> [--uncommitted]                        # what it changed
     laki limits [--agent claude] [--json]                 # how much of each plan is used and when it resets: before long work, pick the agent or account with room left
+    laki load [--json]                                    # the Mac's memory pressure and load: before a heavy build or test run; when it says to hold off, wait or run less at once
 
 Models: claude and codex take their own names (\`--model opus\`, \`--model gpt-5.5\`); opencode takes \`provider/model\`
 exactly as \`opencode models\` lists it (OpenRouter's too: \`openrouter/<org>/<model>\`): run it first, never guess. Laki
