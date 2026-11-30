@@ -48,8 +48,10 @@ changing it: [AGENTS.md](../AGENTS.md).
   (`glab auth login --hostname <host>`), gets its merge request the way a GitHub one gets its PR, through
   [glab](https://gitlab.com/gitlab-org/cli) (`brew install glab`): its state and its pipeline's jobs as checks in the
   status bar and the sidebar (`!12`), Ship (`glab mr create --fill`), merge (squash, rebase or merge; the source branch
-  removed unless you keep it), approve, close, draft or ready, and issues (`--issue 12`, the `#` list). Not yet: review
-  threads, line comments, the full review's GitLab side and the PR switches (fix CI, review, merge when green).
+  removed unless you keep it), approve, close, draft or ready, issues (`--issue 12`, the `#` list), its discussion
+  threads on lines (read, *Reply…*, *Resolve*, as you through glab) and *Let the agent fix › failing CI* (the failing
+  jobs and the end of their logs, secrets masked). Not yet: line comments, the full review's GitLab side and the other
+  PR switches (review comments, conflicts, merge when green).
 - **Issues and PRs**: `laki new <project> --issue <url>` starts a workspace on a GitHub issue (its title and text as
   the prompt; a GitLab project's by its number, through `glab`); `--pr <url>` on a PR's branch, a fork's too. A prompt
   that names a PR (`review https://github.com/o/r/pull/12`) names the workspace after it (`pr-12-<title>`) and links
@@ -1334,7 +1336,8 @@ line, after the tab restarts.
   and *Start a device…* opens that page.
 
 **File preview:** a Markdown file (`.md`) shows rendered (headings, lists, tables, code, links: they open in your
-browser; a ```` ```mermaid ```` block as its diagram, PR descriptions too) or *Raw* (its lines, numbered); the switch is
+browser; a ```` ```mermaid ```` block as its diagram, PR descriptions too: ⌘-scroll or a pinch zooms it, a drag pans,
+its corner's + − *Fit* do the same on a click or a tap, a double click fits it again) or *Raw* (its lines, numbered); the switch is
 in its header and remembered; *Outline* (⌘⇧O while the preview has the keyboard) lists the rendered page's headings by
 level under *Go to heading…*: type to filter, ↑↓ and ⏎ to go there (a Markdown artifact has it too, in its viewer and its big view). An HTML
 file's right click (Files, Changes, the Review tab) and the 🌐 on its row have *View as page*: the file as it is in the
@@ -1384,7 +1387,10 @@ open it): its Claude Code and Codex tabs' tokens by what entered the context (ea
 command's output, searches, MCP results, the conversation carried into each turn, the system prompt and rules) and by
 what the agents wrote, with a hint when one file is read again and again, a command prints too much or the carried
 conversation is most of it; estimates from the transcripts. The Proof card has it as *Where its tokens went*;
-`laki spend <ws>` prints it.
+`laki spend <ws>` prints it. In Info, *Heavy tool outputs* under it lists a Claude Code tab's biggest tool outputs (a
+file read, a command's output), each with about how many tokens it holds: tick the ones the agent no longer needs and
+*Trim and fork* opens a copy of the chat without them in a new tab, each cut to one line, so it goes on with what it
+knew in less context. The chat you were in stays as it was.
 
 **PRs.** Laki finds the PR of each workspace's branch with `gh` (logged in) every minute (Settings › *Pull requests*:
 1 to 30 minutes), and a couple of seconds after an agent's turn ends (its workspace's, at most every 20 seconds), so a
@@ -2860,7 +2866,9 @@ title large at the top and small in the glass head once you scroll.
   own limit (its chat resumes there) and goes on with *continue*, instead of waiting for the reset; a workflow step
   waiting on it goes on with it. An account a tab hit the limit on is skipped until that resets; with none left, it
   waits as before. ⌘K's *Switch Claude Code to …* and the plan limits' popup (*Use*) change the
-  default too. The ring in the status bar shows each agent's default account; its popup lists them all. Removing one
+  default too. The ring in the status bar shows each agent's default account; its popup lists them all. Each added
+  account's badge (its two letters on its color, set beside it here) is on its tabs, its row in that popup, the
+  *Restart on another account* menu and the new-workspace agent menu's profiles that use it. Removing one
   removes its folder and Claude's Keychain item for it; its chats stay.
 - **Goals**: give Claude Code or Codex a `/goal` and the tab shows it in a thin band under the pane: *Goal · working*
   (or *paused*, *out of budget*, *at a usage limit*, *blocked*, *reached*) and its words, with *Pause* and *Resume*
@@ -2974,7 +2982,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   agent, queued while it works, a 👍 on your message its receipt; a choice's number as the reply answers its question;
   a photo or a file, 20 MB at most, goes as its path on this Mac; never a line that starts with `!`, and only to an
   agent's tab; and commands, in Telegram's menu: `/status` who needs you, who works, who is done; `/screen` and `/diff`
-  as a reply to a push or with a workspace's name; `/quiet 2h`, `/quiet 30m`, `/quiet off` for Do not disturb; `/menu`:
+  as a reply to a push or with a workspace's name; `/find <words>` searches what you and your agents said in every chat
+  (as ⇧⌘F does: 5 hits a page, each its workspace, date, agent and words with the match bold, `/find <words> 2` the
+  next page, *Show more* under a hit for the lines around it); `/quiet 2h`, `/quiet 30m`, `/quiet off` for Do not disturb; `/menu`:
   your projects as buttons, a project's workspaces (🟡 needs you, 🔵 working, 🟢 done; ◀ ▶ a page at a time), a
   workspace's card with its agents, the last thing its agent said and 📺 Screen, 📝 Diff (each in the card's place, with
   ⬅ Back to the card and 🔄 Again), ⬆ ⬇ the one before or after and ⬅ back, with no typing; its 💬 *Talk here* sends whatever you type (or say: a voice note is written down by Settings ›
@@ -2994,7 +3004,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   workspace's card has ⏹ *Stop* and, when its PR's checks passed and GitHub would merge it, 🔀 *Merge #n*, which asks
   again with what it merges before it does). Laki AI's questions (`laki_ask`) come with a button per answer; one Laki
   would act on (a removal, a command, an extension) stays the Mac's. 50 messages a minute and 10 new workspaces an hour at
-  most; with *Titles only* on, `/screen` and `/diff` send nothing; Recording mode keeps private workspaces out of all of
+  most; with *Titles only* on, `/screen` and `/diff` send nothing and `/find` only workspaces and dates; Recording mode keeps private workspaces out of all of
   it. *What Telegram did* lists each thing done or refused from the chat. *A topic per workspace* (off by default; first
   turn topics on for the bot in @BotFather's Bot Settings): each workspace's pushes in a topic of its own in your chat
   with the bot, what you write in a topic goes to that workspace's agent with no reply needed, `/screen` and `/diff`
@@ -3140,7 +3150,12 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   words more, each its own switch: "Note: check prod limits" (or *Нотатка*) adds a line with the time to the note named
   *Voice* (made the first time), and "To-do in Shop: update deps" (*Todo*, *Справа*) adds it to that project's Backlog,
   or the last project you talked to; only at the very start, the word not kept. The pill says *Goes to Notes › Voice*
-  or *Backlog · Shop* first; *Undo* takes the line or the item out again.
+  or *Backlog · Shop* first; *Undo* takes the line or the item out again. "Run deploy check." (*Start*, *Workflow*,
+  *Запусти*, then a workflow's name) starts that workflow: the pill shows its name, blocks and budget for 2 s (⏎ now,
+  Tab sends your words as a message instead, Esc stops it), then starts it in the project you last talked to (a
+  project's own: in its project), the words after the name as its task. Two of that name: it names them and starts
+  neither; one with inputs to give, not allowed yet or run in a workspace you pick opens on its Run sheet in Workflows.
+  Without the start word a workspace of that name gets it, as before.
 - *Agent skill*: installs a skill for Claude Code, Codex, Antigravity, Grok or OpenCode in your home folder
   (`~/.claude/skills/laki`, `~/.codex/…`, `~/.gemini/config/…` (Antigravity's), `~/.grok/…`, `~/.config/opencode/…`, or `$XDG_CONFIG_HOME/opencode/…` when you set it), so every session knows Laki (Pi: Laki's tabs give it every skill by `--skill`, from Laki's data folder; `~/.pi` is never written): what it is, and how to drive it with its CLI (list
   projects and workspaces, start a workspace with an agent and a prompt, message agents, read their screens).

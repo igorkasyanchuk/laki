@@ -450,7 +450,10 @@ are tested in `test/units-more.test.ts`.
   `setSideOpen` routes there while narrow; `main` is `inert` under it, and ≤480px (`SMALL`) the drawer is 100vw and the
   main area `visibility: hidden` (no tab reported in view meanwhile: `drawerOver`). Phone.tsx: `useDrawerSwipe` (pointer
   events, not a mouse's; `.drawer-edge`, a 20px strip at the left, to open; the sidebar or its scrim to close; the
-  direction settled at 10px, 60px to act), `PhoneBar` (App's `phoneItems`: Projects with `needing`'s count, the rail's
+  direction settled at 10px; sideways the drawer follows the finger, an inline transform on `.sidebar` and the scrim's
+  opacity, no render per frame, `.app[data-dragging]` holding off its transition and entry animation; let go, past 35% of
+  its width or a 0.45 px/ms flick opens or closes it and `--spring-soft` carries it there, a close's glide ending in
+  `setSideOpen(false)`; an opening drag opens it at once to have it to follow), `PhoneBar` (App's `phoneItems`: Projects with `needing`'s count, the rail's
   pages in `railOrder` then the hidden ones, AI, Settings; `BAR_FIT` 4 shown and More's sheet, with Quiet's choices:
   tray.ts `quietChoices`); the bar is a floating capsule (the floating surface's `--surface-bg`, `--surface-blur`,
   `--surface-edge`, `--surface-lift`: solid with Reduce transparency, a flat look or glass), `--sp-5` in from the sides

@@ -312,7 +312,7 @@ test('P2: a photo or a file in a reply is saved through Laki and its path goes t
 })
 
 test('P3: TELEGRAM_OK is the whole of what a chat can do: one Stop and a merge at Control; never Ship, archive, delete, settings, secrets, terminals, remote access', () => {
-  assert.deepEqual(Object.keys(TELEGRAM_OK).sort(), ['aiQuestion', 'answer', 'chatRead', 'diff', 'dndSet', 'prAct', 'screen', 'send', 'state', 'stopAll', 'voiceText', 'wsNew'])
+  assert.deepEqual(Object.keys(TELEGRAM_OK).sort(), ['aiQuestion', 'answer', 'chatRead', 'chatSearch', 'diff', 'dndSet', 'prAct', 'screen', 'send', 'state', 'stopAll', 'voiceText', 'wsNew'])
   for (const m of ['longStop', 'input', 'run', 'ship', 'wsArchive', 'wsRm', 'settingsSet', 'secretGive', 'remoteStart', 'telegramSet', 'tabNew', 'turnRewind']) assert.ok(!Object.hasOwn(TELEGRAM_OK, m), m)
   assert.deepEqual([TELEGRAM_OK.wsNew, TELEGRAM_OK.stopAll, TELEGRAM_OK.prAct, TELEGRAM_OK.aiQuestion], ['control', 'control', 'control', 'answer'])
 })
@@ -430,7 +430,7 @@ test('Only when I ask (pushOff): nothing pushed on its own, commands still answe
 test("P3: commands: the level's menu for this chat; /status, /screen, /diff, /quiet at answer, titles only and Recording mode kept; /new only at control; limits; the log", async t => {
   const { b, rig } = await paired(t, { LAKI_TG_LIMITS: 'ws=1,send=2' })
   const menu = (await until(() => b.of('setMyCommands').at(-1), 'the menu'))!
-  assert.deepEqual([menu.body.commands.map((c: any) => c.command), menu.body.scope], [['menu', 'status', 'screen', 'diff', 'talk', 'ai', 'quiet'], { type: 'chat', chat_id: ME }])
+  assert.deepEqual([menu.body.commands.map((c: any) => c.command), menu.body.scope], [['menu', 'status', 'screen', 'diff', 'find', 'talk', 'ai', 'quiet'], { type: 'chat', chat_id: ME }])
   const { ws, tab } = await claude(rig)
   await rig.rpc('send', { target: tab.id, text: 'menu' })
   const ask = (await until(() => b.of('sendMessage').find(c => c.body.reply_markup?.inline_keyboard?.length), 'the ask'))!
@@ -667,4 +667,52 @@ test('🤖 Laki AI from the chat: its tools only what the chat may do, its answe
   assert.equal(or.hits.length, n, 'nothing asked')
   b.message('/talk off')
   await until(async () => !(await rig.rpc('state')).telegram.focus, 'stopped')
+})
+
+// /find: chatSearch's hits, 5 a page, each its workspace, date, agent and the words with the match bold; Show more: the
+// lines around it; titles only: names and dates alone
+test('/find searches the chats: hits with the match bold, the next page, Show more around a hit; none; titles only', async t => {
+  const { b, rig } = await paired(t)
+  const { ws, tab } = await claude(rig)
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  const at = (s: number) => new Date(Date.UTC(2026, 10, 1, 9, 0, s)).toISOString()
+  const line = (o: object) => JSON.stringify(o) + '\n'
+  writeFileSync(join(dir, 'chat-f.jsonl'), line({ type: 'user', uuid: 'u1', timestamp: at(0), message: { content: 'Find the <cart> bug' } }) + Array.from({ length: 7 }, (_, i) => line({ type: 'assistant', uuid: `n${i}`, timestamp: at(10 + i), message: { content: [{ type: 'text', text: `The needle number ${i}\nsecond line ${i}` }] } })).join(''))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-f' } })
+  await until(async () => (await rig.tab(ws.id))?.resumeId === 'chat-f', 'its chat')
+  const sent = () => b.of('sendMessage').length
+  const ask = async (text: string) => {
+    const n = sent()
+    b.message(text)
+    await until(() => sent() > n, `an answer to ${text}`)
+    return b.of('sendMessage').at(-1)!.body
+  }
+  const one = await ask('/find  NEEDLE ')
+  const name = wsWords(ws)
+  assert.match(one.text, new RegExp(`^1\\. <b>${name}</b> · .+ · claude\n…?The <b>needle</b> number 6 second line 6`))
+  assert.equal(one.text.split('\n\n').length, 5, '5 a page')
+  assert.match(one.text, /\nMore: \/find needle 2$/)
+  assert.deepEqual(one.reply_markup.inline_keyboard.map((r: any) => r[0].text), ['1. Show more', '2. Show more', '3. Show more', '4. Show more', '5. Show more'])
+  const two = await ask('/find needle 2')
+  assert.match(two.text, /^6\. <b>/)
+  assert.match(two.text, /needle<\/b> number 0/)
+  assert.doesNotMatch(two.text, /More:/)
+  // Show more: its lines around the hit, who said each, the match bold
+  const n = sent()
+  b.tap(one.reply_markup.inline_keyboard[0][0].callback_data)
+  await until(() => sent() > n, 'Show more')
+  const more = b.of('sendMessage').at(-1)!.body.text as string
+  assert.match(more, /^<b>claude<\/b> in <b>.+<\/b>\n/)
+  assert.match(more, /The <b>needle<\/b> number 6\nsecond line 6/)
+  assert.match(more, /\nThe needle number 3\nsecond line 3\n/, 'the lines before it, the match bold only on its own')
+  assert.match(await ask('/find nowhere said').then(x => x.text), /^No chat says “nowhere said”\.$/)
+  assert.match(await ask('/find &lt;cart').then(x => x.text), /^No chat says/, 'its words escaped, not a tag')
+  assert.match(await ask('/find').then(x => x.text), /^Find what\?/)
+  // titles only: workspaces and dates, no words, no buttons
+  await rig.rpc('telegramSet', { detail: 'titles' })
+  const t3 = await ask('/find needle')
+  assert.match(t3.text, new RegExp(`^1\\. <b>${name}</b> · [^\n]+\n2\\. `))
+  assert.doesNotMatch(t3.text, /number|claude/, 'no chat words, no agent')
+  assert.equal(t3.reply_markup, undefined)
 })

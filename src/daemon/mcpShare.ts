@@ -10,7 +10,9 @@
 // tools/list_changed is logged. ponytail: its other notifications (progress, logging) are dropped: an agent's POST is
 // answered as JSON and its GET stream is refused (405, as the spec allows), so there's no stream to pass them on (an
 // agent sees changed tools as its next chat lists them); one stdio pipe serves the calls in turn as the server answers
-// them; it counts once in Resources as the daemon's own child, not per tab
+// them; it counts once in Resources as the daemon's own child, not per tab. Its stderr: the last 200 lines per server,
+// secrets masked (shared/secrets.ts' shapes, as the diagnostics do: share.ts redact; its own env's values too), kept past its end; the last 5 in the error a
+// call gets when it ends, all of them in Settings' Logs (mcpShareLogs)
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -24,6 +26,7 @@ import { mcpProfile } from '../shared/wrap.ts'
 import { ptySock } from '../ptyhost/proto.ts'
 import { log, mcpOf, realOf, sandboxBin, state } from './core.ts'
 import { dir } from './dir.ts'
+import { redact } from './share.ts'
 import { daemonPort } from './remote.ts'
 
 const PROTOCOL = '2025-03-26'
@@ -68,6 +71,24 @@ function spawnOf(s: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
   const { text, params } = mcpProfile({ home: realOf(homedir()), data: realOf(dir), ptySock: realOf(ptySock()) }) // the pty host's socket too (its own, out of the data folder when that's long)
   return spawn(bin, ['-p', text, ...params, s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe'] })
 }
+// each server's stderr, by idOf: its last LOG_LINES lines, masked, kept past its end (that's when they matter)
+const LOG_LINES = 200
+const logs = new Map<string, string[]>()
+function logLine(id: string, s: McpServer, line: string) {
+  let t = redact(line.slice(0, 2000))
+  for (const v of Object.values(s.env ?? {})) if (typeof v === 'string' && v.length >= 6) t = t.split(v).join('••••') // its own env's values: a key of any shape
+  const l = logs.get(id) ?? logs.set(id, []).get(id)!
+  l.push(t)
+  if (l.length > LOG_LINES) l.splice(0, l.length - LOG_LINES)
+}
+// Settings' Logs on a shared server (Settings' own, or a project's): its stderr's last lines, and whether it runs now
+export function mcpShareLogs(p: { name: string; project?: string }) {
+  const list = p?.project ? state.projects.find(x => x.id === p.project)?.config?.mcp : state.settings?.mcp
+  const s = list?.find(x => x.name === p?.name && isShared(x))
+  if (!s) throw new Error(`no shared MCP server named ${p?.name}`)
+  const c = kids.get(idOf(s))
+  return { lines: logs.get(idOf(s)) ?? [], running: !!c && c.p.exitCode === null }
+}
 // what diagnostics says of them: each one running, sandboxed or not
 export const mcpShareWhere = () => [...kids.values()].filter(c => c.p.exitCode === null).map(c => `${c.name} (pid ${c.p.pid}${c.boxed ? ', sandboxed' : ''})`).join(', ') || 'none running'
 
@@ -97,17 +118,31 @@ function child(s: McpServer): Child {
       else if (m.method === 'notifications/tools/list_changed') log(`mcp share ${s.name}: its tools changed (an agent's next chat lists them)`)
     }
   })
-  p.stderr!.on('data', () => {}) // ponytail: its log isn't kept
+  let err = '' // a line not ended yet
+  p.stderr!.setEncoding('utf8')
+  p.stderr!.on('data', (d: string) => {
+    const l = (err + d).split('\n')
+    err = l.pop()!.slice(-2000)
+    for (const x of l) if (x.trim()) logLine(id, s, x)
+  })
   p.stdin!.on('error', () => {}) // it ended or never started: exit and error answer the calls waiting
   const gone = (why: string) => {
-    for (const f of c.waits.values()) f({ error: { code: -32000, message: `the shared MCP server ${s.name} ${why}` } })
+    if (err.trim()) logLine(id, s, err), (err = '')
+    const last = c.waits.size ? (logs.get(id) ?? []).slice(-5) : []
+    for (const f of c.waits.values()) f({ error: { code: -32000, message: `the shared MCP server ${s.name} ${why}${last.length ? `; its last words:\n${last.join('\n')}` : ''}` } })
     c.waits.clear()
     if (kids.get(id) === c) kids.delete(id)
   }
-  p.on('exit', code => gone(`ended (code ${code})`))
+  p.on('exit', code => { // its stderr's last lines first (they come after exit), 500 ms at most (a child of its own may hold it open)
+    const go = () => gone(`ended (code ${code})`)
+    if (p.stderr!.readableEnded) return go()
+    const t = setTimeout(go, 500)
+    p.stderr!.once('end', () => (clearTimeout(t), go()))
+  })
   p.on('error', e => (log(`mcp share ${s.name}: ${e.message}`), gone(`couldn't start: ${e.message}`)))
   c.init = ask(c, 'initialize', { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'laki', version: '1' } }).then(r => (r.error ? p.kill() : send(c, { jsonrpc: '2.0', method: 'notifications/initialized' }), r)) // refused: stopped, the next call starts it again
   kids.set(id, c)
+  logLine(id, s, `(Laki started it: pid ${p.pid}${c.boxed ? ', sandboxed' : ''})`)
   log(`mcp share ${s.name}: started (pid ${p.pid}${c.boxed ? ', sandboxed' : ''})`)
   return c
 }
@@ -169,4 +204,5 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
 export function mcpShareStop(all = false) {
   const now = new Set(allShared().map(idOf))
   for (const [id, c] of kids) if (all || !now.has(id)) (c.p.kill(), kids.delete(id), log(`mcp share ${c.name}: stopped`))
+  for (const id of logs.keys()) if (!now.has(id)) logs.delete(id) // a server no longer shared, or changed (a new id): its lines go
 }

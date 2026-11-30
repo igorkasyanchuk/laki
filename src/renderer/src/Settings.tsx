@@ -36,7 +36,7 @@ import { Fresh, Group, HelpQ, Says, Scope, Shown } from './SettingsKit'
 import { CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
 import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
-import { ActionsField, ARGS_EG, ENV_VARS, EnvField, FolderField, KeptSecrets, type McpFound, McpServers, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField, VarChips } from './SettingsProject'
+import { ActionsField, ARGS_EG, ENV_VARS, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField, VarChips } from './SettingsProject'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillSection, TalkEngine, useVoicePrice, VoiceSection, WhatItSees } from './SettingsAgents'
 import { hookOf, type RemoteApi, RemoteSection, type SimApi, SimSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
@@ -1574,6 +1574,7 @@ export function SettingsPage(p: {
               taken={p.projects?.filter(x => x.id !== project.id).flatMap(x => x.config?.actions?.map(a => a.slug) ?? [])}
               onGlobal={openSec}
               kept={p.call && p.kept && { list: p.kept.filter(k => k.scope === project.id), forget: k => p.call!('secretForget', { scope: k.scope, label: k.label }) }}
+              mcpLogs={p.call && (name => p.call!<McpLogs>('mcpShareLogs', { name, project: project.id }))}
               onMemory={p.onMemory && (() => p.onMemory!(project.id))}
               onSave={o => p.onSaveProject?.(project.id, o)}
               onAllow={p.onAllowProject && (a => p.onAllowProject!(project.id, a))}
@@ -3573,6 +3574,7 @@ export function SettingsPage(p: {
                 profiles={presets.filter(x => !x.off)}
                 onChange={mcp => set({ mcp })} // [] is none (mcpOk): undefined would be left out of the call, the old list kept
                 onImport={p.call && { find: () => p.call!<{ found: McpFound[] }>('mcpImport', {}).then(r => r.found), copy: pick => p.call!<{ added: string[] }>('mcpImport', { pick }).then(r => r.added) }}
+                logs={p.call && (name => p.call!<McpLogs>('mcpShareLogs', { name }))}
               />
             </>
           )}

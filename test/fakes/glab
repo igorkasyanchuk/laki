@@ -12,7 +12,10 @@ case "$1 $2" in
     mkdir -p "$d"; printf '{"iid":7,"state":"opened","web_url":"https://gitlab.com/o/repo/-/merge_requests/7","title":"%s","sha":"abc","target_branch":"main","author":{"username":"me"}}\n' "$b" > "$d/mr-$(echo "$b" | tr / -).json"
     echo "https://gitlab.com/o/repo/-/merge_requests/7" ;;
   "mr merge"|"mr approve"|"mr close"|"mr update") [ -f "$d/refuse" ] && { cat "$d/refuse" >&2; exit 1; }; echo ok ;;
-  "api -X") [ -f "$d/refuse" ] && { cat "$d/refuse" >&2; exit 1; }; echo '{}' ;; # a revert's branch made, the commit reverted onto it, the branch taken off
+  "api -X") [ -f "$d/refuse" ] && { cat "$d/refuse" >&2; exit 1; } # a revert's branch made, the commit reverted onto it, the branch taken off; a thread's reply (a note's id) and resolve
+    case "$*" in *resolved=true*) echo '{"notes":[{"resolvable":true,"resolved":true}]}' ;; *resolved=false*) echo '{"notes":[{"resolvable":true,"resolved":false}]}' ;; */notes\ -f\ body=*) echo '{"id":901}' ;; *) echo '{}' ;; esac ;;
+  "api projects/:id/merge_requests/"*) i=${2#projects/:id/merge_requests/}; f "discussions-${i%%/*}.json" || echo '[]' ;;
+  "api projects/:id/jobs/"*) i=${2#projects/:id/jobs/}; f "trace-${i%%/*}.txt" || { echo '404 Not Found' >&2; exit 1; } ;;
   "issue view") f "issue-$3.json" || { echo '404 Not Found' >&2; exit 1; } ;;
   "issue list") f issues.json || echo '[]' ;;
   "api projects/:id/pipelines/"*) i=${2#projects/:id/pipelines/}; f "jobs-${i%%/*}.json" || echo '[]' ;;

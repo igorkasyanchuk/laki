@@ -64,6 +64,20 @@ test("issue.labeled on an SSH host's project: its origin read there, gh asked fr
   events([labeled(11, 2, 'laki'), labeled(10, 1, 'laki')], '"e2"')
   const heard = await until(async () => (l => l.length && l)((await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'issue.labeled')), 'the new one', 15000)
   assert.equal(heard.length, 1, 'the new label, once')
+  // it starts the workflow in the host's workspace
+  const ran = await until(async () => (await rig.rpc('state')).flows?.find((f: any) => f.workflow === 'lab' && f.status === 'done'), 'its run done', 15000)
+  const ws = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ran.ws)
+  assert.equal(ws.host, 'devbox')
+  // a run block there (yours: an event's outside text never starts one), over ssh, its task an env value (never shell)
+  await rig.rpc('flowSave', { id: 'cmd', text: '# Cmd\nruns in: main\n\n## start\ninput: task\nnext: one\n\n## one\nrun: printf "%s|%s|%s|%s" "$CI" "{{task}}" "$LAKI_WORKSPACE" "$MAC_ONLY" > ran.txt\nok: e\n\n## e\nend: success\n' })
+  await rig.rpc('settingsSet', { env: { MAC_ONLY: 'mac' } }) // this Mac's env: a local run's, never the host's
+  const task = 'Fix "it" $(touch pwned) `id`'
+  const r = await rig.rpc('flowStart', { workflow: 'cmd', project: p.id, task })
+  const ended = await until(async () => (x => x && x.status !== 'running' && x.status !== 'queued' && x)((await rig.rpc('state')).flows.find((f: any) => f.id === r.id)), 'its run ended', 15000)
+  assert.equal(ended.status, 'done', JSON.stringify(ended))
+  assert.equal(readFileSync(join(ws.path, 'ran.txt'), 'utf8'), `1|${task}|${ws.id}|`, "run there: not this Mac's env")
+  assert.ok(!existsSync(join(ws.path, 'pwned')), 'its text data, never run')
+  assert.ok(readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').some(l => l.includes('"bin":"ssh","host":"devbox","op":"","master":""')), 'through ssh')
 })
 
 test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 404, over 1 MB refused; the secret 0600 outside state.json; Expose; agents refused', async t => {

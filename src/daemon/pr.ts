@@ -3,8 +3,9 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { type Check, type Tab, fillTemplate, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
-import { agentOf, agentSaid, type At, LOCKFILE, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
+import { agentOf, agentSaid, type At, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
 import { inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
@@ -12,7 +13,7 @@ import { ghRepo } from './codespace.ts'
 import { away, csRefresh, readHostCfgs } from './hosts.ts'
 import { phone } from './phone.ts'
 import { isLive } from './resources.ts'
-import { forgeOf, glabAct, glabDraft, glabIssues, glabPR, glabSays, githubOnly, isLab, noMR, glabRevert } from './gitlab.ts'
+import { forgeOf, glabAct, glabDraft, glabIssues, glabPR, glabSays, githubOnly, isLab, labCiLogs, labJobOf, labThreadReply, labThreadResolve, labThreads, noMR, glabRevert } from './gitlab.ts'
 import { gatesKey, widgetEvent } from './widgets.ts'
 import { alertShow } from './alerts.ts'
 import { safeOn } from './safe.ts'
@@ -581,9 +582,11 @@ export async function archiveIdleTick(now = Date.now()) {
 export const retry = new Set<string>() // `<ws>:ci`, `<ws>:merge`: a switch turned on again (wsSet)
 
 async function autoPR(ws: Workspace, pr: PR) {
-  if (isLab(pr)) return // ponytail: the PR switches are gh's (CI logs, review threads); a GitLab MR gets none yet
+  // a GitLab MR: Fix failing CI only (its jobs' logs through glab: gitlab.ts labCiLogs); ponytail: the other switches
+  // are gh's (review threads' trust, merge-tree's conflicts on GitHub's word, merge when green)
+  const lab = isLab(pr)
   // a PR only linked (prLinked): its branch isn't this workspace's, so the agent's push wouldn't reach it
-  if (!(ws.autoFix || ws.autoReview || ws.autoMerge || ws.autoLand)) return
+  if (!(ws.autoFix || (!lab && (ws.autoReview || ws.autoMerge || ws.autoLand)))) return
   if (pr.state !== 'OPEN' || ws.prLinked) return wsLog(ws, `switches: nothing to do, the PR is ${ws.prLinked ? 'only linked (its branch is not this workspace\'s)' : pr.state}`)
   const f: PRFix = ws.fix?.pr === pr.number ? { ...ws.fix } : { pr: pr.number }
   if (retry.delete(`${ws.id}:ci`)) Object.assign(f, { ci: undefined, tries: 0 }) // and the current commit's failure goes again
@@ -602,7 +605,7 @@ async function autoPR(ws: Workspace, pr: PR) {
         Object.assign(f, { ci: pr.head, tries }) // recorded once sent: no agent yet means the next scan tries again
     } else wsLog(ws, pr.checks === 'fail' && !pr.head ? 'fix CI: failing, its head commit not known yet: waiting' : pr.checks === 'fail' ? `fix CI: already sent for ${pr.head?.slice(0, 7)} (try ${f.tries ?? 0} of ${max}): waiting for a push` : `fix CI: checks ${pr.checks || 'none yet'}: waiting`)
   }
-  if (ws.autoMerge) {
+  if (ws.autoMerge && !lab) {
     // ponytail: once per head commit, so a base that moves while the agent merges doesn't queue another; one that
     // conflicts again with the same head waits for a push (or Send merge conflicts)
     const merges = (f.merges ?? 0) + 1
@@ -616,7 +619,7 @@ async function autoPR(ws: Workspace, pr: PR) {
         Object.assign(f, { merge: pr.head, merges })
     } else wsLog(ws, pr.conflict ? `fix conflicts: already sent for ${pr.head?.slice(0, 7)}: waiting for a push` : 'fix conflicts: GitHub is still working out whether it merges')
   }
-  if (ws.autoReview) {
+  if (ws.autoReview && !lab) {
     const t = await reviewThreads(ws, pr.number).catch(e => (wsLog(ws, `review: ${e.message}`), null))
     const ids = new Set(f.mine)
     const mine = (c: Comment) => !!c.id && (ids.has(c.id) || (!!c.createdAt && agentSaid(ws.id, c.createdAt) && !!ids.add(c.id)))
@@ -637,7 +640,7 @@ async function autoPR(ws: Workspace, pr: PR) {
       }
     else if (k !== null) f.review = k // resolved threads drop out of the key
   }
-  if (ws.autoLand) {
+  if (ws.autoLand && !lab) {
     const proj = state.projects.find(p => p.id === ws.project)
     // its agent at work (a review just sent, a fix under way): a push may come, so not under it
     const working = tabsOf(ws.id).some(t => tracked(t) && isLive(t) && (rtOf(t.id).status === 'running' || !!t.queue?.length))
@@ -775,6 +778,14 @@ export async function prFix(o: { ws: string; what: FixWhat; job?: string }) {
     const msg = reviewMessage(pr, threads)
     if (!msg) throw new Error(`no open review comments on PR #${pr.number}`)
     return tellAgent(ws, msg)
+  }
+  if (isLab(pr)) {
+    // an MR: its failing jobs as glabPR read them, each one's log through glab
+    const failing = (pr.list ?? []).filter(c => c.state === 'fail' && (!o.job || labJobOf(c.url) === String(o.job)))
+    if (!failing.length) throw new Error(o.job ? `that job isn't failing on MR !${pr.number} now` : `no failing jobs on MR !${pr.number}`)
+    wsLog(ws, `fix CI: ${failing.length} failing job${failing.length === 1 ? '' : 's'}: ${failing.map(c => c.name).join(', ')}`)
+    const body = (await labCiLogs(ws, failing, (name, e) => wsLog(ws, `fix CI: ${name}'s log: ${e.message}`))).text
+    return tellAgent(ws, `${prPrompt('ci', pr)}\n${body}`)
   }
   // gh exits non-zero while checks fail
   const { stdout } = await exec(ws, 'gh', ['pr', 'checks', String(pr.number), '--json', 'name,bucket,link'], { timeout: 20000 }).catch(e => ({ stdout: String(e.stdout ?? '') }))
@@ -1354,7 +1365,8 @@ export async function prViewed(p: { ws: string; path: string; viewed: boolean; i
 export async function prThreads(ref: string, all = false) {
   const ws = findWs(ref)
   const pr = prs.get(ws.id)
-  if (!pr || isLab(pr)) return [] // GitHub's only, for now
+  if (!pr) return []
+  if (isLab(pr)) return labThreads(ws, pr.number) // an MR's discussions on its lines (everyone's: all or not)
   const { threads } = await reviewThreads(ws, pr.number, all)
   return threads.map(t => ({
     id: t.id, // Reply and Resolve's (prThreadReply, prThreadResolve)
@@ -1370,7 +1382,8 @@ export async function prThreads(ref: string, all = false) {
 }
 
 // prThreadReply: a reply on a review thread, as you; prThreadResolve: resolves (or unresolves) it, then replies when
-// a reply is given ("Fixed in a1b2c3d"). gh's GraphQL by the thread's node id (prThreads' id); GitHub's only, as threads are
+// a reply is given ("Fixed in a1b2c3d"). gh's GraphQL by the thread's node id (prThreads' id); an MR's, glab's REST by
+// its discussion's id (gitlab.ts)
 const THREAD_ID = /^[\w-]{1,200}$/
 const threadMutation = async (ws: Workspace, query: string, fields: Record<string, string>, what: string) => {
   const { stdout } = await exec(ws, 'gh', ['api', 'graphql', ...Object.entries(fields).flatMap(([k, v]) => ['-f', `${k}=${v}`]), '-f', `query=${query}`], { timeout: 20000 }).catch(e => {
@@ -1380,27 +1393,32 @@ const threadMutation = async (ws: Workspace, query: string, fields: Record<strin
   if (d.errors?.length) throw new Error(`gh couldn't ${what}: ${d.errors[0]?.message ?? 'GitHub refused it'}`)
   return d.data ?? {}
 }
-const threadPr = (ref: string, thread: unknown, what: string) => {
+const threadPr = (ref: string, thread: unknown) => {
   const ws = findWs(ref)
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
-  githubOnly(pr, what)
   if (typeof thread !== 'string' || !THREAD_ID.test(thread)) throw new Error('which thread? (prThreads gives each its id)')
-  return ws
+  return { ws, pr }
 }
 export async function prThreadReply(o: { ws: string; thread: string; body: string }) {
-  const ws = threadPr(o.ws, o.thread, 'a reply on a review thread')
+  const { ws, pr } = threadPr(o.ws, o.thread)
   const body = String(o.body ?? '')
   if (!body.trim()) throw new Error('the reply is empty')
-  if (body.length > 65000) throw new Error('too long for a GitHub comment (65,000 characters at most)')
+  if (body.length > 65000) throw new Error('too long for a comment (65,000 characters at most)')
+  if (isLab(pr)) return labThreadReply(ws, pr, o.thread, body) // an MR's discussion
   const d = await threadMutation(ws, 'mutation($id: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $id, body: $body }) { comment { url } } }', { id: o.thread, body }, 'reply')
   return { url: d.addPullRequestReviewThreadReply?.comment?.url as string | undefined }
 }
 export async function prThreadResolve(o: { ws: string; thread: string; resolved?: boolean; body?: string }) {
   const resolve = o.resolved !== false
-  const ws = threadPr(o.ws, o.thread, resolve ? 'resolving a review thread' : 'unresolving a review thread')
+  const { ws, pr } = threadPr(o.ws, o.thread)
   const body = typeof o.body === 'string' ? o.body : ''
-  if (body.length > 65000) throw new Error('too long for a GitHub comment (65,000 characters at most)')
+  if (body.length > 65000) throw new Error('too long for a comment (65,000 characters at most)')
+  if (isLab(pr)) {
+    const resolved = await labThreadResolve(ws, pr.number, o.thread, resolve)
+    const said = body.trim() ? await prThreadReply({ ws: ws.id, thread: o.thread, body }) : undefined // after, as GitHub's
+    return { resolved, url: said?.url }
+  }
   const op = resolve ? 'resolveReviewThread' : 'unresolveReviewThread'
   const d = await threadMutation(ws, `mutation($id: ID!) { ${op}(input: { threadId: $id }) { thread { isResolved } } }`, { id: o.thread }, resolve ? 'resolve the thread' : 'unresolve the thread')
   const said = body.trim() ? await prThreadReply({ ws: ws.id, thread: o.thread, body }) : undefined // after: a failed resolve posts nothing (a retry, no second reply)

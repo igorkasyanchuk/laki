@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fillEvent } from '../src/shared/fence.ts'
-import { fresh, until } from './helpers.ts'
+import { fresh, localNoon, until } from './helpers.ts'
 
 type Rig = Awaited<ReturnType<typeof fresh>>
 const runsOf = async (rig: Rig, id: string) => ((await rig.rpc('state')).runs as any[]).filter(r => r.schedule === id)
@@ -23,7 +23,7 @@ test("T4: {{event.*}} filled; a title fenced as the outsider's text, never inlin
 })
 
 test("T4: on an event: CI red on main runs once; again within the gap, none; a fork's PR held for your click; an agent can't start it", async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { now: localNoon() }) // runs a day count by the local day: its clock at noon, every tick (to t0 + 7 min) on one
   execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
   const gh = rig.env.FAKE_GH
   mkdirSync(gh, { recursive: true })
@@ -36,7 +36,7 @@ test("T4: on an event: CI red on main runs once; again within the gap, none; a f
   const fail = (id: number, title = 'Fix the build') => ({ databaseId: id, status: 'completed', conclusion: 'failure', event: 'push', displayTitle: title, url: `https://github.com/o/repo/actions/runs/${id}` })
   const runs = (list: object[]) => writeFileSync(join(gh, 'runlist.json'), JSON.stringify(list))
   runs([fail(1), { databaseId: 2, status: 'in_progress', conclusion: '' }])
-  const t0 = Math.min(Date.now(), new Date().setHours(24, 0, 0, 0) - 10 * 60e3) // runs a day count by the local day: every tick (to t0 + 7 min) on one
+  const t0 = Math.min(rig.now(), new Date(rig.now()).setHours(24, 0, 0, 0) - 10 * 60e3) // the ticks (to t0 + 7 min) on one day, whatever its clock
   await rig.rpc('eventTick', { now: t0 }) // the first read: what's there is old news
   assert.equal((await runsOf(rig, ci.id)).length, 0)
   // red on main: one run, its event in the log, its title fenced in the prompt
@@ -183,7 +183,7 @@ test("T6: its agent at a plan limit: started as it resets (before its next time)
 })
 
 test('T4 comment: /laki fix by you starts one run, its text fenced; not twice after a restart; another login only when listed; a fork PR held; replies', async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { now: localNoon() }) // runs a day count by the local day: its clock at noon, every tick on one
   execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })
   const gh = rig.env.FAKE_GH
   mkdirSync(gh, { recursive: true })
@@ -201,7 +201,7 @@ test('T4 comment: /laki fix by you starts one run, its text fenced; not twice af
   const comments = () => writeFileSync(join(gh, 'comments.json'), JSON.stringify([...list].reverse()))
   writeFileSync(join(gh, 'issue.json'), JSON.stringify({ title: 'Login breaks', url: 'https://github.com/o/repo/issues/5' }))
   comments()
-  const t0 = Math.min(Date.now(), new Date().setHours(24, 0, 0, 0) - 10 * 60e3) // runs a day count by the local day: every tick (to t0 + 7 min) on one
+  const t0 = Math.min(rig.now(), new Date(rig.now()).setHours(24, 0, 0, 0) - 10 * 60e3) // the ticks (to t0 + 7 min) on one day, whatever its clock
   await rig.rpc('eventTick', { now: t0 }) // the first read: what's there is old news
   assert.equal((await runsOf(rig, fix.id)).length, 0)
   // yours: one run, the rest of the comment fenced as data; someone else's and another word's: nothing

@@ -1,6 +1,7 @@
 // claude's and codex's transcripts, read as they grow: a tab's context and usage meters, and today's spend. core.ts
 // imports it, and its users import it directly.
 
+import { now as clock } from '../shared/clock.ts' // the day sums' today: the rig's LAKI_NOW too
 import { closeSync, createReadStream, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
@@ -190,7 +191,7 @@ let spent: { day: string; chats: Record<string, TodayChat> } | undefined
 // (none for a private one, or one of a private project: Recording mode hides them, never named here)
 const nameOf = (ws: string) => (w => (w && !w.private && !state.projects.find(p => p.id === w.project)?.private ? w.name || w.id : undefined))(state.workspaces.find(x => x.id === ws))
 function spentNow() {
-  const day = dayOf(Date.now())
+  const day = dayOf(clock())
   if (!spent) spent = readJson(todayPath)
   if (spent?.day !== day || typeof spent.chats !== 'object') spent = { day, chats: {} }
   for (const c of Object.values(spent.chats)) if (!c.models || typeof c.models !== 'object') c.models = { '': { tokens: num(c.tokens) ?? 0, cost: num((c as { cost?: unknown }).cost) ?? 0 } }
@@ -457,7 +458,7 @@ export function ledger(r: UseRec, ws?: string): boolean {
     o.set(r.key, r.chat)
     ;(c.keys ??= {})[r.day] = (c.keys[r.day] ?? '') + r.key
     rowAdd(r.chat, c, r.day, r.model, r)
-    if (r.p && (r.day === dayOf(Date.now()) || r.day === dayOf(Date.now() - GROW_MS))) (k.grow ??= {})[r.key] = [r.chat, Date.now(), r.day, r.model, r.p] // today's (an old answer grows no more: a cold scan's thousands stay out)
+    if (r.p && (r.day === dayOf(clock()) || r.day === dayOf(clock() - GROW_MS))) (k.grow ??= {})[r.key] = [r.chat, Date.now(), r.day, r.model, r.p] // today's (an old answer grows no more: a cold scan's thousands stay out)
     return true
   }
   const g = k.grow?.[r.key]
@@ -476,7 +477,7 @@ function rowAdd(id: string, c: KeptChat, day: string, model: string, r: Pick<Use
     const cost = r.own.cost === undefined && w?.cost === undefined ? undefined : (w?.cost ?? 0) + (r.own.cost ?? 0)
     d[model] = { tokens: (w?.tokens ?? 0) + r.own.tokens, ...(cost !== undefined && { cost }), own: true }
   }
-  if (day === dayOf(Date.now())) todo.add(id)
+  if (day === dayOf(clock())) todo.add(id)
   daysLater()
 }
 // Laki's own runs' chats (Laki AI's, a side chat's fork): never counted here, its call log has them

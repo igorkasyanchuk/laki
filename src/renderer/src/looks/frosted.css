@@ -80,7 +80,8 @@
 [data-look='frosted'] .app[data-dz] .term-wrap { border-radius: var(--rs, calc(var(--r-window) - var(--sp-2))); overflow: clip; }
 [data-look='frosted'] .app[data-dz][data-pad='tiny'] .term-wrap { border-radius: var(--r-s); } /* Terminal padding Tiny: a corner's letters clear of it */
 @media (prefers-reduced-transparency: no-preference) {
-  [data-look='frosted'] .app[data-dz] .term-wrap { box-shadow: inset 0 var(--sp-3) var(--sp-3) calc(-1 * var(--sp-3)) var(--f-drop); }
+  /* with terminals only: over the Welcome page, a Ready card or No workspace selected it was a dark line under the tab bar */
+  [data-look='frosted'] .app[data-dz] .term-wrap:has(> .panes) { box-shadow: inset 0 var(--sp-3) var(--sp-3) calc(-1 * var(--sp-3)) var(--f-drop); }
   [data-look='frosted'] .app[data-dz] .term { mask-image: linear-gradient(transparent, #000 3px, #000 calc(100% - 3px), transparent); }
 }
 /* the pointer's light on the rail and the list, as on the capsules (styles.css' --glass-light: none under Motion: None

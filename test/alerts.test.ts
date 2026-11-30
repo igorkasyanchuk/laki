@@ -227,3 +227,25 @@ test('an alert whose caller goes while it waits (its socket closed) takes its ca
   await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === q.id), 'its card goes')
   assert.deepEqual(await rig.rpc('alertAnswer', { id: q.id, choice: 'Yes' }), { gone: true })
 })
+
+test("laki mcp's laki_alert cancelled by its client (notifications/cancelled): its call aborted, its card gone at once, no answer to it", async t => {
+  const rig = await fresh(t)
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  const p = rig.cliProc('mcp')
+  t.after(() => p.kill())
+  let out = ''
+  p.stdout.on('data', d => (out += d))
+  const send = (o: object) => p.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
+  send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '1' } } })
+  send({ id: 2, method: 'tools/call', params: { name: 'laki_alert', arguments: { text: 'Ship it?', choices: ['Yes', 'No'] } } })
+  const q = await until(() => ws.events.find(e => e.ev === 'alert' && e.text === 'Ship it?'), 'the card')
+  const at = Date.now()
+  send({ method: 'notifications/cancelled', params: { requestId: 99, reason: 'not one of its' } }) // another id: nothing
+  send({ method: 'notifications/cancelled', params: { requestId: 2, reason: 'the user stopped' } })
+  await until(() => ws.events.some(e => e.ev === 'alertDone' && e.id === q.id), 'its card goes')
+  assert.ok(Date.now() - at < 5000, 'at once, not at ALERT_WAIT')
+  send({ id: 3, method: 'ping' })
+  await until(() => out.includes('"id":3'), 'the next answer')
+  assert.deepEqual(out.trim().split('\n').map(l => JSON.parse(l).id), [1, 3], 'no answer to the cancelled call')
+})

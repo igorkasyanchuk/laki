@@ -60,7 +60,9 @@ export const talkTime = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math
 // agent tabs given (never a shell); nothing here runs a command. The word fixes (Settings › Voice) go first: the
 // cloud's voiceText has them in already, a dictation typed by macOS doesn't
 export type RouteTab = TalkTo & { project?: string; alias?: string }
-export type RouteTo = { kind: 'tab'; tab: string } | { kind: 'ai' } | { kind: 'new'; project?: string } | { kind: 'note' } | { kind: 'todo'; project?: string } | { kind: 'default' }
+export type RouteTo = { kind: 'tab'; tab: string } | { kind: 'ai' } | { kind: 'new'; project?: string } | { kind: 'note' } | { kind: 'todo'; project?: string } | { kind: 'flow'; flows: string[] } | { kind: 'default' } // flow: the workflows it may be, by key
+export type RouteFlow = { key: string; name: string } // a workflow the pill may start: its key (source, project, id), its name
+export type TalkFlow = RouteFlow & { blocks: number; budget?: string; ask?: 'inputs' | 'untrusted' | 'here' } // ask: why it opens in Workflows instead of starting (inputs to give, not allowed yet, a workspace to pick)
 export type Route = { target: RouteTo; rest: string; how: string }
 const LAT: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'h', ґ: 'g', д: 'd', е: 'e', є: 'ie', ё: 'e', ж: 'zh', з: 'z', и: 'y', і: 'i', ї: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'iu', я: 'ia' }
 // lower case, marks off, Cyrillic in Latin letters (cheap: a table), - _ . / @ as spaces
@@ -94,6 +96,10 @@ const exact = (heard: string, name: string) => heard.replace(/ /g, '') === name.
 const LAKI_HEARD = /^(?:lucky|lucki|lacky|lackey|lakey|lakki|lakie)$/
 const aiSaid = (head: string, word?: string) => (h => near(h, norm(word || 'Laki')) || (!word && LAKI_HEARD.test(h.replace(/ /g, ''))))(head.replace(/ (?:a i|ai|ei ai|eiai|ai i)$/, ''))
 const NEW = /^(?:a |the )?new (?:task|session|workspace)(?: (?:in|for|on) (.+))?$/
+// a workflow by its start word and its name ("Run deploy check.", "Start workflow nightly tests:", "Запусти деплой."; the
+// words as norm has them: Cyrillic in Latin letters): only with the word, so a name that is a workspace's too is the
+// workspace's without it
+const FLOW_START = /^(?:run|start|launch|zapusty|zapustyty|zapusk)(?: (?:the |a )?(?:workflow|flow|vorkflou|protses))? (.+)$|^(?:workflow|vorkflou) (.+)$/
 // Q5b: a note or a To-do, by its word at the very start (any case; English and Ukrainian), then a colon, comma, dash or
 // a space: "Note: check prod limits", "Нотатка …", "To-do in Shop: update deps" (its project as said, then a colon or a
 // comma), "Todo …", "Справа: …". The word isn't saved; one only inside a sentence routes nothing
@@ -107,7 +113,7 @@ const NOTE_WORD = new RegExp(`^\\s*(?:note|нотатка|замітка)(?:${SE
 const TODO_WORD = '(?:to[- ]?do|справа|зробити)'
 const TODO_IN = new RegExp(`^\\s*${TODO_WORD}\\s+(?:in|for|on|в|у|для)\\s+([^:,\\n]{1,60}?)\\s*[:,]\\s*`, 'iu')
 const TODO_AT = new RegExp(`^\\s*(?:${TODO_WORD}${SEP}|(?:todo|to-do|справа|зробити)(?:\\s+(?!${TODO_ON})|$))`, 'iu')
-export function routeOf(text: string, o: { tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn?: boolean; aiWord?: string; fixes?: string; fix?: (t: string, fixes?: string) => { text: string }; note?: boolean; todo?: boolean; last?: string }): Route {
+export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]; projects: { id: string; name: string }[]; aiOn?: boolean; aiWord?: string; fixes?: string; fix?: (t: string, fixes?: string) => { text: string }; note?: boolean; todo?: boolean; last?: string }): Route {
   const said = (o.fix ? o.fix(text, o.fixes).text : text).trim()
   const none: Route = { target: { kind: 'default' }, rest: said, how: '' }
   const noted = o.note !== false && NOTE_WORD.exec(said) // note, todo: Settings › Voice turns each off; last: the project last sent to
@@ -124,12 +130,19 @@ export function routeOf(text: string, o: { tabs: RouteTab[]; projects: { id: str
   const head = norm(m[1].replace(/^(?:hey|ok|okay)\s+/i, ''))
   const rest = m[2].trim()
   const n = NEW.exec(head) // its project's name 4 words at most too
-  if (!head || head.split(' ').length > (n?.[1] ? 7 : 4)) return none
+  const f = o.flows?.length ? FLOW_START.exec(head) : null
+  if (!head || head.split(' ').length > (n?.[1] || f ? 7 : 4)) return none
   if (o.aiOn && aiSaid(head, o.aiWord)) return { target: { kind: 'ai' }, rest, how: 'Laki AI' }
   if (n) {
     if (!n[1]) return { target: { kind: 'new' }, rest, how: 'a new task' }
     const p = o.projects.find(p => exact(n[1], norm(p.name))) ?? o.projects.find(p => near(n[1], norm(p.name)))
     return p ? { target: { kind: 'new', project: p.id }, rest, how: `a new task in ${p.name}` } : none
+  }
+  if (f) {
+    const name = f[1] ?? f[2]
+    const hits = o.flows!.filter(x => exact(name, norm(x.name)))
+    const all = hits.length ? hits : o.flows!.filter(x => near(name, norm(x.name)))
+    if (all.length) return { target: { kind: 'flow', flows: all.map(x => x.key) }, rest, how: all.length === 1 ? `the workflow ${all[0].name}` : `${all.length} workflows` }
   }
   const bare = head.replace(/^at /, '') // an @name said aloud
   const hits = o.tabs.filter(t => exact(head, norm(t.name)) || (t.alias && exact(bare, norm(t.alias))))

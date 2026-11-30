@@ -21,7 +21,7 @@ import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
 import { clock, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
-import { AGENT_COLORS, closeTo, colorVar, copyImage, escapes, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
+import { AcctBadge, AGENT_COLORS, closeTo, colorVar, copyImage, escapes, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 
 // a click outside closes it, unless something was typed in it: then it nods instead (Esc or its buttons close it);
@@ -988,7 +988,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
         { head: 'Agent' },
         ...view.presets
           .filter(x => !x.off || x.name === p.preset)
-          .map(x => ({ label: x.name, icon: 'agent', mono: true, sub: presetSays(x), pill: x.name === def ? 'default' : undefined, hint: p.preset === x.name ? ON : undefined, ...leftOf(x.agent, x.account), run: () => set({ preset: x.name, model: undefined, effort: undefined, perm: undefined, fast: undefined }) }) as MenuItem), // another agent's names
+          .map(x => ({ label: x.name, icon: 'agent', mark: AcctBadge({ mark: markOf(view.settings.accounts, x.account), name: view.settings.accounts?.find(a => a.id === x.account)?.name }), mono: true, sub: presetSays(x), pill: x.name === def ? 'default' : undefined, hint: p.preset === x.name ? ON : undefined, ...leftOf(x.agent, x.account), run: () => set({ preset: x.name, model: undefined, effort: undefined, perm: undefined, fast: undefined }) }) as MenuItem), // another agent's names
         null,
         ...OTHER_AGENTS.map(([x, label, icon, sub]) => ({ label, icon, sub, hint: p.preset === x ? ON : undefined, run: () => set({ preset: x, model: undefined, effort: undefined }) }) as MenuItem),
         ...(p.preset !== def && view.presets.some(x => x.name === p.preset) ? [{ label: `Make ${p.preset} the default for new workspaces`, icon: 'pin', foot: true, run: () => void api.call('settingsSet', { agent: p.preset }) } as MenuItem] : []),
@@ -2124,8 +2124,8 @@ export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun, onSample 
           {d.cloudflared === false && row('cloudflared', 'optional: public links', fix('Install', mac ? 'brew install cloudflared' : undefined), CLOUDFLARED_WHY, true)}
           {found.filter(a => a.signedIn === false).map(a => row(AGENT_NAMES[a.id], 'not signed in', fix('Sign in', LOGIN[a.id])))}
           {!found.length && row('agents', 'none on PATH: install one below')}
-          {missing.length > 0 && (
-            <details className="welcome-install" open={!found.length}>
+          {!found.length && missing.length > 0 && ( // the agents to install, only while none is: one found, the rest are no gap
+            <details className="welcome-install" open>
               <summary className="muted small">Not on PATH: {missing.map(a => AGENT_NAMES[a.id]).join(', ')}</summary>
               {missing.map(a => (
                 <div className="check" key={a.id}>

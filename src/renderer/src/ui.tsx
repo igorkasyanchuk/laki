@@ -3,7 +3,7 @@
 import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as KE, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
 import { flipMoves } from './flip'
 import { EMOJIS, emojiOf, ICONS, iconLook, type IconLook, type IconName, iconOf, iconPx, isIconName, onIconLook } from '../../shared/icons'
-import { TAB_COLORS } from '../../shared/types'
+import { type Account, accountMark, HOME_ACCOUNT, TAB_COLORS } from '../../shared/types'
 import { createPortal, flushSync } from 'react-dom'
 import { autoColor, badgeLetters, inAim, liftAt, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
 import { keyShow, type KeyId } from '../../shared/keys'
@@ -747,6 +747,12 @@ let badges = new Map<string, string>()
 let badgesOn = true // Settings › Layout › Project badges (settings.projectBadges): off, the plain mark (or)
 export const setBadges = (ps: { id: string; name: string; letters?: string }[], on = true) => void ((badges = badgeLetters(ps)), (badgesOn = on))
 export const badgesShown = () => badgesOn
+// #9: an added account's badge (shared/types.ts accountMark): its letters on its color wherever the account is named
+// (tabs, the Usage popup, the account menus; Settings edits it, with acctStyle); none for the agent's own sign-in
+export const acctStyle = (color: string) => ({ '--acct': `var(--tc-${color})` }) as CSSProperties
+export const AcctBadge = ({ mark, name }: { mark?: { letters: string; color: string }; name?: string }) => (mark ? <span className="acct-badge" style={acctStyle(mark.color)} aria-label={`Account: ${name ?? mark.letters}`}>{mark.letters}</span> : null)
+// an account's mark by its id, among its agent's added ones (none: the home account, or one not found)
+export const markOf = (accounts: Account[] | undefined, id?: string) => (a => (a ? accountMark(a, (accounts ?? []).filter(x => x.agent === a.agent)) : undefined))(id && id !== HOME_ACCOUNT ? accounts?.find(x => x.id === id) : undefined)
 // the two letters its badge shows: yours, else its own
 export const lettersOf = (p: { id: string; name: string; letters?: string }) => p.letters || badges.get(p.id) || badgeLetters([{ id: p.id, name: p.name }]).get(p.id)!
 export function ProjectMark({ p, size = 12, or }: { p?: { id?: string; name?: string; icon?: string; color?: string; letters?: string; picture?: string | false; kind?: string }; size?: number; or?: IconName }) {

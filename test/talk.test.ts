@@ -198,3 +198,23 @@ test('Q14 convoEnd: stop, that\'s all, bye (Ukrainian and Russian too) end it, a
   assert.ok(!convoEnd('пока', 'uk'), 'its language only, and English')
 })
 
+
+// a workflow by its start word and its name: one match, several, a name that is a workspace's too
+test('Q5: "Run <workflow>." routes to that workflow; two it could be both, never a guess; without the start word a workspace of that name wins', () => {
+  const flows = [
+    { key: 'yours::deploy-check', name: 'Deploy check' },
+    { key: 'project:shop:nightly', name: 'Nightly tests' },
+    { key: 'project:site:nightly', name: 'Nightly tests' },
+    { key: 'yours::dark-mode', name: 'dark mode' },
+  ]
+  const f = (text: string) => routeOf(text, { tabs, projects, aiOn: true, flows })
+  assert.deepEqual(f('Run deploy check.'), { target: { kind: 'flow', flows: ['yours::deploy-check'] }, rest: '', how: 'the workflow Deploy check' })
+  assert.deepEqual(f('Start the workflow deploy chek: for the release').target, { kind: 'flow', flows: ['yours::deploy-check'] }, 'a letter off, its words after')
+  assert.equal(f('Start the workflow deploy chek: for the release').rest, 'for the release')
+  assert.deepEqual(f('Запусти deploy check.').target, { kind: 'flow', flows: ['yours::deploy-check'] }, 'Ukrainian')
+  assert.deepEqual(f('Run nightly tests.'), { target: { kind: 'flow', flows: ['project:shop:nightly', 'project:site:nightly'] }, rest: '', how: '2 workflows' })
+  assert.deepEqual(f('Dark mode, fix the contrast').target, { kind: 'tab', tab: 't2' }, 'no start word: the workspace')
+  assert.deepEqual(f('Run dark mode.').target, { kind: 'flow', flows: ['yours::dark-mode'] }, 'the start word: the workflow')
+  assert.deepEqual(f('Run the tests, then fix them').target, { kind: 'default' }, 'no workflow of that name: nothing')
+  assert.deepEqual(route('Run deploy check.').target, { kind: 'default' }, 'no workflows given: as before')
+})

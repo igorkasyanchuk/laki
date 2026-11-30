@@ -67,7 +67,7 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Usage**: tokens and ≈ cost a day by agent and model (7, 30 or 90 days) from every Claude Code, Codex, Grok, OpenCode
   and Antigravity chat on this Mac, Laki's tabs or not, each answer counted once (In Laki, Outside Laki, All; *Set price*
   for a model with none; `npm run usage:check` recounts it), beside each plan's limits (Claude's from Claude Code itself;
-  any other provider's from a quota source) and Laki AI's OpenRouter credits and spend (*running low* when low). *Where it went*: a workspace's tokens by file read, command output and the carried chat, with hints (`laki spend`).
+  any other provider's from a quota source) and Laki AI's OpenRouter credits and spend (*running low* when low). *Where it went*: a workspace's tokens by file read, command output and the carried chat, with hints (`laki spend`); *Trim and fork* cuts a Claude chat's biggest tool outputs from a copy of it, resumed in a new tab.
 - **Prompt templates**: yours, a project's, and a repo's own in `.laki/prompts/` (Markdown files, reviewed in PRs, trusted
   with its `.laki.json`, tagged *repo*); `/` in a prompt box lists them.
 - **Improve my prompt**: ✨ in a prompt box has Laki AI rewrite your draft with what the chat knows; it stays in the box
@@ -129,8 +129,8 @@ time and AI money per run (`budget: 60 min, $5`).
   (squash, merge or rebase), approve, close or turn back into a draft from the app, or merge when green, and revert a merged one with a new PR, each allowed per project; a fork's CI that GitHub holds for approval shows as
   waiting, with *Approve and run*; archived once merged, if you like. Each shows its author's picture (yours too); ⌘K and the sidebar's filter find a workspace by its PR's
   number, and a right click on the PR in the status bar copies its link or `#number`. GitLab too, through `glab`: a
-  merge request's state, its pipeline as checks, Ship, merge, approve, close, draft and issues (not yet review threads
-  or the PR switches).
+  merge request's state, its pipeline as checks, Ship, merge, approve, close, draft and issues, its discussion threads
+  (read, *Reply…*, *Resolve*) and *Fix failing CI* with its failed jobs' logs (not yet the other PR switches).
 - **Side panel**: files (Markdown rendered, Mermaid diagrams too, with an outline of its headings; a changed HTML file as a page; CSV as a table you can edit, an Excel workbook's sheets as tables, a SQLite database's tables, rows, schema and a read-only query), the diff (the branch's or only what isn't committed; against another base branch, picked there; one column or two side by side; files as a list or a tree by folder; comment on a line; images before and after; In a window of its own too (its head's window button, ⌘K): it follows Laki's workspace, its comments go to that agent, and closing it puts it back.
   a Viewed box per file, the same as GitHub's; revert a hunk, picked lines or a whole file, with Undo), the branch's commits (pushed or not, each one's diff), review threads (*Reply…*, *Resolve*, *Fixed in <commit>* and *Unresolve*, as you on GitHub), and a preview of the dev
   server that sends screenshots to the agent, and a design mode: pick an element (⌥⌘P), say what to change, and its
@@ -174,8 +174,8 @@ time and AI money per run (`budget: 60 min, $5`).
   downloading, being inspected, or with typing or form edits. A page that plays sound shows a speaker on its row: a click mutes just it.
 - **Branch changed**: a card above an agent's prompt when its workspace's branch moved since its first turn ended
   (its agent's `git checkout`, or yours), with *Switch back* and *Keep*.
-- **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll or a pinch), pans (a drag) and grows
-  taller by its corner; a double click fits it again.
+- **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll, a pinch, or its corner's + −), pans
+  (a drag) and grows taller by its corner; a double click or *Fit* fits it again.
 - **MCP tool hints**: each of `laki mcp`'s tools says whether it only reads, deletes or overwrites, or reaches outside
   Laki, so an agent's app can run the read ones without asking.
 - **Get started**: the first steps in a window that ticks them as you go, what's left at the sidebar's bottom.
@@ -203,7 +203,7 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Talk to agents**: a key from any app opens a pill that hears you and sends it to an agent or Laki AI; say yes or
   no to answer an ask. *Conversation* keeps it going hands-free: it sends when you pause, reads the answer out and
   listens again until you say "stop" (on headphones you can talk over it). *Push to talk* (a Mac's): hold Right Option
-  to talk, let go to send.
+  to talk, let go to send. "Run deploy check." starts that workflow after 2 s you can stop.
 - **A video while you work**: a YouTube link plays at the bottom of the sidebar.
 - **Laki AI** (optional): ask in plain words, or paste a screenshot of PR links, and it starts workspaces, reviews
   PRs, sends prompts, tells you what your agents are doing and makes extensions (saved off until you turn them on); with Laki's skill it also

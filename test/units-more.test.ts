@@ -7,7 +7,7 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, r
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_KEY_ENV, envAllowOf, envSplit, secretLooking } from '../src/shared/env.ts'
-import { abortAfter, copyTree, logLine, pingStep, readJson, rotateLog, writeAtomic } from '../src/shared/conn.ts'
+import { abortAfter, copyTree, logLine, logTail, pingStep, readJson, rotateLog, writeAtomic } from '../src/shared/conn.ts'
 import { firstLoad } from '../scripts/size.ts'
 import { pickTests } from '../scripts/test-changed.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
@@ -151,6 +151,9 @@ test('links: a settings section by path or query; a workspace link with and with
   assert.equal(wsLink('a b'), 'laki://ws/a%20b')
   assert.equal(wsLink('w', 't/1'), 'laki://ws/w?tab=t%2F1')
   assert.deepEqual(parseLink(wsLink('w', 't/1')), { to: 'ws', ws: 'w', tab: 't/1' })
+  assert.deepEqual(parseLink('laki://workflows/deploy-check?source=project&project=p1&run=1'), { to: 'workflows', id: 'deploy-check', source: 'project', project: 'p1', run: true }) // the talk pill's Run <workflow>
+  assert.deepEqual(parseLink('laki://workflows/nightly'), { to: 'workflows', id: 'nightly', source: 'yours' })
+  assert.equal(parseLink('laki://workflows'), null)
 })
 
 test('shared helpers: agents by name, PR permissions, sidebar rows without order, unset template vars kept', () => {
@@ -512,7 +515,27 @@ test('rotateLog: past its size a log moves to .1; one held open for appending is
   writeFileSync(f, 'z'.repeat(1500))
   assert.equal(rotateLog(f, false, 1000), true, 'not held: a rename')
   assert.deepEqual([existsSync(f), statSync(`${f}.1`).size], [false, 1500])
+  assert.equal(statSync(`${f}.1`).mode & 0o777, 0o600, '.1 is yours alone, whatever the log was')
+  writeFileSync(f, 'w'.repeat(1500), { mode: 0o644 })
+  assert.equal(rotateLog(f, true, 1000), true)
+  assert.equal(statSync(`${f}.1`).mode & 0o777, 0o600, 'a copy too')
   assert.equal(rotateLog(join(d, 'none.log')), false)
+  // diagnostics' tail: a log just cut starts with the end of its .1, n lines in all; one with 80 lines or more, itself
+  writeFileSync(`${f}.1`, Array.from({ length: 500 }, (_, i) => `old ${i}`).join('\n') + '\n')
+  writeFileSync(f, 'new 0\nnew 1\n')
+  const t = logTail(f, 200).split('\n')
+  assert.equal(t.length, 201, '198 old, the mark, 2 new')
+  assert.deepEqual([t[0], t[197], t[198], t[200]], ['old 302', 'old 499', '(daemon.log starts again here)', 'new 1'])
+  writeFileSync(f, '')
+  assert.deepEqual(logTail(f, 3).split('\n'), ['old 497', 'old 498', 'old 499', '(daemon.log starts again here)'])
+  writeFileSync(f, 'new 0\nnew 1\nnew 2\n')
+  assert.deepEqual(logTail(f, 2).split('\n'), ['new 1', 'new 2'], 'n lines already: none of .1 (not all of it)')
+  writeFileSync(f, Array.from({ length: 90 }, (_, i) => `new ${i}`).join('\n'))
+  assert.equal(logTail(f, 200), readFileSync(f, 'utf8'), 'long enough: no .1')
+  rmSync(`${f}.1`)
+  writeFileSync(f, 'only\n')
+  assert.equal(logTail(f, 200), 'only')
+  assert.equal(logTail(join(d, 'none.log'), 200), '(none)')
   // R2: the app's own log: dated lines, an error's stack, never a throw
   logLine(join(d, 'app.log'), 'uncaught:', new Error('boom'), { a: 1 })
   assert.match(readFileSync(join(d, 'app.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+ uncaught: Error: boom\n\s+at [\s\S]*\{"a":1\}\n$/)

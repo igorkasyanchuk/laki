@@ -77,6 +77,29 @@ test(`main.ts' api: ${TYPED_MIN} handlers with typed params at least`, () => {
 
 // T14: a daemon call by a name made at run time (conn.ts rpcAny, the window's callAny) skips the typecheck's name and
 // params: kept to the few that must, never above this ceiling (lower it as they go; raise it only on purpose)
+// core.ts is the model and keeps growing: past CORE_MAX lines, put the new code in a topic module of its own (ship.ts,
+// archive.ts, hosts.ts…), as src/daemon/AGENTS.md lists them. Lowering it is always fine, in the same commit
+const CORE_MAX = 6292
+test(`core.ts: ${CORE_MAX} lines at most`, () => {
+  const n = readFileSync(new URL('../src/daemon/core.ts', import.meta.url), 'utf8').split('\n').length - 1
+  assert.ok(n <= CORE_MAX, `core.ts has ${n} lines, CORE_MAX ${CORE_MAX}: put the new code in a topic module of its own (src/daemon/AGENTS.md), or move some out`)
+})
+
+// the rig's clock: LAKI_NOW is read only by shared/clock.ts (clockSet: the rig's daemon alone), never a module of its own
+test('LAKI_NOW is read only through shared/clock.ts', () => {
+  const src = new URL('../src/', import.meta.url).pathname
+  const bad: string[] = []
+  const walk = (d: string) => {
+    for (const f of readdirSync(d)) {
+      const p = join(d, f)
+      if (statSync(p).isDirectory()) walk(p)
+      else if (/\.tsx?$/.test(f) && p.slice(src.length) !== 'shared/clock.ts' && /env\.LAKI_NOW|['"`]LAKI_NOW['"`]/.test(readFileSync(p, 'utf8'))) bad.push(p.slice(src.length)) // a read, not a comment's word
+    }
+  }
+  walk(src)
+  assert.deepEqual(bad, [], 'read the clock (shared/clock.ts now) instead')
+})
+
 const RPC_ANY_MAX = 10
 test(`rpcAny and callAny: ${RPC_ANY_MAX} uses at most`, () => {
   const src = new URL('../src/', import.meta.url).pathname

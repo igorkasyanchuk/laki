@@ -14,7 +14,7 @@ import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
+import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
 import { voiceFix } from '../../shared/types'
 import { outputLabel, utter, watchOutput } from './say'
@@ -98,6 +98,8 @@ type Bridge = {
     talkAnswer: (tab: string, n: number, label: string) => Promise<{ error?: string }>
     talkCard?: (text: string) => Promise<{ card?: string; pick?: string; refuse?: string; none?: boolean }>
     talkCardStop?: () => void
+    talkFlows?: () => Promise<TalkFlow[]>
+    talkFlow?: (key: string, how: 'start' | 'open', task?: string) => Promise<{ id?: string; opened?: boolean; error?: string }>
   }
 }
 // Q2: what the talk pill opens with: who it may go to and who by default, the theme, the mic's state (macOS's), smoke:
@@ -793,6 +795,7 @@ function talkPage() {
   let to = ''
   let toProject: string | undefined // a new task's project (Q5)
   let cfg: RouteCfg | undefined
+  let flows: TalkFlow[] = [] // Q5: the workflows "Run <name>." may start (main's talk-flows, asked as the pill opens)
   let ai = false // Laki AI on: a Tab target
   let phase: 'wait' | 'rec' | 'writing' | 'route' | 'answer' | 'sending' | 'sent' | 'speak' | 'card' | 'agent' = 'wait' // speak: Laki AI's answer awaited, then read out; agent: a conversation's agent at work, its finish awaited
   let routed: { text: string; t: ReturnType<typeof setTimeout> } | undefined // Q5: shown before it goes
@@ -950,6 +953,7 @@ function talkPage() {
     lang = c.speech
     ai = !!c.ai
     cfg = c.route
+    void bridge?.talkFlows?.().then(l => (flows = Array.isArray(l) ? l : []), () => {})
     withSel = !!c.selection
     selEl.hidden = !c.selection
     if (c.selection) (selEl.querySelector('span')!.textContent = c.selection.label), (selEl.title = c.selection.head)
@@ -1124,7 +1128,8 @@ function talkPage() {
     const t = yes && (waiting.find(x => x.tab === to) ?? waiting.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0])
     if (yes && t) return answerAsk(t, yes, text)
     // Q5: its first words name who gets it: shown a moment (Tab: another, ⏎: now, Esc: not at all), then the rest goes
-    const r = cfg && routeOf(text, { tabs: list, projects: cfg.projects, aiOn: cfg.aiOn, aiWord: cfg.aiWord, note: cfg.note, todo: cfg.todo, last: cfg.last })
+    const r = cfg && routeOf(text, { tabs: list, projects: cfg.projects, aiOn: cfg.aiOn, aiWord: cfg.aiWord, note: cfg.note, todo: cfg.todo, last: cfg.last, flows })
+    if (r?.target.kind === 'flow') return flowSaid(r.target.flows, r.rest, text)
     const at = r && routeTo(r)
     if (!r || !at) return send(text)
     if (!r.rest) return void (say(`Nothing after “${r.how}”: say it again with what to do`, true), after(3000))
@@ -1135,6 +1140,30 @@ function talkPage() {
     phase = 'route'
     say(`${r.how}: sends in a moment · Tab: another · ⏎ now · Esc stops it`)
     routed = { text: r.rest, t: setTimeout(() => void send(r.rest), routeLong(r, list, cfg!)) }
+  }
+  // "Run <workflow>." (Q5): one that can start, as a spoken answer is shown (2 s · ⏎ now · Tab: the words as a message
+  // instead · Esc stops it), then started; several: their names, nothing started; one with inputs to give, not allowed
+  // yet or a workspace to pick: its Run sheet in Laki's Workflows
+  function flowSaid(keys: string[], rest: string, text: string) {
+    const fs = keys.map(k => flows.find(f => f.key === k)).filter((f): f is TalkFlow => !!f)
+    show()
+    phase = 'answer'
+    if (fs.length !== 1) return void (say(`Which one? ${fs.map(f => f.name).join(', ')}: say “Run” and its whole name`, true), after(5000))
+    const f = fs[0]
+    if (f.ask) return void (void bridge?.talkFlow?.(f.key, 'open'), say(`${f.name} ${f.ask === 'inputs' ? 'needs its inputs' : f.ask === 'untrusted' ? "isn't allowed yet" : 'runs in a workspace you pick'}: opening it in Workflows`), after(2500))
+    asking = {
+      text,
+      go: async () => {
+        asking = undefined
+        phase = 'sending'
+        const r = await bridge?.talkFlow?.(f.key, 'start', rest)
+        phase = 'sent'
+        say(r?.error ? `Not started: ${r.error}` : `Started ${f.name}`, !!r?.error)
+        after(r?.error ? 4000 : 2000)
+      },
+    }
+    say(`Workflow ${f.name}: ${f.blocks} block${f.blocks === 1 ? '' : 's'}${f.budget ? ` · budget ${f.budget}` : ''} · starts in 2 s, ⏎ now · Tab: send it as a message · Esc stops it`)
+    asking.t = setTimeout(() => asking?.go(), 2000)
   }
   function answerAsk(t: TalkTab, yes: 'yes' | 'no', text: string) {
     const a = t.ask!

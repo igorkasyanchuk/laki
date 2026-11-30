@@ -1,0 +1,22 @@
+// Q15's push to talk (main/floater.ts): the modifier flags it watches and what a hold does, pure so test/hold.test.ts
+// covers them. floater.ts keeps the timer and the windows; every decision is holdStep's, and its JXA watch is built from
+// these masks, so the two can't drift.
+export const HOLD_MS = 200 // held this long it's a hold, not a tap
+export const FN_MASK = 0x800000 // NSEventModifierFlagFunction
+export const R_ALT_MASK = 0x40 // NX_DEVICERALTKEYMASK: Right Option itself (Left Option is 0x20)
+export const OTHER_MASK = 0x160000 // ⇧ 0x20000, ⌃ 0x40000, ⌘ 0x100000: with any, Right Option is a shortcut's, not talk
+// a flagsChanged's modifierFlags as the watch says them: 1 Fn, 2 Right Option alone
+export const flagsOf = (mask: number) => (mask & FN_MASK ? 1 : 0) | (mask & R_ALT_MASK && !(mask & OTHER_MASK) ? 2 : 0)
+
+export type Hold = { downAt?: number; holding?: boolean } // holding: this hold opened the pill
+export type HoldEv = { down: boolean; now: number; pillOpen: boolean; ready: boolean; convo: boolean; timer?: boolean } // timer: HOLD_MS passed since down; ready: the pill's page has 'talk'
+export type HoldDid = 'none' | 'arm' | 'open' | 'send' | 'close'
+// down: arm the timer; the timer: open the pill unless one is open already (left as it is); let go of a hold that opened
+// it: send what it heard (its page is ready), close it (not yet: nothing recorded, and the key would be lost), or nothing
+// in a conversation (its own turns go on). A tap (let go before the timer) does nothing
+export function holdStep(s: Hold, ev: HoldEv): { s: Hold; did: HoldDid } {
+  if (ev.down && !ev.timer) return { s: { downAt: ev.now, ...(s.holding && { holding: true }) }, did: 'arm' }
+  if (ev.down) return s.downAt === undefined || s.holding || ev.pillOpen ? { s, did: 'none' } : { s: { ...s, holding: true }, did: 'open' }
+  if (!s.holding || !ev.pillOpen || ev.convo) return { s: {}, did: 'none' }
+  return { s: {}, did: ev.ready ? 'send' : 'close' }
+}

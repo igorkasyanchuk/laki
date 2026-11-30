@@ -50,6 +50,11 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   (resources.ts), `LAKI_SWEEP_MS`, `LAKI_PARENT_MS`, `LAKI_LOOP_REPORT_MS` (main.ts), `LAKI_PR_SOON_MS`, `LAKI_PR_SCAN_MS`, `LAKI_PORT_SCAN_MS`,
   `LAKI_FLOW_RESUME_MS`, `LAKI_RUN_ENDED_MS`, `LAKI_PUSH_WAIT_MS`, `LAKI_CLIENT_LOG_MS`, `LAKI_WIDGET_LOG_MS`,
   `LAKI_REPO_WATCH_MS`, `LAKI_DISK_LOW_MS` (resources.ts' diskLowTick), `LAKI_MCP_AUTH_MS` (mcpAuth.ts), `LAKI_HINT_MS` (the CLI's "Approve this terminal"), `LAKI_TG_GAP_MS`, `LAKI_TG_PAIR_MS`, `LAKI_TG_LIMITS` (telegram.ts). A sleep over a second says why.
+- Day-bound tests (runs a day, day sums, a limit's reset "ten minutes ago") take the rig's clock, never this Mac's:
+  `fresh(t, { now: localNoon() })` starts the daemon's clock at local noon (shared/clock.ts, `LAKI_NOW`, honored by the
+  rig's daemon only) and `rig.now()` reads it, so they pass at 23:55, at 00:05 and on a DST night alike; the ticks'
+  `now` param (main.ts `TEST_CLOCK`) still moves a tick on its own. Only schedule.ts, the meters' today and a limit's
+  reset read that clock: compare those with `rig.now()`, anything else with `Date.now()`.
   `LAKI_TEST_SLEEPS=<file>`: each sleep's place and ms appended to it (the whole run's: 90 s in 213 calls, from 226 in 246).
 
 ## Files

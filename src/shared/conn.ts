@@ -1,10 +1,10 @@
 // Finding, starting and calling the daemon from Node (CLI, Electron main, tests).
 import type { Method, Out, ParamsOf } from './api.ts'
 import { spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
+import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { randomBytes } from 'node:crypto'
-import { dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { oldName } from './caps.ts'
 import { helperBin } from './helper.ts'
@@ -38,18 +38,20 @@ export function daemonInfo(): DaemonInfo | null {
 // and by that one from then on in this process
 const oldOnly = new Set<string>()
 // T14: the name is checked (shared/api.ts Method), a typed handler's params too; rpcAny for a name made at run time
-export const rpcAny = <T = any>(method: string, params: any = {}, timeoutMs = 30000): Promise<T> => rpc<T>(method as Method, params, timeoutMs)
-export function rpc<K extends Method>(method: K, params?: ParamsOf<K>, timeoutMs?: number): Promise<Out<K>>
-export function rpc<T, K extends Method = Method>(method: K, params?: ParamsOf<K>, timeoutMs?: number): Promise<T>
-export async function rpc(method: Method, params: unknown = {}, timeoutMs = 30000): Promise<any> {
+// signal: the caller's own end (laki mcp's notifications/cancelled): the request is aborted, its socket closed, and the
+// daemon's handler hears it gone (an alert's card goes with it)
+export const rpcAny = <T = any>(method: string, params: any = {}, timeoutMs = 30000, signal?: AbortSignal): Promise<T> => rpc<T>(method as Method, params, timeoutMs, signal)
+export function rpc<K extends Method>(method: K, params?: ParamsOf<K>, timeoutMs?: number, signal?: AbortSignal): Promise<Out<K>>
+export function rpc<T, K extends Method = Method>(method: K, params?: ParamsOf<K>, timeoutMs?: number, signal?: AbortSignal): Promise<T>
+export async function rpc(method: Method, params: unknown = {}, timeoutMs = 30000, signal?: AbortSignal): Promise<any> {
   const old = oldName(method)
-  if (old === method || oldOnly.has(method)) return post(old, params, timeoutMs)
+  if (old === method || oldOnly.has(method)) return post(old, params, timeoutMs, signal)
   try {
-    return await post(method, params, timeoutMs)
+    return await post(method, params, timeoutMs, signal)
   } catch (e) {
     if ((e as Error).message !== `unknown method ${method}`) throw e
     oldOnly.add(method)
-    return post(old, params, timeoutMs)
+    return post(old, params, timeoutMs, signal)
   }
 }
 
@@ -88,7 +90,8 @@ let clientSaid = false
 // a client's calls, outside a tab and not the app's (its main, opened with one in its env, is the app): its token, or why it can't be used
 export const asClient = () => (client && !process.env.LAKI_TAB_TOKEN && !appMode ? client : undefined)
 
-async function post(method: string, params: any, timeoutMs: number) {
+async function post(method: string, params: any, timeoutMs: number, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const info = daemonInfo()
   if (!info) throw new Error('daemon not running')
   const own = asClient()
@@ -98,6 +101,8 @@ async function post(method: string, params: any, timeoutMs: number) {
   // wait as long as it does (a minute)
   const stop = new AbortController()
   let limit = setTimeout(() => stop.abort(new Error('The operation was aborted due to timeout')), timeoutMs)
+  const end = () => stop.abort(signal!.reason) // not AbortSignal.any: abortAfter's note
+  signal?.addEventListener('abort', end, { once: true })
   const hint = !process.stderr.isTTY || inTab() ? undefined : setTimeout(() => void fetch(`http://127.0.0.1:${info.port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${info.token}` }, body: '{"method":"termHeld"}', signal: AbortSignal.timeout(5000) }).then(r => r.json()).then(r => { if (r.result === true && !stop.signal.aborted) (process.stderr.write("Approve this terminal in Laki's window…\n"), clearTimeout(limit), (limit = setTimeout(() => stop.abort(new Error('The operation was aborted due to timeout')), Math.max(timeoutMs, 70000)))) }, () => {}), Number(process.env.LAKI_HINT_MS) || 1000) // tests' shorter
   const send = (token: string) =>
     fetch(`http://127.0.0.1:${info.port}/rpc`, {
@@ -118,6 +123,7 @@ async function post(method: string, params: any, timeoutMs: number) {
   } finally {
     clearTimeout(limit)
     clearTimeout(hint)
+    signal?.removeEventListener('abort', end)
   }
   if (body.error) throw new Error(body.error)
   return body.result
@@ -148,12 +154,39 @@ export function rotateLog(path: string, live = false, max = LOG_MAX) {
     if (statSync(path).size <= max) return false
     if (live) copyFileSync(path, `${path}.1`), truncateSync(path, 0)
     else renameSync(path, `${path}.1`)
+    try {
+      chmodSync(`${path}.1`, 0o600) // a log from before 0600 (or a copy, which takes its mode): only you read it
+    } catch {}
     return true
   } catch {
     return false
   }
 }
 
+// a log just rotated (under 80 lines): the end of its .1 first, so what happened before the cut is still there; n lines
+// in all, as before
+export function logTail(path: string, n: number) {
+  const now = tailOf(path, n)
+  const k = /^\((none|empty)\)$/.test(now) ? 0 : now.split('\n').length
+  if (k >= Math.min(80, n)) return now // n lines already (a slice(-0) of .1 would be all of it)
+  const before = tailOf(`${path}.1`, n - k)
+  return /^\((none|empty)\)$/.test(before) ? now : `${before}\n(${basename(path)} starts again here)${k ? `\n${now}` : ''}`
+}
+export function tailOf(path: string, n: number) {
+  try {
+    const fd = openSync(path, 'r')
+    try {
+      const size = fstatSync(fd).size
+      const buf = Buffer.alloc(Math.min(size, 512 << 10))
+      readSync(fd, buf, 0, buf.length, size - buf.length)
+      return buf.toString('utf8').trimEnd().split('\n').slice(-n).join('\n') || '(empty)'
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return '(none)'
+  }
+}
 // R2: a dated line in a log of the app's own (main's <data>/app.log), rotated as daemon.log is; it never throws
 export function logLine(path: string, ...a: unknown[]) {
   try {
@@ -174,7 +207,10 @@ export async function ensureDaemon(env: Record<string, string> = {}, asApp = fal
   mkdirSync(dataDir(), { recursive: true, mode: 0o700 })
   const logPath = join(dataDir(), 'daemon.log')
   rotateLog(logPath) // and each hour as it runs (main.ts' logTick)
-  const log = openSync(logPath, 'a')
+  const log = openSync(logPath, 'a', 0o600)
+  try {
+    fchmodSync(log, 0o600) // one made before 0600 too
+  } catch {} // a disk that takes no modes: as it is
   const args = [...process.execArgv.filter(a => a.startsWith('--experimental') || a === '--no-warnings'), daemonScript()]
   const child = spawn(helperBin(process.execPath, existsSync), args, { detached: true, stdio: ['ignore', log, log, ...(asApp ? (['pipe'] as const) : [])], env: { ...process.env, ...env, LAKI_START_PID: String(process.pid), ...(asApp && { LAKI_APP_PIPE: '3' }) } }) // LAKI_START_PID: S1, this terminal is the daemon's own (core.termStart)
   child.unref()

@@ -319,7 +319,9 @@ so childEnv, scripts, ai.ts and the rest read it as before: `load()` fills each 
 the store didn't give: `''` in memory, still null on disk, never removed, until set again or read: `envRetry`, core's
 `envAgain` as an app window connects or comes to the front, `LAKI_ENV_AGAIN_MS` apart (a minute), keychain.ts asking
 again past `LAKI_KEYCHAIN_RETRY_MS`; the view's `envUnread` counts the ones still missing), `save()` stores what's new
-or changed and removes what's gone (`envStash`: a `security` call only on a change), then writes the copy with them
+or changed and removes what's gone (`envStash`: a `security` call only on a change; one you save through settingsSet or
+projectSet was written before it by `envPreWrap`, keychain.ts `keyWriteSafe`: wrapped first while an app window can, the
+two saves in their order, main.ts `inTurn`), then writes the copy with them
 null (`envJson`). A value still in state.json (v1, a restored older backup) moves in as it loads, then state.json and
 its dated copies are saved without it at once (`scrubCopies`). `laki backup` writes the same copy; its manifest's
 `secrets` names them and says the values stay in this Mac's Keychain (on another Mac: set each again). A diagnostics

@@ -1,13 +1,19 @@
 // `laki mcp`: Laki as an MCP server over stdio (JSON-RPC 2.0, a message per line), for Claude Code, Codex or
 // any MCP client. Its tools go through the daemon's API like the CLI's commands; none deletes, archives or ships.
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { alive, asClient, ensureDaemon, rpcAny as conn } from '../shared/conn.ts' // T14: tools call by name
-import { aiRpc, extCall, GROUPS, mcpHints, obj, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
+import { alive, asClient, ensureDaemon, rpcAny as byName } from '../shared/conn.ts' // T14: tools call by name
+import { aiRpc, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
 import { AGENT_VARS, API, type Template, templated, templatesFor, type View } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import type { TabPlan } from '../shared/todos.ts'
+
+// a request's end (notifications/cancelled, mcp below): every daemon call made while answering it carries its signal, so
+// a cancelled laki_alert's call is aborted and its card goes (the tools are made once: the signal reaches them here)
+const asked = new AsyncLocalStorage<AbortSignal>()
+const conn: Rpc = (method, params, ms) => byName(method, params, ms, asked.getStore())
 
 // MCP's ext_<id>_<action>: each tool as one of its own, while a daemon runs (tools/list never starts one: stdout is the
 // protocol's)
@@ -77,7 +83,8 @@ const more: Tool = {
 const CLIENT_TOOLS: Record<string, string> = { laki_state: 'read', laki_screen: 'read', laki_wait: 'read', laki_diff: 'read', laki_new_workspace: 'create', laki_new_tab: 'create', laki_send: 'send', laki_ask_agent: 'send' }
 const client = !!asClient()
 let scopes: Promise<string[]> | undefined
-const clientScopes = () => (scopes ??= alive().then(up => (up ? conn<{ scopes: string[] } | null>('clientWho') : null)).then(c => c?.scopes ?? ['create', 'send'], () => ['create', 'send']))
+// kept for the process: asked outside any one request (asked.exit), so a cancelled first call can't cache the fallback
+const clientScopes = () => (scopes ??= asked.exit(() => alive().then(up => (up ? conn<{ scopes: string[] } | null>('clientWho') : null)).then(c => c?.scopes ?? ['create', 'send'], () => ['create', 'send'])))
 const clientMay = async (name: string) => {
   const need = CLIENT_TOOLS[name]
   return need === 'read' || (!!need && (await clientScopes()).includes(need))
@@ -219,6 +226,7 @@ export function mcp(every = false) {
   const send = (o: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
   changed = () => send({ method: 'notifications/tools/list_changed' })
   const busy = new Set<Promise<unknown>>()
+  const going = new Map<unknown, AbortController>() // the requests being answered, by id
   const lines = createInterface({ input: process.stdin })
   lines.on('line', line => {
     if (!line.trim()) return
@@ -228,11 +236,17 @@ export function mcp(every = false) {
     } catch {
       return send({ id: null, error: { code: -32700, message: 'parse error' } })
     }
-    if (m.id === undefined || m.id === null) return // a notification (initialized, cancelled): nothing to say
-    const p = answer(m).then(
-      result => send(result ? { id: m.id, result } : { id: m.id, error: { code: -32601, message: `no method ${m.method}` } }),
-      e => send({ id: m.id, error: { code: -32603, message: String(e?.message ?? e) } }),
-    )
+    // a notification: nothing to say; cancelled: that request's calls aborted, and no answer to it (as MCP says)
+    if (m.id === undefined || m.id === null) return void (m.method === 'notifications/cancelled' && going.get(m.params?.requestId)?.abort(new Error('cancelled by the client')))
+    const stop = new AbortController()
+    going.set(m.id, stop)
+    const p = asked
+      .run(stop.signal, () => answer(m))
+      .then(
+        result => stop.signal.aborted || send(result ? { id: m.id, result } : { id: m.id, error: { code: -32601, message: `no method ${m.method}` } }),
+        e => stop.signal.aborted || send({ id: m.id, error: { code: -32603, message: String(e?.message ?? e) } }),
+      )
+      .finally(() => going.get(m.id) === stop && going.delete(m.id))
     busy.add(p)
     p.finally(() => busy.delete(p))
   })

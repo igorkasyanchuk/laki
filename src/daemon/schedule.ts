@@ -1,5 +1,6 @@
 // prompts for later: the board's to-dos, the calendar's reminders and scheduled tasks. core.ts imports it, and its users import it directly.
 
+import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
@@ -30,7 +31,7 @@ export function todoAdd(o: { project: string; text: string; images?: string[] })
   const kept = [join(dir, 'images') + sep, join(dir, 'files') + sep]
   const images = (Array.isArray(o.images) ? o.images : []).filter((x): x is string => typeof x === 'string' && kept.some(k => resolve(x).startsWith(k)) && existsSync(x)).slice(0, 10)
   if (!text && !images.length) throw new Error('a to-do needs its text')
-  const t: Todo = { id: randomUUID().slice(0, 8), project: p.id, text, at: Date.now(), ...(images.length && { images }) }
+  const t: Todo = { id: randomUUID().slice(0, 8), project: p.id, text, at: clock(), ...(images.length && { images }) }
   state.todos!.push(t)
   save()
   changed()
@@ -88,7 +89,7 @@ export function reminderAdd(o: { at?: number | string; every?: string; text: str
   const ws = o.ws ? findWs(o.ws) : undefined
   const project = ws?.project ?? (o.project ? findProject(o.project).id : undefined)
   const by = (typeof o.by === 'string' && o.by.trim().slice(0, 80)) || byTab(o.tab) // said, else the tab it came from
-  const r: Reminder = { id: randomUUID().slice(0, 8), at, text, made: Date.now(), ...(every && { every }), ...(ws && { ws: ws.id }), ...(project && { project }), ...(by && { by }), ...(o.important === true && { important: true }) }
+  const r: Reminder = { id: randomUUID().slice(0, 8), at, text, made: clock(), ...(every && { every }), ...(ws && { ws: ws.id }), ...(project && { project }), ...(by && { by }), ...(o.important === true && { important: true }) }
   const all = [...state.reminders!, r]
   // ponytail: past REMINDERS_MAX the oldest rung ones go, then the oldest; a list, not a database
   while (all.length > REMINDERS_MAX) all.splice(all.findIndex(x => x.fired) >= 0 ? all.findIndex(x => x.fired) : 0, 1)
@@ -109,7 +110,7 @@ export function reminderSet(o: { id: string; text?: string; at?: number | string
     r.at = w.at
     if (w.every) r.every = w.every
     else delete r.every
-    if (r.at > Date.now()) delete r.fired
+    if (r.at > clock()) delete r.fired
   }
   if (o.done !== undefined) r.done = !!o.done || undefined
   if (o.important !== undefined) r.important = o.important === true || undefined
@@ -134,7 +135,7 @@ export function reminderRm(o: { id: string }) {
 
 // every 30 s (now: tests move the clock): the due ones not rung yet, rung once as a `reminder` event (App: a notification
 // and a toast); with nobody to hear it, it waits
-export function reminderTick(now = Date.now()) {
+export function reminderTick(now = clock()) {
   if (state.settings?.calendar === false || !clients.size) return []
   const due = state.reminders!.filter(r => !r.fired && !r.done && r.at <= now)
   for (const r of due) {
@@ -181,8 +182,8 @@ const groupSet = (s: Schedule, g: unknown) => {
 // Archive: out of the list and never run, kept to restore (the page's Archived; Delete permanently is there). Restored,
 // it's as it was: on ones run at their next time
 function archiveSet(s: Schedule, on: boolean) {
-  if (on) (s.archived ??= Date.now()), (s.next = undefined)
-  else if (s.archived) delete s.archived, (s.next = s.on ? nextRun(s.rule, Date.now()) : undefined)
+  if (on) (s.archived ??= clock()), (s.next = undefined)
+  else if (s.archived) delete s.archived, (s.next = s.on ? nextRun(s.rule, clock()) : undefined)
 }
 export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: 'off' }): Schedule {
   const old = o.id ? findSchedule(o.id) : undefined
@@ -315,7 +316,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
     if ('error' in r) throw new Error(r.error)
     s.rule = r
   }
-  s.next = s.on && !s.archived ? nextRun(s.rule, Date.now()) : undefined
+  s.next = s.on && !s.archived ? nextRun(s.rule, clock()) : undefined
   if (o.archived !== undefined) archiveSet(s, o.archived)
   state.schedules = old ? state.schedules!.map(x => (x === old ? s : x)) : [...state.schedules!, s]
   save()
@@ -407,7 +408,7 @@ function afterEnded(r: ScheduleRun) {
     void afterGo(d, r, st).catch(e => log(`scheduled task ${d.id}: ${firstLine(e)}`))
   }
 }
-async function afterGo(d: Schedule, r: ScheduleRun, st: RunState, now = Date.now()) {
+async function afterGo(d: Schedule, r: ScheduleRun, st: RunState, now = clock()) {
   const p = state.schedules?.find(x => x.id === r.schedule)
   const words = `after ${p ? stamp(titleOf(p), r.at) : r.name} (${st})`
   const day = new Date(now).setHours(0, 0, 0, 0)
@@ -653,7 +654,7 @@ async function onEvent(s: Schedule, ev: TaskEventIn, now: number) {
 let eventBusy = false
 // a signed webhook (inbound.ts, after its signature, replay and rate checks): each task on it (and on its event, when it
 // names one) runs as an event's would, its gap and runs a day kept; a hook of a project's only that project's tasks
-export function scheduleHook(name: string, event: string, body: unknown, project?: string, now = Date.now()) {
+export function scheduleHook(name: string, event: string, body: unknown, project?: string, now = clock()) {
   if (safeOn()) return void log(`webhook ${name}: safe mode, no scheduled task starts`) // safe.ts
   const text = (typeof body === 'string' ? body : JSON.stringify(body, null, 1)).slice(0, HOOK_BODY)
   for (const s of state.schedules ?? []) {
@@ -664,7 +665,7 @@ export function scheduleHook(name: string, event: string, body: unknown, project
   }
 }
 const HOOK_BODY = 8000 // a webhook's body in the prompt, at most
-export async function eventTick(now = Date.now()) {
+export async function eventTick(now = clock()) {
   if (safeOn()) return
   const on = (state.schedules ?? []).filter(s => s.trigger && s.trigger.event !== 'webhook' && s.on && !s.archived && !projectArchived(s.project)) // a webhook's: heard, not read
   if (!on.length || eventBusy || (await quotaLow(now))) return
@@ -699,7 +700,7 @@ export async function scheduleRelease(o: { run: string }) {
   state.runs = state.runs!.filter(x => x !== r) // its run's entry says it instead (one event, one entry)
   save()
   changed()
-  return runSchedule(s, Date.now(), { event: { ...ev, fork: false }, asked: true, late: 'you started it, from a fork' })
+  return runSchedule(s, clock(), { event: { ...ev, fork: false }, asked: true, late: 'you started it, from a fork' })
 }
 
 const runName = (s: Schedule, at: number) => stamp(s.name || (s.widget && !s.prompt ? `${widgetName(s.widget)}: ${s.action ?? 'fetch'}` : s.prompt.split(/\s+/).slice(0, 6).join(' ')), at)
@@ -738,7 +739,7 @@ function failedRun(s: Schedule, why: string) {
   delete cur.again, delete cur.catchup
   save()
   changed()
-  const name = cur.name ?? runName(cur, Date.now())
+  const name = cur.name ?? runName(cur, clock())
   log(`scheduled task ${cur.id}: off, it failed ${FAILS_OFF} times in a row: ${why}`)
   broadcast({ ev: 'scheduled', project: cur.project, state: 'failed', name, text: `${name} is off: it failed ${FAILS_OFF} times in a row (${why})` })
   flowPhone(name, undefined, `is off: it failed ${FAILS_OFF} times in a row`, why, 'Scheduled')
@@ -823,7 +824,7 @@ async function emptyGone(r: ScheduleRun, d: { files: number; dirty?: number } | 
 
 // one run: a new workspace with the agent and the prompt, or the prompt to the workspace's agent. asked: Run now (its
 // condition isn't checked: you asked); late: a catch-up's words (T2), before what it did
-export async function runSchedule(s: Schedule, now = Date.now(), o: { asked?: boolean; late?: string; event?: TaskEventIn; again?: boolean } = {}): Promise<ScheduleRun> {
+export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boolean; late?: string; event?: TaskEventIn; again?: boolean } = {}): Promise<ScheduleRun> {
   s = state.schedules?.find(x => x.id === s.id) ?? s // scheduleSet replaces a task: the current one
   safeSeen({ kind: 'task', id: s.id, name: s.name || s.id })
   const r: ScheduleRun = { id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, now), at: now, ok: true, what: '', ...(o.event && { event: o.event.words }), ...(o.asked && { asked: true }), ...(s.after && s.afterRun && !o.asked && { after: s.afterRun }) }
@@ -873,7 +874,7 @@ export async function runSchedule(s: Schedule, now = Date.now(), o: { asked?: bo
       // an extension: fetched, or one of its actions run (on ones only)
       const u = await widgetUse({ id: s.widget, action: s.action, arg: prompt || undefined, ws: ['new', 'local', 'local-new', 'same'].includes(s.ws) ? undefined : s.ws }, 'schedule', `scheduled task ${s.name ?? s.id}`)
       if (!u.ok) throw new Error(u.error ?? `${u.name} failed`)
-      Object.assign(r, { state: 'done', endedAt: Date.now() }) // T1: its end is now
+      Object.assign(r, { state: 'done', endedAt: clock() }) // T1: its end is now
       r.what = s.action ? `ran ${u.name}'s ${s.action}${u.out?.trim() ? `: ${u.out.trim().split('\n').pop()!.slice(0, 120)}` : ''}` : `fetched ${u.name}`
     } else if (s.workflow) {
       // a workflow's run, unless the last one this task started is still going
@@ -931,7 +932,7 @@ export async function runSchedule(s: Schedule, now = Date.now(), o: { asked?: bo
   } catch (e) {
     r.ok = false
     r.what = (e as Error).message
-    if (s.widget) Object.assign(r, { state: 'failed', endedAt: Date.now() })
+    if (s.widget) Object.assign(r, { state: 'failed', endedAt: clock() })
   }
   settle(s, r, o, now)
   const ended = !r.ok || r.state !== 'running' // T9: a failed start (afterEnded skips a skip and one trying again), an extension's run
@@ -961,7 +962,7 @@ export function freshTidy(s: Schedule, ws: string) {
 export function scheduleRun(id: string) {
   const s = findSchedule(id)
   if (s.archived) throw new Error('this task is archived: restore it to run it (Archived, at the bottom of Scheduled tasks)') // archived ones never run
-  return runSchedule(s, Date.now(), { asked: true })
+  return runSchedule(s, clock(), { asked: true })
 }
 
 // ---------- a workspace's agent started later (wsNew startAt)
@@ -972,7 +973,7 @@ export const pendingView = (p: Pending): PendingView => ({ at: p.at, limit: p.li
 // come; a limit one's time is its account's reset (usage, kept 5 minutes), read again each tick until it has passed
 // (then it starts: a reset moves on as it's reached). Usage not known: the next tick
 let pendingBusy = false
-export async function pendingTick(now = Date.now()) {
+export async function pendingTick(now = clock()) {
   if (safeOn()) return
   if (pendingBusy) return
   pendingBusy = true
@@ -994,7 +995,7 @@ export async function pendingTick(now = Date.now()) {
 // its agent now, as wsNew would have started it; a late one (the daemon was down) says so. One that fails stays, with
 // why (Start now tries again). asked: Start now's (no notification: you started it; a failure is thrown to it, the time
 // kept)
-export function startPending(w: Workspace, now = Date.now(), asked = false) {
+export function startPending(w: Workspace, now = clock(), asked = false) {
   const p = w.pending!
   const late = p.at !== undefined && now - p.at > 90_000 ? p.at : undefined
   try {
@@ -1017,7 +1018,7 @@ export function startPending(w: Workspace, now = Date.now(), asked = false) {
 
 // every 30 s (tests pass `now`): what's due runs, what's long overdue is missed (logged, or a catch-up waits: T2); then
 // the next time; then one catch-up waiting, if any (several that woke together go a tick, 30 s, apart)
-export async function scheduleTick(now = Date.now()) {
+export async function scheduleTick(now = clock()) {
   if (safeOn()) return // safe mode: due ones wait until you turn everything on (safe.ts)
   // every due one moves on first: a tick while a run is still starting (a worktree takes a while) doesn't start it again
   const due = (state.schedules ?? []).filter(s => s.on && !s.archived && s.next !== undefined && s.next <= now).map(s => ({ s, at: s.next! }))
@@ -1073,7 +1074,7 @@ function timeTick(now: number) {
     if (!max || (r.spent ?? 0) < max * 60e3) continue
     if (tabStatus(r.tab!) === 'running' && delivered(r)) input(r.tab!, '\x1b') // a wait isn't Esc'd: Esc would answer it
     const was = r.state
-    Object.assign(r, { state: 'stopped', endedAt: Date.now(), said: `time limit ${max} min` })
+    Object.assign(r, { state: 'stopped', endedAt: clock(), said: `time limit ${max} min` })
     log(`scheduled run ${r.id} (${r.tab}): stopped, its time limit (${max} min)`)
     ranTold(r, was, true)
     afterEnded(r) // T9
@@ -1114,7 +1115,7 @@ function lineSkip(s: Schedule) {
   delete s.queued
 }
 let lineBusy = false
-async function lineTick(now = Date.now()) {
+async function lineTick(now = clock()) {
   if (lineBusy) return
   lineBusy = true
   try {
@@ -1195,10 +1196,10 @@ function replyOn(r: ScheduleRun, text?: string) {
 // ---------- T1: how a run ended: its tab's turns (core's turnEnds, turnWaits), the first day after it started; each
 // end again (it resumed, it ended again). A workflow's: its run's end (scheduleFlowEnded); an extension's: at once
 const OUTCOME_MS = 24 * 3600e3
-const runOfTab = (tab: string, now = Date.now()) => state.runs?.find(r => r.tab === tab && r.state !== undefined && now - r.at < OUTCOME_MS)
+const runOfTab = (tab: string, now = clock()) => state.runs?.find(r => r.tab === tab && r.state !== undefined && now - r.at < OUTCOME_MS)
 async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) { // limit: it ended at a plan limit (T6: not a failure that counts)
   if (!runOfTab(tab.id)) return
-  const endedAt = Date.now()
+  const endedAt = clock()
   const d = await wsStat({ ws: tab.workspace, fresh: true }).catch(() => null) // first: the entry changes at once, whole
   const r = runOfTab(tab.id)
   if (!r || r.state === 'stopped') return // T8: stopped at its time limit, it stays so
@@ -1230,7 +1231,7 @@ export function scheduleFlowEnded(id: string, status: string, why: string) {
   const r = state.runs?.find(x => x.flow === id && x.state === 'running')
   if (!r) return
   const was = r.state
-  Object.assign(r, { state: status === 'done' ? 'done' : status === 'stopped' ? 'stopped' : 'failed', endedAt: Date.now(), said: why.trim().split('\n')[0].slice(0, 200) })
+  Object.assign(r, { state: status === 'done' ? 'done' : status === 'stopped' ? 'stopped' : 'failed', endedAt: clock(), said: why.trim().split('\n')[0].slice(0, 200) })
   save()
   changed()
   ranTold(r, was)

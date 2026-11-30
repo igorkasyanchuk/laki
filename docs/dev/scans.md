@@ -193,8 +193,13 @@
   or !n> --output json` and its head pipeline's jobs (`glab api projects/:id/pipelines/<id>/jobs?per_page=100`, `jobsOf`) in the
   same `PR` shape with `forge: 'gitlab'` (the renderer's `prNo`/`prName`: `!n`, MR). `noMR` is gh's *no pull requests
   found*. Ship's last line `shipMr`, `fromIssue` `glabIssue`, `issueList` `glabIssues`, `prAct`/`merge`/`prDraft`
-  `glabAct`/`glabDraft`; `prFile` fetches `merge-requests/<n>/head`. GitHub's only (`githubOnly` says so, or nothing):
-  line comments, reviews, `prSay`, `prDiff`, `prThreads`, `prTalk`, Viewed (`prFiles`), `prFromSaid`, `autoPR`, labels.
+  `glabAct`/`glabDraft`; `prFile` fetches `merge-requests/<n>/head`; `prThreads`, `prThreadReply`, `prThreadResolve`
+  `labThreads` (the discussions whose first note is on a line, everyone's), `labThreadReply`, `labThreadResolve`
+  (`glab api projects/:id/merge_requests/<n>/discussions…`, by the discussion's id); `prFix`'s ci and `autoPR`'s autoFix
+  (an MR's only switch: Info's `LAB_FIXES`) `labCiLogs` (the failing jobs from `pr.list`, the first 3 jobs' traces,
+  `labFailLog`: their last 80 lines, colors and section marks out, `redact`ed, fenced). GitHub's only (`githubOnly` says
+  so, or nothing): line comments, reviews, `prSay`, `prDiff`, `prTalk`, Viewed (`prFiles`), `prFromSaid`, `autoPR`'s
+  other switches, labels.
   ponytail: `mine` isn't asked (Approve shows on your own MR; GitLab refuses it). `test/gitlab.test.ts`, `fakes/glab`. No PR on the
   branch (and no `prUrl`): `prFromSaid`, the one PR link its agent tabs' last answers name (one, of a repo of `git
   remote -v`; each tried once per workspace, `saidTried`), attached as `prAttach` does, marked `prSaid` (one in `related` never: you
@@ -558,6 +563,8 @@ here, `/talk <workspace>`; `/talk off`; gone with the workspace, Unpair or anoth
 Control ➕ New in each project: `nav:to` sends and talks there, `nav:mk` starts one; refused after a gap). Buttons
 (`/menu`, `/help`'s 📂 Projects; `nav:` callbacks, never an ask's `nonce:n`; a workspace named by `wsWords`, shared:
 its name, else its id's words, which `/screen`, `/diff` and `/talk` take too, before an id, `wsIs`; its pushes too,
+`/find <words> [page]`'s hits (`sayFind`: `chatSearch` through TELEGRAM_OK, 5 a page, Titles only names and dates
+alone; *Show more*, `nav:f:<key>`, `findMore`: about 15 lines of its tab's `chatRead` around the hit's words),
 `tgHtml`, while a webhook's JSON keeps the id): `projectsView` › `projectView` (a page of
 `PAGE` 8, ◀ ▶) › `wsView` (its agents' state, a waiting one's ask, the last thing its agent said by `chatRead` as
 Markdown, unless titles only; 💬 Talk here, 📺 Screen, 📝 Diff (`screenOf`, `diffOf`, /screen's and /diff's too; a
@@ -995,3 +1002,13 @@ the 8 biggest fold into one line each. Hints, fixed rules: a file read 3+ times 
 of the input, the carried conversation over 50% past 5 turns. The user's, a phone's (REMOTE_OK, ANSWER), an agent's for
 its own workspace only (`AGENT_OWN`, `agentNo`). `laki spend <ws> [--json]`; Info's *Where it went* and the Proof card's
 *Where its tokens went* (`Spend.tsx` `SpendSection`, read on a click).
+
+Context Surgery (`contextExcise { tab, ids? }`, `excise.ts`, API 243, cap `context.excise`): a Claude tab's chat file
+(`chatFile`; not Laki's kept copy, which Claude Code can't resume). No ids: `heavyOf`, its tool outputs of 2 KB and up,
+biggest first (15), each its `tool_use_id`, tool and what it was called on (a path, a command); the window shows ≈ a
+4th of the bytes as tokens. ids: `exciseClaudeJsonl` writes `<new uuid>.jsonl` beside it (`wx`, 0600; the chat itself only
+read, a line at a time), each line as it was but its `sessionId` and a picked `tool_result`'s content (and the line's
+`toolUseResult`) as one stub line, `uuid`/`parentUuid` untouched; a line that isn't JSON as it was; none picked found: the
+fork goes and it says so. Then `addTab` resumes it in the same workspace with the tab's profile, account, model and
+switches, named `<name> (trimmed)`; the tab you were in goes on as it was. The user's and a phone's (AGENT_NO,
+REMOTE_OK). Info's *Where it went* lists them under *Heavy tool outputs* (`Spend.tsx` `Trim`), *Trim and fork*.

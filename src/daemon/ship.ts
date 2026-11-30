@@ -1,0 +1,286 @@
+// Ship (the Ship sheet, laki ship, a workflow's ship block): its draft, the secret check, the commit, push and PR in a
+// ship tab, and the gitlinks a sandboxed agent may have swapped in. Moved out of core.ts as it was (test/docs.test.ts
+// CORE_MAX). In core's cycle (it imports core, pr.ts and files.ts): nothing here reads another module's binding as it
+// loads (test/load-order.test.ts).
+import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { LOCKFILE } from '../shared/overlap.ts'
+import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX } from '../shared/prTemplate.ts'
+import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
+import { type GateHeld, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
+import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
+import { reviewSteps } from './ai.ts'
+import * as cs from './codespace.ts'
+import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, git, gitGuard, hasRef, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek } from './core.ts'
+import { gAt, inside, treeOf, turnIndex } from './files.ts'
+import * as gitlab from './gitlab.ts'
+import { chatRead } from './meters.ts'
+import { scanPRs } from './pr.ts'
+import { findSecrets, redact } from './share.ts'
+import { widgetEvent } from './widgets.ts'
+
+// ls-tree's or ls-files -s's lines (both: the mode first, the path after a tab): the gitlinks' paths
+const gitlinks = async (at: At, ...args: string[]) => (await git(at, ...args)).split('\0').filter(l => l.startsWith('160000 ')).map(l => l.slice(l.indexOf('\t') + 1))
+// the gitlinks in Ship's tree (links) that aren't both in the merge base with ws.base (no merge base: none is) and in your
+// own checkout's index: a repo an agent made, whose config runs a program as you, outside the sandbox, in any git that
+// goes in. By path, so a real submodule moved to a new commit still ships. The index because a sandboxed agent writes refs
+// (a branch moved onto a commit with its link) but never that file. A submodule new on the base waits until your checkout
+// has it
+async function nestedRepos(ws: Workspace, links: string[]) {
+  if (!links.length) return []
+  const base = await git(ws, 'merge-base', ws.base, 'HEAD').catch(() => '')
+  const inBase = new Set(base ? await gitlinks(ws, 'ls-tree', '-r', '-z', base) : [])
+  const yours = new Set(await gitlinks(findProject(ws.project), 'ls-files', '-s', '-z'))
+  return links.filter(l => !inBase.has(l) || !yours.has(l))
+}
+// and of the real ones, checked out, those whose .git isn't git's own for it: a file naming a folder under the worktree's
+// git dir's modules/ (git submodule update's). A folder, or a file naming another place, is a repo put there instead
+// (rm -rf lib && git init lib): the path is in both trees, its config anyone's. ponytail: a sandboxed claude can write
+// the real one's config too (modules/ is in the folder its --add-dir gets): Ship's own git and gh's and glab's stay out
+// of every submodule (below), your push.recurseSubmodules=on-demand doesn't
+const SWAPPED = [
+  'own=$(cd "$(git rev-parse --git-dir)" && pwd -P)',
+  'for p; do',
+  '  [ -e "./$p/.git" ] || continue', // never checked out
+  `  d=; [ -f "./$p/.git" ] && gd=$(sed -n 's/^gitdir: //p' "./$p/.git") && [ -n "$gd" ] && d=$(cd "./$p" && cd "$gd" 2>/dev/null && pwd -P)`,
+  '  case $d in "$own"/modules/?*) ;; *) printf "%s\\n" "$p" ;; esac',
+  'done',
+].join('\n')
+const swapped = async (ws: Workspace, links: string[]) => (links.length ? (await exec(ws, 'sh', ['-c', SWAPPED, 'sh', ...links])).stdout.split('\n').filter(Boolean) : [])
+
+// U5: the Ship sheet's, all optional (laki ship's flags; none: as before, every change, gh pr create --fill). files: the
+// changed paths to commit (treeOf's, the others stay uncommitted); mode: stop after the commit or the push; title and
+// body: the PR's (else gh's --fill); base: the PR's base branch; reviewers: GitHub logins or org/team names
+export type ShipOpts = GateOpts & { files?: string[]; title?: string; body?: string; draft?: boolean; base?: string; reviewers?: string[]; mode?: 'commit' | 'push' | 'pr'; allowSecrets?: true | string[]; proof?: boolean; walk?: boolean } // walk: the Review tab's kept Walk through as a reading order in the PR's body (walkOf), only when true; proof: the last Done check's facts in the PR's body (proofOf): unset when current, true a stale one's note too, false none
+const NAME_OK = /^[A-Za-z0-9][\w.-]*(\/[A-Za-z0-9][\w.-]*)?$/
+// what treeOf's tree changes against HEAD, each path once (no renames: a rename is its old path gone and its new one)
+async function changedIn(ws: Workspace, tree: string) {
+  const ns = (await git(ws, 'diff-tree', '-r', '-z', '--no-renames', '--name-status', 'HEAD', tree)).split('\0')
+  const num = (await git(ws, 'diff-tree', '-r', '-z', '--no-renames', '--numstat', 'HEAD', tree)).split('\0')
+  const out = new Map<string, { path: string; status: string; add: number; del: number }>()
+  for (let i = 0; i + 1 < ns.length; i += 2) if (ns[i]) out.set(ns[i + 1], { path: ns[i + 1], status: ns[i].trim()[0], add: 0, del: 0 })
+  for (const l of num) {
+    const [add, del, ...p] = l.trim().split('\t')
+    const f = out.get(p.join('\t'))
+    if (f) (f.add = Number(add) || 0), (f.del = Number(del) || 0)
+  }
+  return [...out.values()]
+}
+// files: a tree of HEAD with only those paths taken from tree (each checked inside the workspace, and changed)
+async function treePick(ws: Workspace, tree: string, files: string[]) {
+  if (!files.length) return (await git(ws, 'rev-parse', 'HEAD^{tree}')).trim() // none: HEAD's (ls-tree with no path lists all)
+  const all = new Set((await changedIn(ws, tree)).map(f => f.path))
+  for (const f of files) {
+    inside(ws, f)
+    if (!all.has(f)) throw new Error(`${f}: not one of the workspace's uncommitted changes`)
+  }
+  const idx = await turnIndex(ws, 'pick')
+  await gAt(ws, idx, ['read-tree', 'HEAD'])
+  const kept = (await git(ws, 'ls-tree', '-r', '-z', tree, '--', ...files)).split('\0').filter(Boolean)
+  const there = new Set<string>()
+  // ponytail: one update-index call for every path picked; an argument list past the OS's limit (thousands) fails
+  const info = kept.flatMap(l => (m => (there.add(m[4]), ['--cacheinfo', `${m[1]},${m[3]},${m[4]}`]))(/^(\d+) (\w+) (\w+)\t(.*)$/s.exec(l)!))
+  if (info.length) await gAt(ws, idx, ['update-index', '--add', ...info])
+  const gone = files.filter(f => !there.has(f))
+  if (gone.length) await gAt(ws, idx, ['update-index', '--force-remove', '--', ...gone])
+  return (await gAt(ws, idx, ['write-tree'])).trim()
+}
+
+// the repo's PR template (GitLab's MR one), the first of PR_TEMPLATES there is in the worktree: a regular file inside it
+// (never through a link out of it), its first 20 KB. On an SSH host: a file that isn't a link
+async function prTemplate(ws: Workspace, lab: boolean): Promise<string | undefined> {
+  for (const rel of lab ? MR_TEMPLATES : PR_TEMPLATES) {
+    if (ws.host) {
+      const out = (await exec(ws, 'sh', ['-c', '[ -f "$1" ] && [ ! -L "$1" ] && head -c "$2" -- "$1"', 'sh', rel, String(TEMPLATE_MAX)]).catch(() => ({ stdout: '' }))).stdout
+      if (out.trim()) return out
+      continue
+    }
+    try {
+      const abs = inside(ws, rel)
+      if (!statSync(abs).isFile()) continue
+      const fd = openSync(abs, 'r')
+      try {
+        const buf = Buffer.alloc(TEMPLATE_MAX)
+        return buf.subarray(0, readSync(fd, buf, 0, TEMPLATE_MAX, 0)).toString('utf8')
+      } finally {
+        closeSync(fd)
+      }
+    } catch {} // not there, a link out, a folder
+  }
+}
+// Ship's words to start from (no model asked): the PR's title from the workspace's name, its body from the first prompt
+// and the agent's last answer, put into the repo's PR template when it has one
+async function shipWords(ws: Workspace) {
+  const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent' && t.resumeId)
+  const said = tab ? ((() => { try { return chatRead({ tab: tab.id }).said ?? [] } catch { return [] } })()) : []
+  const cut = (t = '', n: number) => (t = t.trim()).length > n ? `${t.slice(0, n).trimEnd()}…` : t
+  const first = said.find(x => x.who === 'you')?.text
+  const last = said.findLast(x => x.who === 'agent')?.text
+  const title = ws.name ?? (first ? taskTitle(first, 10) : ws.id)
+  const template = await prTemplate(ws, (await gitlab.forgeOf(ws)) === 'gitlab')
+  const body = template
+    ? fillPrTemplate(template, [last && cut(last, 2500), first && `Task: ${cut(first, 1500)}`].filter(Boolean).join('\n\n'))
+    : [first && `## Task\n\n${cut(first, 1500)}`, last && `## Summary\n\n${cut(last, 2500)}`].filter(Boolean).join('\n\n')
+  return { title, body, template: !!template }
+}
+
+// Ship's secret check: findSecrets over the lines the commit adds (HEAD to its tree), file by file; not a deleted file,
+// a lockfile (verify.ts' PROOF_FACTS), a binary one or one over 1 MB. ok: the hashes not to count (ws.secretOk's and
+// the ones allowed this time). Its words in the log and the result are masked; nothing found costs two git calls
+const SECRET_FILE_MAX = 1 << 20
+export async function shipSecrets(ws: Workspace, tree: string, ok: Set<string> = new Set(ws.secretOk)): Promise<SecretFound[]> {
+  const ns = (await git(ws, 'diff-tree', '-r', '-z', '--no-renames', '--name-status', 'HEAD', tree)).split('\0')
+  const paths: string[] = []
+  for (let i = 0; i + 1 < ns.length; i += 2) if (ns[i] && ns[i][0] !== 'D' && !LOCKFILE.test(ns[i + 1])) paths.push(ns[i + 1])
+  if (!paths.length) return []
+  // ponytail: one ls-tree and one diff-tree for every path; an argument list past the OS's limit (thousands) fails, as treePick's
+  const small = (await git(ws, '--literal-pathspecs', 'ls-tree', '-l', '-z', tree, '--', ...paths)).split('\0').flatMap(l => (m => (m && m[1] === 'blob' && Number(m[2]) <= SECRET_FILE_MAX ? [m[3]] : []))(/^\d+ (\w+) \w+ +(\d+|-)\t(.*)$/s.exec(l)))
+  if (!small.length) return []
+  const text = await git(ws, '--literal-pathspecs', '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD', tree, '--', ...small)
+  const found: SecretFound[] = []
+  let file = '', lines: string[] = [], at: number[] = [], next = 0, hunk = false
+  const flush = () => {
+    if (file && lines.length) for (const f of findSecrets(lines.join('\n'), ws.id)) if (!ok.has(f.hash)) found.push({ file, ...f, line: at[f.line - 1] })
+    lines = []
+    at = []
+  }
+  const unq = (p: string) => { try { return p.startsWith('"') ? JSON.parse(p) : p } catch { return p } } // quotePath off: only a tab, a newline, a quote or a backslash quotes it
+  for (const l of text.split('\n')) {
+    if (l.startsWith('diff --git ')) (flush(), (file = ''), (hunk = false))
+    else if (!hunk && l.startsWith('+++ ')) file = (p => (p === '/dev/null' ? '' : p.replace(/^b\//, '')))(unq(l.slice(4)))
+    else if (l.startsWith('@@')) (hunk = true), (next = Number(/\+(\d+)/.exec(l)?.[1] ?? 0))
+    else if (hunk && file && l[0] === '+') (lines.push(l.slice(1)), at.push(next++))
+  }
+  flush()
+  return found
+}
+
+// the last Done check as a PR's section (shared/proof.ts proofMd), masked, with its second opinion's verdict when that
+// check was the proof's; stale (it checked another tree than this one): its note only when stale is asked for, else none
+const staleProof = (ws: Workspace, tree: string) => (p => !!p?.tree && p.tree !== tree)(proofs.get(ws.id))
+function proofOf(ws: Workspace, tree: string, stale: boolean) {
+  const p = proofs.get(ws.id)
+  const c = checks.get(ws.id)
+  if (!p || (staleProof(ws, tree) && !stale)) return ''
+  return proofMd(p, { stale: staleProof(ws, tree), mask: redact, review: c?.at === p.turn ? c.review : undefined })
+}
+
+// the Review tab's kept Walk through (ai.ts reviewSteps' kept: never a model call) as a PR's reading order, masked:
+// only one of this diff (kept by its hash) that still covers it (walkFresh); none, '' (Laki AI never used too). left:
+// the changed files the ship leaves uncommitted (not in its PR), out of the steps
+const walkOf = async (ws: Workspace, left: string[] = []) => (w => (walkFresh(w) ? walkMd(walkWithout(w, left), redact) : ''))(await reviewSteps({ ws: ws.id, kept: true }).catch(() => null))
+
+// U5: the Ship sheet's start: what ship would commit (each uncommitted file, +/−), the commits already on the branch,
+// and shipWords' title and body
+export async function shipDraft(ref: string) {
+  const ws = findWs(ref)
+  if (ws.kind !== 'worktree') throw new Error('ship works on worktree workspaces')
+  const tree = await treeOf(ws, true)
+  const files = await changedIn(ws, tree)
+  const ahead = Number((await git(ws, 'rev-list', '--count', `${ws.base}..HEAD`).catch(() => '0')).trim()) || 0
+  const { title, body } = await shipWords(ws)
+  const secrets = await shipSecrets(ws, tree).catch(() => [])
+  const checked = proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
+  const proof = checked ? (staleProof(ws, tree) ? 'stale' : 'yes') : undefined
+  const walk = await walkOf(ws) // the sheet's Add reading order (off unless you tick it)
+  return { title, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }) }
+}
+
+export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {
+  const ws = findWs(ref)
+  if (ws.kind !== 'worktree') throw new Error('ship works on worktree workspaces')
+  if (!message?.trim()) throw new Error('a commit message is needed')
+  gitGuard(ws, 'shipped') // before any git of its runs
+  const mode = o.mode ?? 'pr'
+  if (!['commit', 'push', 'pr'].includes(mode)) throw new Error(`mode ${mode}? commit, push or pr`)
+  const reviewers = (o.reviewers ?? []).map(r => String(r).trim().replace(/^@/, '')).filter(Boolean)
+  for (const r of reviewers) if (!NAME_OK.test(r)) throw new Error(`reviewer ${r}? a GitHub login or org/team`)
+  const files = o.files?.map(String) // []: none committed (the commits already there pushed)
+  if (files && !files.length && mode === 'commit') throw new Error('no files picked to commit')
+  // no body given (laki ship without --body) and the repo has a PR template: shipWords' body in it; a body given wins
+  const filled = mode === 'pr' && o.body === undefined ? await shipWords(ws).then(w => (w.template ? w.body : undefined)) : undefined
+  const prBase = o.base?.trim().replace(/^origin\//, '')
+  if (prBase !== undefined && (!prBase || prBase.startsWith('-') || !/^[\w./-]+$/.test(prBase))) throw new Error(`base ${prBase || '(none)'}? a branch name`)
+  // nothing to commit and no commit the base hasn't: gh would open no PR (no commits between them), so said here, before
+  // any gate runs
+  const pk = await wsPeek(ws.id)
+  if (pk.dirty === 0 && pk.ahead === 0) throw new Error(`nothing to ship: no changes, and no commits that ${ws.base} doesn't have`)
+  if (mode === 'commit' && pk.dirty === 0) throw new Error('nothing to commit: no uncommitted changes')
+  if (files && !files.length && pk.ahead === 0) throw new Error(`nothing to ship: no files picked, and no commits that ${ws.base} doesn't have`)
+  const h = await gated('ship', ws, o)
+  if (h) return h
+  // gh asks which repo a PR goes to when origin's network has two (a fork and its parent) and none was picked (gh repo
+  // set-default, git's remote.<name>.gh-resolved): origin's, as the PR scans take it; one you picked stays yours.
+  // --head always: without it gh pr create runs git status in the worktree (and would push). Picked, the branch is
+  // origin's, where Ship pushed it: <its owner>:<branch>, as gh wants a fork's
+  const lab = (await gitlab.forgeOf(ws)) === 'gitlab' // GitLab's: glab mr create (gitlab.ts shipMr)
+  const picked = lab ? '' : (await git(ws, 'config', '--get-regexp', '^remote\\..*\\.gh-resolved$').catch(() => '')).trim()
+  const origin = lab ? undefined : cs.repoOf(await git(ws, 'remote', 'get-url', 'origin').catch(() => '')) || undefined
+  const repo = picked ? undefined : origin
+  const R = repo ? ' -R "$LAKI_REPO"' : ''
+  const head = picked && origin ? `${origin.split('/').at(-2)}:${ws.branch}` : ws.branch
+  // into the workspace's base (off origin/main: main), where origin has that branch; a base that's only here: the
+  // repo's default branch, as gh picks it (glab is told either way, as before)
+  const base = prBase || ws.base.replace(/^origin\//, '')
+  const B = !lab && (prBase || (await hasRef(ws, `refs/remotes/origin/${base}`))) ? ' --base "$LAKI_BASE"' : ''
+  // git add -A here would go into a nested repo (noNested), so what treeOf stages, a host's worktree there
+  const all = await treeOf(ws, true)
+  const tree = files ? await treePick(ws, all, files) : all
+  // the secret check, before the commit: yours to pass (allowSecrets: true, laki ship --allow-secrets; or the hashes the
+  // sheet's Not a secret named, remembered), never an agent's (main.ts agentNo)
+  if (o.allowSecrets && agentCaller(o.from)) throw new Error("an agent can't ship past the secret check: it's the user's (ask them)")
+  const allowed = o.allowSecrets === true ? undefined : new Set((o.allowSecrets ?? []).map(String))
+  const secrets = allowed ? await shipSecrets(ws, tree, new Set([...(ws.secretOk ?? []), ...allowed])) : []
+  if (secrets.length) {
+    wsLog(ws, `ship: stopped, ${secrets.length} possible secret${secrets.length === 1 ? '' : 's'}: ${secrets.slice(0, 5).map(f => `${f.file}:${f.line} (${f.kind})`).join(', ')}${secrets.length > 5 ? '…' : ''}`)
+    return { secrets }
+  }
+  if (allowed?.size) (ws.secretOk = [...new Set([...(ws.secretOk ?? []), ...allowed])].slice(-200)), save()
+  if (o.allowSecrets === true) wsLog(ws, 'ship: secret check skipped, you said ship anyway')
+  // the last Done check's facts after the body (the template's too; none given and no template: shipWords' body, as the
+  // sheet shows it, so --fill's words go): unset, when it checked this tree; true, a stale one's note too; false, none.
+  // A body that has the section already (the sheet's, edited there) gets none
+  const given = o.body ?? filled
+  const checked = mode === 'pr' && o.proof !== false && !given?.includes(PROOF_HEAD) ? proofOf(ws, tree, o.proof === true) : ''
+  // the reading order only when asked for (walk: true; the daemon writes it, never the caller's text), after the proof
+  const walked = mode === 'pr' && o.walk === true && !given?.includes(WALK_HEAD) ? await walkOf(ws, files ? (await changedIn(ws, all)).map(f => f.path).filter(p => !files.includes(p)) : []) : ''
+  const body = checked || walked ? [(given ?? (await shipWords(ws)).body).trim(), checked, walked].filter(Boolean).join('\n\n') : given
+  const prTitle = o.title?.trim() || (body?.trim() ? message.trim() : '') // a body without a title: the commit's message as it (--fill has no room for a body)
+  const index = await turnIndex(ws, 'ship')
+  await exec(ws, 'cp', [await turnIndex(ws), index]) // now: a turn's treeOf rewrites that one
+  const links = await gitlinks(ws, 'ls-tree', '-r', '-z', tree)
+  const nested = await nestedRepos(ws, links)
+  if (nested.length) throw new Error(`can't ship: ${JSON.stringify(nested[0])} ${nested.length > 1 ? `and ${nested.length - 1} more are git repos` : 'is a git repo'} inside this workspace that ${ws.base} and your checkout don't both have as a submodule, and a repo's config can run a program as you. Delete the folder, or add the submodule on ${ws.base} in your checkout first, then ship again`)
+  const sw = await swapped(ws, links)
+  if (sw.length) throw new Error(`can't ship: the submodule ${JSON.stringify(sw[0])}${sw.length > 1 ? ` and ${sw.length - 1} more have` : ' has'} a .git that isn't the one git made for it (another repo put in its place), and a repo's config can run a program as you. Delete the folder and run git submodule update --init there (one you made with git init or clone: git submodule absorbgitdirs), then ship again`)
+  // gh's and glab's index (below) without the gitlinks: a git status of theirs then goes into no submodule, whatever
+  // its .git or its config are by then; it counts each as changed, which only their "uncommitted changes" warning says
+  if (links.length) await gAt(ws, index, ['update-index', '--force-remove', '--', ...links])
+  const script = [
+    'set -e',
+    // every git from here, gh's and glab's and a submodule's that one of them starts (git hands these on): no fsmonitor
+    // program, whatever a repo's config names. Not core.hooksPath: Ship runs your pre-commit and pre-push hooks
+    'n=${GIT_CONFIG_COUNT:-0}; export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.fsmonitor" "GIT_CONFIG_VALUE_$n=false"',
+    'git read-tree --reset "$LAKI_TREE"',
+    'git diff --cached --quiet || git commit -m "$LAKI_MSG"',
+    ...(mode === 'commit' ? [] : ['git push -u origin "$LAKI_BRANCH"']),
+    ...(mode !== 'pr'
+      ? []
+      : [
+          // the worktree's index is the agent's to write, still running: a gitlink it puts back after read-tree would send a
+          // git status of gh's or glab's in. Theirs reads Laki's instead (turnsTidy clears it), its stat data kept
+          'export GIT_INDEX_FILE="$LAKI_INDEX"',
+          lab ? gitlab.shipMr({ title: !!prTitle, draft: o.draft, reviewers: !!reviewers.length }) : `gh pr view "$LAKI_BRANCH"${R} --json url -q .url 2>/dev/null || gh pr create ${prTitle ? '--title "$LAKI_TITLE" --body "$LAKI_BODY"' : '--fill'}${o.draft ? ' --draft' : ''}${reviewers.length ? ' --reviewer "$LAKI_REVIEWERS"' : ''}${R} --head "$LAKI_HEAD"${B}`,
+        ]),
+  ].join('\n')
+  const agent = callerAgent(o.from) ?? o.agent
+  const words: Record<string, string> = prTitle ? { LAKI_TITLE: prTitle, LAKI_BODY: body ?? '' } : {}
+  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: message, LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_INDEX: index, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
+  sessions.get(tab.id)!.onExit = code => {
+    changed()
+    void scanPRs().finally(() => {
+      const pr = prs.get(ws.id)
+      widgetEvent('ship.done', { ok: code === 0, exit: code, ...(pr && { pr: { url: pr.url, number: pr.number } }), ...causeRun(o) }, ws.id, tab, causeEv(agent, o))
+    })
+  }
+  return tab
+}

@@ -6,7 +6,7 @@ import { type AgentDid, jobOf, MERGE_METHODS, type MergeMethod, type PRLabel, ty
 import { Folded } from './MarkdownView'
 import { prName, prNo, shortPath } from './text'
 import { type Tunnel } from './Tunnel'
-import { SpendSection, type SpendView } from './Spend'
+import { SpendSection, type SpendView, type TrimApi } from './Spend'
 import { Icon, IconButton, type IconName, type MenuItem, Switch, useMenu } from './ui'
 
 export type Check = { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' | 'cancelled'; url?: string; took?: number } // took: seconds (an older daemon: none)
@@ -77,6 +77,7 @@ export type PRAct = 'approve' | 'close' | 'merge' | 'draft' | 'revert' | 'ci' //
 export type LabelApi = { list: () => Promise<PRLabel[]>; set: (name: string, on: boolean) => void }
 export const MERGE_WORDS: Record<MergeMethod, string> = { squash: 'Squash and merge', merge: 'Create a merge commit', rebase: 'Rebase and merge' }
 const FIXES: AutoKey[] = ['autoFix', 'autoReview', 'autoMerge']
+const LAB_FIXES: AutoKey[] = ['autoFix'] // a GitLab MR's: failing CI only (the daemon's gitlab.ts labCiLogs)
 
 // CI in a few characters: ✓ 5/5, ✗ 2 failing, … 3 running; bare: without the mark (CiMark draws it)
 export function ciText(pr: PRInfo, bare = false) {
@@ -238,8 +239,8 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
     timer.current = window.setTimeout(() => (r => setCard(r ? { left: Math.max(8, Math.min(r.left, innerWidth - 328)), bottom: innerHeight - r.top + 6 } : null))(el?.getBoundingClientRect()), el ? (card ? 0 : 450) : 200)
   }
   if (!pr) return null
-  const keys: AutoKey[] = w.allow?.land ? [...FIXES, 'autoLand'] : FIXES
-  const n = pr.state === 'OPEN' && pr.forge !== 'gitlab' && !w.prLinked ? keys.filter(k => w[k]).length : -1 // -1: no switches
+  const keys: AutoKey[] = pr.forge === 'gitlab' ? LAB_FIXES : w.allow?.land ? [...FIXES, 'autoLand'] : FIXES
+  const n = pr.state === 'OPEN' && !w.prLinked ? keys.filter(k => w[k]).length : -1 // -1: no switches
   return (
     <span className="pr-status" onContextMenu={onMenu}>
       <button className={`pr pr-${pr.checks || 'none'} pr-${pr.state.toLowerCase()}`} aria-label={`${prName(pr)}: ${pr.title ?? ''}`} onPointerEnter={e => e.pointerType === 'mouse' && rest(e.currentTarget)} onPointerLeave={() => rest()} onPointerDown={() => (clearTimeout(timer.current), setCard(null))} onClick={() => onOpen(pr.url)}>
@@ -503,11 +504,11 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
           </div>
           {pr.body?.trim() && <Folded key={pr.url} text={pr.body.trim()} lines={6} html />}
           {open && <Checks pr={pr} onOpen={onOpen} onLog={onLog} />}
-          {open && pr.forge !== 'gitlab' && (
+          {open && (
             <div className="pr-block">
               <h4>Let the agent fix</h4>
-              <AutoToggles w={w} onToggle={onToggle} names={['failing CI', 'review comments', 'conflicts']} row={k => send(FIX[k]!)} keys={FIXES} />
-              {w.prLinked && <div className="pr-sends">{(['ci', 'review', 'conflict'] as const).map(what => send(what, true))}</div>}
+              <AutoToggles w={w} onToggle={onToggle} names={['failing CI', 'review comments', 'conflicts']} row={k => send(FIX[k]!)} keys={pr.forge === 'gitlab' ? LAB_FIXES : FIXES} />
+              {w.prLinked && <div className="pr-sends">{(pr.forge === 'gitlab' ? (['ci'] as const) : (['ci', 'review', 'conflict'] as const)).map(what => send(what, true))}</div>}
               {w.autoFix && (w.fixTries ?? 0) > w.prTries && <span className="warn small">Gave up after {w.prTries} fixes; turn failing CI off and on to try again.</span>}
               {w.autoMerge && (w.mergeTries ?? 0) > w.prTries && <span className="warn small">Gave up on the conflicts after {w.prTries} tries; turn conflicts off and on to try again.</span>}
             </div>
@@ -547,6 +548,7 @@ export function InfoTab(p: {
   onSees?: (agent: 'claude' | 'codex' | 'pi') => void
   agentLog?: () => Promise<AgentDid[]> // What its agents did (agentLog), newest first
   spend?: () => Promise<SpendView> // Where it went (wsSpend): its tokens by source
+  trim?: TrimApi // its Claude tabs' heavy tool outputs, cut from a fork (contextExcise)
   tabName?: (id: string) => string
 }) {
   const { w } = p
@@ -655,7 +657,7 @@ export function InfoTab(p: {
         </section>
 
         <PRSection w={w} onOpen={p.onOpen} onToggle={p.onToggle} onFix={p.onFix} onLog={p.onLog} onAct={p.onAct} onAttach={p.onAttach} onDetach={p.onDetach} onLabel={p.onLabel} />
-        {p.spend && <SpendSection key={`spend:${w.id}`} load={p.spend} />}
+        {p.spend && <SpendSection key={`spend:${w.id}`} load={p.spend} trim={p.trim} />}
         {p.agentLog && <AgentLog key={w.id} load={p.agentLog} tabName={p.tabName} />}
       </div>
   )

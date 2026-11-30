@@ -2,7 +2,8 @@
 // island at the notch, the pinned circle, drops on the bar, dragging it, the talk key's pill (Q2) and its dictation,
 // whether Laki is in front (setFront), Fn's watch; main's floats IPC and the bubbles' own (each checks its window:
 // floater, card, menu, voice, talkW)
-import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, talkDefault, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
+import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, talkDefault, type TalkFlow, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
+import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
 import { type CardEvent, type CardLife, cardQueue, cardRect, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect } from '../shared/island.ts'
@@ -14,8 +15,9 @@ import { fileURLToPath } from 'node:url'
 import { rpc } from '../shared/conn.ts'
 import { speakable } from '../shared/speak.ts'
 import { speechLine } from '../shared/speech.ts'
+import { FN_MASK, type Hold, HOLD_MS, holdStep, OTHER_MASK, R_ALT_MASK } from '../shared/hold.ts'
 import type { View } from '../shared/types.ts'
-import { aiW, aiWin, earn, from, newWin, newWsWin, pageURL, privacySay, quickW, quickWin, screenOff, show, simWins, smoke, tabWins, tellShot, win } from './index.ts'
+import { aiW, aiWin, earn, from, newWin, newWsWin, openLink, pageURL, privacySay, quickW, quickWin, screenOff, show, simWins, smoke, tabWins, tellShot, win } from './index.ts'
 import { recording } from './menu.ts'
 import { agentEnd, agentWins } from './agentBrowser.ts'
 import { cardWin, inboxWin } from './cards.ts'
@@ -726,6 +728,39 @@ ipcMain.handle('talk-send', async (e, tab: unknown, said: unknown, project: unkn
   talkUndo = r?.queued ? { tab, text: text.trim() } : null
   return { queued: !!r?.queued }
 })
+// Q5: "Run <workflow>." said first: the workflows the pill may start (not a template, none with problems or an agent
+// wrote), each by its key and what its card says; asked as the pill opens. Start: as Workflows' Run would, in the
+// project last talked to (a project's own: its project), the words after as its task; one that needs inputs, isn't
+// allowed yet or runs in a workspace to pick (here) opens in Workflows instead, on its Run sheet
+const flowRefs = new Map<string, { id: string; source: string; project?: string }>()
+ipcMain.handle('talk-flows', async e => {
+  if (!fromTalk(e)) return []
+  const l = await rpc<WorkflowItem[]>('flowList', {}).catch(() => [] as WorkflowItem[])
+  flowRefs.clear()
+  return l
+    .filter(w => w.source !== 'builtin' && !w.problems.length && !w.byAgent)
+    .map((w): TalkFlow => {
+      const key = `${w.source}:${w.project ?? ''}:${w.id}`
+      flowRefs.set(key, { id: w.id, source: w.source, ...(w.project && { project: w.project }) })
+      const inputs = w.blocks.some(b => b.kind === 'start' && b.inputs?.some(i => !i.optional && i.default === undefined))
+      const ask = w.untrusted ? 'untrusted' : inputs ? 'inputs' : w.where === 'here' ? 'here' : undefined
+      return { key, name: w.name, blocks: w.blocks.length, ...(w.budget && { budget: budgetText(w.budget) }), ...(ask && { ask }) }
+    })
+})
+ipcMain.handle('talk-flow', async (e, key: unknown, how: unknown, task: unknown) => {
+  if (!fromTalk(e)) return { error: 'not the talk pill' }
+  const f = typeof key === 'string' ? flowRefs.get(key) : undefined
+  if (!f) return { error: 'that workflow is gone' }
+  if (how === 'open') return openLink(`laki://workflows/${encodeURIComponent(f.id)}?source=${f.source}${f.project ? `&project=${encodeURIComponent(f.project)}` : ''}&run=1`), { opened: true }
+  const ps = floats.route?.projects ?? []
+  const project = f.project ?? (ps.some(p => p.id === talkProject) ? talkProject : ps[0]?.id)
+  if (!project) return { error: 'which project? Open Laki and add one' }
+  const said = typeof task === 'string' ? task.trim().slice(0, 4000) : ''
+  return rpc<{ id: string }>('flowStart', { workflow: f.id, source: f.source, project, ...(said && { task: said }), trigger: 'voice' }).then(
+    r => ((talkProject = project), { id: r.id }),
+    (err: Error) => ({ error: err.message }),
+  )
+})
 // Q5b: "Note: …" said first: a line with the local time added to the note named Voice (made on first use; its id
 // kept as settings.voiceNote, so a rename keeps it), through the notes' own calls as the app's; Undo takes the line out
 async function voiceNote(text: string): Promise<{ kept?: boolean; error?: string }> {
@@ -894,7 +929,7 @@ export const setFront = (on: boolean) => on !== front && ((front = on), on && (f
 // leaves them out, so `front` stays false there)
 const fnFocus = () => (wc => !!wc && fnWant.has(wc))(BrowserWindow.getFocusedWindow()?.webContents)
 const FN_JXA = `ObjC.import('Cocoa'); const a = $.NSApplication.sharedApplication; a.setActivationPolicy($.NSApplicationActivationPolicyProhibited)
-let was = 0; const say = f => { const n = (f & 0x800000 ? 1 : 0) | (f & 0x40 && !(f & 0x160000) ? 2 : 0); if (n !== was) { was = n; console.log(n) } }
+let was = 0; const say = f => { const n = (f & ${FN_MASK} ? 1 : 0) | (f & ${R_ALT_MASK} && !(f & ${OTHER_MASK}) ? 2 : 0); if (n !== was) { was = n; console.log(n) } }
 say(Number($.NSEvent.modifierFlags)); $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler($.NSEventMaskFlagsChanged, e => say(Number(e.modifierFlags))); a.run`
 const fnWant = new Set<Electron.WebContents>()
 let fnProc: ChildProcess | null = null
@@ -929,17 +964,17 @@ function fnWatch() {
 // opens recording; let go, it stops and sends, as the key's second press would (a conversation's pill goes on: its own
 // turns). A pill already open stays as it is. ponytail: an accent or a shortcut (⌥←) with Right Option held past
 // HOLD_MS opens the pill too (flagsChanged sees no other key; a key monitor needs Input Monitoring): the hint says so
-const HOLD_MS = 200
+// (shared/hold.ts holdStep decides; this keeps its timer and does what it says)
 let holdT: NodeJS.Timeout | undefined
-let holding = false // this hold opened the pill
-function holdFlag(down: boolean) {
+let hold: Hold = {}
+function holdFlag(down: boolean, timer?: true) {
   clearTimeout(holdT)
-  if (down) return void (holdT = setTimeout(() => !(talkW && !talkW.isDestroyed()) && ((holding = true), talk()), HOLD_MS))
-  if (!holding) return
-  holding = false
-  if (!talkW || talkW.isDestroyed() || floats.talkConvo) return
-  if (!talkReady) talkW.close() // let go before its page took 'talk': nothing recorded yet, and the key would be lost
-  else talkW.webContents.send('talk-key')
+  const r = holdStep(hold, { down, now: Date.now(), pillOpen: !!talkW && !talkW.isDestroyed(), ready: talkReady, convo: !!floats.talkConvo, ...(timer && { timer }) })
+  hold = r.s
+  if (r.did === 'arm') holdT = setTimeout(() => holdFlag(true, true), HOLD_MS)
+  else if (r.did === 'open') talk()
+  else if (r.did === 'close') talkW!.close() // let go before its page took 'talk': nothing recorded yet, and the key would be lost
+  else if (r.did === 'send') talkW!.webContents.send('talk-key')
 }
 app.on('will-quit', () => fnProc?.kill()) // Hold Right Option keeps it on with no window: never left behind
 ipcMain.on('fn-watch', (e, on: unknown) => {

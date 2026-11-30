@@ -334,7 +334,7 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   the PR's (said: always passed); `reviewers`, logins or org/team, `--reviewer`; `mode` `commit` or `push` stops the
   script there; `allowSecrets`: below), `shipDraft` (the sheet's start: `treeOf`'s files with +/−, `ahead` of the base, `secrets`: the secret check's finds over every uncommitted file, a `title` from the
   name, else the first prompt's words, a `body` from the first prompt and the agent's last answer, no model asked;
-  agent-refused: it quotes the chat). The secret check (core.ts `shipSecrets`, share.ts `findSecrets`: the masking's
+  agent-refused: it quotes the chat). The secret check (ship.ts `shipSecrets`, share.ts `findSecrets`: the masking's
   `SECRETS`, each with its kind) runs on the lines the commit adds, HEAD to the tree it commits (`diff-tree -p -U0`): a
   deleted file, a lockfile, a binary one or one over 1 MB skipped. A find stops `ship` before the commit with
   `{ secrets: [{ file, line, kind, masked, hash }] }` (masked: `sk_l••••`, never the match; hash: sha-256 of the
@@ -492,7 +492,8 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   `SHORT_MS`: *Too short*; on macOS Chromium drops Fn's own key events, a flagsChanged of keyCode 63, so main's `fnWatch`
   runs osascript's JXA with an NSEvent global monitor of flagsChanged in NSApp's run loop (no poll: idle, no CPU; no
   Accessibility or Input Monitoring, which only keys need), saying each change of Fn (1) and Right Option alone (2, Q15's
-  Push to talk: `floats.hold`, `holdFlag`), while Laki is the front app (`front`, or `fnFocus`: a page that asked has the
+  Push to talk: `floats.hold`, `holdFlag`; the masks and every decision of a hold are `shared/hold.ts`' `flagsOf` and
+  `holdStep`, pure: `test/hold.test.ts`), while Laki is the front app (`front`, or `fnFocus`: a page that asked has the
   focus, the AI or new-workspace window over another app) and a page asked (`fn-watch`), or all the time while Push to
   talk is on (killed as Laki quits), and sends the focused one `fn` down or up: voice.ts' `fnDown`, never with another key held (`down`);
   Q6: Fn's rules are `talk.ts` `fnStep`, pure (`test/talk.test.ts`): hold, a double tap's lock (`TAP2_MS`, each press
@@ -651,9 +652,12 @@ window: it can run the agent browser). Tabs on screen in a focused window get no
 
 `src/cli/mcp.ts`, `laki mcp`: JSON-RPC 2.0 over stdio, a message per line (`initialize` echoes the client's
 protocol version; `tools/list`, `tools/call`, `ping`, `resources/list`, `resources/templates/list`, `resources/read`,
-`prompts/list`, `prompts/get`; notifications get no answer, other methods -32601). Each listed tool carries a `title` and MCP's
+`prompts/list`, `prompts/get`; notifications get no answer, other methods -32601; `notifications/cancelled` aborts
+that request's daemon calls, through conn.ts `rpc`'s signal (a laki_alert's card goes with its socket), and sends it no
+answer). Each listed tool carries a `title` and MCP's
 annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`, all said: shared/tools.ts `mcpHints` of a `Tool`'s required
-`title`, `does` and `world`); an extension's tool is never read only, destructive by MCP's default, open world. Resources: `laki://ws/<id>/diff` (the
+`title`, `does` and `world`); an extension's tool is never read only, destructive by MCP's default, open world. A tool
+marked `does: 'read'` calls only gates.ts `READ_METHODS` (test/read-tools.test.ts reads each one's `run`: a write there fails it). Resources: `laki://ws/<id>/diff` (the
 `laki_diff` tool's `diff`, cut at 200 KB with a note), `laki://ws/<id>/plan` (its tabs' plans from `state` as a Markdown
 checklist, `planMd`), `laki://project/<id>/memory` (the `laki_memory` tool's): listed for `$LAKI_WORKSPACE`'s own in a tab,
 every live one otherwise (a trusted client's `state` keeps to its projects); read through those same calls, so their gates
@@ -981,4 +985,7 @@ server's own requests are refused (-32601), its notifications dropped. `sandbox`
 under `sandbox-exec` with shared/wrap.ts' `mcpProfile` (no read of `SECRET_HOME`, other agents' settings or a file in
 the data folder, no unix socket there), so a wrapped agent can't reach those through it; switched, the process starts
 again at the same URL; off a Mac, or sandbox-exec gone, it doesn't start (502). Diagnostics' *Shared MCP servers* line
-says each running one and whether it's sandboxed.
+says each running one and whether it's sandboxed. Its stderr: the last 200 lines per server (by `id`), masked as the
+diagnostics are (share.ts `redact`) and its own env's values too, kept past its end; a call waiting as it ends gets the
+last 5 in its error; `mcpShareLogs { name, project? }` (the user's: AGENT_NO, REMOTE_NO) gives them and whether it runs,
+for Settings' *Logs* on a shared row.

@@ -18,7 +18,7 @@ import { InfoTab } from './Info'
 import { PanelHandle, Panes } from './Panes'
 import { Reader } from './Reader'
 import { SideChat } from './SideChat'
-import type { SpendView } from './Spend'
+import type { Heavy, SpendView } from './Spend'
 import { Suspense } from 'react'
 import { TabStrip } from './TabBar'
 import { Term } from './Term'
@@ -344,6 +344,7 @@ export function bodyOf(app: AppCtx) {
                 onSees={a => setDialog({ sees: a, in: ws.project })}
                 agentLog={hasCap(view, 'agent.log') ? () => call<AgentDid[]>('agentLog', { ws: ws.id }) : undefined}
                 spend={hasCap(view, 'ws.spend') && !ws.host ? () => call<SpendView>('wsSpend', { ws: ws.id }) : undefined}
+                trim={hasCap(view, 'context.excise') && !ws.host ? { tabs: view.tabs.filter(t => t.workspace === ws.id && t.preset === 'claude' && t.resumeId), list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => selectTab({ id: r.tab, workspace: ws.id })) } : undefined}
                 tabName={id => view.tabs.find(t => t.id === id)?.name ?? id}
                 onStorage={bridge?.openPath && ws.storage ? () => void bridge!.openPath!(ws.storage!).then(r => r === 'missing' && toast('Nothing kept yet: its folder is made with its first tab')) : undefined}
                 />

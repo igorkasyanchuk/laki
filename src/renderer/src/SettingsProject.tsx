@@ -132,8 +132,10 @@ export type ProjectInfo = { id: string; name: string; path: string; git: boolean
 // not yet. A name that isn't one yet (typing) is kept here and saved once it is: projectSet refuses the list otherwise
 // #6: Settings' own (every project's): its title and hint, and Import, which lists the agents' own servers to copy in
 export type McpFound = { agent: string; name: string; file: string; what: string; env: string[]; has: boolean }
-export function McpServers({ list = [], profiles, onChange, title = 'MCP servers', hint, onImport }: { list?: McpServer[]; profiles: { name: string; agent: string }[]; onChange: (l: McpServer[]) => void; title?: string; hint?: string; onImport?: { find: () => Promise<McpFound[]>; copy: (pick: string[]) => Promise<string[]> } }) {
+export type McpLogs = { lines: string[]; running: boolean }
+export function McpServers({ list = [], profiles, onChange, title = 'MCP servers', hint, onImport, logs }: { list?: McpServer[]; profiles: { name: string; agent: string }[]; onChange: (l: McpServer[]) => void; title?: string; hint?: string; onImport?: { find: () => Promise<McpFound[]>; copy: (pick: string[]) => Promise<string[]> }; logs?: (name: string) => Promise<McpLogs> }) {
   const [found, setFound] = useState<McpFound[] | null>(null) // Import's list, once read
+  const [shown, setShown] = useState<Record<string, McpLogs | string>>({}) // a shared one's Logs, open: its lines or why not, by name
   const [pick, setPick] = useState<string[]>([])
   const [said, setSaid] = useState('')
   const synced = useRef(false) // Import copied some: the list as the daemon has it now, once it comes (typing never resets it)
@@ -162,6 +164,16 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
               <Switch className="switch-row" on={!!s.shared} onChange={on => set(i, { shared: on || undefined })}>
                 <Says title="One process for every agent" hint="Laki starts it once and every agent talks to it, instead of each agent starting its own copy: less memory and CPU with many agents. Off by default: a server that keeps state per session (a browser with its tabs, a login) may not suit sharing" />
               </Switch>
+              {s.shared && logs && list.some(x => x.name === s.name && x.shared) && (
+                <div className="row">
+                  <button type="button" className="link small" aria-expanded={!!shown[s.name]} data-tip="What it printed to stderr, its last 200 lines, secrets masked" onClick={() => (shown[s.name] ? setShown(({ [s.name]: _, ...o }) => o) : void logs(s.name).then(l => setShown(o => ({ ...o, [s.name]: l })), (e: Error) => setShown(o => ({ ...o, [s.name]: e.message }))))}>
+                    Logs
+                  </button>
+                </div>
+              )}
+              {s.shared && shown[s.name] && (
+                (l => (typeof l === 'string' ? <p className="err small">{l}</p> : <pre className="mono small mcp-logs">{l.lines.length ? l.lines.join('\n') : l.running ? 'Running; nothing on stderr yet' : 'Not started yet: it starts at an agent\'s first call'}</pre>))(shown[s.name])
+              )}
               {s.shared && navigator.platform.startsWith('Mac') && (
                 <Switch className="switch-row" on={!!s.sandbox} onChange={on => set(i, { sandbox: on || undefined })}>
                   <Says title="Sandbox it" hint="Its one process runs in macOS's sandbox: it can't read your keys and tokens (~/.ssh, ~/.aws, ~/.config/gh, the Keychains), other agents' settings or Laki's own data, so a sandboxed agent can't reach them through it. Off by default: a server that signs in with one of those (gh's) needs it off" />
@@ -551,6 +563,7 @@ export function ProjectSection(p: {
   onAlwaysAsk?: (globs: string[]) => Promise<unknown> // F15: its Always ask for, the whole list
   onSave: (o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string; costWarn?: CostWarn | null }) => unknown // color, icon, costWarn: saved as they're picked
   kept?: { list: SecretKept[]; forget: (k: SecretKept) => Promise<unknown> } // the secrets kept for this project (laki secret's Keep)
+  mcpLogs?: (name: string) => Promise<McpLogs> // its shared MCP servers' Logs
 }) {
   const [name, setName] = useState(p.project.name)
   const name0 = useRef(name) // sent only once changed here: the sidebar's Rename may have saved since
@@ -675,7 +688,7 @@ export function ProjectSection(p: {
       <Group title="Env" hint={`For every tab, setup and teardown${file.env && Object.keys(file.env).length ? ` · .laki.json has ${Object.keys(file.env).join(', ')}` : ''}`}>
         <EnvField value={c.env} onChange={env => setC(y => ({ ...y, env }))} />
       </Group>
-      <McpServers list={c.mcp} profiles={p.global?.profiles ?? []} onChange={mcp => setC(y => ({ ...y, mcp: mcp.length ? mcp : undefined }))} />
+      <McpServers list={c.mcp} logs={p.mcpLogs} profiles={p.global?.profiles ?? []} onChange={mcp => setC(y => ({ ...y, mcp: mcp.length ? mcp : undefined }))} />
       <Isolation project={p.project.id} />
       {p.global?.flows !== false && (
         <Group title="Workflows">

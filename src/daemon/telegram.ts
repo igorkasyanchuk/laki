@@ -10,7 +10,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { readCapped, writeAtomic } from '../shared/conn.ts'
 import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
-import { type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
+import { type ChatHit, type Tab, type Telegram, type TelegramView, type TgLevel, tgBackend, type Webhook, type Workspace, wsWords } from '../shared/types.ts'
 import { LIMITS, limitsOf } from './clients.ts'
 import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, save, sessions, state, tracked } from './core.ts'
 import { dir } from './dir.ts'
@@ -122,7 +122,7 @@ export const telegramLog = (p: { n?: unknown } = {}) => activityList(Math.min(10
 const tabWords = (id: unknown) => (t => (t ? `${wsName(t.workspace)} · ${t.name}` : String(id)))(state.tabs.find(x => x.id === id))
 const lineOf = (method: string, p: Record<string, unknown>) =>
   method === 'send' ? `to ${tabWords(p.target)}: "${clip80(p.text)}"` : method === 'answer' ? `answered ${tabWords(p.tab)}: ${clip80(p.label ?? p.n)}` : method === 'wsNew' ? `new workspace in ${p.project}: "${clip80(p.prompt)}"` : method === 'dndSet' ? (p.off ? 'Do not disturb off' : `Do not disturb for ${p.minutes} minutes`) : method === 'stopAll' ? `stopped ${tabWords(p.tab)}` : method === 'aiQuestion' ? `Laki AI asked: "${clip80(p.text)}"` : method === 'prAct' ? `merged ${String(p.ws)}'s PR` : `${method}${p.ws || p.target ? ` (${p.ws ?? tabWords(p.target)})` : ''}`
-const READ = new Set(['state', 'screen', 'diff', 'chatRead']) // chatRead: a card's last reply, read as it shows
+const READ = new Set(['state', 'screen', 'diff', 'chatRead', 'chatSearch']) // chatRead: a card's last reply, read as it shows; chatSearch: /find
 async function act<R = unknown>(method: string, params: Record<string, unknown>): Promise<R> {
   try {
     if (!tgHooks.call) throw new Error('not ready')
@@ -468,7 +468,7 @@ const kOf = (id: string) => navKeys.get(id) ?? (k => (navKeys.set(id, k), navIds
 const idOfK = (k: string, kind: 'p' | 'w') => (id => (id?.startsWith(`${kind}:`) ? id.slice(2) : undefined))(navIds.get(k))
 type Btn = { text: string; callback_data: string }
 type NavView = { text: string; kb: Btn[][] }
-type Tap = { id: string; data: string; message?: { message_id: number; chat: Chat } }
+type Tap = { id: string; data: string; message?: { message_id: number; chat: Chat; message_thread_id?: number } }
 const btn = (text: string, data: string): Btn => ({ text: cut(text, 60), callback_data: data })
 const projectsOk = () => state.projects.filter(x => !x.kind && !x.archived && !(state.settings?.recording && x.private))
 const wsIn = (p: string) => state.workspaces.filter(w => w.project === p && shownWs(w.id))
@@ -607,6 +607,7 @@ async function nav(q: Tap, gap: boolean) {
     said(on ? `talking to ${wsName(w)}` : 'talking stopped')
     return show(await wsView(w), on ? `Your messages go to ${wsName(w)} now` : 'Stopped: reply to a push, or pick again')
   }
+  if (kind === 'f') return findMore(a).then(text => (text.startsWith('<b>') ? (ans(), void say(text, q.message?.message_thread_id)) : ans(text)))
   if (kind === 'x' || kind === 'm1' || kind === 'm2') {
     if (!levelAtLeast('control')) return ans('That needs the Control level: Settings › Telegram')
     if (!w || !shownWs(w)) return old()
@@ -777,6 +778,7 @@ const COMMANDS: [string, string, TgLevel][] = [
   ['status', 'Who needs you, who is working, who is done', 'answer'],
   ['screen', "An agent's screen: reply to its push, or /screen <workspace>", 'answer'],
   ['diff', "A workspace's changed files: reply to a push, or /diff <workspace>", 'answer'],
+  ['find', 'Search your agents chats: /find <words>', 'answer'],
   ['talk', 'Where your messages go: /talk <workspace>, /talk off', 'answer'],
   ['ai', 'Laki AI: /ai <question>, or /ai and then just type', 'answer'],
   ['quiet', 'Do not disturb: /quiet 2h, /quiet 30m, /quiet off', 'answer'],
@@ -839,6 +841,7 @@ async function command(c: string, arg: string, m: TgMessage) {
     const fit = all.filter(l => (size += l.length + 1) <= 3600)
     return void sayIn(m, fit.length ? `${fit.join('\n')}${fit.length < all.length ? `\n…and ${all.length - fit.length} more` : ''}` : 'Nothing needs you, nothing is working.')
   }
+  if (c === 'find') return sayFind(m, arg, titles) // awaited: a refusal reaches command's catch (Not done), never unhandled
   if (c === 'quiet') {
     if (/^off$/i.test(arg)) return void (await act('dndSet', { off: true }), sayIn(m, 'Do not disturb is off.'))
     const n = /^(\d{1,4})\s*(m|min|h|hours?)?$/i.exec(arg || '1h')
@@ -870,6 +873,68 @@ async function command(c: string, arg: string, m: TgMessage) {
   const t = tabFor(m, arg)
   if (!t) return void sayIn(m, `Which one? Reply /${c} to an agent's push, or /${c} &lt;workspace&gt;.`)
   return void sayIn(m, c === 'screen' ? await screenOf(t) : await diffOf(t))
+}
+// /find <words> [page]: what you and the agents said, in every chat Laki knows (chatSearch: newest first, 3 s at most,
+// Recording mode's private ones left out), FIND_PAGE a page: each hit's workspace, when, the agent and the words around
+// the match, bold; a button under each with a live tab: the lines around it in its chat (findMore). Titles only: the
+// workspaces and dates alone, no words and no buttons
+const FIND_PAGE = 5
+const finds = new Map<string, { tab: string; q: string; snip: string; until: number }>() // a button's search and its hit's words, 10 minutes
+let findN = 0
+const boldIn = (s: string, q: string) => (i => (i < 0 ? esc(s) : `${esc(s.slice(0, i))}<b>${esc(s.slice(i, i + q.length))}</b>${esc(s.slice(i + q.length))}`))(s.toLowerCase().indexOf(q))
+const whenOf = (at?: number) => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+async function sayFind(m: TgMessage, arg: string, titles: boolean) {
+  const pg = /\S\s+(\d{1,2})$/.exec(arg) // a page after words: /find 42 alone looks for 42
+  const page = pg ? Math.max(1, Number(pg[1])) : 1
+  const q = (pg ? arg.slice(0, arg.length - pg[1].length) : arg).replace(/\s+/g, ' ').trim().toLowerCase()
+  if (!q) return void sayIn(m, 'Find what? /find &lt;words&gt;, its next page /find &lt;words&gt; 2')
+  const r = await act<{ hits: ChatHit[]; more?: true }>('chatSearch', { q, limit: Math.min(200, page * FIND_PAGE) })
+  const hits = r.hits.filter(h => (w => w && !hidden(w))(state.workspaces.find(x => x.id === h.ws))).slice((page - 1) * FIND_PAGE)
+  if (!hits.length) return void sayIn(m, page > 1 ? `No more for “${esc(q)}”.` : `No chat says “${esc(q)}”.`)
+  for (const [k, v] of finds) if (v.until < Date.now() || finds.size > 100) finds.delete(k)
+  const kb: Btn[][] = []
+  const lines = hits.map((h, i) => {
+    const head = `${(page - 1) * FIND_PAGE + i + 1}. <b>${esc(wsName(h.ws))}</b>${h.at ? ` · ${esc(whenOf(h.at))}` : ''}`
+    if (titles) return head
+    if (h.tab && state.tabs.some(t => t.id === h.tab)) {
+      const k = (++findN).toString(36)
+      finds.set(k, { tab: h.tab, q, snip: h.text.replace(/^…|…$/g, '').toLowerCase(), until: Date.now() + TEN_MIN })
+      kb.push([btn(`${(page - 1) * FIND_PAGE + i + 1}. Show more`, `nav:f:${k}`)])
+    }
+    return `${head} · ${esc(h.agent)}${h.who === 'you' ? ' · you' : ''}\n${boldIn(redact(cut(h.text, 200)), q)}`
+  })
+  const more = r.more || r.hits.length > page * FIND_PAGE ? `\nMore: /find ${esc(q)} ${page + 1}` : ''
+  void out('sendMessage', { chat_id: chat(), text: `${lines.join(titles ? '\n' : '\n\n')}${more}`, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(m.message_thread_id && { message_thread_id: m.message_thread_id }), ...(kb.length && { reply_markup: { inline_keyboard: kb } }) }).catch(e => log(`telegram: ${(e as Error).message}`))
+}
+// a /find hit's Show more: about 15 lines of its chat around it (who said each, the match bold), a message of its own.
+// Found by the hit's words (the Reader joins an agent's messages in a row: one entry may hold many hits)
+async function findMore(k: string): Promise<string> {
+  const f = finds.get(k)
+  if (!f || f.until < Date.now()) return 'That search is old: /find again'
+  if (state.telegram?.detail === 'titles') return 'Titles only is on (Settings › Telegram)'
+  const t = state.tabs.find(x => x.id === f.tab)
+  if (!t || !(w => w && !hidden(w))(state.workspaces.find(x => x.id === t.workspace))) return 'Its chat is gone'
+  const r = await act<{ said?: { who: string; text: string }[] }>('chatRead', { tab: t.id, limit: 4000 })
+  const said = (r.said ?? []).filter(s => s.who === 'you' || s.who === 'agent')
+  const flat = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
+  const at = (i => (i < 0 ? said.findLastIndex(s => flat(s.text).includes(f.q)) : i))(said.findLastIndex(s => flat(s.text).includes(f.snip)))
+  if (at < 0) return 'Not in its chat now'
+  // the hit's line in its entry: where q is in its words, by each line's place in the entry's words
+  const own = said[at].text.split('\n').filter(l => l.trim())
+  const starts = own.reduce<number[]>((o, _l, i) => (o.push(i ? o[i - 1] + flat(own[i - 1]).length + 1 : 0), o), [])
+  const w = flat(own.join('\n'))
+  const q = (i => (i < 0 ? w.indexOf(f.q) : i + f.snip.indexOf(f.q)))(w.indexOf(f.snip))
+  const line = Math.max(0, starts.findLastIndex(x => x <= q))
+  const rows: { text: string; head?: boolean; hit?: boolean }[] = []
+  said.forEach((s, i) => {
+    if (Math.abs(i - at) > 3) return
+    rows.push({ text: s.who === 'you' ? 'You' : t.name, head: true })
+    s.text.split('\n').filter(l => l.trim()).forEach((l, j) => rows.push({ text: cut(redact(l), 300), ...(i === at && j === line && { hit: true }) }))
+  })
+  const mid = Math.max(0, rows.findIndex(x => x.hit))
+  let size = 0
+  const text = rows.slice(Math.max(0, mid - 7), mid + 8).map(x => (x.head ? `<b>${esc(x.text)}</b>` : x.hit ? boldIn(x.text, f.q) : esc(x.text))).filter(l => (size += l.length + 1) <= 3600).join('\n')
+  return `${headOf(t)}\n${text}`
 }
 const headOf = (t: Tab) => `<b>${esc(t.name)}</b> in <b>${esc(wsName(t.workspace))}</b>`
 // /stop's and a card's ⏹ (Control): each agent turn under way in a workspace (or one tab's) gets Esc, as its Stop

@@ -1091,6 +1091,7 @@ export function App() {
     else if (l?.to === 'starters') setDialog('starters')
     else if (l?.to === 'toolbar') setDialog('toolbar')
     else if (l?.to === 'usage') setDialog('usage')
+    else if (l?.to === 'workflows') (w => setDialog(l.run ? { workflows: '', start: { ...w, at: Date.now() } } : { workflows: '', wf: w }))({ id: l.id, source: l.source, ...(l.project && { project: l.project }) })
     else toast(`Laki can't open ${link.slice(0, 80)}`)
   }, [link, view])
 
@@ -1585,8 +1586,8 @@ export function App() {
     // the workspace's live agent tabs, the focused one first: where a comment or the full review's go
     agents: (ts => [...ts.filter(t => t.id === tabByWs[w.id]), ...ts.filter(t => t.id !== tabByWs[w.id])])((view?.tabs ?? []).filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')).map(t => ({ id: t.id, name: t.name })),
     threads: () => api.call<Thread[]>('prThreads', { ws: w.id }),
-    threadReply: (thread, body) => api.call('prThreadReply', { ws: w.id, thread, body }).then(() => toast('Replied on GitHub')),
-    threadResolve: (thread, resolved, body) => api.call('prThreadResolve', { ws: w.id, thread, resolved, body }).then(() => toast(resolved ? 'Resolved on GitHub' : 'Unresolved on GitHub')),
+    threadReply: (thread, body) => api.call('prThreadReply', { ws: w.id, thread, body }).then(() => toast(`Replied on ${forgeName(w.pr)}`)),
+    threadResolve: (thread, resolved, body) => api.call('prThreadResolve', { ws: w.id, thread, resolved, body }).then(() => toast(`${resolved ? 'Resolved' : 'Unresolved'} on ${forgeName(w.pr)}`)),
     // the file read again: its lines must still be what the review saw (applySuggestions), and fileWrite's was keeps an
     // agent's write meanwhile; Undo writes the text back the same way
     apply: async (path, edits, then) => {

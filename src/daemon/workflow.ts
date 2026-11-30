@@ -6,7 +6,6 @@
 // ponytail: runs only while the daemon is up (the Mac awake); a run command runs on this Mac (not an SSH host)
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { runInNewContext } from 'node:vm'
 import { Worker } from 'node:worker_threads'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -16,8 +15,9 @@ import { fileURLToPath } from 'node:url'
 import { tabAgent } from '../shared/install.ts'
 import { agentVars, eventOk, findAction, flowsOn, isAgent, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
-import { queueOrder, settingsOnly, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
-import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, ship, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
+import { type Branch, queueOrder, settingsOnly, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
+import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
 import { flowFiles, flowHooks, scheduleFlowEnded } from './schedule.ts'
 import { ciLogs, prAct, scanPRs } from './pr.ts'
@@ -30,6 +30,7 @@ import { abortAfter, copyTree, move, readCapped, readJson, writeAtomic } from '.
 import { chatCost, chatCostBefore } from './meters.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
+import { hostScript, live as hostLive, sshOpts } from './hosts.ts'
 
 const MAX_FILE = 256 << 10
 const FLOWS_KEPT = 100 // ended runs kept (live ones always)
@@ -63,7 +64,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const BUILTIN = [join(here, '../../workflows'), join(here, '../workflows')].find(d => existsSync(d))
 const template = (name: string) => new Error(`${name} is a template: Use this… in Workflows copies it, then run or change the copy`)
 const projectDir = (p: Project) => join(p.path, '.laki', 'workflows')
-const usable = (p: Project) => !p.kind && !p.host // ponytail: not an SSH host's repo (its files are there)
+const usable = (p: Project) => !p.kind && !p.host // a project's own workflows: not an SSH host's repo (its files are there; its workspaces run yours: picked)
 
 function item(text: string, id: string, source: WorkflowSource, project?: string, path?: string): WorkflowItem {
   const { workflow, problems } = parse(text, id)
@@ -488,7 +489,7 @@ function picked(ref: string, project?: string, self?: FlowRun): Workspace {
   const p = state.projects.find(x => x.id === ws.project)
   if (ws.archived) throw new Error(`${name} is archived: restore it first`)
   if (tidying.has(ws.id)) throw new Error(`${name} is being archived: its run is done`)
-  if (!p || !usable(p) || ws.host) throw new Error(`${name} can't run workflows (Terminals, Browsers and SSH hosts can't)`)
+  if (!p || p.kind) throw new Error(`${name} can't run workflows (Terminals and Browsers can't)`) // an SSH host's: its run blocks there (spawnIn)
   if (project && findProject(project).id !== p.id) throw new Error(`${name} is ${p.name}'s, not ${findProject(project).name}'s`)
   const there = runs().find(x => x !== self && live(x) && (x.ws === ws.id || x.pick === ws.id))
   if (there) throw new Error(`${name} has a run going: ${there.flow.name}`)
@@ -894,7 +895,8 @@ async function work(r: FlowRun, b: Block) {
     }
     case 'choice': {
       const want = b.value ?? ''
-      const yes = held(valueOf(r, vars, b.of), b.test, want)
+      const yes = await held(valueOf(r, vars, b.of), b.test, want)
+      if (!live(r) || r.cur !== b.id) return // stopped meanwhile (a matches test waits on the worker)
       const opt = b.options![yes ? 0 : 1]
       const v = valueOf(r, vars, b.of)
       if (NUM_TESTS.includes(b.test ?? '')) return leave(r, b, opt.label, `${b.of} is ${clip(v.trim() || 'empty', 30)}: ${yes ? '' : 'not '}${b.test} ${want}`)
@@ -914,7 +916,9 @@ async function work(r: FlowRun, b: Block) {
         }
         const of = br.of ?? b.of ?? ''
         const v = valueOf(r, vars, of)
-        if (held(v, br.test, br.value)) return leave(r, b, o.label, `${of} ${br.test === 'matches' ? 'matches' : br.test} ${NUM_TESTS.includes(br.test) ? br.value : `"${br.value}"`} (${clip(v.replace(/\s+/g, ' ').trim() || 'empty', 60)})`)
+        const yes = await held(v, br.test, br.value)
+        if (!live(r) || r.cur !== b.id) return // stopped meanwhile
+        if (yes) return leave(r, b, o.label, `${of} ${br.test === 'matches' ? 'matches' : br.test} ${NUM_TESTS.includes(br.test) ? br.value : `"${br.value}"`} (${clip(v.replace(/\s+/g, ' ').trim() || 'empty', 60)})`)
       }
       throw new Error('no branch matched, and no else')
     }
@@ -1003,15 +1007,11 @@ const valueOf = (_r: FlowRun, vars: Record<string, string>, of = '') => vars[of]
 // (flowEvalWorker.ts: no env, none of the daemon's memory), one kept for every run's: past JS_KILL it's terminated (a
 // loop vm's timeout didn't end) and the next call starts another. ponytail: one that overruns fails every expression
 // waiting on that worker with it (they're each a few ms)
-// holds, a matches test under js' 200 ms (a pattern that backtracks for ever, (a+)+$, ends there, not the daemon). Here:
-// its script is fixed and v and want are strings, so nothing of the daemon is in its reach
-function held(v: string, test: string | undefined, want: string) {
+// holds; a matches test in the js: worker (flowEvalWorker.ts kind 'regex', 200 ms there: a pattern that backtracks for
+// ever, (a+)+$, ends in its thread, never holding up the daemon's), so a Promise then; every other test at once
+function held(v: string, test: string | undefined, want: string): boolean | Promise<boolean> {
   if (test !== 'matches') return holds(v, test, want)
-  try {
-    return !!runInNewContext('new RegExp(want, "i").test(v)', { v, want }, { timeout: 200 })
-  } catch (e) {
-    throw new Error(`matches "${clip(want, 60)}": ${(e as Error).message}`)
-  }
+  return inWorker({ kind: 'regex', v, want }).catch(e => Promise.reject(new Error(`matches "${clip(want, 60)}": ${(e as Error).message}`)))
 }
 const JS_KILL = 400 // vm's own 200 ms inside, then the worker's end
 type JsWorker = { w: Worker; ready: Promise<void>; waits: Map<number, { ok: (v: boolean) => void; no: (e: Error) => void }> }
@@ -1036,21 +1036,19 @@ function evalWorker(): JsWorker {
   w.once('exit', () => end('its worker ended'))
   return (jsW = me)
 }
-async function js(expr: string, vars: Record<string, string>): Promise<boolean> {
-  try {
-    const me = evalWorker()
-    await me.ready // its start isn't the expression's time
-    if (jsW !== me) throw new Error('its worker ended') // meanwhile (another's overrun)
-    const id = ++jsN
-    return await new Promise<boolean>((ok, no) => {
-      const t = setTimeout(() => (no(new Error('Script execution timed out after 200ms')), me.waits.delete(id), jsW === me && (jsW = undefined), void me.w.terminate()), JS_KILL) // the next call: a new worker, never this one ending
-      me.waits.set(id, { ok: v => (clearTimeout(t), ok(v)), no: e => (clearTimeout(t), no(e)) })
-      me.w.postMessage({ id, expr, vars: { ...vars } })
-    })
-  } catch (e) {
-    throw new Error(`js: ${clip(expr, 60)}: ${(e as Error).message}`)
-  }
+// one question for the worker (a js: expression, or a matches test's regex): its answer, or why not
+async function inWorker(m: { expr: string; vars: Record<string, string> } | { kind: 'regex'; v: string; want: string }): Promise<boolean> {
+  const me = evalWorker()
+  await me.ready // its start isn't the expression's time
+  if (jsW !== me) throw new Error('its worker ended') // meanwhile (another's overrun)
+  const id = ++jsN
+  return new Promise<boolean>((ok, no) => {
+    const t = setTimeout(() => (no(new Error('Script execution timed out after 200ms')), me.waits.delete(id), jsW === me && (jsW = undefined), void me.w.terminate()), JS_KILL) // the next call: a new worker, never this one ending
+    me.waits.set(id, { ok: v => (clearTimeout(t), ok(v)), no: e => (clearTimeout(t), no(e)) })
+    me.w.postMessage({ id, ...m })
+  })
 }
+const js = (expr: string, vars: Record<string, string>) => inWorker({ expr, vars: { ...vars } }).catch(e => Promise.reject(new Error(`js: ${clip(expr, 60)}: ${(e as Error).message}`)))
 
 // a save block: text, a file or folder of the workspace into its storage folder (its Artifacts), or a link into its links
 async function keep(r: FlowRun, b: Block, vars: Record<string, string>) {
@@ -1307,7 +1305,6 @@ turnWaits.add((tab: Tab, o: { question: string; options: { n: number; label: str
 function command(r: FlowRun, b: Block) {
   const ws = wsOf(r)
   if (!ws || ws.archived) throw new Error('its workspace is gone')
-  if (ws.host) throw new Error('run blocks run on this Mac: not in an SSH host’s workspace')
   if (settingUp(ws)) return later(r, b, command)
   kill0(r) // never two at once
   const { cmd, env: vals } = shellFill(b.cmd ?? '', varsOf(r)) // every value an env reference: an answer, a PR's title, never shell
@@ -1339,8 +1336,20 @@ function command(r: FlowRun, b: Block) {
 const kill = killGroup // its group: npm and what it started
 // a command's process in the run's folder, a group of its own: Laki's env and the project's, its values as env (shellFill)
 function spawnIn(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, string>) {
+  if (ws.host) return onHost(r, ws, cmd, vals)
   const storage = storageOf(ws)
   return spawn(shell, ['-lc', cmd], { cwd: ws.path, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...plainEnv(), ...state.settings?.env, ...projectConfig(ws).env, PORT: String(ws.port), ...isolationEnv(ws.port, ws.project), LAKI_WORKSPACE: ws.id, LAKI_FLOW: r.id, ...(storage && { LAKI_STORAGE_FOLDER: storage }), ...vals, CI: '1' } })
+}
+// an SSH host's workspace: the command there, on the host's connection (hosts.ts sshOpts), as a script on its stdin
+// (hostScript: its folder, then the project's env and the run's values exported, each quoted as data, never on a command
+// line, then the command with its env references); not this Mac's env. ponytail: Stop ends the ssh, and its output with
+// it; a command there that ignores the connection's end runs on
+function onHost(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, string>) {
+  if (!hostLive.has(ws.host!)) throw new Error(`${ws.host} isn't connected: open ${ws.name ?? ws.id} in Laki, then try again`)
+  const child = spawn('ssh', [...sshOpts(ws.host!), ws.host!, 'sh -s'], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
+  child.stdin!.on('error', () => {}) // ssh gone early: its exit says why
+  child.stdin!.end(hostScript(ws, { ...projectConfig(ws).env, LAKI_WORKSPACE: ws.id, LAKI_FLOW: r.id, ...vals, CI: '1' }, cmd))
+  return child
 }
 // its output's lines: colors and \r out, what Laki's env gave it masked (W3)
 const linesOf = (r: FlowRun, out: string) => scrub(r, out.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '').trimEnd()).split('\n')
@@ -1353,7 +1362,6 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
   const kids = b.children ?? []
   if (kids.some(c => c.kind === 'run')) {
     if (!ws || ws.archived) throw new Error('its workspace is gone')
-    if (ws.host) throw new Error('run blocks run on this Mac: not in an SSH host’s workspace')
     if (settingUp(ws)) return later(r, b, (r, b) => void parallel(r, b, varsOf(r)))
   }
   kill0(r)
@@ -2264,25 +2272,39 @@ flowHooks.start = o => flowStart(o)
 // loop), an only when: test that doesn't hold, and a second run for the workspace one came from (evWs) while one is live
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a) // daemon.log
 // its only when: tests on the event (held: a matches stops at 200 ms): the first that doesn't hold, or one that throws
-function whenFails(wf: Workflow, payload: Record<string, unknown>, v?: Record<string, string>) {
+// At once, unless a matches test waits on the worker: from there on, a Promise
+type Fails = string | undefined
+function whenFails(wf: Workflow, payload: Record<string, unknown>, v?: Record<string, string>): Fails | Promise<Fails> {
   if (!wf.when?.length) return
-  v ??= eventVars(payload) // only with tests: every event asks each workflow listening
+  const vars = v ?? eventVars(payload) // only with tests: every event asks each workflow listening
+  const tests: Exclude<Branch, 'else'>[] = []
   for (const t of wf.when) {
     const br = branchOf(t)
     if (!br || br === 'else' || br.test === 'js' || !br.of) return `only when: ${t}? not a test` // check() says so first
-    try {
-      if (!held(v[br.of] ?? '', br.test, br.value)) return `only when: ${branchLabel(br)} doesn't hold`
-    } catch (e) {
-      return `only when: ${(e as Error).message}`
+    tests.push(br)
+  }
+  const from = (i: number): Fails | Promise<Fails> => {
+    for (; i < tests.length; i++) {
+      const br = tests[i]
+      const no = `only when: ${branchLabel(br)} doesn't hold`
+      let yes: boolean | Promise<boolean>
+      try {
+        yes = held(vars[br.of!] ?? '', br.test, br.value)
+      } catch (e) {
+        return `only when: ${(e as Error).message}`
+      }
+      if (yes instanceof Promise) return yes.then(y => (y ? from(i + 1) : no), e => `only when: ${(e as Error).message}`)
+      if (!yes) return no
     }
   }
+  return from(0)
 }
 let listening: { at: number; files: number; list: WorkflowItem[] } | undefined
 const onIt = (on: string | undefined, name: string) => on === name || (on === 'custom.*' && name.startsWith('custom.'))
 // what one workflow does with one event, a real one or one tried (flowEvent): its start, or why not (untrusted: a real
 // one's is told, refused). null: not this workflow's (a project's file changed since the list was read, or it's gone)
 type Heard = { wf: WorkflowItem; start: Start } | { wf: WorkflowItem; why: string; untrusted?: boolean }
-function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unknown>, ws: Workspace | undefined, o: { agent?: string; hops?: number; editor?: boolean; tried?: boolean }): Heard | null {
+function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unknown>, ws: Workspace | undefined, o: { agent?: string; hops?: number; editor?: boolean; tried?: boolean }): Heard | null | Promise<Heard> {
   const hops = o.hops ?? 0
   if (wf.source === 'project') { // the repo's file as it is now (a pull or an agent's edit since the list was read): its trust too
     try {
@@ -2306,11 +2328,14 @@ function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unkno
   if (o.agent && (bypass({ ...wf, blocks: all }).length || all.some(b => b.kind === 'run' || b.kind === 'webhook' || b.kind === 'extension' || (b.kind === 'action' && OUTWARD.includes(b.action ?? ''))))) return no('an agent sent the event, and it runs commands, a webhook, outward actions or an agent that never asks')
   const mine = runs().filter(r => runOf(r, wf))
   if (mine.some(r => r.id === payload.run || (!!ws && live(r) && (r.ws === ws.id || ws.flow === r.id || (!r.ws && !r.pick && r.where !== 'worktree' && r.status === 'running' && ws.kind === 'local' && ws.project === r.project))))) return no('its own run sent it')
-  const fails = whenFails(wf, payload)
-  if (fails) return no(fails)
-  if (ws && mine.some(r => live(r) && r.evWs === ws.id)) return no(`a run of it is live for ${ws.name ?? ws.id}`) // a worktree run's ws is its own: evWs is where its event came from
-  if (wf.where === 'here' && (!ws || ws.archived)) return no(ws ? `${ws.name ?? ws.id} is archived` : 'it runs here, and the event has no workspace')
-  return { wf, start: { workflow: wf.id, source: wf.source, project: pj, ...(wf.where === 'here' && ws && { ws: ws.id }), task: name, trigger: `${o.tried ? 'try' : 'event'} ${name}`, event: payload, ...(ws && { evWs: ws.id }), hops, ...(o.agent && { agent: o.agent }), ...(o.editor && { editor: true }) } }
+  const rest = (fails: Fails): Heard => {
+    if (fails) return no(fails)
+    if (ws && runs().some(r => runOf(r, wf) && live(r) && r.evWs === ws.id)) return no(`a run of it is live for ${ws.name ?? ws.id}`) // a worktree run's ws is its own: evWs is where its event came from
+    if (wf.where === 'here' && (!ws || ws.archived)) return no(ws ? `${ws.name ?? ws.id} is archived` : 'it runs here, and the event has no workspace')
+    return { wf, start: { workflow: wf.id, source: wf.source, project: pj, ...(wf.where === 'here' && ws && { ws: ws.id }), task: name, trigger: `${o.tried ? 'try' : 'event'} ${name}`, event: payload, ...(ws && { evWs: ws.id }), hops, ...(o.agent && { agent: o.agent }), ...(o.editor && { editor: true }) } }
+  }
+  const fails = whenFails(wf, payload) // a matches test: in the worker, so a Promise
+  return fails instanceof Promise ? fails.then(rest) : rest(fails)
 }
 // heard since Laki started (ponytail: in memory, a restart forgets them): the newest payload of each event per project
 // (flowEvent's "the last one"), and each workflow's last FLOW_HEARD outcomes (its settings' Last events)
@@ -2340,13 +2365,17 @@ eventHooks.flows = (name, payload, wsId, agent, hops = 0) => {
     if (!onIt(w.on, name)) continue
     if (w.source === 'project' && w.project !== pj) continue // a project's own: its events only
     const h = fromEvent(w, name, payload, ws, { agent, hops })
-    if (!h) continue
+    // a matches test in its only when: its answer, then the same (the arrays filled then: the event's log shows it)
+    if (h instanceof Promise) void h.then(x => go(x), e => log(`workflow ${w.id} on ${name}: ${(e as Error).message}`))
+    else if (h) go(h)
+  }
+  function go(h: Heard) {
     if ('why' in h) {
       out.refused.push(`${h.wf.id}: ${h.why}`)
       log(`workflow ${h.wf.id} on ${name}: not started: ${h.why}`)
       if (h.untrusted) refused(h.wf, name)
       note(h.wf, { at: Date.now(), event: name, ...(ws && { ws: ws.id }), why: h.why })
-      continue
+      return
     }
     out.flows.push(h.wf.id)
     const e = note(h.wf, { at: Date.now(), event: name, ...(ws && { ws: ws.id }) })
@@ -2413,7 +2442,7 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
   const wsId = (payload.ws as { id?: unknown } | undefined)?.id
   const ws = state.workspaces.find(w => w.id === wsId)
   const editor = !!o.editor && o.by !== 'agent'
-  const h = fromEvent(wf, name, payload, ws, { tried: true, editor, ...(o.agent && { agent: o.agent }) })
+  const h = await fromEvent(wf, name, payload, ws, { tried: true, editor, ...(o.agent && { agent: o.agent }) })
   const now = h?.wf ?? wf
   const lastWs = (last?.payload.ws as { name?: string } | undefined)?.name
   const vars = eventVars(payload)
@@ -2423,7 +2452,7 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
     ...(last && o.by !== 'agent' && { last: { at: last.at, ...(lastWs && { ws: lastWs }) } }),
     payload,
     vars,
-    when: (now.when ?? []).map(t => ({ test: t, ok: !whenFails({ ...now, when: [t] }, payload, vars) })),
+    when: await Promise.all((now.when ?? []).map(async t => ({ test: t, ok: !(await whenFails({ ...now, when: [t] }, payload, vars)) }))),
     start: !!h && 'start' in h,
     ...(!h ? { why: `${wf.name} is gone` } : 'why' in h ? { why: h.why } : {}),
   }

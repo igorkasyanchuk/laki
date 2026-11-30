@@ -147,8 +147,13 @@ function repoFor(config: object | undefined, env: Record<string, string>) {
   return r
 }
 
-export async function fresh(t: TestContext, o: { setup?: string; config?: object; env?: Record<string, string> } = {}) {
+// noon of a day, local (today's): a day-bound test's clock (fresh({ now })), whatever time it runs at, a DST night too
+export const localNoon = (d: Date | number = Date.now()) => new Date(d).setHours(12, 0, 0, 0)
+
+// now: the daemon's clock starts there (shared/clock.ts' LAKI_NOW, the rig's only) and runs on; rig.now() reads it
+export async function fresh(t: TestContext, o: { setup?: string; config?: object; env?: Record<string, string>; now?: number } = {}) {
   const mark = profile()
+  const born = Date.now()
   const home = mkdtempSync('/tmp/laki-')
   const repo = join(home, 'repo')
   const env: Record<string, string> = {
@@ -189,7 +194,10 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     data: env.LAKI_HOME,
     out: '', // what the daemon said (its daemon.log when detached), every start's
     app: '', // S1: the app's token, as main reads it from the daemon it starts (fd 3): the rig's calls are the app's window
+    // the daemon's clock (fresh's now and the time since), Date.now() without it; a daemon started again goes on from here
+    now: () => (o.now === undefined ? Date.now() : o.now + (Date.now() - born)),
     async start() {
+      if (o.now !== undefined) (n => ((env.LAKI_NOW = new Date(o.now! + n - born).toISOString()), (env.LAKI_NOW_AT = String(n))))(Date.now()) // as rig.now(), whenever the daemon reads it
       daemon = spawn(node[0], daemonCmd().slice(1), { env: { ...env, LAKI_APP_PIPE: '3' }, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
       daemon.stdout!.on('data', d => (rig.out += d))
       daemon.stderr!.on('data', d => (rig.out += d))
@@ -242,9 +250,11 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     cli(...args: string[]): Promise<{ code: number; out: string; err: string }> {
       return rig.cliIn(undefined, ...args)
     },
+    // the CLI's process itself, its stdin open: a test that talks to it as it runs (laki mcp)
+    cliProc: (...args: string[]) => spawn(node[0], [...node.slice(1), entry('src/cli/main.ts', 'out/main/cli.js'), ...args], { env: { ...env, ...(rig.app && { LAKI_APP_TOKEN: rig.app }) } }), // S1: the app's, as your window's calls
     cliIn(stdin: string | undefined, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
       return new Promise(r => {
-        const p = spawn(node[0], [...node.slice(1), entry('src/cli/main.ts', 'out/main/cli.js'), ...args], { env: { ...env, ...(rig.app && { LAKI_APP_TOKEN: rig.app }) } }) // S1: the app's, as your window's calls
+        const p = rig.cliProc(...args)
         if (stdin !== undefined) p.stdin.end(stdin)
         let out = ''
         let err = ''

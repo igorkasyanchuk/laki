@@ -1,6 +1,6 @@
 // V7: the motion layer's parts CSS can't do alone (styles.css' V7 rules do the rest). Off under Settings › Appearance ›
 // Motion: Off (html[data-motion='none']) and the system's Reduce motion.
-const still = () => document.documentElement.dataset.motion === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches
+export const still = () => document.documentElement.dataset.motion === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // a sidebar row or a tab that's new since the window drew its first view: it grows in once. One that comes back as you
 // switch workspaces or unfold a project was seen already (every id in the first view counts as seen)

@@ -8,7 +8,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { fresh, type Rig, sleep, until, viewed } from './helpers.ts'
+import { fresh, localNoon, type Rig, sleep, until, viewed } from './helpers.ts'
 
 const fakes = fileURLToPath(new URL('fakes', import.meta.url))
 const script = (path: string, body: string) => (writeFileSync(path, body), chmodSync(path, 0o755))
@@ -19,7 +19,7 @@ const fakeLog = (rig: Rig) => readFileSync(rig.env.FAKE_LOG, 'utf8')
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } })
 
 test('ports: a kill refused (gone, not yours), one already ended; sleep skips a tab whose port is in its tree; limits; resources', async t => {
-  const rig = await fresh(t, { env: { LAKI_KILL_AFTER_MS: '300' } }) // the SIGKILL check 0.3 s after its SIGTERM, not 3
+  const rig = await fresh(t, { env: { LAKI_KILL_AFTER_MS: '300' }, now: localNoon() }) // the SIGKILL check 0.3 s after its SIGTERM, not 3; its clock at noon (the limits below)
   const app = await rig.connect()
   t.after(() => app.ws.close())
   const d = join(rig.home, 'fake')
@@ -95,15 +95,15 @@ exec /usr/sbin/lsof "$@"
     const h = x.getHours()
     return `${'JanFebMarAprMayJunJulAugSepOctNovDec'.slice(x.getMonth() * 3, x.getMonth() * 3 + 3)} ${x.getDate()} ${h % 12 || 12}:${String(x.getMinutes()).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`
   }
-  const before = Date.now()
-  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: { last_assistant_message: `You've hit your limit · resets ${at(Date.now() - 60e3)}` } })
+  // the rig's clock (fresh's now: local noon), not this Mac's: no reset in a DST night's repeated hour
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: { last_assistant_message: `You've hit your limit · resets ${at(rig.now() - 60e3)}` } })
   const lim = (await rig.tab(ws.id)).limit
-  assert.ok(lim >= before && lim <= Date.now(), `limit ${lim} is now`)
+  assert.ok(Math.abs(lim - rig.now()) < 5000, `limit ${lim} is now (${rig.now()})`)
   await assert.rejects(rig.rpc('tabSleep', { tab: tab.id }), /claude is busy: it can sleep once its turn ends and its usage limit resets/)
-  const ten = new Date(Date.now() - 10 * 60e3)
+  const ten = new Date(rig.now() - 10 * 60e3)
   ten.setSeconds(0, 0)
   await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: { last_assistant_message: `You've hit your limit · resets ${at(ten.getTime())}` } })
-  assert.equal((await rig.tab(ws.id)).limit, ten.getTime() + 86400000)
+  assert.equal((await rig.tab(ws.id)).limit, new Date(ten).setDate(ten.getDate() + 1), 'the next day, that time (23 or 25 hours on a DST night)')
   await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: {} })
   assert.equal((await rig.tab(ws.id)).limit, undefined)
   let n = app.events.length

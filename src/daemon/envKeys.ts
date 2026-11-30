@@ -12,7 +12,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { secretLooking, secretValue } from '../shared/env.ts'
 import { dir } from './dir.ts'
-import { keyRead, keyWrite } from './keychain.ts'
+import { keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 
 type Holder = Record<string, unknown>
 type Spot = { key: string; at: Holder; field: string }
@@ -81,6 +81,21 @@ const put = (key: string, v: string) => {
   keyWrite(key, fileOf(key), v)
   stored.set(key, v)
   unread.delete(key)
+}
+// before a save of yours (main.ts' settingsSet and projectSet, with the change they're given): each new or changed
+// secret value written as keychain.ts keyWriteSafe writes it, wrapped by the app's window first when there is one, so it
+// never sits in the Keychain plain (envStash's keyWrite, sync: plain, then wrapped a moment later). save() stays sync:
+// what's here is stored already, envStash finds it the same and writes nothing. One the change then refuses: the next
+// save takes it out again (envStash's gone ones)
+export async function envPreWrap(s: S) {
+  for (const p of spots(s)) {
+    const v = p.at[p.field]
+    if (typeof v !== 'string' || !v || stored.get(p.key) === v) continue
+    mkdirSync(join(dir, 'env-keys'), { recursive: true, mode: 0o700 })
+    await keyWriteSafe(p.key, fileOf(p.key), v)
+    stored.set(p.key, v)
+    unread.delete(p.key)
+  }
 }
 // save: new and changed values into the store, gone ones out of it
 export function envStash(s: S) {

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Cut a Claude Code chat's biggest tool outputs from a copy of it: Info › *Where it went* › *Heavy tool outputs*, tick the ones the agent no longer needs, *Trim and fork*, and it goes on in a new tab with less context.
 - When the Mac runs short on memory or is overloaded, the status bar says so and names the agents holding the most memory, each one click from sleep; agents can ask `laki load` before a heavy build or test run.
 - Draw on a picture in the prompt box before sending: its pencil opens the screenshot editor (crop, arrows, text, boxes) and *Done* puts the marked-up one in its place.
 - A card above an agent's prompt says when its workspace's branch changed since its last turn (*Branch changed: feature → main*), with *Switch back* and *Keep*.
@@ -26,6 +27,15 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - issue.labeled works for a project on an SSH host: its extensions hear GitHub's labels.
 - Ask Laki AI to change a scheduled task (its times, prompt, agent, where it runs, time limit…) or a workflow's settings (budget, inputs' defaults, timeouts, model): a settings-only change keeps the workflow running, no new *Save* needed.
 - An extension's button in the top bar is as high as the buttons beside it.
+- Telegram's `/find <words>` searches what you and your agents said in every chat: each hit's workspace, date and words, *Show more* for the lines around it.
+- On a phone the sidebar drawer follows your finger as you swipe it, and a flick opens or closes it.
+- A diagram's corner has + − and *Fit*: zoom with a click or a tap, on a phone too.
+- An account's badge is also on its row in the plan limits' popup, in *Restart on another account* and on the profiles that use it.
+- A shared MCP server's *Logs* (Settings › MCP servers) show what it printed, secrets masked; a call it ends on says its last lines.
+- *Copy diagnostics* right after `daemon.log` rotates still shows what came before.
+- GitLab merge requests get their discussion threads (read, reply, resolve) and *Let the agent fix › failing CI*, with the failed jobs' logs.
+- Say "Run <workflow>." to the talk key's pill to start a workflow by its name: it shows what it starts for 2 s, so you can stop it.
+- Workflows run in an SSH host's workspaces too: their commands run on the host.
 
 ## 0.71.0 · Nov 29, 2026
 

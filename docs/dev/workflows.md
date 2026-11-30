@@ -10,8 +10,9 @@ description, `runs in: · session: · at once: · turns: · perm: · on:` (`on`:
 id`, `next:`/`ok:`… lines, `max: 3 → id`, `at: x,y`), `check` (no start, an exit to no block, nothing leads to a block,
 no way out, a loop with no `max` and no ask: Tarjan's; a case's `caseProblems`), `fill` (`{{name}}`), `choice` (*If / else*, `if:` the same
 key: one test, two options) and `case` (`branchOf`/`branchLabel`: each option's label is its test, `[var] contains|matches|equals
-"text"` or `else`, last and needed; `holds`, shared with the daemon's `valueOf`: the first that holds is the exit; the daemon's `held` runs `matches` under
-`node:vm`'s 200 ms, as `js`), `MAX_BLOCKS` (100: past it `check` says so), `WORKFLOW_FORMAT` (MCP's words), `FlowRun` and `flowView` (the view's light copy). `daemon/workflow.ts`: the
+"text"` or `else`, last and needed; `holds`, shared with the daemon's `valueOf`: the first that holds is the exit; the daemon's `held` runs `matches` in `js`'
+worker, `flowEvalWorker.ts` kind `regex`, 200 ms there: a Promise then, so a `case`, a `choice` and an `only when:` with one
+answer when it does, the others at once), `MAX_BLOCKS` (100: past it `check` says so), `WORKFLOW_FORMAT` (MCP's words), `FlowRun` and `flowView` (the view's light copy). `daemon/workflow.ts`: the
 sources (yours `<data>/workflows/<id>.md`, a project's `.laki/workflows/<id>.md`, not a host's; and `builtin`, the templates
 in the repo's `workflows/` (packaged, `build.files`; `BUILTIN` found like widgets.ts'), listed last: `fileOf` refuses them,
 so `flowSave`, `flowRm`, `flowHistory`/`flowRevert` do, `flowStart` and `scheduleSet` too, the listener's list leaves them out,
@@ -20,7 +21,8 @@ never `untrusted`; the index's *Start from a template* cards (only while you hav
 engine. A run (`state.flows`: live ones and the last 100 ended) copies its workflow (`flow`: pinned), makes its
 workspace (`wsNew` `preset: 'none'`: a worktree named by the task, its `flow` the run's id; or `local`, the folder's
 own) unless it was given one: `flowStart` `ws` (id or name; `project` then the workspace's; `picked`: live, not a
-Terminals', Browsers' or host's, no run going there, checked again in `begin` for a queued one) is the run's `pick`,
+Terminals' or Browsers' (an SSH host's is: its project keeps no workflows of its own, `usable`, but runs yours and
+starts on its events), no run going there, checked again in `begin` for a queued one) is the run's `pick`,
 no `ws.flow` mark (that means made by the run), whatever `runs in:` says; `runs in: here` refuses to start without
 one. The status bar's `.sb-flow` also finds a live run by `r.ws`. App's `flowItems` (`flowList` as `flowFiles`
 moves): a workspace's ⋯ › *Run workflow ›* (`flowMenu`) and ⌘K's *Run workflow: <name>* open the page's StartRun
@@ -344,5 +346,8 @@ own. Out of: `going` (at once, the queue), `tally`, `spend`, `ask`'s broadcast a
 *Simulate* (`StartRun` `sim`: the workflow's runs to replay, *Its ways*), RunView's *simulated* and *Would send* tab
 (by block and visit), the index row's *(simulated)*. The CLI's `--simulate [--from <run>] [--answer block=exit…]`
 waits until it ends or asks, prints the path and what each would be sent; exit 0 at done. `test/workflow-simulate.test.ts`.
-ponytail: no fetch/for-each/judge blocks or schedules yet, a run command not on an SSH host; a resume that fails after
+An SSH host's workspace runs a run block there (`onHost`: ssh on the host's connection, `sh -s` with hosts.ts
+`hostScript` on its stdin: its folder, the project's env and the run's values exported, quoted as data; not this Mac's
+env; refused while the host isn't connected); a save block's `from` is this Mac's only. `test/inbound.test.ts`.
+ponytail: no fetch/for-each/judge blocks or schedules yet; a run command on a host that ignores its ssh's end runs on after Stop; a resume that fails after
 `RESUMED` went (core drops the chat within `RESUME_FAIL`) is a closed tab, the block's error way.

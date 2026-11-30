@@ -18,6 +18,7 @@ export type Link =
   | { to: 'uikit'; icons?: boolean; can?: boolean } // laki://uikit[/icons|/can]: the UI kit's page, its icon gallery, or What it can do
   | { to: 'toolbar' } // laki://toolbar: Customize toolbar (View › Customize Toolbar…)
   | { to: 'usage' } // laki://usage: the Usage page (the menu bar Inbox's Today line)
+  | { to: 'workflows'; id: string; source: 'yours' | 'project'; project?: string; run?: boolean } // laki://workflows/<id>?source=yours|project[&project=<id>][&run=1]: Workflows on it, its Run sheet with run (the talk pill's Run <workflow>)
   | { to: 'starters' } // laki://starters: the starter picker (New extension from a starter…); a pick makes one
 
 const decode = (s: string) => {
@@ -73,6 +74,8 @@ export function parseLink(url: string): Link | null {
       return { to: 'toolbar' }
     case 'usage':
       return { to: 'usage' }
+    case 'workflows':
+      return arg ? { to: 'workflows', id: arg, source: q('source') === 'project' ? 'project' : 'yours', ...(q('project') && { project: q('project') }), ...(q('run') === '1' && { run: true }) } : null
   }
   return null
 }

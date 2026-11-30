@@ -18,6 +18,7 @@
    "port": 3100,
    "created": "<time>",
    "storage": "<home>/data/storage/<ws>",
+   "turnBranch": "laki/<ws>",
    "setup": false,
    "ports": "<moves>",
    "tunnels": [],

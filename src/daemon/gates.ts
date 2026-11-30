@@ -13,6 +13,7 @@ export const AGENT_NO: Record<string, string> = { artifactHosts: "read what a re
   suggestAnswer: 'start or dismiss a suggested task (the user picks, on its card)',
   branchCard: "keep a workspace's branch change or switch back (the user's, on its card)",
   mcpImport: "read the agents' own MCP servers or copy them into Laki's (the user's, in Settings)",
+  mcpShareLogs: "read a shared MCP server's log (the user's, in Settings)",
   askExplain: "explain the user's ask (an agent spends no Laki AI on its own asks)", tabSnooze: "snooze or dismiss what's in the user's Needs you", reviewSteps: "walk the user through a diff (it spends the user's Laki AI)",
   aiCredits: "read Laki AI's OpenRouter credits and spend (the user's)", scheduleCopy: 'duplicate a scheduled task (the user does, in Scheduled tasks)',
   promptQuestions: "ask Laki AI what a task leaves open (the New workspace page's Ask me first: it spends the user's AI money)",
@@ -52,7 +53,7 @@ export const AGENT_NO: Record<string, string> = { artifactHosts: "read what a re
   imageRead: "read a picture anywhere on this Mac (the hover card's; its own files: fileRead)", prompts: "read the user's prompt history",
   chatList: "list the user's chats outside Laki", chatImport: "open the user's chats as tabs (the user does, from the project's menu)",
   sideAsk: "ask in the user's side chat (laki ask asks another agent)", turnUndo: "undo an agent's turn (the user does, from its card)",
-  turnRewind: "rewind a workspace's files (the user does, from a turn's menu)", turnFork: 'start a workspace from a kept turn (the user does)',
+  turnRewind: "rewind a workspace's files (the user does, from a turn's menu)", turnFork: 'start a workspace from a kept turn (the user does)', contextExcise: "fork a chat with its tool outputs cut (the user does, in Info's Where it went)",
   tabHandover: 'hand its chat to another agent (the user does, from the tab)', secretGive: 'give a secret (the user types it)', secretForget: 'forget a kept secret (the user does, in Settings)',
   alertAnswer: "answer the user's alert (they pick on its card)", widgetToolAnswer: 'answer what Laki asks', aiAnswer: "answer Laki AI's questions",
   answer: "answer an agent's question", widgetFileSave: "edit an extension's files", widgetTerm: "start an extension's terminal (the user's window shows it)",
@@ -108,18 +109,23 @@ usageDays commits commitDiff prLabels ghCard blame fileWeb prDiff prFile prFiles
 widgetStore widgetReload widgetFiles widgetWrite widgetPush widgetEmit widgetEvents widgetTools widgetToolCall widgetGrantRm widgetRuns widgetAnnotations widgetMock widgetDev widgetNew widgetCheck noteRm planList planNew planGet planSave planFile planUpload planWrite planRm flowList flowSave flowTrust flowPause flowRm flowRestore flowTrash flowHistory flowRevert flowStart flowEvent flowStop \
 flowHold flowGet flowForget'.split(' '))
 
+// READ_METHODS: methods that change nothing of the user's (a screenshot's picture and a read's seen marks are Laki's own
+// bookkeeping). An MCP tool marked does: 'read' (shared/tools.ts: MCP's readOnlyHint, which lets a client run it without
+// asking) calls only these: test/read-tools.test.ts holds every read tool's run to them
+export const READ_METHODS = new Set('state limits screen diff prList planList planGet planFile flowList widgetFiles widgetCheck widgetLogs widgetTools aiHelp aiShot'.split(' '))
+
 // Telegram (telegram.ts tgHooks: main.ts' gate): what a message from the paired chat may make Laki do, and the level each
 // needs. Anything else is refused, so a new method is never Telegram's by default. At Control: a new workspace, one
 // tab's Stop (stopAll with its tab: never every turn) and a green PR's merge (prAct's merge only, asked twice in the
 // chat). Never: Ship, archive or delete, settings, secrets, terminals and commands, remote access, anything behind Touch
 // ID (test/telegram.test.ts). aiQuestion: Laki AI's laki_ask, a plain question only (never one Laki acts on, on Yes)
-export const TELEGRAM_OK: Record<string, 'answer' | 'control'> = { answer: 'answer', send: 'answer', state: 'answer', screen: 'answer', diff: 'answer', chatRead: 'answer', voiceText: 'answer', dndSet: 'answer', aiQuestion: 'answer', wsNew: 'control', stopAll: 'control', prAct: 'control' } // chatRead: a workspace card's last reply; voiceText: a voice note heard
+export const TELEGRAM_OK: Record<string, 'answer' | 'control'> = { answer: 'answer', send: 'answer', state: 'answer', screen: 'answer', diff: 'answer', chatRead: 'answer', chatSearch: 'answer', voiceText: 'answer', dndSet: 'answer', aiQuestion: 'answer', wsNew: 'control', stopAll: 'control', prAct: 'control' } // chatRead: a workspace card's last reply (and /find's Show more); chatSearch: /find; voiceText: a voice note heard
 
 // remote access at Full (a phone's page): REMOTE_NO is what outlives its session or opens Laki wider: its own set-up and
 // devices, secrets and keys, accounts, webhooks, extensions' files, what runs outside a workspace (a clone, the CLI's
 // install, apps' windows: device's and Laki AI's aiShot, an app opened: aiOpenApp), the clock. hookAdd: a new webhook and its secret; presetSave: a profile's args and env, as
 // REMOTE_KEYS' presets; hook: agents' own (hookWho); tunnelStart, scheduleSet: S11
-export const REMOTE_NO = new Set(['load', 'branchCard', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'suggest', 'scheduleCopy', 'secretForget', 'gitTidy', 'goalSet', 'flowImportSave', 'dataBackup', 'dataRestore', 'keptOpen', 'keptRm', 'uninstall',
+export const REMOTE_NO = new Set(['load', 'branchCard', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'scheduleCopy', 'secretForget', 'gitTidy', 'goalSet', 'flowImportSave', 'dataBackup', 'dataRestore', 'keptOpen', 'keptRm', 'uninstall',
   'skillOpen', 'wsRepair', 'events', 'clientLog', 'tabUnbox', 'projectNetAllow', 'ticketMint', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'clientWho', 'diskTidy', 'proofShot', 'termAnswer', 'termList', 'termRevoke', 'screenLock', 'presence', 'remoteLog', 'diagnostics', 'agentContext',
   'agentContextOpen', 'remotePair', 'remoteDeviceRm', 'remoteDeviceSet', 'stateOwn', 'hookAdd', 'hookRm', 'hookSecret', 'hookExpose', 'imageRead', 'remoteStart',
@@ -133,7 +139,7 @@ export const REMOTE_OK = new Set(['suggestAnswer', 'tabSnooze', 'artifactHosts',
   'flowExport', 'flowImport', 'flowWaitEnd', 'signIn', 'mcpSignIn', 'keptList', 'agentVersions', 'secretKeep', 'wsSpend', 'tabBell', 'remoteKeep', 'agentCalls', 'agentLog', 'diskUsage',
   'mergeQueueStart', 'mergeQueueStop', 'archivedKeep', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet',
   ...'ping state projectAdd sampleNew sampleRm projectRm projectArchive updateIdle agentModels projectSet memoryAdd memoryRm projectFile projectTrust branches csMachines wsNew quickNew wsRm wsPeek overlapCheck wsStat wsArchive doctor hooksSeen wsFan answer unread seen show showDone browse timer browseDone wsRestore wsFork tabNew layoutSet layoutMove tabFocus uiDo todoAdd todoRm memoryCompact \
-memoryCompactLog cliState reminderAdd reminderSet reminderRm tabClose tabReopen tabDraft failDismiss gateRestart tabMode hookList tabSet settingsSet storageInfo openIn apps termShells wsSet reorder imageSave bgSet bgGet fileSave prFix wsUpdate prLog logs scriptLogs progress tabHandover turnDiff turnUndo turnList turnRewind turnFork sideAsk sideState sideNew alertShow noticeShow alertAnswer \
+memoryCompactLog cliState reminderAdd reminderSet reminderRm tabClose tabReopen tabDraft failDismiss gateRestart tabMode hookList tabSet settingsSet storageInfo openIn apps termShells wsSet reorder imageSave bgSet bgGet fileSave prFix wsUpdate prLog logs scriptLogs progress tabHandover turnDiff turnUndo turnList turnRewind turnFork contextExcise sideAsk sideState sideNew alertShow noticeShow alertAnswer \
 secretAsk secretGive prAttach prDetach prList prRefresh portKill meme aiAsk aiUnqueue aiState aiQuestion aiHelp aiPermission aiAnswer aiNew aiChats aiOpen aiChatRm aiImage aiStop aiContinue voiceText voiceModels send prompts chatList chatImport queueClear queueSet stopAll queueResume dndSet queueNow worktreeList worktreeImport diff baseBranches wsBase files fileNew fileRead fileSearch fileSearchAll dbRead sourceGuess \
 artifactList linkRm fileWrite hunkUndo fileUndo hunkRedo skills agentCommands prComment prReview issueList prAct usageDays commits commitDiff prDraft prLabels ghCard prLabel prThreads prTalk prSay prThreadReply prThreadResolve blame fileWeb prDiff prFile prFiles prViewed run sim cloudflared usage limits accounts resources shareStart shareStop resourceStop longStop tabSleep tabWake tunnelStop tunnelCheck ship shipDraft screen \
 input resize view detach scheduleRm scheduleRun scheduleRelease remoteStop remoteCheck passkeyOptions passkeyRegister passkeyChallenge passkeyUnlock passkeyPin widgetRender widgetSet widgetLogs widgetLog widgetLogClear widgetFull widgetWhat widgetRun widgetTrash widgetSlug studioChats studioChatRm widgetAction widgetStore widgetReload widgetFiles widgetPush widgetEmit widgetEvents widgetTools \

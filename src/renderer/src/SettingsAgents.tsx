@@ -1,12 +1,12 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
 import { accountMark, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, EFFORTS, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel } from './voice'
 import { SILENCES } from '../../shared/talk'
 import { api, bridge } from './api'
 import { Group, Says } from './SettingsKit'
-import { Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
+import { acctStyle, Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
 import { BACKENDS, money, tokens } from './Ai'
 import { mostRoom } from './Usage'
 import { shortPath } from './text'
@@ -626,7 +626,7 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
             (m => (
               // #9: its badge on tabs: letters you type (empty: its name's) and a color (Picked: one no other has)
               <span className="acct-edit">
-                <input className="acct-badge" style={{ '--acct': `var(--tc-${m.color})` } as CSSProperties} value={letters[v.id] ?? m.letters} maxLength={2} size={2} aria-label="Its letters on tabs" data-tip="Its letters on tabs (empty: its name's initials)" onChange={e => setLetters(l => ({ ...l, [v.id]: e.target.value.replace(/[^\p{L}\p{N}]/gu, '') }))} onBlur={e => letters[v.id] !== undefined && (setLetters(({ [v.id]: _, ...l }) => l), e.target.value.toUpperCase() !== m.letters && api.mark(v.id, { letters: e.target.value }).then(reload, () => {}))} />
+                <input className="acct-badge" style={acctStyle(m.color)} value={letters[v.id] ?? m.letters} maxLength={2} size={2} aria-label="Its letters on tabs" data-tip="Its letters on tabs (empty: its name's initials)" onChange={e => setLetters(l => ({ ...l, [v.id]: e.target.value.replace(/[^\p{L}\p{N}]/gu, '') }))} onBlur={e => letters[v.id] !== undefined && (setLetters(({ [v.id]: _, ...l }) => l), e.target.value.toUpperCase() !== m.letters && api.mark(v.id, { letters: e.target.value }).then(reload, () => {}))} />
                 <select value={v.color ?? ''} aria-label="Its color on tabs" onChange={e => api.mark(v.id, { color: e.target.value }).then(reload, () => {})}>
                   <option value="">Picked ({m.color})</option>
                   {TAB_COLORS.map(c => (

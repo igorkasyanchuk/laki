@@ -108,3 +108,36 @@ test("#5: a shared MCP server's Sandbox (macOS): it reads no file in Laki's data
   await until(async () => (await read(secret).catch(() => '')) === 'fake-secret-value', 'read once it is off')
   assert.doesNotMatch(await rig.rpc('diagnostics'), /sandboxed/)
 })
+
+// a stdio MCP server that answers initialize, then on a call says a lot on stderr (a secret in it, its last line not
+// ended) and exits 3
+const LOUD = `let buf = ''
+process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.trim()) continue; const m = JSON.parse(l)
+  if (m.method === 'initialize') process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'loud', version: '1' } } }) + '\\n')
+  else if (m.method === 'tools/call') process.stderr.write(Array.from({ length: 250 }, (_, i) => 'line ' + i).join('\\n') + '\\nMY_TOKEN=Zx9qL2mP8vR4tY6w\\npass hunter2hunter2\\nbye', () => process.exit(3)) } })`
+
+test("a shared MCP server's stderr: its last 200 lines kept, secrets masked; a call it ends says the last 5", async t => {
+  const rig = await fresh(t)
+  const server = join(rig.home, 'loud-mcp.cjs')
+  writeFileSync(server, LOUD)
+  await rig.rpc('settingsSet', { mcp: [{ name: 'loud', command: process.execPath, args: [server], env: { LOUD_WORD: 'hunter2hunter2' }, shared: true }] })
+  await assert.rejects(rig.rpc('mcpShareLogs', { name: 'nope' }), /no shared MCP server named nope/)
+  assert.deepEqual(await rig.rpc('mcpShareLogs', { name: 'loud' }), { lines: [], running: false }, 'not started yet')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  const run = await until(() => rig.fakeLog().find(l => l.bin === 'claude' && l.args.includes('--mcp-config')), 'claude up')
+  const e = JSON.parse(readFileSync(run.args[run.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.loud
+  assert.ok(e.url.endsWith(`/${(await rig.tab(a.id)).id}`))
+  const r = await (await fetch(e.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: e.headers.Authorization }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'x', arguments: {} } }) })).json()
+  const words = r.error.message.split('\n')
+  assert.equal(words[0], 'the shared MCP server loud ended (code 3); its last words:')
+  assert.deepEqual([words.length, words[1], words[2], words[5]], [6, 'line 248', 'line 249', 'bye'], 'its last 5, the one not ended too')
+  assert.doesNotMatch(r.error.message, /Zx9qL2mP8vR4tY6w|hunter2hunter2/)
+  const logs = await rig.rpc('mcpShareLogs', { name: 'loud' })
+  assert.equal(logs.running, false)
+  assert.equal(logs.lines.length, 200, 'capped')
+  assert.deepEqual([logs.lines[0], logs.lines.at(-1)], ['line 53', 'bye'], "the newest 200: Laki's start line and the first lines gone")
+  assert.ok(logs.lines.some((l: string) => /^MY_TOKEN=/.test(l)) && logs.lines.some((l: string) => l.startsWith('pass ')))
+  assert.doesNotMatch(logs.lines.join('\n'), /Zx9qL2mP8vR4tY6w|hunter2hunter2/, 'a secret shape and its own env values masked')
+  await assert.rejects(rig.rpc('mcpShareLogs', { name: 'loud', from: { tab: (await rig.tab(a.id)).id } }), /read a shared MCP server's log/)
+})
