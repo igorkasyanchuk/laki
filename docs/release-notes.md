@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.72.0 · Dec 1, 2026
 
 - Cut a Claude Code chat's biggest tool outputs from a copy of it: Info › *Where it went* › *Heavy tool outputs*, tick the ones the agent no longer needs, *Trim and fork*, and it goes on in a new tab with less context.
 - When the Mac runs short on memory or is overloaded, the status bar says so and names the agents holding the most memory, each one click from sleep; agents can ask `laki load` before a heavy build or test run.
