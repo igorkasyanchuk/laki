@@ -186,3 +186,10 @@ test("inboxOf: an ask as the cards on screen have it: an Edit's diff, a command'
   assert.deepEqual(cmd.options!.map(o => o.scope), [undefined, "Yes, and don't ask again for: rm *", undefined], 'the standing one carries its words: the card shows its rule, broad in the warning color')
   assert.equal(inboxOf(view(tabs, ws))[1].explain, undefined, 'Laki AI off: no ?')
 })
+
+test("quietUntil: today's time within a day; past it, the day too (laki quiet on's week)", async () => {
+  const { quietUntil, hhmm } = await import('../src/shared/tray.ts')
+  const now = Date.UTC(2026, 11, 1, 12)
+  assert.equal(quietUntil(now + 3600e3, now), `until ${hhmm(now + 3600e3)}`)
+  assert.match(quietUntil(now + 7 * 864e5, now), new RegExp(`^until \\S+ ${hhmm(now + 7 * 864e5).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))
+})

@@ -200,7 +200,7 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   you allowed: only you can allow a host), on any port of a listed host (the list is hosts only; a port net.connect won't
   take is refused, 400, before any connection); a program that ignores the proxy variables reaches nothing, and the proxy's
   URL is in the agent's environment, readable by another program of yours. Apple marks `sandbox-exec` deprecated: a
-  later macOS may drop it, and then the tab doesn't start rather than run without it. *Restart without the wrapper* on a refused write is yours alone. Whatever its *Network*, it can't connect to a unix socket in Laki's data folder, nor to the pty host's.
+  later macOS may drop it, and then the tab doesn't start rather than run without it. *Restart without the wrapper* on a refused write is yours alone. Whatever its *Network*, it can't connect to a unix socket in Laki's data folder, nor to the pty host's. Through Laki's daemon it reads only its own workspace's files, diffs, commits and turns (and a worker's it started), so the daemon doesn't read another worktree for it.
 
 - An agent's sandbox network (a profile's *Network*) is the agent's own: Claude Code's *Listed hosts* is its
   `sandbox.network.allowedDomains`, which pre-allows those hosts and still asks about others (a Yes there lets one
@@ -215,7 +215,7 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   load is trust on first use (its code came through the tunnel before anything was pinned); the service worker's own
   script is fetched by the browser itself (at least daily), so a provider that replaces sw.js replaces the guard; and a
   provider that blocks the worker's updates can only keep the device on the old page (deny service), not read it. A quick
-  tunnel (a new address each start) has no service worker, so no pinning: its page's code is as the tunnel serves it. A
+  tunnel (a new address each start) has no service worker, so no pinning: its page's code is as the tunnel serves it, and Settings › Remote access says so (*Page not pinned*). Both the Mac and the remote page show a fingerprint of the page (its index.html's SHA-256, 8 hex) to compare by eye: a manual check, not proof, since a changed page can show any fingerprint. A
   paired device's page that came from a link before S14 has no key of its own: Add a device again.
 - The pty host (the process that keeps terminals alive across a restart) listens on a unix socket of yours alone
   (`<data>/pty.sock`, 0600, or one in the temp folder when the data folder's path is long). A connection's first frame

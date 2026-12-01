@@ -31,6 +31,7 @@ export type ProjectApi = {
   global?: { actions?: RunAction[]; templates?: Template[]; simulator?: boolean; flows?: boolean; profiles?: { name: string; agent: string }[] } // Settings' own, which go with the project's (flows: Workflows on)
   onGlobal(sec: 'actions' | 'templates'): void
   schedules(): void // the Scheduled tasks page, at this project: making and changing them is there
+  newSchedule(): void // the same, on a new task's form
   setSchedule(id: string, on: boolean): Promise<unknown>
   specs?: { list(): Promise<Plan[]>; open(at?: { kind: PlanKind; slug?: string }): void } // Specs on (specsOn): the Specs tab
   compact?: CompactApi // Laki AI on: the learned memories' Compact now and its log
@@ -120,11 +121,19 @@ function Hero({ p }: { p: Project }) {
 function Tasks({ schedules, api }: { schedules: Schedule[]; api: ProjectApi }) {
   return (
     <>
-      <div className="row">
-        <span className="muted small grow">Prompts for an agent at the times you set. Making and changing them is on the Scheduled tasks page.</span>
-        <button onClick={api.schedules}>
-          <Icon name="clock" /> Open Scheduled tasks
-        </button>
+      {/* what they are, and its two ways in: a new one (the page's form, at this project) and the page */}
+      <div className="pp-lead">
+        <span className="muted small">Prompts an agent runs at the times you set, in this project.</span>
+        <span className="pp-lead-acts">
+          <button type="button" className="ghost small" onClick={api.schedules}>
+            Scheduled tasks <Icon name="arrowRight" size={12} />
+          </button>
+          {schedules.length > 0 && ( // none yet: the empty card has it
+            <button type="button" className="primary small" onClick={api.newSchedule}>
+              <Icon name="plus" size={12} /> New task
+            </button>
+          )}
+        </span>
       </div>
       {schedules.length ? (
         <div className="sched-list">
@@ -159,8 +168,11 @@ function Tasks({ schedules, api }: { schedules: Schedule[]; api: ProjectApi }) {
           <Icon name="clock" size={18} />
           <span>
             <b>No scheduled tasks in this project</b>
-            <span className="muted small">Like “weekdays at 9:00: review yesterday's PRs”. Make one on the Scheduled tasks page.</span>
+            <span className="muted small">Like “weekdays at 9:00: review yesterday's PRs”.</span>
           </span>
+          <button type="button" className="primary small" onClick={api.newSchedule}>
+            <Icon name="plus" size={12} /> New task
+          </button>
         </div>
       )}
     </>

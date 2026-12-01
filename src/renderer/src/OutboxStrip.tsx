@@ -2,8 +2,10 @@
 import { useSyncExternalStore } from 'react'
 import { outbox, outText } from './outbox'
 
-export function Outbox({ name }: { name: (tab: string) => string }) {
-  const { box, notes } = useSyncExternalStore(outbox.on, outbox.get)
+// inline: a tab whose Reader shows its own (Reader.tsx, at the end of its chat): not here too
+export function Outbox({ name, inline }: { name: (tab: string) => string; inline?: (tab: string) => boolean }) {
+  const { box: all, notes } = useSyncExternalStore(outbox.on, outbox.get)
+  const box = all.filter(it => !(it.method === 'send' && inline?.(it.tab)))
   if (!box.length && !notes.length) return null
   return (
     <div className="outbox" role="status" aria-live="polite">

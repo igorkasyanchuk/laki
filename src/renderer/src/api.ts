@@ -12,6 +12,7 @@ import { oldName, sendAs } from '../../shared/caps'
 import { confirmOf } from '../../shared/confirm'
 import type { Preset } from '../../shared/types'
 import { baseKey, type Channel, channel, fromB64, keyGet, keyPut } from './e2e'
+import { backoffMs, onResume, PROBE_MS } from './reconnect'
 
 // a notification's button: a waiting agent's choice (n, and its words: refused if the menu changed), or a pick
 export type NotifyAction = { text: string; scope?: string /* a standing permission's choice in full (shared/ask.ts askScope): the on-screen card draws its rule */; reply?: boolean /* U15: a free-text question's Reply field (macOS), not a button */; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: 'once' | 'always' | 'deny' }; alert?: { id: string; choice: string } } // tool: an extension's tool call's answer (widgetToolAnswer)
@@ -203,6 +204,7 @@ class Api {
   private touch?: { touchId: true; presets?: Preset[]; agent?: string; telegram?: string } // Touch ID on (the last view's settings.touchId): CONFIRM's calls ask main first
 
   private fails = 0 // connects in a row that never opened
+  private retry: ReturnType<typeof setTimeout> | undefined // the backoff's next connect
   private pinned = false // the remote page: no PIN asked for (or given)
 
   async connect() {
@@ -297,12 +299,45 @@ class Api {
         if (!opened) this.fails++
         // the remote page waits longer each time (up to 10 s), not a retry a second, and asks why after a second miss
         // (meanwhile: an answer after a reconnect says nothing)
-        setTimeout(() => this.connect(), to.remote ? Math.min(1000 * 2 ** Math.max(0, this.fails - 1), 10000) : 1000)
+        clearTimeout(this.retry)
+        this.retry = setTimeout(() => this.connect(), backoffMs(this.fails, !!to.remote))
         if (to.remote && this.fails >= 2) void whyNot(to.token).then(text => !this.connected && this.emit({ ev: 'problem', text }))
       }
     } catch {
-      setTimeout(() => this.connect(), 1000)
+      clearTimeout(this.retry)
+      this.retry = setTimeout(() => this.connect(), 1000)
     }
+  }
+
+  // the page back (visible again, online again: a phone's tab thawed): a closed or half-made socket reconnects now (the
+  // backoff's wait dropped); an open one is pinged, and one that doesn't answer in PROBE_MS is dropped as closed (its
+  // close's cleanup: the calls waiting fail, the outbox keeps its messages for the next view) and made again. A socket
+  // mid-handshake (E2E's salt, a passkey's lock) is left to finish
+  private probing = false
+  private resumedAt = 0 // visible and online come together as a phone wakes: one resume for both
+  async resume() {
+    if (Date.now() - this.resumedAt < 1000) return
+    this.resumedAt = Date.now()
+    const ws = this.ws
+    const how = onResume(ws?.readyState, this.connected)
+    if (how === 'none' || this.probing || (how === 'connect' && ws?.readyState === WebSocket.CONNECTING && this.fails === 0)) return
+    if (how === 'probe') {
+      this.probing = true
+      const alive = await Promise.race([this.direct('ping', {}).then(() => true, () => true), new Promise<boolean>(r => setTimeout(() => r(false), PROBE_MS))])
+      this.probing = false
+      if (alive || this.ws !== ws) return
+    }
+    clearTimeout(this.retry)
+    this.fails = 0
+    if (ws && ws.readyState !== WebSocket.CLOSED) {
+      const closed = ws.onclose
+      ws.onclose = null
+      ws.onmessage = null
+      ws.close()
+      closed?.call(ws, new CloseEvent('close', { code: 4000, reason: 'frozen' })) // its cleanup, as a close would
+      clearTimeout(this.retry) // its backoff: not now, at once below
+    }
+    void this.connect()
   }
 
   // the PIN shown in Laki on the Mac, for remote access's page: its token in place of the link's key, then connect
@@ -371,6 +406,11 @@ class Api {
 }
 
 export const api = new Api()
+// a phone's page (no bridge) back from the background, or the network back: the socket checked at once (Api.resume)
+if (!bridge && typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void api.resume())
+  window.addEventListener('online', () => void api.resume())
+}
 
 // D6: a paired device's passkey (remote access at a stable address): set up just after pairing, then the unlock of
 // each page. ES256 only, user verification required, attestation none: the key comes from getPublicKey() (the daemon

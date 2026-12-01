@@ -40,13 +40,14 @@ import type { Drag } from './Panes'
 export type Dialog = null | 'toolbar' | 'chats' | 'scriptLogs' | 'new' | 'project' | 'clone' | 'newProject' | 'palette' | 'starters' | 'onboard' | 'files' | 'search' | 'ship' |
   'custom' | 'settings' | 'help' | 'about' | 'board' | 'achievements' | 'bird' | 'ai' | 'usage' | 'calendar' | 'desk' | 'todos' | 'schedules' | 'fun' | 'video' |
   'timer' | 'importantTimer' | { timer: string } | { timerNote: string } | { remind: string } | { sendLater: string; edit?: string; to?: string; text?: string;
-  back?: 'ai' } | { timerCmd: string } | { schedules: string } | { compare: string } | { widget: string; back?: Dialog; turn?: { tab: string; at: number } /* P5:
+  back?: 'ai' } | { timerCmd: string } | { schedules: string; make?: true /* opened on a new task's form (a project page's New task) */ } | { compare: string } | { widget: string; back?: Dialog; turn?: { tab: string; at: number } /* P5:
   a turn chip's: that turn's data */ } | { extension: string; back?: Dialog; tab?: ExtTab; edit?: string; start?: DeskAsk; key?: string } | { uikit: true;
   icons?: boolean; can?: boolean; back?: Dialog } | { sees: 'claude' | 'codex' | 'pi'; in?: string } /* F6: What it sees, from a workspace's Info: in that project */ |
-  { settings: string; script?: 'run'; spot?: string } | { section: string; spot?: string } | { rename: string } | { renameWs: string } | { wsTools: string } | { sep: string;
+  { settings: string; script?: 'run'; spot?: string } | { section: string; spot?: string } | { rename: string } | { renameWs: string }
+  | { phoneAt: string; name: string } /* Continue on phone: the link (pwa.ts continueLink) and what it opens */ | { wsTools: string } | { sep: string;
   id?: string } | { logs: string; title: string; back?: Dialog } | { attachPr: string } | { importWt: string } | { importChats: string } | { ciLog: string;
   job: string; name: string; url?: string } | { notes: string } | { project: string; tab?: ProjectTab } | { specs: string; of?: string; kind?: PlanKind;
-  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string } | { note: string }
+  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string }
 // the rail layout's kinds (Settings › Appearance › Layout)
 export type RailKind = 'projects' | 'shells' | 'browsers'
 // a place back and forward go to (settings.history): a page (or none: the workspace view) and the workspace selected
@@ -270,6 +271,7 @@ export type AppBase = {
   panelApi: (w: WorkspaceView) => PanelApi
   panelOpen: boolean
   panelShown: boolean
+  panelKept: boolean // the side panel is drawn: shown, or leaving (App's useKept)
   panelHost: { out: boolean; float: (on?: boolean) => void } // the side panel in a window of its own (panelWin.ts usePanelHost)
   panelTab: PanelTab
   panelW: number
@@ -418,6 +420,7 @@ export type AppBase = {
   widgetApi: WidgetApi
   ws: WorkspaceView | null
   wsActions: Action[]
+  phoneAt: (id: string, panel?: string) => string | undefined // Continue on phone's link, while remote access is up
   wsAt: (d: number) => WorkspaceView | undefined
   wsHere: string | null
   wsMore: (extra?: MenuItem[]) => MenuItem[] // extra: after the next step's item (the tab bar's Layout)
@@ -505,4 +508,4 @@ export type AppBase = {
 // and what the parts App builds first give the ones after: the menus (menusOf), the Layout menu (layoutOf)
 export type AppCtx = AppBase & ReturnType<typeof menusOf> & ReturnType<typeof layoutOf> & ReturnType<typeof sideOf>
 
-export const STEP_ICON: Record<StepId, IconName> = { continue: 'run', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button
+export const STEP_ICON: Record<StepId, IconName> = { continue: 'run', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button

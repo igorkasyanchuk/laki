@@ -1,0 +1,61 @@
+// S16: what an agent reads of a workspace through the daemon (main.ts' OWN_READS: files, a database, a diff, commits,
+// blame, kept turns, a PR's files, storage's too) is its own or a worker's it started, as its sandbox reads no other
+// worktree; you read any. Its caller is its process's (FROM), never a from it typed: its tab's token without one is it
+import assert from 'node:assert/strict'
+import { cpSync, existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { test } from 'node:test'
+import { fresh, until } from './helpers.ts'
+
+const NO = /an agent can read its own workspace's files, diffs and turns only/
+
+test("S16: an agent reads its own workspace's files, database and diff, a worker's too, never another's; you read any", async t => {
+  const rig = await fresh(t)
+  const repo2 = join(rig.home, 'repo2')
+  cpSync(rig.repo, repo2, { recursive: true })
+  const p1 = await rig.rpc('projectAdd', { path: rig.repo })
+  const p2 = await rig.rpc('projectAdd', { path: repo2 })
+  const a = await rig.rpc('wsNew', { project: p1.id, preset: 'claude', name: 'a' })
+  const b = await rig.rpc('wsNew', { project: p2.id, preset: 'claude', name: 'b' })
+  const tab = (await until(() => rig.tab(a.id), 'its agent')).id
+  const tabB = (await until(() => rig.tab(b.id), "b's agent")).id
+  for (const w of [a, b]) {
+    const d = new DatabaseSync(join(w.path, 'x.db'))
+    d.exec('CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)')
+    d.close()
+  }
+  const from = { ws: a.id, tab }
+  const reads = (ws: string): [string, object][] => [
+    ['fileRead', { ws, path: 'README.md' }],
+    ['dbRead', { ws, path: 'x.db' }],
+    ['diff', { ws }],
+  ]
+  // another workspace's: refused, its storage folder's too, and a tab of another's beside its own ws
+  for (const [m, p] of reads(b.id)) await assert.rejects(rig.rpc(m, { ...p, from }), NO, m)
+  await assert.rejects(rig.rpc('fileRead', { ws: b.id, path: 'a.txt', storage: true, from }), NO, 'storage')
+  await assert.rejects(rig.rpc('turnDiff', { ws: a.id, tab: tabB, from }), NO, "another's tab")
+  for (const m of ['commits', 'turnList', 'prFiles']) await assert.rejects(rig.rpc(m, { ws: b.id, from }), NO, m)
+  // its own: as before
+  assert.match((await rig.rpc('fileRead', { ws: a.id, path: 'README.md', from })).text, /\w/)
+  assert.ok(JSON.stringify(await rig.rpc('dbRead', { ws: a.id, path: 'x.db', from })).includes('notes'))
+  await rig.rpc('diff', { ws: a.id, from })
+  // yours: any
+  for (const ws of [a.id, b.id]) for (const [m, p] of reads(ws)) await rig.rpc(m, p)
+  // a worker it started (laki new from its tab): its to read, as laki diff <ws> in an orchestrator's plan
+  const w = await rig.rpc('wsNew', { project: p2.id, preset: 'claude', name: 'worker', caller: from })
+  await rig.rpc('diff', { ws: w.id, from })
+  // the caller is the process's: the agent's own token, with no from said, is that agent all the same
+  const said = join(rig.home, 'tab-token')
+  await until(async () => (await rig.rpc('screen', { target: `${a.id}/${tab}` })).includes('> '), 'its prompt')
+  await rig.rpc('send', { target: `${a.id}/${tab}`, text: `run printenv LAKI_TAB_TOKEN > ${said}` })
+  const token = (await until(() => existsSync(said) && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string
+  const post = async (method: string, params: object) => {
+    const r = await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) })
+    return (await r.json()) as { result?: any; error?: string }
+  }
+  for (const [m, p] of [...reads(b.id), ['files', { ws: b.id }], ['fileSearch', { ws: b.id, q: 'x' }], ['artifactList', { ws: b.id }], ['commitDiff', { ws: b.id, sha: 'HEAD' }], ['blame', { ws: b.id, path: 'README.md' }]] as [string, object][])
+    assert.match((await post(m, p)).error ?? '', NO, `${m}: no from said`)
+  assert.ok(Array.isArray((await post('files', { ws: a.id })).result?.files), 'its own files')
+  assert.match((await post('fileRead', { ws: a.id, path: 'README.md' })).result?.text ?? '', /\w/)
+})

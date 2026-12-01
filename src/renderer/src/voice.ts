@@ -1,13 +1,14 @@
 // Voice (Settings › Voice). Device: macOS dictation, as the mic always did (main's startDictation:). Cloud: Laki
 // records here, the daemon's voiceText has OpenRouter's speech-to-text write it down, and the text goes in where the
 // cursor was when it started, as if typed (insertText: a prompt box, any field, a terminal's xterm). Hold Fn anywhere
-// in Laki to talk, let go to insert; the mic button starts and stops it the same way.
-// ponytail: the bubbles' Say it (floater.ts, its own window without this module) keeps macOS dictation in the cloud too
+// in Laki to talk, let go to insert; the mic button starts and stops it the same way. The recorder is voiceRec.ts',
+// shared with the bubbles' Say it (floater.ts), which records the same way in the cloud
 import { useSyncExternalStore } from 'react'
 import type { TabView, VoiceSettings, WorkspaceView } from '../../shared/types'
 import { api, bridge } from './api'
-import { base64, wavOf, wsShown } from './text'
-import { FLAT, FN0, type FnDo, type FnState, fnStep, HOLD_MS, levelOf, QUIET_MS, quietSay, silenceEnd, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
+import { wsShown } from './text'
+import { levels, MIC, wavB64 } from './voiceRec'
+import { FLAT, FN0, type FnDo, type FnState, fnStep, HOLD_MS, QUIET_MS, quietSay, silenceEnd, VOICE_MAX_MS, VOICE_SHORT_MS } from '../../shared/talk'
 
 let settings: VoiceSettings = {}
 let tabs: TabView[] = [] // which terminal's agent shows a menu (its ask): no typing into it
@@ -19,7 +20,6 @@ export const cloudVoice = () => settings.on !== false && settings.engine === 'cl
 // ponytail: cloud only; macOS dictation's stop is macOS's, so its text is only typed
 export const voiceSends = () => cloudVoice() && settings.send === true
 
-const RATE = 16000 // what speech models take; a minute is about 2 MB of WAV
 const MAX_MS = VOICE_MAX_MS // a recording stops by itself after this
 const SHORT_MS = VOICE_SHORT_MS // shorter: nothing to write down (Fn's taps never open the mic: HOLD_MS)
 const WARN_MS = 20000 // Q6: the bar counts down this long before the cap
@@ -122,39 +122,27 @@ export const voiceIn = (el: HTMLElement | null) => !!el && rec?.at === el
 // Q6: the level meter while it listens (the bar's), and "I can't hear you" with the input's name after QUIET_MS of
 // nothing (gone as soon as it hears something); its stop. No AudioContext: it records all the same, no meter
 function meter(stream: MediaStream, onLevel?: (l: number) => void) {
-  try {
-    const ctx = new AudioContext()
-    const an = ctx.createAnalyser()
-    an.fftSize = 512
-    ctx.createMediaStreamSource(stream).connect(an)
-    const buf = new Uint8Array(an.fftSize)
-    const device = stream.getAudioTracks()[0]?.label
-    let loud = Date.now()
-    let heard = false
-    const t = setInterval(() => {
-      an.getByteTimeDomainData(buf)
-      const l = levelOf(buf)
-      level.set(l)
-      onLevel?.(l)
-      if (l >= FLAT) (loud = Date.now()), (heard = true)
-      if (onLevel || now.phase !== 'listening') return // Settings' test: its own level only, a recording's state isn't its to set
-      // Stop after silence: typed, never sent (as the cap); nothing heard at all: dropped, and why
-      const end = silenceEnd(Date.now() - loud, settings.silence, heard)
-      if (end) return void voiceStop(end === 'type', true, end === 'drop' ? quietSay(device) : undefined)
-      const quiet = Date.now() - loud >= QUIET_MS ? quietSay(device) : undefined
-      if (quiet !== now.quiet) set({ ...now, quiet })
-    }, 80)
-    return () => (clearInterval(t), level.set(0), void ctx.close().catch(() => {}))
-  } catch {
-    return () => {}
-  }
+  const device = stream.getAudioTracks()[0]?.label
+  let loud = Date.now()
+  let heard = false
+  const off = levels(stream, l => {
+    level.set(l)
+    onLevel?.(l)
+    if (l >= FLAT) (loud = Date.now()), (heard = true)
+    if (onLevel || now.phase !== 'listening') return // Settings' test: its own level only, a recording's state isn't its to set
+    // Stop after silence: typed, never sent (as the cap); nothing heard at all: dropped, and why
+    const end = silenceEnd(Date.now() - loud, settings.silence, heard)
+    if (end) return void voiceStop(end === 'type', true, end === 'drop' ? quietSay(device) : undefined)
+    const quiet = Date.now() - loud >= QUIET_MS ? quietSay(device) : undefined
+    if (quiet !== now.quiet) set({ ...now, quiet })
+  })
+  return () => (off(), level.set(0))
 }
 
 // Settings › Voice's Test: the microphone for TEST_MS at most (stop ends it sooner), the level meter moving as it
 // records; then what it recorded, to play back, whether anything was heard and the input's name. heardText: what the
 // speech model writes of it (the cloud's)
 export const TEST_MS = 10000
-const MIC = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }
 export function micTest() {
   let stop = () => {}
   let stopped = false
@@ -181,8 +169,6 @@ export function micTest() {
   })()
   return { stop: () => ((stopped = true), stop()), done }
 }
-// a recording as the speech model takes it: decoding resamples to the context's rate, 16 kHz, its first channel
-const wavB64 = async (audio: Blob) => base64(wavOf((await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await audio.arrayBuffer())).getChannelData(0), RATE))
 export const heardText = async (audio: Blob) => (await api.call<{ text: string }>('voiceText', { audio: await wavB64(audio) })).text
 
 // the write under way; Esc while it works makes it another's, so its text goes nowhere

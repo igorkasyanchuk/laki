@@ -6,24 +6,37 @@
 // (Density, the zoom) or the window's puts them back without moving. Motion: Off / Reduce motion: styles.css' catch-all.
 // The rail's list too, down it: its fill is the pick's icon's (.rail-icon), not the whole button with its word. In
 // Frosted a segmented control's pick and Settings' section slide too (looks/frosted.css: a thumb on the spring, a
-// moment's stretch as it travels: data-moving); every other look keeps their fills standing still
-const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav'
+// moment's stretch as it travels: data-moving); every other look keeps their fills standing still. A project's
+// workspace row's pick (.sel) slides in the default look and Frosted, the tab bar's in Frosted (its capsule: the
+// default's open tab is an underline in its own color, no fill), drawn as the list's ::before by styles.css and
+// looks/frosted.css (its corners the pick's own: --ind-r); every other look draws its own. A tab or
+// row come, gone or moved (a drag, another workspace's tabs) puts it back without moving, once rows gliding there
+// (useFlip) have landed
+const GROUP = '.reader-switch, .sp-tabs, .rail-list, .seg, .settings-nav, .tab-list, .project-ws'
 const SLIDES_IN = 'frosted' // the look .seg and .settings-nav slide in
+const LISTS_IN = new Set(['', 'frosted']) // the looks .project-ws slides in (.tab-list: SLIDES_IN's only)
+const LISTS = '.tab-list, .project-ws'
 const MOVING_MS = 180
 const moving = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
-const PICKED = ':scope > :is(.on, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"])'
+const PICKED = ':scope > :is(.on, .sel, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"])'
 
 function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   if (!el) return g.classList.remove('slid')
+  const t = ((g.matches('.rail-list') && el.querySelector<HTMLElement>(':scope > .rail-icon')) || el) as HTMLElement
   const a = g.getBoundingClientRect()
-  const b = ((g.matches('.rail-list') && el.querySelector(':scope > .rail-icon')) || el).getBoundingClientRect()
+  const b = t.getBoundingClientRect()
+  // rects are on screen, zoomed (Settings' zoom: its text size, Pages size, ⌘+), and the px set here are zoomed again
+  // inside it: back to the group's own px, else the fill lands short of the pick by that much. Its size from layout
+  // and its place from its center: a pressed button is scaled down (styles.css :active) as the click picks it
+  const z = a.width / g.offsetWidth || 1
   if (still) g.setAttribute('data-still', '')
-  g.style.setProperty('--ind-x', `${b.left - a.left - g.clientLeft + g.scrollLeft}px`)
-  g.style.setProperty('--ind-y', `${b.top - a.top - g.clientTop + g.scrollTop}px`)
-  g.style.setProperty('--ind-w', `${b.width}px`)
-  g.style.setProperty('--ind-h', `${b.height}px`)
+  g.style.setProperty('--ind-x', `${(b.left + b.width / 2 - a.left) / z - t.offsetWidth / 2 - g.clientLeft + g.scrollLeft}px`)
+  g.style.setProperty('--ind-y', `${(b.top + b.height / 2 - a.top) / z - t.offsetHeight / 2 - g.clientTop + g.scrollTop}px`)
+  g.style.setProperty('--ind-w', `${t.offsetWidth}px`)
+  g.style.setProperty('--ind-h', `${t.offsetHeight}px`)
+  if (g.matches(LISTS)) g.style.setProperty('--ind-r', getComputedStyle(t).borderRadius)
   if (still) void g.offsetWidth, g.removeAttribute('data-still') // drawn there at once, then free to move
-  else if (g.matches('.seg, .settings-nav')) {
+  else if (g.matches('.seg, .settings-nav, .tab-list')) {
     g.setAttribute('data-moving', '')
     clearTimeout(moving.get(g))
     moving.set(g, setTimeout(() => g.removeAttribute('data-moving'), MOVING_MS))
@@ -43,6 +56,8 @@ const bg = (e: HTMLElement) => {
   return { ...v, none: v.image === 'none' && (v.color === 'transparent' || /[,/]\s*0\)$/.test(v.color)), key: `${v.color} ${v.image}` }
 }
 function filled(g: HTMLElement, pick: Element | null) {
+  if (g.matches('.tab-list')) return document.documentElement.dataset.look !== SLIDES_IN
+  if (g.matches(LISTS)) return !LISTS_IN.has(document.documentElement.dataset.look ?? '') || !!g.closest('.sidebar[data-style="cards"]') // a card's border is its pick
   if (g.matches('.seg, .settings-nav')) return document.documentElement.dataset.look !== SLIDES_IN // its own fill elsewhere
   if (!(pick instanceof HTMLElement) || g.matches('.reader-switch, .rail-list')) return false // the Reader switch's slide is a fill itself; the rail's pick is styles.css' or Frosted's (looks/frosted.css: its fill slides too)
   const plain = [...g.children].find((c): c is HTMLElement => c !== pick && c instanceof HTMLElement && c.tagName === pick.tagName && !c.matches(':hover'))
@@ -52,7 +67,13 @@ function filled(g: HTMLElement, pick: Element | null) {
 
 export function slideStart() {
   // a group's size changed (an item came or went, Density, the zoom): its fill put back under the pick, without moving
-  const again = (g: HTMLElement) => g.isConnected && g.classList.contains('slid') && place(g, g.querySelector(PICKED), true)
+  const again = (g: HTMLElement): void => {
+    if (!g.isConnected || !g.classList.contains('slid')) return
+    // rows gliding to their new place (useFlip's animate(), not a look's CSS animation): placed once they've landed
+    const gliding = g.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.effect?.getComputedTiming().iterations !== Infinity)
+    if (gliding.length) return void Promise.allSettled(gliding.map(a => a.finished)).then(() => again(g))
+    place(g, g.querySelector(PICKED), true)
+  }
   const sizes = new WeakMap<Element, string>() // its first report is its size as observed: not a change (the first slide plays)
   const ro = new ResizeObserver(es =>
     es.forEach(e => {
@@ -74,7 +95,7 @@ export function slideStart() {
       }
       if (!g.classList.contains('slid')) {
         // its first change: from the one that was picked (its old attribute said so)
-        const was = ms.find(x => x.target.parentElement === g && /(^|\s)on(\s|$)|true/.test(x.oldValue ?? '') && !(x.target as Element).matches(PICKED.replace(':scope > ', '')))
+        const was = ms.find(x => x.target.parentElement === g && /(^|\s)(on|sel)(\s|$)|true/.test(x.oldValue ?? '') && !(x.target as Element).matches(PICKED.replace(':scope > ', '')))
         if (!was) continue
         place(g, was.target as Element, true)
         g.classList.add('slid')
@@ -85,4 +106,6 @@ export function slideStart() {
     }
   }).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'aria-checked', 'aria-pressed', 'aria-selected'] })
   addEventListener('resize', () => document.querySelectorAll<HTMLElement>('.slid').forEach(again)) // an item's width with the group's the same
+  // another look: the tab bar's and the rows' fill back to the look's own where it draws one (filled)
+  new MutationObserver(() => document.querySelectorAll<HTMLElement>('.tab-list.slid, .project-ws.slid').forEach(g => filled(g, null) && g.classList.remove('slid'))).observe(document.documentElement, { attributes: true, attributeFilter: ['data-look'] })
 }

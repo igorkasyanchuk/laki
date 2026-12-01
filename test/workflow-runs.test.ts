@@ -806,3 +806,22 @@ test('workflow each: an item with instructions in it reaches an agent block fenc
   assert.match(sent, new RegExp('```+\\w*\\n' + evil + '\\n```+'))
   assert.doesNotMatch(sent, new RegExp(`Review this file name: ${evil}`), 'never inline in the prompt')
 })
+
+test("workflow js: an expression that hangs fails alone; one asked beside it, in another run, gets its answer", async t => {
+  const flow = (id: string, expr: string) => `# ${id}\n\nruns in: main · session: new\n\n## start\ninput: task\nnext: route\n\n## route\ncase: task\n- js: ${expr} → yes\n- else → no\n\n## yes\nend: success\n\n## no\nend: success\n`
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'hang', text: flow('hang', '(() => { while (true) {} })()') })
+  await rig.rpc('flowSave', { id: 'sum', text: flow('sum', '1 + 1 === 2') })
+  // the loop first, the sum while it holds the worker (within its 400 ms): the sum is asked after it, in a worker of its own
+  const a = await rig.rpc('flowStart', { workflow: 'hang', project: p.id, task: 'x' })
+  const b = await rig.rpc('flowStart', { workflow: 'sum', project: p.id, task: 'x' })
+  const ended = (id: string) => until(async () => (x => (x.status !== 'running' || x.wait) && x)(await rig.rpc('flowGet', { id })), id, 15000)
+  const [hang, sum] = await Promise.all([ended(a.id), ended(b.id)])
+  assert.equal(hang.wait?.kind, 'stuck', hang.log.join('\n'))
+  assert.match(hang.wait.question, /Script execution timed out after 200ms/)
+  assert.equal(sum.status, 'done', sum.log.join('\n'))
+  assert.equal(sum.decisions.find((d: any) => d.block === 'route')?.exit, 'js: 1 + 1 === 2')
+})
+

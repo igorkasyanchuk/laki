@@ -1024,7 +1024,11 @@ test('workflow stats: runs tallied; 5 failed runs in a row that started by thems
     const r = await rig.rpc('flowStart', { workflow: 'flaky', project: p.id, ...o })
     return until(async () => (x => !['queued', 'running', 'waiting'].includes(x.status) && x)(await rig.rpc('flowGet', { id: r.id })), 'it ends')
   }
-  for (let i = 0; i < 4; i++) await go({ task: 'no', trigger: 'schedule s1' })
+  for (let i = 0; i < 3; i++) await go({ task: 'no', trigger: 'schedule s1' })
+  // three runs: what they took, the median and the most; no AI cost: none said
+  const past = (await stats()).past
+  assert.deepEqual([past.n, past.cost, past.unknown, past.ms <= past.msMax, past.ms >= 0], [3, undefined, undefined, true, true])
+  await go({ task: 'no', trigger: 'schedule s1' })
   await go({ task: 'ok', trigger: 'schedule s1' }) // a done one: in a row starts over
   assert.equal((await stats()).fails, undefined)
   await go({ task: 'no', dry: true, trigger: 'schedule s1' }) // a dry run: nothing

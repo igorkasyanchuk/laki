@@ -8,12 +8,12 @@ import { type AppCtx, backWord, type Dialog, extKey, extOf, flowsOf, notesOf, sp
 import type { AccountsApi, SkillInfo } from './Settings'
 import { FONT_SIZE } from './settingsBase'
 import { api, bridge, openExternal } from './api'
-import { AGENT_NAMES, type ChatHit, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
+import { type WsTrashed, AGENT_NAMES, type ChatHit, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
 import { ask, type MenuItem, Icon } from './ui'
 import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
 import { DigestCard, NoticeCard, ShownDialog, ShownPops } from './Shown'
-import { SharePop } from './Tunnel'
+import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
 import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, ArtifactsBar, type Artifact, ArtifactView, AddProject, Prompt, GroupEdit, Modal, TimerDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
 import { xterms } from './Term'
@@ -263,6 +263,7 @@ export function Pages({ app }: { app: AppCtx }) {
             // main's (the bubbles, an agent browser), else the page's own frames (laki-stop: the video, a widget, the preview)
             stop: what => (what === 'floater' || what.startsWith('browse:') ? bridge?.procStop?.(what) : window.dispatchEvent(new CustomEvent('laki-stop', { detail: what }))),
             widgetName: id => view.widgets?.find(w => w.id === id)?.name ?? id,
+            ...(hasCap(view, 'ws.trash') && { trash: { list: () => api.call<WsTrashed[]>('wsTrashList'), restore: id => api.call('wsTrashRestore', { id }), rm: id => api.call('wsTrashRm', id ? { id } : { all: true }), project: id => view.projects.find(p => p.id === id)?.name ?? id } }),
             ...(hasCap(view, 'kept.artifacts') && { kept: { list: () => api.call<KeptArts[]>('keptList'), rm: dir => api.call('keptRm', dir ? { dir } : { all: true }), open: (dir, file) => api.call('keptOpen', { dir, file }), start: (k, file) => (setDialog(null), newWs(view.projects.some(p => p.id === k.project) ? k.project : undefined, { prompt: `${k.path}/${file} ` })) } }),
             ...(hasCap(view, 'disk.usage') && { disk: (again?: boolean) => api.call<DiskUsage>('diskUsage', { again }), tidy: (what: DiskTidyWhat, days: number, dry: boolean) => api.call<{ goes: string[] }>('diskTidy', { what, days, dry }) }),
             ...(hasCap(view, 'git.tidy') && { gitNow: (project: string) => api.call('gitTidy', { project }) }),
@@ -434,6 +435,7 @@ export function Pages({ app }: { app: AppCtx }) {
             global: { actions: settings.actions, templates: settings.templates, simulator: settings.simulator === true, flows: flowsOn, profiles: view.presets.filter(x => !x.off).map(x => ({ name: x.name, agent: x.agent })) },
             onGlobal: sec => setDialog({ section: sec }),
             schedules: () => setDialog({ schedules: p.id }),
+            newSchedule: () => setDialog({ schedules: p.id, make: true }),
             setSchedule: (id, on) => call('scheduleSet', { id, on }),
             specs: specsOn ? { list: () => api.call('planList', { project: p.id }), open: at => setDialog({ specs: p.id, ...at }) } : undefined,
           }}
@@ -471,12 +473,12 @@ export function Pages({ app }: { app: AppCtx }) {
         flowsOn && (
           <Lazy title="Workflows" onClose={() => setDialog(null)}>
             <WorkflowsPage
-              key={o.run ?? (o.start ? JSON.stringify(o.start) : o.wf ? JSON.stringify(o.wf) : '')}
+              key={o.run ?? (o.start ? JSON.stringify(o.start) : o.wf ? JSON.stringify(o.wf) : o.draft ? `draft:${o.draft.id}` : '')}
               view={view}
               projects={view.projects.filter(p => !p.kind)}
               presets={view.presets.filter(p => !p.off)}
               actions={settings.actions}
-              at={{ run: o.run, start: o.start, wf: o.wf }}
+              at={{ run: o.run, start: o.start, wf: o.wf, draft: o.draft }}
               nav={o.nav}
               onNav={nav => setDialog(d => (d && typeof d === 'object' && 'workflows' in d ? { ...d, nav } : d))}
               onClose={() => setDialog(null)}
@@ -578,6 +580,7 @@ export function Pages({ app }: { app: AppCtx }) {
         <SchedulesPage
           key={schedulesFor /* another project's menu: its filter */}
           project={schedulesFor}
+          make={!!dialog && typeof dialog === 'object' && 'schedules' in dialog && !!dialog.make}
           view={view}
           onSeen={id => (setRunsSeen(id), localStorage.setItem('laki.runsSeen', JSON.stringify(id)))}
           onClose={() => setDialog(null)}
@@ -1068,6 +1071,13 @@ export function Dialogs({ app }: { app: AppCtx }) {
         />
       ))(live.find(w => w.id === dialog.ciLog))}
       {dialog && typeof dialog === 'object' && 'wsTools' in dialog && (w => w && <ToolsDialog ws={w} project={view?.projects.find(p => p.id === w.project)} all={settings.mcp} profile={(t => t && (t.profile ?? t.preset))(view?.tabs.find(t => t.workspace === w.id && t.kind === 'agent'))} onClose={() => setDialog(null)} />)(live.find(w => w.id === dialog.wsTools))}
+      {dialog && typeof dialog === 'object' && 'phoneAt' in dialog && (
+        <Modal title="Continue on phone" onClose={() => setDialog(null)} className="phone-at">
+          <p className="hint">Scan with a phone that's signed in to remote access: it opens {dialog.name} there.</p>
+          <QR text={dialog.phoneAt} label={`${dialog.name} on your phone`} />
+          <button type="button" className="small" onClick={() => copy(dialog.phoneAt)}>Copy link</button>
+        </Modal>
+      )}
       {dialog && typeof dialog === 'object' && 'renameWs' in dialog && live.some(w => w.id === dialog.renameWs) && (
         <Prompt
           title="Rename workspace"

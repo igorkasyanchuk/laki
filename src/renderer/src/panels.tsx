@@ -623,7 +623,7 @@ const GB = (n?: number) => (n ? `${Math.round(n / 2 ** 30)} GB` : '')
 // short: the chip's (its cores and price; the menu has the rest)
 const machineText = (m: CsMachine, short = false) => (m.cpus ? [`${m.cpus} cores`, !short && m.memory && `${GB(m.memory)} RAM`, !short && m.storage && `${GB(m.storage)} disk`, m.perHour !== undefined && `≈ $${m.perHour.toFixed(2)}/h`].filter(Boolean).join(' · ') : m.display)
 const CS_FIX = 'gh auth refresh -s codespace' // codespace.ts SCOPE's fix: copied from the page
-export type NewWsParams = { project: string; base?: string; preset: string; cmd?: string; prompt?: string; name?: string; named?: boolean; local?: boolean; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; fan?: string[]; pr?: string; place?: string; vars?: boolean; noSetup?: boolean; codespace?: string; startAt?: number | 'limit'; cap?: string } // cap: its spend cap as typed ($5, 2M tokens: the daemon's cap.ts); startAt: its agent later (the Start chip; never kept); codespace: a cloud workspace (settings.cloud) on that machine type; perm: PERMS' id; noSetup: without the setup script (the where menu's New worktree, no setup; never kept, not in a draft either); vars: a template's agent variables ({{branch}}…), the daemon's to fill
+export type NewWsParams = { project: string; base?: string; on?: string /* stacked: on that workspace's branch (daemon/stack.ts) */; preset: string; cmd?: string; prompt?: string; name?: string; named?: boolean; local?: boolean; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean; fan?: string[]; pr?: string; place?: string; vars?: boolean; noSetup?: boolean; codespace?: string; startAt?: number | 'limit'; cap?: string } // cap: its spend cap as typed ($5, 2M tokens: the daemon's cap.ts); startAt: its agent later (the Start chip; never kept); codespace: a cloud workspace (settings.cloud) on that machine type; perm: PERMS' id; noSetup: without the setup script (the where menu's New worktree, no setup; never kept, not in a draft either); vars: a template's agent variables ({{branch}}…), the daemon's to fill
 
 // the page's last choices, kept per viewer (not the prompt, name, PR or a race: those are one workspace's, and a race
 // kept would make several worktrees from a folded More)
@@ -951,8 +951,8 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       [
         ...(view.projects.length > 6 ? [{ filter: 'Type to filter…' } as MenuItem] : []),
         ...view.projects.flatMap(x => [
-        { label: x.name, mark: <ProjectMark p={x} or={x.git === false ? 'folder' : 'fork'} size={14} />, hint: x.id === p.project && !sep ? ON : undefined, run: () => set({ project: x.id, place: undefined, ...(x.id !== p.project && { base: '' }) }) } as MenuItem,
-        ...(x.seps ?? []).map(s => ({ label: s.name || 'Unnamed group', icon: 'sep', indent: true, sub: s.preset && `starts ${s.preset}`, hint: x.id === p.project && sep?.id === s.id ? ON : undefined, run: () => set({ project: x.id, place: s.id, ...(x.id !== p.project && { base: '' }), ...(s.preset && s.preset !== p.preset && view.presets.some(y => y.name === s.preset && !y.off) && { preset: s.preset, model: undefined, effort: undefined, perm: undefined, fast: undefined }), ...groupNew(s, view.presets.find(y => y.name === (s.preset && view.presets.some(z => z.name === s.preset && !z.off) ? s.preset : p.preset))?.agent) }) }) as MenuItem), // a group's agent and defaults come with it
+        { label: x.name, mark: <ProjectMark p={x} or={x.git === false ? 'folder' : 'fork'} size={14} />, hint: x.id === p.project && !sep ? ON : undefined, run: () => set({ project: x.id, place: undefined, ...(x.id !== p.project && { base: '', on: undefined }) }) } as MenuItem,
+        ...(x.seps ?? []).map(s => ({ label: s.name || 'Unnamed group', icon: 'sep', indent: true, sub: s.preset && `starts ${s.preset}`, hint: x.id === p.project && sep?.id === s.id ? ON : undefined, run: () => set({ project: x.id, place: s.id, ...(x.id !== p.project && { base: '', on: undefined }), ...(s.preset && s.preset !== p.preset && view.presets.some(y => y.name === s.preset && !y.off) && { preset: s.preset, model: undefined, effort: undefined, perm: undefined, fast: undefined }), ...groupNew(s, view.presets.find(y => y.name === (s.preset && view.presets.some(z => z.name === s.preset && !z.off) ? s.preset : p.preset))?.agent) }) }) as MenuItem), // a group's agent and defaults come with it
         ]),
       ],
     )
@@ -960,8 +960,11 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const baseMenu = (e: MouseEvent) =>
     openMenu(e, [
       ...(branches.length > 6 ? [{ filter: 'Type to filter…' } as MenuItem] : []),
-      ...branches.map(b => ({ label: b, icon: 'pr', mono: true, pill: b === current ? 'checked out' : undefined, hint: b === p.base ? ON : undefined, run: () => set({ base: b }) }) as MenuItem),
+      ...branches.map(b => ({ label: b, icon: 'pr', mono: true, pill: b === current ? 'checked out' : undefined, hint: b === p.base && !p.on ? ON : undefined, run: () => set({ base: b, on: undefined }) }) as MenuItem),
+      // stacked (daemon/stack.ts): on another workspace's branch; its PR against that one's while it's open
+      ...(stackable.length && hasCap(view, 'ws.stack') ? [null, ...stackable.map(w => ({ label: `On top of ${w.name ?? w.id}`, icon: 'gitBranch', pill: w.branch, hint: p.on === w.id ? ON : undefined, tip: "Starts from its branch; once its PR merges, this one moves onto its base (a click)", run: () => set({ base: w.branch, on: w.id }) }) as MenuItem)] : []),
     ])
+  const stackable = view.workspaces.filter(w => w.project === p.project && w.kind === 'worktree' && !w.archived && !w.host && w.codespace === undefined && !!w.branch)
   // a preset's line: its command, or the agent and its args; none when it would only say its name again (codex: Codex)
   const presetSays = (x: (typeof view.presets)[number]) => {
     const acct = x.account && (x.account === HOME_ACCOUNT ? 'default sign-in' : view.settings.accounts?.find(a => a.id === x.account)?.name)
@@ -1075,7 +1078,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   // the prompt's toolbar, after +: the agent's model, effort and permission mode
   const lead = canModel && (
     <>
-      <button type="button" className="nw-pick" aria-haspopup="menu" data-tip="Its model" onClick={modelMenu}>
+      <button type="button" className="nw-pick" aria-haspopup="menu" data-grow-menu data-tip="Its model" onClick={modelMenu}>
         <span>{typed ? (models.includes(typed) ? cap(typed) : typed) : 'Default model'}</span>
         <Icon name="chevron" size={11} />
       </button>
@@ -1180,7 +1183,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               ) : (
                 <span className="nw-pick nw-base">
                   <Icon name="pr" />
-                  <input className="nw-chip-input" value={p.base} aria-label="Base branch" data-tip="The base branch: the worktree starts off it (any branch or ref, typed)" spellCheck={false} onChange={e => set({ base: e.target.value })} />
+                  <input className="nw-chip-input" value={p.base} aria-label="Base branch" data-tip={p.on ? `On top of ${view.workspaces.find(w => w.id === p.on)?.name ?? p.on}: its PR against that one's while it's open` : 'The base branch: the worktree starts off it (any branch or ref, typed)'} spellCheck={false} onChange={e => set({ base: e.target.value, on: undefined })} />
                   {branches.length > 0 && <IconButton icon="chevron" title="Pick the base branch" className="nw-chip-more" onClick={baseMenu} />}
                 </span>
               )}
@@ -2804,7 +2807,7 @@ export function ShowStrip({ tab, onClose, onCopy }: { tab: TabView; onClose: () 
 // failing one's output; over to you: Check again; a review's notes: Send to the agent. A pass with nothing to say
 // shows nothing here (the row and the step button say checked)
 const CHECK_MARK = { wait: '·', run: '', pass: '✓', fail: '✗', skip: '–' }
-export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide }: { tab: TabView; check: CheckRun; onAgain: () => void; onStop: () => void; onSend: (text: string) => void; onHide: () => void }) {
+export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen }: { tab: TabView; check: CheckRun; onAgain: () => void; onStop: () => void; onSend: (text: string) => void; onHide: () => void; onOpen?: (path: string, line?: number) => void }) {
   const failed = check.steps.find(s => s.state === 'fail')
   const note = check.review?.state === 'note' ? check.review.note : undefined
   if (check.status === 'passed' && !note) return null
@@ -2833,6 +2836,23 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide }: { ta
             <span className="check-mark">{s.state === 'run' ? <Glyph s="running" /> : CHECK_MARK[s.state]}</span>
             <span className="queue-text">{s.name}</span>
             {s.ms !== undefined && <span className="queue-n">{s.ms < 10000 ? `${(s.ms / 1000).toFixed(1)} s` : clock(s.ms)}</span>}
+            {s.state === 'fail' && s.fails && (
+              // its failed tests (shared/testFails.ts): a click opens one at its line in the side panel
+              <ul className="check-fails" aria-label="Failed tests">
+                {s.fails.tests.map(f => (
+                  <li key={`${f.file}|${f.name}`}>
+                    {f.file && onOpen ? (
+                      <button type="button" className="link" data-tip={`${f.file}${f.line ? `:${f.line}` : ''}`} onClick={() => onOpen(f.file!, f.line)}>
+                        {f.name}
+                      </button>
+                    ) : (
+                      <span>{f.name}</span>
+                    )}
+                  </li>
+                ))}
+                {s.fails.failed > s.fails.tests.length && <li className="muted">and {s.fails.failed - s.fails.tests.length} more</li>}
+              </ul>
+            )}
             {s.state === 'fail' && s.out && (
               <details className="check-out">
                 <summary>output</summary>

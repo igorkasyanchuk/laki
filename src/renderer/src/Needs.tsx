@@ -18,7 +18,7 @@ import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { isStale, STALE_AFTER } from './text'
 import { probablyDone, snoozeTimes } from '../../shared/nextStep'
-import { ask, Elapsed, Icon, type MenuItem, MidText, Num } from './ui'
+import { ask, Elapsed, Fold, Icon, type MenuItem, MidText, Num } from './ui'
 
 export type Need = { t: TabView; w: WorkspaceView }
 export type NeedsApi = {
@@ -155,7 +155,7 @@ export function NeedsList({ items: given, shut, onFold, api, next, staleAfter = 
           </span>
         )}
       </div>
-      {!shut && (
+      <Fold open={!shut}>{shown => shown && (
         <div className="needs-cards">
           {fresh.map(x => (g => (!g ? card(x) : g.items[0] === x ? <NeedGroup key={g.id} items={g.items} choices={g.choices} api={api} onApart={() => setApart(s => new Set(s).add(g.id))} onFail={failed} /> : null))(grouped.get(x.t.id)))}
           {api.phone && g.done.length > 1 && (
@@ -188,7 +188,7 @@ export function NeedsList({ items: given, shut, onFold, api, next, staleAfter = 
           )}
           {oldOpen && old.map(x => card(x, true))}
         </div>
-      )}
+      )}</Fold>
     </div>
   )
 }

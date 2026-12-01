@@ -11,8 +11,8 @@ import type { ReviewNote } from '../shared/reviewNotes.ts'
 import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { chmod, copyFile, lstat, readdir, readFile, readlink, rm, symlink } from 'node:fs/promises'
-import { accessSync, chmodSync, closeSync, constants as fsConstants, copyFileSync, linkSync, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, release, tmpdir, userInfo } from 'node:os'
+import { accessSync, chmodSync, closeSync, constants as fsConstants, copyFileSync, linkSync, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
@@ -22,7 +22,7 @@ import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePatter
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { logTail, move as moveFile, priorOf, readJson, syncDir, writeAtomic } from '../shared/conn.ts'
+import { logTail, move as moveFile, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, keyEvent, MASK, type TurnMark, type DigestRow, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, agentVars, ANSWER_WHY, answerOk, API,
@@ -31,7 +31,7 @@ import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, keyEvent, 
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, type Net, NET_OK, NET_NO, NET_HOST, netList, type PR, type PRAllow, prAllows, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
-  type MachineLoad, type View, type TurnChanges, type TabLoop, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, VIEWPORTS, viewportOf, type TabStuck } from '../shared/types.ts'
+  type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, VIEWPORTS, viewportOf, type TabStuck } from '../shared/types.ts'
 import { CAPS } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { emojiOf, isIconName, lookOf, setIconLook } from '../shared/icons.ts'
@@ -46,9 +46,9 @@ import { pictureIn } from './picture.ts'
 import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
-import { piDir, redact, transcriptOf } from './share.ts'
+import { redact, transcriptOf } from './share.ts'
 import { agentLogDrop } from './agentLog.ts'
-import { envJson, envRestore, envRetry, envScrub, envStash, envUnread } from './envKeys.ts'
+import { envRestore, envRetry, envScrub, envUnread } from './envKeys.ts'
 import { keysWhere, onKeys } from './keychain.ts'
 import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
@@ -65,7 +65,7 @@ import { type SignedOut, signedOutView, turnSignedOut } from './signin.ts'
 import type { McpAuth } from './mcpAuth.ts'
 import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
 import { appBinOk, appOf, helperBin, launcherOurs, lsAppExe } from '../shared/helper.ts'
-import { type GateBy, toolFlag, toolGate, toolGateOn, urlKey, scanWidgets, widgetDir, widgetEvent, widgetGates, widgetLogFile, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools } from './widgets.ts'
+import { type GateBy, toolFlag, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools } from './widgets.ts'
 import { artifacts, keepPublished, links, LINKS, type Published, publishedBy } from './artifacts.ts'
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
 import { phone, phoneLong, prune, pushed } from './phone.ts'
@@ -76,7 +76,7 @@ import { mcpShareStop, mcpShareWhere, sharedFor } from './mcpShare.ts'
 import { bgLeft, goalOf, goalSeen, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { capOver, capParse, capSet, capToolEnd, capView, costWarnParse, wsCost } from './cap.ts'
-import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, inside, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
+import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, startPending } from './schedule.ts'
 import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
 import { ghRepos, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
@@ -85,17 +85,22 @@ import { managedView, policy, policyAgent, policySettings, policyTick } from './
 import { alertShow } from './alerts.ts'
 import { hookCause, type HookWhy, nativeAgrees } from './hookHealth.ts'
 import { spotlightSet, tmSet } from './backup.ts'
-import { ownBoxOn, WRAP_NET, wrapProfile, wrapRefused } from '../shared/wrap.ts'
+import { ownBoxOn, WRAP_NET } from '../shared/wrap.ts'
 import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpOk, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
 import { toolsNew } from './wsTools.ts'
 import { SHELL_DIRS, SHELL_KINDS, shellKind, shellWord } from '../shared/shells.ts'
-import { proxyDrop, proxyFor, proxyUp } from './netProxy.ts'
+import { proxyDrop } from './netProxy.ts'
 import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
+import { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapCmd, wrapped, wrapSeen } from './wrapBox.ts'
+import { diskFullNow, lastSaved, save, saveFlush, saveNow, saveStop } from './stateSave.ts'
+export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
+export { diskFullNow, save, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
+export { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
 
 export const run = promisify(execFile)
 
-const statePath = join(dir, 'state.json')
+export const statePath = join(dir, 'state.json')
 export const runDir = join(dir, 'run')
 export const shell = process.env.SHELL || userInfo().shell || '/bin/zsh'
 // Settings › Terminal › Shell (shared/shells.ts): what a shell tab on this Mac starts, else the login shell; one picked
@@ -367,14 +372,9 @@ export function load() {
   slugActions() // actions from before slugs
 }
 
-// R4: a full disk (ENOSPC, a quota's EDQUOT) no longer throws out of whatever saved: the state stays in memory, the view
-// says so (diskFull: the bytes free), and it's written at the next save and every 30 s (main.ts' diskTick) until one
-// works. Any other error is thrown as before. <data>/test-disk-full: a test's full disk (a rig's daemon only)
-let diskFull: { free: number } | undefined
 export const machine: { load?: MachineLoad } = {} // #1: resources.ts loadTick's, while the Mac is short on memory or overloaded
 // Recording mode hides it (a private workspace, or one of a private project), as phone.ts' hidden
 export const recHidden = (id: string) => (w => !!w && !!state.settings?.recording && (!!w.private || !!state.projects.find(p => p.id === w.project)?.private))(state.workspaces.find(x => x.id === id))
-export const diskFullNow = () => diskFull
 // secret env values the Keychain didn't give as Laki started (envKeys.ts): asked again as an app window connects or
 // comes to the front (main.ts), a minute apart at most; the view's envUnread while any still waits
 let envTried = 0
@@ -404,39 +404,7 @@ export function roomFor(at: string, what: string) {
 // a tab's use (usedAt) on disk at most USED_SAVE behind: a crash (the battery out, no shutdown to save it) finds the
 // agents you used lately and restoreAll brings them back at once, not asleep as unused since some older save
 const USED_SAVE = Number(process.env.LAKI_USED_SAVE_MS ?? 60_000)
-let savedAt = 0
-export const used = (tab: Tab, now = Date.now()) => void ((tab.usedAt = now), now - savedAt >= USED_SAVE && save())
-export function save() {
-  savedAt = Date.now()
-  try {
-    if (inRig() && existsSync(join(dir, 'test-disk-full'))) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
-    // a name of its own each save (this pid and 4 random bytes): a second daemon, or a copy a crash left, never shares it
-    const tmp = `${statePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
-    const fd = openSync(tmp, 'wx', 0o600) // settings' env, the webhook's URL: yours alone
-    try {
-      try {
-        state.v = STATE_V // R7
-        envStash(state) // secret values into the Keychain: state.json has their names only
-        writeFileSync(fd, envJson(state, 2))
-        fsyncSync(fd) // on disk before the rename: a crash then leaves the old file or the new one, never an empty one
-      } finally {
-        closeSync(fd)
-      }
-      renameSync(tmp, statePath)
-    } catch (e) {
-      rmSync(tmp, { force: true }) // a full disk, a failed write: no half a state.json left beside it
-      throw e
-    }
-    syncDir(dir) // R7: the rename on disk too
-  } catch (e) {
-    if (!['ENOSPC', 'EDQUOT'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e
-    const first = !diskFull
-    diskFull = { free: freeBytes(dir) ?? 0 }
-    if (first) log('state not saved: the disk is full (kept in memory, tried again every 30 s)'), changed()
-    return
-  }
-  if (diskFull) (diskFull = undefined), log('state saved again: the disk has room'), changed()
-}
+export const used = (tab: Tab, now = Date.now()) => void ((tab.usedAt = now), now - lastSaved() >= USED_SAVE && save())
 
 // ---------- hooks: how agents report their state (absolute paths: they run from any shell)
 
@@ -456,7 +424,7 @@ const hookCmd = (st: string) => [...cliEnv, ...hookArgv.map(q), 'hook', st].join
 // where an agent's hook files are, and the command its hooks run (`<argv> hook <state>`): this Mac's `laki hook`, or
 // an SSH host's script (hostHooks)
 export type Hooks = { dir: string; argv: string[]; cmd: (st: string) => string }
-const localHooks: Hooks = { dir, argv: ['/usr/bin/env', ...cliEnv, ...hookArgv], cmd: hookCmd }
+export const localHooks: Hooks = { dir, argv: ['/usr/bin/env', ...cliEnv, ...hookArgv], cmd: hookCmd }
 
 // claude's settings files, one per mix of a tab's switches (claude takes one --settings): fast (fastMode), gated (an
 // extension's tool gate was on as the tab started: its PreToolUse hook is waited for, as it may answer). Else this Mac's
@@ -497,7 +465,7 @@ export function hookFiles(h: Hooks): Record<string, string> {
     ...(h === localHooks && { permissions: { allow: [`Bash(${LAKI_CLI} progress:*)`, `Bash(${LAKI_CLI} rename .:*)`, `Bash(${LAKI_CLI} pr .:*)`, `Bash(${LAKI_CLI} memory add .:*)`, `Bash(${LAKI_CLI} memory rm .:*)`] } }),
     // claude's own numbers (meters.ts' status line): Laki's script keeps them, then runs yours. Over a project's own
     // statusLine (--settings wins); this Mac's only: a host can't reach the daemon's files
-    ...(h === localHooks && statusOn() && { statusLine: { type: 'command', command: q(statusSh), padding: 0 } }),
+    ...(h === localHooks && statusOn() && { statusLine: { type: 'command', command: q(statusSh), padding: 0 } }), cleanupPeriodDays: Math.max(1, Math.round(Number(state.settings?.chatKeepDays) || CHAT_KEEP_DAYS)), // its transcripts' days (claude's 30 by default): the Reader, resume and search read them
   })
   // S12, S6: Laki's data folder isn't a sandboxed claude's to read (daemon.json's token, the phone's tap-key, Laki AI's
   // key, state.json, accounts, the pty host's pty.json and socket): its Bash commands (denyRead, the narrower allowRead
@@ -585,7 +553,7 @@ export function cliRemove() {
 // those other modules add (pluginFiles: skill.ts' /laki:extension, the extension guide, which core can't import)
 export const LAKI_CLI = `/usr/bin/env ${[...cliEnv, `LAKI_HOME=${dir}`, ...cliArgv].map(q).join(' ')}`
 export const pluginFiles: (() => Record<string, string>)[] = []
-const claudePlugin = (): Record<string, string> => ({
+export const claudePlugin = (): Record<string, string> => ({
   ...Object.assign({}, ...pluginFiles.map(f => f())),
   'claude-plugin/.claude-plugin/plugin.json': JSON.stringify({ name: 'laki', description: "Laki's commands for its tabs: /laki:new, /laki:extension, /laki:orchestrate", author: { name: 'Laki' } }, null, 2),
   'claude-plugin/commands/new.md': `---
@@ -1227,11 +1195,11 @@ export function view(): View {
     imgKey: urlKey('img'), // main.ts' GET /img: an extension's https pictures for the app window (L7)
     ...(flowsOn(state.settings) && { flows: state.flows?.map(flowView), flowFiles: flowFiles.at, flowHeard: flowFiles.heard }),
     api: API,
-    ...(diskFull && { diskFull }),
+    ...(diskFullNow() && { diskFull: diskFullNow() }),
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
     ...(envUnread() && { envUnread: envUnread() }),
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
-    ...(dndOn() && { dnd: { until: state.dnd!.until } }), // U8
+    ...(dndOn() && { dnd: { until: state.dnd!.until, ...(state.dnd!.open && { open: true }) } }), // U8; open: until it's turned off
     ...(state.digest && { digest: state.digest }),
     caps: CAPS,
     built: BUILT,
@@ -1462,7 +1430,7 @@ export function worktreeDo<T>(proj: Pick<Project, 'host' | 'path'>, run: () => P
   worktreeQueue.set(key, go.catch(() => {}))
   return go
 }
-function worktreeAdd(proj: Project, ...args: string[]) {
+export function worktreeAdd(proj: Project, ...args: string[]) {
   if (!proj.host) roomFor(args.find(a => isAbsolute(a)) ?? proj.path, 'make a worktree') // R4: where the worktree goes (the worktrees folder may be on another volume)
   const key = `${proj.host ?? ''}:${proj.path}`
   let own = ownWorkers.get(key)
@@ -2363,87 +2331,6 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   return { cmd: `${clear}${line}`, env }
 }
 
-// ---------- the macOS wrapper sandbox (a profile's wrap, shared/wrap.ts): the agent's command under sandbox-exec, its
-// profile made for this tab's worktree, every path realpath-ed and passed as a -D parameter (the line names env vars
-// only: "$LAKI_SB_…", never a path or the profile). Not on an SSH host, never with the agent's own sandbox on (sandboxed,
-// ownBoxOn: one can't nest), not for a tab restarted without it (tab.wrap false: tabUnbox)
-export function wrapped(tab: Tab) {
-  const pr = presetOf(tab)
-  const ws = state.workspaces.find(w => w.id === tab.workspace)
-  return process.platform === 'darwin' && tab.kind === 'agent' && pr?.wrap === 'macos' && tab.wrap !== false && isAgent(tab.preset ?? '') && !!ws && !ws.host && !sandboxed(tab) && !ownBoxOn(tab.preset!, pr.args, pr.env)
-}
-// sandbox-exec as PATH has it (/usr/bin/sandbox-exec; a test's fake first)
-export const sandboxBin = () => (inRig() && process.env.LAKI_TEST_NO_SANDBOX_EXEC === '1' ? undefined : (process.env.PATH ?? '').split(':').filter(Boolean).map(d => join(d, 'sandbox-exec')).find(f => existsSync(f))) // a test's Mac without it
-export const WRAP_MISSING = "macOS's sandbox-exec (/usr/bin/sandbox-exec) isn't on this Mac: the profile's wrapper sandbox can't start, so the agent doesn't (turn it off in its profile to run it without)"
-// a path as the sandbox sees it: its realpath, or its nearest folder's and the rest (one not made yet)
-export function realOf(p: string): string {
-  try {
-    return realpathSync(p)
-  } catch {
-    const up = dirname(p)
-    return up === p ? p : join(realOf(up), basename(p))
-  }
-}
-// what a wrapped agent and its hooks read in the data folder: claude's settings and plugin, opencode's
-// config folder, the status line's script, pasted pictures and files (laki hook's tool-gates: a stat, so not here).
-// ponytail: every workspace's images/ and files/, as claude's own sandbox gives them
-const wrapReads = () => [...new Set([...Object.keys(hookFiles(localHooks)), ...Object.keys(claudePlugin())].map(f => f.split('/')[0]))].map(f => join(dir, f)).concat(statusSh, join(dir, 'images'), join(dir, 'files'))
-function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { cmd: string; env: Record<string, string> } {
-  const bin = sandboxBin()
-  if (!bin) throw new Error(WRAP_MISSING)
-  const ws = state.workspaces.find(w => w.id === tab.workspace)!
-  const account = isAccountAgent(tab.preset ?? '') ? Object.values(accountEnv(accountFor(tab, presetOf(tab)?.account)))[0] : undefined // another of your accounts: its folder, in Laki's data folder
-  const { text, params } = wrapProfile({
-    agent: tab.preset as Agent,
-    worktree: realOf(ws.path),
-    home: realOf(homedir()),
-    gitDirs: gitWrites(ws.path, true).map(realOf), // the files git commit writes, never a worktree's whole git folder (its config.worktree: a program Laki's own git runs)
-    tmp: [realOf('/tmp'), dirname(realOf(tmpdir()))],
-    write: [...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
-    data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
-    allowRead: [...wrapReads(), join(dir, 'mcp', `${tab.id}.json`), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile)
-    net: presetOf(tab)?.net,
-    ptySock: realOf(ptySock()),
-  })
-  const via = presetOf(tab)?.net === 'list' ? proxyFor(tab.id) : undefined // its hosts through Laki's proxy (netProxy.ts), nothing else out
-  const proxy: Record<string, string> = via ? { HTTPS_PROXY: via, HTTP_PROXY: via, https_proxy: via, http_proxy: via, NO_PROXY: 'localhost,127.0.0.1', no_proxy: 'localhost,127.0.0.1' } : {}
-  const out: Record<string, string> = { ...env, ...proxy, LAKI_SB_PROFILE: text, LAKI_SB_CMD: line, ...(daemonPort && { LAKI_DAEMON_PORT: String(daemonPort) }) }
-  const ds: string[] = []
-  for (let i = 1; i < params.length; i += 2) (out[`LAKI_SB_D${ds.length}`] = params[i]), ds.push(`-D "$LAKI_SB_D${ds.length}"`)
-  return { cmd: `${q(bin)} -p "$LAKI_SB_PROFILE" ${ds.join(' ')} /bin/sh -c "$LAKI_SB_CMD"`, env: out }
-}
-// a write the wrapper refused, as the tab printed it (Operation not permitted for a path out of where it works): the
-// tab's boxed, its card's Restart without the wrapper
-function wrapSeen(tab: Tab, data: string) {
-  if (!/not permitted/i.test(data) || !wrapped(tab)) return
-  const path = wrapRefused(data)
-  const ws = state.workspaces.find(w => w.id === tab.workspace)
-  if (!path || !ws || path.startsWith(`${realOf(ws.path)}/`) || path.startsWith(`${ws.path}/`)) return
-  const r = rtOf(tab.id)
-  if (r.boxed?.cmd === path) return
-  r.boxed = { cmd: path, why: `The wrapper sandbox refused ${path}: it writes only in its worktree, its git folder, temp folders and its own config`, wrap: true }
-  changed()
-}
-
-// the wrapper's network proxy (netProxy.ts), up before tabs start again (main.ts): a wrapped tab on a list gets its
-// project's hosts now (netList, the card's Allow this domain at once), a refused one its card (boxed, with the host)
-export const netProxyUp = () =>
-  proxyUp(join(dir, 'net-proxy.json'), {
-    list: id => {
-      const t = state.tabs.find(x => x.id === id)
-      const ws = t && state.workspaces.find(w => w.id === t.workspace)
-      if (!t || !ws || !wrapped(t) || presetOf(t)?.net !== 'list') return
-      return netList(f => existsSync(join(ws.path, f)), t.preset ?? '', state.projects.find(p => p.id === ws.project)?.netAllow)
-    },
-    ports: () => (daemonPort ? [daemonPort] : []), // localhost's, through the proxy: never the daemon's
-    refused: (id, host) => {
-      const r = rtOf(id)
-      if (r.boxed?.host === host) return
-      r.boxed = { cmd: host, why: `The wrapper sandbox's network refused ${host}: it reaches only this profile's listed hosts`, host, wrap: true }
-      changed()
-    },
-  })
-
 // codex's sandbox: workspace-write, unless its mode or its profile's flags pick a sandbox already (read-only is
 // stricter; an approval flag alone picks none); its network on, so laki (the daemon on 127.0.0.1), npm and git push
 // work; the git folders git commit writes in writable
@@ -3342,7 +3229,7 @@ export function settingsSet(o: Settings, own = false) {
   changed()
   if ('diffStat' in o || 'fullReview' in o) void scanStats() // its numbers now, not at the next scan
   if ('radar' in o) void scanOverlaps()
-  if ('statusBridge' in o || 'storageDir' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
+  if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
   if (dirs(state.settings) !== dirsWere) scanWidgets() // the folders added or taken out, dev mode's (an agent's) too
   return state.settings
 }
@@ -3414,81 +3301,6 @@ export function uiReset() {
 }
 
 export const branchPrefix = () => state.settings?.branchPrefix?.trim() || 'laki/'
-
-// what a folder can open in, by macOS app name (open -a <app> <folder>)
-export const APPS: Record<string, string> = {
-  cursor: 'Cursor',
-  zed: 'Zed',
-  vscode: 'Visual Studio Code',
-  windsurf: 'Windsurf',
-  antigravity: 'Antigravity',
-  sublime: 'Sublime Text',
-  webstorm: 'WebStorm',
-  intellij: 'IntelliJ IDEA',
-  xcode: 'Xcode',
-  finder: 'Finder',
-  terminal: 'Terminal',
-  iterm: 'iTerm',
-  warp: 'Warp',
-  ghostty: 'Ghostty',
-}
-
-// what a file can also open in (the Files panel's right click)
-export const BROWSERS: Record<string, string> = {
-  safari: 'Safari',
-  chrome: 'Google Chrome',
-  firefox: 'Firefox',
-  arc: 'Arc',
-  brave: 'Brave Browser',
-  edge: 'Microsoft Edge',
-}
-const TERMINALS = ['terminal', 'iterm', 'warp', 'ghostty'] // a file opens its folder in them
-
-// the apps installed (Finder and Terminal always are); browsers are only for files
-export function apps() {
-  const dirs = ['/Applications', '/System/Applications/Utilities', join(homedir(), 'Applications')]
-  return Object.entries({ ...APPS, ...BROWSERS })
-    .filter(([id, name]) => id === 'finder' || dirs.some(d => existsSync(join(d, `${name}.app`))))
-    .map(([id, name]) => ({ id, name, ...(BROWSERS[id] && { browser: true }) }))
-}
-
-// open a workspace's (or a project's) folder, or a file in it, in an app; 'editor' is the one in Settings, 'default'
-// macOS's for the file
-// log: an extension's log file (its Logs tab's Show in Finder); storage: the file is the workspace's storage folder's
-// (an artifact the viewer can't show: its card's Open in editor), never on a host
-const openFail = (e: any): never => {
-  throw new Error(String(e.stderr || e.message).trim().split('\n')[0])
-}
-const LAUNCH = /\.(app|command|tool|terminal|workflow|pkg|mpkg|scpt|scptd|applescript|jar|fileloc|inetloc|webloc|afploc|ftploc|mailloc|newsloc|vncloc|atloc|prefpane|saver|mobileconfig)\/?$/i // fileloc and its kin open their target (a script there would run); a pane, saver or profile installs
-export async function openIn(o: { ws?: string; project?: string; widget?: string; log?: boolean; app: string; file?: string; storage?: boolean }) {
-  const file = !!(o.file && o.ws) || !!(o.widget && o.log)
-  const inWs = (w: Workspace) => (o.storage ? (w.storage && !w.host ? { ...w, path: w.storage } : openFail({ message: 'no storage folder' })) : w)
-  const path = o.widget && o.log ? widgetLogFile(o.widget) : file ? inside(inWs(findWs(o.ws!)), o.file!) : o.ws ? inWs(findWs(o.ws)).path : o.widget ? widgetDir(o.widget) : findProject(o.project ?? '').path
-  const pid = o.ws ? findWs(o.ws).project : o.widget ? undefined : findProject(o.project ?? '').id // editors are by id
-  const host = o.ws ? (o.storage ? undefined : findWs(o.ws).host) : o.widget ? undefined : findProject(o.project ?? '').host
-  return openPath(path, o.app, pid, host, file)
-}
-// a path (the daemon's own: openIn's, a rule file agentContext lists) in an app; editor: the project's, else Settings'
-export async function openPath(path: string, as: string, pid?: string, host?: string, file = true) {
-  const s = state.settings ?? {}
-  const app = as === 'editor' ? (pid && s.editors?.[pid]) || s.editor || 'cursor' : as
-  if (host) {
-    // a folder or file on an SSH host: the editors with Remote - SSH open it there
-    const scheme = ({ vscode: 'vscode', cursor: 'cursor', windsurf: 'windsurf' } as Record<string, string>)[app]
-    if (!scheme) throw new Error(`${APPS[app] ?? BROWSERS[app] ?? 'That app'} can't open a folder on ${host}: Cursor, VS Code or Windsurf can (Remote - SSH)`)
-    return void (await run('open', [`${scheme}://vscode-remote/ssh-remote+${host}${path.split('/').map(encodeURIComponent).join('/')}`]).catch(openFail))
-  }
-  if (app === 'custom') {
-    if (!s.editorCmd?.trim()) throw new Error('set the editor command in Settings (⌘,)')
-    return void (await run(shell, ['-lc', `${s.editorCmd} "$1"`, 'editor', path], { timeout: 20000 }).catch(openFail))
-  }
-  const name = APPS[app] ?? BROWSERS[app]
-  if (!name && app !== 'default') throw new Error(`no app ${app}`)
-  // L11: a file that would run (an app, a .command, an executable) is shown in Finder, never opened, by default
-  const runs = file && app === 'default' && (LAUNCH.test(path) || (st => !!st?.isFile() && (st.mode & 0o111) !== 0)(statSync(path, { throwIfNoEntry: false })))
-  const args = app === 'default' || app === 'finder' ? [...((file && app === 'finder') || runs ? ['-R'] : []), path] : ['-a', name, file && TERMINALS.includes(app) && !statSync(path, { throwIfNoEntry: false })?.isDirectory() ? dirname(path) : path]
-  await run('open', args).catch(openFail)
-}
 
 export const CLOSED_MAX = 10
 // keep: a tab you closed (tabClose), kept for ⇧⌘T; not one that exited, nor a Run ▾ tab's or a workflow's cleanup
@@ -4186,7 +3998,7 @@ async function spareTake(proj: Project, path: string, branch: string, base: stri
 }
 export const spareTick = () => void state.projects.map(p => (state.settings?.spareWorktree ? spareMake(p) : spareDrop(p)).catch(() => {}))
 
-async function copyIncludes(proj: Project, ws: Workspace) {
+export async function copyIncludes(proj: Project, ws: Workspace) {
   await cloneDirs(proj, ws)
   const list = projectConfig(ws).copy
   const pats = (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && !!p.trim()).map(p => `--exclude=${p.trim()}`)
@@ -4856,7 +4668,8 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
   if (state.settings?.devMode) queueMicrotask(() => r.status !== was && wsLog({ id: tab.workspace }, `${tab.name}: ${was} → ${r.status}${p.state !== r.status ? ` (${p.state})` : ''}${tab.queue?.length ? `, ${tab.queue.length} queued` : ''}`))
   // claude's Stop while subagents it started in the background still work: paused, not done (they report back as a new
   // turn, then its real Stop). Its ● and the done notice wait for that; sweepRunning leaves it running meanwhile
-  // ponytail: agents only (subagent, workflow, teammate); a background shell or monitor may run for good
+  // ponytail: agents only (subagent, workflow); a background shell or monitor may run for good, and a teammate is
+  // "running" for as long as its team lives, idle or not (bgAgents)
   if (p.state === 'idle' && pl.hook_event_name === 'Stop' && bgAgents(pl.background_tasks)) {
     r.status = 'running'
     r.bg ??= Date.now()
@@ -5062,9 +4875,13 @@ export function goalTick() {
   if (!goalHeld.size && goalTimer) (clearInterval(goalTimer), (goalTimer = undefined))
 }
 
-// a Stop's background_tasks (claude's): any agent's still going
+// a Stop's background_tasks (claude's): any agent's still going. Not a teammate's (an agent team's): claude keeps its
+// status "running" from its start to its shutdown, idle or working (its idle flag isn't in the hook's list), so a team
+// held the tab running long after the last turn. ponytail: a teammate still working shows the turn done (and a laki wait
+// or a workflow's block goes on); its report to the lead starts the next turn. Upgrade: claude's TeammateIdle hook, each
+// teammate's own state
 const bgAgents = (tasks: unknown) =>
-  Array.isArray(tasks) && tasks.some(t => /^(subagent|workflow|teammate)$/.test(t?.type) && !/^(completed?|done|failed|killed|stopped|cancell?ed|error)$/i.test(String(t?.status ?? '')))
+  Array.isArray(tasks) && tasks.some(t => /^(subagent|workflow)$/.test(t?.type) && !/^(completed?|done|failed|killed|stopped|cancell?ed|error)$/i.test(String(t?.status ?? '')))
 
 // an agent's estimate of how far along its task is (laki progress, MCP's laki_progress; the skill asks for one every
 // 20-30 s while LAKI_PROGRESS is set): on its tab until the turn ends
@@ -5148,11 +4965,11 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
   if (p.enter === false && asleep.has(tab.id)) throw new Error(`${tab.name} is asleep: look at it to wake it, then send again`)
   const woke = wake(tab.id) // running until it's up: what's sent waits for that (below)
   const s = sessions.get(tab.id)
-  if (!s || s.exited) throw new Error(`${tab.name} isn't running`)
+  if ((!s || s.exited) && !(woke && asleep.has(tab.id))) throw new Error(`${tab.name} isn't running`) // still asleep: its workspace's Resume first (resources.ts wake), queued
   const r = rtOf(tab.id)
   if (p.enter === false) {
     if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`) // the text would be keys to its question
-    return typeInto(s, textFor(tab, p.text), false), { tab: tab.id, sent: true }
+    return typeInto(s!, textFor(tab, p.text), false), { tab: tab.id, sent: true } // never asleep here (above)
   }
   if (tracked(tab) && capOver(tab.workspace)) {
     // over its workspace's spend cap (cap.ts): it waits in the queue until you add to the cap or remove it
@@ -5166,7 +4983,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
     // its profile's Send into the running turn (claude, codex, on unless false: both read what's typed while they work): typed now,
     // unless it asks something, hit a limit, is waking, or has a queue (that goes first, in order)
     if (p.steer && r.status === 'running' && !r.limit && !woke && !tab.queue?.length && steerable(tab)) {
-      typeInto(s, textFor(tab, p.text))
+      typeInto(s!, textFor(tab, p.text)) // not woke: its live session
       changed()
       return { tab: tab.id, sent: true, steered: true }
     }
@@ -5178,7 +4995,7 @@ export function send(p: { target: string; text: string; whenIdle?: boolean; ente
       return { tab: tab.id, queued: tab.queue.length }
     }
   }
-  typeInto(s, textFor(tab, noteFirst(tab, p.text)))
+  typeInto(s!, textFor(tab, noteFirst(tab, p.text))) // woken ones are running: queued above
   promptTyped(tab, p.text)
   if (tracked(tab)) r.status = 'running'
   changed()
@@ -5273,15 +5090,15 @@ function dndNote(tab: Tab, kind: 'done' | 'wait', text: string) {
   state.dnd!.log = [...state.dnd!.log.filter(x => x.tab !== tab.id || x.kind !== kind), { kind, tab: tab.id, text: line }].slice(-DND_LOG) // a tab's last of each
 }
 turnEnds.add((tab, o) => void (o.limit || dndNote(tab, 'done', o.failed ? `stopped: ${o.last ?? ''}` : (o.last ?? ''))))
-export function dndSet(o: { minutes?: unknown; until?: unknown; off?: unknown; seen?: unknown }) {
+export function dndSet(o: { minutes?: unknown; until?: unknown; off?: unknown; seen?: unknown; on?: unknown }) {
   if (o.seen) return delete state.digest, save(), changed(), { seen: true }
   if (o.off) return dndEnd()
-  const until = typeof o.until === 'number' ? o.until : Date.now() + Math.max(1, Math.min(24 * 60, Number(o.minutes) || Number(state.settings?.quietMinutes) || 60)) * 60_000 // none: Settings › Notifications' default
+  const until = o.on === true ? Date.now() + 7 * 864e5 - 60_000 : typeof o.until === 'number' ? o.until : Date.now() + Math.max(1, Math.min(24 * 60, Number(o.minutes) || Number(state.settings?.quietMinutes) || 60)) * 60_000 // none: Settings › Notifications' default // on: until it's off (laki quiet on: macOS Focus's Shortcuts automation); ponytail: a week, the most a Quiet takes
   if (!(until > Date.now()) || until > Date.now() + 7 * 864e5) throw new Error('until when? 30 minutes, an hour, or a time in the next week')
-  state.dnd = { since: state.dnd?.since ?? Date.now(), until, prs: state.dnd?.prs ?? prSnap(), log: state.dnd?.log ?? [] }
+  state.dnd = { since: state.dnd?.since ?? Date.now(), until, ...(o.on === true && { open: true }), prs: state.dnd?.prs ?? prSnap(), log: state.dnd?.log ?? [] }
   save()
   changed()
-  return { until }
+  return { until, ...(o.on === true && { open: true }) }
 }
 // what happened meanwhile: the tabs that wait still (their ask's first line), the turns that ended (their answer's), the
 // PRs that moved

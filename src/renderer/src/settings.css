@@ -43,3 +43,8 @@
 .open-risk { flex: none; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--muted); font-size: var(--fs-1); white-space: nowrap; }
 .open-risk.risk-anyone { color: var(--error); border-color: color-mix(in srgb, var(--error) 50%, transparent); }
 .open-risk.risk-full { color: var(--waiting); border-color: color-mix(in srgb, var(--waiting) 50%, transparent); }
+/* Settings › Notifications › Follow macOS Focus (Settings.tsx FocusQuiet): its steps and the two commands */
+.focus-quiet > summary { cursor: var(--cur-act); list-style: none; }
+.focus-quiet > ol { margin: var(--sp-3) 0; padding-left: var(--sp-6); display: grid; gap: var(--sp-2); }
+.focus-cmd { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; flex-wrap: wrap; }
+.focus-cmd > code { user-select: all; }

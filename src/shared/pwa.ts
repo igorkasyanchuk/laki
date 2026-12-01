@@ -25,8 +25,15 @@ export function manifestOf() {
 // only device can't start agents: Needs you instead); needs, the Needs you list; last, the workspace you had open (App's
 // laki.ws) if it's still there, else nothing. Locked (a PIN or passkey pending, no view yet): wait, the fragment kept.
 // undefined: not a shortcut, the fragment left alone
-export type ShortcutGo = { to: 'new' } | { to: 'needs' } | { to: 'ws'; ws: string } | { to: 'none' } | { to: 'wait' }
+// Continue on phone (a workspace's ⋯, Review's head): #ws=<id>&tab=<id>&panel=<name>, the workspace, its tab and side
+// panel; a pairing link's k (or t) beside it is api.ts' and is skipped here. Only a live workspace; tab and panel as given
+export type ShortcutGo = { to: 'new' } | { to: 'needs' } | { to: 'ws'; ws: string; tab?: string; panel?: string } | { to: 'none' } | { to: 'wait' }
 export function shortcutOf(hash: string, o: { locked: boolean; level?: 'answer' | 'full'; workspaces?: { id: string; archived?: boolean }[]; last?: string | null }): ShortcutGo | undefined {
+  const at = spotOf(hash)
+  if (at) {
+    if (o.locked) return { to: 'wait' }
+    return o.workspaces?.some(x => x.id === at.ws && !x.archived) ? { to: 'ws', ...at } : { to: 'none' }
+  }
   const s = /^#(new|needs|last)$/.exec(hash)?.[1]
   if (!s) return
   if (o.locked) return { to: 'wait' }
@@ -34,4 +41,19 @@ export function shortcutOf(hash: string, o: { locked: boolean; level?: 'answer' 
   if (s === 'needs') return { to: 'needs' }
   const w = o.workspaces?.find(x => x.id === o.last && !x.archived)
   return w ? { to: 'ws', ws: w.id } : { to: 'none' }
+}
+
+// the fragment's spot, or undefined when it names no workspace
+export function spotOf(hash: string): { ws: string; tab?: string; panel?: string } | undefined {
+  const h = new URLSearchParams(hash.replace(/^#/, ''))
+  const ws = h.get('ws')
+  if (!ws) return
+  const tab = h.get('tab') || undefined
+  const panel = h.get('panel') || undefined
+  return { ws, ...(tab && { tab }), ...(panel && { panel }) }
+}
+// the address to open it at: the remote page's origin only (never its pairing link's #t= or #k=, nor a PIN)
+export function continueLink(url: string, at: { ws: string; tab?: string; panel?: string }): string {
+  const h = new URLSearchParams({ ws: at.ws, ...(at.tab && { tab: at.tab }), ...(at.panel && { panel: at.panel }) })
+  return `${new URL(url).origin}/#${h}`
 }

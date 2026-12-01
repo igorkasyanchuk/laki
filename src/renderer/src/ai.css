@@ -46,3 +46,7 @@
 .narrow .ai-examples { grid-template-columns: minmax(0, 1fr); }
 .ai-call { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1) var(--sp-5); padding: var(--sp-4) var(--sp-5); font-size: var(--fs-3); }
 .ai-ok { display: grid; place-items: center; }
+
+/* a message queued behind Laki AI's answer (Ai.tsx, Specs.tsx' chat): in both pages' own files, out of the first load */
+.ai-queued { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border: 1px dashed var(--line); border-radius: var(--r-l); background: var(--panel); font-size: var(--fs-3); }
+.ai-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

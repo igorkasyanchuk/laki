@@ -1926,3 +1926,21 @@ test("laki_schedule_set: only what's given, by scheduleSet's names; Laki AI's wo
   await aiRpc(rpc)('flowSave', { id: 'x', text: '', by: 'agent' })
   assert.equal(sent[1][1].by, 'ai')
 })
+
+test('Continue on phone: continueLink has the origin and the spot only; shortcutOf routes it once unlocked, a pairing k beside it skipped', async () => {
+  const { continueLink, shortcutOf, spotOf } = await import('../src/shared/pwa.ts')
+  const link = continueLink('https://a-b.trycloudflare.com/x?y=1#t=secret&k=pin', { ws: 'w 1', tab: 't2', panel: 'review' })
+  assert.equal(link, 'https://a-b.trycloudflare.com/#ws=w+1&tab=t2&panel=review')
+  assert.doesNotMatch(link, /secret|pin|[#&][tk]=/)
+  assert.equal(continueLink('https://h.example', { ws: 'a' }), 'https://h.example/#ws=a')
+  assert.deepEqual(spotOf(new URL(link).hash), { ws: 'w 1', tab: 't2', panel: 'review' })
+  assert.deepEqual(spotOf('#k=abc&ws=a'), { ws: 'a' })
+  assert.equal(spotOf('#k=abc'), undefined)
+  assert.equal(spotOf('#new'), undefined)
+  const workspaces = [{ id: 'a' }, { id: 'old', archived: true }]
+  assert.deepEqual(shortcutOf('#ws=a&tab=t&panel=files', { locked: true }), { to: 'wait' })
+  assert.deepEqual(shortcutOf('#k=abc&ws=a&tab=t&panel=files', { locked: false, workspaces }), { to: 'ws', ws: 'a', tab: 't', panel: 'files' })
+  assert.deepEqual(shortcutOf('#ws=old', { locked: false, workspaces }), { to: 'none' })
+  assert.deepEqual(shortcutOf('#ws=gone', { locked: false, workspaces }), { to: 'none' })
+  assert.equal(shortcutOf('#k=abc', { locked: false, workspaces }), undefined)
+})

@@ -95,7 +95,7 @@ bytes of `memoryNote` (what claude's `--append-system-prompt` and codex's instru
 (`tomlServers`: a TOML subset, `[mcp_servers.<name>]` and its `.env`; a project's `.codex/config.toml` too); env and
 headers by name only, a token-shaped string, a URL's password and the value after a `--token`/`--api-key`… masked. No
 health: `claude mcp list` starts every server, so it's typed for you (*Check health…*), not run. `agentContextOpen`
-opens one of the listed files only (core's `openPath`, the editor). The page (SettingsAgents.tsx `WhatItSees`):
+opens one of the listed files only (openIn.ts' `openPath`, the editor). The page (SettingsAgents.tsx `WhatItSees`):
 Settings › Agents & profiles › Claude Code or Codex › *What it sees*, and a workspace's Info (*What claude sees*: the
 dialog `{ sees, in }`); *Add a server…*, *Remove…* and *Check health…* open a terminal in the project with the agent's
 `mcp add`, `mcp remove <name> -s <scope>` or `mcp list` typed, not run (App's `termType`, Welcome's way). Never a write
@@ -355,7 +355,10 @@ takes as "attach again" (a wake, Enter on an ended agent).
 #7 Suspend and Resume (`resources.ts` `suspendSync`): once every agent of a worktree workspace is asleep, its project's
 `suspend` script runs there (`wsScript`: its env, two minutes at most, development mode's log); `ws.suspended` is saved,
 and `resume` runs as one is up again (a wake, or a restart's tab started by a look: sleepTick checks). One at a time per
-workspace (`wsQ`). Not on SSH hosts or codespaces. The woken agent starts beside Resume, not after it.
+workspace (`wsQ`). Not on SSH hosts or codespaces. A woken agent of a suspended workspace with a Resume script waits for
+it (`wake`: `waking` counts it up for `suspendSync`, which queues Resume; a gray line says so in its pane; `waitResume`, then
+`spawnTab`): its services are up before it runs a command. A Resume that fails or passes its two minutes is logged and the
+agent starts all the same; a message sent meanwhile is queued (core's `send`) and goes once it's up.
 
 ### Terminal queries
 
@@ -426,7 +429,7 @@ Electron's Node snapshot for `ELECTRON_RUN_AS_NODE` children (electron/electron#
 isn't in 45.2.3's notes (the newest stable on Nov 6, 2026): no release past 45.2.2 is known to have it.
 
 Claude gets `--settings <data>/claude-settings.json` (`claudeFile`: `-fast` for `fastMode`, `-gated` when an extension's
-tool gate is on as the tab starts, `existsSync(toolFlag())`; `hookFiles` writes every mix) and, on this Mac (not a host: no laki CLI there), `--plugin-dir
+tool gate is on as the tab starts, `existsSync(toolFlag())`; `hookFiles` writes every mix, each with `cleanupPeriodDays`: settings.chatKeepDays, `CHAT_KEEP_DAYS` 365 unset, at least 1; claude's own 30 would delete the transcripts the Reader, resume and search read; `settingsSet` writes them again; a claude started outside Laki keeps its own) and, on this Mac (not a host: no laki CLI there), `--plugin-dir
 <data>/claude-plugin` (`claudePlugin`, written by `writeHooks`): a plugin named laki whose `commands/new.md` is
 `/laki:new <task> [with <agent>]`, a new workspace in this project through `laki new .` (the CLI's `.`: the project of
 `$LAKI_WORKSPACE`'s workspace; `allowed-tools` lets it run only that `laki new` unasked); the laki skill's more.md says the same for the other agents.
@@ -450,7 +453,7 @@ whole CLI; `laki hook` through the CLI imports it), and map to states:
 | UserPromptSubmit, Pre/PostToolUse | running |
 | PermissionRequest | waiting, and the tab's `perm` (the tool, what it touches, the rule, an Edit's, MultiEdit's or Write's change: `permDiff`, a Write's file read first only inside its workspace, `priorOf`): prints nothing, so claude asks in its own menu. F15: one that touches a glob of the project's `alwaysAsk` (shared/ask.ts `alwaysAskOf`: an Edit, Write or MultiEdit of it, a Bash command naming it) is held from every rule (runtime `held`, the view's `tab.held`: its card's *Asked because it touches*; logged); your Allows in a row of one kind (`streakOf`: a command's first words, a file's folder; never a risky, chained or outside one, nor an interpreter or shell's first word alone, `RUNS_CODE`: `node -e …` would make a rule of `node`) are counted per project in `state.askStreaks` by main.ts' `answer` and a phone's tap (phone.ts) only (a rule's own Allow isn't), and at `STREAK_AT` askStreak.ts shows one notice with choices (Make it a rule: `projectSet`'s allow; No; Don't suggest again: `state.ruleNo`), each logged; a Deny resets its count, `streakReset` (a failed Done check, `turnUndo`, `turnRewind`, `hunkUndo`, `fileUndo`) the project's. F14: one a project rule matches (`project.allow`, shared/ask.ts `allowRuleOf` by tool and what) isn't told (`told`: Do not disturb, clients, phone, turn.waiting); core's `autoAllow` waits up to 3 s for its menu, checks it again with the menu (yes first, no last), then `answer`s the first choice, counts `hits`, logs it (daemon.log, the workspace's) and keeps it on the tab (`allowed`, the last 20: the Reader's *allowed by rule*); one it can't answer is told as any |
 | Notification (permission prompts) | waiting |
-| Stop | idle, plus the last answer, then delivers the next queued message; with `background_tasks` of agents still going (subagent, workflow, teammate: `bgAgents`), running instead (`Runtime.bg`: no ●, no done notice, no turn's end; sweepRunning leaves it `BG_MAX`): they report back as a new turn |
+| Stop | idle, plus the last answer, then delivers the next queued message; with `background_tasks` of agents still going (subagent, workflow: `bgAgents`; not a teammate, "running" from its start to its team's shutdown, idle or not), running instead (`Runtime.bg`: no ●, no done notice, no turn's end; sweepRunning leaves it `BG_MAX`): they report back as a new turn |
 | StopFailure | usage limit (`limits.ts`) |
 | PreCompact | running and `compacting` (the tab and row say *Compacting…*) until its next hook (SessionStart, source compact) |
 
@@ -573,6 +576,21 @@ workspace an agent makes takes its own workspace's (`toolsNew`, by `from`). #5 S
 other agents' skills a Claude Code tab lacks are links in `<data>/shared-skills/skills` (a plugin, `--plugin-dir`),
 rebuilt at each start; a Pi tab gets `--skill` each. Codex and the rest can't take one for a session.
 
+### Stacked workspaces (`daemon/stack.ts`)
+
+`wsNew`'s `on` (`laki new --on <ws>`, the new-workspace page's base menu *On top of …*, `ws.stack` cap): a worktree cut
+from that workspace's branch (`stackNew`: its base the parent's branch, `parent`, `parentBase` the parent's base then,
+`parentTip` its branch's commit then; refused for another project's, an archived one or a `base` that isn't the
+parent's branch). Ship (ship.ts) opens its PR against the parent's branch while the parent's PR is open, else the
+parent's base (`stackBase`). The PR scan, seeing the parent's PR merged, sets the children's `parentMerged`
+(`stackMerged`): nextStep's `restack`, *Move onto <base>* (a click: `wsRestack`, AGENT_NO, not while its agent works):
+`git rebase --onto <the parent's base> <where the two branches part, else parentTip>`, or `git merge <base>` where the
+project merges with merge commits (`config.mergeMethod`); conflicts put back and over to its agent (as `wsUpdate`); then
+its base is that one, the stacking fields go, and with an open PR its branch is pushed with `--force-with-lease` and
+`gh pr edit <n> --base <base>`. The sidebar draws a child right under its parent, indented (App's `underParent`,
+`.ws-child`); deleting or archiving a parent with children says so in its question (App's `rmFacts`, `rmVerdict`'s
+`kids`). ponytail: one level: a child of a child moves onto its own parent's base the same way.
+
 ### Presets
 
 `settings.presets` (default: plain `claude` and `codex`) say how agents start: `agent` (claude, codex,
@@ -642,7 +660,7 @@ starts it again, its chat resumed. ponytail: codex's denials reach no hook, so i
 The macOS wrapper sandbox (a profile's `wrap: 'macos'`, `shared/wrap.ts`; Settings' *Wrapper sandbox (macOS)*, `laki
 preset set <name> --wrap|--no-wrap`): for an agent whose own sandbox is off or that has none (wrap.ts' header lists each
 agent's, from its docs: OpenCode has none; agy's `--sandbox` and Grok's are theirs, off unless a profile's flags (Grok's env too) turn them
-on, `ownBoxOn`). core's `wrapped(tab)` (a Mac, this Mac's workspace, not `sandboxed`, not `ownBoxOn`, the tab's
+on, `ownBoxOn`). wrapBox.ts' `wrapped(tab)` (core re-exports it, `sandboxBin`, `realOf`, `WRAP_MISSING`, `netProxyUp`) (a Mac, this Mac's workspace, not `sandboxed`, not `ownBoxOn`, the tab's
 `wrap` not false) makes `agentCmd` return `wrapCmd`: `<sandbox-exec> -p "$LAKI_SB_PROFILE" -D "$LAKI_SB_D0" … /bin/sh -c
 "$LAKI_SB_CMD"`, the profile and every path in the tab's env, never in the line. `wrapProfile`: allow default, deny writes
 but the worktree, `gitWrites`' folders, /tmp and $TMPDIR's folder, the agent's own (`AGENT_WRITES`), its storage folder, its
@@ -753,7 +771,7 @@ shell, daemon.log's line and once a run a notice. `termShells`: `/etc/shells` an
 login one, or `check` one path (Settings' picker checks before it sets, so a bad one never holds back the rest). The
 user's alone: AGENT_SETTINGS_NO, REMOTE_KEYS.
 
-`state.json` keeps projects, workspaces, tabs and resume ids (`save`: `v` stamped (`STATE_V`), fsync, rename, the folder
+`state.json` keeps projects, workspaces, tabs and resume ids (stateSave.ts. `save` marks it changed and writes once `SAVE_MS`, 80 ms, later (one unref'd timer: a burst of hooks or a scan is one write); `saveNow` writes at once: main.ts' `call()` flushes after every RPC but `SAVE_LATER`'s busy ones (hook, input, resize, seen…), so an answer means it's on disk; `saveStop` at shutdown, before a restore's state.json moves in, and a crash's flush; a write over 20 ms counted, logged once a minute with the worst; `saveBurst` is a test's (inRig). `saveNow`: `v` stamped (`STATE_V`), fsync, rename, the folder
 fsynced; `load` copies one that reads as today's `state.json.bak-YYYY-MM-DD` (R7: one a day, the 7 newest kept), and
 moves one that doesn't to `state.json.broken-<ms>`, then loads the newest backup that reads (then 0.47's `.bak`): never
 empty over it). One with a higher `v` than this build's (a newer Laki's) is copied to `state.json.v<N>` before the first

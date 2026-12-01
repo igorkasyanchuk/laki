@@ -1,3 +1,32 @@
+/* the full review's own rules, out of the window's first load (styles.css' order kept: before this file's) */
+.full-review { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--bg); font-size: var(--fs-3); }
+.full-review:focus { outline: none; } /* it takes the keyboard as it opens (j k v c): no ring for that */
+.fr-keys-btn { flex: none; padding: 1px var(--sp-4); font-size: var(--fs-1); }
+.fr-cols { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; } /* FullReview sets the widths */
+.fr-filter { display: flex; align-items: center; gap: var(--sp-3); margin: 8px 8px 0; padding: 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); color: var(--muted); }
+.fr-filter input { flex: 1; min-width: 0; border: none; background: none; padding: var(--sp-2) 0; font-size: var(--fs-2); color: var(--fg); }
+.fr-strip { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); padding: var(--sp-4) 0; border: none; border-left: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: var(--cur-act); font: inherit; font-size: var(--fs-2); }
+.fr-strip:hover { color: var(--fg); background: var(--hover); }
+.fr-talk-head { margin: 6px 0 0; font-size: var(--fs-2); color: var(--muted); }
+.fr-talk { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.fr-why { white-space: nowrap; font-family: var(--ui-font, inherit); }
+.fr-files, .fr-notes { overflow: auto; background: var(--panel); }
+.fr-notes h3 { margin: 0; font-size: var(--fs-3); display: flex; align-items: center; gap: var(--sp-3); }
+.fr-viewed { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-2); font-family: var(--mono); font-size: var(--fs-1); }
+.fr-next { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: var(--fs-2); } /* FullReview's Next: every file viewed */
+.fr-next kbd { margin-left: var(--sp-3); opacity: 0.8; }
+.fr-shape button, .fr-shape button:first-child, .fr-shape button:last-child { display: inline-grid; place-items: center; height: var(--h-s); margin: 0; padding: 0 var(--sp-2); border: none; border-radius: var(--r-s); background: none; color: var(--muted); }
+.fr-diff { overflow: auto; padding-bottom: 40px; }
+.fr-files .fr-pin { display: inline-flex; padding: 1px; border: none; background: none; color: var(--muted); opacity: 0; cursor: var(--cur-act); }
+.fr-pr h3 { margin: 0; font-size: var(--fs-3); line-height: 1.35; }
+.fr-viewed-box { gap: var(--sp-2); font-family: var(--ui-font, inherit); font-size: var(--fs-2); color: var(--muted); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-m); }
+.fr-thread, .fr-inline { position: sticky; left: 8px; width: calc(100% - 16px); margin: 4px 8px 6px; white-space: normal; font-family: var(--ui-font, inherit); }
+.fr-inline { display: flex; gap: var(--sp-3); align-items: baseline; padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); cursor: var(--cur-act); font-size: var(--fs-2); }
+.fr-note { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.fr-quote { display: block; font-size: var(--fs-1); color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.fr-note-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.fr-note textarea { width: 100%; resize: vertical; font: inherit; }
+.fr-send { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; margin-top: auto; padding-top: var(--sp-4); position: sticky; bottom: 0; background: var(--panel); }
 /* The full review, the Review tab (FullReview.tsx): out of the window's first load, it loads with it (npm run size) */
 .fr-talk .sp-comment-by .sp-copy { margin-left: 0; }
 .fr-head { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }

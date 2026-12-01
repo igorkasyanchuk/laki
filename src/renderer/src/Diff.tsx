@@ -246,6 +246,11 @@ export function Near({ root, lines, map, on, first, children }: { root: RefObjec
     </div>
   )
 }
+const capture = (el: Element, id: number) => {
+  try {
+    el.setPointerCapture(id)
+  } catch {} // a pointer already gone (a synthetic one): its move just isn't followed
+}
 export function ChangeMap({ at }: { at: RefObject<HTMLElement | null> }) {
   const [m, setM] = useState<{ marks: MapMark[]; left: number; top: number; h: number; frame: [number, number] } | null>(null)
   const drag = useRef(false)
@@ -292,7 +297,7 @@ export function ChangeMap({ at }: { at: RefObject<HTMLElement | null> }) {
       className="cmap"
       aria-hidden
       style={{ left: m.left, top: m.top, height: m.h }}
-      onPointerDown={e => (e.currentTarget.setPointerCapture(e.pointerId), (drag.current = true), go(e))}
+      onPointerDown={e => (capture(e.currentTarget, e.pointerId), (drag.current = true), go(e))}
       onPointerMove={e => drag.current && go(e)}
       onPointerUp={() => (drag.current = false)}
       onPointerCancel={() => (drag.current = false)}

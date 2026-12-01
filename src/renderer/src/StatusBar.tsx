@@ -8,6 +8,7 @@ import { Icon, IconButton, type MenuItem, MidText, Num } from './ui'
 import { conflictWords, PRStatus } from './Info'
 import { reviewFileGo } from './reviewFile'
 import { LOCKFILE } from '../../shared/overlap'
+import { tabAgent } from '../../shared/install'
 import { TunnelButton } from './Tunnel'
 import { TurnButton } from './TurnStrip'
 import { WidgetStrip } from './Widgets'
@@ -209,12 +210,12 @@ export function statusBarOf(app: AppCtx) {
               ))}
             </>
           )}
-          {tracked.length > 0 && ws?.browser === undefined && <UsageButton key={tracked.join()} accounts={settings.accounts} asks={settings.usage} onAsk={agent => call('settingsSet', { usage: { ...settings.usage, [agent]: true } })} load={() => api.call<AgentUsage[]>('usage').then(limits)} credits={hasCap(view, 'ai.credits') ? () => api.call<AiCredits | null>('aiCredits') : undefined} onDays={() => setDialog('usage')} onUse={(agent, id) => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: id } }).catch(() => {})} today={costsOn && view.today ? { ...view.today, ws: view.today.ws.map(w => ({ ...w, ...(x => (x ? { name: wsName(x) } : { name: w.name || 'a removed workspace', gone: true }))(view.workspaces.find(x => x.id === w.ws)) })) } : undefined} /> /* remounts as agents are turned on or off */}
+          {tracked.length > 0 && ws?.browser === undefined && <UsageButton key={tracked.join()} tabs={view.tabs.map(t => ({ ...t, preset: tabAgent(t, view.presets) }))} accounts={settings.accounts} asks={settings.usage} onAsk={agent => call('settingsSet', { usage: { ...settings.usage, [agent]: true } })} load={() => api.call<AgentUsage[]>('usage').then(limits)} credits={hasCap(view, 'ai.credits') ? () => api.call<AiCredits | null>('aiCredits') : undefined} onDays={() => setDialog('usage')} onUse={(agent, id) => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: id } }).catch(() => {})} today={costsOn && view.today ? { ...view.today, ws: view.today.ws.map(w => ({ ...w, ...(x => (x ? { name: wsName(x) } : { name: w.name || 'a removed workspace', gone: true }))(view.workspaces.find(x => x.id === w.ws)) })) } : undefined} /> /* remounts as agents are turned on or off */}
           {settings.loadPill === true && <LoadPill load={view.load} openMenu={openMenu} onSleep={tab => void call('tabSleep', { tab }).catch(fail)} />}
           {view.dnd && ( // U8: Quiet: until when; a click ends it now (its digest shows)
             <button className="sb-rec" data-tip="Quiet: no notifications, sounds, cards or phone pushes, but an important workspace's ask and laki alert's · click: end now, and see what happened meanwhile" onClick={() => void call('dndSet', { off: true }).catch(() => {})}>
               <Icon name="moon" size={11} />
-              until {hhmm(view.dnd.until)}
+              {view.dnd.open ? 'until you turn it off' : `until ${hhmm(view.dnd.until)}`}
             </button>
           )}
           {settings.recording && ( // Recording mode: private workspaces hidden until this is clicked

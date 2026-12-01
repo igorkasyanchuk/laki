@@ -155,6 +155,7 @@ export function chromeOf(r: ChromeIn) {
     if (s.id === 'continue') return void call('send', { target: s.tab, text: 'continue' }).catch(() => {})
     if (s.id === 'conflict' || s.id === 'ci' || s.id === 'review') return void prFix(w, s.id)
     if (s.id === 'merge') return void prAct(w, 'merge')
+    if (s.id === 'restack') return void call<{ base?: string; toAgent?: string }>('wsRestack', { ws: w.id }).then(r => toast(r?.toAgent ? 'It conflicts: sent to its agent' : `Moved onto ${r?.base?.replace(/^origin\//, '')}`), () => {})
     if (s.id === 'archive') return void archive(w)
     if (s.id === 'look') return at(), showPanel('changes')
     if (s.id === 'ship') return at(), setDialog('ship')

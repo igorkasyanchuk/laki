@@ -65,6 +65,33 @@ test('Recording mode: private workspaces and projects kept by the daemon, out of
   assert.equal(veiled(v).workspaces.length, v.workspaces.length)
 })
 
+test("Recording mode: a private workspace's files, database, commits, artifacts and screen are none to another workspace's agent", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b' })
+  const tabA = (await until(() => rig.tab(a.id), "a's agent")).id
+  const tabB = (await until(() => rig.tab(b.id), "b's agent")).id
+  const from = { ws: a.id, tab: tabA }
+  const reads = (ws: string): [string, object][] => [['fileRead', { ws, path: 'README.md' }], ['dbRead', { ws, path: 'x.db' }], ['commits', { ws }], ['artifactList', { ws }], ['files', { ws }], ['fileSearch', { ws, q: 'x' }], ['blame', { ws, path: 'README.md' }]]
+  // not private: S16's refusal, which names it as another workspace's
+  await assert.rejects(rig.rpc('fileRead', { ws: b.id, path: 'README.md', from }), /its own workspace's files/)
+  await rig.rpc('wsSet', { id: b.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  // private while recording: missing, in a missing one's words, before anything else (its name never in a question)
+  for (const [m, q] of reads(b.id)) await assert.rejects(rig.rpc(m, { ...q, from }), new RegExp(`^Error: no workspace ${b.id}$`), m)
+  await assert.rejects(rig.rpc('screen', { target: `${b.id}/${tabB}`, from }), new RegExp(`^Error: no workspace ${b.id}$`), 'screen')
+  await assert.rejects(rig.rpc('send', { target: `${b.id}/${tabB}`, text: 'hi', from }), new RegExp(`^Error: no workspace ${b.id}$`), 'send')
+  // its own: as before; yours: any
+  assert.match((await rig.rpc('fileRead', { ws: a.id, path: 'README.md', from })).text, /\w/)
+  await rig.rpc('artifactList', { ws: a.id, from })
+  assert.match((await rig.rpc('fileRead', { ws: b.id, path: 'README.md' })).text, /\w/)
+  await rig.rpc('commits', { ws: b.id })
+  // off again: back to S16's
+  await rig.rpc('settingsSet', { recording: false })
+  await assert.rejects(rig.rpc('artifactList', { ws: b.id, from }), /its own workspace's files/)
+})
+
 test("a group's defaults for new workspaces: where, permission mode, model, effort, base kept; bad ones dropped", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

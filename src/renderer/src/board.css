@@ -22,3 +22,12 @@
 .board-add .prompt-tools-end { flex-wrap: nowrap; gap: var(--sp-3); }
 .board-add .prompt-tools button[type='submit'] { height: 26px; padding: 0 var(--sp-5); }
 .board-ticket { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a to-do card dragged (ui.tsx useLift: the native drag's image is its lifted copy, .lift): where it was, a slot of its
+   size with a dashed edge (its contents hidden), not a gap; let go, it settles in on the spring (data-settle). Motion:
+   None and Reduce motion: the slot only */
+.board-card[data-lifted] { visibility: visible; background: transparent; border-style: dashed; box-shadow: none; }
+.board-card[data-lifted] > * { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .board-card[data-settle] { animation: board-settle var(--t-spring) var(--spring); }
+}
+@keyframes board-settle { from { scale: 1.03; box-shadow: var(--lift-3); } }

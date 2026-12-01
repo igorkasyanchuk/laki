@@ -251,6 +251,11 @@ test('U8: Quiet (was Do not disturb): laki quiet; no push for a finish or an ask
   assert.ok(Math.abs((await rig.rpc('state')).dnd.until - Date.now() - 30 * 60e3) < 60e3, '30 minutes')
   assert.equal((await rig.cli('quiet', 'soon')).code, 1)
   assert.equal((await rig.cli('quiet', '0m')).code, 1, 'no length of 0')
+  // on: until it's turned off (macOS Focus's Shortcuts automation): the view says open, a week ahead at most
+  const qOn = await rig.cli('quiet', 'on')
+  assert.equal(qOn.out.trim(), 'quiet until you turn it off (laki quiet off)', qOn.err)
+  const open = (await rig.rpc('state')).dnd
+  assert.ok(open.open && open.until > Date.now() + 6 * 864e5 && open.until <= Date.now() + 7 * 864e5, JSON.stringify(open))
   const q3 = await rig.cli('quiet', 'off')
   assert.match(q3.out, /nothing happened/)
   const v0 = await rig.rpc('state')

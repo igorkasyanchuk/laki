@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AcctBadge, Ghosts, Backdrop, Icon, IconButton, markOf, Page, act } from './ui'
 import { ago as agoOf } from './Info'
+import { FORECAST_WARN } from '../../shared/forecast'
 
 import { type Account, AGENT_NAMES, AI_FROM, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type OwnPrice, ownPriceOk, QUOTA_MAX, type QuotaSource, type Today, type UsageWindow, usageOld } from '../../shared/types'
 export type { AgentUsage, UsageWindow } // a window's note: what the % is of, for an amount rather than a rate limit (extra usage): the ring leaves it out
@@ -72,7 +73,8 @@ export function Ring({ p }: { p?: number }) {
 // onUse: an account made the default for new sessions (the popup's Use); today: what was used today (none: hidden)
 // asks: Settings' usage, the agents whose endpoint is asked; onAsk: turn an agent's on (its own numbers too old); credits: Laki AI's OpenRouter credits and spend (low:
 // said in the ring's tip and the popup's tag, no mark on the ring: it's the plans' meter)
-export function UsageButton({ load, credits, onUse, onDays, today, asks, onAsk, accounts }: { accounts?: Account[]; load: () => Promise<AgentUsage[]>; credits?: () => Promise<AiCredits | null>; onUse?: (agent: string, account: string) => void; onDays?: () => void; today?: Spent; asks?: Record<string, boolean>; onAsk?: (agent: string) => Promise<unknown> }) {
+// tabs: the view's agent tabs, the popup's Most used under a window that runs out soon
+export function UsageButton({ load, credits, onUse, onDays, today, asks, onAsk, accounts, tabs }: { tabs?: UsedTab[]; accounts?: Account[]; load: () => Promise<AgentUsage[]>; credits?: () => Promise<AiCredits | null>; onUse?: (agent: string, account: string) => void; onDays?: () => void; today?: Spent; asks?: Record<string, boolean>; onAsk?: (agent: string) => Promise<unknown> }) {
   const [rows, setRows] = useState<AgentUsage[] | null>(null)
   const [at, setAt] = useState<DOMRect | null>(null)
   const [or, setOr] = useState<AiCredits | null>(null)
@@ -98,13 +100,15 @@ export function UsageButton({ load, credits, onUse, onDays, today, asks, onAsk, 
   const known = tops.filter(p => p !== undefined)
   if (!known.length) return null // no agent has given a reading yet (a first run, signed out): no empty ring that looks like a spinner
   const top = Math.max(...known)
+  const soon = Math.min(...used.flatMap(r => r.windows.map(w => w.left ?? Infinity)))
   const tip = `Plan limits · ${used.map((r, i) => `${nameOf(r, rows)} ${tops[i] === undefined ? '–' : `${tops[i]}%${old(r, now) ? ` as of ${hm(r.at)}` : ''}`}`).join(' · ')}${or?.low ? ' · OpenRouter credits low' : ''}`
   return (
     <>
       <button className="usage-btn" data-tip={tip} aria-label={tip} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
         <Ring p={top} />
+        {soon < FORECAST_WARN && <span className="usage-soon">~{leftText(soon)} left</span>}
       </button>
-      {at && <UsagePop anchor={at} rows={rows} accounts={accounts} top={top} today={today} or={or} asks={asks} onAsk={onAsk && (a => onAsk(a).then(() => again.current(), () => {}))} onDays={onDays} onUse={onUse && ((a, id) => (onUse(a, id), setRows(r => r?.map(x => (x.agent === a ? { ...x, default: (x.account ?? HOME_ACCOUNT) === id } : x)) ?? r)))} onClose={() => setAt(null)} />}
+      {at && <UsagePop anchor={at} rows={rows} tabs={tabs} accounts={accounts} top={top} today={today} or={or} asks={asks} onAsk={onAsk && (a => onAsk(a).then(() => again.current(), () => {}))} onDays={onDays} onUse={onUse && ((a, id) => (onUse(a, id), setRows(r => r?.map(x => (x.agent === a ? { ...x, default: (x.account ?? HOME_ACCOUNT) === id } : x)) ?? r)))} onClose={() => setAt(null)} />}
     </>
   )
 }
@@ -116,8 +120,21 @@ const QUOTA = 'quota' // a quota source's account (Settings › Usage): its own 
 // today's, its workspaces by name
 export type Spent = Omit<Today, 'ws'> & { ws: { name: string; gone?: boolean; tokens: number; cost: number }[] } // gone: removed since
 
+// a window's forecast (shared/forecast.ts): minutes to 100% at its last readings' pace
+const leftText = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`)
+export type UsedTab = { name: string; preset?: string /* its agent (StatusBar: tabAgent, a profile's too) */; account?: string; usage?: { tokens: number; cost?: number } }
+// ponytail: each chat's use since it began, not only in this window (no per-window split kept); the two biggest of
+// the agent's account's tabs
+const mostUsed = (r: AgentUsage, tabs: UsedTab[] = []) =>
+  tabs
+    .filter(t => t.preset === r.agent && (t.account ?? HOME_ACCOUNT) === (r.account ?? HOME_ACCOUNT) && t.usage?.tokens)
+    .sort((a, b) => (b.usage!.cost ?? 0) - (a.usage!.cost ?? 0) || b.usage!.tokens - a.usage!.tokens)
+    .slice(0, 2)
+    .map(t => t.name)
+
 function windowRow(w: UsageWindow, now: number) {
   const p = live(w, now)
+  const soon = w.left !== undefined && w.left < FORECAST_WARN
   return (
     <div key={w.label} className="usage-row">
       <span className="usage-label" data-tip={w.label.length > 28 ? w.label : undefined /* past 17em: cut, whole on hover */}>{w.label}</span>
@@ -125,7 +142,10 @@ function windowRow(w: UsageWindow, now: number) {
         <i style={{ width: `${Math.min(p, 100)}%` }} />
       </span>
       <span className="usage-pct">{p}%</span>
-      <span className="muted small usage-when">{w.note ?? (w.resets ? (w.resets <= now ? 'reset since' : `resets ${resetsIn(w.resets, now)}`) : '')}</span>
+      <span className="muted small usage-when">
+        {w.left !== undefined && <span className={soon ? 'usage-soon' : undefined} data-tip="At the pace of its last readings">~{leftText(w.left)} left · </span>}
+        {w.note ?? (w.resets ? (w.resets <= now ? 'reset since' : `resets ${resetsIn(w.resets, now)}`) : '')}
+      </span>
     </div>
   )
 }
@@ -174,7 +194,7 @@ function creditsPart(c: AiCredits) {
   )
 }
 
-function UsagePop({ anchor, rows, accounts, top, today, or, asks, onAsk, onUse, onDays, onClose }: { anchor: DOMRect; rows: AgentUsage[]; accounts?: Account[]; top?: number; today?: Spent; or?: AiCredits | null; asks?: Record<string, boolean>; onAsk?: (agent: string) => void; onUse?: (agent: string, account: string) => void; onDays?: () => void; onClose: () => void }) {
+function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, onUse, onDays, onClose }: { anchor: DOMRect; rows: AgentUsage[]; tabs?: UsedTab[]; accounts?: Account[]; top?: number; today?: Spent; or?: AiCredits | null; asks?: Record<string, boolean>; onAsk?: (agent: string) => void; onUse?: (agent: string, account: string) => void; onDays?: () => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), onClose())
@@ -222,6 +242,7 @@ function UsagePop({ anchor, rows, accounts, top, today, or, asks, onAsk, onUse, 
                 ))}
             </div>
             {r.windows.map(w => windowRow(w, now))}
+            {r.windows.some(w => w.left !== undefined && w.left < FORECAST_WARN) && (m => !!m.length && <p className="muted small">Using the most: {m.join(', ')}</p>)(mostUsed(r, tabs))}
             {r.error && (
               <p className="muted small">
                 {r.next ? waitText(r, now) : r.error}

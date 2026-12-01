@@ -115,11 +115,14 @@ export const FIND: [string, string, string?][] = [
   ['layout', 'One next step', 'next step menu what now answer merge ship archive fix ci ⌘g'],
   ['layout', "The agent's plan, live", 'plan todo to-do list steps progress tasks approve plan mode checklist'],
   ['layout', 'Context meter', 'context window full tokens compact fill bar line ring status 200k 1m'],
+  ['layout', 'Keep Claude Code chats', 'transcripts history sessions cleanupPeriodDays 30 days deleted old chats resume keep claude'],
   ['layout', "Read Claude's status line", 'statusline status line context window plan limits usage rate 5-hour weekly claude code numbers'],
   ['layout', 'Tokens and cost', 'tokens cost price dollars spend usage today api estimate money'],
   ['general', 'Environment', 'env variables'],
   ['general', 'Move to another Mac', 'export import backup file'],
   ['appearance', 'Interface font', 'ui type'],
+  ['appearance', 'Text size', 'interface tab tabs tab bar font size bigger smaller larger readable menus dropdowns status bar tooltips side panel ui'],
+  ['layout', 'Text size', 'sidebar rows workspaces font size bigger smaller larger readable'],
   ['appearance', 'Accent color', 'colour highlight'],
   ['appearance', 'Corners', 'radius rounded square'],
   ['appearance', 'Pages size', 'zoom text font size small bigger larger readable page settings help scheduled tasks workflows specs brainstorms'],
@@ -157,7 +160,7 @@ export const FIND: [string, string, string?][] = [
   ['voice', 'Speak when done', 'read aloud out loud speech say tts spoken done finished turn agent voice'],
   ['appearance', 'Terminals use', 'theme themes colors palette dark light'],
   ['appearance', 'Favorites', 'theme star starred favorite'],
-  ['general', 'Storage', 'storage folder files artifacts LAKI_STORAGE_FOLDER keep deleted'],
+  ['general', 'Storage', 'storage folder files artifacts LAKI_STORAGE_FOLDER keep deleted workspaces trash undo days'],
   ['general', 'Open HTML and Markdown artifacts', 'artifacts viewer html markdown md browser embed inline modal open in laki default browser'],
   ['extras', "The island's screen", 'notch island screen display external main monitor pointer built-in'],
   ['extras', 'Finished ones stand out', 'floating bubbles done finished green pulse attention'],
@@ -166,7 +169,7 @@ export const FIND: [string, string, string?][] = [
   ['presets', 'Send into the running turn', 'steer mid turn queue message while it works interrupt follow up'],
   ['terminal', 'Shell', 'fish bash zsh nushell nu login default program path'],
   ['terminal', 'Font', 'monospace family'],
-  ['terminal', 'Font size', 'zoom bigger smaller'],
+  ['terminal', 'Font size', 'zoom bigger smaller text tab tabs terminal'],
   ['terminal', 'Line height', ''],
   ['terminal', 'Letter spacing', ''],
   ['terminal', 'Font weight', 'bold light'],
@@ -315,6 +318,7 @@ export const FIND: [string, string, string?][] = [
   ['resources', 'Memory', 'ram cpu usage processes monitor activity heavy slow'],
   ['resources', 'Disk', 'disk space storage size du node_modules worktrees free tidy clean room gigabytes full'],
   ['resources', 'Warn when the disk has under', 'disk low space free warning notice filling full gigabytes threshold'],
+  ['resources', 'Deleted workspaces', 'deleted workspace trash undo restore bring back worktree uncommitted unpushed commits removed'],
   ['resources', 'Artifacts of deleted workspaces', 'kept artifacts deleted workspace removed storage files restore screenshots reports trash'],
   ['resources', 'Sleep idle agents after', 'memory ram free idle suspend hibernate'],
   ['resources', 'Unload hidden pages over a memory budget', 'browser memory ram free webview discard tabs'],
@@ -337,7 +341,7 @@ export const spotSection = (section: string, spot: string) => {
   return MOVED_CARDS[`${section}|${t}`] ?? FIND.find(f => f[1].toLowerCase() === t)?.[0] ?? section
 }
 // the settings in Basic's cards (Find a setting marks them, laki_settings_find says basic: true)
-const BASIC_SET = new Set(['notifications|An agent waits for you', 'notifications|A turn finished', 'notifications|Quiet', 'general|New workspaces start', 'presets|Agents & profiles', 'presets|Accounts', 'presets|Sandbox', 'notifications|macOS notifications', 'notifications|Sound', 'notifications|A plan limit is', 'notifications|A turn runs longer than', 'needs|Needs you list', 'needs|Older finishes go under Earlier', 'appearance|Follow the system', 'appearance|Favorites', 'appearance|Terminals use', 'appearance|Interface font', 'appearance|Accent color', 'appearance|Pages size', 'terminal|Font', 'terminal|Font size', 'git|Folder for worktrees', 'git|Branch prefix', 'git|Sync the base branch', 'git|Done check', 'git|Collision radar', 'git|Archive workspace when its PR merges', 'pr|Check pull requests every', 'pr|Tries in a row'])
+const BASIC_SET = new Set(['notifications|An agent waits for you', 'notifications|A turn finished', 'notifications|Quiet', 'general|New workspaces start', 'presets|Agents & profiles', 'presets|Accounts', 'presets|Sandbox', 'notifications|macOS notifications', 'notifications|Sound', 'notifications|A plan limit is', 'notifications|A turn runs longer than', 'needs|Needs you list', 'needs|Older finishes go under Earlier', 'appearance|Follow the system', 'appearance|Favorites', 'appearance|Terminals use', 'appearance|Interface font', 'appearance|Text size', 'appearance|Accent color', 'appearance|Pages size', 'terminal|Font', 'terminal|Font size', 'git|Folder for worktrees', 'git|Branch prefix', 'git|Sync the base branch', 'git|Done check', 'git|Collision radar', 'git|Archive workspace when its PR merges', 'pr|Check pull requests every', 'pr|Tries in a row'])
 export const isBasic = (f: [string, string, string?]) => BASIC_SET.has(`${f[0]}|${f[1]}`)
 
 // the ? beside a setting that assumes agent know-how (SettingsKit's Says, by its title as the page writes it): what it
@@ -524,4 +528,6 @@ export const HELP: Record<string, SettingHelp> = {
 // Settings' new ones since this Mac last looked (the nav's "new" by a section, a chip on the row): FIND's entries not in
 // known (by section and title, kept by the app: laki.settingsKnown). None known yet (a fresh install): none new, all known
 export const findKey = (f: [string, string, string?]) => `${f[0]}|${f[1]}`
-export const freshOf = (known: string[] | null) => (known ? FIND.filter(f => !known.includes(findKey(f))) : [])
+// settings that were there before Find listed them: never "new"
+const LISTED_LATE = new Set(['appearance|Text size', 'layout|Text size'])
+export const freshOf = (known: string[] | null) => (known ? FIND.filter(f => !known.includes(findKey(f)) && !LISTED_LATE.has(findKey(f))) : [])

@@ -17,6 +17,8 @@ import { FONT_SIZE, fontStack, termLook } from './settingsBase'
 import { wordTrim } from './text'
 import { termTheme, transparent } from './themes'
 import { closeTo, Icon, type IconName, openFrom } from './ui'
+import { still } from './motion'
+import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
 import { osc52, pasteSafe } from '../../shared/osc52'
 
@@ -54,6 +56,7 @@ export function Term({
   editKeys = true,
   theme = '',
   look = termLook({}),
+  glide,
   onFile,
   onReply,
   onSelection,
@@ -90,6 +93,7 @@ export function Term({
   savePicture?: (f: File) => Promise<string> // a pasted picture kept (imageSave): its path, typed in as a drop's
   onClip?: (text: string) => void // OSC 52: a program's copy (vim's, tmux's, over ssh), parsed (shared/osc52.ts); none: dropped
   pasteGuard?: (text: string) => Promise<'safe' | 'as-is' | undefined> | undefined // text to paste: a promise when it asks first (Body's: another tab's program copied it)
+  glide?: boolean // Settings › Terminal › Smooth cursor (termCursor.ts), off under Motion: None and Reduce motion
 }) {
   const copy = useRef(copyOnSelect)
   copy.current = copyOnSelect
@@ -387,11 +391,14 @@ export function Term({
     Object.assign(xt.term.options, look)
     xt.fit.fit()
   }, [lookKey, xt])
+  const gliding = !!glide && !still()
   useEffect(() => {
     if (!xt) return
     xt.term.options.allowTransparency = transparent()
-    xt.term.options.theme = termTheme()
-  }, [theme, xt])
+    xt.term.options.theme = gliding ? glideTheme(termTheme()) : termTheme()
+    if (!gliding) return
+    return glideCursor(xt.term, termTheme().cursor ?? 'currentColor')
+  }, [theme, xt, gliding])
   return (
     <>
       <div

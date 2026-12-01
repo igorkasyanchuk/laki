@@ -6,7 +6,7 @@
 // and Settings, and Quiet
 import { useEffect, useRef, useState } from 'react'
 import { barFold, type BarFold } from './text'
-import { hhmm, quietChoices } from '../../shared/tray'
+import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
 import { Icon, Num } from './ui'
 import { still } from './motion'
@@ -79,7 +79,7 @@ export function PhoneBar({ items, quiet }: { items: BarItem[]; quiet: QuietApi }
               <Icon name="moon" size={18} />
               {quiet.until ? (
                 <>
-                  <span className="ps-label">Quiet until {hhmm(quiet.until)}</span>
+                  <span className="ps-label">Quiet {quietUntil(quiet.until)}</span>
                   <button type="button" onClick={() => (quiet.set({ off: true }), setMore(false))}>End</button>
                 </>
               ) : (

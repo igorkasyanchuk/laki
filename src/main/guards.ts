@@ -74,7 +74,9 @@ export function handoffUrl(r: unknown): string | undefined {
 }
 
 // open-external's: a website to the default browser, a laki: link to the app window, nothing else
-export const externalOf = (u: unknown) => (web(u) ? 'web' : typeof u === 'string' && u.startsWith('laki:') ? 'laki' : undefined)
+// SYSTEM_URLS: a system app's own address, exactly (Settings › Notifications' Open Shortcuts): opened as a web one
+const SYSTEM_URLS = new Set(['shortcuts://'])
+export const externalOf = (u: unknown) => (web(u) || (typeof u === 'string' && SYSTEM_URLS.has(u)) ? 'web' : typeof u === 'string' && u.startsWith('laki:') ? 'laki' : undefined)
 
 // A menu as macOS draws it (Settings › Layout's Menus: macOS; the renderer's menuModel): what main's menu-popup takes
 // from the window, checked: an array of items, strings and booleans only, 4 deep and 300 items at most. A copy of

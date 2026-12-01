@@ -24,6 +24,22 @@ export function fresh(id: string | undefined): boolean {
   return false
 }
 
+// a workspace's PR merged while its row is drawn: one light sweep across it (Sidebar's .ws-sweep, styles.css, 700 ms).
+// A row's first state is only noted (not on load, not for one merged already); none under Motion: None or Reduce motion
+const prWas = new Map<string, string>()
+const swept = new Map<string, number>()
+export function sweepNow(id: string, state: string | undefined): boolean {
+  const was = prWas.get(id)
+  const now = performance.now()
+  prWas.set(id, state ?? '')
+  if (state === 'MERGED' && was !== undefined && was !== 'MERGED' && !still()) swept.set(id, now)
+  const at = swept.get(id)
+  if (at === undefined) return false
+  if (now - at < 700) return true
+  swept.delete(id)
+  return false
+}
+
 // what floats (a menu, a dialog, ⌘K, a tooltip, a toast) leaves in 120 ms: React has removed it; an inert copy goes back
 // where it was, plays .leaving's animation, then goes. Only these roots, all position: fixed, so the copy takes no room
 // in the layout (the side panel is in the flow: it only comes in)
@@ -40,6 +56,14 @@ export function exits(root: Node) {
         // goes, and a second morph in the page's new state aborts its transition (Chromium: "duplicate view-transition-name")
         for (const e of [g, ...g.querySelectorAll<HTMLElement>('[style*="view-transition-name"]')]) e.style.viewTransitionName = ''
         g.classList.add('leaving')
+        // a menu that grew out of its control (ui.tsx growFrom): back into it, the same frames backwards
+        const grew = g.matches('.menu[data-grow]') ? g : g.querySelector<HTMLElement>('.menu[data-grow]')
+        if (grew?.animate) {
+          try {
+            const [start, end] = JSON.parse(grew.dataset.grow!) as Keyframe[]
+            grew.animate([end, start], { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' })
+          } catch {} // a frame it can't read: the plain fade
+        }
         g.inert = true
         g.setAttribute('aria-hidden', 'true')
         g.removeAttribute('id')

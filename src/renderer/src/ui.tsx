@@ -8,7 +8,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { autoColor, badgeLetters, inAim, liftAt, menuKeys, midCut, rollCols, snap, stackOrder, tipDelay, tipParts } from './text'
 import { keyShow, type KeyId } from '../../shared/keys'
 import { overUsual } from '../../shared/nextStep'
-import { morphOk, moving, namer } from './motion'
+import { morphOk, moving, namer, still } from './motion'
 
 // localStorage, per viewer: what's there may be gone, blocked or not JSON; keep(key, undefined) removes it
 export function load<T>(key: string, or: T): T {
@@ -179,7 +179,10 @@ export function rowsMorph(ids: string[], fn: () => void) {
 // [data-scrolled]: a mask). A sentinel, its scroller's first child, seen by one IntersectionObserver: no scroll listener.
 // A data attribute, not a class: React leaves it alone as the scroller's className changes
 // end: the last child instead, its parent data-more while more is below (a bottom fade: ⌘K, a long menu)
-export function ScrollEdge({ end = false }: { end?: boolean } = {}) {
+// glass: macOS 26's scroll edge effect over that edge (styles.css .edge-glass): three blurs, each stronger and shorter,
+// fading out over 48px, shown while content is under it; the list's own fade otherwise (a flat look, Reduce
+// transparency, Increase contrast). Never over a terminal's canvas
+export function ScrollEdge({ end = false, glass = false }: { end?: boolean; glass?: boolean } = {}) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -188,9 +191,19 @@ export function ScrollEdge({ end = false }: { end?: boolean } = {}) {
     if (!el || !root || typeof IntersectionObserver === 'undefined') return
     const io = new IntersectionObserver(([e]) => root.toggleAttribute(at, !e.isIntersecting), { root })
     io.observe(el)
-    return () => (io.disconnect(), root.removeAttribute(at))
-  }, [end])
-  return <div ref={ref} className={`scroll-edge${end ? ' end' : ''}`} aria-hidden />
+    if (glass) root.setAttribute(end ? 'data-glass-end' : 'data-glass-top', '')
+    return () => (io.disconnect(), root.removeAttribute(at), root.removeAttribute(end ? 'data-glass-end' : 'data-glass-top'))
+  }, [end, glass])
+  const edge = <div ref={ref} className={`scroll-edge${end ? ' end' : ''}`} aria-hidden />
+  if (!glass) return edge
+  const layers = (
+    <div className={`edge-glass${end ? ' bottom' : ''}`} aria-hidden>
+      <i />
+      <i />
+      <i />
+    </div>
+  )
+  return end ? <>{layers}{edge}</> : <>{edge}{layers}</>
 }
 
 // space: what Space does instead of a click (U14: a file row's Quick Look)
@@ -523,8 +536,8 @@ export const TALK_KEY = '⌃⌥⌘M' // Q2: the talk key's suggested keys (off u
 let glideT = 0
 let onPoint = false
 export const snapStart = () => void (onPoint = false) // a drag begins: its first move onto a point glides, off one doesn't
-export function snapped(px: number, total: number, points: number[], e: { altKey: boolean }): number {
-  const to = e.altKey ? px : snap(px, total, points)
+export function snapped(px: number, total: number, points: number[], e: { altKey: boolean }, near?: number): number {
+  const to = e.altKey ? px : snap(px, total, points, near)
   if (to !== px === onPoint) return to
   onPoint = to !== px
   const html = document.documentElement
@@ -871,7 +884,13 @@ export function useLift() {
       requestAnimationFrame(() => c.remove())
       el.dataset.lifted = ''
     },
-    onDragEnd: (e: DragEvent<HTMLElement>) => void delete e.currentTarget.dataset.lifted, // dropped or not
+    // dropped or not: back from its slot, settling in on the spring (data-settle: the Board's board.css)
+    onDragEnd: (e: DragEvent<HTMLElement>) => {
+      const el = e.currentTarget
+      delete el.dataset.lifted
+      el.dataset.settle = ''
+      setTimeout(() => delete el.dataset.settle, 450)
+    },
   }
 }
 
@@ -975,7 +994,26 @@ const isAct = (it: MenuItem): it is Act => !!it && 'label' in it
 
 
 // beside: a submenu's, the item it opens from (no backdrop of its own; onBack: ← or Esc closes only it)
-function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose, onBox }: { onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
+// a menu opened from a control marked data-grow-menu (or .grow-menu: a workspace row's ⋯, Run, the new-workspace page's
+// model; a key's open too) grows out of it: from the control's size at the menu's corner by it, its shape clipped from
+// the control's corners to the menu's, on --spring-soft; its items fade in over the second half. motion.ts' exits
+// plays it backwards as it closes (data-grow: the frame it starts from). None under Motion: None or Reduce motion
+function growFrom(el: HTMLElement, from: HTMLElement, at: { left: number; top: number; w: number; h: number }) {
+  if (still() || !el.animate) return
+  const o = from.getBoundingClientRect()
+  const sx = Math.min(1, o.width / at.w), sy = Math.min(1, o.height / at.h)
+  const r = parseFloat(getComputedStyle(from).borderTopLeftRadius) || 0
+  const cs = getComputedStyle(el)
+  const origin = `${o.left + o.width / 2 <= at.left + at.w / 2 ? 'left' : 'right'} ${o.top + o.height / 2 <= at.top + at.h / 2 ? 'top' : 'bottom'}`
+  const start = { transformOrigin: origin, scale: `${sx} ${sy}`, clipPath: `inset(0 round ${r / sx}px / ${r / sy}px)` }
+  const end = { transformOrigin: origin, scale: '1 1', clipPath: `inset(-48px round ${cs.borderTopLeftRadius})` }
+  el.dataset.grow = JSON.stringify([start, end]) // its frames: motion.ts' exits plays them backwards (its copy has no style to read)
+  const ms = parseFloat(cs.getPropertyValue('--t-spring-soft')) || 350
+  el.animate([start, end], { duration: ms, easing: cs.getPropertyValue('--spring-soft').trim() || 'ease-out' })
+  el.querySelector('.menu-list')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms / 2, delay: ms / 2, fill: 'backwards', easing: 'ease-out' })
+}
+function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose, onBox, from }: { from?: HTMLElement; onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
+  const grown = useRef<HTMLElement>(undefined) // the opener it grew out of: once per opener (another opener reuses this menu)
   const box = useRef<HTMLDivElement>(null)
   const filter = all.find(it => !!it && 'filter' in it) as Extract<MenuItem, { filter: string }> | undefined
   const [q, setQ] = useState('')
@@ -1107,7 +1145,14 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     const [x, y] = beside ? [flip ? beside.left : beside.right, (beside.top + beside.bottom) / 2] : [(anchor.left + anchor.right) / 2, (anchor.top + anchor.bottom) / 2]
     el.style.setProperty('--ox', px(x - left))
     el.style.setProperty('--oy', px(y - top))
+    if (from && grown.current !== from) (grown.current = from), growFrom(el, from, { left, top, w, h })
   }, [anchor])
+  // its opener dims while it's open: the two read as one object
+  useEffect(() => {
+    if (!from) return
+    from.dataset.menuOpen = ''
+    return () => void delete from.dataset.menuOpen
+  }, [from])
   const pos = align === 'left' ? { left: anchor.left } : { right: window.innerWidth - anchor.right }
   const menu = (
       <div className={`menu ${filter || all.some(it => isAct(it) && it.sub) ? 'rich' : ''}`} role="menu" ref={el => ((box.current = el), onBox?.(el))} style={{ top: anchor.bottom + 4, ...pos }} onPointerEnter={onEnter} onPointerMoveCapture={track}>
@@ -1149,7 +1194,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
             ),
           )}
           {words.length > 0 && !main.length && !gridShown.length && <div className="menu-none">Nothing matches</div>}
-          <ScrollEdge end />
+          <ScrollEdge end glass />
         </div>
         {foot.length > 0 && <div className="menu-foot">{foot.map(item)}</div>}
       </div>
@@ -1213,7 +1258,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
 // a click opens it at its button; a rect: there (a menu whose items came after an await, the click's target gone)
 // The open menu is the slot's state, not the caller's: opening or closing one draws the menu alone, not App (10 ms a
 // time with 40 workspaces). The slot is one element for good, so the caller's renders pass it by.
-type Opened = { anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean }
+type Opened = { anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; from?: HTMLElement }
 function MenuSlot({ to }: { to: { current: (m: Opened | null) => void } }) {
   const [m, setM] = useState<Opened | null>(null)
   to.current = setM
@@ -1228,7 +1273,8 @@ export function useMenu(): [ReactNode, (e: MouseEvent | DOMRect, items: MenuItem
     e.stopPropagation()
     e.preventDefault()
     const anchor = e.type === 'contextmenu' ? new DOMRect(e.clientX, e.clientY - 4, 0, 0) : (e.currentTarget as HTMLElement).getBoundingClientRect()
-    setM({ anchor, items, align: e.type === 'contextmenu' ? 'left' : align, first: e.detail === 0 && e.type === 'click' }) // a key's click (⌘⇧N, Space): the first is picked
+    const from = e.type === 'contextmenu' ? undefined : ((e.currentTarget as HTMLElement).closest<HTMLElement>('[data-grow-menu], .grow-menu') ?? undefined) // it grows out of it (growFrom)
+    setM({ anchor, items, align: e.type === 'contextmenu' ? 'left' : align, first: e.detail === 0 && e.type === 'click', ...(from && { from }) }) // a key's click (⌘⇧N, Space): the first is picked
   }
   return [slot, open]
 }
@@ -1482,4 +1528,42 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
       )}
     </div>
   )
+}
+
+// what folds open and shut (the Needs you list, a project's workspaces): its height on the spring, both ways (a grid
+// row from 0fr to 1fr: 260 ms open, 180 ms shut), the rows kept while it shuts and only then let go (children(false):
+// what shows shut, a project's workspace on its way). Motion: None or Reduce motion: at once. Between folds no grid and
+// no clip (display: contents): its rows' rings and shadows unclipped
+const FOLD_MS = { open: 260, shut: 180 }
+export function Fold({ open, children }: { open: boolean; children: (shown: boolean) => ReactNode }) {
+  const [s, setS] = useState<{ shown: boolean; rows?: '0fr' | '1fr' }>({ shown: open })
+  const first = useRef(true)
+  useLayoutEffect(() => {
+    if (first.current) return void (first.current = false)
+    if (still() || document.documentElement.classList.contains('away')) return setS({ shown: open })
+    setS({ shown: true, rows: open ? '0fr' : '1fr' }) // drawn where it starts
+    let t: ReturnType<typeof setTimeout> | undefined
+    let f = requestAnimationFrame(() => (f = requestAnimationFrame(() => {
+      setS({ shown: true, rows: open ? '1fr' : '0fr' })
+      t = setTimeout(() => setS({ shown: open }), open ? FOLD_MS.open : FOLD_MS.shut)
+    })))
+    return () => (cancelAnimationFrame(f), clearTimeout(t))
+  }, [open])
+  return (
+    <div className="fold" data-folding={s.rows ? (open ? 'open' : 'shut') : undefined} style={s.rows && { gridTemplateRows: s.rows }}>
+      {children(s.shown)}
+    </div>
+  )
+}
+
+// a part that leaves with a moment's exit (the side panel): still drawn `ms` after `on` goes off, as data-leaving; at
+// once under Motion: None or Reduce motion
+export function useKept(on: boolean, ms: number) {
+  const [kept, setKept] = useState(on)
+  useEffect(() => {
+    if (on || still()) return setKept(on)
+    const t = setTimeout(() => setKept(false), ms)
+    return () => clearTimeout(t)
+  }, [on])
+  return on || kept
 }

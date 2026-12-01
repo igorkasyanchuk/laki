@@ -36,6 +36,13 @@ test('every agent (AGENT_NAMES) in the README and docs/features.md', () => {
 // no line over 1,000 characters in the daemon's, main's or the renderer's source: a diff, a review or a blame can't
 // show one. Broken where it changes nothing: between items, or in a string with a line continuation (a backslash and a
 // newline, which its value hasn't). iconPacks.ts (generated) is shared's, outside these
+// a sentence put into the middle of a bullet's list breaks it: the list goes on, lowercase, on the line after the period
+test("docs/features.md: a bullet's next line goes on in lowercase only after a line that doesn't end a sentence", () => {
+  const lines = readFileSync(new URL('../docs/features.md', import.meta.url), 'utf8').split('\n')
+  const broken = lines.flatMap((l, i) => (i && /^ {2}[a-z]/.test(l) && /^(- | {2})/.test(lines[i - 1]) && /\.$/.test(lines[i - 1].trimEnd()) ? [`${i + 1}: ${l.slice(0, 60)}`] : []))
+  assert.deepEqual(broken, [], 'move the sentence before it to the end of its bullet')
+})
+
 test('no line over 1,000 characters in src/daemon, src/main or src/renderer/src', () => {
   const long: string[] = []
   const walk = (d: string) => {
@@ -78,8 +85,8 @@ test(`main.ts' api: ${TYPED_MIN} handlers with typed params at least`, () => {
 // T14: a daemon call by a name made at run time (conn.ts rpcAny, the window's callAny) skips the typecheck's name and
 // params: kept to the few that must, never above this ceiling (lower it as they go; raise it only on purpose)
 // core.ts is the model and keeps growing: past CORE_MAX lines, put the new code in a topic module of its own (ship.ts,
-// archive.ts, hosts.ts…), as src/daemon/AGENTS.md lists them. Lowering it is always fine, in the same commit
-const CORE_MAX = 6292
+// archive.ts, wrapBox.ts, stateSave.ts, openIn.ts, hosts.ts…), as src/daemon/AGENTS.md lists them. Lowering it is always fine, in the same commit
+const CORE_MAX = 6104
 test(`core.ts: ${CORE_MAX} lines at most`, () => {
   const n = readFileSync(new URL('../src/daemon/core.ts', import.meta.url), 'utf8').split('\n').length - 1
   assert.ok(n <= CORE_MAX, `core.ts has ${n} lines, CORE_MAX ${CORE_MAX}: put the new code in a topic module of its own (src/daemon/AGENTS.md), or move some out`)
@@ -143,3 +150,17 @@ test('AGENTS.md: the root at most 20,000 bytes; every .ts in src/daemon, src/mai
   const missing = ['src/daemon', 'src/main', 'src/shared'].flatMap(d => readdirSync(join(root, d)).filter(f => f.endsWith('.ts')).filter(f => !docs.includes(`${d.slice(4)}/${f}`) && !new RegExp(`[\`(]${f.replace('.', '\\.')}\\b`).test(docs)).map(f => `${d}/${f}`))
   assert.deepEqual(missing, [], 'name each in its folder\'s AGENTS.md (a row of its table) or the docs/dev page of its part')
 })
+
+test("docs: the theme and look counts features.md and the guide state are themes.ts' (THEMES, and those with a look)", () => {
+  const themes = readFileSync(new URL('../src/renderer/src/themes.ts', import.meta.url), 'utf8').split('export const THEMES')[1].split('\n]')[0]
+  const total = [...themes.matchAll(/\bid: '[\w-]+'/g)].length
+  const looks = new Set([...themes.matchAll(/\blook: '([\w-]+)'/g)].map(m => m[1])).size
+  const files = readdirSync(new URL('../src/renderer/src/looks/', import.meta.url)).filter(f => f.endsWith('.css')).map(f => f.slice(0, -4))
+  assert.ok(total > 50 && looks > 50, `${total} themes, ${looks} looks read`)
+  assert.equal(files.filter(f => f !== 'frosted').length, looks, 'a look file for each look a theme names (frosted: a Design)')
+  const features = readFileSync(new URL('../docs/features.md', import.meta.url), 'utf8')
+  assert.match(features, new RegExp(`\\b${total} themes, ${looks} of which change shapes`), 'docs/features.md')
+  const guide = readFileSync(new URL('../docs/guide.md', import.meta.url), 'utf8')
+  assert.match(guide, new RegExp(`\\b${total} themes\\b`), 'docs/guide.md')
+})
+

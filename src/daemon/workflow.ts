@@ -3,7 +3,8 @@
 // the project's folder. Agents think inside their blocks; everything between them is decided here, and each decision
 // (the block, the exit, why) goes in the run with its variables and a log. Runs live in state.flows (state.json), so a
 // restart resumes each at its block. Turn ends come from core's hooks (turnEnds), PR checks from its scans (prOf).
-// ponytail: runs only while the daemon is up (the Mac awake); a run command runs on this Mac (not an SSH host)
+// ponytail: runs only while the daemon is up (the Mac awake); a run block's command runs where its workspace is (an SSH
+// host's on that host: onHost)
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
@@ -1004,9 +1005,9 @@ const valueOf = (_r: FlowRun, vars: Record<string, string>, of = '') => vars[of]
 
 // a case's js: branch: a JS expression over the run's variables (vars, num(name): NaN when it's empty, json(name)), 200
 // ms at most; one that throws stops the run on that block (Try again or Stop), saying why. Run in a worker
-// (flowEvalWorker.ts: no env, none of the daemon's memory), one kept for every run's: past JS_KILL it's terminated (a
-// loop vm's timeout didn't end) and the next call starts another. ponytail: one that overruns fails every expression
-// waiting on that worker with it (they're each a few ms)
+// (flowEvalWorker.ts: no env, none of the daemon's memory), one kept for every run's, one question in it at a time (jsQ,
+// first come first asked): past JS_KILL (or out of memory) that one fails alone, the worker is terminated (a loop vm's
+// timeout didn't end) and the next question starts another; the ones queued behind it never shared its worker
 // holds; a matches test in the js: worker (flowEvalWorker.ts kind 'regex', 200 ms there: a pattern that backtracks for
 // ever, (a+)+$, ends in its thread, never holding up the daemon's), so a Promise then; every other test at once
 function held(v: string, test: string | undefined, want: string): boolean | Promise<boolean> {
@@ -1036,8 +1037,16 @@ function evalWorker(): JsWorker {
   w.once('exit', () => end('its worker ended'))
   return (jsW = me)
 }
-// one question for the worker (a js: expression, or a matches test's regex): its answer, or why not
-async function inWorker(m: { expr: string; vars: Record<string, string> } | { kind: 'regex'; v: string; want: string }): Promise<boolean> {
+// one question for the worker (a js: expression, or a matches test's regex): its answer, or why not; asked after the
+// one before it has its answer (its time starts as it's asked, not as it waits)
+type Ask = { expr: string; vars: Record<string, string> } | { kind: 'regex'; v: string; want: string }
+let jsQ: Promise<unknown> = Promise.resolve()
+function inWorker(m: Ask): Promise<boolean> {
+  const turn = jsQ.then(() => asked(m))
+  jsQ = turn.catch(() => {})
+  return turn
+}
+async function asked(m: Ask): Promise<boolean> {
   const me = evalWorker()
   await me.ready // its start isn't the expression's time
   if (jsW !== me) throw new Error('its worker ended') // meanwhile (another's overrun)
@@ -2015,7 +2024,7 @@ function tally(r: FlowRun) {
   const k = agentKey(r.source, r.workflow, r.source === 'project' ? r.project : undefined)
   const st = ((state.flowStats ??= {})[k] ??= { total: 0, recent: [], fails: 0 })
   st.total++
-  st.recent = [...st.recent, { at: r.ended ?? Date.now(), status: r.status, ms: (r.ended ?? Date.now()) - r.started, ...(r.cost && { cost: r.cost }) }].slice(-STATS_RECENT)
+  st.recent = [...st.recent, { at: r.ended ?? Date.now(), status: r.status, ms: (r.ended ?? Date.now()) - r.started, ...(r.cost && { cost: r.cost }), ...(r.uncounted?.length && { unknown: true as const }) }].slice(-STATS_RECENT)
   if (r.status === 'done') st.fails = 0
   else if (r.status === 'failed') st.fails++
   if (r.status !== 'failed' || st.fails < PAUSE_AFTER || st.paused || !/^(event|schedule) /.test(r.trigger)) return

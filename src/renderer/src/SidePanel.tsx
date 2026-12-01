@@ -660,6 +660,7 @@ function ReviewTab(p: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void;
 }
 
 export function SidePanel(p: {
+  leaving?: boolean // closed, drawn a moment more as it slides out
   w: WsInfo
   git: boolean
   tab: PanelTab
@@ -687,7 +688,7 @@ export function SidePanel(p: {
   const ext = p.ext?.find(x => x.id === p.tab)
   const tab = ext || tabs.some(t => t.id === p.tab) ? p.tab : 'files'
   return (
-    <div className="side-panel" style={p.float?.out ? undefined : { width: p.width }}>
+    <div className="side-panel" data-leaving={p.leaving || undefined} inert={p.leaving} style={p.float?.out ? undefined : { width: p.width }}>
       {!p.float?.out && <PanelHandle onWidth={p.onWidth} init={PANEL_WIDTH} />}
       <div
         className="sp-tabs edge-blur"
@@ -1439,7 +1440,7 @@ function ShotBox({ shot, api, onClose }: { shot: { data: string; url: string; si
 // ▷ Run ▾: the project's run script in its run tab (■ Stop while it runs); ▾ for the rest
 export function RunButton({ running, onRun, onStop, onMenu }: { running: boolean; onRun: () => void; onStop: () => void; onMenu: (e: MouseEvent<HTMLButtonElement>) => void }) {
   return (
-    <div className="run-btn nodrag">
+    <div className="run-btn nodrag" data-grow-menu>
       <button className={running ? 'running' : ''} data-tip={running ? 'Stop the run script (^C)' : "Run the project's run script"} onClick={running ? onStop : onRun}>
         <Icon name={running ? 'stop' : 'run'} /> {running ? 'Stop' : 'Run'}
       </button>

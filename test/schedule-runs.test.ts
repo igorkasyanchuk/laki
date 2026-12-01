@@ -116,7 +116,7 @@ test('T3: only if: new commits, failing PRs, new issues, a command; a skip is lo
   const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt: 'look: {{check}}', when: 'every day at 2am', ...o })
   await assert.rejects(task({ onlyIf: { kind: 'prs', what: 'some' } }), /failing, review or any/)
   await assert.rejects(task({ onlyIf: { kind: 'cmd', cmd: ' ' } }), /a command/)
-  await assert.rejects(task({ onlyIf: { kind: 'when-i-say' } }), /commits, prs, issues or cmd/)
+  await assert.rejects(task({ onlyIf: { kind: 'when-i-say' } }), /commits, prs, issues, cmd or limit/)
   const tick = async (s: any, n: number) => (await rig.rpc('scheduleTick', { now: at(s.next, n, 2) }), (await runsOf(rig, s.id))[0])
 
   // commits: the first runs, then none until the base has a new one

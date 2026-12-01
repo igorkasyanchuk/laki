@@ -11,6 +11,8 @@ import { type Agent, FAST, findAction, mergeActions, neverAsks, PERMS, WIDGET_EV
 import { ago } from '../../shared/widget'
 import { Grouped } from './Schedules'
 import { queueOrder, barsOf, EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, leftWords, DONES, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, apiQuestions, bypassIn, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, check, type Calls, hints, PAR_KINDS, PAR_MAX, PAR_MIN, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, RESULTS, runOf, SESSIONS, TESTS, toFile, WAITS, WHERES, METHODS, OUT_KINDS, OUT_NAME, OUT_TAKEN, RETRY_KINDS, RETRY_MAX, RUNS_AT_ONCE, inputsOf, inputText, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, type TrustLine, whenProblem, pauseKeys, pauseText, type WorkHours, WORK_HOURS, type Pause, type PortableInput } from '../../shared/workflow'
+import { budgetFix } from '../../shared/workflow'
+import type { Past } from '../../shared/workflow'
 import { tabAgent } from '../../shared/install'
 import { pageNow } from './api'
 import { highlightWorkflow } from './highlight'
@@ -19,6 +21,7 @@ import { ShownDialog } from './Shown'
 import { Modal } from './panels'
 import { DiffRows, lineClass } from './Diff'
 import { Ghosts, ask, choose, Icon, IconButton, type MenuItem, Page, Switch, useMenu, ScrollEdge } from './ui'
+import './stats.css'
 import './workflows.css'
 import './pagetitle.css'
 
@@ -42,7 +45,7 @@ const startsShown = new Set<number>()
 const WHERE_TAGS: Record<string, string> = { worktree: 'worktree', main: 'project folder', here: 'a workspace you pick' }
 type Ext = { id: string; name: string; on: boolean; every?: number } // what an extension block can fetch
 type RunTab = { id: string; workspace?: string; kind?: string; preset?: string; profile?: string; perm?: string; mode?: string; name?: string; status?: string } // Run's Agent tab picks among them
-type At = { kind: 'index' } | { kind: 'wf'; sel: Sel } | { kind: 'run'; id: string }
+type At = { kind: 'index' } | { kind: 'wf'; sel: Sel } | { kind: 'run'; id: string } | { kind: 'draft' } // draft: Save as a workflow's, unsaved
 const W = 180
 const H = 58
 const RUNS_SHOWN = 12
@@ -58,8 +61,8 @@ const ended = (r: { status: FlowRun['status'] }) => FLOW_ENDED.includes(r.status
 // unsaved edits, by workflow: kept while Laki runs, whatever closes the editor (the rail, another page, a notification)
 const drafts = new Map<string, string>()
 const keyOf = (w: { id: string; source: WorkflowSource; project?: string }) => `${w.source}/${w.project ?? ''}/${w.id}`
-const navOf = (a: At) => (a.kind === 'index' ? '' : a.kind === 'run' ? `run:${a.id}` : `wf:${JSON.stringify({ id: a.sel.id, source: a.sel.source, project: a.sel.project })}`)
-const atOf = (nav: string): At => (nav.startsWith('run:') ? { kind: 'run', id: nav.slice(4) } : nav.startsWith('wf:') ? { kind: 'wf', sel: JSON.parse(nav.slice(3)) as Sel } : { kind: 'index' })
+const navOf = (a: At) => (a.kind === 'index' ? '' : a.kind === 'draft' ? 'draft' : a.kind === 'run' ? `run:${a.id}` : `wf:${JSON.stringify({ id: a.sel.id, source: a.sel.source, project: a.sel.project })}`)
+const atOf = (nav: string): At => (nav === 'draft' ? { kind: 'draft' } : nav.startsWith('run:') ? { kind: 'run', id: nav.slice(4) } : nav.startsWith('wf:') ? { kind: 'wf', sel: JSON.parse(nav.slice(3)) as Sel } : { kind: 'index' })
 
 // the agent actions a workflow's blocks can use (Run ▾'s: Settings', and the project's or, for yours, every project's)
 function agentActions(global: RunAction[] | undefined, projects: Project[], item: { source: WorkflowSource; project?: string }) {
@@ -70,11 +73,11 @@ function agentActions(global: RunAction[] | undefined, projects: Project[], item
 const ref = (a: RunAction) => a.slug ?? a.name // what use: names (an older daemon's actions have no slug)
 
 // nav, onNav: where it is (the index, a workflow, a run) as App's dialog has it, so Back and Forward go through them
-export function WorkflowsPage({ view, projects, presets, actions, at: first, nav, onNav, api, onClose }: { view: { flows?: FlowView[]; flowFiles?: number; flowHeard?: number; workspaces: WorkspaceView[]; tabs: RunTab[]; widgets?: Ext[] }; projects: Project[]; presets: Preset[]; actions?: RunAction[]; at?: { run?: string; start?: FlowStartAt; wf?: Sel }; nav?: string; onNav?: (nav: string | undefined) => void; api: WorkflowsApi; onClose: () => void }) {
+export function WorkflowsPage({ view, projects, presets, actions, at: first, nav, onNav, api, onClose }: { view: { flows?: FlowView[]; flowFiles?: number; flowHeard?: number; workspaces: WorkspaceView[]; tabs: RunTab[]; widgets?: Ext[] }; projects: Project[]; presets: Preset[]; actions?: RunAction[]; at?: { run?: string; start?: FlowStartAt; wf?: Sel; draft?: { id: string; text: string } }; nav?: string; onNav?: (nav: string | undefined) => void; api: WorkflowsApi; onClose: () => void }) {
   const [list, setList] = useState<WorkflowItem[] | null>(null)
   // Back and Forward: each move here is a place of App's (onNav; the one it opened at is no nav), and a place travelled
   // to (nav) is shown again, also as it mounts there; drafts stay in `drafts`, so nothing typed is lost on the way
-  const home = useRef(navOf(first?.run ? { kind: 'run', id: first.run } : first?.wf ? { kind: 'wf', sel: first.wf } : { kind: 'index' })).current // wf: a refused one's Look…
+  const home = useRef(navOf(first?.run ? { kind: 'run', id: first.run } : first?.wf ? { kind: 'wf', sel: first.wf } : first?.draft ? { kind: 'draft' } : { kind: 'index' })).current // wf: a refused one's Look…
   const [at, setAt] = useState<At>(() => atOf(nav ?? home))
   const navKey = navOf(at)
   const told = useRef(nav)
@@ -130,7 +133,19 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
   const templates = list?.filter(w => w.source === 'builtin') ?? []
   const [using, setUsing] = useState<WorkflowItem | null>(null) // a template's Use this… sheet
   const pname = (id?: string) => projects.find(p => p.id === id)?.name ?? id ?? ''
-  const cur = at.kind === 'wf' ? list?.find(w => same(at.sel, w)) : undefined
+  // Save as a workflow (a workspace's menu: flowDraft): its draft in an editor, unsaved (its text the editor's draft,
+  // so Save is on), yours under an id not taken; Save writes it through flowSave, as for every workflow
+  const draftItem = useMemo(() => {
+    const d = first?.draft
+    if (!d || !list) return undefined
+    const taken = new Set(list.filter(w => w.source === 'yours').map(w => w.id))
+    let id = d.id.slice(0, 38) || 'workflow'
+    for (let n = 2; taken.has(id); n++) id = `${d.id.slice(0, 36)}-${n}`
+    const it = { ...parse(d.text, id).workflow, id, source: 'yours', text: '', problems: [] } as WorkflowItem
+    drafts.set(keyOf(it), d.text) // asked for now: over an older unsaved draft of the same id (never saved: only here)
+    return it
+  }, [list === null])
+  const cur = at.kind === 'wf' ? list?.find(w => same(at.sel, w)) : at.kind === 'draft' ? draftItem : undefined
   const run = at.kind === 'run' ? flows.find(r => r.id === at.id) : undefined
   const going = flows.filter(r => !ended(r) && r.status !== 'queued')
   const queued = flows.filter(r => r.status === 'queued')
@@ -244,6 +259,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
                           <span className="tag">{w.blocks.length} blocks</span>
                           {w.stats?.paused && <span className="tag bad" data-tip={`${w.stats.paused.why}: events and its schedules don't start it until you turn it on again (its ⋯)`}>Paused</span>}
                           {w.stats && <StatChips s={w.stats} />}
+                          {w.stats?.past && budgetFix(w.budget, w.stats.past) && <span className="tag warn" data-tip="Its budget is under what a usual run of it takes or costs: it would stop to ask. Run or its editor sets it">budget low</span>}
                           {w.byAgent && <span className="tag warn">by an agent</span>}
                           {w.untrusted && !w.byAgent && <span className="tag warn">{w.changed ? 'changed' : 'not allowed'}</span>}
                           {w.untrusted && !!w.skipped && <span className="tag warn" data-tip="Events or scheduled runs that didn’t start it since Laki started">{w.skipped === 1 ? '1 event skipped' : `${w.skipped} events skipped`}</span>}
@@ -455,7 +471,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
               api={api}
               runs={going.filter(r => runOf(r, cur))}
               onSaved={w => (refresh(), setAt({ kind: 'wf', sel: w }))}
-              onRemove={() => removeWf(cur).then(y => y && (drafts.delete(keyOf(cur)), setAt({ kind: 'index' })))}
+              onRemove={() => (at.kind === 'draft' ? void (drafts.delete(keyOf(cur)), setAt({ kind: 'index' })) : removeWf(cur).then(y => y && (drafts.delete(keyOf(cur)), setAt({ kind: 'index' }))))}
               onRun={() => startIn(cur)}
               onSim={() => startIn(cur, undefined, true)}
               onOpenRun={id => setAt({ kind: 'run', id })}
@@ -469,7 +485,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
         </div>
       )}
       {using && <UseTemplate item={using} projects={projects} list={list ?? []} api={api} onClose={() => setUsing(null)} onMade={w => (setUsing(null), refresh(), setAt({ kind: 'wf', sel: w }))} />}
-      {starting && <StartRun item={starting} sim={simming ? (view.flows ?? []).filter(x => runOf(x, starting) && !x.sim && x.decisions > 1) : undefined} projects={projects} presets={presets} workspaces={view.workspaces} tabs={view.tabs} fixed={startWs} api={api} onClose={() => startIn(null)} onStarted={id => (startIn(null), setAt({ kind: 'run', id }))} />}
+      {starting && <StartRun item={starting} sim={simming ? (view.flows ?? []).filter(x => runOf(x, starting) && !x.sim && x.decisions > 1) : undefined} projects={projects} presets={presets} workspaces={view.workspaces} tabs={view.tabs} fixed={startWs} api={api} onClose={() => startIn(null)} onStarted={id => (startIn(null), setAt({ kind: 'run', id }))} onSaved={refresh} />}
       {menu}
     </Page>
   )
@@ -535,6 +551,34 @@ function StatChips({ s }: { s: NonNullable<WorkflowItem['stats']> }) {
       {s.ms !== undefined && <span className="tag" data-tip="A done run's median time">⏱ {dur(s.ms)}</span>}
       {s.cost !== undefined && <span className="tag" data-tip={`What a run spends on average ${PRICED}`}>{dollars(s.cost)}</span>}
     </>
+  )
+}
+
+// its last runs (stats.past): what a usual one took and cost, and the most; a budget under the usual run's: a warning,
+// and onFix sets it to twice that (settings only: the workflow keeps running)
+function PastLine({ past, budget, onFix }: { past: Past; budget?: Budget; onFix?: (b: Budget) => void }) {
+  const fix = budgetFix(budget, past)
+  return (
+    <div className="wf-past">
+      <span className="wf-hint" data-tip={`The median of its last ${past.n === 1 ? 'run' : `${past.n} runs`}, and the most; cost ${PRICED}`}>
+        {past.n === 1 ? 'Last run' : `Last ${past.n} runs`}: {dur(past.ms)} (at most {dur(past.msMax)})
+        {past.cost !== undefined && `, ${dollars(past.cost)} (at most ${dollars(past.costMax ?? past.cost)})`}
+        {!!past.unknown && `; ${past.unknown} not priced`}
+      </span>
+      {fix && (
+        <span className="wf-bad">
+          Its budget is under a usual run's: it would stop to ask.
+          {onFix && (
+            <>
+              {' '}
+              <button type="button" className="link" onClick={() => onFix(fix)}>
+                Set it to {budgetText(fix)}
+              </button>
+            </>
+          )}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -1536,6 +1580,7 @@ function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, edit, o
             <StatChips s={stats} />
           </div>
         )}
+        {stats?.past && <PastLine past={stats.past} budget={wf.budget} onFix={b => edit(w => void (w.budget = b))} />}
         <p className="wf-hint">Pick a block to change it. Drag blocks to move them; ⇧-click or a box dragged on the canvas picks several; Delete or ⌫ deletes what's picked (⌘Z brings it back). The sidebar's blocks go after the picked one (a click) or where you drop them.</p>
         <div className="wf-field">
           <label>Name</label>
@@ -2548,7 +2593,7 @@ function UseTemplate({ item, projects, list, api, onClose, onMade }: { item: Wor
 type Tried = { name: string; from: string; last?: { at: number; ws?: string }; vars: Record<string, string>; when: { test: string; ok: boolean }[]; start: boolean; why?: string; run?: string } // flowEvent's
 // fixed: the workspace it runs in (its ⋯ › Run workflow, ⌘K); runs in: here without one picks it here
 // sim (W7): Simulate's: its runs to replay; no workspace, agent tab, event, budget or dry run, the task optional
-function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, onClose, onStarted }: { item: WorkflowItem; sim?: FlowView[]; projects: Project[]; presets: Preset[]; workspaces: WorkspaceView[]; tabs: RunTab[]; fixed?: string; api: WorkflowsApi; onClose: () => void; onStarted: (id: string) => void }) {
+function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, onClose, onStarted, onSaved }: { onSaved?: () => void; item: WorkflowItem; sim?: FlowView[]; projects: Project[]; presets: Preset[]; workspaces: WorkspaceView[]; tabs: RunTab[]; fixed?: string; api: WorkflowsApi; onClose: () => void; onStarted: (id: string) => void }) {
   const [from, setFrom] = useState('')
   const fix = workspaces.find(w => w.id === fixed)
   const ok = projects.filter(p => !p.host && (item.source !== 'project' || p.id === item.project) && (item.where !== 'worktree' || p.git !== false || p.id === fix?.project))
@@ -2582,6 +2627,12 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
   // As if on an event (one with on:): the last one heard, or a sample in the workspace picked; what it would get first
   const [budget, setBudget] = useState(item.budget ? budgetText(item.budget) : '') // this run's, over the file's
   const badBudget = budget.trim() && typeof budgetOf(budget) === 'string' ? (budgetOf(budget) as string) : ''
+  // the past runs' Set it: this run's, and the file's (a settings-only change) when it's yours to save from here
+  const fixBudget = (b: Budget) => {
+    setBudget(budgetText(b))
+    if (item.source === 'builtin' || item.byAgent || item.untrusted || parse(item.text, item.id).problems.length) return api.toast(`This run only: open ${item.name} and save it to keep it`)
+    void api.call('flowSave', { id: item.id, source: item.source, project: item.project, text: toFile({ ...item, budget: { ...item.budget, ...b } }) }).then(onSaved, e => api.toast((e as Error).message))
+  }
   const [ev, setEv] = useState<'' | 'last' | 'sample'>('')
   const [tried, setTried] = useState<Tried | null>(null)
   const [last, setLast] = useState<Tried['last']>()
@@ -2734,6 +2785,7 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
           <span className={badBudget ? 'wf-hint wf-bad' : 'wf-hint'}>{badBudget || 'Its working time and its cost at API prices (AI calls, decisions, Claude’s and Codex’s turns); past either it asks you. This run only.'}</span>
         </label>
         )}
+        {!sim && item.stats?.past && <PastLine past={item.stats.past} budget={budget.trim() && !badBudget ? (budgetOf(budget) as Budget) : undefined} onFix={fixBudget} />}
         {!sim && (
         <Switch className="switch-row" on={dry} onChange={setDry}>
           Dry run: opening a PR, approving, merging and archiving are said, not done

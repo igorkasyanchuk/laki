@@ -18,11 +18,15 @@ import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, NOTE_TO, TODO_TO, ty
 import { personalOutput } from '../../shared/speak'
 import { voiceFix } from '../../shared/types'
 import { outputLabel, utter, watchOutput } from './say'
+import { recordMic, wavB64 } from './voiceRec'
 
 // branch, agents, pr, lines: the card's more, as the sidebar's hover card has them; agent, at, ask, answer, took: the
 // island's cards and the reply window's (its agent, since when it needs you, its menu, its last answer, its turn's time)
 // a standing permission's choice (askScope): its words, then the rule it grants on a line of its own, whole (scrolls
 // past 4 lines), a broad one in the warning color with what it covers in words; its whole text as title and name
+// each bubble's last status (a turn that just ended: its plan's ring full for a moment) and until when that shows
+const planWas = new Map<string, string>()
+const planFin = new Map<string, number>()
 function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
   const s = askScope(text, agent)
   if (!s) return
@@ -33,10 +37,10 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
   b.title = text
   b.setAttribute('aria-label', text)
 }
-export type Float = { started?: number; usual?: number /* a working one's turn (ms): its ring */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
+export type Float = { started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
-type Floats = { items: Float[]; colors: Colors; style?: string; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch' }
+type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch' }
 type IslandCard = { f?: Float; i?: number; n?: number; list?: Float[] }
 // the +'s actions, the menu bar's too: what, its name, what it does; Ask Laki AI while it's on (Settings › AI), last:
 // the others keep their keys
@@ -74,7 +78,7 @@ type Bridge = {
     pin: (ev: 'esc') => void
     replySend: (tab: string, text: string) => Promise<{ error?: string }>
     cardSize: (tab: string, w: number, h: number) => void
-    onVoice: (cb: (items: Float[], colors: Colors, to: string, reply?: Float, route?: RouteCfg) => void) => void
+    onVoice: (cb: (items: Float[], colors: Colors, to: string, reply?: Float, route?: RouteCfg, cloud?: boolean) => void) => void
     voiceSend: (tab: string, text: string, project?: string) => Promise<{ error?: string; queued?: boolean; ai?: boolean }>
     voiceClose: () => void
     menuTab: (tab: string) => void
@@ -158,6 +162,14 @@ const button = (act: Act | 'plus', name: string) => {
 }
 
 document.body.dataset.mode = mode
+// Motion: None reaches the card, menu and voice windows through the bar that opened them (its data-still): same
+// origin, one renderer
+const calmAsBar = () => {
+  try {
+    if (mode !== 'bar') document.body.toggleAttribute('data-still', !!(window.opener as Window | null)?.document.body.hasAttribute('data-still'))
+  } catch {}
+}
+calmAsBar()
 if (/Mac/.test(navigator.userAgent)) document.body.dataset.os = 'mac' // the talk pill's glass (floater.html: main gives its window vibrancy there)
 let hinted = false // the reply hint on a finished one's card: once per session
 if (mode === 'card') {
@@ -168,8 +180,11 @@ if (mode === 'card') {
     if (e.key === 'Escape') bridge?.pin('esc')
     else if (/^[1-9]$/.test(e.key) && (e.target as HTMLElement).tagName !== 'INPUT') card.querySelector<HTMLButtonElement>(`[data-n="${e.key}"]`)?.click()
   })
+  let grown = '' // the tab whose card last grew in: a new one grows (floater.html #card.grow), an update of it doesn't
   bridge?.onCard((f, colors, pin, drop) => {
     paint(colors)
+    calmAsBar()
+    if (f.tab !== grown) (grown = f.tab), card.classList.remove('grow'), void card.offsetWidth, card.classList.add('grow')
     document.getElementById('island')!.replaceChildren() // the island's card or list, from before a switch to the edge: never under it (the window is this card's size: it showed cut)
     card.classList.toggle('pinned', !!pin)
     const draft = pin && pinned === f.tab ? (card.querySelector('input')?.value ?? '') : ''
@@ -348,12 +363,13 @@ else {
   function render(up = false, pop = false) {
     if (!cur) return
     tipped = '' // its buttons are made anew: a move names one again
-    const { items, colors, style, add, doneAlert } = cur
+    const { items, colors, style, add, doneAlert, still: calm } = cur
     paint(colors)
     document.body.dataset.at = cur.at ?? 'edge'
     if (cur.at === 'notch') return pillRender(items)
     bar.querySelectorAll('.isl').forEach(x => x.remove())
     document.body.dataset.fstyle = style || 'glow'
+    document.body.toggleAttribute('data-still', !!calm) // Motion: None: no pulse
     document.body.dataset.done = doneAlert === false ? '' : 'on' // a finished one you haven't seen: green, pulsing
     const was = bar.querySelector<HTMLElement>('.hot')?.dataset // lit again below, made anew
     bar.querySelectorAll('.fl-dot, .fl-btns').forEach(d => d.remove())
@@ -368,7 +384,17 @@ else {
       d.dataset.tab = f.tab
       d.style.setProperty('--fl-d', phase(f.tab))
       if (f.color && /^[a-z]+$/.test(f.color)) d.style.setProperty('--ink', `var(--tc${f.color})`)
-      if (f.status === 'running' && f.started && f.usual) d.classList.add('ring'), (d.dataset.started = String(f.started)), (d.dataset.usual = String(f.usual))
+      const [done, total] = Array.isArray(f.plan) ? f.plan.map(Number) : [0, 0]
+      const was = planWas.get(f.tab)
+      planWas.set(f.tab, f.status)
+      if (total > 0 && done >= 0 && done <= total) {
+        // its plan: done of total round from the top; a turn that just ended (running before): full, in the done color, 4 s
+        if (was === 'running' && f.status !== 'running' && f.status !== 'waiting') planFin.set(f.tab, Date.now() + 4000)
+        const fin = (planFin.get(f.tab) ?? 0) > Date.now()
+        d.classList.add('plan', ...(fin ? ['fin'] : []))
+        d.style.setProperty('--plan', (fin ? 1 : done / total).toFixed(3))
+        if (fin) setTimeout(() => (planFin.delete(f.tab), bar.querySelector(`.fl-dot.fin[data-tab="${CSS.escape(f.tab)}"]`)?.classList.remove('fin')), (planFin.get(f.tab) ?? 0) - Date.now())
+      } else if (f.status === 'running' && f.started && f.usual) d.classList.add('ring'), (d.dataset.started = String(f.started)), (d.dataset.usual = String(f.usual))
       d.onmouseenter = () => !drag?.moved && hover(f.tab, along(d))
       d.onmouseleave = () => !drag?.moved && hover('')
       bar.append(d)
@@ -659,8 +685,46 @@ function voicePage() {
   let hint = note.textContent // the mode's own, back once an error is dealt with
   const calm = () => note.classList.contains('bad') && ((note.textContent = hint), note.classList.remove('bad'))
   const dictate = () => (text.focus(), setTimeout(() => laki?.dictate?.(), 150))
-  box.querySelector<HTMLElement>('.v-mic')!.innerHTML = ICONS.mic
-  box.querySelector<HTMLElement>('.v-mic')!.onclick = dictate
+  // Settings › Voice › Engine: Cloud: the mic records here (voiceRec.ts), main's talk-text has the daemon write it
+  // down, and it goes in at the cursor; the mic's ring follows the level. Device: macOS dictation, as before
+  let cloud = false
+  let recording: Awaited<ReturnType<typeof recordMic>> | null = null
+  let opening = false // the mic asked for, not open yet: a second click waits for it
+  const mic = box.querySelector<HTMLElement>('.v-mic')!
+  const level = (l: number) => mic.style.setProperty('--lvl', String(l))
+  const listen = async () => {
+    if (recording) {
+      const r = recording
+      recording = null
+      mic.classList.remove('rec')
+      note.textContent = 'Writing it down…'
+      const audio = await r.stop(true)
+      level(0)
+      const w = audio && (await bridge?.talkText(await wavB64(audio)))
+      if (!w || w.error || !w.text?.trim()) return void ((note.textContent = w?.error ? `Not written down: ${w.error}` : 'Nothing heard'), note.classList.add('bad'))
+      text.setRangeText(w.text.trim(), text.selectionStart, text.selectionEnd, 'end')
+      text.dispatchEvent(new Event('input'))
+      note.textContent = hint
+      return void text.focus()
+    }
+    if (opening) return
+    opening = true
+    try {
+      const r = (recording = await recordMic(level))
+      void r.ended.then(() => recording === r && listen()) // its cap reached: written down as a stop would
+      mic.classList.add('rec')
+      note.textContent = 'Listening · the mic again to write it down'
+      note.classList.remove('bad')
+    } catch (e) {
+      note.textContent = `Microphone: ${(e as Error).message}`
+      note.classList.add('bad')
+    } finally {
+      opening = false
+    }
+  }
+  mic.innerHTML = ICONS.mic
+  mic.onclick = () => (cloud ? void listen() : dictate())
+  addEventListener('beforeunload', () => void recording?.stop(false))
   box.querySelector<HTMLElement>('.v-x')!.onclick = () => bridge?.voiceClose()
   const title = box.querySelector<HTMLElement>('.v-head b')!
   const lastBox = box.querySelector<HTMLElement>('.v-last')!
@@ -713,8 +777,9 @@ function voicePage() {
     note.classList.remove('bad')
   }
   to.onchange = () => (routing && (clearTimeout(routing), (routing = undefined), (note.textContent = hint)), (newIn = undefined), to.value !== PICK && calm())
-  bridge?.onVoice((list, colors, where, to1, r) => {
+  bridge?.onVoice((list, colors, where, to1, r, c) => {
     paint(colors)
+    cloud = !!c
     items = list
     route = r
     decided = false

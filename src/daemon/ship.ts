@@ -2,6 +2,7 @@
 // ship tab, and the gitlinks a sandboxed agent may have swapped in. Moved out of core.ts as it was (test/docs.test.ts
 // CORE_MAX). In core's cycle (it imports core, pr.ts and files.ts): nothing here reads another module's binding as it
 // loads (test/load-order.test.ts).
+import { execFile } from 'node:child_process'
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { LOCKFILE } from '../shared/overlap.ts'
 import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX } from '../shared/prTemplate.ts'
@@ -10,12 +11,13 @@ import { type GateHeld, type SecretFound, type Tab, taskTitle, type Workspace } 
 import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
 import { reviewSteps } from './ai.ts'
 import * as cs from './codespace.ts'
-import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, git, gitGuard, hasRef, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek } from './core.ts'
+import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, git, gitGuard, hasRef, noNested, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek } from './core.ts'
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
 import { scanPRs } from './pr.ts'
 import { findSecrets, redact } from './share.ts'
+import { stackBase } from './stack.ts'
 import { widgetEvent } from './widgets.ts'
 
 // ls-tree's or ls-files -s's lines (both: the mode first, the path after a tab): the gitlinks' paths
@@ -65,6 +67,35 @@ async function changedIn(ws: Workspace, tree: string) {
   }
   return [...out.values()]
 }
+// a long list of paths in parts, each well under the OS's argument limit (ARG_MAX: 1 MB on macOS, an argument 128 KB on
+// Linux; the environment counts too): CHUNK paths or CHUNK_BYTES of them, whichever comes first; their outputs joined
+export const CHUNK = 500
+const CHUNK_BYTES = 100_000
+export function chunked<T>(xs: T[], size: (x: T) => number = x => String(x).length + 1): T[][] {
+  const out: T[][] = []
+  let part: T[] = []
+  let bytes = 0
+  for (const x of xs) {
+    const n = size(x)
+    if (part.length && (part.length >= CHUNK || bytes + n > CHUNK_BYTES)) out.push(part), (part = []), (bytes = 0)
+    part.push(x)
+    bytes += n
+  }
+  if (part.length) out.push(part)
+  return out
+}
+const inChunks = async <T>(xs: T[], f: (part: T[]) => Promise<string>) => {
+  let out = ''
+  for (const part of chunked(xs, x => (typeof x === 'string' ? x : JSON.stringify(x)).length + 16)) out += await f(part)
+  return out
+}
+// git on Laki's index with what it reads on its stdin (this Mac's: a host's goes through gAt's ssh)
+const gIn = (ws: Workspace, idx: string, args: string[], input: string) =>
+  new Promise<string>((ok, no) => {
+    const p = execFile('git', ['-c', 'core.quotePath=false', '--literal-pathspecs', ...noNested(ws, args)], { cwd: ws.path, env: { ...process.env, GIT_INDEX_FILE: idx }, maxBuffer: 256 << 20 }, (e, out, err) => (e ? no(Object.assign(e, { stderr: err })) : ok(out)))
+    p.stdin?.on('error', () => {}) // git gone before it read it all (EPIPE): its exit says why, above; unheard, it would be the daemon's uncaught error
+    p.stdin?.end(input)
+  })
 // files: a tree of HEAD with only those paths taken from tree (each checked inside the workspace, and changed)
 async function treePick(ws: Workspace, tree: string, files: string[]) {
   if (!files.length) return (await git(ws, 'rev-parse', 'HEAD^{tree}')).trim() // none: HEAD's (ls-tree with no path lists all)
@@ -75,13 +106,15 @@ async function treePick(ws: Workspace, tree: string, files: string[]) {
   }
   const idx = await turnIndex(ws, 'pick')
   await gAt(ws, idx, ['read-tree', 'HEAD'])
-  const kept = (await git(ws, 'ls-tree', '-r', '-z', tree, '--', ...files)).split('\0').filter(Boolean)
+  // thousands of paths: never one argument list past the OS's limit (E2BIG). ls-tree in chunks; this Mac's update-index
+  // reads them on its stdin (--index-info), a host's takes them in chunks of argv (its ssh line has the same limit)
+  const kept = (await inChunks(files, part => git(ws, 'ls-tree', '-r', '-z', tree, '--', ...part))).split('\0').filter(Boolean)
   const there = new Set<string>()
-  // ponytail: one update-index call for every path picked; an argument list past the OS's limit (thousands) fails
-  const info = kept.flatMap(l => (m => (there.add(m[4]), ['--cacheinfo', `${m[1]},${m[3]},${m[4]}`]))(/^(\d+) (\w+) (\w+)\t(.*)$/s.exec(l)!))
-  if (info.length) await gAt(ws, idx, ['update-index', '--add', ...info])
+  const picked = kept.map(l => (m => (there.add(m[4]), { mode: m[1], sha: m[3], path: m[4] }))(/^(\d+) (\w+) (\w+)\t(.*)$/s.exec(l)!))
+  if (picked.length && !ws.host) await gIn(ws, idx, ['update-index', '-z', '--index-info'], picked.map(x => `${x.mode} ${x.sha}\t${x.path}\0`).join(''))
+  else if (picked.length) await inChunks(picked, part => gAt(ws, idx, ['update-index', '--add', ...part.flatMap(x => ['--cacheinfo', `${x.mode},${x.sha},${x.path}`])]))
   const gone = files.filter(f => !there.has(f))
-  if (gone.length) await gAt(ws, idx, ['update-index', '--force-remove', '--', ...gone])
+  if (gone.length) await inChunks(gone, part => gAt(ws, idx, ['update-index', '--force-remove', '--', ...part]))
   return (await gAt(ws, idx, ['write-tree'])).trim()
 }
 
@@ -132,10 +165,10 @@ export async function shipSecrets(ws: Workspace, tree: string, ok: Set<string> =
   const paths: string[] = []
   for (let i = 0; i + 1 < ns.length; i += 2) if (ns[i] && ns[i][0] !== 'D' && !LOCKFILE.test(ns[i + 1])) paths.push(ns[i + 1])
   if (!paths.length) return []
-  // ponytail: one ls-tree and one diff-tree for every path; an argument list past the OS's limit (thousands) fails, as treePick's
-  const small = (await git(ws, '--literal-pathspecs', 'ls-tree', '-l', '-z', tree, '--', ...paths)).split('\0').flatMap(l => (m => (m && m[1] === 'blob' && Number(m[2]) <= SECRET_FILE_MAX ? [m[3]] : []))(/^\d+ (\w+) \w+ +(\d+|-)\t(.*)$/s.exec(l)))
+  // in chunks (chunked): thousands of paths never make one argument list past the OS's limit
+  const small = (await inChunks(paths, part => git(ws, '--literal-pathspecs', 'ls-tree', '-l', '-z', tree, '--', ...part))).split('\0').flatMap(l => (m => (m && m[1] === 'blob' && Number(m[2]) <= SECRET_FILE_MAX ? [m[3]] : []))(/^\d+ (\w+) \w+ +(\d+|-)\t(.*)$/s.exec(l)))
   if (!small.length) return []
-  const text = await git(ws, '--literal-pathspecs', '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD', tree, '--', ...small)
+  const text = await inChunks(small, part => git(ws, '--literal-pathspecs', '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD', tree, '--', ...part)) // each file's diff whole in one part
   const found: SecretFound[] = []
   let file = '', lines: string[] = [], at: number[] = [], next = 0, hunk = false
   const flush = () => {
@@ -220,7 +253,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const head = picked && origin ? `${origin.split('/').at(-2)}:${ws.branch}` : ws.branch
   // into the workspace's base (off origin/main: main), where origin has that branch; a base that's only here: the
   // repo's default branch, as gh picks it (glab is told either way, as before)
-  const base = prBase || ws.base.replace(/^origin\//, '')
+  const base = prBase || stackBase(ws) || ws.base.replace(/^origin\//, '') // stacked: the parent's branch while its PR is open (stack.ts)
   const B = !lab && (prBase || (await hasRef(ws, `refs/remotes/origin/${base}`))) ? ' --base "$LAKI_BASE"' : ''
   // git add -A here would go into a nested repo (noNested), so what treeOf stages, a host's worktree there
   const all = await treeOf(ws, true)

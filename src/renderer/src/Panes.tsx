@@ -11,6 +11,11 @@ export const dropBox = (b: { x: number; y: number; w: number; h: number } | unde
   !b ? undefined : edge === 'left' ? { ...b, w: b.w / 2 } : edge === 'right' ? { ...b, x: b.x + b.w / 2, w: b.w / 2 } : edge === 'top' ? { ...b, h: b.h / 2 } : edge === 'bottom' ? { ...b, y: b.y + b.h / 2, h: b.h / 2 } : b
 
 const THIRDS = [1 / 3, 1 / 2, 2 / 3] // a split's and a right panel's snap points, of the room
+// the widths a resize edge settles on besides its default (a Mac's detents: within 6px, ⌥ held: none): the sidebar's,
+// the right panel's (its thirds of the room too)
+const SIDE_AT = [240, 280, 340]
+const PANEL_AT = [380, 480, 600]
+const DETENT = 6
 
 const ZONE = 0.3 // a pane's edge band, of its width or height: a split there; inside it, the center
 
@@ -199,7 +204,7 @@ export function PanelHandle({ onWidth, init }: { onWidth: (w: number) => void; i
         const panel = e.currentTarget.parentElement!
         const terms = panel.parentElement!.querySelector<HTMLElement>(':scope > .term-wrap')?.offsetWidth ?? 0
         const room = panel.offsetWidth + terms
-        onWidth(Math.round(Math.max(240, Math.min(room - 280, snapped(panel.getBoundingClientRect().right - e.clientX, room, init > 1 ? [init, ...THIRDS] : THIRDS, e)))))
+        onWidth(Math.round(Math.max(240, Math.min(room - 280, snapped(panel.getBoundingClientRect().right - e.clientX, room, [...(init > 1 ? [init] : []), ...PANEL_AT, ...THIRDS], e, DETENT)))))
       }}
       onDoubleClick={() => onWidth(init)}
     />
@@ -215,7 +220,7 @@ export function SideHandle({ width, onWidth, init, at = 0 }: { width: number; on
       style={{ left: at + width }}
       data-tip="Drag to resize · double-click to reset"
       onPointerDown={grab}
-      onPointerMove={e => held(e) && onWidth(Math.round(Math.min(480, Math.max(160, snapped(e.clientX - at, 0, [init], e)))))}
+      onPointerMove={e => held(e) && onWidth(Math.round(Math.min(480, Math.max(160, snapped(e.clientX - at, 0, [init, ...SIDE_AT], e, DETENT)))))}
       onDoubleClick={() => onWidth(init)}
     />
   )

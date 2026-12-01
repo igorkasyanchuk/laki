@@ -153,7 +153,7 @@ contextBridge.exposeInMainWorld('laki', {
     replySend: (tab: string, text: string): Promise<{ error?: string }> => ipcRenderer.invoke('floater-reply-send', tab, text), // the pinned card's one-line answer
     cardSize: (tab: string, w: number, h: number) => ipcRenderer.send('floater-card', tab, w, h),
     // the voice prompt's window: the agents it can go to, then the text out (no tab: a new session's page)
-    onVoice: (cb: (items: object[], colors: Record<string, string>, to: string, reply?: object, route?: object) => void) => ipcRenderer.on('voice', (_e, items, colors, to, reply, route) => cb(items, colors, to, reply, route)), // route: Q5's names // reply: the one agent it answers (a circle's Reply…)
+    onVoice: (cb: (items: object[], colors: Record<string, string>, to: string, reply?: object, route?: object, cloud?: boolean) => void) => ipcRenderer.on('voice', (_e, items, colors, to, reply, route, cloud) => cb(items, colors, to, reply, route, cloud === true)), // route: Q5's names // reply: the one agent it answers (a circle's Reply…)
     voiceSend: (tab: string, text: string, project?: string): Promise<{ error?: string; queued?: boolean; ai?: boolean }> => ipcRenderer.invoke('voice-send', tab, text, project),
     voiceClose: () => ipcRenderer.send('voice-close'),
     // a circle's right click (Reply…, Open tab, Seen) and ⌥-click (Reply…): main's menu and the reply window

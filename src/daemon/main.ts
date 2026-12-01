@@ -48,7 +48,7 @@ import * as prMod from './pr.ts'
 import * as filesMod from './files.ts'
 import * as remoteMod from './remote.ts'
 import * as e2e from './e2e.ts'
-import { pinDecide, type Pins } from '../shared/pins.ts'
+import { pinDecide, type Pins, pinPrint } from '../shared/pins.ts'
 import { activity, activityList, clip80 } from './remoteLog.ts'
 import { agentDid, agentLogOf } from './agentLog.ts'
 import { agentCalls, toolCount, toolDaysSave } from './toolDays.ts'
@@ -66,7 +66,7 @@ import { hookAdd, hookExpose, hookList, hookRm, hookSecret, hookStop, inboundSta
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skills, skillSet } from './skill.ts'
 import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaSourceRm, quotaSourceSet, quotaToken, usageWho } from './accounts.ts'
-import { quotaUsage, usage } from './usage.ts'
+import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
@@ -88,6 +88,10 @@ import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRest
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim } from './device.ts'
 import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
+import { SAVE_MS, saveWrites } from './stateSave.ts'
+import { stackNew, wsRestack } from './stack.ts'
+import { wsFlowDraft } from './flowDraft.ts'
+import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy } from './wsTrash.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, AGENT_SETTINGS_OK, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, REMOTE_KEYS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 clockSet(inRig()) // a test's daemon: LAKI_NOW, its clock (shared/clock.ts), before any tick reads it
@@ -381,6 +385,7 @@ self.addEventListener('notificationclick', e => {
 // #P1: the remote page's files and their SHA-256 (shared/pins.ts): / (index.html), assets/, the icons, the manifest and
 // sw.js as served; again once the page's build changes (index.html's mtime: an update while this daemon runs)
 let pinsMemo: { at: number; pins: Pins } | undefined
+remoteMod.pagePrint.fn = () => pinPrint(pinsNow()?.files['/'])
 export function pinsNow(): Pins | undefined {
   if (!pageDir) return undefined
   let at = 0
@@ -566,9 +571,11 @@ const api = {
   projectTrust: (p: In<typeof core.projectTrust>) => core.projectTrust(p),
   branches: p => core.branches(p.project),
   csMachines: (p: In<typeof hostsMod.csMachines>) => hostsMod.csMachines(p),
-  wsNew: p => core.wsNew(yours(core.byCaller(p))),
+  wsNew: p => stackNew(p, q => core.wsNew(yours(core.byCaller(q)))), // on: stacked on that workspace's branch (stack.ts)
+  flowDraft: (p: In<typeof wsFlowDraft>) => wsFlowDraft(p), // Save as a workflow: a draft from a workspace's run, not saved
+  wsRestack: (p: In<typeof wsRestack>) => wsRestack(p), // a stacked one's Move onto <base>, once its parent's PR merged
   quickNew: (p: In<typeof core.quickNew>) => core.quickNew(p),
-  wsRm: async p => (await wsRmAsk(p), core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(r => (turnsTidy(), r))), // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
+  wsRm: async p => (await wsRmAsk(p), (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(() => (turnsTidy(), trashed ? { ok: true, trashed } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? ''))))), // trashKeep (wsTrash.ts): first, its files still there; { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
   wsPeek: p => core.wsPeek(p.id), // what Delete would take with it (the app's question)
   overlapCheck: p => filesMod.overlapCheck(String(p.ws ?? '')), // the workspace menu's Check overlaps: one worktree's now, the radar on or off
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), // a row's hover card: its diff's size now
@@ -614,6 +621,8 @@ const api = {
     if (by && p.cmd?.trim() && (!p.preset || p.preset === 'custom')) await cmdAsk(caller, by, at.id, p.cmd)
     else if (by) core.agentNoCmd(p)
     if (p.prompt) await crossAsk({ ws: p.ws, from: caller }, 'send', null, p.prompt) // a prompt into another workspace: asked, as a send is
+    // #7: an agent in a suspended workspace: its Resume first (Docker, Postgres up), as a woken one's; a failed one, said
+    if (spec.kind === 'agent') await resourcesMod.resumeFirst(at).then(fail => fail && core.wsLog(at, `its Resume script failed (${fail}): the new agent starts anyway`))
     // its tab.new: the agent's (MCP's from alone: its preset unknown; MCP outside Laki and Laki AI say so themselves)
     const t = core.addTab(p.ws, { ...p, cwd, agent: core.callerAgent(caller) ?? (by ? 'agent' : core.agentIn(p.agent)) })
     core.layoutPlace(t, p.beside, p.edge) // beside a pane, or the one you're on (settings.splitNew)
@@ -809,7 +818,7 @@ const api = {
   sim: p => sim(p), // the side panel's Simulator: iOS Simulators and Android (adb) devices
   cloudflared: (o: { ws?: string }) => remoteMod.cloudflared(o),
   aiCredits: () => aiCredits(), // Usage's OpenRouter part: credits left, the key's spend
-  usage: (p?: { now?: number }) => Promise.all([usage(core.state.settings?.usage, usageWho(), p?.now, metersMod.statusLimits), quotaUsage(core.state.settings?.quotaSources, quotaToken, p?.now)]).then(([a, b]) => [...a, ...b]), // claude's status line's, while fresh; a quota source's accounts after
+  usage: (p?: { now?: number }) => Promise.all([usage(core.state.settings?.usage, usageWho(), p?.now, metersMod.statusLimits), quotaUsage(core.state.settings?.quotaSources, quotaToken, p?.now)]).then(([a, b]) => withForecast([...a, ...b], p?.now)), // claude's status line's, while fresh; a quota source's accounts after; left: each window's minutes to 100% (forecast.ts)
   quotaSourceSet: (p: In<typeof quotaSourceSet>) => quotaSourceSet(p), // Settings › Usage › Add a quota source: its token to the Keychain
   quotaSourceRm: (p: In<typeof quotaSourceRm>) => quotaSourceRm(p),
   // laki limits, laki_limits: usage's own cache and back-off (no request the status bar's ring wouldn't make), only the
@@ -1034,6 +1043,17 @@ const api = {
   flowRestore: ({ caller, ...p }: In<typeof flowRestore> & { caller?: { ws?: unknown; tab?: unknown } }) => flowRestore(core.agentCaller(caller) ? { ...p, by: 'agent' } : p), // an agent's: marked its own, as its save is
   flowTrash: () => flowTrash(), // laki flow trash
   flowTrashTidy: (p: { now?: number }) => flowTrashTidy(p.now), // tests move the clock
+  wsTrashList: () => wsTrashList(), // Settings › Resources › Deleted workspaces
+  wsTrashRestore: (p: In<typeof wsTrashRestore>) => wsTrashRestore(p), // its Restore, the delete toast's Undo
+  wsTrashRm: (p: In<typeof wsTrashRm>) => wsTrashRm(p), // its Delete, Delete all
+  wsTrashTidy: (p: { now?: number }) => wsTrashTidy(p.now), // tests move the clock
+  saveBurst: async (p: { n?: number }) => { // a test's: n saves in a row, the writes they made (stateSave.ts' debounce)
+    if (!inRig()) throw new Error("a test's daemon only")
+    const was = saveWrites()
+    for (let i = 0; i < Math.min(Number(p.n) || 100, 10_000); i++) core.save()
+    await new Promise(r => setTimeout(r, SAVE_MS * 3))
+    return saveWrites() - was
+  },
   flowHistory: (p: In<typeof flowHistory>) => flowHistory(p), // the editor's History…: its versions, or one's text (at)
   flowRevert: ({ caller, ...p }: In<typeof flowRevert> & { caller?: { ws?: unknown; tab?: unknown } }) => flowRevert(core.agentCaller(caller) ? { ...p, by: 'agent' } : p), // #14: an agent's is its save: marked, never trusted
   flowStart: ({ caller, ...p }: In<typeof flowStart> & { caller?: { ws?: unknown; tab?: unknown } }) => flowStart(core.agentCaller(caller) ? { ...p, by: 'agent', editor: false } : p), // the CLI in an agent's tab is an agent's start
@@ -1101,7 +1121,7 @@ const remoteNo = (method: string, p: Params) =>
 // double fork out of its tab, launchctl submit): only the app's token (appToken), a terminal of yours or the daemon's
 // own children are you (core.tabOfPeer); an agent tab's token is that agent whatever its tree (S12: LAKI_TAB_TOKEN).
 // FROM: from is the caller ({ ws, tab }); CALLER: caller is
-const FROM = new Set(['branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
+const FROM = new Set(['flowDraft', 'wsRestack', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
   'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave', 'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm',
   'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
@@ -1131,9 +1151,9 @@ const OPEN = new Set(['load', 'keptList', 'agentVersions', 'clientWho', 'voiceMo
   'csMachines', 'wsPeek', 'overlapCheck', 'wsStat', 'doctor', 'hooksSeen', 'unread', 'seen', 'showDone', 'browse', 'timer', 'browseDone', 'wsRestore', 'wsFork',
   'layoutSet', 'layoutMove', 'tabFocus', 'todoAdd', 'todoRm', 'memoryCompactLog', 'cliState', 'reminderAdd', 'reminderSet', 'reminderRm', 'failDismiss',
   'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'prFix', 'prLog', 'logs', 'scriptLogs', 'progress',
-  'turnDiff', 'turnList', 'prList', 'prRefresh', 'meme', 'aiHelp', 'aiQuestion', 'aiPermission', 'hook', 'worktreeList', 'diff', 'baseBranches', 'files',
-  'fileRead', 'fileSearch', 'dbRead', 'sourceGuess', 'artifactList', 'skills', 'agentCommands', 'issueList', 'usageDays', 'commits', 'commitDiff', 'prLabels', 'ghCard', 'blame',
-  'fileWeb', 'prDiff', 'prFile', 'prFiles', 'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'shareStop', 'tabWake', 'tunnelStop', 'tunnelCheck',
+  'prList', 'prRefresh', 'meme', 'aiHelp', 'aiQuestion', 'aiPermission', 'hook', 'worktreeList', 'baseBranches',
+  'sourceGuess', 'skills', 'agentCommands', 'issueList', 'usageDays', 'prLabels', 'ghCard',
+  'fileWeb', 'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'shareStop', 'tabWake', 'tunnelStop', 'tunnelCheck',
   'resize', 'view', 'detach', 'remoteCheck', 'widgetRender', 'widgetLogs', 'widgetLog', 'widgetLogClear', 'widgetWhat', 'widgetFull', 'widgetTrash',
   'widgetRemix', 'widgetSlug', 'widgetReload', 'widgetFiles', 'widgetPush', 'widgetEvents', 'widgetTools', 'widgetGrantRm', 'widgetRuns', 'widgetAnnotations',
   'widgetMock', 'planList', 'planNew', 'planGet', 'planSave', 'planFile', 'planUpload', 'planWrite', 'planEdit', 'planUndo', 'flowList', 'flowTrash', 'flowHistory', 'flowStop',
@@ -1477,8 +1497,8 @@ const termAnswer = (p: Params) => void [...termAsks.values()].find(a => a.msg.re
 // the CLI's own question while its call waits (not a method of api: it reads the socket, as appPair does)
 const termHeld = async (sock: Socket) => (who => !!who?.term && termAsks.has(who.term.key))(await core.peerWho(sock.remotePort ?? 0).catch(() => undefined))
 // S7: what Recording mode keeps from an agent in another workspace: the state's private rows, a private workspace's
-// kept turns (their prompts, their diffs) and its diff (laki diff, MCP's laki_diff and laki://ws/<id>/diff). ponytail: its
-// files and screen go by their own gates (crossAsk)
+// kept turns (their prompts, their diffs) and its diff (laki diff, MCP's laki_diff and laki://ws/<id>/diff); its files,
+// database, commits, blame and artifacts by readsOwn's hiddenNo (OWN_READS), its screen and a send by crossAsk's
 const RECORDED = new Set(['state', 'turnList', 'turnDiff', 'diff'])
 // a workspace Recording mode hides is none to a caller outside it (an agent of another workspace; a trusted client, with
 // none of its own: clientHidden), in a missing one's words
@@ -1596,6 +1616,9 @@ function boxNo(method: string, p: Params) {
 // every refusal by name reads a from (or caller) the daemon filled in: one missing from FROM would be the caller's to say,
 // and an agent that leaves it out gets through. Checked as the daemon loads, so every test run fails on it
 for (const k of Object.keys(AGENT_NO)) if (!FROM.has(k) && !CALLER.has(k)) throw new Error(`AGENT_NO's ${k} isn't in FROM: an agent could leave its from out`)
+// and every one a branch decides by whose it is (AGENT_OWN: an agent's own workspace's, or a worker's): its caller filled
+// in too, never one the agent says (a read of another workspace with no from would pass as yours)
+for (const k of AGENT_OWN) if (!FROM.has(k) && !CALLER.has(k)) throw new Error(`AGENT_OWN's ${k} isn't in FROM or CALLER: an agent could leave its from out and pass as the user`)
 // each method is an agent's to call (AGENT_OK), the user's (AGENT_NO) or decided by a branch of agentNo's or boxNo's
 // (AGENT_OWN), and remote access's at Full (REMOTE_OK) or not (REMOTE_NO): one class each, none left out (gates.ts)
 const classed = (what: string, sets: [string, Iterable<string>][]) => {
@@ -1619,7 +1642,7 @@ for (const k of [...CLIENT_READ, ...Object.values(CLIENT_SCOPE).flat()]) if (!Ob
 // default. Laki AI's tools for a remote ask go through the same gates (aiAsk's rpc with its Conn)
 // a new tab's or workspace's agent: its profile's, else what it names; none: wsNew's default agent, tabNew's a shell (tabSpec)
 const agentOf = (p: Params, tab: boolean) => (name => (name ? core.presetNamed(name)?.agent ?? name : ''))(typeof p?.preset === 'string' && p.preset ? p.preset : tab ? '' : core.state.settings?.agent || 'claude')
-const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'sandbox', 'issue', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped
+const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'sandbox', 'issue', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped
 const newOk = (tab: boolean) => (p: Params) => {
   const extra = Object.keys(p ?? {}).find(k => !NEW_KEYS.has(k))
   if (extra) return extra
@@ -1672,7 +1695,7 @@ chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookL
   wsSet: p => Object.keys(p ?? {}).find(k => !WS_SET.has(k)) ?? '',
   alertAnswer: p => (alertMacOnly(p) ? 'raise or remove a spend cap' : ''), // cap.ts' choices that raise it: the Mac's
 }
-const ANSWER_NO = new Set(['load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
+const ANSWER_NO = new Set(['flowDraft', 'wsRestack', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
   'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm', 'uninstall', 'skillOpen', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog',
   'tabUnbox', 'projectNetAllow', 'clientAdd', 'clientRotate', 'clientRm', 'clientList', 'clientAnswer', 'clientWho', 'events', 'ticketMint', 'diskTidy',
   'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp', 'aiHelp', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'diagnostics', 'agentContext',
@@ -1752,6 +1775,20 @@ const newLogin = (p: Params) => {
   const t = p?.trigger as { logins?: unknown } | undefined
   return Array.isArray(t?.logins) && t.logins.some(x => !was.has(String(x).trim().replace(/^@/, '').toLowerCase()))
 }
+// S16: what an agent reads of a workspace through the daemon (its files and their list, a database, a diff, its commits,
+// blame, kept turns, its PR's files; its storage folder's too): its own, or a worker it started (laki new from its tab:
+// crossAsk's rule, the orchestrator's laki diff), as its sandbox reads no other worktree (wrap.ts denies the data
+// folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17)
+const OWN_READS = new Set(['flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles'])
+function readsOwn(method: string, p: Params, me: string) {
+  const no = () => new Error("an agent can read its own workspace's files, diffs and turns only (and a worker's it started)")
+  // Recording mode's hidden one is none (hiddenNo, first: no refusal tells it's there); a tab names its workspace too
+  // (turnDiff reads the tab's, whatever ws says): each one said is checked
+  const check = (ref: string, ws: Workspace) => (hiddenNo(me, ws, ref), ws.id === me || ws.from === me)
+  if (method === 'files' && p.project !== undefined) throw no()
+  if ((p.ws !== undefined || p.tab === undefined) && !check(String(p.ws ?? ''), core.findWs(String(p.ws ?? '')))) throw no()
+  if (p.tab !== undefined && !check(String(p.tab), core.findWs(core.findTab(String(p.tab)).workspace))) throw no()
+}
 function agentNo(method: string, p: Params) {
   if (method === 'input') text(p.data, 'data')
   if (method === 'send') text(p.text, 'text')
@@ -1793,7 +1830,6 @@ function agentNo(method: string, p: Params) {
   else if (method === 'portKill' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error("an agent can stop what listens in its own workspace only") // S5
   else if (method === 'tabReopen' && core.agentCaller(p.from) && core.agentCaller(p.from) !== core.findWs(String(p.ws ?? '')).id) throw new Error('an agent can reopen a closed tab in its own workspace only')
   else if (method === 'prThreads' && p.all === true) notAgent(p, "read everyone's PR comments (only trusted reviewers' go to agents)")
-  else if (method === 'fileSearch' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can search its own workspace's files only") // as files (T17)
   else if ((method === 'wsNew' || method === 'tabNew') && p.sandbox === false) notAgent(p, "start an agent outside its profile's sandbox")
   else if (method === 'ship' && p.allowSecrets !== undefined && p.allowSecrets !== false) notAgent(p, 'ship past the secret check (the user says what is not a secret)')
   else if (method === 'aiAsk' && String(p.chat ?? '').startsWith('widget:')) notAgent(p, "ask in an extension's page chat (what Laki AI changes there stays on)")
@@ -1807,7 +1843,7 @@ function agentNo(method: string, p: Params) {
   }
   else if (method === 'wsUpdate' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error('an agent can update its own workspace only')
   else if (method === 'wsSpend' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can read its own workspace's spend only")
-  else if (method === 'files' && core.agentCaller(p.from) && (p.project !== undefined || core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from))) throw new Error("an agent can list its own workspace's files only") // T17: a box's @, the Files panel
+  else if (OWN_READS.has(method) && core.agentCaller(p.from)) readsOwn(method, p, core.agentCaller(p.from)!)
   else if (method === 'tabClose' && core.agentCaller(p.from) && core.findTab(String(p.id ?? '')).workspace !== core.agentCaller(p.from)) throw new Error('an agent can close tabs in its own workspace only')
   else if (method === 'openIn' && p.file && fileApp(p.app)) notAgent(p, `open a file ${p.app === 'default' ? 'with its default app' : 'in a browser'} (a page it wrote would run outside Laki; laki show opens it in the viewer)`) // S7: a browser too
   else if (AGENT_NO[method]) notAgent(p, AGENT_NO[method])
@@ -1921,6 +1957,9 @@ async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unk
   const name = (id: string) => core.state.workspaces.find(w => w.id === id)?.name ?? id
   const tab = kind === 'emit' || target === null ? undefined : core.resolveTarget(String(target ?? '')) // null: a new tab (tabNew's prompt)
   const to = tab ? tab.workspace : wsRef(String(p.ws ?? ''))
+  // Recording mode: a private workspace's screen or terminal is none to an agent of another (no question, so its name
+  // never shows), in a missing one's words
+  if (kind !== 'emit' && to) hiddenNo(by, core.state.workspaces.find(w => w.id === to), String(target ?? p.ws ?? '').split('/')[0])
   // its own, or one it started (a worker: laki new from its tab, from), whose prompt it wrote anyway: no question
   if (!to || to === by || (kind !== 'emit' && core.state.workspaces.find(w => w.id === to)?.from === by) || crossOk.has(`${kind}:${by}>${to}`)) return
   const what = tab ? tab.name : kind === 'emit' ? `custom.${String(p.name ?? '').replace(/^custom\./, '')}` : 'a new agent tab'
@@ -2115,6 +2154,16 @@ async function once(c: core.Conn | undefined, cid: string, run: () => Promise<un
   p.catch(() => kept.get(cid) === p && kept.delete(cid))
   return p
 }
+// the busy calls that only touch the view's own state (an agent's hooks, keys, what you looked at, a pane's size): their
+// save waits its SAVE_MS with the rest (stateSave.ts); any other call's answer comes once what it changed is written
+const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping'])
+const flushSave = () => {
+  try {
+    core.saveFlush()
+  } catch (e) {
+    log('state not saved', e) // the call itself went through: its answer stands, the next save tries again
+  }
+}
 async function call(method: string, params: any, c?: core.Conn, remote = !!c?.remote, sock = c && local.get(c), known?: Tab, app = !!c && apps.has(c), client?: clientsMod.Client) {
   method = oldName(method) // note.list → noteList, before every check keyed by the name: an alias passes the same ones
   if (params && typeof params === 'object' && 'byClient' in params) params = { ...params, byClient: undefined } // T1: the daemon's to say (clientCalls)
@@ -2157,6 +2206,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (params?.byClient) clientLine(method, params, e)
     throw e
   }
+  if (!SAVE_LATER.has(method)) flushSave() // what it changed is on disk as it answers (stateSave.ts)
   agentLine(method, params)
   toolTally(method, params, known, 'ok')
   if (params?.byClient) clientLine(method, params)
@@ -2671,8 +2721,8 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('agentVersionsTick', 6 * 3600e3, () => void agentCliMod.agentVersionsTick(), { idle: 'slow' }) // A9: the agent CLIs' newest (a dot on Settings)
   setTimeout(() => void agentCliMod.agentVersionsTick(), 60e3).unref()
   inboundStart() // issue.labeled's poll, the webhook server (inbound.ts)
-  ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), metersMod.statusTidy())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
-  setTimeout(() => (archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), noteTrashTidy(), checkTidy(), void scheduleMod.pendingTick(), core.state.settings?.bgRefresh !== false && !safeOn() && prMod.scanPRs().catch(() => {})), 2000)
+  ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), metersMod.statusTidy())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
+  setTimeout(() => (archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), void scheduleMod.pendingTick(), core.state.settings?.bgRefresh !== false && !safeOn() && prMod.scanPRs().catch(() => {})), 2000)
   // a test's daemon (the rig's LAKI_TEST_PARENT: its test process, which the CLI's autostart passes on too) goes with
   // it, so a test run killed midway leaves none behind
   const parent = Number(process.env.LAKI_TEST_PARENT)
@@ -2719,6 +2769,11 @@ function shutdown(keep: unknown = false) {
   for (const s of core.sessions.values()) if (!kept || !(s.pty instanceof HostPty)) (s.exited || ends.push(new Promise(r => s.pty.onExit(r))), s.kill())
   ends.push(kept ? ptySent() : ptyGone().catch(() => {})) // a stop ends the terminals, the host's too: one still being connected to as well (dialed, told to quit)
   core.sessions.clear() // their exits aren't ones to act on (onExit)
+  try {
+    core.saveStop() // what's waiting written now, nothing after: a restore's staged state.json moves in as it ends (backupMod.apply)
+  } catch (e) {
+    log('state not saved', e)
+  }
   rmSync(join(dir, 'daemon.json'), { force: true })
   const restoring = backupMod.restoring() // the lock kept until it's moved in: a daemon started meanwhile stops at once
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays
@@ -2732,5 +2787,5 @@ if (inRig()) process.on('SIGUSR2', () => ptyClose(true)) // a test's daemon only
 // a stdout or stderr whose reader is gone (a test's rig ended, laki serve | head): its lines dropped. Unheard, the EPIPE is an
 // uncaught error whose log line fails again: a loop at 100% CPU that never lets the daemon end
 for (const s of [process.stdout, process.stderr]) s.on('error', () => {})
-process.on('uncaughtException', e => (log('uncaught', e), core.troubled(e), safeCrash())) // R6: counted, in the view's trouble: the app's bar
+process.on('uncaughtException', e => (log('uncaught', e), flushSave(), core.troubled(e), safeCrash())) // R6: counted, in the view's trouble: the app's bar
 process.on('unhandledRejection', e => (log('unhandled', e), core.troubled(e), safeCrash()))

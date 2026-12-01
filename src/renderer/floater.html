@@ -20,7 +20,7 @@
       .shape::after { bottom: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, var(--bg) 12px); }
       body.dragging .shape { animation: none; border-radius: 19px; }
       body.dragging .shape::before, body.dragging .shape::after { opacity: 0; }
-      @keyframes fl-wobble { 0%, 100% { border-radius: 19px 0 0 19px / 22px 0 0 22px; } 33% { border-radius: 16px 0 0 21px / 19px 0 0 27px; } 66% { border-radius: 21px 0 0 17px / 26px 0 0 20px; } }
+      @keyframes fl-wobble { 33% { scale: 1 1.035; } 66% { scale: 1 0.975; } } /* idle: scale alone, the compositor's (a border-radius one repainted every frame) */
       @keyframes fl-in { from { transform: translateX(40px); } }
       @keyframes fl-in-left { from { transform: translateX(-40px); } }
       /* on the top or bottom edge: a row 44px high (main's BAR), as wide as what's in it; the shape's round side and its
@@ -32,7 +32,7 @@
       body:is([data-side='top'], [data-side='bottom']) .shape::before { top: 0; right: auto; left: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, var(--bg) 12px); }
       body:is([data-side='top'], [data-side='bottom']) .shape::after { top: 0; bottom: auto; right: -12px; background: radial-gradient(circle at 100% 100%, transparent 11.5px, var(--bg) 12px); }
       body:is([data-side='top'], [data-side='bottom']).dragging .shape { animation: none; border-radius: 19px; } /* over the row's wobble */
-      @keyframes fl-wobble-h { 0%, 100% { border-radius: 0 0 22px 22px / 0 0 19px 19px; } 33% { border-radius: 0 0 27px 19px / 0 0 21px 16px; } 66% { border-radius: 0 0 20px 26px / 0 0 17px 21px; } }
+      @keyframes fl-wobble-h { 33% { scale: 1.035 1; } 66% { scale: 0.975 1; } }
       @keyframes fl-in-top { from { transform: translateY(-40px); } }
       @keyframes fl-in-bottom { from { transform: translateY(40px); } }
       .fl-dot, .fl-btn { cursor: pointer; transition: transform 0.12s; }
@@ -104,7 +104,7 @@
       @media (prefers-reduced-transparency: no-preference) {
         body[data-os='mac'] #talk { background: color-mix(in srgb, var(--bg) 62%, transparent); border-color: color-mix(in srgb, var(--fg) 13%, transparent); border-radius: 12px; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent); }
         /* the bar's card, menu and voice window the same (main's popGlass): the window's own corners, so no squircle of ours */
-        body[data-os='mac'] :is(#card, #menu, #voice) { background: color-mix(in srgb, var(--bg) 66%, transparent); border-color: color-mix(in srgb, var(--fg) 13%, transparent); border-radius: 12px; corner-shape: round; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent); }
+        body[data-os='mac'] :is(#card, #menu, #voice) { --edge: color-mix(in srgb, var(--fg) 13%, transparent); background: linear-gradient(color-mix(in srgb, var(--bg) 66%, transparent), color-mix(in srgb, var(--bg) 66%, transparent)) padding-box, linear-gradient(135deg, rgb(255 255 255 / 0.32), var(--edge) 30%, var(--edge) 70%, rgb(255 255 255 / 0.16)) border-box; border-color: transparent; border-radius: 12px; corner-shape: round; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent); }
       }
       /* the level: 5 rounded bars that rise with the voice's bands (floater.ts setLevel: scaleY, the GPU's alone); Reduce
          motion: a calm, still mic mark */
@@ -139,6 +139,7 @@
       .v-row select[hidden] + .v-mic { margin-left: auto; } /* always a new session: no list */
       .v-mic { display: grid; place-items: center; padding: 4px 7px !important; }
       .v-mic svg { width: 14px; height: 14px; }
+      .v-mic.rec { color: #f7768e; box-shadow: 0 0 0 calc(1px + var(--lvl, 0) * 4px) color-mix(in srgb, #f7768e 45%, transparent); } /* recording (the cloud's): its ring the voice's level */
       #voice .v-send { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
       #voice .v-send:disabled { opacity: 0.6; cursor: default; }
       .v-note { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -168,7 +169,7 @@
       body:not([data-mode='card']) #island, body[data-mode='card'] #island:empty { display: none; }
       /* with a notch the card grows out of the pill (main's cardRect flush): one deep black shape from the screen's top,
          its top padding clearing the notch, a hairline at its bottom, a spring down from the top */
-      #island.flush { padding-top: calc(12px + var(--top, 0px)); background: #050608; border-radius: 0 0 22px 22px; corner-shape: squircle; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08); transform-origin: top center; animation: isl-grow 0.32s linear(0, 0.18 10%, 0.45 20%, 0.67 30%, 0.83 40%, 0.93 50%, 0.98 60%, 1.01 70%, 1.005 85%, 1); }
+      #island.flush { padding-top: calc(12px + var(--top, 0px)); background: #050608; border-radius: 0 0 22px 22px; corner-shape: squircle; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08); transform-origin: top center; animation: isl-grow 350ms var(--spring-soft); background: linear-gradient(#050608, #050608) padding-box, linear-gradient(135deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.04) 30%, rgb(255 255 255 / 0.04) 70%, rgb(255 255 255 / 0.12)) border-box; border: 1px solid transparent; border-top: 0; } /* a 135° rim: light caught at its corners */
       @keyframes isl-grow { from { scale: 1 0.7; opacity: 0; } }
       @media (prefers-reduced-motion: reduce) { #island.flush { animation: none; } }
       body[data-mode='card'] #card:empty { display: none; }
@@ -222,6 +223,15 @@
       @media (prefers-reduced-motion: reduce) { .isl-b.waiting { animation: none; } #island .i-chev { transition: none; } }
       @media (prefers-reduced-motion: reduce) { #bar, .shape, .fl-acts .fl-btn { animation: none; } .fl-dot, .fl-btn { transition: none; } }
           /* V12: the bubbles' cards, menu and voice window: continuous corners (styles.css' note), a little bigger to look the same */
+      /* styles.css' soft spring (scripts/spring.ts): a card, the menu and the voice window grow on it as they show */
+      :root { --spring-soft: linear(0, 0.016 2.5%, 0.058 5%, 0.115 7.5%, 0.18 10%, 0.25 12.5%, 0.321 15%, 0.39 17.5%, 0.455 20%, 0.517 22.5%, 0.573 25%, 0.625 27.5%, 0.671 30%, 0.713 32.5%, 0.75 35%, 0.783 37.5%, 0.812 40%, 0.838 42.5%, 0.86 45%, 0.88 47.5%, 0.897 50%, 0.911 52.5%, 0.924 55%, 0.935 57.5%, 0.945 60%, 0.953 62.5%, 0.96 65%, 0.966 67.5%, 0.971 70%, 0.979 75%, 0.985 80%, 0.991 87.5%, 0.995 97.5%, 1); }
+      @media (prefers-reduced-motion: reduce) { :root { --spring-soft: linear; } }
+      #card.grow, #menu, #voice { animation: fl-grow 350ms var(--spring-soft); }
+      @keyframes fl-grow { from { opacity: 0; scale: 0.96; } }
+      @media (prefers-reduced-motion: reduce) { #card.grow, #menu, #voice { animation: none; } }
+      /* Settings › Appearance › Motion: None (floater.ts data-still, each of the four windows): every animation and
+         transition ends at once, as styles.css' catch-all does in the app's windows */
+      body[data-still] *, body[data-still] *::before, body[data-still] *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; transition-delay: 0s !important; }
       @supports (corner-shape: squircle) {
         #menu, #voice { corner-shape: squircle; border-radius: 15px; }
         #card, .i-reply { corner-shape: squircle; border-radius: 12px; }

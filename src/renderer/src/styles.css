@@ -89,7 +89,7 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 ::placeholder { color: var(--muted); opacity: 1; } /* a hint, readable on every theme (the browser's grey isn't on some) */
-body { background: var(--app-bg, var(--bg)); color: var(--fg); font: var(--fs-3)/1.4 var(--ui-font); overflow: hidden; -webkit-font-smoothing: antialiased; }
+body { background: var(--app-bg, var(--bg)); color: var(--fg); font: var(--fs-3)/1.4 var(--ui-font); font-optical-sizing: auto; overflow: hidden; -webkit-font-smoothing: antialiased; } /* SF's (and a variable font's) optical sizes: tighter display cuts for titles, open text ones below */
 /* Settings › Appearance › Background image (themes.ts): the theme's background on the canvas, the picture over it under its
    veil (--bg-veil: how much of the theme covers it), blurred past its edges; everything else over it */
 html.has-bg { background: var(--bg); }
@@ -160,7 +160,7 @@ button { font: inherit; color: var(--fg); background: var(--panel); border: 1px 
 button:hover { background: var(--hover); }
 button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 button.on { border-color: var(--accent); color: var(--accent-ink); }
-button:disabled { opacity: 0.5; cursor: default; }
+button:disabled { opacity: var(--disabled-o, 0.5); cursor: default; }
 select, input[type='checkbox'], input[type='radio'] { cursor: var(--cur-act); } /* controls too: the hand with Pointing hand over buttons */
 input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); } /* ticked: the accent, as a switch that's on */
 :is(select, input[type='checkbox'], input[type='radio']):disabled { cursor: default; }
@@ -607,6 +607,7 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .need-boxed code { overflow-wrap: anywhere; }
 .need-acts button { text-align: center; }
 /* each card's chevron shows or hides its detail; Earlier folds the stale finishes (done a while ago), dimmed */
+.fold:not([data-folding]) { display: contents; } /* ui.tsx Fold, between folds: no box of its own */
 .page-title-l { display: none; } /* a page's large title: pagetitle.css shows it (Usage's loads it as it opens) */
 .need-chev { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin: -2px -4px -2px 0; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: var(--cur-act); }
 .need-x { flex: none; display: none; place-items: center; width: 18px; height: 18px; margin: -2px 0; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: var(--cur-act); } /* ✕ and Snooze take no room till hover or focus: the time sits by the chevron */
@@ -673,6 +674,7 @@ html[data-ui-size] :is(.menu-sub, .menu-hint, .menu-head, .menu-none) { font-siz
 .ws { --ws-bar: color-mix(in srgb, var(--tab-c, transparent) 70%, transparent); display: flex; align-items: center; gap: var(--sp-3); height: round(nearest, calc(var(--ws-h, 28px) * var(--density)), 1px); margin: var(--ws-gap, 1px) 8px; padding: 0 var(--sp-4) 0 var(--sp-4); border-radius: var(--r-control); cursor: var(--cur-act); border-left: 2px solid transparent; min-width: 0;
   background: linear-gradient(var(--ws-bar), var(--ws-bar)) 0 50% / 3px 55% no-repeat, linear-gradient(90deg, color-mix(in srgb, var(--tab-c, transparent) 16%, transparent), transparent 85%); }
 .ws:hover { background-color: var(--hover); }
+.ws.ws-child { margin-left: 28px; } /* stacked (daemon/stack.ts): under the workspace it's on top of, no mark of its own */
 .ws.sel { --ws-bar: var(--tab-c, var(--accent)); background-color: color-mix(in srgb, var(--accent) 14%, var(--sel-fill)); } /* the one you're in: an accent tint and edge, its bar in its own color (else the accent); a look's own wins. Away (html.away) the accent is grey */
 :where(.sidebar:not([data-style='cards'])) .ws.sel { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); } /* its edge (a card has its own border): no stronger than .ws.sel, so a look's own shadow wins */
 .ws.needs .ws-name { font-weight: 600; }
@@ -761,7 +763,7 @@ html[data-ui-size] :is(.menu-sub, .menu-hint, .menu-head, .menu-none) { font-siz
 .settings-nav > button.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); color: var(--fg); box-shadow: inset 2px 0 0 var(--accent); } /* the section you're in: an accent tint and bar, never mistaken for the one under the pointer; the text stays --fg, so a look that sets only its own fill still reads (test/css.test.ts) */
 .set-new { flex: none; margin-left: auto; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-1); line-height: 16px; font-weight: 600; color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); } .switch-text .set-new { margin-left: 6px; vertical-align: 1px; }
 .settings-main { flex: 1; overflow-y: auto; padding: 22px 28px 48px; max-width: 720px; gap: var(--sp-6); }
-.settings-main h2 { margin: 0; font-size: var(--fs-5); color: var(--fg); }
+.settings-main h2 { margin: 0; font-size: var(--fs-5); color: var(--fg); letter-spacing: -0.025em; }
 .settings-main p { margin: 0; }
 /* a settings page's blocks (SettingsKit.tsx Group): each a card with its title, apart from the next */
 .set-title { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -1045,7 +1047,7 @@ html .tip.tip-card { background: var(--panel); } /* solid (over a look's glass t
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.28); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; z-index: var(--z-dialog); }
 .modal { width: 520px; max-width: calc(100vw - 32px); padding: var(--sp-5); max-height: 76vh; display: flex; flex-direction: column; }
 .modal.wide { width: 680px; }
-.modal-title { font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+.modal-title { font-weight: 600; letter-spacing: -0.01em; margin-bottom: 10px; display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
 .modal-title > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-title > .ib { margin: -4px -6px -4px 0; }
 .modal:focus { outline: none; }
@@ -1138,9 +1140,9 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .seg button.on { background: color-mix(in srgb, var(--accent) 24%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 70%, var(--line)); color: var(--fg); position: relative; z-index: 1; } /* picked: an accent tint and edge (over its neighbors' shared edge); the text stays --fg, so a look's own fill still reads */
 /* the selection slides (slide.ts .slid, from a group's first change): the picked item's underline or fill is the
    group's ::before, moved with the spring; the item keeps its text color, its focus ring its own */
-:is(.reader-switch, .sp-tabs, .rail-list).slid { position: relative; }
-:is(.reader-switch, .sp-tabs, .rail-list).slid::before { content: ''; position: absolute; left: 0; top: 0; width: var(--ind-w); height: var(--ind-h); translate: var(--ind-x) var(--ind-y); pointer-events: none; transition: translate var(--t-spring) var(--spring), width var(--t-spring) var(--spring), height var(--t-spring) var(--spring); }
-:is(.reader-switch, .sp-tabs, .rail-list)[data-still]::before, html.away .rail-list.slid::before { transition: none; } /* placed at once; the window away: no slide nobody sees */
+:is(.reader-switch, .sp-tabs, .rail-list, .tab-list, .project-ws).slid { position: relative; }
+:is(.reader-switch, .sp-tabs, .rail-list, .tab-list, .project-ws).slid::before { content: ''; position: absolute; left: 0; top: 0; width: var(--ind-w); height: var(--ind-h); translate: var(--ind-x) var(--ind-y); pointer-events: none; transition: translate var(--t-spring) var(--spring), width var(--t-spring) var(--spring), height var(--t-spring) var(--spring); }
+:is(.reader-switch, .sp-tabs, .rail-list, .tab-list, .project-ws)[data-still]::before, html.away :is(.rail-list, .tab-list, .project-ws).slid::before { transition: none; } /* placed at once; the window away: no slide nobody sees */
 .sp-tabs.slid::before { z-index: 2; box-shadow: inset 0 -2px 0 var(--neutral-strong); }
 .sp-tabs.slid > button.on { box-shadow: none; }
 .reader-switch.slid::before { z-index: 0; border-radius: var(--r-in); background: color-mix(in srgb, var(--fg) 20%, transparent); }
@@ -1149,6 +1151,12 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .rail-list.slid::before { z-index: 0; border-radius: var(--r-l); background: color-mix(in srgb, var(--accent) 12%, transparent); } /* the rail's pick, as .rail-kind.on .rail-icon draws it until the first change */
 .rail-list.slid > button { position: relative; z-index: 1; }
 .rail-list.slid > .rail-kind.on .rail-icon { background: none; }
+/* a project's workspace row's pick, in the default look (and Frosted's, with its tab bar's: looks/frosted.css); every
+   other look draws its own (slide.ts LISTS_IN). Its corners are the pick's (--ind-r); the rows keep their own bars */
+:is(.tab-list, .project-ws).slid::before { z-index: 0; border-radius: var(--ind-r); }
+.tab-list.slid > .tab, .project-ws.slid > .ws { position: relative; }
+.project-ws.slid::before { background-color: color-mix(in srgb, var(--accent) 14%, var(--sel-fill)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
+.project-ws.slid > .ws.sel { background-color: transparent; box-shadow: none; }
 .buttons { display: flex; gap: var(--sp-4); align-items: center; margin-top: 4px; }
 .seg.wrap { flex-wrap: wrap; row-gap: var(--sp-2); }
 /* the new-workspace page: what to run, then Advanced (folded, its choices in words) */
@@ -1165,6 +1173,9 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .nw-composer textarea { resize: none; field-sizing: content; min-height: 120px; max-height: 50vh; } /* it grows with what's typed, as Laki AI's does */
 .nw-composer .prompt-images { padding: var(--sp-2) var(--sp-6) var(--sp-3); }
 .nw-composer .prompt-tools { padding: var(--sp-2) var(--sp-4) var(--sp-4); gap: var(--sp-1); }
+.new-ws .nw-composer .prompt-tools { flex-wrap: wrap; row-gap: var(--sp-2); } /* too narrow for one row: its buttons and the send go down together, never the send alone */
+.new-ws .nw-composer .prompt-tools-end { flex-wrap: nowrap; }
+.new-window .new-ws .nw-composer .prompt-tools { flex-wrap: nowrap; } /* the bubbles' window: its picks give way instead (below) */
 .nw-quiet { padding: var(--sp-6) var(--sp-6) var(--sp-4); color: var(--muted); font-size: var(--fs-3); }
 .prompt-tools-end { display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .mic-split { display: inline-flex; align-items: center; }
@@ -1188,7 +1199,7 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 /* the new-workspace page as paseo has it: a row of quiet menus over the prompt (project, worktree or local, base, name;
    the template and the agent at its end), then the prompt with its own toolbar (+, model, effort, permission mode; fast,
    the mic and a round send) */
-.nw-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 -2px -6px; }
+.nw-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 -2px; }
 .nw-top .nw-pick { height: var(--h-m); padding: 0 var(--sp-4); font-size: var(--fs-3); max-width: 280px; }
 .nw-top .nw-pick > .icon-svg:first-child { color: var(--muted); }
 .nw-top .nw-pick.quiet { cursor: default; }
@@ -1209,20 +1220,18 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .new-ws .nw-composer { border-color: color-mix(in srgb, var(--nw-tint) 28%, var(--line)); box-shadow: 0 14px 40px -22px color-mix(in srgb, var(--nw-tint) 70%, transparent); }
 .new-ws .nw-composer:focus-within { border-color: color-mix(in srgb, var(--nw-tint) 65%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--nw-tint) 14%, transparent), 0 14px 40px -20px color-mix(in srgb, var(--nw-tint) 75%, transparent); }
 .new-ws .nw-send:not(:disabled) { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--nw-tint) 70%, var(--accent))); }
-/* one row, never a lonely second one: the project, the name and the base give way, their words cut with … (the name's
-   first); the short picks, the template and the agent keep theirs */
-.nw-top { flex-wrap: nowrap; }
-.nw-top > *, .nw-top-end, .nw-top-end > * { flex-shrink: 0; }
+/* one row while it fits, else the template and the agent go to a second, whole: a word cut short instead (the project's
+   name down to "cha…", a wide font's) read as crowded and pushed the agent past the prompt's edge. The name's field is
+   the one that gives: a few letters count for the row, then it grows up to its words */
+.nw-top > *, .nw-top-end > * { flex-shrink: 0; }
 .nw-top .nw-pick > span { min-width: 0; }
 .nw-top .nw-pick > .icon-svg, .nw-top .nw-base > .ib { flex: none; }
-.nw-top > :first-child { flex-shrink: 1; min-width: 7em; }
-.nw-top > .nw-base { flex-shrink: 1; min-width: 6em; }
-.nw-top > label.nw-base { flex-shrink: 6; }
-.nw-top > .nw-machine { flex-shrink: 2; min-width: 6em; } /* a codespace's machine: its price cut before the agent's chip is pushed out */
+.nw-top > :first-child, .nw-top > .nw-base, .nw-top > .nw-machine { flex-shrink: 1; min-width: 0; } /* only one wider than the whole row */
+.nw-top > label.nw-base { flex: 1 1 8em; max-width: max-content; } /* up to its words, the rest to the end's margin */
 .nw-top .nw-machine > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nw-top-end { flex-shrink: 0; }
 .nw-top-end .nw-pick { max-width: 170px; }
 .nw-top .nw-base .nw-chip-input { flex: 0 1 auto; min-width: 3ch; text-overflow: ellipsis; }
-.narrow .nw-top { flex-wrap: wrap; } /* a phone's: each a finger's size, as many rows as it takes */
 .nw-base { cursor: text; }
 .form label.nw-pick { flex-direction: row; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-3); }
 .nw-base:focus-within { background: var(--hover); color: var(--fg); }
@@ -1339,6 +1348,11 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 /* sidebar resize handle */
 .side-handle { position: absolute; top: 0; bottom: 0; width: 7px; transform: translateX(-50%); cursor: col-resize; z-index: var(--z-dialog); }
 .side-handle:hover, .side-handle:active { background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; }
+/* its grab pill: a short glass capsule at its middle, faded in on hover and while dragged */
+.side-handle::after { content: ''; position: absolute; top: 50%; left: 50%; width: var(--sp-2); height: var(--h-l); translate: -50% -50%; border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent), var(--lift-1); opacity: 0; transition: opacity var(--t-fast) var(--ease-out); pointer-events: none; }
+.side-handle:is(:hover, :active)::after { opacity: 1; }
+/* the window not the key one (motion.ts away): its chrome dims as a Mac's does, the status bar left as it is */
+html.away .app :is(.rail, .sidebar, .side-strip, .tabbar) { opacity: 0.72; }
 :root[data-typing] :is(.side-handle, .sp-handle, .fr-edge):hover:not(:active) { background: none; }
 :root[data-typing] .bar:hover:not(:active)::after { background: var(--line); } /* the pointer hidden as you type (main.tsx): no lone line where it rests */
 
@@ -1372,6 +1386,8 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .check-list li { flex-wrap: wrap; } .check-list li .queue-text { flex: 1; }
 .check-mark { flex: none; width: var(--pane-icon); text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 .check-list .c-pass .check-mark { color: var(--done); } .check-list .c-fail .check-mark { color: var(--error); }
+.pin-warn { margin: var(--sp-2) 0; } .pin-warn .pin-tag { margin-right: var(--sp-2); color: var(--waiting); border-color: currentColor; }
+.check-fails { flex-basis: 100%; margin: var(--sp-1) 0 0 20px; padding: 0; list-style: none; font-size: var(--fs-1); } .check-fails li { padding: var(--sp-1) 0; } .check-fails .link { text-align: left; overflow-wrap: anywhere; }
 .check-out { flex-basis: 100%; margin-left: 20px; } .check-out summary { cursor: var(--cur-act); color: var(--muted); }
 .check-out pre, .check-note { margin: 4px 0; max-height: 160px; overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
 .check-note { margin: 0 12px 8px; font-family: inherit; font-size: var(--fs-3); }
@@ -1866,18 +1882,12 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .tab.review-tab { padding: 0 var(--sp-4); position: relative; }
 .review-dot { position: absolute; top: 6px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .term-wrap[data-review] > .panes { visibility: hidden; } /* under the review: the panes' Reader (z 9) and its Terminal/Reader switch (z 10) would show over it */
-.full-review { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--bg); font-size: var(--fs-3); }
-.full-review:focus { outline: none; } /* it takes the keyboard as it opens (j k v c): no ring for that */
 .fr-head .seg button { padding-inline: var(--sp-4); }
-.fr-keys-btn { flex: none; padding: 1px var(--sp-4); font-size: var(--fs-1); }
-.fr-cols { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; } /* FullReview sets the widths */
 .fr-edge { position: absolute; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 4; } /* inside the diff's padding: never over the files' scrollbar or Viewed boxes */
 .fr-edge.r { transform: translateX(100%); } /* inside the comments' padding: never over the diff's scrollbar */
 .fr-edge:focus-visible { outline: none; background: linear-gradient(var(--accent), var(--accent)) left / 2px 100% no-repeat; }
 .fr-edge:hover, .fr-edge:active { background: linear-gradient(var(--accent), var(--accent)) left / 2px 100% no-repeat; } /* as the side panel's (.sp-handle) */
 .fr-edge.r:hover, .fr-edge.r:active { background-position: right; }
-.fr-filter { display: flex; align-items: center; gap: var(--sp-3); margin: 8px 8px 0; padding: 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); color: var(--muted); }
-.fr-filter input { flex: 1; min-width: 0; border: none; background: none; padding: var(--sp-2) 0; font-size: var(--fs-2); color: var(--fg); }
 .fr-filter > .ib { margin-right: -6px; } /* Hide the files: at the box's end */
 .cmap { position: absolute; z-index: 4; width: var(--cmap-w); translate: -100% 0; cursor: var(--cur-act); background: color-mix(in srgb, var(--line) 30%, transparent); touch-action: none; }
 .cmap i { position: absolute; left: 0; width: 60%; border-radius: var(--r-xs); background: var(--add); }
@@ -1887,8 +1897,6 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .cmap .cmap-thread { background: var(--hunk); }
 .cmap b { position: absolute; left: 0; right: 0; border: 1px solid color-mix(in srgb, var(--fg) 35%, transparent); border-radius: var(--r-xs); background: color-mix(in srgb, var(--fg) 6%, transparent); pointer-events: none; }
 .sp-body.cmap-on, .fr-diff.cmap-on { padding-right: var(--cmap-w); }
-.fr-strip { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); padding: var(--sp-4) 0; border: none; border-left: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: var(--cur-act); font: inherit; font-size: var(--fs-2); }
-.fr-strip:hover { color: var(--fg); background: var(--hover); }
 .fr-vert { writing-mode: var(--vt, vertical-rl); white-space: nowrap; } /* --vt: Settings' Vertical text (themes.ts), every sideways label */
 /* Terminals' and Browsers' list folded (App's stripBar): a name each, written down it, left or right of the main area */
 .side-strip { flex: none; width: 36px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: 0 0 var(--sp-4); overflow-y: auto; scrollbar-width: none; background: var(--side); border-right: 1px solid var(--line); }
@@ -1903,51 +1911,31 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .strip-ws > i { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--waiting); }
 .fr-notes-head .seg button { padding-inline: var(--sp-4); }
 .fr-gh .sp-thread { margin: 0; }
-.fr-talk-head { margin: 6px 0 0; font-size: var(--fs-2); color: var(--muted); }
-.fr-talk { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.fr-why { white-space: nowrap; font-family: var(--ui-font, inherit); }
 .sp-diff .dl-blame { display: inline-block; width: 18ch; margin-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; color: var(--muted); font-size: var(--fs-1); user-select: none; cursor: copy; }
 .sp-diff.split .dl-blame { width: 13ch; margin-right: 6px; }
 .sp-diff .dl-blame.mine { color: var(--accent-ink); cursor: default; }
 @keyframes fr-flash { from { box-shadow: inset 3px 0 var(--accent); background: color-mix(in srgb, var(--accent) 30%, transparent); } }
 .tag.good { color: var(--done); border-color: color-mix(in srgb, var(--done) 45%, var(--line)); }
-.fr-files, .fr-notes { overflow: auto; background: var(--panel); }
-.fr-notes h3 { margin: 0; font-size: var(--fs-3); display: flex; align-items: center; gap: var(--sp-3); }
-.fr-viewed { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-2); font-family: var(--mono); font-size: var(--fs-1); }
 .fr-viewed .link { font-family: var(--ui-font, inherit); white-space: nowrap; }
 .fr-viewed.all { color: var(--done); }
-.fr-next { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: var(--fs-2); } /* FullReview's Next: every file viewed */
 .fr-next > .icon-svg { flex: none; color: var(--done); }
 .fr-next .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fr-next kbd { margin-left: var(--sp-3); opacity: 0.8; }
 .fr-viewed .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fr-shape button, .fr-shape button:first-child, .fr-shape button:last-child { display: inline-grid; place-items: center; height: var(--h-s); margin: 0; padding: 0 var(--sp-2); border: none; border-radius: var(--r-s); background: none; color: var(--muted); }
 .fr-filter .fr-shape button.on { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
 .fr-files .sp-row > svg { color: var(--accent-ink); }
-.fr-diff { overflow: auto; padding-bottom: 40px; }
 .sp-diff .dl-ctx { color: var(--muted); background: color-mix(in srgb, var(--line) 18%, transparent); } /* an expanded unchanged line */
 /* GitHub's expand: an arrow at a hunk header's start (the lines above it) and under the file's last hunk (those below) */
 .fr-expand { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; height: 18px; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--accent-ink); font: var(--fs-1) var(--ui-font, inherit); cursor: var(--cur-act); }
 .fr-expand:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .fr-more { padding: var(--sp-1) var(--sp-4); background: color-mix(in srgb, var(--hunk) 6%, transparent); }
-.fr-files .fr-pin { display: inline-flex; padding: 1px; border: none; background: none; color: var(--muted); opacity: 0; cursor: var(--cur-act); }
 .fr-files .sp-row:hover .fr-pin, .fr-files .fr-pin:focus-visible { opacity: 1; }
 .fr-files .fr-pin.on { opacity: 1; color: var(--accent-ink); }
 @media (pointer: coarse) { .fr-files .fr-pin { opacity: 1; } }
 .fr-files .sp-row.fr-pin-end { border-bottom: 1px solid var(--line); margin-bottom: 2px; } /* the pinned ones, apart from the rest */
-.fr-pr h3 { margin: 0; font-size: var(--fs-3); line-height: 1.35; }
 .fr-pr .link { align-self: flex-start; padding: 0; }
 .fr-file > .sp-row { top: 0; padding: var(--sp-3) var(--sp-4); font-family: var(--mono); font-size: var(--fs-2); }
-.fr-viewed-box { gap: var(--sp-2); font-family: var(--ui-font, inherit); font-size: var(--fs-2); color: var(--muted); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-m); }
 .fr-file .sp-diff { border-top: 0; font-size: var(--fs-2); }
-.fr-thread, .fr-inline { position: sticky; left: 8px; width: calc(100% - 16px); margin: 4px 8px 6px; white-space: normal; font-family: var(--ui-font, inherit); }
-.fr-inline { display: flex; gap: var(--sp-3); align-items: baseline; padding: var(--sp-3) var(--sp-4); border: 1px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); cursor: var(--cur-act); font-size: var(--fs-2); }
-.fr-note { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
 .fr-note-head .link { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.fr-quote { display: block; font-size: var(--fs-1); color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-.fr-note-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
-.fr-note textarea { width: 100%; resize: vertical; font: inherit; }
-.fr-send { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; margin-top: auto; padding-top: var(--sp-4); position: sticky; bottom: 0; background: var(--panel); }
 .sp-resolved { display: flex; flex-direction: column; gap: var(--sp-3); }
 .sp-resolved > summary { font-size: var(--fs-2); color: var(--muted); cursor: var(--cur-act); width: max-content; border-radius: var(--r-s); }
 .sp-resolved > summary:hover { color: var(--fg); }
@@ -2267,7 +2255,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .help-k code { white-space: normal; }
 .help kbd { display: inline-block; min-width: 22px; text-align: center; font: var(--fs-2)/18px var(--mono); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--r-s); padding: 0 var(--sp-3); }
 /* prompt templates (PromptInput.tsx) */
-.template-preview { margin-top: 6px; padding: var(--sp-4) var(--sp-4); max-height: 140px; overflow-y: auto; white-space: pre-wrap; border: 1px dashed var(--line); border-radius: var(--radius); font-family: var(--mono); }
+.template-preview { margin: calc(-1 * var(--sp-2)) var(--sp-4) 0; padding: var(--sp-1) var(--sp-5); max-height: 140px; overflow-y: auto; white-space: pre-wrap; border-left: 2px solid color-mix(in srgb, var(--nw-tint, var(--accent)) 45%, var(--line)); font-family: var(--mono); } /* what the template sends, as a quote under the prompt: not one more box */
 .nw-warn { margin-top: 6px; }
 .page-body { display: flex; flex-direction: column; }
 .page-body > * { margin: auto; width: 100%; } /* centered both ways while it fits; from the top when it scrolls */
@@ -2454,7 +2442,7 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 :is(.overlay, .menu-backdrop) { zoom: calc(1 / var(--zoomed, 1)); } /* a dialog or menu a zoomed page opens (--zoomed: its zoom; Settings' and Help's too): the window's size, so its vh caps and px placing are the window's */
 :is(.overlay, .menu-backdrop) > * { --zoomed: 1; } /* one undone, not again for a menu inside the dialog */
 .page-body > .schedules { margin: 0 auto; } /* from the top: a list that grows, and a form that opens, don't move it */
-.page-body > .new-ws { margin: max(0px, calc(50vh - 230px)) auto 0; } /* in the middle as it opens (its usual height), anchored
+.page-body > .new-ws { max-width: 860px; margin: max(0px, calc(50vh - 230px)) auto 0; } /* in the middle as it opens (its usual height), anchored
    from the top: a template's preview, More or the busy strip that comes and goes grows it down and never moves the prompt */
 /* the new-workspace window (NewWindow.tsx, main's newWsWin): the form alone, from the top, tight; the window takes its height */
 .new-window .page-body { padding: 0 var(--sp-5) var(--sp-5); overflow-x: hidden; scrollbar-width: thin; }
@@ -2494,16 +2482,6 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 .sched-hero-icon { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: calc(var(--radius) + var(--r-m)); color: var(--accent-ink); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--tc-purple) 16%, transparent)); border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent); }
 .sched-hero-acts { flex: none; display: flex; align-items: center; gap: var(--sp-4); }
 .sched-hero-acts > .primary { display: inline-flex; align-items: center; gap: var(--sp-3); height: 32px; padding: 0 var(--sp-5); font-size: var(--fs-3); }
-.sched-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); }
-.sched-stats > div { --sc: var(--accent); position: relative; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-5) var(--sp-6) var(--sp-5) var(--sp-6); overflow: hidden; border: 1px solid color-mix(in srgb, var(--sc) 30%, var(--line)); border-radius: calc(var(--radius) + var(--r-s)); background: linear-gradient(135deg, color-mix(in srgb, var(--sc) 14%, var(--panel)), var(--panel) 75%); min-width: 0; }
-.sched-stats > div::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--sc); } /* each its own color: a bar down its edge, a tint from its corner */
-.sched-stats > div:nth-child(4n + 2) { --sc: var(--done); }
-.sched-stats > div:nth-child(4n + 3) { --sc: var(--tc-blue); }
-.sched-stats > div:nth-child(4n + 4) { --sc: var(--tc-purple); }
-.sched-stats > div.bad { --sc: var(--error); }
-.sched-stats b { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sched-stats span { color: var(--muted); font-size: var(--fs-3); }
-.sched-stats > .bad b { color: var(--error); }
 .sched-head { display: flex; align-items: baseline; gap: var(--sp-4); }
 .sched-arch-head, .sched-arch-head:hover { background: none; border: 0; padding: 0; color: inherit; cursor: var(--cur-act); align-items: center; }
 .sched-failed { color: var(--error); }
@@ -2778,7 +2756,6 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 .release-notes > div > h2 { margin: 22px 0 8px; padding-top: var(--sp-6); border-top: 1px solid var(--line); font-size: var(--fs-4); }
 .release-notes > div > h2:first-child { margin-top: 4px; padding-top: 0; border-top: none; }
 .release-notes li { margin: 3px 0; line-height: 1.5; }
-.sched-stats.ai-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* Settings › AI: today, this month */
 .ai-call > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-call > .mono { font-size: var(--fs-2); }
 .ai-meta { grid-column: 2 / -1; color: var(--muted); font-size: var(--fs-2); }
@@ -3084,7 +3061,6 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .ws-proj { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--muted); } /* a pinned row's project */
 .narrow .sched-hero { flex-wrap: wrap; }
 .narrow .sched-hero > p { flex-basis: calc(100% - 54px); }
-.narrow .sched-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .narrow .sched-acts { opacity: 1; }
 .narrow .sched-run { flex-wrap: wrap; }
 .narrow .sched-run > .muted { flex-basis: 100%; order: 3; }
@@ -3229,7 +3205,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .notes-field { width: 100%; box-sizing: border-box; resize: vertical; font-size: var(--fs-2); line-height: 1.5; }
 /* the sidebar's Status style: the row's left bar in its state's color (over its own color), and a line along its bottom:
    filled to its agents' progress (laki progress), or going by while one works without reporting */
-.sidebar[data-style='status'] .ws, .ws:has(> .ws-line) { position: relative; } /* the line along its bottom (another style's: Settings' progress in the sidebar) */
+.sidebar[data-style='status'] .ws, .ws:has(> .ws-line), .ws:has(> .ws-sweep) { position: relative; } /* the line along its bottom (another style's: Settings' progress in the sidebar) */
 .sidebar[data-style='status'] .ws[data-state] { --st: transparent; }
 .sidebar[data-style='status'] .ws[data-state='running'] { --st: var(--running); --ws-bar: var(--running); }
 .sidebar[data-style='status'] .ws[data-state='waiting'] { --st: var(--waiting); --ws-bar: var(--waiting); }
@@ -3399,9 +3375,9 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .rd-you { align-self: flex-end; max-width: 80%; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-xl) var(--r-xl) var(--r-s) var(--r-xl); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rd-fold { max-height: 10lh; overflow: hidden; mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* Reader's long message, folded */
 .rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }
-.rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; } .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
+.rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-steps { font-variant-numeric: tabular-nums; } .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
 .rd-tool { font-size: var(--fs-2); color: var(--muted); }
-.rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a run of tool calls in a few words; the live one shimmers */
+.rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; } /* a run of tool calls in a few words; the live one shimmers; its counts line up */
 .rd-tool-fail { color: var(--error); }
 .rd-tool .rd-skill { margin-left: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); } /* B7: a turn that loaded a skill */ .rd-tool summary { cursor: var(--cur-act); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rd-tool pre { margin: 4px 0 0; padding: var(--sp-3) var(--sp-4); max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
@@ -3802,12 +3778,13 @@ button.tag.ext-problems { cursor: var(--cur-act); border: none; font: inherit; }
    the dock's), so spinners stand still. high: pages, dialogs, menus, tips, toasts, the side panel, new tabs and lists
    (the sidebar's rows, cards, Settings' groups) come in, staggered a little; buttons give when pressed, cards lift.
    Individual scale and translate, not transform: what places an element (a menu's, the achievement toast's) stays.
-   ponytail: the floating bubbles' window (floater.css) moves as it always did; their own setting if anyone asks */
+   The floating bubbles' windows (floater.html) have the same catch-all under their body[data-still] */
 html[data-motion='none'] *, html[data-motion='none'] *::before, html[data-motion='none'] *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 @keyframes m-in { from { opacity: 0; translate: 0 8px; } }
 @keyframes m-pop { from { opacity: 0; scale: 0.96; } }
 @keyframes m-fade { from { opacity: 0; } }
 @keyframes m-side { from { opacity: 0; translate: 14px 0; } }
+@keyframes m-side-out { to { opacity: 0; translate: 14px 0; } }
 @keyframes m-row { from { opacity: 0; translate: -8px 0; } }
 @keyframes m-press { 40% { scale: 0.92; } }
 html[data-motion='high'] .settings-page { animation: m-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -3837,7 +3814,7 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
    frame); nothing in the terminal. Hover and press on rows, tabs and buttons; menus, ⌘K, dialogs, tooltips and toasts
    scale in, and fade out faster (motion.ts' exits: a copy of what React removed, .leaving); the side panel and the
    sidebar come in (in the flow: no way out); a new row or tab grows in (motion.ts' fresh: not one seen before, never a
-   drag); a status that needs you breathes, one that ends ticks once (Glyph.tsx' data-fx; with Motion: high an ask nods and an error shakes). Off under Motion: Off (above) and
+   drag); a status that needs you breathes, one that ends ticks once (Glyph.tsx' data-fx: an ask bounces and an error shakes too). Off under Motion: Off (above) and
    the system's Reduce motion (the media query, and the catch-all further up) */
 :root { --t-fast: 120ms; --t-mid: 200ms; --t-slow: 320ms; --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1); --ease: var(--ease-out); }
 /* V14: springs, as linear() sampled from one (scripts/spring.ts): --spring overshoots and settles (small things that
@@ -3857,11 +3834,13 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
 @keyframes v-breathe { 50% { opacity: 0.4; } }
 @keyframes v-tick { 0% { scale: 0.4; opacity: 0; } 60% { scale: 1.35; opacity: 1; } }
 /* V7b: a status mark's one-shot effects (Glyph.tsx' data-fx, 400 ms): done grows in with a small overshoot (a check
-   draws itself), ask nods up 3px once, err shakes 2px twice; transform and opacity only, never a loop */
+   draws itself; a pack whose check isn't one stroke: the grow alone), ask bounces up 3px once on the spring, err shakes
+   3px twice; transform and opacity only, never a loop. All three at the default motion; none under Motion: None or
+   Reduce motion */
 @keyframes fx-done { 0% { transform: scale(0.6); opacity: 0.5; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes fx-draw { from { stroke-dashoffset: 22; } }
 @keyframes fx-ask { 50% { transform: translateY(-3px); } }
-@keyframes fx-err { 20%, 60% { transform: translateX(-2px); } 40%, 80% { transform: translateX(2px); } }
+@keyframes fx-err { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
 .leaving { pointer-events: none !important; animation: v-fade-out var(--t-fast) var(--ease-out) forwards !important; } /* !important: over an element's own (Motion: high's) */
 .leaving:is(.menu, .toast), .leaving :is(.menu, .modal) { animation: v-out var(--t-fast) var(--ease-out) forwards !important; }
 @keyframes v-stagger { from { opacity: 0; translate: 0 var(--sp-1); } }
@@ -3891,13 +3870,22 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
   html:not([data-motion='none']) :is(.reader-switch, .sp-tabs).slid:active::before, html:not([data-motion='none']) .seg > button.on:active { scale: 0.97; }
   .menu-item, .palette-item { transition: scale var(--t-fast) var(--ease-out); } /* the highlight moves at once, as in a native menu: a fade left the last one lit beside the new */
   :where(.side-panel) { animation: m-side var(--t-spring-soft) var(--spring-soft); }
+  :where(.side-panel)[data-leaving] { animation: m-side-out 160ms var(--ease-out) forwards; } /* App's useKept: unmounted as it ends */
+  /* a fold (ui.tsx Fold: Needs you, a project's workspaces) opens and shuts on the spring, its rows clipped only then;
+     a Reader's tool run too (a details: its content's height, no unmount) */
+  .fold[data-folding] { display: grid; transition: grid-template-rows 180ms var(--spring-soft); }
+  .fold[data-folding='open'] { transition-duration: 260ms; }
+  .fold[data-folding] > * { min-height: 0; overflow: clip; }
+  .rd-tool { interpolate-size: allow-keywords; }
+  .rd-tool::details-content { block-size: 0; overflow: clip; transition: block-size 180ms var(--spring-soft), content-visibility 180ms allow-discrete; }
+  .rd-tool[open]::details-content { block-size: auto; transition-duration: 260ms; }
   :where(.sidebar) { animation: m-row var(--t-spring-soft) var(--spring-soft); }
   /* macOS 26's sheet: the window behind an open dialog sinks a little (panels.tsx' Modal sets html[data-sheet]); the
      sidebar toward its right edge, the main area toward its left, so no gap opens between them */
   html:not([data-motion='none']) .app > :is(aside, main) { transition: scale var(--t-spring-soft) var(--spring-soft); }
   html:not([data-motion='none']) .app > aside { transform-origin: right center; }
   html:not([data-motion='none']) .app > main { transform-origin: left center; }
-  html[data-sheet]:not([data-motion='none']) .app > :is(aside, main) { scale: 0.992; } /* no filter: it would make each a backdrop root (their glass unblurred) and a box for fixed children; the overlay's tint dims. ponytail: scale still makes each the box of its position: fixed children (a toast centered on main, not the window) while a sheet is open */
+  html[data-sheet]:not([data-motion='none']) .app > :is(aside, main) { scale: 0.992; } /* no filter: it would make each a backdrop root (their glass unblurred) and a box for fixed children; the overlay's tint dims. Scale makes each the box of its position: fixed children, so what floats over the window is outside both: toasts and tips (App's, beside main), menus and popups (ui.tsx Backdrop: in .app) */
   :where(.overlay) { animation: v-fade-in var(--t-mid) var(--ease-out); }
   /* V14: floats come in by @starting-style (no keyframes, no JS): a fade on a plain ease, a scale on the soft spring;
      a display flip (allow-discrete) goes out the same way. What React removes leaves through motion.ts' exits (a copy:
@@ -3911,6 +3899,7 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
   :where(.ws-peek.pr-peek, .tunnel-pop, .nw-start-pop) { --oy: 100%; } /* held by its bottom, over its button */
   :where(.shown-pop) { --ox: 100%; --oy: 100%; }
   :where(.tunnel-pop.share-pop) { --ox: 50%; --oy: 0px; }
+  html:not([data-motion='none']) [data-grow-menu], html:not([data-motion='none']) .grow-menu { transition: opacity var(--t-fast) var(--ease-out); }
   :where(.tip) { transition: opacity var(--t-fast) ease-out, display var(--t-fast) allow-discrete; }
   @starting-style { :where(.tip):not(.leaving, [data-warm]) { opacity: 0; } }
   :where(.needs-cards > div, .needs-cards > button) { animation: v-rise var(--t-spring) var(--spring), v-fade-in var(--t-mid) ease-out; }
@@ -3921,9 +3910,17 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
   :where(.glyph.g-waiting) { animation: v-breathe 1.8s ease-in-out infinite; }
   :where(.glyph[data-fx='done']) { animation: fx-done var(--t-slow) var(--ease-pop); }
   :where(.glyph[data-fx='done']:is(.g-ok, .g-finished) path) { stroke-dasharray: 22; animation: fx-draw var(--t-slow) var(--ease-out); }
-  :where(html[data-motion='high'] .glyph[data-fx='ask']) { animation: fx-ask var(--t-slow) var(--ease-out); } /* Motion: low (unset), only done */
-  :where(html[data-motion='high'] .glyph[data-fx='err']) { animation: fx-err var(--t-slow) linear; }
+  :where(.glyph[data-fx='ask']) { animation: fx-ask var(--t-spring) var(--spring); }
+  :where(.glyph[data-fx='err']) { animation: fx-err var(--t-slow) linear; }
 }
+/* a workspace's PR merged while its row is drawn (Sidebar's .ws-sweep, motion.ts sweepNow): one narrow diagonal light
+   across the row, 700 ms, inside its corners; --fg at a low alpha, as the working row's edge light. Only with a fine
+   pointer (a phone: none), never under Motion: None or Reduce motion; nothing at rest (it's there 700 ms) */
+.ws-sweep { display: none; }
+@media (prefers-reduced-motion: no-preference) and (pointer: fine) {
+  html:not([data-motion='none']) .ws-sweep { display: block; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(105deg, transparent 42%, color-mix(in srgb, var(--fg) 16%, transparent) 50%, transparent 58%) no-repeat; background-size: 300% 100%; animation: ws-sweep 700ms var(--ease-out) both; }
+}
+@keyframes ws-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
 /* V9: the window behind another app (html.away: main's 'front'): the accent's fills, the picked row and the focus ring
    go to a neutral, as AppKit's do when a window isn't key. The accent as text (links: --accent-ink, resolved on <html>)
@@ -3952,8 +3949,6 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .pick-bar { flex: none; display: flex; align-items: center; gap: var(--sp-1); margin: 4px 8px; padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r-l); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); font-size: var(--fs-2); }
 /* Laki AI: what you sent while it answered, over the composer (Ai.tsx: the next ask as it ends) */
 .ai-queue { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0 0 6px; }
-.ai-queued { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border: 1px dashed var(--line); border-radius: var(--r-l); background: var(--panel); font-size: var(--fs-3); }
-.ai-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Settings › Appearance › Design (App's data-design and data-dz, its traits: Settings.tsx DESIGNS; none on a phone or
    in full screen): how the window's parts sit together, over the theme and its look. Traits:
@@ -4271,6 +4266,14 @@ html:not(.opaque, .glass-full) .app.proj-tint { --proj-mix: 5%; }
 html[data-motion='none'] :is(.main, .app.proj-tint) { transition: none; }
 html[data-motion='none'] { --glass-light: transparent; }
 @media (prefers-reduced-transparency: reduce) { :root { --glass-hi: transparent; --glass-lo: transparent; --glass-rim: transparent; --glass-light: transparent; } }
+/* macOS's Increase contrast (prefers-contrast: more; macOS turns Reduce transparency on with it, this holds without):
+   tokens only. Glass solid with Reduce transparency's values, a disabled control easier to read, the keyboard's focus
+   ring 2px. --muted and --line toward --fg are themes.ts' (MORE_CONTRAST, html.contrast: High contrast's lines too);
+   the statuses are shapes as well as colors (Glyph.tsx), a Quiet diff's lines keep their + and − (.dl-mk) */
+@media (prefers-contrast: more) {
+  :root { --surface-bg: var(--panel); --surface-blur: none; --cap-bg: var(--panel); --cap-blur: none; --glass-hi: transparent; --glass-lo: transparent; --glass-rim: transparent; --glass-light: transparent; --disabled-o: 0.7; }
+  :where(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+}
 html.opaque { --cap-bg: var(--panel); --cap-blur: none; }
 html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 18%)), transparent); --cap-blur: none; } /* no blur there: near solid, by Strength (Regular's 72%: 90%) */
 @media (prefers-reduced-transparency: reduce) { :root { --cap-bg: var(--panel); --cap-blur: none; } }
@@ -4306,9 +4309,31 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .status .sb-group.capsule:is(:hover, :focus-within) { border-color: var(--surface-edge); background: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), var(--cap-bg))); }
 .status .sb-group:empty { display: none; }
 /* the scroll edge (ui.tsx ScrollEdge): a list scrolled under its header fades into it instead of a line */
+/* a menu that grows out of its control (ui.tsx growFrom, its opener marked data-grow-menu): the control dims while
+   it's open, so the two read as one */
+[data-menu-open] { opacity: 0.55; }
 .scroll-edge { display: block; height: 1px; margin-bottom: -1px; flex: none; pointer-events: none; }
 .settings-main > .scroll-edge { margin-bottom: calc(-1px - var(--sp-6)); } /* its column's gap */
 .scroll-edge.end { margin-bottom: 0; margin-top: -1px; } /* the last child: data-more on its list while more is below */
+/* macOS 26's scroll edge effect (ui.tsx ScrollEdge glass: the Reader, the sidebar's list with Needs you, a menu's
+   bottom past the window): over the edge, three blurs of --glass-blur (0.15, 0.45 and 1 times), each shorter, faded
+   out by its mask over 48px, the first with a fade to the surface's color; no hairline. Sticky in its list, taking no
+   room (its height given back by a margin); shown while content is under it (the sentinel's data-scrolled, data-more:
+   no animation, so Motion: None has it too), the list's own mask fade off then. A flat look (html.opaque), full glass,
+   Reduce transparency and Increase contrast: none, that mask fade instead. Small and fixed-height on purpose: a long
+   Reader chat scrolls under three 48px layers */
+.edge-glass { display: none; }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
+  html:not(.opaque, .glass-full) .edge-glass { display: block; position: sticky; top: 0; z-index: 2; flex: none; height: 48px; margin-bottom: -48px; pointer-events: none; opacity: 0; transition: opacity var(--t-fast) ease-out; }
+  html:not(.opaque, .glass-full) .edge-glass.bottom { top: auto; bottom: 0; margin: -48px 0 0; }
+  html:not(.opaque, .glass-full) :is([data-glass-top][data-scrolled] > .edge-glass:not(.bottom), [data-glass-end][data-more] > .edge-glass.bottom) { opacity: 1; }
+  html:not(.opaque, .glass-full) [data-glass-top][data-scrolled], html:not(.opaque, .glass-full) [data-glass-end][data-more] { mask-image: none; box-shadow: none; }
+  .edge-glass > i { position: absolute; inset: 0; --dir: to bottom; }
+  .edge-glass.bottom > i { --dir: to top; }
+  .edge-glass > i:nth-child(1) { background: linear-gradient(var(--dir), var(--surface-bg), transparent); backdrop-filter: blur(calc(var(--glass-blur) * 0.15)); mask-image: linear-gradient(var(--dir), #000, transparent); }
+  .edge-glass > i:nth-child(2) { backdrop-filter: blur(calc(var(--glass-blur) * 0.45)); mask-image: linear-gradient(var(--dir), #000, transparent 66%); }
+  .edge-glass > i:nth-child(3) { backdrop-filter: blur(var(--glass-blur)); mask-image: linear-gradient(var(--dir), #000, transparent 33%); }
+}
 /* a list scrolled under its head fades in at its top (ScrollEdge): the sidebar, the Reader, the Review tab's files, the
    side panel's Files and Commits (not Changes: its file heads stick there), Notes' list, a workflow's runs; ⌘K's list and
    a long menu fade out at their bottom while more is below. Settings' own: the collapsing title instead (below); the
@@ -4329,7 +4354,7 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
    shape: ui-smoke's Ship sheet */
 @supports (corner-shape: squircle) {
   :root { --r-window: calc(var(--r-xl) * 1.25); --r-panel: calc(var(--r-l) * 1.25); --r-control: calc((var(--r-m) + 1px) * 1.25); }
-  :is(.menu, .modal, .finder, .help-card, .toast, .whats-new, .ach-toast, .shown-pop, .tunnel-pop, .ws-peek, .link-peek, .nw-start-pop, .ai-float, .pi-complete, .key-strip, .web-pick, .set-group, .need, .remote-risk, .ws, .menu-item, .palette-item, input, select, textarea, button:not([class]), button.primary, .buttons button, .side-panel, .info, .rd-proof, .preset, .account-row, .theme, .seg, .seg button, .run-btn, .rail-icon, .pin-card, .ext-peek, .ext-layout-bar, .outbox-item, .voice-hist, .set-subgroup, .two-ways > div, .board-col, .board-card, .md pre, .ext-tile, .widget-card),
+  :is(.menu, .modal, .finder, .help-card, .toast, .whats-new, .ach-toast, .shown-pop, .tunnel-pop, .ws-peek, .link-peek, .nw-start-pop, .ai-float, .pi-complete, .key-strip, .web-pick, .set-group, .need, .remote-risk, .ws, .menu-item, .palette-item, input, select, textarea, button:not([class]), button.primary, .buttons button, .side-panel, .info, .rd-proof, .preset, .account-row, .theme, .seg, .seg button, .run-btn, .rail-icon, .pin-card, .ext-peek, .ext-layout-bar, .outbox-item, .voice-hist, .set-subgroup, .two-ways > div, .board-col, .board-card, .md pre, .ext-tile, .widget-card, .pick-bar, .ai-queued, .wf-node:not(.pill), .rd-turn),
   html.material .app:not([data-dz], .narrow, .full) .main,
   :where(:root:not([data-look='clay'], [data-look='groovy'], [data-look='diner'])) .app:not([data-dz], .narrow) .tabbar > .tab-list > .tab { corner-shape: squircle; }
   .capsule, .capsule :is(button, textarea) { corner-shape: round; }
@@ -4442,7 +4467,11 @@ html[data-motion='none'] .num-roll .num-out { visibility: hidden; }
 .actions.capsule, .reader-switch.capsule { --r-out: var(--r-pill); --pad: var(--sp-1); }
 .status .sb-group { --r-out: var(--r-pill); --pad: 0px; }
 .need { --r-out: var(--r-panel); --pad: var(--sp-4); }
-:is(.modal, .menu, .palette-list, .actions.capsule, .reader-switch.capsule, .status .sb-group, .need) { --r-in: max(var(--r-xs), calc(var(--r-out) - var(--pad))); }
+.sidebar, .side-panel { --r-out: var(--r-panel); --pad: var(--sp-4); } /* a row's inset from its edge (.ws: 8px a side) */
+.set-group { --r-out: var(--r-panel); --pad: var(--sp-6); }
+.board-col { --r-out: var(--radius); --pad: var(--sp-4); }
+.rd-turn { --r-out: var(--r-l); --pad: var(--sp-4); } /* a Reader turn's card */
+:is(.modal, .menu, .palette-list, .actions.capsule, .reader-switch.capsule, .status .sb-group, .need, .sidebar, .side-panel, .set-group, .board-col, .rd-turn) { --r-in: max(var(--r-xs), calc(var(--r-out) - var(--pad))); }
 .status .sb-group > button { border-radius: var(--r-in); }
 
 /* a page's head turns to glass as it scrolls (scroll-driven, no script): Settings and every Page (Board, Schedule,
@@ -4522,6 +4551,8 @@ button.proof-line:not(:disabled):hover .mono { text-decoration: underline; }
 .ext-peek-body { overflow: hidden; pointer-events: none; }
 /* P5: a turn's chips (turn place extensions) under it in the Reader, on Needs you's card */
 .rd-marks { margin: 0 0 var(--sp-4); }
+.rd-quick { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; margin: 0 var(--sp-5) var(--sp-3); } .rd-quick > .rd-chip { flex: none; } /* a phone's quick replies (Reader.tsx) */
+.rd-pending { opacity: 0.75; } /* the outbox's, inline */
 .turn-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-2) 0; }
 .turn-chip { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-s); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--muted); font-variant-numeric: tabular-nums; }
 .turn-chip:hover { color: var(--fg); }
@@ -4569,6 +4600,11 @@ html.panel-glass .quick-bar, html.panel-glass.new-window .settings-page { backgr
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion='none']) .rd-live :is(.rd-agent, .rd-you) { transition: opacity 180ms var(--ease-out), translate 180ms var(--ease-out); }
   @starting-style { html:not([data-motion='none']) .rd-live :is(.rd-agent, .rd-you) { opacity: 0; translate: 0 6px; } } /* .rd-live: set after its first paint, so the turns there already don't */
+  /* the running answer as it grows (Reader.tsx' .rd-growing: its last message while its tab runs, no other): each block
+     added (a paragraph, a list item, code, a table) fades up 4px over 200 ms; the ones there stay put (Markdown keeps
+     them by place), and a finished chat has no .rd-growing, so a scroll or a load never animates */
+  html:not([data-motion='none']) .rd-growing > .md :is(p, li, pre, table, blockquote, h1, h2, h3, h4) { transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out); }
+  @starting-style { html:not([data-motion='none']) .rd-growing > .md :is(p, li, pre, table, blockquote, h1, h2, h3, h4) { opacity: 0; translate: 0 4px; } }
 }
 .sees-skills > summary { cursor: var(--cur-act); } .sees-skills > summary > h4 { display: inline; }
 
@@ -4587,3 +4623,15 @@ html.panel-glass .quick-bar, html.panel-glass.new-window .settings-page { backgr
 .workers-dock .dock-head:hover { background: none; color: var(--fg); }
 .workers-dock .dock-row + .dock-row { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
 .workers-dock .dock-row.exited .queue-what { color: var(--error); }
+/* Settings › Terminal › Smooth cursor (termCursor.ts): the cursor over the screen, a cell in size, gliding 70 ms to its
+   cell (.snap: fast output, at once); block (its color, blended so the letter under it reads), bar or underline; its
+   blink as xterm's. Hidden (the hidden attribute) without the focus, by the program, or scrolled away */
+.term-cursor { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; transition: transform 70ms var(--ease-out); will-change: transform; }
+.term-cursor[hidden] { display: none; }
+.term-cursor.snap { transition: none; }
+.term-cursor[data-style='block'] { background: var(--tc); mix-blend-mode: difference; }
+.term-cursor[data-style='bar'] { box-shadow: inset 2px 0 var(--tc); }
+.term-cursor[data-style='underline'] { box-shadow: inset 0 -2px var(--tc); }
+.term-cursor.blink { animation: tc-blink 1.2s steps(1) infinite; }
+@keyframes tc-blink { 50% { opacity: 0; } }
+

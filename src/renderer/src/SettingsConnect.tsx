@@ -1,6 +1,7 @@
 // Settings' connect sections: phone pushes, Telegram, tunnels, remote access and the simulators. Settings.tsx re-exports it.
 import type { Call } from '../../shared/api'
 import { ANSWER_WHY, answerOk, type InHook, type NamedTunnel, type SimCheck, type SimDev, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
+import { pinPrint } from '../../shared/pins'
 import { openExternal } from './api'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Group, Says } from './SettingsKit'
@@ -615,7 +616,7 @@ export function TunnelsSection({ named, onNamed, check, other }: { named: NamedT
 // remote access: this app in a browser elsewhere, through cloudflared, for one email (open: none, anyone with the
 // link, after a typed confirm; pin: Laki's PIN instead, shown here, typed on the page), or through tailscale serve for
 // the tailnet's devices (via); no link yet: starting
-export type Remote = { check?: import('../../shared/types').RemoteCheck; mail: string; open?: boolean; pin?: string; tries?: number; used?: boolean; until?: number; url?: string; link?: string; via?: 'tailscale'; funnel?: boolean; peers?: number; host?: string; down?: string; was?: string; locked?: number; wrong?: number; pairUntil?: number; idleOffAt?: number }
+export type Remote = { page?: string /* the served page's fingerprint */; check?: import('../../shared/types').RemoteCheck; mail: string; open?: boolean; pin?: string; tries?: number; used?: boolean; until?: number; url?: string; link?: string; via?: 'tailscale'; funnel?: boolean; peers?: number; host?: string; down?: string; was?: string; locked?: number; wrong?: number; pairUntil?: number; idleOffAt?: number }
 export type RemoteDevice = { id: string; name: string; addedAt: number; seenAt: number; until: number; level?: 'answer' | 'full' }
 // devices, pair, revoke (D3): the paired ones, Add a device, Revoke (one; none: all)
 export type RemoteApi = { keep?: () => Promise<unknown>; log?: () => Promise<{ at: number; device?: string; line: string }[]>; check?: () => Promise<unknown>; state?: Remote; devices?: RemoteDevice[]; pair: () => Promise<unknown>; revoke: (id?: string) => Promise<unknown>; level: (id: string, level: 'answer' | 'full') => Promise<unknown>; start: (hours: number, mail: string, open: boolean, pin: boolean, via?: 'tailscale', funnel?: boolean, host?: string) => Promise<unknown>; stop: () => Promise<unknown>; copy: (text: string) => void; open: (url: string) => void }
@@ -637,6 +638,27 @@ export function hookOf(w?: Webhook) {
 }
 const DAYS = [1, 7, 14, 30, 60, 90] // how long a paired device stays in (the daemon takes 1-90)
 const AUTHS: [RemoteAuth, string][] = [['email', 'Email (Cloudflare)'], ['pin', 'PIN (Laki)']] // a quick tunnel's
+// the page's fingerprint (shared/pins.ts pinPrint): the Mac's, of the page it serves; on the remote page, this page's own
+// index.html as it came (fetched again here), to compare by eye. A manual check, not proof: a changed page could lie
+const remotePage = typeof window !== 'undefined' && location.protocol === 'https:' && !(window as { bridge?: unknown }).bridge
+function PagePrint({ served }: { served?: string }) {
+  const [mine, setMine] = useState<string>()
+  useEffect(() => {
+    if (!remotePage || !crypto.subtle) return
+    void fetch('/', { cache: 'no-store' })
+      .then(r => r.arrayBuffer())
+      .then(b => crypto.subtle.digest('SHA-256', b))
+      .then(d => setMine(pinPrint(btoa(String.fromCharCode(...new Uint8Array(d))))), () => {})
+  }, [])
+  const print = remotePage ? mine : served
+  if (!print) return null
+  return (
+    <p className="muted small" data-tip="A manual check, not proof: a page someone changed on the way could show any fingerprint">
+      {remotePage ? 'This page' : 'The page it serves'}: <code>{print}</code> · {remotePage ? 'the same on your Mac' : 'the same on your phone'} (Settings › Remote access)
+    </p>
+  )
+}
+
 // D1: where it's published; a quick tunnel's address is new each start, the other two stay (a bookmark keeps working)
 type Address = 'tailscale' | 'domain' | 'quick'
 const ADDRESSES: [Address, string][] = [['tailscale', 'Tailscale'], ['domain', 'My domain'], ['quick', 'Quick tunnel']]
@@ -685,6 +707,25 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
       </p>
       <p className="warn-soft small">Whoever gets in has a shell on this Mac as you: use an address only you read.</p>
       <p className="muted small">The tunnel serves the page itself too, its code included (a phone paired at a stable address keeps the code it first loaded).</p>
+      {r?.link && !r.host && !r.via && (
+        // a quick tunnel: no stable address, so no service worker pins the page's code (shared/pins.ts, SECURITY.md)
+        <div className="pin-warn warn-soft small" role="note">
+          <span className="tag pin-tag">Page not pinned</span> A quick tunnel's provider serves this page's code each time, so it could change it to read
+          what you type on it.{' '}
+          <button type="button" className="link" onClick={() => set({ auth: 'tailscale' })}>
+            Use Tailscale
+          </button>
+          {other && (
+            <>
+              {' · '}
+              <button type="button" className="link" onClick={other}>
+                Set up a permanent address
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {r?.link && <PagePrint served={r.page} />}
       {r?.link ? (
         <div className="remote-on">
           <QR text={r.link} label="the remote access link" />

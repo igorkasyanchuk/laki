@@ -5,7 +5,7 @@ import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './f
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pixelDiff } from '../shared/pixelDiff.ts'
-import { SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
+import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
 import { rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
@@ -69,12 +69,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // a row's words all or nothing: none visible shows under 8 characters before its ellipsis (styles.css .need-row-line)
     ['projects', null, async () => (await has('.sidebar .ws')) && js<boolean>("[...document.querySelectorAll('.need-row-last')].every(e => { const box = e.closest('.need-row-line')?.getBoundingClientRect(); const r = e.getBoundingClientRect(); return !box || !r.width || r.top >= box.bottom - 1 || e.scrollWidth <= e.clientWidth || e.clientWidth / (e.scrollWidth / e.textContent.length) >= 8 })")],
     ['switch-apart', null, () => apart('.reader-switch', '.pane.active .xterm-screen')], // U2: Terminal | Reader off the terminal's lines
+    // Settings › Terminal › Smooth cursor (termCursor.ts): on, the focused terminal still takes keys and its cursor element
+    // sits inside the screen at the prompt; off again for the rest
+    ['term-cursor', async () => (await rpc('settingsSet', { termCursorGlide: true }), await js("document.querySelector('.pane.active .xterm-helper-textarea')?.focus()")), () => js<boolean>("(() => { const c = document.querySelector('.pane.active .term-cursor'); const s = document.querySelector('.pane.active .xterm-screen'); if (!c || c.hidden || !s) return false; const r = c.getBoundingClientRect(), b = s.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && document.activeElement?.classList.contains('xterm-helper-textarea') })()")],
+    ['term-cursor-off', () => rpc('settingsSet', { termCursorGlide: false }), () => js<boolean>("!document.querySelector('.term-cursor')")],
     ['reader', click('.reader-switch button:last-child'), '.reader'],
     // the AI button: in the status bar by default; floated again from its right click, it's off the Reader's Send (U2);
     // its – puts it back
     ['fab-apart', () => pick('.sb-ai', 'Float the button again'), () => apart('.ai-fab', '.rd-box button.primary')],
     ['fab-dock', click('.ai-fab-min'), '.sb-ai'],
     ['review', click('.review-tab'), '.full-review'],
+    // the change map (Diff.tsx ChangeMap) beside a diff taller than its scroller: a press near its bottom scrolls there
+    ['review-map', async () => {
+      // the demo's diff is short: its rows drawn 4 times as tall, then a shorter window (the map measures as it resizes)
+      await js("document.querySelectorAll('.full-review .fr-diff > *').forEach(e => (e.style.zoom = '4')); document.querySelector('.full-review .fr-diff')?.scrollTo(0, 0)")
+      await size(1440, 460)
+    }, () => js<boolean>("(() => { const m = document.querySelector('.full-review .cmap'), d = document.querySelector('.full-review .fr-diff'); if (!m || !d || !m.querySelector('i')) return false; if (d.scrollTop > 0) return true; const r = m.getBoundingClientRect(); m.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.left + 2, clientY: r.bottom - 4 })); m.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })); return false })()")], // a press near its bottom scrolls there (the next look sees it)
+    ['review-map-off', async () => (await js("document.querySelectorAll('.full-review .fr-diff > *').forEach(e => (e.style.zoom = ''))"), await size(1440, 900)), '.full-review'],
     // T18: two columns (its key's event) once the diff has 900px (the files and the comments folded away): each changed
     // line's row has an old and a new cell; then one again
     ['review-split', async () => {
@@ -507,6 +518,25 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.reader-switch button:first-child')()
     }
     // every wide one first: a phone's row click hides the sidebar and the rail, which a wide page then lacks
+    // macOS's Increase contrast emulated (prefers-contrast: more, through the DevTools protocol): the main pages again,
+    // named <page>-contrast, first
+    const contrast = async (on: boolean) => {
+      if (!w.webContents.debugger.isAttached()) w.webContents.debugger.attach('1.3')
+      await w.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-contrast', value: on ? 'more' : '' }] })
+    }
+    for (const look of looks)
+      for (const theme of themes)
+        for (const n of SHEET_CONTRAST) {
+          const [, go] = steps.find(x => x[0] === n)!
+          const name = `${look}-${theme}-${n}-contrast`
+          const { want, not } = sheetSel(n, false)!
+          sheetWhy.set(name, async () => `${n} (contrast) in ${look}, ${theme}: ${!(await shown(want)) ? `no ${want} shown` : `${not} still shown`}`)
+          sheet.push([name, async () => {
+            if (n === SHEET_CONTRAST[0]) await rpc('settingsSet', { ...set, design: look, theme, themeAuto: false }), await size(1440, 900), await contrast(true)
+            if (n === 'projects') return back()
+            return go?.()
+          }, async () => (await shown(want)) && !(await shown(not))])
+        }
     for (const [wd, h, pages] of [[1440, 900, SHEET_PAGES], [390, 844, SHEET_PHONE]] as const)
       for (const look of looks)
         for (const theme of themes)
@@ -517,7 +547,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
             const { want, not } = sheetSel(n, wd < 500)!
             sheetWhy.set(name, async () => `${n}${wd < 500 ? ' (phone)' : ''} in ${look}, ${theme}: ${!(await shown(want)) ? `no ${want} shown` : `${not} still shown`}`)
             sheet.push([name, async () => {
-              if (first) await rpc('settingsSet', { ...set, design: look, theme, themeAuto: false }), await size(wd, h)
+              if (first) await rpc('settingsSet', { ...set, design: look, theme, themeAuto: false }), await size(wd, h), await contrast(false)
               if (n === 'projects') return back()
               return go?.()
             }, async () => (await shown(want)) && !(await shown(not))])

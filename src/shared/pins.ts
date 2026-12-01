@@ -13,3 +13,16 @@ export function pinDecide(want: Record<string, string>, got: Record<string, stri
   const missing = Object.keys(want).filter(p => got[p] === undefined)
   return { swap: bad.length === 0 && missing.length === 0, bad, missing }
 }
+// a page build's fingerprint to compare by eye (Settings › Remote access, on the Mac and on the remote page): the first
+// 8 hex of its index.html's SHA-256 (pins' '/', base64), in two groups. Not proof: a page a tunnel changed could show
+// any fingerprint it likes; a stable address's pinned page is the guard
+export function pinPrint(b64: string | undefined): string | undefined {
+  if (!b64) return
+  let hex = ''
+  try {
+    for (const c of atob(b64).slice(0, 4)) hex += c.charCodeAt(0).toString(16).padStart(2, '0')
+  } catch {
+    return
+  }
+  return hex.length === 8 ? `${hex.slice(0, 4)} ${hex.slice(4)}` : undefined
+}

@@ -38,6 +38,8 @@ const mac = process.platform === 'darwin' // index.ts' too: this module's own, r
 // edge nearest where it's let go (left, right, top or bottom: a row there, its windows below or above it), and stays there
 type Float = { tab: string; status?: string; at?: number; ask?: { options: { n: number; label: string }[]; tool?: string; what?: string; question?: string; steps?: boolean }; held?: boolean; unseen?: boolean } // held: a waiting one's secret or plan (the talk key never answers those) // unseen: done, not looked at (a stale one shows as idle)
 type FloatOpts = {
+  still?: boolean /* Settings › Appearance › Motion: None: the bubbles' pulses stop (body[data-still]) */
+  cloudVoice?: boolean /* Settings › Voice › Engine: Cloud: Say it (#voice) records and has the daemon's voiceText write it down (talk-text), not macOS dictation */
   talkConvo?: boolean /* Q14: Settings › Voice › Talk key › Conversation, on (never in Quiet or Recording mode: the app window says) */
   hold?: boolean /* Q15: Settings › Voice › Talk key › Hold Right Option, on (a Mac's; never in Quiet or Recording mode: the app window says) */
   speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */; speech?: string /* the talk key's on-device engine's locale (Settings › Voice: On this Mac) */; style: string; cards: boolean; add: boolean; menu: 'stack' | 'card'; voiceTo: 'pick' | 'new'; doneAlert: boolean; ai: boolean; at: 'edge' | 'notch'; talk?: Float[]; talkAi?: boolean; aiShow?: boolean; route?: RouteCfg; selection?: boolean /* Q11: the talk key carries the selected text */; islandOn?: IslandOn /* the island's screen (island.ts islandDisplay): unset, the built-in one */
@@ -120,7 +122,7 @@ export const pin = (f: BrowserWindow, to?: string) => {
 function sendVoice(w: BrowserWindow) {
   const to = replyFor ? floats.items.find(x => x.tab === replyFor) : undefined
   voiceTabs = new Set(to ? [to.tab] : floats.voiceTo === 'new' ? [] : floats.items.map(x => x.tab))
-  w.webContents.send('voice', to ? [] : floats.voiceTo === 'new' ? [] : floats.items, floats.colors, floats.voiceTo, to, to ? undefined : routeFor())
+  w.webContents.send('voice', to ? [] : floats.voiceTo === 'new' ? [] : floats.items, floats.colors, floats.voiceTo, to, to ? undefined : routeFor(), floats.cloudVoice === true)
   if (floats.at === 'notch' && pill) w.setPosition(Math.round(pill.x + pill.width / 2 - VOICE.width / 2), pill.y + pill.height + 4)
   else if (barAt) (p => w.setPosition(p.x, p.y))(beside(VOICE.width, VOICE.height, barLen() - (across() ? VOICE.width : VOICE.height))) // by the bar's end
 }
@@ -238,6 +240,8 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     voiceTo: o.voiceTo === 'new' ? 'new' : 'pick',
     doneAlert: o.doneAlert !== false,
     ai: o.ai === true,
+    ...(o.still === true && { still: true }),
+    ...(o.cloudVoice === true && { cloudVoice: true }),
     at: o.at === 'notch' ? 'notch' : 'edge',
     ...((o.islandOn === 'main' || o.islandOn === 'pointer') && { islandOn: o.islandOn }),
     ...(Array.isArray(o.talk) && { talk: o.talk.slice(0, 12) }),
@@ -704,7 +708,7 @@ export function talk() {
 const fromTalk = (e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => !!talkW && !talkW.isDestroyed() && e.sender === talkW.webContents
 // what it heard, written down (the daemon's voiceText: Settings › Voice's cloud model, its word fixes)
 ipcMain.handle('talk-text', async (e, audio: unknown) => {
-  if (!fromTalk(e)) return { error: 'not the talk pill' }
+  if (!fromTalk(e) && !(voice && !voice.isDestroyed() && e.sender === voice.webContents)) return { error: 'not the talk pill' } // or Say it's, in the cloud
   if (typeof audio !== 'string' || !audio || audio.length > 24 << 20) return { error: 'no recording' }
   return rpc<{ text: string }>('voiceText', { audio }).catch((err: Error) => ({ error: err.message }))
 })

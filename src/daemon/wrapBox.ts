@@ -1,0 +1,97 @@
+// The macOS wrapper sandbox (a profile's wrap, shared/wrap.ts): moved out of core.ts as it was (test/docs.test.ts
+// CORE_MAX); core re-exports what other modules import from it. In core's cycle: nothing here reads another module's
+// binding as it loads (test/load-order.test.ts).
+import { existsSync, realpathSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { ptySock } from '../ptyhost/proto.ts'
+import { type Agent, isAccountAgent, isAgent, netList, type Tab } from '../shared/types.ts'
+import { ownBoxOn, wrapProfile, wrapRefused } from '../shared/wrap.ts'
+import { accountEnv, accountFor } from './accounts.ts'
+import { changed, claudePlugin, gitWrites, hookFiles, localHooks, presetOf, q, rtOf, sandboxed, state } from './core.ts'
+import { dir, inRig } from './dir.ts'
+import { statusDir, statusSh } from './meters.ts'
+import { proxyFor, proxyUp } from './netProxy.ts'
+import { daemonPort } from './remote.ts'
+import { piDir } from './share.ts'
+
+// the agent's command under sandbox-exec, its
+// profile made for this tab's worktree, every path realpath-ed and passed as a -D parameter (the line names env vars
+// only: "$LAKI_SB_…", never a path or the profile). Not on an SSH host, never with the agent's own sandbox on (sandboxed,
+// ownBoxOn: one can't nest), not for a tab restarted without it (tab.wrap false: tabUnbox)
+export function wrapped(tab: Tab) {
+  const pr = presetOf(tab)
+  const ws = state.workspaces.find(w => w.id === tab.workspace)
+  return process.platform === 'darwin' && tab.kind === 'agent' && pr?.wrap === 'macos' && tab.wrap !== false && isAgent(tab.preset ?? '') && !!ws && !ws.host && !sandboxed(tab) && !ownBoxOn(tab.preset!, pr.args, pr.env)
+}
+// sandbox-exec as PATH has it (/usr/bin/sandbox-exec; a test's fake first)
+export const sandboxBin = () => (inRig() && process.env.LAKI_TEST_NO_SANDBOX_EXEC === '1' ? undefined : (process.env.PATH ?? '').split(':').filter(Boolean).map(d => join(d, 'sandbox-exec')).find(f => existsSync(f))) // a test's Mac without it
+export const WRAP_MISSING = "macOS's sandbox-exec (/usr/bin/sandbox-exec) isn't on this Mac: the profile's wrapper sandbox can't start, so the agent doesn't (turn it off in its profile to run it without)"
+// a path as the sandbox sees it: its realpath, or its nearest folder's and the rest (one not made yet)
+export function realOf(p: string): string {
+  try {
+    return realpathSync(p)
+  } catch {
+    const up = dirname(p)
+    return up === p ? p : join(realOf(up), basename(p))
+  }
+}
+// what a wrapped agent and its hooks read in the data folder: claude's settings and plugin, opencode's
+// config folder, the status line's script, pasted pictures and files (laki hook's tool-gates: a stat, so not here).
+// ponytail: every workspace's images/ and files/, as claude's own sandbox gives them
+const wrapReads = () => [...new Set([...Object.keys(hookFiles(localHooks)), ...Object.keys(claudePlugin())].map(f => f.split('/')[0]))].map(f => join(dir, f)).concat(statusSh, join(dir, 'images'), join(dir, 'files'))
+export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { cmd: string; env: Record<string, string> } {
+  const bin = sandboxBin()
+  if (!bin) throw new Error(WRAP_MISSING)
+  const ws = state.workspaces.find(w => w.id === tab.workspace)!
+  const account = isAccountAgent(tab.preset ?? '') ? Object.values(accountEnv(accountFor(tab, presetOf(tab)?.account)))[0] : undefined // another of your accounts: its folder, in Laki's data folder
+  const { text, params } = wrapProfile({
+    agent: tab.preset as Agent,
+    worktree: realOf(ws.path),
+    home: realOf(homedir()),
+    gitDirs: gitWrites(ws.path, true).map(realOf), // the files git commit writes, never a worktree's whole git folder (its config.worktree: a program Laki's own git runs)
+    tmp: [realOf('/tmp'), dirname(realOf(tmpdir()))],
+    write: [...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
+    data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
+    allowRead: [...wrapReads(), join(dir, 'mcp', `${tab.id}.json`), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile)
+    net: presetOf(tab)?.net,
+    ptySock: realOf(ptySock()),
+  })
+  const via = presetOf(tab)?.net === 'list' ? proxyFor(tab.id) : undefined // its hosts through Laki's proxy (netProxy.ts), nothing else out
+  const proxy: Record<string, string> = via ? { HTTPS_PROXY: via, HTTP_PROXY: via, https_proxy: via, http_proxy: via, NO_PROXY: 'localhost,127.0.0.1', no_proxy: 'localhost,127.0.0.1' } : {}
+  const out: Record<string, string> = { ...env, ...proxy, LAKI_SB_PROFILE: text, LAKI_SB_CMD: line, ...(daemonPort && { LAKI_DAEMON_PORT: String(daemonPort) }) }
+  const ds: string[] = []
+  for (let i = 1; i < params.length; i += 2) (out[`LAKI_SB_D${ds.length}`] = params[i]), ds.push(`-D "$LAKI_SB_D${ds.length}"`)
+  return { cmd: `${q(bin)} -p "$LAKI_SB_PROFILE" ${ds.join(' ')} /bin/sh -c "$LAKI_SB_CMD"`, env: out }
+}
+// a write the wrapper refused, as the tab printed it (Operation not permitted for a path out of where it works): the
+// tab's boxed, its card's Restart without the wrapper
+export function wrapSeen(tab: Tab, data: string) {
+  if (!/not permitted/i.test(data) || !wrapped(tab)) return
+  const path = wrapRefused(data)
+  const ws = state.workspaces.find(w => w.id === tab.workspace)
+  if (!path || !ws || path.startsWith(`${realOf(ws.path)}/`) || path.startsWith(`${ws.path}/`)) return
+  const r = rtOf(tab.id)
+  if (r.boxed?.cmd === path) return
+  r.boxed = { cmd: path, why: `The wrapper sandbox refused ${path}: it writes only in its worktree, its git folder, temp folders and its own config`, wrap: true }
+  changed()
+}
+
+// the wrapper's network proxy (netProxy.ts), up before tabs start again (main.ts): a wrapped tab on a list gets its
+// project's hosts now (netList, the card's Allow this domain at once), a refused one its card (boxed, with the host)
+export const netProxyUp = () =>
+  proxyUp(join(dir, 'net-proxy.json'), {
+    list: id => {
+      const t = state.tabs.find(x => x.id === id)
+      const ws = t && state.workspaces.find(w => w.id === t.workspace)
+      if (!t || !ws || !wrapped(t) || presetOf(t)?.net !== 'list') return
+      return netList(f => existsSync(join(ws.path, f)), t.preset ?? '', state.projects.find(p => p.id === ws.project)?.netAllow)
+    },
+    ports: () => (daemonPort ? [daemonPort] : []), // localhost's, through the proxy: never the daemon's
+    refused: (id, host) => {
+      const r = rtOf(id)
+      if (r.boxed?.host === host) return
+      r.boxed = { cmd: host, why: `The wrapper sandbox's network refused ${host}: it reaches only this profile's listed hosts`, host, wrap: true }
+      changed()
+    },
+  })

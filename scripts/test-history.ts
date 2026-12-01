@@ -18,6 +18,22 @@ const read = () => {
     return ''
   }
 }
+// fresh()'s time per call (test/helpers.ts): this checkout's own, emptied as a run starts with no other going
+const FRESH = join(process.cwd(), '.test-fresh.jsonl')
+const readLines = (f: string) => {
+  try {
+    return readFileSync(f, 'utf8').split('\n').filter(Boolean)
+  } catch {
+    return []
+  }
+}
+// a run's lines are read as its files end: older ones (6 hours: no run takes that long) dropped as one starts
+const freshTrim = () => {
+  const keep = readLines(FRESH).filter(l => (j => j && Date.now() - j.at < 6 * 3600e3)((() => { try { return JSON.parse(l) } catch { return null } })()))
+  try {
+    writeFileSync(FRESH, keep.length ? `${keep.join('\n')}\n` : '')
+  } catch {}
+}
 const cap = () => {
   const lines = read().split('\n').filter(Boolean)
   if (lines.length > capped(lines).length) writeFileSync(at, `${capped(lines).join('\n')}\n`)
@@ -33,6 +49,7 @@ export default async function* history(source: AsyncIterable<Ev>) {
     }
   })()
   cap()
+  freshTrim()
   // uncommitted changes (a tracked file's, a new file under src, test or scripts): the sha isn't what ran (test-report.ts
   // leaves such runs out of the flaky list)
   const dirty = (() => {
@@ -43,6 +60,18 @@ export default async function* history(source: AsyncIterable<Ev>) {
     }
   })()
   const before = parse(read())
+  const t0 = Date.now() // fresh()'s lines from this run on (test/helpers.ts' .test-fresh.jsonl)
+  const freshOf = (file: string) => {
+    const mine = readLines(FRESH).flatMap(l => {
+      try {
+        const j = JSON.parse(l)
+        return j.file === file && j.at >= t0 ? [Number(j.ms) || 0] : []
+      } catch {
+        return []
+      }
+    })
+    return mine.length ? { fresh: { n: mine.length, ms: mine.reduce((a, b) => a + b, 0) } } : {}
+  }
   const slow = () => Number(process.env.LAKI_TEST_SLOW) || Math.max(1, Math.min(3, Math.round(loadavg()[0] / cpus().length)))
   const began = new Map<string, { load: number; slow: number }>()
   const failed = new Map<string, Set<string>>()
@@ -57,7 +86,7 @@ export default async function* history(source: AsyncIterable<Ev>) {
     if (!began.has(file)) began.set(file, { load: Math.round(loadavg()[0] * 100) / 100, slow: slow() })
     if (e.type === 'test:fail' && e.data.name) (failed.get(file) ?? failed.set(file, new Set()).get(file)!).add(e.data.name)
     if (e.type !== 'test:summary') continue
-    const r: Run = { date: new Date().toISOString(), sha, ...(dirty && { dirty: true }), file, ms: Math.round(e.data.duration_ms ?? 0), pass: e.data.success === true, ...(failed.get(file)?.size && { failed: [...failed.get(file)!] }), slow: began.get(file)!.slow, load: began.get(file)!.load, ...(process.env.LAKI_TEST_RERUN === '1' && { rerun: true }) } // rerun: test-rerun.ts' second try of a file
+    const r: Run = { date: new Date().toISOString(), sha, ...(dirty && { dirty: true }), file, ms: Math.round(e.data.duration_ms ?? 0), pass: e.data.success === true, ...freshOf(file), ...(failed.get(file)?.size && { failed: [...failed.get(file)!] }), slow: began.get(file)!.slow, load: began.get(file)!.load, ...(process.env.LAKI_TEST_RERUN === '1' && { rerun: true }) } // rerun: test-rerun.ts' second try of a file
     now.push(r)
     if (!part)
       try {

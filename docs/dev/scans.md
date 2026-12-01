@@ -58,7 +58,11 @@
   merge base's the first time, unless that check failed: skipped, `check` event `skipped`) runs each step as a workflow's
   run block would (`$SHELL -lc`, the workspace's env, `CI=1`, its group, `LAKI_CHECK_MIN` minutes), then `aiOnce` with
   that agent's first preset over `diff` (`DIFF_MAX`; LGTM or notes). A failure `send`s the agent its output (`fence`d,
-  untrusted) `whenIdle`, `CHECK_TRIES` in a row, then `over` (a phone push). `turn`'s broadcast says `checking` when
+  untrusted) `whenIdle`, `CHECK_TRIES` in a row, then `over` (a phone push). A failing step's output read by
+  shared/testFails.ts (patterns only: node:test's TAP and spec, jest, vitest, pytest, rspec, go test; 20 at most) is its
+  step's `fails` (paths inside the worktree made relative: `failsIn`), and the output sent starts with `failsLine`
+  (inside the fence: test names are the output's words); `CheckStrip` lists them, a click opens one at its line
+  (`panelApi.preview`). No API bump: an older app shows the output only. `turn`'s broadcast says `checking` when
   `will`, so App waits for the `check` event to notify (passed, over, skipped; failed: none). `CheckRun` in the view as
   a workspace's `check`; panels.tsx `CheckStrip` at the pane's foot; App's `offerCheck` (once per project,
   `laki.checkOffered`); SettingsProject.tsx' *Done check* group. `checkTidy`: hourly, gone workspaces' last trees and
@@ -348,7 +352,13 @@ a draft, `any`), `issues` (`gh issue list`, a `label`: created since the task's 
 (`/bin/sh -c` in the project's folder, 60 s: exit 0 runs; not a project on another machine, nor one whose
 `.laki.json` waits for trust (`cfgWait`): a failed run). A no is a run with `skipped`, `ok`, `what: skipped: …`, no
 workspace; the run's `{{check}}` in its prompt is the command's first line, the PRs' or issues' numbers, the head.
-main.ts refuses `onlyIf.cmd` from an agent (`agentNo`), and remote access can't `scheduleSet` at all.
+main.ts refuses `onlyIf.cmd` from an agent (`agentNo`), and remote access can't `scheduleSet` at all. `limit` (`window`
+`5h` or `week`, `left` 1–99 %): the preset's account's window (`limitWindow`: `5-hour` or a quota source's `Session`; the
+plain `Weekly` before a model's own; past its reset, 0 used) through T6's `usageOf`; an agent not in `LIMIT_AGENTS` or
+no such window: it runs, `{{check}}` the % left. Too little: `wait`, its reset, when that's before `deadline` (else a
+skip): `again` (`why: 'limit'`) and a run `retry`, `what: waiting for the plan limit, until HH:MM`, ok, not a failure;
+the reset's run checks again and never waits twice (`o.again`: a skip then). ponytail: checked at the reset only (a
+window's use only grows until then). `test/schedule-events.test.ts`.
 
 On an event (T4, `trigger`: `ci.failed`, `pr.opened`, `pr.review`, `issue.opened`, `push`, `comment`, `webhook`; `branch`, `label`, `by`
 others|me, `gap` minutes, unset 30, `perDay`, unset 10; an agent's task only): no times (`when` '', an empty `rule`,
@@ -744,6 +754,15 @@ usedPercent, resetsAt? }] }] }` (`quotaRead`): each account a row (agent and sou
 <label>`) in the Plan limits popover; another version or shape: the source's row with the error. At most 8 sources, 8
 accounts a source and 8 windows an account (`QUOTA_MAX`). No reader of Laki's own takes another app's token (Copilot,
 Cursor, z.ai…): a quota source covers them.
+
+Forecast (`shared/forecast.ts`, `usage.ts` `withForecast` on `usage`'s answer): each account's window keeps its last
+6 readings in memory (`keep`: a new one only when its time or percent moved), and `forecast` gives `left` on the
+window, the minutes until 100% at the pace since the window's last reset (`used` fell or `resets` moved); none with
+fewer than 2 readings since it, no pace, or a reset before it'd get there. The status bar's ring shows *~25 min left*
+in the waiting color under `FORECAST_WARN` (45 minutes); the popover's row says it on any window that has one, and
+under a window that runs out soon, *Using the most:* the account's two tabs with the highest cost (ponytail: their
+chats' use since they began, not only in that window). A daemon restart starts the readings over;
+`test/forecast.test.ts`.
 
  Otherwise each
 account's numbers are what the agent reports itself (meters.ts' `statusLimits(w, now, true)`: Claude's status line

@@ -5,7 +5,7 @@
 import { planNow } from './todos.ts'
 import { type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 
-export type StepId = 'continue' | 'answer' | 'plan' | 'check' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
+export type StepId = 'continue' | 'answer' | 'plan' | 'check' | 'restack' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
 export type Step = { id: StepId; label: string; tip?: string; tab?: string; busy?: boolean; tone?: 'ask' | 'bad' | 'go' }
 
 export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean; git?: boolean } = {}): Step | undefined {
@@ -22,6 +22,8 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (failed) return { id: 'continue', label: 'Continue', tip: `${failed.name} stopped: ${failed.failed}`, tab: failed.id, tone: 'bad' }
   if (w.check?.status === 'checking') return { id: 'working', label: 'Checking its work', tip: 'Its Done check runs before you\'re told it\'s done', busy: true }
   if (w.check?.status === 'over') return { id: 'check', label: 'Fix the failing check', tip: `${w.check.steps.find(s => s.state === 'fail')?.name ?? 'Its check'} still fails after ${w.check.tries} tries`, tab: w.check.tab, tone: 'bad' }
+  // stacked (daemon/stack.ts): its parent's PR merged, its commits to leave this branch; the user's click
+  if (w.parent && w.parentMerged) return { id: 'restack', label: `Move onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')}`, tip: "Its parent's PR merged: its commits leave this branch, which goes onto that base (and its PR's base too)", tone: 'go' }
   const pr = w.pr
   if (pr && pr.state !== 'OPEN') return { id: 'archive', label: 'Archive', tip: `#${pr.number} is ${pr.state.toLowerCase()}: its worktree can go`, tone: 'go' }
   if (pr?.conflict) return { id: 'conflict', label: 'Resolve conflicts', tip: `#${pr.number} conflicts with ${pr.base ?? 'its base'}${(c => (c?.length ? ` in ${c.length + (w.stat?.conflictsMore ?? 0)} file${c.length + (w.stat?.conflictsMore ?? 0) === 1 ? '' : 's'} (${c.slice(0, 3).map(x => x.path.split('/').pop()).join(', ')}${c.length > 3 ? '…' : ''})` : ''))(w.stat?.conflicts)}: the agent merges it in`, tone: 'bad' } // #C1: which files, as merging it in here finds them
@@ -105,7 +107,7 @@ export function boardCol(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   const needs = mine.some(needsTab) // a finish you haven't looked at
   const st = nextStep(w, tabs, o)
   if (!needs && (w.setup || st?.id === 'working')) return 'working'
-  if (st && ['check', 'conflict', 'ci', 'review'].includes(st.id)) return 'fix'
+  if (st && ['check', 'restack', 'conflict', 'ci', 'review'].includes(st.id)) return 'fix'
   if (needs || st?.id === 'look' || st?.id === 'ship') return 'review'
   return st?.id === 'merge' || st?.id === 'wait' ? 'merge' : 'done'
 }
@@ -125,3 +127,18 @@ const mins = (sec: number) => Math.max(1, Math.round(sec / 60))
 export const usualText = (ran: number, usualSec: number) => `${mins(ran)} min · usually ${mins(usualSec)}`
 // past twice its usual and 5 minutes: its time drawn in the waiting color (no notice: settings.longTurn is the alert)
 export const overUsual = (ran: number, usualSec: number) => ran >= 2 * usualSec && ran >= 300
+
+// a phone's Reader, its box empty: a few replies a tap sends, by how the turn ended (failed: again or the error; it
+// changed files: the tests, the diff, on; else on, or a sum-up), Laki AI's guess first (suggest). None while it works
+// or asks (its options are the answers), none that runs a command (a `!` line: never from one tap), 4 at most
+export type QuickReply = { label: string; text: string }
+export function quickReplies(t: Pick<TabView, 'status' | 'failed' | 'changes' | 'suggest' | 'asleep'>): QuickReply[] {
+  if (t.status !== 'idle' && !t.asleep) return []
+  const own: QuickReply[] = t.failed
+    ? [{ label: 'Retry', text: 'Try that again.' }, { label: 'Show the error', text: 'What was the error? Show it in full.' }]
+    : t.changes
+      ? [{ label: 'Run the tests', text: 'Run the tests.' }, { label: 'Explain the diff', text: 'Explain what you changed, file by file.' }, { label: 'Continue', text: 'Continue.' }]
+      : [{ label: 'Continue', text: 'Continue.' }, { label: 'Sum up', text: 'Sum up what you did and what is left.' }]
+  const guess = t.suggest?.trim()
+  return [...(guess && !own.some(o => o.text === guess) ? [{ label: guess.length > 40 ? `${guess.slice(0, 39)}…` : guess, text: guess }] : []), ...own].filter(o => !o.text.trimStart().startsWith('!')).slice(0, 4)
+}

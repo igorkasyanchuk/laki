@@ -610,4 +610,10 @@ test('marksOf: the change map scales hunks, merges what is closer than 2px, keep
   const z = marksOf([{ top: 990, h: 50, kind: 'add' }, { top: 0, h: 10, kind: 'add' }], 1000, 100)
   assert.equal(z[0].y, 0)
   assert.ok(z.every(x => x.y + x.h <= 100))
+  // past MAP_MAX: neighbors merge until it fits, every lane still there
+  const { MAP_MAX } = await import('../src/renderer/src/text.ts')
+  const many = Array.from({ length: 1500 }, (_, i) => ({ top: i * 40, h: 1, kind: (['add', 'note', 'thread'] as const)[i % 3] })) // 4px apart: none merge by place
+  const capped = marksOf(many, 60000, 6000)
+  assert.ok(capped.length <= MAP_MAX && capped.length > 50, String(capped.length))
+  assert.deepEqual([...new Set(capped.map(x => x.kind))].sort(), ['add', 'note', 'thread'])
 })

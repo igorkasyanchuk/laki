@@ -182,6 +182,47 @@ test("T6: its agent at a plan limit: started as it resets (before its next time)
   assert.deepEqual([r[0].skipped, r[0].what], [true, 'skipped: plan limit (it resets after its next time)'])
 })
 
+test('only if a plan limit is left: too little waits for the reset (not a failure), runs after it; none known: runs', async t => {
+  let reset = 0
+  let used = 60
+  const srv = createServer((q, r) => {
+    if (q.url !== '/api/oauth/usage') return void r.writeHead(404).end()
+    r.writeHead(200, { 'content-type': 'application/json' })
+    r.end(JSON.stringify({ five_hour: { utilization: used, resets_at: new Date(reset).toISOString() }, seven_day: { utilization: 10, resets_at: new Date(reset + 86400e3).toISOString() } }))
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
+  t.after(() => srv.close())
+  const rig = await fresh(t, { env: { LAKI_USAGE_API: `http://127.0.0.1:${(srv.address() as AddressInfo).port}` } })
+  mkdirSync(join(rig.home, '.claude'), { recursive: true })
+  writeFileSync(join(rig.home, 'keychain'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: Date.now() + 3_600_000, subscriptionType: 'max' } }))
+  await rig.rpc('settingsSet', { usage: { claude: true } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await assert.rejects(rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'x', when: 'every day at 2am', onlyIf: { kind: 'limit', window: 'day', left: 50 } }), /5h or week/)
+  await assert.rejects(rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'x', when: 'every day at 2am', onlyIf: { kind: 'limit', window: '5h', left: 0 } }), /1 to 99/)
+  const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'nightly', when: 'every day at 2am', onlyIf: { kind: 'limit', window: '5h', left: 50 } })
+  assert.deepEqual(s.onlyIf, { kind: 'limit', window: '5h', left: 50 })
+  const oc = await rig.rpc('scheduleSet', { project: p.id, preset: 'opencode', ws: 'new', prompt: 'hi', when: 'every day at 2am', onlyIf: { kind: 'limit', window: 'week', left: 99 } })
+  reset = s.next + 3600e3
+  await rig.rpc('scheduleTick', { now: s.next })
+  let r = await runsOf(rig, s.id)
+  assert.deepEqual([r.length, r[0].ok, r[0].skipped, r[0].ws, r[0].retry], [1, true, undefined, undefined, reset])
+  assert.equal(r[0].what, 'waiting for the plan limit, until 03:00')
+  assert.equal((await taskOf(rig, s.id)).fails, undefined, 'not a failure')
+  await rig.rpc('scheduleTick', { now: reset + 1000 }) // past the reset: 0 used of the window, it runs
+  r = await runsOf(rig, s.id)
+  assert.equal(r.length, 2)
+  assert.match(r[0].what, /^its plan limit reset: started in a new workspace/)
+  assert.ok(r[0].ws)
+  // enough left: it runs at its time; an agent whose plan limits aren't read ran at the first
+  used = 20
+  const next = (await taskOf(rig, s.id)).next
+  reset = next + 3600e3
+  await rig.rpc('scheduleTick', { now: next })
+  r = await runsOf(rig, s.id)
+  assert.match(r[0].what, /^started in a new workspace/)
+  assert.match((await runsOf(rig, oc.id))[0].what, /^started in a new workspace/)
+})
+
 test('T4 comment: /laki fix by you starts one run, its text fenced; not twice after a restart; another login only when listed; a fork PR held; replies', async t => {
   const rig = await fresh(t, { now: localNoon() }) // runs a day count by the local day: its clock at noon, every tick on one
   execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:o/repo.git'], { cwd: rig.repo })

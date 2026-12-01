@@ -324,31 +324,60 @@ function toSleep(t: Tab, s: Session) {
 
 // #7: a worktree workspace's Suspend or Resume script (suspendSync), as teardown's: in its folder with its env,
 // two minutes at most, its output in development mode's log
-export async function wsScript(ws: Workspace, kind: 'suspend' | 'resume') {
+// its exit code (null: past its two minutes, or killed), none when nothing ran
+export async function wsScript(ws: Workspace, kind: 'suspend' | 'resume'): Promise<number | null | undefined> {
   const cmd = projectConfig(ws)[kind]
   if (!cmd || ws.kind !== 'worktree' || !existsSync(ws.path)) return
   const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
   const at = Date.now()
-  const ran = (code: number | null, text: string) => scriptLog(ws, kind, cmd, at, code, text)
-  await run(shell, ['-lc', cmd], { cwd: ws.path, env: childEnv(ws, none), timeout: 120000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
+  const ran = (code: number | null, text: string) => (scriptLog(ws, kind, cmd, at, code, text), code)
+  return run(shell, ['-lc', cmd], { cwd: ws.path, env: childEnv(ws, none), timeout: 120000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
 }
 // #7: a project's Suspend script (docker compose stop) runs once every agent of a worktree workspace is asleep, its
 // Resume as one is up again; one at a time per workspace, so a quick sleep then wake waits for the suspend.
 // ws.suspended is saved: after a restart only those resume. Not on SSH hosts or codespaces.
-// ponytail: the woken agent starts beside Resume, not after it; make spawnTab wait on wsQ if an agent needs it up first
+// A woken agent waits for Resume (wake, waking): its services (Docker, Postgres) are up before it runs a command
 const wsQ = new Map<string, Promise<unknown>>()
+// the workspace's Suspend or Resume under way, both if one waits for the other: settled once they're done (a failed or
+// timed-out script too: wsScript logs it), at once with none
+export const awaitResume = (wsId: string): Promise<void> => (wsQ.get(wsId) ?? Promise.resolve()).then(() => {}, () => {})
+// the last Resume that failed or timed out, by workspace: a woken tab says so as its agent starts all the same
+const resumeFail = new Map<string, string>()
+const queue = (ws: Workspace, kind: 'suspend' | 'resume') => {
+  const q = (wsQ.get(ws.id) ?? Promise.resolve())
+    .then(() => wsScript(ws, kind))
+    .then(code => void (kind === 'resume' && (code === 0 || code === undefined ? resumeFail.delete(ws.id) : resumeFail.set(ws.id, code === null ? 'it took over two minutes' : `exit ${code}`))))
+    .catch(e => log(`${kind} ${ws.id}: ${(e as Error).message}`))
+  wsQ.set(ws.id, q)
+  void q.then(() => wsQ.get(ws.id) === q && wsQ.delete(ws.id))
+}
+// a new agent tab in a suspended workspace (main.ts tabNew): its Resume first, as a woken one's; what went wrong, if it did
+// (counted up meanwhile: suspendSync queues no Suspend behind it while the tab isn't made yet)
+export async function resumeFirst(ws: Workspace) {
+  if (ws.kind !== 'worktree' || ws.host || !ws.suspended || !projectConfig(ws).resume) return
+  ws.suspended = undefined
+  save()
+  resuming.add(ws.id)
+  try {
+    queue(ws, 'resume')
+    await awaitResume(ws.id)
+    return resumeFail.get(ws.id)
+  } finally {
+    resuming.delete(ws.id)
+  }
+}
+const resuming = new Set<string>() // workspaces whose new agent tab waits for their Resume (resumeFirst)
+const waking = new Set<string>() // woken tabs waiting for their workspace's Resume: up already, as suspendSync counts
 export function suspendSync() {
   for (const ws of state.workspaces) {
     if (ws.kind !== 'worktree' || ws.host || ws.codespace !== undefined || ws.archived) continue
     const agents = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
-    const live = agents.some(t => !asleep.has(t.id) && (s => !!s && !s.exited)(sessions.get(t.id)))
+    const live = resuming.has(ws.id) || agents.some(t => waking.has(t.id) || (!asleep.has(t.id) && (s => !!s && !s.exited)(sessions.get(t.id))))
     const kind = !ws.suspended && !live && agents.some(t => asleep.has(t.id)) ? 'suspend' : ws.suspended && live ? 'resume' : undefined
     if (!kind || (kind === 'suspend' && !projectConfig(ws).suspend)) continue
     ws.suspended = kind === 'suspend' || undefined
     save()
-    const q = (wsQ.get(ws.id) ?? Promise.resolve()).then(() => wsScript(ws, kind)).catch(e => log(`${kind} ${ws.id}: ${(e as Error).message}`))
-    wsQ.set(ws.id, q)
-    void q.then(() => wsQ.get(ws.id) === q && wsQ.delete(ws.id))
+    queue(ws, kind)
   }
 }
 
@@ -371,8 +400,25 @@ export function wake(id: string) {
   // no session: a restart's, not started yet (core's queue: a shell's key or message goes straight in), else the
   // daemon dropped it (shutdown)
   if (!tab || !asleep.has(id) || !(sessions.has(id) || queued.has(id))) return false
+  if (waking.has(id)) return true // its workspace's Resume still runs: it starts after
   const done = rtOf(id).done
-  if (!queued.has(id)) bgTell(tab, spawnTab(tab, { resume: true }), 'sleep') // its background commands ended with it
+  const ws = state.workspaces.find(w => w.id === tab.workspace)
+  // #7: a suspended workspace's Resume first (suspendSync queues it as this tab counts up), its output and code in the
+  // log; failed or past its two minutes, the agent starts all the same. ponytail: no skip but waiting it out
+  if (!queued.has(id) && ws?.suspended && projectConfig(ws).resume) {
+    waking.add(id)
+    suspendSync()
+    sessions.get(id)?.output('\x1b[90m[waking services…: its workspace\'s Resume script runs first]\x1b[0m\r\n')
+    void awaitResume(ws.id).then(() => {
+      waking.delete(id)
+      const fail = resumeFail.get(ws.id)
+      if (asleep.has(id) && sessions.has(id) && state.tabs.includes(tab)) bgTell(tab, spawnTab(tab, { resume: true }), 'sleep')
+      // on the new session's screen (spawnTab's: the old one's went with it)
+      if (fail) sessions.get(id)?.output(`\x1b[33m[its Resume script failed (${fail}): the agent starts anyway; the project's Logs have its output]\x1b[0m\r\n`)
+      suspendSync()
+      changed()
+    })
+  } else if (!queued.has(id)) bgTell(tab, spawnTab(tab, { resume: true }), 'sleep') // its background commands ended with it
   else if (!restoreNow(id)) return false
   Object.assign(rtOf(id), { status: 'running', done })
   used(tab) // looked at, typed in, sent to: back at once after the next restart

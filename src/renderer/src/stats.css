@@ -1,0 +1,14 @@
+/* the stat cards on Schedules, Workflows and Settings › AI (Laki AI's totals): out of the window's first load, loaded
+   with the first of those pages (styles.css' order kept) */
+.sched-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); }
+.sched-stats > div { --sc: var(--accent); position: relative; display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-5) var(--sp-6) var(--sp-5) var(--sp-6); overflow: hidden; border: 1px solid color-mix(in srgb, var(--sc) 30%, var(--line)); border-radius: calc(var(--radius) + var(--r-s)); background: linear-gradient(135deg, color-mix(in srgb, var(--sc) 14%, var(--panel)), var(--panel) 75%); min-width: 0; }
+.sched-stats > div::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--sc); } /* each its own color: a bar down its edge, a tint from its corner */
+.sched-stats > div:nth-child(4n + 2) { --sc: var(--done); }
+.sched-stats > div:nth-child(4n + 3) { --sc: var(--tc-blue); }
+.sched-stats > div:nth-child(4n + 4) { --sc: var(--tc-purple); }
+.sched-stats > div.bad { --sc: var(--error); }
+.sched-stats b { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-stats span { color: var(--muted); font-size: var(--fs-3); }
+.sched-stats > .bad b { color: var(--error); }
+.sched-stats.ai-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* Settings › AI: today, this month */
+.narrow .sched-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

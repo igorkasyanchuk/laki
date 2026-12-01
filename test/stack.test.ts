@@ -1,0 +1,69 @@
+// Stacked workspaces (daemon/stack.ts): a child on its parent's branch; Ship's PR against the parent's while that one's
+// open; the parent's PR merged, the child's next step is Move onto, and after it its base and its PR's base are the
+// project's base, the parent's commits gone from its branch
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { nextStep } from '../src/shared/nextStep.ts'
+import { fresh, until } from './helpers.ts'
+
+test('stacked: on top of a workspace, its PR against the parent while open; parent merged: Move onto main, PR base too', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } }) // scans when asked only
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  const remote = join(rig.home, 'remote.git')
+  git(rig.home, 'init', '-q', '--bare', remote)
+  git(rig.repo, 'remote', 'add', 'origin', remote)
+  git(rig.repo, 'push', '-q', 'origin', 'HEAD:main')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'feat-a' })
+  writeFileSync(join(a.path, 'a.txt'), 'a\n')
+  git(a.path, 'add', '.')
+  git(a.path, 'commit', '-qm', 'A')
+  git(a.path, 'push', '-q', 'origin', a.branch)
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'feat-b', on: a.id })
+  assert.equal(b.base, a.branch)
+  assert.equal(b.parent, a.id)
+  assert.equal(git(b.path, 'rev-parse', 'HEAD'), git(a.path, 'rev-parse', 'HEAD'), 'it starts on the parent’s commit')
+  await assert.rejects(rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'x', on: a.id, base: 'main' }), /its base is laki\/feat-a/)
+  writeFileSync(join(b.path, 'b.txt'), 'b\n')
+
+  // the parent's PR open: the child's PR against its branch
+  const pr = (branch: string, o: object) => writeFileSync(join(gh, `pr-${branch.replace(/\//g, '_')}.json`), JSON.stringify(o))
+  pr(a.branch, { number: 41, state: 'OPEN', url: 'https://github.com/o/r/pull/41', baseRefName: 'main' })
+  writeFileSync(join(gh, `pr-${b.branch.replace(/\//g, '_')}.json`), 'no pull requests found for branch') // none yet: Ship opens it
+  await rig.rpc('prRefresh')
+  const tab = await rig.rpc('ship', { ws: b.id, message: 'B' })
+  const ended = await until(async () => (x => x?.status === 'exited' && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id)), 'ship done', 30000)
+  assert.equal(ended.code, 0, await rig.screen(tab.id))
+  const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8')
+  assert.match(log(), new RegExp(`^gh pr create .*--base ${a.branch}`, 'm'))
+  pr(b.branch, { number: 42, state: 'OPEN', url: 'https://github.com/o/r/pull/42', baseRefName: a.branch })
+
+  // the parent's PR merged (squashed into main on GitHub: origin's main, this clone's local main left behind): the child's
+  // next step is Move onto main
+  const gh2 = join(rig.home, 'github')
+  git(rig.home, 'clone', '-q', '-b', 'main', remote, gh2)
+  git(gh2, 'merge', '-q', '--squash', `origin/${a.branch}`)
+  git(gh2, 'commit', '-qm', 'A (#41)')
+  git(gh2, 'push', '-q', 'origin', 'HEAD:main')
+  pr(a.branch, { number: 41, state: 'MERGED', url: 'https://github.com/o/r/pull/41', baseRefName: 'main' })
+  await rig.rpc('prRefresh')
+  const child = await until(async () => (x => x?.parentMerged && x)((await rig.rpc('state')).workspaces.find((w: any) => w.id === b.id)), 'told its parent merged')
+  const v = await rig.rpc('state')
+  assert.deepEqual((s => [s?.id, s?.label])(nextStep(child, v.tabs)), ['restack', 'Move onto main'])
+
+  // the user's click: the parent's commit off its branch, its base main, its PR's base main, pushed again
+  const r = await rig.rpc('wsRestack', { ws: b.id })
+  assert.deepEqual(r, { base: 'main', pushed: true })
+  const now = (await rig.rpc('state')).workspaces.find((w: any) => w.id === b.id)
+  assert.equal(now.base, 'main')
+  assert.equal(now.parent, undefined)
+  assert.deepEqual(git(b.path, 'log', '--format=%s', 'origin/main..HEAD').split('\n'), ['B'], "only its own commit past origin's main (fetched: the local one is behind)")
+  assert.equal(git(b.path, 'rev-parse', 'HEAD^'), git(b.path, 'rev-parse', 'origin/main'), "on origin's main, the parent's squash in it")
+  assert.match(log(), /^gh pr edit 42 --base main$/m)
+  assert.equal(git(remote, 'rev-parse', b.branch), git(b.path, 'rev-parse', 'HEAD'), 'pushed')
+})

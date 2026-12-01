@@ -1,7 +1,7 @@
 // Resources: memory by tab; idle agents put to sleep (settings.sleepAfter) and resumed by a message or a look.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, running, sleep, until, viewed } from './helpers.ts'
@@ -86,6 +86,49 @@ test("#7 suspend and resume: a worktree's Suspend runs once its agents all sleep
   await until(async () => (await rig.screen(tab.id)).includes('answer: again'), 'it answered', 15000)
   await sleep(300)
   assert.equal(lines().length, 2) // nothing more while it's up
+})
+
+test("#7 a woken agent waits for its workspace's Resume (Docker, Postgres up first); a Resume that fails still wakes it", async t => {
+  const rig = await fresh(t)
+  const marker = join(rig.home, 'resumed')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { suspend: 'true', resume: `sleep 0.6; touch ${marker}` } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'first turn', 30000)
+  const starts = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.tab === tab.id).length
+  await rig.rpc('tabSleep', { tab: tab.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).suspended, 'suspended')
+  const n = starts()
+  await rig.rpc('send', { target: tab.id, text: 'again' })
+  await until(async () => (await rig.screen(tab.id)).includes('Resume script runs first'), 'said at once, while Resume runs', 3000)
+  // each look: no start before the marker
+  await until(() => {
+    if (starts() > n && !existsSync(marker)) throw new Error('the agent started before its Resume ended')
+    return starts() > n
+  }, 'started after Resume', 15000)
+  await until(async () => (await rig.screen(tab.id)).includes('answer: again'), 'it answered', 15000)
+  // a Resume that fails: logged, the agent wakes all the same
+  rmSync(marker)
+  await rig.rpc('projectSet', { id: p.id, config: { suspend: 'true', resume: 'exit 3' } })
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle', 15000)
+  await rig.rpc('tabSleep', { tab: tab.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).suspended, 'suspended again')
+  const m = starts()
+  await rig.rpc('send', { target: tab.id, text: 'once more' })
+  await until(() => starts() > m, 'woken after a failed Resume', 15000)
+  await until(async () => (await rig.screen(tab.id)).includes('its Resume script failed (exit 3): the agent starts anyway'), 'said in its tab', 5000)
+  // a new agent tab in a suspended workspace: its Resume first too, the agent after it
+  await until(async () => (await rig.screen(tab.id)).includes('answer: once more'), 'it answered again', 15000)
+  await rig.rpc('projectSet', { id: p.id, config: { suspend: 'true', resume: `sleep 0.6; touch ${marker}` } })
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle again', 15000)
+  await rig.rpc('tabSleep', { tab: tab.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).suspended, 'suspended a third time')
+  const before = rig.fakeLog().filter(l => l.bin === 'claude').length
+  const added = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  assert.ok(existsSync(marker), 'Resume ran before the tab was made')
+  await until(() => rig.fakeLog().filter(l => l.bin === 'claude').length > before, 'its agent started', 15000)
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).suspended, undefined)
+  assert.ok(added.id)
 })
 
 test("resources lists what the daemon runs besides tabs, named, and Stop ends a tunnel", async t => {

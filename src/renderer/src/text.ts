@@ -836,7 +836,7 @@ export function menuKeys(acts: { key?: string; label: string }[]) {
 // merged or it has nothing of its own (a worktree with no changes or commits); unknown counts (wsPeek too slow) say nothing,
 // a merged PR's worktree included (its uncommitted files weren't counted)
 // cs: a codespace archived (stopped: its files stay until GitHub deletes it, after its retention period)
-export type RmState = { archive?: boolean; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
+export type RmState = { archive?: boolean; kids?: number /* stacked workspaces on top of it */; trash?: number /* delete: days its files are kept to undo (wsTrash.ts) */; cs?: boolean; worktree: boolean; dirty?: number; subs?: number; ignored?: number; ahead?: number; unpushed?: number; lost?: boolean; kept?: boolean; pr?: { number: number; state: string }; busy: number; artifacts: number; keptArts: boolean } // kept: an archive that keeps uncommitted files for Restore (R2: a local worktree's)
 export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: string } | undefined {
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
   const merged = s.pr?.state === 'MERGED'
@@ -846,9 +846,10 @@ export function rmVerdict(s: RmState): { tone: 'ok' | 'warn' | 'bad'; text: stri
   const cs = s.cs && [s.dirty && n(s.dirty, 'uncommitted file'), s.unpushed && n(s.unpushed, 'unpushed commit')].filter(Boolean).join(' and ')
   const mind = [
     cs && `${cs} stay only while the codespace does: GitHub deletes a stopped one after its retention period (30 days by default)`,
-    s.lost && s.kept && s.dirty && `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'comes' : 'come'} back with Restore (gone once the archive is deleted)`,
+    s.lost && s.kept && s.dirty && (s.trash ? `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'is' : 'are'} kept ${s.trash} days (Undo brings ${s.dirty === 1 ? 'it' : 'them'} back)` : `${n(s.dirty, 'uncommitted file')} ${s.dirty === 1 ? 'comes' : 'come'} back with Restore (gone once the archive is deleted)`),
     s.unpushed && !s.cs && `${n(s.unpushed, 'commit')} not pushed (kept on the branch here)`,
     open && `PR #${s.pr!.number} isn't merged yet`,
+    s.kids && `${n(s.kids, 'workspace')} ${s.kids === 1 ? 'is' : 'are'} on top of it`,
     s.busy && `${n(s.busy, 'agent')} at work ${s.busy === 1 ? 'stops' : 'stop'}`,
     s.artifacts && !s.keptArts && `${n(s.artifacts, 'artifact')} ${s.artifacts === 1 ? 'goes' : 'go'}`,
   ].filter(Boolean) as string[]
@@ -1027,6 +1028,9 @@ export function snap(px: number, total: number, points: number[], threshold = 8)
 // halves). Comments and threads are lanes of their own, beside the hunks'
 export type MapKind = 'add' | 'del' | 'note' | 'thread'
 export type MapMark = { y: number; h: number; kind: MapKind | 'both' }
+// MAP_MAX marks at most (plain elements: a tall screen's three lanes could pass it): past it, each lane's marks merge
+// two by two (one mark from the first's top to the second's bottom), again until it fits
+export const MAP_MAX = 400
 export function marksOf(spans: { top: number; h: number; kind: MapKind | 'both' }[], total: number, height: number): MapMark[] {
   if (total <= 0 || height <= 0) return []
   const k = height / total
@@ -1046,7 +1050,13 @@ export function marksOf(spans: { top: number; h: number; kind: MapKind | 'both' 
     out.push(m)
     last.set(lane(s.kind), m)
   }
-  return out
+  let marks = out
+  while (marks.length > MAP_MAX) {
+    const lanes = new Map<string, MapMark[]>()
+    for (const m of marks) lanes.set(lane(m.kind), [...(lanes.get(lane(m.kind)) ?? []), m])
+    marks = [...lanes.values()].flatMap(ms => ms.flatMap((m, i) => (i % 2 ? [] : [((n): MapMark => (n ? { y: m.y, h: n.y + n.h - m.y, kind: m.kind === n.kind ? m.kind : 'both' } : m))(ms[i + 1])])))
+  }
+  return marks
 }
 
 // a name too long for its room, cut in the middle so both ends stay readable ("fix-cart…total"): max characters at

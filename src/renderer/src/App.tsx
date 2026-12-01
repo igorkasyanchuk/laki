@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { type AchievementsKept, type Agent, AGENT_NAMES, aiOn, type Annotations, type Blame, flowsOn as flowsOnIn, type Gate, type GateHeld, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type RunScript, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { WS_TRASH_DAYS, type AchievementsKept, type Agent, AGENT_NAMES, aiOn, type Annotations, type Blame, flowsOn as flowsOnIn, type Gate, type GateHeld, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type RunScript, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
 import { type NewLine, notesOf as newLines, type UpdateState } from '../../shared/update'
@@ -27,7 +27,7 @@ import { imagesVia, layoutEditor, setLayoutEdit, TurnChips, type WidgetApi } fro
 import type { SayModal } from '../../shared/widget'
 import type { WorkflowItem } from '../../shared/workflow'
 import { Glyph } from './Glyph'
-import { shortcutOf } from '../../shared/pwa'
+import { continueLink, shortcutOf } from '../../shared/pwa'
 import { badgeOf, counted, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
 import { bounceOf, dockProgress, inboxOf, NEEDS, quietSummary, stateOf } from '../../shared/tray'
 import { flushDraft, type ReaderApi, readable } from './Reader'
@@ -48,7 +48,7 @@ import { type ShownPop, type ShownWin, useNotices } from './Shown'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
-import { ask, AskHost, askText, choose, copyImage, type Fact, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag, type Verdict } from './ui'
+import { ask, AskHost, askText, choose, copyImage, useKept, type Fact, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag, type Verdict } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
 import { type Action, type AppBase, type AppCtx, appIcon, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, SCRIPT_ICONS, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
@@ -331,11 +331,17 @@ export function App() {
   for (const t of view?.tabs ?? []) lastAts.set(t.workspace, Math.max(lastAts.get(t.workspace) ?? 0, active.current[t.id] ?? 0, t.runAt ?? 0, t.needAt ?? 0))
   const lastAt = (w: WorkspaceView) => Math.max(w.created, lastAts.get(w.id) ?? 0)
   const SORT_BY: Record<WsSort, ((a: WorkspaceView, b: WorkspaceView) => number) | null> = { manual: null, created: (a, b) => b.created - a.created, activity: (a, b) => lastAt(b) - lastAt(a), name: (a, b) => wsName(a).localeCompare(wsName(b), undefined, { numeric: true }) }
+  // stacked (daemon/stack.ts): a workspace right under the one it's on top of, in the same group (drawn indented: .ws-child)
+  const underParent = (rows: WorkspaceView[]) => {
+    const ids = new Set(rows.map(w => w.id))
+    const kids = (id: string, depth: number): WorkspaceView[] => (depth > 8 ? [] : rows.filter(w => w.parent === id).flatMap(w => [w, ...kids(w.id, depth + 1)]))
+    return rows.filter(w => !w.parent || !ids.has(w.parent)).flatMap(w => [w, ...kids(w.id, 0)])
+  }
   const sortedRows = (p: Project, ws: WorkspaceView[]) => {
     const out: (WorkspaceView | Sep)[] = []
     let run: WorkspaceView[] = []
     let by = SORT_BY[p.sort ?? 'manual']
-    const flush = () => void (out.push(...(by ? run.sort(by) : run)), (run = []))
+    const flush = () => void (out.push(...underParent(by ? run.sort(by) : run)), (run = []))
     for (const x of rowsOf(p, ws))
       if ('path' in x) run.push(x)
       else flush(), out.push(x), (by = SORT_BY[x.sort ?? p.sort ?? 'manual'])
@@ -797,7 +803,7 @@ export function App() {
     const ag = view!.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
     const t = ag.find(t => t.status === 'waiting') ?? ag.find(t => t.status === 'running')
     const last = t && (t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') : t.last && `Its last turn: ${t.last}`) // working: what it said the turn before
-    return t ? [{ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...islandOf(t), ...floatMore(w) }] : []
+    return t ? [{ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...(t.plan?.items.length && !t.plan.stale && { plan: [t.plan.items.filter(x => x.state === 'done').length, t.plan.items.length] as [number, number] }) /* its plan's ring, over that one */, ...islandOf(t), ...floatMore(w) }] : []
   }).sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'))
   // Settings' Recent sessions too: the workspaces whose agent worked last, one bubble each, after the ones at work
   // (finished ones you haven't seen first, then by when; one idle longer than floaterRecentHours drops out)
@@ -828,7 +834,7 @@ export function App() {
   const floats = fs?.floater === false ? [] : pool // the talk pill's are the same, with the bubbles off too
   const floatColors = useMemo(() => Object.fromEntries(([['bg', '--panel'], ['fg', '--fg'], ['muted', '--muted'], ['line', '--line'], ['running', '--running'], ['waiting', '--waiting'], ['done', '--done'], ['error', '--error'], ['accent', '--accent'], ['font', '--ui-font'], ...TAB_COLORS.map(c => [`tc${c}`, `--tc-${c}`])] as const).map(([k, v]) => [k, css(v)])), [theme]) // as painted just above
   const floatOpts = { style: fs?.floaterStyle ?? 'gradient', cards: fs?.floaterCards !== false, add: fs?.floater !== false && fs?.floaterNew !== false,
-    menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs),
+    menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(fs?.voice?.on !== false && fs?.voice?.engine === 'cloud' && { cloudVoice: true }),
     ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(fs?.hideFloats === true && { hide: true }),
     ...(talkOn && { talk: pool }), ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
     ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
@@ -1049,9 +1055,11 @@ export function App() {
     const go = shortcutOf(location.hash, { locked: !view, level: view?.remote?.level, workspaces: view?.workspaces, last: load<string | null>('laki.ws', null) })
     if (!go || go.to === 'wait') return
     routed.current = true
-    history.replaceState(history.state, '', `${location.pathname}${location.search}`)
+    const rest = new URLSearchParams(location.hash.slice(1)) // a pairing link's k stays (api.ts')
+    ;['ws', 'tab', 'panel', 'new', 'needs', 'last'].forEach(k => rest.delete(k))
+    history.replaceState(history.state, '', `${location.pathname}${location.search}${rest.toString() ? `#${rest}` : ''}`)
     if (go.to === 'new') setLink('laki://new')
-    else if (go.to === 'ws') setLink(`laki://ws/${encodeURIComponent(go.ws)}`)
+    else if (go.to === 'ws') setLink(`laki://ws/${encodeURIComponent(go.ws)}${go.tab ? `?tab=${encodeURIComponent(go.tab)}` : ''}`), go.panel && /^(info|files|changes|commits|review|preview|device|side|ext:.+)$/.test(go.panel) && showPanel(go.panel as PanelTab)
     else if (go.to === 'needs') setSideOpen(true), setFolded(f => f.filter(x => x !== 'needs')) // the drawer, its Needs you list unfolded
   }, [view])
   // laki:// links select and fill in; nothing starts from one
@@ -1275,10 +1283,15 @@ export function App() {
     const merged = pr?.state === 'MERGED'
     const open = !!pr && !merged && pr.state !== 'CLOSED'
     const keptArts = archive || view?.settings?.keepStorage !== false // C5: kept, unless Also delete its artifacts (below)
+    // a local worktree's uncommitted files and unpushed commits: kept that many days to undo (wsTrash.ts); a host's or a codespace's go
+    const trash = !archive && w.kind === 'worktree' && hasCap(view, 'ws.trash') ? (view?.settings?.wsTrashDays ?? WS_TRASH_DAYS) : 0
+    const away = !!w.host || cs
     const facts: Fact[] = [{ label: 'Project', icon: 'folder', value: view?.projects.find(p => p.id === w.project)?.name ?? '' }]
     if (w.kind === 'worktree') facts.push({ label: 'Branch', icon: 'gitBranch', value: `${w.branch} → ${w.base} (${cs && !stops ? 'only what was pushed stays' : 'stays'})` })
     facts.push(cs ? { label: 'Codespace', icon: 'cloud', value: `${w.codespace || '(being made)'}: ${stops ? 'stopped, its files kept' : 'deleted on GitHub'}` } : { label: 'Folder', icon: 'folderOpen', value: `${w.host ? `${w.host}:` : ''}${shortPath(w.path)}${w.kind === 'worktree' ? ' (removed)' : ' (stays)'}` })
-    if (pk.dirty !== undefined) facts.push({ label: 'Changes', icon: 'changes', tone: pk.dirty ? (stops ? 'warn' : 'bad') : 'ok', value: pk.dirty ? `${n(pk.dirty, 'uncommitted file')}${pk.files?.length ? ` (${few(pk.files)})` : ''}: ${stops ? 'kept in the stopped codespace' : 'lost'}` : 'none uncommitted' })
+    const kept = trash && !away ? `kept ${trash} days: Undo, or Settings › Resources › Deleted workspaces` : ''
+    if (pk.dirty !== undefined) facts.push({ label: 'Changes', icon: 'changes', tone: pk.dirty ? (stops || kept ? 'warn' : 'bad') : 'ok', value: pk.dirty ? `${n(pk.dirty, 'uncommitted file')}${pk.files?.length ? ` (${few(pk.files)})` : ''}: ${stops ? 'kept in the stopped codespace' : kept || 'lost'}` : 'none uncommitted' })
+    if (trash && away && (pk.dirty || pk.unpushed)) facts.push({ label: 'Not kept', icon: 'trash', tone: 'warn', value: `${w.host ? `on ${w.host}` : 'in a codespace'}: nothing goes to Deleted workspaces, there's no Undo` })
     facts.push(...peekFacts(pk, stops))
     if (pk.ahead) facts.push({ label: 'Commits', icon: 'gitCommit', tone: pk.unpushed ? 'warn' : 'ok', value: `${n(pk.ahead, 'commit')} not in ${w.base}${pk.unpushed ? `, ${pk.unpushed} not pushed` : ', all pushed'} (on the branch)` })
     if (pr) facts.push({ label: pr.forge === 'gitlab' ? 'MR' : 'PR', icon: merged ? 'gitMerge' : 'pr', pr: prState(pr), chip: merged ? 'Merged' : pr.draft && open ? 'Draft' : open ? 'Open' : 'Closed', value: `${prNo(pr)}${pr.title ? ` · ${pr.title}` : ''} (stays on ${forgeName(pr)})` })
@@ -1286,8 +1299,11 @@ export function App() {
     facts.push({ label: 'Tabs', icon: 'terminal', tone: busy.length ? 'warn' : undefined, value: tabs.length ? `${n(tabs.length, 'tab')}${busy.length ? `, ${busy.length} agent${busy.length === 1 ? '' : 's'} at work: stopped` : ''}` : 'none' })
     if (w.ports.length) facts.push({ label: 'Servers', icon: 'server', value: `${w.ports.map(p => `:${p}`).join(', ')}: stopped` })
     if (w.artifacts) facts.push({ label: 'Artifacts', icon: 'files', tone: keptArts ? undefined : 'warn', value: `${n(w.artifacts, 'file')}${archive ? ' (kept)' : keptArts ? ' (kept in Artifacts of deleted workspaces, unless you tick below)' : ': deleted'}` })
+    // stacked (daemon/stack.ts): what's on top of it keeps its branch as base; asked about here, before it goes
+    const kids = view?.workspaces.filter(x => x.parent === w.id && !x.archived) ?? []
+    if (kids.length) facts.push({ label: 'On top of it', icon: 'gitBranch', tone: 'warn', value: `${kids.map(wsName).join(', ')}: ${kids.length === 1 ? 'its' : 'their'} base stays ${w.branch} (keep the branch for them)` })
     facts.push({ label: 'Created', icon: 'clock', value: ago(w.created) })
-    const verdict = rmVerdict({ archive, kept: archive && !w.host && w.codespace === undefined, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
+    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
     return { facts, verdict }
   }
   const rmWs = async (w: WorkspaceView) => {
@@ -1295,8 +1311,10 @@ export function App() {
     const drop = w.artifacts && view?.settings?.keepStorage !== false ? { label: `Also delete its ${w.artifacts === 1 ? 'artifact' : `${w.artifacts} artifacts`}`, on: false } : undefined
     const { facts, verdict } = await rmFacts(w)
     if ((await choose(`Delete ${wsName(w)}?`, `Its tabs stop${w.kind === 'worktree' ? ', the worktree is removed (the branch stays)' : ''}.`, [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }], drop, undefined, facts, verdict)) !== 1) return
-    if (!(await busyWith([w.id], 'deleting', () => call('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }) }).then(() => true, () => false)))) return // the toast says why
-    done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}`)
+    const r = await busyWith([w.id], 'deleting', () => call<{ trashed?: boolean } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }) }).then(x => x ?? {}, () => undefined))
+    if (!r) return // the toast says why
+    // kept in the trash (wsTrash.ts): Undo makes it again, its files and commits back
+    done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}`, r.trashed ? () => void call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`), () => {}) : undefined)
   }
   // a terminal closes as a tab does: asked only while something runs in it (an agent, a command, a server) or it keeps artifacts
   const closeTerm = async (w: WorkspaceView) => {
@@ -1924,6 +1942,7 @@ export function App() {
   const reviewOn = reviewTab && !!reviewing[ws!.id]
   const [reviewTight, setReviewTight] = useState(false) // U6: FullReview's diff had under 480px: the side panel is away until you leave the tab
   useEffect(() => void (reviewOn || setReviewTight(false)), [reviewOn])
+  const panelKept = useKept(panelShown && !(reviewOn && reviewTight) && !!ws, 160) // the side panel's close: drawn a moment more as it slides out (styles.css data-leaving)
   const openReview = () => ws && setReviewing(m => ({ ...m, [ws.id]: true }))
   // the Review tab's Next (shared/nextStep.ts reviewQueue): another workspace's Review tab, from its bar (⌘⏎) or ⌘K
   const reviewGo = (w: WorkspaceView) => (setDialog(null), setReviewing(m => ({ ...m, [w.id]: true })), setWsId(w.id))
@@ -2377,6 +2396,8 @@ export function App() {
   // Send later: to one of the workspace's agents, or Laki AI (on); to: who it's for at first
   const canLater = !!ws && (aiOn(settings) || tabs.some(t => t.kind === 'agent' && t.status !== 'exited'))
   const sendLater = (to?: string, text?: string) => setDialog({ sendLater: ws?.id ?? '', ...(to && { to }), ...(text && { text }) })
+  // Continue on phone (pwa.ts continueLink): while remote access is up, from this Mac's window only
+  const phoneAt = (id: string, panel: string | undefined = panelShown ? panelTab : undefined) => (bridge && view?.remote?.url && !view.remote.down ? continueLink(view.remote.url, { ws: id, tab: tab?.workspace === id ? tab.id : undefined, panel }) : undefined)
   const wsActions: Action[] = !ws
     ? []
     : [
@@ -2385,6 +2406,11 @@ export function App() {
           ? [{ label: 'Fork workspace', icon: 'fork', key: 'f', tip: 'A new worktree off its branch\'s last commit, its agent\'s chat forked too', run: () => forkWs(ws) } as Action, { label: 'Archive workspace', icon: 'archive', key: 'a', tip: 'Removes its worktree, keeps the branch; restore it from the project\'s menu', run: () => archive(ws) } as Action]
           : []),
         ...(canLater ? [{ label: 'Send a message later…', icon: 'timer', key: 'l', hint: kh('later'), tip: 'Types a message into an agent at a time you pick, or once its turn ends', run: () => sendLater() } as Action] : []),
+        // Save as a workflow (flowDraft): once one of its agents finished a turn; the Workflows editor opens on the draft, unsaved
+        ...(flowsOn && hasCap(view, 'flow.draft') && (view?.tabs ?? []).some(t => t.workspace === ws.id && t.kind === 'agent' && (t.done || !!t.last))
+          ? [{ label: 'Save as a workflow…', icon: 'flow', tip: 'A workflow from what happened here: its task, agent, checks, PR and CI, to change and save', run: () => void call<{ id: string; text: string }>('flowDraft', { ws: ws.id }).then(d => setDialog({ workflows: '', draft: { id: d.id, text: d.text } }), () => {}) } as Action]
+          : []),
+        ...(phoneAt(ws.id) ? [{ label: 'Continue on phone…', icon: 'phone', tip: 'A QR code that opens this workspace, its tab and panel on your phone, through remote access', run: () => setDialog({ phoneAt: phoneAt(ws.id)!, name: wsName(ws) }) } as Action] : []),
         { label: 'Rename workspace…', icon: 'pencil', key: 'r', tip: 'Its name in Laki; the branch and folder stay', run: () => setDialog({ renameWs: ws.id }) },
         ...(ws.browser === undefined ? [{ label: 'Copy path', icon: 'copy', key: 'c', hint: (ws.host ? `${ws.host}:` : '') + shortPath(ws.path), tip: (ws.host ? `${ws.host}:` : '') + ws.path, run: () => copy((ws.host ? `${ws.host}:` : '') + ws.path) } as Action] : []),
         { label: ws.pinned ? 'Unpin workspace' : 'Pin workspace to top', icon: 'pin', tip: ws.pinned ? 'Back under its project' : 'In the sidebar\'s Pinned, above every project', run: () => call('wsSet', { id: ws.id, pinned: !ws.pinned }) },
@@ -2449,7 +2475,7 @@ export function App() {
     listOff, live, made, making, mark, markUnread, moveWs, narrow, needAfter, needing, needsYou, newFor, newImages,
     newIn, newInit, newTab, newTabActions, newWord, newWs, nextNeed, notesOn, onboard, onboardDone, openFile, openIn,
     openInItems, openMenu, wsTabMenu, openPort, openProject, openReview, reviewGo, order, overlapsAt, own, ownWidgets, pageZoom, panelApi,
-    panelHost, panelOpen, panelShown, panelTab, panelW, peek, peekBox, peekStat, peekTimer, picked, picking, pickKey, pinned,
+    panelHost, panelOpen, panelShown, panelKept, panelTab, panelW, peek, peekBox, peekStat, peekTimer, picked, picking, pickKey, pinned,
     pinPlan, placeName, notices, answerNotice, pops, prAct, setAuto, previewed, prFix, prMenu, project, projOf, quickNew, termType, radarKey, radarOf, rail, updateWs,
     railBar, railKind, railOf, rawKind, readerOn, readSwitch, onePane, refreshPR, reply, replyTo, restart, restore, revealArt, reviewOn,
     reviewSeen, reviewTab, ring, rmItem, rmWs, roleTabs, rows, run, runFlow, runMenu, runScript, samePlan,
@@ -2461,7 +2487,7 @@ export function App() {
     shownWidgets, showPanel, sideOpen, sideW, sortedRows, lastAt, sortItems, specsOn, split, stale, staleMin, start, statKey,
     stepItem, stepOf, stepsOn, strip, tab, tabByWs, tabsAt, targets, termIn, termsOk, termWhere, timers, tint, toast,
     todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, video, view, waits, watches,
-    whereNow, wideBar, widgetApi, ws, wsActions, wsAt, wsHere, wsMore, zoom, cur,
+    whereNow, wideBar, widgetApi, ws, wsActions, phoneAt, wsAt, wsHere, wsMore, zoom, cur,
     AI_TIP, achMore, aiFab, aiFloat, behindMenu, branchFull, connected, fly, infoOf, limits, noBar, pageBar, portStop, portUp, ports, problem, readerApi, setBranchFull, shortBranch, toAi, tracked, tunnelApi, turnApi, upd,
     artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, welcomeSample, workerAsks, wsFiles,
     drag,
@@ -2487,7 +2513,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       {sideOpen && !listOff && !strip && (narrow ? <div role="presentation" className="side-backdrop" onClick={() => setSideOpen(false)} /> : <SideHandle width={sideW} onWidth={setSideW} init={SIDE} at={(rail ? railW : 0) + (settings.design === 'frosted' ? 8 : 0) /* its frame's padding (looks/ --f-gap) */} />)}
 
       {narrow && !sideOpen && <div className="drawer-edge" aria-hidden="true" /> /* a swipe from the left edge opens the drawer (Phone.tsx) */}
-      <main inert={narrow && sideOpen /* a phone's drawer over it */} className={`main ${wsTint ? 'ws-tint' : ''}`} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>
+      <main inert={narrow && sideOpen /* a phone's drawer over it */} data-edge={!narrow && !reviewOn && visible.length === 1 && inReader(visible[0]) ? '' : undefined /* one pane, a Reader: Frosted's edge to edge (looks/frosted.css) */} className={`main ${wsTint ? 'ws-tint' : ''}`} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>
         {mainOf(app)}
         {!wideBar && statusBar}
         {aiFab && (
@@ -2543,7 +2569,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
           <span className="muted small">{achN}/{achAll.length}</span>
         </button>
       )}
-      {!bridge && <Outbox name={id => view.tabs.find(t => t.id === id)?.name ?? 'a tab'} />}
+      {!bridge && <Outbox name={id => view.tabs.find(t => t.id === id)?.name ?? 'a tab'} inline={id => visible.includes(id) && inReader(id)} />}
       <Toasts toasts={notes} drop={id => setNotes(l => (id === undefined ? [] : l.filter(x => x.id !== id)))} Busy={<Glyph s="running" />} />
       <Dialogs app={app} />
     </div>

@@ -50,8 +50,10 @@ export function bounceOf(was: ReadonlySet<string> | null, view: Pick<View, 'tabs
 // its tooltip, in words: "Laki: 2 need you, 3 working, 1 blocked"; nothing going on: the name alone; quiet: "quiet until
 // 14:30" first
 export const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+// when a Quiet ends, in words: its time today or tomorrow, the day too past a day (laki quiet on's: a week ahead)
+export const quietUntil = (t: number, now = Date.now()) => `until ${t - now > 864e5 ? `${new Date(t).toLocaleDateString([], { weekday: 'short' })} ` : ''}${hhmm(t)}`
 export function trayTip(i: Pick<TrayInfo, 'needs' | 'working' | 'blocked' | 'quiet'>, name = 'Laki', now = Date.now()) {
-  const parts = [(i.quiet ?? 0) > now && `quiet until ${hhmm(i.quiet!)}`, i.needs && `${i.needs} need${i.needs === 1 ? 's' : ''} you`, i.working && `${i.working} working`, i.blocked && `${i.blocked} blocked`].filter(Boolean)
+  const parts = [(i.quiet ?? 0) > now && `quiet ${quietUntil(i.quiet!, now)}`, i.needs && `${i.needs} need${i.needs === 1 ? 's' : ''} you`, i.working && `${i.working} working`, i.blocked && `${i.blocked} blocked`].filter(Boolean)
   return parts.length ? `${name}: ${parts.join(', ')}` : name
 }
 

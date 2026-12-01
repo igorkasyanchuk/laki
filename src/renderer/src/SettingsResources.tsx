@@ -1,6 +1,6 @@
 // Settings › Resources: Laki and each tab by memory and CPU, with their processes, and when idle agents sleep.
 // Settings.tsx re-exports it.
-import { DISK_LOW, type DiskTidyWhat, type DiskUsage, type GitTidied, type KeptArts, type ProcUse, type Resources, SLEEP_AFTER, type TabView } from '../../shared/types'
+import { DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type GitTidied, type KeptArts, type ProcUse, type Resources, SLEEP_AFTER, type TabView } from '../../shared/types'
 import { type ReactNode, useEffect, useState } from 'react'
 import { BUDGET_DEFAULT } from '../../shared/browserBudget'
 import { Icon, Switch, act, ask } from './ui'
@@ -22,8 +22,10 @@ export type ResourcesApi = {
   disk?: (again?: boolean) => Promise<DiskUsage> // Disk (diskUsage): measured as it opens, kept 10 minutes
   tidy?: (what: DiskTidyWhat, days: number, dry: boolean) => Promise<{ goes: string[] }>
   kept?: KeptApi // C5: Artifacts of deleted workspaces
+  trash?: TrashApi // Deleted workspaces (wsTrash.ts)
   gitNow?: (project: string) => Promise<unknown> // B8: a project's git tidied now (gitTidy)
 }
+export type TrashApi = { list: () => Promise<WsTrashed[]>; restore: (id: string) => Promise<unknown>; rm: (id?: string) => Promise<unknown>; project: (id: string) => string }
 export type KeptApi = { list: () => Promise<KeptArts[]>; rm: (dir?: string) => Promise<unknown>; open: (dir: string, file?: string) => Promise<unknown>; start: (k: KeptArts, file: string) => void }
 
 const SLEEP: [number, string][] = [[0, 'Never'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]
@@ -264,6 +266,7 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget,
         </Group>
       )}
       {api.disk && api.tidy && <Disk load={api.disk} tidy={api.tidy} gitNow={api.gitNow} weekly={gitTidy} onWeekly={onGitTidy} low={diskLow} onLow={onDiskLow} />}
+      {api.trash && <DeletedWorkspaces api={api.trash} />}
       {api.kept && <KeptArtifacts api={api.kept} />}
       <Group title="Idle agents" hint="An idle claude or codex you aren't looking at is ended to free its memory; its screen stays. Looking at it, a key or a message resumes the chat. Not one with a dev server listening under it, getting PR feedback, or on an SSH host. After a restart, one unused this long stays asleep until you open it.">
         <label>
@@ -387,6 +390,64 @@ function Disk({ load, tidy, gitNow, weekly, onWeekly, low, onLow }: { load: (aga
             </Switch>
           )}
           {err && <p className="muted small">{err}</p>}
+        </>
+      )}
+    </Group>
+  )
+}
+
+// Deleted workspaces: worktrees deleted with uncommitted files or unpushed commits, kept for Keep deleted workspaces'
+// days (Settings › General › Storage), newest first: Restore makes the worktree again on its branch with them; Delete
+// lets them go now, Delete all asked first
+function DeletedWorkspaces({ api }: { api: TrashApi }) {
+  const [list, setList] = useState<WsTrashed[] | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState('')
+  const get = () => api.list().then(setList, e => setErr(String(e?.message ?? e)))
+  useEffect(() => void get(), [])
+  const run = (id: string, f: () => Promise<unknown>) => (setBusy(id), setErr(''), f().then(get, e => setErr(String((e as Error)?.message ?? e))).finally(() => setBusy('')))
+  const rm = async (r?: WsTrashed) => {
+    if (!(await ask(r ? `Delete ${r.name ?? r.id} for good?` : 'Empty Deleted workspaces?', { text: r ? "Its kept files and commits go: they can't be brought back." : `${list?.length} workspaces' kept files and commits go: they can't be brought back.`, ok: 'Delete', danger: true }))) return
+    void run(r?.id ?? '*', () => api.rm(r?.id))
+  }
+  const what = (r: WsTrashed) => [r.dirty && `${r.dirty} uncommitted file${r.dirty === 1 ? '' : 's'}`, r.unpushed && `${r.unpushed} unpushed commit${r.unpushed === 1 ? '' : 's'}`].filter(Boolean).join(', ')
+  return (
+    <Group title="Deleted workspaces" hint="Worktrees deleted with uncommitted files or unpushed commits, kept for a while (Settings › General › Storage: Keep deleted workspaces). Restore makes the worktree again on its branch, with them">
+      {!list ? (
+        <p className="muted small">{err || 'Looking…'}</p>
+      ) : !list.length ? (
+        <p className="muted small">None kept.</p>
+      ) : (
+        <>
+          {err && <p className="warn small">{err}</p>}
+          <p className="muted small">
+            {list.length} workspace{list.length === 1 ? '' : 's'}{' '}
+            <button type="button" className="link" disabled={!!busy} onClick={() => void rm()}>
+              Delete all
+            </button>
+          </p>
+          <div className="disk-list kept-list">
+            {list.map(r => (
+              <div key={r.id} className="disk-row disk-project kept-head">
+                <span className="res-name">
+                  <span>
+                    <b>{r.name ?? r.id}</b>
+                    <span className="muted small">
+                      {' '}
+                      · {api.project(r.project)} · {r.branch} · deleted {new Date(r.deletedAt).toLocaleDateString()}
+                      {what(r) ? ` · ${what(r)}` : ''}
+                    </span>
+                  </span>
+                </span>
+                <button type="button" className="link small" disabled={!!busy} onClick={() => void run(r.id, () => api.restore(r.id))}>
+                  {busy === r.id ? 'Restoring…' : 'Restore'}
+                </button>
+                <button type="button" className="link small" disabled={!!busy} onClick={() => void rm(r)}>
+                  Delete
+                </button>
+              </div>
+            ))}
+          </div>
         </>
       )}
     </Group>

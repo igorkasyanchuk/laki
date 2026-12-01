@@ -6,7 +6,7 @@ import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR } from '../../shared/types'
 import { aiOn, capSpent, capText, costWords, FOLD_AFTER, GOAL_SAYS } from '../../shared/types'
-import { Num, ask, askText, badgesShown, cardMorph, choose, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
+import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName } from './appCtx'
 import { clock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
@@ -24,7 +24,7 @@ import { snoozeTimes, usualText } from '../../shared/nextStep'
 import { useRowSwipe } from './swipe'
 import type { SpendView } from './Spend'
 import { hasCap } from '../../shared/caps'
-import { fresh } from './motion'
+import { fresh, sweepNow } from './motion'
 import { foldRows, recentGroups } from './fold'
 import { dockRows, dockSum, workerOf } from './workers'
 import { BLOCK, type Clash, portClashes } from '../../shared/isolation'
@@ -237,6 +237,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const simple = settings.simpleRow === true // B4: a name and one next-step chip (or the turn's time); the other marks on hover and in the peek card
     const st = (simple || (stepsOn && mark('step'))) && !projOf(w)?.kind && !w.term ? stepOf(w) : undefined
     const isNew = fresh(w.id)
+    const sweep = sweepNow(w.id, w.pr?.state)
     const needs = wt.some(needsYou)
     const cs = clashes.get(w.id)
     // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones)
@@ -244,7 +245,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     const deps = [heard, w, pin, crew.length, crewSum, settings, view.projects, view.widgets, view.flows, narrow, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), cs && clashTip(cs), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
-        className={`ws ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${rows.at('ws', w.id)}`}
+        className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${rows.at('ws', w.id)}`}
         style={{ ...colorVar(w.color), ...(pc && ({ '--proj-c': `var(--tc-${pc})` } as CSSProperties)), ...(pct >= 0 && ({ '--p': `${pct}%` } as CSSProperties)) }}
         data-state={status ? (w.setup || going[w.id] ? 'running' : rollup(wt)) : undefined}
         data-run={w.setup || going[w.id] || rollup(wt) === 'running' ? '' : undefined /* an agent at work (Frosted's edge pill), in every sidebar style */}
@@ -266,6 +267,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         onContextMenu={e => L().wsTabMenu(e, L().wsMenu(w))}
         {...dropLive(w)}
       >
+        {sweep && <i className="ws-sweep" aria-hidden />}
         {w.browser !== undefined ? <Icon name="globe" size={11} /> /* a page: no tabs */ : <Glyph s={w.setup || going[w.id] ? 'running' : w.pending && !wt.length ? 'idle' /* its agent comes later: not ended */ : rollup(wt)} />}
         {marksAt === 'start' && yes}
         <MidText className="ws-name" text={wsName(w)} floor={{ chars: 10, extra: 8 }} />
@@ -418,7 +420,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         )}
         {/* on hover, after the marks (they slide left): its menu */}
         <span className="ws-acts" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-          <IconButton icon="more" title="Workspace" onClick={e => L().wsTabMenu(e, L().wsMenu(w))} />
+          <IconButton icon="more" title="Workspace" className="grow-menu" onClick={e => L().wsTabMenu(e, L().wsMenu(w))} />
         </span>
         {more && (
           <div className="ws-sub">
@@ -530,7 +532,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
           <button onClick={() => (setPeek(null), setWsId(w.id), setDialog(null))}>Open</button>
           {pr && <button onClick={() => openExternal(pr.url)}>{prName(pr)} on {forgeName(pr)}</button>}
           <span className="spacer" />
-          <IconButton icon="more" title="Workspace" onClick={e => wsTabMenu(e, wsMenu(w))} />
+          <IconButton icon="more" title="Workspace" className="grow-menu" onClick={e => wsTabMenu(e, wsMenu(w))} />
         </div>
       </div>
     )
@@ -789,7 +791,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         </div>
       )}
       <div className="side-scroll" role="tree" aria-label="Workspaces" ref={tree} onKeyDown={treeKey} onFocus={e => (e.target as HTMLElement).getAttribute('role') === 'treeitem' && rove(e.currentTarget, e.target as HTMLElement)}>
-        <ScrollEdge />
+        <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
           <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
@@ -818,7 +820,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
                   <span className="project-name">{g.label}</span>
                   {shut && <span className="project-count">{g.ws.length}</span>}
                 </div>
-                <div className="project-ws" role="group">{!shut && g.ws.map(w => wsRow(w, true))}</div>
+                <Fold open={!shut}>{shown => <div className="project-ws" role="group">{shown && g.ws.map(w => wsRow(w, true))}</div>}</Fold>
               </div>
             )
           })}
@@ -872,21 +874,23 @@ export function Sidebar({ app }: { app: AppCtx }) {
               <IconButton icon="plus" title={p.kind || !termsOk ? newWord(p) : 'New workspace or terminal'} onClick={e => (p.kind || !termsOk ? newIn(p) : openMenu(e, plusMenu(p)))} />
               <IconButton icon="more" title="Project" onClick={e => openMenu(e, projectActions(p))} />
             </div>
+            <Fold open={!shut}>{shown => (
             <div className="project-ws" role="group">{/* under its project, on a guide line */}
-            {hits ? hits.map(w => wsRow(w)) : shut ? [...makingRows(p, ''), ...(p.seps ?? []).flatMap(s => makingRows(p, s.id))] : shownRows(p, mine)}{/* folded: only one on its way stays */}
-            {!shut && !hits && !live.some(w => w.project === p.id) && !making.some(m => m.project === p.id) && ( // nothing here yet (none pinned either): the way to start
+            {hits ? hits.map(w => wsRow(w)) : !shown ? [...makingRows(p, ''), ...(p.seps ?? []).flatMap(s => makingRows(p, s.id))] : shownRows(p, mine)}{/* folded: only one on its way stays */}
+            {shown && !hits && !live.some(w => w.project === p.id) && !making.some(m => m.project === p.id) && ( // nothing here yet (none pinned either): the way to start
               <div className="ws ws-new" role="treeitem" aria-level={2} tabIndex={-1} onClick={() => newIn(p)}>
                 <Icon name="plus" size={12} />
                 <span className="ws-name">{newWord(p)}</span>
               </div>
             )}
-            {!shut && !hits && !p.kind && termsOk && !live.some(w => w.project === p.id) && !making.some(m => m.project === p.id) && ( // or just a shell there
+            {shown && !hits && !p.kind && termsOk && !live.some(w => w.project === p.id) && !making.some(m => m.project === p.id) && ( // or just a shell there
               <div className="ws ws-new" role="treeitem" aria-level={2} tabIndex={-1} onClick={() => termIn(p)}>
                 <Icon name="terminal" size={12} />
                 <span className="ws-name">Terminal</span>
               </div>
             )}
             </div>
+            )}</Fold>
           </div>
           )
         })}

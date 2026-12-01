@@ -107,6 +107,10 @@ changing it: [AGENTS.md](../AGENTS.md).
   Quiet*, `laki quiet off`). As it ends, one notification (*While it was quiet: 2 agents are waiting, 3 finished, 1
   check failed*; a click opens Needs you) and one card list what waits for you, what finished and which PRs moved; a
   row opens its tab, and the card stays until you close it. Nothing happened: neither. Yours only: an agent can't set it.
+  `laki quiet on` keeps it on until `laki quiet off` (a week at most). *Follow macOS Focus* (Settings › Notifications, a
+  Mac's): there's no way for an app to read the Focus, so a Shortcuts automation does it: a personal automation on a
+  Focus *When Turning On* runs `laki quiet on`, another *When Turning Off* runs `laki quiet off` (the block has both
+  lines with the command's full path, Copy, and Open Shortcuts).
 - **Follow the system**: Settings › Theme & type › Theme › *Follow the system* paints a light theme while macOS is light
   and a dark one while it's dark (pick each); it turns with the system, terminals too.
 - **Menus**: Settings › Layout › *Menus* (macOS): *Laki's* or *macOS*: a workspace's and a tab's menu (a right click,
@@ -164,6 +168,8 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Remote access**: the whole app in a browser on another computer or your phone, through a Cloudflare
   tunnel that lets in one email address (or, if you type *confirm*, anyone with the link), or through Tailscale for
   your tailnet's devices, for 1 hour to 3 days or until you stop it; a QR code to open it.
+  *Continue on phone* (a workspace's ⋯, or the phone button in Review's head) shows a QR code that opens that
+  workspace, its tab and side panel (from Review: its Changes) on a phone already signed in to it.
 - **Headless**: Laki on a server with no screen (`./Laki.AppImage --headless --tailscale`), used in a browser
   ([headless.md](headless.md)).
 - **A tab in its own window**: a tab's right click › *Float in its own window* (⌘K too): its terminal, live, in a small
@@ -770,7 +776,7 @@ Settings › Appearance) picks which show and their order (Space shows or hides 
 Tabs that don't fit go behind a *+n* button (its mark is the most urgent of them: waiting, then stopped, then
 working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach them all, and a tab dropped on *+n* goes last.
 - info (⌘I): the side panel on *Info* (below);
-- editor: opens the workspace in Cursor, Zed, VS Code, Windsurf, Antigravity, Sublime Text, JetBrains IDEs, Xcode, Finder,
+- editor: opens the workspace in Cursor (its app by either name: its shell command is `grok-build` now, `cursor` still works), Zed, VS Code, Windsurf, Antigravity, Sublime Text, JetBrains IDEs, Xcode, Finder,
   Terminal, iTerm, Warp or Ghostty (the ones installed). ⌘E opens the project's editor: the last one you picked in
   *Open in* for one of its folders (Xcode for the iOS repo, Cursor for the web one), else Settings › Open in's
   default; Settings › Open in › *Per project* shows and changes each project's;
@@ -1124,7 +1130,10 @@ run fails, saying so.
   last run, a PR with failing checks, one waiting for review or any open PR, new issues (with a label), or a command
   of yours (in the project folder, 60 s: exit 0 runs it). A skipped run is logged (muted; *Hide skipped* folds them)
   and starts no workspace. `{{check}}` in the prompt is what it found: the PRs' numbers, the issues', the command's
-  first line. An agent can set the first ones on its own tasks, never a command.
+  first line. An agent can set the first ones on its own tasks, never a command. *Enough of the 5-hour (or weekly)
+  plan limit is left* runs it only when at least that % is left on its profile's account (no limit known: it runs);
+  with less, the run waits for the reset (*waiting for the plan limit, until 03:00*) and starts then, once; a reset
+  after its next time skips it. `laki schedule add … --only-if limit:5h:50`.
 - *Or on an event* under the time: a run on each GitHub event instead of times (the *On events* section): CI failing
   on a branch (its main unset), a PR opened or reviewed (into a branch; by others, by you), an issue opened (with a
   label), a push. Laki reads them every few minutes; at least 30 minutes apart, 10 runs a day. `{{event.title}}`,
@@ -2721,7 +2730,7 @@ title large at the top and small in the glass head once you scroll.
   looking keeps a bubble, filled green with a slow pulse, until you click it or look at its tab in Laki; *Card on hover*; *Hide bubbles and cards from screen recording* (on for new installs): screen sharing, recordings and screenshots leave out the bubbles, their cards, the cards on screen, the quick bar, the talk pill and the Inbox (Recording mode does it too; Laki's own window, the screenshot editor and a floated tab still show, since you may want to share them). Some capture tools ignore this flag and record them anyway; *+ button*: a + under the circles (on by
   default) whose click shows the menu bar's actions: *New task* (Laki's new-workspace page in a window of its own over every app; Laki's window and the app
   you're in stay where they are; Esc or *Create* closes it), *Say it* (a small window where macOS dictation starts by
-  itself, then ⏎ sends what you said), *Screenshot area* and *Whole screen*, and with Laki AI on (Settings › AI), *Ask
+  itself, then ⏎ sends what you said; with Settings › Voice › Engine *Cloud*, its mic records and Laki writes it down), *Screenshot area* and *Whole screen*, and with Laki AI on (Settings › AI), *Ask
   Laki AI* (its chat in a window over the app you're in). *Its actions*: *Stacked in the drop* (the
   default: buttons over the +, which turns into ×; the drop grows upward, so the + stays under the mouse; a hover
   names each) or *A menu beside it* (a card with their names; 1-5 pick one, arrows and ⏎ too, Esc or a click elsewhere closes it).
@@ -2808,7 +2817,7 @@ title large at the top and small in the glass head once you scroll.
 - *Terminal*: font (JetBrains Mono by default; Fira Code, Cascadia Code, Source Code Pro, IBM Plex Mono, Geist
   Mono, Hack, Iosevka, Inconsolata, Roboto Mono and Victor Mono are built in too; the monospace fonts you have, or any other by name; each font picker, here and in Appearance, shows every name in its own typeface, with a filter on top), font size (every tab's; ⌘+ / ⌘− / ⌘0 change one tab's, which keeps it),
   line height, letter spacing, font weight, minimum contrast (text lightens or darkens to stay readable),
-  cursor style (block, bar, underline) and blinking, *Padding* (the space around the text: tiny, normal or roomy), *Inset panes* (each pane a rounded card with a margin around it), *Smooth scrolling* (on by default: your scrolling glides, a wheel, Page Up and Down, a jump to the end, while new output follows at once; not with Motion: None or Reduce motion), *Scroll speed* (lines per wheel step: 3× by default, xterm's own
+  cursor style (block, bar, underline) and blinking, *Smooth cursor* (it glides to where it goes; off by default), *Padding* (the space around the text: tiny, normal or roomy), *Inset panes* (each pane a rounded card with a margin around it), *Smooth scrolling* (on by default: your scrolling glides, a wheel, Page Up and Down, a jump to the end, while new output follows at once; not with Motion: None or Reduce motion), *Scroll speed* (lines per wheel step: 3× by default, xterm's own
   is 1×; with ⌥ three times that), copy selected text to the clipboard (on by default), *Mac editing keys* (⌘← and
   ⌘→ go to the line's start and end, ⌥← and ⌥→ a word back and on, ⌘⌫ deletes the line, as iTerm's Natural Text
   Editing has them; on by default), *A file path clicked* (in a terminal's text: Laki's preview at its line, the
@@ -2975,6 +2984,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   with this* gives a new one the file's path, *Delete*, *Delete all*). The Delete dialog's *Also delete its N artifacts*
   deletes them with it, as does `laki rm --delete-artifacts`; with *Keep a deleted workspace's artifacts* off (Settings ›
   General › Storage) they're always deleted. None for Terminals, Browsers and SSH hosts.
+  A worktree deleted with uncommitted files or unpushed commits keeps them for *Keep deleted workspaces* (Settings ›
+  General › Storage: 7 to 90 days, 30 by default, or Off): the delete's toast has *Undo*, and Settings › Resources ›
+  *Deleted workspaces* lists them with *Restore* (the worktree again on its branch, the files back; the branch made again
+  if it was deleted since), *Delete* and *Delete all*. Kept in the project's repo (`refs/laki/trash/<id>`), not on SSH
+  hosts or codespaces (the Delete dialog says so). Its tabs don't come back: start an agent in it.
   An HTML or Markdown file opens in a viewer over the app (*Open HTML and Markdown artifacts*: *In Laki*, the default, or
   *In the browser*): HTML sandboxed, its scripts run and the CSS and pictures beside it load, it can’t read Laki or your files; Markdown
   rendered. It loads scripts, styles and fonts from cdnjs, jsDelivr and unpkg (Chart.js and the like work), and nothing
@@ -3380,6 +3394,7 @@ laki project add ~/code/app
 laki project add devbox:~/code/app                      # a folder over SSH (below: Projects over SSH)
 laki new app --prompt "fix the login redirect"          # worktree + claude with that prompt
 laki new app --preset codex --base develop --name dark
+laki new app --on dark --name dark-tests              # stacked: on the workspace dark's branch; once its PR merges, Move onto its base
 laki new app --model opus --effort high --prompt "…"   # the agent's model and effort
 laki new app --issue https://github.com/o/app/issues/12 # a GitHub issue as the prompt (gh; a GitLab project's: --issue 12, glab)
 laki new app --pr 57 --prompt "address the review"     # a worktree on PR #57's branch (gh pr checkout, forks too)

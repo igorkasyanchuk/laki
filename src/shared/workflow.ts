@@ -243,16 +243,38 @@ export type WorkflowItem = Workflow & { source: WorkflowSource; project?: string
 // (an event, a schedule), so events and schedules don't start it until you turn it on again (flowPause)
 export const PAUSE_AFTER = 5
 export const STATS_RECENT = 50
-export type FlowStats = { total: number; recent: { at: number; status: FlowStatus; ms: number; cost?: number }[]; fails: number; paused?: { at: number; why: string } }
+export type FlowStats = { total: number; recent: { at: number; status: FlowStatus; ms: number; cost?: number; unknown?: true /* agents it couldn't price (uncounted): its cost isn't whole */ }[]; fails: number; paused?: { at: number; why: string } }
 // the list's: runs, ok (done of the last 30 days' ended ones, 0 to 1), ms (done ones' median), cost (the average a run
 // spent, when any did), fails (failed in a row), paused
-export type FlowStatsView = { runs: number; ok?: number; ms?: number; cost?: number; fails?: number; paused?: { at: number; why: string } }
+export type FlowStatsView = { runs: number; ok?: number; ms?: number; cost?: number; fails?: number; paused?: { at: number; why: string }; past?: Past }
 export function statsView(st: FlowStats | undefined, now = Date.now()): FlowStatsView | undefined {
   if (!st) return
   const month = st.recent.filter(x => now - x.at <= 30 * 86400e3)
   const done = st.recent.filter(x => x.status === 'done').map(x => x.ms).sort((a, b) => a - b)
   const spent = st.recent.reduce((n, x) => n + (x.cost ?? 0), 0)
-  return { runs: st.total, ...(month.length && { ok: month.filter(x => x.status === 'done').length / month.length }), ...(done.length && { ms: done[(done.length - 1) >> 1] }), ...(spent > 0 && { cost: spent / st.recent.length }), ...(st.fails && { fails: st.fails }), ...(st.paused && { paused: st.paused }) }
+  const past = pastRuns(st.recent)
+  return { runs: st.total, ...(month.length && { ok: month.filter(x => x.status === 'done').length / month.length }), ...(done.length && { ms: done[(done.length - 1) >> 1] }), ...(spent > 0 && { cost: spent / st.recent.length }), ...(st.fails && { fails: st.fails }), ...(st.paused && { paused: st.paused }), ...(past && { past }) }
+}
+
+// what its last PAST_RUNS ended runs took and cost: the median and the most of each; unknown: runs left out of cost (an
+// agent it couldn't price). The Run dialog's and the card's line; under the budget's: budgetFix
+export const PAST_RUNS = 10
+export type Past = { n: number; ms: number; msMax: number; cost?: number; costMax?: number; unknown?: number }
+const median = (xs: number[]) => (s => (s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2))([...xs].sort((a, b) => a - b))
+export function pastRuns(recent: FlowStats['recent']): Past | undefined {
+  const last = recent.slice(-PAST_RUNS)
+  if (!last.length) return
+  const priced = last.filter(x => !x.unknown).map(x => x.cost ?? 0)
+  const unknown = last.length - priced.length
+  return { n: last.length, ms: median(last.map(x => x.ms)), msMax: Math.max(...last.map(x => x.ms)), ...(priced.some(c => c > 0) && { cost: median(priced), costMax: Math.max(...priced) }), ...(unknown && { unknown }) }
+}
+// a budget under a usual run's (the median): twice the median, rounded up (5 minutes; 10 cents, a dollar past $10);
+// undefined: it fits (or there's none)
+export function budgetFix(b: Budget | undefined, p: Past | undefined): Budget | undefined {
+  if (!b || !p) return
+  const ms = b.ms !== undefined && b.ms < p.ms ? Math.ceil((2 * p.ms) / 300e3) * 300e3 : undefined
+  const usd = b.usd !== undefined && p.cost !== undefined && b.usd < p.cost ? (x => (x >= 10 ? Math.ceil(x) : Math.ceil(x * 10 - 1e-9) / 10))(2 * p.cost) : undefined
+  return ms === undefined && usd === undefined ? undefined : { ...b, ...(ms !== undefined && { ms }), ...(usd !== undefined && { usd }) }
 }
 
 export const ID = /^[a-z0-9][a-z0-9_?-]{0,40}$/i

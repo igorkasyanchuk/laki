@@ -38,7 +38,7 @@ test('kept turns: three survive a restart, each diff its own; rewind, and a rewi
     [3, tab.id, 'drop b', 1, 0, 1, 'D b.txt'],
   ])
   assert.ok(list.every((x: any) => x.started <= x.ended && x.ended <= Date.now()))
-  const refs = () => git('for-each-ref', '--format=%(refname)', 'refs/laki/').split('\n').filter(Boolean)
+  const refs = () => git('for-each-ref', '--format=%(refname)', 'refs/laki/turns/').split('\n').filter(Boolean)
   assert.deepEqual(refs(), [1, 2, 3].flatMap(n => [`refs/laki/turns/${ws.id}/${n}/after`, `refs/laki/turns/${ws.id}/${n}/before`]))
   assert.deepEqual(git('for-each-ref', '--format=%(refname)', 'refs/heads/', 'refs/tags/').split('\n').filter(r => r.includes('laki/turns')), [], 'nothing a plain push takes')
   // the daemon starts again: the list is there, each turn's diff only its own

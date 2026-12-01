@@ -3,7 +3,7 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import type { TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import WebSocket from 'ws'
@@ -92,6 +92,15 @@ const profile = () => {
   }
 }
 
+// npm test's time in fresh(): a line per call (its test file, the ms until its daemon answered) that
+// scripts/test-history.ts sums per file into .test-history.jsonl (fresh), npm run test:report's top 10
+const FRESH_LOG = join(process.cwd(), '.test-fresh.jsonl')
+const freshTook = (ms: number) => {
+  try {
+    appendFileSync(FRESH_LOG, `${JSON.stringify({ file: relative(process.cwd(), process.argv[1] ?? ''), ms: Math.round(ms), at: Date.now() })}\n`)
+  } catch {}
+}
+
 export type Rig = Awaited<ReturnType<typeof fresh>>
 // links and my-prs (test/widgets: extensions that came with Laki before 0.44), copied into this rig as a folder of yours
 // (Settings' extension folders), never the repo's own files; off until turned on, as any
@@ -153,6 +162,7 @@ export const localNoon = (d: Date | number = Date.now()) => new Date(d).setHours
 // now: the daemon's clock starts there (shared/clock.ts' LAKI_NOW, the rig's only) and runs on; rig.now() reads it
 export async function fresh(t: TestContext, o: { setup?: string; config?: object; env?: Record<string, string>; now?: number } = {}) {
   const mark = profile()
+  const began = performance.now()
   const born = Date.now()
   const home = mkdtempSync('/tmp/laki-')
   const repo = join(home, 'repo')
@@ -295,6 +305,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
   })
   await rig.start()
   mark()
+  freshTook(performance.now() - began)
   return rig
 }
 

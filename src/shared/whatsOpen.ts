@@ -28,7 +28,7 @@ export function whatsOpen(v: OpenFrom, s: Pick<Settings, 'remoteLevel'> = {}, cl
     rows.push({
       id: 'remote',
       kind: 'remote',
-      label: v.remote.open ? 'Remote access, for anyone with the link' : v.remote.via === 'tailscale' ? 'Remote access on your tailnet' : `Remote access for ${v.remote.mail || 'one email'}`,
+      label: `${v.remote.open ? 'Remote access, for anyone with the link' : v.remote.via === 'tailscale' ? 'Remote access on your tailnet' : `Remote access for ${v.remote.mail || 'one email'}`}${!v.remote.via && !v.remote.host ? ' (quick tunnel: page not pinned)' : ''}`,
       risk: v.remote.open ? 'anyone' : (v.remote.level ?? s.remoteLevel) === 'answer' ? 'bound' : 'full',
       ...(devices.length && { lastUsed: Math.max(...devices.map(d => d.seenAt)) }),
       ...(v.remote.until && { until: v.remote.until }),

@@ -47,6 +47,8 @@
 .usage-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .usage-pct { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .usage-when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-soon { color: var(--waiting); font-weight: 600; } /* a window that runs out within FORECAST_WARN at its pace */
+.usage-btn .usage-soon { margin-left: var(--sp-1); font-size: var(--fs-1); white-space: nowrap; }
 .usage-row.usage-spent > .usage-label { grid-column: span 2; } /* no bar: the name takes its room, the amount stays in the numbers' column */
 .usage-foot { padding-top: var(--sp-4); border-top: 1px solid var(--line); line-height: 1.5; }
 .usage-agent.old .usage-row { opacity: .55; } /* an agent's own numbers, too old to trust: Ask <host> beside them */

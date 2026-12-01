@@ -291,6 +291,8 @@ test('cli: schedule add, ls, run, log, off, rm; the defaults a new one takes', a
   assert.equal(r.code, 0, r.err)
   const s = JSON.parse(r.out)
   assert.deepEqual([s.prompt, s.preset, s.ws, s.on], ['check the build', 'claude', 'new', true])
+  r = await rig.cli('schedule', 'add', proj.id, '--when', 'daily at 3am', '--only-if', 'limit:week:30', '--json', 'big', 'refactor')
+  assert.deepEqual(JSON.parse(r.out).onlyIf, { kind: 'limit', window: 'week', left: 30 }, r.err)
   r = await rig.cli('schedule', 'add', proj.id, 'no', 'when')
   assert.match(r.err, /when\? laki schedule add <project> --when/)
   r = await rig.cli('schedule', 'add', proj.id, '--when', 'whenever', 'x')

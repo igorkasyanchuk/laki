@@ -4,7 +4,7 @@ import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.no
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import { flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, resetOf, type Workspace } from '../shared/types.ts'
+import { flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
@@ -445,13 +445,36 @@ function onlyIfOf(v: unknown, s: Schedule): OnlyIf | undefined {
     if (!cmd) throw new Error('only if what? a command (exit 0: it runs)')
     return { kind: 'cmd', cmd: cmd.slice(0, 2000) }
   }
-  throw new Error('only if? commits, prs, issues or cmd')
+  if (o.kind === 'limit') {
+    if (o.window !== '5h' && o.window !== 'week') throw new Error('only if which plan limit? 5h or week')
+    const left = Number(o.left)
+    if (!Number.isInteger(left) || left < 1 || left > 99) throw new Error('only if how much of the plan limit is left? 1 to 99 (%)')
+    return { kind: 'limit', window: o.window, left }
+  }
+  throw new Error('only if? commits, prs, issues, cmd or limit')
+}
+// a limit condition's window of an account's: Claude's 5-hour (a quota source's Session), the week (the one for every
+// model over a model's own); past its reset, 0 used
+// ponytail: the first such window: a Weekly · <model> one is read only when there's no plain Weekly
+const limitWindow = (ws: UsageWindow[], which: '5h' | 'week', now: number) => {
+  const all = ws.filter(w => !w.note && (which === '5h' ? /^(5-hour|session)/i : /^weekly/i).test(w.label))
+  const w = all.find(x => !x.label.includes(' · ')) ?? all[0]
+  return w && { used: w.resets && w.resets <= now ? 0 : w.used, resets: w.resets }
 }
 // T3: whether to run now: skip says why not; check, {{check}} in the prompt (the command's first line, the PRs or
 // issues found, the base's head); head: the base's, kept once an agent starts (commits). A gh or git failure fails the run
-async function onlyIfCheck(s: Schedule): Promise<{ skip?: string; check: string; head?: string; fail?: string }> {
-  const p = findProject(s.project)
+async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; check: string; head?: string; fail?: string; wait?: number }> {
   const o = s.onlyIf!
+  if (o.kind === 'limit') {
+    // wait: its reset, when the run may wait for it
+    const agent = presetNamed(s.preset)?.agent ?? s.preset
+    const w = LIMIT_AGENTS.includes(agent) ? limitWindow((await usageOf(s.preset, now))?.windows ?? [], o.window, now) : undefined
+    if (!w) return { check: '' } // no limit known for that agent: it runs
+    const left = Math.max(0, 100 - w.used)
+    if (left >= o.left) return { check: `${left}%` }
+    return { skip: `${left}% of its ${o.window === '5h' ? '5-hour' : 'weekly'} plan limit left, under ${o.left}%`, check: '', ...(w.resets && w.resets > now && { wait: w.resets }) }
+  }
+  const p = findProject(s.project)
   const since = state.runs?.find(r => r.schedule === s.id && r.ok && !r.skipped && r.tab)?.at ?? 0 // its last run that started an agent
   if (o.kind === 'commits') {
     const base = s.base || (await branches(p.id)).main || 'HEAD'
@@ -834,8 +857,15 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
   try {
     if (projectArchived(s.project)) throw new Error(`${s.project} is archived: bring it back to run its tasks`)
     if (s.onlyIf && !s.widget && !s.workflow && !o.asked) {
-      const c = await onlyIfCheck(s)
+      const c = await onlyIfCheck(s, now)
       if (c.fail) throw new Error(c.fail)
+      // a plan limit condition: started at the reset, once, when that's before its next time (not a failure); after it, skipped
+      // ponytail: checked again at the reset only (a window's use only grows until then)
+      const cur = c.wait && !o.again && c.wait <= deadline(s, now) ? live(s) : undefined
+      if (cur) {
+        cur.again = { at: c.wait!, why: 'limit', ...(o.event && { event: o.event }) }
+        return logRun(Object.assign(r, { retry: c.wait, what: `waiting for the plan limit, until ${hhmm(c.wait!)}` }))
+      }
       if (c.skip) {
         Object.assign(r, { skipped: true, what: `skipped: ${c.skip}` })
         log(`scheduled task ${s.id}: ${r.what}`)

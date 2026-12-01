@@ -34,7 +34,7 @@ const choices: string[] = [] // laki alert's --choice, again and again
 const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and again (#7)
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const wsRefs: string[] = [] // laki events' --ws, again and again
-const VALUED = new Set(['mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
+const VALUED = new Set(['on', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
 const BOOL = new Set(['bind', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
@@ -499,7 +499,7 @@ async function main() {
       return out(projects, projects.map(p => `${p.id}  ${p.host ? `${p.host}:` : ''}${p.path}`).join('\n'))
     }
     case 'new': {
-      if (!rest[0]) throw new Error('usage: laki new <project> [--base b] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
+      if (!rest[0]) throw new Error('usage: laki new <project> [--base b | --on <workspace>] [--preset p] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox] [--template t] [--action a] [--group g] [--issue url|n] [--pr url|n] [--link url|n] [--fan claude,codex] [--no-setup] [--at when | --after-limit] [--prompt text]')
       // .: the project of the workspace this tab is in (an agent's /laki:new)
       const v = process.env.LAKI_WORKSPACE ? ((await rpc('state')) as View) : undefined
       const here = rest[0] === '.' && v?.workspaces.find(w => w.id === process.env.LAKI_WORKSPACE)?.project
@@ -511,6 +511,7 @@ async function main() {
       const o = groupDefaults({
         project,
         base: str('base'),
+        on: str('on'), // stacked on that workspace's branch (stack.ts)
         preset: str('preset') || k.preset,
         cmd: flags.cmd,
         prompt: k.prompt,
@@ -807,12 +808,13 @@ async function main() {
     case 'quiet': {
       // U8: laki quiet [30m|1h|off]: no notifications, sounds, cards or pushes for a while (none: Settings' default); yours only
       const arg = rest.join(' ').trim()
+      if (/^on$/i.test(arg)) return (r => out(r, 'quiet until you turn it off (laki quiet off)'))(await rpc('dndSet', { on: true, from: caller() })) // macOS Focus's Shortcuts automation
       if (/^(off|end|stop)$/i.test(arg)) {
         const r = await rpc('dndSet', { off: true, from: caller() })
         return out(r, !r.ended ? 'not quiet' : r.lines.length ? `quiet ended:\n${r.lines.join('\n')}` : 'quiet ended: nothing happened meanwhile')
       }
       const m = /^(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hrs?|hours?)?$/i.exec(arg)
-      if (arg && !(m && Number(m[1]) > 0)) throw new Error('usage: laki quiet [30m|1h|off] (a length over 0)')
+      if (arg && !(m && Number(m[1]) > 0)) throw new Error('usage: laki quiet [30m|1h|on|off] (a length over 0; on: until off)')
       const r = await rpc('dndSet', { ...(m && { minutes: Number(m[1]) * (/^h/i.test(m[2] ?? '') ? 60 : 1) }), from: caller() })
       return out(r, `quiet until ${hhmm(r.until)}`)
     }
@@ -981,7 +983,7 @@ async function main() {
         const only = typeof flags['only-if'] === 'string' ? flags['only-if'] : ''
         const [kind, ...more] = only.split(':')
         const arg = more.join(':')
-        const onlyIf = (!only ? undefined : kind === 'cmd' ? { kind, cmd: arg } : kind === 'prs' ? { kind, what: arg || 'any' } : kind === 'issues' ? { kind, ...(arg && { label: arg }) } : { kind }) as Schedule['onlyIf'] // the daemon checks its kind and words
+        const onlyIf = (!only ? undefined : kind === 'cmd' ? { kind, cmd: arg } : kind === 'prs' ? { kind, what: arg || 'any' } : kind === 'issues' ? { kind, ...(arg && { label: arg }) } : kind === 'limit' ? { kind, window: more[0], left: Number(more[1]) } : { kind }) as Schedule['onlyIf'] // the daemon checks its kind and words
         const until = typeof flags['catch-until'] === 'string' ? /^(\d{1,2}):(\d{2})$/.exec(flags['catch-until'].trim()) : null
         if (flags['catch-until'] && !until) throw new Error('--catch-until? a time of day: 10:00')
         const v = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined) // VALUED's: a string each

@@ -3,6 +3,44 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Stacked workspaces: start one *On top of* another (the base menu, `laki new --on`); its PR goes against that one's branch, and once that PR merges, its next step *Move onto main* rebases it and moves its PR's base. Drawn indented under it.
+- Deleting a workspace with uncommitted files or unpushed commits has *Undo*: they're kept 30 days (Settings › General › Storage: *Keep deleted workspaces*), and Settings › Resources › *Deleted workspaces* brings one back.
+- *Continue on phone*: a QR code in a workspace's ⋯ menu and Review's head opens the same workspace, tab and panel on your phone while remote access is on.
+- Frosted: the Reader scrolls under a glass tab bar, lists fade at their edges, and panels, menus and buttons catch the light on a 135° rim.
+- The selection slides between a project's workspaces (and, in Frosted, between tabs); Needs you, projects and tool runs fold open and shut smoothly, and the side panel slides out.
+- The sidebar and side panel settle on a few clean widths as you drag (hold ⌥ to skip), with a grab pill on the edge.
+- On a phone, the Reader offers quick replies (Run the tests, Explain the diff, Retry…) and shows messages waiting to send, with Cancel.
+- A project's page starts at the top on every tab (a short one sat at the bottom), and its Scheduled tasks tab has *New task*, which opens the form for that project.
+- The bubbles' Say it uses Cloud voice when that's your engine.
+- Frosted: the fill under Settings' section and a segmented control's pick sits on the one you picked at any text or page size; it landed a row or two off.
+- A Claude Code tab with an agent team ends its turn when its answer is done: teammates sitting idle kept it spinning for up to an hour.
+- New workspace has more room: a wider column, the template and agent on a second row when they don't fit (no more project name cut to "cha…"), and the template's text as a quote under the prompt.
+- An agent reads only its own workspace's files, diffs and turns through Laki (and its workers'), the way its sandbox keeps it out of other worktrees.
+- Claude Code chats started in Laki are kept a year, not Claude Code's 30 days, so the Reader, resume and search still find them (Settings › Layout: *Keep Claude Code chats*).
+- *Open in* Cursor keeps working as Cursor moves to its new name (its shell command is `grok-build` now): Laki opens the app by either name.
+- The Done check names the tests that failed (node, Jest, Vitest, pytest, RSpec, Go): on its card under the tab, a click opens each at its line, and the agent gets the list first.
+- Ship works with thousands of changed files: it failed with *spawn E2BIG* past the system's argument limit.
+- A sleeping agent in a suspended workspace waits for its Resume script before it starts, so Docker or a database is up before it runs a command.
+- Remote access on a quick tunnel says *Page not pinned*, with a way to Tailscale or a permanent address, and shows the page's fingerprint on the Mac and on the phone to compare.
+- *Save as a workflow…* in a finished workspace's menu: a workflow from what happened there (its task, agent, checks, PR and CI) opens in the editor, to change and save.
+- Text sizes are easier to find: *Find a setting* finds the tabs' and the terminal's (try *tab font size*), Interface's Text size links to the sidebar's and the terminal's, and the sidebar's Text size sits right under its Font.
+- Plan limits forecast: the status bar's ring shows *~25 min left* when a limit runs out within 45 minutes at your pace, and its popup names the two tabs using the most.
+- A scheduled task can run *Only if enough of the plan limit is left* (5-hour or weekly, a % you pick); with less, it waits for the reset and starts then (`--only-if limit:5h:50`).
+- A workflow's Run dialog and editor show what its last 10 runs took and cost (the usual and the most); a budget under a usual run warns, and *Set it to…* doubles it.
+- Menus grow out of the button that opened them (a workspace's ⋯, Run, the model on New workspace), and back as they close; the button dims while its menu is open.
+- Lists blur softly under their edge as they scroll (the Reader, the sidebar, long menus), as macOS 26 does.
+- The Reader's answer comes in block by block while the agent writes, and the view glides along at the bottom.
+- macOS's Increase contrast: solid surfaces, stronger lines and hints, a 2px focus ring.
+- Status marks move as they change: a finish draws its check, an ask bounces, an error shakes. A merged PR's row gets a light sweep.
+- The Board: a dragged card leaves a dashed slot and settles as you drop it.
+- Floating bubbles show the agent's plan as a ring (asking: pulsing; done: full for a moment).
+- Settings › Terminal › *Smooth cursor*: the cursor glides to where it goes (off by default).
+- Quiet can follow macOS Focus: Settings › Notifications › *Follow macOS Focus* sets up a Shortcuts automation that runs the new `laki quiet on` and `laki quiet off`.
+- Recording mode hides a private workspace's files, database, commits, artifacts and terminal from other workspaces' agents too: to them it doesn't exist.
+- The phone page reconnects at once when you come back to it, instead of after a wait or with a frozen connection.
+
 ## 0.73.0 · Dec 1, 2026
 
 - An MCP server's question in the middle of a tool call (a form, or a link to sign in) shows as a card under the tab and in Needs you, with real fields and Accept, Decline, Cancel.

@@ -35,3 +35,18 @@ test('swipe: drawn as far as its actions, a little past', () => {
   assert.equal(swipeShown(500, { left: all.left }), 0)
   assert.equal(swipeShown(-30, all), -30)
 })
+
+test('swipe: a detent once per threshold crossing, out and back', async () => {
+  const { swipeDetent } = await import('../src/renderer/src/swipe.ts')
+  const acts = { left: () => {}, left2: () => {}, right: () => {} }
+  let s: Swipe = { dx: 0, dy: 0, lock: 'x' }
+  let was = swipeAct(s, acts)
+  const ticks: (string | undefined)[] = []
+  for (const dx of [-10, -30, -30, -10, -10, -80, -10, 100, 40, -40, -40]) {
+    s = { ...s, dx: s.dx + dx }
+    const now = swipeAct(s, acts)
+    if (swipeDetent(was, now)) ticks.push(now), (was = now)
+  }
+  // -10 -40 -70 (Snooze) -80 -90 -170 (Archive) -180 -80 (Snooze) -40 (none) -80 (Snooze) -120
+  assert.deepEqual(ticks, ['left', 'left2', 'left', undefined, 'left'])
+})

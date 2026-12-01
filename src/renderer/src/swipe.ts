@@ -26,6 +26,12 @@ export function swipeMove(s: Swipe, x: number, y: number): Swipe {
 // what a let-go runs: none for an up-and-down move, during a drag, or short of the row's own actions
 export const swipeAct = (s: Swipe, has: SwipeActs, dragging = false): SwipeAct | undefined =>
   dragging || s.lock !== 'x' ? undefined : s.dx <= -SWIPE_ARM2 && has.left2 ? 'left2' : s.dx <= -SWIPE_ARM && has.left ? 'left' : s.dx >= SWIPE_ARM && has.right ? 'right' : undefined
+// a detent as the row moves: what a let-go would run changed (an action armed, a second one past it, or back short of
+// them): once per crossing, never again while it stays on the same side of a threshold; the strip gives a little
+// (useRowSwipe's paint). ponytail: no haptic plays it:
+// Electron has no haptic binding, and macOS' NSHapticFeedbackManager plays only for the frontmost app's own process
+// (osascript or a helper as laki-speech can't); a native addon would, a new dependency (docs/dev/renderer.md)
+export const swipeDetent = (was: SwipeAct | undefined, now: SwipeAct | undefined) => was !== now
 // how far the row is drawn: as far as it has actions, a little past the last
 export const swipeShown = (dx: number, has: SwipeActs) => Math.max(has.left2 ? -(SWIPE_ARM2 + 40) : has.left ? -(SWIPE_ARM + 40) : 0, Math.min(has.right ? SWIPE_ARM + 40 : 0, dx))
 
@@ -45,6 +51,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
     let pid: number | undefined
     let at = { x: 0, y: 0 }
     let ate = false // a finger's swipe: the click its lift makes isn't one
+    let armedWas: SwipeAct | undefined // what a let-go ran at the last move: swipeDetent
     const html = document.documentElement
     const still = () => html.dataset.motion === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches
     const dragging = () => !!document.querySelector('[data-lifted]')
@@ -52,7 +59,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
       const r = t instanceof Element ? t.closest<HTMLElement>('[data-row^="ws:"], [data-swipe-tab]') : null
       const a = r && list.contains(r) && !dragging() ? of.current(r) : undefined
       if (!r || !a || !Object.values(a).some(Boolean)) return false
-      ;[row, acts, box, s] = [r, a, r.getBoundingClientRect(), { dx: 0, dy: 0 }]
+      ;[row, acts, box, s, armedWas] = [r, a, r.getBoundingClientRect(), { dx: 0, dy: 0 }, undefined]
       return true
     }
     const paint = () => {
@@ -72,6 +79,9 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
       const w = Math.abs(x)
       Object.assign(strip.style, { visibility: 'visible', justifyContent: x < 0 ? 'flex-end' : 'flex-start', clipPath: x < 0 ? `inset(0 0 0 ${box.width - w}px)` : `inset(0 ${box.width - w}px 0 0)`, background: `color-mix(in srgb, ${COLOR[side]} ${armed ? 34 : 12}%, transparent)`, opacity: armed ? '1' : '0.7' })
       strip.textContent = SWIPE_SAYS[side]
+      // its detent, seen: the strip's word gives a little as an action arms (no haptic: swipeDetent's note)
+      const now = swipeAct(s!, acts)
+      if (swipeDetent(armedWas, now)) (armedWas = now), now && !still() && strip.animate([{ scale: '1 1.08' }, { scale: '1 1' }], { duration: 160, easing: 'ease-out' })
     }
     const end = (run: boolean) => {
       clearTimeout(idle)

@@ -11,6 +11,7 @@ import { BACKENDS, money, tokens } from './Ai'
 import { mostRoom } from './Usage'
 import { shortPath } from './text'
 import { LevelBars } from './PromptInput'
+import './stats.css'
 
 // Settings › AI: Laki's own AI (daemon/ai.ts, the AI page): on, how it runs, the OpenRouter key (a file only you can
 // read: sent once, never shown again), each backend's model, the steps an ask may take, and what it cost

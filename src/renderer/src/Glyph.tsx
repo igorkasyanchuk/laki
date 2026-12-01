@@ -26,7 +26,7 @@ export function rollup(tabs: TabView[]) {
 // R13: said, not only drawn: a screen reader hears the status (the glyph and its color say it to the eye)
 const SAID: Record<string, string> = { waiting: 'needs you', running: 'working', setup: 'setting up', done: 'finished', idle: 'idle', exited: 'ended with an error', ok: 'ended', finished: 'ended', limit: 'at its usage limit' }
 // V7b: as its state changes while it's drawn, data-fx (glyphFx.ts) for 400 ms: done ticks, ask nods, err shakes, once
-// (styles.css: Motion low only done; none under Motion: Off or Reduce motion). The sidebar's row and a tab's mark alike
+// (styles.css: all three at the default motion; none under Motion: Off or Reduce motion). The sidebar's row and a tab's mark alike
 const MARKS: Record<string, [IconName, number]> = { waiting: ['square', 9], done: ['circle', 8], idle: ['circle', 9], exited: ['x', 10], ok: ['check', 11], finished: ['check', 11], limit: ['clock', 11] }
 function useFx(s: string) {
   const was = useRef<string | undefined>(undefined) // none as it's first drawn

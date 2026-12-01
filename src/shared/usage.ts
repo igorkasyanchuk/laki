@@ -12,7 +12,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
   laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   Laki's events as they happen, a line each (never starts Laki)
   laki project add <path|host:path> | ls | rm <id>   host:path: a folder over SSH (a ~/.ssh/config name or user@host)
-  laki new <project|.> [--base b] [--preset claude|codex|gemini|grok|opencode|pi|shell|none] (gemini: Antigravity CLI, agy) [--cmd c] [--prompt text] [--name n] [--local]
+  laki new <project|.> [--base b | --on <workspace>] [--preset claude|codex|gemini|grok|opencode|pi|shell|none] (gemini: Antigravity CLI, agy) [--cmd c] [--prompt text] [--name n] [--local]
             [--model opus|sonnet|…] [--effort low|medium|high|xhigh|max (claude), minimal…xhigh (codex), off…xhigh (pi: its thinking)]
                                     opencode's: provider/model as \`opencode models\` lists it (an unknown one is refused); pi's: provider/id
             [--perm <mode>] [--fast]  its permission mode (auto, acceptEdits, plan, bypassPermissions: claude, codex) and fast mode;
@@ -62,7 +62,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               a task you noticed outside yours: a card the user starts, edits or dismisses
   laki name <name>                            in an agent's tab: its @name, for other agents' send and ask
   laki bell <ws|tab> [--off]                  told once when it next finishes, asks, fails or hits a limit
-  laki quiet [30m|1h|off]                     no notifications, sounds, cards or pushes for a while; off: a summary
+  laki quiet [30m|1h|on|off]                  no notifications, sounds, cards or pushes for a while; on: until off; off: a summary
   laki agents                                 the named agents, wherever they run
   laki ask <@name|ws[/tab]> <question> [--wait min]   ask another agent; prints its reply (15 minutes at most)
   laki wait <ws>[/<tab>]… [--timeout 20m] [--json]   until none of their agents works, then a line each: idle (its
@@ -91,7 +91,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               screenshot prints a PNG's path; in a tab, <ws> is its own;
                                               --expect-url: refused, nothing done, unless it's on that page
   laki schedule [ls] | log                    scheduled tasks and their next runs | the last runs
-  laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --after <task> [--any] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|cmd:"…"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] <prompt>
+  laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --after <task> [--any] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] <prompt>
                                               a prompt for an agent at those times; {{DD-MM-YY}} in the name or
                                               prompt is the run's date; --only-if: run only when there's something
                                               to do (a skip is logged); {{check}}: what it found
@@ -297,6 +297,7 @@ bar's menu and ⌘K. Yours only: an agent can't set it.
 
   laki quiet 30m
   laki quiet 2h
+  laki quiet on                                 until you turn it off (macOS Focus: Settings › Notifications)
   laki quiet off                                ends it, with what happened`,
   agents: `Lists the agents with a name (laki name): @name, the agent, its status, its workspace and tab.`,
   ask: `Asks another agent something and waits for its reply: the question goes in as its turn ends (--when-idle), saying
@@ -528,8 +529,9 @@ with it.
   schedule: `A prompt for an agent at the times a line of English says, while the Mac is awake. A run the Mac slept
 through runs once it wakes (--missed catchup, the default for at most 2 times a day; until --catch-until, else its next
 time) or is skipped (--missed skip, every N minutes or hours). --only-if: commits (new ones on its base since its last
-run), prs:failing|review|any (the project's open PRs), issues[:label] (new ones), cmd:"…" (yours, in the project's
-folder: exit 0 runs it; never from an agent); what it found is {{check}} in the prompt. --notify: never, needs (when
+run), prs:failing|review|any (the project's open PRs), issues[:label] (new ones), limit:5h:50 or limit:week:30 (at least that % of its
+profile's plan limit left, else it waits for the reset, once), cmd:"…" (yours, in the project's folder: exit 0 runs it;
+never from an agent); what it found is {{check}} in the prompt. --notify: never, needs (when
 it waits for you or fails: the default) or always (done too). laki schedule log shows how each run ended (◐ running,
 ✓ done, ◆ waiting, ✗ failed, – skipped); --json has its state, the agent's last line, PR, cost and diff. --where: new (a worktree each run), same (a worktree its first run makes, every run after
 there), folder, folder-new, or a workspace id (its agent gets it). --fresh: a run into a workspace it shares

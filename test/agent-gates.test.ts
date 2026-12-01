@@ -20,8 +20,8 @@ test("S2: an agent's rm asks the user; files and tabs are its own workspace's; n
   const tab2 = (await until(() => rig.tab(two.id))).id
   const from = { ws: one.id, tab }
   // files: its own workspace's, never git's; the list (a box's @, the Files panel) too (T17)
-  await assert.rejects(rig.rpc('files', { ws: two.id, from }), /list its own workspace's files only/)
-  await assert.rejects(rig.rpc('files', { project: p.id, from }), /list its own workspace's files only/)
+  await assert.rejects(rig.rpc('files', { ws: two.id, from }), /read its own workspace's files, diffs and turns only/)
+  await assert.rejects(rig.rpc('files', { project: p.id, from }), /read its own workspace's files, diffs and turns only/)
   assert.ok((await rig.rpc('files', { ws: one.id, from })).files.includes('README.md'))
   assert.ok((await rig.rpc('files', { ws: two.id })).files.includes('README.md'), 'you: any')
   await assert.rejects(rig.rpc('fileNew', { ws: two.id, path: 'x.txt', from }), /its own workspace only/)

@@ -80,6 +80,11 @@ test("claude's Stop while its background subagents work: still running, no ●, 
   tv = await until(async () => (x => x.status === 'idle' && x)(await rig.tab(ws.id)), 'its real Stop')
   assert.deepEqual([tv.done, tv.last], [true, 'All reviewed.'])
   assert.ok(watcher.events.some(e => e.ev === 'turn' && e.kind === 'done' && e.text === 'All reviewed.'))
+  // an agent team's teammates are "running" until their team shuts down, idle or not: they don't hold it
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'open the report' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Opened it.', background_tasks: [{ type: 'teammate', status: 'running' }, { type: 'teammate', status: 'running' }] } })
+  tv = await until(async () => (x => x.status === 'idle' && x)(await rig.tab(ws.id)), 'idle with its teammates idle')
+  assert.equal(tv.last, 'Opened it.')
   watcher.close()
 })
 

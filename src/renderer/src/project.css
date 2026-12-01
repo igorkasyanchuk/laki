@@ -1,6 +1,6 @@
 /* The project page's own (Project.tsx, lazy: out of the first load) */
 /* its top (Project.tsx Hero): the mark in a tile, the name (pagetitle.css' large one, glass heads only), chips under it */
-.page-body > .pp-hero { display: flex; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-6); width: 100%; } /* as wide as the page's column (.page-body > *) */
+.page-body > .pp-hero { display: flex; align-items: center; gap: var(--sp-4); margin-top: 0; margin-bottom: var(--sp-6); width: 100%; } /* from the top: styles.css' .page-body > * centers a page both ways, and its two parts gave the hero all the room above (a short tab's content at the bottom) */ /* as wide as the page's column (.page-body > *) */
 .pp-mark { flex: none; display: grid; place-items: center; width: calc(var(--h-l) * 1.5); height: calc(var(--h-l) * 1.5); border-radius: var(--r-l); background: color-mix(in oklab, var(--accent) 12%, var(--panel)); border: 1px solid var(--line); box-shadow: var(--lift-1); }
 .pp-mark:empty { display: none; }
 .pp-who { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; } /* the name's own margin under it (pagetitle.css) */
@@ -9,3 +9,9 @@
 /* a button's look of its own (the looks') yields to the chip's */
 .pp-hero button.pp-chip:hover { color: var(--fg); border-color: color-mix(in oklab, var(--fg) 25%, var(--line)); }
 .pp-hero .pp-path .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* the Scheduled tasks tab's lead: what they are on the left, its ways in on the right, on one line while they fit */
+.pp-lead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3) var(--sp-5); }
+.pp-lead-acts { display: inline-flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.pp-lead-acts button { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-m); padding: 0 var(--sp-4); }
+.project-page .sched-empty > span { flex: 1; min-width: 0; }
+.project-page .sched-empty > button { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--h-m); padding: 0 var(--sp-4); }

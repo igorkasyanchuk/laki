@@ -15,6 +15,7 @@ import { phone } from './phone.ts'
 import { isLive } from './resources.ts'
 import { forgeOf, glabAct, glabDraft, glabIssues, glabPR, glabSays, githubOnly, isLab, labCiLogs, labJobOf, labThreadReply, labThreadResolve, labThreads, noMR, glabRevert } from './gitlab.ts'
 import { gatesKey, widgetEvent } from './widgets.ts'
+import { stackMerged } from './stack.ts'
 import { alertShow } from './alerts.ts'
 import { safeOn } from './safe.ts'
 
@@ -466,6 +467,7 @@ async function scanPR(ws: Workspace) {
   prEvents(ws, pr)
   await autoPR(ws, pr).catch(e => log(`autoPR ${ws.id}: ${e.message}`))
   if (pr.state === 'MERGED') await archiveMerged(ws, pr).catch(e => log(`archive merged ${ws.id}: ${e.message}`))
+  if (pr.state === 'MERGED') stackMerged(ws) // the workspaces on top of it: Move onto its base (stack.ts)
 }
 
 // the extensions' pr.* events (widget.json's on): each change once, from what the last scan saw of the workspace's PR

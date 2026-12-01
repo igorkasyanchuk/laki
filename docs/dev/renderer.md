@@ -867,9 +867,11 @@ are tested in `test/units-more.test.ts`.
   padding for it). Each hunk (`hunkSpans`: a `.dl-hunk` head to its last row before the next, adding, taking out or
   both), `.fr-inline` (a comment not sent yet: `--waiting`) and `.fr-thread` (a review thread: `--hunk`) measured as the scroller resizes or its DOM changes (a ResizeObserver, a MutationObserver,
   one frame each; never on a scroll), then text.ts `marksOf`: scaled to the strip, at least 2px, a lane's marks closer
-  than 2px one (a hunk with both: `cmap-both`, two halves). A frame shows what's in view; a click or a drag
-  scrolls there (pointer capture). None while it all fits, in a window under 600px or with a coarse pointer (a phone);
-  `aria-hidden` (the keys and ⌘F do the same).
+  than 2px one (a hunk with both: `cmap-both`, two halves); past `MAP_MAX` (400) each lane's marks merge two by two
+  until it fits. A frame shows what's in view; a click or a drag scrolls there (pointer capture, when the pointer is
+  still there). None while it all fits, in a window under 600px or with a coarse pointer (a phone); `aria-hidden` (the
+  keys and ⌘F do the same). test:ui's `review-map`: the demo's diff drawn 4× tall in a 460px window, a press near the
+  strip's bottom scrolls.
 - **Errors** (ui.tsx `Boundary`): main.tsx wraps every window's root and App's `Lazy` each lazy page (`Waiting` its
   Suspense fallback): a throw while drawing, or a page's code gone (remote access after an update), says so with
   *Reload* (and *Close* for a page) instead of a blank window. Main's `render-process-gone` reloads the window, at most
@@ -1071,8 +1073,10 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
 - **`Project.tsx`**: a project's page (a click on its name in the sidebar, its ⋯ › *Open project page*; dialog
   `{ project, tab? }`: its ⋯ › Settings opens that tab, else the last one, `laki.projectTab`); its top (`Hero`, Page's
   `big` as a node; `project.css`): its mark, its name (pagetitle.css' large one), the host, the folder as a chip (a click
-  copies it), *Show in Finder*. Its tabs: Notes (panels.tsx' `NotesView`, also the ⋯ › Notes dialog's:
-  an edit saved as it unmounts), Scheduled tasks (Schedules.tsx' rows, a switch each; changes on that page), Memory
+  copies it), *Show in Finder*; from the top on every tab (`.pp-hero`'s `margin-top: 0`: styles.css' `.page-body > *` centers a
+  page both ways, and gave a short tab's hero all the room above). Its tabs: Notes (panels.tsx' `NotesView`, also the ⋯ › Notes dialog's:
+  an edit saved as it unmounts), Scheduled tasks (Schedules.tsx' rows, a switch each; changes on that page: *Scheduled tasks →*, and *New task*,
+  the page on a new task's form at this project, dialog `{ schedules, make: true }`; with none yet, on the empty card), Memory
   (`Project.memory`, `{ id, text, at, edited, auto, by }`, the whole list through `projectSet`: *Yours* and *Learned by
   agents*, `MEMORY_MAX` each, a learned one's pin keeps it as yours; never in MCP's state or `ls --json`; `MemoryList`, also Settings' Global memory with `global`: yours only) and Settings (SettingsProject.tsx' `ProjectSection`, `noNotes`). The sidebar's
   arrow folds; Terminals and Browsers have no page.
@@ -1293,14 +1297,17 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
 - **`src/shared/qr.ts`**: a QR encoder (byte mode, level M, versions 1–40, best mask), for the tunnel's link and the UI kit's `qr`. Its test
   compares a code with macOS CoreImage's (`test/qr.test.ts`).
 - **`panels.tsx`**: the new-workspace page (ui.tsx's `Page`: over the main area, like Settings), laid out as paseo's:
-  `.nw-top`, a row of `.nw-pick` menus over the prompt: project and `place` in one menu (each sep indented under its
-  project: `MenuItem` `indent`), *New worktree* / *Local* (`whereMenu`: `local`), base (`.nw-base`, typed or picked), name,
+  `.nw-top`, a row of `.nw-pick` menus over the prompt (one row while it fits, else the template and agent wrap whole
+  to a second: no word cut short; the name's field gives, up to its words; the column is 860px): project and `place`
+  in one menu (each sep indented under its project: `MenuItem` `indent`), *New worktree* / *Local* (`whereMenu`:
+  `local`), base (`.nw-base`, typed or picked), name,
   and *More* (a race, and a typed model only after the model menu's *Another model…* or while one it doesn't list is set:
   one picker, not two); at its end (`.nw-top-end`) template and agent (`OTHER_AGENTS` after the presets; each preset's
   line `presetSays`, Settings' default agent as a pill, *Make … the default* in the foot: `settingsSet` `agent`). Then
   the prompt's card (`PromptInput` `lead`: model (`MODEL_SAYS`: claude's words and a cost pill), effort and permission
   mode (`PERMS`) menus; `tools`: ⚡ `.nw-fast` (`FAST`); then the mic and `send`, the round `.nw-send` (a race's count
-  on it)); `.nw-foot` under it (the keys, *Clear*);
+  on it); too narrow, the buttons and the send wrap down together); a template's text as a quote under it
+  (`.template-preview`); `.nw-foot` under it (the keys, *Clear*);
   the last choices, `laki.newWs`; `images`: the menu bar's screenshots; while it's made, `.busy` fades the cards and
   `.nw-making` says what's happening and the seconds so far), the
   prompt and add-project dialogs (the last only for the web dev renderer, which has no folder picker), and About
@@ -1630,7 +1637,9 @@ Motion: None.
 styles.css: a container sets `--r-out` (its radius token) and `--pad` (its padding); one rule declares on each
 `--r-in: max(var(--r-xs), calc(var(--r-out) - var(--pad)))`, which what sits at its edge inside uses. Containers: `.modal`
 (Ship, ⌘K), `.palette-list` (the modal's padding plus the items' margin), `.menu`, the tab bar's and Terminal / Reader
-capsules, the status bar's groups, a Needs you card. The --r-* tokens go through `--rs`, so Square stays square.
+capsules, the status bar's groups, a Needs you card, the sidebar and the side panel (a row's 8px inset), Settings'
+groups, a Board column, a Reader turn's card. Frosted sets its sidebar's `--r-out` to its panel's `--f-r` and `--pad: 8px`,
+so a workspace row's corners are the panel's less its inset. The --r-* tokens go through `--rs`, so Square stays square.
 `test/css.test.ts` checks the inner rules use `var(--r-in)`.
 
 
@@ -1668,6 +1677,13 @@ isn't in those frames: only a recording of the real screen shows it (`screencapt
 `ffmpeg` for its frames).
 
 ## A page's head turns to glass
+
+A list's scroll edge (ui.tsx `ScrollEdge glass`: the Reader, the sidebar's list with Needs you, a menu's bottom past the
+window) gets `.edge-glass`: sticky, 48px, its height given back by a margin, three `<i>` layers of `backdrop-filter`
+blur at 0.15, 0.45 and 1 times `--glass-blur`, each masked shorter, the first with a fade to `--surface-bg`; shown while
+the sentinel says content is under it (`data-glass-top` + `data-scrolled`, `data-glass-end` + `data-more`), the list's
+own mask fade off then. html.opaque, full glass, Reduce transparency and Increase contrast: none, the mask fade. Never
+over a terminal's canvas (WebGL under a backdrop-filter repaints every frame).
 
 styles.css: `.settings-page` (ui.tsx `Page` and Settings) is `timeline-scope: --page`; its scroller (`> .page-body`, Settings'
 `.settings-body > .settings-main`) is `scroll-timeline: --page block`. Inside `@supports (animation-timeline: scroll())`,
@@ -1777,11 +1793,15 @@ quick bar with the words). Its IPC is ask.html's (`ask-act`, `ask-open`, `ask-si
 - **The selection slides** (`slide.ts`, `.slid`): the Terminal | Reader switch and the side panel's tabs draw their
   pick's fill or underline as the group's `::before` at `--ind-x/y/w/h`, set by one MutationObserver (class and aria
   changes on a group's items) right after React's commit; a group slides only from its first change on, from the old
-  pick (`data-still` for its first placing), and a resize places them again without moving. A look that fills the
+  pick (`data-still` for its first placing), and a resize places them again without moving. The rects are the screen's:
+  divided by the group's zoom (its rect's width over its `offsetWidth`: Settings' text size, Pages size, ⌘+), else the
+  px set inside a zoomed page land short; the size is the pick's `offsetWidth`/`offsetHeight` and its place its rect's
+  center, so a button scaled by its press (`:active`) as the click picks it doesn't shrink the fill. A look that fills the
   side panel's pick its own way (`filled`: the pick's own background, read with its transition off, not every
   button's) keeps its fill and nothing slides there: an underline over it would be a second mark. A segmented `.seg`
-  group doesn't slide: its pick is a solid fill of its own (`.seg button.on`, a look's fill wins; an underline drawn
-  square over its rounded ends stuck out). Motion: Off, the catch-all. The rail's buttons are one group too, down it
+  group (and Settings' sections) slides only in Frosted (`SLIDES_IN`); elsewhere its pick is a solid fill of its own
+  (`.seg button.on`, a look's fill wins; an underline drawn square over its rounded ends stuck out). Motion: Off, the
+  catch-all. The rail's buttons are one group too, down it
   (`.rail-list` inside `.rail`: the rail's own `::before` is the window's edge line, its `::after` the glass grain): the
   fill is the pick's `.rail-icon`'s box, not the whole button, `.rail-kind.on .rail-icon`'s fill until the first change
   (then `background: none` on it); pins and extension buttons are in the list, never lit. Frosted slides its own fill
@@ -1839,6 +1859,14 @@ quick bar with the words). Its IPC is ask.html's (`ask-act`, `ask-open`, `ask-si
 
 ## Toasts and submenus
 
+- **A menu grows out of its control** (ui.tsx `growFrom`, `Opened.from`): a menu opened from a control marked
+  `data-grow-menu` or `.grow-menu` (a workspace row's ⋯, Run's capsule, the new-workspace page's model; a key's open
+  too, from the focused control) animates by script (Web Animations): from the control's size at the menu's corner by
+  it (`scale`, `transform-origin`) and its corners (`clip-path: inset(0 round r/sx / r/sy)`) to the menu's own
+  (`inset(-48px round …)`: its shadow unclipped), over `--t-spring-soft` on `--spring-soft`; its `.menu-list` fades in
+  over the second half. `data-grow` keeps the first frame: `motion.ts` `exits` plays its leaving copy backwards (120 ms).
+  The opener has `data-menu-open` while it's open (dimmed to 0.55). None under Motion: None or Reduce motion (`still`).
+
 - **Toasts** (ui.tsx `Toasts`, App's `notes`): a list, each with its own timer (6 s, 8 s with an action); the same
   words again replace the older one, a busy one (an action running) goes as the next comes. `text.ts` `stackOrder`:
   errors first, then an Undo's (a deadline), then the rest, the newest first within each. Past two, `.stacked`: the
@@ -1881,6 +1909,13 @@ and its 39px-round pill would show it as a frame.
 
 ### Sheets, the Reader's polish
 
+The running answer grows softly (`.rd-growing`: the last message while its tab runs, no other): each block added (p, li,
+pre, table, blockquote, a heading) fades up 4px over 200 ms by `@starting-style`, the ones there stay put (Markdown keys
+its blocks by place); a finished chat has no `.rd-growing`, so a scroll or a load never animates. At the bottom, the
+stick-to-bottom glides while it runs (`glide`: a requestAnimationFrame ease-out over `--t-spring-soft`), at once
+otherwise or a page or more away; its own scrolls keep it pinned (`glide.at`), one of yours ends it. None under Motion:
+None or Reduce motion.
+
 #4 Your prompts in a long chat: `Reader.tsx` `promptJump` (⌥⌘↑ / ⌥⌘↓, Settings › Keys' `prevPrompt`, `nextPrompt`; the
 faint ▲▼ `.rd-jump` once you've sent two): up goes to the `.rd-you` cut off at the top or the one before, down to the next
 below the top. Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
@@ -1899,3 +1934,85 @@ below the top. Which Reader: the one with the focus, else the first in sight; no
   in a link's words) are `.md-file` links where `FileRefs` knows the files (the Reader's `ReaderApi.files`, read again
   every 15 s at most as it says more), a click opens the Preview at the line (`openAt`), ⌘-click the editor; a new
   `.rd-agent` or `.rd-you` comes in by `@starting-style` (180 ms); prose keeps 68ch (`.rd-agent .md` p, li…).
+
+## Motion and contrast (Dec 2026)
+
+- **Increase contrast** (macOS's, `prefers-contrast: more`): styles.css' one block of tokens: glass solid as Reduce
+  transparency makes it (`--surface-*`, `--cap-*`, `--glass-*`), `--disabled-o` 0.7 (a disabled button's opacity, 0.5
+  otherwise), a 2px focus ring (`:where(:focus-visible)`); `--muted` and `--line` toward `--fg` stay themes.ts'
+  (`MORE_CONTRAST`, html.contrast). Statuses are shapes (Glyph.tsx), a Quiet diff keeps its signs. test:sheet's
+  `<page>-contrast` pictures (shared/sheetPages.ts `SHEET_CONTRAST`: Projects, Reader, Settings) emulate it through the
+  DevTools protocol (smoke.ts `contrast`, `Emulation.setEmulatedMedia`).
+- **Status marks** (V7b, Glyph.tsx `data-fx`): done grows in (a stroked check draws itself), needs you bounces 3px on
+  `--spring`, an error shakes 3px twice, all three at the default motion.
+- **A PR merged** while its row is drawn: `motion.ts` `sweepNow` (a row's first state only noted), Sidebar's `.ws-sweep`
+  for 700 ms: a narrow diagonal `--fg` light across the row's background inside its corners; a fine pointer only.
+- **The Board's drag** (ui.tsx `useLift`, native drag): its image the `.lift` copy (scaled, turned 2°, `--lift-3`), the
+  card itself a dashed slot (board.css `[data-lifted]`), and as it's let go it settles on `--spring` (`data-settle`).
+- **The bubbles' plan ring** (floater.ts `plan`, App's from the tab's plan: done and total, not a stale one): a conic ring
+  to its share in its status's color, gliding on `--fl-spring-soft` (floater.css' copy of `--spring-soft`); asking, the
+  waiting color with a soft pulse; a turn that just ended (`planWas`), full in the done color for 4 s (`planFin`). Over
+  the turn's ring (`usual`). `body[data-still]` (Motion: None, App's `still`) and Reduce motion: no pulse, no glide.
+- **Smooth cursor** (Settings › Terminal, `termCursorGlide`, off unless true; `termCursor.ts`): Term's `glide` puts a
+  `.term-cursor` in `.xterm-screen`, a cell in size (the screen's size over cols and rows: no private xterm fields),
+  moved by `transform` on `onCursorMove`, `onRender`, `onScroll`, `onResize`, 70 ms ease-out, snapping when moves come
+  under 30 ms apart; `glideTheme` makes xterm's own cursor transparent (its accent the foreground, the letter under it
+  readable; the block is blended by `difference`). Hidden without the focus (the textarea is `document.activeElement`),
+  after CSI ?25l (a parser hook that doesn't swallow it) and when scrolled away. Off under Motion: None and Reduce
+  motion. By hand: at a fractional device pixel ratio it may sit a hair off the WebGL canvas's grid; alternate-screen
+  apps (vim, claude's UI) draw their own cursor or hide it. test:ui's `term-cursor` step.
+- **Tried, not shipped: vibrant hints on glass** (Dec 2026): Frosted's muted text on a glass surface blended into it
+  (`mix-blend-mode: plus-lighter` with a gray in dark themes, `multiply` in light ones), as macOS's vibrant labels.
+  Measured as test/contrast.test.ts does (every theme × glass level, the surface and the sidebar, over white, black and
+  three wallpaper colors: 3,120 cases): with `--muted` itself as the gray it's never less readable than plain `--muted`
+  (better in 3,063) but the hint is as bright as the text (fg over it under 1.1:1) in 943; a darker gray that keeps it a
+  step below (`--muted` less 16, 32, 48 a channel) is less readable than plain `--muted` in 305, 683, 871. No gray does
+  both, so the hints stay `--muted`. The sheet can't show it either: a capture has no desktop behind the window's
+  vibrancy.
+
+## Glass, folds and the phone (Dec 2026, second batch)
+
+- **The pick slides in the tab bar and a project's rows** (slide.ts): `.tab-list` and `.project-ws` are groups too,
+  their pick `.sel`; a project's rows in the default look and Frosted (`LISTS_IN`: every other look styles `.ws.sel` its
+  own way), not with the sidebar's cards; the tab bar's in Frosted only (the default's open tab is an underline in the
+  tab's own color, no fill to slide). The fill is the group's `::before` (styles.css; Frosted's capsule in
+  looks/frosted.css, with the stretch as it travels), its corners the pick's own (`--ind-r`). A tab or row come, gone or
+  moved (a drag, another workspace's tabs) puts it back without moving, once rows gliding there (useFlip's animate())
+  have landed, so it never flies across lists.
+- **Edge to edge** (Frosted, glass, a frame that isn't tiles or inset): `main[data-edge]` (App: one pane, a Reader in it,
+  no Review) lets the Reader go on up under the tab bar, which turns to blurred glass over it; the body's clip opens
+  40px up (clip-path) and only the Reader moves (`top: -40px`), so the terminal under it keeps its size and the agent's
+  rows never change with the switch. `.reader-scroll` and `.page-body` fade at an edge once there's more past it
+  (scroll-driven `--fade-t` / `--fade-b`, `@property`). Reduce transparency: none of it. Review has its own head under
+  the bar, so it stays as it was.
+- **The specular rim** (looks/frosted.css `--lg-rim`, 135°, `light-dark()`): the sidebar and main panels, menus,
+  dialogs, capsules (not a terminal's or the status bar's, which have fills of their own) and primary buttons draw it
+  as a second background on the border box under the fill's padding box. Kept with glass-full; Reduce transparency:
+  the flat edge.
+- **Folds** (ui.tsx `Fold`): Needs you and a project's workspaces open and shut on `--spring-soft` (a grid row 0fr to
+  1fr: 260 ms open, 180 ms shut), their rows kept while it shuts; between folds `display: contents`, nothing clipped. A
+  Reader tool run is a `<details>`: `::details-content` with `interpolate-size`. The side panel slides out in 160 ms
+  before it's gone (App's `useKept`, `data-leaving`, inert meanwhile). Motion: None and Reduce motion: at once.
+- **Sheet scale**: toasts and tips render beside main, menus and popups in `.app` (ui.tsx Backdrop), so the 0.992 scale
+  behind a sheet never moves them.
+- **Resize edges**: the sidebar settles on 240, 280 and 340px and its default, the side panel on 380, 480 and 600px, its
+  default and thirds, within 6px (⌥: none); a double-click resets; a glass grab pill on hover. The window not the key
+  one (`html.away`): the rail, sidebar, side strip and tab bar at 0.72, as a Mac dims its chrome; the status bar as it is.
+- **Type**: `font-optical-sizing: auto` on the body; large titles at -0.025em; the agent's prose in the Reader at 1.55
+  in full ink, its tool runs' pills muted with tabular numbers.
+- **The bubbles' windows** (floater.html): Motion: None reaches the card, menu and voice windows through the bar's
+  `data-still` (floater.ts `calmAsBar`, its `window.opener`) and ends every animation as styles.css' catch-all does; the
+  idle wobble is a `scale`, the compositor's (a border-radius one repainted every frame); a card, the menu and the voice
+  window grow on `--spring-soft` (a card once per tab), with a 135° rim; the island too.
+- **Cloud Say it**: voiceRec.ts holds the recorder (the mic, the WAV, the level) for voice.ts and floater.ts. With
+  Settings › Voice › Engine: Cloud (App's floats `cloudVoice`), the bubbles' Say it records in its window, main's
+  `talk-text` (the voice window allowed beside the talk pill) has the daemon's voiceText write it down, and it goes in
+  at the cursor; its mic's ring follows the level. Device: macOS dictation as before.
+- **A phone's Reader**: quick replies over the empty box (≤640px; shared/nextStep.ts `quickReplies`: by how the turn
+  ended, Laki AI's guess first, none while it works or asks, never a `!` command), and the remote page's outbox inline at
+  the end of the chat, *Sending…* or *Queued offline* with Cancel (outbox.ts `sending`); the strip (OutboxStrip.tsx)
+  leaves those out while that Reader shows.
+- **Haptics: not shipped.** Electron has no haptic binding, and NSHapticFeedbackManager plays only for the frontmost
+  app's own process: osascript or a helper as laki-speech can't, a native addon would (a new dependency). The swipe's
+  detent (swipe.ts `swipeDetent`: once per crossing) shows instead: the strip's word gives a little as an action arms.
+- **Continue on phone** (pwa.ts `continueLink`, `spotOf`): docs/dev/remote.md.

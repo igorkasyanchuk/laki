@@ -10,9 +10,9 @@ import { FitAddon } from '@xterm/addon-fit'
 import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '../../shared/settingsMap'
 import { Terminal } from '@xterm/xterm'
 import { type CSSProperties, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { BACKUP_DIR, type CostWarn, COST_WARN, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type UninstallRow, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, specsOn, type TelegramView, type VoiceSettings, VOICE_MODEL, type Webhook, type WhenDone } from '../../shared/types'
+import { CHAT_KEEP_DAYS, WS_TRASH_DAYS, BACKUP_DIR, type CostWarn, COST_WARN, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type UninstallRow, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, specsOn, type TelegramView, type VoiceSettings, VOICE_MODEL, type Webhook, type WhenDone } from '../../shared/types'
 import { COPILOT, CURSOR, isCopilot, isCursor } from '../../shared/install'
-import { hhmm } from '../../shared/tray'
+import { quietUntil } from '../../shared/tray'
 import { outLine, RELEASES_URL, SANDBOX_DOCS, STATE_V, UPDATE_DELAYS, type UpdateState } from '../../shared/update'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template, USAGE_AT } from './text'
@@ -63,12 +63,12 @@ const PROJECT_LOOK: [Exclude<keyof ProjectLook, 'font'>, string, [string, string
 ]
 // the sidebar's lines and rows (SideLook): CSS values, App.tsx puts them on the sidebar as the variables looks set
 const SIDE_LOOK: [Exclude<keyof SideLook, 'labels' | 'font'>, string, [string, string][]][] = [
+  ['text', 'Text size', [['theme', "Theme's"], ...[9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((n): [string, string] => [`${n}px`, String(n)])]], // first: under Font, where it's looked for
   ['guide', 'Guide line', [['theme', "Theme's"], ['1px solid var(--line)', 'Thin'], ['2px solid var(--line)', 'Thick'], ['1px dashed var(--line)', 'Dashed'], ['1px dotted var(--muted)', 'Dotted'], ['2px dotted var(--muted)', 'Big dots'], ['2px solid color-mix(in srgb, var(--accent) 60%, transparent)', 'Accent'], ['2px dotted var(--accent)', 'Accent dots'], ['none', 'None']]],
   ['divider', 'Between projects', [['theme', "Theme's"], ['1px solid var(--line)', 'A line'], ['1px dashed var(--line)', 'Dashed'], ['1px dotted var(--muted)', 'Dotted'], ['3px double var(--line)', 'Double'], ['none', 'Nothing']]],
   ['indent', 'Indent', [['theme', "Theme's"], ['0px', 'None'], ['11px', 'Small'], ['20px', 'Large']]],
   ['rows', 'Row height', [['theme', "Theme's"], ['22px', 'Compact'], ['26px', 'Snug'], ['28px', 'Normal'], ['32px', 'Roomy'], ['36px', 'Large'], ['40px', 'Huge']]],
   ['rowGap', 'Space between rows', [['theme', "Theme's"], ['0px', 'None'], ['1px', 'Normal'], ['3px', 'More'], ['6px', 'Lots']]],
-  ['text', 'Text size', [['theme', "Theme's"], ...[9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((n): [string, string] => [`${n}px`, String(n)])]],
   ['icons', 'Icon size', [['theme', 'Default (13)'], ['11px', '11'], ['12px', '12'], ['14px', '14'], ['16px', '16'], ['18px', '18']]],
   ['head', 'Project row height', [['theme', "Theme's"], ['24px', 'Compact'], ['28px', 'Normal'], ['32px', 'Roomy'], ['36px', 'Large']]],
   ['gap', 'Space between projects', [['theme', "Theme's"], ['0px', 'None'], ['3px', 'Small'], ['6px', 'Normal'], ['12px', 'Large'], ['20px', 'Huge']]],
@@ -133,6 +133,7 @@ export type AppSettings = Paint & {
   termPad?: 'tiny' | 'normal' | 'roomy' // the space around a terminal's text (unset: normal)
   scrollSpeed?: number // lines per wheel step, xterm's scrollSensitivity (unset: SCROLL)
   termSmooth?: boolean // Smooth scrolling: your scrolling glides (settingsBase smoothMs; unset: on)
+  termCursorGlide?: boolean // Smooth cursor: the terminal's cursor glides to its cell (termCursor.ts; unset: off)
   templates?: Template[] // prompt templates: {{prompt}}, {{project}}, {{base}}
   actions?: RunAction[] // Run ▾'s actions, with each project's
   env?: Record<string, string> // every session's
@@ -153,6 +154,7 @@ export type AppSettings = Paint & {
   contextMeter?: boolean | 'line' | 'ring' | 'status' // a claude or codex chat's context: the status bar's, and its tab's line (unset, true) or ring; false: none
   costs?: boolean // what each chat used, tokens and ≈ API price, and today's (unset: on)
   statusBridge?: boolean // Claude Code's status line read for its context and plan limits (unset: on)
+  chatKeepDays?: number // Claude Code tabs' transcripts kept so many days (unset: 365)
   diffStat?: boolean // each workspace's +/- in the sidebar (unset: off)
   dimPanes?: boolean // a split's other panes faded (unset: on)
   wsTint?: boolean
@@ -252,6 +254,7 @@ export type AppSettings = Paint & {
   spotlightExclude?: boolean // and their folder out of Spotlight
   ptyHost?: boolean // R6: terminals in a pty host
   archivedDays?: number // archived workspaces deleted after so many days (unset or 0: never)
+  wsTrashDays?: number // a deleted worktree's uncommitted files and unpushed commits kept so many days (unset: 30; 0: off)
   prTries?: number // fix CI's and fix conflicts' tries in a row
   prBots?: string[] // review bots whose threads go to the agent (unset: PR_BOTS)
   gitTidy?: boolean // B8: Resources › Disk: each project's git tidied weekly (unset: on)
@@ -375,6 +378,8 @@ const WHEN_DONE_SAYS: readonly (readonly [WhenDone, string])[] = [
 const SOUNDS = ['Basso', 'Blow', 'Bottle', 'Frog', 'Funk', 'Glass', 'Hero', 'Morse', 'Ping', 'Pop', 'Purr', 'Sosumi', 'Submarine', 'Tink']
 
 // General › Storage › Delete files after: days (0: never)
+const CHAT_KEEP: [number, string][] = [[30, '30 days'], [90, '90 days'], [180, '180 days'], [365, 'A year'], [730, '2 years'], [3650, '10 years']]
+const TRASH_KEEP: [number, string][] = [[7, '7 days'], [14, '14 days'], [30, '30 days'], [60, '60 days'], [90, '90 days'], [0, 'Off']]
 const STORAGE_KEEP: [number, string][] = [[7, '7 days'], [30, '30 days'], [60, '60 days'], [90, '90 days'], [180, '180 days'], [365, 'A year'], [0, 'Never']]
 // the storage folder's size and folders, as it shows (read once per page; Refresh again), and Show in Finder
 function StorageUse({ api, dir }: { api: () => Promise<{ dir: string; bytes: number; folders: number }>; dir?: string }) {
@@ -841,6 +846,44 @@ function UpdatesField({ on, onOn, delay, onDelay, idle, onIdle }: { on: boolean;
 }
 
 const CLI_DOCS = 'https://github.com/igorkasyanchuk/laki/blob/main/docs/guide.md#cli' // panels.tsx' REPO
+// Follow macOS Focus: there's no API for the Focus state (and Laki reads no private files), so a Shortcuts personal
+// automation runs laki quiet on / off as a Focus turns on and off. The two commands with the launcher's full path (a
+// Shortcuts shell has no PATH of yours): Copy each; Open Shortcuts. macOS only
+function FocusQuiet({ cli }: { cli: CliApi }) {
+  const [st, setSt] = useState<CliState | null>(null)
+  const [copied, setCopied] = useState('')
+  useEffect(() => void cli.state().then(setSt, () => {}), [])
+  const bin = st?.path ?? st?.to
+  const cmd = (on: boolean) => `${!bin ? 'laki' : /^[\w./-]+$/.test(bin) ? bin : `'${bin.replace(/'/g, `'\\''`)}'`} quiet ${on ? 'on' : 'off'}` // a shell's: quoted as it can't expand
+  const copy = (t: string) => void navigator.clipboard?.writeText(t).then(() => (setCopied(t), setTimeout(() => setCopied(''), 1500)))
+  return (
+    <details className="focus-quiet">
+      <summary>
+        <Says title="Follow macOS Focus" hint="Quiet turns on and off with a Focus, through a Shortcuts automation" />
+      </summary>
+      {!st?.path && <p className="muted small">First install the command line tool (General › Developer).</p>}
+      <ol className="small">
+        <li>
+          In Shortcuts, open Automation and add a personal automation: <b>Focus</b>, pick one (Do Not Disturb, Work…), <b>When Turning On</b>, Run Immediately.
+        </li>
+        <li>Add the action <b>Run Shell Script</b> with this line:</li>
+      </ol>
+      {[true, false].map(on => (
+        <div key={String(on)} className="focus-cmd">
+          {!on && <p className="small">3. Add a second automation for <b>When Turning Off</b>, with this line:</p>}
+          <code>{cmd(on)}</code>
+          <button type="button" className="link small" onClick={() => copy(cmd(on))}>
+            {copied === cmd(on) ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      ))}
+      <button type="button" className="link small" onClick={() => openExternal('shortcuts://')}>
+        Open Shortcuts
+      </button>
+    </details>
+  )
+}
+
 // the laki command for any shell (core.ts cliInstall): a launcher in Homebrew's bin, /usr/local/bin or ~/.local/bin
 export type CliState = { path?: string; current: boolean; onPath: boolean; other?: string; to: string }
 export type CliApi = { state(): Promise<CliState>; install(): Promise<CliState>; remove(): Promise<CliState> }
@@ -1375,7 +1418,9 @@ export function SettingsPage(p: {
           return where && hits(`${title} ${more ?? ''} ${where}`) ? [{ sec, title, where: isBasic([sec, title]) ? `${where} · Basic` : where }] : []
         }),
         ...(p.projects ?? []).filter(x => hits(`${x.name} project`)).map(x => ({ sec: `project:${x.id}`, title: x.name, where: 'Project' })),
-      ].slice(0, 12)
+      ]
+        .filter((r, i, all) => all.findIndex(x => x.sec === r.sec && x.title === r.title) === i) // FIND has a card more than once (Layout's Sidebar): one row, one key (a key twice left a stale row in the nav)
+        .slice(0, 12)
   const go = (r: { sec: string; title: string }) => (setView('all'), setSec(r.sec), setFindQ(''), setSpot({ title: r.title, n: Date.now() })) // in All: Basic hides most
   // Theme's hint: where the window's frame and glass are (Layout, under Design)
   const themeHint = (
@@ -1781,6 +1826,17 @@ export function SettingsPage(p: {
                     </select>
                     <Says title="Delete files after" hint="A file in a workspace's storage folder that hasn't changed for this long goes, checked hourly (only the folders Laki made, never others in the folder above)" />
                   </label>
+                  <label className="switch-row">
+                    <select value={s.wsTrashDays ?? WS_TRASH_DAYS} onChange={e => set({ wsTrashDays: Number(e.target.value) })}>
+                      {TRASH_KEEP.map(([d, name]) => (
+                        <option key={d} value={d}>
+                          {name}
+                          {d === WS_TRASH_DAYS ? ' (default)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <Says title="Keep deleted workspaces" hint="A deleted worktree's uncommitted files and unpushed commits, kept this long to bring back (the delete's Undo, Settings › Resources › Deleted workspaces). Not on SSH hosts or codespaces" />
+                  </label>
                   <Switch className="switch-row" on={s.keepStorage !== false} onChange={v => set({ keepStorage: v })}>
                     <Says title="Keep a deleted workspace's artifacts" hint="On: deleting a workspace (or an archive's age) keeps its storage folder's files in Settings › Resources › Artifacts of deleted workspaces, unless you tick Also delete when you delete it. Off: they go with it" />
                   </Switch>
@@ -1949,9 +2005,10 @@ export function SettingsPage(p: {
                       </select>
                       {p.quiet.until ? <button type="button" onClick={() => p.quiet!.set({ off: true })}>End now</button> : <button type="button" onClick={() => p.quiet!.set({ minutes: s.quietMinutes ?? 60 })}>Start</button>}
                     </span>
-                    <Says title={p.quiet.until ? `Quiet until ${hhmm(p.quiet.until)}` : 'Quiet'} hint="No notifications, sounds, cards or phone pushes for a while. Asks still show in Needs you, and laki alert still shows. As it ends, one summary of what happened. Also in the menu bar's menu, ⌘K and laki quiet." />
+                    <Says title={p.quiet.until ? `Quiet ${quietUntil(p.quiet.until)}` : 'Quiet'} hint="No notifications, sounds, cards or phone pushes for a while. Asks still show in Needs you, and laki alert still shows. As it ends, one summary of what happened. Also in the menu bar's menu, ⌘K and laki quiet." />
                   </label>
                 )}
+                {p.quiet && p.cli && macApp() && <FocusQuiet cli={p.cli} />}
                 <Switch className="switch-row" on={s.notify !== false} onChange={v => set({ notify: v })}>
                   <Says title="macOS notifications" hint="When an agent off screen waits or finishes, or CI keeps failing. A workspace's or tab's menu mutes just it." />
                 </Switch>
@@ -2182,7 +2239,21 @@ export function SettingsPage(p: {
                       </option>
                     ))}
                   </select>
-                  <Says title="Text size" hint="Tabs, menus and dropdowns, the status bar, tooltips, the side panel's tabs, as one" />
+                  <Says
+                    title="Text size"
+                    hint={
+                      <>
+                        Tabs, menus and dropdowns, the status bar, tooltips, the side panel's tabs, as one. The sidebar's:{' '}
+                        <button type="button" className="link" onClick={() => go({ sec: 'layout', title: 'Text size' })}>
+                          Layout › Sidebar
+                        </button>
+                        ; a terminal's text:{' '}
+                        <button type="button" className="link" onClick={() => go({ sec: 'terminal', title: 'Font size' })}>
+                          Terminal › Font size
+                        </button>
+                      </>
+                    }
+                  />
                 </label>
               </div>
               <div className="setting-box">
@@ -2706,6 +2777,17 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={s.statusBridge !== false} onChange={v => set({ statusBridge: v })}>
                   <Says title="Read Claude's status line" hint="Claude Code's own numbers for its context window and plan limits, instead of Laki's estimate and asking Anthropic every few minutes. Your own status line still shows as before. Applies to tabs started after this" />
                 </Switch>
+                <label className="switch-row">
+                  <select value={s.chatKeepDays ?? CHAT_KEEP_DAYS} onChange={e => set({ chatKeepDays: Number(e.target.value) })}>
+                    {CHAT_KEEP.map(([d, name]) => (
+                      <option key={d} value={d}>
+                        {name}
+                        {d === CHAT_KEEP_DAYS ? ' (default)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <Says title="Keep Claude Code chats" hint="How long Claude Code keeps a chat's transcript (its own default is 30 days), for the Reader, resume and search. Laki's tabs only: a claude you start elsewhere keeps its own setting. Applies to tabs started after" />
+                </label>
                 <Switch className="switch-row" on={s.costs !== false} onChange={v => set({ costs: v })}>
                   <Says title="Tokens and cost" hint="What each Claude Code and Codex chat used, on its tab's tooltip, and today's in the plan limits' popup: tokens, and ≈ what they'd cost at API prices (an estimate; your plan bills its own way)" />
                 </Switch>
@@ -2929,7 +3011,7 @@ export function SettingsPage(p: {
                       <Says title="Font name" />
                     </label>
                   )}
-                  {row('Size', "Every tab's; ⌘+ ⌘− ⌘0 change one tab's", 'fontSize', FONT_SIZE, FONT_SIZES, n => `${n}px`)}
+                  {row('Font size', "Every tab's; ⌘+ ⌘− ⌘0 change one tab's", 'fontSize', FONT_SIZE, FONT_SIZES, n => `${n}px`)}
                   {row('Weight', undefined, 'fontWeight', '400', ['300', '400', '500', '600', '700'], w => `${w} · ${WEIGHTS[w]}`)}
                   {row('Line height', undefined, 'lineHeight', 1.15, [1, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.8])}
                   {row('Letter spacing', undefined, 'letterSpacing', 0, [-1, -0.5, 0, 0.5, 1, 1.5, 2, 3], n => `${n}px`)}
@@ -2992,6 +3074,9 @@ export function SettingsPage(p: {
                   {row('Scroll speed', 'With ⌥: three times that', 'scrollSpeed', SCROLL, [1, 2, 3, 4, 5, 8], n => `${n}×${n === 1 ? ' · xterm\u2019s' : ''}`)}
                   <Switch className="switch-row" on={s.termSmooth !== false} onChange={v => set({ termSmooth: v })}>
                     <Says title="Smooth scrolling" hint="Your scrolling glides (a wheel, Page Up and Down, a jump to the end); new output follows at once. Not with Motion: None or Reduce motion" />
+                  </Switch>
+                  <Switch className="switch-row" on={s.termCursorGlide === true} onChange={v => set({ termCursorGlide: v })}>
+                    <Says title="Smooth cursor" hint="The cursor glides to where it goes as you type and move; fast output snaps it. Not with Motion: None or Reduce motion" />
                   </Switch>
                   <Switch className="switch-row" on={s.copyOnSelect !== false} onChange={v => set({ copyOnSelect: v })}>
                     <Says title="Copy selected text" hint="What you select is on the clipboard, no ⌘C needed" />

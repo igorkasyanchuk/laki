@@ -265,7 +265,11 @@ holds neither. What it keeps is the trusted device's cookie (D3, `HttpOnly`, the
 opens with no link token, `api.ts`' `pinNeed` asks `/pin`, the cookie says `device`, and it connects; a new start (new
 link key, PIN and page token) changes nothing for it while the device is paired, and a revoked or expired one gets the
 PIN form, as a new tab does. So only a stable origin can hold an installed app: Tailscale's or My domain's (`stable`); a
-quick tunnel's is new each start, and an app installed there would open a dead address. `pwaOn()` (remote.ts): remote
+quick tunnel's is new each start, and an app installed there would open a dead address. So a quick tunnel's page isn't
+pinned: Settings › Remote access says *Page not pinned* (with *Use Tailscale* and *Set up a permanent address*), and What's
+open's row too; both sides show a fingerprint to compare by eye (shared/pins.ts `pinPrint`: the first 8 hex of index.html's
+SHA-256; the view's `remote.page`, remote.ts `pagePrint` from main.ts' `pinsNow`; the remote page hashes its own `/` again;
+a manual check, not proof). `pwaOn()` (remote.ts): remote
 access running at a stable address. main.ts' `PWA` routes, closed (404) unless `pwaOn()` (the icons: while remote
 access runs at all): `GET /manifest.webmanifest` (name Laki, `display: standalone`, `start_url` and `scope` `/`, the
 Laki theme's `bg` and `accent`; the icons `src/renderer/public/icon-192.png`, `icon-512.png`, `apple-touch-icon.png`,
@@ -273,7 +277,9 @@ copied to `out/renderer` by the build; shared/pwa.ts `manifestOf`, with three `s
 *New task* `/#new`, *Needs you* `/#needs`, *Last workspace* `/#last` (plain fragments, no query or secret), which App
 routes through `shortcutOf` once the page is unlocked (a view; locked: `wait`, the fragment kept): the new-task page (an
 Answer only device: Needs you instead), the drawer with Needs you unfolded, the workspace in `laki.ws`; then the
-fragment is taken off the address), `GET /sw.js` (`swJs`, versioned by the page's build: caches `/assets/` and the
+fragment is taken off the address; *Continue on phone* (a workspace's ⋯ and Review's head, this Mac's window, while
+remote access is up: `continueLink`, the remote page's origin and `#ws=&tab=&panel=`, never its `#t=`, `#k=` or a
+PIN) is routed the same way (`spotOf`: a pairing link's `k` beside it is api.ts' and stays), to a live workspace only), `GET /sw.js` (`swJs`, versioned by the page's build: caches `/assets/` and the
 icons only, network first; never `/rpc`, `/pin`, `/push`, `/tap`, the socket or the page itself (`no-store`, and it
 holds no token anyway); a navigation with no network gets an inline *Offline: your Mac is not reachable* page with
 Try again). The renderer's `pwa.ts` (the remote page only: http(s), no `bridge`) adds the manifest link and Apple's
@@ -476,3 +482,11 @@ from this Mac and its one forward (`-L`) binds localhost here to reach the host.
 it at the top of Settings › Security (*bind it*: `clientRotate`, whose Allow card binds); ⌘K's *Security: what's open*.
 Tested in `test/whats-open.test.ts` (test:fast) and test:ui's `settings-security` (a never-asking profile made for the
 shot, removed at the next step).
+
+**Back from the background** (api.ts `Api.resume`, reconnect.ts `onResume`; the remote page only, no bridge): as the page
+turns visible or the network comes back (`visibilitychange`, `online`, one resume a second at most), a closed, closing or
+stuck connecting socket reconnects now, the backoff's wait (`backoffMs`: 1, 2, 4, 8, 10 s) dropped and its count reset;
+an open, sealed one is pinged and dropped as closed (its close's own cleanup: waiting calls fail, the outbox keeps what it
+holds for the next view) when no answer comes in `PROBE_MS` (1.5 s: iOS Safari keeps a frozen tab's socket OPEN); one
+mid-handshake (the E2E salt, a passkey's lock) is left to finish. `test/reconnect.test.ts`.
+

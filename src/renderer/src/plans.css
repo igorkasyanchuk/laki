@@ -602,3 +602,7 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
 .plan-asks { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding-bottom: var(--sp-2); }
 .plan-asks button { height: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); }
 .plans-steps.done { color: var(--done); }
+
+/* a message queued behind Laki AI's answer (Ai.tsx, Specs.tsx' chat): in both pages' own files, out of the first load */
+.ai-queued { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border: 1px dashed var(--line); border-radius: var(--r-l); background: var(--panel); font-size: var(--fs-3); }
+.ai-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

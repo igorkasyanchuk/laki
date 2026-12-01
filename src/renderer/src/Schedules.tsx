@@ -9,6 +9,7 @@ import { ago } from '../../shared/widget'
 import { describe, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle } from '../../shared/when'
 import { runIcon, runLine } from './runs'
 import { ask, askText, cardOpen, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, Switch, useMenu, act } from './ui'
+import './stats.css'
 import './schedules.css'
 import './pagetitle.css'
 
@@ -31,9 +32,10 @@ const RUNS = 8 // the log's rows until Show all
 // T2: a rule of at most 2 times a day catches up by default (the daemon's catches)
 const catchesOf = (rule: Rule, missed?: 'skip' | 'catchup') => (missed ?? (Math.max(...partsOf(rule).map(p => p.times.length)) <= 2 ? 'catchup' : 'skip')) === 'catchup'
 const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-const ONLY: [string, string][] = [['commits', 'new commits on its base'], ['prs:failing', 'a PR with failing checks'], ['prs:review', 'a PR waiting for review'], ['prs:any', 'any open PR'], ['issues', 'new issues'], ['cmd', 'a command says so']]
-const onlyKey = (o?: OnlyIf) => (!o ? '' : o.kind === 'prs' ? `prs:${o.what}` : o.kind)
-const onlyWords = (o?: OnlyIf) => (!o ? 'always runs' : `only if ${o.kind === 'issues' && o.label ? `new issues labeled ${o.label}` : o.kind === 'cmd' ? `\`${o.cmd.slice(0, 40)}\` says so` : (ONLY.find(x => x[0] === onlyKey(o))?.[1] ?? o.kind)}`)
+const ONLY: [string, string][] = [['commits', 'new commits on its base'], ['prs:failing', 'a PR with failing checks'], ['prs:review', 'a PR waiting for review'], ['prs:any', 'any open PR'], ['issues', 'new issues'], ['limit:5h', 'enough of the 5-hour plan limit is left'], ['limit:week', 'enough of the weekly plan limit is left'], ['cmd', 'a command says so']]
+const onlyKey = (o?: OnlyIf) => (!o ? '' : o.kind === 'prs' ? `prs:${o.what}` : o.kind === 'limit' ? `limit:${o.window}` : o.kind)
+const limitWords = (o: { window: '5h' | 'week'; left: number }) => `${o.left}% of the ${o.window === '5h' ? '5-hour' : 'weekly'} plan limit is left`
+const onlyWords = (o?: OnlyIf) => (!o ? 'always runs' : `only if ${o.kind === 'limit' ? limitWords(o) : o.kind === 'issues' && o.label ? `new issues labeled ${o.label}` : o.kind === 'cmd' ? `\`${o.cmd.slice(0, 40)}\` says so` : (ONLY.find(x => x[0] === onlyKey(o))?.[1] ?? o.kind)}`)
 // T4: what a task can start on, in words
 const EVENT_WORDS: [TaskEvent, string, IconName][] = [['ci.failed', 'CI fails', 'x'], ['pr.opened', 'a PR is opened', 'pr'], ['pr.review', 'a PR gets a review', 'pr'], ['issue.opened', 'an issue is opened', 'alertCircle'], ['push', 'someone pushes', 'fork'], ['comment', 'someone comments /laki', 'message'], ['webhook', 'a webhook comes', 'zap']]
 export const triggerWords = (t: TaskTrigger) => t.event === 'comment' ? `when someone comments /laki${t.word ? ` ${t.word}` : ''}` : t.event === 'webhook' ? `when webhook ${t.hook ?? '?'}${t.hookEvent ? ` (${t.hookEvent})` : ''} comes` : `when ${EVENT_WORDS.find(x => x[0] === t.event)?.[1] ?? t.event}${t.branch ? ` ${t.event.startsWith('pr.') ? 'into' : 'on'} ${t.branch}` : t.event === 'ci.failed' || t.event === 'push' ? ' on its main branch' : ''}${t.label ? `, labeled ${t.label}` : ''}${t.by === 'others' ? ', by others' : t.by === 'me' ? ', by me' : ''}`
@@ -179,7 +181,7 @@ export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMo
 }
 
 // project: the filter it opens with (a project's ⋯ menu); onSeen: the newest run, once all projects' runs show (the clock's dot)
-export function SchedulesPage({ view, api, project: start = '', onSeen, onClose }: { view: View; api: SchedulesApi; project?: string; onSeen?: (run: string) => void; onClose: () => void }) {
+export function SchedulesPage({ view, api, project: start = '', make, onSeen, onClose }: { view: View; api: SchedulesApi; project?: string; make?: boolean /* open on a new task's form (a draft of yours first) */; onSeen?: (run: string) => void; onClose: () => void }) {
   const [picked, setPicked] = useState(start) // a project's tasks and runs; '': all
   const only = view.projects.length > 1 && view.projects.some(p => p.id === picked) ? picked : '' // a removed project, or the only one: all
   const all = (view.schedules ?? []).filter(s => !only || s.project === only)
@@ -205,7 +207,7 @@ export function SchedulesPage({ view, api, project: start = '', onSeen, onClose 
     const f = d?.form
     return f && view.projects.some(p => p.id === f.project) && (!f.id || view.schedules?.some(s => s.id === f.id)) ? d : null // its project or task gone: none
   }, [])
-  const [form, setForm] = useState<Form | null>(draft?.form ?? null)
+  const [form, setForm] = useState<Form | null>(() => draft?.form ?? (make ? blank() : null))
   const [flows, setFlows] = useState<WorkflowItem[]>([])
   useEffect(() => void api.flows?.().then(setFlows, () => {}), [])
   const flowName = (id?: string) => flows.find(w => w.id === id)?.name ?? id
@@ -434,11 +436,13 @@ export function SchedulesPage({ view, api, project: start = '', onSeen, onClose 
       { label: 'Always runs', sub: 'At every time it says', icon: 'clock', hint: !form?.onlyIf ? ON : undefined, run: () => set({ onlyIf: undefined }) },
       ...ONLY.map(([k, words]) => ({
         label: `Only if ${words}`,
-        sub: k === 'commits' ? 'Since its last run that started an agent' : k === 'issues' ? 'Since its last run; a label…' : k === 'cmd' ? 'Yours, in the project folder: exit 0 runs it' : 'The project’s open PRs',
-        icon: k === 'cmd' ? 'terminal' : k.startsWith('prs') ? 'pr' : k === 'issues' ? 'alertCircle' : 'fork',
+        sub: k === 'commits' ? 'Since its last run that started an agent' : k.startsWith('limit') ? (form?.onlyIf?.kind === 'limit' && onlyKey(form.onlyIf) === k ? `${form.onlyIf.left}% left; else it waits for the reset` : 'Else it waits for the reset') : k === 'issues' ? 'Since its last run; a label…' : k === 'cmd' ? 'Yours, in the project folder: exit 0 runs it' : 'The project’s open PRs',
+        icon: k === 'cmd' ? 'terminal' : k.startsWith('limit') ? 'percent' : k.startsWith('prs') ? 'pr' : k === 'issues' ? 'alertCircle' : 'fork',
         hint: onlyKey(form?.onlyIf) === k ? ON : undefined,
         run: () =>
-          k === 'cmd'
+          k.startsWith('limit')
+            ? void askText(`Only if enough of the ${k === 'limit:5h' ? '5-hour' : 'weekly'} plan limit is left`, { value: String(form?.onlyIf?.kind === 'limit' ? form.onlyIf.left : 30), placeholder: '30', text: "At least this % left, for its profile's account; else it waits for the reset (no limit known: it runs).", ok: 'Set' }).then(v => { const n = Math.round(Number(v?.trim().replace(/%$/, ''))); if (v !== null && n >= 1 && n <= 99) set({ onlyIf: { kind: 'limit', window: k === 'limit:5h' ? '5h' : 'week', left: n } }) })
+            : k === 'cmd'
             ? void askText('Only if this command says so', { value: form?.onlyIf?.kind === 'cmd' ? form.onlyIf.cmd : '', placeholder: 'test -n "$(git log -1 --since=1.day)"', text: 'Run in the project folder, 60 s at most: exit 0 runs the task, its first line is {{check}}.', ok: 'Set' }).then(c => c?.trim() && set({ onlyIf: { kind: 'cmd', cmd: c.trim() } }))
             : k === 'issues'
               ? void askText('Only if there are new issues', { value: form?.onlyIf?.kind === 'issues' ? (form.onlyIf.label ?? '') : '', placeholder: 'a label (optional)', ok: 'Set' }).then(l => l !== null && set({ onlyIf: { kind: 'issues', ...(l.trim() && { label: l.trim() }) } }))

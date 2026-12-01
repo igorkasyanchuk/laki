@@ -86,7 +86,9 @@ escaped), parsed when it's JSON, empty: the block before's answer; each answer `
 a score's level index with `.level`), `.p`/`.confidence`, `steps.<id>.answers` the JSON; under `sure` (`SURE` 0.7; 0.5…0.99)
 `''` and `unsure` waits (`wait.kind` decide, one question at a time; `flowAnswer` sets it and `.you`). Case branches:
 `NUM_TESTS` compare numbers (`''` never holds), `js` runs `node:vm` (200 ms; `vars`, `num`, `json`; not a sandbox: a
-workflow runs commands anyway, and runs only once saved). Popup blocks (`popup`): title and body filled (body capped
+workflow runs commands anyway, and runs only once saved) in the eval worker, one question at a time (`jsQ`, first come
+first asked: a `js:` or a `matches` regex): past `JS_KILL` (400 ms) or out of memory only that one fails, the worker is
+terminated and the next question gets a new one (`test/workflow-runs.test.ts`). Popup blocks (`popup`): title and body filled (body capped
 `SHOWN_MAX`), kept in `r.shown` (last 20, not in `flowView`), `broadcast` `flow` `show` with `modal` (unless `modal: no`),
 `popover` and `notify`: App's `ShownDialog` (`Shown.tsx`: HTML in a sandboxed frame without scripts, else Markdown), a
 queue of 10, and `ShownPops` (cards at the bottom right, the newest 3, under dialogs; HTML as its words). An end's
@@ -255,9 +257,15 @@ App: a notification, a toast with *Turn on again*), `flowPhone`s and bumps `flow
 its events (after hops), `flowStart` an `event `/`schedule ` trigger (the schedule's failed run says so); Run, the CLI
 and MCP start it. `flowPause` (`on`: clears `paused` and `fails`; refused from an agent, `CALLER`; the CLI's `laki flow
 on`), `flowRm` drops its stats. `item`'s `stats` is `statsView` (runs, `ok` of the last 30 days' ended, `ms` a done
-run's median, `cost` a run's average when any spent, `fails`, `paused`; dropped from `r.flow`): the index's chips
+run's median, `cost` a run's average when any spent, `fails`, `paused`, `past`: `pastRuns`, the last `PAST_RUNS` 10
+ended runs' median and most of `ms` and of `cost`, a run with `unknown` (`r.uncounted`: an agent it couldn't price) left
+out of cost and counted; dropped from `r.flow`): the index's chips
 (`StatChips`, refreshed as a run ends) and red *Paused*, its ⋯ and the settings' *Turn on again*, `laki flow ls`, MCP's
-`laki_workflows`.
+`laki_workflows`. `PastLine` (the Run dialog, under the editor's chips) says it in a line; a budget under the
+median (`budgetFix`: twice it, rounded up to 5 minutes, 10 cents or a dollar past $10) adds a warning and *Set it to…*:
+the editor's draft, or from Run that run's field and the file (`flowSave` with `toFile`, a settings-only change: it
+keeps running; one an agent wrote, not allowed or with lines Laki can't read: that run only); the index row's
+*budget low* tag. `test/flow-past.test.ts`, `test/workflow.test.ts`' stats.
 `broadcast` `flow` (waiting, end with `notify` or a failure, show): App's notification and toast (api.ts reads a
 message with `ev` as an event, though it has an `id`: the run's). A tab an agent block sends a
 prompt gets `flow` (the run; `flowForget` clears it), and the status bar's `.sb-flow` shows the run of the focused tab, else of the
@@ -351,3 +359,13 @@ An SSH host's workspace runs a run block there (`onHost`: ssh on the host's conn
 env; refused while the host isn't connected); a save block's `from` is this Mac's only. `test/inbound.test.ts`.
 ponytail: no fetch/for-each/judge blocks or schedules yet; a run command on a host that ignores its ssh's end runs on after Stop; a resume that fails after
 `RESUMED` went (core drops the chat within `RESUME_FAIL`) is a closed tab, the block's error way.
+
+Save as a workflow (a workspace's menu, once one of its agents finished a turn; `flow.draft` cap): `flowDraft { ws }`
+(daemon/flowDraft.ts: its first agent tab's first prompt, profile and mode, the project's Done check scripts, a PR and
+whether its checks ran) through shared/flowDraft.ts' builder, shaped as Feature to PR (an input `task`, the agent, one
+run of the scripts joined with `&&` and `retry: 2`, Open a PR, Wait for CI, a Stopped end; a Done end when the agent is
+the last); `runs in: worktree`, `when done: archive` once it shipped, else keep; no `on:` trigger. The text comes back,
+never saved: Workflows.tsx opens it as the `draft` place, an editor whose item has no text yet and whose draft is the
+text (so Save is on), under an id of yours not taken; Save writes it through `flowSave`, Delete drops the draft. An
+agent's: its own workspace's only (main.ts' `OWN_READS`). Tested in test/flow-draft.test.ts, `laki flow check` too.
+

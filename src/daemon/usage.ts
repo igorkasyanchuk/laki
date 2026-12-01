@@ -14,6 +14,7 @@ import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { type AgentUsage, HOME_ACCOUNT, QUOTA_MAX, type QuotaSource, type UsageWindow } from '../shared/types.ts'
+import { forecast, keep, type Reading } from '../shared/forecast.ts'
 import { getFollow, localUrl } from './netAddr.ts'
 import type { Get } from './netAddr.ts'
 import { newer } from '../shared/update.ts'
@@ -531,6 +532,20 @@ export function quotaUsage(sources: QuotaSource[] | undefined, token: (id: strin
 
 // ---------- each agent's answer, kept for its TTL (AGAIN or BACK_OFF when it says so); callers asking meanwhile share
 // one request; last: its last answer with numbers, shown while the server says to wait
+
+// each account's windows' last readings (FORECAST_KEEP, in memory): their pace, each window's left (shared/forecast.ts)
+const readings = new Map<string, Reading[]>()
+export const withForecast = (rows: AgentUsage[], now = Date.now()): AgentUsage[] =>
+  rows.map(r => ({
+    ...r,
+    windows: r.windows.map(w => {
+      const k = `${r.agent}:${r.account ?? ''}:${w.label}`
+      const rs = keep(readings.get(k) ?? [], { at: r.at, used: w.used, ...(w.resets && { resets: w.resets }) })
+      readings.set(k, rs)
+      const left = forecast(rs, now)
+      return left === undefined ? w : { ...w, left }
+    }),
+  }))
 
 type Entry = { at: number; ttl: number; p?: Promise<AgentUsage>; slows?: number }
 const cache = new Map<string, Entry>()

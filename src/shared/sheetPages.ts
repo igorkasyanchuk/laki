@@ -4,6 +4,8 @@
 export const SHEET_PAGES = ['projects', 'reader', 'review', 'new-workspace', 'settings', 'board', 'schedule', 'schedule-scrolled', 'ai', 'workflows', 'palette'] as const
 // ponytail: PHONE by hand, the pages a phone gets to from the remote page's rail
 export const SHEET_PHONE = ['projects', 'reader', 'settings', 'board'] as const
+// again with macOS's Increase contrast emulated (prefers-contrast: more): <page>-contrast, first in the sheet
+export const SHEET_CONTRAST = ['projects', 'reader', 'settings'] as const
 
 export type SheetSel = { want: string; not: string }
 const SEL: Record<string, SheetSel> = {

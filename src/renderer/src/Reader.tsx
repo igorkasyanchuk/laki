@@ -4,12 +4,13 @@
 // box, chips for the subagents and background tasks a claude chat still runs; under an MCP call, its app (McpApp); in
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AskDiff, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { ask, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu } from './ui'
+import { still } from './motion'
 import { Modal } from './panels'
 import { FileRefs, linkify, Markdown, RunCode, UiBlocks } from './MarkdownView'
 import { clean } from './Widgets'
@@ -23,9 +24,15 @@ import { useImprove } from './Improve'
 import { type Mention, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, toolSummary, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
+import { quickReplies } from '../../shared/nextStep'
+import { outbox, outText } from './outbox'
 import { planNow } from '../../shared/todos'
 import { CLAUDE_MODES, HIDDEN, type TabView } from '../../shared/types'
 import type { AskExplained, Found, Proof, TurnMark } from '../../shared/types'
+
+const PHONE = '(max-width: 640px)'
+const onPhone = (f: () => void) => (q => (q.addEventListener('change', f), () => q.removeEventListener('change', f)))(matchMedia(PHONE))
+const isPhone = () => matchMedia(PHONE).matches
 
 type Said = ReaderLine // fail: a run of tool calls' failed ones; stopped: you stopped it there; new: a New session line (a /clear)
 // what a claude chat runs in the background (the daemon's share.ts bgOf): subagents and background shells
@@ -172,10 +179,27 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     const t = setInterval(() => document.visibilityState === 'visible' && go(), 1500)
     return () => ((alive = false), clearInterval(t))
   }, [tab.id, limit])
+  // at the bottom, it stays there as the chat grows: while it runs, a glide over --t-spring-soft (its new lines come in
+  // under it), else at once; none under Motion: None or Reduce motion. Its own scrolls keep it pinned (glideAt: where it
+  // put it); one of yours meanwhile ends it (onScroll)
+  const glide = useRef({ frame: 0, at: -1 })
   useLayoutEffect(() => {
     const s = scroll.current
     if (s && anchor.current !== undefined) return void ((s.scrollTop = s.scrollHeight - anchor.current), (anchor.current = undefined))
-    if (s && pinned.current) s.scrollTop = s.scrollHeight
+    if (!s || !pinned.current) return
+    cancelAnimationFrame(glide.current.frame)
+    const from = s.scrollTop
+    if (tab.status !== 'running' || still() || s.scrollHeight - s.clientHeight - from > s.clientHeight) return void ((glide.current.at = -1), (s.scrollTop = s.scrollHeight)) // a page or more away: a jump
+    const ms = parseFloat(getComputedStyle(s).getPropertyValue('--t-spring-soft')) || 350
+    const t0 = performance.now()
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms)
+      s.scrollTop = from + (s.scrollHeight - s.clientHeight - from) * (1 - (1 - k) ** 3)
+      glide.current.at = s.scrollTop
+      glide.current.frame = k < 1 ? requestAnimationFrame(step) : 0
+    }
+    glide.current.frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(glide.current.frame)
   }, [said, tab.status])
   const more = () => {
     const s = scroll.current
@@ -203,6 +227,8 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   const imp = useImprove(box, text, setText, !!api.improve && { tab: tab.id })
   const why = useSayWhy(tab.status === 'waiting' ? tab.ask : undefined, (n, label, say) => api.answer(tab.id, n, label, say)) // No, and say why
   const explain = useExplain(tab.id, tab.status === 'waiting' ? tab.ask : undefined, api.explain && (() => api.explain!(tab.id)), tab.preset) // ? or E: what its command will do
+  const outs = useSyncExternalStore(outbox.on, outbox.get)
+  const phone = useSyncExternalStore(onPhone, isPhone) // quick replies over the box: a phone's (≤640px)
   const send = () => {
     const t = text.trim()
     if (!t) return
@@ -339,7 +365,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
         {x.found?.map(f => <FoundList key={f.step} f={f} line={x.text.split('\n')[f.step] ?? ''} onOpen={(path, line) => api.openAt?.(tab, path, line)} />)}
       </details>
     ) : (
-      <div key={i} data-i={i} className="rd-agent">
+      <div key={i} data-i={i} className={running && i === said!.length - 1 ? 'rd-agent rd-growing' : 'rd-agent'}>
         <Markdown src={x.text} chat />
       </div>
     ),
@@ -386,8 +412,14 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           <button type="button" data-tip="Your next prompt (⌥⌘↓)" aria-label="Your next prompt" onClick={e => (j => j && j())(promptJump(1, e.currentTarget))}>▼</button>
         </div>
       )}
-      <div className="reader-scroll" ref={scroll} data-find onScroll={e => (pinned.current = !e.currentTarget.dataset.jumped && e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40, delete e.currentTarget.dataset.jumped)}>
-        <ScrollEdge />
+      <div className="reader-scroll" ref={scroll} data-find onScroll={e => {
+        const s = e.currentTarget
+        if (glide.current.frame && Math.abs(s.scrollTop - glide.current.at) <= 1) return // the glide's own
+        cancelAnimationFrame(glide.current.frame), (glide.current.frame = 0)
+        pinned.current = !s.dataset.jumped && s.scrollHeight - s.scrollTop - s.clientHeight < 40
+        delete s.dataset.jumped
+      }}>
+        <ScrollEdge glass />
         <DiffFind at={scroll} /> {/* ⌘F: the chat's words, as a diff's (Diff.tsx), from the selection */}
         {/* a picture in a message opens large (one in a link stays the link's), zooming from where it was */}
         <div
@@ -420,6 +452,13 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           {tab.changes && tab.status !== 'running' && <TurnCard tab={tab} api={api} />}
           {tab.status !== 'running' && api.openProof && (p => p && <div className="rd-proof"><ProofList p={p} open={path => api.openProof!(tab, path)} spend={api.spend && (() => api.spend!(tab))} image={api.proofImage && (path => api.proofImage!(tab, path))} /></div>)(api.proof?.(tab))}
           {late.length > 0 && <div className="rd-marks">{api.turnChips!(tab, late)}</div>}
+          {/* the remote page's outbox, this tab's: what you sent while the link was down, at the end where it will land */}
+          {outs.box.filter(it => it.tab === tab.id && it.method === 'send').map(it => (
+            <div key={it.cid} className="rd-you rd-pending">
+              {outText(it)}
+              <span className="muted small"> · {outs.sending === it.cid ? 'Sending…' : 'Queued offline'}{outs.sending !== it.cid && <> · <button type="button" className="link" onClick={() => outbox.cancel(it.cid)}>Cancel</button></>}</span>
+            </div>
+          ))}
           {tab.status === 'running' && (
             <div className="rd-working muted">
               <Glyph s="running" /> {now ?? 'Working'}…
@@ -474,6 +513,11 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
         <>
         {hint.line}
         {imp.pill}
+        {phone && !text.trim() && (q => q.length > 0 && (
+          <div className="rd-quick" role="group" aria-label="Quick replies">
+            {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => ((pinned.current = true), void api.send(tab.id, r.text).catch(() => setText(r.text)))}>{r.label}</button>)}
+          </div>
+        ))(quickReplies(tab))}
         <form className="rd-box capsule" ref={fabOver} onSubmit={e => (e.preventDefault(), send())}>
           {tab.mode && (
             <button type="button" className={`rd-chip rd-mode${tab.mode === 'bypassPermissions' ? ' danger' : ''}`} data-tip={tab.modeUnknown ? `Claude's footer isn't on screen (a menu, a transcript view or a narrow pane hides it). Last seen: ${modeLabel(tab.mode)}` : 'Its permission mode: change it without restarting'} onClick={e => openMenu(e, modeItems(tab, m => api.setMode(tab.id, m).catch(() => {})))}>

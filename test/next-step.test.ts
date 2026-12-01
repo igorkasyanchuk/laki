@@ -111,3 +111,17 @@ test("reviewQueue: the other workspaces to review, a green PR first, then the ol
   // Recording mode off: the private ones are back
   assert.deepEqual(reviewQueue({ ...v, settings: {} }, 'cur').map(x => x.id).sort(), ['green', 'hid', 'hidp', 'new', 'old', 'waits'])
 })
+
+test("quickReplies: a phone Reader's taps by how the turn ended; none while it works or asks; never a ! command", async () => {
+  const { quickReplies } = await import('../src/shared/nextStep.ts')
+  const labels = (t: object) => quickReplies(t as never).map(q => q.label)
+  assert.deepEqual(labels({ status: 'running' }), [])
+  assert.deepEqual(labels({ status: 'waiting' }), [])
+  assert.deepEqual(labels({ status: 'idle', failed: 'overloaded' }), ['Retry', 'Show the error'])
+  assert.deepEqual(labels({ status: 'idle', changes: { files: 2 } }), ['Run the tests', 'Explain the diff', 'Continue'])
+  assert.deepEqual(labels({ status: 'idle' }), ['Continue', 'Sum up'])
+  assert.deepEqual(labels({ status: 'exited', asleep: true }), ['Continue', 'Sum up'])
+  assert.deepEqual(labels({ status: 'idle', changes: {}, suggest: 'Add a test for the parser' }), ['Add a test for the parser', 'Run the tests', 'Explain the diff', 'Continue'])
+  assert.deepEqual(labels({ status: 'idle', suggest: '!rm -rf build' }), ['Continue', 'Sum up'], 'a command from one tap: never')
+  assert.equal(quickReplies({ status: 'idle', suggest: 'x'.repeat(60) } as never)[0].label.length, 40)
+})

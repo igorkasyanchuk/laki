@@ -36,12 +36,13 @@ let box: OutItem[] = (() => {
   }
 })()
 let notes: OutNote[] = []
-let snap = { box, notes }
+let sending: string | undefined // the one going now (outFlush): Sending…, the rest Queued offline
+let snap: { box: OutItem[]; notes: OutNote[]; sending?: string } = { box, notes }
 const subs = new Set<() => void>()
 function put(next: OutItem[], more: OutNote[] = notes) {
   box = next
   notes = more
-  snap = { box, notes }
+  snap = { box, notes, sending }
   try {
     sessionStorage.setItem(KEY, JSON.stringify(box))
   } catch {}
@@ -82,10 +83,17 @@ export async function outFlush(raw: (m: string, p: object) => Promise<unknown>, 
     for (const it of go) {
       if (!box.some(x => x.cid === it.cid)) continue // cancelled meanwhile
       try {
+        sending = it.cid
+        put(box)
         await timed(raw(it.method, outParams(it)))
+        sending = undefined
         put(box.filter(x => x.cid !== it.cid))
       } catch (e) {
-        if (GONE.test((e as Error).message)) break
+        sending = undefined
+        if (GONE.test((e as Error).message)) {
+          put(box) // Sending… back to Queued offline
+          break
+        }
         put(box.filter(x => x.cid !== it.cid), [...notes, { cid: it.cid, text: outText(it), why: `Not sent: ${(e as Error).message}` }])
       }
     }

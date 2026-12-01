@@ -59,6 +59,23 @@
 [data-look='frosted'] .status .sb-group { height: 26px; }
 [data-look='frosted'] .app[data-dz] .side-handle { transform: translateX(calc(-50% + 4px)); } /* in the gap (its left: App's at, the frame's padding too) */
 [data-look='frosted'] .app[data-dz] .side-scroll > .project { background: none; }
+/* edge to edge (App's data-edge: one pane, and a Reader in it): the Reader goes on up under the tab bar, glass over it
+   (the body's clip opened that far up), its first lines padded clear of it; the terminal under the Reader keeps its
+   size, so the agent's rows never change with the switch. Lists that scroll fade at an edge once there's more past it
+   (scroll-driven: no script). Reduce transparency: the bar solid over its own row, no fade (the media query) */
+@property --fade-t { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-b { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes f-fade-t { to { --fade-t: 24px; } }
+@keyframes f-fade-b { from { --fade-b: 24px; } }
+@media (prefers-reduced-transparency: no-preference) {
+  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) > .tabbar { z-index: 2; background: color-mix(in srgb, var(--app-bg, var(--bg)) 58%, transparent); backdrop-filter: blur(22px) saturate(1.6); }
+  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) > .body { overflow: visible; clip-path: inset(-40px 0 0 round var(--rs, calc(var(--r-window) - var(--sp-2)))); }
+  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .reader { top: -40px; }
+  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .reader-scroll { padding-top: 40px; scroll-padding-top: 48px; }
+  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .rd-jump { top: calc(40px + var(--sp-3)); }
+  [data-look='frosted'] :is(.reader-scroll, .page-body) { mask-image: linear-gradient(transparent, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent); animation: f-fade-t linear both, f-fade-b linear both; animation-timeline: scroll(self), scroll(self); animation-range: 0 32px, calc(100% - 32px) 100%; }
+  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .reader-scroll { mask-image: linear-gradient(#000 calc(100% - var(--fade-b)), transparent); } /* under the bar: seen through its glass, no fade */
+}
 @media (prefers-reduced-transparency: no-preference) {
   [data-look='frosted'].glass .app[data-dz] { background: var(--app-bg, var(--bg)); }
   [data-look='frosted'].glass .app[data-dz] .main { border-color: transparent; border-radius: 0; background: none; box-shadow: none; }
@@ -104,7 +121,9 @@
 [data-look='frosted'] .rail-count { border-color: transparent; }
 /* the list */
 [data-look='frosted'] .project-head { font-weight: 600; letter-spacing: 0.7px; color: var(--muted); }
+[data-look='frosted'] .sidebar { --r-out: var(--f-r); --pad: 8px; } /* concentric: a row's corners are the panel's less its inset */
 [data-look='frosted'] .ws { margin-inline: 8px; border-radius: var(--rs, 8px); transition: background-color 0.12s; }
+[data-look='frosted'] .sidebar .ws { border-radius: var(--r-in); } /* Settings' sample rows keep their own: no sidebar round them */
 [data-look='frosted'] .ws.sel:not(.ws-picked) { background-color: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi); }
 [data-look='frosted'] .ws:not(.sel, .ws-picked):hover { background-color: var(--f-fill); }
 /* tabs: capsules */
@@ -116,6 +135,12 @@
 [data-look='frosted'] .tabstrip.bottom { height: 38px; align-items: center; }
 [data-look='frosted'] .tabstrip.bottom .tab { height: 26px; margin: 0 1px; border-radius: 999px; }
 [data-look='frosted'] .tabstrip:is(.left, .right) .tab { margin: 1px 8px; border-radius: var(--rs, 8px); }
+/* the tab bar's and a project's workspace pick slide (slide.ts): the capsule and the row's fill are the list's ::before */
+[data-look='frosted'] :is(.tab-list, .project-ws).slid::before { border: 0; background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] .tab-list.slid[data-moving]::before { scale: 1.05 0.94; }
+[data-look='frosted'] .tab-list.slid > .tab.sel { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab-c, transparent) 22%, transparent); }
+[data-look='frosted'] .project-ws.slid > .ws.sel:not(.ws-picked) { background-color: transparent; box-shadow: none; }
+@supports (corner-shape: squircle) { [data-look='frosted'] :is(.tab-list, .project-ws).slid::before { corner-shape: squircle; } }
 /* controls: filled, borderless, a lit top; the accent's blue where it's on */
 :where([data-look='frosted']) button { border-color: transparent; background: linear-gradient(var(--f-hi) 0 1px, transparent 1px) var(--f-fill); /* the lit top in the background: a button drawn without one has none */ transition: background-color 0.12s, filter 0.12s; }
 :where([data-look='frosted']) button:where(:not(.link)):hover { background: linear-gradient(var(--f-hi) 0 1px, transparent 1px) var(--f-fill-up); }
@@ -180,6 +205,19 @@
   [data-look='frosted'] .modal { box-shadow: inset 0 1px 0 var(--f-hi), inset 1px 0 0 color-mix(in srgb, var(--f-hi) 55%, transparent), 0 0 0 0.5px rgb(0 0 0 / 0.25), 0 24px 70px var(--f-drop); }
   [data-look='frosted'] .need { box-shadow: inset 0 1px 0 var(--f-hi), inset 1px 0 0 color-mix(in srgb, var(--f-hi) 55%, transparent), var(--lift-1); }
   [data-look='frosted'] .board-col { box-shadow: inset 0 1px 0 var(--f-hi), inset 1px 0 0 color-mix(in srgb, var(--f-hi) 55%, transparent); }
+}
+/* the specular rim: light from the top left catches a surface's edge at that corner and, fainter, the far one (135°),
+   the hairline between. Two layers: the fill on the padding box, the rim on the border box under it (a see-through
+   fill shows it a little: the glass's own tint). Kept with glass-full (no CSS blur over the window's: the rim and the
+   lit top are what make a float read as glass there); Reduce transparency: the flat edge, as before */
+[data-look='frosted'] { --lg-rim: linear-gradient(135deg, light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.32)) 0%, var(--f-edge) 26%, var(--f-edge) 74%, light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.16)) 100%); }
+@media (prefers-reduced-transparency: no-preference) {
+  [data-look='frosted'] .app[data-dz] .sidebar { border-color: transparent; background: linear-gradient(var(--side), var(--side)) padding-box, var(--lg-rim) border-box; }
+  [data-look='frosted'] .app[data-dz] .main { border-color: transparent; background: linear-gradient(var(--app-bg, var(--bg)), var(--app-bg, var(--bg))) padding-box, var(--lg-rim) border-box; }
+  [data-look='frosted'] :is(.menu, .modal) { --lg-fill: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 22%)), transparent); border-color: transparent; background: linear-gradient(var(--lg-fill), var(--lg-fill)) padding-box, var(--lg-rim) border-box; }
+  [data-look='frosted'].glass :is(.menu, .modal) { --lg-fill: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 8%)), transparent); }
+  [data-look='frosted'] .capsule:not(.term-wrap .capsule, .sb-group) { --lg-fill: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), var(--cap-bg))); border-color: transparent; background: linear-gradient(var(--lg-fill), var(--lg-fill)) padding-box, var(--lg-rim) border-box; }
+  [data-look='frosted'] button.primary { border: 1px solid transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)) padding-box, linear-gradient(135deg, rgb(255 255 255 / 0.55), transparent 35%, transparent 65%, rgb(255 255 255 / 0.25)) border-box; }
 }
 /* a row whose agent works (Sidebar.tsx data-run): a short pill of light on its leading edge in the running color,
    breathing in and out; still (lit, no breath) under Motion: None or Reduce motion, paused with the window away. It
