@@ -4,7 +4,7 @@
 import { chmodSync, closeSync, type Dirent, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, sep } from 'node:path'
-import { BRAINSTORM_METHOD, BRAINSTORM_OUTPUT } from '../shared/plans.ts'
+import { BRAINSTORM_METHOD, BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from '../shared/plans.ts'
 import { groupRule } from '../shared/tools.ts'
 import { USAGE } from '../shared/usage.ts'
 import { cliArgv, cliEnv, findProject, LAKI_CLI, log, pluginFiles, q, STORAGE_NOTE } from './core.ts'
@@ -224,7 +224,8 @@ folders outside the repo, each with a README.md: a spec says what to build, a br
 names one (\`Spec: <path>/README.md\`) means: read it and the files beside it first, then do what it says. \`laki plan\`
 lists, reads and writes them (the laki-specs skill: brainstorming with the user, then a spec). Over MCP
 (\`laki mcp\`): \`laki_plans\` lists them, \`laki_plan_read\` reads one, \`laki_plan_new\` writes a new one for the user,
-\`laki_plan_write\` puts a file beside one (ideas, a prototype, a diagram); never README.md or spec.json, the user's.
+\`laki_plan_write\` puts a file beside one (ideas, a prototype, a diagram); never README.md or spec.json, the user's:
+\`laki_plan_edit\` (\`laki plan edit\`) changes the spec itself when they ask, or ticks a step you finished.
 
 Project memory: what Laki keeps about a project for every session in it, the user's items and what agents learned
 (50 each). \`laki memory .\` reads it (claude and codex get it at their start already); when you learn something
@@ -449,11 +450,13 @@ Run the laki CLI through this launcher (an absolute path; keep the quotes): \`"$
     laki plan read . <spec|brainstorm> <slug> [file]    # README.md and the files' names, or one file's text
     laki plan new . <spec|brainstorm> "<title>" -       # a new one for the user, its Markdown on stdin
     laki plan write . <spec|brainstorm> <slug> <file> - # a file beside one, on stdin (never README.md or spec.json)
+    laki plan edit . <spec|brainstorm> <slug> "<find>" "<replace>"  # change the spec itself: a text in it once, replaced
 
 ## Working from one
 
 A prompt that names a spec: read its README.md and the files beside it, then do what it says; ask the user when it's
-unclear. A brainstorm to explore: read the brief and the project's code, then write your options into its folder:
+unclear. Tick each step of its checklist as you finish it (\`laki plan edit . spec <slug> "- [ ] <step>" "- [x] <step>"\`):
+the user sees how far along it is. Change anything else in it only when they ask. ${DIAGRAM_IN_DOC} A brainstorm to explore: read the brief and the project's code, then write your options into its folder:
 
 ${BRAINSTORM_OUTPUT}
 

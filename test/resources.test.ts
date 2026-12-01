@@ -69,6 +69,25 @@ test('resources lists each tab and its processes; an idle agent sleeps, and a me
   c.close()
 })
 
+test("#7 suspend and resume: a worktree's Suspend runs once its agents all sleep, Resume as one wakes, one at a time", async t => {
+  const rig = await fresh(t)
+  const log = join(rig.home, 'scripts.log')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { suspend: `sleep 0.5; echo "suspend $COMPOSE_PROJECT_NAME" >> ${log}`, resume: `echo resume >> ${log}` } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'first turn', 30000)
+  const lines = () => { try { return readFileSync(log, 'utf8').trim().split('\n') } catch { return [] } }
+  await rig.rpc('tabSleep', { tab: tab.id })
+  // woken at once: Resume waits for the Suspend still running
+  await rig.rpc('send', { target: tab.id, text: 'again' })
+  await until(() => lines().length === 2, 'suspend, then resume', 15000)
+  assert.match(lines()[0], /^suspend \S+/) // with the workspace's env
+  assert.equal(lines()[1], 'resume')
+  await until(async () => (await rig.screen(tab.id)).includes('answer: again'), 'it answered', 15000)
+  await sleep(300)
+  assert.equal(lines().length, 2) // nothing more while it's up
+})
+
 test("resources lists what the daemon runs besides tabs, named, and Stop ends a tunnel", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

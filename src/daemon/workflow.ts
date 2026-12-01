@@ -2275,6 +2275,7 @@ const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a) // 
 // At once, unless a matches test waits on the worker: from there on, a Promise
 type Fails = string | undefined
 function whenFails(wf: Workflow, payload: Record<string, unknown>, v?: Record<string, string>): Fails | Promise<Fails> {
+  if (typeof payload.by === 'string' && wf.except?.includes(payload.by.toLowerCase())) return `except: @${payload.by}` // #3
   if (!wf.when?.length) return
   const vars = v ?? eventVars(payload) // only with tests: every event asks each workflow listening
   const tests: Exclude<Branch, 'else'>[] = []
@@ -2411,6 +2412,10 @@ const SAMPLE_EVENTS: Record<string, Record<string, unknown>> = {
   'port.open': { port: 5173, command: 'node vite' },
   'gate.held': { gate: 'ship', widget: 'sample', why: 'the changelog has no line for it' },
   'issue.labeled': { project: { id: 'web', name: 'web' }, number: 128, title: 'The cart total rounds wrong', url: 'https://github.com/acme/web/issues/128', label: 'laki', by: 'octocat', body: 'Adding two items at $0.10 shows $0.30.' },
+  'pr.labeled': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', label: 'laki-review', by: 'octocat' },
+  'pr.unlabeled': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', label: 'laki-review', by: 'octocat' },
+  'pr.review_requested': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', reviewer: 'you', me: true, by: 'octocat' },
+  'pr.new_commits': { project: { id: 'web', name: 'web' }, number: 64, title: 'Faster cart', url: 'https://github.com/acme/web/pull/64', branch: 'faster-cart', sha: '3f2c1a9', by: 'octocat' },
   webhook: { name: 'deploys', event: 'deployment_status', body: { deployment_status: { state: 'failure' } } },
 }
 const SAMPLE_TAB = ['turn.done', 'turn.failed', 'turn.long', 'turn.waiting', 'limit.hit', 'tab.new'] // a tab's events: event.tab too

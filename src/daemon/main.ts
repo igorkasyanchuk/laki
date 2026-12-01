@@ -13,7 +13,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
-import { aiHooks, aiResume, tgRpcs, askExplain, reviewSteps, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceText } from './ai.ts'
+import { aiHooks, aiResume, tgRpcs, askExplain, reviewSteps, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
 import { planChat } from '../shared/plans.ts'
 import { readCapped, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
@@ -68,7 +68,7 @@ import { agentCommands, refreshSkills, skills, skillSet } from './skill.ts'
 import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaSourceRm, quotaSourceSet, quotaToken, usageWho } from './accounts.ts'
 import { quotaUsage, usage } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
-import { planFile, planGet, planList, planNew, planPage, planRm, planSave, planUpload, planWrite } from './plans.ts'
+import { planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
 import { checkAgain, checkStop, checkTidy, goalClear, goalSet, proofShot } from './verify.ts'
 import { contextExcise } from './excise.ts'
@@ -78,6 +78,10 @@ import { capRaises, capTick } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, setWrapper, wrapping } from './keychain.ts'
 import { envNames, envPreWrap } from './envKeys.ts'
+import { elicitAnswer } from './elicit.ts'
+import { wsTools } from './wsTools.ts'
+import { gatedBrowse, gateLog } from './browserGate.ts'
+import { scriptLogs } from './scriptLogs.ts'
 import { secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { flowAnswer, flowEvent, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, urlKeyOk, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
@@ -592,7 +596,8 @@ const api = {
   suggest: (p: In<typeof suggest>) => suggest(p), // #5: laki suggest: an agent's suggested task, a card under its tab (daemon/suggest.ts)
   branchCard: (p: In<typeof prMod.branchCard>) => prMod.branchCard(p), // #8: the Branch changed card's Keep or Switch back
   suggestAnswer: (p: In<typeof suggestAnswer>) => suggestAnswer(p), // its card's Start, Dismiss, and Edit first's workspace made (started): yours
-  browse: (p: In<typeof core.browse>) => core.browse(p),
+  browse: (p: In<typeof core.browse>) => gatedBrowse(p), // #8: a risky step asks first (browserGate.ts)
+  browserGateLog: () => gateLog(), // #8: Settings › Browsers' recent decisions
   timer: (p: In<typeof core.timer>) => core.timer(p),
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p),
   wsRestore: p => core.wsRestore(p.id).then(core.wsOut),
@@ -666,7 +671,7 @@ const api = {
   wsUpdate: (p: In<typeof prMod.wsUpdate>) => prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' }: its base merged in (or its agent told to), or rebased onto; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
   logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id>
-  scriptLogs: () => core.scriptLogs(), // development mode's setup and teardown runs, the last 30 workspaces'
+  scriptLogs: () => scriptLogs(), // development mode's setup and teardown runs, the last 30 workspaces'
   progress: p => core.progress(p),
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
   turnDiff: p => (turnsSeen(p), turnDiff(p)), // Changes' This turn
@@ -683,6 +688,8 @@ const api = {
   alertAnswer: (p: In<typeof alertAnswer>) => alertAnswer(p),
   secretAsk: p => secretAsk(p), // laki secret: resolves as you answer (secrets.ts)
   secretGive: (p: In<typeof secretGive>) => secretGive(p),
+  elicitAnswer: (p: In<typeof elicitAnswer>) => elicitAnswer(p), // #1: an MCP server's card answered
+  wsTools: (p: In<typeof wsTools>) => wsTools(p), // #6: a workspace's MCP servers and skills
   secretForget: (p: In<typeof secretForget>) => secretForget(p), // Settings' kept secrets: Remove (the user's)
   secretKeep: (p: In<typeof secretKeep>) => secretKeep(p), // a prompt box's Pass as a secret: the value into a 0600 file, its path back (the user's, a phone's)
   secretsTidy: p => secretsTidy(p.now), // tests move the clock
@@ -725,6 +732,8 @@ const api = {
   aiKey: (p: In<typeof aiKey>) => aiKey(p),
   aiEndpointKey: (p: In<typeof aiEndpointKey>) => aiEndpointKey(p),
   aiEndpointTest: () => aiEndpointTest(),
+  voiceWords: () => voiceWords(), // #V9: the phrases Laki Speech expects (main's talk key)
+  voiceSuggest: () => voiceSuggest(), // #V9: Settings › Voice's Suggest: words for Your words
   voiceText: (p: In<typeof voiceText>) => voiceText(p), // Settings › Voice's cloud: { audio: WAV in base64 } → { text }
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
   send: async p => {
@@ -980,6 +989,12 @@ const api = {
   planFile: (p: In<typeof planFile>) => planFile(p),
   planUpload: (p: In<typeof planUpload>) => planUpload(p),
   planWrite: (p: In<typeof planWrite>) => planWrite(p), // MCP's and Laki AI's laki_plan_write: never the editor's own files
+  planEdit: (p: In<typeof planEdit>) => planEdit(p), // laki_plan_edit: the spec or brief itself, undone by planUndo
+  planUndo: (p: In<typeof planUndo>) => planUndo(p),
+  planFileRm: async (p: In<typeof planFileRm>) => {
+    await rmAsk(p, `delete ${String(p.path ?? '').slice(0, 80)} from the ${p.kind === 'brainstorm' ? 'brainstorm' : 'spec'} ${String(p.slug ?? '').slice(0, 80)}`, "The file goes: it can't be brought back.") // S5: an agent's asks you
+    planFileRm(p)
+  },
   planRm: async (p: In<typeof planRm> & { name?: string }) => {
     await rmAsk(p, `delete the ${p.kind === 'brainstorm' ? 'brainstorm' : 'spec'} ${String(p.slug ?? p.name ?? '').slice(0, 80)}`, "Its folder and its chat go: it can't be brought back.") // S5: an agent's asks you
     const chat = planChat({ ...p, project: core.findProject(p.project).id }) // chats are by the project's id
@@ -1061,7 +1076,7 @@ const CALL_KEYS = new Set(['from', 'caller', 'byClient', 'now', 'touchTicket', '
 const agentSettingsNo = (p: Record<string, unknown>) => changes(p, k => !AGENT_SETTINGS_OK.has(k) && !CALL_KEYS.has(k))
 // S11: and what puts something on the internet, or runs later or in every new workspace, as you: a tunnel, a share that
 // never ends, a project's scripts, a scheduled task. A shell tab stays (the phone's own terminal: it's the user, signed in)
-const SCRIPT_KEYS = ['setup', 'teardown', 'run', 'test', 'lint', 'format', 'deploy', 'ticket', 'check', 'actions', 'env', 'mcp'] // mcp: a server is a command agents run
+const SCRIPT_KEYS = ['setup', 'teardown', 'suspend', 'resume', 'run', 'test', 'lint', 'format', 'deploy', 'ticket', 'check', 'actions', 'env', 'mcp'] // mcp: a server is a command agents run
 // a projectSet's config replaces the whole: a key left out clears it, an env value sent back masked (S3) is the one kept
 const norm = (k: string, v: unknown, cur: any): unknown => {
   const back = (env: object, was: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(env).map(([n, y]) => [n, y === MASK ? was?.[n] : y]))
@@ -1092,9 +1107,9 @@ const FROM = new Set(['branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', '
   'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
   'safeOff', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'screenLock', 'presence', 'remoteLog', 'diagnostics',
   'agentContext', 'agentContextOpen', 'stateOwn', 'aiState', 'aiNew', 'aiStop', 'aiChats', 'aiOpen', 'aiChatRm', 'aiUnqueue', 'aiContinue', 'studioChatRm',
-  'voiceText', 'projectClone', 'projectNew', 'wsUpdate', 'stopAll', 'dndSet', 'longStop', 'limits', 'tabDraft', 'tabMode', 'accountRm', 'quotaSourceSet', 'quotaSourceRm', 'tabAccount', 'imageRead', 'tabReopen',
+  'voiceText', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'projectClone', 'projectNew', 'wsUpdate', 'stopAll', 'dndSet', 'longStop', 'limits', 'tabDraft', 'tabMode', 'accountRm', 'quotaSourceSet', 'quotaSourceRm', 'tabAccount', 'imageRead', 'tabReopen',
   'hookAdd', 'hookRm', 'hookSecret', 'hookExpose', 'alertShow', 'noticeShow', 'alertAnswer', 'flowFirst', 'flowHold', 'wsSet', 'prompts', 'sideAsk', 'chatList',
-  'chatImport', 'turnUndo', 'turnRewind', 'turnFork', 'contextExcise', 'tabHandover', 'secretAsk', 'secretGive', 'show', 'linkRm', 'tabSet', 'presetSave', 'wsArchive', 'prAct',
+  'chatImport', 'turnUndo', 'turnRewind', 'turnFork', 'contextExcise', 'tabHandover', 'secretAsk', 'secretGive', 'elicitAnswer', 'wsTools', 'show', 'linkRm', 'tabSet', 'presetSave', 'wsArchive', 'prAct',
   'prDraft', 'ship', 'shipDraft', 'send', 'screen', 'scheduleSet', 'scheduleRun', 'scheduleRelease', 'flowAnswer', 'widgetSet', 'widgetCheck', 'widgetRun',
   'widgetAction', 'widgetStore', 'widgetDev', 'widgetEmit', 'widgetToolCall', 'widgetNew', 'widgetFromTerm', 'widgetTerm', 'widgetRestore', 'widgetToolAnswer',
   'aiAnswer', 'answer', 'input', 'attach', 'widgetFileSave', 'remoteStart', 'settingsSet', 'memoryCompact', 'projectSet', 'projectTrust', 'memoryAdd',
@@ -1103,7 +1118,7 @@ const FROM = new Set(['branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', '
   'wsBase', 'bgOutput', 'mcpAppCall', 'agentUpdate', 'wsRm', 'projectRm', 'scheduleRm', 'shareStart', 'fileWrite', 'fileNew', 'fileUndo', 'hunkUndo', 'hunkRedo',
   'tabClose', 'openIn', 'gateRestart', 'tabUnbox', 'projectNetAllow', 'aiKey', 'aiEndpointKey', 'aiEndpointTest', 'cliInstall', 'cliRemove', 'remoteStop',
   'remotePair', 'remoteDeviceRm', 'remoteDeviceSet', 'webhookTest', 'telegramSet', 'telegramPair', 'telegramTest', 'telegramLog', 'resourceStop', 'flowTest', 'prAttach', 'prDetach', 'prLabel', 'portKill', 'quickNew',
-  'planRm', 'noteRm', 'widgetRm', 'noteList', 'noteGet', 'noteFile', 'noteNew', 'noteSave', 'noteRestore', 'noteUpload', 'todoListGet', 'todoListSave',
+  'planRm', 'planFileRm', 'noteRm', 'widgetRm', 'noteList', 'noteGet', 'noteFile', 'noteNew', 'noteSave', 'noteRestore', 'noteUpload', 'todoListGet', 'todoListSave',
   'sampleNew', 'sampleRm', 'hookTick', 'memoryTick', 'reminderTick', 'storageTidy', 'secretsTidy', 'phoneTick', 'aiTick', 'sleepTick', 'spareTick',
   'archiveIdleTick', 'longTurnTick', 'watchLimits', 'scheduleTick', 'eventTick', 'pendingTick', 'remoteTick', 'archivedTidy', 'shareTick', 'tunnelTick',
   'widgetTick', 'factsTick', 'widgetTrashTidy', 'flowTrashTidy', 'flowTick', 'prViewed', 'aiImage', 'sideState', 'studioChats', 'skillSet', 'accountAdd',
@@ -1121,7 +1136,7 @@ const OPEN = new Set(['load', 'keptList', 'agentVersions', 'clientWho', 'voiceMo
   'fileWeb', 'prDiff', 'prFile', 'prFiles', 'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'shareStop', 'tabWake', 'tunnelStop', 'tunnelCheck',
   'resize', 'view', 'detach', 'remoteCheck', 'widgetRender', 'widgetLogs', 'widgetLog', 'widgetLogClear', 'widgetWhat', 'widgetFull', 'widgetTrash',
   'widgetRemix', 'widgetSlug', 'widgetReload', 'widgetFiles', 'widgetPush', 'widgetEvents', 'widgetTools', 'widgetGrantRm', 'widgetRuns', 'widgetAnnotations',
-  'widgetMock', 'planList', 'planNew', 'planGet', 'planSave', 'planFile', 'planUpload', 'planWrite', 'flowList', 'flowTrash', 'flowHistory', 'flowStop',
+  'widgetMock', 'planList', 'planNew', 'planGet', 'planSave', 'planFile', 'planUpload', 'planWrite', 'planEdit', 'planUndo', 'flowList', 'flowTrash', 'flowHistory', 'flowStop',
   'flowGet', 'flowForget'])
 const peers = new WeakMap<Socket, ReturnType<typeof core.peerWho>>() // per connection: a CLI call's, laki mcp's, the app's
 const trees = new WeakMap<Socket, Promise<void>>() // per connection: its tab's agent looked for (core.treeAgent)
@@ -1140,8 +1155,28 @@ const peerOf = (sock: Socket) => {
 // S12: who a connection is: the tab its process is found in; with an agent tab's token (known), that tab when its
 // process is in no tab or can't be found (a detached child's, a launchd job's: the point of the token), but a process
 // found in another tab is that one's (a token read out of another tab's environment names its reader, not its owner)
+// why a socket's caller couldn't be told (callerOf), for its refusal and daemon.log: WHO, or otherLaki's
+const whyNot = new WeakMap<Socket, string>()
+const whySaid = new Set<string>()
+const refuseWho = (sock: Socket, method: string) => {
+  const why = whyNot.get(sock) ?? core.WHO
+  if (why === core.WHO || !whySaid.has(why)) log(`${method} refused: ${why} (port ${sock.remotePort})${why === core.WHO ? '' : ': said once'}`), whySaid.add(why)
+  return new Error(why)
+}
+// a window of another Laki than the one the daemon runs from (a build opened over the installed one's daemon, or the
+// other way round): said so, with what to do, where WHO alone was a puzzle. Its "who's calling" stays: App's Restart
+// and main's update read it. ponytail: macOS's bundles only (an AppImage's path says no app)
+async function otherLaki(pid?: number) {
+  if (!pid || process.platform !== 'darwin') return
+  const exe = (await core.run('/bin/ps', ['-o', 'comm=', '-p', String(pid)]).catch(() => ({ stdout: '' }))).stdout.trim()
+  const app = (x: string) => /^(.*?\.app)\/Contents\//.exec(x)?.[1]
+  const theirs = app(exe)
+  const ours = app(process.execPath)
+  if (!theirs || theirs === ours || !existsSync(join(theirs, 'Contents', 'Resources', 'app', 'out', 'main', 'daemon.js'))) return
+  return `couldn't tell who's calling: this window is another Laki (${theirs}) than the one Laki's daemon runs from (${ours ?? process.execPath}). Restart the daemon from this window to use it, or quit this one and open that`
+}
 const callerOf = async (sock: Socket, known?: Tab) => {
-  const who = await peerOf(sock).catch(() => null)
+  const who = await peerOf(sock).catch(async (e: Error & { pid?: number }) => (whyNot.set(sock, (await otherLaki(e.pid)) ?? e.message), null))
   const peer = who && who.tab
   if (!known && who?.term) await termAsk(who.term) // S1: a terminal of its own: yours once you allowed it
   return known ? (peer && peer.id !== known.id ? peer : known) : peer
@@ -1497,10 +1532,7 @@ async function whoCalls<P>(sock: Socket, method: string, p: P, known?: Tab, app 
   if (!from && !CALLER.has(method)) return p
   if (app) return p // S1: the app's token: yours, no lookup; a from it says only makes it stricter
   const tab = await callerOf(sock, known)
-  if (tab === null || sock.readableEnded || sock.destroyed) {
-    log(`${method} refused: ${core.WHO} (port ${sock.remotePort})`) // a legit caller refused shows here
-    throw new Error(core.WHO)
-  }
+  if (tab === null || sock.readableEnded || sock.destroyed) throw refuseWho(sock, method) // a legit caller refused shows in daemon.log
   const o: Params = p && typeof p === 'object' ? { ...p } : {}
   const said = from ? o.from : o.caller // a process in no tab: what its env says (the CLI's caller())
   // #14: a shell tab's agent, whatever runs in front; once per connection, as its peer (a window's keys are calls)
@@ -1632,7 +1664,7 @@ const ANSWER: Record<string, true | ((p: Params) => string)> = {
   voiceText: true, // the mic on the phone's prompt boxes (Reader's too): your words written down, nothing sent; Telegram's Answer has it
   ...Object.fromEntries('voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen tabSnooze showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList diff baseBranches files fileRead fileSearch fileSearchAll dbRead sourceGuess \
 artifactList skills agentCommands issueList usageDays commits commitDiff prLabels ghCard prThreads prTalk blame fileWeb prDiff prFile prFiles cloudflared usage limits accounts resources screen view resize detach widgetRender widgetLogs widgetFull widgetWhat studioChats widgetFiles widgetEvents widgetTools widgetRuns widgetAnnotations planList planGet planFile noteList noteGet noteFile todoListGet \
-chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookList passkeyOptions passkeyRegister passkeyChallenge passkeyUnlock passkeyPin imageSave failDismiss answer aiAnswer widgetToolAnswer flowAnswer secretGive aiAsk aiNew aiStop aiUnqueue aiOpen aiContinue timer reminderAdd reminderSet reminderRm tabDraft'.split(' ').map(k => [k, true] as const)),
+chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookList passkeyOptions passkeyRegister passkeyChallenge passkeyUnlock passkeyPin imageSave failDismiss answer aiAnswer widgetToolAnswer flowAnswer secretGive elicitAnswer wsTools aiAsk aiNew aiStop aiUnqueue aiOpen aiContinue timer reminderAdd reminderSet reminderRm tabDraft'.split(' ').map(k => [k, true] as const)),
   send: sendOk,
   answer: p => (typeof p?.say === 'string' && p.say.trim() ? 'say why (a message to the agent)' : ''), // No, and say why: a full device's
   wsNew: newOk(false),
@@ -1640,7 +1672,7 @@ chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookL
   wsSet: p => Object.keys(p ?? {}).find(k => !WS_SET.has(k)) ?? '',
   alertAnswer: p => (alertMacOnly(p) ? 'raise or remove a spend cap' : ''), // cap.ts' choices that raise it: the Mac's
 }
-const ANSWER_NO = new Set(['load', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
+const ANSWER_NO = new Set(['load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
   'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm', 'uninstall', 'skillOpen', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog',
   'tabUnbox', 'projectNetAllow', 'clientAdd', 'clientRotate', 'clientRm', 'clientList', 'clientAnswer', 'clientWho', 'events', 'ticketMint', 'diskTidy',
   'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp', 'aiHelp', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'diagnostics', 'agentContext',
@@ -1659,8 +1691,8 @@ const ANSWER_NO = new Set(['load', 'branchCard', 'quotaSourceSet', 'quotaSourceR
   'remoteLog', 'archivedTidy', 'shareTick', 'tunnelTick', 'widgetSet', 'widgetLog', 'widgetLogClear', 'widgetRun', 'widgetRm', 'widgetRestore', 'widgetTrash',
   'widgetUndo', 'widgetRemix', 'widgetSlug', 'studioChatRm', 'widgetAction', 'widgetStore', 'widgetReload', 'widgetFileSave', 'widgetWrite', 'widgetTick',
   'factsTick', 'widgetTrashTidy', 'widgetPush', 'widgetEmit', 'widgetToolCall', 'widgetGrantRm', 'widgetMock', 'widgetDev', 'widgetNew', 'widgetFromTerm',
-  'widgetTerm', 'widgetCheck', 'noteNew', 'noteSave', 'noteRestore', 'noteRm', 'noteUpload', 'todoListSave', 'planNew', 'planSave', 'planUpload', 'planWrite',
-  'planRm', 'mcpAppCall', 'checkAgain', 'checkStop', 'proofShot', 'flowSave', 'flowTrust', 'flowPause', 'flowRm', 'flowRestore', 'flowTrash', 'flowTrashTidy',
+  'widgetTerm', 'widgetCheck', 'noteNew', 'noteSave', 'noteRestore', 'noteRm', 'noteUpload', 'todoListSave', 'planNew', 'planSave', 'planUpload', 'planWrite', 'planEdit', 'planUndo',
+  'planRm', 'planFileRm', 'mcpAppCall', 'checkAgain', 'checkStop', 'proofShot', 'flowSave', 'flowTrust', 'flowPause', 'flowRm', 'flowRestore', 'flowTrash', 'flowTrashTidy',
   'flowRevert', 'flowStart', 'flowEvent', 'flowStop', 'flowHold', 'flowFirst', 'flowTest', 'flowForget', 'flowTick', 'shutdown'])
 for (const k of Object.keys(api)) if (Object.hasOwn(ANSWER, k) === ANSWER_NO.has(k)) throw new Error(`api's ${k} is ${ANSWER_NO.has(k) ? 'in ANSWER and ANSWER_NO' : 'in neither ANSWER nor ANSWER_NO'}: classify it for remote access's answer level (D7)`)
 for (const k of [...Object.keys(ANSWER), ...ANSWER_NO]) if (!Object.hasOwn(api, k)) throw new Error(`ANSWER's or ANSWER_NO's ${k} isn't a method of api`)
@@ -1740,6 +1772,7 @@ function agentNo(method: string, p: Params) {
   else if (method === 'projectSet' && p.allow !== undefined) notAgent(p, "change a project's auto-answer rules (what Laki allows for every agent: the user's, in Settings)")
   else if (method === 'projectSet' && p.alwaysAsk !== undefined) notAgent(p, "change what a project always asks for (the user's, in Settings)")
   else if (method === 'projectSet' && p.costWarn !== undefined) notAgent(p, "change a project's cost warning (the user's, in Settings)")
+  else if (method === 'projectSet' && p.keepRunning !== undefined) notAgent(p, "change whether a host's tabs keep running (the user's, in Settings)")
   else if (method === 'wsSet' && p.important !== undefined) notAgent(p, 'mark a workspace important (its asks come as cards over every app: the user picks which)')
   else if (method === 'projectTrust' && p.hash !== undefined) notAgent(p, "trust a project's .laki.json")
   else if (method === 'memoryAdd' && p.auto === false) notAgent(p, "add to a project's memory as the user's (laki memory add without --mine keeps it as learned)")
@@ -1932,7 +1965,7 @@ async function hookWho(sock: Socket, p: Params, known?: Tab, app = false) {
   }
   if (app) return
   const tab = await callerOf(sock, known)
-  if (tab === null || sock.readableEnded || sock.destroyed) throw new Error(core.WHO)
+  if (tab === null || sock.readableEnded || sock.destroyed) throw new Error(whyNot.get(sock) ?? core.WHO)
   if (tab && tab.id !== p.tab) {
     log(`hook refused: ${tab.id} reported ${String(p.tab).slice(0, 40)}'s state`)
     throw new Error("a tab's state comes from its own agent")
@@ -1965,6 +1998,7 @@ function remoteLine(method: string, p: Params): string | undefined {
   if (method === 'send') return `to ${tabWords(p.target)}: "${clip80(p.text)}"`
   if (method === 'answer') return `answered ${tabWords(p.tab)}: ${clip80(p.label ?? p.pick ?? p.n ?? (p.text !== undefined ? 'its own words' : ''))}`
   if (method === 'secretGive') return `gave ${tabWords(p.tab ?? p.id)} the secret it asked for`
+  if (method === 'elicitAnswer') return `answered ${tabWords(p.tab)}'s MCP server: ${p.action}`
   if (method === 'wsNew') return `new workspace${p.project ? ` in ${p.project}` : ''}${p.prompt ? `: "${clip80(p.prompt)}"` : ''}`
   if (method === 'tabNew') return `new tab in ${p.ws ?? '?'}${p.prompt ? `: "${clip80(p.prompt)}"` : ''}`
   if (method === 'aiAsk') return `asked Laki AI: "${clip80(p.text)}"`

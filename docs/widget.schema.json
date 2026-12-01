@@ -135,6 +135,10 @@
               "gate.held",
               "tool.call",
               "issue.labeled",
+              "pr.labeled",
+              "pr.unlabeled",
+              "pr.review_requested",
+              "pr.new_commits",
               "webhook",
               "custom.*"
             ]

@@ -150,7 +150,10 @@ const HOST_HOOK = `#!/bin/sh
 # so a hook never holds the agent up
 if [ "$1" = running ]; then p={}; elif [ -n "$2" ]; then p=$2; elif [ ! -t 0 ]; then exec 3<&0; p=$(cat <&3 & c=$!; (sleep 1; kill $c) >/dev/null 2>&1 & wait $c); fi
 [ -n "$p" ] || p={}
-printf '\\033]7717;%s;%s;%s\\007' "$LAKI_HOOK" "$1" "$(printf %s "$p" | base64 | tr -d '\\n')" >"$LAKI_TTY" 2>/dev/null
+s=$(printf '\\033]7717;%s;%s;%s\\007' "$LAKI_HOOK" "$1" "$(printf %s "$p" | base64 | tr -d '\\n')")
+# under tmux (Keep tabs running): through it to Laki's terminal (allow-passthrough, its ESC doubled)
+[ -n "$TMUX" ] && e=$(printf '\\033') && s=$(printf '\\033Ptmux;%s\\033\\\\' "$(printf %s "$s" | sed "s/$e/$e$e/g")")
+printf %s "$s" >"$LAKI_TTY" 2>/dev/null
 exit 0
 `
 const hostHooks = (d: string): Hooks => ({ dir: d, argv: [`${d}/hook`], cmd: st => `${q(`${d}/hook`)} ${st}` })
@@ -185,13 +188,31 @@ export function hostTab(ws: Workspace, tab: Tab, o: SpawnOpts, hookKey: string) 
     await spaced(ws.host!)
     writeFileSync(`${f}.go`, '')
   })().catch(e => writeFileSync(`${f}.err`, `\x1b[31m${(e as Error).message}\x1b[0m\r\n`))
-  return [
-    `f=${q(f)}`,
-    'while [ ! -e "$f.go" ]; do [ -e "$f.err" ] && { cat "$f.err"; rm -f "$f.err"; exit 255; }; sleep 0.1; done',
-    'rm -f "$f.go"',
-    `exec ssh ${[...cs.sshF(), ...TAB_SSH, ws.host!, `exec sh "$HOME/.laki-host/${mac()}/run/${key}.sh"`].map(q).join(' ')}`,
-  ].join('\n')
+  const run = `"$HOME/.laki-host/${mac()}/run/${key}.sh"`
+  const wait = [`f=${q(f)}`, 'while [ ! -e "$f.go" ]; do [ -e "$f.err" ] && { cat "$f.err"; rm -f "$f.err"; exit 255; }; sleep 0.1; done', 'rm -f "$f.go"']
+  const ssh = (remote: string) => `ssh ${[...cs.sshF(), ...TAB_SSH, ws.host!, remote].map(q).join(' ')}`
+  if (!keepOn(ws)) return [...wait, `exec ${ssh(`exec sh ${run}`)}`].join('\n')
+  // #2: Keep tabs running: the tab's command in a tmux session there (a server of Laki's own, -L laki: none of your
+  // tmux's options touched), or dtach's, that outlives the connection; ssh's
+  // own failure (255: the link dropped, the lid closed) says Reconnecting… and attaches again, every 3 s; the session
+  // gone (its agent ended) ends the tab as before. Neither on the host: it runs as without the switch. A start ends
+  // the tab's older session first (a Laki restart's: its hooks carry an old key, and the new script would never run).
+  // Through sh -c: the host's login shell may not be a POSIX one (fish)
+  const s = `laki-${tab.id}`
+  const first = `${sessionEnd(s)}; if command -v tmux >/dev/null 2>&1; then exec tmux -L laki new-session -s ${s} sh ${run} \\; set -g status off \\; set -g allow-passthrough on; elif command -v dtach >/dev/null 2>&1; then exec dtach -A /tmp/${s}.sock -z sh ${run}; else exec sh ${run}; fi`
+  const again = `if command -v tmux >/dev/null 2>&1; then exec tmux -L laki attach -t ${s}; elif command -v dtach >/dev/null 2>&1; then exec dtach -a /tmp/${s}.sock -z; fi; exit 1`
+  return [...wait, `${ssh(`sh -c ${q(first)}`)}`, 'while [ $? -eq 255 ]; do', `  printf '\\r\\n\\033[90m[Reconnecting… its agent goes on there]\\033[0m\\r\\n'; sleep 3`, `  ${ssh(`sh -c ${q(again)}`)}`, 'done'].join('\n')
 }
+// #2: Keep tabs running when the connection drops (the project's settings, keepRunning): not a codespace's (its own stop)
+export const keepOn = (ws: Workspace) => ws.codespace === undefined && !!state.projects.find(p => p.id === ws.project)?.keepRunning
+// a closed tab's session there ends with it (else it'd run on, unseen)
+export function hostTabGone(ws: Workspace, tab: Tab) {
+  if (!ws.host || ws.codespace !== undefined) return // the switch off since its start too: its session may still be there
+  const s = `laki-${tab.id}`
+  void sshIn(ws.host, `sh -c ${q(`${sessionEnd(s)}; true`)}`, '').catch(e => log(`ssh ${ws.host}: ${s}: ${(e as Error).message}`))
+}
+// a tab's session there ended: tmux's, or dtach's (its master process, then its socket)
+const sessionEnd = (s: string) => `tmux -L laki kill-session -t ${s} 2>/dev/null; pkill -f "dtach -A /tmp/${s}.sock" 2>/dev/null; rm -f /tmp/${s}.sock`
 
 // tabs' own connections start 300 ms apart per host: sshd drops handshakes past 10 at once (MaxStartups), as a daemon
 // restart with many tabs would make. ponytail: a fixed pace, not a count of handshakes under way

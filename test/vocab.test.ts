@@ -1,7 +1,8 @@
 // #V1: speech-to-text's project words (shared/vocab.ts): the vocabulary, the spoken forms, the fix after the transcript
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { spokenOf, VOCAB_MAX, vocabFix, vocabOf } from '../src/shared/vocab.ts'
+import { spokenOf, VOCAB_MAX, vocabFix, vocabOf, vocabSuggest, yourWords } from '../src/shared/vocab.ts'
+import { voiceFix } from '../src/shared/types.ts'
 
 test("#V1: a project's words in the transcript: whole spoken runs only, never by sound; ordinary sentences as they were", () => {
   const terms = ['checkout-flow', 'useSession', 'fix_cart_total', 'shop', 'Claude Code']
@@ -34,4 +35,13 @@ test("#V1: the vocabulary: the focused workspace's first, its changed files' nam
   for (const no of ['secret-launch', 'in-private-project', 'stealth']) assert.ok(!v.includes(no), `${no}: Recording mode hides it`)
   const many = vocabOf({ workspaces: Array.from({ length: 300 }, (_, i) => ({ id: `w${i}`, name: `ws-${i}`, project: 'p' })), projects: [] })
   assert.equal(many.length, VOCAB_MAX)
+})
+
+test('#V9: your words: a term a line, `term = heard as, …` gives word fixes; suggestions skip yours and words said once', () => {
+  const w = yourWords('Laki = lucky, lakey\n# a note\n\n@backend\npgvector = PG vector')
+  assert.deepEqual(w.terms, ['Laki', '@backend', 'pgvector'])
+  assert.equal(voiceFix('ask lucky about the PG vector index', w.fixes).text, 'ask Laki about the pgvector index')
+  assert.deepEqual(yourWords(), { terms: [], fixes: '' })
+  const prompts = ['fix useSession in checkout-flow', 'useSession again, see README.md', 'checkout-flow is slow', 'once-only here', 'GraphQL and GraphQL']
+  assert.deepEqual(vocabSuggest(prompts, ['shop', 'Laki'], ['laki']), ['shop', 'useSession', 'checkout-flow'])
 })

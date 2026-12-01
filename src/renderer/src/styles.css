@@ -3389,6 +3389,11 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 /* Reader view (Reader.tsx): over the terminal, which stays attached under it */
 .reader { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: var(--fs-3)/1.55 var(--ui-font); }
 .reader-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+/* ▲▼ to your previous / next prompt (Reader.tsx promptJump): the Reader's top right corner, over the scroll, faint until hovered */
+.rd-jump { position: absolute; top: var(--sp-3); right: var(--sp-5); z-index: 2; display: flex; flex-direction: column; gap: var(--sp-1); opacity: .45; transition: opacity var(--t-fast); }
+.rd-jump:hover, .rd-jump:focus-within { opacity: 1; }
+.rd-jump button { width: var(--h-s); height: var(--h-s); padding: 0; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--muted); font-size: var(--fs-1); line-height: 1; }
+.rd-jump button:hover { color: var(--fg); }
 .reader-col { max-width: 760px; margin: 0 auto; padding: 44px 20px var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
 .reader-empty { text-align: center; padding: 40px 0; }
 .rd-you { align-self: flex-end; max-width: 80%; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-xl) var(--r-xl) var(--r-s) var(--r-xl); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -4109,6 +4114,12 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .secret-strip .secret-given { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-1); } /* a kept one's last give, and a workspace that never got it */
 .secret-first { color: var(--waiting); }
 .secret-strip .secret-row :is(select, button) { flex: none; width: auto; white-space: nowrap; } /* Keep it's select and the buttons as wide as their words: the field takes the rest */
+.elicit-strip .elicit-msg { margin: var(--sp-1) 0 var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; } /* #1: an MCP server's form or link (Elicit.tsx) */
+.elicit-strip .elicit-url { overflow-wrap: anywhere; color: var(--accent); }
+.elicit-strip .secret-row input { font-family: inherit; }
+.elicit-strip .elicit-check { align-items: center; } .elicit-strip .elicit-check input { flex: none; width: auto; }
+.elicit-strip .secret-field select { flex: 1; min-width: 0; }
+.check-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; } .check-row input { flex: none; width: auto; } /* #6: Tools…' rows (WsTools.tsx) */
 /* the Reader's card of a turn's changes (Reader.tsx TurnCard) */
 .rd-turn { margin: 4px 0 12px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); }
 .rd-turn-head { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); }

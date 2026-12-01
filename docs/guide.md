@@ -140,7 +140,11 @@ changing it: [AGENTS.md](../AGENTS.md).
   keys and drags are real input, which the page can't tell from yours. Each op says what it caused: the page it moved
   to, popups and links off localhost it refused, the page's console errors, and the lines of text that came and went
   (or *(no changes)*), so the agent needs fewer screenshots. `--expect-url /login` (MCP's `expect_url`) on any op but
-  open says which page it's meant for: on any other it's refused and nothing changes.
+  open says which page it's meant for: on any other it's refused and nothing changes. A step that looks
+  consequential (a click or Enter that would pay or check out, send or post, delete, or change an account; a form with
+  card or password fields) waits for a card: *Allow once*, *Always on this site*, *Deny*. A denial tells the agent not
+  to try again and to ask you. Settings › Security › *Agent browser*: ask for risky steps (the default), for every form
+  too, or never; the sites always allowed (✕ asks again); the recent decisions.
 - **MCP and links**: `laki mcp` gives any MCP client (Claude Code, Codex…) Laki's tools; `laki://` links open
   a workspace, a tab or a page of the app.
 - **Board**: every workspace in a column by what it needs next (Working, Answer, Review, Fix, Merge, Done: the sidebar's rules), and to-dos
@@ -1854,19 +1858,34 @@ laki plan [.]                                   # this project's specs and brain
 laki plan read . brainstorm onboarding [file]   # README.md and its files, or one file
 laki plan new . spec "CSV export" -             # a new one for you, its Markdown on stdin
 laki plan write . brainstorm onboarding ideas.md - < ideas.md   # a file beside one; never README.md
+laki plan edit . spec csv-export "- [ ] Add the button" "- [x] Add the button"   # change the spec itself: a text in it once, replaced
 ```
 
 A **spec** is what you want built, written like a Notion page: headings, checklists, tables, code, images (paste or
-drop them in) and diagrams (type `/` for the menu: flowchart, architecture, state, ER, swimlane, screen flow and
-wireframes, drawn in a full-screen editor). A **brainstorm** is an idea to explore: write the idea, who it's for and
+drop them in) and diagrams (type `/` for the menu: flowchart, sequence, architecture, state, ER, class, swimlane, mind
+map, tree, roadmap board, priority matrix, screen flow and wireframes, drawn in a full-screen editor; a board, a matrix
+and a mind map start with their columns, quadrants and main idea). In the editor an arrow you select gets its own row:
+*Flip* turns it around, *start* and *end* pick what's drawn there (nothing, an arrow, a hollow arrow, a diamond, a
+circle, one, many), *line* runs it stepped, straight or curved; drag its end onto another node or side to move it, and
+the dot on its middle to move that segment (a double click puts it back). A selected node's row changes its shape,
+fill and layer. *Tidy* lays every node out again along its arrows (*Tidy ↓* top down), ⌘Z and ⇧⌘Z undo and redo,
+⌘D duplicates, ⌘A selects all; in a sequence ↑ and ↓ move a message earlier or later. A **brainstorm** is an idea to explore: write the idea, who it's for and
 the constraints, then *Brainstorm with Laki AI* (Laki AI must be on, Settings › AI): it reads the brief and the
 project's code and writes its options beside it (`ideas.md`, a clickable `prototype-<option>.html` per option, and its
-mind map and diagrams as `<name>.diagram.json`: drawn and edited like a spec's), which show under the brief as they come.
+mind map and diagrams as `<name>.diagram.json`: drawn like a spec's, each with *Edit* (the same editor) and a trash),
+which show under the brief as they come.
 
-Each brainstorm has its own chat with Laki AI, in a panel on its right (the ✦ beside *Brainstorm with Laki AI* hides
-it): ask for another option, a darker prototype, a diagram of the flow; it knows which brainstorm it's in: every ask carries
-the brief as it is then (edit it as you talk) and the names of its files, and it reads one (ideas.md, a prototype) when
-it needs to, so "what do you think?" is about this brainstorm. *New chat*
+Each spec and brainstorm has its own chat with Laki AI, in a panel on its right (the ✦ in its head shows and hides it;
+a brainstorm's is open unless you hide it): ask for another option, a darker prototype, a diagram of the flow, or for
+a change to the text itself: a section rewritten, steps added, what's missing found, a diagram drawn into it. The
+buttons over its box ask the usual in a click (a spec: *What's missing?*, *Tighten it*, *Break into steps*, *Add a
+diagram*; a brainstorm: *More options*, *Compare them*, *What next?*: a priority matrix and a roadmap, *Make it a
+spec*). What Laki AI (or an agent, with `laki plan edit`) changes in the text shows in the editor at once, with
+*Undo* on a bar over it until your next edit of your own; every drawing and attachment it didn't touch stays as it
+was. A change that lands while you're typing asks *Load theirs* or *Keep mine*, and is never written over meanwhile.
+The chat knows which one it's in: every ask carries
+the text as it is then (edit it as you talk) and the names of its files, and it reads one (ideas.md, a prototype) when
+it needs to, so "what do you think?" is about this one. *New chat*
 starts over. A chat unused for 12 hours ends: what was said stays to read, and what you type next starts a new chat;
 *Continue it* takes the old one up again (Claude and Codex go on with their session while they still have it). Laki AI
 works on one ask per chat, in up to 4 chats at once.
@@ -1877,8 +1896,8 @@ title (the headings, a checklist of the steps you want, questions to answer). *E
 questions); *The ones Laki comes with* puts them back.
 
 They're on the rail's *Specs* (the status bar's start without the rail, ⌘K) for every project, and on a project's page,
-its *Specs & Brainstorms* tab. The page is one list, newest first, each row with its kind (*spec* or *brainstorm*), its project and
-when it changed: a filter, a project, *All* / *Specs* / *Brainstorms* (with their counts) and *New* ▾ over it. A click
+its *Specs & Brainstorms* tab. The page is one list, newest first, each row with its kind (*spec* or *brainstorm*), its project,
+when it changed and how many of its checklist's steps are ticked (*3/7 steps*: an agent implementing a spec ticks them as it goes): a filter, a project, *All* / *Specs* / *Brainstorms* (with their counts) and *New* ▾ over it. A click
 opens one alone, the page's whole width, with the way back as breadcrumbs at the top (*Specs & Brainstorms › the
 spec*). The ⤢ at the top (⌘⇧⏎) puts the
 page alone in the window, without the sidebar; the width button beside it goes normal, wide, full. It saves as you type,
@@ -1886,7 +1905,7 @@ page alone in the window, without the sidebar; the width button beside it goes n
 diagram's editor Esc does nothing, ⌘S saves, and *Close* asks before dropping changes. Each is a folder outside your repo and its worktrees,
 `<data>/plans/<project>/specs|brainstorms/<name>/`: `spec.json` (the editor's), `README.md` (the same as Markdown,
 written on each save: what agents read; a diagram is its nodes and edges, with its picture in `files/`) and the files
-beside them. A README.md changed by someone else (an agent) since: the spec asks *Load it* or *Keep mine*.
+beside them. A README.md changed by someone else (an agent writing the file) since: the spec asks *Load it* or *Keep mine*; loading it keeps every drawing and attachment whose text is still there.
 
 To hand one to an agent: a spec's *Start* opens the new-workspace page with a prompt naming its README.md (pick the
 agent, change the words, create); *Copy for a prompt* copies a line naming its README.md, to paste into any agent's
@@ -1933,9 +1952,14 @@ name and url); `pr.review` `event.approved` and `event.changes`; `turn.done` `ev
 `flow.ended` `event.run`, `event.workflow.id`, `.name`, `event.status`, `event.why`; `custom.*` `event.data`, what
 `laki widget emit` sent.
 
-Two come from outside Laki. **`issue.labeled`**: someone labels an issue of one of your GitHub projects (Laki reads its
+Some come from outside Laki. **`issue.labeled`**: someone labels an issue of one of your GitHub projects (Laki reads its
 issue events once a minute while a workflow or an extension listens; a restart doesn't fire old ones):
-`event.project`, `event.number`, `.title`, `.url`, `.label`, `.by`, `.body`. **`webhook`**: a POST to one of Settings ›
+`event.project`, `event.number`, `.title`, `.url`, `.label`, `.by`, `.body`. The same read gives any open PR's
+**`pr.labeled`** and **`pr.unlabeled`** (`.label`) and **`pr.review_requested`** (`event.reviewer` or `event.team`;
+`event.me` is true when it's you who's asked); **`pr.new_commits`** comes once a PR's head has stayed put for 5
+minutes after a push (`event.branch`, `event.sha`). A PR that has a workspace here sends its event as that workspace's,
+so a workflow that runs `here` uses it. `except: @dependabot, @release-bot` on a workflow's head line skips events those
+GitHub accounts made (`event.by`). **`webhook`**: a POST to one of Settings ›
 Tunnels › *Webhooks* (a name and a secret each: GitHub's signature, Linear's, or an `X-Laki-Key` header for anything
 else, with `X-Laki-Timestamp` and `X-Laki-Id` if the sender can: one over 10 minutes old, or a copy within 10 minutes, runs nothing): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
 server of their own, never Laki's; *Expose to the internet* puts it, and only it, on a Cloudflare quick tunnel (its
@@ -2027,7 +2051,8 @@ and waits for CI, three tries, then it's yours), *Review a PR* (an agent in plan
 approve it or post the review as a comment), *Feature to PR* (plan, you approve, build, tests with two retries, a PR, its
 checks), *Triage an issue* (`inputs: issue:number`: what it is, how big, where to start, saved to Artifacts), *Nightly
 dependency bumps* (bump, test, a PR: schedule it), *Release notes* (on `pr.merged`, saved to Artifacts) and *Issue
-labelled → a workspace with an agent* (on `issue.labeled` with the label `laki`). A template
+labelled → a workspace with an agent* (on `issue.labeled` with the label `laki`) and *Review requested → a review
+workspace* (on `pr.review_requested` when it's you, bots skipped: an agent checks the PR out and reviews it in plan mode). A template
 opens read only on the canvas; *Use this…* copies it into yours or a project's (its id `-2` when taken), and from then
 on the copy is yours: change it, run it, and its `on:` starts it (untick *Start on events* to leave that line out). A
 template never runs, starts on an event or a schedule, or saves itself; `laki flow ls` lists them as `template`.
@@ -2472,7 +2497,10 @@ settings) and shows a server icon; the toolbar's ⋯ › *Copy path* gives `devb
   of a host's listening ports.
 - Pasted images, attached files and the preview's screenshots are copied to the host for its agent.
 - *Open in*: VS Code, Cursor or Windsurf open the folder there (their Remote - SSH).
-- If the connection drops, the host's tabs end; Enter starts each again (agents resume their chat).
+- If the connection drops, the host's tabs end; Enter starts each again (agents resume their chat). With the project's
+  *Keep tabs running when the connection drops* (its settings › Connection) each tab runs in tmux (or dtach) on the
+  host instead: its agent goes on there, the tab says *Reconnecting…* and attaches again when the host answers. It
+  needs tmux or dtach there (hooks need tmux 3.3 or later); closing the tab ends its session there.
 - Archiving a workspace needs the host reachable (its worktree is removed there); deleting one doesn't.
 - Not on a host yet: ignored files copied into a new worktree (`.worktreeinclude`; a setup script can do it:
   `cp "$LAKI_PROJECT_PATH/.env" .`), new files' lines in the diff size, and the agent skill (agents there have no
@@ -2532,6 +2560,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘⏎ | in the Review tab with every file viewed: the next workspace to review (its bar at the bottom; with comments waiting, ⌘⏎ sends them first) |
 | ⌘⇧F | filter the sidebar: its box gets the keys (again in the box: closed) |
 | ⌥⌘F | search chats: what you and your agents said, in every workspace |
+| ⌥⌘↑ / ⌥⌘↓ | in the Reader: your previous / next prompt (also its faint ▲▼ at the right, once you've sent two) |
 | ⌘[ / ⌘] | back / forward through the pages and workspaces you were on, the last 25 |
 | ⌘L | send a message later: to an agent of the workspace or Laki AI |
 | ↑ in an empty prompt box, ⌥↑ | search your earlier prompts (Settings › Keys › *Prompt history*) |
@@ -2628,7 +2657,9 @@ title large at the top and small in the glass head once you scroll.
   *Sidebar rows* (what a row shows after its name, each on or off, as a right click › *Show ›* does: *Next step* (off
   by default), *Pull request* (GitHub's mark), *Author's picture* with *Your picture on your PRs*, ✓, ✓✓ and 👀,
   *Conflicts*, *Failing checks*, *Overlaps*, *The agent's plan*, *Diff size* (off by default), and where ✓, ✓✓ and 👀
-  go), *Buttons and bars* (*Status bar*: off, none at all, its buttons at the sidebar's foot; *Video button*, *Meme
+  go), *Buttons and bars* (*Status bar*: off, none at all, its buttons at the sidebar's foot; *Memory warning*, off by
+  default: a pill in the status bar while the Mac is short on memory or overloaded, the agents holding the most memory a
+  click from sleep; *Video button*, *Meme
   button*, *Timer button*, each on by default; *Button labels*), *Dock icon* (Laki's, or Dawn, Terminal, Glacier, Bubbles or Neon: the Dock and the app switcher show it
   from the moment Laki opens, after a restart or an update too; Finder keeps the app's own), *Interface* (a preview of a tab, a menu, a tooltip and the status bar, then the font: SF Pro by default, whatever the theme; *The theme's own* gives a theme its own type; Laki's own, Inter, Geist, IBM Plex Sans, Roboto and more, then the developer fonts (the terminal's monospace ones), then every other font on this Mac, the sidebar's and the project names' pickers too; and *Text size*: 9 to 16 px for tabs, menus and dropdowns, the status bar, tooltips and the side panel's tabs as one, theirs by default), *Settings & Help size* (90% to 150%,
   over the terminal font's scaling; ⌘+ / ⌘− / ⌘0 change it while Settings or Help is open), *Accent color* (over the theme's: the
@@ -3088,6 +3119,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   just gets the text. *Word fixes*: names the model keeps getting wrong, a line each, what it writes → what you
   meant (`lucky, lakey → Laki`, `work tree → worktree`); whole words in any case, done in Laki after the transcript
   comes back (nothing more goes to OpenRouter), and the bar says what it changed (⌘Z in the field takes it back).
+  *Your words*: a short list of yours, a line each (repo names, `@backend`, libraries, models), and how it
+  mishears one after `=` if you know (`Laki = lucky, lakey`); used by Cloud and by *On this Mac* (as phrases its
+  recognizer expects), before the word fixes. *Suggest words* offers the names your prompts use often (code names,
+  `kebab-case`, `camelCase`; your projects' names too while *Your project's words* is off); a click adds one. *Fix with Laki AI* (off) sends the text it heard (never the audio) to Laki AI with these
+  words, which puts right the ones it misheard: a call each time you talk, in the call log.
   *Your project's words* (on): workspace, tab, branch and project names, your profiles and the files the focused
   workspace changed go to the model as a hint, and where the transcript has their words (*checkout flow*, *use
   session*) they become the name (*checkout-flow*, *useSession*); only whole runs of words, never a guess by sound. The
@@ -3243,7 +3279,14 @@ tab). Saved as you type:
 - *Memory*: how many items are yours and how many agents learned; *Manage* opens the project page's *Memory* tab.
 - *MCP servers*: tools for this project's agents, each a command (its arguments one per line, its env) or a URL, on for
   every profile or the ones you switch on, on top of Settings › Agents & profiles › *MCP servers* (for every project; a
-  project's of the same name wins). Claude Code and Codex get them by flags as a tab starts, OpenCode in its inline
+  project's of the same name wins). When one asks you something mid-call (a form, or a link to open and sign in),
+  Claude Code's question shows as a card under the tab and in Needs you, with its fields, *Accept*, *Decline* and
+  *Cancel* (*Answer in the terminal* shows Claude's own instead). A workspace's ⋯ › Workspace › *Tools…* picks which of
+  them its agents get, and which skills Claude Code and Codex leave out, from each agent's next start (`laki new
+  --mcp a,b --no-mcp c --no-skill d`; workers an agent starts take its workspace's choice). Settings › Agent skill ›
+  *Share my skills between agents*: the skills you wrote for one agent (`~/.claude/skills`, `~/.codex/skills`,
+  `~/.agents/skills`…) work in Claude Code and Pi tabs too, for that session only, nothing copied into their folders
+  (Codex, Antigravity, Grok, Cursor and Copilot load only their own). Claude Code and Codex get them by flags as a tab starts, OpenCode in its inline
   config, never in their own config files; Antigravity and Grok not yet. Their env shows as •••• once saved; agents
   can't add or change one. *Import from your agents…* (Settings' list) shows the servers Claude Code, Codex, Antigravity
   and OpenCode have in their own configs: the ones you tick are copied in, theirs left as they are; a secret's value is
@@ -3262,6 +3305,9 @@ tab). Saved as you type:
   - *Setup*: runs in each new worktree, e.g. `npm install`; agent and dev tabs wait for it.
     `$LAKI_PROJECT_PATH` is the repo itself, e.g. `cp "$LAKI_PROJECT_PATH/.env" .env`.
   - *Teardown*: runs when a workspace is deleted or archived.
+  - *Suspend*, *Resume* (`.laki.json`'s `suspend`, `resume`): Suspend runs in a worktree once all its agents are asleep
+    (Settings › Resources › *Idle agents*), e.g. `docker compose stop`; Resume as one wakes, e.g. `docker compose
+    start`. Two minutes each at most, one at a time per workspace; not on SSH hosts or in codespaces.
   - *Run*: what ▷ Run starts, e.g. `npm run dev -- --port $PORT`.
   - *Test*, *Lint*, *Format*, *Deploy*: Run ▾'s, e.g. `npm test`; `.laki.json` takes them as `test`, `lint`, `format`
     and `deploy`.
@@ -3506,6 +3552,8 @@ hours with no call. The terminal Laki's daemon was started from shows as *starte
 
 An app outside Laki (a desktop app's MCP server, a script, a launchd job) runs `laki` in no tab and with no terminal of
 its own, so Laki can't tell it from an agent that left its tab, and refuses what's yours (*couldn't tell who's calling*).
+A Laki window opened from another copy of Laki than the one its daemon runs from (a build beside the installed app) is
+refused the same way, and says so: which Laki is which, and to restart the daemon from that window.
 A trusted client is such an app with a token of its own: a name, the things it may do, and a token you can revoke.
 
 ```bash

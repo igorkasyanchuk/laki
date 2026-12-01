@@ -22,7 +22,8 @@ const load = (f: string, env: NodeJS.ProcessEnv) =>
 test('every daemon module loads first without reading another before it is there', async t => {
   const home = mkdtempSync(join(tmpdir(), 'laki-load-'))
   t.after(() => rmSync(home, { recursive: true, force: true }))
-  const env = { ...process.env, HOME: home, LAKI_HOME: join(home, 'data') }
+  // one compile cache for them all (type stripping and V8's code: each still runs every module's top level itself)
+  const env = { ...process.env, HOME: home, LAKI_HOME: join(home, 'data'), NODE_COMPILE_CACHE: join(home, 'cc') }
   const mods = readdirSync(daemon).filter(f => f.endsWith('.ts') && f !== 'main.ts') // main.ts starts the server
   const fails: string[] = []
   for (let i = 0; i < mods.length; i += AT_ONCE) fails.push(...(await Promise.all(mods.slice(i, i + AT_ONCE).map(f => load(f, env)))))

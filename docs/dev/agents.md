@@ -183,7 +183,8 @@ what the view shows on the tab's runtime:
   in memory; this Mac's git workspaces only;
 - every turn kept (F1, `settings.turnsKept`: 50 unset, 0 none, 500 at most; `KEEP_DAYS` 14): `turnEnded` hands each
   turn that changed files to `turnKeep`: `<data>/turns/<ws>.json` (`{ repo, next, turns: TurnKept[] }`: n, tab, name,
-  the prompt's first line (`rt.asked`), started, ended, the trees, counts, the first `TURN_FILES` files, claude's cost
+  the prompt's first line (`rt.asked`) and started (both read as `turnEnded` begins, before its snapshots: a queued
+  prompt starts the next turn meanwhile, and its start once marked sent comments by this turn's diff), ended, the trees, counts, the first `TURN_FILES` files, claude's cost
   from `chatRead`), one change at a time per workspace (`inLine`). The trees stay alive as commits (`commit-tree` on
   the HEAD of then, Laki as author, never signed) under `refs/laki/turns/<ws>/<n>/before` and `/after`: outside
   refs/heads and refs/tags, and every push in the code names its refs (a `git push --mirror` of the user's takes
@@ -290,6 +291,13 @@ you exit*, read from its binary's strings): `bulkPick` (Allow all, Deny all, the
 all and `denyOf` take the last plain no (`plainNo`), and `yesNo` refuses a menu whose first choice is one or that has no
 plain no.
 
+#1 MCP forms and links: claude's `Elicitation` hook (this Mac's only, timeout 11 minutes) runs `laki hook elicit`, which
+waits up to `ELICIT_WAIT` (10 minutes) for the daemon's answer (`daemon/elicit.ts` `elicitWait`: the tab waiting, its
+`elicit` in the view: `shared/elicit.ts` reads the form's flat fields; a nested one, or a link that isn't http(s), goes to
+claude's own dialog). The card (`Elicit.tsx`, under the tab and in Needs you) answers with `elicitAnswer`: accept with
+values checked as their fields say, decline, cancel, or terminal (nothing printed: claude's own dialog). A newer one
+drops the older; the user's alone (AGENT_NO), remote access's page may answer.
+
 ### Sessions
 
 - **Closed tabs** (⇧⌘T): `tabClose` (yours, the app's ⌘W, `laki tab close`) keeps the tab on its workspace's `closed`
@@ -343,6 +351,11 @@ dropped), `send`, `tabWake`) is `spawnTab` `resume`, status running (so `send` q
 quiet and delivers), the ● kept. Enter's restart of an ended agent with a queue sets running too, for the same delivery. `agentOf` and scheduled
 runs count an asleep tab as live. A replaced session's `kill` sends its clients `exit` with code -1, which `Term.tsx`
 takes as "attach again" (a wake, Enter on an ended agent).
+
+#7 Suspend and Resume (`resources.ts` `suspendSync`): once every agent of a worktree workspace is asleep, its project's
+`suspend` script runs there (`wsScript`: its env, two minutes at most, development mode's log); `ws.suspended` is saved,
+and `resume` runs as one is up again (a wake, or a restart's tab started by a look: sleepTick checks). One at a time per
+workspace (`wsQ`). Not on SSH hosts or codespaces. The woken agent starts beside Resume, not after it.
 
 ### Terminal queries
 
@@ -553,6 +566,13 @@ NAME="$LAKI_MCP_<i>_<NAME>"; unset …; exec "$0" "$@"' <command> <args…>`, na
 prompt instead); SECURITY.md says so; gemini, grok and opencode none yet (the page says so). What it sees lists them as
 `scope: 'laki'`, *from Laki*.
 
+#6 A workspace's tools (`daemon/wsTools.ts`): `ws.mcp` (a server's name → on or off over the default: `mcpFor`'s
+third argument, in `mcpOf`) and `ws.skillsOff` (`skillsOffArgs`: claude's `--disallowedTools Skill(<name>)`, codex's
+`-c skills.config=[{name=…,enabled=false}]`), set by Tools… (`wsTools`) or `laki new --mcp/--no-mcp/--no-skill`; a
+workspace an agent makes takes its own workspace's (`toolsNew`, by `from`). #5 Share my skills (`shareSkills.ts`): the
+other agents' skills a Claude Code tab lacks are links in `<data>/shared-skills/skills` (a plugin, `--plugin-dir`),
+rebuilt at each start; a Pi tab gets `--skill` each. Codex and the rest can't take one for a session.
+
 ### Presets
 
 `settings.presets` (default: plain `claude` and `codex`) say how agents start: `agent` (claude, codex,
@@ -744,8 +764,8 @@ aside one of Laki's own stores that won't parse (`OWN`: the data folder's JSON f
 `widget-data/`, `turns/`) as `<name>.broken-<ms>`, logged once; any other file (an account's `.claude.json`, a repo's
 `.laki.json`) is only read. `ai-calls.jsonl` and `memory-compact.jsonl` rotate as `daemon.log` does (`rotateLog`). `daemon.log` goes to `daemon.log.1` past 10 MB when a daemon starts and every 30 minutes while it runs (conn.ts `rotateLog`, main.ts' `logTick`: copied and cut there, since the daemon's stdout holds it open). A full disk (R4): core.ts `save` catches `ENOSPC`/`EDQUOT`, keeps the state in memory, sets the view's `diskFull` (`{ free }`: App's bar over the main area, to Settings › Resources) and tries again at each save and every 30 s (`diskTick`); `worktreeAdd` refuses under 500 MB free (`roomFor`, `statfs`). The app's main process has its own `app.log` beside it (`logLine`: uncaught errors, a renderer or helper process gone, a window that stopped responding; after 10 s of that a dialog offers Wait or Reload). Starting the daemon brings every tab back:
 `claude --resume <id>`, `codex resume <id>`, a few at a time (`restoreAll`: each in `queued`, as `asleep` meanwhile, the
-oldest first; a tracked agent whose `usedAt` (a tab's: made, or `turn()`'s every state but start; `keepShells` saves it at
-shutdown) is older than `sleepAfter` is `dormant`: queued, never started by `nextRestore`, only by `restoreNow`, its view
+oldest first; a tracked agent whose `usedAt` (a tab's: made, or `turn()`'s every state but start and a wake, through `used`: on disk at most
+`USED_SAVE` (a minute) behind, so a crash or a dead battery finds the agents used lately; `keepShells` saves it at shutdown) is older than `sleepAfter` is `dormant`: queued, never started by `nextRestore`, only by `restoreNow`, its view
 `asleep` without `queued`; `RESTORE_GAP` 2.5 s apart, a shell's a tenth; the view's `queued`, the tab's tooltip; `restoreNow` for one a look, a key or a message wakes,
 and every one of a workspace a window shows, `setView`; `LAKI_RESTORE_GAP` 0: all at once, tests'; shutdown clears it). Shells come back with what ran in them: `keepShells`, in `main.ts`'s
 `shutdown` before the sessions are killed, gives each local shell tab `again` (state.json): its front program's

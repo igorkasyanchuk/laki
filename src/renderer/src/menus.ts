@@ -58,6 +58,7 @@ export function menusOf(app: AppBase) {
     { label: 'Rename…', icon: 'pencil', key: 'r', tip: 'Its name in Laki; the branch and folder stay', run: () => setDialog({ renameWs: w.id }) },
     ...((t => (t ? [{ label: 'Rename with AI', icon: 'agent', sub: `${t.name} names it from its PR, else its task`, run: () => aiRename(w, t) } as MenuItem] : []))(liveAgent(w))),
     { label: 'Info', icon: 'info', key: 'i', tip: 'Its path, branch, port, PR and links, in the side panel', run: () => (setWsId(w.id), showInfo(true)) },
+    ...(w.browser === undefined && !isTerm(w) ? [{ label: 'Tools…', icon: 'plug', tip: 'The MCP servers and skills its agents get, from their next start', run: () => setDialog({ wsTools: w.id }) } as MenuItem] : []),
     ...(w.branch && !isTerm(w) ? [{ label: 'Copy branch name', icon: 'copy', key: 'b', tip: w.branch, run: () => copy(w.branch) } as MenuItem] : []),
     ...(w.browser === undefined ? [{ label: 'Copy path', icon: 'copy', key: 'c', hint: (w.host ? `${w.host}:` : '') + shortPath(w.path), tip: (w.host ? `${w.host}:` : '') + w.path, run: () => copy((w.host ? `${w.host}:` : '') + w.path) } as MenuItem] : []),
     ...(canOverlap(w) ? [{ label: 'Check overlaps…', icon: 'gitCompare', key: 'o', tip: "Where its changes meet another worktree's of the project, or what its base gained since it branched", run: () => checkOverlaps(w) } as MenuItem] : []),

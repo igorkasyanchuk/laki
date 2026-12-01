@@ -8,12 +8,12 @@
 import type { Call } from '../../shared/api'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { memo, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { BRAINSTORM_OUTPUT, brainstormPrompt, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planRef } from '../../shared/plans'
+import { BRAINSTORM_OUTPUT, brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planRef } from '../../shared/plans'
 import { type AiMsg, PLAN_KINDS, type Plan, type PlanFile, type PlanKind, type PlanTemplate, type Project } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { Message, openAsks, Tools, turns } from './Ai'
 import { api as daemon, bridge, daemonBase } from './api'
-import { DiagramView } from './diagram'
+import { DiagramEditor, DiagramView } from './diagram'
 import { Markdown } from './MarkdownView'
 import './plans.css'
 import './pagetitle.css'
@@ -38,7 +38,8 @@ export type SpecsApi = {
   pin?: (r: Ref & { title: string }, on: boolean) => void
 }
 type Ref = { project: string; kind: PlanKind; slug: string }
-type Got = { plan: Plan; doc: { title?: string; blocks?: unknown[] } | null; markdown: string; outside: boolean; files: PlanFile[]; key?: string } // key: its prototypes' pages'
+// key: its prototypes' pages'; readmeAt: README.md's time; undo: Laki AI's or an agent's change to it can be taken back (since when)
+type Got = { plan: Plan; doc: { title?: string; blocks?: unknown[] } | null; markdown: string; outside: boolean; readmeAt: number; undo?: number; files: PlanFile[]; key?: string }
 const KIND_WORDS: Record<PlanKind, [string, string]> = { spec: ['Specs', 'spec'], brainstorm: ['Brainstorms', 'brainstorm'] }
 const KIND_SAYS: Record<PlanKind, string> = {
   spec: 'Requirements for a task, written like a Notion page: text, checklists, images, diagrams. Start a workspace from one, or point any agent at it.',
@@ -137,6 +138,7 @@ export function SpecsPage({ projects, at, api, onNav, onClose }: { projects: Pro
         {!project && `${name(p.project)} · `}
         {ago(p.at)}
         {p.files > 0 && ` · ${p.files} file${p.files === 1 ? '' : 's'}`}
+        {p.steps && <span className={p.steps[0] === p.steps[1] ? 'plans-steps done' : 'plans-steps'} data-tip="Its checklists: steps ticked, of all"> · {p.steps[0]}/{p.steps[1]} steps</span>}
       </span>
     </button>
   )
@@ -292,36 +294,86 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
   const [title, setTitle] = useState('')
   const [load, setLoad] = useState<'doc' | 'readme' | null>(null) // a README.md newer than the doc: which the editor shows
   const [asking, setAsking] = useState(false) // its chat's ask is at work: the files every 2 s
-  const [chatOn, setChatOn] = useState(() => stored('laki.planChat', true)) // a brainstorm's side panel
+  const chatKey = at.kind === 'spec' ? 'laki.specChat' : 'laki.planChat'
+  const [chatOn, setChatOn] = useState(() => stored(chatKey, at.kind === 'brainstorm')) // its chat with Laki AI, a side panel: a brainstorm's shows unless hidden
   const [chatErr, setChatErr] = useState('')
   const chat = planChat(at)
-  const pending = useRef<{ blocks: unknown[]; markdown: string } | null>(null)
-  const latest = useRef<{ blocks: unknown[]; markdown: string } | null>(null) // what the editor holds: a title change saves it too
+  type Doc = { blocks: unknown[]; markdown: string; own?: boolean } // own: the page's save of what it just loaded, not the user's edit
+  const pending = useRef<Doc | null>(null)
+  const latest = useRef<Doc | null>(null) // what the editor holds: a title change saves it too
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const titleRef = useRef('')
   titleRef.current = title
   useEffect(() => onTitle(title), [title]) // the breadcrumbs' last
+  // README.md changing under the open page (Laki AI's laki_plan_edit, an agent's): seen is its time as the editor last
+  // loaded or saved it. A newer one loads at once (rev: the editor drawn again), kept as the doc by the page's own save;
+  // with an edit of the user's not saved yet, clash asks which to keep, and no save writes over it meanwhile (planSave's seen)
+  const seen = useRef(0)
+  const busy = useRef(0) // saves on their way: their README.md isn't someone else's
+  const resave = useRef(false)
+  const loadRef = useRef(load)
+  loadRef.current = load
+  const [rev, setRev] = useState(0)
+  const [clash, setClash] = useState(false)
+  const [undoHid, setUndoHid] = useState(0)
+  const mine = () => !!pending.current && !pending.current.own
+  const reload = (g: Got) => {
+    clearTimeout(timer.current)
+    pending.current = null
+    seen.current = g.readmeAt
+    resave.current = true
+    setClash(false)
+    setTitle(g.plan.title)
+    setLoad('readme')
+    setRev(r => r + 1)
+  }
   const get = () =>
     api.call<Got>('planGet', at).then(
-      g => setGot(g),
+      g => {
+        setGot(g)
+        if (busy.current || loadRef.current === null || g.readmeAt <= seen.current) return
+        if (mine()) setClash(true)
+        else reload(g)
+      },
       e => setErr((e as Error).message),
     )
   useEffect(() => {
     api.call<Got>('planGet', at).then(
-      g => (setGot(g), setTitle(g.plan.title), setLoad(g.doc && g.outside ? null : g.doc ? 'doc' : 'readme')),
+      g => {
+        setGot(g)
+        setTitle(g.plan.title)
+        seen.current = g.readmeAt
+        // a README.md newer than the doc: one that can be undone (laki_plan_edit's) loads at once, any other asks
+        resave.current = !!g.doc && g.outside && !!g.undo
+        setLoad(g.doc && g.outside && !g.undo ? null : g.doc && !g.outside ? 'doc' : 'readme')
+      },
       e => setErr((e as Error).message),
     )
   }, [])
   const saving = useRef<Promise<boolean>>(undefined) // the last save: ⌘S after the timer took the change waits for it
-  const flush = () => {
+  // force: over a README.md changed meanwhile (Keep mine, and leaving the page: what the user typed is never dropped)
+  const flush = (force = false) => {
     clearTimeout(timer.current)
     const p = pending.current
     pending.current = null
     // false: not saved (⌘S says nothing), the change kept for the next ⌘S or the page's close unless a newer one came
-    if (p) saving.current = api.call('planSave', { ...at, title: titleRef.current, ...p }).then(() => (onSaved(), true), () => ((pending.current ??= p), false))
+    if (p) {
+      busy.current++
+      saving.current = api
+        .call<{ readmeAt: number }>('planSave', { ...at, title: titleRef.current, blocks: p.blocks, markdown: p.markdown, keepUndo: p.own, seen: force ? undefined : seen.current })
+        .then(
+          r => ((seen.current = r.readmeAt), force && setClash(false), onSaved(), true),
+          e => {
+            if (!p.own) pending.current ??= p // the page's own: the newer README.md loads at the next look
+            if (!p.own && /changed outside/.test((e as Error).message)) setClash(true)
+            return false
+          },
+        )
+        .finally(() => void busy.current--)
+    }
     return saving.current
   }
-  useEffect(() => () => void flush(), []) // leaving it saves
+  useEffect(() => () => void flush(true), []) // leaving it saves
   // ⌘S: now, not 600 ms later (the diagram editor over it takes its own)
   const [saved, setSaved] = useState(false)
   useEffect(() => {
@@ -334,8 +386,8 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
     window.addEventListener('keydown', k)
     return () => (window.removeEventListener('keydown', k), clearTimeout(off))
   }, [])
-  const later = (p: { blocks: unknown[]; markdown: string }) => {
-    latest.current = p
+  const later = (p: Doc) => {
+    latest.current = { blocks: p.blocks, markdown: p.markdown } // without own: a title typed next is the user's edit
     pending.current = p
     clearTimeout(timer.current)
     timer.current = setTimeout(flush, 600)
@@ -359,7 +411,16 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
         api.call('planRm', at).then(() => (api.pinned?.(at) && api.pin!({ ...at, title: '' }, false), onGone()), () => {})
       },
     )
-  const showChat = (on: boolean) => (setChatOn(on), keep('laki.planChat', on))
+  const showChat = (on: boolean) => (setChatOn(on), keep(chatKey, on))
+  // Laki AI's or an agent's changes to it, taken back: the doc and README.md as before the first of them
+  const undo = () => {
+    clearTimeout(timer.current)
+    pending.current = null
+    api.call<Got>('planUndo', at).then(
+      g => (setGot(g), (seen.current = g.readmeAt), (resave.current = false), setClash(false), setTitle(g.plan.title), setLoad(g.doc ? 'doc' : 'readme'), setRev(r => r + 1), onSaved()),
+      e => setErr((e as Error).message),
+    )
+  }
   // an ask in its chat (the panel shows it as it goes): false when refused before it started
   const askAi = (text: string, images: string[] = []) => {
     if (!api.aiOn) return api.aiSettings(), Promise.resolve(false)
@@ -373,7 +434,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
   }
   const brainstorm = p.kind === 'brainstorm'
   return (
-    <div className={`plan w-${width} ${brainstorm && chatOn ? 'with-chat' : ''}`}>
+    <div className={`plan w-${width} ${chatOn ? 'with-chat' : ''}`}>
       <div className="plan-main">
       <div className="plan-head">
         <input
@@ -398,7 +459,7 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
               <Icon name="ai" /> {asking ? 'Brainstorming…' : 'Brainstorm with Laki AI'}
             </button>
           )}
-          {brainstorm && <IconButton icon="ai" title={chatOn ? 'Hide the chat' : 'Chat with Laki AI about it'} on={chatOn} onClick={() => showChat(!chatOn)} />}
+          <IconButton icon="ai" title={chatOn ? 'Hide the chat' : brainstorm ? 'Chat with Laki AI about it' : 'Ask Laki AI to change it: its chat'} on={chatOn} onClick={() => showChat(!chatOn)} />
           <button data-tip={`A line for any agent's prompt, its README.md's path in it: ${shortPath(p.path)}/README.md`} onClick={() => (void flush(), api.copy(planRef(p)))}>
             <Icon name="copy" /> Copy for a prompt
           </button>
@@ -408,32 +469,51 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
       </div>
       <div className="muted small plan-meta">
         {projectName} · {p.kind} · <span className="mono">{shortPath(p.path)}</span>
+        {got.plan.steps && ` · ${got.plan.steps[0]}/${got.plan.steps[1]} steps`}
         {saved && <span className="plan-saved"> · saved</span>}
       </div>
       {asking && !chatOn && (
         <div className="plan-bar">
-          <span className="glyph spin" /> Laki AI is brainstorming: its files show up below as it writes them.
+          <span className="glyph spin" /> {brainstorm ? 'Laki AI is brainstorming: its files show up below as it writes them.' : 'Laki AI is working on this spec: what it changes shows here.'}
           <button className="link" onClick={() => showChat(true)}>
             Show the chat
           </button>
         </div>
       )}
+      {!!got.undo && got.undo !== undoHid && load !== null && !clash && (
+        <div className="plan-bar">
+          <Icon name="ai" /> <span className="grow">Changed for you {ago(got.undo)} (Laki AI or an agent). Your next edit keeps it.</span>
+          <button onClick={undo}>Undo</button>
+          <IconButton icon="x" title="Keep it" onClick={() => setUndoHid(got.undo!)} />
+        </div>
+      )}
+      {clash && (
+        <div className="plan-bar">
+          <Icon name="conflict" /> <span className="grow">README.md changed while you were typing (Laki AI or an agent).</span>
+          <button onClick={() => reload(got)}>Load theirs</button>
+          <button onClick={() => void flush(true)}>Keep mine</button>
+        </div>
+      )}
       {load === null ? (
         <div className="plan-bar">
           <Icon name="conflict" /> README.md changed outside Laki (an agent?).
-          <button onClick={() => setLoad('readme')}>Load it</button>
+          <button onClick={() => ((resave.current = true), setLoad('readme'))}>Load it</button>
           <button onClick={() => setLoad('doc')}>Keep mine</button>
-          <span className="muted small">Loading it brings diagrams back as text.</span>
+          <span className="muted small">Loading it keeps every drawing and attachment whose text is still there.</span>
         </div>
       ) : (
         <StillEditor
-          key={load}
-          initial={load === 'doc' && got.doc ? { blocks: got.doc.blocks } : { markdown: got.markdown }}
+          key={`${load}${rev}`}
+          initial={load === 'doc' && got.doc ? { blocks: got.doc.blocks } : { markdown: got.markdown, keep: latest.current?.blocks ?? got.doc?.blocks }}
           files={{
             upload: f => fileData(f).then(data => api.call<{ path: string }>('planUpload', { ...at, name: f.name, data }).then(r => r.path)),
             resolve: path => api.call<{ image?: string }>('planFile', { ...at, path }).then(r => r.image ?? path),
           }}
-          onReady={d => (latest.current = d)}
+          onReady={d => {
+            latest.current = d
+            if (resave.current) later({ ...d, own: true }) // README.md just loaded: the doc from now on
+            resave.current = false
+          }}
           onChange={(blocks, markdown) => later({ blocks, markdown })}
         />
       )}
@@ -445,12 +525,12 @@ function PlanView({ at, width, api, projectName, onTitle, onSaved, onGone }: { a
           </div>
           {!output.length && <p className="muted small" data-tip={BRAINSTORM_OUTPUT}>Nothing yet. Write the idea above, then Brainstorm with Laki AI; or have any agent write files into the folder.</p>}
           {output.map(f => (
-            <OutFile key={f.path} at={at} dir={p.path} f={f} api={api} pageKey={got.key} />
+            <OutFile key={f.path} at={at} dir={p.path} f={f} api={api} pageKey={got.key} onChange={get} />
           ))}
         </div>
       )}
       </div>
-      {brainstorm && <PlanChat hidden={!chatOn} chat={chat} plan={p} api={api} err={chatErr} ask={askAi} onBusy={setAsking} onClose={() => showChat(false)} />}
+      {<PlanChat hidden={!chatOn} chat={chat} plan={p} api={api} err={chatErr} ask={askAi} onBusy={setAsking} onClose={() => showChat(false)} />}
     </div>
   )
 }
@@ -493,11 +573,11 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
     [d, api.aiOn],
   )
   return (
-    <aside className="plan-chat" hidden={hidden} aria-label="Laki AI on this brainstorm">
+    <aside className="plan-chat" hidden={hidden} aria-label={`Laki AI on this ${plan.kind}`}>
       <div className="plan-chat-head">
         <Icon name="ai" />
         <b className="grow">Laki AI</b>
-        <button className="ai-new" disabled={!d?.chat.length || d.busy} data-tip="Start over: a new chat about this brainstorm" onClick={() => api.call('aiNew', { chat }).then(load, e => setOops(e.message))}>
+        <button className="ai-new" disabled={!d?.chat.length || d.busy} data-tip={`Start over: a new chat about this ${plan.kind}`} onClick={() => api.call('aiNew', { chat }).then(load, e => setOops(e.message))}>
           <Icon name="plus" size={12} /> New chat
         </button>
         <IconButton icon="x" title="Hide the chat" onClick={onClose} />
@@ -505,10 +585,16 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
       <div className="plan-chat-thread" ref={thread} aria-live="polite">
         {!d?.chat.length ? (
           <div className="plan-chat-hello muted small">
-            <p>Talk the idea through: Laki AI reads the brief and the project's code, and writes its options, diagrams, a mind map and prototypes into this brainstorm.</p>
-            <button disabled={!api.aiOn} onClick={() => void ask(brainstormPrompt(plan))}>
-              <Icon name="ai" /> Brainstorm with Laki AI
-            </button>
+            {plan.kind === 'brainstorm' ? (
+              <p>Talk the idea through: Laki AI reads the brief and the project's code, and writes its options, diagrams, a mind map and prototypes into this brainstorm.</p>
+            ) : (
+              <p>Ask Laki AI to work on this spec: find what's missing, rewrite a section, add steps, draw a diagram into it. It reads the spec and the project's code; what it changes shows in the editor, with an Undo.</p>
+            )}
+            {plan.kind === 'brainstorm' && (
+              <button disabled={!api.aiOn} onClick={() => void ask(brainstormPrompt(plan))}>
+                <Icon name="ai" /> Brainstorm with Laki AI
+              </button>
+            )}
             {!api.aiOn && (
               <button className="link" onClick={api.aiSettings}>
                 Turn Laki AI on in Settings › AI
@@ -548,6 +634,15 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
             ))}
           </div>
         )}
+        {api.aiOn && !d?.ended && (
+          <div className="plan-asks" aria-label="Ask in a click">
+            {PLAN_ASKS[plan.kind].map(([words, text]) => (
+              <button key={words} type="button" data-tip={text} onClick={() => void ask(text)}>
+                {words}
+              </button>
+            ))}
+          </div>
+        )}
         <div className={`nw-card nw-composer ai-composer ${api.aiOn ? '' : 'off'}`}>
           <PromptInput
             value={text}
@@ -561,7 +656,7 @@ function PlanChat({ hidden, chat, plan, api, err, ask, onBusy, onClose }: { hidd
             enter
             onBusy={setSaving}
             rows={2}
-            placeholder={d?.chat.length ? 'Ask for more: another option, a darker prototype…' : 'Or say what to explore…'}
+            placeholder={plan.kind === 'spec' ? 'Ask for a change: add a step, rewrite a part, draw the flow…' : d?.chat.length ? 'Ask for more: another option, a darker prototype…' : 'Or say what to explore…'}
             send={
               <button className="primary ai-send" aria-label={`Ask (${sendKeyName()})`} data-tip={d?.busy ? `Queue it (${sendKeyName()}): sent with any others when this answer ends` : sendTip('Ask')} disabled={!api.aiOn || saving || (!text.trim() && !images.length)} onClick={send}>
                 <Icon name="arrowRight" size={14} />
@@ -587,11 +682,13 @@ const fileData = (f: File) =>
 // a file of a brainstorm's: Markdown as a page (its mermaid diagrams drawn), a prototype in a sandboxed frame, a diagram
 // drawn, an image; anything else by name
 const OutFile = memo(OutFileNow, (a, b) => a.f.path === b.f.path && a.f.at === b.f.at && a.dir === b.dir && a.pageKey === b.pageKey) // the files' poll: only a changed one again
-function OutFileNow({ at, dir, f, api, pageKey }: { at: Ref; dir: string; f: PlanFile; api: SpecsApi; pageKey?: string }) {
+function OutFileNow({ at, dir, f, api, pageKey, onChange }: { at: Ref; dir: string; f: PlanFile; api: SpecsApi; pageKey?: string; onChange: () => void }) {
   const ext = f.path.toLowerCase().match(/\.diagram\.json$|\.[^.]+$/)?.[0] ?? ''
   const [body, setBody] = useState<{ text?: string; image?: string } | null>(null)
   const [big, setBig] = useState(false)
+  const [editing, setEditing] = useState(false) // a diagram of its own, in the editor a spec's has
   const [src, setSrc] = useState('')
+  const remove = () => void ask(`Delete ${f.path}?`, { text: "The file goes from this folder: it can't be brought back.", ok: 'Delete', danger: true }).then(y => void (y && api.call('planFileRm', { ...at, path: f.path }).then(onChange, () => {})))
   const page = ext === '.html' || ext === '.htm'
   useEffect(() => {
     if (page) daemonBase().then(b => setSrc(`${b}/plan/${encodeURIComponent(at.project)}/${at.kind}/${at.slug}/${f.path.split('/').map(encodeURIComponent).join('/')}?key=${pageKey ?? ''}&at=${f.at}`))
@@ -610,8 +707,10 @@ function OutFileNow({ at, dir, f, api, pageKey }: { at: Ref; dir: string; f: Pla
       <Icon name={page ? 'globe' : ext === '.md' ? 'file' : diagram ? 'board' : 'image'} />
       <b className="grow mono small">{f.path}</b>
       <span className="muted small">{ago(f.at)}</span>
+      {diagram && <button className="small" data-tip="Change this diagram: move, add, connect" onClick={() => setEditing(true)}>Edit</button>}
       {(page || diagram) && <IconButton icon="maximize" title="Open it big" onClick={() => setBig(true)} />}
       <IconButton icon="folder" title="Show in Finder" onClick={() => api.reveal(`${dir}/${f.path}`.replace(/\/[^/]*$/, ''))} />
+      <IconButton icon="trash" title="Delete this file" onClick={remove} />
     </div>
   )
   return (
@@ -628,9 +727,16 @@ function OutFileNow({ at, dir, f, api, pageKey }: { at: Ref; dir: string; f: Pla
       {body?.image && <img className="out-img" src={body.image} alt={f.path} />}
       {diagram && <DiagramView value={diagram} />}
       {diagram && big && <ReadDiagram value={diagram} title={f.path} onClose={() => setBig(false)} />}
+      {diagram && editing && <EditDiagram value={diagram} onClose={() => setEditing(false)} onSave={d => api.call('planWrite', { ...at, path: f.path, text: JSON.stringify(d, null, 1) }).then(() => (setEditing(false), onChange()))} />}
       {ext === '.diagram.json' && body && !diagram && <p className="warn small">Not a diagram Laki can draw.</p>}
     </div>
   )
+}
+
+// a brainstorm's diagram file in the diagram editor (Esc is the editor's: its Close asks when something isn't saved)
+function EditDiagram({ value, onSave, onClose }: { value: NonNullable<ReturnType<typeof normalizeDiagram>>; onSave: (d: unknown) => Promise<unknown>; onClose: () => void }) {
+  useEscape(() => {})
+  return <DiagramEditor value={value} onCancel={onClose} onSave={async d => void (await onSave(d))} />
 }
 
 function BigPage({ title, src, onClose }: { title: string; src: string; onClose: () => void }) {

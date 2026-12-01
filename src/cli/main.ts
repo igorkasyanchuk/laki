@@ -34,7 +34,8 @@ const choices: string[] = [] // laki alert's --choice, again and again
 const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and again (#7)
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const wsRefs: string[] = [] // laki events' --ws, again and again
-const VALUED = new Set(['why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
+const VALUED = new Set(['mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
+const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
 const BOOL = new Set(['bind', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
@@ -527,6 +528,9 @@ async function main() {
         pr: flags.pr || undefined,
         link: flags.link || undefined, // the PR it's about (a review), not checked out: its primary
         noSetup: !!flags['no-setup'] || undefined, // a worktree without the project's setup script
+        // #6: its MCP servers on (--mcp a,b) or off (--no-mcp c), skills off (--no-skill d); none said: an agent's own workspace's
+        ...((m => Object.keys(m).length && { mcp: m })(Object.fromEntries([...list(flags.mcp).map(n => [n, true]), ...list(flags['no-mcp']).map(n => [n, false])]))),
+        ...((l => l.length && { skillsOff: l })(list(flags['no-skill']))),
         cap: typeof flags.cap === 'string' ? flags.cap : undefined, // its spend cap: 5 ($5), 2M tokens (cap.ts)
         startAt: flags['after-limit'] ? ('limit' as const) : flags.at ? atOrThrow(flags.at) : undefined, // its agent later (the workspace now)
         caller: { ws: process.env.LAKI_WORKSPACE, tab: process.env.LAKI_TAB }, // an agent's (its tab, or typed in a shell: the daemon's agentCaller): the prompt's PRs are only related; yours in a shell aren't
@@ -587,11 +591,11 @@ async function main() {
           if (!ops.includes(plain[0])) throw new Error(`laki browser batch: step ${i + 1}: ${plain[0]} is no op (${ops.join(', ')})`)
           return stepOf(plain[0], plain.slice(1), f)
         })
-        const r = await browseSteps(p => rpc('browse', p, 45000), ws, steps)
+        const r = await browseSteps(p => rpc('browse', p, 110000), ws, steps)
         out(r, stepsSay(r))
         return r.failed && process.exit(1)
       }
-      const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 45000)
+      const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 110000)
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
       return out(r, op === 'text' ? r.text : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : browseSays(r)) // what it caused: read it before a screenshot
     }
@@ -657,9 +661,9 @@ async function main() {
     case 'plan':
     case 'plans': {
       // specs and brainstorms (the laki-specs skill's): laki plan [ls] [<project>|.] | read <project>|. <kind> <slug> [file]
-      // | new <project>|. <kind> "<title>" [text|-] | write <project>|. <kind> <slug> <file> [text|-]; `.` the tab's project
+      // | new <project>|. <kind> "<title>" [text|-] | write <project>|. <kind> <slug> <file> [text|-] | edit <project>|. <kind> <slug> <find> <replace>; `.` the tab's project
       const [a, ...more] = rest
-      const sub = ['ls', 'read', 'new', 'write'].includes(a) ? a : 'ls'
+      const sub = ['ls', 'read', 'new', 'write', 'edit'].includes(a) ? a : 'ls'
       const args = sub === 'ls' && a !== 'ls' ? rest : more
       const v: View = await rpc('state')
       const proj = (ref?: string) => {
@@ -686,6 +690,13 @@ async function main() {
         if (!title) throw new Error('usage: laki plan new <project>|. <spec|brainstorm> "<title>" [text|-]')
         const pl: Plan = await rpc('planNew', { project: proj(ref), kind: kindOf(k), title, text: await body(text) })
         return out(pl, `${pl.kind} ${pl.slug}: ${pl.path}`)
+      }
+      if (sub === 'edit') {
+        // one exact replacement in the spec itself (a step ticked), or its whole body from stdin
+        const [ref, k, slug, find, replace] = args
+        if (!find) throw new Error('usage: laki plan edit <project>|. <spec|brainstorm> <slug> "<find>" "<replace>" | - (the whole body on stdin)')
+        const r = await rpc<{ changed: boolean }>('planEdit', { project: proj(ref), kind: kindOf(k), slug, ...(find === '-' ? { text: await body('-') } : { edits: [{ find, replace: replace ?? '' }] }) })
+        return out(r, r.changed ? `changed ${slug}` : 'nothing to change')
       }
       const [ref, k, slug, file, text] = args
       if (!file) throw new Error('usage: laki plan write <project>|. <spec|brainstorm> <slug> <file> [text|-]')

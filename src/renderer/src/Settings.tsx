@@ -4,7 +4,7 @@
 import { personalOutput, speakable } from '../../shared/speak'
 import { onOutput, outputLabel } from './say'
 import type { Call } from '../../shared/api'
-import { Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
+import { BrowserGate, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
 import type { OpenFrom } from '../../shared/whatsOpen'
 import { FitAddon } from '@xterm/addon-fit'
 import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '../../shared/settingsMap'
@@ -105,6 +105,9 @@ const CTX_LOOKS: [string, string][] = [['line', 'A line under its tab'], ['ring'
 const TABS_AT: [NonNullable<AppSettings['tabsAt']>, string][] = [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']]
 
 export type AppSettings = Paint & {
+  browserGate?: 'off' | 'risky' | 'forms' // #8 (daemon/browserGate.ts)
+  browserAllow?: string[]
+  shareSkills?: boolean // #5: Share my skills between agents (daemon/shareSkills.ts)
   achievements?: AchievementsKept // App's own (earn): App's onSave leaves it out, so an unlock while this page is open stays
   favThemes?: string[] // Appearance's starred themes: a group of their own, first
   editor?: string // an app id from the daemon's list, or 'custom' (editorCmd)
@@ -288,6 +291,7 @@ export type AppSettings = Paint & {
   videoButton?: boolean // the foot's YouTube button (unset: on)
   timerButton?: boolean // the foot's timers button (unset: on)
   statusBar?: boolean // the status bar (unset: on; off: its foot buttons at the sidebar's foot)
+  loadPill?: boolean // the status bar's memory warning (unset: off)
   widgetDirs?: string[] // folders of widgets, besides Laki's own
   widgetAgent?: string // the claude or codex profile an AI source runs (unset: the first claude one)
   widgetHours?: string // when they fetch on their own: 9am-9pm weekdays (unset: always)
@@ -2625,6 +2629,9 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={s.statusBar !== false} onChange={v => set({ statusBar: v })}>
                   <Says title="Status bar" hint="The bar along the bottom: plan limits, ports, the branch and PR, artifacts. Off: none at all, its buttons at the sidebar's foot" />
                 </Switch>
+                <Switch className="switch-row" on={s.loadPill === true} onChange={v => set({ loadPill: v || undefined })}>
+                  <Says title="Memory warning" hint="A pill in the status bar while the Mac is short on memory or overloaded, naming the agents holding the most memory, each a click from sleep. Agents' laki load works either way" />
+                </Switch>
                 <Switch className="switch-row" on={s.videoButton !== false} onChange={v => set({ videoButton: v })}>
                   <Says title="Video button" hint="A YouTube video beside your work, paused and played by timers" />
                 </Switch>
@@ -3053,6 +3060,16 @@ export function SettingsPage(p: {
             </>
           )}
           {sec === 'skill' && p.skill && <SkillSection api={p.skill} />}
+          {sec === 'skill' && (
+            // #5: daemon/shareSkills.ts
+            <Group title="Your skills">
+              <div className="setting-box">
+                <Switch className="switch-row" on={s.shareSkills === true} onChange={v => set({ shareSkills: v || undefined })}>
+                  <Says title="Share my skills between agents" hint="A skill you wrote for one agent (~/.claude/skills, ~/.codex/skills, ~/.agents/skills…) also works in Claude Code and Pi tabs, for that session only: nothing is copied into their folders. Codex, Antigravity, Grok, Cursor and Copilot only load their own folders, so they share theirs but get none. From each tab's next start" />
+                </Switch>
+              </div>
+            </Group>
+          )}
           {sec === 'widgets' && p.widgets && <WidgetsSection api={p.widgets} dirs={s.widgetDirs ?? []} onDirs={widgetDirs => set({ widgetDirs })} hours={s.widgetHours ?? ''} onHours={widgetHours => set({ widgetHours })} onAgent={widgetAgent => set({ widgetAgent })} onLogs={widgetLogs => set({ widgetLogs })} />}
           {sec === 'security' && p.clients && (
             <>
@@ -3060,6 +3077,7 @@ export function SettingsPage(p: {
               {p.clients.view && <WhatsOpen view={p.clients.view} settings={s} openSec={openSec} />}
               <TrustedClients showWorkspaces={p.clients.show} copy={p.clients.copy} />
               <Terminals />
+              <BrowserGate mode={s.browserGate} allow={s.browserAllow} onMode={browserGate => set({ browserGate })} onAllow={browserAllow => set({ browserAllow })} />
             </>
           )}
           {sec === 'tunnels' && p.tunnels && <TunnelsSection named={s.tunnel ?? {}} onNamed={tunnel => set({ tunnel })} check={p.tunnels} other={p.remote && (() => openSec('remote'))} />}

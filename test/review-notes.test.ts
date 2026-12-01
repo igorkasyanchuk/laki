@@ -119,6 +119,31 @@ test("sent comments: the daemon marks each by the agent's next turn (changed her
   assert.equal((await rig.rpc('reviewNotesGet', { ws: ws.id })).notes[0].done, true)
 })
 
+// a queued prompt goes in as the tab goes idle: the turn that just ended is still taking its snapshots then, and read
+// the next turn's start as its own (the comment marked not changed by a turn that began before it was sent)
+test("sent comments: a turn that starts as the last one ends doesn't lend it its start: the comment waits for its own turn", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const file = join(ws.path, 'cart.js')
+  writeFileSync(file, Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n') + '\n')
+  const starts = (prompt: string) => rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt } })
+  const ends = () => rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  await starts('start')
+  await sleep(300) // its snapshot first, as claude's first tool call comes after the hook
+  // sent while it works: its next turn's to answer
+  await rig.rpc('reviewNotesSet', { ws: ws.id, notes: [{ id: 'near', path: 'cart.js', line: 5, side: 'RIGHT', body: 'round it', quote: '+line', sentAt: Date.now(), tab: tab.id, state: 'sent' }] })
+  await ends()
+  await starts('fix the review') // no gap
+  await sleep(300)
+  writeFileSync(file, readFileSync(file, 'utf8').replace('line 5\n', 'line five\n'))
+  await ends()
+  const near = await until(async () => (n => n.state !== 'sent' && n)((await rig.rpc('reviewNotesGet', { ws: ws.id })).notes[0]), 'the comment marked')
+  assert.deepEqual([near.state, near.hunk], ['changed', [5, 5]])
+  assert.equal((await rig.rpc('turnList', { ws: ws.id })).at(-1).prompt, 'fix the review')
+})
+
 test('attachments: a comment\'s pictures and files as 📎 lines; GitHub gets the words and how many stayed', async () => {
   const { attachments, forGitHub } = await import('../src/shared/reviewNotes.ts')
   const body = 'This button looks wrong\n📎 /data/images/a.png\n📎 /data/files/1/spec.pdf\n📎 '

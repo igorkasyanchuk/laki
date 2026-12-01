@@ -4,13 +4,14 @@
 // app window only asks (browse), the daemon's call through it
 import { AGENT_BROWSER, local } from './guards.ts'
 import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts'
+import { FACTS, type GateMode, RISKY, riskOf } from '../shared/browserRisk.ts'
 import { BrowserWindow, ipcMain } from 'electron'
 import { win } from './index.ts'
 
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size } // expect: --expect-url's; size: viewport's
+type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size } // expect: --expect-url's; size: viewport's
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
@@ -120,6 +121,11 @@ async function browseOp(entry: AgentWin, r: Browse) {
     return { url: page.url, png: img.toPNG().toString('base64'), viewport: viewport() }
   }
   if (r.op === 'text') return { ...page, text: await wc.executeJavaScript(`(document.body?.innerText ?? '').slice(0, 20000)`) }
+  // #8: a step that looks consequential waits for your yes (the daemon asks: browserGate.ts); allow: you said yes
+  if (r.gate && r.gate !== 'off' && !r.allow && (r.op === 'click' || r.op === 'check' || r.op === 'select' || (r.op === 'press' && (k => k === 'Enter' || k === ' ')((() => { try { return keyEvent(r.key ?? '').key } catch { return '' } })())))) {
+    const risk = riskOf(await wc.executeJavaScript(pageJs(String(FACTS), r.op === 'press' ? '' : (r.selector ?? ''))).catch(() => null), r.gate)
+    if (risk) throw new Error(`${RISKY}${JSON.stringify({ ...risk, site: new URL(page.url).host })}`)
+  }
   const was = await lines()
   if (r.op === 'back' || r.op === 'forward' || r.op === 'reload') {
     const h = wc.navigationHistory

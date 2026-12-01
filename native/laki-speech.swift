@@ -60,6 +60,8 @@ let request = SFSpeechAudioBufferRecognitionRequest()
 request.requiresOnDeviceRecognition = true
 request.shouldReportPartialResults = true
 if #available(macOS 13, *) { request.addsPunctuation = true }
+// #V9: the words to expect after the locale (your words and the project's: names, branches): the recognizer favors them
+request.contextualStrings = Array(args.dropFirst().prefix(100))
 
 let engine = AVAudioEngine()
 let input = engine.inputNode

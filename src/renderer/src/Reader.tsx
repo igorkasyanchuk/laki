@@ -380,7 +380,13 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     <RunCode.Provider value={runCode}>
     <FileRefs.Provider value={fileRefs}>
     <div className={fading ? 'reader rd-live' : 'reader'}>
-      <div className="reader-scroll" ref={scroll} data-find onScroll={e => (pinned.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40)}>
+      {(said?.filter(x => x.who === 'you').length ?? 0) > 1 && (
+        <div className="rd-jump">
+          <button type="button" data-tip="Your previous prompt (⌥⌘↑; Settings › Keys)" aria-label="Your previous prompt" onClick={e => (j => j && j())(promptJump(-1, e.currentTarget))}>▲</button>
+          <button type="button" data-tip="Your next prompt (⌥⌘↓)" aria-label="Your next prompt" onClick={e => (j => j && j())(promptJump(1, e.currentTarget))}>▼</button>
+        </div>
+      )}
+      <div className="reader-scroll" ref={scroll} data-find onScroll={e => (pinned.current = !e.currentTarget.dataset.jumped && e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40, delete e.currentTarget.dataset.jumped)}>
         <ScrollEdge />
         <DiffFind at={scroll} /> {/* ⌘F: the chat's words, as a diff's (Diff.tsx), from the selection */}
         {/* a picture in a message opens large (one in a link stays the link's), zooming from where it was */}
@@ -675,6 +681,24 @@ function McpApp({ app, tab, api }: { app: App; tab: TabView; api: ReaderApi }) {
       {src && <iframe ref={frame} className="rd-app-frame" title={`${app.server} ${app.tool}`} src={src} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ height: h }} />}
     </div>
   )
+}
+
+// ⌥⌘↑ / ⌥⌘↓ and the Reader's ▲▼: to your previous or next prompt. Up: the one cut off at the top, or the one before it.
+// Which Reader: the one with the focus, else the first in sight. None: false (the keys go on)
+export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => void) {
+  const all = [...document.querySelectorAll<HTMLElement>('.reader-scroll')].filter(x => x.offsetParent)
+  const sc = from?.closest('.reader')?.querySelector<HTMLElement>('.reader-scroll') ?? all.find(x => x.contains(document.activeElement)) ?? all[0]
+  if (!sc) return false
+  return () => {
+    const top = sc.getBoundingClientRect().top
+    const yous = [...sc.querySelectorAll<HTMLElement>('.rd-you')].map(el => ({ el, y: el.getBoundingClientRect().top - top }))
+    const to = dir < 0 ? yous.filter(x => x.y < -4).at(-1) : yous.find(x => x.y > 4)
+    if (!to) return
+    sc.dataset.jumped = '1' // its scroll unpins the Reader (onScroll), or near the bottom it'd snap back there
+    to.el.scrollIntoView({ block: 'start' })
+    to.el.classList.add('rd-hit')
+    setTimeout(() => to.el.classList.remove('rd-hit'), 1200)
+  }
 }
 
 // your message: a long one (a pasted log) folds to 10 lines under a fade, Show more opens it

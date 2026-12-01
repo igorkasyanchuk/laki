@@ -256,6 +256,12 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
 
 **Archive when idle** (`pr.ts` `archiveIdleTick`, 30 min, `settings.archiveIdle` days, `archiveIdleKeepPR`): a worktree on this Mac whose last touch (`usedAt`, a client attached or `lookedAt`, `touchedAt`, `created`) and HEAD's commit are that old, kept for a pin, *Important*, a later start, an open PR, a queue, an agent at work (a terminal's too), a program running in a shell tab (`busyShells`), a dev server, script or port, a live workflow run, unpushed commits (`--not --remotes <base>`) or uncommitted ones; each reason logged once (`idleKept`). `wsArchive` with `by: 'auto'`, so gates hold it; the `archived` event's `idle` is the toast's. `wsRestore` sets `touchedAt`: an Undo counts a full period from there.
 
+#3 PR events (`inbound.ts`): `issueTick`'s issue events feed also gives `pr.labeled`, `pr.unlabeled` and
+`pr.review_requested` (`me`: the reviewer is `gh api user`'s login, `pr.ts` `ghLogin`); `pr.new_commits` comes from the
+open PRs' heads (`gh api -i repos/…/pulls`, with its ETag: `p.prHeads`), a changed head held in `quiet` until it stayed
+put `PR_QUIET` (5 minutes). A PR with a workspace here (`prs`' number) sends its event as that workspace's. A workflow's
+`except:` (lower-case logins) refuses an event whose `by` is one (`workflow.ts` `whenFails`).
+
 ### Disk (Settings › Resources)
 
 `resources.ts` `diskScan`: for each project's workspaces (not a host's), `du -sk` under `nice -n 10`, one path a call

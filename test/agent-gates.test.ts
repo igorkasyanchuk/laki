@@ -3,7 +3,7 @@
 // and Recording mode's private workspaces. test/caller.test.ts proves the from is its process's, whatever it says
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -556,4 +556,32 @@ test("a project's MCP servers are the user's: an agent can't add one; the view s
   await rig.rpc('projectSet', { id: p.id, config: { mcp: shown } }) // sent back as the view had it: the value kept
   const sees = await rig.rpc('agentContext', { agent: 'claude', project: p.id })
   assert.deepEqual(sees.servers.filter((s: any) => s.scope === 'laki').map((s: any) => [s.name, s.command, s.env]), [['docs', 'npx', ['DOCS_TOKEN']]]) // What it sees: names only
+})
+
+// a window of another Laki than the daemon's (a build opened over the installed one's daemon): its refusal says so and
+// what to do, still with "who's calling" (App's Restart reads it), and daemon.log has it once
+test("another Laki's window: refused with which Laki is which, said once in the log", { skip: process.platform !== 'darwin' && 'macOS bundles' }, async t => {
+  const rig = await fresh(t)
+  const { port, token } = rig.info()
+  const other = join(rig.home, 'Other', 'Laki.app')
+  mkdirSync(join(other, 'Contents', 'MacOS'), { recursive: true })
+  mkdirSync(join(other, 'Contents', 'Resources', 'app', 'out', 'main'), { recursive: true })
+  writeFileSync(join(other, 'Contents', 'Resources', 'app', 'out', 'main', 'daemon.js'), '')
+  const bin = join(other, 'Contents', 'MacOS', 'Laki')
+  copyFileSync(process.execPath, bin, constants.COPYFILE_FICLONE) // its process: that bundle's binary
+  const post = `fetch('http://127.0.0.1:${port}/rpc', { method: 'POST', headers: { authorization: 'Bearer ${token}' }, body: ${JSON.stringify(JSON.stringify({ method: 'settingsSet', params: { nextPrompt: true } }))} }).then(r => r.json()).then(r => console.log(r.error))`
+  const call = () =>
+    new Promise<string>(ok => {
+      const c = spawn(bin, ['-e', post], { env: { ...rig.env }, detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+      let out = ''
+      c.stdout.on('data', d => (out += d))
+      c.on('exit', () => ok(out.trim()))
+    })
+  const said = await call()
+  assert.match(said, /^couldn't tell who's calling: this window is another Laki \(.*Other\/Laki\.app\) than the one Laki's daemon runs from/)
+  assert.match(said, /Restart the daemon from this window/)
+  await call()
+  await until(() => rig.out.includes('settingsSet refused: couldn\'t tell who\'s calling: this window is another Laki'), 'in the log')
+  assert.equal(rig.out.split('this window is another Laki').length - 1, 1, 'said once')
+  assert.equal((await rig.rpc('state')).settings.nextPrompt, undefined)
 })

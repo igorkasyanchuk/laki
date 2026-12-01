@@ -6,14 +6,15 @@ import { existsSync, lstatSync, readFileSync, statfsSync } from 'node:fs'
 import { stat, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { cpus, loadavg } from 'node:os'
-import { DISK_LOW, type DiskPart, wsShown, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, SLEEP_AFTER, type Tab } from '../shared/types.ts'
+import { DISK_LOW, type DiskPart, wsShown, type DiskTidyWhat, type DiskUsage, type DiskWs, type Proc, type ProcUse, type Resources, SLEEP_AFTER, type Tab, type Workspace } from '../shared/types.ts'
 import { dir, inRig } from './dir.ts'
 import { alertShow } from './alerts.ts'
 import { archivedTidy, storageTrash } from './archive.ts'
 import { agyChat } from './agentUsage.ts'
 import { scanArtifacts } from './artifacts.ts'
-import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, rt, rtOf, run, save, sessions, spawnTab, state, storageFull, tabStatus } from './core.ts'
+import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, ports, recHidden, prs, procs, projectConfig, queued, restoreNow, childEnv, shell, rt, rtOf, run, save, used, sessions, spawnTab, state, storageFull, tabStatus } from './core.ts'
 import { syncBranches } from './pr.ts'
+import { ranOf, scriptLog } from './scriptLogs.ts'
 import { gitFacts } from './gitTidy.ts'
 import { Session } from './session.ts'
 import { widgetEvent } from './widgets.ts'
@@ -297,6 +298,7 @@ function sleepy(t: Tab, now: number) {
   return !!(min > 0 && s && !s.exited && !asleep.has(t.id) && !s.attachedClients().length && !cantSleep(t) && now - Math.max(rt.get(t.id)?.idleAt ?? now, s.lookedAt) > min * 60000 && ws && !ws.archived && !ws.autoFix && !ws.autoReview && !ws.autoMerge)
 }
 export async function sleepTick(now = Date.now()) {
+  suspendSync() // a restart's tab started by a look (restoreNow): its workspace resumed here
   if (!state.tabs.some(t => sleepy(t, now))) return []
   const tree = trees(await psAll())
   const slept: string[] = []
@@ -317,6 +319,37 @@ function toSleep(t: Tab, s: Session) {
   if (t.preset === 'gemini' && !t.resumeId) (c => c && ((t.resumeId = c), save()))(agyChat(state.workspaces.find(w => w.id === t.workspace)?.path ?? ''))
   asleep.add(id)
   s.end('\r\n\x1b[90m[asleep: ended to free memory · look at it, type or send it a message to resume it]\x1b[0m\r\n')
+  suspendSync()
+}
+
+// #7: a worktree workspace's Suspend or Resume script (suspendSync), as teardown's: in its folder with its env,
+// two minutes at most, its output in development mode's log
+export async function wsScript(ws: Workspace, kind: 'suspend' | 'resume') {
+  const cmd = projectConfig(ws)[kind]
+  if (!cmd || ws.kind !== 'worktree' || !existsSync(ws.path)) return
+  const none: Tab = { id: '', workspace: ws.id, name: '', kind: 'shell' }
+  const at = Date.now()
+  const ran = (code: number | null, text: string) => scriptLog(ws, kind, cmd, at, code, text)
+  await run(shell, ['-lc', cmd], { cwd: ws.path, env: childEnv(ws, none), timeout: 120000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
+}
+// #7: a project's Suspend script (docker compose stop) runs once every agent of a worktree workspace is asleep, its
+// Resume as one is up again; one at a time per workspace, so a quick sleep then wake waits for the suspend.
+// ws.suspended is saved: after a restart only those resume. Not on SSH hosts or codespaces.
+// ponytail: the woken agent starts beside Resume, not after it; make spawnTab wait on wsQ if an agent needs it up first
+const wsQ = new Map<string, Promise<unknown>>()
+export function suspendSync() {
+  for (const ws of state.workspaces) {
+    if (ws.kind !== 'worktree' || ws.host || ws.codespace !== undefined || ws.archived) continue
+    const agents = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent')
+    const live = agents.some(t => !asleep.has(t.id) && (s => !!s && !s.exited)(sessions.get(t.id)))
+    const kind = !ws.suspended && !live && agents.some(t => asleep.has(t.id)) ? 'suspend' : ws.suspended && live ? 'resume' : undefined
+    if (!kind || (kind === 'suspend' && !projectConfig(ws).suspend)) continue
+    ws.suspended = kind === 'suspend' || undefined
+    save()
+    const q = (wsQ.get(ws.id) ?? Promise.resolve()).then(() => wsScript(ws, kind)).catch(e => log(`${kind} ${ws.id}: ${(e as Error).message}`))
+    wsQ.set(ws.id, q)
+    void q.then(() => wsQ.get(ws.id) === q && wsQ.delete(ws.id))
+  }
 }
 
 // Resources' Sleep: now, looked at or not (a dev server it started goes with it: your call)
@@ -342,7 +375,8 @@ export function wake(id: string) {
   if (!queued.has(id)) bgTell(tab, spawnTab(tab, { resume: true }), 'sleep') // its background commands ended with it
   else if (!restoreNow(id)) return false
   Object.assign(rtOf(id), { status: 'running', done })
-  tab.usedAt = Date.now() // looked at, typed in, sent to: back at once after the next restart
+  used(tab) // looked at, typed in, sent to: back at once after the next restart
+  suspendSync()
   changed()
   return true
 }

@@ -1069,7 +1069,9 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   (a page over the main area, like Settings: the new-workspace form), and `ask` (a yes/no in the app's own dialog,
   `AskHost` in App: never `confirm()`, the OS's sheet; its keys stay in it (`stopImmediatePropagation`: not the page's Esc too), Esc or outside is no; a newer one covers it, `waiting`, and it comes back as that closes; `unchoose(tag, i)` closes one on screen or waiting).
 - **`Project.tsx`**: a project's page (a click on its name in the sidebar, its ⋯ › *Open project page*; dialog
-  `{ project, tab? }`: its ⋯ › Settings opens that tab, else the last one, `laki.projectTab`): Notes (panels.tsx' `NotesView`, also the ⋯ › Notes dialog's:
+  `{ project, tab? }`: its ⋯ › Settings opens that tab, else the last one, `laki.projectTab`); its top (`Hero`, Page's
+  `big` as a node; `project.css`): its mark, its name (pagetitle.css' large one), the host, the folder as a chip (a click
+  copies it), *Show in Finder*. Its tabs: Notes (panels.tsx' `NotesView`, also the ⋯ › Notes dialog's:
   an edit saved as it unmounts), Scheduled tasks (Schedules.tsx' rows, a switch each; changes on that page), Memory
   (`Project.memory`, `{ id, text, at, edited, auto, by }`, the whole list through `projectSet`: *Yours* and *Learned by
   agents*, `MEMORY_MAX` each, a learned one's pin keeps it as yours; never in MCP's state or `ls --json`; `MemoryList`, also Settings' Global memory with `global`: yours only) and Settings (SettingsProject.tsx' `ProjectSection`, `noNotes`). The sidebar's
@@ -1878,6 +1880,11 @@ None, else zoom); off a Mac, zoom. ponytail: the talk pill keeps its solid pill:
 and its 39px-round pill would show it as a frame.
 
 ### Sheets, the Reader's polish
+
+#4 Your prompts in a long chat: `Reader.tsx` `promptJump` (⌥⌘↑ / ⌥⌘↓, Settings › Keys' `prevPrompt`, `nextPrompt`; the
+faint ▲▼ `.rd-jump` once you've sent two): up goes to the `.rd-you` cut off at the top or the one before, down to the next
+below the top. Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
+`WsTools.tsx`, #1's card `Elicit.tsx`.
 
 - **A sheet's push-back**: `panels.tsx` `Modal` counts the open ones in `sheets` and sets `html[data-sheet]` (not for a
   Modal inside `.app > aside` or `main`: it would sink with them); styles.css scales `.app > aside` (toward its right

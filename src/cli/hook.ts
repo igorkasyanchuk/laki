@@ -2,12 +2,15 @@
 // the whole CLI (a node start per tool call). It runs as it's loaded: as the entry, or imported by main.ts' `hook`,
 // the same argv either way. It never fails or blocks the agent for more than a second, but for claude's PreToolUse
 // while an extension's tool gate is on (the daemon's tool-gates file, widgetEvents.ts toolGate): up to TOOL_WAIT,
-// then what the daemon answered (a deny, a changed input) printed as claude's JSON; no answer: the call goes
+// then what the daemon answered (a deny, a changed input) printed as claude's JSON; no answer: the call goes. And
+// claude's Elicitation (#1, state elicit: an MCP server's form or link): while its card waits, ELICIT_WAIT at most (the
+// agent waits for you either way); no answer, or the daemon gone: nothing printed, claude asks in its own dialog
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { dataDir, rpc } from '../shared/conn.ts'
 
 const TOOL_WAIT = 3500 // the daemon's TOOL_GATE_MS and its own time
+const ELICIT_WAIT = (Number(process.env.LAKI_ELICIT_WAIT) || 10 * 60_000) + 2000 // the daemon's (core.ts) and its own time
 const [, , , state, extra] = process.argv
 if (state === 'ping') process.exit(0) // doctor's: the command runs, nothing sent
 let quit = setTimeout(() => process.exit(0), 1000) // never hold the agent up
@@ -26,10 +29,12 @@ try {
   }
 } catch {}
 const gated = state === 'running' && (payload as { hook_event_name?: unknown })?.hook_event_name === 'PreToolUse' && existsSync(join(dataDir(), 'tool-gates'))
-if (gated) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), TOOL_WAIT + 100))
+const elicit = state === 'elicit'
+const wait = gated ? TOOL_WAIT : elicit ? ELICIT_WAIT : 700
+if (gated || elicit) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), wait + 100))
 const key = process.env.LAKI_HOOK // this tab's start's (core.ts spawnTab): the daemon takes a tab's state with it only
 // at: when this hook started (the process's start), so the daemon can tell one run in the background that comes late
-const said = await rpc('hook', { tab, state, payload, at: Math.round(performance.timeOrigin), ...(key && { key }) }, gated ? TOOL_WAIT : 700).catch(() => undefined)
+const said = await rpc('hook', { tab, state, payload, at: Math.round(performance.timeOrigin), ...(key && { key }) }, wait).catch(() => undefined)
 // a pipe's write past its buffer ends later (macOS): exit once it's out, a second at most
-if (gated && said && typeof said === 'object' && 'hookSpecificOutput' in said) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), 1000)), process.stdout.write(JSON.stringify(said), () => process.exit(0))
+if ((gated || elicit) && said && typeof said === 'object' && 'hookSpecificOutput' in said) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), 1000)), process.stdout.write(JSON.stringify(said), () => process.exit(0))
 else process.exit(0)

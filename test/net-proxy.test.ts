@@ -83,7 +83,7 @@ test("the proxy: a tab's listed hosts only, by its own password; a refused host 
   r = await ask(one, `GET http://localhost:${webPort}/x HTTP/1.1\r\nHost: localhost:${webPort}\r\nProxy-Authorization: Basic ${auth(one)}\r\nConnection: close\r\n\r\n`)
   assert.match(r.status, /^HTTP\/1\.1 200/)
   assert.match(r.rest, /got \/x no auth/)
-  assert.match((await ask(one, `GET http://evil.example/ HTTP/1.1\r\nHost: evil.example\r\nProxy-Authorization: Basic ${auth(one)}\r\n\r\n`)).status, /^HTTP\/1\.1 403/)
+  assert.match((await ask(one, `GET http://evil.example/ HTTP/1.1\r\nHost: evil.example\r\nProxy-Authorization: Basic ${auth(one)}\r\nConnection: close\r\n\r\n`)).status, /^HTTP\/1\.1 403/)
   // a tab no longer on a list (closed, or its profile changed): refused though its password was right
   delete lists.tab2
   assert.match((await ask(two, CONNECT(`localhost:${port}`, auth(two)))).status, /^HTTP\/1\.1 407/)

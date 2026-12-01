@@ -20,9 +20,9 @@ short version.
   (Settings › Notifications › *An agent loops*).
 - **Projects**: a page each (a click on its name): notes, scheduled tasks, memory (yours and what agents learned, 50 each, given to Claude and Codex at every start) and its
   settings. Each has a badge in the sidebar, ⌘K, the rail and pickers: its repo's logo, icon or favicon (the sharpest found at its root, in public/, static/ or assets/, else one folder down: an SVG first), else two letters of its own on its color (a click changes the letters, icon, picture or color; Settings › Layout › *Project badges* turns them off). *New project…* (Welcome, ⌘K) makes a folder with git and a first commit and adds it.
-- **Specs & Brainstorms**: write what to build like a Notion page (checklists, images, diagrams), from
+- **Specs & Brainstorms**: write what to build like a Notion page (checklists, images, diagrams: flowcharts, sequences, architecture, ER, class, mind maps, roadmaps, a priority matrix, wireframes), from
   your own templates, then start a workspace from it; or brainstorm an idea with Laki AI in a chat beside it, which writes
-  options, a mind map, diagrams and clickable prototypes. Both in one list, filtered by kind, and *New* ▾ for either.
+  options, a mind map, diagrams and clickable prototypes. Either has its chat: ask Laki AI to change the text itself, and undo it. Both in one list, filtered by kind, and *New* ▾ for either.
   Folders outside the repo that any agent can read.
 - **Workflows**: blocks Laki runs for a task, drawn on a canvas or written as Markdown (say, a plan you
   approve, the build, tests until they pass, a PR, CI until green). Blocks can call a model on OpenRouter or a webhook,
@@ -33,9 +33,21 @@ you (a change of only its settings, such as its budget or inputs' defaults, keep
 and resume later; a run in a workspace you have, its
 worktree archived when it's done, each agent block's permission mode, a deleted one in the trash for 30 days,
 `laki flow check` for a repo's CI, and each workflow's runs at a glance (one failing by itself 5 times pauses;
-`laki flow on` turns it on again). Seven templates to start from (fix CI, review a PR, feature to PR, an issue labelled…); events from outside too: a GitHub issue labelled, or a webhook (Settings › Tunnels › *Webhooks*, signatures checked), and a try as if
+`laki flow on` turns it on again). Eight templates to start from (fix CI, review a PR, feature to PR, an issue labelled, review requested…); PR events from GitHub (labelled, your review asked, new commits) and `except: @bots`; events from outside too: a GitHub issue labelled, or a webhook (Settings › Tunnels › *Webhooks*, signatures checked), and a try as if
 on an event, the last one or a sample (`laki flow run --event`), questions answered from the phone, and a budget of
 time and AI money per run (`budget: 60 min, $5`).
+- **Your answer, not the terminal's**: an MCP server's question mid-call (a form, or a link to sign in) is a card
+  under the tab and in Needs you, with real fields, *Accept*, *Decline*, *Cancel*.
+- **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
+  take their lead's. *Share my skills between agents* gives one agent's skills to Claude Code and Pi tabs too.
+- **Sleeping workspaces stop their services**: a project's *Suspend* and *Resume* scripts run as a worktree's agents
+  all sleep and as one wakes (`docker compose stop` / `start`).
+- **Risky browser steps ask first**: an agent's `laki browser` click that would pay, send, delete or change an account
+  waits for *Allow once*, *Always on this site* or *Deny*, with a log in Settings › Security.
+- **Your words for talking**: a vocabulary for dictation (`term = heard as`), suggestions from your projects and
+  prompts, and an optional Laki AI fix of the heard text.
+- **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
+  attaches again after a Wi-Fi blip or a closed lid.
 - **Agents & profiles, accounts**: each agent's profiles (model, effort, account, flags, env, a system prompt of its own), and more than one Claude
   Code or Codex sign-in: a default for new sessions, each account's plan limits (`laki limits` for agents too), a tab restarted on another account
   with its chat, and *Auto fallback*: accounts in an order, a tab at its plan limit going on on the next one by itself. Each added account's two letters in its own color on its tabs (yours, or picked so no two look alike). A `/goal` (Claude Code, Codex): a band with its state and *Pause*, *Resume*, *Clear*, the tab running until the goal stops and one *Goal reached* then. An MCP server that needs a sign-in: a band with *Sign in* too (Codex's `codex mcp login`, Claude Code's `/mcp`). Signed out mid-turn: a band with *Sign in* (the agent's own login, for that tab's account), and the message goes once you're in, wherever you signed in. Cursor as a ready-made profile (`cursor-agent acp`): its models and effort in the new-workspace menus, its chats resumed after a restart. *Versions*: each agent CLI's version and the newest, *Update* (or several at once) in a terminal tab you can watch, a dot on Settings when one is out. *What agents call*: their calls to Laki over the last 7 days, per method, the failing ones first, with the tools none called. On a Mac, a wrapper sandbox (`sandbox-exec`) for an agent with none of its own on: it writes only in its worktree and can't read your keys. Actions, templates and scheduled prompts take `{{branch}}`, `{{path}}`, `{{pr}}` and more.
@@ -164,9 +176,9 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Resources**: memory and CPU for Laki and each agent, a graph of the last minutes; put an idle agent to sleep (now, or after a while) and it wakes as you
   look; the video, extensions, the preview or the floating bubbles stop with a click. A notice before the disk fills up
   (a worktree's disk under 5 GB free, or what you set), *Make room…* opening what each workspace takes, biggest first.
-- **Short on memory**: when the Mac's memory pressure or its load per core is up, a pill in the status bar names the
-  agents holding the most memory, each a click from sleep (*Hide*: till it clears, an hour, today); agents ask
-  `laki load` before a heavy build or test run.
+- **Short on memory**: agents ask `laki load` before a heavy build or test run. With Settings › Layout › *Memory
+  warning* on (off by default), a pill in the status bar names the agents holding the most memory while the Mac's memory
+  pressure or its load per core is up, each a click from sleep (*Hide*: till it clears, an hour, today).
 - **Safe mode**: after the daemon stops three times in a row in its first minute, Laki starts nothing on its own
   (extensions, scheduled tasks, workflows, the PR and port scans) until you pick on its banner: *Turn on without* what
   ran before the crash, or *Turn everything on*. Terminals and agents work meanwhile.

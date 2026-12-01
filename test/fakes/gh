@@ -29,7 +29,10 @@ case "$1" in
     exit 0 ;;
 esac
 case "$1 $2" in
-  "api -i") # issue.labeled's read: $FAKE_GH/issue-events.json, its ETag $FAKE_GH/issue-etag; If-None-Match it: a 304
+  "api -i") # issue.labeled's read: $FAKE_GH/issue-events.json, its ETag $FAKE_GH/issue-etag; If-None-Match it: a 304.
+    # pr.new_commits' (repos/…/pulls?…): $FAKE_GH/pulls.json and pulls-etag the same way
+    case "$3" in *"/pulls?"*) e=$(f pulls-etag); case "$*" in *"If-None-Match: $e"*) [ -n "$e" ] && { printf 'HTTP/2.0 304 Not Modified\r\nEtag: %s\r\n\r\n' "$e"; exit 0; } ;; esac
+      printf 'HTTP/2.0 200 OK\r\nEtag: %s\r\n\r\n' "$e"; f pulls.json || echo '[]'; exit 0 ;; esac
     e=$(f issue-etag); case "$*" in *"If-None-Match: $e"*) [ -n "$e" ] && { printf 'HTTP/2.0 304 Not Modified\r\nEtag: %s\r\n\r\n' "$e"; exit 0; } ;; esac
     printf 'HTTP/2.0 200 OK\r\nEtag: %s\r\n\r\n' "$e"; f issue-events.json || echo '[]'
     exit 0 ;;

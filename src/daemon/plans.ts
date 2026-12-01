@@ -6,7 +6,7 @@
 // The app's Specs page and a project's Specs tab; MCP's laki_plans, laki_plan_read, laki_plan_new, laki_plan_write.
 // ponytail: a removed project's plans stay in <data>/plans (they're the user's documents); a project added again with
 // the same id finds them
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { PLAN_KINDS, type Plan, type PlanFile, type PlanKind, specsOn } from '../shared/types.ts'
@@ -18,7 +18,7 @@ import { urlKey, urlKeyOk } from './widgets.ts'
 type Ref = { project: string; kind: PlanKind; slug: string }
 const FOLDER: Record<PlanKind, string> = { spec: 'specs', brainstorm: 'brainstorms' }
 const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
-const OWN = ['spec.json', 'README.md', '.chat.json'] // the editor's and its chat's: never an agent's to write
+const OWN = ['spec.json', 'README.md', '.chat.json', '.undo.json'] // the editor's and its chat's: never an agent's to write (README.md: planEdit's)
 const WRITABLE = ['.md', '.html', '.txt', '.json', '.csv', '.svg', '.mmd'] // what laki_plan_write may make
 const MAX_WRITE = 2 << 20
 const MAX_TEXT = 2 << 20
@@ -97,9 +97,13 @@ function filesOf(folder: string): PlanFile[] {
   return out.sort((a, b) => b.at - a.at)
 }
 
+// README.md newer than the editor's doc by a second, or no doc: someone else wrote it (an agent, planEdit), and it's the truth
+const outsideOf = (folder: string, doc: unknown) => !doc || mtime(join(folder, 'README.md')) > mtime(join(folder, 'spec.json')) + 1000
 function planOf(project: string, kind: PlanKind, s: string, folder: string, doc = docOf(folder)): Plan {
   const md = read(join(folder, 'README.md'))
-  return { project, kind, slug: s, title: doc?.title || headOf(md) || s, at: Math.max(mtime(join(folder, 'spec.json')), mtime(join(folder, 'README.md'))), path: folder, files: filesOf(folder).length }
+  const boxes = md?.match(/^\s*[-*] \[[ xX]\]/gm) ?? [] // its checklists: how far along it is
+  const title = (outsideOf(folder, doc) && headOf(md)) || doc?.title || headOf(md) || s
+  return { project, kind, slug: s, title, at: Math.max(mtime(join(folder, 'spec.json')), mtime(join(folder, 'README.md'))), path: folder, files: filesOf(folder).length, ...(boxes.length && { steps: [boxes.filter(b => !b.includes('[ ]')).length, boxes.length] as [number, number] }) }
 }
 
 export function planList(o: { project?: string } = {}): Plan[] {
@@ -133,21 +137,75 @@ export function planGet(o: Ref) {
   const folder = folderOf(o)
   const doc = docOf(folder)
   const markdown = read(join(folder, 'README.md')) ?? ''
-  const outside = !doc || mtime(join(folder, 'README.md')) > mtime(join(folder, 'spec.json')) + 1000
   const id = findProject(o.project).id
-  return { plan: planOf(id, o.kind, o.slug, folder, doc), doc, markdown, outside, files: filesOf(folder), key: urlKey(planScope(id, o.kind, o.slug)) } // key: its prototypes' pages
+  // readmeAt: README.md's time (the page loads it again as it moves); undo: planEdit's change can be taken back (since when)
+  return { plan: planOf(id, o.kind, o.slug, folder, doc), doc, markdown, outside: outsideOf(folder, doc), readmeAt: mtime(join(folder, 'README.md')), undo: mtime(join(folder, '.undo.json')) || undefined, files: filesOf(folder), key: urlKey(planScope(id, o.kind, o.slug)) } // key: its prototypes' pages
 }
 const planScope = (project: string, kind: string, slug: string) => `plan:${project}/${kind}/${slug}`
 
-// the editor's save: its blocks and title, and README.md from its Markdown
-export function planSave(o: Ref & { title?: string; blocks: unknown[]; markdown?: string }) {
+// the editor's save: its blocks and title, and README.md from its Markdown. seen: README.md's time as the editor last
+// had it: a newer one (an agent's or planEdit's change meanwhile) is never written over, the page asks which to keep.
+// keepUndo: the page's own save of what planEdit wrote (not the user's edit, which ends that undo)
+export function planSave(o: Ref & { title?: string; blocks: unknown[]; markdown?: string; seen?: number; keepUndo?: boolean }) {
   on()
   if (!Array.isArray(o.blocks)) throw new Error('blocks: a list')
   const folder = folderOf(o)
-  const title = String(o.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || o.slug
+  const readme = join(folder, 'README.md')
+  if (typeof o.seen === 'number' && mtime(readme) > o.seen) throw new Error('README.md changed outside the editor')
+  const title = cleanTitle(o.title) || o.slug
   writeAtomic(join(folder, 'spec.json'), JSON.stringify({ title, blocks: o.blocks }))
-  writeAtomic(join(folder, 'README.md'), `# ${title}\n\n${String(o.markdown ?? '').trim()}\n`)
-  return planOf(findProject(o.project).id, o.kind, o.slug, folder)
+  writeAtomic(readme, `# ${title}\n\n${String(o.markdown ?? '').trim()}\n`)
+  if (!o.keepUndo) rmSync(join(folder, '.undo.json'), { force: true })
+  return { ...planOf(findProject(o.project).id, o.kind, o.slug, folder), readmeAt: mtime(readme) }
+}
+const cleanTitle = (t: unknown) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
+
+// Laki AI's or an agent's change to the spec or brief itself (laki_plan_edit, `laki plan edit`): README.md's body with
+// each edit's find (there exactly once) replaced, or all of it as text; a new title. What it was (the doc and README.md)
+// is kept as .undo.json until the user's next edit of their own: planUndo. The open page loads it at once
+export function planEdit(o: Ref & { edits?: { find: string; replace: string }[]; text?: string; title?: string }) {
+  on()
+  const folder = folderOf(o)
+  const readme = join(folder, 'README.md')
+  const md = read(readme) ?? ''
+  let body = typeof o.text === 'string' ? o.text.replace(/^\s*#\s+.*\n+/, '') : md.replace(/^#\s+.*\n+/, '')
+  for (const e of Array.isArray(o.edits) ? o.edits : []) {
+    const find = String(e?.find ?? '')
+    const n = find ? body.split(find).length - 1 : 0
+    if (n !== 1) throw new Error(`${JSON.stringify(find.slice(0, 80))} is ${n ? `there ${n} times: give more of the text around it` : 'not in it: read it again (it may have changed), and copy the text exactly'}`)
+    body = body.replace(find, () => String(e.replace ?? ''))
+  }
+  const next = `# ${cleanTitle(o.title) || headOf(md) || docOf(folder)?.title || o.slug}\n\n${body.trim()}\n`
+  if (Buffer.byteLength(next) > MAX_WRITE) throw new Error('over 2 MB')
+  if (next === md) return { changed: false, folder }
+  const undo = join(folder, '.undo.json')
+  if (!existsSync(undo)) writeAtomic(undo, JSON.stringify({ doc: docOf(folder), markdown: md })) // several edits in a row: back to before the first
+  writeAtomic(readme, next)
+  const newer = new Date(Math.max(Date.now(), mtime(join(folder, 'spec.json')) + 1500)) // past planGet's outside, whenever the editor last saved
+  utimesSync(readme, newer, newer)
+  return { changed: true, folder }
+}
+
+// the page's Undo of planEdit's changes: the doc and README.md as they were before the first of them
+export function planUndo(o: Ref) {
+  on()
+  const folder = folderOf(o)
+  const was = readJson(join(folder, '.undo.json'))
+  if (!was || typeof was.markdown !== 'string') throw new Error('nothing to undo')
+  if (was.doc) writeAtomic(join(folder, 'spec.json'), JSON.stringify(was.doc))
+  else rmSync(join(folder, 'spec.json'), { force: true })
+  writeAtomic(join(folder, 'README.md'), was.markdown)
+  rmSync(join(folder, '.undo.json'), { force: true })
+  return planGet(o)
+}
+
+// the page's Delete of one of its files (a brainstorm's output, an attachment), after its confirm: never the editor's own
+export function planFileRm(o: Ref & { path: string }) {
+  on()
+  const folder = folderOf(o)
+  const abs = inside(folder, String(o.path ?? '').trim())
+  if (OWN.includes(relative(folder, abs)) || !statSync(abs, { throwIfNoEntry: false })?.isFile()) throw new Error(`${o.path}: not a file of it to delete`)
+  rmSync(abs)
 }
 
 // a file of it: text (2 MB at most), an image as a data URL (10 MB), else its size

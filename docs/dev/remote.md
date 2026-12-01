@@ -62,6 +62,13 @@ A project with `host` (`projectAdd` `host:path`, `REMOTE` in `shared/types.ts`: 
   scope says `gh auth refresh -s codespace`. Tested with `test/fakes/gh`'s `codespace` (its create clones the
   project into `$LAKI_CS_ROOT/<repo>`, a state file each) and `fakes/ssh` in `test/ssh.test.ts`.
 
+#2 Keep tabs running (`project.keepRunning`, its settings › Connection; `hosts.ts` `keepOn`): `hostTab`'s command runs
+in `tmux -L laki new-session -A -s laki-<tab>` there (status off, allow-passthrough on: the host hook wraps its OSC in
+tmux's DCS passthrough when `$TMUX` is set), else `dtach -A`, else as before. Here, ssh's exit 255 (its own failure)
+prints *Reconnecting…* and attaches again every 3 s; any other exit ends the tab as before. Closing the tab kills its
+session there (`hostTabGone`). Hooks need tmux 3.3+ (allow-passthrough). test/host-keep.test.ts drops the fake ssh with
+USR1.
+
 ### Tunnels
 
 Expose to the world (`remote.ts` `tunnelStart`): `cloudflared tunnel --no-autoupdate --url http://localhost:<port>

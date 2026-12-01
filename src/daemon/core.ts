@@ -11,8 +11,13 @@ import type { ReviewNote } from '../shared/reviewNotes.ts'
 import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { chmod, copyFile, lstat, readdir, readFile, readlink, rm, symlink } from 'node:fs/promises'
-import { accessSync, appendFileSync, chmodSync, closeSync, constants as fsConstants, copyFileSync, linkSync, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, chmodSync, closeSync, constants as fsConstants, copyFileSync, linkSync, existsSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, release, tmpdir, userInfo } from 'node:os'
+import type { ElicitView } from '../shared/elicit.ts'
+import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
+import { ranOf, scriptLog } from './scriptLogs.ts'
+import { claudeShared, sharedFor as skillsShared, shareOn } from './shareSkills.ts'
+import type { GateMode } from '../shared/browserRisk.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY } from '../shared/ask.ts'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +29,7 @@ import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, keyEvent, 
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, FILE_MAX, GOAL_SAYS, type GoalState, fillVars, STORAGE_DAYS, type Card, type ClosedTab, flowsOn, type Gate,
   type GateHeld, IMAGE_DAYS, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, neverAsks, permArgs, permInArgs,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, type Net, NET_OK, NET_NO, NET_HOST, netList, type PR, type PRAllow, prAllows, type Preset,
-  ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript, type ScriptRun,
+  ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type MachineLoad, type View, type TurnChanges, type TabLoop, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, VIEWPORTS, viewportOf, type TabStuck } from '../shared/types.ts'
 import { CAPS } from '../shared/caps.ts'
@@ -73,7 +78,7 @@ import { scanNow } from './usageScan.ts'
 import { capOver, capParse, capSet, capToolEnd, capView, costWarnParse, wsCost } from './cap.ts'
 import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, inside, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, startPending } from './schedule.ts'
-import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
+import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
 import { ghRepos, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
@@ -81,7 +86,8 @@ import { alertShow } from './alerts.ts'
 import { hookCause, type HookWhy, nativeAgrees } from './hookHealth.ts'
 import { spotlightSet, tmSet } from './backup.ts'
 import { ownBoxOn, WRAP_NET, wrapProfile, wrapRefused } from '../shared/wrap.ts'
-import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpOk, openCodeMcp } from '../shared/mcp.ts'
+import { claudeMcpConfig, codexMcpArgs, type McpServer, mcpAll, mcpFor, mcpOk, openCodeMcp, skillsOffArgs } from '../shared/mcp.ts'
+import { toolsNew } from './wsTools.ts'
 import { SHELL_DIRS, SHELL_KINDS, shellKind, shellWord } from '../shared/shells.ts'
 import { proxyDrop, proxyFor, proxyUp } from './netProxy.ts'
 import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
@@ -174,7 +180,7 @@ export type Runtime = { stuck?: TabStuck /* #3: why this worker can't go on (stu
   project rule answered */; failed?: string; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
   last?: string; seen?: number; escAt?: number; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
-  published?: Published[]; later?: NodeJS.Timeout; bg?: number; compacting?: number; asked?: string; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' };
+  published?: Published[]; later?: NodeJS.Timeout; bg?: number; compacting?: number; asked?: string; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
   // changes: what its last turn changed (turns.ts); secret: what it asks you for (secrets.ts, laki secret); asked: its last prompt (claude's UserPromptSubmit,
@@ -395,7 +401,13 @@ export function roomFor(at: string, what: string) {
   const free = inRig() && existsSync(join(dir, 'test-disk-full')) ? 0 : freeBytes(at)
   if (free !== undefined && free < DISK_FLOOR) throw new Error(`the disk has ${Math.round(free / 1e6)} MB free: not enough to ${what}. Free some space (Settings › Resources shows what Laki holds), then try again`)
 }
+// a tab's use (usedAt) on disk at most USED_SAVE behind: a crash (the battery out, no shutdown to save it) finds the
+// agents you used lately and restoreAll brings them back at once, not asleep as unused since some older save
+const USED_SAVE = Number(process.env.LAKI_USED_SAVE_MS ?? 60_000)
+let savedAt = 0
+export const used = (tab: Tab, now = Date.now()) => void ((tab.usedAt = now), now - savedAt >= USED_SAVE && save())
 export function save() {
+  savedAt = Date.now()
   try {
     if (inRig() && existsSync(join(dir, 'test-disk-full'))) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
     // a name of its own each save (this pid and 4 random bytes): a second daemon, or a copy a crash left, never shares it
@@ -473,6 +485,9 @@ export function hookFiles(h: Hooks): Record<string, string> {
       // a permission ask as it's shown, with the tool and its input (turn: the tab's perm); laki hook prints nothing for
       // it, so claude asks in its own menu as before. ponytail: a host's Write sends its whole file through the terminal
       PermissionRequest: c('waiting', '*'),
+      // #1: an MCP server's form or link: a card while laki hook waits for it (elicitWait); this Mac's only (a host's
+      // script sends nothing back)
+      ...(local && { Elicitation: [{ hooks: [{ type: 'command', command: h.cmd('elicit'), timeout: ELICIT_HOOK_S }] }] }),
       Stop: c('idle'),
       StopFailure: c('failed'),
       PreCompact: c('compacting'), // a long chat summed up (auto or /compact): the tab says so until the next hook
@@ -1098,6 +1113,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(r.suggest && idle && { suggest: r.suggest }),
     // what it left: a secret asked for, its changes, its marks, its plan
     ...(r.secret && { secret: r.secret }),
+    ...(r.elicit && { elicit: r.elicit.view }),
     ...(r.changes && { changes: r.changes }),
     ...(r.marks?.length && { marks: r.marks.map(({ data: _, ...m }) => m) }),
     ...(r.plan && planOn && { plan: r.plan }),
@@ -1670,9 +1686,10 @@ function slugActions(first?: RunAction[]) {
 
 // a group's own model, effort, permission mode and base (Edit group): short words, a branch's characters
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
-export function projectSet(ref: string, o: { muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }) {
+export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }) {
   const p = findProject(ref)
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
+  if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
   if (o.cap !== undefined) p.cap = (c => (c.usd || c.tokens ? c : undefined))(capParse(o.cap)) // its new workspaces' spend cap (cap.ts); not an agent's (main.ts)
   // F15: Always ask for, the whole list as Settings has it (main.ts refuses it to agents and remote access): path globs
   if (o.alwaysAsk !== undefined) {
@@ -1742,6 +1759,8 @@ export function projectSet(ref: string, o: { muted?: boolean; name?: string; con
     p.config = {
       setup: o.config.setup?.trim() || undefined,
       teardown: o.config.teardown?.trim() || undefined,
+      suspend: o.config.suspend?.trim() || undefined,
+      resume: o.config.resume?.trim() || undefined,
       run: o.config.run?.trim() || undefined,
       ...Object.fromEntries(RUN_SCRIPTS.map(k => [k, o.config![k]?.trim() || undefined])),
       ticket: typeof o.config.ticket === 'string' ? o.config.ticket.trim() || undefined : undefined, // linked tickets (tickets.ts)
@@ -2171,7 +2190,7 @@ export function plainEnv() {
 
 // an agent tab's: with hideSecrets on, the daemon's own environment without its secret-looking names (shared/env.ts:
 // its agent's own key and its profile's envAllow pass); Settings', the project's and the profile's env go on top as ever
-function childEnv(ws: Workspace, tab: Tab, extra: Record<string, string> = {}) {
+export function childEnv(ws: Workspace, tab: Tab, extra: Record<string, string> = {}) {
   const base = tab.kind === 'agent' && state.settings?.hideSecrets ? envSplit(plainEnv(), envAllowOf(tab.preset, presetOf(tab)?.envAllow)).pass : plainEnv()
   return { ...base, ...lakiEnv(ws, tab, extra) }
 }
@@ -2259,7 +2278,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   if (tab.preset === 'claude') {
     const gated = existsSync(toolFlag())
     gated ? ungated.delete(tab.id) : ungated.add(tab.id) // S8: a gate turned on later doesn't reach it until it starts again
-    argv = ['claude', ...gitDirs.flatMap(d => ['--add-dir', d]), '--settings', (sandbox && h === localHooks && netFile(tab, pr?.net, claudeFile({ fast, gated, sandbox }))) || join(h.dir, claudeFile({ fast, gated, sandbox })), ...(h === localHooks ? ['--plugin-dir', join(dir, 'claude-plugin')] : [])] // /laki:new; --add-dir first: it takes every word after it up to a flag (the prompt too)
+    argv = ['claude', ...skillsOffArgs('claude', state.workspaces.find(w => w.id === tab.workspace)?.skillsOff), ...gitDirs.flatMap(d => ['--add-dir', d]), '--settings', (sandbox && h === localHooks && netFile(tab, pr?.net, claudeFile({ fast, gated, sandbox }))) || join(h.dir, claudeFile({ fast, gated, sandbox })), ...(h === localHooks ? ['--plugin-dir', join(dir, 'claude-plugin'), ...(s => (s ? ['--plugin-dir', s] : []))(claudeShared())] : [])] // /laki:new; --add-dir first: it takes every word after it up to a flag (the prompt too)
     if (again) argv.push('--resume', again)
     else if (tab.forkOf && !tab.resumeId) argv.push('--resume', tab.forkOf, '--fork-session')
     if (told && !pr?.args?.includes('--append-system-prompt')) argv.push('--append-system-prompt', told) // a preset's own wins
@@ -2278,7 +2297,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     // never written), model_instructions_file replaces its own prompt. Move it once codex takes a file of ours
     if (told && !pr?.args?.includes('developer_instructions') && !codexOwn()) argv.push('-c', 'developer_instructions=' + JSON.stringify(told)) // a JSON string is a TOML one
     const m = codexMcpArgs(mcp)
-    argv.push(...m.args)
+    argv.push(...m.args, ...skillsOffArgs('codex', state.workspaces.find(w => w.id === tab.workspace)?.skillsOff))
     Object.assign(env, m.env) // the servers' values: codex's environment, never its argv
   } else if (tab.preset === 'gemini') {
     // Antigravity CLI (agy, Gemini CLI's successor; the agent's id stays gemini): its chat by the id it printed as it
@@ -2308,6 +2327,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     argv = ['pi', '-e', join(h.dir, 'pi', 'laki.js'), ...(again ? ['--session', again] : [])]
     if (told && !pr?.args?.includes('--append-system-prompt')) argv.push('--append-system-prompt', h === localHooks ? memoryFile(tab, told) : told)
     if (h === localHooks) for (const k of (() => { try { return readdirSync(join(dir, 'pi', 'skills')).sort() } catch { return [] } })()) argv.push('--skill', join(dir, 'pi', 'skills', k))
+    if (h === localHooks && shareOn()) for (const s of skillsShared('pi')) argv.push('--skill', s.path) // #5: your other agents' (shareSkills.ts)
     if (ask[0]?.startsWith('-')) ask = [` ${ask[0]}`] // its prompt is its last word, and a word that starts with - is a flag to it (no --)
   } else {
     return { cmd: (pr?.agent === 'command' && pr.cmd?.trim()) || tab.cmd || 'true', env }
@@ -2438,7 +2458,7 @@ function codexBox(perm: string | undefined, args: string | undefined, gitDirs: s
 // S13: a claude tab's project MCP servers (their env too) in a 0600 file of its own, the path in argv
 // Laki's own MCP server (skill.ts' mcpArgv, which core can't import): a profile with Only Laki's MCP servers keeps it (#6)
 // #6: a tab's MCP servers: every project's, then its project's own, those on for its profile
-export const mcpOf = (tab: Tab) => mcpFor(mcpAll(state.settings?.mcp, state.projects.find(p => p.id === state.workspaces.find(w => w.id === tab.workspace)?.project)?.config?.mcp), tab.profile ?? tab.preset ?? '')
+export const mcpOf = (tab: Tab) => (w => mcpFor(mcpAll(state.settings?.mcp, state.projects.find(p => p.id === w?.project)?.config?.mcp), tab.profile ?? tab.preset ?? '', w?.mcp))(state.workspaces.find(w => w.id === tab.workspace))
 const lakiMcp = (): McpServer => ({ name: 'laki', command: '/usr/bin/env', args: [...cliEnv, `LAKI_HOME=${dir}`, ...cliArgv, 'mcp'] })
 function mcpFile(tab: Tab, list: McpServer[]): string {
   const file = join(dir, 'mcp', `${tab.id}.json`)
@@ -3478,6 +3498,7 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
   const host = spent && state.workspaces.find(w => w.id === t.workspace)
   if (host) host.spentClosed = Math.round(((host.spentClosed ?? 0) + spent) * 1e4) / 1e4
   const ws = keep && (t.kind === 'agent' || t.kind === 'shell') ? state.workspaces.find(w => w.id === t.workspace) : undefined
+  ;(w => w && hostTabGone(w, t))(state.workspaces.find(w => w.id === t.workspace)) // #2: its session on the host too
   if (ws) {
     const c: ClosedTab = { name: t.name, kind: t.kind as ClosedTab['kind'], at: Date.now(), ...(spent && { spent }) }
     for (const k of ['preset', 'profile', 'resumeId', 'model', 'effort', 'perm', 'fast', 'sandbox', 'account', 'cmd'] as const) if (t[k] !== undefined) (c as any)[k] = t[k]
@@ -3688,7 +3709,7 @@ export function onGitHub(path: string) {
 export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; base?: string; preset?: string; cmd?: string; prompt?: string; name?: string;
   local?: boolean; another?: boolean; browser?: string; forkOf?: string; model?: string; effort?: string; perm?: string; fast?: boolean; sandbox?: boolean;
   race?: string; issue?: string; issued?: Workspace['issue']; pr?: string; fork?: boolean; place?: string; linked?: string; guessed?: boolean; link?: string;
-  from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string;
+  from?: string; fromTab?: string; named?: boolean; vars?: boolean; flow?: string; hops?: number; agent?: string; noSetup?: boolean; codespace?: string; mcp?: Record<string, boolean>; skillsOff?: string[];
   startAt?: number | 'limit'; outside?: boolean; byClient?: string; cap?: unknown } // cap: its spend cap (cap.ts capParse: $5, 2M tokens); outside: its prompt quotes an outsider's text (a scheduled task's event): no PR guessed
   // from it (prIn); startAt: its agent later (ws.pending), at that time or as its plan limit resets; hops: the run's (flow) events' (Cause);codespace: a cloud
   // workspace, on that machine type ('': the repo's first); noSetup: a worktree without its setup script (its .worktreeinclude copy still), ws.noSetup; vars: its
@@ -3954,6 +3975,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   if (o.flow && ws.kind === 'worktree') ws.flow = o.flow // the run's, before workspace.new and its setup tab's tab.new
   if (o.noSetup && ws.kind === 'worktree') ws.noSetup = true // its setup skipped: Run ▾ runs it later (run's setup)
   if (o.cap !== undefined) ws.cap = capParse(o.cap)
+  toolsNew(ws, o) // #6: its MCP servers and skills, or its lead agent's
   // a local one's id names nothing on disk: one taken meanwhile (another wsNew between uniqueWsId and here) gets a tail
   for (const base = ws.id; ws.kind === 'local' && state.workspaces.some(w => w.id === ws.id); ) ws.id = `${base}-${tail()}`
   state.workspaces.push(ws)
@@ -4048,35 +4070,6 @@ export function startCheck(at: unknown, preset: string, agent: string, codespace
   if (at < Date.now() - 60_000) throw new Error(`${new Date(at).toLocaleString()} has passed`)
 }
 
-// setup's and teardown's output in development mode (Settings › General › Development's Setup & teardown): a line per
-// run in <data>/script-logs/<ws>.jsonl, kept after the workspace goes; the newest SCRIPT_LOGS workspaces' files stay,
-// each run its output's last SCRIPT_TEXT, a file past 1 MB its last 10 runs
-const scriptDir = join(dir, 'script-logs')
-const SCRIPT_LOGS = 30
-const SCRIPT_TEXT = 64 << 10
-function scriptLog(ws: Workspace, kind: ScriptRun['kind'], cmd: string, at: number, code: number | null, text: string) {
-  if (!state.settings?.devMode) return
-  try {
-    mkdirSync(scriptDir, { recursive: true, mode: 0o700 })
-    const f = join(scriptDir, `${ws.id}.jsonl`)
-    const run: ScriptRun = { ws: ws.id, name: ws.name ?? ws.id, project: state.projects.find(p => p.id === ws.project)?.name ?? ws.project, kind, cmd, at, secs: Math.round((Date.now() - at) / 1000), code, text: text.length > SCRIPT_TEXT ? `…\n${text.slice(-SCRIPT_TEXT)}` : text }
-    appendFileSync(f, `${JSON.stringify(run)}\n`, { mode: 0o600 })
-    if (statSync(f).size > 1 << 20) writeFileSync(f, `${readFileSync(f, 'utf8').trimEnd().split('\n').slice(-10).join('\n')}\n`)
-    const files = readdirSync(scriptDir).filter(x => x.endsWith('.jsonl')).map(x => [x, statSync(join(scriptDir, x)).mtimeMs] as const)
-    for (const [x] of files.sort((a, b) => b[1] - a[1]).slice(SCRIPT_LOGS)) rmSync(join(scriptDir, x), { force: true })
-  } catch (e) {
-    log(`script log ${ws.id}: ${(e as Error).message}`)
-  }
-}
-// every kept run, newest first; read async: up to 30 files of 1 MB, the terminals go on meanwhile
-export async function scriptLogs(): Promise<ScriptRun[]> {
-  if (!existsSync(scriptDir)) return []
-  const texts = await Promise.all(readdirSync(scriptDir).filter(x => x.endsWith('.jsonl')).map(x => readFile(join(scriptDir, x), 'utf8').catch(() => '')))
-  return texts
-    .flatMap(t => t.split('\n').flatMap(l => { try { return l ? [JSON.parse(l) as ScriptRun] : [] } catch { return [] } }))
-    .sort((a, b) => b.at - a.at)
-}
-const ranOf = (r: { stdout?: unknown; stderr?: unknown; killed?: boolean; message?: string }) => [String(r.stdout ?? '').trimEnd(), r.stderr && `--- stderr\n${String(r.stderr).trimEnd()}`, r.killed && '[stopped after 60 s]', !r.stdout && !r.stderr && r.message].filter(Boolean).join('\n') // execFile's result or error
 
 function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
   writeFileSync(setupMarker(ws), String(Date.now()))
@@ -4744,6 +4737,8 @@ const CODEX_LATER = Number(process.env.LAKI_CODEX_LATER_MS) || 1500 // a codex n
 export function hook(p: { tab: string; state: string; payload?: any; at?: number }) {
   const tab = state.tabs.find(t => t.id === p.tab)
   if (tab) rtOf(p.tab).hooked = true
+  if (tab && p.state === 'elicit') return elicitWait(tab, p)
+  if (tab && /^(idle|failed|start)$/.test(p.state)) elicitDrop(tab.id) // #1: a card its turn outlived
   if (tab) (s => (heard.set(tab.preset ?? '', Date.now()), s && (heardIn.add(s), deaf.delete(s))))(sessions.get(tab.id)) // heard after all: its strip goes (turn's view)
   const gate = tab && preTool(tab, p.payload)
   if (gate) return turn(p), gate
@@ -4840,7 +4835,7 @@ function loopCount(tab: Tab, r: Runtime, pl: { hook_event_name?: unknown; tool_i
 // newest hook taken (hookAt: a PreToolUse or PostToolUse run in the background, come after the turn's Stop or the next
 // ask) changes no state, only what it says of the plan and links
 const ASYNC_SKEW = 500 // ponytail: a busy Mac's node start; an answer within it (rare) waits for the tool's next hook
-function turn(p: { tab: string; state: string; payload?: any; at?: number }) {
+export function turn(p: { tab: string; state: string; payload?: any; at?: number }) {
   const tab = state.tabs.find(t => t.id === p.tab)
   if (!tab) return
   const r = rtOf(tab.id)
@@ -4854,7 +4849,7 @@ function turn(p: { tab: string; state: string; payload?: any; at?: number }) {
   const late = at !== undefined && at < (r.hookAt ?? 0) + skew && (r.hookAt ?? 0) - at < 30_000 // ponytail: 30 s, so a clock set back doesn't hold its hooks for longer
   const now = at ?? Date.now() // the turn's working time (turnTook): by when each hook started
   if (at !== undefined && !late) r.hookAt = at
-  if (p.state !== 'start') tab.usedAt = Date.now() // its agent worked or asked: restoreAll brings it back at once (saved with the next save)
+  if (p.state !== 'start') used(tab) // its agent worked or asked: restoreAll brings it back at once
   if (tab.snoozed && !late && (p.state === 'running' || (p.state === 'waiting' && was !== 'waiting'))) delete tab.snoozed // Needs you's ✕ or Snooze: back as it asks something new or works again
   const wsOf = !late && ((p.state === 'running' && was !== 'running') || (p.state === 'waiting' && was !== 'waiting')) ? state.workspaces.find(w => w.id === tab.workspace) : undefined
   if (wsOf?.waitingOn) delete wsOf.waitingOn // Waiting on…: over as its agent starts a turn or asks something new
@@ -5821,7 +5816,7 @@ export const peerTab = async (port: number, proc = process.platform === 'linux' 
 export async function peerWho(port: number, proc = process.platform === 'linux' ? '/proc' : ''): Promise<{ tab?: Tab; term?: Term }> {
   const p = await peerInfo(port, proc)
   if (p.tab || p.term || p.own) return { tab: p.tab, term: p.term }
-  throw new Error(WHO) // S1: in no tab, with no terminal of its own, not the daemon's: an agent's that left its tab, as likely as yours
+  throw Object.assign(new Error(WHO), { pid: p.pid }) // S1: in no tab, with no terminal of its own, not the daemon's: an agent's that left its tab, as likely as yours
 }
 // S1: the app's own process asking for its token (main.ts' appPair: a daemon the app didn't start, the CLI's or the
 // one an earlier app left running): a GUI app on this daemon's own binary that LaunchServices knows has finished
@@ -6029,7 +6024,7 @@ const browsing = new Map<string, { done: (r: { ok: boolean; result?: any; error?
 // Laki AI looked at a tab, or used the agent browser (no tab: a window of its own): the app's glow over that tab's pane,
 // else its window, with Settings › General › Experimental › Laki AI's glow on (the renderer's)
 const peek = (ws: string, tab?: string) => broadcast({ ev: 'peek', ws, tab })
-export type BrowseIn = { ws: string; op: string; url?: string; selector?: string; text?: string; expect?: string; by?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number }
+export type BrowseIn = { gate?: GateMode; allow?: boolean; ws: string; op: string; url?: string; selector?: string; text?: string; expect?: string; by?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number }
 export async function browse(p: BrowseIn) {
   const ws = findWs(p.ws)
   if (p.by === 'ai') peek(ws.id)
@@ -6059,7 +6054,7 @@ export async function browse(p: BrowseIn) {
   const r = await new Promise<{ ok: boolean; result?: any; error?: string }>(done => {
     const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: "the agent browser didn't answer in 30 s" })), 30000)
     browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
-    host.send({ ev: 'browse', req: id, ws: ws.id, home: `http://localhost:${ws.port}/`, op: p.op, url, selector: p.selector, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, ...(size && { size: { w: size[0], h: size[1] } }) })
+    host.send({ ev: 'browse', req: id, ws: ws.id, home: `http://localhost:${ws.port}/`, op: p.op, url, selector: p.selector, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
   })
   if (!r.ok) throw new Error(r.error || 'the agent browser failed')
   if (p.op !== 'screenshot') return r.result

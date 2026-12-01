@@ -298,7 +298,7 @@ function yoursOn(j: { author?: { login?: string }; reviews?: { author?: { login?
 // who you are on GitHub, per host ('': this Mac): gh api user's login, kept an hour (a gh auth switch shows within it),
 // a failure not at all
 const logins = new Map<string, { at: number; p: Promise<string> }>()
-function ghLogin(at: At) {
+export function ghLogin(at: At) {
   const k = at.host ?? ''
   const had = logins.get(k)
   if (had && Date.now() - had.at < 3_600_000) return had.p

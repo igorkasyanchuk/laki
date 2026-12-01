@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { blocksToMarkdown, normalizeDiagram, readmeBody } from '../src/renderer/src/specmd.ts'
-import { brainstormPrompt, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planTemplates, specPrompt } from '../src/shared/plans.ts'
+import { blocksToMarkdown, containerOf, diagramToText, layoutDiagram, liftDiagrams, normalizeDiagram, readmeBody, restoreBlocks, SEQ } from '../src/renderer/src/specmd.ts'
+import { brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planTemplates, specPrompt } from '../src/shared/plans.ts'
 import { fresh } from './helpers.ts'
 
 test('specs and brainstorms: on unless turned off, folders outside the repo, the editor’s save, files, agents’ output', async t => {
@@ -111,6 +111,8 @@ test('specs over MCP: list, read, new and write; the prompts name the folder', a
     call(5, 'laki_plan_write', { project: p.id, kind: 'brainstorm', slug: 'dark-mode', path: 'README.md', text: 'x' }),
     call(6, 'laki_plan_read', { project: p.id, kind: 'brainstorm', slug: 'dark-mode', file: 'ideas.md' }),
     call(7, 'laki_plan_read', { project: p.id, kind: 'brainstorm', slug: 'dark-mode', file: '../../x' }),
+    call(8, 'laki_plan_edit', { project: p.id, kind: 'brainstorm', slug: 'dark-mode', edits: [{ find: 'follow the OS?', replace: 'follow the OS, or a switch?' }] }),
+    call(9, 'laki_plan_read', { project: p.id, kind: 'brainstorm', slug: 'dark-mode' }),
   ]
   const r = await rig.cliIn(msgs.map(m => JSON.stringify(m)).join('\n') + '\n', 'mcp')
   const got = Object.fromEntries(r.out.trim().split('\n').map(l => JSON.parse(l)).map(m => [m.id, m]))
@@ -123,6 +125,9 @@ test('specs over MCP: list, read, new and write; the prompts name the folder', a
   assert.equal(got[5].result.isError, true)
   assert.equal(text(6), '# Two ways') // one of its files, read
   assert.equal(got[7].result.isError, true, 'nothing outside its folder')
+  assert.ok(!got[8].result.isError, text(8))
+  assert.match(JSON.parse(text(9)).readme, /follow the OS, or a switch\?/, 'the brief itself, changed when asked')
+  assert.match(specPrompt(JSON.parse(text(3))[0]), /laki plan edit \S+ spec dark-mode "- \[ \] <the step>" "- \[x\] <the step>"/)
   const plan = JSON.parse(text(3))[0]
   assert.match(specPrompt(plan), new RegExp(`${plan.path}/README\\.md`))
   assert.match(brainstormPrompt(plan), /laki_plan_read \(project \S+, kind brainstorm, slug dark-mode\)/)
@@ -158,7 +163,164 @@ test('a spec’s blocks as README.md, and back', () => {
   assert.deepEqual(d.nodes.map(n => n.id), ['n1', 'n0'])
   assert.equal(d.nodes[0].fill, undefined)
   assert.equal(d.nodes[0].x, undefined)
-  assert.deepEqual(d.edges, [{ id: undefined, from: 'n0', to: 'n1', label: undefined, dashed: undefined, accent: undefined, fromSide: undefined, toSide: undefined }])
+  assert.deepEqual(d.edges, [{ id: undefined, from: 'n0', to: 'n1', label: undefined, dashed: undefined, accent: undefined, fromSide: undefined, toSide: undefined, fromEnd: undefined, toEnd: undefined, line: undefined, bend: undefined }])
+  // an arrow's ends, line and bend: only the ones the editor draws
+  const e = normalizeDiagram({ dir: 'down', nodes: [{ id: 'a', in: 'z' }], edges: [{ from: 'a', to: 'a', fromEnd: 'many', toEnd: 'url(#x)', line: 'curve', bend: [4, 'x'] }, { from: 'a', to: 'a', bend: [4, -8] }] })!
+  assert.deepEqual([e.dir, e.nodes[0].in, e.edges[0].fromEnd, e.edges[0].toEnd, e.edges[0].line, e.edges[0].bend, e.edges[1].bend], ['down', 'z', 'many', undefined, 'curve', undefined, [4, -8]])
+  assert.equal(normalizeDiagram({ dir: 'up', nodes: [] })!.dir, undefined)
+})
+
+test('diagrams in words: arrows’ ways and ends, what sits in a lane, a sequence’s messages in order', () => {
+  const n = (id: string, shape: string, more = {}) => ({ id, shape, label: id, ...more })
+  assert.match(
+    diagramToText({ kind: 'er', nodes: [n('users', 'entity'), n('orders', 'entity')], edges: [{ from: 'users', to: 'orders', fromEnd: 'one', toEnd: 'many' }, { from: 'users', to: 'orders', fromEnd: 'arrow' }, { from: 'users', to: 'orders', toEnd: 'none' }, { from: 'orders', to: 'users', fromEnd: 'arrow', toEnd: 'none', dashed: true }] }),
+    /- users -- orders \[one to many\]\n- users <-> orders\n- users -- orders\n- orders <-- users$/,
+  )
+  // in a lane: by its `in`, or by where it sits
+  const lanes = { kind: 'swimlane', nodes: [n('Sales', 'lane', { x: 0, y: 0, w: 600, h: 150 }), n('Ops', 'lane'), n('quote', 'process', { x: 40, y: 40, w: 160, h: 56 }), n('ship', 'process', { in: 'Ops' }), n('loose', 'note')], edges: [] }
+  assert.deepEqual([...containerOf(lanes)], [['quote', 'Sales'], ['ship', 'Ops']])
+  assert.match(diagramToText(lanes), /- \[lane\] Sales\n  - \[process\] quote\n- \[lane\] Ops\n  - \[process\] ship\n- \[note\] loose/)
+  assert.match(diagramToText({ kind: 'sequence', nodes: [n('User', 'participant'), n('API', 'participant')], edges: [{ from: 'User', to: 'API', label: 'POST /login' }, { from: 'API', to: 'User', label: '200', dashed: true }] }), /Participants:\n- \[participant\] User\n- \[participant\] API\nMessages, in order \(--> a reply\):\n1\. User -> API : POST \/login\n2\. API --> User : 200/)
+})
+
+test('the automatic layout: layers, lanes, a tree, a mind map, a sequence, boards; Tidy lays every node out again', () => {
+  const size = (n: { shape: string; w?: number; h?: number }): [number, number] => [n.w ?? (n.shape === 'column' ? 240 : n.shape === 'quadrant' ? 340 : 160), n.h ?? (n.shape === 'column' ? 420 : n.shape === 'quadrant' ? 240 : 56)]
+  const n = (id: string, shape = 'process', more = {}) => ({ id, shape, label: id, ...more })
+  const at = (d: ReturnType<typeof layoutDiagram>) => Object.fromEntries(d.nodes.map(x => [x.id, x]))
+  const overlap = (d: ReturnType<typeof layoutDiagram>, skip: string[] = []) => {
+    const ns = d.nodes.filter(x => !skip.includes(x.shape))
+    return ns.some((a, i) => ns.some((b, j) => i < j && a.x! < b.x! + size(b)[0] && b.x! < a.x! + size(a)[0] && a.y! < b.y! + size(b)[1] && b.y! < a.y! + size(a)[1]))
+  }
+  // layers along the arrows, each centered on the others; a placed node stays, top down turns it
+  let d = at(layoutDiagram({ kind: 'flowchart', nodes: [n('a'), n('b'), n('c'), n('kept', 'note', { x: 900, y: 900 })], edges: [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }] }, size))
+  assert.deepEqual([d.a.x, d.b.x, d.c.x, d.kept.x, d.kept.y], [0, 240, 240, 900, 900])
+  assert.equal(d.a.y! + 28, (d.b.y! + d.c.y! + 56) / 2, 'a between its two')
+  d = at(layoutDiagram({ kind: 'flowchart', dir: 'down', nodes: [n('a'), n('b')], edges: [{ from: 'a', to: 'b' }] }, size))
+  assert.ok(d.b.y! > d.a.y! && d.a.x === d.b.x)
+  // lanes: each node in its lane's band, the lanes as wide as the flow and one under the other
+  const lanes = layoutDiagram({ kind: 'swimlane', nodes: [n('L1', 'lane'), n('L2', 'lane'), n('a', 'process', { in: 'L1' }), n('b', 'process', { in: 'L2' }), n('c', 'process', { in: 'L1' })], edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }] }, size)
+  d = at(lanes)
+  assert.ok(d.L1.y! < d.a.y! && d.a.y! + 56 < d.L1.y! + d.L1.h! && d.c.y === d.a.y && d.L2.y === d.L1.y! + d.L1.h! && d.b.y! > d.L2.y! && d.L1.w === d.L2.w)
+  assert.equal(overlap(lanes, ['lane']), false)
+  assert.deepEqual([...containerOf(lanes)].sort(), [['a', 'L1'], ['b', 'L2'], ['c', 'L1']], 'laid out, each sits in its lane')
+  // a zone wraps what's in it, and nothing else
+  d = at(layoutDiagram({ kind: 'architecture', nodes: [n('vpc', 'zone'), n('api', 'service', { in: 'vpc' }), n('db', 'database', { in: 'vpc' }), n('stripe', 'external')], edges: [{ from: 'api', to: 'db' }, { from: 'api', to: 'stripe' }] }, size))
+  assert.ok(d.vpc.x! < d.api.x! && d.vpc.x! + d.vpc.w! > d.db.x! + 160 && (d.stripe.y! >= d.vpc.y! + d.vpc.h! || d.stripe.x! >= d.vpc.x! + d.vpc.w!))
+  // a tree: top down, a parent over the middle of its children
+  const tree = layoutDiagram({ kind: 'tree', nodes: [n('goal'), n('t1'), n('t2'), n('t3'), n('t1a')], edges: [{ from: 'goal', to: 't1' }, { from: 'goal', to: 't2' }, { from: 'goal', to: 't3' }, { from: 't1', to: 't1a' }] }, size)
+  d = at(tree)
+  assert.ok(d.t1.y === d.t2.y && d.t2.y === d.t3.y && d.t1.y! > d.goal.y! && d.t1a.y! > d.t1.y! && d.t1.x! < d.t2.x! && d.t2.x! < d.t3.x!)
+  assert.equal(d.goal.x, d.t2.x)
+  assert.equal(overlap(tree), false)
+  // a mind map: the topic in the middle, its branches to both sides
+  const mind = layoutDiagram({ kind: 'mindmap', nodes: [n('topic'), n('b1'), n('b2'), n('b3'), n('i1')], edges: [{ from: 'topic', to: 'b1' }, { from: 'topic', to: 'b2' }, { from: 'topic', to: 'b3' }, { from: 'b2', to: 'i1' }] }, size)
+  d = at(mind)
+  assert.ok(d.b1.x! > d.topic.x! && d.b3.x! > d.topic.x! && d.b2.x! + 160 < d.topic.x! && d.i1.x! + 160 < d.b2.x!)
+  assert.equal(overlap(mind), false)
+  // a sequence: participants in a row, lifelines long enough for every message
+  d = at(layoutDiagram({ kind: 'sequence', nodes: [n('User', 'participant'), n('API', 'participant'), n('why', 'note')], edges: Array.from({ length: 8 }, () => ({ from: 'User', to: 'API' })) }, size))
+  assert.ok(d.User.y === 0 && d.API.x! >= 220 && d.User.h === d.API.h && d.User.h! >= SEQ.head + SEQ.step * 9 && d.why.x! > d.API.x!)
+  // boards: a roadmap's columns side by side, a matrix's quadrants two by two, each item in its own
+  const road = layoutDiagram({ kind: 'roadmap', nodes: [n('now', 'column'), n('next', 'column'), n('a', 'item', { in: 'now' }), n('b', 'item', { in: 'now' }), n('c', 'item', { in: 'next' })], edges: [] }, size)
+  d = at(road)
+  assert.ok(d.now.y === d.next.y && d.next.x! >= d.now.x! + d.now.w! && d.b.y! > d.a.y! + 56 && d.c.x! > d.next.x! && d.now.h === d.next.h)
+  assert.deepEqual([...containerOf(road)].sort(), [['a', 'now'], ['b', 'now'], ['c', 'next']])
+  d = at(layoutDiagram({ kind: 'matrix', nodes: ['q1', 'q2', 'q3', 'q4'].map(q => n(q, 'quadrant')), edges: [] }, size))
+  assert.deepEqual([d.q1.x, d.q1.y, d.q2.x, d.q2.y, d.q3.x, d.q3.y, d.q4.x, d.q4.y], [0, 0, 340, 0, 0, 240, 340, 240])
+  // Tidy: placed ones too, and each arrow's sides and bend forgotten
+  const tidy = layoutDiagram({ kind: 'flowchart', nodes: [n('a', 'process', { x: 500, y: 500 }), n('b', 'process', { x: 0, y: 0 })], edges: [{ from: 'a', to: 'b', fromSide: 'l', toSide: 'r', bend: [10, 0], label: 'go' }] }, size, true)
+  assert.deepEqual([at(tidy).a.x, at(tidy).b.x, tidy.edges], [0, 240, [{ from: 'a', to: 'b', label: 'go' }]])
+})
+
+test('README.md changed outside the editor: its blocks come back as themselves, a ```diagram block is a drawing', () => {
+  const text = (t: string) => [{ type: 'text', text: t, styles: {} }]
+  const flow = JSON.stringify({ kind: 'flowchart', nodes: [{ id: 'a', shape: 'process', label: 'Cart', x: 40, y: 8 }], edges: [] })
+  const old = [
+    { id: 'h', type: 'heading', props: { level: 1 }, content: text('Goal') },
+    { id: 'p', type: 'paragraph', props: { textColor: 'red' }, content: text('Rows as CSV.') },
+    { id: 'd', type: 'diagram', props: { kind: 'flowchart', data: flow, png: 'files/d.png' } },
+    { id: 'f', type: 'file', props: { name: 'brief.pdf', url: 'files/brief.pdf' } },
+    { id: 'c', type: 'checkListItem', props: { checked: false }, content: text('export') },
+  ]
+  const md = blocksToMarkdown(old)
+  // as BlockNote parses that Markdown: a drawing is a code block and its picture, an attachment a line of text
+  const parsed = [
+    { type: 'heading', props: { level: 2 }, content: text('Goal') }, // (a level down in README.md: the editor's parse takes readmeBody's)
+    { type: 'paragraph', content: text('Rows as CSV, one per order.') },
+    { type: 'codeBlock', props: { language: 'text' }, content: text(md.match(/```text\n([\s\S]*?)\n```/)![1]) },
+    { type: 'image', props: { url: 'files/d.png', name: 'Diagram' } },
+    { type: 'paragraph', content: [...text('Attachment: '), { type: 'link', href: 'files/brief.pdf', content: text('brief.pdf') }] },
+    { type: 'checkListItem', props: { checked: true }, content: text('export') },
+  ]
+  const back = restoreBlocks(parsed, old)
+  assert.deepEqual(back.map(b => (b as any).id ?? b.type), ['heading', 'paragraph', 'd', 'f', 'checkListItem'], 'the drawing and the attachment themselves; what changed, as parsed')
+  assert.equal(back[4].props!.checked, true)
+  // an agent's drawing: a ```diagram block of its JSON, in place; one that isn't JSON stays to be seen
+  const lifted = liftDiagrams('Before\n\n```diagram\n{"kind":"sequence","nodes":[{"id":"u","shape":"participant","label":"User"}],"edges":[]}\n```\n\n![Diagram](files/old.png)\n\n```diagram\nnot json\n```\n')
+  assert.equal(lifted.diagrams.length, 1)
+  assert.match(lifted.md, /Before\n\n\nLAKI-DIAGRAM-0\n\n\n!\[Diagram\]\(files\/old\.png\)\n\n```diagram\nnot json\n```/)
+  const drawn = restoreBlocks([{ type: 'paragraph', content: text('Before') }, { type: 'paragraph', content: text('LAKI-DIAGRAM-0') }, { type: 'image', props: { url: 'files/old.png', name: 'Diagram' } }, { type: 'paragraph', content: text('After') }], old, lifted.diagrams)
+  assert.deepEqual(drawn.map(b => b.type), ['paragraph', 'diagram', 'paragraph'], 'its old picture goes with it')
+  assert.equal(JSON.parse(drawn[1].props!.data).nodes[0].label, 'User')
+  assert.equal(drawn[1].props!.kind, 'sequence')
+})
+
+test('Laki AI changes a spec: exact edits or its whole body, undone in one step; the editor never writes over it; steps counted', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const s = await rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'CSV export', text: '## Steps\n\n- [ ] Add the button\n- [ ] Write the rows\n' })
+  const o = { project: p.id, kind: 'spec', slug: s.slug }
+  const readme = () => readFileSync(join(s.path, 'README.md'), 'utf8')
+  assert.deepEqual((await rig.rpc('planList', {}))[0].steps, [0, 2])
+  let g = await rig.rpc('planGet', o)
+  const saved = await rig.rpc('planSave', { ...o, title: 'CSV export', blocks: [{ type: 'paragraph' }], markdown: '## Steps\n\n- [ ] Add the button\n- [ ] Write the rows', seen: g.readmeAt })
+  assert.equal((await rig.rpc('planGet', o)).undo, undefined)
+
+  // an edit: its find there exactly once
+  await assert.rejects(rig.rpc('planEdit', { ...o, edits: [{ find: '- [ ]', replace: '- [x]' }] }), /there 2 times: give more/)
+  await assert.rejects(rig.rpc('planEdit', { ...o, edits: [{ find: 'no such', replace: '' }] }), /not in it/)
+  assert.deepEqual(await rig.rpc('planEdit', { ...o, edits: [{ find: '- [ ] Add the button', replace: '- [ ] Add the button' }] }), { changed: false, folder: s.path })
+  assert.equal((await rig.rpc('planEdit', { ...o, edits: [{ find: '- [ ] Add the button', replace: '- [x] Add the button' }] })).changed, true)
+  assert.equal(readme(), '# CSV export\n\n## Steps\n\n- [x] Add the button\n- [ ] Write the rows\n')
+  g = await rig.rpc('planGet', o)
+  assert.ok(g.outside && g.undo && g.readmeAt > saved.readmeAt, 'newer than the doc: the page loads it, and can undo it')
+  assert.deepEqual(g.plan.steps, [1, 2])
+
+  // the open editor's save, from before the change: refused, never written over it; forced (Keep mine) it goes
+  await assert.rejects(rig.rpc('planSave', { ...o, title: 'CSV export', blocks: [], markdown: 'mine', seen: saved.readmeAt }), /README.md changed outside the editor/)
+  assert.match(readme(), /- \[x\] Add the button/)
+  // the page's own save of what it loaded keeps the undo; a second change is undone with the first
+  await rig.rpc('planSave', { ...o, title: 'CSV export', blocks: [{ type: 'heading' }], markdown: '## Steps\n\n- [x] Add the button\n- [ ] Write the rows', seen: g.readmeAt, keepUndo: true })
+  await rig.rpc('planEdit', { ...o, title: 'CSV export, v2', text: '# a title line is dropped\n\n## Goal\n\nRows as CSV.\n' })
+  assert.equal(readme(), '# CSV export, v2\n\n## Goal\n\nRows as CSV.\n')
+  assert.equal((await rig.rpc('planGet', o)).plan.title, 'CSV export, v2', 'README.md’s title while it’s the newer')
+  g = await rig.rpc('planUndo', o)
+  assert.deepEqual([g.doc.blocks, g.outside, g.undo, g.plan.title], [[{ type: 'paragraph' }], false, undefined, 'CSV export'])
+  assert.equal(readme(), '# CSV export\n\n## Steps\n\n- [ ] Add the button\n- [ ] Write the rows\n')
+  await assert.rejects(rig.rpc('planUndo', o), /nothing to undo/)
+  // the user's own edit ends the undo
+  await rig.rpc('planEdit', { ...o, edits: [{ find: 'Write the rows', replace: 'Write every row' }] })
+  await rig.rpc('planSave', { ...o, title: 'CSV export', blocks: [], markdown: 'mine' })
+  assert.equal((await rig.rpc('planGet', o)).undo, undefined)
+  // one with no doc yet (a new one): undo takes the doc away again
+  const n = await rig.rpc('planNew', { project: p.id, kind: 'brainstorm', title: 'Idea', text: 'First.' })
+  const on = { project: p.id, kind: 'brainstorm', slug: n.slug }
+  await rig.rpc('planEdit', { ...on, edits: [{ find: 'First.', replace: 'Second.' }] })
+  await rig.rpc('planSave', { ...on, title: 'Idea', blocks: [{ type: 'paragraph' }], markdown: 'Second.', keepUndo: true })
+  g = await rig.rpc('planUndo', on)
+  assert.deepEqual([g.doc, g.markdown], [null, '# Idea\n\nFirst.\n'])
+
+  // the CLI's: a step ticked; the page's Delete of one file, never the editor's own
+  await rig.rpc('planSave', { ...o, title: 'CSV export', blocks: [], markdown: '- [ ] Ship it' })
+  assert.match((await rig.cli('plan', 'edit', p.id, 'spec', s.slug, '- [ ] Ship it', '- [x] Ship it')).out, /changed csv-export/)
+  assert.match(readme(), /- \[x\] Ship it/)
+  await rig.rpc('planWrite', { ...on, path: 'ideas.md', text: '# Ideas' })
+  await assert.rejects(rig.rpc('planFileRm', { ...on, path: 'README.md' }), /not a file of it to delete/)
+  await assert.rejects(rig.rpc('planFileRm', { ...on, path: '../../x' }), /not a path in/)
+  await rig.rpc('planFileRm', { ...on, path: 'ideas.md' })
+  assert.deepEqual((await rig.rpc('planGet', on)).files, [])
+  await assert.rejects(rig.rpc('planWrite', { ...on, path: '.undo.json', text: '{}' }), /the user's/)
+  assert.ok(PLAN_ASKS.spec.length && PLAN_ASKS.brainstorm.length)
 })
 
 test('Brainstorm with Laki AI: a chat of its own, in its folder; its ideas land there; 12 hours unused ends it', async t => {

@@ -30,8 +30,13 @@ export function mcpFrom(name: string, c: Record<string, unknown>): McpServer | u
   return { name, command: cmd[0], ...(cmd.length > 1 && { args: cmd.slice(1) }), ...(Object.keys(env).length && { env }) }
 }
 
-// a server is on for a profile when it names none, or names it
-export const mcpFor = (list: McpServer[] | undefined, preset: string) => (list ?? []).filter(s => !s.presets?.length || s.presets.includes(preset))
+// a server is on for a profile when it names none, or names it; #6: a workspace's own choice (ws.mcp: name → on or
+// off) over that
+export const mcpFor = (list: McpServer[] | undefined, preset: string, over?: Record<string, boolean>) => (list ?? []).filter(s => over?.[s.name] ?? (!s.presets?.length || s.presets.includes(preset)))
+// #6: a workspace's skills off, as each agent takes it for one session: claude's deny rules, codex's skills.config
+// (its name selector); the others: none
+export const skillsOffArgs = (agent: string, off?: string[]): string[] =>
+  !off?.length ? [] : agent === 'claude' ? ['--disallowedTools', off.map(n => `Skill(${n})`).join(',')] : agent === 'codex' ? ['-c', `skills.config=[${off.map(n => `{name=${tomlString(n)},enabled=false}`).join(',')}]`] : []
 
 // a TOML basic string: JSON's escapes are TOML's but for \u above U+FFFF and the controls JSON leaves (U+007F), so
 // those go as \u or \U escapes too

@@ -24,6 +24,8 @@ export const KEYS = [
   { id: 'find', label: 'Find in the terminal or a diff', key: '⌘F' },
   { id: 'filter', label: 'Filter the sidebar (its box gets the keys)', key: '⇧⌘F' },
   { id: 'chatSearch', label: 'Search chats', key: '⌥⌘F' }, // ⇧⌘F is the filter's
+  { id: 'prevPrompt', label: 'Reader: your previous prompt', key: '⌥⌘ArrowUp' }, // Reader.tsx promptJump
+  { id: 'nextPrompt', label: 'Reader: your next prompt', key: '⌥⌘ArrowDown' },
   { id: 'next', label: 'Next tab that needs you', key: '⌘J' },
   { id: 'step', label: "Do the workspace's next step", key: '⌘G' },
   { id: 'later', label: 'Send a message later', key: '⌘L' },

@@ -2,7 +2,6 @@
 // shortcuts on its icon's long press (Android; iOS has none), and the page's router for them: the plain fragment they
 // open with, read once the page is unlocked, then taken off the address
 const ICON = [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }]
-export const SHORTCUTS = ['new', 'needs', 'last'] as const
 export function manifestOf() {
   return {
     name: 'Laki',

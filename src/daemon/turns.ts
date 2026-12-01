@@ -252,7 +252,11 @@ turnEnds.add(tab => {
 async function turnEnded(tab: Tab, ws: Workspace) {
   const c = cutOf(tab.id)
   const start = c.start
-  c.start = undefined
+  // this turn's start and prompt, read now: its next turn may start (a queued prompt, sent as it goes idle) while the
+  // snapshots below run, and its start was taken for this one's (sent comments marked by the wrong turn's diff)
+  const at = c.at
+  const asked = firstLine(rtOf(tab.id).asked)
+  c.start = c.at = undefined
   try {
     const before = (await start) ?? c.last
     const after = await treeOf(ws)
@@ -260,10 +264,9 @@ async function turnEnded(tab: Tab, ws: Workspace) {
     const r = rtOf(tab.id)
     const files = before && before !== after ? await filesOf(ws, before, after) : []
     c.turn = files.length ? { before: before!, after, files } : undefined
-    const kept = files.length ? await turnKeep(ws, { tab: tab.id, name: tab.name, prompt: firstLine(r.asked), started: c.at, before: before!, after, files, cost: costOf(tab) }).catch(e => said(ws, e)) : undefined // kept before the view says the turn changed: the strip under the tab asks then (E3's flow caught it missing)
+    const kept = files.length ? await turnKeep(ws, { tab: tab.id, name: tab.name, prompt: asked, started: at, before: before!, after, files, cost: costOf(tab) }).catch(e => said(ws, e)) : undefined // kept before the view says the turn changed: the strip under the tab asks then (E3's flow caught it missing)
     // the Review tab's comments sent to this tab: changed here or not, by this turn's diff (-U0: the lines it touched)
-    if (before) await reviewNotesTurn(ws, tab.id, c.at, paths => (files.some(f => paths.includes(f.path)) ? g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '-U0', '--src-prefix=a/', '--dst-prefix=b/', before, after, '--', ...paths]) : Promise.resolve('')), kept?.n).catch(e => said(ws, e))
-    c.at = undefined
+    if (before) await reviewNotesTurn(ws, tab.id, at, paths => (files.some(f => paths.includes(f.path)) ? g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '-U0', '--src-prefix=a/', '--dst-prefix=b/', before, after, '--', ...paths]) : Promise.resolve('')), kept?.n).catch(e => said(ws, e))
     r.changes = files.length ? { at: Date.now(), add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), n: files.length, files: files.slice(0, TURN_FILES) } : undefined
     changed()
   } catch (e) {

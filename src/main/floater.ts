@@ -823,12 +823,14 @@ ipcMain.on('talk-note', (e, tab: unknown, kind: unknown, text: unknown) => {
 // run, a build without swiftc): Cloud only
 const speechBin = () => (p => (mac && existsSync(p) ? p : undefined))(join(dirname(process.execPath), 'laki-speech'))
 let listen: ChildProcess | null = null
-ipcMain.handle('talk-listen', e => {
+ipcMain.handle('talk-listen', async e => {
   if (!fromTalk(e)) return { error: 'not the talk pill' }
   const bin = speechBin()
   if (!bin || !floats.speech) return { error: "On this Mac isn't in this build: Settings › Voice › Talk key, Cloud" }
+  // #V9: the words to expect (yours, the project's), a second at most: none, it listens without them
+  const words = await Promise.race([rpc<{ terms: string[] }>('voiceWords').then(r => r.terms.filter(t => typeof t === 'string' && !t.startsWith('-')), () => []), new Promise<string[]>(r => setTimeout(() => r([]), 1000))])
   listen?.kill()
-  const p = (listen = spawn(bin, [floats.speech], { stdio: ['pipe', 'pipe', 'ignore'] }))
+  const p = (listen = spawn(bin, [floats.speech, ...words.slice(0, 100)], { stdio: ['pipe', 'pipe', 'ignore'] }))
   const to = (x: object) => talkW && !talkW.isDestroyed() && talkW.webContents.send('talk-heard', x)
   createInterface({ input: p.stdout! }).on('line', l => (x => x && to(x))(speechLine(l)))
   p.on('error', err => to({ kind: 'error', error: err.message, code: 'start' }))

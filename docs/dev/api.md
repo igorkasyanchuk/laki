@@ -466,7 +466,8 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
 - specs and brainstorms (`settings.specs`, `specsOn`; below): `planList` (`project`?), `planNew` (`project`, `kind` spec
   or brainstorm, `title`, `text`), `planGet`, `planSave` (`title`, `blocks`, `markdown`), `planFile` (`path`: text, or an
   image as a data URL), `planUpload` (`name`, `data` base64: `files/…`), `planWrite` (`path`, `text`: MCP's and Laki AI's,
-  never README.md or spec.json), `planRm` (the app's, after `ask`); each takes `project`, `kind`, `slug`; off, each says so;
+  never README.md or spec.json), `planEdit` (`edits` `[{ find, replace }]` each there once, or `text`, `title`: README.md itself,
+  what it was kept as `.undo.json`), `planUndo`, `planFileRm` (`path`; an agent's asks you), `planRm` (the app's, after `ask`); `planSave`'s `seen` (README.md's `readmeAt` as the editor had it: a newer one refuses the save) and `keepUndo`; each takes `project`, `kind`, `slug`; off, each says so;
 - voice (`voiceOn`: `settings.voice.on` unless false; off: the mic is macOS dictation, no hold Fn, and `voiceText`
   refuses; Settings › Voice, always there: picking an Engine clears an old `on: false`): `voiceText` (`audio`: WAV in base64, 24 MB of it at most; the AI's key,
   `<data>/ai-key`): OpenRouter's `POST /audio/transcriptions` with `voice.model` (unset: `VOICE_MODEL`,

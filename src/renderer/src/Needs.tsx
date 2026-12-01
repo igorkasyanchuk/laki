@@ -10,6 +10,7 @@ import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEven
 import type { Ask, AskExplained, TabView, View, WorkspaceView } from '../../shared/types'
 import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/ask'
 import { api } from './api'
+import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
 import { AskDiff, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
@@ -309,7 +310,8 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
       </div>
       {!open ? null : waiting ? (
         <>
-          <div className="need-q">{t.secret ? `Asks for a secret: ${t.secret.label}${t.secret.saved ? " (kept: one click gives it)" : ""}` : t.ask?.question || (allow ? 'Asks for permission' : 'Waiting for you')}</div>
+          {t.elicit && <div onClick={e => e.stopPropagation()}><ElicitStrip tab={t} compact /></div>}
+          {!t.elicit && <div className="need-q">{t.secret ? `Asks for a secret: ${t.secret.label}${t.secret.saved ? " (kept: one click gives it)" : ""}` : t.ask?.question || (allow ? 'Asks for permission' : 'Waiting for you')}</div>}
           {t.held && <div className="muted small">Asked because it touches {t.held}</div>}
           {err && <div className="need-err small">For all didn't answer this one: {err}</div>}
           {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} />}

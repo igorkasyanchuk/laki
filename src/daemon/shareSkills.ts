@@ -1,0 +1,65 @@
+// #5: Settings › Agents & profiles › Share my skills between agents (settings.shareSkills): a skill you wrote for one
+// agent, in its own folder, given to the others for that session only; nothing is written to the agents' folders.
+// Claude Code: a plugin of Laki's (<data>/shared-skills, --plugin-dir) whose skills/ links to them; Pi: --skill each
+// (core.ts agentCmd). Codex, Antigravity, Grok, Cursor and Copilot take no skill from outside their own folders for
+// one session, so they share theirs but get none; OpenCode reads ~/.claude/skills itself.
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { dir } from './dir.ts'
+import { log, state } from './core.ts'
+import { piDir } from './share.ts'
+
+const LAKI_OWN = new Set(['laki', 'laki-widget', 'laki-orchestrate', 'laki-specs']) // skill.ts' SKILLS: every agent has them already
+const SHARE_MAX = 100
+// each agent's own skills folders (OpenCode's ~/.claude/skills too: it reads Claude's)
+const homes = (): Record<string, string[]> => {
+  const h = homedir()
+  return {
+    claude: [join(h, '.claude', 'skills')],
+    codex: [join(h, '.codex', 'skills'), join(h, '.agents', 'skills')],
+    gemini: [join(h, '.gemini', 'config', 'skills')],
+    grok: [join(h, '.grok', 'skills')],
+    opencode: [join(h, '.config', 'opencode', 'skills'), join(h, '.claude', 'skills')],
+    cursor: [join(h, '.cursor', 'skills')],
+    copilot: [join(h, '.copilot', 'skills')],
+    pi: [join(piDir({ ...process.env, ...state.settings?.env }), 'skills'), join(h, '.agents', 'skills')],
+  }
+}
+const skillsIn = (d: string) => {
+  try {
+    return readdirSync(d).filter(n => /^[\w.-]{1,80}$/.test(n) && !n.startsWith('.') && existsSync(join(d, n, 'SKILL.md')))
+  } catch {
+    return []
+  }
+}
+// the skills the other agents have that this one doesn't: name and folder (the first of a name wins), Laki's own left out
+export function sharedFor(agent: string): { name: string; path: string }[] {
+  const all = homes()
+  const mine = new Set((all[agent] ?? []).flatMap(skillsIn))
+  const own = new Set(all[agent] ?? [])
+  const out = new Map<string, string>()
+  for (const d of [...new Set(Object.values(all).flat())]) {
+    if (own.has(d)) continue
+    for (const n of skillsIn(d)) if (!mine.has(n) && !LAKI_OWN.has(n) && !out.has(n) && out.size < SHARE_MAX) out.set(n, join(d, n))
+  }
+  return [...out].map(([name, path]) => ({ name, path }))
+}
+export const shareOn = () => state.settings?.shareSkills === true
+// claude's: the plugin folder, its skills/ links made again for this start (a skill added or gone since); none to give:
+// undefined (no --plugin-dir)
+export function claudeShared(): string | undefined {
+  const list = shareOn() ? sharedFor('claude') : []
+  const at = join(dir, 'shared-skills')
+  try {
+    rmSync(join(at, 'skills'), { recursive: true, force: true }) // links only: rm never follows them
+    if (!list.length) return
+    mkdirSync(join(at, 'skills'), { recursive: true, mode: 0o700 })
+    mkdirSync(join(at, '.claude-plugin'), { recursive: true })
+    writeFileSync(join(at, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'shared', description: "Your other agents' skills, shared by Laki (Settings › Agents & profiles)", author: { name: 'Laki' } }, null, 2))
+    for (const s of list) if (statSync(realpathSync(s.path)).isDirectory()) symlinkSync(s.path, join(at, 'skills', s.name))
+    return at
+  } catch (e) {
+    log(`shared skills: ${(e as Error).message}`)
+  }
+}

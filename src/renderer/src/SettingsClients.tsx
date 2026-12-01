@@ -228,3 +228,45 @@ export function WhatsOpen({ view, settings, openSec }: { view: OpenFrom; setting
     </Group>
   )
 }
+
+// #8: the agent browser's risky steps (daemon/browserGate.ts): ask or not, the sites always allowed (✕ forgets one),
+// the recent decisions
+type GateLog = { at: number; ws: string; site: string; kind: string; what: string; why: string; op: string; decision: string }
+const DECIDED: Record<string, string> = { once: 'allowed once', always: 'allowed, always on this site', allowed: 'allowed (always on this site)', denied: 'denied' }
+export function BrowserGate({ mode, allow, onMode, onAllow }: { mode?: string; allow?: string[]; onMode: (m: 'off' | 'risky' | 'forms' | undefined) => void; onAllow: (l: string[] | undefined) => void }) {
+  const [log, setLog] = useState<GateLog[]>()
+  useEffect(() => void api.call<GateLog[]>('browserGateLog').then(setLog, () => setLog([])), [])
+  return (
+    <Group title="Agent browser" hint="Before an agent's step in laki browser that looks consequential (pay, send or post, delete, change an account), a card asks you: Allow once, Always on this site, Deny. A denial tells the agent not to try again and to ask you">
+      <label>
+        Ask first
+        <select value={mode ?? 'risky'} onChange={e => onMode(e.target.value === 'risky' ? undefined : (e.target.value as 'off' | 'forms'))}>
+          <option value="risky">Risky steps</option>
+          <option value="forms">Risky steps and every form sent</option>
+          <option value="off">Never</option>
+        </select>
+      </label>
+      {allow?.length ? (
+        <div className="setting-box">
+          {allow.map(a => (
+            <div key={a} className="row-buttons">
+              <span className="mono small grow">{a.replace(' ', ' · ')}</span>
+              <IconButton icon="x" title="Ask again on this site" onClick={() => onAllow((l => (l.length ? l : undefined))(allow.filter(x => x !== a)))} />
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {log?.length ? (
+        <div className="muted small">
+          {log.slice(0, 10).map(l => (
+            <div key={`${l.at}${l.site}`}>
+              {new Date(l.at).toLocaleString()} · {l.ws}: {l.op} {l.what} on {l.site} ({l.why}): {DECIDED[l.decision] ?? l.decision}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="muted small">No decisions yet</p>
+      )}
+    </Group>
+  )
+}

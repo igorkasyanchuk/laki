@@ -19,6 +19,8 @@ const EXAMPLE_TEMPLATE: Template = {
 const SCRIPTS = [
   { k: 'setup', label: 'Setup', hint: 'Runs in each new worktree, in a setup tab; agents and Run wait for it. $LAKI_PROJECT_PATH is the repo itself.', eg: 'npm install\ncp "$LAKI_PROJECT_PATH/.env" .env' },
   { k: 'teardown', label: 'Teardown', hint: 'Runs when a worktree workspace is deleted or archived, for a minute at most (never in the project’s own folder).', eg: 'docker compose down' },
+  { k: 'suspend', label: 'Suspend', hint: 'Runs in a worktree once all its agents are asleep (Settings › Resources), for two minutes at most: stop what it keeps running.', eg: 'docker compose stop' },
+  { k: 'resume', label: 'Resume', hint: 'Runs in a suspended worktree as one of its agents wakes (the agent starts beside it), for two minutes at most.', eg: 'docker compose start' },
   { k: 'run', label: 'Run', hint: 'The Run button: starts it in a run tab, e.g. a dev server on $PORT.', eg: 'npm run dev -- --port $PORT' },
   { k: 'test', label: 'Test', hint: 'Run ▾ › Test: in a test tab of its own; run again, the last one goes.', eg: 'npm test' },
   { k: 'lint', label: 'Lint', hint: 'Run ▾ › Lint: in a lint tab of its own.', eg: 'npm run lint' },
@@ -26,7 +28,7 @@ const SCRIPTS = [
   { k: 'deploy', label: 'Deploy', hint: 'Run ▾ › Deploy: in a deploy tab of its own, after you confirm.', eg: 'npm run deploy' },
   { k: 'ticket', label: 'Ticket', hint: "Prints each workspace's ticket: JSON {key, title, status, url}, or a line KEY title. Run in each workspace every 5 minutes and as its branch changes ($LAKI_BRANCH, $LAKI_WORKSPACE); its key and status show on the workspace's row, its title on the Board and the hover card.", eg: 'linear issue view "$LAKI_BRANCH" --json  # or: jira issue view "${LAKI_BRANCH%%-*}" --plain' },
 ] as const
-export type Scripts = { setup?: string; teardown?: string; run?: string; test?: string; lint?: string; format?: string; deploy?: string; ticket?: string }
+export type Scripts = { setup?: string; teardown?: string; suspend?: string; resume?: string; run?: string; test?: string; lint?: string; format?: string; deploy?: string; ticket?: string }
 
 // a project's lifecycle scripts: one at a time, any number of lines; Import fills one from a file
 export function ScriptsField({ value, file = {}, git = true, tab, onChange }: { value: Scripts; file?: Scripts; git?: boolean; tab?: keyof Scripts; onChange: (s: Scripts) => void }) {
@@ -125,7 +127,7 @@ export function FolderField({ value, placeholder, label, onChange }: { value?: s
     </span>
   )
 }
-export type ProjectInfo = { id: string; name: string; path: string; git: boolean; host?: string; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn }
+export type ProjectInfo = { id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -561,7 +563,7 @@ export function ProjectSection(p: {
   onMemory?: () => void // Settings' Memory row: the project page's Memory
   onAllow?: (allow: AllowRule[]) => Promise<unknown> // F14: its auto-answer rules, the whole list (refused: the daemon says why)
   onAlwaysAsk?: (globs: string[]) => Promise<unknown> // F15: its Always ask for, the whole list
-  onSave: (o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string; costWarn?: CostWarn | null }) => unknown // color, icon, costWarn: saved as they're picked
+  onSave: (o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string; costWarn?: CostWarn | null; keepRunning?: boolean }) => unknown // color, icon, costWarn, keepRunning: saved as they're picked
   kept?: { list: SecretKept[]; forget: (k: SecretKept) => Promise<unknown> } // the secrets kept for this project (laki secret's Keep)
   mcpLogs?: (name: string) => Promise<McpLogs> // its shared MCP servers' Logs
 }) {
@@ -638,6 +640,16 @@ export function ProjectSection(p: {
         </Group>
       )}
       <CostWarnField value={p.project.costWarn} onSave={costWarn => p.onSave({ config: c, costWarn })} />
+      {p.project.host && (
+        // #2 (daemon/hosts.ts keepOn)
+        <Group title="Connection">
+          <div className="setting-box">
+            <Switch className="switch-row" on={p.project.keepRunning === true} onChange={keepRunning => p.onSave({ config: c, keepRunning })}>
+              <Says title="Keep tabs running when the connection drops" hint={`Each tab runs in tmux (or dtach) on ${p.project.host}, so a Wi-Fi blip or a closed lid doesn't end its agent: the tab says Reconnecting… and attaches again. Needs tmux or dtach there; without either, tabs end as before. From each tab's next start`} />
+            </Switch>
+          </div>
+        </Group>
+      )}
       {p.onAllow && <AllowRules rules={p.project.allow ?? []} onSave={p.onAllow} />}
       {p.onAlwaysAsk && <AlwaysAsk globs={p.project.alwaysAsk ?? []} onSave={p.onAlwaysAsk} />}
       {!p.noNotes && (

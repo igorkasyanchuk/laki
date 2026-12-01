@@ -17,9 +17,9 @@ import { device, screenShot } from './device.ts'
 import { aiRpc, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
 import { type AskExplained, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
-import { broadcast, cliArgv, clients, exec, findWs, git, memoryOf, modelCheck, presets, prs, rt, sessions, state } from './core.ts'
+import { broadcast, cliArgv, clients, exec, findWs, git, memoryOf, modelCheck, presets, promptList, prs, rt, sessions, state } from './core.ts'
 import { hidden } from './phone.ts'
-import { vocabFix, vocabOf } from '../shared/vocab.ts'
+import { VOCAB_MAX, vocabFix, vocabOf, vocabSuggest, yourWords } from '../shared/vocab.ts'
 import { diff } from './files.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
@@ -135,7 +135,7 @@ function aboutPlan(plan: ReturnType<typeof planOfChat>) {
   } catch {} // gone, or Specs off: laki_plan_read says why
   const md = got?.markdown.trim() ?? ''
   return [
-    `This chat is about one ${plan.kind} of the user's, "${got?.plan.title ?? plan.slug}" (project ${plan.project}, kind ${plan.kind}, slug ${plan.slug}, folder ${plan.folder}): every ask in it is about it, even one that doesn't name it. Put your work into it with laki_plan_write; laki_plan_read reads it again, or one of its files.`,
+    `This chat is about one ${plan.kind} of the user's, "${got?.plan.title ?? plan.slug}" (project ${plan.project}, kind ${plan.kind}, slug ${plan.slug}, folder ${plan.folder}): every ask in it is about it, even one that doesn't name it. Put your work into it: files beside it with laki_plan_write (ideas, prototypes, diagrams); the ${plan.kind === 'spec' ? 'spec' : 'brief'} itself with laki_plan_edit, when the user asks you to change, add to or fix it (small exact edits over a rewrite; say in a line what you changed: they see it in the editor and can undo it). laki_plan_read reads it again, or one of its files.`,
     md && `Its README.md (the user's ${plan.kind === 'spec' ? 'spec' : 'brief'}) as it is now:\n<readme>\n${md.slice(0, BRIEF_MAX)}${md.length > BRIEF_MAX ? '\n… (cut: laki_plan_read has the rest)' : ''}\n</readme>`,
     got?.files.length && `Files in its folder: ${got.files.slice(0, 60).map(f => f.path).join(', ')}.`,
     plan.kind === 'brainstorm' && `How to brainstorm with the user (the laki-specs skill's method; a decision that's theirs goes to laki_ask):\n${BRAINSTORM_METHOD}`,
@@ -243,7 +243,7 @@ const AUDIO_FORMATS = ['wav', 'mp3', 'ogg', 'oga', 'm4a', 'webm', 'flac']
 export async function voiceText(o: { audio?: unknown; text?: unknown; format?: unknown }) {
   if (!voiceOn(state.settings)) throw new Error('Voice is off: turn it on in Settings › Voice')
   const terms = state.settings?.voice?.vocab === false ? [] : await voiceVocab().catch(() => []) // #V1: this project's words
-  if (typeof o.text === 'string') return voiceClean(o.text.slice(0, 20000), terms) // the talk key's on-device engine wrote it down (main's laki-speech): Cloud's cleanup only
+  if (typeof o.text === 'string') return voiceAi(voiceClean(o.text.slice(0, 20000), terms), terms) // the talk key's on-device engine wrote it down (main's laki-speech): Cloud's cleanup only
   const audio = typeof o.audio === 'string' ? o.audio : ''
   if (!audio) throw new Error('no audio')
   if (audio.length > MAX_AUDIO) throw new Error('a recording up to 9 minutes')
@@ -267,7 +267,7 @@ export async function voiceText(o: { audio?: unknown; text?: unknown; format?: u
     })
     const j: Reply = await res.json().catch(() => ({}))
     if (res.ok && !j.error) {
-      return voiceClean(String(j.text ?? ''), terms)
+      return voiceAi(voiceClean(String(j.text ?? ''), terms), terms)
     }
     if (res.status === 400 && prompt && /prompt/i.test(JSON.stringify(j.error ?? ''))) { // the provider won't take a prompt: without it
       prompt = ''
@@ -288,9 +288,30 @@ export async function voiceText(o: { audio?: unknown; text?: unknown; format?: u
 function voiceClean(text: string, terms: string[] = []) {
   const said = text.trim()
   const c = state.settings?.voice?.fillers === false ? { text: said, n: 0 } : voiceFillers(said)
-  const f = voiceFix(c.text, state.settings?.voice?.fixes)
+  const f = voiceFix(c.text, [state.settings?.voice?.fixes, yourWords(state.settings?.voice?.words).fixes].filter(Boolean).join('\n')) // #V9: your words' heard-as forms too
   const v = vocabFix(f.text, terms) // #V1: after your own fixes
   return { text: v.text, ...(f.fixed.length && { fixed: f.fixed }), ...(v.swaps.length && { swaps: v.swaps }), ...(c.n && { fillers: c.n }) }
+}
+// #V9: Settings › Voice's Fix with Laki AI: the transcript, and only it (never the audio), to Laki AI with your words and
+// the project's, its misheard terms put right and nothing else; a failure or an answer far from it keeps it as heard
+const AI_FIX_SYSTEM = "You correct speech-to-text transcripts. Fix only words that were misheard, using the terms list (names, code identifiers, product names). Keep everything else exactly as it is: wording, order, punctuation, language. Answer with the corrected transcript only, nothing else."
+async function voiceAi<T extends { text: string; fixed?: string[] }>(r: T, terms: string[]): Promise<T> {
+  if (state.settings?.voice?.aiFix !== true || !r.text.trim() || !terms.length) return r
+  const a = await aiComplete({ system: AI_FIX_SYSTEM, prompt: `Terms: ${terms.join(', ').slice(0, 2000)}\n\nTranscript:\n${r.text}`, temperature: 0, ask: 'voice: fix the transcript', signal: AbortSignal.timeout(15000) }).catch(() => undefined)
+  const t = a?.text.trim()
+  if (!t || t === r.text || t.length > r.text.length * 1.5 + 20 || t.length < r.text.length * 0.5) return r // ponytail: by length, not by meaning
+  return { ...r, text: t, fixed: [...(r.fixed ?? []), 'Laki AI'] }
+}
+// #V9: your words and the project's (main's Laki Speech gets them as phrases to expect), and words to add to your list
+export async function voiceWords() {
+  const terms = state.settings?.voice?.vocab === false ? yourWords(state.settings?.voice?.words).terms : await voiceVocab().catch(() => [])
+  return { terms }
+}
+// (the project's own words go in by themselves while Your project's words is on: then only your prompts' names)
+export async function voiceSuggest() {
+  const mine = yourWords(state.settings?.voice?.words).terms
+  const project = state.settings?.voice?.vocab === false ? await voiceVocab().catch(() => [] as string[]) : []
+  return { words: vocabSuggest(promptList().map(p => p.text), project.slice(0, 30), mine) }
 }
 // #V1: the vocabulary, from what the app's window shows: the focused workspace first (its files changed against its
 // base), the rest after; none of what Recording mode hides
@@ -300,13 +321,14 @@ async function voiceVocab() {
   const w = state.workspaces.find(x => x.id === id && !x.archived && !hidden(x))
   const files = w?.kind === 'worktree' && w.base && !w.host ? (await git(w, '--no-optional-locks', 'diff', '--name-only', '-z', w.base).catch(() => '')).split('\0').filter(Boolean).slice(0, 200) : []
   const live = state.workspaces.filter(x => !x.archived)
-  return vocabOf({
+  const mine = yourWords(state.settings?.voice?.words).terms // #V9: yours first
+  return [...new Set([...mine, ...vocabOf({
     focused: w?.id,
     files,
     workspaces: live.map(x => ({ id: x.id, name: x.name, branch: x.branch, project: x.project, hidden: hidden(x), tabs: state.tabs.filter(t => t.workspace === x.id).map(t => t.name) })),
     projects: state.projects.map(p => ({ id: p.id, name: p.name, hidden: !!state.settings?.recording && !!p.private })),
     agents: presets().map(p => p.name),
-  })
+  })])].slice(0, VOCAB_MAX)
 }
 const VOICE_AGAIN = (process.env.LAKI_VOICE_AGAIN ?? '1000,2500').split(',').map(Number) // ms before each try again (tests: shorter)
 

@@ -11,7 +11,7 @@ import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { createPortal } from 'react-dom'
 import { type Diagram, DiagramEditor, DiagramView, DiagramViewer, KINDS } from './diagram'
 import './plans.css'
-import { type Block, blocksToMarkdown, readmeBody } from './specmd'
+import { type Block, blocksToMarkdown, liftDiagrams, readmeBody, restoreBlocks } from './specmd'
 import { ask } from './ui'
 
 export type SpecFiles = { upload: (f: File) => Promise<string>; resolve: (url: string) => Promise<string> }
@@ -27,8 +27,10 @@ export function useEscape(f: (() => void) | null) {
   }, [])
 }
 
-// blocks just inserted from the slash menu open their editor at once (not on later loads)
+// blocks just inserted from the slash menu open their editor at once (not on later loads): one drawn before its insert
+// returns (BlockNote draws a block as it's made) is opened through openers, one drawn after finds itself in openOnMount
 const openOnMount = new Set<string>()
+const openers = new Map<string, () => void>()
 
 const DiagramBlock = createReactBlockSpec(
   { type: 'diagram', propSchema: { kind: { default: 'flowchart' }, data: { default: '' }, png: { default: '' } }, content: 'none' },
@@ -44,6 +46,10 @@ const DiagramBlock = createReactBlockSpec(
       }, [block.props.data, block.props.kind])
       const [open, setOpen] = useState(() => openOnMount.has(block.id))
       const [reading, setReading] = useState(false)
+      useEffect(() => {
+        openers.set(block.id, () => setOpen(true))
+        return () => void openers.delete(block.id)
+      }, [block.id])
       const close = () => (openOnMount.delete(block.id), setOpen(false))
       const remove = () => void ask('Delete this diagram?', { text: value.nodes?.length ? 'It goes from the spec, with everything drawn on it.' : 'It goes from the spec.', ok: 'Delete', danger: true }).then(y => y && editor.removeBlocks([block]))
       const empty = !value.nodes?.length
@@ -97,11 +103,11 @@ type Editor = typeof schema.BlockNoteEditor
 const diagramItems = (editor: Editor) =>
   Object.entries(KINDS).map(([kind, k]) => ({
     title: `${k.title} diagram`,
-    subtext: kind === 'wireframe' ? 'A UI mockup from a catalog of components' : 'Boxes and arrows',
+    subtext: k.says ?? 'Boxes and arrows',
     aliases: ['diagram', 'draw', kind, ...(k.aliases ?? [])],
     group: 'Diagrams',
     icon: <span className="slash-icon">◇</span>,
-    onItemClick: () => void openOnMount.add(insertOrUpdateBlockForSlashMenu(editor, { type: 'diagram', props: { kind } } as never).id),
+    onItemClick: () => (id => (openers.get(id) ?? (() => openOnMount.add(id)))())(insertOrUpdateBlockForSlashMenu(editor, { type: 'diagram', props: { kind } } as never).id),
   }))
 
 // files on the clipboard or in a drop become blocks of their own; rich text carrying a picture (Excel, Docs) pastes as text
@@ -131,9 +137,10 @@ async function insertFiles(editor: Editor, files: File[], at: { id: string }, pl
 // light or dark, as the theme is now: BlockNote's menus follow it, plans.css paints the rest with the theme's colors
 const scheme = () => (getComputedStyle(document.documentElement).colorScheme.includes('light') ? 'light' : 'dark')
 
-// initial: spec.json's blocks, or README.md's text (an agent's, or a new one's headings) parsed
+// initial: spec.json's blocks, or README.md's text (an agent's, or a new one's headings) parsed; keep: the blocks it
+// had before README.md changed, so what came back the same stays itself (specmd.ts restoreBlocks: drawings, attachments)
 // onReady: what it holds as it opens (a title change saves it before any edit)
-export function SpecEditor({ initial, files, onReady, onChange, placeholders }: { initial: { blocks?: unknown[]; markdown?: string }; files: SpecFiles; onReady?: (d: { blocks: unknown[]; markdown: string }) => void; onChange: (blocks: unknown[], markdown: string) => void; placeholders?: Record<string, string> }) {
+export function SpecEditor({ initial, files, onReady, onChange, placeholders }: { initial: { blocks?: unknown[]; markdown?: string; keep?: unknown[] }; files: SpecFiles; onReady?: (d: { blocks: unknown[]; markdown: string }) => void; onChange: (blocks: unknown[], markdown: string) => void; placeholders?: Record<string, string> }) {
   const editor = useCreateBlockNote({
     schema,
     ...(placeholders && { dictionary: { ...en, placeholders: { ...en.placeholders, ...placeholders } } }), // an empty block's words (To-dos': not BlockNote's "List")
@@ -153,16 +160,19 @@ export function SpecEditor({ initial, files, onReady, onChange, placeholders }: 
   const last = useRef<string>(undefined)
   const loading = useRef(false) // its own replaceBlocks fires onChange: not an edit
   useEffect(() => {
-    if (!initial.blocks?.length && initial.markdown !== undefined) {
-      const parsed = editor.tryParseMarkdownToBlocks(readmeBody(initial.markdown))
+    const ready = () => onReady?.({ blocks: editor.document, markdown: blocksToMarkdown(editor.document as Block[]) })
+    if (!initial.blocks?.length && initial.markdown !== undefined) queueMicrotask(() => { // past this effect: a drawing's block draws itself with flushSync, which React refuses inside one
+      const lifted = liftDiagrams(readmeBody(initial.markdown!))
+      const parsed = restoreBlocks(editor.tryParseMarkdownToBlocks(lifted.md) as Block[], initial.keep as Block[] | undefined, lifted.diagrams) as ReturnType<typeof editor.tryParseMarkdownToBlocks>
       // a heading with nothing under it (a new one's): an empty line there to write in
       const blocks = parsed.flatMap((b, i) => (b.type === 'heading' && (!parsed[i + 1] || parsed[i + 1].type === 'heading') ? [b, { type: 'paragraph' } as never] : [b]))
       loading.current = true
       if (blocks.length) editor.replaceBlocks(editor.document, blocks)
       loading.current = false
       last.current = JSON.stringify(editor.document)
-    }
-    onReady?.({ blocks: editor.document, markdown: blocksToMarkdown(editor.document as Block[]) })
+      ready()
+    })
+    else ready()
   }, [editor])
   // BlockNote fires onChange on a remount too: only a real edit saves
   last.current ??= JSON.stringify(editor.document)

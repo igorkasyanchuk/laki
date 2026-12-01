@@ -14,6 +14,7 @@ import { ask, type MenuItem, Icon } from './ui'
 import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
 import { DigestCard, NoticeCard, ShownDialog, ShownPops } from './Shown'
 import { SharePop } from './Tunnel'
+import { ToolsDialog } from './WsTools'
 import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, ArtifactsBar, type Artifact, ArtifactView, AddProject, Prompt, GroupEdit, Modal, TimerDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
 import { xterms } from './Term'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
@@ -1066,6 +1067,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           onClose={() => setDialog(null)}
         />
       ))(live.find(w => w.id === dialog.ciLog))}
+      {dialog && typeof dialog === 'object' && 'wsTools' in dialog && (w => w && <ToolsDialog ws={w} project={view?.projects.find(p => p.id === w.project)} all={settings.mcp} profile={(t => t && (t.profile ?? t.preset))(view?.tabs.find(t => t.workspace === w.id && t.kind === 'agent'))} onClose={() => setDialog(null)} />)(live.find(w => w.id === dialog.wsTools))}
       {dialog && typeof dialog === 'object' && 'renameWs' in dialog && live.some(w => w.id === dialog.renameWs) && (
         <Prompt
           title="Rename workspace"

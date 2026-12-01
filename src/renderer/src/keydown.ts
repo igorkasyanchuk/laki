@@ -7,6 +7,7 @@ import { keyRec, keyLabel } from './ui'
 import { cmdFor, cmdLive, keyFor, type KeyId } from '../../shared/keys'
 import { paletteItems } from './Palette'
 import { pressOf } from '../../shared/widgetSchema'
+import { promptJump } from './Reader'
 
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
   const { canLater, closePage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, ws, zoom } = app
@@ -21,7 +22,7 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     closeTab: () => (ws?.browser !== undefined ? dialog || closePage(ws) : previewed ? closePreview() : tab && closeTabs([tab])), // a Browsers page: it closes (not under a page or dialog: it isn't in sight); else the file preview first
     stopAll: () => stopAllAsk(),
     // U8: only with the focus in Needs you (⇧A types an A anywhere else); its head's Allow all, which asks first
-    allowAll: !!(e.target as HTMLElement | null)?.closest?.('.needs-list') && (b => !!b && (() => b.click()))(document.querySelector<HTMLElement>('.needs-allow-all')),
+    allowAll: !field && !!(e.target as HTMLElement | null)?.closest?.('.needs-list') && (b => !!b && (() => b.click()))(document.querySelector<HTMLElement>('.needs-allow-all')),
     reopenTab: !!ws && ws.browser === undefined && (() => reopenTab()), // ponytail: a Browsers page's ⇧⌘T does nothing (Browser.tsx keeps no closed pages)
     sidebar: () => setSideOpen(o => !o),
     panel: () => ws && togglePanel(),
@@ -33,6 +34,8 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     // the sidebar's filter: open, its box focused; pressed again in the box: closed
     filter: () => (document.activeElement?.closest('.side-find') ? setFind(null) : (setSideOpen(true), setFind(f => f ?? { q: '' }), requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.side-find input')?.focus()))),
     chatSearch: () => setDialog(d => (d === 'chats' ? null : 'chats')),
+    prevPrompt: !dialog && !!document.querySelector('.reader-scroll') && (() => (j => j && j())(promptJump(-1))), // a Reader open, else the keys go on (which one: only as pressed)
+    nextPrompt: !dialog && !!document.querySelector('.reader-scroll') && (() => (j => j && j())(promptJump(1))),
     next: nextNeed,
     step: stepsOn && !!ws && !dialog && (() => (st => st && doStep(ws, st))(stepOf(ws))),
     later: canLater && !dialog && (() => sendLater(tab?.kind === 'agent' ? tab.id : undefined)),

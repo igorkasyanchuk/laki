@@ -52,3 +52,32 @@ export function vocabFix(text: string, terms: string[]): { text: string; swaps: 
   })
   return { text: out, swaps }
 }
+
+// #V9: your own words (Settings › Voice › Your words): a line each, a term, or `term = heard as, heard as` (as pasted
+// from a list); the heard forms join the word fixes as `heard → term`. Comments (#) and blank lines skipped
+export function yourWords(s?: string): { terms: string[]; fixes: string } {
+  const terms: string[] = []
+  const fixes: string[] = []
+  for (const l of (s ?? '').split('\n').slice(0, VOCAB_MAX)) {
+    const line = l.trim()
+    if (!line || line.startsWith('#')) continue
+    const at = line.indexOf('=')
+    const term = (at < 0 ? line : line.slice(0, at)).trim().slice(0, 60)
+    if (!term) continue
+    terms.push(term)
+    const heard = at < 0 ? [] : line.slice(at + 1).split(',').map(x => x.trim()).filter(Boolean)
+    if (heard.length) fixes.push(`${heard.join(', ')} → ${term}`)
+  }
+  return { terms, fixes: fixes.join('\n') }
+}
+// #V9: words to suggest for the list: project words and the names in your prompts (a hyphen, an underscore, a dot,
+// camelCase or a capital inside: checkout-flow, useSession, GraphQL) said twice or more, the most used first; none you
+// have. ponytail: by counting, not by what dictation got wrong (Laki never keeps what it heard)
+export function vocabSuggest(prompts: string[], project: string[], have: string[], max = 20): string[] {
+  const own = new Set(have.map(x => x.toLowerCase()))
+  const n = new Map<string, number>()
+  for (const p of prompts) for (const w of new Set(p.match(/[\p{L}\p{N}][\p{L}\p{N}_.-]*[\p{L}\p{N}]/gu) ?? []))
+    if (w.length <= 40 && (/[-_.]/.test(w) || /\p{Ll}\p{Lu}|\p{Lu}{2}/u.test(w)) && !/^\d|\.(md|ts|js|json|txt)$/i.test(w) && !/^https?/.test(w)) n.set(w, (n.get(w) ?? 0) + 1)
+  const said = [...n].filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]).map(([w]) => w)
+  return [...new Set([...project, ...said])].filter(w => !own.has(w.toLowerCase())).slice(0, max)
+}

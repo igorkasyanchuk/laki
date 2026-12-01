@@ -605,7 +605,7 @@ export function usePageTitle(ref: { current: HTMLElement | null }, on = true) {
   }, [ref, on])
 }
 
-export function Page({ title, head, tools, onClose, children, wide, esc = true, backdrop, big, side }: { title: string; head?: ReactNode; tools?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; esc?: boolean; backdrop?: ReactNode /* Backdrop.tsx's: behind the page's body */; big?: boolean /* its title large over its content, small in its head once scrolled (usePageTitle; the page imports pagetitle.css) */; side?: ReactNode /* a panel at its right, beside the body under the head (Scheduled's task form); over it on a narrow window */ }) {
+export function Page({ title, head, tools, onClose, children, wide, esc = true, backdrop, big, side }: { title: string; head?: ReactNode; tools?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; esc?: boolean; backdrop?: ReactNode /* Backdrop.tsx's: behind the page's body */; big?: boolean | ReactNode /* its title large over its content, small in its head once scrolled (usePageTitle; the page imports pagetitle.css); a node: its own top, with a .page-title-l in it (the project page's) */; side?: ReactNode /* a panel at its right, beside the body under the head (Scheduled's task form); over it on a narrow window */ }) {
   useEffect(() => {
     if (!esc) return
     const f = (e: KeyboardEvent) => escapes(e) && onClose()
@@ -614,7 +614,7 @@ export function Page({ title, head, tools, onClose, children, wide, esc = true, 
   }, [onClose, esc])
   const [onScroll, toTop] = useToTop()
   const el = usePageMark()
-  usePageTitle(el, big)
+  usePageTitle(el, !!big)
   return (
     <div ref={el} className="settings-page" role="dialog" aria-label={title} onScrollCapture={onScroll}>
       <div className="settings-head edge-blur" onDoubleClick={titleDbl}>
@@ -623,7 +623,7 @@ export function Page({ title, head, tools, onClose, children, wide, esc = true, 
         {tools}
         <IconButton icon="x" title={esc ? 'Close (Esc)' : 'Close'} onClick={onClose} />
       </div>
-      {(body => (side ? <div className="page-split">{body}{side}</div> : body))((body => (backdrop ? <div className="page-frame">{backdrop}{body}</div> /* under the body, in its card (a chrome design's), never under the head */ : body))(<div className={`page-body ${wide ? 'wide' : ''}`}>{big && <h1 className="page-title-l" aria-hidden>{title}</h1> /* a head of its own marks its small title page-title-s */}{children}</div>))}
+      {(body => (side ? <div className="page-split">{body}{side}</div> : body))((body => (backdrop ? <div className="page-frame">{backdrop}{body}</div> /* under the body, in its card (a chrome design's), never under the head */ : body))(<div className={`page-body ${wide ? 'wide' : ''}`}>{big === true ? <h1 className="page-title-l" aria-hidden>{title}</h1> /* a head of its own marks its small title page-title-s */ : big}{children}</div>))}
       {toTop}
     </div>
   )

@@ -5,7 +5,7 @@ import { rpcAny as conn } from './conn.ts' // T14: a tool's names are its own to
 import { oldName } from './caps.ts'
 import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
-import { BRAINSTORM_OUTPUT } from './plans.ts'
+import { BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
 import { AI_ACTS, AI_ITEMS, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { atOrThrow, stamp } from './when.ts'
@@ -27,7 +27,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
-  specs: { words: 'specs and brainstorms', tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write'] },
+  specs: { words: 'specs and brainstorms', tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
   browser: { words: 'the agent browser and the iOS Simulator', tools: ['laki_browser', 'laki_device'] },
@@ -283,9 +283,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     ),
     run: async a => {
       const one = (s: Record<string, unknown>) => ({ op: s.op, url: s.url, selector: s.selector, text: s.text, to: s.to, key: s.key, px: s.px, edge: s.edge, off: s.off, act: s.act, n: s.n, expect: s.expect_url })
-      if (a.op !== 'batch') return rpc('browse', { ws: a.ws, ...one(a) }, 45000)
+      if (a.op !== 'batch') return rpc('browse', { ws: a.ws, ...one(a) }, 110000) // its risky step's card waits 60 s (browserGate.ts)
       if (!Array.isArray(a.steps)) throw new Error('batch: steps, a list of { op, … }')
-      const r = await browseSteps(p => rpc('browse', p, 45000), a.ws, a.steps.map((s: unknown) => one(s && typeof s === 'object' ? (s as Record<string, unknown>) : {})))
+      const r = await browseSteps(p => rpc('browse', p, 110000), a.ws, a.steps.map((s: unknown) => one(s && typeof s === 'object' ? (s as Record<string, unknown>) : {})))
       if (r.failed) throw new Error(stepsSay(r)) // what ran, then which failed
       return stepsSay(r)
     },
@@ -643,7 +643,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         return f.text === undefined ? `${a.file}: not text (${f.size} bytes)` : f.text
       }
       const r = await rpc('planGet', { project: a.project, kind: a.kind, slug: a.slug })
-      return { title: r.plan.title, folder: r.plan.path, readme: r.markdown, files: r.files.map((f: { path: string; size: number }) => `${f.path} (${f.size} bytes)`) }
+      // its drawings as they are (README.md has each in words): what laki_plan_edit changes one from
+      const diagrams = ((r.doc?.blocks ?? []) as { type?: string; props?: { data?: unknown } }[]).map(b => (b?.type === 'diagram' && typeof b.props?.data === 'string' ? b.props.data : '')).filter(Boolean)
+      return { title: r.plan.title, folder: r.plan.path, readme: r.markdown, ...(diagrams.length && { diagrams }), files: r.files.map((f: { path: string; size: number }) => `${f.path} (${f.size} bytes)`) }
     },
   },
   {
@@ -658,9 +660,24 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_plan_write',
     title: "Write a spec's file",
     does: 'delete',
-    description: `Write a file into a spec's or brainstorm's folder: a brainstorm's output (ideas.md, prototype-<option>.html, <name>.diagram.json) or notes beside a spec. Text files only (.md .html .txt .json .csv .svg), never README.md or spec.json (the user's). ${BRAINSTORM_OUTPUT}`,
+    description: `Write a file into a spec's or brainstorm's folder: a brainstorm's output (ideas.md, prototype-<option>.html, <name>.diagram.json) or notes beside a spec. Text files only (.md .html .txt .json .csv .svg), never README.md or spec.json (the user's: laki_plan_edit changes the spec itself). ${BRAINSTORM_OUTPUT}`,
     inputSchema: obj({ project: str('its project id'), kind: { type: 'string', enum: ['spec', 'brainstorm'] }, slug: str('its slug'), path: str('the file, relative to its folder: ideas.md, prototype-cards.html…'), text: str('the whole file') }, ['project', 'kind', 'slug', 'path', 'text']),
     run: a => rpc('planWrite', { project: a.project, kind: a.kind, slug: a.slug, path: a.path, text: a.text }),
+  },
+  {
+    name: 'laki_plan_edit',
+    title: 'Change a spec',
+    does: 'write',
+    description: `Change a spec or a brainstorm's brief itself (its README.md, the user's own text): when the user asks for it, or to tick a step you finished (- [ ] to - [x]). edits: each find is text that is in it exactly once (copy it from laki_plan_read, with enough around it), replaced by replace; or text: its whole new body, Markdown, without the # title line; title: a new title. Its headings start at ##. The user sees it change in the editor and can undo it. ${DIAGRAM_IN_DOC}`,
+    inputSchema: obj(
+      {
+        project: str('its project id'), kind: { type: 'string', enum: ['spec', 'brainstorm'] }, slug: str('its slug'),
+        edits: { type: 'array', description: 'the changes, in order', items: obj({ find: str('text in it exactly once'), replace: str('what goes there instead') }, ['find', 'replace']) },
+        text: str('instead of edits: the whole new body'), title: str('a new title (optional)'),
+      },
+      ['project', 'kind', 'slug'],
+    ),
+    run: a => rpc('planEdit', { project: a.project, kind: a.kind, slug: a.slug, edits: a.edits, text: a.text, title: a.title }),
   },
   // workflows (turned off in Settings › General › Pages: the daemon says so)
   {
@@ -823,7 +840,7 @@ To remove something (a memory item, a scheduled task, a tab, a to-do) call laki_
 Which session the user means: laki_find with their words (best match first; "the last 3 sessions": no words, last 3; filters for a project, a group, a status, an agent). laki_state has every project, its sidebar groups and workspaces (when each was made and last at work); laki_actions without a project gives the global actions and each project's own. When two or more fit about as well, or none does, ask with laki_ask which one (2-6 options, their names) before acting; never guess on something that runs, stops, archives or deletes. The same command in several sessions: laki_run's tabs (one Yes for their shells; agents get it as a message).
 The window itself, when they ask: laki_ui shows a workspace or tab, opens a page (a laki:// link: board, schedules, settings/<section>, help, ai), turns full screen on or off, shows a side panel tab, or closes the open page; after running something they want to see, show its tab. laki_open_in opens a workspace (or a file in it) in their editor, Finder or terminal. Alerts and reminders: laki_alert now, laki_timer for minutes from now (important: a card on screen as it ends), laki_reminder at a time or a date (Calendar), laki_timer's send for a message to an agent in N minutes, laki_todo_add for a to-do.
 To turn an extension on (the user asks, or one you made is ready and they want it): put it where they want it first (laki_extension_set's places), then laki_extension_on: they see what it runs and a Yes / No, and Laki turns it on at Yes, not you.
-The user's specs (what to build) and brainstorms (ideas to explore), unless turned off: laki_plans, laki_plan_read; laki_plan_new writes one for them, laki_plan_write puts your work beside one (ideas.md, a prototype per option, diagrams).
+The user's specs (what to build) and brainstorms (ideas to explore), unless turned off: laki_plans, laki_plan_read; laki_plan_new writes one for them, laki_plan_write puts your work beside one (ideas.md, a prototype per option, diagrams); laki_plan_edit changes the spec or brief itself when they ask (a section rewritten, steps added or ticked, a diagram drawn into it).
 Laki's own tools for the user, which you can explain and some of which you run: timers (the sidebar foot's Timer: a countdown with a note on its bar, a notification or a dialog as it ends; laki_timer starts one), a stopwatch (laki_timer too), a reminder about a workspace (a workspace's ⋯ › Remind me…; laki_timer's remind), Send later (⌘L: a message typed into an agent after a while, once it's idle; laki_timer's send), scheduled tasks (prompts on a schedule: laki_schedule_add), the Board (workspaces in columns, and to-dos), Bird view (every session's screen at once), a video in the sidebar (a YouTube link, its foot's Video), Expose to the world (a dev server's public link: the globe next to its port), remote access (Laki on a phone: Settings › Remote access, by a Cloudflare email code or Laki's own PIN), the floating bubbles (agents at work over other apps), Artifacts (what agents keep for the user: the status bar's Artifacts, folders inside it opened with a click, links to what agents publish; a right click copies one, the file itself), a tab's text size (⌘+ / ⌘− / ⌘0: the tab with the keyboard only; Settings › Terminal: every tab's), the chat button in the corner (you, over any page, told where the user is), Changes in one column or two (the button beside Expand all), pins on the rail (5 in all: workspaces, specs, brainstorms). "Remind me in 20 minutes to …", "a 25 minute timer": laki_timer, its note what it's for.`
 
 // a setting's current value said to Laki AI: plain ones only, never what's private or a secret's (env, keys, mails…)

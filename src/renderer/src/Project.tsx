@@ -11,7 +11,10 @@ import { NotesView } from './panels'
 import { at, soon, WHERE } from './Schedules'
 import { Says } from './SettingsKit'
 import { ProjectSection } from './SettingsProject'
-import { Ghosts, ask, Icon, IconButton, keep, load, Page, Switch } from './ui'
+import { bridge } from './api'
+import { Ghosts, ask, Icon, IconButton, keep, load, Page, ProjectMark, Switch } from './ui'
+import './pagetitle.css'
+import './project.css'
 
 export const PROJECT_TABS = [
   ['notes', 'Notes'],
@@ -42,10 +45,9 @@ export function ProjectPage({ project: p, schedules, tab: at, onTab, api, onClos
   const pick = (t: ProjectTab) => (onTab(t), keep(TAB, t))
   const count = (t: ProjectTab) => (t === 'tasks' ? schedules.length : t === 'memory' ? (p.memory?.length ?? 0) : 0)
   return (
-    <Page title={p.name} onClose={onClose}>
+    <Page title={p.name} big={<Hero p={p} />} onClose={onClose}>
       <div className="project-page">
         <div className="pp-head">
-          <span className="muted small mono">{`${p.host ? `${p.host}:` : ''}${p.path}`}</span>
           <div className="seg" role="tablist">
             {tabs.map(([k, label]) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => pick(k)}>
@@ -72,6 +74,45 @@ export function ProjectPage({ project: p, schedules, tab: at, onTab, api, onClos
         )}
       </div>
     </Page>
+  )
+}
+
+// its top: its mark and name (large while the head is glass, else the head's), where it is: the host, the folder (a
+// click copies it), Show in Finder
+// ponytail: ~ by the path's shape (/Users/<you> but Shared, /home/<you>), not by asking the daemon for its home
+function Hero({ p }: { p: Project }) {
+  const [copied, setCopied] = useState(false)
+  const short = p.host ? p.path : p.path.replace(/^\/(Users|home)\/(?!Shared(?:\/|$))[^/]+(?=\/|$)/, '~')
+  const copy = () => void navigator.clipboard?.writeText(p.path).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1200)), () => {})
+  return (
+    <div className="pp-hero">
+      <span className="pp-mark">
+        <ProjectMark p={p} size={20} or="folder" />
+      </span>
+      <div className="pp-who">
+        <h1 className="page-title-l" aria-hidden>
+          {p.name}
+        </h1>
+        <div className="pp-facts">
+          {p.host && (
+            <span className="pp-chip">
+              <Icon name="server" size={12} /> {p.host}
+            </span>
+          )}
+          <button type="button" className="pp-chip pp-path" data-tip={copied ? 'Copied' : `Copy ${p.path}`} aria-label={`Copy the path ${p.path}`} onClick={copy}>
+            <Icon name="folder" size={12} />
+            <span className="mono">{short}</span>
+            <Icon name={copied ? 'check' : 'copy'} size={11} />
+          </button>
+          {!p.host && bridge?.openPath && (
+            <button type="button" className="pp-chip" onClick={() => void bridge!.openPath!(p.path)}>
+              Show in Finder
+            </button>
+          )}
+          {p.git === false && <span className="pp-chip muted">No git</span>}
+        </div>
+      </div>
+    </div>
   )
 }
 

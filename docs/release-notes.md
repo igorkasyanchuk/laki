@@ -3,6 +3,25 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- An MCP server's question in the middle of a tool call (a form, or a link to sign in) shows as a card under the tab and in Needs you, with real fields and Accept, Decline, Cancel.
+- Agents on an SSH host can keep working when the connection drops: the project's *Keep tabs running when the connection drops* runs each tab in tmux there, and the tab says *Reconnecting…* and attaches again.
+- Workflows start on more GitHub events: a PR labelled or unlabelled, your review asked on a PR, new commits on a PR (once pushes stop for 5 minutes); `except: @dependabot` skips chosen accounts. A *Review requested* template comes with them.
+- ⌥⌘↑ / ⌥⌘↓ (and the Reader's ▲▼) step between your own prompts in a long chat.
+- *Share my skills between agents* (Settings › Agent skill): a skill you wrote for one agent works in Claude Code and Pi tabs too, for that session only.
+- A workspace's ⋯ › Workspace › *Tools…* picks which MCP servers and skills its agents get; workers its agents start take the same (`laki new --mcp/--no-mcp/--no-skill`).
+- *Suspend* and *Resume* project scripts run as a worktree's agents all go to sleep and as one wakes: `docker compose stop` and `start`, so sleeping workspaces stop their services.
+- An agent's risky step in `laki browser` (pay, send or post, delete, change an account) waits for your Allow once, Always on this site or Deny, with a log in Settings › Security.
+- After a crash or a dead battery, the agents you used in the last minutes come back at once in their chats, not asleep as if unused since an older save.
+- A Laki window opened beside a daemon from another copy of Laki says which is which and to restart the daemon, instead of *couldn't tell who's calling*.
+- The status bar's memory warning is off unless you turn it on (Settings › Layout › *Memory warning*); agents still check `laki load`.
+- *Your words* (Settings › Voice): a vocabulary for dictation, with `term = heard as`, suggestions from your projects and prompts, and an optional Laki AI fix of the heard text.
+- Specs and brainstorms: ask Laki AI to change the text itself, in a chat beside each one (*What's missing?*, *Tighten it*, *Break into steps*, *Add a diagram*, or your own words). The change shows in the editor at once, with *Undo*; agents tick a spec's steps as they finish them (`laki plan edit`), and the list shows *3/7 steps*.
+- Six new diagrams in a spec's `/` menu: sequence, class, mind map, tree, roadmap board (Now, Next, Later) and priority matrix; a brainstorm's *What next?* draws the last two for you.
+- Diagram editor: select an arrow to flip it, pick what's at each end (arrow, hollow arrow, diamond, one, many, nothing) and how it runs (stepped, straight, curved); drag its end onto another node and its middle where you want it. *Tidy* lays everything out again, ⌘Z undoes, ⌘D duplicates.
+- A brainstorm's diagram files have *Edit* and a trash; Accent and fills show on every shape again.
+
 ## 0.72.0 · Dec 1, 2026
 
 - Cut a Claude Code chat's biggest tool outputs from a copy of it: Info › *Where it went* › *Heavy tool outputs*, tick the ones the agent no longer needs, *Trim and fork*, and it goes on in a new tab with less context.

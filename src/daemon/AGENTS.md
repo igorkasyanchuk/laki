@@ -60,6 +60,11 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/clients.ts` | trusted clients (T1): an app outside Laki with a named, revocable token (`laki client`): the store (only each token's hash), mint, rotate, revoke; main.ts' `clientAsk` (Allow in the window), `clientCalls` and `clientNo` (its scopes, gates.ts' `CLIENT_READ`, `CLIENT_SCOPE`) Bound (T13): `progOf`, `bindCheck`, `clientBindTo` |
 | `src/daemon/clientLog.ts` | T12: each trusted client's log (`clientDid`: a read folded per method and target per 5 minutes; ids and names only), calls with an unknown client token today; `src/renderer/src/SettingsClients.tsx` is Settings › Security › Trusted clients |
 | `src/daemon/secrets.ts` | `laki secret`: an agent asks you for a token on a masked card, gets a 0600 file's path |
+| `src/daemon/elicit.ts` | #1: claude's Elicitation hook held while its card waits (`elicitWait`, `ELICIT_WAIT`), the card's answer (`elicitAnswer`) as claude's JSON |
+| `src/daemon/scriptLogs.ts` | development mode's setup, teardown, suspend and resume runs: `scriptLog`, `scriptLogs`, `ranOf` |
+| `src/daemon/shareSkills.ts` | #5: Share my skills between agents: `sharedFor` (the other agents' skills this one lacks), `claudeShared` (a plugin of links, `--plugin-dir`); Pi gets `--skill` each |
+| `src/daemon/wsTools.ts` | #6: a workspace's MCP servers and skills (`ws.mcp`, `ws.skillsOff`): `toolsNew` (laki new's, else the lead agent's workspace's), `wsTools` (Tools…) |
+| `src/daemon/browserGate.ts` | #8: `gatedBrowse`: a risky agent browser step (main's RISKY) waits for a card (Allow once, Always on this site, Deny); `gateLog` |
 | `src/daemon/alerts.ts` | `laki alert`: an important card on your screen from an agent or a script; with choices it waits for your pick. `laki notice`: the same card in Laki's window, on any page, kept until closed, Open going to `--to`'s session |
 | `src/daemon/verify.ts` | Done check: a project's scripts and a second agent's review as an agent's turn ends, failures sent back; the Proof card (each script's end and output in the storage folder's `proof/`, git's facts, the Preview's pictures: `proofShot`; `src/renderer/src/Proof.tsx` draws it) |
 | `src/daemon/memory.ts` | memory's compaction: learned memories through Laki AI's model, every few days or when full, its log |

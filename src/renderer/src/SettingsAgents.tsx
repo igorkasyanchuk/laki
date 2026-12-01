@@ -217,6 +217,38 @@ export function useVoicePrice(id: string, on: boolean) {
   return now?.find(m => m.id === id)?.price ?? VOICE_MODELS.find(m => m[0] === id)?.[2]
 }
 
+// #V9: your own words: a line each, `term` or `term = heard as, …` (a list pasted whole); Suggest offers the names your
+// prompts use (and the project's, while Your project's words is off: else they go in by themselves), a click adds one. Fix with Laki AI: the text only, never the audio
+function YourWords({ v, onChange }: { v: VoiceSettings; onChange: (v: VoiceSettings) => void }) {
+  const [sug, setSug] = useState<string[] | string>()
+  const add = (w: string) => (onChange({ ...v, words: `${(v.words ?? '').trimEnd()}${v.words?.trim() ? '\n' : ''}${w}` }), setSug(s => (Array.isArray(s) ? s.filter(x => x !== w) : s)))
+  return (
+    <Group title="Your words" hint="Repo names, @backend, branches, libraries, models: a line each, and how it mishears one after = if you know (Laki = lucky, lakey). Used by Cloud and by the talk key's On this Mac, before the word fixes below">
+      <textarea className="mono" rows={4} maxLength={20000} spellCheck={false} value={v.words ?? ''} placeholder={'Laki = lucky, lakey\n@backend\npgvector\nclaude-opus-5-5'} aria-label="Your words" onChange={e => onChange({ ...v, words: e.target.value || undefined })} />
+      <div className="row-buttons">
+        <button type="button" onClick={() => (setSug('…'), void api.call<{ words: string[] }>('voiceSuggest').then(r => setSug(r.words.length ? r.words : 'Nothing new to suggest'), e => setSug((e as Error).message)))}>
+          Suggest words
+        </button>
+        {typeof sug === 'string' && <span className="muted small">{sug}</span>}
+      </div>
+      {Array.isArray(sug) && (
+        <div className="row-buttons">
+          {sug.map(w => (
+            <button key={w} type="button" className="small" data-tip="Add it to your words" onClick={() => add(w)}>
+              + {w}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="setting-box">
+        <Switch className="switch-row" on={v.aiFix === true} onChange={aiFix => onChange({ ...v, aiFix: aiFix || undefined })}>
+          <Says title="Fix with Laki AI" hint="The text it heard (never the audio) goes to Laki AI with these words, which puts right the ones it misheard. A call each time you talk, in Laki AI's call log" />
+        </Switch>
+      </div>
+    </Group>
+  )
+}
+
 export function VoiceSection({ v, keyApi, onChange }: { v: VoiceSettings; keyApi: AiApi; onChange: (v: VoiceSettings) => void }) {
   const [has, setHas] = useState<boolean>()
   useEffect(() => void keyApi.state().then(st => setHas(st.key), () => {}), [])
@@ -326,6 +358,7 @@ export function VoiceSection({ v, keyApi, onChange }: { v: VoiceSettings; keyApi
             )}
           </Group>
           )}
+          <YourWords v={v} onChange={onChange} />
           <Group title="Word fixes" hint="Names it keeps getting wrong: a line each, what it writes → what you meant. Any case, whole words; the bar says what it changed">
             <textarea className="mono" rows={4} maxLength={20000} spellCheck={false} value={v.fixes ?? ''} placeholder={'lucky, lakey → Laki\nwork tree → worktree\nnotify → ntfy'} aria-label="Word fixes" onChange={e => onChange({ ...v, fixes: e.target.value || undefined })} />
             <p className="muted small">Done here, after the transcript comes back: nothing more goes to OpenRouter.</p>

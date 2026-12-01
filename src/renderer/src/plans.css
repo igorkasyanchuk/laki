@@ -34,10 +34,13 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
 .sd-toolbar .eyebrow { margin-right: 8px; color: var(--sd-ink); font-weight: 600; }
 .sd-toolbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 .sd-toolbar .hint { margin-left: 8px; font-size: 0.6875rem; }
+.sd-toolbar.sd-sel { min-height: 41px; padding-top: 6px; padding-bottom: 6px; }
+.sd-toolbar.sd-sel .hint { margin-left: 0; }
 .sd-modal .react-flow { flex: 1; }
 
 /* React Flow */
-.react-flow { --xy-background-pattern-dots-color-default: var(--sd-zone-stroke); --xy-background-color-default: transparent; }
+/* color-scheme: React Flow 13 sets `light dark` (the system's); the theme's instead */
+.react-flow { color-scheme: inherit; --xy-background-pattern-dots-color-default: var(--sd-zone-stroke); --xy-background-color-default: transparent; }
 .sd-modal { background: var(--sd-paper) radial-gradient(var(--sd-grid) 1px, transparent 1px) 0 0 / 22px 22px; }
 .react-flow__controls { box-shadow: none; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; }
 .react-flow__controls button { background: var(--sd-paper); color: var(--sd-ink); border-color: var(--line); padding: 4px; }
@@ -75,7 +78,7 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
   text-align: center; padding: 6px 12px; color: var(--sd-ink); isolation: isolate;
   background: var(--sd-node-fill); border: 1px solid var(--sd-node-stroke); border-radius: var(--r-s);
 }
-.sd-node.accent { --node-fill: var(--sd-accent-fill); --node-stroke: var(--accent); }
+.sd-node.accent { --sd-node-fill: var(--sd-accent-fill); --sd-node-stroke: var(--accent); }
 .sd-label { font: 500 12px/1.3 var(--mono); letter-spacing: -0.01em; }
 .sd-sub { font: 10px/1.4 var(--mono); color: var(--sd-soft); white-space: pre-line; }
 .sd-tag {
@@ -117,6 +120,48 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
 .sd-action .sd-label::before { content: '▸ '; color: var(--accent); }
 .sd-lane { border-radius: 0; flex-direction: row; padding: 0; }
 .sd-lane .sd-label { writing-mode: var(--vt, sideways-lr); text-align: center; height: 100%; padding: 8px 6px; border-right: 1px solid var(--sd-zone-stroke); } /* bottom up unless Vertical text says (--vt); was vertical-rl turned 180°, its left border then on the right */
+
+/* class diagrams: a type as a table's sister (its name, then its members; a -- line rules fields from methods) */
+.sd-class, .sd-interface, .sd-enum { justify-content: flex-start; align-items: stretch; text-align: left; padding: 0; gap: 0; overflow: hidden; }
+:is(.sd-class, .sd-interface, .sd-enum) .sd-label { padding: 7px 10px; border-bottom: 1px solid var(--sd-node-stroke); background: var(--sd-surface); text-align: center; }
+:is(.sd-class, .sd-interface, .sd-enum) .sd-sub { padding: 6px 10px; line-height: 1.7; white-space: pre; }
+:is(.sd-class, .sd-interface, .sd-enum) .sd-sub hr { border: none; border-top: 1px solid var(--sd-node-stroke); margin: 4px -10px; }
+:is(.sd-interface, .sd-enum) .sd-label { font-style: italic; padding-top: 16px; }
+:is(.sd-interface, .sd-enum) .sd-tag { left: 50%; top: 3px; transform: translateX(-50%); border: none; background: none; }
+:is(.sd-interface, .sd-enum) .sd-tag::before { content: '«'; }
+:is(.sd-interface, .sd-enum) .sd-tag::after { content: '»'; }
+/* a sequence: a participant is its name in a box and a lifeline under it; messages are arrows across (diagram.tsx LabelEdge) */
+.sd-participant { justify-content: flex-start; background: none; border: none; padding: 0; }
+.sd-participant .sd-label { width: 100%; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; padding: 0 8px; background: var(--sd-node-fill); border: 1px solid var(--sd-node-stroke); border-radius: var(--r-s); }
+.sd-life { position: absolute; top: 36px; bottom: 0; left: 50%; border-left: 1px dashed var(--sd-node-stroke); }
+/* mind maps and trees: the main idea a pill, branches boxes, ideas a line of text on a rule */
+.sd-topic, .sd-goal { --sd-node-fill: var(--sd-accent-fill); --sd-node-stroke: var(--accent); border-radius: var(--r-pill); border-width: 1.5px; }
+:is(.sd-topic, .sd-goal) .sd-label { font-weight: 700; }
+.sd-branch { border-radius: var(--r-l); }
+.sd-idea { background: none; border: none; border-bottom: 1px solid var(--sd-node-stroke); border-radius: 0; padding: 2px 6px; }
+.sd-idea .sd-label { font-weight: 400; }
+.sd-task { border-radius: var(--r-m); }
+.sd-task .sd-tag, .sd-item .sd-tag { left: auto; right: 6px; }
+/* boards: a roadmap's columns and a matrix's quadrants hold items */
+.sd-column, .sd-quadrant { background: var(--sd-zone-fill); border-color: var(--sd-zone-stroke); justify-content: flex-start; align-items: stretch; text-align: left; padding: 0; gap: 0; }
+:is(.sd-column, .sd-quadrant) .sd-label { padding: 9px 12px 0; font-weight: 600; }
+:is(.sd-column, .sd-quadrant) .sd-sub { padding: 0 12px; }
+.sd-column { border-radius: var(--r-l); }
+.sd-quadrant { border-radius: 0; }
+.sd-item { align-items: flex-start; text-align: left; border-radius: var(--r-m); background: var(--sd-node-fill); box-shadow: 0 1px 0 var(--sd-zone-stroke); }
+.sd-milestone { --sd-node-stroke: var(--accent); flex-direction: row; gap: 6px; border-radius: var(--r-pill); }
+.sd-milestone .sd-label::before { content: '◆ '; color: var(--accent); }
+/* arrows: their ends (diagram.tsx Heads), and a selected one's handle that moves its middle */
+.sd-heads { position: absolute; overflow: visible; }
+.sd-heads :is(path, circle) { fill: none; stroke: var(--sd-edge); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+.sd-heads .f { fill: var(--sd-edge); }
+.sd-heads .o { fill: var(--sd-paper); }
+.sd-heads .a :is(path, circle) { stroke: var(--accent); }
+.sd-heads .a .f { fill: var(--accent); }
+.sd-bend { position: absolute; pointer-events: all; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 2px solid var(--sd-paper); cursor: move; z-index: 2; }
+.sd-modal.exporting .sd-bend { display: none; }
+.sd-modal .react-flow__edgeupdater { cursor: move; }
+.sd-toolbar select { height: var(--h-s); font: inherit; font-size: 0.75rem; padding: 0 4px; max-width: 150px; }
 
 /* wireframes (web/diagram.tsx WIRES): UI components drawn from their text, lines in the node stroke */
 .sd-body { flex: 1; min-height: 0; display: flex; }
@@ -416,11 +461,11 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
 .sd-api .w-row { display: flex; align-items: center; gap: 6px; max-width: 100%; }
 .sd-api .w-method { padding: 0 5px; border-radius: var(--r-s); background: var(--sd-link); color: var(--sd-paper); font-size: 9px; }
 .wire.sd-db { align-items: center; justify-content: center; padding: 16px 8px 6px; overflow: hidden; }
-.wire.sd-db:not(.accent) { --node-fill: color-mix(in srgb, var(--sd-link) 9%, var(--sd-paper)); --node-stroke: var(--sd-link); }
+.wire.sd-db:not(.accent) { --sd-node-fill: color-mix(in srgb, var(--sd-link) 9%, var(--sd-paper)); --sd-node-stroke: var(--sd-link); }
 .wire.sd-actor { align-items: center; gap: 4px; }
 .sd-actor .w-actor { flex: 1; min-height: 0; width: 100%; }
-.wire:is(.sd-api, .sd-server, .sd-job, .sd-thirdparty, .sd-bucket, .sd-mail, .sd-event, .sd-rule, .sd-db, .sd-actor).accent { --link: var(--accent); --warn: var(--accent); }
-/* fill (web/diagram.tsx FILLS): a node's own background; outlined shapes paint it through --node-fill */
+.wire:is(.sd-api, .sd-server, .sd-job, .sd-thirdparty, .sd-bucket, .sd-mail, .sd-event, .sd-rule, .sd-db, .sd-actor).accent { --sd-link: var(--accent); --sd-warn: var(--accent); }
+/* fill (web/diagram.tsx FILLS): a node's own background; outlined shapes paint it through --sd-node-fill */
 .sd-node.filled:not(.sd-decision, .sd-io, .sd-database, .sd-db) { background: var(--sd-node-fill); }
 /* snap guides while dragging a node */
 .sd-guides { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 1000; }
@@ -540,7 +585,7 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
 .sd-toolbar .hint { color: var(--muted); }
 .sd-toolbar kbd { font: 11px var(--mono); padding: 0 3px; border: 1px solid var(--line); border-radius: var(--r-s); }
 .sd-modal { z-index: 1000; -webkit-app-region: no-drag; } /* over the page's head, a drag region: its clicks would move the window */
-:root:has(.app.electron:not(.full)) .sd-modal > .sd-toolbar { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
+:root:has(.app.electron:not(.full)) .sd-modal > .sd-toolbar:first-child { min-height: 38px; padding-left: 84px; } /* the traffic lights' room */
 .narrow .plans-meta { display: none; }
 .narrow .page-body.wide > .plan.with-chat { grid-template-columns: minmax(0, 1fr); }
 .narrow .plan-chat { position: static; height: 70vh; }
@@ -552,3 +597,8 @@ html:has(dialog.sd-modal[open]) { overflow: hidden; }
 
 /* a spec's headings: balanced lines (styles.css' text-wrap rules) */
 .bn-editor [data-content-type='heading'] .bn-inline-content { text-wrap: balance; }
+
+/* a chat's asks in a click (shared/plans.ts PLAN_ASKS), over its box; a list row's steps ticked */
+.plan-asks { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding-bottom: var(--sp-2); }
+.plan-asks button { height: var(--h-s); padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); }
+.plans-steps.done { color: var(--done); }

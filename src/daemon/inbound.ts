@@ -10,10 +10,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { InHook, Project } from '../shared/types.ts'
 import * as cs from './codespace.ts'
-import { changed, findProject, firstLine, ghCount, git, log, onGitHub, run, save, state } from './core.ts'
+import { changed, findProject, firstLine, ghCount, git, log, onGitHub, prs, run, save, state } from './core.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { dir } from './dir.ts'
-import { quotaLow } from './pr.ts'
+import { ghLogin, quotaLow } from './pr.ts'
 import { scheduleHook } from './schedule.ts'
 import { hookPublish } from './remote.ts'
 import { register } from './ticks.ts'
@@ -27,13 +27,23 @@ export const BODY_CUT = 8000 // an issue's body in the event, cut there
 // state.json, so a restart doesn't fire again. Waits while GitHub's GraphQL quota is low, as the PR scans do.
 // An SSH host's project too: its origin read there once (hostRepo), then gh asks GitHub from this Mac as for any other.
 // ponytail: the newest 50 events a minute
+// #3: the same feed's PR events too: pr.labeled, pr.unlabeled, pr.review_requested (event.reviewer or .team, event.me:
+// you were asked); and pr.new_commits from the open PRs' heads (prHeadsOf), once a PR's head stays put PR_QUIET
+const ISSUE_EVENTS = ['issue.labeled', 'pr.labeled', 'pr.unlabeled', 'pr.review_requested']
 export async function issueTick(now = Date.now()) {
-  if (!listened('issue.labeled') || (await quotaLow(now))) return
+  const feed = ISSUE_EVENTS.some(listened)
+  const heads = listened('pr.new_commits')
+  if ((!feed && !heads) || (await quotaLow(now))) return
   for (const p of state.projects) {
     if (p.archived || p.kind || p.git === false || (!p.host && !onGitHub(p.path))) continue
-    await issuesOf(p, now).catch(e => log(`issue.labeled ${p.name}: ${firstLine(e)}`))
+    if (feed) await issuesOf(p, now).catch(e => log(`issue.labeled ${p.name}: ${firstLine(e)}`))
+    if (heads) await prHeadsOf(p, now).catch(e => log(`pr.new_commits ${p.name}: ${firstLine(e)}`))
   }
+  quietOut(now)
 }
+// a PR's workspace here (its PR scan found it): the event goes to it, so a run that runs here uses it, and a second
+// event while one of its runs is live starts none (workflow.ts fromEvent)
+const prWs = (p: Project, n: unknown) => state.workspaces.find(w => w.project === p.id && !w.archived && prs.get(w.id)?.number === n)?.id
 // an SSH host's project's GitHub repo, by its id: its origin read over SSH, kept an hour (none: asked again in 10
 // minutes, a host that was down)
 const hostRepo = new Map<string, { repo?: string; at: number }>()
@@ -59,18 +69,66 @@ async function issuesOf(p: Project, now: number) {
   const head = cut < 0 ? out : out.slice(0, cut)
   if (!out || /^HTTP\/[\d.]+ 304/.test(head)) return // nothing new
   const etag = /^etag:\s*(.+?)\s*$/im.exec(head)?.[1]
-  type IssueEvent = { id?: unknown; event?: unknown; label?: { name?: unknown }; actor?: { login?: unknown }; issue?: { number?: unknown; title?: unknown; html_url?: unknown; body?: unknown; pull_request?: unknown } }
+  type IssueEvent = { id?: unknown; event?: unknown; label?: { name?: unknown }; actor?: { login?: unknown }; requested_reviewer?: { login?: unknown }; requested_team?: { slug?: unknown }; issue?: { number?: unknown; title?: unknown; html_url?: unknown; body?: unknown; pull_request?: unknown } }
   const events = JSON.parse(out.slice(cut).trim() || '[]') as IssueEvent[] | null
   if (!Array.isArray(events)) return
   const top = Math.max(mark?.id ?? 0, ...events.map(e => Number(e?.id)).filter(Number.isFinite))
+  const me = mark && events.some(e => e?.event === 'review_requested' && Number(e.id) > mark.id) ? (await ghLogin({ path: homedir() })).toLowerCase() : '' // this Mac's gh: it read the events
   if (mark)
     for (const e of [...events].reverse()) {
       const i = e?.issue
-      if (e?.event !== 'labeled' || !(Number(e.id) > mark.id) || !i || i.pull_request) continue
-      widgetEvent('issue.labeled', { project: { id: p.id, name: p.name }, number: i.number, title: String(i.title ?? ''), url: i.html_url, label: String(e.label?.name ?? ''), by: e.actor?.login, body: String(i.body ?? '').slice(0, BODY_CUT) }, undefined, undefined, { from: { agent: 'github' } })
+      if (!(Number(e?.id) > mark.id) || !i) continue
+      const base = { project: { id: p.id, name: p.name }, number: i.number, title: String(i.title ?? ''), url: i.html_url, by: e.actor?.login }
+      const gh = { from: { agent: 'github' } }
+      if (!i.pull_request) {
+        if (e.event === 'labeled') widgetEvent('issue.labeled', { ...base, label: String(e.label?.name ?? ''), body: String(i.body ?? '').slice(0, BODY_CUT) }, undefined, undefined, gh)
+      } else if (e.event === 'labeled' || e.event === 'unlabeled') widgetEvent(`pr.${e.event}`, { ...base, label: String(e.label?.name ?? '') }, prWs(p, i.number), undefined, gh)
+      else if (e.event === 'review_requested') {
+        const reviewer = typeof e.requested_reviewer?.login === 'string' ? e.requested_reviewer.login : undefined
+        widgetEvent('pr.review_requested', { ...base, ...(reviewer && { reviewer }), ...(typeof e.requested_team?.slug === 'string' && { team: e.requested_team.slug }), me: !!me && reviewer?.toLowerCase() === me }, prWs(p, i.number), undefined, gh)
+      }
     }
   p.issueMark = { id: top, ...(etag && { etag }) }
   save()
+}
+
+// pr.new_commits: the open PRs' heads (gh api pulls, with If-None-Match: a 304 costs no quota), the first read only noted
+// (p.prHeads, kept in state.json); a new head waits PR_QUIET (pushes come in runs) and goes out once it stays put.
+// ponytail: the newest 50 open PRs; the quiet period is fixed (LAKI_PR_QUIET_MS: tests')
+const PR_QUIET = () => Number(process.env.LAKI_PR_QUIET_MS) || 5 * 60_000
+const quiet = new Map<string, { at: number; p: Project; payload: Record<string, unknown> }>()
+async function prHeadsOf(p: Project, now: number) {
+  const repo = await repoOf(p, now)
+  if (!repo) return
+  const had = p.prHeads
+  const args = ['api', '-i', `repos/${repo}/pulls?state=open&per_page=50`, ...(had?.etag ? ['-H', `If-None-Match: ${had.etag}`] : [])]
+  ghCount(args)
+  const out = await run('gh', args, { cwd: p.host ? homedir() : p.path, timeout: 20000, maxBuffer: 16 << 20 }).then(
+    r => String(r.stdout),
+    e => (/\b304\b/.test(`${e.stdout ?? ''}${e.stderr ?? ''}`) ? '' : Promise.reject(e)),
+  )
+  const cut = out.search(/\r?\n\r?\n/)
+  const head = cut < 0 ? out : out.slice(0, cut)
+  if (!out || /^HTTP\/[\d.]+ 304/.test(head)) return
+  type Pull = { number?: unknown; title?: unknown; html_url?: unknown; head?: { sha?: unknown; ref?: unknown }; user?: { login?: unknown } }
+  const pulls = JSON.parse(out.slice(cut).trim() || '[]') as Pull[] | null
+  if (!Array.isArray(pulls)) return
+  const shas: Record<string, string> = {}
+  for (const x of pulls) {
+    const n = Number(x?.number)
+    const sha = x?.head?.sha
+    if (!Number.isInteger(n) || typeof sha !== 'string') continue
+    shas[n] = sha
+    if (had && had.shas[n] !== undefined && had.shas[n] !== sha)
+      quiet.set(`${p.id}:${n}`, { at: now, p, payload: { project: { id: p.id, name: p.name }, number: n, title: String(x.title ?? ''), url: x.html_url, branch: x.head?.ref, sha, by: x.user?.login } })
+  }
+  for (const k of quiet.keys()) if (k.startsWith(`${p.id}:`) && !(k.slice(p.id.length + 1) in shas)) quiet.delete(k) // closed or merged meanwhile
+  p.prHeads = { shas, ...((e => e && { etag: e })(/^etag:\s*(.+?)\s*$/im.exec(head)?.[1])) }
+  save()
+}
+function quietOut(now: number) {
+  for (const [k, q] of quiet)
+    if (now - q.at >= PR_QUIET()) quiet.delete(k), widgetEvent('pr.new_commits', q.payload, prWs(q.p, q.payload.number), undefined, { from: { agent: 'github' } })
 }
 
 // ---------- webhook: a server of its own on 127.0.0.1 and a random port, never the daemon's. Only POST /hook/<name>,
