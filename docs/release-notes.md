@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.73.0 · Dec 1, 2026
 
 - An MCP server's question in the middle of a tool call (a form, or a link to sign in) shows as a card under the tab and in Needs you, with real fields and Accept, Decline, Cancel.
 - Agents on an SSH host can keep working when the connection drops: the project's *Keep tabs running when the connection drops* runs each tab in tmux there, and the tab says *Reconnecting…* and attaches again.
