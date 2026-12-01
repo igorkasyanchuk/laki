@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.74.0 · Dec 2, 2026
 
 - Stacked workspaces: start one *On top of* another (the base menu, `laki new --on`); its PR goes against that one's branch, and once that PR merges, its next step *Move onto main* rebases it and moves its PR's base. Drawn indented under it.
 - Deleting a workspace with uncommitted files or unpushed commits has *Undo*: they're kept 30 days (Settings › General › Storage: *Keep deleted workspaces*), and Settings › Resources › *Deleted workspaces* brings one back.
