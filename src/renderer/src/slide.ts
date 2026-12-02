@@ -29,6 +29,7 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   // inside it: back to the group's own px, else the fill lands short of the pick by that much. Its size from layout
   // and its place from its center: a pressed button is scaled down (styles.css :active) as the click picks it
   const z = a.width / g.offsetWidth || 1
+  const was = [g.style.getPropertyValue('--ind-x'), g.style.getPropertyValue('--ind-y')].map(v => parseFloat(v) || 0)
   if (still) g.setAttribute('data-still', '')
   g.style.setProperty('--ind-x', `${(b.left + b.width / 2 - a.left) / z - t.offsetWidth / 2 - g.clientLeft + g.scrollLeft}px`)
   g.style.setProperty('--ind-y', `${(b.top + b.height / 2 - a.top) / z - t.offsetHeight / 2 - g.clientTop + g.scrollTop}px`)
@@ -37,6 +38,9 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   if (g.matches(LISTS)) g.style.setProperty('--ind-r', getComputedStyle(t).borderRadius)
   if (still) void g.offsetWidth, g.removeAttribute('data-still') // drawn there at once, then free to move
   else if (g.matches('.seg, .settings-nav, .tab-list')) {
+    // where it was from where it goes (Frosted's drop left behind as it moves: looks/frosted.css f-drip)
+    g.style.setProperty('--ind-dx', `${was[0] - parseFloat(g.style.getPropertyValue('--ind-x'))}px`)
+    g.style.setProperty('--ind-dy', `${was[1] - parseFloat(g.style.getPropertyValue('--ind-y'))}px`)
     g.setAttribute('data-moving', '')
     clearTimeout(moving.get(g))
     moving.set(g, setTimeout(() => g.removeAttribute('data-moving'), MOVING_MS))

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: the segmented control's blue pick leaves a drop behind as it slides, which snaps off like liquid
 - Screen readers hear when an agent needs you (its workspace and choices) and when agents finish, at most once every 5 seconds; Needs you's cards are labeled groups
 - On your phone, Laki installed from remote access is in the Share menu: a link or text shared to it opens New task with it in the prompt, and a new ask buzzes while the page is open
 - `laki mcp` in an app of yours asks you there first (MCP elicitation) before a tool that deletes or writes over something, when the app can ask.

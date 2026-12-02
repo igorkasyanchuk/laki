@@ -240,3 +240,15 @@ html[data-motion='none'][data-look='frosted'] .ws[data-run]::after { animation: 
 @supports (corner-shape: squircle) { [data-look='frosted'] :is(.seg, .settings-nav).slid::before { corner-shape: squircle; } }
 @media (prefers-reduced-motion: reduce) { [data-look='frosted'] :is(.seg, .settings-nav).slid::before { transition: none; } }
 html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::before { transition: none; }
+/* liquid: mid-move (data-moving), the thumb leaves a drop where it was, the same accent, shrinking as the thumb's
+   spring carries it off (f-drip: the box-shadow's offset on the same spring, so the drop stays put); main.tsx'
+   #laki-goo on the thumb alone (its ::before: never the labels, which sit over it) joins the two while within a few px,
+   then they snap apart, and as data-moving ends the thumb is as it was: a still picture never has it. Only with motion
+   (no Motion: None, Reduce motion or the window away), and not under Reduce transparency or Increase contrast.
+   ponytail: the segmented control and Settings' sections only: the tab bar's capsule is a see-through fill (its alpha
+   ~0.15, under the threshold: no drop), and a filter there is a layer per switch with 12 tabs; give it its own gain
+   once measured in the Performance panel */
+@keyframes f-drip { from { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 0 0 0 var(--accent); } to { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), var(--ind-dx, 0px) var(--ind-dy, 0px) 0 calc(var(--ind-h) / -2) var(--accent); } }
+@media (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
+  html:not([data-motion='none'], .away)[data-look='frosted'] :is(.seg, .settings-nav).slid[data-moving]::before { filter: url(#laki-goo); animation: f-drip var(--t-spring) var(--spring) both; }
+}

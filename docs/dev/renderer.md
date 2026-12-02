@@ -1997,6 +1997,14 @@ below the top. Which Reader: the one with the focus, else the first in sight; no
   looks/frosted.css, with the stretch as it travels), its corners the pick's own (`--ind-r`). A tab or row come, gone or
   moved (a drag, another workspace's tabs) puts it back without moving, once rows gliding there (useFlip's animate())
   have landed, so it never flies across lists.
+- **Liquid thumb** (Frosted, looks/frosted.css `f-drip`): mid-move (slide.ts' `data-moving`, 180 ms) the segmented
+  control's and Settings' sections' thumb leaves a drop of the accent where it was (a box-shadow at `--ind-dx`/`--ind-dy`,
+  slide.ts' old place less the new, on the same spring as the move, so it stays put while it shrinks); main.tsx'
+  `#laki-goo` (the thumb's alpha blurred 3px and cut back to a hard edge, the accent through it, the thumb over it) on the
+  `::before` alone, never the labels over it, joins the two within a few px and they snap apart. At rest there's no
+  filter: test:sheet's frosted stills are as before (the same 7 of 37 differ by under 0.2% between two runs of one
+  build). Off with Motion: None, Reduce motion, the window away, Reduce transparency and Increase contrast. Not the tab
+  bar's capsule (ponytail: a see-through fill, alpha ~0.15, under the threshold; its own gain once measured with 12 tabs).
 - **Edge to edge** (Frosted, glass, a frame that isn't tiles or inset): `main[data-edge]` (App: one pane, a Reader in it,
   no Review) lets the Reader go on up under the tab bar, which turns to blurred glass over it; the body's clip opens
   40px up (clip-path) and only the Reader moves (`top: -40px`), so the terminal under it keeps its size and the agent's
