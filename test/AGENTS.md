@@ -11,6 +11,10 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
     About 200 ms a rig: its repo made once per test process (per `.laki.json`) and copied, node's compile cache one per
     test process (`NODE_COMPILE_CACHE`), the daemon's pty host started as it loads (`daemon/ptyEarly.ts`); `LAKI_TEST_PROFILE=1`
     prints its parts (repo, the daemon's token, its first ping).
+    Its share: 15% of the files' time (test:report's *Time in fresh()*, 3 Dec 2026: 231 ms a call by the median under
+    npm test's load, 140 on a quiet Mac, the daemon's start nearly all of it). A `reuse()` (one daemon per file, a rig-only
+    reset to an empty `LAKI_HOME` between tests) was weighed and left out: at most ~40 s of an 8-minute run, against
+    clearing every module's state (tabs, ptys, timers, scans, caches) without a leak from one test to the next.
   - The fakes echo their arguments and prompts; tests lean on that. `FAKE_SCRIPT=<file>` (only `scripts/demo.ts` sets it,
     for the README's stills) makes claude and codex talk like the real ones instead (`test/fakes/script.cjs`: per
     workspace, tool lines and a summary); the hooks and menus stay the same. No test may depend on it (`test/agents.test.ts`).
