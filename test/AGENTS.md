@@ -36,6 +36,8 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
      world, `ln -s $PWD/test/cloudflared /tmp/laki-x/bin/`.
   2. `npm run dev:web` serves the renderer on :5199; open that URL.
   3. Afterwards stop it: `LAKI_HOME=/tmp/laki-x/data node out/main/cli.js stop`, then stop vite.
+- `npm run test:sheet`'s `LAKI_SHEET_WALL=bright|dark` (smoke.ts): a desktop painted under the glass (a capture has none:
+  the window's vibrancy isn't in it), to compare a look's glass over a bright and a dark one.
 - `npm run test:ui` (`scripts/ui-smoke.ts`): first a short launch of its own on an empty data folder (no state.json, no
   project; its daemon the app's own, `test/fakes` first on PATH; main's `LAKI_SMOKE_FIRST`, `firstRun`): the Welcome
   screen, then *Try it on a sample repo* lands on New workspace with the sample's task (`first-*.png`). Then a demo world of its own, the built app (`out/`) in Electron with

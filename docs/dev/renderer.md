@@ -1981,8 +1981,12 @@ below the top. Which Reader: the one with the focus, else the first in sight; no
   three wallpaper colors: 3,120 cases): with `--muted` itself as the gray it's never less readable than plain `--muted`
   (better in 3,063) but the hint is as bright as the text (fg over it under 1.1:1) in 943; a darker gray that keeps it a
   step below (`--muted` less 16, 32, 48 a channel) is less readable than plain `--muted` in 305, 683, 871. No gray does
-  both, so the hints stay `--muted`. The sheet can't show it either: a capture has no desktop behind the window's
-  vibrancy.
+  both, so the hints stay `--muted`. Tried again on the sheet (Dec 2026): `LAKI_SHEET_WALL=bright|dark` paints a
+  desktop under the glass (a capture has none: the window's vibrancy isn't in it); with `--muted` as the gray on the
+  list's branch, PR and project lines and counts, the status bar's cost and a menu's hints, the frosted sheet's text
+  contrast (each changed pixel against its neighborhood's background, the 90th percentile per picture) fell on both:
+  to 0.69× on the dark desktop (Settings), 0.91× on the bright one (Settings, light), as well as rising elsewhere. Not
+  shipped again.
 
 ## Glass, folds and the phone (Dec 2026, second batch)
 

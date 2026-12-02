@@ -617,6 +617,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const shown = (sel: string) => js<boolean>(`[...document.querySelectorAll(${q(sel)})].some(e => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`)
   if (process.env.LAKI_SHEET) {
     const { looks, themes, set } = JSON.parse(process.env.LAKI_SHEET) as { looks: string[]; themes: string[]; set?: Record<string, unknown> } // set: LAKI_SHEET_SET's settings
+    // LAKI_SHEET_WALL=bright|dark: a desktop behind the glass (the README stills' bright one, or a dark one), to compare a
+    // look's glass over each (a capture has none: the window's vibrancy isn't in it)
+    const wall = { bright: WALL, dark: 'radial-gradient(60% 70% at 15% 10%, #1f3a66, transparent 70%), radial-gradient(55% 60% at 85% 20%, #4a2347, transparent 70%), linear-gradient(160deg, #0d1424, #1c1026 55%, #2a1a10)' }[process.env.LAKI_SHEET_WALL ?? '']
+    if (wall) await js(`document.head.insertAdjacentHTML('beforeend', ${q(`<style>html[data-wall] body::before { content: ''; display: block !important; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: ${wall} !important; }</style>`)}); document.documentElement.dataset.wall = ''`)
     // Projects again: the Review tab closed as you would (its agent's tab clicked: the review's own key opens it), then
     // the workspace's row and its Terminal
     const back = async () => {
