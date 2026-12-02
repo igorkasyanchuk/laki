@@ -958,7 +958,7 @@ const api = {
   widgetSet: p => widgetSet(p),
   widgetLogs: (p: In<typeof widgetLogs>) => widgetLogs(p), // the Logs tab (every 2 s, from its cursor), laki widget logs, MCP's laki_extension_logs
   widgetLog: (p: In<typeof widgetLog>) => widgetLog(p), // laki widget log, a JS page's laki.log: nothing while its log is off
-  widgetLogClear: (p: In<typeof widgetLogClear>) => widgetLogClear(p), // the Logs tab's Clear
+  widgetLogClear: async (p: In<typeof widgetLogClear> & { from?: unknown }) => (await rmAsk(p, `clear the extension ${String(p.id ?? '').slice(0, 80)}'s log`, "Its log goes: it can't be brought back."), widgetLogClear(p)), // the Logs tab's Clear; an agent's asks you
   widgetFull: (p: In<typeof widgetFull>) => widgetFull(p), // S10: a file the turn-on sheet cut, whole (Turn on waits for it)
   widgetWhat: p => widgetWhat(String(p.id)), // what turning one on runs, in words, and its files' hash (widgetSet's seen): laki widget what, the turn-on sheet
   widgetRun: p => widgetRun(p),
@@ -1008,7 +1008,7 @@ const api = {
   planList: (p: In<typeof planList>) => planList(p), // specs and brainstorms: plans.ts
   planNew: (p: In<typeof planNew>) => planNew(p),
   planGet: (p: In<typeof planGet>) => planGet(p),
-  planSave: (p: In<typeof planSave>) => planSave(p),
+  planSave: async (p: In<typeof planSave> & { from?: unknown }) => (await rmAsk(p, `overwrite the ${p.kind === 'brainstorm' ? 'brainstorm' : 'spec'} ${String(p.slug ?? '').slice(0, 80)}`, "Its README.md is written over with what the agent sends, and laki plan edit's undo goes."), planSave(p)), // the editor's save; an agent's asks you (laki plan write and edit are its own)
   planFile: (p: In<typeof planFile>) => planFile(p),
   planUpload: (p: In<typeof planUpload>) => planUpload(p),
   planWrite: (p: In<typeof planWrite>) => planWrite(p), // MCP's and Laki AI's laki_plan_write: never the editor's own files
@@ -1072,14 +1072,14 @@ const api = {
   flowRevert: ({ caller, ...p }: In<typeof flowRevert> & { caller?: { ws?: unknown; tab?: unknown } }) => flowRevert(core.agentCaller(caller) ? { ...p, by: 'agent' } : p), // #14: an agent's is its save: marked, never trusted
   flowStart: ({ caller, ...p }: In<typeof flowStart> & { caller?: { ws?: unknown; tab?: unknown } }) => flowStart(core.agentCaller(caller) ? { ...p, by: 'agent', editor: false } : p), // the CLI in an agent's tab is an agent's start
   flowEvent: ({ caller, ...p }: In<typeof flowEvent> & { caller?: { ws?: unknown; tab?: unknown } }) => flowEvent(core.agentCaller(caller) ? { ...p, by: 'agent', editor: false, agent: core.callerAgent(caller) } : p), // tried as if on an event: an agent's try is an agent's event
-  flowStop: (p: In<typeof flowStop>) => flowStop(p),
+  flowStop: async (p: In<typeof flowStop> & { from?: unknown }) => (await runAsk(p, 'stop'), flowStop(p)),
   flowHold: (p: In<typeof flowHold>) => (p?.on === false && notAgent(p, 'resume a workflow run the user paused'), flowHold(p)), // Pause after this block (on: true), Resume (on: false): the user's
   flowFirst: (p: In<typeof flowFirst>) => (notAgent(p, 'move a workflow run ahead of the queue'), flowFirst(p)), // Run First: a queued run goes next
   flowAnswer: (p: In<typeof flowAnswer>) => (notAgent(p, "answer a workflow's question"), flowAnswer(p)),
   flowTest: (p: In<typeof flowTest>) => flowTest(p), // the inspector's Test: one AI call, decision or webhook, alone
   flowGet: (p: In<typeof flowGet>) => flowGet(p),
   flowTrustDiff: (p: In<typeof flowTrustDiff>) => flowTrustDiff(p), // the trust sheet: what you allowed and what's there now; the user's
-  flowForget: (p: In<typeof flowForget>) => flowForget(p),
+  flowForget: async (p: In<typeof flowForget> & { from?: unknown }) => (await runAsk(p, 'delete'), flowForget(p)),
   flowTick: (p: { now?: number }) => flowTick(p.now), // tests move the clock
   flowExport: (p: In<typeof flowExport>) => flowExport(p), // W10: a workflow as a clean file to share: its text, what changed, the inputs
   flowImport: (p: In<typeof flowImport>) => flowImport(p), // W10: read one: its inputs, what it would do; nothing saved or run
@@ -1156,7 +1156,8 @@ const FROM = new Set(['tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'ca
   'sampleNew', 'sampleRm', 'hookTick', 'memoryTick', 'reminderTick', 'storageTidy', 'secretsTidy', 'phoneTick', 'aiTick', 'sleepTick', 'spareTick',
   'archiveIdleTick', 'longTurnTick', 'watchLimits', 'scheduleTick', 'eventTick', 'pendingTick', 'remoteTick', 'archivedTidy', 'shareTick', 'tunnelTick',
   'widgetTick', 'factsTick', 'widgetTrashTidy', 'flowTrashTidy', 'flowTick', 'prViewed', 'aiImage', 'sideState', 'studioChats', 'skillSet', 'accountAdd',
-  'accountLogin', 'accountSet', 'tabSleep', 'passkeyOptions', 'passkeyRegister', 'passkeyChallenge', 'passkeyUnlock', 'passkeyPin'])
+  'accountLogin', 'accountSet', 'tabSleep', 'passkeyOptions', 'passkeyRegister', 'passkeyChallenge', 'passkeyUnlock', 'passkeyPin',
+  'shareStop', 'tunnelStop', 'flowStop', 'flowForget', 'widgetGrantRm', 'widgetLogClear', 'planSave'])
 const CALLER = new Set(['updateIdle', 'tabNew', 'wsNew', 'wsFan', 'run', 'flowSave', 'flowStart', 'flowEvent', 'flowTrust', 'flowPause', 'flowRevert', 'flowRm', 'flowRestore'])
 // S5: OPEN: what any caller may call, as it is (reads of the view and of a workspace's own facts, the ticks tests move,
 // a connection's own view and size, the hook: hookWho's). Every method of api is in FROM, CALLER or OPEN, checked as
@@ -1167,11 +1168,11 @@ const OPEN = new Set(['load', 'keptList', 'agentVersions', 'clientWho', 'voiceMo
   'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'prFix', 'prLog', 'logs', 'scriptLogs', 'progress',
   'prList', 'prRefresh', 'meme', 'aiHelp', 'aiQuestion', 'aiPermission', 'hook', 'worktreeList', 'baseBranches',
   'sourceGuess', 'skills', 'agentCommands', 'issueList', 'usageDays', 'prLabels', 'ghCard',
-  'fileWeb', 'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'shareStop', 'tabWake', 'tunnelStop', 'tunnelCheck',
-  'resize', 'view', 'detach', 'remoteCheck', 'widgetRender', 'widgetLogs', 'widgetLog', 'widgetLogClear', 'widgetWhat', 'widgetFull', 'widgetTrash',
-  'widgetRemix', 'widgetSlug', 'widgetReload', 'widgetFiles', 'widgetPush', 'widgetEvents', 'widgetTools', 'widgetGrantRm', 'widgetRuns', 'widgetAnnotations',
-  'widgetMock', 'planList', 'planNew', 'planGet', 'planSave', 'planFile', 'planUpload', 'planWrite', 'planEdit', 'planUndo', 'flowList', 'flowTrash', 'flowHistory', 'flowStop',
-  'flowGet', 'flowForget'])
+  'fileWeb', 'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'tabWake', 'tunnelCheck',
+  'resize', 'view', 'detach', 'remoteCheck', 'widgetRender', 'widgetLogs', 'widgetLog', 'widgetWhat', 'widgetFull', 'widgetTrash',
+  'widgetRemix', 'widgetSlug', 'widgetReload', 'widgetFiles', 'widgetPush', 'widgetEvents', 'widgetTools', 'widgetRuns', 'widgetAnnotations',
+  'widgetMock', 'planList', 'planNew', 'planGet', 'planFile', 'planUpload', 'planWrite', 'planEdit', 'planUndo', 'flowList', 'flowTrash', 'flowHistory',
+  'flowGet'])
 const peers = new WeakMap<Socket, ReturnType<typeof core.peerWho>>() // per connection: a CLI call's, laki mcp's, the app's
 const trees = new WeakMap<Socket, Promise<void>>() // per connection: its tab's agent looked for (core.treeAgent)
 const local = new WeakMap<core.Conn, Socket>() // a WebSocket client but remote access's: its socket
@@ -1795,6 +1796,9 @@ const newLogin = (p: Params) => {
 // folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17); #8's
 // canvas calls write too, its own workspace's canvas only
 const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles'])
+// a workspace's thing an agent acts on (a share, a tunnel, a run, an extension's Always there): its own workspace's or a
+// worker's it started (laki new from its tab); Recording mode's hidden one is none (hiddenNo, first)
+const ownWs = (me: string, ws: Workspace | undefined, ref: string) => (hiddenNo(me, ws, ref), !!ws && (ws.id === me || ws.from === me))
 function readsOwn(method: string, p: Params, me: string) {
   const no = () => new Error("an agent can read its own workspace's files, diffs and turns only (and a worker's it started)")
   // Recording mode's hidden one is none (hiddenNo, first: no refusal tells it's there); a tab names its workspace too
@@ -1860,6 +1864,9 @@ function agentNo(method: string, p: Params) {
   else if (method === 'wsSpend' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can read its own workspace's spend only")
   else if (OWN_READS.has(method) && core.agentCaller(p.from)) readsOwn(method, p, core.agentCaller(p.from)!)
   else if (method === 'tabClose' && core.agentCaller(p.from) && core.findTab(String(p.id ?? '')).workspace !== core.agentCaller(p.from)) throw new Error('an agent can close tabs in its own workspace only')
+  else if (method === 'shareStop' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.state.workspaces.find(w => w.id === core.resolveTarget(String(p.tab ?? '')).workspace), String(p.tab ?? ''))) throw new Error("an agent can stop sharing its own workspace's tabs only")
+  else if (method === 'tunnelStop' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can stop its own workspace's tunnels only")
+  else if (method === 'widgetGrantRm' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can take back an extension's Always in its own workspace only")
   else if (method === 'openIn' && p.file && fileApp(p.app)) notAgent(p, `open a file ${p.app === 'default' ? 'with its default app' : 'in a browser'} (a page it wrote would run outside Laki; laki show opens it in the viewer)`) // S7: a browser too
   else if (AGENT_NO[method]) notAgent(p, AGENT_NO[method])
 }
@@ -1935,6 +1942,20 @@ async function rmAsk(p: Params, what: string, text: string, cross: 'remove' | 'e
   const ws = core.state.workspaces.find(w => w.id === by)?.name ?? by
   const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross, agent, from: ws, to: '', target: what, text, ws: by, tab: fromTab(p.from) })
   if (how !== 'once') throw new Error(`${what}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
+}
+// an agent's stop or delete of a workflow run: its own workspace's (or a worker's it started) as it is; any other (another
+// workspace's, one queued with none yet) asks you, as a removal does. A hidden workspace's run is none (flowGet's words)
+async function runAsk(p: Params, what: 'stop' | 'delete') {
+  const me = core.agentCaller(p.from)
+  if (!me) return
+  const r = flowGet({ id: String(p.id ?? '') })
+  const ws = core.state.workspaces.find(w => w.id === (r.ws ?? r.pick))
+  try {
+    if (ws && ownWs(me, ws, '')) return
+  } catch {
+    throw new Error(`no workflow run ${r.id}`)
+  }
+  await rmAsk(p, `${what} the workflow run ${r.id} (${String(r.flow.name ?? r.workflow).slice(0, 80)})`, what === 'stop' ? 'Its agents stay as they are, in their tabs.' : 'It goes off the list; its workspace and tabs stay.')
 }
 // S7: an agent's Expose to the world: the project's `expose` (who gets in) is the rule when it has one (remote.ts holds
 // every caller to it); without one, the user says yes in the app first, who and how long shown; once only

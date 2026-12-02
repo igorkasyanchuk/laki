@@ -998,6 +998,15 @@ ask in the app (`rmAsk`), as `wsRm` does (`aiChatRm` stays `AGENT_NO`); `aiState
 `webhookTest` also refuses an https address on your network (`PRIVATE_HOST`, as `/img`'s `webOk`), not this Mac's own
 relay (`webhookUrl`'s http exception).
 
+What any agent could stop or change for any workspace (all `OPEN` until then, so no `from` reached `agentNo`), each
+handler read first: none checked the caller. Now in `FROM`: `shareStop` (its `tab`), `tunnelStop` and `widgetGrantRm`
+(their `ws`) only for the agent's own workspace or a worker it started (`ownWs`: `hiddenNo` first, so a Recording mode
+workspace is "no workspace"; `AGENT_OK` to `AGENT_OWN`); `flowStop` and `flowForget` pass for its own workspace's run
+(`ws`, else the picked one) and ask in the app for any other, a queued one with none yet too (`runAsk`, `rmAsk`'s
+card; a hidden workspace's run is "no workflow run"); `widgetLogClear` (no workspace: an extension's) and `planSave`
+(the spec editor's save, which drops `planEdit`'s undo; an agent writes with `planWrite`, `planEdit`) always ask
+(`rmAsk`). The window, the CLI and remote access as before. Tested in `test/agent-gates.test.ts`.
+
 ### No daemon started from a tab (S4)
 
 A sandboxed claude runs `laki *` outside its sandbox (core.ts' `excludedCommands`), and the CLI honours `LAKI_HOME`: an

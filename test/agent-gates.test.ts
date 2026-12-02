@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { AGENT_NO, AGENT_OK, AGENT_OWN } from '../src/daemon/gates.ts'
 import { isHiddenEvent, recorded, type View } from '../src/shared/types.ts'
-import { connect, fresh, pty, seen, sleep, tokenOf, until } from './helpers.ts'
+import { connect, fixtureWidgets, fresh, pty, seen, sleep, tokenOf, until } from './helpers.ts'
 
 test("S2: an agent's rm asks the user; files and tabs are its own workspace's; no share, no file opened by its app; a sandboxed one: none of it", async t => {
   const rig = await fresh(t)
@@ -584,4 +584,57 @@ test("another Laki's window: refused with which Laki is which, said once in the 
   await until(() => rig.out.includes('settingsSet refused: couldn\'t tell who\'s calling: this window is another Laki'), 'in the log')
   assert.equal(rig.out.split('this window is another Laki').length - 1, 1, 'said once')
   assert.equal((await rig.rpc('state')).settings.nextPrompt, undefined)
+})
+
+// what any agent could stop or change for any workspace (OPEN once): its own workspace's share, tunnel and an extension's
+// Always there only; another workspace's run, an extension's log and the spec editor's save ask the user (rmAsk)
+test("an agent stops its own workspace's share and tunnel, takes back its own Always; another's run, an extension's log and a spec's save ask; you: any", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true, specs: true })
+  const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two' })
+  const tab = (await until(() => rig.tab(one.id))).id
+  const tab2 = (await until(() => rig.tab(two.id))).id
+  const from = { ws: one.id, tab }
+  await assert.rejects(rig.rpc('shareStop', { tab: tab2, from }), /stop sharing its own workspace's tabs only/)
+  await rig.rpc('shareStop', { tab, from })
+  await rig.rpc('shareStop', { tab: tab2 })
+  await assert.rejects(rig.rpc('tunnelStop', { ws: two.id, port: 5173, from }), /stop its own workspace's tunnels only/)
+  await rig.rpc('tunnelStop', { ws: one.id, port: 5173, from })
+  await rig.rpc('tunnelStop', { ws: two.id, port: 5173 })
+  await assert.rejects(rig.rpc('widgetGrantRm', { id: 'links', action: 'open', ws: two.id, from }), /an extension's Always in its own workspace only/)
+  await fixtureWidgets(rig)
+  await rig.rpc('widgetGrantRm', { id: 'links', action: 'open', ws: one.id, from })
+  await rig.rpc('widgetGrantRm', { id: 'links', action: 'open', ws: two.id })
+  // asks: no window open here, so refused; yours as before
+  await assert.rejects(rig.rpc('widgetLogClear', { id: 'links', from }), /clear the extension links's log the user says yes in Laki's window, and it isn't open/)
+  await rig.rpc('widgetLogClear', { id: 'links' })
+  const spec = await rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'Mine' })
+  const save = { project: p.id, kind: 'spec', slug: spec.slug, title: 'Gone', blocks: [], markdown: 'x' }
+  await assert.rejects(rig.rpc('planSave', { ...save, from }), /overwrite the spec mine the user says yes .* isn't open/)
+  assert.equal(readFileSync(join(spec.path, 'README.md'), 'utf8'), '# Mine\n\n', 'kept')
+  await rig.rpc('planSave', save)
+  // runs: its own workspace's as it is, another's asks (a yes stops it), yours any
+  await rig.rpc('flowSave', { id: 'hold', text: '# Hold\n\nruns in: worktree · session: new\n\n## start\ninput: task\nnext: gate\n\n## gate\nask: Go on?\n- Yes → done\n- No → done\n\n## done\nend: success\n' })
+  const held = async (ws: string) => {
+    const r = await rig.rpc('flowStart', { workflow: 'hold', project: p.id, task: 'x', ws })
+    return until(async () => (x => x.status === 'waiting' && x)(await rig.rpc('flowGet', { id: r.id })), 'the run waits at its ask')
+  }
+  const theirs = await held(two.id)
+  await assert.rejects(rig.rpc('flowStop', { id: theirs.id, from }), new RegExp(`stop the workflow run ${theirs.id} \\(Hold\\) the user says yes .* isn't open`))
+  await assert.rejects(rig.rpc('flowForget', { id: theirs.id, from }), /delete the workflow run .* isn't open/)
+  const app = await connect(rig)
+  const going = rig.rpc('flowStop', { id: theirs.id, from })
+  const ask = await until(() => app.events.find(m => m.ev === 'toolAsk' && m.cross === 'remove'), 'asked in the app')
+  assert.match(ask.text, /Its agents stay as they are/)
+  await rig.rpc('widgetToolAnswer', { req: ask.req, allow: 'deny' })
+  await assert.rejects(going, /the user said no/)
+  assert.equal((await rig.rpc('flowGet', { id: theirs.id })).status, 'waiting', 'a no leaves it running')
+  app.close()
+  const mine = await held(one.id)
+  assert.equal((await rig.rpc('flowStop', { id: mine.id, from })).status, 'stopped', 'its own: not asked')
+  await rig.rpc('flowForget', { id: mine.id, from })
+  assert.equal((await rig.rpc('flowStop', { id: theirs.id })).status, 'stopped', 'yours: any')
+  await rig.rpc('flowForget', { id: theirs.id })
 })
