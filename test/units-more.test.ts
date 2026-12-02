@@ -1062,6 +1062,25 @@ test("shortcutOf: the remote page's icon shortcuts; locked waits, Answer only ge
   for (const h of ['', '#', '#foo', '#new?x=1', '#new&t=abc', '#port=5&token=x', '#NEW', '#needs/x']) assert.equal(shortcutOf(h, open), undefined, h)
 })
 
+test("shareOf and the manifest's share_target: a share's title, text and link as the new task's prompt, each once; the address at the plain #new", async () => {
+  const { manifestOf, shareOf, shortcutOf, SHARE_MAX } = await import('../src/shared/pwa.ts')
+  assert.deepEqual(manifestOf().share_target, { action: '/', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } })
+  const at = (q: Record<string, string>) => `https://mac.example.ts.net/?${new URLSearchParams(q)}`
+  assert.deepEqual(shareOf(at({ title: 'A bug', text: 'It crashes', url: 'https://x.dev/1' })), { prompt: 'A bug\n\nIt crashes\n\nhttps://x.dev/1', to: '/#new' })
+  // Android: the link in the text too; a title the text starts with; the same twice: each once
+  assert.deepEqual(shareOf(at({ title: 'Read this', text: 'Read this https://x.dev/2', url: 'https://x.dev/2' }))?.prompt, 'Read this https://x.dev/2')
+  assert.deepEqual(shareOf(at({ title: 'same', text: 'same' }))?.prompt, 'same')
+  // control characters out (an ESC, a NUL), CRLF as a line, trimmed; a long one cut
+  assert.equal(shareOf(at({ text: ' a\u001b[31mb\u0000\r\nc ' }))?.prompt, 'a[31mb\nc')
+  assert.equal(shareOf(at({ text: 'x'.repeat(SHARE_MAX + 50) }))?.prompt?.length, SHARE_MAX)
+  // empty: no prompt, the address still cleaned; other words in the query kept; not a share: undefined
+  assert.deepEqual(shareOf(at({ title: '', text: '  ' })), { to: '/#new' })
+  assert.deepEqual(shareOf('https://mac.example.ts.net/?keep=1&text=hi'), { prompt: 'hi', to: '/?keep=1#new' })
+  for (const u of ['https://mac.example.ts.net/', 'https://mac.example.ts.net/#new', 'https://mac.example.ts.net/?window=ai']) assert.equal(shareOf(u), undefined, u)
+  // where it goes on: the plain fragment the router knows
+  assert.deepEqual(shortcutOf(new URL(shareOf(at({ text: 'hi' }))!.to, 'https://x').hash, { locked: false }), { to: 'new' })
+})
+
 test('abortAfter fires after a GC: its timeout is held (AbortSignal.any alone holds it weakly: Laki AI waited forever)', async () => {
   const { setFlagsFromString } = await import('node:v8')
   const { runInNewContext } = await import('node:vm')

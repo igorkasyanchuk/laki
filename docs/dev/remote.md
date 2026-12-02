@@ -279,7 +279,15 @@ routes through `shortcutOf` once the page is unlocked (a view; locked: `wait`, t
 Answer only device: Needs you instead), the drawer with Needs you unfolded, the workspace in `laki.ws`; then the
 fragment is taken off the address; *Continue on phone* (a workspace's ⋯ and Review's head, this Mac's window, while
 remote access is up: `continueLink`, the remote page's origin and `#ws=&tab=&panel=`, never its `#t=`, `#k=` or a
-PIN) is routed the same way (`spotOf`: a pairing link's `k` beside it is api.ts' and stays), to a live workspace only), `GET /sw.js` (`swJs`, versioned by the page's build: caches `/assets/` and the
+PIN) is routed the same way (`spotOf`: a pairing link's `k` beside it is api.ts' and stays), to a live workspace only;
+a share from another app (the manifest's `share_target`: GET `/?title=&text=&url=`, the start URL) is read once at
+start-up, before anything routes (pwa.tsx `pwaStart`: shared/pwa.ts `shareOf`, URL in, prompt out: each part once,
+control characters out, 10,000 characters at most), the address replaced at once with the plain `/#new` (a reload
+doesn't share again), the prompt kept in memory until the router opens New task with it (`takeShare`, as a laki://new
+link's `prompt`: the page says it came from a link); nothing is sent until Create, and an Answer only device gets Needs
+you and drops it. ponytail: GET only, no files (a screenshot would be POST multipart through the service worker into
+the upload path; add it once GET has been tried on phones). A new ask on the page while it's on screen (`visible`, not
+muted): `navigator.vibrate(10)` where there is one (pwa.tsx `buzz`; iOS has none)), `GET /sw.js` (`swJs`, versioned by the page's build: caches `/assets/` and the
 icons only, network first; never `/rpc`, `/pin`, `/push`, `/tap`, the socket or the page itself (`no-store`, and it
 holds no token anyway); a navigation with no network gets an inline *Offline: your Mac is not reachable* page with
 Try again). The renderer's `pwa.ts` (the remote page only: http(s), no `bridge`) adds the manifest link and Apple's

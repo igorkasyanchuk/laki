@@ -28,6 +28,7 @@ import type { SayModal } from '../../shared/widget'
 import type { WorkflowItem } from '../../shared/workflow'
 import { Glyph } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
+import { takeShare } from './pwa'
 import { badgeOf, counted, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
 import { bounceOf, dockProgress, inboxOf, NEEDS, quietSummary, stateOf } from '../../shared/tray'
 import { flushDraft, type ReaderApi, readable } from './Reader'
@@ -1058,7 +1059,7 @@ export function App() {
     const rest = new URLSearchParams(location.hash.slice(1)) // a pairing link's k stays (api.ts')
     ;['ws', 'tab', 'panel', 'new', 'needs', 'last'].forEach(k => rest.delete(k))
     history.replaceState(history.state, '', `${location.pathname}${location.search}${rest.toString() ? `#${rest}` : ''}`)
-    if (go.to === 'new') setLink('laki://new')
+    if (go.to === 'new') setLink((p => `laki://new${p ? `?prompt=${encodeURIComponent(p)}` : ''}`)(takeShare())) // a share's text and link in its prompt (pwa.tsx)
     else if (go.to === 'ws') setLink(`laki://ws/${encodeURIComponent(go.ws)}${go.tab ? `?tab=${encodeURIComponent(go.tab)}` : ''}`), go.panel && /^(info|files|changes|commits|issue|canvas|review|preview|device|side|ext:.+)$/.test(go.panel) && showPanel(go.panel as PanelTab)
     else if (go.to === 'needs') setSideOpen(true), setFolded(f => f.filter(x => x !== 'needs')) // the drawer, its Needs you list unfolded
   }, [view])

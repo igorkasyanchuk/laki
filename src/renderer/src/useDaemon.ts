@@ -10,6 +10,7 @@ import { api, bridge, type Msg, notify, type NotifyAction, onLakiLink, passkeyRe
 import { NEEDS } from '../../shared/tray'
 import { aiOn, type NotifyKind, type TabView, veiled, type View, type WorkspaceView } from '../../shared/types'
 import type { PanelTab } from './SidePanel'
+import { buzz } from './pwa'
 import type { Shot } from './panels'
 import type { ShownPop, ShownWin } from './Shown'
 import type { WidgetApi } from './Widgets'
@@ -141,7 +142,9 @@ export function useDaemon(a: DaemonCtx) {
           const t = viewRef.current?.tabs.find(t => t.id === m.tab)
           if (t && (m.kind !== 'waiting' || t.status === 'waiting')) convoTell(viewRef.current, m.kind === 'waiting' ? 'ask' : 'done', t, (m.kind === 'waiting' && t.ask?.tool && t.ask.what) || (m.kind === 'limit' ? 'It hit a usage limit.' : m.text) || '')
         }
-        if (m.kind === 'waiting') setTimeout(() => (post(), tell()), 800)
+        // the phone's page on screen: a short buzz for a new ask still open, unless muted (pwa.tsx)
+        const buzzed = () => viewRef.current?.settings.notify !== false && (t => t?.status === 'waiting' && !t.muted && !viewRef.current?.workspaces.find(w => w.id === t.workspace)?.muted && buzz())(viewRef.current?.tabs.find(t => t.id === m.tab))
+        if (m.kind === 'waiting') setTimeout(() => (post(), tell(), buzzed()), 800)
         else if (!m.checking) (post(), m.kind === 'done' && offerCheck(m.ws), tell()) // a check follows: its result notifies (the check event)
       } else if (m.ev === 'proof') {
         window.dispatchEvent(new CustomEvent('laki-proof', { detail: m })) // a checked turn: its Preview's screenshot (SidePanel's)

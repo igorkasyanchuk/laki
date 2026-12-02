@@ -19,7 +19,24 @@ export function manifestOf() {
       { name: 'Needs you', short_name: 'Needs you', url: '/#needs', icons: ICON },
       { name: 'Last workspace', short_name: 'Last', url: '/#last', icons: ICON },
     ],
+    // a share from another app (a link, some text): the page at /?title=&text=&url=, read by shareOf at start-up
+    share_target: { action: '/', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
   }
+}
+// a share to the installed page (the manifest's share_target) as the new task's prompt and the address to go on at:
+// the title, the text and the link, each once (Android puts the link in the text too; one inside another: the longer),
+// control characters out, at most SHARE_MAX; the address without them, at the plain #new (shortcutOf), so a reload
+// doesn't share again. undefined: no share. Untrusted text: it only ever fills the prompt box, nothing runs until Create
+export const SHARE_MAX = 10_000
+const SHARE = ['title', 'text', 'url']
+export function shareOf(href: string): { prompt?: string; to: string } | undefined {
+  const u = new URL(href)
+  if (!SHARE.some(k => u.searchParams.has(k))) return
+  const vals = SHARE.map(k => (u.searchParams.get(k) ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '').trim()).filter(Boolean)
+  const parts = vals.filter((v, i) => !vals.some((w, j) => j !== i && w.includes(v) && (w !== v || j < i)))
+  for (const k of SHARE) u.searchParams.delete(k)
+  const prompt = parts.join('\n\n').slice(0, SHARE_MAX)
+  return { ...(prompt && { prompt }), to: `${u.pathname}${u.search}#new` }
 }
 // a shortcut's fragment (only a plain #new, #needs or #last) as what the page does: new, the new-task page (an Answer
 // only device can't start agents: Needs you instead); needs, the Needs you list; last, the workspace you had open (App's

@@ -3,6 +3,7 @@
 // service worker and offers Add to Home Screen; at a quick tunnel's it says why not. Installed, Notifications turns on
 // Web Push for this device (POST /push: its cookie says which)
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { shareOf } from '../../shared/pwa'
 import { api, type Msg, onPins, unb64u } from './api'
 import { IconButton } from './ui'
 
@@ -15,8 +16,22 @@ const tell = () => subs.forEach(f => f())
 let seq = 0 // what useSyncExternalStore compares
 const store = { on: (f: () => void) => (subs.add(f), () => void subs.delete(f)), now: () => seq }
 
+// a share from another app (shared/pwa.ts shareOf): its prompt kept here, the address at the plain #new at once (App's
+// router opens New task with it once the page is unlocked: takeShare)
+let shared: string | undefined
+export const takeShare = () => [shared, (shared = undefined)][0]
+// a new ask while the page is on screen: a short buzz where the phone has one (Android; iOS has no vibrate)
+export function buzz() {
+  if (!far || document.visibilityState !== 'visible') return
+  try {
+    navigator.vibrate?.(10)
+  } catch {}
+}
+
 export async function pwaStart() {
   if (!far) return
+  const sh = shareOf(location.href)
+  if (sh) (shared = sh.prompt), history.replaceState(history.state, '', sh.to)
   stable = !!(await fetch('/manifest.webmanifest', { cache: 'no-store' }).catch(() => null))?.ok
   // an app's tags only at a stable address: iOS makes a Home Screen app of any page with apple-mobile-web-app-capable
   const add = (tag: string, attrs: Record<string, string>) => document.head.append(Object.assign(document.createElement(tag), attrs))

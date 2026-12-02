@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- On your phone, Laki installed from remote access is in the Share menu: a link or text shared to it opens New task with it in the prompt, and a new ask buzzes while the page is open
 - `laki mcp` in an app of yours asks you there first (MCP elicitation) before a tool that deletes or writes over something, when the app can ask.
 - An agent asks you before it stops or deletes another workspace's workflow run, clears an extension's log or saves over a spec, and stops only its own workspace's shares and tunnels and reads only its own logs.
 - Usage has *Cost per merged PR*: how many PRs merged in the days shown, what the middle one cost and how long it took from its workspace to the merge, and what the workspaces archived or deleted without one cost, by agent too.
