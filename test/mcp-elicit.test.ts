@@ -43,9 +43,16 @@ test('mcp elicitation: a delete outside a tab asks the client first; the daemon 
   assert.match(a1.content[0].text, /the user said no: nothing was done/)
   assert.deepEqual(await reminders(rig), [r1, r2])
 
+  // the client couldn't ask (an error reply): said so, nothing done
+  c.send(rm(11, r1))
+  const e0 = await c.asked(1)
+  c.send({ id: e0.id, error: { code: -32601, message: 'no form here' } })
+  assert.match((await c.answer(11)).result.content[0].text, /the client couldn't ask the user: nothing was done/)
+  assert.deepEqual(await reminders(rig), [r1, r2])
+
   // never answered: a no once ELICIT_MS passes, the client told its question is over; a late yes changes nothing
   c.send(rm(2, r1))
-  const e2 = await c.asked(1)
+  const e2 = await c.asked(2)
   assert.match((await c.answer(2)).result.content[0].text, /no answer from the user: nothing was done/)
   assert.ok(c.got.some(m => m.method === 'notifications/cancelled' && m.params.requestId === e2.id))
   c.send({ id: e2.id, result: { action: 'accept', content: { allow: true } } })
@@ -53,7 +60,7 @@ test('mcp elicitation: a delete outside a tab asks the client first; the daemon 
 
   // accept: removed, only now
   c.send(rm(3, r1))
-  const e3 = await c.asked(2)
+  const e3 = await c.asked(3)
   assert.deepEqual(await reminders(rig), [r1, r2], 'nothing removed while it asks')
   c.send({ id: e3.id, result: { action: 'accept', content: { allow: true } } })
   assert.ok(!(await c.answer(3)).result.isError)
@@ -63,7 +70,7 @@ test('mcp elicitation: a delete outside a tab asks the client first; the daemon 
   c.send(add(4))
   assert.ok(!(await c.answer(4)).result.isError)
   assert.equal((await reminders(rig)).length, 2)
-  assert.equal(c.got.filter(m => m.method === 'elicitation/create').length, 3)
+  assert.equal(c.got.filter(m => m.method === 'elicitation/create').length, 4)
   c.end()
 
   // a client that didn't declare elicitation: as before, no question

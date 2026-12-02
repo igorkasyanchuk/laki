@@ -248,7 +248,7 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
    ponytail: the segmented control and Settings' sections only: the tab bar's capsule is a see-through fill (its alpha
    ~0.15, under the threshold: no drop), and a filter there is a layer per switch with 12 tabs; give it its own gain
    once measured in the Performance panel */
-@keyframes f-drip { from { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 0 0 0 var(--accent); } to { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), var(--ind-dx, 0px) var(--ind-dy, 0px) 0 calc(var(--ind-h) / -2) var(--accent); } }
+@keyframes f-drip { from { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 0 var(--accent); } to { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.25), var(--ind-dx, 0px) var(--ind-dy, 0px) 0 calc(var(--ind-h) / -2) var(--accent); } }
 @media (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
   html:not([data-motion='none'], .away)[data-look='frosted'] :is(.seg, .settings-nav).slid[data-moving]::before { filter: url(#laki-goo); animation: f-drip var(--t-spring) var(--spring) both; }
 }

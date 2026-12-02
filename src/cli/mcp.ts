@@ -110,6 +110,7 @@ async function elicit(t: Tool, a: Record<string, unknown>) {
   const id = `laki-ask-${++asks}`
   const what = elicitWhat(a)
   const stop = asked.getStore()
+  if (stop?.aborted) throw new Error(`${t.name}: cancelled by the client: nothing was done`) // its cancel came first: never asked
   const m = await new Promise<Said | undefined>(ok => {
     const done = (x?: Said) => (clearTimeout(timer), answers.delete(id), stop?.removeEventListener('abort', gone), ok(x))
     const gone = () => (out({ method: 'notifications/cancelled', params: { requestId: id, reason: 'no answer' } }), done())
@@ -119,6 +120,7 @@ async function elicit(t: Tool, a: Record<string, unknown>) {
     out({ id, method: 'elicitation/create', params: { message: `${t.title}${what ? ` (${what})` : ''} deletes or overwrites what's there: allow it?`, requestedSchema: { type: 'object', properties: { allow: { type: 'boolean', title: 'Allow', default: true } }, required: ['allow'] } } })
   })
   if (!m) throw new Error(`${t.name}: no answer from the user: nothing was done`)
+  if (!m.result) throw new Error(`${t.name}: the client couldn't ask the user: nothing was done`) // an error reply
   if (m.result?.action !== 'accept' || m.result.content?.allow === false) throw new Error(`${t.name}: the user said no: nothing was done`)
 }
 
