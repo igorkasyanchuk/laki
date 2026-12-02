@@ -493,6 +493,14 @@ are tested in `test/units-more.test.ts`.
   name changed is measured, nothing else). Needs you's head never cuts its title: under 280px (a container query,
   `needs-head`) Allow all and Deny all become an icon with the count; a card's agent name is whole, and under 170px
   (`need`) goes to a line of its own; the workspace's name is cut first.
+- **Screen readers** (`announce.ts`, App's `SayRegion`: one `#say` element, `.num-sr`, `aria-live="polite"`,
+  `aria-atomic`): useDaemon's `turn` event, where Needs you hears of it, says a new ask still open 800 ms on
+  (`<workspace> needs you: <its first 4 choices>`) and each finish; `announcer` says the first at once, then a line at most
+  every `SAY_EVERY` (5 s), what came meanwhile merged by `sayLine` (asks one by one, finishes counted: *2 agents
+  finished*); each line a new node (its `key`), so the same words are read again. Nothing in Quiet (`view.dnd`), with
+  the window hidden (`visibilityState`), for a muted tab or workspace, and never a private workspace's in Recording mode
+  (`hid`: its turn events never get there). Needs you's cards are `role="group"`, labeled with the workspace, the tab
+  and what it asks (its question, else its command; a secret's label). `test/announce.test.ts`; test:ui's `say-asks`.
 - **Needs you's finished turns as rows** (`Needs.tsx` `NeedCard`, `settings.finishedRows`, on unless false, never on a
   phone): one line, `.need-row`: the done mark, the workspace (`MidText`), its last line muted, how long ago (the name and
   the line in `.need-row-line`, one line high with `flex-wrap`: the line, `flex: 1 1 12ch` and `min-width: 12ch`, wraps to

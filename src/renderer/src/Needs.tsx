@@ -286,7 +286,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
     )
   }
   return (
-    <div className={`need ${waiting ? 'need-wait' : 'need-done'}${stale ? ' need-stale' : ''}${shown ? ' need-shown' : ''}`} data-flip={flip} data-swipe-tab={t.id} data-key={next ? 'next' : undefined} data-newest={newest || undefined} tabIndex={0} role="button" aria-label={`${api.name(w)} · ${t.name}: ${waiting ? 'waiting for you' : t.loop ? 'looping' : 'done'}`} onClick={e => api.open(t, e.currentTarget)} onKeyDown={key}>
+    <div className={`need ${waiting ? 'need-wait' : 'need-done'}${stale ? ' need-stale' : ''}${shown ? ' need-shown' : ''}`} data-flip={flip} data-swipe-tab={t.id} data-key={next ? 'next' : undefined} data-newest={newest || undefined} tabIndex={0} role="group" aria-label={`${api.name(w)} · ${t.name}: ${waiting ? `asks ${(t.secret ? `for a secret: ${t.secret.label}` : t.ask?.question || t.ask?.what || (allow ? 'for permission' : 'for you')).slice(0, 160)}` : t.loop ? 'looping' : 'done'}`} onClick={e => api.open(t, e.currentTarget)} onKeyDown={key}>
       <div className="need-head">
         <Glyph s={waiting ? 'waiting' : t.loop ? 'running' : 'done'} />
         <b className="need-ws">

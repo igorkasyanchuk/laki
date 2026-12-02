@@ -11,6 +11,7 @@ import { NEEDS } from '../../shared/tray'
 import { aiOn, type NotifyKind, type TabView, veiled, type View, type WorkspaceView } from '../../shared/types'
 import type { PanelTab } from './SidePanel'
 import { buzz } from './pwa'
+import { heard } from './announce'
 import type { Shot } from './panels'
 import type { ShownPop, ShownWin } from './Shown'
 import type { WidgetApi } from './Widgets'
@@ -144,8 +145,18 @@ export function useDaemon(a: DaemonCtx) {
         }
         // the phone's page on screen: a short buzz for a new ask still open, unless muted (pwa.tsx)
         const buzzed = () => viewRef.current?.settings.notify !== false && (t => t?.status === 'waiting' && !t.muted && !viewRef.current?.workspaces.find(w => w.id === t.workspace)?.muted && buzz())(viewRef.current?.tabs.find(t => t.id === m.tab))
-        if (m.kind === 'waiting') setTimeout(() => (post(), tell(), buzzed()), 800)
-        else if (!m.checking) (post(), m.kind === 'done' && offerCheck(m.ws), tell()) // a check follows: its result notifies (the check event)
+        // screen readers (announce.ts): a new ask still open, a finish; not in Quiet, a hidden window or a muted one (a
+        // private workspace in Recording mode never gets here: hid, above)
+        const said = (kind: 'ask' | 'done') => {
+          const v = viewRef.current
+          const t = v?.tabs.find(t => t.id === m.tab)
+          const w = v?.workspaces.find(w => w.id === t?.workspace)
+          if (!t || !w || v?.dnd || document.visibilityState === 'hidden' || t.muted || w.muted || (kind === 'ask' && t.status !== 'waiting')) return
+          heard(kind === 'ask' ? { kind, ws: wsName(w), choices: t.ask?.options.slice(0, 4).map(o => optLabel(t.ask!, o)) } : { kind })
+        }
+        if (m.kind === 'waiting') setTimeout(() => (post(), tell(), buzzed(), said('ask')), 800)
+        else if (m.kind === 'done') said('done')
+        if (m.kind !== 'waiting' && !m.checking) (post(), m.kind === 'done' && offerCheck(m.ws), tell()) // a check follows: its result notifies (the check event)
       } else if (m.ev === 'proof') {
         window.dispatchEvent(new CustomEvent('laki-proof', { detail: m })) // a checked turn: its Preview's screenshot (SidePanel's)
       } else if (m.ev === 'check') {

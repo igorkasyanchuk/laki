@@ -40,6 +40,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     for (const at = Date.now(); !(await f()); await nap(100)) if (Date.now() - at > ms) throw new Error(`no ${what} after ${ms / 1000} s`)
   }
   const pick = async (sel: string, item: string) => (await waitFor(() => has(sel), sel), await ctx(sel), await waitFor(() => hasText('.menu-item', item), `${item} in the menu`), await clickText('.menu-item', item))
+  const sayText = () => js<string>("document.getElementById('say')?.textContent ?? ''") // App's live region (announce.ts)
+  let said = ''
   const answer = async (button: string) => (await waitFor(() => hasText('.ask-box button', button), `the dialog's ${button}`), await clickText('.ask-box button', button))
   const named = async (n: string) => (await rpc<View>('state')).workspaces.find(x => x.name === n || x.id === n)!
   const row = (id: string) => `[data-row="ws:${id}"]`
@@ -254,6 +256,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // U8: two agents ask to run npm test: Needs you's Allow all lists it once with both names, then answers both
     ['allow-all-asks', async () => {
       await key('Escape')()
+      said = await sayText()
       const v = await rpc<View>('state')
       const ids = ['fix-cart-total', 'checkout-flow'].map(n => v.workspaces.find(x => x.name === n || x.id === n)!.id)
       // a claude tab of its own in each (the demo's have prompts of their own going in), started before it's asked
@@ -264,6 +267,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.needs-allow-all')()
       await waitFor(() => has('.ask-box'), 'its confirm')
     }, async () => (await js<number>(`[...document.querySelectorAll('.ask-box *')].filter(e => !e.children.length && e.textContent.trim() === 'Bash: npm test').length`)) === 1 && (await hasText('.ask-box', 'fix-cart-total')) && (await hasText('.ask-box', 'checkout-flow'))],
+    // screen readers: App's live region (announce.ts) said the asks, in other words than before them
+    ['say-asks', async () => {}, async () => (t => t !== said && /(fix-cart-total|checkout-flow) needs you/.test(t))(await sayText())],
     ['allow-all-answered', () => answer('Allow all (2)'), async () => !(await rpc<View>('state')).tabs.some(t => t.status === 'waiting' && t.ask?.what === 'npm test')],
     // Q4: a waiting agent answered from its edge bubble: the bubbles shown (Laki behind another app), its circle's click
     // (main's pinGo, as floater-click: a synthetic pointer can't capture), the pinned card's first option
