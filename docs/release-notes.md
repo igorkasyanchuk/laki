@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.75.0 · Dec 2, 2026
 
 - The Board has a *Map* and a *Village*: every workspace as a planet around its project's sun (or a house on its street) that grows with its change, moves while its agent works and rings when it needs you, with *Needs you* in the corner to open or answer one. [Try it](laki://board)
 - A *Canvas* tab for screens an agent draws: real HTML pages at real sizes (a phone screen, a desktop page, each state of a flow) side by side, to pan and zoom like a design tool, double-click to use one live, right click › *Keep as artifact*. Ask for "three onboarding screens and the landing page" and review them all at once.
