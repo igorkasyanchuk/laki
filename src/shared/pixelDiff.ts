@@ -1,7 +1,8 @@
-// npm run test:sheet's comparison (main's uiSmoke, scripts/ui-sheet.ts): the share of pixels that changed between two
+// npm run test:sheet's comparison (scripts/ui-sheet.ts' fileDiff): the share of pixels that changed between two
 // pictures of one size, 0 to 1: a pixel whose red, green, blue or alpha moved by more than tol. Another size: all of
 // it. Pure (raw 4-byte pixels in, either channel order): test/pixel-diff.test.ts. Node's (zlib): main's, the daemon's and
 // the scripts', never the window's
+import { existsSync, readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 export function pixelDiff(a: Uint8Array, aw: number, ah: number, b: Uint8Array, bw: number, bh: number, tol = 8): number {
   if (aw !== bw || ah !== bh || a.length !== b.length || a.length !== aw * ah * 4) return 1
@@ -62,8 +63,20 @@ export function pngPixels(buf: Buffer): { w: number; h: number; px: Uint8Array }
       const pc = Math.abs(l + u - 2 * ul)
       cur[x] = raw[at + 1 + x] + (f === 1 ? l : f === 2 ? u : f === 3 ? (l + u) >> 1 : f === 4 ? (pa <= pb && pa <= pc ? l : pb <= pc ? u : ul) : 0)
     }
-    for (let x = 0; x < w; x++) px.set(bpp === 4 ? cur.subarray(x * 4, x * 4 + 4) : [cur[x * 3], cur[x * 3 + 1], cur[x * 3 + 2], 255], (y * w + x) * 4)
+    if (bpp === 4) px.set(cur, y * stride) // a row at once: a picture's pixel by pixel took 0.7 s
+    else for (let x = 0; x < w; x++) px.set([cur[x * 3], cur[x * 3 + 1], cur[x * 3 + 2], 255], (y * w + x) * 4)
     prev = cur
   }
   return { w, h, px }
+}
+
+// test:sheet's comparison (scripts/ui-sheet.ts): a picture against the one of its name in an earlier folder (the last
+// run's, or LAKI_SHEET_BASE's): new when there's none, 0 when the bytes are the same (most pages: one encoder), else the
+// share of its pixels that moved; one we can't read: all of it
+export function fileDiff(png: string, earlier: string): { diff: number } | { new: true } {
+  if (!existsSync(earlier)) return { new: true }
+  const [a, b] = [readFileSync(png), readFileSync(earlier)]
+  if (a.equals(b)) return { diff: 0 }
+  const [x, y] = [pngPixels(a), pngPixels(b)]
+  return { diff: x && y ? pixelDiff(x.px, x.w, x.h, y.px, y.w, y.h) : 1 }
 }

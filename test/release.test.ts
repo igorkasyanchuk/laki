@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -76,4 +76,38 @@ test('memory is a gate: release.sh runs npm run mem on its own build after elect
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   assert.match(pkg.scripts.mem, /scripts\/mem\.ts/)
   for (const k of ['daemon', 'renderer', 'ptyhost']) assert.ok(pkg.lakiMem?.[k] > 0, `lakiMem.${k}`)
+})
+
+test("the contact sheet is a release's step: after test:ui and before signing, the default look and Frosted against the last release's, LAKI_SKIP_SHEET=1 loud, LAKI_SHEET_YES=1 asks nothing; not in check or dmg", () => {
+  const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
+  const sheet = release.indexOf('npm run test:sheet')
+  assert.ok(release.indexOf('npm run test:ui ||') < sheet && sheet < release.indexOf('npx electron-builder --mac dmg zip'), 'after test:ui, before electron-builder')
+  assert.match(release, /LAKI_SHEET_LOOKS=classic,frosted LAKI_SHEET_THEMES= LAKI_SHEET_SET= LAKI_SHEET_BASE=\$SHEETS\/base npm run test:sheet/, 'the default look and Frosted, dark and light, against the baseline')
+  assert.match(release, /^SHEETS=\$HOME\/\.laki-release\/sheet$/m, 'kept outside dist and the checkout')
+  assert.match(release, /\[ -d "\$SHEETS\/base" \] \|\| \{ mkdir -p "\$SHEETS\/base"; echo "No baseline yet: made/, 'the first run makes it and says so')
+  assert.match(release, /"\$\{LAKI_SKIP_SHEET:-\}" = 1 \]; then\n\s+printf '\\n\\033\[1;31m!!! LAKI_SKIP_SHEET=1: the contact sheet is NOT compared/, 'LAKI_SKIP_SHEET=1 skips it, loudly')
+  assert.match(release, /grep -q '\^changed: \[1-9\]' "\$SHEET_LOG" && \[ "\$\{LAKI_SHEET_YES:-\}" != 1 \]; then[\s\S]{0,200}read -r -p "Looked at the sheet\? \[y\/N\] "/, 'changed pages: asked, unless LAKI_SHEET_YES=1')
+  assert.ok(release.indexOf('sheetKeep "$v"') > release.indexOf('echo "Live: '), 'publish makes the baseline after the release is live')
+  assert.doesNotMatch(readFileSync(join(root, 'scripts/dmg.sh'), 'utf8'), /test:sheet/, 'not in dmg')
+  assert.doesNotMatch(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.check, /sheet/, 'not in check')
+})
+
+test("publish's sheetKeep: the release's pictures replace the baseline; none kept, the baseline stays", () => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-sheets-'))
+  const fn = readFileSync(join(root, 'scripts/release.sh'), 'utf8').match(/^sheetKeep\(\) \{\n[\s\S]*?\n\}\n/m)![0]
+  const keep = (v: string) => spawnSync('bash', ['-c', `SHEETS=${home}/sheet\n${fn}sheetKeep ${v}`], { encoding: 'utf8' })
+  const sheet = join(home, 'sheet')
+  for (const [d, f] of [['base', 'old.png'], ['1.2.3', 'a.png'], ['1.2.3', 'b.png']]) {
+    spawnSync('mkdir', ['-p', join(sheet, d)])
+    writeFileSync(join(sheet, d, f), 'x')
+  }
+  const r = keep('1.2.3')
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Contact sheet baseline: v1\.2\.3's/)
+  assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png'], 'the release pictures, the old ones gone')
+  assert.ok(!existsSync(join(sheet, '1.2.3')))
+  const none = keep('1.2.4')
+  assert.equal(none.status, 0)
+  assert.match(none.stdout, /No contact sheet kept for v1\.2\.4: the baseline stays/)
+  assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png'])
 })

@@ -1,7 +1,7 @@
 #!/bin/bash
 # A release from this Mac to every platform (docs/manual-release.md): the checks, a new version, macOS arm64 and x64
 # (signed and notarized with the Developer ID in the Keychain), Linux arm64 and x64 AppImages (Docker), each one
-# smoke-tested (and the window walked first: npm run test:ui, LAKI_SKIP_UI=1 skips it, loudly; the memory budget after: npm run mem, LAKI_SKIP_MEM=1), then a draft release on the public releases repo (package.json's build.publish). Nothing goes live
+# smoke-tested (and the window walked first: npm run test:ui, LAKI_SKIP_UI=1 skips it, loudly; then the contact sheet against the last release's, LAKI_SKIP_SHEET=1; the memory budget after: npm run mem, LAKI_SKIP_MEM=1), then a draft release on the public releases repo (package.json's build.publish). Nothing goes live
 # until `publish`.
 #   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--skip=mac-x64,linux-x64,…] [--any-branch]
 #   scripts/release.sh upload <x.y.z>     upload dist/release/<x.y.z> to its draft (again, after a failed upload)
@@ -13,6 +13,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 REPO=$(node -p "const p = [].concat(require('./package.json').build.publish)[0]; p.owner + '/' + p.repo")
 TAP=${REPO%%/*}/homebrew-laki # brew install --cask <owner>/laki/laki
+# the contact sheet's pictures between releases, out of dist and the checkout (a release's worktree goes): base, the
+# last published release's; <version>, a release's own until publish makes it the base
+SHEETS=$HOME/.laki-release/sheet
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
 # v<v> on the releases repo: draft, published or none; anything else gh says stops the script (in $(…) too: an
@@ -92,6 +95,12 @@ upload() {
   echo "Draft: $(gh release view "v$v" -R "$REPO" --json url -q .url)"
 }
 
+# a published release's contact sheet pictures become the next release's baseline; none kept (LAKI_SKIP_SHEET): it stays
+sheetKeep() {
+  [ -d "$SHEETS/$1" ] || { echo "No contact sheet kept for v$1: the baseline stays as it was."; return 0; }
+  rm -rf "$SHEETS/base" && mv "$SHEETS/$1" "$SHEETS/base" && echo "Contact sheet baseline: v$1's ($SHEETS/base)"
+}
+
 publish() {
   local v=$1 s
   s=$(rel "$v")
@@ -103,6 +112,7 @@ publish() {
     *) gh release edit "v$v" -R "$REPO" --draft=false --latest ;;
   esac
   echo "Live: $(gh release view "v$v" -R "$REPO" --json url -q .url)"
+  sheetKeep "$v"
   echo "Push $(git branch --show-current) when you're ready: the release commit is on it."
   tap "$v"
 }
@@ -280,6 +290,25 @@ if [ ${#MAC[@]} -gt 0 ]; then
   else
     say "Smoke test: the window (npm run test:ui: Laki's window shows on your screen for about half a minute)"
     npm run test:ui || die "the window's smoke test failed: no release. Its screenshots: $ROOT/dist/ui-smoke"
+  fi
+  # the contact sheet (scripts/ui-sheet.ts): the default look and Frosted, dark and light, against the last published
+  # release's pictures ($SHEETS/base); a report, not a gate, but changed pages wait for your look
+  if [ "${LAKI_SKIP_SHEET:-}" = 1 ]; then
+    printf '\n\033[1;31m!!! LAKI_SKIP_SHEET=1: the contact sheet is NOT compared with the last release (npm run test:sheet)\033[0m\n\n'
+  else
+    say "Contact sheet: the default look and Frosted, dark and light, against the last release's (Laki's window shows for about a minute)"
+    [ -d "$SHEETS/base" ] || { mkdir -p "$SHEETS/base"; echo "No baseline yet: made $SHEETS/base. Once v$V is published, its pictures become it."; }
+    SHEET_LOG=$(mktemp)
+    LAKI_SHEET_LOOKS=classic,frosted LAKI_SHEET_THEMES= LAKI_SHEET_SET= LAKI_SHEET_BASE=$SHEETS/base npm run test:sheet | tee "$SHEET_LOG" ||
+      die "the contact sheet didn't run: no release (LAKI_SKIP_SHEET=1 skips it)"
+    rm -rf "${SHEETS:?}/$V" && mkdir -p "$SHEETS/$V" && { cp dist/ui-sheet/*.png "$SHEETS/$V/" 2> /dev/null || true; }
+    if grep -q '^changed: [1-9]' "$SHEET_LOG" && [ "${LAKI_SHEET_YES:-}" != 1 ]; then
+      echo "The sheet: $ROOT/dist/ui-sheet/index.html"
+      a=
+      read -r -p "Looked at the sheet? [y/N] " a < /dev/tty || a=
+      [[ $a == [yY]* ]] || { rm -f "$SHEET_LOG"; die "the sheet's changed pages weren't looked at: no release (LAKI_SHEET_YES=1 doesn't ask)"; }
+    fi
+    rm -f "$SHEET_LOG"
   fi
   npx electron-builder --mac dmg zip "${MAC[@]}" "${SIGN[@]}" --publish never "-c.directories.output=$OUT"
   for app in "$OUT"/mac*/Laki.app; do

@@ -1898,6 +1898,8 @@ and theme named (`test/sheet-pages.test.ts` holds every page to both). Projects 
 × and the Review tab by its agent's tab, as you would, before the workspace's row and its Terminal. `dist/ui-sheet/<look>-<theme>-<page>.png` and `index.html`: looks as
 columns, pages as rows, lazy thumbnails, a click for full size, arrows to step, a filter by page, and each picture's
 layout facts (`facts`: words cut short under `text-overflow: clip`, boxes past the window's sides), a report, not a gate.
+Each picture against the last run's (`dist/ui-sheet/prev`) or, with `LAKI_SHEET_BASE`, a folder's (release.sh: the last
+release's): the same bytes are unchanged, else `pixelDiff.ts` `fileDiff` reads both (`pngPixels`) for the share of pixels moved.
 
 ### The title bar (main window)
 

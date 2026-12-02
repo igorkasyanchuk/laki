@@ -3,16 +3,17 @@
 // (LAKI_SHEET_THEMES=all: every theme id in themes.ts), at 1440×900 and the phone's 390×844; no flows. Then
 // dist/ui-sheet/index.html: looks as columns, pages as rows, each with its layout facts (a report, not a gate); a
 // page that fails its selectors (src/shared/sheetPages.ts) fails the run. Each
-// run's pictures are compared with the last run's (moved to dist/ui-sheet/prev first; main's uiSmoke compares them by
-// pixels, shared/pixelDiff.ts): Changed (n) first, before and after side by side, then new and removed pages, the rest
-// folded; "changed: n of m" at the end. LAKI_SHEET_SET='{"diffLook":"quiet"}': settings of every page's, a look
-// setting's pages against the last run's.
+// run's pictures are compared with the last run's (moved to dist/ui-sheet/prev first; by pixels where the bytes differ,
+// shared/pixelDiff.ts fileDiff): Changed (n) first, before and after side by side, then new and removed pages, the rest
+// folded; "changed: n of m" at the end, then the changed pages' names (20 at most). LAKI_SHEET_SET='{"diffLook":"quiet"}':
+// settings of every page's, a look setting's pages against the last run's. LAKI_SHEET_BASE=<folder>: against that
+// folder's pictures instead (release.sh: the last release's), copied into prev for the page; a report then, exit 0 always.
 // ponytail: the looks' and themes' ids read from their sources by a pattern (a node script can't import the renderer's)
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CHANGED } from '../src/shared/pixelDiff.ts'
+import { CHANGED, fileDiff } from '../src/shared/pixelDiff.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const src = (f: string) => readFileSync(join(root, 'src/renderer/src', f), 'utf8')
@@ -21,23 +22,31 @@ const themes = process.env.LAKI_SHEET_THEMES === 'all' ? [...src('themes.ts').sp
 if (!looks.length || !themes.length) throw new Error('no looks or themes found in their sources')
 const at = Date.now()
 const dir = join(root, 'dist/ui-sheet')
-// the last run's pictures aside (an older prev replaced), out of dist/ui-sheet while ui-smoke makes it anew; main
-// compares each new one with its (LAKI_SHEET_PREV), and they're dist/ui-sheet/prev after
+// the last run's pictures aside (an older prev replaced), out of dist/ui-sheet while ui-smoke makes it anew; they're
+// dist/ui-sheet/prev after, each new one compared with its. A baseline (LAKI_SHEET_BASE): its, and the last run's go
+const base = process.env.LAKI_SHEET_BASE || undefined
+const pngs = (d: string) => (existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.png')) : [])
 const aside = join(root, 'dist/ui-sheet-prev')
-const lastRun = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.png')) : []
+const lastRun = base ? [] : pngs(dir)
 if (lastRun.length) {
   rmSync(aside, { recursive: true, force: true })
   mkdirSync(aside, { recursive: true })
   for (const f of lastRun) renameSync(join(dir, f), join(aside, f))
 }
-const before = existsSync(aside) ? readdirSync(aside).filter(f => f.endsWith('.png')).map(f => f.slice(0, -4)) : []
+const before = pngs(base ?? aside).map(f => f.slice(0, -4))
 try {
-  execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/ui-smoke.ts'], { cwd: root, stdio: 'inherit', env: { ...process.env, LAKI_SHEET: JSON.stringify({ looks, themes, set: process.env.LAKI_SHEET_SET ? JSON.parse(process.env.LAKI_SHEET_SET) : {} }), ...(before.length && { LAKI_SHEET_PREV: aside }) } })
+  execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', 'scripts/ui-smoke.ts'], { cwd: root, stdio: 'inherit', env: { ...process.env, LAKI_SHEET: JSON.stringify({ looks, themes, set: process.env.LAKI_SHEET_SET ? JSON.parse(process.env.LAKI_SHEET_SET) : {} }) } })
 } catch {} // a step that failed is in result.json: shown on the sheet
-if (before.length && existsSync(dir)) renameSync(aside, join(dir, 'prev'))
-if (!existsSync(join(dir, 'result.json'))) throw new Error('no dist/ui-sheet/result.json: the window never finished')
+const prev = join(dir, 'prev')
+if (before.length && existsSync(dir)) base ? cpSync(base, prev, { recursive: true, filter: f => f === base || f.endsWith('.png') }) : renameSync(aside, prev)
+if (!existsSync(join(dir, 'result.json'))) {
+  if (!base) throw new Error('no dist/ui-sheet/result.json: the window never finished')
+  console.error('no dist/ui-sheet/result.json: the window never finished, so no sheet')
+  process.exit(0)
+}
 type Step = { name: string; ok: boolean; why?: string; facts?: { clipped: string[]; over: string[] }; diff?: number; new?: true }
 const steps = new Map((JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')) as Step[]).map(s => [s.name, s]))
+for (const s of steps.values()) if (existsSync(join(dir, `${s.name}.png`))) Object.assign(s, fileDiff(join(dir, `${s.name}.png`), join(prev, `${s.name}.png`)))
 // a step's name is <look>-<theme>-<page>: the page is what's left after the look and the theme
 const pageOf = (n: string) => {
   const look = looks.find(l => n.startsWith(`${l}-`))
@@ -121,7 +130,10 @@ document.getElementById('f').addEventListener('input', e => { const q = e.target
 )
 const failed = [...steps.values()].filter(s => !s.ok)
 console.log(`${steps.size} pictures in ${((Date.now() - at) / 60e3).toFixed(1)} min${failed.length ? `, ${failed.length} failed` : ''}: ${join(dir, 'index.html')}`)
-console.log(`changed: ${changed.length} of ${steps.size}${before.length ? '' : ' (no earlier run)'}`)
-// a page that didn't show what it must (or showed what it mustn't: sheetPages.ts) fails the run, named
+console.log(`changed: ${changed.length} of ${steps.size}${before.length ? '' : ` (no earlier ${base ? 'pictures' : 'run'})`}`)
+for (const s of changed.slice(0, 20)) console.log(`  ${s.name}  ${pct(s.diff!)}`)
+if (changed.length > 20) console.log(`  … and ${changed.length - 20} more: ${join(dir, 'index.html')}`)
+// a page that didn't show what it must (or showed what it mustn't: sheetPages.ts) fails the run, named; against a
+// baseline it's a report (release.sh asks you to look)
 for (const s of failed) console.error(`✖ ${s.name}: ${s.why ?? 'failed'}`)
-if (failed.length) process.exitCode = 1
+if (failed.length && !base) process.exitCode = 1
