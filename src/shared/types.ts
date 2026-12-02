@@ -1433,7 +1433,7 @@ export type SecretKept = { scope: string; label: string; at: number; given?: { a
 // its project's repo (wsTrash.ts), for settings.wsTrashDays: what wsTrashList shows and wsTrashRestore makes again
 // a deleted workspace, for Usage's cost per merged PR (meters.ts prCosts): kept USAGE_KEEP days (as the ledger's rows
 // that price it). agent: its first agent tab's then
-export type WsGone = { id: string; name?: string; project: string; created: number; at: number; mergedAt?: number; agent?: string; private?: true }
+export type WsGone = { id: string; name?: string; project: string; created: number; at: number; archivedAt?: number; mergedAt?: number; agent?: string; private?: true } // archivedAt: archived first (archivedTidy deleted it): closed then
 // cost per merged PR: a workspace whose PR merged in the days asked (took: ms from made to merged), or one archived or
 // deleted then with none (how). cost: none when not known (a deleted one the ledger has no rows of); priced false: some
 // of its tokens have no price; part: made before the ledger's first day (USAGE_KEEP), its first days not in it

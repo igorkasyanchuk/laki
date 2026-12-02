@@ -7,7 +7,8 @@
 // shared/pixelDiff.ts fileDiff): Changed (n) first, before and after side by side, then new and removed pages, the rest
 // folded; "changed: n of m" at the end, then the changed pages' names (20 at most). LAKI_SHEET_SET='{"diffLook":"quiet"}':
 // settings of every page's, a look setting's pages against the last run's. LAKI_SHEET_BASE=<folder>: against that
-// folder's pictures instead (release.sh: the last release's), copied into prev for the page; a report then, exit 0 always.
+// folder's pictures instead (release.sh: the last release's), copied into prev for the page; a report then (a failed
+// page too), exit 0 unless the window never finished.
 // ponytail: the looks' and themes' ids read from their sources by a pattern (a node script can't import the renderer's)
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -39,11 +40,7 @@ try {
 } catch {} // a step that failed is in result.json: shown on the sheet
 const prev = join(dir, 'prev')
 if (before.length && existsSync(dir)) base ? cpSync(base, prev, { recursive: true, filter: f => f === base || f.endsWith('.png') }) : renameSync(aside, prev)
-if (!existsSync(join(dir, 'result.json'))) {
-  if (!base) throw new Error('no dist/ui-sheet/result.json: the window never finished')
-  console.error('no dist/ui-sheet/result.json: the window never finished, so no sheet')
-  process.exit(0)
-}
+if (!existsSync(join(dir, 'result.json'))) throw new Error('no dist/ui-sheet/result.json: the window never finished') // a baseline's too: no sheet ran
 type Step = { name: string; ok: boolean; why?: string; facts?: { clipped: string[]; over: string[] }; diff?: number; new?: true }
 const steps = new Map((JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')) as Step[]).map(s => [s.name, s]))
 for (const s of steps.values()) if (existsSync(join(dir, `${s.name}.png`))) Object.assign(s, fileDiff(join(dir, `${s.name}.png`), join(prev, `${s.name}.png`)))

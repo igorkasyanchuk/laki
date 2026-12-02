@@ -123,6 +123,7 @@ test('Move stack: a stack of three, its bottom PR merged: both above move in ord
   assert.equal(git(c.path, 'rev-parse', 'HEAD^'), git(b.path, 'rev-parse', 'HEAD'), 'C on B as it is now')
   const after = (await rig.rpc('state')).workspaces
   assert.equal(after.find((w: any) => w.id === c.id).parent, b.id, 'C stays stacked on B')
+  assert.equal(after.find((w: any) => w.id === c.id).parentBase, 'main', "its next Move onto: B's base now")
   assert.equal(after.find((w: any) => w.id === b.id).parent, undefined)
 
   // the second level conflicts (main changed a file C's commit adds too): B's move stays, C as it was

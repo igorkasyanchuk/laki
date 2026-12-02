@@ -58,7 +58,7 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    signed build: update it, then *Go back to <version>*.
    `npm run release` also compares the contact sheet with the last published release's (`npm run test:sheet` with
    `LAKI_SHEET_BASE=~/.laki-release/sheet/base`: the default look and Frosted, dark and light) after `test:ui`, and asks
-   *Looked at the sheet?* when pages changed (`LAKI_SHEET_YES=1`, `LAKI_SKIP_SHEET=1`); `npm run dmg` doesn't.
+   *Looked at the sheet?* when pages changed or failed (`LAKI_SHEET_YES=1`, `LAKI_SKIP_SHEET=1`); `npm run dmg` doesn't.
    Linux copies update themselves only from a release whose `SHA256SUMS.txt.sig` verifies with `src/shared/update.ts`
    `SUMS_KEY`: `scripts/release.sh` signs it with the Keychain's release key (`scripts/sums-key.ts`, made once:
    [manual-release.md](manual-release.md) › Once) and stops if that key isn't `SUMS_KEY`; with none it uploads no

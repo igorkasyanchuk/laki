@@ -372,13 +372,13 @@ const prCostText = (xs: PrCost[]) => {
   const some = known.some(x => !x.priced) ? 'Some of its tokens have no price: counted, not what they cost' : known.some(x => x.part) ? 'Made before the days Laki keeps: its first days aren’t in it' : ''
   const n = known.reduce((s, x) => s + x.cost!, 0)
   const unknown = xs.length - known.length
-  return { text: !n && some ? 'no price' : `${money(n)}${some ? '+' : ''}`, tip: [some, unknown && `${unknown} deleted with no cost kept`].filter(Boolean).join('. ') || undefined }
+  return { text: !n && known.some(x => !x.priced) ? 'no price' : `${money(n)}${some ? '+' : ''}`, tip: [some, unknown && `${unknown} deleted with no cost kept`].filter(Boolean).join('. ') || undefined }
 }
 // Cost per merged PR (the daemon's prCosts, for the page's days): the PRs that merged, each workspace's whole cost and
 // its time from made to merged; and those archived or deleted with none. By agent: the one that cost each the most
-function PrCostSection({ load, first, last }: { load: (first: string, last: string) => Promise<PrCosts>; first: string; last: string }) {
+function PrCostSection({ load, first, last, v }: { load: (first: string, last: string) => Promise<PrCosts>; first: string; last: string; v: string }) {
   const [d, setD] = useState<PrCosts | null>(null)
-  useEffect(() => void load(first, last).then(setD, () => setD(null)), [first, last])
+  useEffect(() => void load(first, last).then(setD, () => setD(null)), [first, last, v]) // v: a scan ended, a price set (the page's own reads again)
   if (!d || (!d.merged.length && !d.closed.length)) return null
   const one = (xs: PrCost[]) => median(xs.flatMap(x => (x.cost === undefined ? [] : [x.cost])))
   const agents = [...new Set([...d.merged, ...d.closed].map(x => x.agent))].sort((a, b) => (SERIES.indexOf(a) + 1 || 99) - (SERIES.indexOf(b) + 1 || 99))
@@ -395,7 +395,7 @@ function PrCostSection({ load, first, last }: { load: (first: string, last: stri
         <div><span className="muted small">Merged PRs</span><b>{d.merged.length}</b></div>
         <div data-tip="The middle one: half cost less, half more">
           <span className="muted small">A merged PR</span>
-          <b>{(m => (m === undefined ? '–' : money(m)))(one(d.merged))} · {tookText(median(d.merged.flatMap(x => (x.took === undefined ? [] : [x.took]))))}</b>
+          <b>{(m => (m === undefined ? '–' : `${money(m)}${d.merged.some(x => !x.priced || x.part) ? '+' : ''}`))(one(d.merged))} · {tookText(median(d.merged.flatMap(x => (x.took === undefined ? [] : [x.took]))))}</b>
         </div>
         <div data-tip={notMerged.tip}>
           <span className="muted small">Archived or deleted, not merged</span>
@@ -719,7 +719,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }:
                 )}
               </section>
             )}
-            {prCosts && <PrCostSection load={prCosts} first={days[0]} last={ends} />}
+            {prCosts && <PrCostSection load={prCosts} first={days[0]} last={ends} v={`${scan?.at ?? ''}|${again}`} />}
             {byModel.length ? (
               <section className="usage-where">
                 <h3>By model</h3>

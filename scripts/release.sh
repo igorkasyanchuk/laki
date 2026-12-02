@@ -302,11 +302,11 @@ if [ ${#MAC[@]} -gt 0 ]; then
     LAKI_SHEET_LOOKS=classic,frosted LAKI_SHEET_THEMES= LAKI_SHEET_SET= LAKI_SHEET_BASE=$SHEETS/base npm run test:sheet | tee "$SHEET_LOG" ||
       die "the contact sheet didn't run: no release (LAKI_SKIP_SHEET=1 skips it)"
     rm -rf "${SHEETS:?}/$V" && mkdir -p "$SHEETS/$V" && { cp dist/ui-sheet/*.png "$SHEETS/$V/" 2> /dev/null || true; }
-    if grep -q '^changed: [1-9]' "$SHEET_LOG" && [ "${LAKI_SHEET_YES:-}" != 1 ]; then
+    if grep -Eq '^changed: [1-9]|, [0-9]+ failed: ' "$SHEET_LOG" && [ "${LAKI_SHEET_YES:-}" != 1 ]; then # changed or failed pages
       echo "The sheet: $ROOT/dist/ui-sheet/index.html"
       a=
       read -r -p "Looked at the sheet? [y/N] " a < /dev/tty || a=
-      [[ $a == [yY]* ]] || { rm -f "$SHEET_LOG"; die "the sheet's changed pages weren't looked at: no release (LAKI_SHEET_YES=1 doesn't ask)"; }
+      [[ $a == [yY]* ]] || { rm -f "$SHEET_LOG"; die "the sheet's changed or failed pages weren't looked at: no release (LAKI_SHEET_YES=1 doesn't ask)"; }
     fi
     rm -f "$SHEET_LOG"
   fi

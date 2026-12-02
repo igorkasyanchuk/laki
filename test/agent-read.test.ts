@@ -80,7 +80,9 @@ test("S16: an agent reads its own workspace's log and script runs, a worker's to
   assert.ok((await rig.rpc('logs', { key: `ws:${a.id}`, from })).length, 'its own')
   await rig.rpc('logs', { key: `ws:${w.id}`, from })
   assert.ok((await rig.rpc('logs', { key: `ws:${b.id}` })).length, 'yours: any')
-  await rig.rpc('logs', { key: 'new', from }) // not a workspace's: as before
+  await assert.rejects(rig.rpc('logs', { key: 'new', from }), /its own workspace's log only/) // every wsNew's asks, other projects' prompts too
+  assert.ok(Array.isArray(await rig.rpc('logs', { key: 'new' })), 'yours')
+  await rig.rpc('logs', { key: 'widget:x', from }) // an extension's: as before
   // Recording mode: b hidden is no workspace, in an unknown one's words, and its runs are left out
   await rig.rpc('settingsSet', { recording: true })
   await rig.rpc('wsSet', { id: b.id, private: true })

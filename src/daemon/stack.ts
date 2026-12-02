@@ -83,7 +83,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   }
   const handed = merges ? await git(ws, 'merge', '--no-edit', target).then(() => undefined, e => stop('merge', e)) : await git(ws, 'rebase', '--onto', target, tip).then(() => undefined, e => stop('rebase', e))
   if (handed) return handed
-  if (follow) ws.parentTip = await has(parent!.branch)
+  if (follow) (ws.parentTip = await has(parent!.branch)), (ws.parentBase = parent!.base) // its next Move onto's words: where the parent is now
   else {
     ws.base = onto
     delete ws.parent

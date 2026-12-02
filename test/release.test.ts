@@ -86,7 +86,7 @@ test("the contact sheet is a release's step: after test:ui and before signing, t
   assert.match(release, /^SHEETS=\$HOME\/\.laki-release\/sheet$/m, 'kept outside dist and the checkout')
   assert.match(release, /\[ -d "\$SHEETS\/base" \] \|\| \{ mkdir -p "\$SHEETS\/base"; echo "No baseline yet: made/, 'the first run makes it and says so')
   assert.match(release, /"\$\{LAKI_SKIP_SHEET:-\}" = 1 \]; then\n\s+printf '\\n\\033\[1;31m!!! LAKI_SKIP_SHEET=1: the contact sheet is NOT compared/, 'LAKI_SKIP_SHEET=1 skips it, loudly')
-  assert.match(release, /grep -q '\^changed: \[1-9\]' "\$SHEET_LOG" && \[ "\$\{LAKI_SHEET_YES:-\}" != 1 \]; then[\s\S]{0,200}read -r -p "Looked at the sheet\? \[y\/N\] "/, 'changed pages: asked, unless LAKI_SHEET_YES=1')
+  assert.match(release, /grep -Eq '\^changed: \[1-9\]\|, \[0-9\]\+ failed: ' "\$SHEET_LOG" && \[ "\$\{LAKI_SHEET_YES:-\}" != 1 \]; then[\s\S]{0,200}read -r -p "Looked at the sheet\? \[y\/N\] "/, 'changed or failed pages: asked, unless LAKI_SHEET_YES=1')
   assert.ok(release.indexOf('sheetKeep "$v"') > release.indexOf('echo "Live: '), 'publish makes the baseline after the release is live')
   assert.doesNotMatch(readFileSync(join(root, 'scripts/dmg.sh'), 'utf8'), /test:sheet/, 'not in dmg')
   assert.doesNotMatch(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.check, /sheet/, 'not in check')

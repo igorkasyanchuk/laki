@@ -621,7 +621,7 @@ export function wsGoneAdd(ws: Workspace, pr?: PR) {
   const mergedAt = ws.mergedAt ?? (ws.merged ? ws.archivedAt : pr?.state === 'MERGED' ? Date.parse(pr.mergedAt ?? '') || Date.now() : undefined)
   const agent = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')?.preset
   const now = Date.now()
-  state.wsGone = [...(state.wsGone ?? []).filter(x => x.id !== ws.id && now - x.at < USAGE_KEEP * DAY_MS), { id: ws.id, ...(ws.name && { name: ws.name }), project: ws.project, created: ws.created, at: now, ...(mergedAt && { mergedAt }), ...(agent && { agent }), ...(ws.private && { private: true as const }) }]
+  state.wsGone = [...(state.wsGone ?? []).filter(x => x.id !== ws.id && now - x.at < USAGE_KEEP * DAY_MS), { id: ws.id, ...(ws.name && { name: ws.name }), project: ws.project, created: ws.created, at: now, ...(ws.archived && ws.archivedAt && { archivedAt: ws.archivedAt }), ...(mergedAt && { mergedAt }), ...(agent && { agent }), ...(ws.private && { private: true as const }) }]
 }
 const dayEnd = (day: string) => (([y, m, d]) => new Date(y, m - 1, d + 1).getTime())(day.split('-').map(Number))
 export function prCosts(p: { first?: unknown; last?: unknown }): { merged: PrCost[]; closed: PrCost[] } {
@@ -659,7 +659,7 @@ export function prCosts(p: { first?: unknown; last?: unknown }): { merged: PrCos
   for (const g of state.wsGone ?? []) {
     if (live.has(g.id)) continue // put back (Undo, the trash's Restore): it's there
     if (g.mergedAt !== undefined) inIt(g.mergedAt) && merged.push(row(g, g.mergedAt, true, g.agent, { took: Math.max(0, g.mergedAt - g.created) }))
-    else if (inIt(g.at)) closed.push(row(g, g.at, true, g.agent, { how: 'deleted' }))
+    else if (inIt(g.archivedAt ?? g.at)) closed.push(row(g, g.archivedAt ?? g.at, true, g.agent, { how: g.archivedAt ? 'archived' : 'deleted' }))
   }
   return { merged: merged.sort((x, y) => y.at - x.at), closed: closed.sort((x, y) => y.at - x.at) }
 }

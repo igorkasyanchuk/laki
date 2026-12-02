@@ -933,8 +933,8 @@ Cost per merged PR (`prCosts { first, last }`, API 251, the Usage page's): a wor
 ledger (every kept day: `usageDays`' rows by `ws`), its agent the one that cost it the most (else its first agent tab's).
 Merged: `ws.mergedAt` (the PR scan sets it once from gh's `mergedAt`, else when it first saw MERGED; an archive's
 `merged` falls back to `archivedAt`) in those days, with `took` (made to merged). Not merged: archived (`archivedAt`)
-or deleted then. A deleted one is `state.wsGone` (`wsGoneAdd`, dropWs's: its name, project, made, deleted, merged, first
-agent; kept `USAGE_KEEP` days; one put back is skipped). `cost` is left out when not known: a deleted one with no rows,
+or deleted then. A deleted one is `state.wsGone` (`wsGoneAdd`, dropWs's: its name, project, made, deleted, archived (archivedTidy's:
+closed then, as archived), merged, first agent; kept `USAGE_KEEP` days; one put back is skipped). `cost` is left out when not known: a deleted one with no rows,
 or one made before the ledger's first day with none (`part`: made before then, its first days not counted). ponytail: a
 PR that merges after its workspace is archived isn't seen (the scan follows live ones), and one deleted before `wsGone`
 was kept isn't listed. The user's only (AGENT_NO: every workspace's name and cost); Recording mode: a private one unnamed.
