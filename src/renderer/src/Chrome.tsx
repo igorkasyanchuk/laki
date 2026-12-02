@@ -14,7 +14,7 @@ import { ciText, type FixWhat, type PRAct, prState, REVIEW } from './Info'
 import { type Action, type Dialog, extOf, type Find, flowsOf, notesOf, type Place, type RailKind, settingsOf, specsOf, STATE_WORDS, STEP_ICON, tabGlyph, type Timer, type Watch, wsName } from './appCtx'
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import { useEffect, useState } from 'react'
-import { counted, nextStep, type Step } from '../../shared/nextStep'
+import { counted, nextStep, stackAbove, type Step } from '../../shared/nextStep'
 import { api, bridge, openExternal, pageNow } from './api'
 import { autoColor, initials, spins } from './text'
 import { ICON_WIDTHS, iconLook, isIconName } from '../../shared/icons'
@@ -148,13 +148,14 @@ export function chromeOf(r: ChromeIn) {
   const stepsOn = settings.nextStep !== false
   // a row's marks (Settings › Layout › Sidebar rows); Show ›, in the sidebar's right clicks, turns each on or off
   const mark = (m: RowMark) => rowMarkOn(settings, m)
-  const stepOf = (w: WorkspaceView) => nextStep(w, view!.tabs, { merge: allows(w, 'merge'), git: projOf(w)?.git !== false })
+  const stepOf = (w: WorkspaceView) => nextStep(w, view!.tabs, { merge: allows(w, 'merge'), git: projOf(w)?.git !== false, above: w.parentMerged ? stackAbove(w, view!.workspaces) : 0 })
   const doStep = (w: WorkspaceView, s: Step) => {
     const at = () => (setWsId(w.id), setDialog(null))
     if (s.tab && ['answer', 'plan', 'check', 'working'].includes(s.id)) return selectTab({ id: s.tab, workspace: w.id })
     if (s.id === 'continue') return void call('send', { target: s.tab, text: 'continue' }).catch(() => {})
     if (s.id === 'conflict' || s.id === 'ci' || s.id === 'review') return void prFix(w, s.id)
     if (s.id === 'merge') return void prAct(w, 'merge')
+    if (s.id === 'restack' && s.stack) return void moveStack(w)
     if (s.id === 'restack') return void call<{ base?: string; toAgent?: string }>('wsRestack', { ws: w.id }).then(r => toast(r?.toAgent ? 'It conflicts: sent to its agent' : `Moved onto ${r?.base?.replace(/^origin\//, '')}`), () => {})
     if (s.id === 'archive') return void archive(w)
     if (s.id === 'look') return at(), showPanel('changes')
@@ -162,9 +163,17 @@ export function chromeOf(r: ChromeIn) {
     if (s.id === 'wait' && w.pr) return openExternal(w.pr.url)
     at()
   }
-  // the step as the first item of a workspace's ⋯ (the toolbar's, a row's and its right click), a line under it
+  // Move stack (n): it and the ones stacked on it, each onto the one below, to the first conflict (daemon stackMove)
+  const moveStack = (w: WorkspaceView) =>
+    call<{ moved: { ws: string }[]; stopped?: { ws: string; toAgent?: string; why?: string } }>('stackMove', { ws: w.id }).then(r => {
+      const name = (id: string) => view?.workspaces.find(x => x.id === id)?.name ?? id
+      const n = `Moved ${r.moved.length} workspace${r.moved.length === 1 ? '' : 's'}`
+      toast(r.stopped ? `${n}; ${name(r.stopped.ws)} ${r.stopped.toAgent ? 'conflicts: sent to its agent' : `stopped: ${r.stopped.why}`}` : n)
+    }, () => {})
+  // the step as the first item of a workspace's ⋯ (the toolbar's, a row's and its right click), a line under it; Move
+  // stack's a second: this one only
   const stepItem = (w: WorkspaceView): MenuItem[] =>
-    (st => (st ? [{ label: st.label, icon: STEP_ICON[st.id], hint: w.id === ws?.id ? kh('step') : undefined, tip: st.tip, run: () => doStep(w, st) } as MenuItem, null] : []))(stepsOn && !projOf(w)?.kind && !w.term ? (st => (st?.id === 'archive' && w.kind === 'worktree' ? undefined : st))(stepOf(w)) : undefined)
+    (st => (st ? [{ label: st.label, icon: STEP_ICON[st.id], hint: w.id === ws?.id ? kh('step') : undefined, tip: st.tip, run: () => doStep(w, st) } as MenuItem, ...(st.stack ? [{ label: `Move onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')} only`, icon: STEP_ICON.restack, tip: 'This one, not the ones stacked on it', run: () => doStep(w, { ...st, stack: undefined }) } as MenuItem] : []), null] : []))(stepsOn && !projOf(w)?.kind && !w.term ? (st => (st?.id === 'archive' && w.kind === 'worktree' ? undefined : st))(stepOf(w)) : undefined)
   // the tabs: in the top bar (the default), or a strip of their own under the terminals or beside them (Settings ›
   // Appearance; a phone keeps them on top)
   const tabsAt = (!narrow && (['bottom', 'left', 'right'] as const).find(x => x === settings.tabsAt)) || 'top' // an unknown value: top

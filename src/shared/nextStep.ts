@@ -6,9 +6,20 @@ import { planNow } from './todos.ts'
 import { type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 
 export type StepId = 'continue' | 'answer' | 'plan' | 'check' | 'restack' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
-export type Step = { id: StepId; label: string; tip?: string; tab?: string; busy?: boolean; tone?: 'ask' | 'bad' | 'go' }
+export type Step = { id: StepId; label: string; tip?: string; tab?: string; busy?: boolean; tone?: 'ask' | 'bad' | 'go'; stack?: number } // stack: Move stack's n
 
-export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean; git?: boolean } = {}): Step | undefined {
+// the live workspaces stacked on this one, at any depth (by parent): Move stack (n)'s n, it included
+export const stackAbove = (w: WorkspaceView, all: WorkspaceView[]): number => {
+  const ids = new Set([w.id])
+  for (let more = true; more; ) {
+    more = false
+    for (const x of all) if (x.parent && !x.archived && ids.has(x.parent) && !ids.has(x.id)) (ids.add(x.id), (more = true))
+  }
+  return ids.size - 1
+}
+
+// above: how many are stacked on it (stackAbove): its Move onto moves them too (Move stack)
+export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean; git?: boolean; above?: number } = {}): Step | undefined {
   if (w.archived) return
   const mine = tabs.filter(t => t.workspace === w.id)
   const waits = mine.find(t => t.status === 'waiting')
@@ -23,7 +34,10 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (w.check?.status === 'checking') return { id: 'working', label: 'Checking its work', tip: 'Its Done check runs before you\'re told it\'s done', busy: true }
   if (w.check?.status === 'over') return { id: 'check', label: 'Fix the failing check', tip: `${w.check.steps.find(s => s.state === 'fail')?.name ?? 'Its check'} still fails after ${w.check.tries} tries`, tab: w.check.tab, tone: 'bad' }
   // stacked (daemon/stack.ts): its parent's PR merged, its commits to leave this branch; the user's click
-  if (w.parent && w.parentMerged) return { id: 'restack', label: `Move onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')}`, tip: "Its parent's PR merged: its commits leave this branch, which goes onto that base (and its PR's base too)", tone: 'go' }
+  if (w.parent && w.parentMerged)
+    return o.above
+      ? { id: 'restack', label: `Move stack (${o.above + 1})`, stack: o.above + 1, tip: `Its parent's PR merged: it goes onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')}, then the ${o.above === 1 ? 'one' : `${o.above}`} stacked on it, each onto the one below (and their PRs' bases), to the first conflict`, tone: 'go' }
+      : { id: 'restack', label: `Move onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')}`, tip: "Its parent's PR merged: its commits leave this branch, which goes onto that base (and its PR's base too)", tone: 'go' }
   const pr = w.pr
   if (pr && pr.state !== 'OPEN') return { id: 'archive', label: 'Archive', tip: `#${pr.number} is ${pr.state.toLowerCase()}: its worktree can go`, tone: 'go' }
   if (pr?.conflict) return { id: 'conflict', label: 'Resolve conflicts', tip: `#${pr.number} conflicts with ${pr.base ?? 'its base'}${(c => (c?.length ? ` in ${c.length + (w.stat?.conflictsMore ?? 0)} file${c.length + (w.stat?.conflictsMore ?? 0) === 1 ? '' : 's'} (${c.slice(0, 3).map(x => x.path.split('/').pop()).join(', ')}${c.length > 3 ? '…' : ''})` : ''))(w.stat?.conflicts)}: the agent merges it in`, tone: 'bad' } // #C1: which files, as merging it in here finds them

@@ -596,7 +596,11 @@ project merges with merge commits (`config.mergeMethod`); conflicts put back and
 its base is that one, the stacking fields go, and with an open PR its branch is pushed with `--force-with-lease` and
 `gh pr edit <n> --base <base>`. The sidebar draws a child right under its parent, indented (App's `underParent`,
 `.ws-child`); deleting or archiving a parent with children says so in its question (App's `rmFacts`, `rmVerdict`'s
-`kids`). ponytail: one level: a child of a child moves onto its own parent's base the same way.
+`kids`). A child with children of its own reads *Move stack (n)* (nextStep's `above`, shared `stackAbove`; its ⋯ keeps
+*Move onto <base> only*), `stackMove` (`laki restack <ws> --all`): breadth-first from it, each whose parent's PR merged
+moved as above, and each whose parent this call just moved followed (`wsRestack`'s `was`: `git rebase --onto <the
+parent's branch> <where the two parted before it moved>`, no fetch, its parent and `parentTip` kept, its PR's base
+`stackBase`); the first conflict (to that one's agent) or refusal stops it, the ones above as they were.
 
 ### Presets
 

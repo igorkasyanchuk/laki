@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- A stacked workspace with more stacked on it reads *Move stack (n)* once the PR under it merges: each moves onto the one below and its PR's base follows, stopping at the first conflict (that agent gets it). `laki restack <workspace> --all` does the same; its ⋯ keeps *Move onto … only*.
+
 ## 0.75.0 · Dec 2, 2026
 
 - The Board has a *Map* and a *Village*: every workspace as a planet around its project's sun (or a house on its street) that grows with its change, moves while its agent works and rings when it needs you, with *Needs you* in the corner to open or answer one. [Try it](laki://board)

@@ -699,6 +699,20 @@ async function main() {
       }
       return out(r ?? { ok: true }, r?.id ? `${r.id}  ${r.path}` : 'ok')
     }
+    case 'restack': {
+      // a workspace whose parent's PR merged, onto that base; --all: the ones stacked on it too, in order, to the first conflict
+      const p = { ws: rest[0], from: caller() }
+      const line = (m: { ws: string; base: string; pushed?: boolean }) => `${m.ws} onto ${m.base.replace(/^origin\//, '')}${m.pushed ? ', pushed' : ''}`
+      if (!flags.all) {
+        const r = await rpc('wsRestack', p, 300000)
+        return out(r, 'toAgent' in r ? 'It conflicts: sent to its agent' : line({ ws: rest[0], ...r }))
+      }
+      const r = await rpc('stackMove', p, 300000)
+      const s = r.stopped
+      out(r, [...r.moved.map(line), ...(s ? [`${s.ws}: ${'toAgent' in s ? 'it conflicts, sent to its agent' : s.why}; the ones above it stay where they are`] : [])].join('\n'))
+      if (s) process.exit(1)
+      return
+    }
     case 'memory': {
       // a project's memory: laki memory [ls] [<project>|.] | add <project>|. <text…> [--mine] | rm <project>|. <id>
       // `.` is the tab's own project; add is an agent's (auto-memory) unless --mine

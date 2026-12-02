@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { nextStep } from '../src/shared/nextStep.ts'
+import { nextStep, stackAbove } from '../src/shared/nextStep.ts'
 import { fresh, until } from './helpers.ts'
 
 test('stacked: on top of a workspace, its PR against the parent while open; parent merged: Move onto main, PR base too', async t => {
@@ -66,4 +66,85 @@ test('stacked: on top of a workspace, its PR against the parent while open; pare
   assert.equal(git(b.path, 'rev-parse', 'HEAD^'), git(b.path, 'rev-parse', 'origin/main'), "on origin's main, the parent's squash in it")
   assert.match(log(), /^gh pr edit 42 --base main$/m)
   assert.equal(git(remote, 'rev-parse', b.branch), git(b.path, 'rev-parse', 'HEAD'), 'pushed')
+})
+
+test('Move stack: a stack of three, its bottom PR merged: both above move in order, each PR based on the one below; a conflict stops it', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '3600000' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' }).trim()
+  const remote = join(rig.home, 'remote.git')
+  git(rig.home, 'init', '-q', '--bare', remote)
+  git(rig.repo, 'remote', 'add', 'origin', remote)
+  git(rig.repo, 'push', '-q', 'origin', 'HEAD:main')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const pr = (branch: string, number: number, state: string, base: string) =>
+    writeFileSync(join(gh, `pr-${branch.replace(/\//g, '_')}.json`), JSON.stringify({ number, state, url: `https://github.com/o/r/pull/${number}`, baseRefName: base }))
+  // a workspace with one commit of its own (file: name), pushed, its PR open against the one below
+  const mk = async (name: string, n: number, on?: { id: string; branch: string }, file = `${name}.txt`) => {
+    const w = await rig.rpc('wsNew', { project: p.id, preset: 'none', name, ...(on && { on: on.id }) })
+    writeFileSync(join(w.path, file), `${name}\n`)
+    git(w.path, 'add', '.')
+    git(w.path, 'commit', '-qm', name)
+    git(w.path, 'push', '-q', 'origin', w.branch)
+    pr(w.branch, n, 'OPEN', on?.branch ?? 'main')
+    return w
+  }
+  const a = await mk('feat-a', 41)
+  const b = await mk('feat-b', 42, a)
+  const c = await mk('feat-c', 43, b)
+  const hub = join(rig.home, 'github')
+  git(rig.home, 'clone', '-q', '-b', 'main', remote, hub)
+  // the bottom one squashed into main on GitHub
+  const merge = (w: { branch: string }, n: number) => {
+    git(hub, 'pull', '-q', 'origin', 'main')
+    git(hub, 'fetch', '-q', 'origin')
+    git(hub, 'merge', '-q', '--squash', `origin/${w.branch}`)
+    git(hub, 'commit', '-qm', `${w.branch} (#${n})`)
+    git(hub, 'push', '-q', 'origin', 'HEAD:main')
+    pr(w.branch, n, 'MERGED', 'main')
+  }
+  merge(a, 41)
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === b.id)?.parentMerged, 'told its parent merged')
+  const v = await rig.rpc('state')
+  const bv = v.workspaces.find((w: any) => w.id === b.id)
+  assert.equal(stackAbove(bv, v.workspaces), 1)
+  assert.deepEqual((s => [s?.label, s?.stack])(nextStep(bv, v.tabs, { above: 1 })), ['Move stack (2)', 2])
+  await assert.rejects(rig.rpc('stackMove', { ws: c.id }), /nothing in feat-c's stack to move/)
+
+  const r = await rig.rpc('stackMove', { ws: b.id })
+  assert.deepEqual(r, { moved: [{ ws: b.id, base: 'main', pushed: true }, { ws: c.id, base: b.branch, pushed: true }] })
+  const log = readFileSync(rig.env.FAKE_LOG, 'utf8')
+  assert.match(log, /^gh pr edit 42 --base main$/m)
+  assert.match(log, new RegExp(`^gh pr edit 43 --base ${b.branch}$`, 'm'))
+  assert.ok(log.indexOf('gh pr edit 42') < log.indexOf('gh pr edit 43'), 'the lower one first')
+  assert.deepEqual(git(c.path, 'log', '--format=%s', 'origin/main..HEAD').split('\n'), ['feat-c', 'feat-b'], "B's and C's own commits on origin's main, A's squash below them")
+  assert.equal(git(c.path, 'rev-parse', 'HEAD^'), git(b.path, 'rev-parse', 'HEAD'), 'C on B as it is now')
+  const after = (await rig.rpc('state')).workspaces
+  assert.equal(after.find((w: any) => w.id === c.id).parent, b.id, 'C stays stacked on B')
+  assert.equal(after.find((w: any) => w.id === b.id).parent, undefined)
+
+  // the second level conflicts (main changed a file C's commit adds too): B's move stays, C as it was
+  const d = await mk('feat-d', 51)
+  const e = await mk('feat-e', 52, d)
+  const f = await mk('feat-f', 53, e, 'shared.txt')
+  merge(d, 51)
+  writeFileSync(join(hub, 'shared.txt'), 'main\n')
+  git(hub, 'add', '.')
+  git(hub, 'commit', '-qm', 'shared on main')
+  git(hub, 'push', '-q', 'origin', 'HEAD:main')
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === e.id)?.parentMerged, 'told its parent merged')
+  const fWas = git(f.path, 'rev-parse', 'HEAD')
+  const r2 = await rig.rpc('stackMove', { ws: e.id })
+  assert.deepEqual(r2.moved, [{ ws: e.id, base: 'main', pushed: true }])
+  assert.equal(r2.stopped.ws, f.id)
+  assert.match(r2.stopped.why, /conflicts \(put back as it was\)/)
+  assert.equal(git(f.path, 'rev-parse', 'HEAD'), fWas, 'C untouched')
+  assert.equal(git(f.path, 'status', '--porcelain'), '', 'no rebase left half done')
+  const now = (await rig.rpc('state')).workspaces
+  assert.equal(now.find((w: any) => w.id === e.id).base, 'main', 'B moved')
+  assert.equal(now.find((w: any) => w.id === f.id).parent, e.id)
+  assert.doesNotMatch(readFileSync(rig.env.FAKE_LOG, 'utf8'), /^gh pr edit 53/m)
 })
