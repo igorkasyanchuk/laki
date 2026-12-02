@@ -258,9 +258,11 @@ async function simDevices(): Promise<{ devices: SimDev[]; why: string[] }> {
   return { devices, why }
 }
 async function power(op: 'start' | 'stop', id: string, mine = false) {
-  if (mine && op === 'start') await room(AVD_ID.test(id) ? 'android' : 'ios', id) // #6: a start you asked for: within the budget
-  if (op === 'stop') for (const k of [id, ...[...asleep.keys()].filter(k => !!asleep.get(k)?.avd && AVD_ID.exec(id)?.[1] === asleep.get(k)?.avd)]) asleep.delete(k), used.delete(k) // stopped on purpose: not asleep, nor Laki's once it's up again (an emulator by its AVD)
   const avd = AVD_ID.exec(id)
+  const d = avd ? undefined : deviceOf(id) // which device? before the budget
+  if (d && d.os !== 'ios') throw new Error('start and stop: an iOS Simulator (ios:<udid>) or an Android virtual device (avd:<name>)')
+  if (mine && op === 'start') await room(avd ? 'android' : 'ios', id) // #6: a start you asked for: within the budget
+  if (op === 'stop') for (const k of [id, ...[...asleep.keys()].filter(k => !!asleep.get(k)?.avd && AVD_ID.exec(id)?.[1] === asleep.get(k)?.avd)]) asleep.delete(k), used.delete(k) // stopped on purpose: not asleep, nor Laki's once it's up again (an emulator by its AVD)
   if (avd) {
     if (op === 'start') {
       const emu = sdkTool('emulator/emulator')
@@ -273,10 +275,8 @@ async function power(op: 'start' | 'stop', id: string, mine = false) {
     if (d) await adb(d.serial, ['emu', 'kill'], 10000)
     return { ok: true }
   }
-  const d = deviceOf(id)
-  if (d.os !== 'ios') throw new Error('start and stop: an iOS Simulator (ios:<udid>) or an Android virtual device (avd:<name>)')
   // a first boot can take a minute
-  await run('xcrun', ['simctl', op === 'start' ? 'boot' : 'shutdown', d.id], { timeout: 120000 }).catch(e => {
+  await run('xcrun', ['simctl', op === 'start' ? 'boot' : 'shutdown', d!.id], { timeout: 120000 }).catch(e => {
     const m = said(e)
     if (!/current state: (Booted|Shutdown)/i.test(m)) throw new Error(`xcrun simctl: ${m}`) // already as asked
   })
@@ -361,8 +361,10 @@ async function room(os: 'ios' | 'android', id: string) {
   const mine = live.filter(d => used.has(d.key) && !inUse(d, procs))
   const go: Live[] = [] // the idlest of Laki's first, only as many as make the room
   for (const d of [...mine].sort((a, b) => used.get(a.key)! - used.get(b.key)!)) if (sum > budget) go.push(d), (sum -= MB_OF[d.os])
-  // not enough even with all of Laki's asleep: none put to sleep for nothing
-  if (sum > budget) throw new Error(`no room for another ${os === 'ios' ? 'simulator' : 'emulator'} within ${pct}% of memory: ${live.filter(d => !mine.includes(d)).map(d => d.name).join(', ')} hold it (Settings › Simulators › Keep devices within)`)
+  // not enough even with all of Laki's asleep, for others hold it: none put to sleep for nothing. Nobody else: it starts
+  // alone, over the budget (a small machine, a low setting), not refused
+  const held = live.filter(d => !mine.includes(d)).map(d => d.name)
+  if (sum > budget && held.length) throw new Error(`no room for another ${os === 'ios' ? 'simulator' : 'emulator'} within ${pct}% of memory: ${held.join(', ')} hold it (Settings › Simulators › Keep devices within)`)
   for (const d of go) await sleepDev(d, 'room for another')
 }
 

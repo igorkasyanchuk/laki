@@ -567,7 +567,7 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   and marked `asleep` (the list keeps it, `SimDev.asleep`); any op on it wakes it (`wake`: boot, then wait) and says
   *Asleep · waking it up…*. A `start` of yours keeps the running ones within `settings.simBudget` percent of the Mac's
   memory (`room`: 2.2 GB an iOS device, 4 GB an emulator; the idlest put to sleep first, else refused naming the ones
-  running). A device booted outside Laki (`namedBy`: ps) is never put to sleep.
+  running; with none, it starts alone over the budget). A device booted outside Laki (`namedBy`: ps) is never put to sleep.
 - `device` (`daemon/device.ts`; the CLI's `laki screen <op>`, MCP's `laki_device`; `DEVICE_OPS`): shot (the booted
   simulator, `xcrun simctl io <udid> screenshot`, or `app`'s frontmost window: CoreGraphics' window list through JXA
   (`osascript -l JavaScript`), `screencapture -x -o -l <id>`), scaled by `sips` to its size in points (an app window's

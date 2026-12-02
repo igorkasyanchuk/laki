@@ -65,4 +65,11 @@ exit 1
   writeFileSync(join(rig.home, 'booted'), 'U-2\nU-3\n')
   await sleep(800)
   assert.deepEqual(booted(), ['U-2', 'U-3'], 'back up without Laki: not put to sleep')
+  // one alone over the budget (a small machine, a low setting): nobody else holds the room, so it starts; a bad name is
+  // that before the budget
+  writeFileSync(join(rig.home, 'booted'), '')
+  await rig.rpc('settingsSet', { simBudget: pctOf(1000) })
+  await assert.rejects(rig.rpc('sim', { op: 'start', device: 'avd:-x' }), /which device\?/)
+  await rig.rpc('sim', { op: 'start', device: 'ios:U-5' })
+  assert.deepEqual(booted(), ['U-5'], 'started alone, over the budget')
 })
