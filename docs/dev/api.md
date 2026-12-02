@@ -980,7 +980,11 @@ S16: what an agent reads of a workspace through the daemon is its own, or a work
 rule, so an orchestrator's `laki diff <worker>` still works): `files` (never a project's root), `fileSearch`,
 `fileRead` and `dbRead` (its storage folder's too), `artifactList`, `diff`, `commits`, `commitDiff`, `blame`, `turnList`, `turnDiff` (its
 `tab` checked as well as its `ws`), `prFile`, `prDiff`, `prFiles` (main.ts' `OWN_READS`, one branch of `agentNo`:
-`readsOwn`; Recording mode's hidden workspace is "no workspace" first). A sandboxed agent's sandbox denies the data
+`readsOwn`; Recording mode's hidden workspace is "no workspace" first). Development mode's logs too: `logs` with a
+`ws:<id>` key (its own branch of `agentNo`, `ownWs`: an unknown id is findWs' "no workspace", a hidden one's the same
+words; `widget:` and other keys as before) and `scriptLogs` (`ownRuns`: its own workspace's runs and its workers', not a
+hidden worker's nor a deleted workspace's). `progress` (its `tab`) and `prLog` (its `ws`) name their workspace by the
+params the generic check (`turnsSeen`) reads, so they're as they were. A sandboxed agent's sandbox denies the data
 folder where worktrees live; these went round it. They moved from `OPEN` to `FROM` (`AGENT_OK` to `AGENT_OWN`), so the
 caller is its process's (`whoCalls`), never a `from` it typed; the app's own token is still never looked up, and a
 terminal Laki hasn't seen is asked about once (*Allow this terminal*) as for any other `FROM` call. As the daemon loads,

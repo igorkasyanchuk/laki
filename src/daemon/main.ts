@@ -682,8 +682,8 @@ const api = {
   prFix: (p: In<typeof prMod.prFix>) => prMod.prFix(p), // { ws, what, job? }: job: only that check's
   wsUpdate: (p: In<typeof prMod.wsUpdate>) => prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' }: its base merged in (or its agent told to), or rebased onto; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
-  logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id>
-  scriptLogs: () => scriptLogs(), // development mode's setup and teardown runs, the last 30 workspaces'
+  logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id> (an agent's: its own workspace's, agentNo)
+  scriptLogs: (p: { from?: unknown }) => ownRuns(p), // development mode's setup and teardown runs, the last 30 workspaces' (an agent's: its own)
   progress: p => core.progress(p),
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
   turnDiff: p => (turnsSeen(p), turnDiff(p)), // Changes' This turn
@@ -1157,7 +1157,7 @@ const FROM = new Set(['tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'ca
   'archiveIdleTick', 'longTurnTick', 'watchLimits', 'scheduleTick', 'eventTick', 'pendingTick', 'remoteTick', 'archivedTidy', 'shareTick', 'tunnelTick',
   'widgetTick', 'factsTick', 'widgetTrashTidy', 'flowTrashTidy', 'flowTick', 'prViewed', 'aiImage', 'sideState', 'studioChats', 'skillSet', 'accountAdd',
   'accountLogin', 'accountSet', 'tabSleep', 'passkeyOptions', 'passkeyRegister', 'passkeyChallenge', 'passkeyUnlock', 'passkeyPin',
-  'shareStop', 'tunnelStop', 'flowStop', 'flowForget', 'widgetGrantRm', 'widgetLogClear', 'planSave'])
+  'shareStop', 'tunnelStop', 'flowStop', 'flowForget', 'widgetGrantRm', 'widgetLogClear', 'planSave', 'logs', 'scriptLogs'])
 const CALLER = new Set(['updateIdle', 'tabNew', 'wsNew', 'wsFan', 'run', 'flowSave', 'flowStart', 'flowEvent', 'flowTrust', 'flowPause', 'flowRevert', 'flowRm', 'flowRestore'])
 // S5: OPEN: what any caller may call, as it is (reads of the view and of a workspace's own facts, the ticks tests move,
 // a connection's own view and size, the hook: hookWho's). Every method of api is in FROM, CALLER or OPEN, checked as
@@ -1165,7 +1165,7 @@ const CALLER = new Set(['updateIdle', 'tabNew', 'wsNew', 'wsFan', 'run', 'flowSa
 const OPEN = new Set(['load', 'keptList', 'agentVersions', 'clientWho', 'voiceModels', 'ping', 'state', 'agentModels', 'memoryRm', 'projectFile', 'branches',
   'csMachines', 'wsPeek', 'overlapCheck', 'wsStat', 'doctor', 'hooksSeen', 'unread', 'seen', 'showDone', 'browse', 'timer', 'browseDone', 'wsRestore', 'wsFork',
   'layoutSet', 'layoutMove', 'tabFocus', 'todoAdd', 'todoRm', 'memoryCompactLog', 'cliState', 'reminderAdd', 'reminderSet', 'reminderRm', 'failDismiss',
-  'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'prFix', 'prLog', 'logs', 'scriptLogs', 'progress',
+  'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'prFix', 'prLog', 'progress',
   'prList', 'prRefresh', 'meme', 'aiHelp', 'aiQuestion', 'aiPermission', 'hook', 'worktreeList', 'baseBranches',
   'sourceGuess', 'skills', 'agentCommands', 'issueList', 'usageDays', 'prLabels', 'ghCard',
   'fileWeb', 'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'tabWake', 'tunnelCheck',
@@ -1799,6 +1799,13 @@ const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 
 // a workspace's thing an agent acts on (a share, a tunnel, a run, an extension's Always there): its own workspace's or a
 // worker's it started (laki new from its tab); Recording mode's hidden one is none (hiddenNo, first)
 const ownWs = (me: string, ws: Workspace | undefined, ref: string) => (hiddenNo(me, ws, ref), !!ws && (ws.id === me || ws.from === me))
+// development mode's setup and teardown runs: an agent's own workspace's and its workers' (a hidden worker's left out, a
+// gone workspace's too: whose it was isn't known); yours every one
+async function ownRuns(p: { from?: unknown }) {
+  const me = core.agentCaller(p?.from)
+  const runs = await scriptLogs()
+  return me ? runs.filter(r => r.ws === me || (w => !!w && w.from === me && !phoneMod.hidden(w))(core.state.workspaces.find(x => x.id === r.ws))) : runs
+}
 function readsOwn(method: string, p: Params, me: string) {
   const no = () => new Error("an agent can read its own workspace's files, diffs and turns only (and a worker's it started)")
   // Recording mode's hidden one is none (hiddenNo, first: no refusal tells it's there); a tab names its workspace too
@@ -1863,6 +1870,7 @@ function agentNo(method: string, p: Params) {
   else if (method === 'wsUpdate' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error('an agent can update its own workspace only')
   else if (method === 'wsSpend' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can read its own workspace's spend only")
   else if (OWN_READS.has(method) && core.agentCaller(p.from)) readsOwn(method, p, core.agentCaller(p.from)!)
+  else if (method === 'logs' && core.agentCaller(p.from) && String(p.key ?? '').startsWith('ws:') && !(ref => ownWs(core.agentCaller(p.from)!, core.findWs(ref), ref))(String(p.key).slice(3))) throw new Error("an agent can read its own workspace's log only (and a worker's it started)") // an unknown one: findWs' no workspace, as a hidden one's (hiddenNo)
   else if (method === 'tabClose' && core.agentCaller(p.from) && core.findTab(String(p.id ?? '')).workspace !== core.agentCaller(p.from)) throw new Error('an agent can close tabs in its own workspace only')
   else if (method === 'shareStop' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.state.workspaces.find(w => w.id === core.resolveTarget(String(p.tab ?? '')).workspace), String(p.tab ?? ''))) throw new Error("an agent can stop sharing its own workspace's tabs only")
   else if (method === 'tunnelStop' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can stop its own workspace's tunnels only")

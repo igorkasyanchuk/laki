@@ -59,3 +59,33 @@ test("S16: an agent reads its own workspace's files, database and diff, a worker
   assert.ok(Array.isArray((await post('files', { ws: a.id })).result?.files), 'its own files')
   assert.match((await post('fileRead', { ws: a.id, path: 'README.md' })).result?.text ?? '', /\w/)
 })
+
+// development mode's logs: a workspace's log (logs { key: 'ws:<id>' }) and the setup and teardown runs (scriptLogs) are
+// an agent's own workspace's or a worker's it started, as OWN_READS; Recording mode's hidden one answers as an unknown one
+test("S16: an agent reads its own workspace's log and script runs, a worker's too, never another's; a hidden one's is as unknown; you read any", async t => {
+  const rig = await fresh(t, { config: { setup: 'echo set up' } })
+  await rig.rpc('settingsSet', { devMode: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b' })
+  const tab = (await until(() => rig.tab(a.id), 'its agent')).id
+  const from = { ws: a.id, tab }
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'worker', caller: from })
+  const all = await until(async () => (r => r.length >= 3 && r)(await rig.rpc('scriptLogs')), 'three setups ran')
+  assert.deepEqual(new Set(all.map((r: { ws: string }) => r.ws)), new Set([a.id, b.id, w.id]), 'yours: every run')
+  const mine = await rig.rpc('scriptLogs', { from })
+  assert.deepEqual(new Set(mine.map((r: { ws: string }) => r.ws)), new Set([a.id, w.id]), 'its own and its worker’s')
+  await until(async () => (await rig.rpc('logs', { key: `ws:${b.id}` })).length, "b's log")
+  await assert.rejects(rig.rpc('logs', { key: `ws:${b.id}`, from }), /an agent can read its own workspace's log only/)
+  assert.ok((await rig.rpc('logs', { key: `ws:${a.id}`, from })).length, 'its own')
+  await rig.rpc('logs', { key: `ws:${w.id}`, from })
+  assert.ok((await rig.rpc('logs', { key: `ws:${b.id}` })).length, 'yours: any')
+  await rig.rpc('logs', { key: 'new', from }) // not a workspace's: as before
+  // Recording mode: b hidden is no workspace, in an unknown one's words, and its runs are left out
+  await rig.rpc('settingsSet', { recording: true })
+  await rig.rpc('wsSet', { id: b.id, private: true })
+  const unknown = await rig.rpc('logs', { key: 'ws:zzzzzzzz', from }).then(() => '', e => String(e.message))
+  const hidden = await rig.rpc('logs', { key: `ws:${b.id}`, from }).then(() => '', e => String(e.message))
+  assert.equal(hidden.replace(b.id, 'X'), unknown.replace('zzzzzzzz', 'X'))
+  assert.match(hidden, /^no workspace /)
+})
