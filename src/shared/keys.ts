@@ -54,6 +54,7 @@ export const FIXED: [string, string][] = [
   ['⌘E', 'Open in your editor'],
   ['⌘D', 'Changes'],
   ['⇧⌘N', "the tab bar's + menu"],
+  ['⌥⌘N', 'New Window (Labs)'],
   ['⌘=', 'Bigger text'],
   ['⌘-', 'Smaller text'],
   ['⌘0', 'Default text size'],

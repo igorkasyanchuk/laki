@@ -53,7 +53,7 @@ export const pageURL = (file: string, more = '') => (dev ? `${new URL(file === '
 // tab: ?window=), voice (the bubbles' Say it); nothing else (a site in a webview, a frame, another window)
 type Page = 'new' | 'ai' | 'tab' | 'voice' | 'quick' | 'inbox' | 'panel' // quick: the quick bar (Q1); inbox: the menu bar's Inbox (ask.html); panel: the side panel's window
 export const from = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, ...pages: Page[]) =>
-  fromApp(e) && ((!!win && e.sender === win.webContents) || pages.some(p => (p === 'voice' ? !!voice && e.sender === voice.webContents : pageIs(e.senderFrame?.url, p))))
+  fromApp(e) && ((!!win && e.sender === win.webContents) || isMore(e.sender) || pages.some(p => (p === 'voice' ? !!voice && e.sender === voice.webContents : pageIs(e.senderFrame?.url, p))))
 // scripts/pack-smoke.sh's: a screenshot of the window 3s after load, the notifications as posted. Switches, not env:
 // none reach a launch from Finder or the Dock
 const capture = app.commandLine.getSwitchValue('laki-capture')
@@ -468,14 +468,10 @@ const saveWin = () => {
 }
 const keepWin = () => (clearTimeout(winSave), (winSave = setTimeout(saveWin, 500))) // a drag's moves: once it rests
 
-function create(hidden = false) {
-  const at = winAt()
-  const own = ownHead()
-  float = !!at?.float
-  win = new BrowserWindow({
+// the app window's options (create's, and File › New Window's: moreWin)
+const winOpts = (own: boolean): Electron.BrowserWindowConstructorOptions => ({
     width: 1440,
     height: 900,
-    ...(at && { x: at.x, y: at.y, width: at.width, height: at.height }),
     minWidth: 700,
     minHeight: 400,
     backgroundColor: '#0e1014',
@@ -496,6 +492,40 @@ function create(hidden = false) {
       additionalArguments: own ? ['--laki-own-head'] : [], // the preload's winBtn: the renderer draws the buttons
     },
   })
+// what an app window's page may do: a site or a mail link out to their apps, nothing opened or navigated in it
+function pageOnly(w: BrowserWindow) {
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (typeof url === 'string' && /^(https?:\/\/|mailto:)/i.test(url)) shell.openExternal(url) // a site, or a mail to write (widgets' links)
+    return { action: 'deny' }
+  })
+  w.webContents.on('will-navigate', e => e.preventDefault())
+  spellMenu(w.webContents)
+}
+// Labs' New Window (settings.newWindow, File › New Window, ⌥⌘N: the newWin IPC from App): another app window, the same
+// page, options and preload, its own selection (App's state); closing it only closes it (never hides or quits), and
+// what only one window can do stays the first window's: its place (window.json), the Dock's count and the menu bar's
+// (badge), notifications and spoken ones (notify), laki:// links and a notification's tab (show). ponytail: a tab shown
+// in both has one size (the last to fit it), and the glass IPC's traffic lights follow the last window's look
+export const moreWins = new Set<BrowserWindow>()
+export const isMore = (s: Electron.WebContents) => [...moreWins].some(w => !w.isDestroyed() && w.webContents === s)
+export function moreWin() {
+  const own = ownHead()
+  const at = win && !win.isDestroyed() ? win.getBounds() : undefined
+  const w = new BrowserWindow({ ...winOpts(own), ...(at && { x: at.x + 28, y: at.y + 28, width: at.width, height: at.height }) })
+  moreWins.add(w)
+  if (own) for (const e of ['maximize', 'unmaximize'] as const) w.on(e as 'maximize', () => w.webContents.send('win-maxed', w.isMaximized()))
+  w.once('ready-to-show', () => w.show())
+  pageOnly(w)
+  w.on('closed', () => moreWins.delete(w))
+  void w.loadURL(pageURL('index.html'))
+  return w
+}
+
+function create(hidden = false) {
+  const at = winAt()
+  const own = ownHead()
+  float = !!at?.float
+  win = new BrowserWindow({ ...winOpts(own), ...(at && { x: at.x, y: at.y, width: at.width, height: at.height }) })
   if (own) for (const e of ['maximize', 'unmaximize'] as const) win.on(e as 'maximize', () => win?.webContents.send('win-maxed', win.isMaximized())) // its middle button's look
   win.once('ready-to-show', () => {
     const place = () => (!at || at.max ? win?.maximize() : undefined, at?.full && win?.setFullScreen(true)) // either shows it
@@ -504,12 +534,7 @@ function create(hidden = false) {
     win?.show()
   })
   for (const e of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'] as const) win.on(e as 'resize', keepWin)
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (typeof url === 'string' && /^(https?:\/\/|mailto:)/i.test(url)) shell.openExternal(url) // a site, or a mail to write (widgets' links)
-    return { action: 'deny' }
-  })
-  win.webContents.on('will-navigate', e => e.preventDefault())
-  spellMenu(win.webContents)
+  pageOnly(win)
   // its renderer crashed or was killed (not a quit): loaded again, at most once a minute (a page that dies as it loads
   // isn't reloaded for good; View › Reload is still there)
   let gone = 0
@@ -788,19 +813,21 @@ ipcMain.on('full-screen', (e, on: boolean) => {
 // sidebar's (side): the sidebar material under the sidebar and the rail, the main area a card over it
 // the title bar's empty room double clicked (the tab bar's, a page's head): what macOS's setting says, as a native title bar does
 ipcMain.on('titlebar-dblclick', e => {
-  if (!from(e) || !win || win.isDestroyed()) return
+  const w = from(e) ? BrowserWindow.fromWebContents(e.sender) : null // its own window (a New Window's too)
+  if (!w || w.isDestroyed()) return
   const act = dblClickAction(mac ? systemPreferences.getUserDefault('AppleActionOnDoubleClick', 'string') : undefined)
-  if (act === 'minimize') win.minimize()
-  else if (act === 'zoom') win.isMaximized() ? win.unmaximize() : win.maximize()
+  if (act === 'minimize') w.minimize()
+  else if (act === 'zoom') w.isMaximized() ? w.unmaximize() : w.maximize()
 })
 // Linux, its own head (ownHead): the three buttons; close as the system's ✕ (quits: window-all-closed)
 ipcMain.on('win-btn', (e, act: unknown) => {
-  if (!from(e) || !win || win.isDestroyed() || mac) return
-  if (act === 'min') win.minimize()
-  else if (act === 'max') win.isMaximized() ? win.unmaximize() : win.maximize()
-  else if (act === 'close') win.close()
+  const w = from(e) && !mac ? BrowserWindow.fromWebContents(e.sender) : null // its own window (a New Window's too)
+  if (!w || w.isDestroyed()) return
+  if (act === 'min') w.minimize()
+  else if (act === 'max') w.isMaximized() ? w.unmaximize() : w.maximize()
+  else if (act === 'close') w.close()
 })
-ipcMain.handle('win-maxed', e => !!from(e) && !!win && !win.isDestroyed() && win.isMaximized())
+ipcMain.handle('win-maxed', e => !!from(e) && !!BrowserWindow.fromWebContents(e.sender)?.isMaximized())
 // Settings › Appearance › Use the system's title bar (Linux): the file the next start reads (ownHead)
 ipcMain.on('system-bar', (e, on: unknown) => {
   if (!from(e) || mac) return
@@ -811,13 +838,14 @@ ipcMain.on('system-bar', (e, on: unknown) => {
 })
 ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, side?: boolean) => {
   if (!from(e)) return
+  const w = BrowserWindow.fromWebContents(e.sender) // the app window, or a New Window's: its own blur
   float = !!frosted
-  if (mac) win?.setWindowButtonPosition(lights())
+  if (mac) w?.setWindowButtonPosition(lights())
   // the blur takes the window's appearance: a light theme's over a dark Mac's blur is grey under its dark text and icons.
   // ponytail: app-wide, so pages that follow prefers-color-scheme (an artifact, an extension's) follow the theme meanwhile
   nativeTheme.themeSource = on && light != null ? (light ? 'light' : 'dark') : 'system' // B3: no light given: a theme that follows the system, and so does the blur
-  win?.setVibrancy(on ? (side === true ? 'sidebar' : 'under-window') : null) // V5's translucent sidebar: the sidebar material
-  win?.setBackgroundColor(on ? '#00000000' : '#0e1014')
+  w?.setVibrancy(on ? (side === true ? 'sidebar' : 'under-window') : null) // V5's translucent sidebar: the sidebar material
+  w?.setBackgroundColor(on ? '#00000000' : '#0e1014')
 })
 // V9: macOS's accent color (System Settings › Appearance) for Settings › Appearance › Accent color: System; none off a
 // Mac (the option is hidden there). A change goes to the app's own windows ('accent'); themes.ts paints them again
@@ -1165,7 +1193,7 @@ const BUNDLE = /\.(app|bundle|framework|plugin|kext|pkg|mpkg|prefpane|workflow|a
 // a file shown in its folder in Finder (a terminal's recent picture's Reveal in Finder): the app's window or a floated
 // tab's, an absolute path that's there; it opens nothing
 ipcMain.handle('reveal', async (e, path: unknown) => {
-  const from = (win && e.sender === win.webContents) || [...tabWins.values(), panelW].some(w => !!w && !w.isDestroyed() && w.webContents === e.sender)
+  const from = (win && e.sender === win.webContents) || isMore(e.sender) || [...tabWins.values(), panelW].some(w => !!w && !w.isDestroyed() && w.webContents === e.sender)
   if (!from || typeof path !== 'string' || !path.startsWith('/')) return false
   const real = await realpath(path).catch(() => '')
   if (!real) return false
@@ -1173,7 +1201,7 @@ ipcMain.handle('reveal', async (e, path: unknown) => {
   return true
 })
 ipcMain.handle('open-path', async (e, path: unknown, root: unknown) => {
-  const from = (win && e.sender === win.webContents) || [...tabWins.values(), panelW].some(w => !!w && !w.isDestroyed() && w.webContents === e.sender) // the app's window, or a floated tab's
+  const from = (win && e.sender === win.webContents) || isMore(e.sender) || [...tabWins.values(), panelW].some(w => !!w && !w.isDestroyed() && w.webContents === e.sender) // the app's window, or a floated tab's
   if (!from || typeof path !== 'string' || !path.startsWith('/')) return 'missing'
   const real = await realpath(path).catch(() => '')
   const st = real && (await stat(real).catch(() => null))

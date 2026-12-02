@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process'
 import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { cardPick } from '../shared/talk.ts'
-import { from, fromApp, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
+import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { tray } from './menu.ts'
 
 // sound: a macOS sound's name (Settings › General), 'none', or unset: the default. actions: buttons (a waiting agent's
@@ -23,7 +23,7 @@ const notes = new Set<Notification>()
 // its edge's color
 type CardOpts = { diff?: unknown; ask?: unknown; alert?: unknown; tone?: unknown; origin?: unknown; explain?: unknown }
 ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: string, actions?: NoteAction[], card?: CardOpts, speak?: unknown) => {
-  if (!fromApp(e)) return
+  if (!fromApp(e) || isMore(e.sender)) return // a New Window's: the first window's notifications are the ones
   // Settings › Voice › Speak asks, Speak when done: the renderer's spokenNote, read out by the app window, never over the talk key
   if (typeof speak === 'string' && speak && !(talkW && !talkW.isDestroyed()) && win && !win.isDestroyed()) win.webContents.send('speak', speak.slice(0, 400))
   if (notifyLog) appendFileSync(notifyLog, JSON.stringify({ title, body, tab, sound, actions, ...(card && { card: true }) }) + '\n') // smoke tests

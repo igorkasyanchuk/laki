@@ -12,7 +12,7 @@ import { protectFloats } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { screenItems, screenshot } from './shots.ts'
 import { writeFileSync } from 'node:fs'
-import { COMBO, accel, from, keys, mac, openLink, quickWin, quitCompletely, shotAsk, shotOn, show, tellShot, trayDrops, updates, win } from './index.ts'
+import { COMBO, accel, from, isMore, keys, mac, moreWin, moreWins, openLink, quickWin, quitCompletely, shotAsk, shotOn, show, tellShot, trayDrops, updates, win } from './index.ts'
 
 // Settings › Layout's Menus: macOS: a workspace's or a tab's menu drawn by macOS (the renderer's menuModel, checked by
 // guards.ts menuModelOk), popped up at the point; the picked item's id back, or nothing (closed). The app window only
@@ -116,7 +116,7 @@ app.whenReady().then(() => (screen.on('display-added', trayMenu), screen.on('dis
 // st (Q8, Settings › General › Menu bar's Show state): the state its picture shows (stateOf's), its title's ! and its
 // tooltip's words; none (off, or an older page): the filled mark and the count, as before
 ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [], on = true, rec: unknown = false, st?: Partial<TrayInfo>, progress?: unknown, inbox?: unknown, sum?: unknown) => {
-  if (!from(e)) return
+  if (!from(e) || isMore(e.sender)) return // the first window's count (a New Window's is the same)
   inboxSet(inbox, sum)
   recording = rec === true
   handoffNow() // Recording mode on: offered nowhere
@@ -189,22 +189,27 @@ export function trayIcon(state: TrayState = 'waiting', quiet = false, drop = fal
 // keys), and a click sends it there as browser-key, as a Browsers page does: a fixed one's key, or one of Settings ›
 // Keys' by its id (bound: its keys in keysNow, from the app window's keys IPC, which builds the menu again)
 export let keysNow = keyMap()
+// to the app window in front: a New Window's when it's the one (else the first, shown)
+const toFront = (k: string) => (w => (w ? w.webContents.send('browser-key', k) : (show(), win?.webContents.send('browser-key', k))))([...moreWins].find(w => !w.isDestroyed() && w.isFocused()))
 const key = (label: string, accelerator: string, k: string): MenuItemConstructorOptions => ({
   label,
   accelerator,
   registerAccelerator: false,
-  click: () => (show(), win?.webContents.send('browser-key', k)),
+  click: () => toFront(k),
 })
 const bound = (label: string, id: KeyId): MenuItemConstructorOptions => ({
   label,
   accelerator: (m => (m ? accel(m, 'CmdOrCtrl') : undefined))(COMBO.exec(keysNow[id])), // none: '' (no keys)
   registerAccelerator: false,
-  click: () => (show(), win?.webContents.send('browser-key', id)),
+  click: () => toFront(id),
 })
 ipcMain.on('keys', (e, over: unknown) => from(e) && ((keysNow = keyMap(over)), appMenu()))
+// Labs' New Window (settings.newWindow, from App): File › New Window shown or not
+let newWinOn = false
+ipcMain.on('new-window-on', (e, on: unknown) => from(e) && !isMore(e.sender) && typeof on === 'boolean' && on !== newWinOn && ((newWinOn = on), appMenu()))
 // View's Hide Sidebar or Show Sidebar, as the app window's sidebar is (sidebar-state: shown or not)
 let sideShown = true
-ipcMain.on('sidebar-state', (e, on: unknown) => from(e) && typeof on === 'boolean' && on !== sideShown && ((sideShown = on), appMenu()))
+ipcMain.on('sidebar-state', (e, on: unknown) => from(e) && !isMore(e.sender) && typeof on === 'boolean' && on !== sideShown && ((sideShown = on), appMenu()))
 export const appMenu = () => Menu.setApplicationMenu(
   Menu.buildFromTemplate([
     {
@@ -230,6 +235,7 @@ export const appMenu = () => Menu.setApplicationMenu(
       submenu: [
         bound('New Workspace…', 'newWs'),
         bound('New Tab', 'newTab'),
+        { label: 'New Window', accelerator: 'Alt+CmdOrCtrl+N', visible: newWinOn, enabled: newWinOn, click: () => void moreWin() },
         key('Open Project Folder…', 'CmdOrCtrl+O', 'o'),
         { type: 'separator' },
         bound('Go to File…', 'files'),

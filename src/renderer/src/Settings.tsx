@@ -290,6 +290,7 @@ export type AppSettings = Paint & {
   islandOn?: 'main' | 'pointer' // the island's screen: the built-in one (unset)
   dockIcon?: string // the Dock's icon while Laki runs (dock.ts DOCK_ICONS; unset: the app's own)
   labs?: boolean // Pages' Labs switch: LABS, all at once
+  newWindow?: boolean // Labs: File › New Window (main's moreWin); off unless true
   fun?: boolean // the sidebar foot's smiley, Meme (unset: on)
   videoButton?: boolean // the foot's YouTube button (unset: on)
   timerButton?: boolean // the foot's timers button (unset: on)
@@ -1950,6 +1951,9 @@ export function SettingsPage(p: {
                 </Switch>
                 <Switch className="switch-row" on={s.notes !== false} onChange={v => set({ notes: v })}>
                   <Says title="Notes" hint="Your own notes, one list for every project: written like a Notion page (headings, checklists, tables, images, code, diagrams), each with a color, pinned or not, found by search. Shows the rail's Notes and ⌘K" />
+                </Switch>
+                <Switch className="switch-row" on={s.newWindow === true} onChange={v => set({ newWindow: v })}>
+                  <Says title="New Window" hint="File › New Window (⌥⌘N): another window on the same projects, each with its own selection. Notifications, the Dock's count and links stay the first window's" />
                 </Switch>
                 <Switch className="switch-row" on={s.todoList !== false} onChange={v => set({ todoList: v })}>
                   <Says title="To-dos" hint="One checklist of your own, written like a Notion page: Enter for the next to-do, headings, ones nested under others, dragged into order. Shows the rail's To-dos (or in its ⋯ More: Appearance › Rail) and ⌘K" />

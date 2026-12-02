@@ -258,6 +258,7 @@ export function App() {
   const narrowNow = useRef(narrow)
   narrowNow.current = narrow
   useEffect(() => bridge?.sidebarState?.(sideOpen || bare), [sideOpen, bare]) // View's Hide Sidebar or Show Sidebar (bare: nothing to toggle)
+  useEffect(() => bridge?.newWindowOn?.(view?.settings.newWindow === true), [view?.settings.newWindow]) // Labs' File › New Window (main's moreWin)
   const setSideOpen = (v: boolean | ((o: boolean) => boolean)) => bareNow.current || (narrowNow.current ? setDrawer(v) : setSideOpens(m => (k => ({ ...m, [k]: typeof v === 'function' ? v(m[k] ?? m.projects ?? true) : v }))(keyNow.current)))
   useDrawerSwipe(narrow, sideOpen, setSideOpen)
   useEffect(() => {

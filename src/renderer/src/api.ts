@@ -76,6 +76,7 @@ type Bridge = {
   talkKey?(label: string): Promise<boolean> // Q2: the talk key ('' none)
   speechLocales?(): Promise<{ locales?: string[]; none?: true; error?: string }> // the talk key's on-device engine's languages (none: not in this build)
   sidebarState?(shown: boolean): void // View's Hide Sidebar or Show Sidebar (menu.ts)
+  newWindowOn?(on: boolean): void // Labs' New Window (settings.newWindow): File › New Window shown (menu.ts)
   fnWatch?(on: boolean): void // hold Fn: main watches Fn for this page (voice.ts; Chromium drops Fn's key events on macOS)
   onFn?(cb: (down: boolean) => void): void
   onTell?(cb: (t: { png: string; mic?: string; dictation?: boolean; note?: string; edited?: boolean; quiet?: boolean }) => void): void // the quick bar's: show and tell's picture (and the editor's, edited)

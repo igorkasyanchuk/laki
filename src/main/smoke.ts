@@ -8,7 +8,7 @@ import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sh
 import { rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
-import { openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
+import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
 
 // R8 --laki-smoke=<dir> (npm run test:ui): the real window walked page by page. Each step opens a page (its laki://
 // link, a click, a key), waits for something only that page draws, and fails on ui.tsx' Boundary (.boom) or an error
@@ -42,6 +42,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const pick = async (sel: string, item: string) => (await waitFor(() => has(sel), sel), await ctx(sel), await waitFor(() => hasText('.menu-item', item), `${item} in the menu`), await clickText('.menu-item', item))
   const sayText = () => js<string>("document.getElementById('say')?.textContent ?? ''") // App's live region (announce.ts)
   let said = ''
+  let second: BrowserWindow | undefined // Labs' New Window's (new-window)
   const answer = async (button: string) => (await waitFor(() => hasText('.ask-box button', button), `the dialog's ${button}`), await clickText('.ask-box button', button))
   const named = async (n: string) => (await rpc<View>('state')).workspaces.find(x => x.name === n || x.id === n)!
   const row = (id: string) => `[data-row="ws:${id}"]`
@@ -270,6 +271,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // screen readers: App's live region (announce.ts) said the asks, in other words than before them
     ['say-asks', async () => {}, async () => (t => t !== said && /(fix-cart-total|checkout-flow) needs you/.test(t))(await sayText())],
     ['allow-all-answered', () => answer('Allow all (2)'), async () => !(await rpc<View>('state')).tabs.some(t => t.status === 'waiting' && t.ask?.what === 'npm test')],
+    // Labs' New Window (main's moreWin): a second app window, both drawn (each its own sidebar's rows), then closed: the
+    // first stays
+    ['new-window', async () => {
+      await rpc('settingsSet', { newWindow: true })
+      second = moreWin()
+      await new Promise<void>(r => second!.webContents.once('did-finish-load', () => r()))
+    }, async () => !!second && !second.isDestroyed() && (await second.webContents.executeJavaScript("!!document.querySelector('.sidebar .ws')", true)) && (await has('.sidebar .ws'))],
+    ['new-window-closed', async () => (second?.close(), await rpc('settingsSet', { newWindow: false })), async () => !!second?.isDestroyed() && (await has('.sidebar .ws'))],
     // Q4: a waiting agent answered from its edge bubble: the bubbles shown (Laki behind another app), its circle's click
     // (main's pinGo, as floater-click: a synthetic pointer can't capture), the pinned card's first option
     ['bubble-answer', async () => {
