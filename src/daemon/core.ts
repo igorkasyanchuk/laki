@@ -97,6 +97,8 @@ import { diskFullNow, lastSaved, save, saveFlush, saveNow, saveStop } from './st
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
+import { gitGuard, gitTampered, gitWrites } from './gitFence.ts'
+export { gitGuard, gitTampered, gitWrites } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 
 export const run = promisify(execFile)
 
@@ -2378,88 +2380,6 @@ export function projectNetAllow(p: { project?: unknown; host?: unknown; rm?: unk
   save()
   changed()
   return { project: proj.id, netAllow: proj.netAllow ?? [] }
-}
-
-// a worktree's own folder: what git add, commit, switch, reset and merge write (each file and its lock), its reflog and
-// refs; not a rebase's or a cherry-pick's sequence (rebase-merge, sequencer: a todo's exec lines), which asks
-// ponytail: a git op writing elsewhere there fails in the sandbox and asks: git stash and git commit <paths> (a temp index
-// named by its pid: index.stash.<pid>, next-index-<pid>.lock), bisect, sparse-checkout
-const OWN_WRITES = [...['index', 'HEAD', 'ORIG_HEAD', 'AUTO_MERGE', 'FETCH_HEAD', 'COMMIT_EDITMSG', 'MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE', 'SQUASH_MSG', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'].flatMap(f => [f, `${f}.lock`]), 'logs', 'refs']
-// what git commit writes in a sandboxed agent's checkout, as the sandbox sees the paths (/tmp is /private/tmp), read
-// from the files: a worktree's .git file names its own folder (the index, HEAD), whose commondir names the shared one
-// (objects, refs, logs). Not the shared one's hooks or config, which run outside the sandbox (git there, Laki's own).
-// The repo itself (a local workspace): its objects, refs and logs only, as a worktree's shared folder; its index, HEAD,
-// hooks and config sit in .git itself, so they stay read-only and git commit there runs outside the sandbox. None: not a repo.
-// files (codex's writable_roots take files; the wrapper's profile, which fences .git itself: shared/wrap.ts): the worktree's own folder as OWN_WRITES, never the folder, whose commondir,
-// gitdir and config.worktree say where git finds the repo and its config (one the agent wrote: core.fsmonitor or
-// core.hooksPath, a program run as you by Laki's scans and your git); codex keeps the folder read-only itself. claude's
-// --add-dir takes folders: it gets the folder, and its sandbox guards .git, commondir and config.worktree (2.1.319, checked
-// with claude -p). ponytail: an older claude's isn't checked, and claude's leaves that folder's rebase-merge, sequencer and
-// modules/ writable (a todo's exec line runs as you when you continue that rebase): Laki's Ship and Update refuse
-// such a folder (gitGuard), your own git in a terminal doesn't
-// a checkout's git folders: its own (a worktree's .git file names it) and the shared one (its commondir); undefined:
-// not a repo here
-function gitDirs(path: string) {
-  const dotGit = join(path, '.git')
-  const st = statSync(dotGit, { throwIfNoEntry: false })
-  if (!st?.isDirectory() && !st?.isFile()) return
-  const own = realpathSync(st.isDirectory() ? dotGit : resolve(path, /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))![1].trim()))
-  const common = existsSync(join(own, 'commondir')) ? realpathSync(resolve(own, readFileSync(join(own, 'commondir'), 'utf8').trim())) : own
-  return { own, common }
-}
-// what a sandboxed claude can leave in a worktree's own git folder (gitWrites' ponytail: its rebase-merge and sequencer,
-// its submodules' modules/) that git Laki runs there would act on as you: a rebase's or cherry-pick's todo with an exec
-// line, a submodule's config naming a program (core.fsmonitor, core.hooksPath, core.sshCommand) or another config
-// (include). Ship and Update refuse while there's one, its file named; a worktree's only (a repo's own .git is yours,
-// read-only to an agent), on this Mac. ponytail: modules/ eight folders deep
-export function gitTampered(path: string): string | undefined {
-  let d: ReturnType<typeof gitDirs>
-  try {
-    d = gitDirs(path)
-  } catch {
-    return
-  }
-  if (!d || d.own === d.common) return
-  const read = (f: string) => {
-    try {
-      return readFileSync(join(d!.own, f), 'utf8')
-    } catch {
-      return ''
-    }
-  }
-  for (const f of ['rebase-merge/git-rebase-todo', 'sequencer/todo']) if (/^\s*(x|exec)\s/m.test(read(f))) return `${f} has an exec line (a command git would run as you)`
-  // a submodule's git folder is modules/<its name> (a name with a slash a folder per part, one named config too; one
-  // nested in another's), its own submodules in its modules/: every config file under modules/, objects/ left out; a
-  // link followed (git follows it), depth-bound
-  const configs = (rel: string, depth: number): string[] => {
-    if (depth < 0) return []
-    let es: string[] = []
-    try {
-      es = readdirSync(join(d!.own, rel))
-    } catch {}
-    return es.flatMap(e => (st => (st?.isDirectory() ? (e === 'objects' ? [] : configs(`${rel}/${e}`, depth - 1)) : e === 'config' && st?.isFile() ? [`${rel}/${e}`] : []))(statSync(join(d!.own, rel, e), { throwIfNoEntry: false })))
-  }
-  for (const f of configs('modules', 8)) {
-    const k = /^\s*(fsmonitor|hookspath|sshcommand)\s*=|^\s*\[\s*include/im.exec(read(f))
-    if (k) return `${f} sets ${k[1] ? `core.${k[1]}` : 'an include'} (a program git would run as you)`
-  }
-}
-// what in a worktree's git folder an agent left that Ship or Update would run: refused, said where
-export function gitGuard(ws: Workspace, what: string) {
-  const bad = ws.host ? undefined : gitTampered(ws.path)
-  if (bad) throw new Error(`not ${what}: ${ws.name || ws.id}'s git folder ${bad}. Look at it and remove it (git rebase --abort, or the file), then try again`)
-}
-export function gitWrites(path?: string, files = false): string[] {
-  if (!path) return []
-  try {
-    const d = gitDirs(path)
-    if (!d) return []
-    const { own, common } = d
-    const packed = files ? ['packed-refs', 'packed-refs.lock', 'packed-refs.new'].map(f => join(common, f)) : [] // ref data as refs/ is: without it, each commit says "Unable to create packed-refs.lock"; .new: a rewrite (a packed branch deleted, fetch --prune)
-    return [...['objects', 'refs', 'logs'].map(d => join(common, d)).filter(d => existsSync(d)), ...packed, ...(common === own ? [] : files ? OWN_WRITES.map(f => join(own, f)) : [own])]
-  } catch {
-    return []
-  }
 }
 
 // adopt: a terminal that outlived the daemon (ptyAdopt): nothing is started, its start's keys are the ones it has

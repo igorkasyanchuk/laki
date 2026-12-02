@@ -85,8 +85,8 @@ test(`main.ts' api: ${TYPED_MIN} handlers with typed params at least`, () => {
 // T14: a daemon call by a name made at run time (conn.ts rpcAny, the window's callAny) skips the typecheck's name and
 // params: kept to the few that must, never above this ceiling (lower it as they go; raise it only on purpose)
 // core.ts is the model and keeps growing: past CORE_MAX lines, put the new code in a topic module of its own (ship.ts,
-// archive.ts, wrapBox.ts, stateSave.ts, openIn.ts, hosts.ts…), as src/daemon/AGENTS.md lists them. Lowering it is always fine, in the same commit
-const CORE_MAX = 6104
+// archive.ts, wrapBox.ts, gitFence.ts, stateSave.ts, openIn.ts, hosts.ts…), as src/daemon/AGENTS.md lists them. Lowering it is always fine, in the same commit
+const CORE_MAX = 6024
 test(`core.ts: ${CORE_MAX} lines at most`, () => {
   const n = readFileSync(new URL('../src/daemon/core.ts', import.meta.url), 'utf8').split('\n').length - 1
   assert.ok(n <= CORE_MAX, `core.ts has ${n} lines, CORE_MAX ${CORE_MAX}: put the new code in a topic module of its own (src/daemon/AGENTS.md), or move some out`)

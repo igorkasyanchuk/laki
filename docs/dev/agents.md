@@ -636,7 +636,7 @@ agent's `sandbox: false` by main.ts' `agentNo`): claude's `--settings` gets `-sa
 folder in `filesystem.denyRead`, `allowRead` giving back `images/`, `files/`, the storage folders and `worktrees/` when
 they're in it, and the Read tool's deny rules each other entry of it plus `DATA_SECRETS`: claude's allow rules can't
 carve out of a deny; hooks and the status line run outside the sandbox, `laki` calls with the tab's token) and `--add-dir`,
-first (it takes every word up to a flag), for each folder `git commit` writes in (`gitWrites`, from `.git` and
+first (it takes every word up to a flag), for each folder `git commit` writes in (gitFence.ts `gitWrites`, from `.git` and
 `commondir`, realpath'd: a worktree's own folder, the index and HEAD, and the shared `objects`, `refs` and `logs`; never
 the shared `hooks` or `config`, which git runs outside the sandbox, Laki's own git included; the repo itself, a local
 workspace: its `objects`, `refs` and `logs` only, so its index, HEAD, hooks and config stay read-only and `git commit`
@@ -651,7 +651,7 @@ and asks, as do `git stash` and `git commit <paths>` (their temp index is named 
 (`--add-dir` takes folders): its sandbox keeps `.git`, `commondir`, `config.worktree` and `.git/config` read-only itself
 (2.1.319, checked with `claude -p`). ponytail: an older claude's isn't checked, and claude's leaves `rebase-merge`,
 `sequencer` and `modules/` writable there (a todo's `exec` runs as you when you continue that rebase): Ship and Update
-refuse a worktree whose own git folder has one (core.ts `gitTampered`, `gitGuard`: a todo's `exec`/`x` line, a
+refuse a worktree whose own git folder has one (gitFence.ts `gitTampered`, `gitGuard`: a todo's `exec`/`x` line, a
 submodule config's `core.fsmonitor`, `core.hooksPath`, `core.sshCommand` or an include), your own git in a terminal
 doesn't. Hooks
 and codex's notify run outside the sandbox (the agent's own runner), so `laki hook` isn't touched. ponytail: a host's git
