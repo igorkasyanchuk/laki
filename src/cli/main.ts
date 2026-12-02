@@ -86,6 +86,8 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && ['alert', 'notice'].includes(args[0]) && (a === '--choice' || a === '--title')) a === '--choice' ? choices.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki alert's and notice's only
   else if (!textOnly && args[0] === 'notice' && a === '--to') flags.to = argv[++i] ?? '' // laki notice's only
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
+  else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
+  else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
   else if (!textOnly && args[0] === 'show' && (a === '--open' || a === '--title')) a === '--open' ? opens.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki show's only
   else if (!textOnly && ['preset', 'presets'].includes(args[0]) && ['--agent', '--args', '--account', '--env', '--system'].includes(a)) a === '--env' ? envs.push(argv[++i] ?? '') : (flags[k] = argv[++i] ?? '') // laki preset's only
   else if (!textOnly && ['widget', 'widgets'].includes(args[0]) && args[1] === 'logs' && (a === '-n' || a === '-f')) flags[k] = a === '-n' ? (argv[++i] ?? '') : true // laki widget logs' only: elsewhere they're words
@@ -488,6 +490,32 @@ async function main() {
       const wide = (i: number) => Math.max(...rows.map(r => r[i].length))
       return out(list, rows.map(r => [r[0].padEnd(wide(0)), r[1].padEnd(wide(1)), ...r.slice(2).filter(Boolean)].join('  ')).join('\n') || 'no plan limits to show')
     }
+    case 'usage': {
+      // the Usage page's days (meters.ts usageDays and Laki AI's calls) between two days, both counted, by agent and model
+      const day = (v: unknown, name: string) => {
+        if (v === undefined) return undefined
+        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`--${name}: a day, YYYY-MM-DD`)
+        return v
+      }
+      const key = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+      const back = (k0: string, n: number) => (([y, m, d]) => key(new Date(y, m - 1, d - n)))(k0.split('-').map(Number))
+      const to = day(flags.to, 'to') ?? key(new Date())
+      const from = day(flags.from, 'from') ?? back(to, 29)
+      if (from > to) throw new Error(`--from ${from} is after --to ${to}`)
+      const r = await rpc<{ keep: number; rows: { day: string; agent: string; model: string; tokens: number; cost: number }[]; ai?: { day: string; model: string; tokens: number; cost: number }[] }>('usageDays', { from: caller() }, 60000)
+      const rows = [...r.rows, ...(r.ai ?? []).map(x => ({ ...x, agent: 'laki-ai' }))].filter(x => x.day >= from && x.day <= to)
+      const by = new Map<string, { agent: string; model: string; tokens: number; cost: number }>()
+      for (const x of rows) (y => ((y.tokens += x.tokens), (y.cost += x.cost)))(by.get(`${x.agent}|${x.model}`) ?? (by.set(`${x.agent}|${x.model}`, { agent: x.agent, model: x.model, tokens: 0, cost: 0 }), by.get(`${x.agent}|${x.model}`)!))
+      const models = [...by.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens)
+      const total = { tokens: models.reduce((n, m) => n + m.tokens, 0), cost: models.reduce((n, m) => n + m.cost, 0) }
+      const k = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}k` : String(x))
+      const kept = back(key(new Date()), r.keep - 1)
+      const text = [
+        `${from} to ${to}: ≈ $${total.cost.toFixed(2)} · ${k(total.tokens)} tokens${from < kept ? ` (Laki keeps ${r.keep} days: from ${kept})` : ''}`,
+        ...models.map(m => `  ${m.agent.padEnd(9)} ${m.model.padEnd(28)} ${k(m.tokens).padStart(6)}  ≈ $${m.cost.toFixed(2)}`),
+      ].join('\n')
+      return out({ from, to, total, models }, text)
+    }
     case 'project': {
       const [sub, arg] = rest
       if (sub === 'add') {
@@ -599,6 +627,43 @@ async function main() {
       const r = await rpc('browse', { ws, ...stepOf(op, more, flags) }, 110000)
       const tabsSay = (t: { n: number; url: string; title: string; current?: boolean }[]) => t.map(x => `${x.current ? '*' : ' '} ${x.n}  ${x.url || '(blank)'}${x.title ? `  ${x.title}` : ''}`).join('\n')
       return out(r, op === 'text' ? r.text : op === 'screenshot' ? r.path : op === 'tabs' ? tabsSay(r.tabs) : browseSays(r)) // what it caused: read it before a screenshot
+    }
+    case 'canvas': {
+      // laki canvas [ws] put <name> [file] | read [name] | rm <name>… | shot <name> | keep <name> | export: a canvas of
+      // HTML frames at real sizes (daemon/canvas.ts, the side panel's Canvas tab); in a tab, its workspace
+      const ops = ['put', 'read', 'rm', 'shot', 'keep', 'export']
+      const [ws, op, ...more] = ops.includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
+      if (!ws || !ops.includes(op)) throw new Error(`usage: laki canvas [ws] ${ops.join(' | ')} (laki help canvas)`)
+      if (op === 'put') {
+        const [name, file] = more
+        if (!name) throw new Error('laki canvas put <name> [file]: its HTML from the file, or stdin')
+        if ((!file || file === '-') && process.stdin.isTTY) throw new Error("laki canvas put <name> < page.html: its HTML from a file or stdin")
+        const html = file && file !== '-' ? readFileSync(resolve(file), 'utf8') : await stdinText()
+        const at = typeof flags.at === 'string' ? flags.at.split(',').map(Number) : undefined
+        if (at && (at.length !== 2 || at.some(n => !Number.isFinite(n)))) throw new Error('--at x,y: where on the canvas, in pixels')
+        const size = typeof flags.size === 'string' ? flags.size : undefined
+        const r = await rpc('canvasPut', { ws, frames: [{ name, html, size, title: typeof flags.title === 'string' ? flags.title : undefined, ...(at && { x: at[0], y: at[1] }) }] })
+        const f = r.frames.find(x => x.name === name.replace(/\.html?$/i, ''))
+        return out(r, f ? `${f.name}: ${f.w}×${f.h} at ${f.x},${f.y} (${r.frames.length} on the canvas)` : 'put')
+      }
+      if (op === 'read') {
+        const r = await rpc('canvasRead', { ws, name: more[0] })
+        return out(r, more[0] ? r.html : r.frames.map(f => `${f.name}  ${f.w}×${f.h}  at ${f.x},${f.y}${f.title ? `  ${f.title}` : ''}`).join('\n') || '(no frames yet: laki canvas put)')
+      }
+      if (op === 'rm') {
+        const r = await rpc('canvasRm', { ws, names: more })
+        return out(r, `removed ${r.removed.join(', ')}`)
+      }
+      if (op === 'shot') {
+        const r = await rpc('canvasShot', { ws, name: more[0] }, 150000)
+        return out(r, `${r.path}${r.overflow ? `\noverflow: its page goes ${r.overflow}px past the frame's bottom (${r.w}×${r.h})` : ''}`)
+      }
+      if (op === 'keep') {
+        const r = await rpc('canvasKeep', { ws, name: more[0] })
+        return out(r, `kept as ${r.path} in its Artifacts`)
+      }
+      const r = await rpc('canvasExport', { ws })
+      return out(r, `${r.path} in its Artifacts: ${r.frames} frames`)
     }
     case 'rm':
     case 'archive':

@@ -1,0 +1,15 @@
+/* #8: the side panel's Canvas tab (Canvas.tsx, loaded as it opens) */
+.cv-tab { display: flex; flex-direction: column; min-height: 0; padding: 0; }
+.cv-bar { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); }
+.cv-z { min-width: 48px; }
+.cv-say { flex: 1; min-width: 0; margin-left: var(--sp-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-empty { padding: var(--sp-4); }
+.cv { position: relative; flex: 1; min-height: 0; overflow: hidden; background: color-mix(in srgb, var(--fg) 6%, var(--bg)); cursor: grab; touch-action: none; outline: none; }
+.cv:active { cursor: grabbing; }
+.cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.cv-frame { position: absolute; background: white; box-shadow: var(--lift-2); cursor: default; }
+.cv-frame.on { box-shadow: var(--lift-2), 0 0 0 calc(var(--sp-1) / 2 / var(--cvz, 1)) color-mix(in srgb, var(--accent) 45%, transparent); }
+.cv-frame.live { box-shadow: var(--lift-2), 0 0 0 calc(var(--sp-1) / 2 / var(--cvz, 1)) var(--running); }
+.cv-frame iframe { display: block; border: 0; background: white; pointer-events: none; }
+.cv-frame.live iframe { pointer-events: auto; }
+.cv-name { position: absolute; left: 0; bottom: 100%; padding-bottom: var(--sp-1); transform-origin: 0 100%; font-size: var(--fs-1); white-space: nowrap; color: var(--fg); cursor: move; user-select: none; }

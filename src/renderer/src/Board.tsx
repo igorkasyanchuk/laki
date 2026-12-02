@@ -3,7 +3,8 @@
 // onto another column, makes one with the default agent; a click on a card opens its workspace, a right click (or ⋯)
 // is its menu: open, archive, delete; Done's ⋯ archives the merged ones. A to-do takes screenshots and files pasted or dropped
 // in: their paths go after its text as it starts.
-import { type DragEvent, type FormEvent, type MouseEvent, useState } from 'react'
+import { type DragEvent, type FormEvent, type MouseEvent, useEffect, useState } from 'react'
+import { AgentMap, type MapLook } from './AgentMap'
 import { hasCap } from '../../shared/caps'
 import { BOARD, type BoardCol, boardCol } from '../../shared/nextStep'
 import type { QueueStatus, Todo, View, WorkspaceView } from '../../shared/types'
@@ -28,6 +29,7 @@ export type BoardApi = {
   merge: (w: WorkspaceView) => boolean // its project lets the app merge (nextStep's)
   queue: (ws: WorkspaceView[]) => void // Merge in order: a confirm that lists them, then mergeQueueStart
   queueStop: (project: string) => void
+  answer: (tab: string, n: number, label: string) => void // #7: the map's Needs you: an ask's option, right there
 }
 
 const TODO = 'text/x-laki-todo' // a dragged to-do's id
@@ -37,7 +39,16 @@ const TIPS: Record<BoardCol, string> = { waiting: 'Waiting on something (its ⋯
 const merged = (ws: { w: WorkspaceView }[]) => ws.map(c => c.w).filter(w => w.kind === 'worktree' && w.pr?.state === 'MERGED')
 const QUEUED: Record<QueueStatus, string> = { waiting: 'waiting', updating: 'updating', checking: 'checks', merged: 'merged', stopped: 'stopped' }
 
+// #7: look: the columns (board), or every workspace as a picture (AgentMap: map, village), kept as last picked (⌘K Agent map picks Map)
+const LOOK = 'laki.boardLook'
 export function BoardPage({ view, timers, going = {}, api, onClose }: { view: View; timers?: boolean; going?: Record<string, string>; api: BoardApi; onClose: () => void }) {
+  const [look, setLookNow] = useState<'board' | MapLook>(() => ((v => (v === 'map' || v === 'village' ? v : 'board'))(localStorage.getItem(LOOK))))
+  const setLook = (v: 'board' | MapLook) => (setLookNow(v), localStorage.setItem(LOOK, v))
+  useEffect(() => {
+    const f = (e: Event) => setLookNow((e as CustomEvent<MapLook>).detail) // ⌘K Agent map with the Board open already
+    window.addEventListener('laki-board-look', f)
+    return () => window.removeEventListener('laki-board-look', f)
+  }, [])
   const [pick, setPick] = useState('')
   const lift = useLift() // a to-do card dragged: lifted, a gap where it was (ui.tsx)
   const projects = view.projects.filter(p => !p.kind) // Terminals and Browsers: no tasks
@@ -76,7 +87,25 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
     },
   })
   return (
-    <Page title="Board" big esc={false} /* a page to stay on, as the rail's others */ onClose={onClose} wide>
+    <Page
+      title="Board"
+      big
+      esc={false} /* a page to stay on, as the rail's others */
+      onClose={onClose}
+      wide
+      tools={
+        <div className="seg" role="radiogroup" aria-label="Look">
+          {(['board', 'map', 'village'] as const).map(v => (
+            <button key={v} type="button" role="radio" aria-checked={look === v} className={look === v ? 'on' : ''} data-tip={v === 'board' ? 'Columns by what each needs next' : v === 'map' ? 'A star map: each project a sun, each workspace a planet' : 'A village: each workspace a house that grows with its change'} onClick={() => setLook(v)}>
+              {v === 'board' ? 'Board' : v === 'map' ? 'Map' : 'Village'}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {look !== 'board' ? (
+        <AgentMap view={view} look={look} api={api} />
+      ) : (
       <div className="board">
         <section className="board-col">
           <h3>
@@ -225,6 +254,7 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
           )
         })}
       </div>
+      )}
     </Page>
   )
 }

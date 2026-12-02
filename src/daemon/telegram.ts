@@ -17,7 +17,7 @@ import { dir } from './dir.ts'
 import { keyRead, keyUnread, keyWrite, keyWriteSafe } from './keychain.ts'
 import { askOfMsg, hidden, pickedFor, takeTap, tgDrop } from './phone.ts'
 import { activity, activityList, clip80 } from './remoteLog.ts'
-import { type Push, pushText, tapOf } from './push.ts'
+import { plainPush, type Push, pushText, tapOf } from './push.ts'
 import { redact } from './share.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
@@ -36,7 +36,7 @@ export const levelAtLeast = (l: TgLevel) => RANK[levelOf()] >= RANK[l]
 // pushes go: a bot and a paired user, not turned off
 export const tgOn = () => !!state.telegram?.keyed && !!state.telegram.user && !state.telegram.off
 // its buttons answer: answer or control, and more than titles go
-export const tgAnswers = () => tgOn() && levelAtLeast('answer') && state.telegram?.detail !== 'titles'
+export const tgAnswers = () => tgOn() && levelAtLeast('answer') && !state.telegram?.detail
 
 // a bot token's shape (BotFather's <id>:<35 characters>), and every place one could show: a URL, an error
 export const TOKEN = /^\d{5,15}:[\w-]{30,60}$/
@@ -182,8 +182,9 @@ export function tgHtml(p: Push, choices = false) {
   const fold = (b.length > 300 || b.split('\n').length > 6) && !/<(pre|blockquote)>/.test(h)
   return `<b>${esc(redact(title))}</b>${b ? (fold ? `\n<blockquote expandable>${h}</blockquote>` : `\n${h}`) : ''}`
 }
-// titles only: who needs you, nothing off the screen
-const shown = (p: Push): Push => (state.telegram?.detail === 'titles' ? { ...p, question: undefined, options: undefined, nonce: undefined } : p)
+// what a push says (Settings › Telegram: push.ts plainPush): titles, who needs you, nothing off the screen; none, no name
+const shown = (p: Push): Push => plainPush(state.telegram?.detail, p)
+const plainWhy = () => (d => (d === 'none' ? 'Pushes say only "An agent needs you"' : d === 'titles' ? 'Pushes say only which workspace' : 'Telegram only notifies'))(state.telegram?.detail) // Settings › Telegram's words (Notify: no answers)
 // a push to the paired chat: its message's id (for tgDone's edit), or undefined
 export async function tgPush(p: Push): Promise<number | undefined> {
   if (!tgOn()) return
@@ -191,7 +192,7 @@ export async function tgPush(p: Push): Promise<number | undefined> {
   const taps = p.nonce && p.options?.length && tgAnswers() ? p.options : []
   const markup = taps.length ? { inline_keyboard: taps.map(o => [{ text: cut(`${o.n}. ${o.label}`, 60), callback_data: `${p.nonce}:${o.n}` }]) } : p.url ? { inline_keyboard: [[{ text: 'Open it', url: p.url }]] } : undefined
   const msg = (thread?: number) => out<Msg>('sendMessage', { chat_id: chat(), text: tgHtml(p, !taps.length), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(thread && { message_thread_id: thread }), ...(p.event === 'done' && { disable_notification: true }), ...(markup && { reply_markup: markup }) })
-  const thread = await threadOf(p.tab)
+  const thread = state.telegram?.detail === 'none' ? undefined : await threadOf(p.tab) // none: no topic, named for its workspace
   const m = await msg(thread).catch(async (e: Error) => {
     // its topic deleted or closed in Telegram (thread not found, TOPIC_CLOSED): forgotten, then a new one (or the chat)
     if (!thread || !(e instanceof TgError) || e.code !== 400 || !/thread|topic/i.test(e.message)) throw e
@@ -371,7 +372,7 @@ async function take(u: Update, gap: boolean) {
       did = (e as Error).message
       said(`refused a tap: ${did}`)
     }
-    return void out('answerCallbackQuery', { callback_query_id: q.id, text: cut(gap ? 'Laki was off: that tap is too old' : !tgAnswers() ? 'Titles only is on: answer it on the Mac' : did || 'That ask moved on', 200) }).catch(() => {})
+    return void out('answerCallbackQuery', { callback_query_id: q.id, text: cut(gap ? 'Laki was off: that tap is too old' : !tgAnswers() ? `${plainWhy()}: answer it on the Mac` : did || 'That ask moved on', 200) }).catch(() => {})
   }
   if (!m) return
   if (Date.now() / 1000 - m.date > STALE / 1000) return void sayIn(m, 'Laki was off when you sent that: send it again.')
@@ -431,7 +432,7 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name)}`
   if (!text) throw new Error('nothing to send')
   await act('send', { target: tab, text, whenIdle: true })
-  if (ask) void sayIn(m, `Queued: ${esc(t.name)} asks something first (${tgAnswers() ? "reply to its question's message with a choice's number to answer it" : 'Titles only is on: answer it on the Mac'}).`)
+  if (ask) void sayIn(m, `Queued: ${esc(t.name)} asks something first (${tgAnswers() ? "reply to its question's message with a choice's number to answer it" : `${plainWhy()}: answer it on the Mac`}).`)
 }
 // a photo or a file from the chat into Laki's images or files (core's imageSave, fileSave): its path. Telegram gives a
 // bot 20 MB at most
@@ -524,7 +525,7 @@ async function wsView(id: string): Promise<NavView | undefined> {
   if (!w) return
   const list = wsIn(w.project)
   const i = list.findIndex(x => x.id === w.id)
-  const titles = state.telegram?.detail === 'titles'
+  const titles = !!state.telegram?.detail
   const tabs = agentsOf(w.id)
   const k = kOf(`w:${w.id}`)
   const talking = state.telegram?.focus === w.id
@@ -624,7 +625,7 @@ async function nav(q: Tap, gap: boolean) {
     return void edit(r, [[btn('⬅ Back', `nav:w:${a}`)]])
   }
   if (kind === 's' || kind === 'd') {
-    if (state.telegram?.detail === 'titles') return ans('Titles only is on: nothing off a screen comes here')
+    if (state.telegram?.detail) return ans(`${plainWhy()}: nothing off a screen comes here`)
     const t = w && shownWs(w) ? agentsOf(w)[0] : undefined
     if (!t) return old()
     ans()
@@ -687,7 +688,7 @@ function aiNo() {
   if (!levelAtLeast('answer')) return 'This chat gets pushes only now (Settings › Telegram)'
   if (state.settings?.ai?.on === false) return 'Laki AI is off: Settings › AI, on your Mac'
   if (!tgBackend(state.settings)) return `Laki AI on ${b} doesn't answer from Telegram: Settings › AI › From Telegram picks OpenRouter or Your endpoint for it (or, at full access, ${b} as on your Mac)`
-  return state.telegram?.detail === 'titles' ? "Titles only is on: Laki AI's answers could carry what's on a screen" : ''
+  return state.telegram?.detail ? `${plainWhy()}: Laki AI's answers could carry what's on a screen` : ''
 }
 // a tool's call from Laki AI in the chat: act's gate, and never about a workspace or project the chat doesn't show
 // (Recording mode's private ones: their ids may be in the AI page's history)
@@ -829,7 +830,7 @@ async function command(c: string, arg: string, m: TgMessage) {
     const v = (named || f) && shownWs(named ? named.id : f!) ? await wsView(named ? named.id : f!) : undefined
     return void (v ? sendView(m, v) : sayIn(m, 'Not talking to any: open a workspace in /menu and tap 💬 Talk here.'))
   }
-  const titles = state.telegram?.detail === 'titles'
+  const titles = !!state.telegram?.detail
   if (c === 'status') {
     const v = await act<{ tabs: { id: string; name: string; workspace: string; status: string; done: boolean }[] }>('state', {})
     const rows = v.tabs.filter(t => tracked(state.tabs.find(x => x.id === t.id) ?? ({} as never)) && shownWs(t.workspace))
@@ -869,7 +870,7 @@ async function command(c: string, arg: string, m: TgMessage) {
     if (!w) return void sayIn(m, 'Which one? Reply /stop to an agent\'s push, or /stop &lt;workspace&gt;.')
     return void sayIn(m, await stopIn(w, one || undefined))
   }
-  if (titles) return void sayIn(m, 'Titles only is on (Settings › Telegram): nothing off a screen comes here.')
+  if (titles) return void sayIn(m, `${plainWhy()} (Settings › Telegram): nothing off a screen comes here.`)
   const t = tabFor(m, arg)
   if (!t) return void sayIn(m, `Which one? Reply /${c} to an agent's push, or /${c} &lt;workspace&gt;.`)
   return void sayIn(m, c === 'screen' ? await screenOf(t) : await diffOf(t))
@@ -911,7 +912,7 @@ async function sayFind(m: TgMessage, arg: string, titles: boolean) {
 async function findMore(k: string): Promise<string> {
   const f = finds.get(k)
   if (!f || f.until < Date.now()) return 'That search is old: /find again'
-  if (state.telegram?.detail === 'titles') return 'Titles only is on (Settings › Telegram)'
+  if (state.telegram?.detail) return `${plainWhy()} (Settings › Telegram)`
   const t = state.tabs.find(x => x.id === f.tab)
   if (!t || !(w => w && !hidden(w))(state.workspaces.find(x => x.id === t.workspace))) return 'Its chat is gone'
   const r = await act<{ said?: { who: string; text: string }[] }>('chatRead', { tab: t.id, limit: 4000 })
@@ -1012,7 +1013,7 @@ export async function telegramSet(p: { token?: unknown; level?: unknown; off?: u
   if (p.topics === true && t.notice?.startsWith('Topics are off')) t.notice = undefined
   for (const k of ['off', 'pushOff', 'waiting', 'done', 'topics'] as const) if (typeof p[k] === 'boolean') t[k] = p[k]
   if (p.off === false) t.notice = undefined // on again (Try again after a 409): its notice read
-  if (p.detail !== undefined) t.detail = p.detail === 'titles' ? 'titles' : undefined
+  if (p.detail !== undefined) t.detail = p.detail === 'titles' || p.detail === 'none' ? p.detail : undefined
   if (p.unpair === true) commandsGone(), Object.assign(t, { user: undefined, threads: undefined, focus: undefined }), (pair = undefined), forget(), log('telegram: unpaired'), said('unpaired')
   if (p.level !== undefined) commandsSet(), said(`level ${t.level}`)
   save()

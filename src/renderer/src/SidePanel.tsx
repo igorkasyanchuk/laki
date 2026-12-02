@@ -1,7 +1,9 @@
 // The right panel (⌥⌘B): the workspace's files, its changes against the base branch, and its PR's
 // checks and review comments; a phone's screen (Simulator); a file's preview, the file finder (⌘P) and the header's Run button. App.tsx
 // passes in how the daemon lists, reads and makes files, opens one in the editor, diffs and reads reviews.
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import type { CanvasApi } from './Canvas'
+import type { IssueView } from './Issue'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { bridge } from './api'
 import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
@@ -13,7 +15,13 @@ import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct,
 import { type actionsFor, csvSep, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
 
-export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
+export type { IssueView } from './Issue'
+// #1, #8: the Issue and Canvas tabs, loaded as one opens (their CSS with them: out of the first load)
+const IssueTab = lazy(() => import('./Issue').then(m => ({ default: m.IssueTab })))
+const CanvasTab = lazy(() => import('./Canvas').then(m => ({ default: m.CanvasTab })))
+// #1: the GitHub issue or PR a workspace was started from (the Issue tab's; a GitLab one has none: pr.ts reads GitHub's)
+export const ghIssueOf = (w: { issue?: { url: string }; prUrl?: string; prSaid?: boolean }) => (u => (u && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/.test(u) ? u : undefined))(w.issue?.url ?? (!w.prSaid ? w.prUrl : undefined))
+export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'issue' | 'canvas' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
 export type FileList = { files: string[]; changed: Record<string, string>; cut?: boolean; ignored?: string[] } // changed: M, A, D, R; ignored: what git ignores, asked for (a folder: one entry ending in /)
 export type Changes = { base: string; from?: string; files: { path: string; status: string; add?: number; del?: number }[]; diff: string } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
 export type Commit = { sha: string; short: string; author: string; at: number; subject: string; pushed: boolean }
@@ -50,6 +58,8 @@ export type PanelApi = {
   prFile: (path: string) => Promise<FileContent> // as the PR's head commit has it (the PR's diff's expand arrows)
   agents: { id: string; name: string }[] // the workspace's live agent tabs, the one to send to first
   threads: () => Promise<Thread[]>
+  canvas?: CanvasApi // #8: its canvas's frames (the daemon's canvas.ts), while it has some
+  issue?: { view: () => Promise<IssueView>; comment: (body: string) => Promise<unknown> } // #1: the issue (or PR) it was started from (the daemon's pr.ts issueView), a comment as you
   threadReply?: (thread: string, body: string) => Promise<unknown> // a reply on a review thread, as you (prThreadReply)
   threadResolve?: (thread: string, resolved: boolean, body?: string) => Promise<unknown> // resolve or unresolve one, a reply first when given
   apply: (path: string, edits: Suggestion[], then?: () => void) => Promise<unknown> // Review's suggestions put in the file, Undo in the toast; then: after it and after its Undo
@@ -90,6 +100,8 @@ const TABS: { id: PanelTab; label: string; icon: IconName }[] = [
   { id: 'files', label: 'Files', icon: 'file' },
   { id: 'changes', label: 'Changes', icon: 'changes' },
   { id: 'commits', label: 'Commits', icon: 'gitCommit' },
+  { id: 'issue', label: 'Issue', icon: 'ticket' },
+  { id: 'canvas', label: 'Canvas', icon: 'layout' },
   { id: 'review', label: 'PR comments', icon: 'review' },
   { id: 'preview', label: 'Preview', icon: 'globe' },
   { id: 'device', label: 'Simulator', icon: 'phone' },
@@ -684,7 +696,7 @@ export function SidePanel(p: {
   turn?: boolean // an agent's last turn changed files: Changes' This turn
   float?: { out: boolean; go: () => void } // Move to its own window (main's panelOpen), or Back in Laki (out: this is that window)
 }) {
-  const tabs = TABS.filter(t => (t.id === 'device' ? p.sim : t.id === 'side' ? !!p.side : p.git || t.id === 'info' || t.id === 'files' || t.id === 'preview'))
+  const tabs = TABS.filter(t => (t.id === 'device' ? p.sim : t.id === 'side' ? !!p.side : t.id === 'issue' ? !!p.api.issue : t.id === 'canvas' ? !!p.api.canvas : p.git || t.id === 'info' || t.id === 'files' || t.id === 'preview'))
   const ext = p.ext?.find(x => x.id === p.tab)
   const tab = ext || tabs.some(t => t.id === p.tab) ? p.tab : 'files'
   return (
@@ -724,6 +736,8 @@ export function SidePanel(p: {
       {tab === 'files' && <Files api={p.api} ws={p.w.id} root={p.api.artifacts ? p.root : 'ws'} onRoot={p.onRoot} />}
       {tab === 'changes' && <ChangesTab key={p.w.id} api={p.api} ws={p.w.id} project={p.w.project} pr={p.w.pr} linked={p.w.prLinked} empty={p.w.stat && !p.w.stat.files} worktree={p.w.kind === 'worktree'} turn={p.turn} reviewed={p.w.reviewed?.at} stat={p.w.stat ? JSON.stringify(p.w.stat) : ''} onOpen={p.onOpen} />}
       {tab === 'commits' && <CommitsTab key={p.w.id} api={p.api} />}
+      {tab === 'issue' && p.api.issue && <Suspense fallback={null}><IssueTab key={p.w.id} api={p.api} issue={p.api.issue} onOpen={p.onOpen} /></Suspense>}
+      {tab === 'canvas' && p.api.canvas && <Suspense fallback={null}><CanvasTab key={p.w.id} canvas={p.api.canvas} ws={p.w.id} /></Suspense>}
       {tab === 'review' && <ReviewTab w={p.w} api={p.api} onOpen={p.onOpen} onToggle={p.onToggle} onFix={p.onFix} onLog={p.onLog} onAct={p.onAct} onLabel={p.onLabel} />}
       {tab === 'preview' && <PreviewTab key={p.w.id} w={p.w} api={p.api} onOpen={p.onOpen} />}
       {tab === 'device' && <DeviceTab api={p.api} ws={p.w.id} />}
@@ -742,7 +756,7 @@ export function SidePanel(p: {
 // never picked: the last picked anywhere); the window button floats one (main's simWins: ?window=sim, NewWindow.tsx'
 // SimWindow, which shows that device only)
 // ponytail: a few frames a second and a third of a second for a tap; a stream with live touches is the next step
-type SimDevice = { id: string; name: string; os: 'ios' | 'android' }
+type SimDevice = { id: string; name: string; os: 'ios' | 'android'; asleep?: true; waking?: true } // #6: asleep: Laki put it to sleep (the daemon's simSweep); a look wakes it
 export type SimTabApi = Pick<PanelApi, 'sim' | 'setup' | 'float' | 'floated' | 'unfloat'> & { toPrompt?: PanelApi['toPrompt'] }
 const SIM_PICK = 'laki.sim' // the device picked last
 const SIM_PICKS = 'laki.sims' // each workspace's
@@ -932,6 +946,7 @@ export function DeviceTab({ api, ws, only }: { api: SimTabApi; ws?: string; only
             {list.devices.map(d => (
               <option key={d.id} value={d.id}>
                 {d.name} · {d.os === 'ios' ? 'iOS' : 'Android'}
+                {d.asleep ? ' · asleep' : ''}
               </option>
             ))}
           </select>
@@ -988,11 +1003,16 @@ export function DeviceTab({ api, ws, only }: { api: SimTabApi; ws?: string; only
                 onPointerUp={up}
                 onPointerCancel={() => (down.current = null)}
               />
+            ) : /^Asleep/.test(err) || dev.asleep ? (
+              <span className="sim-asleep muted small">
+                <Icon name="moon" size={18} />
+                {err.startsWith('Asleep') ? err : 'Asleep · wakes as you look'}
+              </span>
             ) : (
               !err && <span className="muted small">Its screen…</span>
             )}
           </div>
-          {(err || said) && <div className="warn small pad">{err || said}</div>}
+          {(err || said) && !/^Asleep/.test(err || said) && <div className="warn small pad">{err || said}</div>}
           {sent && !(err || said) ? <div className="muted small pad sim-keys">The screenshot is in the agent's prompt</div> : keys && !(err || said) && <div className="muted small pad sim-keys">Your keys go to {dev.name} · Esc lets go</div>}
           <div className="sp-tools sim-type">
             <input value={text} placeholder="Type into it · Enter sends" spellCheck={false} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.nativeEvent.isComposing && (text ? type() : send({ op: 'key', key: 'enter' }))} />

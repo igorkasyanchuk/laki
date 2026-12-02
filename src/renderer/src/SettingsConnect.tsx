@@ -16,7 +16,14 @@ const FORMATS: [NonNullable<Webhook['format']>, string, string][] = [
   ['webpush', 'This phone (Web Push)', ''],
 ]
 
-const DETAILS: [Webhook['detail'], string][] = [[undefined, 'The question and its choices'], ['titles', 'Only who needs you']]
+const DETAILS: [Webhook['detail'], string][] = [[undefined, 'Everything'], ['titles', 'Only which workspace'], ['none', 'Nothing but “An agent needs you”']]
+// what each says (Settings › Phone pushes and Telegram's)
+const DETAIL_SAYS = (d: Webhook['detail']) =>
+  d === 'none'
+    ? 'Only “An agent needs you” or “An agent is done”: no repo, branch, path, command, answer or even workspace name. For a public ntfy server, a shared Slack or a lock screen others see; open Laki to see which.'
+    : d === 'titles'
+      ? 'Only which agent, in which workspace, waits or is done. Nothing it shows: no question, no choices, no buttons.'
+      : "The agent's name and workspace, the question it asks or its last question, and its numbered choices, as they are on its screen: a command or a file path may be among them."
 type AtMac = { pushAtMac?: 'hold' | 'push'; pushAfter?: number; pushIdle?: number }
 export function WebhookSection({ w, onChange: put, test, mac, onMac }: { w: Webhook; onChange: (w: Webhook) => void; test?: (w: Webhook) => Promise<unknown>; mac?: AtMac; onMac?: (o: AtMac) => void }) {
   // a URL or format answers can't use (a public ntfy.sh topic) turns them off: the daemon refuses them on
@@ -108,26 +115,22 @@ export function WebhookSection({ w, onChange: put, test, mac, onMac }: { w: Webh
           </p>
         </Group>
       )}
-      <Group title="What it sends" hint="It goes through the service you picked (ntfy, Slack) and stays there">
-      <div className="seg" role="radiogroup" aria-label="What it sends">
+      <Group title="What a push says" hint="It goes through the service you picked (ntfy, Slack) and stays there">
+      <div className="seg" role="radiogroup" aria-label="What a push says">
         {DETAILS.map(([v, label]) => (
           <button key={label} type="button" role="radio" aria-checked={w.detail === v} className={w.detail === v ? 'on' : ''} onClick={() => onChange({ ...w, detail: v, ...(v && { answer: false }) })}>
             {label}
           </button>
         ))}
       </div>
-      <p className="muted small">
-        {w.detail === 'titles'
-          ? 'Only which agent, in which workspace, waits or is done. Nothing it shows: no question, no choices, no buttons.'
-          : "The agent's name and workspace, the question it asks or its last question, and its numbered choices, as they are on its screen: a command or a file path may be among them."}
-      </p>
+      <p className="muted small">{DETAIL_SAYS(w.detail)}</p>
       </Group>
-      <Group title="Answers" hint="A waiting agent's choices go as text, unless it sends titles only. With this on, ntfy gets a button per choice (the first 3), Web Push the first and last">
+      <Group title="Answers" hint="A waiting agent's choices go as text, unless a push says less than everything. With this on, ntfy gets a button per choice (the first 3), Web Push the first and last">
       <div className="setting-box">
         <Switch
           className="switch-row"
           on={!!w.answer}
-          disabled={!w.answer && (!tapOk || w.detail === 'titles')}
+          disabled={!w.answer && (!tapOk || !!w.detail)}
           onChange={v => onChange({ ...w, answer: v, answerOff: undefined, replyTopic: w.replyTopic || (v ? [...crypto.getRandomValues(new Uint8Array(9))].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 14) : undefined) })}
         >
           <Says
@@ -285,9 +288,16 @@ export function TelegramSection({ tg, call }: { tg?: TelegramView; call: Call })
               <Switch className="switch-row" on={tg?.done !== false} disabled={tg?.pushOff === true} onChange={v => set({ done: v })}>
                 <Says title="An agent is done" hint="Silently: no sound, no buzz" />
               </Switch>
-              <Switch className="switch-row" on={tg?.detail === 'titles'} onChange={v => set({ detail: v ? 'titles' : '' })}>
-                <Says title="Titles only" hint="Who needs you, nothing off the screen: no question, no choices, no buttons" />
-              </Switch>
+              <div className="switch-row">
+                <div className="seg" role="radiogroup" aria-label="What a push says">
+                  {DETAILS.map(([v, label]) => (
+                    <button key={label} type="button" role="radio" aria-checked={tg?.detail === v} className={tg?.detail === v ? 'on' : ''} onClick={() => set({ detail: v ?? '' })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <Says title="What a push says" hint={DETAIL_SAYS(tg?.detail)} />
+              </div>
             </div>
           </Group>
         </>
@@ -322,7 +332,7 @@ export function TelegramSection({ tg, call }: { tg?: TelegramView; call: Call })
           <li><b>Only you</b>: Laki answers one Telegram account, the one that sent the code, in its private chat with the bot. Anyone else who finds the bot gets no answer at all.</li>
           <li><b>The code</b> is 128 random bits, shown only in this window, good once for 10 minutes.</li>
           <li><b>Never from Telegram</b>, at any level: Ship, archive or delete, settings, secrets, terminals and commands, remote access, anything behind Touch ID. At Control only: one turn's Stop, and a merge of a PR whose checks passed, asked twice. Agents, remote access and trusted clients can't change this section.</li>
-          <li><b>Telegram sees what is sent</b> (bots aren't end-to-end encrypted): secrets' shapes are masked, Titles only sends who needs you and nothing more, Recording mode keeps private workspaces out.</li>
+          <li><b>Telegram sees what is sent</b> (bots aren't end-to-end encrypted): secrets' shapes are masked, What a push says, past Everything, sends who needs you (or not even that) and nothing more, Recording mode keeps private workspaces out.</li>
           <li><b>Lost your phone?</b> Unpair here: Telegram stops at once. Remove bot also deletes its token from this Mac (revoke it in @BotFather with <code>/revoke</code> too).</li>
         </ul>
       </Group>
@@ -412,7 +422,8 @@ function SimDevices({ sim }: { sim: SimApi }) {
   )
 }
 
-export function SimSection({ sim, on, onOn, emuWindow, onEmuWindow }: { sim: SimApi; on: boolean; onOn: (v: boolean) => void; emuWindow: boolean; onEmuWindow: (v: boolean) => void }) {
+// #6: sleep: minutes before a device nobody uses through Laki sleeps (0: never); budget: the memory share devices keep within (0: none)
+export function SimSection({ sim, on, onOn, emuWindow, onEmuWindow, sleep, budget, onSleep }: { sim: SimApi; on: boolean; onOn: (v: boolean) => void; emuWindow: boolean; onEmuWindow: (v: boolean) => void; sleep: number; budget: number; onSleep: (o: { simSleep?: number; simBudget?: number }) => void }) {
   const [checks, setChecks] = useState<SimCheck[] | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(true)
@@ -453,6 +464,23 @@ export function SimSection({ sim, on, onOn, emuWindow, onEmuWindow }: { sim: Sim
         </div>
       </Group>
       <SimDevices sim={sim} />
+      <Group title="Sleep" hint="A simulator takes about 2 GB, an emulator 4: ten workspaces' devices add up. A device you watched or drove through Laki (the side panel, laki screen) that nobody used since goes to sleep (shut down), sooner when the Mac is short on memory; a look, a tap or laki screen wakes it. One a build or test is using (its command names the device) stays awake, and one you started in Xcode or Android Studio is left alone">
+        <div className="grid2">
+          <label>
+            Put a device to sleep after
+            <select value={sleep} onChange={e => onSleep({ simSleep: Number(e.target.value) })}>
+              {[...new Set([0, 5, 15, 30, 60, sleep])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n ? `${n} min unused` : 'Never'}</option>)}
+            </select>
+          </label>
+          <label>
+            Keep running devices within
+            <select value={budget} onChange={e => onSleep({ simBudget: Number(e.target.value) })}>
+              {[...new Set([0, 25, 50, 75, budget])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n ? `${n}% of memory` : 'No limit'}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="muted small">Starting a device here when they'd go past it puts the idlest of Laki's to sleep first, or says which devices hold the room.</p>
+      </Group>
       {err && <p className="warn small">{err}</p>}
       <Group title="iOS" hint="Xcode's Simulator, on a Mac. idb adds taps, swipes and typing; without it the screen still shows" act={again}>
         {list('ios') ?? (busy && <p className="muted small">Checking…</p>)}
@@ -1148,7 +1176,7 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
     <Group title="Webhooks" hint="A POST from GitHub, Linear, a CI job or anything else starts the workflows and extensions on: webhook, its request as event.body. Each request is checked against its hook's secret">
       <div className="setting-box">
         {st?.hooks.map(h => (
-          <div key={h.name} className="switch-row">
+          <div key={h.name} className="switch-row in-order">
             <Says title={`${h.name} · ${HOOK_KINDS.find(k => k[0] === h.kind)?.[1] ?? h.kind}`} hint={h.url ?? h.local ?? 'starting…'} />
             <span className="grow" />
             {(h.url ?? h.local) && <IconButton icon="copy" title="Copy its URL" onClick={() => copy(h.url ?? h.local!)} />}
@@ -1158,7 +1186,7 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
             <IconButton icon="trash" title="Remove it" onClick={() => act(() => call('hookRm', { name: h.name }))} />
           </div>
         ))}
-        <div className="switch-row">
+        <div className="switch-row in-order">
           <input value={add.name} placeholder="a name: deploys" aria-label="Webhook name" spellCheck={false} onChange={e => setAdd({ ...add, name: e.target.value })} />
           <select value={add.kind} aria-label="Who sends it" onChange={e => setAdd({ ...add, kind: e.target.value as InHook['kind'] })}>
             {HOOK_KINDS.map(([k, label]) => (

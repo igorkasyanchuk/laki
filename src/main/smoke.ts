@@ -436,6 +436,122 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await nap(300)
     }, () => js<boolean>("(() => { const bs = [...document.querySelectorAll('.status button, .side-foot button, .phone-bar button')].filter(b => b.getBoundingClientRect().height > 0); return bs.length > 0 && bs.every(b => b.getBoundingClientRect().bottom <= innerHeight - 34) && (x => !x || (x.left >= 20 && x.left < 44))(document.querySelector('.tabbar > .side-show')?.getBoundingClientRect()) })()")],
     ['phone-safe-off', async () => (await js("['t', 'r', 'b', 'l'].forEach(k => document.documentElement.style.removeProperty(`--safe-${k}`))"), await size(1440, 900)), () => js<boolean>("!document.querySelector('.app.narrow')")],
+    // #7: the Board's other looks: every workspace as a planet around its project's sun, then as a house on its street
+    ['board-map', async () => (await key('Escape')(), await link('laki://board')(), await waitFor(() => has('.seg[aria-label="Look"]'), 'the looks'), await clickText('.seg[aria-label="Look"] button', 'Map')), '.am-sky .am-planet'],
+    ['board-village', () => clickText('.seg[aria-label="Look"] button', 'Village'), '.am-village .am-house'],
+    ['board-look-back', () => clickText('.seg[aria-label="Look"] button', 'Board'), '.board'],
+    // #10: Usage's Custom range: two days of its own, the chart and totals for exactly those
+    ['usage-custom', async () => (await key('Escape')(), await link('laki://usage')(), await waitFor(() => hasText('.seg button', 'Custom'), 'Custom'), await clickText('.seg button', 'Custom')), async () => (await js<number>("document.querySelectorAll('.usage-span input[type=date]').length")) === 2],
+    // #4: Phone pushes' What a push says; #6: Simulators' Sleep
+    ['push-says', async () => (await key('Escape')(), await link('laki://settings/webhook?spot=What a push says')()), () => js<boolean>("document.querySelectorAll('.seg[aria-label=\"What a push says\"] button').length === 3")],
+    ['sim-sleep', link('laki://settings/simulator?spot=Sleep'), async () => (await hasText('.settings-main', 'Sleep')) && (await js<number>("document.querySelectorAll('.settings-main select').length")) >= 2],
+    // #9: a star on a model in New workspace's model menu: the menu again has it under Favorites, first
+    ['model-star', async () => {
+      await key('Escape')()
+      await link('laki://new')()
+      await waitFor(() => has('.nw-pick[data-tip="Its model"]'), 'the model picker')
+      await click('.nw-pick[data-tip="Its model"]')()
+      await waitFor(() => js<boolean>("document.querySelectorAll('.menu-star').length > 1"), 'stars in the menu')
+      await js("document.querySelectorAll('.menu-star')[1].click()")
+      await js("(b => b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))(document.querySelector('.menu-backdrop'))") // the menu shut, New workspace stays
+      await waitFor(async () => !(await has('.menu')), 'the menu shut')
+      await waitFor(async () => !!(await rpc<View>('state')).settings.favModels?.length, 'favModels saved')
+      await click('.nw-pick[data-tip="Its model"]')()
+    }, () => hasText('.menu-item', 'Favorites · 1')],
+    ['model-star-off', async () => (await key('Escape')(), await rpc('settingsSet', { favModels: [] })), async () => !(await has('.menu'))],
+    // New workspace: the row over the prompt is where it's made only; the agent and the template are in the prompt's
+    // toolbar, what the template sends is the prompt card's last strip
+    ['nw-template', async () => {
+      await rpc('settingsSet', { templates: [{ name: 'code review', text: 'Run advanced code review for {{prompt}}' }] })
+      await link('laki://new')()
+      await waitFor(() => has('.nw-composer .prompt-tools .nw-pick[data-tip^="A prompt template"]'), 'the template pick')
+      await js("(t => (Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'https://github.com/acme/shop/pull/12'), t.dispatchEvent(new Event('input', { bubbles: true }))))(document.querySelector('.nw-composer textarea'))")
+      await click('.nw-composer .prompt-tools .nw-pick[data-tip^="A prompt template"]')()
+      await clickText('.menu-item', 'code review')
+    }, async () => (await hasText('.nw-composer > .template-preview', 'Run advanced code review for https://github.com/acme/shop/pull/12')) && (await has('.nw-composer .prompt-tools .nw-agent')) && !(await has('.nw-top .nw-agent'))],
+    ['nw-template-off', async () => (await clickText('.nw-foot button', 'Clear'), await rpc('settingsSet', { templates: [] })), async () => !(await has('.template-preview'))],
+    // #2: a codex chat's subagents in the Reader: each launch a row of its own (its task, its steps, its report), one done,
+    // one at work; the rollouts written as codex writes them (a child's session_meta names its parent)
+    ['reader-kids', async () => {
+      const dm = await named('dark-mode')
+      const tab = (await rpc<View>('state')).tabs.find(t => t.workspace === dm.id && t.kind === 'agent')!
+      const day = join(process.env.HOME ?? '', '.codex', 'sessions', '2026', '12', '02')
+      mkdirSync(day, { recursive: true })
+      const [me, k1, k2] = ['0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a51', '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a52']
+      const l = (type: string, payload: object) => `${JSON.stringify({ type, payload })}\n`
+      const call = (name: string, a: object, id: string) => l('response_item', { type: 'function_call', name, arguments: JSON.stringify(a), call_id: id })
+      const said = (id: string, out: string) => l('response_item', { type: 'function_call_output', call_id: id, output: out })
+      const sh = (cmd: string, id: string) => call('shell', { command: ['bash', '-lc', cmd] }, id)
+      const kid = (id: string, task: string) => l('session_meta', { id, source: { subagent: { thread_spawn: { parent_thread_id: me } } } }) + l('event_msg', { type: 'task_started' }) + l('event_msg', { type: 'user_message', message: task })
+      writeFileSync(join(day, `rollout-2026-12-02T10-00-00-${me}.jsonl`), l('session_meta', { id: me }) + l('event_msg', { type: 'user_message', message: 'add a dark mode: check the tests and the docs first' }) +
+        l('event_msg', { type: 'agent_message', message: 'Two helpers will look first: one runs the tests, one reads the docs.' }) + call('spawn_agent', { message: 'Run the test suite and report what fails' }, 'c1') + said('c1', JSON.stringify({ agent_id: k1 })) +
+        call('spawn_agent', { message: 'Read docs/ and list what mentions colors or themes' }, 'c2') + said('c2', JSON.stringify({ agent_id: k2 })) + l('event_msg', { type: 'agent_message', message: 'Waiting on both before I change any styles.' }))
+      writeFileSync(join(day, `rollout-2026-12-02T10-00-05-${k1}.jsonl`), kid(k1, 'Run the test suite and report what fails') + sh('npm test', 's1') + sh('npm test -- --grep theme', 's2') + l('event_msg', { type: 'task_complete', last_agent_message: 'All 48 tests pass. None covers the theme yet: **add one for the dark palette**.' }))
+      writeFileSync(join(day, `rollout-2026-12-02T10-00-06-${k2}.jsonl`), kid(k2, 'Read docs/ and list what mentions colors or themes') + sh('rg -il "color|theme" docs', 's3') + sh('sed -n 1,80p docs/styles.md', 's4'))
+      await rpc('hook', { tab: tab.id, state: 'done', payload: { 'thread-id': me, 'input-messages': ['add a dark mode: check the tests and the docs first'] } })
+      await waitFor(async () => (await rpc<View>('state')).tabs.find(t => t.id === tab.id)?.resumeId === me, 'its chat named')
+      await link(`laki://ws/${dm.id}?tab=${tab.id}`)()
+      await waitFor(() => has('.reader-switch button:last-child'), 'its Reader switch')
+      await click('.reader-switch button:last-child')()
+      await waitFor(() => js<boolean>("document.querySelectorAll('.rd-kid').length === 2"), 'two subagent rows', 15000)
+      await js("document.querySelector('.rd-kid')?.setAttribute('open', '')")
+    }, () => js<boolean>("[...document.querySelectorAll('.rd-kid')].some(e => e.textContent.includes('At work')) && !!document.querySelector('.rd-kid-report')")],
+    // #3: a page's sign-in (HTTP auth) as Laki's card, as main's page-ask brings a Browsers page's login; gone at its end
+    ['page-ask', async () => w.webContents.send('page-ask', { id: 990001, guest: -1, kind: 'login', host: 'staging.shop.test', realm: 'Staging', url: 'http://staging.shop.test/' }), () => js<boolean>("!!document.querySelector('.page-ask input[type=password]') && document.activeElement?.getAttribute('aria-label') === 'Username'")],
+    ['page-ask-end', async () => w.webContents.send('page-ask-end', 990001), async () => !(await has('.page-ask'))],
+    // #1: a workspace started from a GitHub issue has the Issue tab: the issue, its labels, its comments, a box to comment
+    ['issue-tab', async () => {
+      const gh = join(process.env.HOME ?? '', 'gh')
+      mkdirSync(gh, { recursive: true })
+      const url = 'https://github.com/acme/shop/issues/412'
+      writeFileSync(join(gh, 'issue.json'), JSON.stringify({ number: 412, title: 'Login redirect loops on Safari', body: 'After sign-in Safari goes back to /login', url }))
+      const note = (login: string, at: string, body: string) => ({ author: { login }, createdAt: at, body, bodyHTML: `<p>${body}</p>`, url: `${url}#issuecomment-${at.length}` })
+      writeFileSync(join(gh, 'issueview.json'), JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: 'Issue', id: 'I_demo412', number: 412, title: 'Login redirect loops on Safari', url, state: 'OPEN', createdAt: '2026-11-29T10:00:00Z', author: { login: 'ana' },
+        body: 'After sign-in **Safari 17** goes back to `/login`, again and again. Chrome and Firefox are fine.\n\n1. Sign in\n2. Get sent to /login', bodyHTML: '<p>After sign-in</p>', labels: { nodes: [{ name: 'bug', color: 'd73a4a' }, { name: 'p1', color: 'fbca04' }] },
+        comments: { totalCount: 2, nodes: [note('igor', '2026-11-30T09:12:00Z', 'Repro on 17.2, not on 16. The session cookie comes back without SameSite.'), note('ana', '2026-12-01T16:40:00Z', 'Same on iPad. Happy to test a build.')] } } } } }))
+      const proj = (await rpc<View>('state')).projects.find(p => !p.kind)!
+      const iw = await rpc('wsNew', { project: proj.id, preset: 'none', name: 'safari-login', issue: url })
+      await waitFor(() => has(row(iw.id)), 'its row') // the window's view has it: a link before that finds no workspace
+      await link(`laki://ws/${iw.id}`)()
+      await rpc('uiDo', { do: 'panel', panel: 'files' })
+      await waitFor(() => has('[role=tab][aria-label="Issue"]'), 'the Issue tab')
+      await click('[role=tab][aria-label="Issue"]')()
+    }, '.sp-issue-title'],
+    // #8: the Canvas tab: three frames on a workspace's canvas (two phone screens and a desktop page) at their sizes, the
+    // panel wide for them; its right click has Keep as artifact
+    ['canvas', async () => {
+      const cw = await named('safari-login')
+      const phone = (h: string, p: string, b: string) => `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:16px system-ui;background:#f6f4ff;color:#1d1b2c}main{padding:72px 28px}h1{font-size:30px;margin:0 0 12px}p{color:#5b5873;line-height:1.5}input{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:14px;border:1px solid #d6d2ea;border-radius:12px;font:inherit}button{width:100%;margin-top:18px;padding:15px;border:0;border-radius:12px;background:#6c4cf5;color:#fff;font:600 16px system-ui}</style><main><h1>${h}</h1><p>${p}</p>${b}</main>`
+      const desk = '<!doctype html><meta charset="utf-8"><style>body{margin:0;font:18px system-ui;color:#14121f}nav{display:flex;gap:28px;padding:24px 64px;align-items:center}nav b{margin-right:auto;font-size:22px}header{padding:110px 64px;background:linear-gradient(135deg,#6c4cf5,#a684ff);color:#fff}h1{font-size:64px;margin:0 0 18px;max-width:780px}a.cta{display:inline-block;margin-top:24px;padding:16px 28px;border-radius:12px;background:#fff;color:#6c4cf5;font-weight:600;text-decoration:none}section{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;padding:56px 64px}section div{padding:28px;border-radius:16px;background:#f6f4ff}</style>' +
+        '<nav><b>Shop</b><span>Pricing</span><span>Docs</span><span>Sign in</span></nav><header><h1>Checkout that just works, on every browser.</h1><p>One line to add, no redirects to fix.</p><a class="cta" href="#">Start free</a></header><section><div><b>Fast</b><p>Pays in two taps.</p></div><div><b>Safe</b><p>Cookies done right.</p></div><div><b>Everywhere</b><p>Safari too.</p></div></section>'
+      await rpc('canvasPut', { ws: cw.id, frames: [
+        { name: 'sign-in', title: 'Sign in', html: phone('Welcome back', 'Sign in to pick up your cart where you left it.', '<input placeholder="Email"><input placeholder="Password" type="password"><button>Sign in</button>') },
+        { name: 'signed-in', title: 'Signed in', html: phone('You’re in', 'Your cart has 3 items. Safari keeps you signed in now.', '<button>Go to the cart</button>') },
+        { name: 'landing', title: 'Landing', size: 'desktop', html: desk },
+      ] })
+      await waitFor(async () => (await rpc<View>('state')).workspaces.find(x => x.id === cw.id)?.canvas === 3, 'its 3 frames counted')
+      await js("localStorage.setItem('laki.panelW', '900'); localStorage.setItem('laki.panel', 'true')")
+      w.webContents.reload() // the panel wide for them: its width is read as the window loads
+      await waitFor(() => has(row(cw.id)), 'its row', 15000)
+      await link(`laki://ws/${cw.id}`)()
+      await waitFor(() => has('[role=tab][aria-label="Canvas"]'), 'the Canvas tab')
+      await click('[role=tab][aria-label="Canvas"]')()
+      await waitFor(() => js<boolean>("document.querySelectorAll('.cv-frame iframe').length === 3"), 'its 3 frames drawn', 15000)
+      await nap(1500) // the frames' pages painted
+    }, () => js<boolean>("(f => f.length === 3 && f.every(e => e.getBoundingClientRect().width > 20))([...document.querySelectorAll('.cv-frame')])")],
+    ['canvas-menu', () => ctx('.cv-frame:nth-child(3)'), () => hasText('.menu-item', 'Keep as artifact')],
+    ['canvas-keep', async () => (await clickText('.menu-item', 'Keep as artifact'), await js("localStorage.setItem('laki.panelW', '340')")), () => hasText('.cv-say', 'Kept as landing.html')],
+    // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
+    // moves it to main-backup and main to origin's, with Undo
+    ['base-stray', async () => {
+      const repo = (await rpc<View>('state')).projects.find(p => !p.kind)!.path
+      const main = spawnSync('git', ['-C', repo, 'symbolic-ref', '--short', 'HEAD'], { encoding: 'utf8' }).stdout.trim()
+      const r = spawnSync('git', ['-C', repo, 'update-ref', `refs/remotes/origin/${main}`, `${main}~1`], { encoding: 'utf8' })
+      if (r.status !== 0) throw new Error(`git update-ref: ${r.stderr}`)
+      await key('Escape')()
+      await link('laki://new')()
+    }, () => hasText('.nw-stray', 'only on your local')],
+    ['base-sync', () => clickText('.nw-stray button', 'Sync'), () => hasText('.nw-stray', 'synced')],
     // U4, last (it empties the world): no project, Welcome; the demo's gh is signed out: its row has Sign in, what passes one line
     ['welcome', async () => {
       for (const w of (await rpc<View>('state')).workspaces) await rpc('wsRm', { id: w.id }).catch(() => {})

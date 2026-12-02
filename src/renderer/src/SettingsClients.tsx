@@ -238,7 +238,7 @@ export function BrowserGate({ mode, allow, onMode, onAllow }: { mode?: string; a
   useEffect(() => void api.call<GateLog[]>('browserGateLog').then(setLog, () => setLog([])), [])
   return (
     <Group title="Agent browser" hint="Before an agent's step in laki browser that looks consequential (pay, send or post, delete, change an account), a card asks you: Allow once, Always on this site, Deny. A denial tells the agent not to try again and to ask you">
-      <label>
+      <label className="row">
         Ask first
         <select value={mode ?? 'risky'} onChange={e => onMode(e.target.value === 'risky' ? undefined : (e.target.value as 'off' | 'forms'))}>
           <option value="risky">Risky steps</option>

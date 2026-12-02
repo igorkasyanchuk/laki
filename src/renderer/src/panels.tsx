@@ -874,15 +874,49 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   useEffect(() => void (project && !proj && set({ project })), [project])
   useEffect(() => {
     if (!p.project) return
+    setStray(undefined)
+    setSynced(undefined)
+    setSyncErr('')
     api.call('branches', { project: p.project }).then(
       r => {
         setBranches(r.branches)
         setCurrent(r.current)
+        setStray(r.stray)
         setP(x => ({ ...x, base: x.base && r.branches.includes(x.base) ? x.base : r.main || r.current })) // a draft's or a link's, if the branch is still there; else the repo's main one (an older daemon: its checkout's)
       },
       () => setBranches([]),
     )
   }, [p.project])
+  // #5: commits only on the local main (branches' stray): a worktree off it carries them. Sync moves them to a backup
+  // branch and main to origin's (baseSync); its card says where they went, with Undo
+  const [stray, setStray] = useState<{ branch: string; n: number; at: string }>()
+  const [synced, setSynced] = useState<{ branch: string; backup: string; n: number; was: string; to: string; undone?: boolean }>()
+  const [syncErr, setSyncErr] = useState('')
+  const syncBase = (undo?: boolean) =>
+    void api.call<{ branch: string; backup: string; n: number; was: string; to: string }>('baseSync', undo && synced ? { project: p.project, branch: synced.branch, undo: synced } : { project: p.project, branch: stray!.branch, at: stray!.at }).then(
+      r => (setSyncErr(''), undo ? (setSynced(s => s && { ...s, undone: true }), setStray(x => x ?? (synced && { branch: synced.branch, n: synced.n, at: synced.was }))) : (setSynced(r), setStray(undefined))),
+      e => setSyncErr(String(e?.message ?? e)),
+    )
+  const strayLine = !p.local && !plain && !inCs && ((stray && p.base === stray.branch) || synced) && (
+    <div className="small nw-warn nw-stray">
+      {synced && !synced.undone ? (
+        <>
+          <Icon name="check" size={12} /> {synced.branch} synced, your {synced.n === 1 ? 'commit is' : `${synced.n} commits are`} on {synced.backup}.{' '}
+          <button type="button" className="link small" data-tip={`${synced.branch} back where it was, while it's still where Sync left it`} onClick={() => syncBase(true)}>
+            Undo
+          </button>
+        </>
+      ) : stray && p.base === stray.branch ? (
+        <>
+          <Icon name="alertCircle" size={12} /> {stray.n} commit{stray.n === 1 ? '' : 's'} only on your local {stray.branch}: a new worktree off it carries {stray.n === 1 ? 'it' : 'them'}.{' '}
+          <button type="button" className="link small" data-tip={`Moves ${stray.n === 1 ? 'it' : 'them'} to a new branch ${stray.branch}-backup, and ${stray.branch} to origin/${stray.branch}`} onClick={() => syncBase()}>
+            Sync
+          </button>
+        </>
+      ) : null}
+      {syncErr && <span className="warn"> {syncErr}</span>}
+    </div>
+  )
   // while it's made: how long so far, for the progress line (a worktree, copied files, an agent: seconds, more in a big repo)
   const [secs, setSecs] = useState(0)
   const strip = useRef<HTMLDivElement>(null)
@@ -1014,17 +1048,30 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   }
   const pickEffort = (x: string) => (set({ effort: x }), mk && void api.call('settingsSet', { modelEfforts: { ...view.settings.modelEfforts, [effortKey(p.model)]: x } }).catch(() => {}))
   const modelRow = canModel && (ownModel || (!!typed && !models.includes(typed))) // the menu has the rest: one picker, not two
-  const modelMenu = (e: MouseEvent) =>
+  // Favorites (settings.favModels, `<agent>:<model>`): a star on a row; the starred ones first, under their own head
+  // (a click on it folds them: favFolded), the rest under Model as before
+  const favs = view.settings.favModels ?? []
+  const favKey = (m: string) => `${mk}:${m}`
+  const modelMenu = (e: MouseEvent) => {
+    let now = favs // what the stars set while it's open: each from the last one's list, not the menu's first
+    const setFav = (m: string, on: boolean) => ((now = on ? [...now.filter(k => k !== favKey(m)), favKey(m)] : now.filter(k => k !== favKey(m))), void api.call('settingsSet', { favModels: now }).catch(() => {}))
+    const all = [...models, ...(typed && !models.includes(typed) ? [typed] : [])]
+    const row = (m: string) => (x => ({ label: m, mono: true, sub: x ? [x.name, x.sub].filter(Boolean).join(' · ') : MODEL_SAYS[m]?.[0], pill: MODEL_SAYS[m]?.[1] ?? (x?.def ? 'default' : undefined), tone: MODEL_SAYS[m]?.[2], hint: typed === m ? ON : undefined, ...(mk && { star: { on: favs.includes(favKey(m)), set: (on: boolean) => setFav(m, on) } }), run: () => pickModel(m) }) as MenuItem)(said?.find(y => y.id === m))
+    const starred = mk ? favs.filter(k => k.startsWith(`${mk}:`)).map(k => k.slice(mk.length + 1)) : [] // in the order starred, one it no longer lists too (a gateway's)
+    const folded = !!view.settings.favFolded
+    const favItems: MenuItem[] = starred.length ? [{ label: `Favorites · ${starred.length}`, icon: folded ? 'chevronRight' : 'chevron', tip: folded ? 'Show your starred models' : 'Fold them away', run: () => void api.call('settingsSet', { favFolded: !folded }).catch(() => {}) }, ...(folded ? [] : starred.map(row)), null] : []
     openMenu(
       e,
       [
         { filter: 'Type to filter…' },
+        ...favItems,
         { head: 'Model' },
         { label: 'default', mono: true, sub: `Whatever ${ag ? AGENT_NAMES[ag] : (prof?.name ?? 'the agent')} picks`, hint: !typed ? ON : undefined, run: () => pickModel(undefined) },
-        ...[...models, ...(typed && !models.includes(typed) ? [typed] : [])].map(m => (x => ({ label: m, mono: true, sub: x ? [x.name, x.sub].filter(Boolean).join(' · ') : MODEL_SAYS[m]?.[0], pill: MODEL_SAYS[m]?.[1] ?? (x?.def ? 'default' : undefined), tone: MODEL_SAYS[m]?.[2], hint: typed === m ? ON : undefined, run: () => pickModel(m) }) as MenuItem)(said?.find(y => y.id === m))),
+        ...all.filter(m => !starred.includes(m)).map(row),
         { label: 'Another model by name…', icon: 'pencil', foot: true, run: () => (setOwnModel(true), setAdv(true), setTimeout(() => modelBox.current?.focus())) },
       ],
     )
+  }
   const effortMenu = (e: MouseEvent) =>
     openMenu(e, [{ head: 'Effort' }, { label: 'default', mono: true, sub: 'The model’s own', hint: !p.effort ? ON : undefined, run: () => pickEffort('') }, ...(efforts ?? []).map(x => ({ label: x, mono: true, hint: p.effort === x ? ON : undefined, run: () => pickEffort(x) }) as MenuItem)])
   // how freely it acts: unset, the agent asks as it always does
@@ -1058,42 +1105,46 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     )
   const other = OTHER_AGENTS.find(o => o[0] === p.preset)
   const cap = (x: string) => x[0].toUpperCase() + x.slice(1)
-  // the row over the prompt, its right end: the template and what starts
-  const pickers = (
-    <>
-      {prompting && templates.length > 0 && (
-        <button type="button" className="nw-pick" aria-haspopup="menu" data-tip="A prompt template: your words go into it" onClick={tplMenu}>
-          <Icon name="file" />
-          <span>{tpl ? templates[ti].name || '(no name)' : 'Template'}</span>
-          <Icon name="chevron" size={11} />
-        </button>
-      )}
-      <button type="button" className="nw-pick nw-agent" aria-haspopup="menu" data-tip="What starts in its first tab" onClick={agentMenu}>
-        <Icon name={other?.[2] ?? 'agent'} />
-        <span>{other?.[1] ?? p.preset}</span>
-        <Icon name="chevron" size={11} />
-      </button>
-    </>
+  // the prompt's toolbar, after +: who does it (the agent, its model, effort and permission mode), then the template.
+  // The row over the prompt is only where it's made.
+  const agentPick = (
+    <button type="button" className="nw-pick nw-agent" aria-haspopup="menu" data-tip="What starts in its first tab" onClick={agentMenu}>
+      <Icon name={other?.[2] ?? 'agent'} />
+      <span>{other?.[1] ?? p.preset}</span>
+      <Icon name="chevron" size={11} />
+    </button>
   )
-  // the prompt's toolbar, after +: the agent's model, effort and permission mode
-  const lead = canModel && (
+  const tplPick = prompting && templates.length > 0 && (
+    <button type="button" className={`nw-pick ${tpl ? 'on' : ''}`} aria-haspopup="menu" data-tip="A prompt template: your words go into it" onClick={tplMenu}>
+      <Icon name="file" />
+      <span>{tpl ? templates[ti].name || '(no name)' : 'Template'}</span>
+      <Icon name="chevron" size={11} />
+    </button>
+  )
+  const lead = (
     <>
-      <button type="button" className="nw-pick" aria-haspopup="menu" data-grow-menu data-tip="Its model" onClick={modelMenu}>
-        <span>{typed ? (models.includes(typed) ? cap(typed) : typed) : 'Default model'}</span>
-        <Icon name="chevron" size={11} />
-      </button>
-      {!!efforts?.length && (
-        <button type="button" className="nw-pick" aria-haspopup="menu" data-tip="How hard it thinks" onClick={effortMenu}>
-          <span>{p.effort ? cap(p.effort) : 'Default effort'}</span>
-          <Icon name="chevron" size={11} />
-        </button>
+      {agentPick}
+      {canModel && (
+        <>
+          <button type="button" className="nw-pick" aria-haspopup="menu" data-grow-menu data-tip="Its model" onClick={modelMenu}>
+            <span>{typed ? (models.includes(typed) ? cap(typed) : typed) : 'Model'}</span>
+            <Icon name="chevron" size={11} />
+          </button>
+          {!!efforts?.length && (
+            <button type="button" className="nw-pick" aria-haspopup="menu" data-tip={p.effort ? 'How hard it thinks' : "How hard it thinks: the agent's default"} onClick={effortMenu}>
+              <span>{p.effort ? cap(p.effort) : 'Effort'}</span>
+              <Icon name="chevron" size={11} />
+            </button>
+          )}
+          {perms.length > 0 && !ownPerm && (
+            <button type="button" className={`nw-pick ${perm?.[0] === 'bypassPermissions' ? 'warn' : ''}`} aria-haspopup="menu" data-tip={perm ? perm[2] : 'Permission mode: how freely it acts'} onClick={permMenu}>
+              <span>{perm?.[1] ?? 'Ask first'}</span>
+              <Icon name="chevron" size={11} />
+            </button>
+          )}
+        </>
       )}
-      {perms.length > 0 && !ownPerm && (
-        <button type="button" className={`nw-pick ${perm?.[0] === 'bypassPermissions' ? 'warn' : ''}`} aria-haspopup="menu" data-tip={perm ? perm[2] : 'Permission mode: how freely it acts'} onClick={permMenu}>
-          <span>{perm?.[1] ?? 'Ask first'}</span>
-          <Icon name="chevron" size={11} />
-        </button>
-      )}
+      {tplPick}
     </>
   )
   const fast = canModel && ag && FAST[ag] && (
@@ -1155,7 +1206,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             )}
           </h2>
         )}
-        {/* the row over the prompt: where it's made on the left, what starts on the right */}
+        {/* the row over the prompt: where it's made (what starts is in the prompt's toolbar) */}
         <div className="nw-top">
           <button type="button" className="nw-pick nw-proj" aria-haspopup="menu" data-tip="Its project, and where in the sidebar: first in it, or in one of its groups" onClick={placeMenu}>
             <ProjectMark p={proj} or={plain ? 'folder' : 'fork'} size={14} />
@@ -1210,7 +1261,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
           {canName && (
             <label className="nw-pick nw-base">
               <Icon name="pencil" />
-              <input className="nw-chip-input" value={p.name ?? ''} placeholder={prompting && p.prompt?.trim() ? 'name: from the prompt' : 'name'} aria-label="Name" spellCheck={false} onChange={e => set({ name: e.target.value })} />
+              <input className="nw-chip-input" value={p.name ?? ''} placeholder="name" aria-label="Name" data-tip={prompting ? 'Its name: left empty, one from the prompt' : 'Its name'} spellCheck={false} onChange={e => set({ name: e.target.value })} />
             </label>
           )}
           {(modelRow || canRace || capRow) && (
@@ -1219,7 +1270,6 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               <Icon name={adv ? 'chevronUp' : 'chevron'} size={11} />
             </button>
           )}
-          <span className="nw-top-end">{pickers}</span>
         </div>
         <div className="nw-card nw-composer">
           {prompting ? (
@@ -1237,7 +1287,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               rows={8}
               placeholder="Message the agent: paste or drop screenshots and files"
               improve={!askOff && hasCap(view, 'prompt.improve') && { project: p.project }}
-              lead={lead || <span />}
+              lead={lead}
               tools={
                 <>
                   <button type="button" className={`ib nw-fast nw-ask ${qs ? 'on' : ''}`} aria-label="Ask me first" disabled={!!askOff || !p.prompt?.trim() || asking === 'asking'} data-tip={askOff || (p.prompt?.trim() ? `Ask me first: Laki AI's questions on the task, before the agent starts (${keyShow(keyMap(view.settings.keys).askFirst) || 'no key'})` : 'Write the task first')} onClick={() => void askFirst()}>
@@ -1260,12 +1310,18 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
                 <div className="nw-quiet">{p.preset === 'shell' ? 'A shell tab, in the workspace’s folder.' : p.preset === 'none' ? 'No tabs: the workspace opens empty, for you to start what you like.' : `${p.preset} runs its own command: no prompt.`}</div>
               )}
               <div className="prompt-tools">
+                {agentPick}
                 <span className="prompt-tools-end">{send}</span>
               </div>
             </>
           )}
+          {tpl && prompting && (
+            <div className="template-preview muted small" data-tip="What the agent gets: your words in the template">
+              {filled || ' '}
+            </div>
+          )}
         </div>
-        {tpl && prompting && <div className="template-preview muted small">{filled || ' '}</div>}
+        {strayLine}
         {ag === 'claude' &&
           (m =>
             m &&

@@ -634,3 +634,14 @@ test("laki backup and restore: a note and a workflow come back in another world;
   assert.match(r.err, /not a Laki backup: it has a hard link \(.*notes\/b\.json link to /)
   assert.equal(stages(), 0, 'nothing was extracted')
 })
+
+test('laki usage: --from and --to are its days (both counted), checked', async t => {
+  const rig = await fresh(t)
+  const r = await rig.cli('usage', '--from', '2026-11-01', '--to', '2026-11-30')
+  assert.equal(r.code, 0, r.err)
+  assert.match(r.out, /^2026-11-01 to 2026-11-30: ≈ \$0\.00 · 0 tokens/)
+  const j = JSON.parse((await rig.cli('usage', '--from', '2026-11-01', '--to', '2026-11-30', '--json')).out)
+  assert.deepEqual([j.from, j.to, j.total], ['2026-11-01', '2026-11-30', { tokens: 0, cost: 0 }])
+  assert.match((await rig.cli('usage', '--from', '2026-12-05', '--to', '2026-12-01')).err, /--from 2026-12-05 is after --to 2026-12-01/)
+  assert.match((await rig.cli('usage', '--from', 'yesterday')).err, /--from: a day, YYYY-MM-DD/)
+})

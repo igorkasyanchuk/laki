@@ -256,6 +256,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   a({ id: 'themes', label: 'Themes: change how Laki looks', icon: 'palette', run: () => setDialog({ section: 'appearance', spot: 'Theme' }) }) // Settings › Appearance, at its Theme card, lit
   a({ id: 'schedules', label: 'Scheduled tasks', icon: 'clock', run: () => setDialog('schedules') })
   a({ id: 'board', label: 'Board: every workspace by where it is, and to-dos', icon: 'board', run: () => setDialog('board') })
+  a({ id: 'agentMap', label: 'Agent map: every workspace as a star map or a village, what needs you in the corner', icon: 'globe', run: () => (localStorage.setItem('laki.boardLook', 'map'), window.dispatchEvent(new CustomEvent('laki-board-look', { detail: 'map' })), setDialog('board')) }) // #7: the Board's Map
   if (!achKept.off) a({ id: 'achievements', label: 'Achievements: what to try next', icon: 'trophy', run: () => setDialog('achievements') })
   if (specsOn) a({ id: 'specs', label: 'Specs & Brainstorms: requirements to implement, ideas to explore', icon: 'spec', run: () => setDialog({ specs: '' }) })
   if (flowsOn) a({ id: 'workflows', label: 'Workflows: blocks Laki runs for a task, and their runs', icon: 'flow', run: () => setDialog({ workflows: '' }) })

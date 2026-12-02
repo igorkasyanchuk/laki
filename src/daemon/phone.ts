@@ -146,7 +146,7 @@ export const tgDrop = () => awaiting.forEach((a, k) => (a.hook ? Object.assign(a
 // a tab's pushed ask answered some other way (a Telegram reply's number): its message says what was picked
 export const pickedFor = (tab: string, said: string) => awaiting.forEach((a, k) => a.tab === tab && gone(k, said))
 // the webhook's taps come back: Answer from the phone where they can (answerOk), never with titles only
-const hookAnswers = (w: Webhook) => !!w.answer && answerOk(w) && w.detail !== 'titles' && (w.format === 'webpush' || ((w.format ?? 'ntfy') === 'ntfy' && !!w.replyTopic))
+const hookAnswers = (w: Webhook) => !!w.answer && answerOk(w) && !w.detail && (w.format === 'webpush' || ((w.format ?? 'ntfy') === 'ntfy' && !!w.replyTopic))
 // still asking what it pushed: a tab's menu on screen, a run's wait (workflow.ts' waitKey); remote access's Keep until
 // its until (15 minutes)
 const stillAsks = (a: { tab?: string; flow?: string; keep?: boolean; key: string }) =>

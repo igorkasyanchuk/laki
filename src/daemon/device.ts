@@ -6,11 +6,12 @@
 // ponytail: the first booted simulator only (no --udid); an app's frontmost window only
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { homedir, tmpdir, totalmem } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { DEVICE_OPS, SIM_OPS, type SimCheck, type SimDev } from '../shared/types.ts'
-import { imageSave, onPath, state } from './core.ts'
+import { changed, imageSave, log, onPath, state } from './core.ts'
+import { memLevel } from './resources.ts'
 
 const run = promisify(execFile)
 const said = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message || e).trim().split('\n').slice(-3).join(' ')
@@ -77,6 +78,9 @@ async function bootedSims(): Promise<{ udid: string; name: string }[]> {
   return Object.values(JSON.parse(r.stdout).devices as Record<string, { udid: string; name: string; state: string }[]>).flat().filter(x => x.state === 'Booted')
 }
 async function booted(): Promise<{ udid: string; name: string }> {
+  // #6: none up, one Laki put to sleep: woken for laki screen, as a look wakes it
+  const sleeper = !(await bootedSims()).length && [...asleep].find(([, a]) => a.os === 'ios')?.[0]
+  if (sleeper) await wake(sleeper, true)
   const d = (await bootedSims())[0]
   if (!d) throw new Error('no iOS Simulator is booted: open Simulator, or xcrun simctl boot <device>')
   return d
@@ -253,7 +257,9 @@ async function simDevices(): Promise<{ devices: SimDev[]; why: string[] }> {
   devices.sort((a, b) => +b.on - +a.on || (a.os === b.os ? newer(a, b) : a.os === 'ios' ? -1 : 1) || a.name.localeCompare(b.name, undefined, { numeric: true }))
   return { devices, why }
 }
-async function power(op: 'start' | 'stop', id: string) {
+async function power(op: 'start' | 'stop', id: string, mine = false) {
+  if (mine && op === 'start') await room(AVD_ID.test(id) ? 'android' : 'ios', id) // #6: a start you asked for: within the budget
+  if (op === 'stop') for (const k of [id, ...[...asleep.keys()].filter(k => !!asleep.get(k)?.avd && AVD_ID.exec(id)?.[1] === asleep.get(k)?.avd)]) asleep.delete(k), used.delete(k) // stopped on purpose: not asleep, nor Laki's once it's up again (an emulator by its AVD)
   const avd = AVD_ID.exec(id)
   if (avd) {
     if (op === 'start') {
@@ -275,6 +281,89 @@ async function power(op: 'start' | 'stop', id: string) {
     if (!/current state: (Booted|Shutdown)/i.test(m)) throw new Error(`xcrun simctl: ${m}`) // already as asked
   })
   return { ok: true }
+}
+
+// #6: devices asleep when nobody uses them, within a memory budget. used: when each running device was last watched (a
+// frame), driven (tap, swipe, type, key, a shot) or woken through Laki: Laki's to put to sleep, after Settings ›
+// Simulators' minutes (15; 5 under memory pressure, 1 critical), never while a process names it (xcodebuild
+// -destination id=…, simctl … <udid>, adb -s <serial>: a build or test at work). One never used through Laki is left
+// alone, and so is one Laki put to sleep that came back up without it (Xcode's, the user's): it's theirs again.
+// asleep: what Laki shut down, listed with asleep: true, woken by the next look, tap or laki screen. A start through
+// Laki keeps the running ones within the budget (half the memory): the idlest of Laki's go first, else it says which
+// hold the room. ponytail: a device's memory by estimate (an iOS Simulator ~2.2 GB, an emulator ~4 GB), not measured;
+// an emulator wakes under a new serial when another took its port (the panel then picks it again)
+const used = new Map<string, number>()
+const asleep = new Map<string, { name: string; os: 'ios' | 'android'; avd?: string; at: number; waking?: boolean }>()
+const MB_OF = { ios: 2200, android: 4000 }
+type Live = { key: string; id: string; name: string; os: 'ios' | 'android' }
+async function liveDevs(): Promise<Live[]> {
+  const [ios, droid] = await Promise.allSettled([process.platform === 'darwin' ? bootedSims() : Promise.resolve([]), droidDevices()])
+  return [
+    ...(ios.status === 'fulfilled' ? ios.value.map(d => ({ key: `ios:${d.udid}`, id: d.udid, name: d.name, os: 'ios' as const })) : []),
+    ...(droid.status === 'fulfilled' ? droid.value.ready.filter(d => /^emulator-\d+$/.test(d.serial)).map(d => ({ key: `android:${d.serial}`, id: d.serial, name: d.name, os: 'android' as const })) : []),
+  ]
+}
+// the processes that name a device, not its own (the simulator's launchd_sim and its apps run from its folder; the
+// emulator's qemu): a build, a test run, an agent's simctl or adb at work on it
+async function namedBy(): Promise<string[]> {
+  const r = await run('ps', ['-axo', 'command='], { maxBuffer: 16 << 20 }).catch(() => ({ stdout: '' }))
+  return r.stdout.split('\n').filter(l => l && !/CoreSimulator\/Devices\/|launchd_sim|Simulator\.app\/|qemu-system|\/emulator\/|\bps -axo/.test(l))
+}
+const inUse = (d: Live, procs: string[]) => procs.some(l => (d.os === 'ios' ? l.includes(d.id) : new RegExp(`(-s\\s+|ANDROID_SERIAL=)${d.id}\\b`).test(l)))
+async function sleepDev(d: Live, why: string) {
+  if (d.os === 'ios') await power('stop', `ios:${d.id}`)
+  else await adb(d.id, ['emu', 'kill'], 10000)
+  used.delete(d.key)
+  asleep.set(d.key, { name: d.name, os: d.os, ...(d.os === 'android' && { avd: d.name.replace(/ /g, '_') }), at: Date.now() })
+  log(`sim: ${d.name} asleep (${why})`)
+  changed()
+}
+// a device Laki put to sleep, up again (wait: till it's booted, a wake under way too; else started and answered at once)
+const wakes = new Map<string, Promise<void>>()
+async function wake(key: string, wait = false) {
+  const a = asleep.get(key)
+  let up = wakes.get(key)
+  if (!up && a) {
+    a.waking = true
+    up = liveDevs()
+      .then(live => (live.some(d => d.key === key || (d.os === 'android' && d.name === a.name)) ? undefined : power('start', a.os === 'ios' ? key : `avd:${a.avd}`))) // up already (Xcode's, Settings' Start): awake
+      .then(() => void (asleep.delete(key), used.set(key, Date.now()), log(`sim: ${a.name} awake`), changed()))
+      .catch(e => void ((a.waking = false), log(`sim: ${a.name} didn't wake: ${(e as Error).message}`)))
+      .finally(() => wakes.delete(key))
+    wakes.set(key, up)
+  }
+  if (wait) await up
+}
+const touch = (key: string) => void (asleep.has(key) ? wake(key) : used.set(key, Date.now()))
+// every minute (main.ts' ticks): the devices Laki used, idle past their minutes and named by no process, to sleep
+export async function simSweep(now = Date.now()) {
+  const mins = state.settings?.simSleep ?? 15
+  if (!mins || (!used.size && !asleep.size)) return
+  const live = await liveDevs()
+  for (const k of used.keys()) if (!wakes.has(k) && !live.some(d => d.key === k)) used.delete(k) // down without Laki (Xcode, Simulator): not Laki's to put to sleep once it's up again
+  for (const [k, a] of asleep) if (!a.waking && live.some(d => d.key === k || (d.os === 'android' && d.name === a.name))) asleep.delete(k), changed() // up again without Laki: theirs
+  const idle = (memLevel() >= 2 ? 1 : memLevel() >= 1 ? Math.min(5, mins) : mins) * 60_000
+  const due = live.filter(d => used.has(d.key) && now - used.get(d.key)! >= idle)
+  if (!due.length) return
+  const procs = await namedBy()
+  for (const d of due) if (!inUse(d, procs)) await sleepDev(d, `unused ${Math.round((now - used.get(d.key)!) / 60_000)} min`).catch(e => log(`sim: ${d.name} didn't sleep: ${(e as Error).message}`))
+}
+// a start through Laki: room for one more within the budget, the idlest of Laki's put to sleep first
+async function room(os: 'ios' | 'android', id: string) {
+  const pct = state.settings?.simBudget ?? 50
+  if (!pct) return
+  const budget = (totalmem() / (1 << 20)) * (pct / 100)
+  const live = await liveDevs()
+  if (live.some(d => d.key === id || (d.os === 'android' && `avd:${d.name.replace(/ /g, '_')}` === id))) return // up already: it takes no more room
+  let sum = live.reduce((n, d) => n + MB_OF[d.os], MB_OF[os])
+  if (sum <= budget) return
+  const procs = await namedBy()
+  const mine = live.filter(d => used.has(d.key) && !inUse(d, procs))
+  const go: Live[] = [] // the idlest of Laki's first, only as many as make the room
+  for (const d of [...mine].sort((a, b) => used.get(a.key)! - used.get(b.key)!)) if (sum > budget) go.push(d), (sum -= MB_OF[d.os])
+  // not enough even with all of Laki's asleep: none put to sleep for nothing
+  if (sum > budget) throw new Error(`no room for another ${os === 'ios' ? 'simulator' : 'emulator'} within ${pct}% of memory: ${live.filter(d => !mine.includes(d)).map(d => d.name).join(', ')} hold it (Settings › Simulators › Keep devices within)`)
+  for (const d of go) await sleepDev(d, 'room for another')
 }
 
 const deviceOf = (id: unknown) => {
@@ -325,8 +414,8 @@ export async function sim(p: { op: string; device?: string; x?: unknown; y?: unk
   const op = p.op as (typeof SIM_OPS)[number]
   if (!SIM_OPS.includes(op)) throw new Error(`sim: ${p.op}? one of ${SIM_OPS.join(', ')}`)
   if (op === 'check') return { checks: (await Promise.all([iosChecks(), droidChecks()])).flat() }
-  if (op === 'devices') return simDevices()
-  if (op === 'start' || op === 'stop') return power(op, String(p.device ?? ''))
+  if (op === 'devices') return simDevices().then(r => ({ ...r, devices: r.devices.map(d => (asleep.has(d.id) || [...asleep.values()].some(a => !!a.avd && `avd:${a.avd}` === d.id) ? { ...d, asleep: true as const } : d)) }))
+  if (op === 'start' || op === 'stop') return power(op, String(p.device ?? ''), true)
   if (op === 'list') {
     const devices: { id: string; name: string; os: 'ios' | 'android' }[] = []
     const why: string[] = [] // what keeps one kind (or one phone) from being listed
@@ -339,9 +428,12 @@ export async function sim(p: { op: string; device?: string; x?: unknown; y?: unk
       for (const d of droid.value.ready) devices.push({ id: `android:${d.serial}`, name: d.name, os: 'android' })
       for (const s of droid.value.asks) why.push(`Android: ${asking(s)}`)
     }
-    return { devices, why }
+    // #6: the ones Laki put to sleep, after the running ones: picked, a look wakes it
+    return { devices: [...devices, ...[...asleep].filter(([k]) => !devices.some(d => d.id === k)).map(([id, a]) => ({ id, name: a.name, os: a.os, asleep: true as const, ...(a.waking && { waking: true as const }) }))], why }
   }
   const d = deviceOf(p.device)
+  touch(d.key) // #6: watched or driven: awake for another while (asleep: woken)
+  if (asleep.has(d.key)) throw new Error(asleep.get(d.key)!.waking ? 'Asleep · waking it up…' : 'Asleep · wakes as you look')
   if (op === 'shot' && d.os === 'ios') return { path: (await shot('xcrun', f => ['simctl', 'io', d.id, 'screenshot', f], e => `xcrun simctl: ${said(e)}`, () => simPoints(d.id))).path } // in points, as laki screen's
   if (op === 'frame' || op === 'shot') {
     const tmp = mkdtempSync(join(tmpdir(), 'laki-sim-'))

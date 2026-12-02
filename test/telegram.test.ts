@@ -194,7 +194,7 @@ test('P1: a tap counts only from the paired user in their private chat, never a 
   const edit = (await until(() => b.of('editMessageText').at(-1), 'its message edited'))!
   assert.deepEqual([edit.body.message_id, edit.body.reply_markup], [push.id, { inline_keyboard: [] }])
   assert.match(edit.body.text, /<i>Picked: Yes<\/i>$/)
-  assert.ok(b.of('answerCallbackQuery').some(c => c.body.text === 'Picked: Yes'), 'the tap answered')
+  await until(() => b.of('answerCallbackQuery').some(c => c.body.text === 'Picked: Yes'), 'the tap answered') // after the edit: the daemon answers once its takeTap is done
 })
 
 test('P1: a message older than two minutes is dropped with a word; a tap in the first batch after a gap too', async t => {
@@ -454,7 +454,7 @@ test("P3: commands: the level's menu for this chat; /status, /screen, /diff, /qu
   assert.equal((await rig.rpc('state')).dnd, undefined)
   // titles only: nothing off a screen; Recording mode: a private workspace isn't named
   await rig.rpc('telegramSet', { detail: 'titles' })
-  assert.match(await ask2('/screen', { reply: ask.id }), /Titles only is on/)
+  assert.match(await ask2('/screen', { reply: ask.id }), /Pushes say only which workspace/)
   assert.doesNotMatch(await ask2('/status'), /<code>/, 'no ask words with titles only')
   await rig.rpc('telegramSet', { detail: '' })
   await rig.rpc('wsSet', { id: ws.id, private: true })
@@ -659,7 +659,7 @@ test('🤖 Laki AI from the chat: its tools only what the chat may do, its answe
   const n = or.hits.length
   await rig.rpc('telegramSet', { detail: 'titles' })
   b.message('and now?')
-  await until(() => b.of('sendMessage').some(c => /Titles only is on/.test(c.body.text)), 'titles only')
+  await until(() => b.of('sendMessage').some(c => /Pushes say only which workspace/.test(c.body.text)), 'titles only')
   await rig.rpc('telegramSet', { detail: 'full' })
   await rig.rpc('settingsSet', { ai: { backend: 'claude' } })
   b.message('and now?')

@@ -1,0 +1,14 @@
+/* #1: the side panel's Issue tab (Issue.tsx, loaded as it opens) */
+.sp-issue { display: flex; flex-direction: column; gap: var(--sp-3); padding-inline: var(--sp-4); } /* #1: the Issue tab */
+.sp-issue-title { margin: 0; font-size: var(--fs-4); line-height: 1.3; }
+.sp-issue-meta, .sp-issue-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.sp-issue-state { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--running) 18%, transparent); text-transform: capitalize; }
+.sp-issue-state.closed, .sp-issue-state.merged { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.sp-issue-label { padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); }
+.sp-issue-note { display: flex; flex-direction: column; gap: var(--sp-2); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.sp-issue-pics { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.sp-issue-pic { padding: 0; border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; background: var(--panel); cursor: zoom-in; }
+.sp-issue-pic img { display: block; width: 96px; height: 64px; object-fit: cover; }
+.sp-issue-box { width: 100%; resize: vertical; }
+.sp-issue-big { position: fixed; inset: 0; z-index: var(--z-page); display: grid; place-items: center; padding: var(--sp-6); background: color-mix(in srgb, #000 70%, transparent); cursor: zoom-out; }
+.sp-issue-big img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-m); box-shadow: var(--lift-3); }

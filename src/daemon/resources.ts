@@ -617,6 +617,7 @@ export async function loadTick(now = Date.now()) {
   if (!was || was.level !== level || was.why !== why) log(`load: ${why === 'memory' ? `memory pressure ${['normal', 'warn', 'critical'][mem]}` : `${perCore.toFixed(1)} per core`}, ${level === 2 ? 'severe' : 'elevated'}`)
   changed()
 }
+export const memLevel = () => sample.mem // #6: 0 normal, 1 warn, 2 critical (device.ts' sleep sooner)
 export async function loadNow() {
   await loadTick()
   return { level: machine.load?.level ?? 0, ...sample, ...(machine.load && { why: machine.load.why, since: machine.load.since, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) }) } // Recording mode: a private one's name not said, as view()'s

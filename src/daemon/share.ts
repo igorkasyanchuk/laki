@@ -11,7 +11,39 @@ import { costOf, type Found, type Goal, type Parts, partsAdd, partsOf, partsToke
 import { codexRateWindows } from './usage.ts'
 import { SECRETS } from '../shared/secrets.ts'
 
-export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new'; text: string; found?: Found[]; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
+export type Said = { who: 'you' | 'agent' | 'tool' | 'screen' | 'new'; text: string; kid?: Kid /* #2: a codex subagent's launch (its own tool line) */; found?: Found[]; fail?: number; stopped?: true; at?: number; end?: number; cost?: number } // F6: at, end: its first and last line's time (the transcript's); cost: on a `you`, what the turn it started cost so far (claude's usage at API prices; none: a model with no price, codex) // fail: a run of tool calls', how many failed (claude's is_error: the Reader's Hide successful keeps that run); stopped: you stopped the turn there (Esc): a prompt of yours with it had no answer (the Reader's Edit and resend); new: the Reader's line where the tab's next chat (a /clear) begins (meters.ts chatRead)
+
+// #2: a codex subagent (spawn_agent) on its launch's line in the parent's Reader: its thread (from the call's output,
+// else meters.ts' kidsInto matches them in order), its task, its steps (each tool call: the newest KID_STEPS; more: how many
+// before them), its report (its last answer) and how it ended (none: at work)
+export type Kid = { id: string; task: string; steps: string[]; more?: number; report?: string; end?: 'done' | 'failed' | 'stopped' }
+const KID_STEPS = 40
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+const taskOf = (s: unknown) => String(s ?? '').trim().split('\n')[0].replace(/\s+/g, ' ').slice(0, 160)
+// a codex subagent's rollout (its thread id): its first message is its task; task_started and task_complete bound each
+// turn, turn_aborted is a stop (Esc, close_agent), an error event a failure
+export function kidOf(id: string, jsonl: string): Kid {
+  const said = chatOf('codex', jsonl)
+  let end: Kid['end']
+  let report: string | undefined
+  for (const line of jsonl.split('\n')) {
+    if (!line.includes('"event_msg"')) continue
+    let j: { payload?: { type?: string; last_agent_message?: unknown } }
+    try {
+      j = JSON.parse(line)
+    } catch {
+      continue
+    }
+    const t = j?.payload?.type
+    if (t === 'task_started') end = undefined
+    else if (t === 'error') end = 'failed'
+    else if (t === 'turn_aborted') end = 'stopped'
+    else if (t === 'task_complete') (m => ((end = end === 'failed' && !m ? 'failed' : 'done'), m && (report = m)))(typeof j.payload!.last_agent_message === 'string' ? j.payload!.last_agent_message : '')
+  }
+  const steps = said.filter(x => x.who === 'tool').flatMap(x => x.text.split('\n'))
+  report ??= said.findLast(x => x.who === 'agent')?.text
+  return { id, task: taskOf(said.find(x => x.who === 'you')?.text), steps: steps.slice(-KID_STEPS), ...(steps.length > KID_STEPS && { more: steps.length - KID_STEPS }), ...(report && { report: report.slice(0, 4000) }), ...(end && { end }) }
+}
 
 // claude's: <its config>/projects/<the folder's>/<session>.jsonl; codex's: <its home>/sessions/y/m/d/rollout-…-<thread>.jsonl;
 // pi's: <its agent folder>/sessions/--<the folder's>--/<time>_<session>.jsonl (piDir: PI_CODING_AGENT_DIR, else ~/.pi/agent)
@@ -62,7 +94,7 @@ export type McpCall = { id: string; server: string; tool: string; input: unknown
 // a transcript's line as JSON.parse gives it (claude's, codex's, pi's): what chatOf and bgOf read, each field checked
 // where it's used
 type Part = { type?: string; text?: string; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown; arguments?: unknown }
-type Line = { type?: string; timestamp?: string; isSidechain?: boolean; isMeta?: boolean; content?: unknown; toolUseResult?: unknown; message?: { id?: string; model?: string; role?: string; usage?: Record<string, number>; content?: unknown; toolCallId?: unknown; isError?: boolean }; payload?: { type?: string; message?: unknown; name?: string; arguments?: unknown; input?: unknown; action?: unknown } }
+type Line = { type?: string; timestamp?: string; isSidechain?: boolean; isMeta?: boolean; content?: unknown; toolUseResult?: unknown; message?: { id?: string; model?: string; role?: string; usage?: Record<string, number>; content?: unknown; toolCallId?: unknown; isError?: boolean }; payload?: { type?: string; message?: unknown; name?: string; arguments?: unknown; input?: unknown; action?: unknown; call_id?: unknown; output?: unknown } }
 const partsIn = (c: unknown): Part[] => (typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : [])
 // #10: claude's WebSearch, Grep and Glob calls not answered yet, by the list they're in (chatOf reads a chat a chunk at a
 // time): their line and step, for the results to go on (found)
@@ -93,7 +125,7 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
     if (who === 'you' && STOPPED.test(text)) return void (out.length && (out[out.length - 1].stopped = true))
     if (!text || (who === 'you' && NOISE.test(text))) return
     const last = out.at(-1)
-    if (last && last.who === who && who !== 'you') (last.text += (who === 'tool' ? '\n' : '\n\n') + text), at && (last.end = at)
+    if (last && last.who === who && who !== 'you' && !last.kid) (last.text += (who === 'tool' ? '\n' : '\n\n') + text), at && (last.end = at)
     else out.push({ who, text, ...(at && { at }) })
   }
   // F6: a claude answer's usage, at API prices, onto the message that started its turn. An answer is a line per block,
@@ -168,7 +200,18 @@ export function chatOf(agent: string, jsonl: string, out: Said[] = [], calls?: M
       const p = j.payload
       if (j.type === 'event_msg' && p?.type === 'user_message') add('you', p.message)
       else if (j.type === 'event_msg' && p?.type === 'agent_message') add('agent', p.message)
-      else if (j.type === 'response_item' && p && ['function_call', 'custom_tool_call', 'local_shell_call'].includes(p.type ?? '')) add('tool', toolLine(p.name ?? 'shell', args(p.arguments ?? p.input ?? p.action)))
+      else if (j.type === 'response_item' && p?.type === 'function_call' && p.name === 'spawn_agent') {
+        // #2: a subagent's launch, a line of its own (kidsInto puts its thread's steps and report on it); its call's
+        // output names the thread
+        const a = (o => (o && typeof o === 'object' ? o : {}))(args(p.arguments)) as Record<string, unknown>
+        const task = taskOf(a.message ?? a.task_name ?? a.prompt ?? a.agent_type)
+        out.push({ who: 'tool', text: `Subagent: ${task || 'a task'}`, kid: { id: '', task, steps: [] }, ...(at && { at }) })
+        if (ids && typeof p.call_id === 'string') ids.set(p.call_id, out.length - 1)
+      } else if (j.type === 'response_item' && p?.type === 'function_call_output' && typeof p.call_id === 'string' && ids?.has(p.call_id)) {
+        const k = out[ids.get(p.call_id)!]?.kid
+        const id = UUID.exec(typeof p.output === 'string' ? p.output : JSON.stringify(p.output ?? ''))?.[0]
+        if (k && !k.id && id) k.id = id.toLowerCase()
+      } else if (j.type === 'response_item' && p && ['function_call', 'custom_tool_call', 'local_shell_call'].includes(p.type ?? '')) add('tool', toolLine(p.name ?? 'shell', args(p.arguments ?? p.input ?? p.action)))
     }
   }
   return out

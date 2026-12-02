@@ -16,7 +16,7 @@ type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
 // size: laki browser viewport's, every tab's (unset: 1280×800)
-type AgentWin = { tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size }
+type AgentWin = { signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size }
 const AGENT_TABS = 5 // ponytail: five tabs per workspace; a sixth is refused
 export const agentWins = new Map<string, AgentWin>()
 export const agentEnd = (a: AgentWin) => (clearTimeout(a.idle), a.tabs.forEach(w => !w.isDestroyed() && w.destroy()))
@@ -28,6 +28,7 @@ function agentTab(a: AgentWin) {
   w.webContents.setWindowOpenHandler(d => (block(d.url), { action: 'deny' }))
   w.webContents.on('will-navigate', (ev, u) => !local(u) && (ev.preventDefault(), block(u)))
   w.webContents.on('will-redirect', (ev, u) => !local(u) && (ev.preventDefault(), block(u)))
+  w.webContents.on('login', (_e, _d, info) => void (!info.isProxy && (a.signIn = info.host))) // not prevented: refused, as no one types here
   w.webContents.on('console-message', ev => ev.level === 'error' && a.errors.length < 20 && a.errors.push(ev.message.slice(0, 300)))
   if (a.size) w.setContentSize(a.size.w, a.size.h)
   a.tabs.push(w)
@@ -65,6 +66,7 @@ async function cdp(wc: Electron.WebContents) {
 }
 async function browseOp(entry: AgentWin, r: Browse) {
   entry.errors.length = entry.blocked.length = 0 // this op's only
+  entry.signIn = undefined
   const wc = entry.tabs[entry.at].webContents
   // what a click starts gets a moment; a page it loads, until it's loaded (5 s at most)
   const settle = async (c = wc) => {
@@ -83,7 +85,7 @@ async function browseOp(entry: AgentWin, r: Browse) {
     })
   }
   const lines = () => wc.executeJavaScript(`(document.body?.innerText ?? '').slice(0, 200000)`).then((t: string) => t.split('\n').map(l => l.trim()).filter(Boolean), () => [] as string[])
-  const caused = () => ({ ...(entry.errors.length > 0 && { errors: [...entry.errors] }), ...(entry.blocked.length > 0 && { blocked: [...entry.blocked] }) })
+  const caused = () => ({ ...(entry.errors.length > 0 && { errors: [...entry.errors] }), ...(entry.blocked.length > 0 && { blocked: [...entry.blocked] }), ...(entry.signIn && { signIn: `${entry.signIn} asks for a username and password (HTTP auth): the agent browser doesn't sign in, so the page is its 401. Ask the user, or test a page that doesn't need one` }) })
   if (r.op === 'open' || (!wc.getURL() && r.op !== 'tabs')) await load(wc, r.url ?? r.home)
   if (r.op === 'open') await settle() // its scripts' first errors
   const page = { url: wc.getURL(), title: wc.getTitle() }

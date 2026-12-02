@@ -1468,3 +1468,58 @@ export async function prTalk(ref: string) {
   ]
   return said.sort((a, b) => a.at.localeCompare(b.at))
 }
+
+// #1: the side panel's Issue tab: the issue a workspace was started from (laki new --issue), else the PR it was started
+// from (prUrl, not one only said): title, labels, body and the newest ISSUE_COMMENTS comments as Markdown, their pictures
+// (GitHub's own hosts only: bodyHTML's, signed links that show a private repo's too) and the node id a comment goes on.
+// issueComment: a comment as you, only from the panel's Comment (an agent never: gates.ts)
+const ISSUE_COMMENTS = 50
+const ISSUE_Q = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$n){__typename ...on Issue{id number title url state body bodyHTML createdAt author{login} labels(first:20){nodes{name color}} comments(last:${ISSUE_COMMENTS}){totalCount nodes{author{login} createdAt body bodyHTML url}}} ...on PullRequest{id number title url state body bodyHTML createdAt author{login} labels(first:20){nodes{name color}} comments(last:${ISSUE_COMMENTS}){totalCount nodes{author{login} createdAt body bodyHTML url}}}}}}`
+type IssueNodeC = { author?: { login?: string }; createdAt?: string; body?: string; bodyHTML?: string; url?: string }
+const PIC_HOST = /^https:\/\/([\w-]+\.)*(githubusercontent\.com|github\.com)\//
+const picsOf = (html = '') => [...new Set([...html.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/g)].map(m => m[1].replace(/&amp;/g, '&')).filter(u => PIC_HOST.test(u)))].slice(0, 12)
+function issueOf(ref: string) {
+  const ws = findWs(ref)
+  const url = ws.issue?.url ?? (!ws.prSaid ? ws.prUrl : undefined)
+  const m = url && /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(issues|pull)\/(\d+)/.exec(url)
+  if (!m) throw new Error(`${ws.name} wasn't started from a GitHub issue or PR`)
+  return { ws, owner: m[1], name: m[2], n: Number(m[4]) }
+}
+export async function issueView(o: { ws: string }) {
+  const { ws, owner, name, n } = issueOf(o.ws)
+  const { stdout } = await exec(ws, 'gh', ['api', 'graphql', '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '-f', `query=${ISSUE_Q}`], { timeout: 30000 }).catch(e => {
+    throw new Error(`gh couldn't read #${n}: ${String(e.stderr || e.stdout || '').trim().split('\n')[0] || 'it failed'}`)
+  })
+  const d = JSON.parse(stdout || '{}')
+  if (d.errors?.length) throw new Error(`gh couldn't read #${n}: ${d.errors[0]?.message ?? 'GitHub refused it'}`)
+  const i = d.data?.repository?.issueOrPullRequest
+  if (!i) throw new Error(`#${n} isn't in ${owner}/${name} any more`)
+  const c = (x: IssueNodeC) => ({ author: String(x.author?.login ?? 'ghost'), at: String(x.createdAt ?? ''), body: String(x.body ?? ''), pics: picsOf(x.bodyHTML), ...(x.url && { url: String(x.url) }) })
+  return {
+    id: String(i.id),
+    kind: i.__typename === 'PullRequest' ? ('pr' as const) : ('issue' as const),
+    repo: `${owner}/${name}`,
+    number: Number(i.number),
+    title: String(i.title ?? ''),
+    url: String(i.url ?? ''),
+    state: String(i.state ?? '').toLowerCase(),
+    labels: ((i.labels?.nodes ?? []) as { name?: string; color?: string }[]).map(l => ({ name: String(l.name ?? ''), color: String(l.color ?? '') })),
+    ...c(i),
+    comments: ((i.comments?.nodes ?? []) as IssueNodeC[]).map(c),
+    more: Math.max(0, (Number(i.comments?.totalCount) || 0) - ISSUE_COMMENTS),
+  }
+}
+export async function issueComment(o: { ws: string; body: string }) {
+  const { ws, owner, name, n } = issueOf(o.ws)
+  const body = String(o.body ?? '')
+  if (!body.trim()) throw new Error('the comment is empty')
+  if (body.length > 65000) throw new Error('too long for a comment (65,000 characters at most)')
+  const { stdout } = await exec(ws, 'gh', ['api', 'graphql', '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '-f', 'query=query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$n){...on Issue{id} ...on PullRequest{id}}}}'], { timeout: 20000 }).catch(e => {
+    throw new Error(`gh couldn't find #${n}: ${String(e.stderr || e.stdout || '').trim().split('\n')[0] || 'it failed'}`)
+  })
+  const id = JSON.parse(stdout || '{}').data?.repository?.issueOrPullRequest?.id
+  if (typeof id !== 'string') throw new Error(`#${n} isn't in ${owner}/${name} any more`)
+  const d = await threadMutation(ws, 'mutation($id: ID!, $body: String!) { addComment(input: { subjectId: $id, body: $body }) { commentEdge { node { url } } } }', { id, body }, 'comment')
+  wsLog(ws, `you commented on ${owner}/${name}#${n}`)
+  return { url: d.addComment?.commentEdge?.node?.url as string | undefined }
+}

@@ -4,16 +4,16 @@
 import { now as clock } from '../shared/clock.ts' // the day sums' today: the rig's LAKI_NOW too
 import { closeSync, createReadStream, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
 import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
-import { changed, chatFile, findWs, keptChat, keptOnly, openPath, presetOf, state } from './core.ts'
+import { changed, chatFile, findWs, keptChat, keptOnly, openPath, presetOf, state, wsLog } from './core.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries } from '../shared/spend.ts'
 import { dir } from './dir.ts'
-import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, transcriptOf, type UseRec } from './share.ts'
+import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, transcriptOf, type UseRec } from './share.ts'
 export type { McpCall }
 import { claudeWindows } from './usage.ts'
 import { acpChat } from './acp.ts'
@@ -95,7 +95,8 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
     ;(r.said = []), (r.bg = bgNew()), (r.calls = new Map()), (r.ids = new Map()), r.v++
   })
   if (text === undefined && !r.past) return { none: true } // a /clear's chat not written yet: the earlier ones and the line
-  if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, tab.preset === 'claude' || tab.preset === 'pi' ? r.ids : undefined), tab.preset === 'claude' && bgOf(text, r.bg), r.v++ // pi: its failed tools counted too
+  if (text) chatOf(tab.preset!, text, r.said, tab.preset === 'claude' ? r.calls : undefined, r.ids), tab.preset === 'claude' && bgOf(text, r.bg), r.v++ // pi: its failed tools counted too; codex: its spawn_agent calls
+  if (tab.preset === 'codex' && r.file && !r.kept && tab.resumeId && r.file.endsWith(`${tab.resumeId}.jsonl`) && kidsInto(r, r.file, tab.resumeId)) r.v++
   if (r.calls.size > 300) for (const k of [...r.calls.keys()].slice(0, r.calls.size - 200)) r.calls.delete(k) // the newest 200 (callsOf's)
   if (r.ids.size > 3000) for (const k of [...r.ids.keys()].slice(0, r.ids.size - 2000)) r.ids.delete(k) // a result comes soon after its call
   if (p.v === r.v) return { v: r.v }
@@ -104,6 +105,79 @@ export function chatRead(p: { tab: string; v?: number; limit?: number }): { none
   const from = cut - (r.past?.length ?? 0) // said[k] is what's sent's [k - from]: MCP Apps' at (mcpApps.ts)
   return { v: r.v, said: all.slice(cut), ...(from !== 0 && { from }), ...(cut > 0 && { earlier: cut }), ...(r.bg.bg.size > 0 && { bg: [...r.bg.bg.values()] }), ...((r.kept || r.old) && { kept: true }) }
 }
+// #2: a codex chat's subagents, its own threads (codexKids whose parent is the chat), oldest first, each with when its
+// rollout was last written; looked for every KID_LOOK, each read again as it grows (kidRead). One silent KID_QUIET isn't
+// at work any more (codex quit under it) ponytail: by its file's time; a command silent that long counts as ended
+const KID_LOOK = 5000
+const KID_QUIET = 15 * 60_000
+const KID_READ = 2 << 20 // its tail: the newest steps, its end and report
+const KID_AGAIN = 3000 // a growing one read again at most this often (the Reader asks every 1.5 s), unless fresh
+const kidLook = new Map<string, { at: number; files: string[] }>() // by the chat's file
+const kidSeen = new Map<string, { size: number; at: number; read: number; kid: Kid }>() // by the subagent's file
+function kidRead(f: string, fresh = false): { kid: Kid; at: number } | undefined {
+  const st = statSync(f, { throwIfNoEntry: false })
+  if (!st?.size) return
+  const had = kidSeen.get(f)
+  if (had && (had.size === st.size || (!fresh && Date.now() - had.read < KID_AGAIN))) return { kid: had.kid, at: st.mtimeMs } // its time always now
+  try {
+    const fd = openSync(f, 'r')
+    let text: string
+    try {
+      // its task at its start, its end at its end: a longer one's head and tail
+      const part = (from: number, n: number) => (b => b.subarray(0, readSync(fd, b, 0, n, from)).toString('utf8'))(Buffer.alloc(n))
+      text = st.size <= KID_READ ? part(0, st.size) : `${part(0, 256 << 10)}\n${part(st.size - KID_READ, KID_READ)}`
+    } finally {
+      closeSync(fd)
+    }
+    const got = { size: st.size, at: st.mtimeMs, read: Date.now(), kid: kidOf((THREAD.exec(f)?.[1] ?? '').toLowerCase(), text) }
+    if (kidSeen.size > 500) kidSeen.clear()
+    kidSeen.set(f, got)
+    return got
+  } catch {
+    return had // gone or unreadable meanwhile
+  }
+}
+function kidsOf(file: string, id: string, fresh = false) {
+  const k = kidLook.get(file)
+  let files = k?.files
+  if (!k || fresh || Date.now() - k.at > KID_LOOK) {
+    files = codexKids(file, id).filter(f => parentOf(f) === id.toLowerCase()).sort((a, b) => (basename(a) < basename(b) ? -1 : 1)) // rollout-<time>-<thread>
+    if (kidLook.size > 200) kidLook.clear()
+    kidLook.set(file, { at: Date.now(), files })
+  }
+  return files!.flatMap(f => (x => (x ? [x] : []))(kidRead(f, fresh)))
+}
+const atWork = (x: { kid: Kid; at: number }) => !x.kid.end && Date.now() - x.at < KID_QUIET
+// the threads onto the chat's spawn lines (said's kid): by the id its call's output named, else the next one not named,
+// in order; the ones at work are its Subagents chip (bg). True: a line or the chip changed
+function kidsInto(r: Reader, file: string, id: string): boolean {
+  const kids = kidsOf(file, id)
+  const lines = r.said.filter(x => x.kid)
+  const named = new Set(lines.map(x => x.kid!.id).filter(Boolean))
+  const free = kids.filter(x => !named.has(x.kid.id))
+  let changed = false
+  for (const x of lines) {
+    const k = x.kid!.id ? kids.find(y => y.kid.id === x.kid!.id) : free.shift()
+    if (!k) continue
+    const next = { ...k.kid, task: x.kid!.task || k.kid.task, ...(!k.kid.end && !atWork(k) && { end: 'stopped' as const }) } // silent past KID_QUIET: over (it writes again: at work again)
+    if (JSON.stringify(next) !== JSON.stringify(x.kid)) (x.kid = next), (changed = true)
+  }
+  const bg = new Map<string, BgTask>(kids.filter(atWork).map(x => [x.kid.id, { id: x.kid.id, kind: 'agent', name: (lines.find(l => l.kid!.id === x.kid.id)?.kid!.task || x.kid.task || 'a subagent').slice(0, 80) }]))
+  if ([...bg.keys()].join() !== [...r.bg.bg.keys()].join()) (r.bg.bg = bg), (changed = true)
+  return changed
+}
+// a codex tab's subagents still at work (core.ts holds its turn's end on them, as claude's background ones): from the
+// chat's file its meter or Reader found. ponytail: neither read yet (both off, never opened): none
+const kidsOfTab = (tab: Tab, fresh = false) => (f => (f && tab.resumeId && f.endsWith(`${tab.resumeId}.jsonl`) ? kidsOf(f, tab.resumeId, fresh) : []))(tab.preset === 'codex' ? (meters.get(tab.id)?.file ?? readers.get(tab.id)?.file) : undefined)
+export const kidsAtWork = (tab: Tab) => kidsOfTab(tab, true).some(atWork) // looked for again: one started a moment ago counts
+// a thread that's one of the tab's chat's subagents (a notify from it isn't the chat's)
+export const isKid = (tab: Tab, thread: string) => (id => kidsOfTab(tab).some(x => x.kid.id === id) || kidsOfTab(tab, true).some(x => x.kid.id === id))(thread.toLowerCase()) // not in the list: looked for again (one started a moment ago)
+// codex's notify for a turn of one of its subagents (its thread a child of the chat's): logged, and true (core's hook drops
+// it: never the chat's end, nor its name, resumeId); a turn held on them ends by sweepRunning
+// a thread before the chat is named (its first turn): a subagent's when its rollout's session_meta names a parent
+const kidThread = (tab: Tab, thread: string) => (f => !!f && !!parentOf(f))(transcriptOf('codex', accountNamed(tab.account)?.dir ?? homeDir('codex'), thread))
+export const kidEnd = (tab: Tab, thread: unknown) => typeof thread === 'string' && thread !== tab.resumeId && (tab.resumeId ? isKid(tab, thread) : kidThread(tab, thread)) && (wsLog({ id: tab.workspace }, `${tab.name}: its subagent ${thread} ended a turn`), true)
+
 // a kept copy's chat, whole (its newest SHARE_READ): what a restored tab's agent deleted, above its New session line
 function keptSaid(agent: string, file: string): Said[] {
   try {

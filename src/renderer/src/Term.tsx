@@ -65,6 +65,7 @@ export function Term({
   image,
   text,
   cwd,
+  where,
   readOnly = false,
   pictures = true,
   savePicture,
@@ -88,6 +89,7 @@ export function Term({
   image?: (path: string) => Promise<string | undefined | null> // a hovered picture's data URL (an absolute path); null: no card
   text?: (path: string) => Promise<string | undefined | null> // a hovered Markdown file's text (an absolute path); null: no card
   cwd?: string // the workspace's folder: a relative picture path's
+  where?: (path: string) => Promise<string | undefined> // a relative path, ⌘-clicked: where it is (the shell's folder now, up: tabPath); none: under cwd
   readOnly?: boolean // K1: an extension's terminal in a cell: shown, no keys
   pictures?: boolean // its last pictures pasted or dropped, as chips at its top (Settings › Terminal: termPictures)
   savePicture?: (f: File) => Promise<string> // a pasted picture kept (imageSave): its path, typed in as a drop's
@@ -102,8 +104,8 @@ export function Term({
   const box = useRef<HTMLDivElement>(null)
   const file = useRef(onFile)
   file.current = onFile
-  const props = useRef({ onReply, onSelection, onCode, codeTo, image, text, cwd, onClip, pasteGuard })
-  props.current = { onReply, onSelection, onCode, codeTo, image, text, cwd, onClip, pasteGuard }
+  const props = useRef({ onReply, onSelection, onCode, codeTo, image, text, cwd, where, onClip, pasteGuard })
+  props.current = { onReply, onSelection, onCode, codeTo, image, text, cwd, where, onClip, pasteGuard }
   // a link's hover card (LinkPeek): shown 400 ms after the pointer rests on one, gone 250 ms after it leaves both. xterm
   // drops the hovered link as its rows redraw and finds it again at once (a leave, then a hover): a TUI that redraws
   // often (claude's and codex's spinners) would start the wait over each time, so a card on its way, or shown, for that
@@ -121,6 +123,8 @@ export function Term({
   const peekAt = useRef('')
   // a path as an absolute one: a relative one under the workspace's folder ('' with none: a floated tab's)
   const absOf = (p: string) => (p.startsWith('/') ? p : props.current.cwd ? `${props.current.cwd}/${p.replace(/^\.\//, '')}` : '')
+  // one ⌘-clicked: where it is, the shell's folder first (cd'd elsewhere: not the workspace's), else as absOf
+  const whereIs = (p: string) => (p.startsWith('/') || !props.current.where ? Promise.resolve(absOf(p)) : props.current.where(p).then(f => f || absOf(p), () => absOf(p)))
   const peekOn = (e: MouseEvent, uri: string) => {
     const path = filePath(uri) || (/^[a-z]+:/i.test(uri) ? '' : uri)
     const abs = path && absOf(path)
@@ -136,7 +140,7 @@ export function Term({
     const { clientX: x, clientY: y } = e
     // a Markdown file with no card (not the workspace's): its path and ⌘-click as any file link's
     const said = (s: string | null | undefined) => (s === null && kind !== 'img' && peekAt.current === at && box.current && (box.current.title = `${abs}\n⌘-click to open`), s)
-    showT.current = window.setTimeout(() => setPeek({ uri: at, x, y, read: abs ? () => read!(abs).then(said) : undefined }), 400)
+    showT.current = window.setTimeout(() => setPeek({ uri: at, x, y, read: abs ? () => whereIs(path).then(f => read!(f || abs)).then(said) : undefined }), 400) // the file ⌘-click opens (whereIs)
     return true
   }
   const peekGone = () => (clearTimeout(showT.current), clearTimeout(hideT.current), (peekAt.current = ''), setPeek(null))
@@ -207,14 +211,14 @@ export function Term({
                   range: at(m),
                   text: m[0],
                   // ⌘-click (⌃ too, unless an app has the mouse) opens it as a file:// link's
-                  activate: (e: MouseEvent, t: string) => (e.metaKey || (e.ctrlKey && !tracked())) && file.current?.(absOf(t)),
+                  activate: (e: MouseEvent, t: string) => (e.metaKey || (e.ctrlKey && !tracked())) && void whereIs(t).then(p => p && file.current?.(p)),
                   hover: (e: MouseEvent, t: string) => ((over = true), peekOn(e, t)),
                   leave: () => ((over = false), peekOff()),
                 })),
                 ...code.map(m => ({
                   range: at(m),
                   text: m[0],
-                  activate: (e: MouseEvent, t: string) => (e.metaKey || (e.ctrlKey && !tracked())) && props.current.onCode?.(absOf(t.replace(/(:\d+)+$/, '')), m[1] ? Number(m[1]) : undefined, e.altKey),
+                  activate: (e: MouseEvent, t: string) => (e.metaKey || (e.ctrlKey && !tracked())) && void whereIs(t.replace(/(:\d+)+$/, '')).then(p => p && props.current.onCode?.(p, m[1] ? Number(m[1]) : undefined, e.altKey)),
                   hover: (e: MouseEvent, t: string) => ((over = true), ((MD.test(t) || TEXT.test(t)) && peekOn(e, t)) || (box.current && (box.current.title = `${m[0]}\n⌘-click: ${to(false)} · ⌘⌥-click: ${to(true)}`))), // a Markdown file's: its card
                   leave: () => ((over = false), peekOff(), box.current && (box.current.title = '')),
                 })),

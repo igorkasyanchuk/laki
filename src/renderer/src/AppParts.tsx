@@ -5,11 +5,74 @@ import { DARK, LESS_CLEAR, MORE_CONTRAST } from './themes'
 import { choose, Icon, keep as store, load, type Toast, unchoose } from './ui'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { API, type Settings, type TabView, type View } from '../../shared/types'
-import { api, type Msg, notify, passkeyReady, passkeyUnlock } from './api'
+import { api, bridge, type Msg, notify, type PageAsk, passkeyReady, passkeyUnlock } from './api'
 import { askScope, optLabel } from '../../shared/ask'
 import icon from './icon.svg'
 import { Line, noteCut, noteWhole } from './text'
 import type { Dialog } from './appCtx'
+
+// #3: a Browsers page's or the Preview's sign-in (HTTP auth) or prompt(), as a card over the page that asked (its
+// <webview>, found by its webContents id; hidden or gone: the window's middle), one at a time, the oldest first.
+// Cancel or Esc answers nothing; the page moving on or closing ends it (main's page-ask-end). The password is in this
+// card's state only while it's open, then goes to main and Chromium
+export function PageAsks() {
+  const [asks, setAsks] = useState<PageAsk[]>([])
+  useEffect(() => void bridge?.onPageAsk?.(a => setAsks(l => [...l, a]), id => setAsks(l => l.filter(x => x.id !== id))), [])
+  const a = asks[0]
+  return a ? <PageAskCard key={a.id} ask={a} onDone={() => setAsks(l => l.filter(x => x.id !== a.id))} /> : null
+}
+function PageAskCard({ ask, onDone }: { ask: PageAsk; onDone: () => void }) {
+  const [user, setUser] = useState('')
+  const [pass, setPass] = useState('')
+  const [text, setText] = useState(ask.value ?? '')
+  const view = [...document.querySelectorAll<HTMLElement & { getWebContentsId?: () => number }>('webview')].find(w => {
+    try {
+      return w.getWebContentsId?.() === ask.guest
+    } catch {
+      return false // not attached yet
+    }
+  })
+  const r = view?.getBoundingClientRect()
+  const at = r && r.width > 0 && r.height > 0 ? { left: r.left + r.width / 2, top: r.top + Math.min(r.height / 3, 160) } : { left: window.innerWidth / 2, top: window.innerHeight / 3 }
+  const answer = (v: null | string | { user: string; pass: string }) => void (bridge?.pageAnswer?.(ask.id, v), onDone())
+  const login = ask.kind === 'login'
+  return (
+    <form
+      className="page-ask"
+      role="dialog"
+      aria-label={login ? `Sign in to ${ask.host}` : 'The page asks'}
+      style={{ left: at.left, top: at.top }}
+      onKeyDown={e => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), answer(null))}
+      onSubmit={e => (e.preventDefault(), answer(login ? { user, pass } : text))}
+    >
+      {login ? (
+        <>
+          <b>Sign in to {ask.host}</b>
+          {ask.realm && <span className="muted small">{ask.realm}</span>}
+          {ask.again && <span className="warn small">Wrong username or password</span>}
+          <input autoFocus value={user} placeholder="Username" aria-label="Username" autoComplete="username" spellCheck={false} onChange={e => setUser(e.target.value)} />
+          <input type="password" value={pass} placeholder="Password" aria-label="Password" autoComplete="current-password" onChange={e => setPass(e.target.value)} />
+          <span className="muted small">For this page only: Laki keeps no copy.</span>
+        </>
+      ) : (
+        <>
+          <b>{(h => (h ? `${h} asks` : 'The page asks'))(URL.canParse(ask.origin) ? new URL(ask.origin).host : '')}</b>
+          {ask.message && <span className="page-ask-msg">{ask.message}</span>}
+          <input autoFocus value={text} aria-label="Answer" onFocus={e => e.target.select()} onChange={e => setText(e.target.value)} />
+        </>
+      )}
+      <div className="buttons">
+        <span className="spacer" />
+        <button type="button" onClick={() => answer(null)}>
+          Cancel
+        </button>
+        <button type="submit" className="primary">
+          {login ? 'Sign in' : 'OK'}
+        </button>
+      </div>
+    </form>
+  )
+}
 
 // Laki AI's glow (experimental): a moving border and a soft inner light over the pane of the tab it looked at, else the
 // whole window; once (its own animation's end clears it)

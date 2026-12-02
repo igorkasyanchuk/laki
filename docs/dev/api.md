@@ -374,7 +374,7 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   `fileUndo` (`path`: its status from `--name-status -M`, untracked as A; its content first kept by `hash-object -w`;
   `git restore --source=<base> --worktree`, an A removed, an R's old path restored and the new removed), `hunkRedo`
   (`id`: `git apply -R`, or the blobs written back; `undos`, the last 20 per workspace in memory); nothing staged;
-  the side panel's: `files` (also a prompt box's @; T17: an agent lists its own workspace's only, never a project's; S16 below), `fileNew`, `imageRead` (a picture anywhere on this Mac by its full path, for a terminal link's hover card: an image's extension and bytes, 10 MB; not over remote access), `fileSearch { ws, q, case?, word?, regex? }` (the finder's Text: `git grep -n -I --untracked`, what git ignores out; `fileSearchAll` (`project`, the same options: each of its workspaces that isn't archived through `fileSearch`, `SEARCH_ALL` 2,000 matches in all; `{ groups: [{ ws, name, files: [{ path, hits, changed? }], total, cut }], skipped: [{ name, why }], cut }`, `changed`: the file differs from that workspace's base, `git diff --name-only <base>` and its untracked ones; an SSH host's workspace, or one that failed, in `skipped`; a bad regex is the error; AGENT_NO and FROM: an agent searches its own); a plain folder's `grep -rnI` without SKIP_DIRS (never git there: noNested); `-F` unless regex (`-E`), `-i` unless case, `-w`; the first 500 matches `{ files: { path, hits: { line, text } }[], total, cut }`, a line cut at 300; 15 s), `fileRead` (text up to 512 KB, an image as a data URL, or binary: size only; `lossy`: not UTF-8; `base`: an image as `git show <diffBase>:<path>`, for Changes' before), `fileWrite` (`text`, `was`: the text the edit started from, refused as "changed since you opened it" when the file isn't that any more, unless `force`; only a whole UTF-8 text file; written in place, its mode kept; on a host, `cat >` over `sshIn`), `prThreadReply { ws, thread, body }` and `prThreadResolve { ws, thread, resolved?, body? }` (#1: gh's GraphQL `addPullRequestReviewThreadReply`, `resolveReviewThread` / `unresolveReviewThread` by the thread's node id; a body first as a reply; GitHub's only; the user's: AGENT_NO), `prThreads` (each thread's `id`, `startLine`, `side`: LEFT when a range starts on the old file's, `hunk`: its first
+  the side panel's: `files` (also a prompt box's @; T17: an agent lists its own workspace's only, never a project's; S16 below), `fileNew`, `imageRead` (a picture anywhere on this Mac by its full path, for a terminal link's hover card: an image's extension and bytes, 10 MB; not over remote access), `tabPath { tab, path }` (files.ts: a relative path ⌘-clicked in a terminal, from the shell's folder now (lsof) up, then the workspace's: `{ path }`, none when it's nowhere or on a host; an agent's never, AGENT_NO), `fileSearch { ws, q, case?, word?, regex? }` (the finder's Text: `git grep -n -I --untracked`, what git ignores out; `fileSearchAll` (`project`, the same options: each of its workspaces that isn't archived through `fileSearch`, `SEARCH_ALL` 2,000 matches in all; `{ groups: [{ ws, name, files: [{ path, hits, changed? }], total, cut }], skipped: [{ name, why }], cut }`, `changed`: the file differs from that workspace's base, `git diff --name-only <base>` and its untracked ones; an SSH host's workspace, or one that failed, in `skipped`; a bad regex is the error; AGENT_NO and FROM: an agent searches its own); a plain folder's `grep -rnI` without SKIP_DIRS (never git there: noNested); `-F` unless regex (`-E`), `-i` unless case, `-w`; the first 500 matches `{ files: { path, hits: { line, text } }[], total, cut }`, a line cut at 300; 15 s), `fileRead` (text up to 512 KB, an image as a data URL, or binary: size only; `lossy`: not UTF-8; `base`: an image as `git show <diffBase>:<path>`, for Changes' before), `fileWrite` (`text`, `was`: the text the edit started from, refused as "changed since you opened it" when the file isn't that any more, unless `force`; only a whole UTF-8 text file; written in place, its mode kept; on a host, `cat >` over `sshIn`), `prThreadReply { ws, thread, body }` and `prThreadResolve { ws, thread, resolved?, body? }` (#1: gh's GraphQL `addPullRequestReviewThreadReply`, `resolveReviewThread` / `unresolveReviewThread` by the thread's node id; a body first as a reply; GitHub's only; the user's: AGENT_NO), `prThreads` (each thread's `id`, `startLine`, `side`: LEFT when a range starts on the old file's, `hunk`: its first
   comment's `diffHunk`; comments hidden on GitHub left out, `prTalk`'s too), `prComment` (`path`,
   `line`, `side` LEFT/RIGHT, `body`: `gh api …/pulls/<n>/comments` at the PR's head commit; a 422 is "not in the
   PR's diff"), `prAct` (`act` approve, close, merge or revert, each only where the project's `prAllows` says (`config.pr`:
@@ -562,6 +562,12 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   `simWins`, one `panelWin` per device, `?window=sim&device=&ws=`, NewWindow.tsx `SimWindow`: `DeviceTab` `only`, its
   camera `send` `enter: false` to the workspace's live agent). ponytail: frames polled, a drag one swipe;
   a stream (serve-sim, idb/axe video-stream, scrcpy) next;
+  Sleep (#6, `simSweep`, a 60 s tick, `LAKI_SIM_SWEEP_MS`): a device Laki drove or woke (`used`: any device op, `touch`)
+  and nobody watched for `settings.simSleep` minutes (15; 5 under warn, 1 under critical memory pressure) is shut down
+  and marked `asleep` (the list keeps it, `SimDev.asleep`); any op on it wakes it (`wake`: boot, then wait) and says
+  *Asleep · waking it up…*. A `start` of yours keeps the running ones within `settings.simBudget` percent of the Mac's
+  memory (`room`: 2.2 GB an iOS device, 4 GB an emulator; the idlest put to sleep first, else refused naming the ones
+  running). A device booted outside Laki (`namedBy`: ps) is never put to sleep.
 - `device` (`daemon/device.ts`; the CLI's `laki screen <op>`, MCP's `laki_device`; `DEVICE_OPS`): shot (the booted
   simulator, `xcrun simctl io <udid> screenshot`, or `app`'s frontmost window: CoreGraphics' window list through JXA
   (`osascript -l JavaScript`), `screencapture -x -o -l <id>`), scaled by `sips` to its size in points (an app window's
@@ -599,6 +605,25 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   stdin, a line each as after `laki browser`) and `laki_browser`'s `op: 'batch'` (`steps`, a list of its own inputs) run
   them in order through `browse` (shared/tools.ts `browseSteps`, `STEPS_MAX` 50): the first that fails stops them, its
   number, op and error said (`stepsSay`; the CLI exits 1, MCP's result is an error).
+- the canvas (#8, canvas.ts; FROM, AGENT_OWN through main.ts' `OWN_READS`: an agent's own workspace's or a worker's):
+  `canvasRead` (`ws`, `name?`: `{ frames }`, and that frame's `html`), `canvasPut` (`ws`, `frames`: `{ name, html, size?,
+  title?, x?, y? }`, 60 at most, 2 MB of HTML each; size: `viewportOf`'s, a phone's by default; a name again keeps its
+  place, size and title; a new one goes after the rightmost), `canvasRm` (`names`), `canvasMove` (`name`, `x`, `y`: the
+  panel's drag), `canvasKeep` (`name`: copied to `<name>.html` among the Artifacts, `-2`… when taken), `canvasExport`
+  (one page, `canvas.html` among the Artifacts, each frame an `iframe sandbox srcdoc` at its place), `canvasShot` (`name`:
+  `browse`'s viewport at its size, open its artifact URL, screenshot, then `scroll` for `overflow`: how far its page
+  goes past the frame's bottom). Frames are `<storage>/.canvas/<name>.html` with `canvas.json` (`{ frames: [{ name,
+  title?, w, h, x, y, at }] }`), written one call at a time per workspace; hidden, so not counted among the Artifacts;
+  the view's `canvas` counts them (artifacts.ts `canvases`, the scan's). Served by `GET /artifact/<artKey>/<ws>/.canvas/…`
+  like any artifact (the sandbox CSP). `laki canvas`, MCP's `laki_canvas` (the browser group).
+- the Issue tab (#1, pr.ts; FROM, AGENT_NO): `issueView` (`ws`: its `issue` or the PR it was started from, `prUrl` when
+  not `prSaid`, through one GraphQL `issueOrPullRequest`: title, state, labels, body and its pictures from GitHub's own
+  hosts only (`picsOf`), the newest 50 comments, `more`) and `issueComment` (`ws`, `body`: `addComment` on its node, as
+  you). The renderer offers the tab only with the `issue.view` cap.
+- `baseSync` (#5, baseSync.ts; FROM, AGENT_NO): `{ project, branch }` moves the local base's commits that origin's
+  hasn't (`branches`' `stray`: `{ branch, n, at }`) to `<branch>-backup` and resets the base to origin's (`reset --keep`
+  when it's checked out in the project's own clean folder; refused in another worktree or when dirty); `undo` (its
+  result back) puts it as it was.
 - `load` (OPEN, an agent's too): the Mac's memory pressure and load now (resources.ts `loadNow`: `loadTick` first), `{
   level, mem, perCore, cores }` and while a level holds `why`, `since`, `heavy`; `laki load`. The view's `load` while it
   holds (docs/dev/scans.md).

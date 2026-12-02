@@ -10,6 +10,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki open                                   open the app
   laki ls [--json]                            projects, workspaces, tabs and their status
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
+  laki usage [--from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said)
   laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   Laki's events as they happen, a line each (never starts Laki)
   laki project add <path|host:path> | ls | rm <id>   host:path: a folder over SSH (a ~/.ssh/config name or user@host)
   laki new <project|.> [--base b | --on <workspace>] [--preset claude|codex|gemini|grok|opencode|pi|shell|none] (gemini: Antigravity CLI, agy) [--cmd c] [--prompt text] [--name n] [--local]
@@ -90,6 +91,12 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               a hidden browser on the workspace's localhost (the app must be open);
                                               screenshot prints a PNG's path; in a tab, <ws> is its own;
                                               --expect-url: refused, nothing done, unless it's on that page
+  laki canvas [<ws>] put <name> [file] [--size phone|tablet|laptop|desktop|<w>x<h>] [--title t] [--at x,y]
+  laki canvas [<ws>] read [name] | rm <name>… | shot <name> | keep <name> | export
+                                              HTML frames at real sizes, side by side (the side panel's Canvas tab):
+                                              put: a page (a file, or stdin) as a frame, new or replaced; read: the
+                                              frames, or one's HTML; shot: its PNG at its size, and any overflow;
+                                              keep: as an artifact; export: all of them as one page (canvas.html)
   laki schedule [ls] | log                    scheduled tasks and their next runs | the last runs
   laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --after <task> [--any] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] <prompt>
                                               a prompt for an agent at those times; {{DD-MM-YY}} in the name or
@@ -359,6 +366,7 @@ Laki. In an agent's tab, only its own workspace's events.
   laki events --json --type turn.done | while read -r e; do echo "$e" | jq -r .ws.name; done
   laki events --ws fix-login --type turn.done --once --timeout 600 && say "fix-login is done"`,
   spend: `Where a workspace's tokens went, from its claude and codex tabs' transcripts: input by what entered the context (file reads by path and how often, command output by command, searches, MCP results, the conversation carried into each turn, the system prompt and rules) and output by kind (edits, messages, thinking). Every number is an estimate: the transcript's usage gives the totals, spread by content size. Up to three hints, each with its number (a file read again and again, a command that prints too much, a conversation to compact). An agent may read its own workspace's only.\n\nExample:\n  laki spend fix-cart --json`,
+  usage: `What Laki's Usage page counts, for any days: every agent chat's tokens and their ≈ cost at the API's list prices (and Laki AI's calls), by agent and model. --from and --to are days (YYYY-MM-DD, this Mac's), both counted; no --from: 30 days before --to (or today). Read only.\n\nExamples:\n  laki usage --from 2026-11-01 --to 2026-11-30\n  laki usage --json | jq '.total.cost'`,
   limits: `Prints each signed-in account of Claude and Codex, and Grok's and Antigravity's own sign-in: its 5-hour, weekly or per-model use and when each resets. Read only, from the numbers Laki keeps for the status bar (no extra requests). An agent whose numbers can't be read says why on its own line; the others still come back. With an OpenRouter key (Laki AI), a line more: the account's credits left and the key's spend today, this week and this month, asked of openrouter.ai at most every 5 minutes (not with --agent or --json). Look before a long task: pick the account or agent with room left, or wait for a reset.\n\nExample:\n  laki limits --agent codex --json`,
   client: `Trusted clients: an app outside Laki (a desktop app's MCP server, a script, a launchd job) that drives it with
 a token of its own, where a call from no tab and no terminal is refused ("couldn't tell who's calling"). From your own
@@ -470,6 +478,20 @@ what it caused; the first that fails stops it, saying its step and why (exit 1).
   click "button[type=submit]"
   text --expect-url /dashboard
   EOF`,
+  canvas: `A canvas of HTML frames, each a page at a real size (a 390×844 phone screen, a 1440×900 page, each state of a
+flow), laid out side by side in the workspace's Canvas tab (the side panel), where the user pans and zooms them and
+double-clicks one to use it live. put writes a frame (its HTML from a file, or stdin; a page that stands alone: its CSS
+inline, pictures as data: URLs or from a CDN) and places it after the rightmost one, or at --at x,y; putting a name
+again replaces its page and keeps its place and size. --size: phone (390x844, the default), tablet, laptop, desktop or
+<w>x<h>. Frames run sandboxed as artifacts do: scripts run, nothing reaches Laki or the network but the CDNs artifacts
+may use. read lists them (or prints one's HTML), rm takes them off, shot prints a PNG of one at its size (the agent
+browser: the app must be open) and says when its page is taller than the frame, keep copies one into the Artifacts,
+export writes all of them as one page (canvas.html among the Artifacts). In a tab, <ws> is its own; 60 frames at most.
+  laki canvas put signup-1 signup-1.html --title "Sign up · email"
+  laki canvas put signup-2 --at 470,0 < signup-2.html
+  laki canvas put landing landing.html --size desktop --at 0,960
+  laki canvas shot landing
+  laki canvas read`,
   backup: `Writes your data to one .tgz (the system's tar): manifest.json first (the Laki that made it, the state's
 version, counts), then projects, workspaces and settings (state.json, without this Mac's remote access), notes and
 To-dos, specs and brainstorms, workflows, extensions' folders, Laki AI's chats, the prompt history and the Review tab's

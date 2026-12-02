@@ -686,7 +686,7 @@ export function WidgetsSection({ api, dirs, onDirs, hours, onHours, onAgent, onL
       <WidgetList api={api} />
       {api.agents && (
         <Group title="Agent" hint="What an extension's AI source runs: it finds and sums up its data, with your MCP servers">
-          <label>
+          <label className="row">
             <span>
               Agent profile <span className="muted">· a claude or codex one: its model, effort, account and env (Agents & profiles); an extension may name another</span>
             </span>

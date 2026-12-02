@@ -30,7 +30,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   specs: { words: 'specs and brainstorms', tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
-  browser: { words: 'the agent browser and the iOS Simulator', tools: ['laki_browser', 'laki_device'] },
+  browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
 }
 export const toolGroup = (name: string) => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(name))
@@ -288,6 +288,30 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const r = await browseSteps(p => rpc('browse', p, 110000), a.ws, a.steps.map((s: unknown) => one(s && typeof s === 'object' ? (s as Record<string, unknown>) : {})))
       if (r.failed) throw new Error(stepsSay(r)) // what ran, then which failed
       return stepsSay(r)
+    },
+  },
+  {
+    name: 'laki_canvas',
+    title: 'Canvas',
+    does: 'write',
+    description:
+      "A canvas of HTML frames at real sizes, side by side, in the workspace's Canvas tab, where the user pans, zooms and uses them live: draw several screens (each state of a flow, a phone and a desktop page) for them to review at once. put: frames, each { name, html (a page that stands alone: CSS inline, pictures as data: URLs or from a CDN), size (phone 390x844 by default, tablet, laptop, desktop or WxH), title, x, y }; a name again replaces its page and keeps its place; new ones go after the rightmost unless x, y. read: the frames (with name: its HTML). rm: names. shot: a PNG's path of one at its size (the agent browser; needs the app open), and overflow when its page is taller than the frame. keep: one copied into the Artifacts. export: all as one page (canvas.html). Frames run sandboxed like artifacts.",
+    inputSchema: obj(
+      {
+        op: { type: 'string', enum: ['put', 'read', 'rm', 'shot', 'keep', 'export'] },
+        ws: str('a workspace id (default: your own)'),
+        frames: { type: 'array', items: { type: 'object' }, description: 'for put: [{ name, html, size?, title?, x?, y? }]' },
+        name: str('for read, shot, keep: a frame'),
+        names: { type: 'array', items: { type: 'string' }, description: 'for rm: the frames' },
+      },
+      ['op'],
+    ),
+    run: a => {
+      const ws = a.ws ?? from
+      if (!ws) throw new Error('ws: which workspace (laki_state lists them)')
+      const call = { put: 'canvasPut', read: 'canvasRead', rm: 'canvasRm', shot: 'canvasShot', keep: 'canvasKeep', export: 'canvasExport' }[String(a.op)]
+      if (!call) throw new Error('op: put, read, rm, shot, keep or export')
+      return rpc(call, { ws, frames: a.frames, name: a.name, names: a.names }, a.op === 'shot' ? 150000 : undefined)
     },
   },
   {
@@ -1009,8 +1033,8 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_ui',
     title: "Move Laki's window",
     does: 'write',
-    description: "Move the user's Laki window, when they ask: show (a workspace or a tab: it's selected, any page closed), link (open a page: laki://board, laki://schedules, laki://ai, laki://help, laki://settings or laki://settings/<section> as laki_settings_find gives it, laki://ws/<id>; a link selects, never runs anything), full_screen (on: the tab alone, the window full screen; on false: back), panel (the side panel's tab: info, files, changes, commits, review, preview, side; none shuts it), close (the open page, or full screen). A tab's split or a new pane: laki_panes.",
-    inputSchema: obj({ do: { type: 'string', enum: ['show', 'link', 'full_screen', 'panel', 'close'] }, ws: str('show: a workspace id (its agent tab)'), tab: str('show: a tab id'), link: str('link: a laki:// link'), on: { type: 'boolean', description: 'full_screen: false to leave it' }, panel: { type: 'string', enum: ['info', 'files', 'changes', 'commits', 'review', 'preview', 'side', 'none'] } }, ['do']),
+    description: "Move the user's Laki window, when they ask: show (a workspace or a tab: it's selected, any page closed), link (open a page: laki://board, laki://schedules, laki://ai, laki://help, laki://settings or laki://settings/<section> as laki_settings_find gives it, laki://ws/<id>; a link selects, never runs anything), full_screen (on: the tab alone, the window full screen; on false: back), panel (the side panel's tab: info, files, changes, commits, issue, canvas, review, preview, side; none shuts it), close (the open page, or full screen). A tab's split or a new pane: laki_panes.",
+    inputSchema: obj({ do: { type: 'string', enum: ['show', 'link', 'full_screen', 'panel', 'close'] }, ws: str('show: a workspace id (its agent tab)'), tab: str('show: a tab id'), link: str('link: a laki:// link'), on: { type: 'boolean', description: 'full_screen: false to leave it' }, panel: { type: 'string', enum: ['info', 'files', 'changes', 'commits', 'issue', 'canvas', 'review', 'preview', 'side', 'none'] } }, ['do']),
     run: a => rpc('uiDo', a),
   },
   {

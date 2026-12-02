@@ -3,6 +3,22 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- The Board has a *Map* and a *Village*: every workspace as a planet around its project's sun (or a house on its street) that grows with its change, moves while its agent works and rings when it needs you, with *Needs you* in the corner to open or answer one. [Try it](laki://board)
+- A *Canvas* tab for screens an agent draws: real HTML pages at real sizes (a phone screen, a desktop page, each state of a flow) side by side, to pan and zoom like a design tool, double-click to use one live, right click › *Keep as artifact*. Ask for "three onboarding screens and the landing page" and review them all at once.
+- Simulators and emulators you used through Laki go to sleep after 15 minutes nobody looked (sooner when the Mac is short on memory) and wake as you look; starting one keeps the running ones within half the memory (Settings › Simulators › *Sleep*). One a build is using stays awake.
+- A workspace started from a GitHub issue has an *Issue* tab in the side panel: the issue, its labels and comments, pictures full size a click away, a box to comment as you, and *Send to the agent* to put the thread (or one comment) in its prompt.
+- A Codex chat's subagents show in the Reader the way Claude Code's do: each one a row titled by its task, with its steps and its report a click away (*Failed* or *Stopped* when it didn't finish), *Subagents · n* over the box, and the turn stays running while they work.
+- Browsers pages and the Preview ask for a username and password when a site needs one (a staging site, a router), instead of a dead 401 page; a page's `prompt()` asks in the same kind of card.
+- New workspace says when your local main has commits origin/main hasn't (a new worktree would carry them), with *Sync*: they move to `main-backup` and main matches origin's, with *Undo*.
+- Settings › Phone pushes › *What a push says*: *Everything*, *Only which workspace* or *Nothing but "An agent needs you"*: no repo, branch, path, command or answer leaves the Mac, for a public ntfy server, a shared Slack or a lock screen others see. Telegram has the same.
+- New workspace is tidier: the row over the prompt is only where the work goes (project, worktree, branch, name) and fits one line; the agent, its model, effort and template sit together in the prompt's toolbar, and what a template sends shows inside the prompt card. [Try it](laki://new)
+- Star a model in New workspace's model menu: your favorites sit at the top under *Favorites*, so the three you use are one click away in a long list.
+- ⌘-click a file path in a terminal opens it from the folder the shell is in now, where you cd'd, not the workspace's: no more *no such file* for a path git or a test printed.
+- Settings lines up: a card's one choice (Cost warning, Idle agents, New workspaces…) sits beside its words, a field's select stays on its line, and the rows for adding a rule or a webhook read left to right again.
+- Usage has *Custom* beside 7, 30 and 90 days: pick a first and a last day and the chart and totals cover exactly those (`laki usage --from 2026-11-01 --to 2026-11-30`).
+
 ## 0.74.0 · Dec 2, 2026
 
 - Stacked workspaces: start one *On top of* another (the base menu, `laki new --on`); its PR goes against that one's branch, and once that PR merges, its next step *Move onto main* rebases it and moves its PR's base. Drawn indented under it.

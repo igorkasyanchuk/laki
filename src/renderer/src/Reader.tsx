@@ -21,7 +21,7 @@ import { isElement, uiCheck, uiHtml } from '../../shared/widgetUi'
 import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, useComplete, usePromptHistory } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
-import { type Mention, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, toolSummary, withMentions } from './text'
+import { type Mention, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, toolSummary, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies } from '../../shared/nextStep'
@@ -250,7 +250,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   }, [out?.task.id, out?.ended, tab.id])
   const live = tab.status !== 'exited' ? bg : []
   // a subagent in this turn (its call's id) stops with the turn (Esc); a background one or a shell: the agent is asked
-  const stop = (t: BgTask) => void api.send(tab.id, `Stop the background ${t.kind === 'agent' ? 'subagent' : 'task'} ${t.id} (${t.name}) now, with TaskStop (or KillShell), then say it's stopped.`).catch(() => {})
+  const stop = (t: BgTask) => void api.send(tab.id, tab.preset === 'codex' ? `Stop your subagent ${t.id} (${t.name}) now, with close_agent, then say it's stopped.` : `Stop the background ${t.kind === 'agent' ? 'subagent' : 'task'} ${t.id} (${t.name}) now, with TaskStop (or KillShell), then say it's stopped.`).catch(() => {})
   const chipMenu = (e: React.MouseEvent, list: BgTask[]) =>
     openMenu(
       e,
@@ -347,6 +347,8 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
       <div key={i} className="rd-new muted small" data-tip="The chat started over here (/clear): the agent doesn't see what's above">
         New session
       </div>
+    ) : x.kid ? (
+      <KidRow key={i} i={i} kid={x.kid} live={tab.status !== 'exited'} />
     ) : x.who === 'tool' ? (
       <details key={i} data-i={i} className={x.fail ? 'rd-tool fail' : 'rd-tool'}>
         <summary>
@@ -821,5 +823,27 @@ function TurnCard({ tab, api }: { tab: TabView; api: ReaderApi }) {
         </div>
       )}
     </div>
+  )
+}
+
+// #2: a codex subagent's launch: its task, then what it did (folded) and its report; at work, Failed or Stopped beside it
+function KidRow({ i, kid, live }: { i: number; kid: ReaderKid; live: boolean }) {
+  const n = kid.steps.length + (kid.more ?? 0)
+  const how = kid.end === 'failed' ? 'Failed' : kid.end === 'stopped' ? 'Stopped' : kid.end ? `${n} ${n === 1 ? 'step' : 'steps'}` : live ? 'At work' : 'Ended'
+  return (
+    <details data-i={i} className={`rd-tool rd-kid${kid.end === 'failed' ? ' fail' : ''}`}>
+      <summary>
+        <span className={`rd-tool-pill ${!kid.end && live ? 'ai-shimmer' : ''}`} data-tip="A subagent it started: click for its steps and report">
+          <Icon name="agent" size={12} /> {kid.task || 'Subagent'}
+        </span>
+        <span className={kid.end === 'failed' ? 'rd-tool-fail' : 'muted'}> · {how}</span>
+      </summary>
+      {n > 0 && <pre>{kid.more ? `… ${kid.more} earlier\n` : ''}{kid.steps.join('\n')}</pre>}
+      {kid.report && (
+        <div className="rd-kid-report">
+          <Markdown src={kid.report} chat />
+        </div>
+      )}
+    </details>
   )
 }

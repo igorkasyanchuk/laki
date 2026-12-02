@@ -31,3 +31,35 @@
   html:not([data-motion='none']) .board-card[data-settle] { animation: board-settle var(--t-spring) var(--spring); }
 }
 @keyframes board-settle { from { scale: 1.03; box-shadow: var(--lift-3); } }
+
+/* #7: the Board's Map and Village (AgentMap.tsx) */
+.am { position: relative; flex: 1; min-height: 0; display: flex; }
+.am-sky, .am-village { flex: 1; width: 100%; height: 100%; min-height: 420px; }
+.am-empty { margin: auto; }
+.am-path { fill: none; stroke: var(--line); stroke-dasharray: 2 6; }
+.am-sun { fill: color-mix(in srgb, var(--waiting) 70%, var(--fg)); filter: drop-shadow(0 0 12px color-mix(in srgb, var(--waiting) 60%, transparent)); }
+.am-sun-label { fill: var(--bg); font: 600 var(--fs-1) var(--font); text-anchor: middle; pointer-events: none; }
+.am-orbit { transform-box: view-box; rotate: var(--a); }
+.am-orbit.go { animation: am-spin var(--dur) linear infinite; }
+@keyframes am-spin { from { rotate: var(--a); } to { rotate: calc(var(--a) + 360deg); } }
+.am-planet, .am-house { cursor: var(--cur-act); }
+.am-planet:hover circle, .am-house:hover rect, .am-house:hover polygon { filter: brightness(1.2); }
+.am-ring { fill: none; stroke-width: 2; animation: am-pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes am-pulse { 0%, 100% { opacity: 0.25; scale: 0.9; } 50% { opacity: 1; scale: 1.15; } }
+.am-label { fill: var(--muted); font: var(--fs-1) var(--font); text-anchor: middle; }
+.am-label.end { text-anchor: end; }
+.am-street { fill: color-mix(in srgb, var(--fg) 10%, transparent); }
+.am-street-label { fill: var(--fg); font: 600 var(--fs-2) var(--font); }
+.am-roof { fill: color-mix(in srgb, var(--fg) 55%, var(--bg)); }
+.am-door { fill: color-mix(in srgb, var(--bg) 70%, transparent); }
+.am-villager rect { fill: var(--fg); }
+.am-hammer { animation: am-hammer 0.6s ease-in-out infinite alternate; }
+@keyframes am-hammer { from { rotate: -40deg; } to { rotate: 20deg; } }
+.am-mark { font: 700 var(--fs-5) var(--font); text-anchor: middle; animation: am-pulse 1.6s ease-in-out infinite; }
+.am-needs { position: absolute; top: var(--sp-3); right: var(--sp-3); width: 280px; max-height: calc(100% - 24px); overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: var(--lift-2); }
+.am-need { display: flex; flex-direction: column; gap: var(--sp-1); }
+.am-need-go { display: flex; align-items: center; gap: var(--sp-2); padding: 0; border: 0; background: none; color: var(--fg); text-align: left; cursor: var(--cur-act); }
+.am-need-go:hover { color: var(--accent); }
+.am-ask { display: flex; flex-direction: column; gap: var(--sp-1); padding-left: var(--sp-4); }
+.am-opts { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+@media (prefers-reduced-motion: reduce) { .am-orbit.go, .am-ring, .am-hammer, .am-mark { animation: none; } }

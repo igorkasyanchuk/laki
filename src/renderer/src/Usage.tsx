@@ -348,6 +348,19 @@ const COLOR: Record<string, string> = { claude: 'var(--tc-orange)', codex: 'var(
 const nameOfAgent = (a: string) => (a === LAKI ? 'Laki AI' : (AGENT_NAMES[a as keyof typeof AGENT_NAMES] ?? NAMES[a] ?? a))
 const WHERE_SHOWN = 8 // Where it went's rows before More
 const dayKey = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+const daysBack = (n: number) => (t => dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - n)))(new Date()) // n days before today, by the calendar
+// every day from one to the other (YYYY-MM-DD), both counted: a Custom range
+export function daysOf(from: string, to: string) {
+  const [y, m, d] = from.split('-').map(Number)
+  const out: string[] = []
+  for (let i = 0; out.length < 3660; i++) {
+    const k = dayKey(new Date(y, m - 1, d + i))
+    if (k > to) break
+    out.push(k)
+  }
+  return out.length ? out : [from]
+}
+const label = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 const money = (n: number) => `$${n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString()}`
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '')
 // what a workspace's id names: its name and project (gone: none)
@@ -443,7 +456,8 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
   useEffect(() => void import('./pagetitle.css'), []) // its large title's rules as it opens: this file is in the first load (the status bar's), they aren't
   const [d, setD] = useState<{ keep: number; rows: Row[]; where: boolean } | null>(null) // where: rows name their workspace (a daemon from API 213)
   const [err, setErr] = useState('')
-  const [range, setRange] = useState(30)
+  const [range, setRange] = useState<number | 'custom'>(30)
+  const [span, setSpan] = useState(() => ({ from: daysBack(29), to: daysBack(0) })) // Custom's: two days, the first and the last, both counted
   const [agent, setAgent] = useState('')
   const [model, setModel] = useState('')
   const [place, setPlace] = useState<'' | 'in' | 'out'>('')
@@ -459,9 +473,11 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
       ),
     [scan?.at, again],
   )
-  const days = Array.from({ length: range }, (_, i) => (t => dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - (range - 1 - i))))(new Date())) // by the calendar: a DST day is still one
+  const days = range === 'custom' ? daysOf(span.from, span.to) : Array.from({ length: range }, (_, i) => daysBack(range - 1 - i)) // by the calendar: a DST day is still one
+  const ends = days.at(-1)!
+  const spanText = range === 'custom' ? `${label(days[0])} – ${label(ends)}` : `${range} days`
   const machines = [...new Set((d?.rows ?? []).flatMap(r => (r.host ? [r.host] : [])))].sort() // the SSH hosts in the rows: the Hosts filter shows with one
-  const inRange = (d?.rows ?? []).filter(r => r.day >= days[0] && (!place || (place === 'out') === r.src.startsWith('out:')) && (!machine || (machine === 'mac' ? !r.host : r.host === machine)))
+  const inRange = (d?.rows ?? []).filter(r => r.day >= days[0] && r.day <= ends && (!place || (place === 'out') === r.src.startsWith('out:')) && (!machine || (machine === 'mac' ? !r.host : r.host === machine)))
   const agents = SERIES.filter(a => inRange.some(r => r.agent === a)).concat([...new Set(inRange.map(r => r.agent))].filter(a => !SERIES.includes(a)))
   const models = [...new Set(inRange.filter(r => !agent || r.agent === agent).map(r => r.model))].sort()
   const rows = inRange.filter(r => (!agent || r.agent === agent) && (!model || r.model === model))
@@ -486,7 +502,6 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
     return w ? { name: w.name, kind: `${w.project ?? 'workspace'}${w.archived ? ' · archived' : ''}` } : { name: 'A deleted workspace', kind: src.slice(3) || 'no workspace' }
   }
   const show = (x: { tokens: number; cost: number }) => (by === 'cost' ? money(x.cost) : `${tokensText(x.tokens)} tokens`)
-  const label = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
   const active = days.filter(k => [...per.get(k)!.values()].some(x => x.tokens > 0)).length
   const whereTop = where.slice(0, WHERE_SHOWN)
   const whereRest = where.slice(WHERE_SHOWN)
@@ -522,7 +537,18 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
                 {n} days
               </button>
             ))}
+            <button className={range === 'custom' ? 'on' : ''} onClick={() => setRange('custom')}>
+              Custom
+            </button>
           </span>
+          {range === 'custom' && (
+            <span className="usage-span">
+              {/* the days kept (d.keep) up to today; a start past the end swaps them */}
+              {(['from', 'to'] as const).map((k, i) => (
+                <input key={k} type="date" aria-label={i ? 'Last day' : 'First day'} value={span[k]} min={daysBack((d?.keep ?? 90) - 1)} max={daysBack(0)} onChange={e => e.target.value && setSpan(s => (v => (v.from > v.to ? { from: v.to, to: v.from } : v))({ ...s, [k]: e.target.value }))} />
+              ))}
+            </span>
+          )}
           <span className="seg" aria-label="Where it ran">
             {PLACES.map(([k, label]) => (
               <button key={k} className={place === k ? 'on' : ''} onClick={() => setPlace(k)}>
@@ -567,7 +593,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
         {d && (
           <>
             <div className="usage-tiles">
-              <div><span className="muted small">{range} days</span><b>{show(total)}</b></div>
+              <div><span className="muted small">{spanText}</span><b>{show(total)}</b></div>
               <div><span className="muted small">A day it worked</span><b>{active ? show({ tokens: total.tokens / active, cost: total.cost / active }) : '–'}</b></div>
               <div><span className="muted small">{by === 'cost' ? 'Tokens' : '≈ API price'}</span><b>{by === 'cost' ? tokensText(total.tokens) : money(total.cost)}</b></div>
               <div><span className="muted small">The most</span><b className="usage-tile-name">{where[0] ? srcName(where[0].src).name : '–'}</b></div>
@@ -583,7 +609,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
                   ))}
                 </ul>
               )}
-              <div className="usage-plot" role="img" aria-label={`${by === 'cost' ? 'Cost' : 'Tokens'} a day by agent, the last ${range} days`}>
+              <div className="usage-plot" role="img" aria-label={`${by === 'cost' ? 'Cost' : 'Tokens'} a day by agent, ${range === 'custom' ? spanText : `the last ${range} days`}`}>
                 <span className="usage-max muted small">{top ? show({ tokens: top, cost: top }) : ''}</span>
                 <div className="usage-bars">
                   {days.map(k => {
@@ -603,7 +629,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
                 </div>
                 <div className="usage-axis muted small">
                   <span>{label(days[0])}</span>
-                  <span>Today</span>
+                  <span>{ends === daysBack(0) ? 'Today' : label(ends)}</span>
                 </div>
               </div>
             </div>
@@ -660,7 +686,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
                 </table>
               </section>
             ) : (
-              <p className="muted">Nothing in these {range} days{agent || model ? ' for this filter' : ''}: Laki counts Claude Code, Codex, Grok, OpenCode and Antigravity chats from their own files, and Laki AI's calls.</p>
+              <p className="muted">Nothing in {range === 'custom' ? spanText : `these ${range} days`}{agent || model ? ' for this filter' : ''}: Laki counts Claude Code, Codex, Grok, OpenCode and Antigravity chats from their own files, and Laki AI's calls.</p>
             )}
             {unpriced.length > 0 && (
               <p className="muted small">

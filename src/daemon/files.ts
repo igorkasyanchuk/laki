@@ -6,13 +6,13 @@ import { randomBytes } from 'node:crypto'
 import { closeSync, copyFileSync, type Dirent, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { writeAtomic } from '../shared/conn.ts'
 import { type Collision, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
-import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, q, run, save, state, within, wsLog } from './core.ts'
+import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, q, run, save, shellCwd, state, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
 import { away, broken, hostUp, live, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
@@ -950,6 +950,17 @@ const MAGIC: Record<string, (b: Buffer) => boolean> = {
   ico: b => b.readUInt32BE(0) === 0x00000100,
   svg: b => /<svg[\s>]/i.test(b.toString('utf8', 0, 4096)),
 }
+// a relative path a terminal shows, ⌘-clicked (tabPath): the first place it is, from the shell's folder now up (git's
+// paths are from the repo's root: an ancestor's), then the workspace's. None: not there, or a host's (not this Mac's)
+export async function tabPath(tabId: string, path: string): Promise<string | undefined> {
+  const t = state.tabs.find(x => x.id === tabId)
+  const ws = t && findWs(t.workspace)
+  if (!ws || ws.host || !path || isAbsolute(path)) return
+  const dirs: string[] = []
+  for (let d = await shellCwd(ws.id, t.id); d && !dirs.includes(d); d = dirname(d)) dirs.push(d)
+  return [...dirs, ws.path].map(d => resolve(d, path)).find(p => existsSync(p))
+}
+
 export function imageRead(p: { path?: unknown }) {
   const path = typeof p.path === 'string' ? p.path : ''
   const ext = extname(path).slice(1).toLowerCase().replace('jpeg', 'jpg')

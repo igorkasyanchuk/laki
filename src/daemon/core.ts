@@ -66,14 +66,14 @@ import type { McpAuth } from './mcpAuth.ts'
 import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
 import { appBinOk, appOf, helperBin, launcherOurs, lsAppExe } from '../shared/helper.ts'
 import { type GateBy, toolFlag, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools } from './widgets.ts'
-import { artifacts, keepPublished, links, LINKS, type Published, publishedBy } from './artifacts.ts'
+import { artifacts, canvases, keepPublished, links, LINKS, type Published, publishedBy } from './artifacts.ts'
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
 import { phone, phoneLong, prune, pushed } from './phone.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { daemonPort, remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { stuck, stuckScan } from './stuck.ts'
 import { mcpShareStop, mcpShareWhere, sharedFor } from './mcpShare.ts'
-import { bgLeft, goalOf, goalSeen, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
+import { bgLeft, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { capOver, capParse, capSet, capToolEnd, capView, costWarnParse, wsCost } from './cap.ts'
 import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
@@ -1123,7 +1123,7 @@ function wsView(w: Workspace) {
     annotAt: annotAt.get(w.id),
     // its storage folder's files and links, the viewer's keys
     artifacts: artifacts.get(w.id),
-    links: links.get(w.id),
+    links: links.get(w.id), canvas: canvases.get(w.id), // #8: its canvas's frames
     artKey: urlKey(`artifact:${w.id}`),
     ...(pageable(w) && { wtKey: urlKey(`worktree:${w.id}`) }),
     pending: w.pending && pendingView(w.pending),
@@ -4564,9 +4564,9 @@ export function hook(p: { tab: string; state: string; payload?: any; at?: number
   }
   if (tab?.preset === 'codex' && p.state === 'done') {
     const r = rtOf(tab.id)
+    if (kidEnd(tab, p.payload?.['thread-id'])) return // #2: a subagent's turn: never the chat's end nor its name (meters.ts)
     clearTimeout(r.later) // a newer end: the one waiting was another thread's (the chat's own comes last)
-    // still busy, the chat's own turn ended meanwhile (its notify came and set it idle) or the tab started again: another
-    // thread's, dropped
+    // still busy, the chat's own turn ended meanwhile (its notify came and set it idle) or the tab started again: another thread's, dropped
     const s0 = sessions.get(p.tab)
     if (busy()) return void (r.later = setTimeout(() => (sessions.get(p.tab) !== s0 || busy() || r.status !== 'running' ? wsLog({ id: tab.workspace }, `${tab.name}: a codex thread ended (${p.payload?.['thread-id'] ?? '?'}), not the chat's turn`) : turn(p)), CODEX_LATER))
   }
@@ -4666,11 +4666,10 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
   const wsOf = !late && ((p.state === 'running' && was !== 'running') || (p.state === 'waiting' && was !== 'waiting')) ? state.workspaces.find(w => w.id === tab.workspace) : undefined
   if (wsOf?.waitingOn) delete wsOf.waitingOn // Waiting on…: over as its agent starts a turn or asks something new
   if (state.settings?.devMode) queueMicrotask(() => r.status !== was && wsLog({ id: tab.workspace }, `${tab.name}: ${was} → ${r.status}${p.state !== r.status ? ` (${p.state})` : ''}${tab.queue?.length ? `, ${tab.queue.length} queued` : ''}`))
-  // claude's Stop while subagents it started in the background still work: paused, not done (they report back as a new
-  // turn, then its real Stop). Its ● and the done notice wait for that; sweepRunning leaves it running meanwhile
-  // ponytail: agents only (subagent, workflow); a background shell or monitor may run for good, and a teammate is
-  // "running" for as long as its team lives, idle or not (bgAgents)
-  if (p.state === 'idle' && pl.hook_event_name === 'Stop' && bgAgents(pl.background_tasks)) {
+  // claude's Stop while subagents it started in the background still work: paused, not done (they report back as a new turn, then its real
+  // Stop). Its ● and the done notice wait for that; sweepRunning leaves it running meanwhile. ponytail: agents only (subagent, workflow); a
+  // background shell or monitor may run for good, and a teammate is "running" as long as its team lives, idle or not (bgAgents). #2: codex's too, while its subagents work (kidsAtWork)
+  if ((p.state === 'idle' && pl.hook_event_name === 'Stop' && bgAgents(pl.background_tasks)) || (p.state === 'done' && tab.preset === 'codex' && kidsAtWork(tab))) {
     r.status = 'running'
     r.bg ??= Date.now()
     return changed()
@@ -5342,9 +5341,10 @@ export function sweepRunning(now = Date.now()) {
       else if (!asks && r.status === 'waiting') turn({ tab: t.id, state: 'running' }) // answered
     }
     if (!s || s.exited || r?.status !== 'running' || !tracked(t) || t.preset === 'acp' || now - s.lastOutput < QUIET) continue // an ACP agent's turn ends with its prompt's answer
-    if (r.bg && now - r.bg < BG_MAX) continue // its subagents work (turn): its next turn says when it's done
+    if (r.bg && now - r.bg < BG_MAX && (t.preset !== 'codex' || kidsAtWork(t))) continue // its subagents work (turn): its next turn says when it's done (#2: codex's, while they're at work)
     if (r.compacting && now - r.compacting < COMPACT_MAX) continue // summing up a long chat may print nothing for a while
     if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`)) continue // its report outranks what's left on screen
+    if (r.bg && t.preset === 'codex') { turn({ tab: t.id, state: 'done' }); continue } // #2: its subagents ended, no turn after them, its screen not busy: done now
     if (screen && now - (r.since ?? 0) > 2 * QUIET) {
       turn({ tab: t.id, state: 'idle' })
       continue
@@ -5776,7 +5776,7 @@ export function tabFocus(p: { tab: string }) {
 // Q13: the app's window moved as the user asks Laki AI (laki_ui): a workspace or tab shown, a laki:// link opened (a
 // page, a Settings section: links select and fill in, never create or run), the tab full screen or back, a side panel
 // tab shown or the panel shut, the open page closed. Said to every window; App's 'ui' does it
-export const UI_PANELS = ['info', 'files', 'changes', 'commits', 'review', 'preview', 'side', 'none'] as const
+export const UI_PANELS = ['info', 'files', 'changes', 'commits', 'issue', 'canvas', 'review', 'preview', 'side', 'none'] as const
 export function uiDo(p: { do?: unknown; ws?: unknown; tab?: unknown; link?: unknown; on?: unknown; panel?: unknown }) {
   if (p.do === 'show') {
     const t = typeof p.tab === 'string' && p.tab ? findTab(p.tab) : undefined

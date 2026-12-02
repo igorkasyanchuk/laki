@@ -4,15 +4,16 @@
 // resources.ts' resumable). Call sites aren't read from it: it's the map and the check (docs/dev/agents.md)
 import type { Agent } from './types.ts'
 
-export const CAPS = ['start', 'resume', 'cost', 'context', 'hooks', 'loop', 'skills', 'usageScan', 'limits', 'permissionModes'] as const
+export const CAPS = ['start', 'resume', 'cost', 'context', 'hooks', 'loop', 'skills', 'usageScan', 'limits', 'permissionModes', 'subagents'] as const
 export type AgentCap = (typeof CAPS)[number]
 // start: agentCmd starts it; resume: its chat again after sleep or a restart; cost and context: its meters; hooks: what it
 // says as turns start and end; loop: the same command failing (shared/loop.ts, fed by tool-end events); skills: Laki's
-// skills reach it; usageScan: the machine scan reads its chats; limits: its plan limits read; permissionModes: PERMS
+// skills reach it; usageScan: the machine scan reads its chats; limits: its plan limits read; permissionModes: PERMS;
+// subagents: the Reader shows the subagents it starts (claude's: share.ts bgOf; codex's threads: meters.ts kidsInto)
 export const AGENT_CAPS: Record<Agent, Record<AgentCap, true | string>> = {
-  claude: { start: true, resume: true, cost: true, context: true, hooks: true, loop: true, skills: true, usageScan: true, limits: true, permissionModes: true },
+  claude: { start: true, resume: true, cost: true, context: true, hooks: true, loop: true, skills: true, usageScan: true, limits: true, permissionModes: true, subagents: true },
   codex: {
-    ...{ start: true, resume: true, cost: true, context: true, hooks: true, skills: true, usageScan: true, limits: true, permissionModes: true },
+    ...{ start: true, resume: true, cost: true, context: true, hooks: true, skills: true, usageScan: true, limits: true, permissionModes: true, subagents: true },
     loop: 'Codex says nothing as a command ends: its notify comes as a turn ends',
   },
   gemini: {
@@ -20,6 +21,7 @@ export const AGENT_CAPS: Record<Agent, Record<AgentCap, true | string>> = {
     context: "Antigravity's chat says what each step used, not how full its context is",
     hooks: 'Antigravity reads hooks only from files Laki never writes: OSC 7501 says its state instead',
     loop: 'Antigravity has no hooks: nothing says a command failed',
+    subagents: "Antigravity's chat doesn't say which subagents it started",
   },
   grok: {
     ...{ start: true, resume: true, cost: true, skills: true, usageScan: true, limits: true },
@@ -27,6 +29,7 @@ export const AGENT_CAPS: Record<Agent, Record<AgentCap, true | string>> = {
     hooks: 'Grok has no hooks: its screen and title say its state',
     loop: 'Grok has no hooks: nothing says a command failed',
     permissionModes: 'Grok has no permission mode Laki sets: its own flags or settings decide',
+    subagents: "Grok's chat doesn't say which subagents it started",
   },
   opencode: {
     ...{ start: true, resume: true, cost: true, hooks: true, skills: true, usageScan: true },
@@ -34,12 +37,14 @@ export const AGENT_CAPS: Record<Agent, Record<AgentCap, true | string>> = {
     loop: "OpenCode's plugin says busy, idle, asks and errors, not a command's end",
     limits: 'OpenCode runs on many providers: a quota source (Settings › Usage) covers them',
     permissionModes: 'OpenCode has no permission mode Laki sets: its own config decides',
+    subagents: "OpenCode's subagents are sessions of their own: the Reader shows the main one",
   },
   pi: {
     ...{ start: true, resume: true, cost: true, context: true, hooks: true, skills: true, usageScan: true },
     loop: "Laki's extension for Pi says turns and answers, not a command's end",
     limits: 'Pi runs on many providers: a quota source (Settings › Usage) covers them',
     permissionModes: 'Pi asks no permission before it acts: there is no mode to set',
+    subagents: 'Pi starts no subagents of its own',
   },
 }
 // an agent's capability (one Laki doesn't know: undefined)

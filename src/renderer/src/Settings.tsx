@@ -337,6 +337,8 @@ export type AppSettings = Paint & {
   cloud?: boolean // Cloud workspaces: a workspace in a GitHub Codespace (the new-workspace page's In a codespace), on unless false
   simulator?: boolean // Simulators: the side panel's Simulator tab, off unless true
   emuWindow?: boolean // Simulators: an emulator Laki starts gets its own window too (off unless true: -no-window)
+  simSleep?: number // #6: Simulators: minutes before a device nobody uses sleeps (0: never; unset: 15)
+  simBudget?: number // #6: …and the memory share running devices keep within, a percent (0: none; unset: 50)
   history?: boolean // back and forward (App's travel): ‹ ›, ⌘[ ⌘], on unless false
   aiGlow?: boolean // Laki AI's glow (App's PeekGlow) over what it looks at, on unless false
   progress?: boolean // LAKI_PROGRESS=1 for agents: their laki progress on the tab
@@ -1757,18 +1759,16 @@ export function SettingsPage(p: {
           {on('general') && (
             <>
               <h2>General</h2>
-              <Group title="New workspaces">
-              <label>
-                New workspaces start
-                <select value={s.agent || 'claude'} onChange={e => set({ agent: e.target.value })}>
-                  {presets.filter(p => !p.off || p.name === s.agent).map(p => (
-                    <option key={p.name}>{p.name}</option>
-                  ))}
-                  <option value="shell">shell</option>
-                  <option value="none">nothing</option>
-                </select>
-              </label>
-              </Group>
+              <Group title="New workspaces" hint="What starts in a new workspace's first tab" act={
+                  <select aria-label="New workspaces start" value={s.agent || 'claude'} onChange={e => set({ agent: e.target.value })}>
+                    {presets.filter(p => !p.off || p.name === s.agent).map(p => (
+                      <option key={p.name}>{p.name}</option>
+                    ))}
+                    <option value="shell">shell</option>
+                    <option value="none">nothing</option>
+                  </select>
+                }
+              />
               {bridge?.update && (
                 <Group title="Updates">
                   <UpdatesField on={s.updateCheck !== false} onOn={updateCheck => set({ updateCheck })} delay={s.updateDelay ?? 0} onDelay={updateDelay => set({ updateDelay })} idle={p.updateIdle} onIdle={p.onUpdateIdle} />
@@ -1858,7 +1858,7 @@ export function SettingsPage(p: {
                     <Says title="Open HTML and Markdown artifacts" hint="In Laki: a viewer over the app (HTML sandboxed: its scripts run, it can't read Laki or your files; Markdown rendered), with Open in the browser. In the browser: your default browser, as Finder opens them" />
                   </label>
                   {!!s.artifactHosts?.length && (
-                    <div className="switch-row art-hosts-set">
+                    <div className="switch-row art-hosts-set in-order">
                       <Says title="Hosts reports may load from" hint="Beyond cdnjs, jsDelivr and unpkg: scripts, styles, pictures. Added by the viewer's Always allow" />
                       <span className="art-hosts-list">
                         {s.artifactHosts.map(h => (
@@ -2683,7 +2683,7 @@ export function SettingsPage(p: {
                     )}
                   </Fragment>
                 )))}
-                <label>
+                <label className="row">
                   Where ✓, ✓✓ and 👀 go
                   <select value={s.prMarks?.at ?? 'end'} onChange={e => set({ prMarks: { ...s.prMarks, at: e.target.value as PRMarks['at'] } })}>
                     {MARKS_AT.map(([v, name]) => (
@@ -3097,7 +3097,7 @@ export function SettingsPage(p: {
             <>
               <h2>Open in</h2>
               <Group title="Editor" hint="Where a workspace's folder opens">
-              <label>
+              <label className="row">
                 <span>
                   Default <span className="muted">· ⌘E; the editor icon lists the rest</span>
                 </span>
@@ -3226,7 +3226,7 @@ export function SettingsPage(p: {
             </Group>
             </>
           )}
-          {sec === 'simulator' && p.simulator && <SimSection sim={p.simulator} on={s.simulator === true} onOn={simulator => set({ simulator })} emuWindow={s.emuWindow === true} onEmuWindow={emuWindow => set({ emuWindow })} />}
+          {sec === 'simulator' && p.simulator && <SimSection sim={p.simulator} on={s.simulator === true} onOn={simulator => set({ simulator })} emuWindow={s.emuWindow === true} onEmuWindow={emuWindow => set({ emuWindow })} sleep={s.simSleep ?? 15} budget={s.simBudget ?? 50} onSleep={set} />}
           {sec === 'keys' && (
             <KeysSection
               cmds={s.cmdKeys}

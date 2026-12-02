@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, verify } from 'node:crypto'
-import { PAYLOAD_MAX, pushRequest, subOk, tapOf, tapSig, vapidNew, webPushPayload, webPushRequest } from '../src/daemon/push.ts'
+import { PAYLOAD_MAX, type Push, pushRequest, subOk, tapOf, tapSig, vapidNew, webPushPayload, webPushRequest } from '../src/daemon/push.ts'
 import { connect, fresh, sleep, until } from './helpers.ts'
 
 const p = { event: 'waiting', workspace: 'fix-login', tab: 't1', agent: 'claude', question: 'Run rm -rf build?' } as const
@@ -359,6 +359,23 @@ test('push format webpush: encrypted for the subscription, a VAPID JWT for its s
   const long = webPushPayload({ format: 'webpush' }, { ...p, question: '允许运行这个命令吗？'.repeat(200), options: opts, nonce: '0123456789abcdef', key: 'k3y' })
   assert.ok(Buffer.byteLength(JSON.stringify(long)) <= PAYLOAD_MAX && long.body.length > 500, `${Buffer.byteLength(JSON.stringify(long))} bytes, ${long.body.length} characters`)
   assert.equal(long.actions.length, 2)
+})
+
+test('What a push says: none names no workspace, agent, question or choices in any format; titles keeps who; remote and test as they are', () => {
+  const ask: Push = { event: 'waiting', workspace: 'fix-login', tab: 't1', agent: 'claude', question: 'Run rm -rf build?', options: [{ n: 1, label: 'Yes' }], nonce: '0123456789abcdef', key: 'k3y' }
+  const none = { format: 'json', detail: 'none' } as const
+  const j = JSON.parse(String(pushRequest(none, ask).body))
+  assert.equal(j.message, 'An agent needs you')
+  assert.equal(j.workspace, '')
+  assert.equal(j.agent, '')
+  assert.equal(j.tab, 't1', 'its opaque id stays')
+  assert.ok(!('options' in j))
+  assert.equal(pushRequest({ format: 'ntfy', detail: 'none' }, { ...ask, event: 'done' }).body, 'An agent is done')
+  assert.doesNotMatch(JSON.stringify(webPushPayload({ format: 'webpush', detail: 'none' }, ask)), /fix-login|claude|rm -rf/)
+  assert.equal(JSON.parse(String(pushRequest({ format: 'slack', detail: 'none' }, { ...ask, tab: '', title: 'Workflow ship in fix-login asks you' }).body)).text, 'Laki needs you', "a workflow's own title goes too")
+  assert.equal(JSON.parse(String(pushRequest({ format: 'json', detail: 'titles' }, ask).body)).message, 'claude in fix-login is waiting for you')
+  const r = { event: 'remote', workspace: '', tab: '', agent: 'Laki', title: 'Laki: remote access is on', url: 'https://fake.example/#t=abc' } as const
+  assert.deepEqual(pushRequest({ format: 'ntfy', detail: 'none' }, r).headers, { title: r.title, click: r.url })
 })
 
 test('D4: remote access link in each format: the tap opens it (ntfy Click, Slack link, JSON url, Web Push data)', () => {

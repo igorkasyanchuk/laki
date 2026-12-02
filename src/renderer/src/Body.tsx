@@ -156,6 +156,7 @@ export function bodyOf(app: AppCtx) {
                     image={path => paneNow.current.peekImage(id)(path)}
                     text={path => paneNow.current.peekText(id)(path)}
                     cwd={view?.workspaces.find(x => x.id === byId(id)?.workspace)?.path}
+                    where={path => api.call<{ path?: string }>('tabPath', { tab: id, path }).then(r => r.path)}
                     onClip={text => void clipCopy(byId(id), text, settings.termClip)}
                     pasteGuard={text => pasteGuard(id, text, byId)}
                     pictures={settings.termPictures !== false}

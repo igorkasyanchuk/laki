@@ -11,9 +11,10 @@ import { AiPage } from './Ai'
 import { Glyph } from './Glyph'
 import { type Img, type Inserts, PromptInput, VoiceBar, withImages } from './PromptInput'
 import { LAST_NEW, type LastNew, NewWorkspace } from './panels'
-import { DeviceTab, FilePreview, SidePanel } from './SidePanel'
-import type { Changes, Commits, Edit, FileContent, FileList, FilesRoot, PanelApi, PanelTab, PRFiles, Thread } from './SidePanel'
+import { DeviceTab, FilePreview, ghIssueOf, SidePanel } from './SidePanel'
+import type { Changes, Commits, Edit, FileContent, FileList, FilesRoot, IssueView, PanelApi, PanelTab, PRFiles, Thread } from './SidePanel'
 import type { Annotations, TurnKept } from '../../shared/types'
+import { hasCap } from '../../shared/caps'
 import { InfoTab } from './Info'
 import { SideChat } from './SideChat'
 import { useToasts } from './AppParts'
@@ -423,6 +424,8 @@ export function PanelWindow() {
     turns: () => api.call<TurnKept[]>('turnList', { ws }),
     ...(w.kind === 'worktree' && { bases: () => api.call('baseBranches', { ws }), setBase: (base: string) => api.call('wsBase', { ws, base }) }),
     commits: () => api.call<Commits>('commits', { ws }),
+    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws }), url: (name: string) => (base && w.artKey ? `${base}/artifact/${w.artKey}/${encodeURIComponent(ws)}/.canvas/${encodeURIComponent(name)}.html` : undefined), move: (name: string, x: number, y: number) => api.call('canvasMove', { ws, name, x, y }), keep: (name: string) => api.call('canvasKeep', { ws, name }), open: (name: string) => preview(`.canvas/${name}.html`, undefined, true) } }),
+    ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { view: () => api.call<IssueView>('issueView', { ws }), comment: (body: string) => api.call('issueComment', { ws, body }) } }),
     commitDiff: sha => api.call<Changes>('commitDiff', { ws, sha }),
     prFiles: () => api.call<PRFiles>('prFiles', { ws }),
     setViewed: (path, viewed, id) => api.call('prViewed', { ws, path, viewed, id }),

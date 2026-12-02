@@ -596,7 +596,7 @@ export function mergeActions(global: RunAction[] = [], project: RunAction[] = []
 // still sends its asks and its turns' ends; a tab's bell rings); threads: P4's topic per workspace (message_thread_id); notice: why it stopped (a 409, a 401, a group
 // from the old webhook)
 export type TgLevel = 'notify' | 'answer' | 'control'
-export type Telegram = { focus?: string /* where plain words go: a workspace's id (a card's 💬 Talk here, /talk) or '@ai', Laki AI (/ai); telegram.ts */; keyed?: boolean /* a token is kept (the key store's: read only to call Telegram) */; bot?: { id: number; username: string; name: string; topics?: boolean }; user?: { id: number; name: string; at: number }; level?: TgLevel; off?: boolean; pushOff?: boolean; waiting?: boolean; done?: boolean; detail?: 'titles'; topics?: boolean; threads?: Record<string, number>; notice?: string }
+export type Telegram = { focus?: string /* where plain words go: a workspace's id (a card's 💬 Talk here, /talk) or '@ai', Laki AI (/ai); telegram.ts */; keyed?: boolean /* a token is kept (the key store's: read only to call Telegram) */; bot?: { id: number; username: string; name: string; topics?: boolean }; user?: { id: number; name: string; at: number }; level?: TgLevel; off?: boolean; pushOff?: boolean; waiting?: boolean; done?: boolean; detail?: PushDetail; topics?: boolean; threads?: Record<string, number>; notice?: string }
 // the view's (no ids): token: one is kept; pairing: a code waits until then; polling: the long poll runs
 export type TelegramView = Omit<Telegram, 'user' | 'threads' | 'bot' | 'keyed'> & { bot?: { username: string; name: string; topics?: boolean }; user?: { name: string; at: number }; token: boolean; pairing?: number; polling?: boolean }
 // a webhook's URL as pushes take it (push.ts; Settings says why not as you type)
@@ -644,7 +644,7 @@ export const DEVICE_OPS = ['shot', 'windows', 'tap', 'swipe', 'type', 'describe'
 // device, running or not, which start and stop boot and shut down (Settings › Simulators' Devices)
 export const SIM_OPS = ['list', 'frame', 'shot', 'tap', 'swipe', 'type', 'key', 'check', 'devices', 'start', 'stop'] as const
 // one of sim devices': ios:<udid> or avd:<name>; runtime: an iOS one's (iOS 27.0)
-export type SimDev = { id: string; name: string; os: 'ios' | 'android'; runtime?: string; on: boolean }
+export type SimDev = { id: string; name: string; os: 'ios' | 'android'; runtime?: string; on: boolean; asleep?: true /* #6: Laki put it to sleep (device.ts simSweep): it wakes as you look */ }
 // one thing a simulator needs: ok, else fix (a command to run, or where to click); warn: it works without it, in part
 // (idb: no taps), or it's what runs now (none booted)
 export type SimCheck = { os: 'ios' | 'android'; id: string; label: string; ok: boolean; says: string; fix?: string; warn?: boolean }
@@ -905,6 +905,8 @@ export type Settings = {
   todoList?: boolean // Settings › General › Pages: the rail's To-dos, one checklist of your own (daemon/notes.ts' todoList*), on unless false
   cloud?: boolean // Settings › General › Cloud workspaces: a workspace in a GitHub Codespace (core.ts, daemon/codespace.ts), on unless false
   simulator?: boolean // Settings › Simulators: the side panel's Simulator tab, off unless true
+  simSleep?: number // #6: Settings › Simulators: minutes before a device nobody watched or drove through Laki goes to sleep (shut down; 5 and 1 under memory pressure); 0: never (unset: 15)
+  simBudget?: number // #6: …and the share of the Mac's memory running devices keep within, as a percent (0: no limit; unset: 50)
   emuWindow?: boolean // Settings › Simulators: an Android emulator Laki starts gets its own window too (off unless true: -no-window, the side panel its only screen)
   history?: boolean // Settings › Appearance › Rail: back and forward through the pages and workspaces you went through (‹ ›, ⌘[ ⌘]), on unless false
   deskTiles?: DeskTile[] // the Desk's tiles in order, each one's size and tab (an extension placed there without one: last, DESK_TILE, the first tab)
@@ -1087,6 +1089,8 @@ export type Settings = {
   recording?: boolean // Recording mode: private workspaces and projects out of every window's view (veiled), the phone's pushes too; they keep running
   background?: { file?: string; dim?: number; blur?: number } // Settings › Appearance › Background image: <data>/background/<file> (core's bgSet), how much the theme covers it (%) and its blur (px)
   modelEfforts?: Record<string, string> // the new-workspace page's effort last picked per model, by `<agent>:<model>` ('' the default model; '' effort: the model's own)
+  favModels?: string[] // the model menus' Favorites (a star on a model's row), each `<agent>:<model>`, in the order starred
+  favFolded?: boolean // the model menus' Favorites group folded shut
   updateDelay?: number // a release is offered once it's this many days old (shared/update.ts UPDATE_DELAYS; unset or 0: at once)
   devMode?: boolean // an event log per workspace and widget (⋯ › Logs, Settings › Widgets), in the daemon's memory (unset: off)
   widgetAgent?: string // Settings › Extensions' agent: the claude or codex preset an AI source runs (unset: the first claude one)
@@ -1271,7 +1275,11 @@ export function aiTotals(calls: AiCall[], now = new Date()): AiTotals {
 // Settings › Phone pushes: where a waiting (unset: on) or done (unset: off) agent is pushed, in which format
 // answer: Answer from the phone (ntfy's and Web Push's buttons; off: the choices as text only); replyTopic: the random
 // part of ntfy's reply topic (<topic>-<it>), made as answer turns on
-export type Webhook = { url?: string; format?: 'ntfy' | 'slack' | 'json' | 'webpush' /* M4: the paired phones' own notifications, no URL */; waiting?: boolean; done?: boolean; answer?: boolean; replyTopic?: string; answerOff?: boolean; detail?: 'titles' } // detail titles: who needs you only, nothing off the screen (no question, choices or buttons); answerOff: answers turned off as Laki updated (a public ntfy.sh topic), Settings says why
+// what a push says (Settings › Phone pushes, Telegram): unset, everything (the question, its choices); titles: which
+// agent in which workspace, nothing off its screen (no question, choices or buttons); none: no name at all, only "An agent
+// needs you" (a public ntfy topic, a shared Slack, a lock screen others see)
+export type PushDetail = 'titles' | 'none'
+export type Webhook = { url?: string; format?: 'ntfy' | 'slack' | 'json' | 'webpush' /* M4: the paired phones' own notifications, no URL */; waiting?: boolean; done?: boolean; answer?: boolean; replyTopic?: string; answerOff?: boolean; detail?: PushDetail } // detail: what a push says (PushDetail); answerOff: answers turned off as Laki updated (a public ntfy.sh topic), Settings says why
 
 // how the sidebar writes project names (Settings › Appearance); 'theme' (or unset): as the theme does
 export type ProjectLook = { font?: 'theme' | 'ui' | 'mono' | (string & {}); /* any other: a font's name */ case?: 'theme' | 'upper' | 'none'; spacing?: string; size?: string; weight?: string; color?: 'auto' | 'theme' | 'accent' | 'own' } // color: the theme's accent as text (unset, auto; accent: an earlier build's), the theme's own ('theme'), or each project's own color; not over a look whose head is a filled band
@@ -1512,7 +1520,7 @@ export type Stat = { conflicts?: Conflict[]; conflictsMore?: number; add: number
 // the files in its storage folder ($LAKI_STORAGE_FOLDER), the status bar's count
 // a workspace's linked ticket (daemon/tickets.ts: its project's Ticket script)
 export type Ticket = { key: string; title?: string; status?: string; url?: string }
-export type WorkspaceView = Omit<Workspace, 'pending'> & { pending?: PendingView; spend?: CapView /* its spend cap and what its agents spent against it (cap.ts) */; cost?: { usd: number; level?: CostLevel; warn?: CostWarn } /* #3: its agents' chats at API prices, past its warning's amounts (cap.ts costOf) */; broken?: Broken /* T13: its worktree broke (wsRepair) */; ticket?: Ticket; annotAt?: number /* P6: when its extensions' notes on diff lines changed (widgetAnnotations) */; setup: boolean; scripts?: RunScript[]; ports: number[]; procs?: Record<number, Proc>; portNames?: Record<string, string>; tunnels: Tunnel[]; pr?: PR; run: boolean; stat?: Stat; overlaps?: Collision[]; check?: CheckRun; proof?: Proof; artifacts?: number; links?: Link[]; artKey?: string; wtKey?: string } // artKey: its artifacts' pages' key (GET /artifact/<artKey>/<ws>/…); wtKey: its worktree's files' (GET /worktree/…: View as page)
+export type WorkspaceView = Omit<Workspace, 'pending'> & { pending?: PendingView; spend?: CapView /* its spend cap and what its agents spent against it (cap.ts) */; cost?: { usd: number; level?: CostLevel; warn?: CostWarn } /* #3: its agents' chats at API prices, past its warning's amounts (cap.ts costOf) */; broken?: Broken /* T13: its worktree broke (wsRepair) */; ticket?: Ticket; annotAt?: number /* P6: when its extensions' notes on diff lines changed (widgetAnnotations) */; setup: boolean; scripts?: RunScript[]; ports: number[]; procs?: Record<number, Proc>; portNames?: Record<string, string>; tunnels: Tunnel[]; pr?: PR; run: boolean; stat?: Stat; overlaps?: Collision[]; check?: CheckRun; proof?: Proof; artifacts?: number; links?: Link[]; canvas?: number /* #8: its canvas's frames (canvas.ts) */; artKey?: string; wtKey?: string } // artKey: its artifacts' pages' key (GET /artifact/<artKey>/<ws>/…); wtKey: its worktree's files' (GET /worktree/…: View as page)
 // a link an agent kept in the storage folder (a .url file: what it published), its title the file's name
 export type Link = { path: string; url: string; title: string; at: number }
 export type Proc = { pid: number; cmd: string; own?: boolean } // own: an agent's own (no shell between: its browser bridge, an MCP server) or a browser: not in ports
@@ -1773,7 +1781,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 248
+export const API = 249
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

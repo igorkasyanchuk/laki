@@ -4,7 +4,7 @@ import { DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type GitTi
 import { type ReactNode, useEffect, useState } from 'react'
 import { BUDGET_DEFAULT } from '../../shared/browserBudget'
 import { Icon, Switch, act, ask } from './ui'
-import { Group } from './SettingsKit'
+import { Group, Says } from './SettingsKit'
 
 // Resources: what Laki and each tab use now (the daemon's ps, every 3 s while it's open), and idle agents put to sleep
 // (settings.sleepAfter). macOS counts every process Laki starts as Laki's
@@ -268,19 +268,20 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget,
       {api.disk && api.tidy && <Disk load={api.disk} tidy={api.tidy} gitNow={api.gitNow} weekly={gitTidy} onWeekly={onGitTidy} low={diskLow} onLow={onDiskLow} />}
       {api.trash && <DeletedWorkspaces api={api.trash} />}
       {api.kept && <KeptArtifacts api={api.kept} />}
-      <Group title="Idle agents" hint="An idle claude or codex you aren't looking at is ended to free its memory; its screen stays. Looking at it, a key or a message resumes the chat. Not one with a dev server listening under it, getting PR feedback, or on an SSH host. After a restart, one unused this long stays asleep until you open it.">
-        <label>
-          Sleep idle agents after
-          <select value={sleepAfter} onChange={e => onSleepAfter(Number(e.target.value))}>
-            {(SLEEP.some(([m]) => m === sleepAfter) ? SLEEP : [...SLEEP, [sleepAfter, `${sleepAfter} minutes`] as [number, string]]).map(([m, name]) => (
-              <option key={m} value={m}>
-                {name}
-                {m === SLEEP_AFTER ? ' (default)' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-      </Group>
+      <Group title="Idle agents" hint="An idle claude or codex you aren't looking at is ended to free its memory; its screen stays. Looking at it, a key or a message resumes the chat. Not one with a dev server listening under it, getting PR feedback, or on an SSH host. After a restart, one unused this long stays asleep until you open it." act={
+          <label className="nt-when">
+            Sleep after
+            <select aria-label="Sleep idle agents after" value={sleepAfter} onChange={e => onSleepAfter(Number(e.target.value))}>
+              {(SLEEP.some(([m]) => m === sleepAfter) ? SLEEP : [...SLEEP, [sleepAfter, `${sleepAfter} minutes`] as [number, string]]).map(([m, name]) => (
+                <option key={m} value={m}>
+                  {name}
+                  {m === SLEEP_AFTER ? ' (default)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        }
+      />
     </>
   )
 }
@@ -385,8 +386,7 @@ function Disk({ load, tidy, gitNow, weekly, onWeekly, low, onLow }: { load: (aga
           )}
           {onWeekly && (
             <Switch className="switch-row" on={weekly !== false} onChange={onWeekly}>
-              Tidy each project's git weekly
-              <span className="muted small">git worktree prune and git maintenance run --auto, while no agent of it works; never a branch, tag, stash or kept turn</span>
+              <Says title="Tidy each project's git weekly" hint="git worktree prune and git maintenance run --auto, while no agent of it works; never a branch, tag, stash or kept turn" />
             </Switch>
           )}
           {err && <p className="muted small">{err}</p>}

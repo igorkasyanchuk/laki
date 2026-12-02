@@ -33,6 +33,7 @@ import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
 import * as backupMod from './dataBackup.ts'
 import * as gitTidyMod from './gitTidy.ts'
+import * as baseSyncMod from './baseSync.ts'
 import * as askStreak from './askStreak.ts'
 import { signIn } from './signin.ts'
 import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
@@ -55,6 +56,7 @@ import { agentCalls, toolCount, toolDaysSave } from './toolDays.ts'
 import { CONFIRM, confirmKnown, confirmOf, type ConfirmWhat, TICKET_MS } from '../shared/confirm.ts'
 import * as resourcesMod from './resources.ts'
 import * as artifactsMod from './artifacts.ts'
+import * as canvasMod from './canvas.ts'
 import * as metersMod from './meters.ts'
 import { hostScan, usageScan, usageScanStop } from './usageScan.ts'
 import * as phoneMod from './phone.ts'
@@ -86,7 +88,7 @@ import { secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './
 import { flowAnswer, flowEvent, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, urlKeyOk, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
-import { device, sim } from './device.ts'
+import { device, sim, simSweep } from './device.ts'
 import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
 import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackNew, wsRestack } from './stack.ts'
@@ -569,7 +571,8 @@ const api = {
   memoryRm: (p: In<typeof core.memoryRm>) => core.memoryRm(p), // an agent's only
   projectFile: p => core.projectFileConfig(p.id),
   projectTrust: (p: In<typeof core.projectTrust>) => core.projectTrust(p),
-  branches: p => core.branches(p.project),
+  branches: async p => (async r => ({ ...r, stray: r.main ? await baseSyncMod.strays(core.findProject(p.project), r.main).catch(() => undefined) : undefined }))(await core.branches(p.project)), // stray: commits only on the local main (#5)
+  baseSync: ({ from: _, ...p }) => baseSyncMod.baseSync(p), // #5: New workspace's Sync, and its Undo
   csMachines: (p: In<typeof hostsMod.csMachines>) => hostsMod.csMachines(p),
   wsNew: p => stackNew(p, q => core.wsNew(yours(core.byCaller(q)))), // on: stacked on that workspace's branch (stack.ts)
   flowDraft: (p: In<typeof wsFlowDraft>) => wsFlowDraft(p), // Save as a workflow: a draft from a workspace's run, not saved
@@ -779,6 +782,7 @@ const api = {
   mcpShareLogs: (p: In<typeof mcpShareLogs>) => mcpShareLogs(p), // a shared MCP server's stderr, masked (Settings' Logs)
   mcpImport: (p: In<typeof mcpImport>) => mcpImport(p), // #6: the agents' own MCP servers, listed, then the picked ones copied into Settings' (sees.ts)
   sourceGuess: p => filesMod.sourceGuess(p), // F5: the Preview's picked element's likely files
+  tabPath: (p: { tab: string; path: string }) => filesMod.tabPath(String(p.tab ?? ''), String(p.path ?? '')).then(path => ({ path })), // a terminal's relative path ⌘-clicked: where it is (the shell's folder now, up)
   imageRead: (p: In<typeof filesMod.imageRead>) => filesMod.imageRead(p), // a terminal link's picture anywhere on this Mac (its hover card)
   artifactList: p => artifactsMod.artifactList(p.ws),
   linkRm: p => (notAgent(p, "take a kept link off (the user's, in the gallery)"), artifactsMod.linkRm(p.ws, String(p.url ?? ''))), // a kept link taken off (the gallery's right click)
@@ -806,6 +810,16 @@ const api = {
   prTalk: (p: { ws: string }) => prMod.prTalk(p.ws), // the PR's conversation and review summaries, everyone's
   prSay: (p: In<typeof prMod.prSay>) => prMod.prSay(p), // a comment on the PR's conversation, as you (the full review's GitHub tab)
   prThreadReply: (p: In<typeof prMod.prThreadReply>) => prMod.prThreadReply(p), // a reply on a review thread, as you (the side panel's GitHub tab)
+  issueView: ({ from: _, ...p }: In<typeof prMod.issueView> & { from?: unknown }) => prMod.issueView(p), // #1: the side panel's Issue tab: the issue (or PR) it was started from
+  issueComment: ({ from: _, ...p }: In<typeof prMod.issueComment> & { from?: unknown }) => prMod.issueComment(p), // …and a comment on it, as you
+  // #8: a workspace's canvas (canvas.ts): its frames, put, removed, moved, kept as an artifact, exported, a frame's picture
+  canvasRead: ({ from: _, ...p }: In<typeof canvasMod.canvasRead>) => canvasMod.canvasRead(p),
+  canvasPut: ({ from: _, ...p }: In<typeof canvasMod.canvasPut>) => canvasMod.canvasPut(p),
+  canvasRm: ({ from: _, ...p }: In<typeof canvasMod.canvasRm>) => canvasMod.canvasRm(p),
+  canvasMove: ({ from: _, ...p }: In<typeof canvasMod.canvasMove>) => canvasMod.canvasMove(p),
+  canvasKeep: ({ from: _, ...p }: In<typeof canvasMod.canvasKeep>) => canvasMod.canvasKeep(p),
+  canvasExport: ({ from: _, ...p }: In<typeof canvasMod.canvasExport>) => canvasMod.canvasExport(p),
+  canvasShot: ({ from: _, ...p }: In<typeof canvasMod.canvasShot>) => canvasMod.canvasShot(p),
   prThreadResolve: (p: In<typeof prMod.prThreadResolve>) => prMod.prThreadResolve(p), // resolve or unresolve one, a reply first when given
   blame: (p: In<typeof filesMod.blame>) => filesMod.blame(p), // the full review's: a file's lines' commits, old (the base's) or new (the worktree's)
   fileWeb: (p: In<typeof filesMod.fileWeb>) => filesMod.fileWeb(p), // a file's page on origin's site, at the base or the branch
@@ -1121,7 +1135,7 @@ const remoteNo = (method: string, p: Params) =>
 // double fork out of its tab, launchctl submit): only the app's token (appToken), a terminal of yours or the daemon's
 // own children are you (core.tabOfPeer); an agent tab's token is that agent whatever its tree (S12: LAKI_TAB_TOKEN).
 // FROM: from is the caller ({ ws, tab }); CALLER: caller is
-const FROM = new Set(['flowDraft', 'wsRestack', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
+const FROM = new Set(['tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
   'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave', 'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm',
   'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
@@ -1685,7 +1699,7 @@ const ANSWER: Record<string, true | ((p: Params) => string)> = {
   reviewNotesGet: true, // R10: the Review tab's comments, read and kept from the phone too
   reviewNotesSet: true,
   voiceText: true, // the mic on the phone's prompt boxes (Reader's too): your words written down, nothing sent; Telegram's Answer has it
-  ...Object.fromEntries('voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen tabSnooze showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList diff baseBranches files fileRead fileSearch fileSearchAll dbRead sourceGuess \
+  ...Object.fromEntries('canvasRead issueView voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen tabSnooze showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList diff baseBranches files fileRead fileSearch fileSearchAll dbRead sourceGuess \
 artifactList skills agentCommands issueList usageDays commits commitDiff prLabels ghCard prThreads prTalk blame fileWeb prDiff prFile prFiles cloudflared usage limits accounts resources screen view resize detach widgetRender widgetLogs widgetFull widgetWhat studioChats widgetFiles widgetEvents widgetTools widgetRuns widgetAnnotations planList planGet planFile noteList noteGet noteFile todoListGet \
 chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookList passkeyOptions passkeyRegister passkeyChallenge passkeyUnlock passkeyPin imageSave failDismiss answer aiAnswer widgetToolAnswer flowAnswer secretGive elicitAnswer wsTools aiAsk aiNew aiStop aiUnqueue aiOpen aiContinue timer reminderAdd reminderSet reminderRm tabDraft'.split(' ').map(k => [k, true] as const)),
   send: sendOk,
@@ -1695,7 +1709,7 @@ chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookL
   wsSet: p => Object.keys(p ?? {}).find(k => !WS_SET.has(k)) ?? '',
   alertAnswer: p => (alertMacOnly(p) ? 'raise or remove a spend cap' : ''), // cap.ts' choices that raise it: the Mac's
 }
-const ANSWER_NO = new Set(['flowDraft', 'wsRestack', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
+const ANSWER_NO = new Set(['tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'issueComment', 'baseSync', 'flowDraft', 'wsRestack', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
   'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm', 'uninstall', 'skillOpen', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog',
   'tabUnbox', 'projectNetAllow', 'clientAdd', 'clientRotate', 'clientRm', 'clientList', 'clientAnswer', 'clientWho', 'events', 'ticketMint', 'diskTidy',
   'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp', 'aiHelp', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'diagnostics', 'agentContext',
@@ -1778,8 +1792,9 @@ const newLogin = (p: Params) => {
 // S16: what an agent reads of a workspace through the daemon (its files and their list, a database, a diff, its commits,
 // blame, kept turns, its PR's files; its storage folder's too): its own, or a worker it started (laki new from its tab:
 // crossAsk's rule, the orchestrator's laki diff), as its sandbox reads no other worktree (wrap.ts denies the data
-// folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17)
-const OWN_READS = new Set(['flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles'])
+// folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17); #8's
+// canvas calls write too, its own workspace's canvas only
+const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles'])
 function readsOwn(method: string, p: Params, me: string) {
   const no = () => new Error("an agent can read its own workspace's files, diffs and turns only (and a worker's it started)")
   // Recording mode's hidden one is none (hiddenNo, first: no refusal tells it's there); a tab names its workspace too
@@ -2019,7 +2034,7 @@ const TEST_CLOCK = inRig() && process.env.LAKI_TEST_CLOCK !== '0' // 0: a test's
 // ANSWER table's reads (and the passkey's steps: remote.ts logs an unlock itself); what a full-level page does beyond
 // ANSWER is a change. A line names the workspace and tab and what was done: a message's or prompt's first 80
 // characters, never a secret's value; a terminal's keys once a minute per tab ('input')
-const READS = new Set('flowTrustDiff aiCredits wsSpend agentLog agentCalls diskUsage voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList \
+const READS = new Set('canvasRead issueView flowTrustDiff aiCredits wsSpend agentLog agentCalls diskUsage voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList \
 diff baseBranches files fileRead fileSearch fileSearchAll dbRead sourceGuess artifactList skills agentCommands issueList usageDays commits commitDiff prLabels ghCard prThreads prTalk blame fileWeb prDiff prFile prFiles cloudflared usage limits accounts resources screen view resize detach widgetRender widgetLogs widgetFull widgetWhat studioChats widgetFiles widgetEvents widgetTools widgetRuns widgetAnnotations planList planGet \
 planFile noteList noteGet noteFile todoListGet chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookList passkeyOptions passkeyRegister passkeyChallenge passkeyUnlock passkeyPin failDismiss'.split(' '))
 for (const k of READS) if (!Object.hasOwn(ANSWER, k)) throw new Error(`READS' ${k} isn't one of ANSWER's (D7): D9 logs what it doesn't call a read`)
@@ -2683,6 +2698,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('diskTick', 30_000, () => void (core.diskFullNow() && core.save()), { idle: 'keep' }) // R4: a full disk: the state written once there's room
   ticks.register('mcpAuthTick', Number(process.env.LAKI_MCP_AUTH_MS) || 20_000, () => mcpAuthTick(), { idle: 'slow' }) // an MCP server that needs a sign-in, read off a claude or codex tab's screen (mcpAuth.ts)
   ticks.register('loadTick', Number(process.env.LAKI_LOAD_MS) || 30_000, () => resourcesMod.loadTick(), { idle: 'slow' }) // #1: short on memory or overloaded
+  ticks.register('simSweep', Number(process.env.LAKI_SIM_SWEEP_MS) || 60_000, () => simSweep(), { idle: 'keep' }) // #6: devices nobody uses, to sleep (while nobody looks above all)
   ticks.register('diskLowTick', Number(process.env.LAKI_DISK_LOW_MS) || 5 * 60_000, () => resourcesMod.diskLowTick(), { idle: 'slow' }) // before it's full: a notice once a low spell (tests' shorter)
   ticks.register('dndTick', 20_000, () => core.dndTick(), { idle: 'keep' }) // U8: Do not disturb ends on time, its digest shown
   ticks.register('logTick', 1_800_000, () => void rotateLog(join(dir, 'daemon.log'), true), { idle: 'keep', unref: true }) // R3: past 10 MB while it runs too (copied to .1, then cut: stdout stays open on it), not only at its start

@@ -101,6 +101,8 @@ type Bridge = {
   procs?(): Promise<{ pid: number; name: string; stop?: string }[]>
   procStop?(what: string): void
   browserMem?(ids: number[]): Promise<{ kb: number } | null>
+  onPageAsk?(cb: (ask: PageAsk) => void, end: (id: number) => void): void // #3: a Browsers page's or the Preview's sign-in or prompt() (main's pageAsk)
+  pageAnswer?(id: number, v: null | string | { user: string; pass: string }): Promise<boolean>
   browserGuard?(id: number): Promise<string | undefined>
   browserMute?(id: number, muted: boolean): Promise<{ muted: boolean; on: boolean } | null>
   onBrowserAudio?(cb: (id: number, on: boolean) => void): void
@@ -118,6 +120,9 @@ type Bridge = {
 }
 export const bridge: Bridge | undefined = (window as any).laki
 
+// #3: what a Browsers page or the Preview asks of you (main's pageAsk): HTTP auth's sign-in (again: the last one was
+// wrong) or a prompt() (its message and default text); guest: its page's webContents id, origin: where it is now
+export type PageAsk = { id: number; guest: number; origin: string; kind: 'login' | 'prompt'; host?: string; realm?: string; again?: boolean; url?: string; message?: string; value?: string }
 export type Msg = { ev: string; [k: string]: any }
 
 // remote access's token, taken out of the address bar (and this page's history entry: Cloudflare's sign-in page, an

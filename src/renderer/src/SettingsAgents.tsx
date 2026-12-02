@@ -605,18 +605,21 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
           </Switch>
         </div>
       </Group>
-      <Group title="Pasted images" hint="Screenshots you paste into Laki AI's chats and into new workspaces' prompts, and files you attach to a prompt, kept in Laki's folder: the chat shows them as thumbnails, a click shows one big. Older ones go">
-        <label>
-          Keep pasted images (days)
-          <input type="number" min={1} max={3650} placeholder={String(IMAGE_DAYS)} value={imageDays || ''} onChange={e => onImageDays(e.target.value ? Math.max(1, Math.min(3650, Math.round(Number(e.target.value)) || 1)) : 0)} />
-        </label>
-      </Group>
-      <Group title="Steps" hint="OpenRouter: how many rounds of tool calls one ask may take before it stops, a guard against a model that loops (claude -p and codex exec keep their own)">
-        <label>
-          Rounds at most
-          <input type="number" min={1} max={100} placeholder={String(AI_STEPS)} value={ai.steps ?? ''} onChange={e => onChange({ ...ai, steps: e.target.value ? Math.max(1, Math.min(100, Math.round(Number(e.target.value)) || 1)) : undefined })} />
-        </label>
-      </Group>
+      <Group title="Pasted images" hint="Screenshots you paste into Laki AI's chats and into new workspaces' prompts, and files you attach to a prompt, kept in Laki's folder: the chat shows them as thumbnails, a click shows one big. Older ones go" act={
+          <label className="nt-when">
+            Keep
+            <input type="number" min={1} max={3650} aria-label="Keep pasted images (days)" placeholder={String(IMAGE_DAYS)} value={imageDays || ''} onChange={e => onImageDays(e.target.value ? Math.max(1, Math.min(3650, Math.round(Number(e.target.value)) || 1)) : 0)} />
+            days
+          </label>
+        }
+      />
+      <Group title="Steps" hint="OpenRouter: how many rounds of tool calls one ask may take before it stops, a guard against a model that loops (claude -p and codex exec keep their own)" act={
+          <label className="nt-when">
+            Rounds at most
+            <input type="number" min={1} max={100} aria-label="Rounds at most" placeholder={String(AI_STEPS)} value={ai.steps ?? ''} onChange={e => onChange({ ...ai, steps: e.target.value ? Math.max(1, Math.min(100, Math.round(Number(e.target.value)) || 1)) : undefined })} />
+          </label>
+        }
+      />
       <Group title="Spending" hint="Every ask, its tokens and cost, is on the AI page. OpenRouter's cost is its own; claude -p's is Claude Code's estimate; codex exec's is your plan">
         <div className="setting-box">
           <Switch className="switch-row" on={!ai.hideCost} onChange={v => onChange({ ...ai, hideCost: !v })}>
@@ -850,8 +853,8 @@ export function WhatItSees({ agent, projects, project: first, onType }: { agent:
   return (
     <div className="sees">
       <div className="row">
-        <label className="small">
-          In{' '}
+        <label className="row small">
+          In
           <select value={project} aria-label="Project" onChange={e => setProject(e.target.value)}>
             <option value="">no project (your own only)</option>
             {projects.map(p => (

@@ -412,25 +412,24 @@ function CostWarnField({ value, onSave }: { value?: CostWarn; onSave: (v: CostWa
   const mode = value?.on === false ? 'off' : value?.yellow || value?.red ? 'own' : 'all'
   const own = { yellow: value?.yellow ?? COST_WARN.yellow, red: value?.red ?? COST_WARN.red }
   return (
-    <Group title="Cost warning" hint="Its workspaces' cost turns yellow, then red, past these dollars (its agents' chats at API prices), and Laki tells you once at each">
-      <div className="setting-box">
-        <label className="switch-row">
-          <span className="nt-when">
-            <select aria-label="Cost warning" value={mode} onChange={e => onSave(e.target.value === 'off' ? { on: false } : e.target.value === 'own' ? own : null)}>
-              <option value="all">As in Settings › Notifications</option>
-              <option value="own">Its own amounts</option>
-              <option value="off">Off here</option>
-            </select>
-            {mode === 'own' &&
-              (['yellow', 'red'] as const).map(k => (
-                <span key={k} className="nt-when">
-                  {k} $
-                  <input type="number" min={0.01} step={1} style={{ width: 64 }} aria-label={`Cost warning: ${k}`} defaultValue={own[k]} onChange={e => Number(e.target.value) > 0 && onSave({ ...own, [k]: Number(e.target.value) })} />
-                </span>
-              ))}
-          </span>
-        </label>
-      </div>
+    <Group title="Cost warning" hint="Its workspaces' cost turns yellow, then red, past these dollars (its agents' chats at API prices), and Laki tells you once at each" act={
+        <select aria-label="Cost warning" value={mode} onChange={e => onSave(e.target.value === 'off' ? { on: false } : e.target.value === 'own' ? own : null)}>
+          <option value="all">As in Settings › Notifications</option>
+          <option value="own">Its own amounts</option>
+          <option value="off">Off here</option>
+        </select>
+      }
+    >
+      {mode === 'own' && (
+        <span className="nt-when">
+          {(['yellow', 'red'] as const).map(k => (
+            <span key={k} className="nt-when">
+              {k} $
+              <input type="number" min={0.01} step={1} style={{ width: 64 }} aria-label={`Cost warning: ${k}`} defaultValue={own[k]} onChange={e => Number(e.target.value) > 0 && onSave({ ...own, [k]: Number(e.target.value) })} />
+            </span>
+          ))}
+        </span>
+      )}
     </Group>
   )
 }
@@ -711,13 +710,14 @@ export function ProjectSection(p: {
           </div>
         </Group>
       )}
-      <Group title="Simulator" hint="The side panel's Simulator tab in this project's workspaces: as Settings › Simulators says, or on or off here alone">
-        <select value={c.simulator === undefined ? '' : c.simulator ? 'on' : 'off'} aria-label="Simulator tab" onChange={e => setC(y => ({ ...y, simulator: e.target.value ? e.target.value === 'on' : undefined }))}>
-          <option value="">As in Settings ({p.global?.simulator ? 'on' : 'off'})</option>
-          <option value="on">On in this project</option>
-          <option value="off">Off in this project</option>
-        </select>
-      </Group>
+      <Group title="Simulator" hint="The side panel's Simulator tab in this project's workspaces: as Settings › Simulators says, or on or off here alone" act={
+          <select value={c.simulator === undefined ? '' : c.simulator ? 'on' : 'off'} aria-label="Simulator tab" onChange={e => setC(y => ({ ...y, simulator: e.target.value ? e.target.value === 'on' : undefined }))}>
+            <option value="">As in Settings ({p.global?.simulator ? 'on' : 'off'})</option>
+            <option value="on">On in this project</option>
+            <option value="off">Off in this project</option>
+          </select>
+        }
+      />
       <Group title="Expose to the world" hint="Who can open a tunnel: the popup starts from it every time; emails and *@domains, or empty for anyone with the link">
         <input value={c.expose ?? ''} aria-label="Expose to the world" placeholder={file.expose ? `${file.expose} (.laki.json)` : 'anyone with the link'} onChange={e => setC(y => ({ ...y, expose: e.target.value }))} />
         {badMails.length > 0 && <span className="field-err">Not an address or *@domain: {badMails.join(', ')}</span>}

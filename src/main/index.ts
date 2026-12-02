@@ -165,10 +165,25 @@ app.on('web-contents-created', (_e, wc) => {
     delete prefs.preload
     Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, experimentalFeatures: false }) // whatever the tag's webpreferences said
     if (!webviewOk(params.partition, params.src)) e.preventDefault()
+    else prefs.preload = PAGE_PRELOAD // its prompt() asks in Laki's card (preload/page.ts)
   })
   // a Browsers page's link to a new tab opens in that page; a window.open popup (a sign-in's: Google, GitHub) gets a
   // small window of its own, in the same session with its opener kept, sandboxed, no node (else it can't hand back)
   wc.on('did-attach-webview', (_e, guest) => {
+    // #3: HTTP auth (a staging site, a router: Basic or Digest) asks in Laki's card over the page (main's pageAsk),
+    // a Browsers page's or the Preview's only; a proxy's keeps Chromium's default (none: cancelled). The password goes
+    // to Chromium for this session alone: never kept, logged or sent anywhere else
+    guest.on('login', (e, d, info, answer) => {
+      if (info.isProxy || wc !== win?.webContents) return // the card is the app window's: another's (the panel window's Preview) keeps Chromium's default
+      e.preventDefault()
+      const k = `${guest.id}|${info.host}|${info.realm}`
+      for (const [x, at] of tried) if (Date.now() - at > 60_000) tried.delete(x)
+      const again = Date.now() - (tried.get(k) ?? 0) < 60_000 // asked again a moment after an answer: it was wrong
+      pageAsk(wc, guest, { kind: 'login', host: info.port && ![80, 443].includes(info.port) ? `${info.host}:${info.port}` : info.host, realm: info.realm.slice(0, 200), again, url: d.url.slice(0, 500) }, v => {
+        if (v && typeof v === 'object') tried.set(k, Date.now()), answer(String(v.user ?? ''), String(v.pass ?? ''))
+        else tried.delete(k), answer()
+      })
+    })
     // F5: the Preview's Pick (⌥⌘P, Settings › Keys' previewPick) while its page has the focus: the app's, not the page's
     if (guest.session === session.fromPartition(PREVIEW))
       guest.on('before-input-event', (e, i) => {
@@ -208,6 +223,44 @@ app.on('web-contents-created', (_e, wc) => {
       if (id === 'newTab' || id === 'closeTab') e.preventDefault(), wc.send('browser-key', id)
     })
   })
+})
+// #3: what a Browsers page or the Preview asks of you (a sign-in, a prompt()), each answered once in the app window's
+// card (page-answer: that window's only; its id), or with nothing as its page goes. tried: the sign-ins just answered
+// (a second ask for the same host and realm within a minute says the last one was wrong)
+const PAGE_PRELOAD = fileURLToPath(new URL('../preload/page.cjs', import.meta.url))
+const tried = new Map<string, number>()
+type PageAnswer = null | string | { user?: unknown; pass?: unknown }
+const asks = new Map<number, { guest: Electron.WebContents; done: (v: PageAnswer) => void }>()
+let askN = 0
+function pageAsk(app: Electron.WebContents, guest: Electron.WebContents, ask: object, done: (v: PageAnswer) => void) {
+  const id = ++askN
+  const end = (v: PageAnswer) => {
+    if (!asks.delete(id)) return
+    guest.off('destroyed', gone)
+    guest.off('did-start-navigation', moved)
+    if (!app.isDestroyed()) app.send('page-ask-end', id)
+    done(v)
+  }
+  const gone = () => end(null)
+  const moved = (d: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) => d.isMainFrame && !d.isSameDocument && end(null) // a navigation answers nothing
+  asks.set(id, { guest, done: end })
+  guest.once('destroyed', gone)
+  guest.on('did-start-navigation', moved)
+  if (app.isDestroyed()) return end(null)
+  app.send('page-ask', { id, guest: guest.id, origin: (u => (URL.canParse(u) ? new URL(u).origin : ''))(guest.getURL()), ...ask })
+}
+ipcMain.handle('page-answer', (e, id: unknown, v: unknown) => {
+  const a = typeof id === 'number' ? asks.get(id) : undefined
+  if (!a || e.sender !== win?.webContents) return false
+  a.done(v === null || typeof v === 'string' || (v && typeof v === 'object') ? (v as PageAnswer) : null)
+  return true
+})
+// a page's prompt() (preload/page.ts): blocks its page till the card's answer (the page gone or moved on: null)
+ipcMain.on('page-prompt', (e, message: unknown, value: unknown) => {
+  const guest = e.sender
+  const app = guest.hostWebContents
+  if (!app || app !== win?.webContents || (guest.session !== session.fromPartition(BROWSER) && guest.session !== session.fromPartition(PREVIEW))) return void (e.returnValue = null)
+  pageAsk(app, guest, { kind: 'prompt', message: String(message ?? '').slice(0, 2000), value: String(value ?? '').slice(0, 2000) }, v => void (e.returnValue = typeof v === 'string' ? v.slice(0, 100_000) : null))
 })
 // the memory budget's guards (Settings › Resources; shared/browserBudget.ts). Anything uncertain holds the page: a typed
 // key counts as an edit until it navigates, shortcuts too, and a check that fails or takes too long holds it.

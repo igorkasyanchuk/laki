@@ -13,6 +13,7 @@ import { changed, findWs, KEPT_META, keptRoot, openPath, type Runtime, state, ws
 // read back by the scan under way). ponytail: a full walk each time; cap it if folders get huge
 export const artifacts = new Map<string, number>()
 export const links = new Map<string, Link[]>() // its kept links, newest first: the info panel's, the gallery's first
+export const canvases = new Map<string, number>() // #8: its canvas's frames (.canvas/*.html, canvas.ts): the side panel's Canvas tab
 let scanning: Promise<void> | undefined
 let rescan: Promise<void> | undefined
 // a .url file's link (an Internet shortcut: [InternetShortcut], URL=…): http(s), or file:/// (a page an agent made on
@@ -49,7 +50,7 @@ export function scanArtifacts(): Promise<void> {
 async function scanOnce() {
   let moved = false
   try {
-    for (const m of [artifacts, links]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones
+    for (const m of [artifacts, links, canvases]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones
     for (const w of state.workspaces) {
       let all = w.storage && !w.archived ? await walkFiles(w.storage) : []
       // a .url file (an agent saved one, or an older Laki did): its link moved into LINKS, the file gone
@@ -58,6 +59,8 @@ async function scanOnce() {
       const n = all.filter(f => !f.startsWith('proof/')).length + ls.length // the status bar's count: a link is one too; the Proof card's files (verify.ts) aren't the agent's
       if ((artifacts.get(w.id) ?? 0) !== n) (moved = true), n ? artifacts.set(w.id, n) : artifacts.delete(w.id)
       if (JSON.stringify(ls) !== JSON.stringify(links.get(w.id) ?? [])) (moved = true), ls.length ? links.set(w.id, ls) : links.delete(w.id)
+      const fr = w.storage && !w.archived ? (await readdir(join(w.storage, '.canvas')).catch(() => [] as string[])).filter(f => f.endsWith('.html')).length : 0
+      if ((canvases.get(w.id) ?? 0) !== fr) (moved = true), fr ? canvases.set(w.id, fr) : canvases.delete(w.id)
     }
   } finally {
     if (moved) changed()

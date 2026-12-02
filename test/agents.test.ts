@@ -103,6 +103,24 @@ test('codex: notify ends a turn and records the thread id', async t => {
   assert.match(tv.resumeId, /^thread-/)
 })
 
+test("codex: a subagent's notify before the chat is named is neither its end nor its name (#2)", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'codex' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => (await rig.screen(tab.id)).includes('fake codex'), 'codex up')
+  // its rollout as codex writes a subagent's: session_meta naming its parent thread
+  const kid = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c'
+  const day = join(rig.home, '.codex', 'sessions', '2026', '12', '02')
+  mkdirSync(day, { recursive: true })
+  writeFileSync(join(day, `rollout-2026-12-02T10-00-00-${kid}.jsonl`), `${JSON.stringify({ type: 'session_meta', payload: { id: kid, source: { subagent: { thread_spawn: { parent_thread_id: '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50' } } } } })}\n`)
+  await rig.rpc('hook', { tab: tab.id, state: 'running' })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { 'thread-id': kid } })
+  const tv = await rig.tab(ws.id)
+  assert.equal(tv.resumeId, undefined, 'not named for its subagent')
+  assert.equal(tv.status, 'running', 'its turn goes on')
+})
+
 test('grok: Laki picks its chat id, a quiet screen ends its turn, a restart resumes the chat', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

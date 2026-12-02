@@ -531,6 +531,7 @@ export function Pages({ app }: { app: AppCtx }) {
                 await call('mergeQueueStart', { wss: ws.map(w => w.id) })
             },
             queueStop: project => void call('mergeQueueStop', { project }),
+            answer: (tab, n, label) => void call('answer', { tab, n, label }).catch(() => (w => toast('It asks something else now: open it', w ? () => (setWsId(w), setDialog(null)) : undefined, 'Open'))(byId(tab)?.workspace)), // #7: the map's Needs you (a label moved on: refused)
             open: id => (setWsId(id), setDialog(null)),
             start: t => {
               // a folder's own workspace has its session already: another one beside it, for this prompt

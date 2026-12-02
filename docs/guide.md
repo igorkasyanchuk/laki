@@ -347,7 +347,12 @@ npm link
      project's settings) on branch `laki/<id>`, its setup command runs, then the
      agent starts. Settings › *Git & worktrees* › *Sync the base branch* (off by default) fetches it from origin first:
      *Origin's* (recommended) starts the worktree off `origin/<base>`, your own branch as it is; *Fast-forward mine*
-     moves your base branch up to origin's first, when it can. Turn off the *worktree* switch to work in the repo itself instead.
+     moves your base branch up to origin's first, when it can. When your local `main` has commits `origin/main`
+     hasn't (every worktree off it would carry them), the page says so (*2 commits only on your local main*) with
+     *Sync*: they move to a new branch `main-backup` (`-2`, `-3`… when taken) and `main` to `origin/main`, its checkout
+     too when it's clean, and a line says where they went, with *Undo* (while `main` is still where Sync left it). Not
+     in a shallow clone, nor while `main` is checked out in another worktree or has moved since it was counted; the
+     backup branch is never deleted. Turn off the *worktree* switch to work in the repo itself instead.
    - A folder without git always works in the folder itself; it has no branches, diff, PRs or ship.
    - The workspace is named after what it's for: the name you give, else its prompt's words. One started with neither
      takes its agent's first prompt's words (never the folder's name), until you rename it. One named in Cyrillic (or
@@ -501,6 +506,11 @@ selected workspace's PR is in the status bar.
   GitHub) gets a small window of its own. Google accounts sign in too: on Google's sign-in pages the browser says it's
   Firefox, which Google lets in; if Google turns it down anyway, the sign-in opens in your own browser and the page says
   so. A page you opened stays loaded as you move to other workspaces.
+  - A site behind a password (HTTP auth: a staging site, a router, a dev server) asks for a username and password in
+    a card over the page (*Wrong username or password* on a retry; a proxy's keeps the default); a page's `prompt()`
+    asks in the same kind of card (its message, its default text, *Cancel* and *OK*). Both in the Preview too. The
+    password goes to that page's session only: Laki keeps no copy. The agent browser signs in nowhere: `laki browser
+    open` on such a page says it needs a sign-in.
   - Tabs are rows too: a middle click or ⌘-click on a link (or its right click › *Open Link in New Tab*) adds one
     under *Browsers* in the background, named after the site until you open it; a link that opens a new tab adds one
     and goes there; ⌘T or + in its tab bar opens an empty one, and ⌘W closes the page (its row goes, the next one
@@ -730,7 +740,7 @@ selected workspace's PR is in the status bar.
   *Deny* (the last).
 - When Claude Code asks for permission, Laki shows what it wants to do: the tool and its command, file or address,
   on the ask bar, in the notification (*fix-login · claude wants to run* and the command), on the floating bubbles'
-  card and in phone pushes (tokens in it masked; *Titles only* sends none of it). Its *don't ask again* choice reads
+  card and in phone pushes (tokens in it masked; a push that says less than everything sends none of it). Its *don't ask again* choice reads
   *Yes, don't ask again for* with the rule it grants on a line of its own, whole (`npm init *`, never cut), on the bar,
   in the Reader, Needs you, the cards on screen and the floating bubbles; a broad one (a wildcard, a folder, a whole
   tool) is amber and says what it covers (*every command that starts with npm init*). In the notification its button is
@@ -984,6 +994,15 @@ its sidebar row and what it waits on in the row's hover card, out of Needs you a
 something or starts again (*Not waiting any more* ends it sooner). *Backlog* holds prompts for later: write one (⌘⏎ adds it; paste or drop screenshots and files in, they go with it) for a project, then ▷ (or drag it onto another
 column) starts a workspace on it with the default agent, and the to-do goes.
 
+The Board's head switches its look (kept as you leave it): *Board* (the columns), *Map* and *Village* (*Agent map* in
+⌘K opens the map). **Map** draws every open workspace as a live picture: each project a sun, each workspace a planet
+on its own orbit, bigger the more lines its branch changed, colored by its column (green working, amber needs you, red
+a fix, blue to review or merge); a working one moves along its orbit, one that needs you has a pulsing ring. **Village**
+is the same as a street per project: a tent that grows into a cottage, then a town house, as its change grows, a
+villager hammering while its agent works, a *?* over the roof when it asks and a *!* when something failed. A click
+on a planet or a house opens its workspace. *Needs you* in the corner lists the ones waiting on you; a click opens one,
+and an ask's options (Allow, Deny, a menu's choices) answer it right there. Still pictures when Reduce motion is on.
+
 **AI** (on unless Settings › *AI* turns it off, where you pick how it runs; *AI* at the rail's bottom, over Settings, *AI* in ⌘K,
 `laki://ai`, `laki ai` in a terminal, or *Ask Laki AI* in the floating bubbles' +: a small window of its own over the app
 you're in): Laki's own assistant, one conversation that works Laki with the same tools as
@@ -1169,7 +1188,7 @@ run fails, saying so.
   (⇧-click a run of them): the bar under the list turns them on or off or moves them. The Workflows page has the same.
 
 **Usage** (the ring's popup › *By day and model*, or ⌘K): tokens and ≈ cost at the API's list prices a day, for the
-last 7, 30 or 90 days, from every Claude Code, Codex, Grok, OpenCode and Antigravity chat on this Mac (Settings › Usage ›
+last 7, 30 or 90 days or a *Custom* range (a first and a last day: a project phase, the month between two invoices), from every Claude Code, Codex, Grok, OpenCode and Antigravity chat on this Mac (Settings › Usage ›
 *Count every agent chat on this Mac*, on by default: the ones you ran outside Laki too, read from their own files, each
 answer counted once however many chats copied it; off: Laki's own tabs only; nothing leaves the Mac) and Laki AI's own
 calls. A Laki tab's chat shows under its workspace; any other under the Laki project or worktree whose folder it ran
@@ -1187,7 +1206,7 @@ or one agent, *All models* or one (a row's click too). Kept 90 days in `usage-da
 plan bills its own way. The popup's *Today* counts every chat too, its *Outside Laki* row apart (*Today*'s tip: In Laki
 and Outside); a workspace's cap and a workflow's budget count only Laki's tabs. Claude's advisor calls count at their own
 model's prices. `npm run usage:check` recounts every Claude and Codex chat kept from its transcripts and says how far
-the two are apart.
+the two are apart. `laki usage --from 2026-11-01 --to 2026-11-30` prints any days' total by agent and model, for agents too.
 
 **OpenRouter credits**: with an OpenRouter key for Laki AI (Settings › AI), the plan limits' popup shows the
 account's credits left and what the key spent today, this week and this month (and its own limit, if it has one),
@@ -1291,6 +1310,21 @@ line, after the tab restarts.
   (Esc drops the picks); a file's right click has *Revert this file…* (binaries and images too). Each revert's toast
   has *Undo*; nothing is staged, and a file that changed since you looked is refused (refresh Changes). With an agent at
   work in the workspace, Laki asks first: it may write the file again.
+- *Issue*: a workspace started from a GitHub issue (`laki new --issue`, New workspace's issue list) or a PR has this
+  tab: the issue's title, state and labels, its text and its newest 50 comments as Markdown, their pictures as small
+  previews (a click: full size; Esc closes it), read again every minute while it shows. *Comment* posts what you write
+  on GitHub as you (⌘⏎ too), only when you click it; an agent can't. *Send to the agent* puts the whole thread, or one
+  comment (its own *Send to the agent*), into the agent's prompt, marked as outside text (anyone can write on an
+  issue), for you to say what to do with it. *On GitHub* opens it there.
+- *Canvas*: screens an agent drew for you to review at once, each an HTML page at its real size (a 390×844 phone
+  screen, a 1440×900 page, each state of a flow), side by side where the agent put them. Ask for "three onboarding
+  screens and the landing page" and the agent puts each with `laki canvas put` (MCP's `laki_canvas`); the tab shows
+  once there's one. Drag the background (or Space-drag) or scroll to pan, ⌘-scroll or pinch to zoom; Shift+1 fits them
+  all, Shift+2 the one you picked, Shift+0 is 100%. Double-click a frame to use it live (click, type, scroll in it; a
+  click outside ends it); drag one by its name to move it. Right click: *Use it live*, *Open* (the artifacts
+  viewer, where *Comment* points at a part of it for the agent), *Keep as artifact* (a copy among the workspace's
+  Artifacts, kept when the frame changes), *Fit this frame*. Frames run sandboxed like HTML artifacts: their scripts
+  run, but nothing reaches Laki, your files or the network beyond the CDNs artifacts may use.
 - *Commits*: what the branch adds over its base, newest first (a folder's own: the commits no remote has), each with a
   cloud when it's pushed or an arrow up when it isn't; a click shows that commit's files and diff, ← goes back.
 - *Review*: the PR: its title, state, author and size; its labels, and the tag button beside them: the repository's
@@ -1336,7 +1370,16 @@ line, after the tab restarts.
   (Settings › Simulators › *Emulator window* gives it one again). The tablet button opens **Settings › Simulators › Devices**:
   every iPhone and iPad simulator this Mac has and every Android virtual device, running first, each with *Start* or
   *Stop* (more of them: Xcode › Window › Devices and Simulators, or Android Studio's Device Manager). It's off until **Settings › Simulators** turns it on, for every project;
-  a project's settings (*Simulator*) can turn it on or off for that project alone. Settings › Simulators also checks what this Mac has, each missing piece with the command to run (*Check again* after):
+  a project's settings (*Simulator*) can turn it on or off for that project alone.
+  **Sleep**: a simulator takes about 2 GB of memory and an emulator about 4, so a device you watched or drove through
+  Laki (the panel, `laki screen`) that nobody has used for 15 minutes goes to sleep (shut down; after 5 minutes when the
+  Mac is short on memory, 1 when it's critical). The panel then says *Asleep · wakes as you look*, the device list marks
+  it *asleep*, and the next look, tap or `laki screen` starts it again. A device a build or test is using (its command
+  names it: `xcodebuild -destination id=…`, `xcrun simctl … <udid>`, `adb -s …`) stays awake; one you never used through
+  Laki, or started again yourself in Xcode or Android Studio after Laki put it to sleep, is left alone. Settings ›
+  Simulators › *Sleep* sets the minutes (or *Never*) and *Keep running devices within* (half the memory by default, or no
+  limit): starting a device in Laki when they'd go past it puts the idlest of Laki's to sleep first, or says which
+  devices hold the room. Settings › Simulators also checks what this Mac has, each missing piece with the command to run (*Check again* after):
   - iOS: Xcode (`xcode-select` pointing at it, not the Command Line Tools alone), its license accepted
     (`sudo xcodebuild -license accept && sudo xcodebuild -runFirstLaunch`), an iOS runtime
     (`xcodebuild -downloadPlatform iOS`), a simulator running (`open -a Simulator`), and for taps and typing idb
@@ -1493,18 +1536,19 @@ never the last prompt.
   no setup* (for a quick look or experiment: the files `.worktreeinclude` names are still copied, the agent starts at
   once; Run ▾'s *Run the setup script* runs it later; never remembered), the base branch (the repo's main one; its ⌄
   lists every branch, with a filter), the name (from the prompt when blank) and *More*: *Race* and a box for a model
-  typed by hand (like a full name) once you pick *Another model…*. At its right end: *Template* and the agent (a preset, *Shell*,
-  *Custom command…* or *No agent*); the agent menu marks your default and, for another agent, offers *Make … the
-  default for new workspaces*.
-- The prompt's toolbar: ＋ (images), then the model (the agent's default, one of its models or *Another model by
-  name…*; Claude Code and Codex list the models they say they have, a gateway's or custom ones too, asked once a day
+  typed by hand (like a full name) once you pick *Another model…*. The row is only where it's made: one line on a
+  usual window.
+- The prompt's toolbar: ＋ (images), then the agent in its color (a preset, *Shell*, *Custom command…* or *No agent*;
+  the menu marks your default and, for another agent, offers *Make … the default for new workspaces*), the model
+  (*Model*: the agent's default, one of its models or *Another model by name…*; Claude Code and Codex list the models they say they have, a gateway's or custom ones too, asked once a day
   per account; when the API refuses a model because the installed Claude Code is too old for it, the turn says so
   (the version it needs), the model leaves the menus and the page warns on one typed or a profile's, with *Update
-  Claude Code* (a terminal running `claude update`), until it's updated; Claude's show how they compare in cost, $ to $$$$), for Claude Code and Codex the effort (each model's
+  Claude Code* (a terminal running `claude update`), until it's updated; Claude's show how they compare in cost, $ to $$$$; the star at a row's end puts a model in *Favorites* at the top of the menu, with their count, a click on it folding them away), for Claude Code and Codex the effort (each model's
   own when the agent says them; the one you last
   picked for a model comes back when you pick that model again) and the permission
   mode (*Ask first*, the agent's own; *Auto mode*; *Accept edits*; *Plan mode*, read only for Codex; *Bypass
-  permissions*, in yellow), then ⚡ fast mode (quicker answers at a higher price: Claude Code's fast mode, Codex's fast
+  permissions*, in yellow), *Template* (when you have prompt templates; what it sends shows as the prompt's last
+  strip, under the toolbar), then ⚡ fast mode (quicker answers at a higher price: Claude Code's fast mode, Codex's fast
   tier), 🔒 the sandbox (the profile's *Sandbox*, on or off for this workspace; not with *Bypass permissions*; a new install's Claude and Codex profiles start with it on, and a card in Needs you offers *Restart without sandbox* when it stopped a command), the mic
   and its ⌄, and ↑. All of them are kept for its restarts and forks. A profile with its own permission
   mode or fast mode starts with them picked (its mode marked *profile* in the menu); change them for this workspace
@@ -2332,6 +2376,12 @@ background (a dev server), chips over the box say so: *Subagents · 2*, *Backgro
 the tab shows: *3 running* while any of the workspace's Claude Code tabs has one (*2 finished* for ten minutes after the
 last ends); a click lists them all with *Output* and *Stop*, the finished ones as *Done*.
 
+A Codex chat's subagents show too: each one it starts is a row of its own titled by its task, with a person icon. A
+click opens what it did (its steps) and its report; beside the title it says *At work*, how many steps it took, *Failed*
+or *Stopped*. *Subagents · n* over the box lists the ones still at work (*Stop* asks Codex to close it), and a Codex turn
+that ends while one of them still works stays running until they're done, as a Claude Code one does. Hiding tool calls
+keeps these rows.
+
 **MCP Apps**: a Claude Code call of an MCP tool whose server has an app for it (an MCP App: the tool's `ui://` page)
 shows that app under the call, told what it was called with and its result. Laki asks the server for the page itself,
 as your Claude config says (your servers and this folder's in `~/.claude.json`, the account's; never a repo's
@@ -3004,9 +3054,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   Slack (an incoming webhook) or generic JSON (`{event,
   workspace, tab, agent, message, ts}`); Telegram is *Telegram*, below. Once per wait or turn; muted workspaces and tabs don't push. It goes to that
   URL only (`https://`: it holds what the agent asks), and *Send test* sends one now. A wait goes a moment later,
-  with the agent's numbered choices as lines of text (JSON: `options` too). *What it sends* › *Only who needs you*
-  sends just which agent in which workspace waits or is done: nothing off its screen (no question, choices or
-  buttons), for a service you'd rather not show your commands. *Answer from the phone* (off by default)
+  with the agent's numbered choices as lines of text (JSON: `options` too). *What a push says*: *Everything* (the default),
+  *Only which workspace* (which agent in which workspace waits or is done: nothing off its screen, no question,
+  choices or buttons, for a service you'd rather not show your commands) or *Nothing but "An agent needs you"* (no
+  repo, branch, path, command, answer or even workspace name, and no Telegram topic named for one: for a public ntfy
+  server, a shared Slack or a lock screen others see). *Answer from the phone* (off by default)
   puts a button per choice on ntfy's push (the first 3; a tap posts
   to a reply topic, your topic's URL with a random part after it, shown there; each tap is signed with a key only Laki
   has, so a made-up one is ignored): a tap picks that choice, as a key press would, so it can allow a command. On
@@ -3036,7 +3088,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   Voice's cloud and shown back as 🎙 first) to that workspace's agent, no reply needed, until `/talk off` (`/talk
   <workspace>` picks one by name); 🤖 *Laki AI* (in `/menu`, or `/ai [question]`) sends your messages, voice notes and
   photos to Laki AI (the AI page's chat, on the Mac too), whose tools do only what the chat may (read, message an agent, at
-  Control start a workspace), not with *Titles only*. Its backend is Settings › AI › *From Telegram*: unset, the Mac's
+  Control start a workspace), not with *What a push says* past *Everything*. Its backend is Settings › AI › *From Telegram*: unset, the Mac's
   when that's OpenRouter or Your endpoint, none with claude or codex; pick OpenRouter or Your endpoint for the chat alone
   (Laki AI stays on claude or codex on the Mac), or *claude, as here: full access…*: Laki AI from the chat then reads
   any file and calls Laki as you, past the chat's level, after you type FULL ACCESS (an agent or a phone can't turn it
@@ -3049,7 +3101,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   workspace's card has ⏹ *Stop* and, when its PR's checks passed and GitHub would merge it, 🔀 *Merge #n*, which asks
   again with what it merges before it does). Laki AI's questions (`laki_ask`) come with a button per answer; one Laki
   would act on (a removal, a command, an extension) stays the Mac's. 50 messages a minute and 10 new workspaces an hour at
-  most; with *Titles only* on, `/screen` and `/diff` send nothing and `/find` only workspaces and dates; Recording mode keeps private workspaces out of all of
+  most; with *What a push says* past *Everything*, `/screen` and `/diff` send nothing and `/find` only workspaces and dates; Recording mode keeps private workspaces out of all of
   it. *What Telegram did* lists each thing done or refused from the chat. *A topic per workspace* (off by default; first
   turn topics on for the bot in @BotFather's Bot Settings): each workspace's pushes in a topic of its own in your chat
   with the bot, what you write in a topic goes to that workspace's agent with no reply needed, `/screen` and `/diff`
@@ -3058,7 +3110,7 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   agent, remote access or a trusted client can't change this section. *What it sends*: *Only when I ask* (off: on,
   nothing goes on its own and you look with `/status`, `/screen` and `/menu`; the workspace you talk to there still
   sends its asks and when its turn ends, and a tab's bell still rings), *An agent waits for you* (on), *An agent is done* (on,
-  silently), *Titles only* (who needs you, nothing off the screen). Do not disturb, a muted tab
+  silently), *What a push says* (as the webhook's: everything, only which workspace, or nothing but "An agent needs you"). Do not disturb, a muted tab
   or workspace and Recording mode hold as for every push. Once a pushed ask is answered (from the phone or on the Mac)
   its message says so and its buttons go. How it works: Laki keeps one request open to Telegram (`api.telegram.org`)
   and gets your taps as its answer: no port opens on your Mac and no tunnel runs; while the Mac sleeps nothing goes,
@@ -3446,6 +3498,8 @@ laki browser fix-the-login click "#save" --expect-url /settings   # refused, not
 laki browser fix-the-login hover "nav .menu" | press Meta+K | scroll --to bottom | select "#plan" Pro | check "#terms"
 laki browser fix-the-login drag ".card" "#done" | back | forward | reload | tabs [list | new /admin | select 2 | close 2]
 laki browser fix-the-login batch < steps.txt              # those ops in order, a line each; stops at the first that fails
+laki canvas put signup-1 signup.html [--size phone|tablet|laptop|desktop|390x844] [--title t] [--at x,y]   # a frame on the Canvas (stdin too)
+laki canvas read [name] | rm <name>… | shot <name> | keep <name> | export   # the frames | a PNG at its size, and any overflow | an artifact | canvas.html
 laki archive fix-the-login | restore … | fork … | rm …
 laki archive fix-the-login --force   # with uncommitted work too (kept, back with restore); rm --force: unpushed work goes
 laki rm fix-the-login --delete-artifacts   # its artifacts too (by default they're kept: Settings › Resources › Artifacts of deleted workspaces)

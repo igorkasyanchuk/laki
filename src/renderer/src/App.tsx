@@ -40,7 +40,7 @@ import { PhoneBar, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { parseLink } from './links'
 import { SideHandle, useTabDrag } from './Panes'
-import { actionMenu, type Changes, type Commits, edited, type FileContent, type FileList, type PanelApi, type PanelTab, PANEL_WIDTH, type PRFiles, type Thread } from './SidePanel'
+import { actionMenu, type Changes, type Commits, edited, ghIssueOf, type FileContent, type FileList, type IssueView, type PanelApi, type PanelTab, PANEL_WIDTH, type PRFiles, type Thread } from './SidePanel'
 import { actionsFor, applySuggestions, forgeName, hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, pendingWords, prNo, rmVerdict, type RunAction, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, paintTheme, css, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
@@ -57,7 +57,7 @@ import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
 import { sideOf, Sidebar } from './Sidebar'
 import { Dialogs } from './Dialogs'
-import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MORE, NARROW, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
+import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MORE, NARROW, PageAsks, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
 import { useDaemon } from './useDaemon'
 import { statusBarOf } from './StatusBar'
 import { mainOf } from './MainArea'
@@ -1059,7 +1059,7 @@ export function App() {
     ;['ws', 'tab', 'panel', 'new', 'needs', 'last'].forEach(k => rest.delete(k))
     history.replaceState(history.state, '', `${location.pathname}${location.search}${rest.toString() ? `#${rest}` : ''}`)
     if (go.to === 'new') setLink('laki://new')
-    else if (go.to === 'ws') setLink(`laki://ws/${encodeURIComponent(go.ws)}${go.tab ? `?tab=${encodeURIComponent(go.tab)}` : ''}`), go.panel && /^(info|files|changes|commits|review|preview|device|side|ext:.+)$/.test(go.panel) && showPanel(go.panel as PanelTab)
+    else if (go.to === 'ws') setLink(`laki://ws/${encodeURIComponent(go.ws)}${go.tab ? `?tab=${encodeURIComponent(go.tab)}` : ''}`), go.panel && /^(info|files|changes|commits|issue|canvas|review|preview|device|side|ext:.+)$/.test(go.panel) && showPanel(go.panel as PanelTab)
     else if (go.to === 'needs') setSideOpen(true), setFolded(f => f.filter(x => x !== 'needs')) // the drawer, its Needs you list unfolded
   }, [view])
   // laki:// links select and fill in; nothing starts from one
@@ -1596,6 +1596,8 @@ export function App() {
     turns: () => api.call<TurnKept[]>('turnList', { ws: w.id }),
     ...(w.kind === 'worktree' && { bases: () => api.call('baseBranches', { ws: w.id }), setBase: (base: string) => api.call('wsBase', { ws: w.id, base }) }),
     commits: () => api.call<Commits>('commits', { ws: w.id }),
+    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws: w.id }), url: (name: string) => artPage(w, `.canvas/${name}.html`), move: (name: string, x: number, y: number) => api.call('canvasMove', { ws: w.id, name, x, y }), keep: (name: string) => api.call('canvasKeep', { ws: w.id, name }), open: (name: string) => openArt(w, `.canvas/${name}.html`) } }), // #8: its canvas
+    ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { view: () => api.call<IssueView>('issueView', { ws: w.id }), comment: (body: string) => api.call('issueComment', { ws: w.id, body }) } }), // #1: the issue (or PR) it was started from
     commitDiff: sha => api.call<Changes>('commitDiff', { ws: w.id, sha }),
     prFiles: () => api.call<PRFiles>('prFiles', { ws: w.id }),
     setViewed: (path, viewed, id) => api.call('prViewed', { ws: w.id, path, viewed, id }),
@@ -2557,6 +2559,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       <Tips />
       {peek && (w => w && peekCard(w))(live.find(w => w.id === peek.id))}
       <AskHost />
+      <PageAsks />
       <VoiceBar />
       {dropping && <div className="drop-overlay">Drop a folder to add it as a project</div>}
       {unlocked.length > 0 && (

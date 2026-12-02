@@ -980,7 +980,7 @@ export async function copyImage(img: HTMLImageElement) {
   const png = new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error("couldn't copy it"))), 'image/png'))
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
 }
-type ItemBase = { toggle?: boolean /* on or off: a switch at its end (a menuitemcheckbox) */; off?: boolean; label: string; icon?: IconName; mark?: ReactNode; hint?: string; key?: string; danger?: boolean; good?: boolean; indent?: boolean; sub?: string; pill?: string; tone?: 'good' | 'warn'; note?: string /* after its label, muted: New workspace's plan left */; noteTone?: 'warn'; mono?: boolean; foot?: boolean; tip?: string; font?: string } // font: its label drawn in it (a CSS font-family: the font pickers')
+type ItemBase = { toggle?: boolean /* on or off: a switch at its end (a menuitemcheckbox) */; off?: boolean; label: string; icon?: IconName; mark?: ReactNode; hint?: string; key?: string; danger?: boolean; good?: boolean; indent?: boolean; sub?: string; pill?: string; tone?: 'good' | 'warn'; note?: string /* after its label, muted: New workspace's plan left */; noteTone?: 'warn'; star?: { on: boolean; set: (on: boolean) => void } /* a star at its end: a favorite, set without closing the menu */; mono?: boolean; foot?: boolean; tip?: string; font?: string } // font: its label drawn in it (a CSS font-family: the font pickers')
 export type MenuItem =
   | (ItemBase & { run: () => void; cmd?: () => void; items?: never }) // cmd: what a ⌘-click or ⌘⏎ does instead (the + menu's: a tab of its own)
   | (ItemBase & { items: MenuItem[]; run?: never }) // a submenu: hover, a click, → or ⏎ opens it beside
@@ -1030,6 +1030,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   // ↑↓ moves it, ⏎ runs it; first: opened by a key, ⏎ runs the first; -2 (a filter's): the first whose label matches
   // what's typed (else the first match by its line; none: nothing, never a foot's), or the picked one while nothing is
   const [at, setSel] = useState(filter ? -2 : first ? 0 : -1)
+  const [stars, setStars] = useState<Record<string, boolean>>({}) // stars set while it's open (its items are as it opened: a row doesn't jump to Favorites under the mouse)
   const best = words.length ? (i => (i >= 0 ? i : main.length ? 0 : -1))(main.findIndex(a => words.every(w => a.label.toLowerCase().includes(w)))) : Math.max(0, acts.findIndex(a => a.hint === ON))
   const sel = at === -2 ? best : at
   // what had the keyboard (the new-workspace form, for its ⌘⏎) gets it back as a filter's box goes, unless a pick moved it
@@ -1214,6 +1215,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   )
   function item(it: Act, i: number) {
     const on = it.hint === ON
+    const starred = it.star && (stars[it.label] ?? it.star.on)
     const long = !!it.hint && !on && String(it.hint).length > 12 // a path: it gives way, the label keeps its words
     return (
       <button
@@ -1239,6 +1241,18 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
         </span>
         {it.hint && !on && <span className={`menu-hint${long ? ' long' : ''}`}>{it.hint}</span>}
         {it.pill && <span className={`menu-pill ${it.tone ?? ''}`}>{it.pill}</span>}
+        {it.star && (
+          <span
+            role="button"
+            className={`menu-star ${starred ? 'on' : ''}`}
+            aria-label={starred ? `Take ${it.label} out of Favorites` : `Add ${it.label} to Favorites`}
+            aria-pressed={starred}
+            data-tip={starred ? 'In Favorites: a click takes it out' : 'Add to Favorites: at the top of this menu'}
+            onClick={e => (e.stopPropagation(), setStars(s => ({ ...s, [it.label]: !starred })), it.star!.set(!starred))}
+          >
+            <Icon name="star" size={12} />
+          </span>
+        )}
         {it.toggle !== undefined && (
           <span className={`toggle menu-toggle ${it.toggle ? 'on' : ''}`} aria-hidden>
             <span className="toggle-track">

@@ -1,6 +1,6 @@
 // Shell tabs: running until the prompt is back; the Terminals and Browsers projects.
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -133,6 +133,12 @@ test("a new shell beside a shell tab starts in that shell's folder", async t => 
   mkdirSync(sub)
   await rig.rpc('input', { tab: shell.id, data: 'cd deep\r' })
   await until(async () => (await rig.screen(shell.id)).split('$').length > 2, 'cd done')
+  // a relative path ⌘-clicked there (tabPath): from the shell's folder, then up (git's, from the repo's root); none: not there
+  writeFileSync(join(sub, 'in.txt'), 'x')
+  const at = async (path: string) => (r => r.path && realpathSync(r.path))(await rig.rpc('tabPath', { tab: shell.id, path }))
+  assert.equal(await at('in.txt'), realpathSync(join(sub, 'in.txt')))
+  assert.equal(await at('deep/in.txt'), realpathSync(join(sub, 'in.txt')))
+  assert.equal(await at('nope.txt'), undefined)
   const t2 = await rig.rpc('tabNew', { ws: w.id, cwdOf: shell.id })
   await until(async () => (await rig.screen(t2.id)).includes('$'), 'the new prompt')
   await rig.rpc('input', { tab: t2.id, data: 'pwd\r' })

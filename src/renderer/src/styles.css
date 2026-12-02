@@ -983,6 +983,11 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .menu-pill { flex: none; padding: 1px var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--muted); font: var(--fs-1)/16px var(--mono); }
 .menu-pill.good { border-color: color-mix(in srgb, var(--done) 65%, transparent); color: var(--done); }
 .menu-pill.warn { border-color: color-mix(in srgb, var(--waiting) 65%, transparent); color: var(--waiting); }
+.menu-star { flex: none; display: inline-flex; padding: var(--sp-1); border-radius: var(--r-xs); color: var(--muted); opacity: 0; }
+.menu-item:is(:hover, .sel) .menu-star, .menu-star.on { opacity: 1; }
+.menu-star:hover { color: var(--fg); background: var(--hover); }
+.menu-star.on { color: var(--waiting); }
+.menu-star.on svg path { fill: currentColor; }
 .menu-note { margin-left: var(--sp-3); color: var(--muted); font: var(--fs-1) var(--ui-font); white-space: nowrap; }
 .menu-note.warn { color: var(--waiting); }
 /* { filter }'s box on top, foot items under a line at the bottom (their icon at the end) */
@@ -1128,6 +1133,10 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .form label { display: flex; flex-direction: column; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-2); }
 .form label.check { flex-direction: row; align-items: center; gap: var(--sp-3); }
 .form label.check input { width: auto; }
+/* a field's words with its select or number at the row's end, as a switch row's (not stacked over it) */
+.form label.row { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--sp-5); color: var(--fg); font-size: var(--fs-3); }
+.form label.row > :is(select, input) { flex: none; width: auto; }
+.form label.row.small { justify-content: flex-start; gap: var(--sp-3); font-size: var(--fs-2); }
 .row { display: flex; gap: var(--sp-4); }
 .row > * { flex: 1; }
 .row > button { flex: none; }
@@ -1175,7 +1184,6 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .nw-composer .prompt-tools { padding: var(--sp-2) var(--sp-4) var(--sp-4); gap: var(--sp-1); }
 .new-ws .nw-composer .prompt-tools { flex-wrap: wrap; row-gap: var(--sp-2); } /* too narrow for one row: its buttons and the send go down together, never the send alone */
 .new-ws .nw-composer .prompt-tools-end { flex-wrap: nowrap; }
-.new-window .new-ws .nw-composer .prompt-tools { flex-wrap: nowrap; } /* the bubbles' window: its picks give way instead (below) */
 .nw-quiet { padding: var(--sp-6) var(--sp-6) var(--sp-4); color: var(--muted); font-size: var(--fs-3); }
 .prompt-tools-end { display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .mic-split { display: inline-flex; align-items: center; }
@@ -1196,41 +1204,38 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .nw-pick:hover, .nw-pick:focus-visible, .nw-pick[aria-expanded='true'] { background: var(--hover); color: var(--fg); }
 .nw-pick:hover > svg:last-child { opacity: 1; }
 .nw-chips { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: 0; border: none; background: none; }
-/* the new-workspace page as paseo has it: a row of quiet menus over the prompt (project, worktree or local, base, name;
-   the template and the agent at its end), then the prompt with its own toolbar (+, model, effort, permission mode; fast,
-   the mic and a round send) */
+/* the new-workspace page: a row of quiet menus over the prompt for where it's made (project, worktree or local, base,
+   name, More), then the prompt with its own toolbar for who does it (+, the agent, model, effort, permission mode, the
+   template; fast, the mic and a round send) and what the template makes of it under the words */
 .nw-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 -2px; }
 .nw-top .nw-pick { height: var(--h-m); padding: 0 var(--sp-4); font-size: var(--fs-3); max-width: 280px; }
 .nw-top .nw-pick > .icon-svg:first-child { color: var(--muted); }
 .nw-top .nw-pick.quiet { cursor: default; }
 .nw-top .nw-pick.quiet:hover { background: none; color: var(--muted); }
 .nw-top .nw-pick.on { background: var(--hover); color: var(--fg); }
-.nw-top-end { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; min-width: 0; }
 /* its colors (panels.tsx' --nw-tint: the project's, else the accent; --nw-agent: the agent's): the project and agent
    picks lit in theirs, a heading from one to the other, the prompt's edge and glow, the send */
 .nw-hello { margin: 0 0 4px; font-size: var(--fs-5); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nw-hello :is(.nw-hello-agent, .nw-hello-proj) { background: linear-gradient(90deg, var(--nw-agent), var(--nw-tint)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .nw-hello .nw-hello-proj { background: linear-gradient(90deg, var(--nw-tint), color-mix(in srgb, var(--nw-tint) 55%, var(--accent))); -webkit-background-clip: text; background-clip: text; }
 .new-window .nw-hello { display: none; } /* the bubbles' compact window: the prompt only */
-.nw-top .nw-pick.nw-proj, .nw-top .nw-pick.nw-agent { color: var(--fg); background: color-mix(in srgb, var(--nw-tint) 13%, transparent); }
-.nw-top .nw-pick.nw-agent { background: color-mix(in srgb, var(--nw-agent) 14%, transparent); }
-.nw-top .nw-pick.nw-agent > .icon-svg:first-child { color: var(--nw-agent); }
+.nw-top .nw-pick.nw-proj { color: var(--fg); background: color-mix(in srgb, var(--nw-tint) 13%, transparent); }
+.new-ws .nw-pick.nw-agent { color: var(--fg); background: color-mix(in srgb, var(--nw-agent) 14%, transparent); }
+.new-ws .nw-pick.nw-agent > .icon-svg:first-child { color: var(--nw-agent); }
 .nw-top .nw-pick.nw-proj:hover { background: color-mix(in srgb, var(--nw-tint) 22%, transparent); }
-.nw-top .nw-pick.nw-agent:hover { background: color-mix(in srgb, var(--nw-agent) 24%, transparent); }
+.new-ws .nw-pick.nw-agent:hover { background: color-mix(in srgb, var(--nw-agent) 24%, transparent); }
+.nw-composer .prompt-tools .nw-pick.on { color: var(--fg); }
 .new-ws .nw-composer { border-color: color-mix(in srgb, var(--nw-tint) 28%, var(--line)); box-shadow: 0 14px 40px -22px color-mix(in srgb, var(--nw-tint) 70%, transparent); }
 .new-ws .nw-composer:focus-within { border-color: color-mix(in srgb, var(--nw-tint) 65%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--nw-tint) 14%, transparent), 0 14px 40px -20px color-mix(in srgb, var(--nw-tint) 75%, transparent); }
 .new-ws .nw-send:not(:disabled) { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--nw-tint) 70%, var(--accent))); }
-/* one row while it fits, else the template and the agent go to a second, whole: a word cut short instead (the project's
-   name down to "cha…", a wide font's) read as crowded and pushed the agent past the prompt's edge. The name's field is
-   the one that gives: a few letters count for the row, then it grows up to its words */
-.nw-top > *, .nw-top-end > * { flex-shrink: 0; }
+/* one row while it fits, else a second: a word cut short (the project's name down to "cha…", a wide font's) reads as
+   crowded. The name's field is the one that gives: a few letters count for the row, then it grows up to its words */
+.nw-top > * { flex-shrink: 0; }
 .nw-top .nw-pick > span { min-width: 0; }
 .nw-top .nw-pick > .icon-svg, .nw-top .nw-base > .ib { flex: none; }
 .nw-top > :first-child, .nw-top > .nw-base, .nw-top > .nw-machine { flex-shrink: 1; min-width: 0; } /* only one wider than the whole row */
 .nw-top > label.nw-base { flex: 1 1 8em; max-width: max-content; } /* up to its words, the rest to the end's margin */
 .nw-top .nw-machine > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nw-top-end { flex-shrink: 0; }
-.nw-top-end .nw-pick { max-width: 170px; }
 .nw-top .nw-base .nw-chip-input { flex: 0 1 auto; min-width: 3ch; text-overflow: ellipsis; }
 .nw-base { cursor: text; }
 .form label.nw-pick { flex-direction: row; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-3); }
@@ -1845,6 +1850,11 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .web-shot { position: static; width: auto; }
 /* F14: Settings › the project's auto-answer rules */
 .allow-rule { display: flex; align-items: center; gap: var(--sp-4); }
+/* a setting row written in reading order (its words, then its buttons; an add row's fields), not a switch row's
+   control-first one (components.css' row-reverse) */
+.switch-row:is(.in-order, .allow-rule) { flex-direction: row; }
+:is(.in-order, .allow-rule) > select { flex: none; width: auto; }
+.in-order > input { flex: 1; min-width: 0; }
 .allow-rule code { min-width: 0; overflow-wrap: anywhere; }
 .allow-rule input { flex: 1; }
 .rd-allowed { color: var(--done); }
@@ -1937,6 +1947,7 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .fr-file .sp-diff { border-top: 0; font-size: var(--fs-2); }
 .fr-note-head .link { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .sp-resolved { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sim-asleep { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); } /* #6: a device Laki put to sleep */
 .sp-resolved > summary { font-size: var(--fs-2); color: var(--muted); cursor: var(--cur-act); width: max-content; border-radius: var(--r-s); }
 .sp-resolved > summary:hover { color: var(--fg); }
 .sp-resolved[open] > summary { margin-bottom: 6px; }
@@ -2254,9 +2265,13 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .help-k code, .help code { font: var(--fs-2) var(--mono); color: var(--fg); }
 .help-k code { white-space: normal; }
 .help kbd { display: inline-block; min-width: 22px; text-align: center; font: var(--fs-2)/18px var(--mono); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--r-s); padding: 0 var(--sp-3); }
-/* prompt templates (PromptInput.tsx) */
-.template-preview { margin: calc(-1 * var(--sp-2)) var(--sp-4) 0; padding: var(--sp-1) var(--sp-5); max-height: 140px; overflow-y: auto; white-space: pre-wrap; border-left: 2px solid color-mix(in srgb, var(--nw-tint, var(--accent)) 45%, var(--line)); font-family: var(--mono); } /* what the template sends, as a quote under the prompt: not one more box */
+/* a prompt template (New workspace): what it sends, the prompt card's last strip, under its toolbar */
+.template-preview { max-height: 140px; overflow-y: auto; padding: var(--sp-3) var(--sp-6) var(--sp-4); border-top: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); }
 .nw-warn { margin-top: 6px; }
+.page-ask { position: fixed; z-index: var(--z-ask); transform: translateX(-50%); width: 320px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--lift-3); }
+.page-ask-msg { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; }
+.nw-stray { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--muted); }
+.nw-stray > .icon-svg { color: var(--waiting); }
 .page-body { display: flex; flex-direction: column; }
 .page-body > * { margin: auto; width: 100%; } /* centered both ways while it fits; from the top when it scrolls */
 .page-body > :is(.menu-backdrop, .overlay) { max-width: none; width: auto; margin: 0; } /* a page's menu or dialog: the whole window, so a click anywhere outside closes it */
@@ -2456,10 +2471,11 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 .new-window .settings-page::before { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: 200px; background: radial-gradient(100% 100% at 50% -30%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%); opacity: 0.8; pointer-events: none; }
 .new-window .settings-head { height: 54px; padding: 0 var(--sp-4) 0 var(--sp-5); border-bottom: none; background: transparent; }
 .new-window .nw-mark { width: 30px; height: 30px; }
-/* a window as narrow as it may be: the chips take a second row, the prompt's picks give way, never a sideways scroll */
+/* a window as narrow as it may be: the chips and the prompt's toolbar take a second row (a long model name cut short), never a sideways scroll */
 .new-window .nw-top { flex-wrap: wrap; margin: 0 0 -6px; }
 .new-window .prompt-tools { min-width: 0; }
 .new-window .prompt-tools > .nw-pick { flex-shrink: 1; min-width: 0; }
+.new-window .prompt-tools > .nw-pick.nw-agent { flex-shrink: 0; } /* who does it: never cut short */
 .new-window .prompt-tools > .nw-pick > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .new-window .prompt-tools-end { flex-wrap: nowrap; }
 /* Q1: the quick bar (NewWindow.tsx QuickWindow): one line in a panel, its chip above */
@@ -3282,6 +3298,8 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .usage-page { display: flex; flex-direction: column; gap: var(--sp-6); max-width: 980px; }
 .usage-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
 .usage-filters select { width: auto; min-width: 160px; }
+.usage-span { display: inline-flex; gap: var(--sp-2); }
+.usage-span input { width: auto; }
 .usage-price { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .usage-price input { width: auto; }
 .usage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--sp-4); }
@@ -3379,6 +3397,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .rd-tool { font-size: var(--fs-2); color: var(--muted); }
 .rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; } /* a run of tool calls in a few words; the live one shimmers; its counts line up */
 .rd-tool-fail { color: var(--error); }
+.rd-kid-report { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-4); border-left: 2px solid var(--line); color: var(--fg); } /* #2: a codex subagent's report */
 .rd-tool .rd-skill { margin-left: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); } /* B7: a turn that loaded a skill */ .rd-tool summary { cursor: var(--cur-act); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rd-tool pre { margin: 4px 0 0; padding: var(--sp-3) var(--sp-4); max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
 /* #10: a search step's results under it (Reader's FoundList): a row each, a click opens the page or the file */
@@ -3604,9 +3623,16 @@ html.picking, html.picking * { cursor: crosshair !important; }
 .mem-log-cols ul { margin: 4px 0 0; padding-left: var(--sp-6); }
 .mem-log-cols li { margin: 2px 0; }
 
-/* Settings' group with a button at its head's end (Extensions' Yours: New extension) */
-.set-head.with-act { position: relative; padding-right: 160px; min-height: var(--h-m); }
-.set-act { position: absolute; top: -3px; right: 0; display: flex; gap: var(--sp-3); }
+/* Settings' group with its control at its head's end (a button; a card's one select or number): beside its title and
+   hint, as a setting row's; on a phone under them */
+.set-head.with-act { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-6); row-gap: var(--sp-2); align-items: center; }
+.set-head.with-act > :is(h3, p) { grid-column: 1; }
+.set-act { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: var(--sp-3); }
+.set-act :is(select, input) { flex: none; width: auto; }
+.set-head .set-act label { flex-direction: row; align-items: center; color: var(--muted); font-size: var(--fs-2); } /* its words beside it: not .form's stacked field */
+.set-act input[type='number'] { width: 80px; }
+.narrow .set-head.with-act { grid-template-columns: minmax(0, 1fr); }
+.narrow .set-act { grid-column: 1; grid-row: auto; flex-wrap: wrap; }
 
 /* An extension's page (Extension.tsx): its preview and settings, Laki AI's chat on the right */
 .page-body.wide:has(> .ext) { padding: 0; overflow: hidden; container-type: inline-size; }

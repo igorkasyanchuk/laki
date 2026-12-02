@@ -5,7 +5,7 @@
 // through replies() with the push's nonce. Web Push (M4): to the phones paired with remote access that turned
 // notifications on, encrypted for each (RFC 8291) through its browser vendor's push service; a tap posts back to /tap.
 import { createCipheriv, createECDH, createHmac, createPrivateKey, type ECDH, generateKeyPairSync, hkdfSync, randomBytes, sign, timingSafeEqual } from 'node:crypto'
-import { type Webhook, webhookUrl } from '../shared/types.ts'
+import { type PushDetail, type Webhook, webhookUrl } from '../shared/types.ts'
 
 export type Option = { n: number; label: string }
 export type Push = { event: 'waiting' | 'done' | 'test' | 'long' | 'loop' | 'remote'; workspace: string; tab: string; agent: string; question?: string; options?: Option[]; nonce?: string; key?: string; title?: string; url?: string; badge?: number } // badge: Web Push's, the remote page's icon count (webPush.badge); title: its own (a workflow's, remote access's); key: what signs ntfy's taps; url: D4, what a tap on it opens (remote access's link)
@@ -32,8 +32,17 @@ export const ntfyReplies = (w: Webhook) => {
   return { url: `${u.origin}${u.pathname.replace(/\/+$/, '')}-${w.replyTopic}`, query: u.search }
 }
 
-// nothing off the screen goes (L8): who needs you only
-const shown = (w: Webhook, p: Push): Push => (w.detail === 'titles' ? { ...p, question: undefined, options: undefined, nonce: undefined } : p)
+// what a push says (PushDetail): nothing off the screen (L8, titles: who needs you only), or no name at all (none: a
+// title by its kind; remote access's own and a test's as they are: they name no repo, branch or agent). The tab's id
+// (an opaque id: Web Push's tag) stays
+export function plainPush(detail: PushDetail | undefined, p: Push): Push {
+  if (!detail) return p
+  const cut = { ...p, question: undefined, options: undefined, nonce: undefined }
+  if (detail === 'titles' || p.event === 'remote' || p.event === 'test') return cut
+  const who = p.tab ? 'An agent' : 'Laki' // a workflow's, a schedule's, a cap's: no tab
+  return { ...cut, workspace: '', agent: '', title: p.event === 'waiting' ? `${who} needs you` : p.event === 'done' ? (p.tab ? 'An agent is done' : 'Laki has news for you') : 'An agent needs a look' }
+}
+const shown = (w: Webhook, p: Push): Push => plainPush(w.detail, p)
 // the request the webhook's format wants
 export function pushRequest(w: Webhook, p: Push, now = Date.now()): RequestInit {
   p = shown(w, p)

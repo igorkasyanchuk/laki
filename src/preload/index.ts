@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('laki', {
   onEarn: (cb: (id: string) => void) => void ipcRenderer.on('earn', (_e, id: string) => cb(id)), // an achievement main saw: the global hotkey, a bubble's click
   onFront: (cb: (on: boolean) => void) => ipcRenderer.on('front', (_e, on: boolean) => cb(on)), // Laki in front of other apps, or not
   onBrowserTab: (cb: (url: string, front: boolean) => void) => ipcRenderer.on('browser-tab', (_e, url: string, front: boolean) => cb(url, front)), // a Browsers page's link to a new tab
+  onPageAsk: (cb: (ask: object) => void, end: (id: number) => void) => (ipcRenderer.on('page-ask', (_e, a: object) => cb(a)), ipcRenderer.on('page-ask-end', (_e, id: number) => end(id))), // #3: a page's sign-in or prompt(), and its end
+  pageAnswer: (id: number, v: unknown): Promise<boolean> => ipcRenderer.invoke('page-answer', id, v),
   onBrowserKey: (cb: (key: string) => void) => ipcRenderer.on('browser-key', (_e, key: string) => cb(key)), // a Browsers page's ⌘T or ⌘W (Settings › Keys': a shared/keys.ts id), or a menu bar item's id or key
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('pick-folder'),
   menuPopup: (model: unknown, x: number, y: number): Promise<string | undefined> => ipcRenderer.invoke('menu-popup', model, x, y), // Menus: macOS

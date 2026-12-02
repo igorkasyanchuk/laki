@@ -330,7 +330,7 @@ are tested in `test/units-more.test.ts`.
   - The sidebar's filter (`find`, the head's funnel, ⌘K): `shows` (words in a name, branch, PR title, author or
     `#n`, and `ONLY`: needs you, working, with a PR; `find.projects`: the project chips, text.ts `pickProject`, a
     click one, Shift several); matching rows only, flat (no seps), no drag meanwhile.
-  - A PR's author's picture (`Avatar`, Info.tsx: `avatars.githubusercontent.com/<login>`, the CSP's one `img-src` host) before
+  - A PR's author's picture (`Avatar`, Info.tsx: `avatars.githubusercontent.com/<login>`; the CSP's `img-src` allows `*.githubusercontent.com` and `github.com`, for these and the Issue tab's pictures) before
     the row's PR mark and in the PR section, unless it's `mine`; `settings.avatars === false` (Settings › Appearance's
     *GitHub pictures*, `showAvatars`): none loaded.
   - ⌘J (`nextNeed`): the next tab of `needsYou` (the Dock count's rule) in text.ts `needsSorted`'s order, as Needs you
@@ -1117,7 +1117,7 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   there), `layout` (Design, then *Window*: glass, its sliders with Reset, the translucent sidebar, the background
   picture; Theme's hint links there) and `extras` (bubbles, Dock icon, Custom CSS). A new install on a Mac starts on the
   Frosted design (core.ts `load`, with the theme pair; unset stays Classic).
-- **`Settings.tsx`**: the settings page (⌘,; its sections' parts in `SettingsKit.tsx` (`Says`, `Group`, `Scope`), `SettingsAgents.tsx` (AI, Voice, the skill and accounts), `SettingsProject.tsx` (a project's section and the fields the global ones share), `SettingsConnect.tsx` (phone pushes, remote access, simulators), `SettingsResources.tsx` and `SettingsExtensions.tsx`, which it re-exports), autosaved, zoomed by the terminal font size times `settings.pageZoom`
+- **`Settings.tsx`**: the settings page (⌘,; its sections' parts in `SettingsKit.tsx` (`Says`, `Group`, `Scope`; a card's one select or number goes in `Group`'s `act`, beside its title and hint (`.set-head.with-act`, a grid; a phone's under them), and a field's words with its select are a `label.row`, not `.form`'s stacked field; a row written words-first (an add row, a webhook's) is `.switch-row.in-order`, not a switch row's control-first row-reverse), `SettingsAgents.tsx` (AI, Voice, the skill and accounts), `SettingsProject.tsx` (a project's section and the fields the global ones share), `SettingsConnect.tsx` (phone pushes, remote access, simulators), `SettingsResources.tsx` and `SettingsExtensions.tsx`, which it re-exports), autosaved, zoomed by the terminal font size times `settings.pageZoom`
   (`PAGE_ZOOMS`, Appearance's *Settings & Help size*; ⌘± while it or Help is open; Help takes the same zoom; its
   preview cancels that); the nav's sections under a head each (`SECTIONS` `group`: Laki, Agents, Connect); each section's settings in
   `Group`s (a titled card, `.set-group`: a new block of settings goes in one, or a new one); `VarChips` under a
@@ -1296,18 +1296,19 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   recipes.
 - **`src/shared/qr.ts`**: a QR encoder (byte mode, level M, versions 1–40, best mask), for the tunnel's link and the UI kit's `qr`. Its test
   compares a code with macOS CoreImage's (`test/qr.test.ts`).
-- **`panels.tsx`**: the new-workspace page (ui.tsx's `Page`: over the main area, like Settings), laid out as paseo's:
-  `.nw-top`, a row of `.nw-pick` menus over the prompt (one row while it fits, else the template and agent wrap whole
-  to a second: no word cut short; the name's field gives, up to its words; the column is 860px): project and `place`
+- **`panels.tsx`**: the new-workspace page (ui.tsx's `Page`: over the main area, like Settings):
+  `.nw-top`, a row of `.nw-pick` menus over the prompt for where it's made only (one row while it fits, else a second:
+  no word cut short; the name's field gives, up to its words; the column is 860px): project and `place`
   in one menu (each sep indented under its project: `MenuItem` `indent`), *New worktree* / *Local* (`whereMenu`:
   `local`), base (`.nw-base`, typed or picked), name,
   and *More* (a race, and a typed model only after the model menu's *Another model…* or while one it doesn't list is set:
-  one picker, not two); at its end (`.nw-top-end`) template and agent (`OTHER_AGENTS` after the presets; each preset's
-  line `presetSays`, Settings' default agent as a pill, *Make … the default* in the foot: `settingsSet` `agent`). Then
-  the prompt's card (`PromptInput` `lead`: model (`MODEL_SAYS`: claude's words and a cost pill), effort and permission
-  mode (`PERMS`) menus; `tools`: ⚡ `.nw-fast` (`FAST`); then the mic and `send`, the round `.nw-send` (a race's count
-  on it); too narrow, the buttons and the send wrap down together); a template's text as a quote under it
-  (`.template-preview`); `.nw-foot` under it (the keys, *Clear*);
+  one picker, not two). Then
+  the prompt's card (`PromptInput` `lead`: who does it: the agent (`agentPick`, `.nw-agent` in its color; `OTHER_AGENTS`
+  after the presets; each preset's line `presetSays`, Settings' default agent as a pill, *Make … the default* in the
+  foot: `settingsSet` `agent`; a command or no agent: the card's only pick), model (`MODEL_SAYS`: claude's words and a
+  cost pill), effort and permission mode (`PERMS`) menus, the template (`tplPick`); `tools`: ⚡ `.nw-fast` (`FAST`); then the mic and `send`, the round `.nw-send` (a race's count
+  on it); too narrow, the picks wrap and the buttons and the send go down together, the compact window's too); a
+  template's text as the card's last strip (`.template-preview`); `.nw-foot` under it (the keys, *Clear*);
   the last choices, `laki.newWs`; `images`: the menu bar's screenshots; while it's made, `.busy` fades the cards and
   `.nw-making` says what's happening and the seconds so far), the
   prompt and add-project dialogs (the last only for the web dev renderer, which has no folder picker), and About
