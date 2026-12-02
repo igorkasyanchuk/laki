@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Usage has *Cost per merged PR*: how many PRs merged in the days shown, what the middle one cost and how long it took from its workspace to the merge, and what the workspaces archived or deleted without one cost, by agent too.
 - A stacked workspace with more stacked on it reads *Move stack (n)* once the PR under it merges: each moves onto the one below and its PR's base follows, stopping at the first conflict (that agent gets it). `laki restack <workspace> --all` does the same; its ⋯ keeps *Move onto … only*.
 
 ## 0.75.0 · Dec 2, 2026

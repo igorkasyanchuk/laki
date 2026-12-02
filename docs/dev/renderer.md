@@ -1286,6 +1286,9 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   table (`.usage-table .num`: right-aligned; the counters' rolling `Num` is `.num-roll`, a global `.num` turned cells into
   inline grids). Grok's and Antigravity's tabs are rows too (the daemon's `agentUsage.ts`: Grok's `usage.json` per turn
   at its own price, agy's conversation DB's steps, tokens only), so their filters and colors show once they've worked.
+  *Cost per merged PR* (`PrCostSection`, API 251): the daemon's `prCosts` for the page's first and last day, three tiles
+  (merged, the median cost and time to merge, not merged and their cost) and a table by agent; `prCostText`: *unknown*
+  (no cost kept), *no price* or a *+* (some tokens unpriced, or made before the days kept); an older daemon: none shown.
 - **`Help.tsx`**: the help page (⌘/, the sidebar's ?, ⌘K): keys (`keysOf`: Settings › Keys' in use, App's `kb`), status glyphs, where things are, the main CLI
   commands and recipes (`cli`: the app's command; `ship`: list `ship`), each section a `Sec` of `Item`s. Laid out
   like Settings (`.settings-nav`, `.help-nav`): a filter (focused as it opens, not on a touch screen; ⌘F or / goes to

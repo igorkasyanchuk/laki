@@ -934,6 +934,7 @@ const api = {
     return { on: false }
   },
   agentCalls: () => agentCalls(), // what agents call: the last 7 days per method (calls, refused, errors, the last error), the tools none of whose methods they called (toolDays.ts); the user's
+  prCosts: (p: In<typeof metersMod.prCosts>) => metersMod.prCosts(p), // Usage's cost per merged PR, for days
   wsSpend: (p: In<typeof metersMod.wsSpend>) => metersMod.wsSpend(p), // where a workspace's tokens went (shared/spend.ts): the user's; an agent's for its own workspace (agentNo)
   diskUsage: p => resourcesMod.diskUsage({ again: p?.again === true }), // Settings › Resources › Disk, laki doctor --disk (kept 10 minutes)
   diskTidy: p => resourcesMod.diskTidy(p ?? {}), // its three ways to make room; dry: what would go
@@ -1138,7 +1139,7 @@ const remoteNo = (method: string, p: Params) =>
 // FROM: from is the caller ({ ws, tab }); CALLER: caller is
 const FROM = new Set(['tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
   'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave', 'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm',
-  'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
+  'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'prCosts', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
   'safeOff', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'screenLock', 'presence', 'remoteLog', 'diagnostics',
   'agentContext', 'agentContextOpen', 'stateOwn', 'aiState', 'aiNew', 'aiStop', 'aiChats', 'aiOpen', 'aiChatRm', 'aiUnqueue', 'aiContinue', 'studioChatRm',
@@ -1696,6 +1697,7 @@ const ANSWER: Record<string, true | ((p: Params) => string)> = {
   agentLog: true, // what its agents did, read from the phone too
   agentCalls: true, // what agents call, read from the phone too
   wsSpend: true, // where a workspace's tokens went, read from the phone too
+  prCosts: true, // Usage's cost per merged PR, from the phone too
   secretKeep: true, // the phone's prompt box keeps a pasted secret in a file too
   diskUsage: true, // Disk, read from the phone too
   reviewNotesGet: true, // R10: the Review tab's comments, read and kept from the phone too
@@ -2064,7 +2066,7 @@ const TEST_CLOCK = inRig() && process.env.LAKI_TEST_CLOCK !== '0' // 0: a test's
 // ANSWER table's reads (and the passkey's steps: remote.ts logs an unlock itself); what a full-level page does beyond
 // ANSWER is a change. A line names the workspace and tab and what was done: a message's or prompt's first 80
 // characters, never a secret's value; a terminal's keys once a minute per tab ('input')
-const READS = new Set('canvasRead issueView flowTrustDiff aiCredits wsSpend agentLog agentCalls diskUsage voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList \
+const READS = new Set('canvasRead issueView flowTrustDiff aiCredits wsSpend prCosts agentLog agentCalls diskUsage voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList \
 diff baseBranches files fileRead fileSearch fileSearchAll dbRead sourceGuess artifactList skills agentCommands issueList usageDays commits commitDiff prLabels ghCard prThreads prTalk blame fileWeb prDiff prFile prFiles cloudflared usage limits accounts resources screen view resize detach widgetRender widgetLogs widgetFull widgetWhat studioChats widgetFiles widgetEvents widgetTools widgetRuns widgetAnnotations planList planGet \
 planFile noteList noteGet noteFile todoListGet chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookList passkeyOptions passkeyRegister passkeyChallenge passkeyUnlock passkeyPin failDismiss'.split(' '))
 for (const k of READS) if (!Object.hasOwn(ANSWER, k)) throw new Error(`READS' ${k} isn't one of ANSWER's (D7): D9 logs what it doesn't call a read`)

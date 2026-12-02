@@ -7,7 +7,7 @@ import { AcctBadge, Ghosts, Backdrop, Icon, IconButton, markOf, Page, act } from
 import { ago as agoOf } from './Info'
 import { FORECAST_WARN } from '../../shared/forecast'
 
-import { type Account, AGENT_NAMES, AI_FROM, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type OwnPrice, ownPriceOk, QUOTA_MAX, type QuotaSource, type Today, type UsageWindow, usageOld } from '../../shared/types'
+import { type Account, AGENT_NAMES, AI_FROM, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type OwnPrice, ownPriceOk, type PrCost, QUOTA_MAX, type QuotaSource, type Today, type UsageWindow, usageOld } from '../../shared/types'
 export type { AgentUsage, UsageWindow } // a window's note: what the % is of, for an amount rather than a rate limit (extra usage): the ring leaves it out
 
 // the agents whose plans have limits to read
@@ -361,6 +361,80 @@ export function daysOf(from: string, to: string) {
   return out.length ? out : [from]
 }
 const label = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+type PrCosts = { merged: PrCost[]; closed: PrCost[] }
+const median = (ns: number[]) => (s => (s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : undefined))([...ns].sort((a, b) => a - b))
+const tookText = (ms?: number) => (ms === undefined ? '–' : ms < 36e5 ? `${Math.max(1, Math.round(ms / 6e4))} min` : ms < 48 * 36e5 ? `${Math.round(ms / 36e5)} h` : `${Math.round(ms / 864e5)} days`)
+// a cost as Usage says it: not known (a deleted workspace the ledger has no rows of); some of its tokens with no price
+// (the page's rule: counted, not what they cost) or its first days before the ledger's: what's known, with a +
+const prCostText = (xs: PrCost[]) => {
+  const known = xs.filter(x => x.cost !== undefined)
+  if (!known.length) return { text: xs.length ? 'unknown' : '–' }
+  const some = known.some(x => !x.priced) ? 'Some of its tokens have no price: counted, not what they cost' : known.some(x => x.part) ? 'Made before the days Laki keeps: its first days aren’t in it' : ''
+  const n = known.reduce((s, x) => s + x.cost!, 0)
+  const unknown = xs.length - known.length
+  return { text: !n && some ? 'no price' : `${money(n)}${some ? '+' : ''}`, tip: [some, unknown && `${unknown} deleted with no cost kept`].filter(Boolean).join('. ') || undefined }
+}
+// Cost per merged PR (the daemon's prCosts, for the page's days): the PRs that merged, each workspace's whole cost and
+// its time from made to merged; and those archived or deleted with none. By agent: the one that cost each the most
+function PrCostSection({ load, first, last }: { load: (first: string, last: string) => Promise<PrCosts>; first: string; last: string }) {
+  const [d, setD] = useState<PrCosts | null>(null)
+  useEffect(() => void load(first, last).then(setD, () => setD(null)), [first, last])
+  if (!d || (!d.merged.length && !d.closed.length)) return null
+  const one = (xs: PrCost[]) => median(xs.flatMap(x => (x.cost === undefined ? [] : [x.cost])))
+  const agents = [...new Set([...d.merged, ...d.closed].map(x => x.agent))].sort((a, b) => (SERIES.indexOf(a) + 1 || 99) - (SERIES.indexOf(b) + 1 || 99))
+  const notMerged = prCostText(d.closed)
+  const cell = (c: { text: string; tip?: string }) => (
+    <td className={`num${c.text === 'unknown' || c.text === 'no price' ? ' muted' : ''}`} data-tip={c.tip}>
+      {c.text}
+    </td>
+  )
+  return (
+    <section className="usage-where usage-prs">
+      <h3>Cost per merged PR</h3>
+      <div className="usage-tiles">
+        <div><span className="muted small">Merged PRs</span><b>{d.merged.length}</b></div>
+        <div data-tip="The middle one: half cost less, half more">
+          <span className="muted small">A merged PR</span>
+          <b>{(m => (m === undefined ? '–' : money(m)))(one(d.merged))} · {tookText(median(d.merged.flatMap(x => (x.took === undefined ? [] : [x.took]))))}</b>
+        </div>
+        <div data-tip={notMerged.tip}>
+          <span className="muted small">Archived or deleted, not merged</span>
+          <b>{d.closed.length} · {notMerged.text}</b>
+        </div>
+      </div>
+      <table className="usage-table">
+        <thead>
+          <tr>
+            <th>Agent</th>
+            <th className="num">Merged</th>
+            <th className="num" data-tip="The middle one's cost">A merged PR</th>
+            <th className="num" data-tip="From the workspace made to its PR merged, the middle one">Time to merge</th>
+            <th className="num">Not merged</th>
+            <th className="num">Their cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {agents.map(a => {
+            const [m, c] = [d.merged.filter(x => x.agent === a), d.closed.filter(x => x.agent === a)]
+            const mid = one(m)
+            return (
+              <tr key={a}>
+                <td>
+                  <span className="usage-swatch" style={{ background: COLOR[a] ?? 'var(--muted)' }} aria-hidden /> {a ? nameOfAgent(a) : 'No agent'}
+                </td>
+                <td className="num">{m.length}</td>
+                {cell(mid === undefined ? { text: m.length ? 'unknown' : '–' } : { text: `${money(mid)}${m.some(x => !x.priced || x.part) ? '+' : ''}`, tip: m.some(x => !x.priced) ? 'Some tokens have no price: counted, not what they cost' : undefined })}
+                <td className="num">{tookText(median(m.flatMap(x => (x.took === undefined ? [] : [x.took]))))}</td>
+                <td className="num">{c.length}</td>
+                {cell(prCostText(c))}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </section>
+  )
+}
 const money = (n: number) => `$${n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString()}`
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '')
 // what a workspace's id names: its name and project (gone: none)
@@ -452,7 +526,7 @@ export function QuotaSources({ list, call }: { list: QuotaSource[]; call: <T>(me
 
 // scan: the machine scan's (View.usageScan): read again as one ends; all: settings.usageAll; onPrice: a model's price of
 // your own (Set price)
-export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[] }>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
+export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }: { load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[] }>; prCosts?: (first: string, last: string) => Promise<PrCosts>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
   useEffect(() => void import('./pagetitle.css'), []) // its large title's rules as it opens: this file is in the first load (the status bar's), they aren't
   const [d, setD] = useState<{ keep: number; rows: Row[]; where: boolean } | null>(null) // where: rows name their workspace (a daemon from API 213)
   const [err, setErr] = useState('')
@@ -645,6 +719,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice }: { load: 
                 )}
               </section>
             )}
+            {prCosts && <PrCostSection load={prCosts} first={days[0]} last={ends} />}
             {byModel.length ? (
               <section className="usage-where">
                 <h3>By model</h3>

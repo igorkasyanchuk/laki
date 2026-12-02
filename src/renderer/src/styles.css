@@ -3320,6 +3320,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .usage-axis { display: flex; justify-content: space-between; padding-top: var(--sp-2); }
 .usage-where { display: flex; flex-direction: column; gap: var(--sp-3); }
 .usage-where h3 { margin: 0; font-size: var(--fs-3); font-weight: 600; }
+.usage-prs .usage-tiles { margin-bottom: var(--sp-2); }
 .usage-where ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .usage-where li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(60px, 3fr) 9ch 5ch; align-items: center; gap: var(--sp-5); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--fs-3); }
 .usage-where li:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); }

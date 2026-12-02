@@ -7,7 +7,7 @@ const TICKS = 'gitTidyTick hookTick memoryTick reminderTick storageTidy secretsT
 const TICK = "move Laki's clock (its timers and tidies run on their own)"
 
 // AGENT_NO: the user's alone, each with why (main.ts' agentNo: "an agent can't …: it's the user's (ask them)")
-export const AGENT_NO: Record<string, string> = { wsRestack: 'move a stacked workspace onto its new base and push it again (the user does: its next step)', stackMove: 'move a stack of workspaces onto their new bases and push them again (the user does: its next step)', wsTrashList: "read the deleted workspaces the user can bring back", wsTrashRestore: 'bring back a deleted workspace (the user does, from Settings › Resources)',
+export const AGENT_NO: Record<string, string> = { prCosts: "read every workspace's cost and name (the Usage page's: yours)", wsRestack: 'move a stacked workspace onto its new base and push it again (the user does: its next step)', stackMove: 'move a stack of workspaces onto their new bases and push them again (the user does: its next step)', wsTrashList: "read the deleted workspaces the user can bring back", wsTrashRestore: 'bring back a deleted workspace (the user does, from Settings › Resources)',
   wsTrashRm: "empty the deleted workspaces' trash (the user does, in Settings › Resources)", artifactHosts: "read what a report's page loads (the user's viewer asks)", fileSearchAll: "search every workspace's files (its own: fileSearch)",
   artifactAllow: "let a report's page load from another host (the user does, in the viewer)",
   flowTrustDiff: "read the text the user allowed a workflow at (it would shape its change to it)",
@@ -140,7 +140,7 @@ export const REMOTE_NO = new Set(['tabPath', 'canvasShot', 'wsTrashRm', 'load', 
   'widgetMock', 'widgetCheck', ...TICKS])
 // REMOTE_OK: the page may call it; main.ts' remoteNo still refuses some by what they say (widgetSet's on, a settingsSet of
 // REMOTE_KEYS, a share with no end, a project's scripts and auto-answer rules)
-export const REMOTE_OK = new Set(['canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'wsTrashList', 'wsTrashRestore', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'promptQuestions', 'promptImprove', 'goalClear',
+export const REMOTE_OK = new Set(['prCosts', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'wsTrashList', 'wsTrashRestore', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'promptQuestions', 'promptImprove', 'goalClear',
   'flowExport', 'flowImport', 'flowWaitEnd', 'signIn', 'mcpSignIn', 'keptList', 'agentVersions', 'secretKeep', 'wsSpend', 'tabBell', 'remoteKeep', 'agentCalls', 'agentLog', 'diskUsage',
   'mergeQueueStart', 'mergeQueueStop', 'archivedKeep', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet',
   ...'ping state projectAdd sampleNew sampleRm projectRm projectArchive updateIdle agentModels projectSet memoryAdd memoryRm projectFile projectTrust branches csMachines wsNew quickNew wsRm wsPeek overlapCheck wsStat wsArchive doctor hooksSeen wsFan answer unread seen show showDone browse timer browseDone wsRestore wsFork tabNew layoutSet layoutMove tabFocus uiDo todoAdd todoRm memoryCompact \

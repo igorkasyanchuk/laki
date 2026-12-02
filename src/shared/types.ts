@@ -452,6 +452,7 @@ export type Workspace = {
   autoMerge?: boolean // merge conflicts with the PR's base go to the agent
   cloned?: string[] // the folders Laki cloned into it (core's cloneDirs: APFS clones), for Disk's "may be shared"
   merged?: true // archived with its PR merged (Disk's Tidy)
+  mergedAt?: number // when its PR merged (gh's mergedAt, else when the scan first saw it merged): Usage's cost per merged PR
   secretOk?: string[] // Ship's secret check: the hashes of what you said is not a secret (findSecrets'), here only; never in the view (wsOut)
   autoLand?: boolean // merge when green: Laki merges the PR (its project's last way) once all checks pass, no conflicts, not a draft, approved if it must be
   fix?: PRFix // what autoFix/autoReview/autoMerge/autoLand did already
@@ -1430,8 +1431,15 @@ export type MergeQueue = { project: string; at: number; items: { ws: string; pr:
 export type SecretKept = { scope: string; label: string; at: number; given?: { at: number; ws: string; name: string }[]; count?: number }
 // a deleted worktree workspace whose uncommitted files and commits on no remote are kept under refs/laki/trash/<id> in
 // its project's repo (wsTrash.ts), for settings.wsTrashDays: what wsTrashList shows and wsTrashRestore makes again
+// a deleted workspace, for Usage's cost per merged PR (meters.ts prCosts): kept USAGE_KEEP days (as the ledger's rows
+// that price it). agent: its first agent tab's then
+export type WsGone = { id: string; name?: string; project: string; created: number; at: number; mergedAt?: number; agent?: string; private?: true }
+// cost per merged PR: a workspace whose PR merged in the days asked (took: ms from made to merged), or one archived or
+// deleted then with none (how). cost: none when not known (a deleted one the ledger has no rows of); priced false: some
+// of its tokens have no price; part: made before the ledger's first day (USAGE_KEEP), its first days not in it
+export type PrCost = { ws: string; name: string; agent: string; cost?: number; priced: boolean; part?: true; took?: number; how?: 'archived' | 'deleted'; at: number }
 export type WsTrashed = { id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number }
-export type State = { v?: number /* R7: its schema number (core.ts STATE_V) */; turnTimes?: Record<string, number[]> /* a project's and profile's last turns' working seconds (core.ts turnTook), by `project\tprofile` */; mergeQueues?: MergeQueue[]; digest?: Digest; projects: Project[]; workspaces: Workspace[]; tabs: Tab[]; layouts?: Record<string, Layout[]>; widgetGrants?: Record<string, string[]>; settings?: Settings; schedules?: Schedule[]; runs?: ScheduleRun[]; todos?: Todo[]; reminders?: Reminder[]; flows?: FlowRun[]; flowsByAgent?: string[]; flowTrust?: Record<string, string>; flowStats?: Record<string, FlowStats>; askStreaks?: Record<string, Record<string, number>> /* F15: your Allows in a row, by project and normalized ask (shared/ask.ts streakOf; daemon/askStreak.ts) */; ruleNo?: Record<string, string[]> /* F15: the asks you said Don't suggest again for, by project */; cfgTrust?: boolean; updatesOn?: boolean; dnd?: { since: number; until: number; open?: boolean /* laki quiet on: until it's turned off */; prs: Record<string, string>; log: { kind: 'done' | 'wait'; tab: string; text: string }[] } /* U8: Do not disturb (core.ts dndSet) */; tunnels?: SavedTunnel[]; remote?: SavedRemote; remoteDevices?: SavedDevice[]; modelNeeds?: Record<string, string>; telegram?: Telegram; secretsKept?: SecretKept[] /* secrets.ts: the names of secrets kept for next time, never their values */; backupLast?: BackupLast /* #B2: the last weekly backup (this Mac's) */; wsTrash?: WsTrashed[] /* deleted worktree workspaces whose files and commits are kept (wsTrash.ts) */ } // modelNeeds: a model the installed claude is too old for, the version it needs (accounts.ts); cfgTrust: projects from before .laki.json's trust were trusted as they were, once; updatesOn: an updateCheck saved off turned back on, once (load, 0.33); flowTrust: a project's workflows as you trusted them (workflow.ts), sha256 by source:project:id
+export type State = { v?: number /* R7: its schema number (core.ts STATE_V) */; turnTimes?: Record<string, number[]> /* a project's and profile's last turns' working seconds (core.ts turnTook), by `project\tprofile` */; mergeQueues?: MergeQueue[]; digest?: Digest; projects: Project[]; workspaces: Workspace[]; tabs: Tab[]; layouts?: Record<string, Layout[]>; widgetGrants?: Record<string, string[]>; settings?: Settings; schedules?: Schedule[]; runs?: ScheduleRun[]; todos?: Todo[]; reminders?: Reminder[]; flows?: FlowRun[]; flowsByAgent?: string[]; flowTrust?: Record<string, string>; flowStats?: Record<string, FlowStats>; askStreaks?: Record<string, Record<string, number>> /* F15: your Allows in a row, by project and normalized ask (shared/ask.ts streakOf; daemon/askStreak.ts) */; ruleNo?: Record<string, string[]> /* F15: the asks you said Don't suggest again for, by project */; cfgTrust?: boolean; updatesOn?: boolean; dnd?: { since: number; until: number; open?: boolean /* laki quiet on: until it's turned off */; prs: Record<string, string>; log: { kind: 'done' | 'wait'; tab: string; text: string }[] } /* U8: Do not disturb (core.ts dndSet) */; tunnels?: SavedTunnel[]; remote?: SavedRemote; remoteDevices?: SavedDevice[]; modelNeeds?: Record<string, string>; telegram?: Telegram; secretsKept?: SecretKept[] /* secrets.ts: the names of secrets kept for next time, never their values */; backupLast?: BackupLast /* #B2: the last weekly backup (this Mac's) */; wsGone?: WsGone[] /* deleted workspaces, for cost per merged PR (meters.ts prCosts) */; wsTrash?: WsTrashed[] /* deleted worktree workspaces whose files and commits are kept (wsTrash.ts) */ } // modelNeeds: a model the installed claude is too old for, the version it needs (accounts.ts); cfgTrust: projects from before .laki.json's trust were trusted as they were, once; updatesOn: an updateCheck saved off turned back on, once (load, 0.33); flowTrust: a project's workflows as you trusted them (workflow.ts), sha256 by source:project:id
 
 export type Status = 'running' | 'waiting' | 'idle' | 'exited'
 
@@ -1469,6 +1477,7 @@ export type PR = {
   body?: string
   updated?: string
   labels?: PRLabel[] // its labels (no description: the Labels menu has the repo's)
+  mergedAt?: string // gh's, a merged one's (ISO)
   forge?: 'gitlab' // a GitLab merge request (gitlab.ts, through glab): MR and !n in words; unset: GitHub's
 }
 
@@ -1781,7 +1790,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 250
+export const API = 251
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

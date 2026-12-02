@@ -929,6 +929,16 @@ host's scan never moves this Mac's chat, nor this Mac's a host's; its answers co
 `usageDays`' rows carry `host` (the chat's workspace's, else its folder's; meters.ts `hostOf`, share.ts `daysRows`),
 and `whereOf` names a host's chat by its project or worktree there (`host:path`), else *Outside Laki · <host> · …*.
 
+Cost per merged PR (`prCosts { first, last }`, API 251, the Usage page's): a workspace's whole cost is its rows in the
+ledger (every kept day: `usageDays`' rows by `ws`), its agent the one that cost it the most (else its first agent tab's).
+Merged: `ws.mergedAt` (the PR scan sets it once from gh's `mergedAt`, else when it first saw MERGED; an archive's
+`merged` falls back to `archivedAt`) in those days, with `took` (made to merged). Not merged: archived (`archivedAt`)
+or deleted then. A deleted one is `state.wsGone` (`wsGoneAdd`, dropWs's: its name, project, made, deleted, merged, first
+agent; kept `USAGE_KEEP` days; one put back is skipped). `cost` is left out when not known: a deleted one with no rows,
+or one made before the ledger's first day with none (`part`: made before then, its first days not counted). ponytail: a
+PR that merges after its workspace is archived isn't seen (the scan follows live ones), and one deleted before `wsGone`
+was kept isn't listed. The user's only (AGENT_NO: every workspace's name and cost); Recording mode: a private one unnamed.
+
 Measured on this Mac (M-series, 2026-11-28; 447 files, 1.3 GB of Claude transcripts, Antigravity's 59 MB and OpenCode's
 7 MB; read only: `npm run usage:check -- --scan`, and an isolated daemon of this build with the chats linked in): the
 first scan 42 s in the daemon (37 s in the worker alone: the 32 MB/s pacing), 11.5 s of CPU, the worker's heap at most

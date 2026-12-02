@@ -1202,7 +1202,10 @@ as* a priced model; Settings › Usage › *Model prices* lists yours, and the d
 what used the most; *Where it went*: each workspace (its project, or *archived*, or *A deleted workspace*) and each of
 Laki AI's sources (its chats, Specs & Brainstorms, agents' `laki ai`, extensions, workflows, memory compaction, Done
 check reviews, next prompt guesses, side chats, *Ask me first*, *Explain an ask*), its bar split by agent; and each model's share. *All*
-or one agent, *All models* or one (a row's click too). Kept 90 days in `usage-days.json` and Laki AI's call log; your
+or one agent, *All models* or one (a row's click too). *Cost per merged PR*: the PRs that merged in those days, the
+middle one's cost (its workspace's whole cost) and time from the workspace made to merged, and the workspaces archived or
+deleted then with no merged PR and what they cost (*unknown* for a deleted one Laki kept no cost of; a *+* where some
+tokens have no price), then the same by agent (the one that cost each the most). Kept 90 days in `usage-days.json` and Laki AI's call log; your
 plan bills its own way. The popup's *Today* counts every chat too, its *Outside Laki* row apart (*Today*'s tip: In Laki
 and Outside); a workspace's cap and a workflow's budget count only Laki's tabs. Claude's advisor calls count at their own
 model's prices. `npm run usage:check` recounts every Claude and Codex chat kept from its transcripts and says how far

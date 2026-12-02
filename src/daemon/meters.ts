@@ -8,7 +8,7 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
-import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
+import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { changed, chatFile, findWs, keptChat, keptOnly, openPath, presetOf, state, wsLog } from './core.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries } from '../shared/spend.ts'
@@ -610,6 +610,59 @@ export function daysWrite() {
 // (costOf). priced: false, tokens with no price (none for its model; agy's); old: some kept before parts, at their cost
 // then; read and input: its cache reads of all its input (the cache's share), parts' only
 export const usageDays = () => ({ keep: USAGE_KEEP, rows: daysRows(Object.fromEntries(Object.entries(keptNow().chats).map(([id, c]) => [id, c.pre ? { ...c, days: daysJoin(c.days, c.pre) } : c])), whereOf(), hostOf()) })
+// ---------- cost per merged PR (the Usage page's): the workspaces whose PR merged between first and last (days, this Mac's,
+// both counted), each with its whole cost (every ledger row of it: USAGE_KEEP days) and its time from made to merged;
+// and those archived or deleted then with no merged PR (a deleted one: state.wsGone, wsGoneAdd's). agent: the one that
+// cost it the most, else its first agent tab's. ponytail: a PR that merged after its workspace was archived isn't seen
+// (the scan follows live ones): it counts as archived without one; one deleted before wsGone was kept isn't counted
+const DAY_MS = 864e5
+export function wsGoneAdd(ws: Workspace, pr?: PR) {
+  if (ws.term) return
+  const mergedAt = ws.mergedAt ?? (ws.merged ? ws.archivedAt : pr?.state === 'MERGED' ? Date.parse(pr.mergedAt ?? '') || Date.now() : undefined)
+  const agent = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')?.preset
+  const now = Date.now()
+  state.wsGone = [...(state.wsGone ?? []).filter(x => x.id !== ws.id && now - x.at < USAGE_KEEP * DAY_MS), { id: ws.id, ...(ws.name && { name: ws.name }), project: ws.project, created: ws.created, at: now, ...(mergedAt && { mergedAt }), ...(agent && { agent }), ...(ws.private && { private: true as const }) }]
+}
+const dayEnd = (day: string) => (([y, m, d]) => new Date(y, m - 1, d + 1).getTime())(day.split('-').map(Number))
+export function prCosts(p: { first?: unknown; last?: unknown }): { merged: PrCost[]; closed: PrCost[] } {
+  const isDay = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(x) // the ledger's own (2026-12-3) or the page's (2026-12-03)
+  if (!isDay(p?.first) || !isDay(p?.last)) throw new Error('first and last: days, YYYY-MM-DD')
+  const [a, b] = [timeOf(p.first), dayEnd(p.last)]
+  const inIt = (t?: number) => t !== undefined && t >= a && t < b
+  const spent = new Map<string, { cost: number; priced: boolean; by: Map<string, number> }>()
+  for (const r of usageDays().rows) {
+    if (!r.ws) continue
+    const s = spent.get(r.ws) ?? (spent.set(r.ws, { cost: 0, priced: true, by: new Map() }), spent.get(r.ws)!)
+    s.cost += r.cost
+    s.priced &&= r.priced
+    s.by.set(r.agent, (s.by.get(r.agent) ?? 0) + r.cost + r.tokens / 1e9) // a tie on cost (none priced): the more tokens
+  }
+  const first = Date.now() - USAGE_KEEP * DAY_MS
+  const veil = !!state.settings?.recording
+  const hid = (w: { private?: boolean; project: string }) => veil && (!!w.private || !!state.projects.find(x => x.id === w.project)?.private)
+  const row = (w: { id: string; name?: string; project: string; created: number; private?: boolean }, at: number, gone: boolean, agent?: string, extra: Partial<PrCost> = {}): PrCost => {
+    const s = spent.get(w.id)
+    const top = s && [...s.by].sort((x, y) => y[1] - x[1])[0]?.[0]
+    const cost = s ? Math.round(s.cost * 1e4) / 1e4 : gone || w.created < first ? undefined : 0
+    return { ws: w.id, name: hid(w) ? 'A private workspace' : w.name || w.id, agent: top ?? agent ?? '', ...(cost !== undefined && { cost }), priced: s?.priced ?? true, ...(s && w.created < first && { part: true as const }), at, ...extra }
+  }
+  const merged: PrCost[] = []
+  const closed: PrCost[] = []
+  for (const w of state.workspaces) {
+    if (w.term) continue
+    const m = w.mergedAt ?? (w.merged ? w.archivedAt : undefined)
+    const agent = state.tabs.find(t => t.workspace === w.id && t.kind === 'agent')?.preset
+    if (m !== undefined) inIt(m) && merged.push(row(w, m, false, agent, { took: Math.max(0, m - w.created) }))
+    else if (w.archived && inIt(w.archivedAt)) closed.push(row(w, w.archivedAt!, false, agent, { how: 'archived' }))
+  }
+  const live = new Set(state.workspaces.map(w => w.id))
+  for (const g of state.wsGone ?? []) {
+    if (live.has(g.id)) continue // put back (Undo, the trash's Restore): it's there
+    if (g.mergedAt !== undefined) inIt(g.mergedAt) && merged.push(row(g, g.mergedAt, true, g.agent, { took: Math.max(0, g.mergedAt - g.created) }))
+    else if (inIt(g.at)) closed.push(row(g, g.at, true, g.agent, { how: 'deleted' }))
+  }
+  return { merged: merged.sort((x, y) => y.at - x.at), closed: closed.sort((x, y) => y.at - x.at) }
+}
 // the SSH host a chat ran on: its workspace's, else its folder's (host:path, a host's scan); none: this Mac
 const hostOf = () => {
   const ws = new Map(state.workspaces.map(w => [w.id, w.host]))

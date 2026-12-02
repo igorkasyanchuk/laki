@@ -1,0 +1,68 @@
+// Usage's cost per merged PR (daemon/meters.ts prCosts): the workspaces whose PR merged in the days asked, each with its
+// whole cost from the ledger (its chats' rows) and its time from made to merged; those archived or deleted then with no
+// merged PR and theirs (a deleted one the ledger has no rows of: unknown, never 0); the user's only (AGENT_NO)
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { dayOf } from '../src/daemon/share.ts'
+import { fresh, until } from './helpers.ts'
+
+const line = (o: object) => `${JSON.stringify(o)}\n`
+const ans = (id: string, i: number, o: number, model = 'claude-opus-5-5') =>
+  line({ type: 'assistant', timestamp: new Date().toISOString(), cwd: '/tmp', requestId: `r_${id}`, message: { id, model, usage: { input_tokens: i, output_tokens: o } } })
+const write = (f: string, s: string) => (mkdirSync(dirname(f), { recursive: true }), writeFileSync(f, s))
+
+test('cost per merged PR: merged with cost and time to merge; archived and deleted without one; unknown where the ledger has none; not an agent’s', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200', LAKI_SCAN_AGAIN_MS: '100', LAKI_PR_SCAN_MS: '3600000' } })
+  mkdirSync(rig.env.FAKE_GH)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found for branch') // none but the one written below
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  // a workspace whose claude tab's chat is `chat` (its answers in its transcript)
+  const mk = async (name: string, chat: string, text: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })
+    const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), `${name}'s chat`)
+    write(join(dir, `${chat}.jsonl`), text)
+    await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: chat } })
+    return ws
+  }
+  const shipped = await mk('shipped', 'chat-s', ans('s1', 1_000_000, 0) + ans('s2', 10, 0, 'no-such-model-1'))
+  const shelved = await mk('shelved', 'chat-a', ans('a1', 2_000_000, 0))
+  const dropped = await mk('dropped', 'chat-d', ans('d1', 3_000_000, 0))
+  const bare = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'bare' })
+  const rows = async () => (await rig.rpc('usageDays')).rows as any[]
+  await until(async () => (r => [shipped, shelved, dropped].every(w => r.some(x => x.ws === w.id)))(await rows()), 'each chat counted in its workspace', 20000)
+  const cost = async (id: string) => (await rows()).filter(r => r.ws === id).reduce((n, r) => n + r.cost, 0)
+  const [cs, ca, cd] = [await cost(shipped.id), await cost(shelved.id), await cost(dropped.id)]
+  assert.ok(cs > 0 && ca > 0 && cd > 0, 'priced')
+
+  // shipped's PR merges (gh's mergedAt); shelved is archived, dropped and bare deleted, none with a PR
+  const merged = Date.now()
+  writeFileSync(join(rig.env.FAKE_GH, `pr-${shipped.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 7, state: 'MERGED', url: 'https://github.com/o/r/pull/7', mergedAt: new Date(merged).toISOString() }))
+  await rig.rpc('prRefresh')
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === shipped.id)?.mergedAt === merged, 'its merge time kept', 10000)
+  await rig.rpc('wsArchive', { id: shelved.id, force: true })
+  await rig.rpc('wsRm', { id: dropped.id })
+  await rig.rpc('wsRm', { id: bare.id })
+
+  const today = dayOf(Date.now())
+  const r = await rig.rpc('prCosts', { first: today, last: today })
+  const round = (n: number) => Math.round(n * 1e4) / 1e4
+  assert.equal(r.merged.length, 1)
+  const m = r.merged[0]
+  assert.deepEqual([m.ws, m.name, m.agent, m.cost, m.priced, m.at], [shipped.id, 'shipped', 'claude', round(cs), false, merged], 'its whole cost; some tokens with no price')
+  assert.equal(m.took, merged - shipped.created, 'made to merged')
+  const by = Object.fromEntries(r.closed.map((x: any) => [x.name, x]))
+  assert.deepEqual(Object.keys(by).sort(), ['bare', 'dropped', 'shelved'])
+  assert.deepEqual([by.shelved.how, by.shelved.cost, by.shelved.agent], ['archived', round(ca), 'claude'])
+  assert.deepEqual([by.dropped.how, by.dropped.cost, by.dropped.agent], ['deleted', round(cd), 'claude'], 'a deleted one’s rows stay in the ledger')
+  assert.equal(by.bare.how, 'deleted')
+  assert.ok(!('cost' in by.bare), 'a deleted one with no rows: unknown, not 0')
+
+  // other days: none of them; bad days refused; an agent can't read it
+  assert.deepEqual(await rig.rpc('prCosts', { first: '2020-01-01', last: '2020-01-31' }), { merged: [], closed: [] })
+  await assert.rejects(rig.rpc('prCosts', { first: 'yesterday', last: today }), /YYYY-MM-DD/)
+  const tab = await rig.tab(shipped.id)
+  await assert.rejects(rig.rpc('prCosts', { first: today, last: today, from: { ws: shipped.id, tab: tab.id } }), /cost and name/)
+})

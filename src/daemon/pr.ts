@@ -288,7 +288,7 @@ function reviewersOf(j: { reviews?: { author?: { login?: string }; state?: strin
   const changes = by('CHANGES_REQUESTED')
   return { ...(approved.length && { approved }), ...(changes.length && { changes }) }
 }
-const PR_FIELDS = 'number,state,url,title,author,isDraft,isCrossRepository,headRefOid,baseRefName,reviewDecision,reviews,comments,mergeable,mergeStateStatus,additions,deletions,body,updatedAt,labels,statusCheckRollup'
+const PR_FIELDS = 'number,state,url,mergedAt,title,author,isDraft,isCrossRepository,headRefOid,baseRefName,reviewDecision,reviews,comments,mergeable,mergeStateStatus,additions,deletions,body,updatedAt,labels,statusCheckRollup'
 // you on someone else's PR: your last say approves it; you commented (a comment, a review's comments, an ask for changes)
 function yoursOn(j: { author?: { login?: string }; reviews?: { author?: { login?: string }; state?: string }[]; comments?: { author?: { login?: string } }[] }, me: string, approved?: string[]) {
   if (!me || j.author?.login === me) return {}
@@ -437,6 +437,7 @@ async function scanPR(ws: Workspace) {
         deletions: j.deletions,
         body: typeof j.body === 'string' ? j.body.slice(0, 4000) : undefined,
         updated: j.updatedAt,
+        ...(j.mergedAt && { mergedAt: j.mergedAt }),
         labels: Array.isArray(j.labels) && j.labels.length ? j.labels.map((l: PRLabel) => labelOf({ name: l.name, color: l.color })) : undefined, // the menu has their words
       }
       if (pr.cross && pr.state === 'OPEN' && pr.head) (n => n && (pr.held = n))((await heldRuns(ws, pr.url, pr.head).catch(() => [])).length)
@@ -468,6 +469,7 @@ async function scanPR(ws: Workspace) {
   await autoPR(ws, pr).catch(e => log(`autoPR ${ws.id}: ${e.message}`))
   if (pr.state === 'MERGED') await archiveMerged(ws, pr).catch(e => log(`archive merged ${ws.id}: ${e.message}`))
   if (pr.state === 'MERGED') stackMerged(ws) // the workspaces on top of it: Move onto its base (stack.ts)
+  if (pr.state === 'MERGED' && !ws.mergedAt) (ws.mergedAt = Date.parse(pr.mergedAt ?? '') || Date.now()), save() // Usage's cost per merged PR
 }
 
 // the extensions' pr.* events (widget.json's on): each change once, from what the last scan saw of the workspace's PR
