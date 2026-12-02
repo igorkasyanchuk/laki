@@ -693,7 +693,14 @@ that request's daemon calls, through conn.ts `rpc`'s signal (a laki_alert's card
 answer). Each listed tool carries a `title` and MCP's
 annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`, all said: shared/tools.ts `mcpHints` of a `Tool`'s required
 `title`, `does` and `world`); an extension's tool is never read only, destructive by MCP's default, open world. A tool
-marked `does: 'read'` calls only gates.ts `READ_METHODS` (test/read-tools.test.ts reads each one's `run`: a write there fails it). Resources: `laki://ws/<id>/diff` (the
+marked `does: 'read'` calls only gates.ts `READ_METHODS` (test/read-tools.test.ts reads each one's `run`: a write there fails it).
+Elicitation (`elicit`): a client whose `initialize` declares `capabilities.elicitation`, outside a Laki tab (no
+`LAKI_TAB`; not Laki AI's or an extension's permission server), gets an `elicitation/create` (one sentence naming the
+object: `elicitWhat`; a schema of one boolean, `allow`) before a `does: 'delete'` tool runs (its `asks` narrows it:
+laki_reminder's rm, laki_notes_write's replace, laki_memory_write's change); the daemon is called only on accept;
+decline, cancel or no answer in `LAKI_ELICIT_MS` (120 s; then `notifications/cancelled` for it) is an error result,
+nothing done. A client's answer is a message with that id and no method. A convenience, not a gate: the daemon's own
+gates and asks are the same after a yes (test/mcp-elicit.test.ts). Resources: `laki://ws/<id>/diff` (the
 `laki_diff` tool's `diff`, cut at 200 KB with a note), `laki://ws/<id>/plan` (its tabs' plans from `state` as a Markdown
 checklist, `planMd`), `laki://project/<id>/memory` (the `laki_memory` tool's): listed for `$LAKI_WORKSPACE`'s own in a tab,
 every live one otherwise (a trusted client's `state` keeps to its projects); read through those same calls, so their gates

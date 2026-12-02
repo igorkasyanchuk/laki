@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- `laki mcp` in an app of yours asks you there first (MCP elicitation) before a tool that deletes or writes over something, when the app can ask.
 - An agent asks you before it stops or deletes another workspace's workflow run, clears an extension's log or saves over a spec, and stops only its own workspace's shares and tunnels and reads only its own logs.
 - Usage has *Cost per merged PR*: how many PRs merged in the days shown, what the middle one cost and how long it took from its workspace to the merge, and what the workspaces archived or deleted without one cost, by agent too.
 - A stacked workspace with more stacked on it reads *Move stack (n)* once the PR under it merges: each moves onto the one below and its PR's base follows, stopping at the first conflict (that agent gets it). `laki restack <workspace> --all` does the same; its ⋯ keeps *Move onto … only*.

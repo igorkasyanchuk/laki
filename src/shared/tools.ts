@@ -16,7 +16,8 @@ import { widgetFormat } from './widgetGuide.ts'
 // (mcpHints), so a client runs the read ones unasked and warns before the rest. does: read (Laki's state only, nothing
 // changed), write, or delete (removes, overwrites or replaces something); world: it reaches outside Laki (gh, the web,
 // an app, a command, an agent started or sent a message). Required: a new tool says what it is
-export type Tool = { name: string; title: string; does: 'read' | 'write' | 'delete'; world?: true; description: string; inputSchema: object; max?: number; run: (a: any) => Promise<unknown> }
+// asks: a 'delete' tool's calls that delete or overwrite (laki mcp's elicitation, mcp.ts); unset: every one
+export type Tool = { name: string; title: string; does: 'read' | 'write' | 'delete'; world?: true; asks?: (a: Record<string, unknown>) => boolean; description: string; inputSchema: object; max?: number; run: (a: any) => Promise<unknown> }
 export const mcpHints = (t: Pick<Tool, 'title' | 'does' | 'world'>) => ({ title: t.title, annotations: { title: t.title, readOnlyHint: t.does === 'read', destructiveHint: t.does === 'delete', openWorldHint: !!t.world } })
 // laki mcp's groups: what tools/list shows at first (core: what the laki skill tells agents to use first), the rest
 // a laki_more({ group }) away (mcp.ts); every tool runs by its name, listed or not. --all, LAKI_MCP_ALL=1 and Laki AI's
@@ -750,6 +751,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_reminder',
     title: 'Reminders',
     does: 'delete',
+    asks: a => a.act === 'rm',
     description: "Laki's calendar (Calendar): follow-ups the user is reminded of at a moment, with a notification. act add (text, at: in 2h, tomorrow at 9am, fri at 5pm, 2026-10-20 14:30, or one that repeats: every weekday at 9am, mondays at 5pm; ws: a workspace it's about, default yours), list (what's coming and recent, with ids), done or rm (by id). Only when the user asks for a reminder or a follow-up.",
     inputSchema: obj({ act: { type: 'string', enum: ['add', 'list', 'done', 'rm'] }, text: str('add: what to remind of'), at: str('add: when'), ws: str("add: a workspace's id"), important: { type: 'boolean', description: 'add: when the user says it matters (important, urgent, high importance): it rings as a card on screen, over every app, until they close it' }, id: str('done, rm: its id, from list') }, ['act']),
     run: async a => {
@@ -1084,6 +1086,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_notes_write',
     title: "Write a project's notes",
     does: 'delete',
+    asks: a => a.replace === true, // added to the end: nothing goes
     description: "Write a project's notes (Markdown, the user's own page): add to the end, or replace them all when asked to.",
     inputSchema: obj({ project: str('a project id'), text: str('Markdown'), replace: { type: 'boolean', description: 'replace the whole notes (default: add to the end)' } }, ['project', 'text']),
     run: async a => {
@@ -1097,6 +1100,7 @@ export const skillTools = (rpc: Rpc): Tool[] => [
     name: 'laki_memory_write',
     title: 'Change memory',
     does: 'delete',
+    asks: a => !!a.id, // a new item: nothing goes
     description: `Add an item of the user's to a project's memory (a fact to keep: a decision, a how-to; ${MEMORY_MAX} at most), or change one by its id. Its claude and codex sessions get the memory at their start.`,
     inputSchema: obj({ project: str('a project id'), text: str('the item, a line or a few'), id: str("an item's id to change it (default: a new one)") }, ['project', 'text']),
     run: async a => {

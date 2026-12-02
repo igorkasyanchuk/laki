@@ -91,6 +91,37 @@ const clientMay = async (name: string) => {
 }
 const listed = async () => (client ? (await Promise.all(TOOLS.map(async t => ((await clientMay(t.name)) ? [t] : [])))).flat() : all ? TOOLS : [...TOOLS.filter(t => opened.has(toolGroup(t.name) ?? 'core')), more])
 
+// MCP elicitation: a tool that deletes or overwrites (does 'delete', narrowed by its asks) called outside a Laki tab, by a
+// client that said it can (initialize's capabilities.elicitation), is put to the user in that client first: the daemon
+// is called only on Allow; no answer in ELICIT_MS (or the call cancelled) is a no. A convenience in the client, not a
+// gate: the daemon's own gates and asks stay as they are (an elicited yes skips none). A tab's agent, Laki AI's and an
+// extension's permission server never ask here (Laki asks in the app)
+let elicits = false
+let out: (o: object) => void = () => {}
+type Said = { result?: { action?: string; content?: Record<string, unknown> } } // its answer (an error's: no result)
+const answers = new Map<string, (m?: Said) => void>()
+let asks = 0
+const ELICIT_MS = Number(process.env.LAKI_ELICIT_MS) || 120_000
+const elicitHere = (t: Tool, a: Record<string, unknown>) => elicits && t.does === 'delete' && (t.asks?.(a) ?? true) && !process.env.LAKI_TAB && process.env.LAKI_AI !== '1' && !process.env.LAKI_PERM_EXT
+// the thing it acts on, as its arguments name it: an id, a tab, a project…, cut short
+export const elicitWhat = (a: Record<string, unknown>) =>
+  (v => [typeof a.act === 'string' && a.act, v !== undefined && String(Array.isArray(v) ? v.join(', ') : v).slice(0, 80)].filter(Boolean).join(' '))(['id', 'ids', 'tab', 'tabs', 'slug', 'name', 'project', 'ws', 'path'].map(k => a[k]).find(v => (typeof v === 'string' && v) || (Array.isArray(v) && v.length)))
+async function elicit(t: Tool, a: Record<string, unknown>) {
+  const id = `laki-ask-${++asks}`
+  const what = elicitWhat(a)
+  const stop = asked.getStore()
+  const m = await new Promise<Said | undefined>(ok => {
+    const done = (x?: Said) => (clearTimeout(timer), answers.delete(id), stop?.removeEventListener('abort', gone), ok(x))
+    const gone = () => (out({ method: 'notifications/cancelled', params: { requestId: id, reason: 'no answer' } }), done())
+    const timer = setTimeout(gone, ELICIT_MS)
+    stop?.addEventListener('abort', gone)
+    answers.set(id, done)
+    out({ id, method: 'elicitation/create', params: { message: `${t.title}${what ? ` (${what})` : ''} deletes or overwrites what's there: allow it?`, requestedSchema: { type: 'object', properties: { allow: { type: 'boolean', title: 'Allow', default: true } }, required: ['allow'] } } })
+  })
+  if (!m) throw new Error(`${t.name}: no answer from the user: nothing was done`)
+  if (m.result?.action !== 'accept' || m.result.content?.allow === false) throw new Error(`${t.name}: the user said no: nothing was done`)
+}
+
 async function call(name: string, args: unknown) {
   if (client && !(await clientMay(name))) throw new Error(`${name} isn't one of this client's tools: its scopes don't allow it (laki client ls, then laki client rotate <name> --scopes …)`)
   if (name === 'laki_more' && !all) return String(await more.run(args ?? {})) // no daemon; its group's open before the next line is read
@@ -101,6 +132,7 @@ async function call(name: string, args: unknown) {
     return extCall(own, t.tool, args ?? {}, process.env.LAKI_WORKSPACE || undefined, process.env.LAKI_AI === '1' ? 'Laki AI' : undefined)
   }
   if (!tool) throw new Error(`no tool ${name}`)
+  if (elicitHere(tool, (args ?? {}) as Record<string, unknown>)) await elicit(tool, (args ?? {}) as Record<string, unknown>)
   await (daemon ??= ensureDaemon().catch(e => ((daemon = undefined), Promise.reject(e))))
   const r = await tool.run(args ?? {})
   return typeof r === 'string' ? r : JSON.stringify(r, null, 2)
@@ -177,6 +209,7 @@ async function readResource(uri: unknown) {
 async function answer(m: any): Promise<object | undefined> {
   switch (m.method) {
     case 'initialize':
+      elicits = !!m.params?.capabilities?.elicitation
       return {
         protocolVersion: typeof m.params?.protocolVersion === 'string' ? m.params.protocolVersion : '2025-06-18',
         capabilities: { tools: all || client ? {} : { listChanged: true }, ...(!process.env.LAKI_PERM_EXT && { resources: {}, prompts: {} }) },
@@ -187,7 +220,7 @@ async function answer(m: any): Promise<object | undefined> {
       return {}
     case 'tools/list':
       // an extension's tool runs a command of the user's: not read only, maybe destructive (MCP's default), outside Laki
-      return { tools: [...(await listed()).map(({ run, max, title, does, world, ...t }) => ({ ...t, ...mcpHints({ title, does, world }) })), ...[...extNames(client ? [] : await extTools())].map(([name, t]) => ({ name, description: `${t.name}: ${t.description}${t.agents ? `\n\n${t.agents}` : ''}`, inputSchema: t.input, ...mcpHints({ title: t.name, does: 'delete', world: true }) }))] }
+      return { tools: [...(await listed()).map(({ run, max, title, does, world, asks, ...t }) => ({ ...t, ...mcpHints({ title, does, world }) })), ...[...extNames(client ? [] : await extTools())].map(([name, t]) => ({ name, description: `${t.name}: ${t.description}${t.agents ? `\n\n${t.agents}` : ''}`, inputSchema: t.input, ...mcpHints({ title: t.name, does: 'delete', world: true }) }))] }
     case 'resources/list':
       return { resources: await resources() }
     case 'resources/templates/list':
@@ -224,6 +257,7 @@ async function answer(m: any): Promise<object | undefined> {
 export function mcp(every = false) {
   all ||= every
   const send = (o: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
+  out = send
   changed = () => send({ method: 'notifications/tools/list_changed' })
   const busy = new Set<Promise<unknown>>()
   const going = new Map<unknown, AbortController>() // the requests being answered, by id
@@ -236,6 +270,7 @@ export function mcp(every = false) {
     } catch {
       return send({ id: null, error: { code: -32700, message: 'parse error' } })
     }
+    if (m.method === undefined && answers.has(m.id)) return answers.get(m.id)!(m) // the client's answer to an elicitation
     // a notification: nothing to say; cancelled: that request's calls aborted, and no answer to it (as MCP says)
     if (m.id === undefined || m.id === null) return void (m.method === 'notifications/cancelled' && going.get(m.params?.requestId)?.abort(new Error('cancelled by the client')))
     const stop = new AbortController()

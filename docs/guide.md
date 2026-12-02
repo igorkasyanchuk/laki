@@ -3583,6 +3583,10 @@ live (`laki://ws/<id>/plan`), and a project's memory (`laki://project/<id>/memor
 project, every live one for a client of yours, read through the same gates as `laki_diff` and `laki_memory`. Its
 prompts are your prompt templates (Settings' and the project's), each `{{variable}}` an argument, read-only.
 
+Outside a Laki tab (an app of yours), a client that can ask you (MCP elicitation) asks before a tool that deletes or
+writes over something (a reminder removed, a workflow or an extension's file written): nothing is done until you allow
+it there, and no answer in two minutes is a no. Laki's own asks and limits stay as they are.
+
 Laki knows an agent by where its process runs (the tab it's in, or a shell tab that runs it), not by its environment,
 the daemon's token or the Origin it sends, so an agent can't pass for you; a call Laki can't place is refused (*couldn't
 tell who's calling: try again*). What an agent may not do there, the CLI refuses it too: turn an extension on, force a
