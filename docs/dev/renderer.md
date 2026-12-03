@@ -1824,7 +1824,7 @@ quick bar with the words). Its IPC is ask.html's (`ask-act`, `ask-open`, `ask-si
   (`.rail-list` inside `.rail`: the rail's own `::before` is the window's edge line, its `::after` the glass grain): the
   fill is the pick's `.rail-icon`'s box, not the whole button, `.rail-kind.on .rail-icon`'s fill until the first change
   (then `background: none` on it); pins and extension buttons are in the list, never lit. Frosted slides its own fill
-  (looks/frosted.css), its accent bar stays by the item. A window away (`html.away`) places it without the slide. The
+  (looks/frosted.css), no accent bar by the item (the accent is for what needs you: `.rail-count`). A window away (`html.away`) places it without the slide. The
   contact sheet (`npm run test:sheet`) has no rail: it was checked at rest in a browser (the fill's box, color and
   corners those of the icon's).
 - **Edges** (`--pane-x`, the terminal's text's inset: 10px, 18px in a lineless Design or Roomy padding, 4px Tiny or a
