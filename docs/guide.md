@@ -600,8 +600,8 @@ selected workspace's PR is in the status bar.
   workspace: the flag on its row), *Open in*, fork, archive and delete. While a workspace is archived or deleted its row
   shows a spinner, then a message says it's done (archive: with *Undo*), and the row after it (else the one before, in
   its project first) is the one you're on; a tab closed likewise gives its place to the next tab. A tab's menu has *Mute notifications*,
-  *Mark as unread* (its ● again, until you look at it), *Copy contents* (its whole terminal as text, the scrollback
-  too; ⌘K's *Copy the tab's contents*) and *Copy link* (`laki://ws/<id>?tab=<tab>`).
+  *Mark as unread* (its ● again, until you look at it), and *Copy contents* (its whole terminal as text, the scrollback
+  too; ⌘K's *Copy the tab's contents*).
 - A project's ⋯ (or a right click on it) › its color (the swatches at the top: a bar and a tint on its head, as a workspace's), *Rename…* (the name it shows;
   empty: its folder's name again; also its page's Settings › *Name*), *Icon…* (find an icon by name, or type or paste an emoji;
   *No icon*) and *Emoji…* (a grid of common ones, found by a word: rocket, bug, fire), also in Settings › the project: its mark before its name in the sidebar, the new-workspace page's project
@@ -3724,7 +3724,7 @@ give it the fewest scopes it needs (with `cmd` or `yolo` it's as good as a shell
 
 | link | opens |
 |---|---|
-| `laki://ws/<id>[?tab=<tab>]` | a workspace, or one of its tabs (a tab's *Copy link*) |
+| `laki://ws/<id>[?tab=<tab>]` | a workspace, or one of its tabs |
 | `laki://new?project=<id>&prompt=…&name=…` | the new-workspace page, filled in (never the agent: yours to pick; the page says the prompt came from a link) |
 | `laki://schedules[/<project>]` | Scheduled tasks, filtered to a project |
 | `laki://settings[/<section>]` | Settings (`general`, `appearance`, `remote`…) |

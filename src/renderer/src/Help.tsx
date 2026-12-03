@@ -286,7 +286,7 @@ Specs), opens the same chat over what you're doing (its right click floats it at
           k: 'Links',
           v: (
             <>
-              <code>laki://ws/&lt;id&gt;</code> opens a workspace (a tab's menu: Copy link); <code>laki://new?project=…&amp;prompt=…</code> fills in a new one (never the agent), <code>laki://settings/&lt;section&gt;</code>, <code>laki://schedules</code>, <code>laki://board</code>, <code>laki://help</code>, <code>laki://about</code>, <code>laki://onboard</code> open pages.
+              <code>laki://ws/&lt;id&gt;</code> opens a workspace (&lt;id&gt;?tab=&lt;tab&gt;: one of its tabs); <code>laki://new?project=…&amp;prompt=…</code> fills in a new one (never the agent), <code>laki://settings/&lt;section&gt;</code>, <code>laki://schedules</code>, <code>laki://board</code>, <code>laki://help</code>, <code>laki://about</code>, <code>laki://onboard</code> open pages.
             </>
           ),
         },
