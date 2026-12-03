@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.76.0 · Dec 3, 2026
 
 - Scheduled tasks on GitHub events (CI failing, a PR opened or reviewed, an issue opened, a push, a `/laki` comment) work for a project on an SSH host too: GitHub is asked from this Mac, and the run's workspace is on the host
 - A task on a `/laki` comment also starts on a review comment on a PR's diff lines (its file and lines go to the agent with it), and a busy repo's comments are read page by page, so none are missed past 100 between two reads
