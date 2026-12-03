@@ -705,3 +705,30 @@ test("a group's agent, model, effort and permission mode: laki new --group start
   const two = await until(() => rig.fakeLog().filter(l => l.bin === 'codex' && l.args[0] !== 'app-server')[1], 'second codex')
   assert.ok(!two.args.join(' ').includes('model_reasoning_effort'), two.args.join(' '))
 })
+
+// S13's rule for Laki's note: a claude that takes --append-system-prompt-file (its --help says so) gets it in a 0600 file of
+// the tab's, not on argv (ps shows argv to every account); the file goes as the tab closes. Laki AI's claude -p likewise,
+// its file gone as the call ends. One that doesn't: the text, as before (every other test here)
+test("Laki's note to claude: in a 0600 file when claude takes --append-system-prompt-file, gone with the tab; Laki AI's too", async t => {
+  const rig = await fresh(t)
+  writeFileSync(join(rig.home, 'claude-help'), 'Usage: claude [options]\n  --bare  Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file]\n')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const run = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find(l => l.bin === 'claude' && l.tab), 'claude up')
+  assert.ok(!run.args.includes('--append-system-prompt'), run.args.join(' '))
+  const file = run.args[run.args.indexOf('--append-system-prompt-file') + 1]
+  assert.equal(file, join(rig.data, 'claude', 'notes', `${run.tab}.md`))
+  assert.equal(run.noteFile.mode, 0o600)
+  assert.match(run.noteFile.text, /Laki/)
+  assert.ok(!run.args.join(' ').includes('Laki'), 'nothing of it on argv')
+  await rig.rpc('tabClose', { id: run.tab })
+  await until(() => !existsSync(file), 'its note gone with the tab')
+  // Laki AI's claude -p: its instructions in a 0600 file of its own, gone as the call ends
+  await rig.rpc('settingsSet', { ai: { on: true, backend: 'claude' } })
+  await rig.rpc('aiAsk', { text: 'how many?' })
+  const ai = rig.fakeLog().find(l => l.bin === 'claude' && l.args[0] === '-p')
+  assert.ok(ai && !ai.args.includes('--append-system-prompt'), ai?.args.join(' '))
+  assert.equal(ai.noteFile.mode, 0o600)
+  assert.ok(ai.noteFile.text.length > 100, 'its instructions')
+  assert.ok(!existsSync(ai.noteFile.path), 'gone after the call')
+})

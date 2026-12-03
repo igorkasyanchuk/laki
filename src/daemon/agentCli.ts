@@ -4,7 +4,8 @@
 // registry (an agent's package there), looked at every 6 hours at most; `outdated` is the view's agentUpdates (a dot on
 // Settings). Tests: LAKI_NPM_REGISTRY, a fake registry; none in the rig: no newest (no network)
 import { randomUUID } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { realpathSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { AGENT_NAMES, type AgentCli, type Tab } from '../shared/types.ts'
 import { isCopilot, isCursor } from '../shared/install.ts'
@@ -31,6 +32,22 @@ const realOk = (p: string) => {
   } catch {
     return false
   }
+}
+// whether this Mac's claude takes --append-system-prompt-file (core's agentCmd and Laki AI: Laki's note and your memory
+// in a 0600 file, not on argv, which ps shows to every account): its --help read once per binary (its real path and
+// mtime: an update is read again). Its help names the flag as --append-system-prompt[-file]. None found, or it
+// couldn't say: the text flag, as before. ponytail: the daemon's PATH's claude; a shell alias's own binary isn't read
+const noteFlags = new Map<string, boolean>()
+export function claudeNoteFile(): boolean {
+  let real: string, key: string
+  try {
+    real = realpathSync(pathOf('claude') ?? '')
+    key = `${real}:${statSync(real).mtimeMs}`
+  } catch {
+    return false
+  }
+  if (!noteFlags.has(key)) noteFlags.set(key, (() => { try { return /--append-system-prompt(-file|\[-file\])/.test(execFileSync(real, ['--help'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })) } catch { return false } })())
+  return noteFlags.get(key)!
 }
 // how it was installed, from where its command really is: a global node_modules (npm's, bun's, pnpm's: its package),
 // Homebrew's Cellar (a formula) or Caskroom (a cask); else its own installer

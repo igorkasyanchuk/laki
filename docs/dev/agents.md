@@ -415,7 +415,10 @@ the open file's fstat a plain one with one link and the same ino and dev as the 
 missing). `test/repo-memory.test.ts`.
 
 Claude and Codex are told about Laki at every start (`LAKI_NOTE` and Settings' global memory, then the project's, `memoryNote`, unless the preset's `laki` is false; then
-`PROGRESS_NOTE` with `settings.progress`; one text through `--append-system-prompt` / `-c developer_instructions`, not when
+`PROGRESS_NOTE` with `settings.progress`; one text through `--append-system-prompt-file` (a 0600 file of the tab's,
+`<data>/claude/notes/<tab>.md`: `memoryFile`, gone in `tabFilesGone`) when the claude on the daemon's PATH names that flag in
+its `--help` (agentCli.ts `claudeNoteFile`: read once per binary's real path and mtime; else `--append-system-prompt` with
+the text) / `-c developer_instructions` (codex: on argv, no file of its own), not when
 the preset's args set their own, nor for codex when its `config.toml` has `developer_instructions` (`codexOwn`: `-c` would
 replace them), not on a host): what Laki is, `laki rename .`, `laki pr .`, `laki new .`, `laki browser`,
 `$LAKI_STORAGE_FOLDER` (`STORAGE_NOTE`: files, and a link to what it publishes). The CLI's `rename`/`pr` take `.` for `$LAKI_WORKSPACE` (`wsSet` name, `prAttach`).

@@ -98,7 +98,8 @@ Q14: several in one question, and more of the Mac.
   with it: the tool rounds and the next ask read the whole chat back), two breakpoints at most; Your endpoint gets none.
   Other models cache on their own: their request is unchanged;
 - `claude`: `claude -p --output-format stream-json --verbose --mcp-config <laki mcp, LAKI_HOME> --strict-mcp-config
-  --tools Read --allowedTools mcp__laki --permission-prompt-tool mcp__laki__laki_permission --append-system-prompt …`
+  --tools Read --allowedTools mcp__laki --permission-prompt-tool mcp__laki__laki_permission --append-system-prompt-file <0600 file>`
+  (`sysArgs`: a `secretFile` gone as the call ends; `--append-system-prompt …` with the text for a claude whose `--help` names no file flag)
   (a Read outside its folder: `laki mcp`'s `laki_permission`, `LAKI_AI_PERM` only (claude's), waits on `aiPermission`: a chat message
   with `ask.perm`, `AI_PERM`'s buttons, live while it works (`Message`); `aiAnswer` resolves it, *Always in this chat* keeps
   the tool in the thread's `allowed` until `fresh`; none in `PERM_WAIT` or the ask's end: deny), `--resume` its `session_id` the next time; cost:

@@ -13,6 +13,7 @@ import { abortAfter, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { basename, dirname, extname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
+import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
 import { type AskExplained, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
@@ -977,9 +978,10 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   const effort = effortArgs(backend, agent ? (o.preset!.effort ?? '') : undefined)
   const call: AiCall = { at: Date.now(), backend, model: model || backend, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }
   const cfg = userCfg && backend === 'claude' ? secretFile(JSON.stringify({ mcpServers: { laki_ask: mcpWith({ LAKI_PERM_EXT: o.perm! }) } }), 'json') : undefined
+  const sys = backend === 'claude' ? sysArgs(o.system) : undefined // its instructions in a 0600 file when claude takes one (ps shows argv)
   const args =
     backend === 'claude'
-      ? ['-p', '--output-format', 'json', '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), '--append-system-prompt', o.system, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
+      ? ['-p', '--output-format', 'json', '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
       : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => ['-c', `features.${f}=false`])]), '-c', 'sandbox_mode="read-only"', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '--', o.prompt]
   mkdirSync(home, { recursive: true })
   const env = { ...process.env, ...state.settings?.env, ...pre?.env, ...accountEnv(pre?.account ?? accountUsed(backend)), ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
@@ -1016,7 +1018,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
     call.error = (e as Error).message
     throw e
   } finally {
-    if (cfg) rmSync(cfg, { force: true })
+    for (const f of [cfg, sys?.file]) if (f) rmSync(f, { force: true })
     call.ms = Date.now() - call.at
     o.onCall?.(call, answer) // an extension's log: its seconds, cost and answer
     try {
@@ -1281,6 +1283,13 @@ function secretFile(data: string, ext: string) {
   writeAtomic(p, data, 0o600)
   return p
 }
+// claude's instructions (Laki AI's, your memory in them): in a 0600 file of secretFile's when it takes
+// --append-system-prompt-file (agentCli's claudeNoteFile), else as text on argv
+function sysArgs(text: string): { args: string[]; file?: string } {
+  if (!claudeNoteFile()) return { args: ['--append-system-prompt', text] }
+  const file = secretFile(text, 'md')
+  return { args: ['--append-system-prompt-file', file], file }
+}
 
 // Settings › AI's preset of the agent (an account of its own: CLAUDE_CONFIG_DIR, CODEX_HOME…): its env, over Settings'
 // env as a tab of it gets; its args are a tab's, not used here
@@ -1336,7 +1345,8 @@ async function claude(o: Opts) {
   const resume = o.t.resume
   const prompt = o.images.length ? `${o.ask}\n\nImages (read them): ${o.images.join(' ')}` : o.ask
   const cfg = secretFile(JSON.stringify({ mcpServers: { laki: mcpServer(o.t.id, true) } }), 'json')
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', '--tools', 'Read', ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', '--append-system-prompt', system(o.t), ...(model ? ['--model', model] : []), ...effortArgs('claude'), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
+  const sys = sysArgs(system(o.t))
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', '--tools', 'Read', ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude'), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
   const r = o.r
   let failed = ''
   try {
@@ -1360,7 +1370,7 @@ async function claude(o: Opts) {
       throw failed ? new Error(failed) : e // its own words over the exit code
     })
   } finally {
-    rmSync(cfg, { force: true })
+    for (const f of [cfg, sys.file]) if (f) rmSync(f, { force: true })
   }
   if (failed) throw new Error(failed)
 }

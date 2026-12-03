@@ -251,9 +251,12 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   values never go in those flags: they're in Codex's own environment (readable only by you), and a small `/bin/sh`
   launcher hands them to the server under their own names.
 - Laki's note to Codex at its start (what Laki is, your global and project memory) goes as `-c developer_instructions=…`
-  on its command line, which `ps` shows to every account on the machine (Codex takes it from no file); on a shared Mac,
-  keep secrets out of memory, or turn the note off in the profile (*Tell it about Laki*). Claude gets it the same way
-  (`--append-system-prompt`). A project on an SSH host gets neither.
+  on its command line, which `ps` shows to every account on the machine (Codex 0.171 takes it from no file of Laki's
+  without writing `~/.codex`); on a shared Mac, keep secrets out of memory, or turn the note off in the profile (*Tell
+  it about Laki*). Claude Code gets it in a 0600 file of the tab's (`--append-system-prompt-file`, gone as the tab
+  closes) when its `--help` names that flag (read once per installed version), and Laki AI's claude the same, its file
+  gone as each call ends; an older claude gets it on its command line (`--append-system-prompt`). OpenCode and Pi get
+  it in a file too. A project on an SSH host gets none of it.
 - An agent can change only how Laki looks and is laid out: the theme, fonts, the accent, corners, density, glass,
   icons, the sidebar's rows, the rail, where the tabs are, the status bar, saved layouts and the Reader's switch
   (`AGENT_SETTINGS_OK` in `src/daemon/gates.ts`). Every other setting is yours: Global memory, workflows' variables,

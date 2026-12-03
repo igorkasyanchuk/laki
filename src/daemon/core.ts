@@ -2208,12 +2208,12 @@ function statusLineEnv(ws: Workspace, tab: Tab): Record<string, string> {
 }
 
 // Laki's note (its own and the project's memory) for an agent with no flag that adds instructions (agy): in front of the
-// first message of a new chat, fenced, said to be background rules and not the task. memoryFile: OpenCode's and Pi's, a
-// 0600 file of the tab's (<data>/<agent>/notes) its config's instructions or --append-system-prompt name (gone with the
-// tab: tabFilesGone), never on argv
+// first message of a new chat, fenced, said to be background rules and not the task. memoryFile: OpenCode's, Pi's and
+// Claude Code's (one that takes --append-system-prompt-file: agentCli's claudeNoteFile), a 0600 file of the tab's
+// (<data>/<agent>/notes) its config's instructions or the flag name (gone with the tab: tabFilesGone), never on argv
 export const memoryFirst = (note: string, text: string) => `Background rules from Laki for this project (context for the whole chat, not a task; the task follows after them):\n\n\`\`\`text\n${note.replace(/\`\`\`/g, "'''")}\n\`\`\`\n\n${text}`
 function memoryFile(tab: Tab, note: string) {
-  const f = join(dir, tab.preset === 'pi' ? 'pi' : 'opencode', 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)
+  const f = join(dir, tab.preset === 'pi' || tab.preset === 'claude' ? tab.preset : 'opencode', 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)
   mkdirSync(dirname(f), { recursive: true, mode: 0o700 })
   writeAtomic(f, note, 0o600)
   return f
@@ -2251,7 +2251,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     argv = ['claude', ...skillsOffArgs('claude', state.workspaces.find(w => w.id === tab.workspace)?.skillsOff), ...gitDirs.flatMap(d => ['--add-dir', d]), '--settings', (sandbox && h === localHooks && netFile(tab, pr?.net, claudeFile({ fast, gated, sandbox }))) || join(h.dir, claudeFile({ fast, gated, sandbox })), ...(h === localHooks ? ['--plugin-dir', join(dir, 'claude-plugin'), ...(s => (s ? ['--plugin-dir', s] : []))(claudeShared())] : [])] // /laki:new; --add-dir first: it takes every word after it up to a flag (the prompt too)
     if (again) argv.push('--resume', again)
     else if (tab.forkOf && !tab.resumeId) argv.push('--resume', tab.forkOf, '--fork-session')
-    if (told && !pr?.args?.includes('--append-system-prompt')) argv.push('--append-system-prompt', told) // a preset's own wins
+    if (told && !pr?.args?.includes('--append-system-prompt')) argv.push(...(h === localHooks && agentCliMod.claudeNoteFile() ? ['--append-system-prompt-file', memoryFile(tab, told)] : ['--append-system-prompt', told])) // a preset's own wins; in a file when it takes one (ps shows argv), a host's as text
     // #6: Only Laki's MCP servers: none of claude's own config's, Laki's own tools kept (in the same file: the wrapper
     // sandbox reads that one only, and it goes with the tab)
     const only = !!pr?.mcpOnly && h === localHooks
@@ -3256,7 +3256,7 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
 function tabFilesGone(id: string) {
   rmSync(join(dir, 'net', `${id}.json`), { force: true })
   rmSync(join(dir, 'mcp', `${id}.json`), { force: true })
-  for (const a of ['opencode', 'pi']) rmSync(join(dir, a, 'notes', `${id.replace(/[^\w.-]/g, '')}.md`), { force: true }) // memoryFile's
+  for (const a of ['opencode', 'pi', 'claude']) rmSync(join(dir, a, 'notes', `${id.replace(/[^\w.-]/g, '')}.md`), { force: true }) // memoryFile's
   proxyDrop(id)
 }
 
