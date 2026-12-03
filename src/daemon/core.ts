@@ -4271,9 +4271,9 @@ export async function wsRestore(ref: string) {
 }
 
 // wsFork: a new workspace from this one's branch, its Claude chat forked (--fork-session).
+export const forkAgent = (id: string) => tabsOf(id).find(t => t.preset === 'claude' && t.resumeId) // what a fork goes on with (main.ts boxNo's too)
 export async function wsFork(ref: string) {
-  const src = findWs(ref)
-  const agent = tabsOf(src.id).find(t => t.preset === 'claude' && t.resumeId)
+  const src = findWs(ref), agent = forkAgent(src.id)
   return wsNew({ project: src.project, base: src.branch, name: `${src.id}-fork`, preset: agent ? (presetNamed(agent.profile) ? agent.profile : 'claude') : 'shell', forkOf: agent?.resumeId, model: agent?.model, effort: agent?.effort, perm: agent?.perm, fast: agent?.fast, sandbox: agent?.sandbox, fork: src.fork })
 }
 

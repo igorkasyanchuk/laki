@@ -82,6 +82,9 @@ test("Recording mode: a private workspace's files, database, commits, artifacts 
   for (const [m, q] of reads(b.id)) await assert.rejects(rig.rpc(m, { ...q, from }), new RegExp(`^Error: no workspace ${b.id}$`), m)
   await assert.rejects(rig.rpc('screen', { target: `${b.id}/${tabB}`, from }), new RegExp(`^Error: no workspace ${b.id}$`), 'screen')
   await assert.rejects(rig.rpc('send', { target: `${b.id}/${tabB}`, text: 'hi', from }), new RegExp(`^Error: no workspace ${b.id}$`), 'send')
+  // a fork of it, a prompt into its agent (prFix): none either, a sandboxed agent's too
+  const boxed = { ws: a.id, tab: (await rig.rpc('tabNew', { ws: a.id, preset: 'claude', sandbox: true, perm: '' })).id }
+  for (const by of [from, boxed]) for (const [m, q] of [['wsFork', { id: b.id }], ['prFix', { ws: b.id, what: 'review' }]] as [string, object][]) await assert.rejects(rig.rpc(m, { ...q, from: by }), new RegExp(`^Error: no workspace ${b.id}$`), m)
   // its own: as before; yours: any
   assert.match((await rig.rpc('fileRead', { ws: a.id, path: 'README.md', from })).text, /\w/)
   await rig.rpc('artifactList', { ws: a.id, from })

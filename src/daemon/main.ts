@@ -1138,7 +1138,7 @@ const remoteNo = (method: string, p: Params) =>
 // double fork out of its tab, launchctl submit): only the app's token (appToken), a terminal of yours or the daemon's
 // own children are you (core.tabOfPeer); an agent tab's token is that agent whatever its tree (S12: LAKI_TAB_TOKEN).
 // FROM: from is the caller ({ ws, tab }); CALLER: caller is
-const FROM = new Set(['speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
+const FROM = new Set(['wsFork', 'prFix', 'speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
   'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave', 'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm',
   'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'prCosts', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
@@ -1166,9 +1166,9 @@ const CALLER = new Set(['updateIdle', 'tabNew', 'wsNew', 'wsFan', 'run', 'flowSa
 // a connection's own view and size, the hook: hookWho's). Every method of api is in FROM, CALLER or OPEN, checked as
 // the daemon loads (below api): a new one is classified, never open by default
 const OPEN = new Set(['load', 'keptList', 'agentVersions', 'clientWho', 'voiceModels', 'ping', 'state', 'agentModels', 'memoryRm', 'projectFile', 'branches',
-  'csMachines', 'wsPeek', 'overlapCheck', 'wsStat', 'doctor', 'hooksSeen', 'unread', 'seen', 'showDone', 'browse', 'timer', 'browseDone', 'wsRestore', 'wsFork',
+  'csMachines', 'wsPeek', 'overlapCheck', 'wsStat', 'doctor', 'hooksSeen', 'unread', 'seen', 'showDone', 'browse', 'timer', 'browseDone', 'wsRestore',
   'layoutSet', 'layoutMove', 'tabFocus', 'todoAdd', 'todoRm', 'memoryCompactLog', 'cliState', 'reminderAdd', 'reminderSet', 'reminderRm', 'failDismiss',
-  'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'prFix', 'prLog', 'progress',
+  'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'prLog', 'progress',
   'prList', 'prRefresh', 'meme', 'aiHelp', 'aiQuestion', 'aiPermission', 'hook', 'worktreeList', 'baseBranches',
   'sourceGuess', 'skills', 'agentCommands', 'issueList', 'usageDays', 'prLabels', 'ghCard',
   'fileWeb', 'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'tabWake', 'tunnelCheck',
@@ -1609,6 +1609,9 @@ function boxNo(method: string, p: Params) {
   if (method === 'quickNew' && p.kind !== 'browsers') no('open a terminal') // S5: a Terminals workspace's
   if (method === 'openIn' && p.file && fileApp(p.app)) no('open a file in a browser or with its default app') // S7
   if ((method === 'tabNew' || method === 'wsNew' || method === 'wsFan') && p.sandbox !== false) p.sandbox = true // false: agentNo's refusal; an agent without one (grok…): modelCheck's
+  // a fork starts what its workspace's resumable claude tab is (its mode, its sandbox), else a terminal: a sandboxed one's own
+  // workspace's only (agentNo's; hidden: none, first), and only into a sandbox
+  if (method === 'wsFork') (ws => (hiddenNo(core.agentCaller(p.from), ws, String(p.id ?? '')), ws.id === core.agentCaller(p.from) && core.forkAgent(ws.id)?.sandbox !== true && no('fork a workspace into a terminal or an agent outside a sandbox')))(core.findWs(String(p.id ?? '')))
   if (method === 'run') no('start a Run ▾ action')
   if (method === 'wsUpdate') no('update a branch through Laki (the merge and its git hooks run outside its sandbox)')
   if (method === 'projectAdd') no('add a project (a repo it made, its hooks and config run as you once a workspace starts there)')
@@ -1872,6 +1875,8 @@ function agentNo(method: string, p: Params) {
     if (GIT_PATH.test(String(p.path ?? ''))) throw new Error("an agent can't change a workspace's .git through Laki")
   }
   else if (method === 'wsUpdate' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error('an agent can update its own workspace only')
+  else if (method === 'wsFork' && core.agentCaller(p.from) && (me => (ref => (ws => (hiddenNo(me, ws, ref), ws.id !== me))(core.findWs(ref)))(String(p.id ?? '')))(core.agentCaller(p.from)!)) throw new Error('an agent can fork its own workspace only')
+  else if (method === 'prFix' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can send its own workspace's PR fixes to its agent only (and a worker's it started)") // a prompt into another's agent
   else if (method === 'wsSpend' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can read its own workspace's spend only")
   else if (OWN_READS.has(method) && core.agentCaller(p.from)) readsOwn(method, p, core.agentCaller(p.from)!)
   else if (method === 'logs' && core.agentCaller(p.from) && !String(p.key ?? '').startsWith('widget:') && !(k => k.startsWith('ws:') && (ref => ownWs(core.agentCaller(p.from)!, core.findWs(ref), ref))(k.slice(3)))(String(p.key ?? ''))) throw new Error("an agent can read its own workspace's log only (and a worker's it started)") // new (every wsNew's asks) neither; an unknown one: findWs' no workspace, as a hidden one's (hiddenNo)

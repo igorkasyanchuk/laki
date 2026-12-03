@@ -91,3 +91,31 @@ test("S16: an agent reads its own workspace's log and script runs, a worker's to
   assert.equal(hidden.replace(b.id, 'X'), unknown.replace('zzzzzzzz', 'X'))
   assert.match(hidden, /^no workspace /)
 })
+
+test("S17: wsFork and prFix are an agent's own workspace's (its tab's token, no from said); a sandboxed one's fork goes into a sandbox only", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' }) // its first claude tab: no sandbox
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b' })
+  await until(() => rig.tab(a.id), 'its agent')
+  const boxed = (await rig.rpc('tabNew', { ws: a.id, preset: 'claude', sandbox: true, perm: '' })).id
+  const said = join(a.path, '.tab-token')
+  await until(async () => (await rig.rpc('screen', { target: `${a.id}/${boxed}` })).includes('> '), 'its prompt')
+  await rig.rpc('send', { target: `${a.id}/${boxed}`, text: `run printenv LAKI_TAB_TOKEN > ${said}` })
+  const token = (await until(() => existsSync(said) && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string
+  const post = async (method: string, params: object) => {
+    const r = await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) })
+    return ((await r.json()) as { error?: string }).error ?? ''
+  }
+  const count = async () => (await rig.rpc('state')).workspaces.length
+  const n = await count()
+  // another workspace's: no fork, no prompt into its agent
+  assert.match(await post('wsFork', { id: b.id }), /an agent can fork its own workspace only/)
+  assert.match(await post('prFix', { ws: b.id, what: 'review' }), /an agent can send its own workspace's PR fixes to its agent only/)
+  // its own: the fork would go on as a's first claude tab (outside a sandbox) or a terminal: refused
+  assert.match(await post('wsFork', { id: a.id }), /a sandboxed agent can't fork a workspace into a terminal or an agent outside a sandbox/)
+  assert.equal(await count(), n, 'no workspace made')
+  assert.doesNotMatch(await post('prFix', { ws: a.id, what: 'review' }), /an agent can|sandboxed/, 'its own: past the gate (gh then says what it says)')
+  // yours: any
+  assert.doesNotMatch(await rig.rpc('prFix', { ws: b.id, what: 'review' }).then(() => '', e => String(e.message)), /an agent can|sandboxed/)
+})
