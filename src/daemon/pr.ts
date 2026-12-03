@@ -812,10 +812,8 @@ export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: st
     // GIT_EDITOR, not core.editor: one in Laki's environment (started from your shell) wins over core.editor and would wait
     await exec(ws, 'git', ['-c', 'core.hooksPath=/dev/null', op.kind, `--${o.how}`], { env: { ...process.env, GIT_EDITOR: 'true' }, timeout: 120_000 }).catch(e => {
       throw new Error(`git ${op.kind} --${o.how}: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
-    })
+    }).finally(() => (void scanOps(), void scanStats())) // stopped again on the next commit's conflicts: shown now too
     wsLog(ws, `git ${what}: ${o.how === 'abort' ? 'aborted' : 'continued'}`)
-    void scanOps()
-    void scanStats()
     return { [o.how === 'abort' ? 'aborted' : 'continued']: op.kind }
   }
   if (ws.kind !== 'worktree' || !ws.base) throw new Error(`${ws.id} has no base branch to update from`)
@@ -1222,10 +1220,12 @@ export function ghCard(o: { url: string }): Promise<GhCard> {
       return { kind: pr ? 'pr' : 'issue', repo: `${owner}/${repo}`, url, number: Number(j.number) || Number(n), title: String(j.title ?? ''), state: String(j.state ?? '').toLowerCase(), ...(j.isDraft === true && { draft: true }), ...(j.author?.login && { author: String(j.author.login) }), ...(j.updatedAt && { at: String(j.updatedAt) }), ...(labels.length && { labels }), ...(pr && { add: Number(j.additions) || 0, del: Number(j.deletions) || 0, files: Number(j.changedFiles) || 0 }), ...(j.reviewDecision && { review: String(j.reviewDecision) }), ...(checks && { checks }), ...(Array.isArray(j.comments) && { comments: j.comments.length }) }
     },
     e => {
-      ghCards.delete(url) // a failure isn't kept: Retry asks again
       throw new Error(ghSays(e, `${pr ? 'PR' : 'Issue'} #${n}`))
     },
-  )
+  ).catch(e => {
+    ghCards.delete(url) // a failure isn't kept (the PR an issue link led to's too): Retry asks again
+    throw e
+  })
   ghCards.set(url, { at: Date.now(), card })
   return card
 }

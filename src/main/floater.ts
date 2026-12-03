@@ -820,7 +820,7 @@ ipcMain.on('talk-note', (e, tab: unknown, kind: unknown, text: unknown) => {
   if (!from(e) || !floats.talkConvo || !talkW || talkW.isDestroyed() || typeof tab !== 'string' || (kind !== 'done' && kind !== 'ask')) return
   const list = talkList()
   for (const f of list) talkTo.add(f.tab)
-  talkW.webContents.send('talk-note', { tab, kind, text: typeof text === 'string' ? text.slice(0, 800) : '', list }) // READ_MAX's question and its options
+  talkW.webContents.send('talk-note', { tab, kind, text: typeof text === 'string' ? text.slice(0, 1200) : '', list }) // READ_MAX's question and its options (6 of 80), its workspace's name
 })
 ipcMain.handle('talk-open', e => from(e) && !!floats.talkConvo && !!talkW && !talkW.isDestroyed()) // Q15: a long answer's Laki AI sum is asked only then
 // the talk key's on-device engine (native/laki-speech.swift, built by after-pack.cjs beside the app's binary): main runs

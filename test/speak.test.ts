@@ -76,6 +76,8 @@ test("Q15 What Conversation reads: each kind's level, the stricter where two mee
   const ws = 'shop'
   const q = { kind: 'ask' as const, ws, text: 'Which database? Pick the one you run.', options: ['Postgres', 'SQLite'] }
   assert.equal(convoNote(q), 'shop asks: Which database? Pick the one you run. Options: Postgres, SQLite.', 'questions on Whole: its options, to answer by voice')
+  const longQ = convoNote({ ...q, text: 'Which one should the cache use for now. '.repeat(18), options: ['Use Postgres for the cache layer', 'Use SQLite with WAL mode on', 'Keep the in-memory map as it is'] })
+  assert.ok(longQ.endsWith('Options: Use Postgres for the cache layer, Use SQLite with WAL mode on, Keep the in-memory map as it is.') && longQ.length <= 1200, 'a long question leaves its options room')
   assert.equal(convoNote(q, { ask: 'summary' }), 'shop asks: Which database?')
   assert.equal(convoNote(q, { ask: 'skip' }), 'shop asks.')
   assert.equal(convoNote({ ...q, command: 'cd web && NODE_ENV=x npm install left-pad --save', options: ['Yes', 'No'] }), 'shop asks to run npm install. Options: Yes, No.')

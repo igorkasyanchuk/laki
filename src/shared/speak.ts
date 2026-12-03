@@ -81,7 +81,7 @@ export type ReadOut = Partial<Record<ReadKind, ReadLevel>>
 export const READ_LEVELS: Record<ReadKind, readonly ReadLevel[]> = { ask: ['whole', 'summary', 'skip'], diff: ['summary', 'skip'], command: ['summary', 'skip'], code: ['summary', 'skip'], long: ['two', 'summary', 'skip'] }
 export const READ_DEFAULT: Record<ReadKind, ReadLevel> = { ask: 'whole', diff: 'summary', command: 'summary', code: 'skip', long: 'two' }
 export const readLevel = (r: ReadOut | undefined, k: ReadKind): ReadLevel => (l => (l && READ_LEVELS[k].includes(l) ? l : READ_DEFAULT[k]))(r?.[k])
-export const READ_MAX = 600 // a whole question and its options, at most
+export const READ_MAX = 600 // a whole question and its options, at most (a question SPEAK_MAX at least)
 // a command in a few words: its program and what it does (npm install, git push), past env settings, cd and flags;
 // a path as its name; nothing that could be a secret
 export function cmdWords(cmd: string): string {
@@ -111,7 +111,7 @@ export function convoNote(n: Heard, r?: ReadOut): string {
     const opts = ask === 'whole' && n.options?.length ? ` Options: ${n.options.map(o => speakable(o, 80, { code })).filter(Boolean).join(', ')}.` : ''
     if (n.command !== undefined) return `${ws} asks to run ${(lv('command') === 'summary' && cmdWords(n.command)) || 'a command'}.${opts}`
     if (n.file !== undefined || n.diff) return `${ws} asks to change ${(lv('diff') === 'summary' && n.file && speakable(baseOf(n.file), 60, { code: 'summary' })) || 'a file'}${lv('diff') === 'summary' && n.diff ? `, ${n.diff.add} lines in and ${n.diff.del} out` : ''}.${opts}`
-    const q = speakable(n.text, ask === 'whole' ? READ_MAX : SPEAK_MAX, { code, sentences: ask === 'whole' ? Infinity : 1 })
+    const q = speakable(n.text, ask === 'whole' ? Math.max(SPEAK_MAX, READ_MAX - opts.length) : SPEAK_MAX, { code, sentences: ask === 'whole' ? Infinity : 1 }) // the options' room left
     return `${ws} asks${q ? `: ${q}` : '.'}${opts}`
   }
   const long = lv('long')
