@@ -177,7 +177,7 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
     tray.setToolTip(tip)
   }
   const normItems = (Array.isArray(items) ? items : []).slice(0, 30).map(i => [String(i.tab), String(i.label).slice(0, 90)] as const)
-  const menuKey = JSON.stringify([normItems, recording, qOn ? quietUntil : 0, barInbox, shotOn, keys.tell, keys.shot, keys.open])
+  const menuKey = JSON.stringify([normItems, recording, qOn ? quietUntil : quietChoices()[2].label, barInbox, shotOn, keys.tell, keys.shot, keys.open]) // Quiet's until 9:00 or tomorrow's
   if (menuKey !== lastTrayMenuKey) {
     trayTabs = normItems.map(([tab, label]) => ({ label, click: () => show(tab) }))
     trayMenu()

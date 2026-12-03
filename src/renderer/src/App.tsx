@@ -822,7 +822,7 @@ export function App() {
   const [minTick, minute] = useState(0)
   useEffect(() => {
     if ((!recentN || !recentFor) && !(staleMin > 0)) return
-    const t = setInterval(() => !document.hidden && minute(n => n + 1), 60e3) // recent ones age out, and finishes go stale, without a state change
+    const t = setInterval(() => minute(n => n + 1), 60e3) // recent ones age out, and finishes go stale, without a state change (hidden too: the bubbles are their own windows)
     return () => clearInterval(t)
   }, [recentN, recentFor, staleMin])
   const doneAlert = fs?.floaterDone !== false

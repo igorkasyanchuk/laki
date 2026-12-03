@@ -1143,9 +1143,9 @@ export function pictureOf(p: Project) {
   if (got === undefined) pictures.set(p.path, (got = pictureIn(p.path)))
   return got
 }
-function projectView(p: Project, c = projectConfig({ project: p.id } as Workspace)) {
+function projectView(p: Project, cfg?: ProjectConfig) {
   if (p.kind) return p
-  const h = cfgWait(p), pic = p.picture === false ? '' : pictureOf(p)
+  const c = cfg ?? projectConfig({ project: p.id } as Workspace), h = cfgWait(p), pic = p.picture === false ? '' : pictureOf(p)
   return {
     ...p,
     ...(pic && { picture: pic }),

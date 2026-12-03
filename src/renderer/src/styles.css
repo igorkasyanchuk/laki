@@ -725,6 +725,7 @@ html[data-ui-size] :is(.menu-sub, .menu-hint, .menu-head, .menu-none) { font-siz
 .app.wide-status { padding-bottom: var(--h-m); } /* the bar's height: a control's and room either side of its capsules (--h-s) */
 .status.wide { position: absolute; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-page) + 1); height: var(--h-m); padding-left: var(--sp-4); }
 .app.full .status.wide { display: none; }
+.app.wide-status:has(.overlay) .status.wide { z-index: 9; } /* a dialog open: under its backdrop, a page's (z-page) too */
 .app.wide-status.full { padding-bottom: 0; }
 .status .sb-foot { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; }
 .status .sb-foot .ib { width: 22px; height: 20px; min-height: 0; }
