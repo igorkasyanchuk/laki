@@ -1,7 +1,8 @@
 // Workflow runs: a worktree each, asks past a max, a queued prompt, agent actions, JSON answers, the queue, a workspace you
 // have, Run again.
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -826,3 +827,40 @@ test("workflow js: an expression that hangs fails alone; one asked beside it, in
   assert.equal(sum.decisions.find((d: any) => d.block === 'route')?.exit, 'js: 1 + 1 === 2')
 })
 
+
+// a run block in an SSH host's workspace (fakes/ssh: the host is this Mac; FAKE_SSH_SESSION: its command in a group of
+// its own, as sshd's): its connection made first when it's down, and Stop ends the command's group there, not only the
+// ssh here (a command that ignores the connection's end ran on)
+test('run blocks on an SSH host: a connection that went is made first, one that can\'t be is a pause to try again; Stop ends its process group there', async t => {
+  const rig = await fresh(t, { env: { FAKE_SSH_SESSION: '1' } })
+  await rig.rpc('settingsSet', { workflows: true })
+  const p = await rig.rpc('projectAdd', { path: `devbox:${rig.repo}` })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'there' })
+  const FLOW_HOST = `# Host\n\n## start\ninput: task\nnext: x\n\n## x\nrun: trap 'echo term > got-term; exit 0' TERM; echo started > started; echo up; while :; do sleep 0.2; done\nok: end\n\n## end\nend: success\n`
+  await rig.rpc('flowSave', { id: 'host', text: FLOW_HOST })
+  // the host's connection gone (its master ended), and it can't be made again (fakes/ssh's ssh-down): a pause, its why
+  const ctl = join(rig.data, 'ssh', createHash('sha1').update('devbox').digest('hex').slice(0, 16))
+  await until(() => existsSync(ctl), 'connected')
+  writeFileSync(join(rig.home, 'ssh-down'), '')
+  process.kill(Number(readFileSync(ctl, 'utf8')))
+  await until(() => !existsSync(ctl), 'disconnected')
+  await sleep(300) // the daemon hears its master's exit
+  const down = await rig.rpc('flowStart', { workflow: 'host', ws: ws.id, task: 't' })
+  const stuck = await until(async () => (x => x.status === 'waiting' && x)(await rig.rpc('flowGet', { id: down.id })), 'a pause', 30000)
+  assert.equal(stuck.wait.kind, 'stuck')
+  assert.match(stuck.wait.question, /devbox isn't reachable \(ssh devbox: .*Connection refused\): Try again once it is/)
+  assert.deepEqual(stuck.wait.options, ['Try again', 'Stop the run'])
+  assert.match(stuck.log.join('\n'), /connecting to devbox/)
+  assert.ok(!existsSync(join(ws.path, 'started')), 'nothing ran')
+  await rig.rpc('flowStop', { id: down.id })
+  // back (made again by itself once its failure's 10 s are up): Stop ends the command's group there, not only the ssh here
+  rmSync(join(rig.home, 'ssh-down'))
+  await until(() => existsSync(ctl), 'connected again', 30000)
+  const run = await rig.rpc('flowStart', { workflow: 'host', ws: ws.id, task: 't' })
+  await until(() => existsSync(join(ws.path, 'started')), 'it runs there', 20000)
+  await sleep(300) // its first line read (its group)
+  await rig.rpc('flowStop', { id: run.id })
+  await until(() => existsSync(join(ws.path, 'got-term')), 'its group there got TERM', 15000)
+  const r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run.id })), 'stopped')
+  assert.ok(!JSON.stringify(r).includes('__LAKI_PGID__'), 'the marker line is no output')
+})

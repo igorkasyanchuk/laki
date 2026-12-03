@@ -32,7 +32,7 @@ import { abortAfter, copyTree, move, readCapped, readJson, writeAtomic } from '.
 import { chatCost, chatCostBefore } from './meters.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
-import { hostScript, live as hostLive, sshOpts } from './hosts.ts'
+import { hostScript, hostUp, live as hostLive, sshOpts } from './hosts.ts'
 
 const MAX_FILE = 256 << 10
 const FLOWS_KEPT = 100 // ended runs kept (live ones always)
@@ -1316,6 +1316,7 @@ function command(r: FlowRun, b: Block) {
   const ws = wsOf(r)
   if (!ws || ws.archived) throw new Error('its workspace is gone')
   if (settingUp(ws)) return later(r, b, command)
+  if (hostFirst(r, b, ws, () => command(r, b))) return
   kill0(r) // never two at once
   const { cmd, env: vals } = shellFill(b.cmd ?? '', varsOf(r)) // every value an env reference: an answer, a PR's title, never shell
   const child = spawnIn(r, ws, cmd, vals)
@@ -1343,7 +1344,38 @@ function command(r: FlowRun, b: Block) {
   say(r, `${blockName(b)}: ${clip(cmd, 120)}`)
   touch()
 }
-const kill = killGroup // its group: npm and what it started
+// its group: npm and what it started; an SSH host's command (onHost): its group there first, over the host's connection
+// (TERM, then KILL 3 s later), then the ssh here (once that's said, or 5 s on)
+const remote = new WeakMap<ChildProcess, { host: string; pgid: number }>()
+function kill(c: ChildProcess) {
+  const h = remote.get(c)
+  if (!h || !(h.pgid > 1)) return killGroup(c)
+  remote.delete(c)
+  const k = spawn('ssh', [...sshOpts(h.host), h.host, 'sh -s'], { stdio: ['pipe', 'ignore', 'ignore'] })
+  const then = () => (clearTimeout(t), killGroup(c))
+  const t = setTimeout(then, 5000)
+  k.on('error', then).on('close', then)
+  k.stdin!.on('error', () => {})
+  k.stdin!.end(`kill -s TERM -- -${h.pgid} 2>/dev/null\n(sleep 3; kill -s KILL -- -${h.pgid} 2>/dev/null) </dev/null >/dev/null 2>&1 &\n`)
+}
+// an SSH host's workspace whose connection is down: made first (hostUp, once), then f; one that can't be made: the run
+// waits on Try again or Stop the run (stuck), its reason said
+function hostFirst(r: FlowRun, b: Block, ws: Workspace, f: () => void) {
+  if (!ws.host || hostLive.has(ws.host)) return false
+  r.wait = { kind: 'run' }
+  say(r, `${blockName(b)}: connecting to ${ws.host}`)
+  touch()
+  void hostUp(ws.host).then(() => '', e => (e as Error).message).then(why => {
+    if (!live(r) || r.cur !== b.id || r.wait?.kind !== 'run') return // stopped, or moved on meanwhile
+    try {
+      if (!why && hostLive.has(ws.host!)) return f()
+    } catch (e) {
+      why = (e as Error).message
+    }
+    stuck(r, b, `${blockName(b)}: ${ws.host} isn't reachable${why ? ` (${why})` : ''}: Try again once it is`)
+  })
+  return true
+}
 // a command's process in the run's folder, a group of its own: Laki's env and the project's, its values as env (shellFill)
 function spawnIn(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, string>) {
   if (ws.host) return onHost(r, ws, cmd, vals)
@@ -1352,17 +1384,28 @@ function spawnIn(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, st
 }
 // an SSH host's workspace: the command there, on the host's connection (hosts.ts sshOpts), as a script on its stdin
 // (hostScript: its folder, then the project's env and the run's values exported, each quoted as data, never on a command
-// line, then the command with its env references); not this Mac's env. ponytail: Stop ends the ssh, and its output with
-// it; a command there that ignores the connection's end runs on
+// line, then the command with its env references); not this Mac's env. Its first line says its process group there
+// (PGID_LINE, out of its output): Stop ends that group (kill). ponytail: a command there that leaves its group (setsid,
+// a daemon) runs on; a host without ps: Stop ends the ssh only
+const PGID_LINE = /(^|\n)__LAKI_PGID__(\d*)\n/
 function onHost(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, string>) {
   if (!hostLive.has(ws.host!)) throw new Error(`${ws.host} isn't connected: open ${ws.name ?? ws.id} in Laki, then try again`)
   const child = spawn('ssh', [...sshOpts(ws.host!), ws.host!, 'sh -s'], { detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
   child.stdin!.on('error', () => {}) // ssh gone early: its exit says why
-  child.stdin!.end(hostScript(ws, { ...projectConfig(ws).env, LAKI_WORKSPACE: ws.id, LAKI_FLOW: r.id, ...vals, CI: '1' }, cmd))
+  child.stdin!.end(hostScript(ws, { ...projectConfig(ws).env, LAKI_WORKSPACE: ws.id, LAKI_FLOW: r.id, ...vals, CI: '1' }, cmd, ["printf '__LAKI_PGID__%s\\n' \"$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')\""]))
+  const h = { host: ws.host!, pgid: 0 }
+  remote.set(child, h)
+  let head = ''
+  const first = (d: Buffer) => {
+    head += d.toString()
+    const m = PGID_LINE.exec(head)
+    if (m || head.length > 4096) child.stdout!.off('data', first), m && (h.pgid = Number(m[2]))
+  }
+  child.stdout!.on('data', first)
   return child
 }
-// its output's lines: colors and \r out, what Laki's env gave it masked (W3)
-const linesOf = (r: FlowRun, out: string) => scrub(r, out.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '').trimEnd()).split('\n')
+// its output's lines: colors and \r out (a host's PGID_LINE too), what Laki's env gave it masked (W3)
+const linesOf = (r: FlowRun, out: string) => scrub(r, out.replace(PGID_LINE, '$1').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '').trimEnd()).split('\n')
 
 // a parallel block: its children at once (but those done this visit: a restart's), each its own command or request
 // under the run's one stop (calls'), its own log lines and steps.<child>.*, what it costs the run's. join all: ok once
@@ -1373,6 +1416,7 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
   if (kids.some(c => c.kind === 'run')) {
     if (!ws || ws.archived) throw new Error('its workspace is gone')
     if (settingUp(ws)) return later(r, b, (r, b) => void parallel(r, b, varsOf(r)))
+    if (hostFirst(r, b, ws, () => void parallel(r, b, varsOf(r)))) return
   }
   kill0(r)
   const ctl = new AbortController()

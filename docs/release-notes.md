@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A workflow's command on an SSH host connects to it first when the connection went (one that can't be reached waits for *Try again*), and Stop now ends the command there too, not only the connection
 - When your shell's alias for an agent sets its permission mode or turns its sandbox off (`alias codex='codex --yolo'`), its terminal says so as it starts and Reader shows an *Alias mode* chip
 - Claude Code and Laki AI get Laki's note and your memory from a private file instead of their command line, where other accounts on the Mac could read it (with a Claude Code that takes `--append-system-prompt-file`)
 - A workflow hides your env's secrets in what it keeps and sends even when a step prints them base64-encoded, URL-encoded, as hex or split over lines

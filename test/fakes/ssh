@@ -1,6 +1,7 @@
 #!/bin/bash
 # fake ssh: every host is this machine. A command runs in sh with a host's env (none of the Mac's LAKI_ vars);
-# -F: its config, logged (cfg); -M keeps a pretend ControlMaster (its pid in the -S file); -O check/exit/forward/cancel ask it. Host "nohost" refuses.
+# -F: its config, logged (cfg); -M keeps a pretend ControlMaster (its pid in the -S file); -O check/exit/forward/cancel ask it. Host "nohost" refuses,
+# and every host's -M while $HOME/ssh-down is there (the network gone).
 ctl= op= master= cfg=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -16,7 +17,7 @@ done
 host=$1
 shift
 printf '{"bin":"ssh","host":"%s","op":"%s","master":"%s","cfg":"%s"}\n' "$host" "$op" "$master" "$cfg" >> "${FAKE_LOG:-/dev/null}"
-if [ "$host" = nohost ]; then echo "ssh: connect to host nohost port 22: Connection refused" >&2; exit 255; fi
+if [ "$host" = nohost ] || { [ -n "$master" ] && [ -e "$HOME/ssh-down" ]; }; then echo "ssh: connect to host nohost port 22: Connection refused" >&2; exit 255; fi
 if [ -n "$op" ]; then
   pid=$(cat "$ctl" 2>/dev/null)
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
@@ -34,6 +35,9 @@ if [ -n "$master" ]; then
   exit 0
 fi
 for v in $(env | sed -nE 's/^(LAKI_[A-Za-z0-9_]*|PORT|TERM_PROGRAM|COLORTERM|OPENCODE_CONFIG_DIR|TEST_[A-Za-z0-9_]*)=.*/\1/p'); do unset "$v"; done
+# FAKE_SSH_SESSION: the command in a process group of its own (as sshd's setsid makes one): this ssh ended here (a
+# kill of its group) leaves it running, as on a real host
+if [ -n "$FAKE_SSH_SESSION" ]; then perl -e 'setpgrp(0, 0); exec @ARGV' /bin/sh -c "$*" <&0 & c=$!; wait $c; exit $?; fi
 # FAKE_SSH_DROP: a USR1 drops it as a lost connection would (exit 255), its command HUPed (its stdin kept: a tty)
 if [ -n "$FAKE_SSH_DROP" ]; then /bin/sh -c "$*" <&0 & c=$!; trap 'kill -HUP $c 2>/dev/null; exit 255' USR1; wait $c; exit $?; fi
 exec /bin/sh -c "$*"

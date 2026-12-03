@@ -361,8 +361,13 @@ own. Out of: `going` (at once, the queue), `tally`, `spend`, `ask`'s broadcast a
 waits until it ends or asks, prints the path and what each would be sent; exit 0 at done. `test/workflow-simulate.test.ts`.
 An SSH host's workspace runs a run block there (`onHost`: ssh on the host's connection, `sh -s` with hosts.ts
 `hostScript` on its stdin: its folder, the project's env and the run's values exported, quoted as data; not this Mac's
-env; refused while the host isn't connected); a save block's `from` is this Mac's only. `test/inbound.test.ts`.
-ponytail: no fetch/for-each/judge blocks or schedules yet; a run command on a host that ignores its ssh's end runs on after Stop; a resume that fails after
+env). A host whose connection went is connected first (`hostFirst`: `hostUp` once, the log's *connecting to <host>*);
+one that can't be is the run's pause, *<host> isn't reachable (why): Try again once it is* with Try again and Stop the
+run (`stuck`). The script's first line says its process group there (`__LAKI_PGID__<n>`, `ps -o pgid=`; out of the
+output: `linesOf`), and Stop, a timeout or a parallel's end ends that group over the host's connection (`kill`: `kill -s
+TERM -- -<n>`, then KILL 3 s later, by `sh -s` there), then the ssh here. A save block's `from` is this Mac's only.
+`test/inbound.test.ts`, `test/workflow-runs.test.ts` (fakes/ssh's `FAKE_SSH_SESSION`: the command in a group of its own).
+ponytail: no fetch/for-each/judge blocks or schedules yet; a run command on a host that leaves its group (setsid, a daemon) runs on after Stop; a resume that fails after
 `RESUMED` went (core drops the chat within `RESUME_FAIL`) is a closed tab, the block's error way.
 
 Save as a workflow (a workspace's menu, once one of its agents finished a turn; `flow.draft` cap): `flowDraft { ws }`
