@@ -65,7 +65,7 @@
   --grain-a: 0.04; /* and how much of it shows (a light theme's: 0.03) */
   --sel-a: 30%; /* the selection's strength (themes.ts SEL_A; a light theme's 24%, less where its text wouldn't read: selAlpha) */
   --cmap-w: 10px; /* the change map's strip (Diff.tsx ChangeMap) */
-  --z-sticky: 2; --z-page: 20; --z-toast: 30; --z-dialog: 35; --z-ask: 40; --z-pop: 50; --z-drag: 100; --z-tip: 200; --z-top: 9997; /* a page over the work, a toast, a dialog, a yes/no, a menu, a drag, a tooltip, the element picker; under 10: within a part */
+  --z-sticky: 2; --z-page: 20; --z-dialog: 30; --z-toast: 35; --z-ask: 40; --z-pop: 50; --z-drag: 100; --z-tip: 200; --z-top: 9997; /* a page over the work, a dialog, a toast, a yes/no, a menu, a drag, a tooltip, the element picker; under 10: within a part */
   --mono: 'JetBrains Mono', 'SF Mono', Menlo, Monaco, monospace;
   --ui-default: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; /* SF Pro on a Mac, Inter elsewhere */
   --ui-font: var(--ui-default);
@@ -1192,7 +1192,7 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .ib.voice-listening { color: var(--error); animation: voice-pulse 1.2s ease-in-out infinite; }
 .ib.voice-writing { opacity: 0.6; }
 @keyframes voice-pulse { 50% { opacity: 0.45; } }
-.voice-bar { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); z-index: var(--z-page); display: flex; align-items: center; gap: var(--sp-4); max-width: min(560px, calc(100vw - 32px)); padding: var(--sp-3) var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--fg); font-size: var(--fs-2); box-shadow: var(--lift-3); animation: voice-in 0.18s ease-out; }
+.voice-bar { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); z-index: var(--z-toast); display: flex; align-items: center; gap: var(--sp-4); max-width: min(560px, calc(100vw - 32px)); padding: var(--sp-3) var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--fg); font-size: var(--fs-2); box-shadow: var(--lift-3); animation: voice-in 0.18s ease-out; }
 @keyframes voice-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 .voice-bar.listening { border-color: var(--error); }
 .voice-bar.listening .icon-svg { color: var(--error); animation: voice-pulse 1.2s ease-in-out infinite; }
@@ -2369,7 +2369,7 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .narrow .board-col { max-width: none; flex: none; }
 .narrow .grid2 { grid-template-columns: 1fr; }
 .narrow .help-row { grid-template-columns: 1fr; gap: var(--sp-1); }
-.narrow .overlay { padding-top: var(--sp-4); } /* z: --z-dialog (35) is already over the full-screen panels (Info, side panel, Preview: --z-toast 30) */
+.narrow .overlay { padding-top: var(--sp-4); z-index: calc(var(--z-toast) + 1); } /* z: over the full-screen panels (Info, side panel, Preview: z-toast), as Ship from ⌘K with Files open */
 .narrow .tunnel-pop { width: calc(100vw - 16px); }
 /* 16px: iOS zooms into a smaller field it focuses */
 .narrow input, .narrow select, .narrow textarea, .narrow .xterm-helper-textarea { font-size: var(--fs-4) !important; }
@@ -3784,7 +3784,7 @@ button.tag.ext-problems { cursor: var(--cur-act); border: none; font: inherit; }
 .status .sb-update { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; padding: 0 var(--sp-3); border: none; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--fg); font: 600 var(--fs-1)/18px var(--ui-font); min-height: 18px; } /* a newer release: until you update */
 .status .sb-update:hover { background: color-mix(in srgb, var(--fg) 16%, transparent); }
 .status .sb-update.sb-ready { background: var(--accent); color: var(--accent-fg); } /* not .ready: Ready's card (a workspace with no tabs) would make it a 680px column */
-.ach-toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); z-index: calc(var(--z-page) + 1); /* over a page (30) */ display: flex; align-items: center; gap: var(--sp-4); max-width: min(480px, calc(100vw - 32px)); padding: var(--sp-4) var(--sp-5); border-color: color-mix(in srgb, var(--tc-yellow) 45%, var(--line)); border-radius: var(--r-pill); color: var(--fg); font: inherit; cursor: var(--cur-act); animation: ach-in 0.25s ease-out; }
+.ach-toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); z-index: calc(var(--z-toast) + 1); /* over a page, a dialog and a toast */ display: flex; align-items: center; gap: var(--sp-4); max-width: min(480px, calc(100vw - 32px)); padding: var(--sp-4) var(--sp-5); border-color: color-mix(in srgb, var(--tc-yellow) 45%, var(--line)); border-radius: var(--r-pill); color: var(--fg); font: inherit; cursor: var(--cur-act); animation: ach-in 0.25s ease-out; }
 .ach-toast.up { bottom: 84px; } /* over a toast shown with it */
 .ach-toast > svg { flex: none; color: var(--tc-yellow); }
 .ach-toast > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4420,7 +4420,7 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .voice-level > i { flex: none; width: 3px; height: 100%; border-radius: var(--r-pill); background: var(--error); transform-origin: center; transition: transform 80ms linear; }
 .voice-bar.quiet { border-color: var(--waiting); }
 .voice-bar button.link { flex: none; padding: 0; border: none; background: none; color: var(--accent); font: inherit; cursor: pointer; box-shadow: none; }
-.voice-hist { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); z-index: var(--z-page); display: flex; flex-direction: column; gap: var(--sp-2); width: min(560px, calc(100vw - 32px)); max-height: 50vh; overflow: auto; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); color: var(--fg); font-size: var(--fs-2); box-shadow: var(--lift-3); }
+.voice-hist { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); z-index: var(--z-toast); display: flex; flex-direction: column; gap: var(--sp-2); width: min(560px, calc(100vw - 32px)); max-height: 50vh; overflow: auto; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel); color: var(--fg); font-size: var(--fs-2); box-shadow: var(--lift-3); }
 .voice-hist-head { display: flex; align-items: center; gap: var(--sp-3); }
 .voice-hist-head .ib { margin-left: auto; }
 .voice-hist-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--line); }

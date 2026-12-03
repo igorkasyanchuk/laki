@@ -179,13 +179,11 @@ function barWin() {
 // undocked, home kept for its return): home's side, or, let go after a drag (to: the pointer), the edge nearest the
 // pointer, left or right (the user's ask: never the top or bottom); inside the screen along it. The page is told the
 // side. ponytail: the row on top or bottom (across) stays in the code, unreached. animate: after a drag
-let lastBarBounds = ''
 let lastBarSide = ''
 function setBarBounds(b: Electron.Rectangle, animate = false) {
   if (!floater) return
-  const key = `${b.x},${b.y},${b.width},${b.height}`
-  if (!animate && key === lastBarBounds) return
-  lastBarBounds = key
+  const o = floater.getBounds() // where it is, not where it was put: macOS moves it too (a screen changed)
+  if (!animate && o.x === b.x && o.y === b.y && o.width === b.width && o.height === b.height) return
   floater.setBounds(b, animate)
 }
 function sendBarSide(s: string) {
@@ -231,9 +229,9 @@ export function placeFloater() {
       if (home && !['left', 'right'].includes(home.side as string)) delete home.side // an older file's, or a row's on top or bottom: left or right, by where it is
     } catch {}
     const f = (floater = barWin())
-    lastBarBounds = lastBarSide = ''
+    lastBarSide = ''
     f.webContents.on('did-finish-load', () => (floats.at === 'notch' ? islandAt() : snap(), sendFloats()))
-    f.on('closed', () => floater === f && ((floater = null), (dragFrom = null), (lastBarBounds = lastBarSide = '')))
+    f.on('closed', () => floater === f && ((floater = null), (dragFrom = null), (lastBarSide = '')))
   } else sendFloats()
   if (notch) islandAt(d)
   if (!floater.isVisible()) floater.showInactive()
@@ -501,7 +499,7 @@ ipcMain.on('floater-size', (e, len: number, up?: boolean) => {
   if (!floater || e.sender !== floater.webContents || !(len > 0 && len < 2400) || floats.at === 'notch') return
   const [was, now] = [barLen(), Math.round(len)]
   if (now === was) return
-  if (dragFrom) return (s => ((lastBarBounds = ''), floater!.setSize(s.width, s.height)))(sized(now))
+  if (dragFrom) return (s => floater!.setSize(s.width, s.height))(sized(now))
   if (up && barAt && now > was) {
     stackFrom ??= home ?? { ...barAt, side }
     const d = screen.getDisplayNearestPoint(barAt).workArea // on its screen: snap finds it

@@ -387,10 +387,22 @@ export function Term({
   useEffect(() => {
     if (!xt) return
     const family = fontStack(fontFamily)
-    if (xt.term.options.fontSize === fontSize && xt.term.options.fontFamily === family) return
-    xt.term.options.fontSize = fontSize
-    xt.term.options.fontFamily = family
-    xt.fit.fit()
+    if (xt.term.options.fontSize !== fontSize || xt.term.options.fontFamily !== family) {
+      xt.term.options.fontSize = fontSize
+      xt.term.options.fontFamily = family
+      xt.fit.fit()
+    }
+    // a bundled font main.tsx warms only after the first paint (a floated window: never): measured again once it's in
+    const faces = [`${fontSize}px ${family}`, `bold ${fontSize}px ${family}`]
+    if (faces.every(f => document.fonts.check(f))) return
+    let on = true
+    void Promise.all(faces.map(f => document.fonts.load(f, 'aĀЖ'))).then(() => {
+      if (!on || xt.term.options.fontFamily !== family) return
+      xt.term.options.fontFamily = 'monospace' // xterm measures its cells and drops its glyphs only as the option changes
+      xt.term.options.fontFamily = family
+      xt.fit.fit()
+    }, () => {})
+    return () => void (on = false)
   }, [fontSize, fontFamily, xt])
   const lookKey = JSON.stringify(look)
   const lookFor = useRef<Terminal | null>(null)

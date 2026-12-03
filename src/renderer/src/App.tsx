@@ -310,7 +310,7 @@ export function App() {
   useLayoutEffect(() => { // kept inside the window, as its text changes too
     const el = peekBox.current
     if (el && peek) el.style.top = `${Math.max(8, Math.min(peek.top - 6, window.innerHeight - el.offsetHeight - 8))}px`
-  }, [peek, view])
+  }, [peek, peekStat, view])
   const mru = useRef<string[]>([]) // sessions, most recently focused first: which pane a tab focuses
 
   const live = useMemo(() => view?.workspaces.filter(w => !w.archived) ?? [], [view])
@@ -330,12 +330,12 @@ export function App() {
   // a shell's spinner stops SHELL_SPIN after its command started (Glyph's spins): drawn again as one crosses it
   const [, spinTick] = useState(0)
   const spinLeft = view ? spinsUntil(view.tabs) : undefined
-  const spinBucket = spinLeft === undefined ? -1 : Math.ceil(spinLeft / 50)
+  const spinAt = spinLeft === undefined ? -1 : Math.ceil((Date.now() + spinLeft) / 50) // when, not how long: the next shell's is another
   useEffect(() => {
     if (spinLeft === undefined) return
     const t = setTimeout(() => spinTick(n => n + 1), spinLeft + 50)
     return () => clearTimeout(t)
-  }, [spinBucket])
+  }, [spinAt])
   // when each agent tab last worked or waited (laki.active, by tab), for the recent ones
   const active = useRef<Record<string, number>>((a => (a && typeof a === 'object' && !Array.isArray(a) ? a : {}))(load<unknown>('laki.active', {})) as Record<string, number>)
   const turnAt = useRef<Record<string, number>>({}) // each tab's last turn start (the island's done in 4m 12s)

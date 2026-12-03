@@ -68,6 +68,11 @@ let lastTrayTitle: string | undefined
 let lastTrayTip: string | undefined
 let lastTrayMenuKey = ''
 let lastTrayCtx: Menu | null | undefined
+// the app window gone: its count goes with it (index.ts), and the next window's first badge sets both again
+export function badgeClear() {
+  app.dock?.setBadge((lastBadgeCount = ''))
+  tray?.setTitle((lastTrayTitle = ''))
+}
 export function trayMenu() {
   lastTrayMenuKey = '' // direct call (display or hotkey change): next badge checks fresh
   trayBuilt = Menu.buildFromTemplate([

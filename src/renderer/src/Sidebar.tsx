@@ -701,8 +701,7 @@ function treeKey(e: ReactKey<HTMLElement>) {
 export function Sidebar({ app }: { app: AppCtx }) {
   const { addMenu, busiest, dialog, find, lastAt, view, narrow, fitFoot, fold, folded, footButtons, found, groupMoves, histNav, kt, labels, listed, listOff, live, making, makingRows, needing, needNext, needsApi, newIn, newWord, onboard, onboardDone, openMenu, ownWidgets, pause, picked, pickedArchive, pickedMute, pickedRm, pickedWs, picking, pickKey, pins, plusMenu, projectActions, quickNew, rail, railBar, railKind, reminder, rows, sendTo, setDialog, setFind, setOnboard, setPicked, setPicking, setSideOpen, setStrip, setTimer, settings, setVideo, setWatch, shownRows, shows, sideOpen, sideStyle, sideW, staleMin, strip, termIn, termsOk, timerMenu, timers, toast, video, watches, wideBar, widgetApi, ws, wsRow } = app
   const tree = useRef<HTMLDivElement>(null)
-  const flipKey = `${app.order.map(w => w.id).join(',')}|${needing.map(t => `${t.id}:${t.status}:${t.needAt ?? ''}`).join(',')}|${folded.join(',')}|${find?.q ?? ''}|${find?.only ?? ''}|${railKind}`
-  useFlip(tree, '.project-ws, .needs-cards', flipKey) // V18: a row that changes place glides there, within its project or Needs you
+  useFlip(tree, '.project-ws, .needs-cards') // V18: a row that changes place glides there, within its project or Needs you
   // a stuck head's collapse: its section's top back in view (not the rows after it)
   const stuckFold = (head: Element) => (sec => sec && tree.current && sec.getBoundingClientRect().top < tree.current.getBoundingClientRect().top && sec.scrollIntoView({ block: 'start' }))(head.closest('.project'))
   // its one tab stop: kept where the keys left it while the focus is in it, else the selected row (or the first)
@@ -711,7 +710,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
     if (!t || t.contains(document.activeElement)) return
     const stop = t.querySelector<HTMLElement>(`.ws.sel${ITEM}`) ?? t.querySelector<HTMLElement>(ITEM)
     if (stop) rove(t, stop)
-  }, [ws?.id, flipKey, listed.length])
+  })
   // two fingers across a row (swipe.ts): a Needs you card's or a workspace row's tab that needs you: left Snooze (an
   // hour; not one at work: its next hook would end it), further Archive (its workspace), right Seen (a finished turn's);
   // Settings › Layout › Swipe on rows (a Mac's default on), never on a phone (its own swipes)

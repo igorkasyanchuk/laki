@@ -834,7 +834,7 @@ export const iconItems = (now: string | undefined, set: (icon?: string) => void)
 // once). Skipped: Motion: None or Reduce motion, a drag or swipe in it ([data-swiping]), a sidebar behind a page
 // (data-away), a row coming in (.v-new). ponytail: the places kept are the last order's, so a row that grew since (an
 // opened card) glides from a stale place once; getSnapshotBeforeUpdate would need a class component
-export function useFlip(ref: { current: HTMLElement | null }, within: string, dep?: string) {
+export function useFlip(ref: { current: HTMLElement | null }, within: string) {
   const last = useRef({ order: '', at: new Map<string, number>() })
   useLayoutEffect(() => {
     const box = ref.current
@@ -856,7 +856,7 @@ export function useFlip(ref: { current: HTMLElement | null }, within: string, de
     const easing = cs.getPropertyValue('--spring').trim() || 'ease-out'
     const byId = new Map(els.map(el => [el.dataset.flip!, el]))
     for (const [id, dy] of moves) (el => el && !el.classList.contains('v-new') && el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration, easing }))(byId.get(id))
-  }, dep === undefined ? undefined : [dep])
+  })
 }
 
 // a row dropped before or after another of its kind (and group: workspaces stay in their project)
