@@ -18,7 +18,7 @@ import type { WidgetApi } from './Widgets'
 import { askScope, diffCounts, optLabel, permVerb } from '../../shared/ask'
 import { choose, rowsMorph, unchoose } from './ui'
 import { hasCap } from '../../shared/caps'
-import { noteCut, noteWhole } from './text'
+import { argsBody, noteCut, noteWhole } from './text'
 import { settle } from './motion'
 import { viewShare } from './viewShare'
 import { convoNote, type Heard, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
@@ -119,7 +119,7 @@ export function useDaemon(a: DaemonCtx) {
           // T16: a bell rang (the daemon's ring): told as an important workspace's, notifyOn and mutes aside
           if (!t || shown || (!m.bell && (s?.notify === false || s?.notifyOn?.[m.kind as NotifyKind] === false || t.muted || w?.muted)) || (m.kind === 'waiting' && t.status !== 'waiting')) return
           const perm = m.kind === 'waiting' && t.ask?.tool ? t.ask : undefined // claude's permission ask: what it wants to do
-          const body = perm ? `${perm.what ?? ''}${perm.diff ? (c => ` (+${c.add} −${c.del})`)(diffCounts(perm.diff)) : ''}` : m.kind === 'waiting' ? `needs you${m.text ? `: ${m.text}` : ''}` : m.kind === 'limit' ? 'hit a usage limit' : m.text || 'finished'
+          const body = perm?.args ? argsBody(perm) : perm ? `${perm.what ?? ''}${perm.diff ? (c => ` (+${c.add} −${c.del})`)(diffCounts(perm.diff)) : ''}` : m.kind === 'waiting' ? `needs you${m.text ? `: ${m.text}` : ''}` : m.kind === 'limit' ? 'hit a usage limit' : m.text || 'finished'
           // a button per choice of its menu (its "don't ask again" one as Always: <rule>); a permission prompt whose menu
           // wasn't read: Allow and Deny, its first and last
           // one that doesn't fit is cut with … and gets none, as one with a bidi or invisible character (noteWhole), or a

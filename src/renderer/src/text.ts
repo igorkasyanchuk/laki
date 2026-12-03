@@ -51,6 +51,9 @@ export const noteCut = (s: string) => (s.length > NOTE_MAX ? `${s.slice(0, NOTE_
 // draws them, so what you'd read isn't what runs; a tab or a line break is fine), the rule an agent's command asked in
 // the app has
 export const noteWhole = (s: string) => s.length <= NOTE_MAX && !HIDDEN.test(s)
+// an MCP tool's ask in a notification: server: tool, then an argument a line (its own lines on one, ↵ between)
+export const argsBody = (a: { tool?: string; what?: string; args?: { name: string; value: string }[] }) =>
+  [a.what?.match(/^(.+?: \S+)/)?.[1] ?? a.tool ?? '', ...(a.args ?? []).map(x => `${x.name}: ${x.value.replace(/\s*\n\s*/g, ' ↵ ')}`)].join('\n')
 
 export { wsShown } // shared: Telegram's words for a workspace build on it (wsWords)
 

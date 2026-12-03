@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { alwaysOf, diffCounts, lineDiff, optLabel, permDiff, permOf, permVerb } from '../src/shared/ask.ts'
+import { alwaysOf, argsOf, diffCounts, lineDiff, optLabel, permDiff, permOf, permVerb } from '../src/shared/ask.ts'
+import { argsBody, noteWhole } from '../src/renderer/src/text.ts'
 import { fresh, until } from './helpers.ts'
 import { priorOf } from '../src/shared/conn.ts'
 
@@ -24,7 +25,7 @@ test('permOf: each tool in a line, cut at 300; the first rule or folder suggesti
   const long = permOf({ tool_name: 'Bash', tool_input: { command: `echo ${'x'.repeat(2048)}` } })!.what
   assert.equal(long.length, 300)
   assert.ok(long.endsWith('…'))
-  assert.deepEqual(permOf({ tool_name: 'mcp__github__create_issue', tool_input: { title: 'Bug' } }), { tool: 'github', what: 'github: create_issue {"title":"Bug"}' })
+  assert.deepEqual(permOf({ tool_name: 'mcp__github__create_issue', tool_input: { title: 'Bug' } }), { tool: 'github', what: 'github: create_issue {"title":"Bug"}', args: [{ name: 'title', value: 'Bug' }] })
   assert.equal(permOf({ tool_name: 'WebSearch', tool_input: { query: 'laki app' } })!.what, 'laki app')
   assert.equal(permOf({ tool_name: 'Grep', tool_input: { pattern: 'TODO' } })!.what, 'TODO')
   assert.equal(permOf({ tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Delete test3?', options: [{ label: 'Yes' }] }, { question: 'Images?' }] } })!.what, 'Delete test3?') // its first question, not its JSON
@@ -37,6 +38,23 @@ test('permOf: each tool in a line, cut at 300; the first rule or folder suggesti
   assert.equal(alwaysOf({ options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], at: 1 }), undefined)
   assert.deepEqual(ask.options.map(o => optLabel({ ...ask, rule: 'npm init' }, o)), ['Yes', "Yes, don't ask again for npm init", 'No'])
   assert.equal(optLabel(ask, ask.options[1]), ask.options[1].label) // no rule: as it reads
+})
+
+test("permOf args: an MCP tool's ask lists its arguments, a row each: a string as it is, else JSON; a long one cut at 2,000; none past 20 or 12,000 in all; the notification's lines; a hidden character no Yes", () => {
+  const p = permOf({ tool_name: 'mcp__slack__post_message', tool_input: { channel: '#eng', text: 'Deploy is done.\nAll green "now"', opts: { thread: 12, broadcast: true } } })!
+  assert.deepEqual(p.args, [{ name: 'channel', value: '#eng' }, { name: 'text', value: 'Deploy is done.\nAll green "now"' }, { name: 'opts', value: '{"thread":12,"broadcast":true}' }])
+  assert.match(p.what, /^slack: post_message \{/) // what stays: rules and auto-answers match it
+  assert.equal(argsBody(p), 'slack: post_message\nchannel: #eng\ntext: Deploy is done. ↵ All green "now"\nopts: {"thread":12,"broadcast":true}')
+  assert.ok(noteWhole(argsBody(p)))
+  const long = argsOf({ body: 'x'.repeat(5000) })![0].value
+  assert.equal(long.length, 2000)
+  assert.ok(long.endsWith('…'))
+  assert.equal(argsOf(Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`a${i}`, i]))), undefined)
+  assert.equal(argsOf(Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`a${i}`, 'y'.repeat(1990)]))), undefined)
+  assert.equal(argsOf({}), undefined)
+  assert.equal(permOf({ tool_name: 'Bash', tool_input: { command: 'ls' } })!.args, undefined) // MCP tools only
+  const rlo = permOf({ tool_name: 'mcp__fs__write', tool_input: { path: 'notes\u202Etxt.sh' } })!
+  assert.equal(noteWhole(argsBody(rlo)), false) // a right-to-left mark: no Yes on the notification
 })
 
 test('permDiff: an Edit, MultiEdit or Write as lines kept, gone and new; capped; none without a change', () => {

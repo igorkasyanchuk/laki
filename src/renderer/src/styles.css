@@ -2404,6 +2404,11 @@ html[data-kb] { --safe-b: 0px; }
 .ask-diff pre > div { padding: 0 var(--sp-4); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask-diff .dl-add { color: var(--add); background: var(--add-bg); } .ask-diff .dl-del { color: var(--del); background: var(--del-bg); }
 .ask-diff > .link { margin-top: 2px; font-size: var(--fs-2); }
+.ask-args { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; } /* an MCP tool's ask: an argument a row (Diff.tsx AskArgs) */
+.ask-args dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; width: 100%; font: var(--fs-1)/1.45 var(--mono); }
+.ask-args dt { color: var(--muted); } .ask-args dd { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ask-args dl.all dd { display: block; max-height: 40vh; overflow: auto; } .ask-args > .link { font-size: var(--fs-2); }
+.ask-hidden { margin-left: var(--sp-2); padding: 0 var(--sp-1); border: 1px solid currentColor; border-radius: var(--r-xs); color: var(--error); font: var(--fs-1) var(--ui-font); white-space: nowrap; }
 .ask-wrap { flex: none; border-top: 1px solid var(--line); background: var(--side); } .ask-wrap > .ask-bar { border-top: none; } .ask-wrap > .ask-diff { padding: var(--sp-3) var(--sp-4) 0; }
 .ask-bar button { flex: none; height: 26px; padding: 0 var(--sp-4); white-space: nowrap; touch-action: manipulation; }
 .narrow .ask-bar button { height: var(--h-l); }

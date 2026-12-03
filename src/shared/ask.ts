@@ -48,7 +48,8 @@ function questionAt(lines: string[], i: number) {
 
 // ---------- a claude permission ask, from its PermissionRequest hook (tool_name, tool_input, permission_suggestions):
 // what the tool touches in a line, and the "don't ask again" rule its menu offers, made readable
-export type Perm = { tool: string; what: string; rule?: string; diff?: string }
+export type Perm = { tool: string; what: string; rule?: string; diff?: string; args?: PermArg[] }
+export type PermArg = { name: string; value: string }
 const WHAT_MAX = 300
 const cut = (s: string) => (s.length > WHAT_MAX ? `${s.slice(0, WHAT_MAX - 1)}…` : s)
 const line = (s: string) => s.replace(/\s*\n\s*/g, ' ↵ ').trim() // a command's lines on one, its breaks still seen
@@ -112,6 +113,17 @@ export function diffCounts(d: string) {
   const more = /^…\d+ more lines \(\+(\d+) −(\d+)\)$/.exec(ls.at(-1) ?? '')
   return { add: ls.filter(l => l[0] === '+').length + Number(more?.[1] ?? 0), del: ls.filter(l => l[0] === '-').length + Number(more?.[2] ?? 0) }
 }
+// an MCP tool's arguments, a row each (a string as it is, anything else as JSON), a value past 2,000 characters cut
+// with …; none past 20 arguments or 12,000 characters in all (it rides in every view while the tab waits): what alone
+const ARGS_MAX = 20
+const ARG_MAX = 2000
+export function argsOf(i: Record<string, unknown>): PermArg[] | undefined {
+  const e = Object.entries(i)
+  if (!e.length || e.length > ARGS_MAX) return
+  const fit = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+  const args = e.map(([name, v]) => ({ name: fit(name, 100), value: fit(typeof v === 'string' ? v : short(v), ARG_MAX) }))
+  return args.reduce((n, a) => n + a.name.length + a.value.length, 0) > DIFF_CHARS ? undefined : args
+}
 export function permOf(pl: { tool_name?: unknown; tool_input?: unknown; permission_suggestions?: unknown }, root?: string, home?: string, prior?: string | null): Perm | undefined {
   if (typeof pl?.tool_name !== 'string' || !pl.tool_name) return
   const tool = pl.tool_name
@@ -127,7 +139,7 @@ export function permOf(pl: { tool_name?: unknown; tool_input?: unknown; permissi
     : tool === 'AskUserQuestion' ? (q => (typeof q === 'string' ? line(q) : ''))((i.questions as { question?: unknown }[] | undefined)?.[0]?.question) // claude asking you, not a tool to allow: its question, not its JSON
     : mcp ? `${mcp[1]}: ${mcp[2]} ${short(i)}`
     : s('description') || s('command') || s('file_path') || s('url') || short(i)
-  return { tool: mcp ? mcp[1] : tool, what: cut(what), ...(r => r && { rule: r })(ruleOf(pl.permission_suggestions, root, home)), ...(d => d && { diff: d })(permDiff(tool, i, prior)) }
+  return { tool: mcp ? mcp[1] : tool, what: cut(what), ...(r => r && { rule: r })(ruleOf(pl.permission_suggestions, root, home)), ...(d => d && { diff: d })(permDiff(tool, i, prior)), ...(a => a && { args: a })(mcp ? argsOf(i) : undefined) }
 }
 // the first suggestion that would stop the asking (a rule, a folder), not a mode switch: Bash's "npm init:*" → npm init *,
 // WebFetch's "domain:example.com" → example.com, a folder as nearPath has it

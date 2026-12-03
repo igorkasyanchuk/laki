@@ -12,7 +12,7 @@ import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
-import { AskDiff, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
+import { AskArgs, AskDiff, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
@@ -213,9 +213,11 @@ function NeedGroup({ items, choices, api, onApart, onFail }: { items: Need[]; ch
         <span className="need-tab">×{n}</span>
         <Elapsed since={since} />
       </div>
-      <div className="need-cmd">
-        <span className="mono small muted" data-tip={a.what}>{a.what}</span>
-      </div>
+      {a.args ? <AskArgs ask={a} /> : (
+        <div className="need-cmd">
+          <span className="mono small muted" data-tip={a.what}>{a.what}</span>
+        </div>
+      )}
       <div className="need-group-ws">
         {items.map(x => (
           <button key={x.t.id} type="button" className="link small" data-tip={`Open ${x.t.name}`} onClick={() => api.open(x.t)}>
@@ -324,6 +326,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
             </div>
           )}
           {x.line}
+          {t.ask?.args && <AskArgs key={t.ask.what} ask={t.ask} />}
           {t.ask?.diff && (
             // an Edit's or Write's change, before its Yes
             <div className="need-diff" onClick={stop}>

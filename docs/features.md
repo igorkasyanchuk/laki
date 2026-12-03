@@ -38,6 +38,8 @@ on an event, the last one or a sample (`laki flow run --event`), questions answe
 time and AI money per run (`budget: 60 min, $5`).
 - **Your answer, not the terminal's**: an MCP server's question mid-call (a form, or a link to sign in) is a card
   under the tab and in Needs you, with real fields, *Accept*, *Decline*, *Cancel*.
+- **MCP tool asks**: when an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments a
+  row each (`channel: #eng`), a long one folded till *Show all*, one with characters you wouldn't see marked.
 - **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
   take their lead's. *Share my skills between agents* gives one agent's skills to Claude Code and Pi tabs too.
 - **Sleeping workspaces stop their services**: a project's *Suspend* and *Resume* scripts run as a worktree's agents

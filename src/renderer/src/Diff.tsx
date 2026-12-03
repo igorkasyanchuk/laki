@@ -14,6 +14,7 @@ import { keepFile } from './PromptInput'
 import { api as daemon } from './api'
 import type { FileContent, PanelApi, PRFiles, Thread } from './SidePanel'
 import type { Annotation, Annotations, Ask, AskExplained } from '../../shared/types'
+import { HIDDEN } from '../../shared/types'
 
 // what load gives, again every few seconds while the window is in front, and on reload()
 export function useLoad<T>(load: () => Promise<T>, key: string, every: number) {
@@ -518,6 +519,39 @@ function SayWhy({ label, onSend, onClose }: { label: string; onSend: (text: stri
           else if (e.key === 'Enter' && !e.nativeEvent.isComposing && text.trim()) e.preventDefault(), onSend(text.trim())
         }}
       />
+    </div>
+  )
+}
+
+// an MCP tool's ask: each argument on a row of its own, a long one folded till Show all; one with a character you
+// wouldn't see (HIDDEN: a direction mark, a zero-width space) says so, as it reads as something it isn't (no Yes on
+// the notification or the island for it either)
+const ARG_FOLD = 160
+export const argHidden = (a: { name: string; value: string }) => HIDDEN.test(a.name + a.value)
+export function AskArgs({ ask }: { ask: Ask }) {
+  const [all, setAll] = useState(false)
+  const args = ask.args ?? []
+  const head = ask.what?.match(/^(.+?: \S+)/)?.[1] // server: tool, before its JSON
+  const long = args.some(a => a.value.length > ARG_FOLD || a.value.split('\n').length > 2)
+  return (
+    <div className="ask-args" onClick={e => e.stopPropagation()}>
+      {head && <div className="mono small muted">{head}</div>}
+      <dl className={all ? 'all' : undefined}>
+        {args.map(a => (
+          <Fragment key={a.name}>
+            <dt>{a.name}</dt>
+            <dd>
+              {a.value || <span className="muted">(empty)</span>}
+              {argHidden(a) && <span className="ask-hidden" data-tip="It has characters you wouldn't see (a direction mark, a zero-width space): read it in its tab">hidden characters</span>}
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+      {long && (
+        <button type="button" className="link small" onClick={() => setAll(o => !o)}>
+          {all ? 'Show less' : 'Show all'}
+        </button>
+      )}
     </div>
   )
 }

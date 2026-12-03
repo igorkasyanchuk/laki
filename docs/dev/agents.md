@@ -291,7 +291,11 @@ A choice that grants a standing permission (`askScope(choice, agent)`: claude's 
 line, whole, in the mono font (Diff.tsx `Choice`, `choiceProps`; ask.ts' and floater.ts' `scoped`): in Needs you, the
 Reader, the ask bar (never cut there), the cards on screen and the island; `broad` (a wildcard, a folder, a whole tool)
 in the warning color with `plain`'s words where they're safe. claude's hook's rule (`permOf`'s `rule`) keeps its
-wildcard (`npm init *`, not `npm init`). A notification's action stays *Allow always* (`NotifyAction.scope` carries the
+wildcard (`npm init *`, not `npm init`). An MCP tool's ask carries `args` too (`argsOf`: a row per argument, a string
+as it is, else its JSON, a value cut at 2,000; none past 20 arguments or 12,000 characters, `what` alone then; `what`
+stays, rules and auto-answers match it): Needs you (Diff.tsx `AskArgs`) and the island (floater.ts `argsEl`) draw them
+a row each, two lines till *Show all*, one with a HIDDEN character marked *hidden characters* (and no buttons on the
+island, `whole`); a notification's body is `server: tool` then a line each (text.ts `argsBody`), under `noteWhole`'s rule. A notification's action stays *Allow always* (`NotifyAction.scope` carries the
 choice to the card); its body names the rule, and the body must fit whole for any action to show. `standing` marks
 such a choice (agy's too: *… in this conversation*, *always grant*, *always deny … (Persist to …)*, *Use Auto mode until
 you exit*, read from its binary's strings): `bulkPick` (Allow all, Deny all, the global hotkeys) never sends one, Deny

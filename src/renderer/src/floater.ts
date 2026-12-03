@@ -16,7 +16,7 @@ import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
-import { voiceFix } from '../../shared/types'
+import { HIDDEN, voiceFix } from '../../shared/types'
 import { outputLabel, utter, watchOutput } from './say'
 import { recordMic, wavB64 } from './voiceRec'
 
@@ -142,7 +142,25 @@ const hover = (tab: string, top = 0) => ((hovered = tab), bridge?.hover(tab, top
 const el = (tag: string, text: string, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls })
 // a permission ask's buttons only when what it runs is shown whole, as it is (noteWhole, a notification's rule): a cut
 // one (ask.ts' WHAT_MAX), one with a bidi or invisible character, or an empty one gets none, its tab shows it
-const whole = (a?: Ask) => !a?.tool || (!!a.what?.trim() && noteWhole(a.what))
+const whole = (a?: Ask) => !a?.tool || (!!a.what?.trim() && noteWhole(a.what) && !a.args?.some(x => !noteWhole(x.name + x.value)))
+// an MCP tool's ask: an argument a row (Diff.tsx AskArgs'), a long one folded till Show all; one with a character you
+// wouldn't see says so (and its ask gets no buttons: whole)
+function argsEl(a: Ask, fit: () => void) {
+  const box = el('div', '', 'i-args')
+  const dl = el('dl', '')
+  for (const x of a.args ?? []) {
+    const v = el('dd', x.value || '(empty)')
+    if (HIDDEN.test(x.name + x.value)) v.append(el('span', 'hidden characters', 'i-hidden'))
+    dl.append(el('dt', x.name), v)
+  }
+  box.append(dl)
+  if (a.args?.some(x => x.value.length > 80 || x.value.split('\n').length > 2)) {
+    const b = Object.assign(el('button', 'Show all', 'i-all'), { type: 'button' }) as HTMLButtonElement
+    b.onclick = e => (e.stopPropagation(), dl.classList.toggle('all'), (b.textContent = dl.classList.contains('all') ? 'Show less' : 'Show all'), fit())
+    box.append(b)
+  }
+  return box
+}
 // the buttons' line icons (constants: safe as markup)
 const svg = (d: string, box = 24) => `<svg viewBox="0 0 ${box} ${box}" fill="none" stroke="currentColor" stroke-width="${box === 24 ? 2 : 1.5}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 const ICONS: Record<Act | 'plus', string> = {
@@ -469,7 +487,7 @@ function pinnedCard(f: Float, draft: string) {
   if (a?.tool) {
     const w = pinWhat(a.what ?? '')
     cut = w.cut
-    parts.push(el('div', permVerb(a.tool), 'i-q'), el('pre', w.shown, 'i-what pin-what'), ...(cut ? [el('div', 'Longer than this card: Open it to read all of it before you answer', 'i-sub')] : []))
+    parts.push(el('div', permVerb(a.tool), 'i-q'), a.args ? argsEl(a, () => fit()) : el('pre', w.shown, 'i-what pin-what'), ...(cut ? [el('div', 'Longer than this card: Open it to read all of it before you answer', 'i-sub')] : []))
   } else if (a?.question || f.last) parts.push(el('div', a?.question ?? f.last ?? '', 'i-q'))
   const btn = (text: string, cls: string, on: () => void) => Object.assign(el('button', text, cls) as HTMLButtonElement, { onclick: on })
   if (replyOf(f) === 'options') {
@@ -594,7 +612,7 @@ function islandPage() {
     if (f.status === 'waiting') {
       parts.push(head(f, 'asks'))
       const a = f.ask
-      if (a?.tool) parts.push(el('div', permVerb(a.tool), 'i-q'), el('pre', a.what ?? '', 'i-what'), ...(a.diff ? [diffEl(a.diff)] : []), el('div', `${a.tool} · ${f.project} / ${f.name}`, 'i-sub'))
+      if (a?.tool) parts.push(el('div', permVerb(a.tool), 'i-q'), a.args ? argsEl(a, () => fit()) : el('pre', a.what ?? '', 'i-what'), ...(a.diff ? [diffEl(a.diff)] : []), el('div', `${a.tool} · ${f.project} / ${f.name}`, 'i-sub'))
       else if (a?.question || f.last) parts.push(el('div', a?.question ?? f.last ?? '', 'i-q'))
       const opts = el('div', '', 'i-opts')
       for (const o of whole(a) ? (a?.options ?? []) : []) {
