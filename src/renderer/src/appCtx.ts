@@ -293,6 +293,7 @@ export type AppBase = {
   previewed: Opened | null
   prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>
   gitOpAct: (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => Promise<void> // a paused rebase's (WsActions)
+  stuckItems: (w: WorkspaceView) => MenuItem[] // #3: a stuck PR's Nudge reviewers or Open the slow check
   prMenu: (w: WorkspaceView) => MenuItem[]
   project: Project | undefined
   projOf: (w?: { project: string } | null) => Project | undefined

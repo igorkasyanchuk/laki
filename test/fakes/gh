@@ -68,6 +68,7 @@ case "$1 $2" in
       *issueOrPullRequest*) f issueview.json || exit 1 ;; # issueView (and issueComment's node id)
       *addPullRequestReviewThreadReply*) f refuse >&2 && exit 1; echo '{"data":{"addPullRequestReviewThreadReply":{"comment":{"url":"https://example.invalid/pr/7#discussion_r1"}}}}' ;; # prThreadReply
       *unresolveReviewThread*) f refuse >&2 && exit 1; echo '{"data":{"unresolveReviewThread":{"thread":{"isResolved":false}}}}' ;; # prThreadResolve's
+      *ReviewRequestedEvent*) f asked.txt || exit 1 ;; # a stuck PR's review: the newest request's time (--jq's answer)
       *resolveReviewThread*) f refuse >&2 && exit 1; echo '{"data":{"resolveReviewThread":{"thread":{"isResolved":true}}}}' ;;
       *) f graphql.json || exit 1 ;;
     esac ;;

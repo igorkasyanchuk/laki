@@ -14,7 +14,7 @@ import { api, openExternal } from './api'
 import { rollup, Glyph } from './Glyph'
 import { type Collision, spanText } from '../../shared/overlap'
 import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef } from 'react'
-import { short, prState, Avatar, PrCard } from './Info'
+import { short, prState, Avatar, PrCard, stuckTip } from './Info'
 import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Widgets'
 import { planCount } from '../../shared/todos'
 import { phVars, sideVars, sideAttrs } from './SettingsLook'
@@ -311,6 +311,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
             {n}
           </span>
         ))(new Set(radarOf(w).map(c => c.ws ?? `base:${c.base}`)).size)}
+        {w.pr?.state === 'OPEN' && w.pr.stuck && ( // #3: its PR just sits
+          <span className="ws-mark" data-tip={stuckTip(w.pr.stuck)} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().openMenu(e as React.MouseEvent, L().stuckItems(w))))}>
+            <Icon name="hourglass" size={11} />
+          </span>
+        )}
         {w.gitOp && ( // git stopped in the middle of a rebase, merge, cherry-pick or revert there
           <span className={`ws-mark ${w.gitOp.conflicts.length ? 'err' : ''}`} data-tip={`${opWords(w.gitOp)}: ${opLeft(w.gitOp)}`}>
             <Icon name={w.gitOp.conflicts.length ? 'conflict' : 'gitBranch'} size={11} />

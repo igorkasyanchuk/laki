@@ -170,6 +170,11 @@ export function useDaemon(a: DaemonCtx) {
         if (m.status !== 'over' && ((!m.bell && s?.notifyOn?.done === false) || (document.hasFocus() && shownTabs.current.includes(m.tab)))) return
         const body = m.status === 'skipped' ? t.last || 'finished' : m.status === 'passed' ? `done and checked: ${m.text}` : `over to you: ${m.text}`
         notify(`${w ? wsName(w) : t.workspace} · ${t.name}`, noteCut(String(body)), t.id, () => selectTab(t.id), s?.notifySound, undefined, w?.important || m.bell ? { tone: m.status === 'over' ? 'bad' : 'ok' } : undefined, spoken(viewRef.current, 'done', w, m.status === 'skipped' ? t.last || '' : String(m.text ?? ''), document.hasFocus() && shownTabs.current.includes(m.tab)))
+      } else if (m.ev === 'prStuck') {
+        // #3: a PR that just sits (the daemon's PR scan, once per kind): a notification to its workspace
+        const s = viewRef.current?.settings
+        const w = viewRef.current?.workspaces.find(w => w.id === m.ws)
+        if (w && !w.muted && s?.notify !== false && s?.notifyOn?.prStuck !== false) notify(`${wsName(w)} · PR stuck`, noteCut(String(m.text)), '', () => (setDialog(null), setWsId(w.id)), s?.notifySound)
       } else if (m.ev === 'scheduled') {
         // T1: a scheduled run waits for you, failed, or (Tell me: always) is done: a notification and a toast to it
         const s = viewRef.current?.settings

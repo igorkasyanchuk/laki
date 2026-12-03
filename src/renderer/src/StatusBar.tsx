@@ -63,7 +63,7 @@ function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (t
 }
 
 export function statusBarOf(app: AppCtx) {
-  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, settings, shortBranch, tab, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws } = app
+  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, settings, shortBranch, tab, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws } = app
   // #C1: the files merging its base in conflicts in, each opening in its Review tab; a lock file: regenerate it
   const conflictItems = (w: WorkspaceView): MenuItem[] => [
     { head: `Conflicts with ${w.base}` },
@@ -167,7 +167,7 @@ export function statusBarOf(app: AppCtx) {
                     </span>
                   </button>
                 ))(flowsOn ? ([tab?.flow, ws.flow].map(id => id && view.flows?.find(r => r.id === id)).find(Boolean) || view.flows?.find(r => r.ws === ws.id && !FLOW_ENDED.includes(r.status))) : undefined)}{/* the tab's run gone (past the 100 kept): the workspace's; else one going in it (a workspace you picked) */}
-              <PRStatus w={infoOf(ws)} face={!ws.pr?.mine || settings.ownAvatar !== false} onOpen={openExternal} onToggle={(k, v) => setAuto(ws, k, v)} onMenu={e => openMenu(e, prMenu(ws))} conflicts={ws.stat?.conflicts} conflictsMore={ws.stat?.conflictsMore} onConflicts={e => openMenu(e, conflictItems(ws))} />
+              <PRStatus w={infoOf(ws)} face={!ws.pr?.mine || settings.ownAvatar !== false} onOpen={openExternal} onToggle={(k, v) => setAuto(ws, k, v)} onMenu={e => openMenu(e, prMenu(ws))} conflicts={ws.stat?.conflicts} conflictsMore={ws.stat?.conflictsMore} onConflicts={e => openMenu(e, conflictItems(ws))} onStuck={e => openMenu(e, stuckItems(ws))} />
               {attachable(ws) && ws.kind !== 'local' && (
                 <button className="pr pr-attach" data-tip={`No PR found for ${ws.branch}: attach one by its URL or number`} onClick={() => setDialog({ attachPr: ws.id })}>
                   + PR

@@ -211,7 +211,7 @@ export function toCsv(rows: string[][], sep = ',', quoted: boolean[][] = [], tra
 // what an imported field must be where a page would break on anything else (a list it maps, a number it adds to)
 const KINDS: Record<string, string> = { presets: 'array null', memory: 'array', imageDays: 'number', templates: 'array', actions: 'array', tunnelMails: 'array',
   widgetDirs: 'array', favThemes: 'array', env: 'object', prPrompts: 'object', webhook: 'object', ai: 'object', voice: 'object', prScan: 'number',
-  prQuiet: 'number', prTries: 'number', prBots: 'array', archivedDays: 'number', archiveIdle: 'number', longTurn: 'number', cmdKeys: 'object',
+  prQuiet: 'number', prStuckReview: 'number', prStuckChecks: 'number', prTries: 'number', prBots: 'array', archivedDays: 'number', archiveIdle: 'number', longTurn: 'number', cmdKeys: 'object',
   mcp: 'array', costWarn: 'object', sleepAfter: 'number', pageZoom: 'number', notifyOn: 'object', usageAt: 'number', updateDelay: 'number', modelEfforts: 'object', background: 'object',
   usage: 'object', projectLook: 'object', sideLook: 'object', prMarks: 'object', rowMarks: 'object', planTemplates: 'array', railPlans: 'array',
   railOrder: 'array', railHide: 'array', railColors: 'object', fontSize: 'number', lineHeight: 'number', letterSpacing: 'number', minContrast: 'number',

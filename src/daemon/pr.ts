@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
-import { type Check, type GitOp, type Tab, fillTemplate, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
+import { type Check, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
 import { agentOf, agentSaid, type At, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
@@ -337,7 +337,41 @@ function reviewersOf(j: { reviews?: { author?: { login?: string }; state?: strin
   const changes = by('CHANGES_REQUESTED')
   return { ...(approved.length && { approved }), ...(changes.length && { changes }) }
 }
-const PR_FIELDS = 'number,state,url,mergedAt,title,author,isDraft,isCrossRepository,headRefOid,baseRefName,reviewDecision,reviews,comments,mergeable,mergeStateStatus,additions,deletions,body,updatedAt,labels,statusCheckRollup'
+const PR_FIELDS = 'number,state,url,mergedAt,title,author,isDraft,isCrossRepository,headRefOid,baseRefName,reviewDecision,reviews,comments,mergeable,mergeStateStatus,additions,deletions,body,updatedAt,labels,statusCheckRollup,reviewRequests,createdAt'
+// #3: an open PR that just sits: a check running past settings.prStuckChecks hours (its startedAt; the one running
+// longest), else a review asked for with no answer past prStuckReview hours. gh's PR view has no time for a request:
+// the PR's opening or its newest review, whichever is later, picks the candidates, and only then one GraphQL call reads
+// the newest request's time (askedAt, kept per PR and the people asked). ponytail: a team's request counts, its people's
+// answers as anyone's
+const askedAt = new Map<string, number>()
+const hoursOf = (k: 'prStuckReview' | 'prStuckChecks', d: number) => (n => (n > 0 ? n * 3600_000 : 0))(state.settings?.[k] ?? d)
+type GhRun = { status?: string; startedAt?: string; name?: string; context?: string; detailsUrl?: string; targetUrl?: string }
+type GhAsked = { login?: string; slug?: string; name?: string }
+type GhPr = { state?: string; isDraft?: boolean; url?: string; createdAt?: string; reviewRequests?: GhAsked[]; reviews?: { submittedAt?: string }[] }
+async function stuckOf(at: At, j: GhPr, list: GhRun[], now = Date.now()): Promise<PRStuck | undefined> {
+  if (j.state !== 'OPEN' || j.isDraft) return
+  const slow = hoursOf('prStuckChecks', PR_STUCK_CHECKS)
+  const run = slow ? list.filter(c => c.status && c.status !== 'COMPLETED' && now - checkTime(c.startedAt) > slow).sort((a, b) => checkTime(a.startedAt) - checkTime(b.startedAt))[0] : undefined
+  if (run) return { kind: 'checks', since: checkTime(run.startedAt), check: run.name || run.context || '?', ...((run.detailsUrl || run.targetUrl) && { url: run.detailsUrl || run.targetUrl }) }
+  const wait = hoursOf('prStuckReview', PR_STUCK_REVIEW)
+  const asked = (j.reviewRequests ?? []).map(r => r.login || r.slug || r.name).filter(Boolean).sort()
+  if (!wait || !asked.length) return
+  let since = Math.max(Date.parse(j.createdAt ?? '') || 0, ...(j.reviews ?? []).map(r => Date.parse(r.submittedAt ?? '') || 0))
+  if (!since || now - since <= wait) return
+  const key = `${j.url}|${asked.join(',')}`
+  if (!askedAt.has(key)) {
+    const m = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(j.url ?? '')
+    const q = 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT],last:1){nodes{...on ReviewRequestedEvent{createdAt}}}}}}'
+    const t = m ? await exec(at, 'gh', ['api', 'graphql', '-f', `query=${q}`, '-F', `o=${m[1]}`, '-F', `r=${m[2]}`, '-F', `n=${m[3]}`, '--jq', '.data.repository.pullRequest.timelineItems.nodes[0].createdAt'], { timeout: 20000 }).then(r => Date.parse(r.stdout.trim()) || 0, () => -1) : 0
+    if (t < 0) return // gh failed: asked again at the next scan
+    askedAt.set(key, t)
+    if (askedAt.size > 500) askedAt.delete(askedAt.keys().next().value!)
+  }
+  since = Math.max(since, askedAt.get(key)!)
+  if (now - since > wait) return { kind: 'review', since }
+}
+// a stuck PR told once (the renderer's notification, settings.notifyOn.prStuck), by its kind and since
+const stuckTold = new Map<string, string>()
 // you on someone else's PR: your last say approves it; you commented (a comment, a review's comments, an ask for changes)
 function yoursOn(j: { author?: { login?: string }; reviews?: { author?: { login?: string }; state?: string }[]; comments?: { author?: { login?: string } }[] }, me: string, approved?: string[]) {
   if (!me || j.author?.login === me) return {}
@@ -460,8 +494,11 @@ async function scanPR(ws: Workspace) {
     else {
       const { stdout } = await exec(ws, 'gh', ['pr', 'view', ws.prUrl ?? ws.branch, '--json', PR_FIELDS], { timeout: 20000 })
       const j = JSON.parse(stdout)
-      const list: Check[] = newest(j.statusCheckRollup ?? []).map(checkOf)
+      const runs = newest(j.statusCheckRollup ?? [])
+      const list: Check[] = runs.map(checkOf)
       const me = await ghLogin(ws)
+      const stuck = await stuckOf(ws, j, runs)
+      const asked = ((j.reviewRequests ?? []) as GhAsked[]).map(r => r.login).filter((x): x is string => !!x)
       const who = reviewersOf(j)
       pr = {
         number: j.number,
@@ -488,6 +525,8 @@ async function scanPR(ws: Workspace) {
         updated: j.updatedAt,
         ...(j.mergedAt && { mergedAt: j.mergedAt }),
         labels: Array.isArray(j.labels) && j.labels.length ? j.labels.map((l: PRLabel) => labelOf({ name: l.name, color: l.color })) : undefined, // the menu has their words
+        ...(asked.length && { asked }),
+        ...(stuck && { stuck }),
       }
       if (pr.cross && pr.state === 'OPEN' && pr.head) (n => n && (pr.held = n))((await heldRuns(ws, pr.url, pr.head).catch(() => [])).length)
     }
@@ -514,6 +553,13 @@ async function scanPR(ws: Workspace) {
     prs.set(ws.id, pr)
     changed()
   }
+  const told = pr.stuck && `${pr.number}|${pr.stuck.kind}|${pr.stuck.since}`
+  if (told && stuckTold.get(ws.id) !== told) {
+    stuckTold.set(ws.id, told)
+    const h = Math.round((Date.now() - pr.stuck!.since) / 3600_000)
+    broadcast({ ev: 'prStuck', ws: ws.id, text: pr.stuck!.kind === 'review' ? `#${pr.number}'s review has waited ${h} h with no answer` : `#${pr.number}'s check ${pr.stuck!.check} has run ${h} h` })
+    wsLog(ws, `PR #${pr.number} stuck: ${pr.stuck!.kind}`)
+  } else if (!told) stuckTold.delete(ws.id)
   prEvents(ws, pr)
   await autoPR(ws, pr).catch(e => log(`autoPR ${ws.id}: ${e.message}`))
   if (pr.state === 'MERGED') await archiveMerged(ws, pr).catch(e => log(`archive merged ${ws.id}: ${e.message}`))
@@ -1037,11 +1083,21 @@ function diffLines(text: string) {
 // as you, when the project's settings allow it (prAllows); a merge's way becomes the project's next default. Then a
 // scan, for its new state. revert: a merged one undone by a new PR (prRevert), its answer
 // ci: a fork's held workflow runs approved (Approve and run), under the project's Approve switch, pinned to head
-export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' | 'revert' | 'ci'; method?: MergeMethod; deleteBranch?: boolean; head?: string } & GateOpts) {
+// nudge (#3): its reviews asked again of the people asked who haven't answered (gh pr edit --add-reviewer: GitHub asks
+// them again), as you
+export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' | 'revert' | 'ci' | 'nudge'; method?: MergeMethod; deleteBranch?: boolean; head?: string } & GateOpts) {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
-  if (o.act !== 'approve' && o.act !== 'close' && o.act !== 'merge' && o.act !== 'revert' && o.act !== 'ci') throw new Error('approve, close, merge, revert or ci?')
+  if (o.act === 'nudge') {
+    if (isLab(pr) || pr.state !== 'OPEN' || !pr.asked?.length) throw new Error(`PR #${pr.number} has no one asked to review it`)
+    await exec(ws, 'gh', ['pr', 'edit', pr.url, '--add-reviewer', pr.asked.join(',')], { timeout: 30000 }).catch(e => {
+      throw new Error(ghSays(e, `PR #${pr.number}`))
+    })
+    wsLog(ws, `PR #${pr.number}: review asked again of ${pr.asked.join(', ')}`)
+    return { asked: pr.asked }
+  }
+  if (o.act !== 'approve' && o.act !== 'close' && o.act !== 'merge' && o.act !== 'revert' && o.act !== 'ci') throw new Error('approve, close, merge, revert, ci or nudge?')
   const proj = state.projects.find(p => p.id === ws.project)
   const perm = o.act === 'ci' ? 'approve' : o.act
   if (!prAllows(proj?.config, perm)) throw new Error(`${perm === 'merge' ? 'merging' : perm === 'close' ? 'closing' : perm === 'revert' ? 'reverting' : 'approving'} PRs is off for this project: its settings' Pull requests`)

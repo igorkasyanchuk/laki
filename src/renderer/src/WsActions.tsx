@@ -205,7 +205,17 @@ export function wsActionsOf(r: WsActionsIn) {
     const pr = w.pr
     if (pr) call('prDraft', { ws: w.id, draft: !pr.draft }).then(() => toast(pr.draft ? `${prName(pr)} is ready for review` : `${prName(pr)} is a draft`, undefined, undefined, true), () => {})
   }
+  // #3: a stuck PR's (the daemon's pr.stuck): its review asked again of who hasn't answered (prAct nudge, as you), or
+  // the check that runs too long, opened
+  const stuckItems = (w: WorkspaceView): MenuItem[] => {
+    const st = w.pr?.state === 'OPEN' ? w.pr.stuck : undefined
+    if (!st) return []
+    if (st.kind === 'checks') return st.url ? [{ label: 'Open the slow check', icon: 'link', tip: `${st.check} has run since ${new Date(st.since).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`, run: () => openExternal(st.url!) }] : []
+    const who = w.pr!.asked ?? []
+    return who.length ? [{ label: 'Nudge reviewers', icon: 'bell', tip: `Asks ${who.join(', ')} to review it again on GitHub, as you`, run: () => void call<{ asked: string[] }>('prAct', { ws: w.id, act: 'nudge' }).then(r => toast(`Asked ${r.asked.join(', ')} again`, undefined, undefined, true), () => {}) }] : []
+  }
   const prMenu = (w: WorkspaceView, F = forgeName(w.pr), K = w.pr?.forge === 'gitlab' ? 'MR' : 'PR'): MenuItem[] => [ // F, K: GitHub's PR or GitLab's MR
+    ...(s => (s.length ? [...s, null] : []))(stuckItems(w)),
     { label: `Refresh from ${F}`, icon: 'refresh', key: 'r', tip: 'Reads its checks, reviews and state again now', run: refreshPR },
     ...(w.pr
       ? [
@@ -245,5 +255,5 @@ export function wsActionsOf(r: WsActionsIn) {
     await call('wsUpdate', { ws: w.id, how }).then(() => toast(how === 'resolve' ? 'Its agent resolves the conflicts' : how === 'abort' ? `The ${op.kind} is aborted` : `The ${op.kind} goes on`), () => {})
   }
   const gitOpItems = (w: WorkspaceView): MenuItem[] => (w.gitOp ? [{ label: `Abort the ${w.gitOp.kind}…`, icon: 'x', danger: true, tip: `${opWords(w.gitOp)}: git ${w.gitOp.kind} --abort, after you confirm`, run: () => void gitOpAct(w, 'abort') }] : [])
-  return { allows, attachable, gitOpAct, gitOpItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
+  return { allows, attachable, gitOpAct, gitOpItems, stuckItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
 }

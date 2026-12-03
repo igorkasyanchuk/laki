@@ -628,6 +628,8 @@ export function answerOk(w: Webhook) {
 export const ANSWER_WHY = "ntfy.sh's topics are public: anyone who reads yours could tap. Add an access token (?auth=…) to the URL, or use your own ntfy server"
 
 export const PR_SCAN = 1 // minutes between PR checks (settings.prScan)
+export const PR_STUCK_REVIEW = 24 // hours a review asked for waits with no answer before its PR is stuck (settings.prStuckReview; 0: never)
+export const PR_STUCK_CHECKS = 2 // hours a check runs before its PR is stuck (settings.prStuckChecks; 0: never)
 export const PR_QUIET = 5 // minutes a quiet PR (open, nothing running) waits between the timer's checks (settings.prQuiet)
 export const PR_BOTS = ['github-actions', 'copilot-pull-request-reviewer', 'coderabbitai'] // the review bots whose threads go to the agent (settings.prBots); other bots' are skipped
 export const PR_TRIES = 3 // failing CI or conflicts go to the agent this many times in a row (settings.prTries), then over to you
@@ -785,7 +787,7 @@ export type AccountView = { id: string; agent: AccountAgent; name: string; dir: 
 export type ProgramState = 'idle' | 'working' | 'done' | 'blocked' | 'error' // OSC 7501's (daemon/program.ts)
 // what an agent's OSC 7501 root said against its status from hooks: compared once each change of state settles; last: the last that differed
 export type NativeSeen = { agree: number; differ: number; last?: { at: number; native: ProgramState; hook: string; app?: string } }
-export type NotifyKind = 'waiting' | 'done' | 'limit' | 'usage' | 'loop' // loop: an agent keeps failing the same command (shared/loop.ts)
+export type NotifyKind = 'waiting' | 'done' | 'limit' | 'usage' | 'loop' | 'prStuck' // loop: an agent keeps failing the same command (shared/loop.ts); prStuck: a PR just sits (#3)
 export type TabLoop = { cmd: string; n: number; since: number } // the command it keeps failing (normalized: loopCmd), how many times this turn, since when
 export type TurnFile = { path: string; add: number; del: number; status: string } // status: git's A, M, D (no renames)
 // F1: a turn kept on disk (turns.ts): n: its number in its workspace; before, after: the worktree's trees; count: how
@@ -989,6 +991,8 @@ export type Settings = {
   vertText?: 'down' | 'up' // Appearance's Vertical text (themes.ts' Paint, --vt): every sideways label read top to bottom or bottom to top (unset: each its own)
   prPrompts?: Partial<Record<FixWhat, string>> // over PR_PROMPTS (unset or blank: the default)
   prScan?: number // minutes between PR checks (unset: PR_SCAN)
+  prStuckReview?: number // #3: hours (unset: PR_STUCK_REVIEW; 0: never)
+  prStuckChecks?: number // #3: hours (unset: PR_STUCK_CHECKS; 0: never)
   prQuiet?: number // minutes between a quiet PR's checks: merged yet, a review, a new check (unset: PR_QUIET; never under prScan's)
   bgRefresh?: boolean // PR checks on their own (each prScan minutes, a turn's end); off: only Refresh PR status (unset: on)
   keepAwake?: boolean // the Mac doesn't sleep while an agent works or waits for you (core's keepAwake: caffeinate -i; unset: off)
@@ -1480,7 +1484,12 @@ export type PR = {
   labels?: PRLabel[] // its labels (no description: the Labels menu has the repo's)
   mergedAt?: string // gh's, a merged one's (ISO)
   forge?: 'gitlab' // a GitLab merge request (gitlab.ts, through glab): MR and !n in words; unset: GitHub's
+  asked?: string[] // the people asked to review who haven't yet (reviewRequests' logins; a team's left out)
+  stuck?: PRStuck // #3: an open PR that just sits (pr.ts stuckOf)
 }
+// #3: a review asked for with no answer past settings.prStuckReview hours (since: when it was asked), or a check running
+// past prStuckChecks (since: its start; check, url: the slowest)
+export type PRStuck = { kind: 'review' | 'checks'; since: number; check?: string; url?: string }
 
 // runAt: when its turn began (the daemon's clock), while it runs or waits
 // ask: a waiting agent's numbered menu on its screen (a permission prompt, a question): the choices and the highlighted one
@@ -1794,7 +1803,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 252
+export const API = 253
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

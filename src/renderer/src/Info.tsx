@@ -2,7 +2,7 @@
 // switches that send failing CI or new review comments to the agent. App.tsx maps a
 // workspace to WsInfo.
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { type AgentDid, jobOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm } from '../../shared/types'
+import { type AgentDid, jobOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
 import { Folded } from './MarkdownView'
 import { prName, prNo, shortPath } from './text'
 import { type Tunnel } from './Tunnel'
@@ -17,6 +17,7 @@ export type PRInfo = {
   url: string
   checks: '' | 'pass' | 'fail' | 'pending' | 'cancelled'
   head?: string // its head commit (a review thread's Fixed in)
+  stuck?: PRStuck // #3: it just sits (pr.ts stuckOf)
   list?: Check[]
   title?: string
   author?: string
@@ -229,7 +230,10 @@ export const AUTO_SAYS: Record<AutoKey, string> = { autoFix: 'Failing CI goes to
 // number: PrCard above it. onMenu: the ⋯ and a right click
 // conflicts: where merging its base in conflicts (the stat's, #C1): the chip says how many files and places, its click onConflicts (a list)
 export const conflictWords = (c: { places: number }[], more = 0) => (n => `${n} file${n === 1 ? '' : 's'}, ${(p => `${p}${more ? '+' : ''} place${p === 1 && !more ? '' : 's'}`)(c.reduce((a, x) => a + x.places, 0))}`)(c.length + more) // more: files past the listed ones, their places not counted
-export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflictsMore, onConflicts }: { w: WsInfo; face?: boolean; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onMenu?: (e: MouseEvent<HTMLElement>) => void; conflicts?: { path: string; places: number }[]; conflictsMore?: number; onConflicts?: (e: MouseEvent<HTMLElement>) => void }) {
+// #3: a stuck PR in words: how long, and what to do
+const hoursSince = (t: number) => Math.max(1, Math.round((Date.now() - t) / 3600_000))
+export const stuckTip = (st: PRStuck) => (st.kind === 'review' ? `A review was asked for ${hoursSince(st.since)} h ago with no answer: click to nudge the reviewers` : `${st.check ?? 'A check'} has run for ${hoursSince(st.since)} h: click to open it`)
+export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflictsMore, onConflicts, onStuck }: { w: WsInfo; face?: boolean; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onMenu?: (e: MouseEvent<HTMLElement>) => void; conflicts?: { path: string; places: number }[]; conflictsMore?: number; onConflicts?: (e: MouseEvent<HTMLElement>) => void; onStuck?: (e: MouseEvent<HTMLElement>) => void }) {
   const pr = w.pr
   const [card, setCard] = useState<{ left: number; bottom: number } | null>(null)
   const timer = useRef(0)
@@ -260,6 +264,11 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
           {pr.conflict && (
             <button className="pr pr-conflict" data-tip={conflicts?.length ? 'Where merging its base in conflicts: click for the files' : 'Merge conflicts with its base branch: merge or rebase it'} onClick={e => (conflicts?.length && onConflicts ? onConflicts(e) : onOpen(pr.url))}>
               <Icon name="conflict" size={11} /> {conflicts?.length ? conflictWords(conflicts, conflictsMore) : 'conflicts'}
+            </button>
+          )}
+          {pr.stuck && ( // #3: it just sits: Nudge reviewers or Open the slow check
+            <button className="pr pr-stuck" data-tip={stuckTip(pr.stuck)} onClick={e => (onStuck ? onStuck(e) : onOpen(pr.stuck!.url ?? pr.url))}>
+              <Icon name="hourglass" size={11} /> {pr.stuck.kind === 'review' ? 'review waits' : 'slow check'}
             </button>
           )}
           {w.prLinked && <AutoToggles w={w} onToggle={onToggle} /> /* a linked PR: its words why none */}

@@ -198,6 +198,15 @@
   Every gh of Laki's is counted by kind (core.ts `ghCount`: `exec`'s, codespace.ts', `ghCard`'s; `ghSaid`), its log
   says the hour's each hour (`ghHour`). `LAKI_PR_BG=1` makes the tests' fast timer scan as the timer does (bg).
   `prRefresh` (the status bar PR's right click, a workspace's *Refresh PR status*) is `scanPRs` now.
+  Stuck (#3, `stuckOf`; an open PR, not a draft): a check running past `settings.prStuckChecks` hours (`PR_STUCK_CHECKS`,
+  2; its `startedAt`; the longest running) is `PR.stuck` `{ kind: 'checks', since, check, url }`, else a review asked
+  for (`reviewRequests`, as `PR.asked`: users' logins) with no answer past `prStuckReview` hours (`PR_STUCK_REVIEW`, 24)
+  `{ kind: 'review', since }`: gh's view has no request time, so the PR's `createdAt` or its newest review, whichever is
+  later, picks the candidates, and only then one `gh api graphql` (the newest `ReviewRequestedEvent`) reads it, kept
+  per PR and who's asked (`askedAt`, 500). 0: never. Told once per kind and since (`stuckTold`): a `prStuck` event (the
+  renderer's notification, `settings.notifyOn.prStuck`, Settings › Notifications' *A PR is stuck*) and a `wsLog` line.
+  The renderer: the status bar's *review waits* / *slow check* chip and a row's ⏳, each a menu (WsActions
+  `stuckItems`: *Nudge reviewers*, `prAct` nudge; *Open the slow check*), first in the PR's ⋯ too.
   GitLab (`gitlab.ts`, build prompt 1): `forgeOf` per project (its origin's host: gitlab.com, or one `glab auth status
   --hostname` accepts, asked once a daemon; anything else, a path too, GitHub's), then `glabPR`: `glab mr view <branch
   or !n> --output json` and its head pipeline's jobs (`glab api projects/:id/pipelines/<id>/jobs?per_page=100`, `jobsOf`) in the

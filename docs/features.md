@@ -137,7 +137,9 @@ time and AI money per run (`budget: 60 min, $5`).
 - **PRs**: CI and reviews in the status bar (who approved, who asked for changes) and at a glance in the sidebar
   (<img src="icons/pr-open.svg" width="13" alt="GitHub's mark"> its state,
   <img src="icons/approved.svg" width="13" alt="✓"> approved, <img src="icons/approved-you.svg" width="13" alt="✓✓"> by you
-  too, 👀 you commented), sent to the agent if you like; a failing check's log a click away; ship (commit, push, PR) in one step; merge
+  too, 👀 you commented), sent to the agent if you like; a failing check's log a click away; a PR that just sits (a review
+  asked for a day ago with no answer, a check running over 2 hours) marked, with *Nudge reviewers* and *Open the slow
+  check*; ship (commit, push, PR) in one step; merge
   (squash, merge or rebase), approve, close or turn back into a draft from the app, or merge when green, and revert a merged one with a new PR, each allowed per project; a fork's CI that GitHub holds for approval shows as
   waiting, with *Approve and run*; archived once merged, if you like. Each shows its author's picture (yours too); ⌘K and the sidebar's filter find a workspace by its PR's
   number, and a right click on the PR in the status bar copies its link or `#number`. GitLab too, through `glab`: a
