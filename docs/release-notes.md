@@ -3,6 +3,11 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Menus and modals now open cleanly above pages and the status bar without clipping at the left or bottom edge, including the agent and template pickers on New workspace in Frosted
+- Faster startup and smoother 60fps rendering: smaller first load, GPU-composited glows, paused background canvas work when hidden or covered, and lower daemon and menu-bar CPU use while agents work
+
 ## 0.76.0 · Dec 3, 2026
 
 - Scheduled tasks on GitHub events (CI failing, a PR opened or reviewed, an issue opened, a push, a `/laki` comment) work for a project on an SSH host too: GitHub is asked from this Mac, and the run's workspace is on the host

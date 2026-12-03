@@ -40,4 +40,6 @@ test("viewShare: one tab's change keeps every other object and list; a list that
   const e = viewShare(d, e0 as never) as Record<string, unknown>
   assert.equal('today' in e, false)
   assert.equal(e.ptyHostOff, 'why')
+  // same object reference fast-path: returns prev as-is
+  assert.equal(viewShare(d, d), d)
 })

@@ -48,3 +48,36 @@
 .focus-quiet > ol { margin: var(--sp-3) 0; padding-left: var(--sp-6); display: grid; gap: var(--sp-2); }
 .focus-cmd { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; flex-wrap: wrap; }
 .focus-cmd > code { user-select: all; }
+/* Settings › Resources: memory by tab and Disk (moved out of styles.css: lazy) */
+.res-total { display: flex; align-items: baseline; gap: var(--sp-5); flex-wrap: wrap; }
+.res-total b { font-size: var(--fs-5); font-variant-numeric: tabular-nums; }
+.res-total b.res-cpu { font-size: var(--fs-4); font-weight: 600; color: var(--muted); }
+.res-graph { display: flex; flex-direction: column; gap: var(--sp-2); margin: 10px 0 4px; }
+.res-graph svg { width: 100%; height: 56px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); }
+.res-graph polyline { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.res-graph .g-mem { stroke: var(--accent); }
+.res-graph .g-cpu { stroke: var(--running); }
+.res-graph i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; border-radius: var(--r-xs); }
+.res-graph i.g-mem { background: var(--accent); }
+.res-graph i.g-cpu { background: var(--running); }
+.res-head { display: flex; align-items: center; gap: var(--sp-4); margin: 8px 0 4px; }
+.res-rows { display: flex; flex-direction: column; }
+.res-row { display: grid; grid-template-columns: 14px 1fr 44px 76px 124px; gap: var(--sp-4); align-items: center; padding: var(--sp-3) var(--sp-2); border-top: 1px solid var(--line); cursor: var(--cur-act); }
+.res-rows > :first-child, .res-rows > :first-child > .res-row { border-top: none; }
+.res-row:hover { background: var(--hover); }
+.res-row.still { cursor: default; } .res-row.still:hover { background: none; }
+.res-name { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.res-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-bar { display: block; height: 2px; min-width: 1px; border-radius: var(--r-xs); background: var(--accent); opacity: 0.7; }
+.res-row .num, .res-procs .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.res-acts { display: flex; gap: var(--sp-3); justify-content: flex-end; }
+.res-procs { display: flex; flex-direction: column; gap: var(--sp-1); padding: 0 var(--sp-2) var(--sp-4) 28px; font-size: var(--fs-2); }
+.res-procs > div { display: grid; grid-template-columns: 1fr 44px 76px; gap: var(--sp-4); color: var(--muted); }
+.res-procs .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disk-list { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 360px; overflow: auto; }
+.disk-row { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-1) 0; }
+.disk-row .res-name { flex: 1; min-width: 0; }
+.disk-project { padding-top: var(--sp-3); }
+.disk-tidy { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.remote-log { display: flex; flex-direction: column; gap: var(--sp-2); max-height: 360px; overflow-y: auto; padding: var(--sp-4) var(--sp-5); } /* D9: Settings › Remote access › Activity */
+.remote-log-row { display: flex; gap: var(--sp-4); align-items: baseline; } .remote-log-row > :last-child { min-width: 0; overflow-wrap: anywhere; }

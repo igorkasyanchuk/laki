@@ -218,7 +218,7 @@ export class Session {
     this.term.write('', () => {
       if (this.clients.get(c) !== st) return reply(null)
       reply({ snapshot: this.snapshot(), cols: this.term.cols, rows: this.term.rows })
-      for (const d of st.pending) c.send({ ev: 'data', tab: this.tab, d })
+      if (st.pending.length) c.send({ ev: 'data', tab: this.tab, d: st.pending.join('') })
       st.ready = true
       st.pending = []
       if (!ro) this.setResponder(c)
@@ -387,6 +387,8 @@ export class Session {
   }
 
   kill() {
+    clearTimeout(this.startT)
+    clearTimeout(this.settle)
     this.hup()
     for (const c of this.clients.keys()) c.send({ ev: 'exit', tab: this.tab, code: -1 })
     this.clients.clear()

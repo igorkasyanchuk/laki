@@ -179,6 +179,20 @@ function barWin() {
 // undocked, home kept for its return): home's side, or, let go after a drag (to: the pointer), the edge nearest the
 // pointer, left or right (the user's ask: never the top or bottom); inside the screen along it. The page is told the
 // side. ponytail: the row on top or bottom (across) stays in the code, unreached. animate: after a drag
+let lastBarBounds = ''
+let lastBarSide = ''
+function setBarBounds(b: Electron.Rectangle, animate = false) {
+  if (!floater) return
+  const key = `${b.x},${b.y},${b.width},${b.height}`
+  if (!animate && key === lastBarBounds) return
+  lastBarBounds = key
+  floater.setBounds(b, animate)
+}
+function sendBarSide(s: string) {
+  if (!floater || s === lastBarSide) return
+  lastBarSide = s
+  floater.webContents.send('floater-side', s)
+}
 function snap(animate = false, len = barLen(), to?: { x: number; y: number }) {
   if (!floater) return
   const at = home ?? { x: Infinity, y: 0 }
@@ -195,8 +209,8 @@ function snap(animate = false, len = barLen(), to?: { x: number; y: number }) {
   if (!on) barAt = { x: d.x + d.width - BAR, y: d.y + Math.round(d.height * 0.6) }
   else if (across()) barAt = { x: clamp(turned ? at.x + w0 / 2 - len / 2 : at.x, d.x, d.x + d.width - len), y: side === 'bottom' ? d.y + d.height - BAR : d.y }
   else barAt = { x: side === 'right' ? d.x + d.width - BAR : d.x, y: clamp(turned ? at.y + h0 / 2 - len / 2 : at.y, d.y, d.y + d.height - len) }
-  floater.setBounds({ ...barAt, ...sized(len) }, animate)
-  floater.webContents.send('floater-side', side)
+  setBarBounds({ ...barAt, ...sized(len) }, animate)
+  sendBarSide(side)
 }
 // a screen gone (or, for the island, come or changed: the built-in one with the lid shut, a resolution): placed again
 app.whenReady().then(() => {
@@ -217,8 +231,9 @@ export function placeFloater() {
       if (home && !['left', 'right'].includes(home.side as string)) delete home.side // an older file's, or a row's on top or bottom: left or right, by where it is
     } catch {}
     const f = (floater = barWin())
+    lastBarBounds = lastBarSide = ''
     f.webContents.on('did-finish-load', () => (floats.at === 'notch' ? islandAt() : snap(), sendFloats()))
-    f.on('closed', () => floater === f && ((floater = null), (dragFrom = null)))
+    f.on('closed', () => floater === f && ((floater = null), (dragFrom = null), (lastBarBounds = lastBarSide = '')))
   } else sendFloats()
   if (notch) islandAt(d)
   if (!floater.isVisible()) floater.showInactive()
@@ -318,8 +333,8 @@ function islandAt(d = islandScreen()) {
   pill = pillRect(d)
   flush = hasNotch(d)
   barAt = { x: pill.x, y: pill.y }
-  floater.setBounds(pill)
-  floater.webContents.send('floater-side', 'notch')
+  setBarBounds(pill)
+  sendBarSide('notch')
   if (card && !card.isDestroyed() && card.isVisible() && isl) card.setBounds(cardRect(pill, card.getBounds().height, flush)) // the screen changed under it
 }
 function fold() {
@@ -486,7 +501,7 @@ ipcMain.on('floater-size', (e, len: number, up?: boolean) => {
   if (!floater || e.sender !== floater.webContents || !(len > 0 && len < 2400) || floats.at === 'notch') return
   const [was, now] = [barLen(), Math.round(len)]
   if (now === was) return
-  if (dragFrom) return (s => floater!.setSize(s.width, s.height))(sized(now))
+  if (dragFrom) return (s => ((lastBarBounds = ''), floater!.setSize(s.width, s.height)))(sized(now))
   if (up && barAt && now > was) {
     stackFrom ??= home ?? { ...barAt, side }
     const d = screen.getDisplayNearestPoint(barAt).workArea // on its screen: snap finds it

@@ -62,7 +62,14 @@ let quietUntil = 0 // U8: the last badge's: quiet until (ms), its picture slashe
 export const quietOn = () => quietUntil > Date.now()
 const quietSet = (o: object) => void rpc('dndSet', o).catch(() => {})
 let trayBuilt: Menu | null = null // the menu: the tray's own (a click), or a right click's with Inbox
+let lastBadgeCount: string | undefined
+let lastTrayIcon = ''
+let lastTrayTitle: string | undefined
+let lastTrayTip: string | undefined
+let lastTrayMenuKey = ''
+let lastTrayCtx: Menu | null | undefined
 export function trayMenu() {
+  lastTrayMenuKey = '' // direct call (display or hotkey change): next badge checks fresh
   trayBuilt = Menu.buildFromTemplate([
 
       ...trayTabs,
@@ -79,7 +86,11 @@ export function trayMenu() {
       { label: `Open ${app.name}`, ...(keys.open && { accelerator: keys.open, registerAccelerator: false }), click: () => show() }, // its global hotkey beside it
       { label: 'Quit', click: () => app.quit() },
     ])
-  tray?.setContextMenu(barInbox ? null : trayBuilt)
+  const ctx = barInbox ? null : trayBuilt
+  if (tray && ctx !== lastTrayCtx) {
+    lastTrayCtx = ctx
+    tray.setContextMenu(ctx)
+  }
 }
 // Handoff (macOS, Settings › Remote access › Offer on my nearby devices, off unless on): the remote page's lasting
 // address (guards.ts handoffUrl, from the window's view) offered to your nearby Apple devices while Laki is in front;
@@ -122,26 +133,51 @@ ipcMain.on('badge', (e, n: number, items: { tab: string; label: string }[] = [],
   handoffNow() // Recording mode on: offered nowhere
   protectFloats()
   const count = Number.isInteger(n) && n > 0 ? String(n) : ''
-  app.dock?.setBadge(count)
+  if (count !== lastBadgeCount) {
+    lastBadgeCount = count
+    app.dock?.setBadge(count)
+  }
   // U15: a Ship at work or a workflow run going (shared/tray.ts dockProgress): -1 none, 2 unknown, else 0 to 1
   const p = typeof progress === 'number' && Number.isFinite(progress) && (progress === 2 || (progress >= -1 && progress <= 1)) ? progress : -1
   if (p !== barWas) win?.setProgressBar((barWas = p) < 0 ? -1 : p, p === 2 ? { mode: 'indeterminate' } : undefined)
-  if (!on) return void (tray?.destroy(), (tray = null), inboxHide())
+  if (!on) return void (tray?.destroy(), (tray = null), (lastTrayIcon = ''), (lastTrayTitle = lastTrayTip = undefined), (lastTrayMenuKey = ''), (lastTrayCtx = undefined), inboxHide())
   const num = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : 0)
   quietUntil = num(st?.quiet) // sent with Show state off too (no state then)
   const info = st && TRAY_STATES.includes(st.state as TrayState) ? { state: st.state as TrayState, needs: num(n), working: num(st.working), blocked: num(st.blocked), quiet: quietUntil } : undefined
   trayNow = info?.state
+  const qOn = quietOn()
   if (!tray) {
-    tray = new Tray(trayIcon(info?.state))
+    tray = new Tray(trayIcon(info?.state, qOn))
+    lastTrayIcon = `${info?.state ?? 'waiting'} ${qOn}`
+    lastTrayTitle = lastTrayTip = undefined
+    lastTrayMenuKey = ''
+    lastTrayCtx = undefined
     tray.on('click', () => barInbox && inboxOpen())
     tray.on('right-click', () => barInbox && trayBuilt && tray?.popUpContextMenu(trayBuilt))
     if (mac) trayDrops(tray)
   }
-  tray.setImage(trayIcon(info?.state, quietOn())) // a state change swaps the picture (the same one: its cached image, nothing redrawn)
-  tray.setTitle(info ? trayTitle(info) : count, { fontType: 'monospacedDigit' })
-  tray.setToolTip(info ? trayTip(info, app.name) : trayTip({ needs: num(n), working: 0, blocked: 0, quiet: quietUntil }, app.name))
-  trayTabs = (Array.isArray(items) ? items : []).slice(0, 30).map(i => ({ label: String(i.label).slice(0, 90), click: () => show(String(i.tab)) }))
-  trayMenu()
+  const iconKey = `${info?.state ?? 'waiting'} ${qOn}`
+  if (iconKey !== lastTrayIcon) {
+    lastTrayIcon = iconKey
+    tray.setImage(trayIcon(info?.state, qOn))
+  }
+  const title = info ? trayTitle(info) : count
+  if (title !== lastTrayTitle) {
+    lastTrayTitle = title
+    tray.setTitle(title, { fontType: 'monospacedDigit' })
+  }
+  const tip = info ? trayTip(info, app.name) : trayTip({ needs: num(n), working: 0, blocked: 0, quiet: quietUntil }, app.name)
+  if (tip !== lastTrayTip) {
+    lastTrayTip = tip
+    tray.setToolTip(tip)
+  }
+  const normItems = (Array.isArray(items) ? items : []).slice(0, 30).map(i => [String(i.tab), String(i.label).slice(0, 90)] as const)
+  const menuKey = JSON.stringify([normItems, recording, qOn ? quietUntil : 0, barInbox, shotOn, keys.tell, keys.shot, keys.open])
+  if (menuKey !== lastTrayMenuKey) {
+    trayTabs = normItems.map(([tab, label]) => ({ label, click: () => show(tab) }))
+    trayMenu()
+    lastTrayMenuKey = menuKey
+  }
   dockSet() // Quiet's state comes with it
 })
 // the Dock's menu (macOS): New Task… (the quick bar, as the menu bar's), up to five agents waiting (the window's list, a

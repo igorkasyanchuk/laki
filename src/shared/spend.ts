@@ -169,11 +169,13 @@ export function spendBreakdown(entries: SpendEntry[]): Spend {
     const system = Math.min(rest, sys * reqs.length)
     rest -= system
     let carried = 0
+    const turnCount = new Map<number, number>()
+    for (const r of reqs) turnCount.set(r.turn, (turnCount.get(r.turn) ?? 0) + 1)
     for (let t = 1; t < users.length; t++) {
       const i = firstReq[t]
       if (i === undefined) continue
       const history = Math.max(0, reqs[i].input - users[t] - sys)
-      carried += history * reqs.filter(r => r.turn === t).length
+      carried += history * (turnCount.get(t) ?? 0)
     }
     carried = Math.min(rest, carried)
     rest -= carried
@@ -189,7 +191,10 @@ export function spendBreakdown(entries: SpendEntry[]): Spend {
     const mine = parts.filter(p => p.kind === kind).sort((a, b) => b.tokens - a.tokens)
     const tail = mine.slice(SHOWN)
     if (tail.length < 2) return
-    for (const p of tail) parts.splice(parts.indexOf(p), 1)
+    const drop = new Set(tail)
+    let w = 0
+    for (let i = 0; i < parts.length; i++) if (!drop.has(parts[i])) parts[w++] = parts[i]
+    parts.length = w
     parts.push({ kind, label: `${tail.length} ${label}`, tokens: tail.reduce((s, p) => s + p.tokens, 0), share: 0, ...(kind === 'file' && { reads: tail.reduce((s, p) => s + (p.reads ?? 0), 0) }) })
   }
   fold('file', 'other files')

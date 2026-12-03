@@ -204,12 +204,15 @@ const CUT_AT = 64 << 10
 const cutBig = (v: unknown) => (isObj(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' && x.length > CUT_AT ? `${x.slice(0, CUT_AT)}… (cut)` : x])) : v)
 export const toolFlag = () => join(dir, 'tool-gates')
 let gateOn = false
+let flagKnown: boolean | undefined
 export const toolGateOn = () => gateOn // some tool gate is on (as toolGateFlag last saw it)
 export function toolGateFlag() {
   const on = (gateOn = [...widgets.values()].some(w => onOf(w) && gatesOf(w, 'tool').length))
+  if (flagKnown === on) return
   try {
     if (on) existsSync(toolFlag()) || writeFileSync(toolFlag(), '')
     else rmSync(toolFlag(), { force: true })
+    flagKnown = on
   } catch {}
 }
 export async function toolGate(x: Workspace, tab: { id: string; name: string; preset?: string }, tool: string, input: unknown): Promise<{ deny?: string; input?: unknown; by?: string } | undefined> {

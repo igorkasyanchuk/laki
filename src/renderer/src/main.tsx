@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { FloatNotices } from './Shown'
 import { Boundary } from './ui'
 import { exits } from './motion'
 import { slideStart } from './slide'
@@ -13,8 +12,9 @@ import { lookStart } from './looks.ts'
 
 // a phone's keyboard shrinks only the visual viewport (iOS Safari): the narrow layout fits what's left (--vh), in
 // the page's pixels (× scale: a pinch-zoom shrinks the visual viewport too)
-// E8: when the first sidebar row is painted, as performance's laki-sidebar mark (test:ui prints it)
-new MutationObserver((_, o) => document.querySelector('.sidebar .ws') && (o.disconnect(), requestAnimationFrame(() => performance.mark('laki-sidebar')))).observe(document, { childList: true, subtree: true })
+const w = new URLSearchParams(location.search).get('window') // main's new-workspace, AI and floating tab windows: the page alone
+// E8: when the first sidebar row is painted, as performance's laki-sidebar mark (test:ui prints it; main window only)
+if (!w) new MutationObserver((_, o) => document.querySelector('.sidebar .ws') && (o.disconnect(), requestAnimationFrame(() => performance.mark('laki-sidebar')))).observe(document, { childList: true, subtree: true })
 exits(document.body) // V7: what floats fades out as it closes
 // V17: Refraction's lens (styles.css html.lens): a displacement map 10px deep at each edge of the box (red across x,
 // green across y, 0.5 none), so the backdrop there comes from further in. Drawn by feImage, never from the backdrop:
@@ -42,18 +42,19 @@ addEventListener(
   e => {
     const el = e.target instanceof Element ? e.target : document.scrollingElement
     if (!el || el.classList.contains('xterm-viewport')) return // the terminal's own (xterm measures it once)
+    if (!el.hasAttribute('data-scroller')) el.setAttribute('data-scroller', '')
     if (!el.hasAttribute('data-scrolling')) el.setAttribute('data-scrolling', '')
     clearTimeout(scrolling.get(el))
     scrolling.set(el, setTimeout(() => el.removeAttribute('data-scrolling'), 900))
   },
   { capture: true, passive: true },
 )
-if (!new URLSearchParams(location.search).get('window')) void pwaStart() // M4: remote access's page as an app
+if (!w) void pwaStart() // M4: remote access's page as an app
 // typing: macOS hides the pointer until it moves, but :hover stays where it rests (a resize handle's accent line
 // alone, between the sidebar and the terminal): hover lines hide from a key until the mouse moves (styles.css data-typing)
 const root = document.documentElement
 addEventListener('keydown', () => root.dataset.typing ?? (root.dataset.typing = ''), true)
-addEventListener('pointermove', () => root.dataset.typing !== undefined && delete root.dataset.typing, true)
+addEventListener('pointermove', () => root.dataset.typing !== undefined && delete root.dataset.typing, { capture: true, passive: true })
 // folds open by a click (a group's head, Earlier, Show more, a ? hint) grow to their height (styles.css html[data-unfold]):
 // only then, never as the window first draws
 let unfold: ReturnType<typeof setTimeout> | undefined
@@ -63,11 +64,9 @@ const vv = window.visualViewport
 // inset goes (styles.css html[data-kb]), the message box right on the keyboard
 vv?.addEventListener('resize', () => (root.style.setProperty('--vh', `${vv.height * vv.scale}px`), root.toggleAttribute('data-kb', innerHeight - vv.height * vv.scale > 120)))
 
-// the bundled fonts first, every subset (Latin, Latin Extended, Cyrillic): a terminal measures its cells and
-// caches its glyphs as it opens
-// the other terminal fonts too (small, Latin only): one picked in Settings is drawn at once, measured right
+// the default bundled fonts first (Latin, Latin Extended, Cyrillic): a terminal measures its cells and caches its
+// glyphs as it opens; the other 10 terminal fonts warm after first paint so startup never blocks on unused families
 const MORE = ['Fira Code', 'Cascadia Code', 'Source Code Pro', 'IBM Plex Mono', 'Geist Mono', 'Hack', 'Iosevka', 'Inconsolata', 'Roboto Mono', 'Victor Mono'].flatMap(f => [`13px "${f}"`, `bold 13px "${f}"`])
-const w = new URLSearchParams(location.search).get('window') // main's new-workspace, AI and floating tab windows: the page alone
 // E8: each window loads only what it draws (the app window App, a floated one NewWindow.tsx), while the fonts load
 // each import awaited on its own: as `w ? import(a).then(…) : import(b).then(…)` the minifier merged the two preloads into
 // one, given b's files only, so a floated window never loaded its own chunks' CSS (ai.css: the AI window's thread grew
@@ -78,12 +77,20 @@ const page: Promise<ReactNode> = (async () => {
     return <m.App />
   }
   const m = await import('./NewWindow')
-  return w === 'new' ? <m.NewWindow /> : w === 'ai' ? <><m.AiWindow /><FloatNotices /></> : w === 'tab' ? <><m.TabWindow /><FloatNotices /></> : w === 'sim' ? <><m.SimWindow /><FloatNotices /></> : w === 'quick' ? <m.QuickWindow /> : w === 'panel' ? <><m.PanelWindow /><FloatNotices /></> : null
+  if (w === 'new') return <m.NewWindow />
+  if (w === 'quick') return <m.QuickWindow />
+  const { FloatNotices } = await import('./Shown')
+  return w === 'ai' ? <><m.AiWindow /><FloatNotices /></> : w === 'tab' ? <><m.TabWindow /><FloatNotices /></> : w === 'sim' ? <><m.SimWindow /><FloatNotices /></> : w === 'panel' ? <><m.PanelWindow /><FloatNotices /></> : null
 })()
-Promise.all([...['13px "JetBrains Mono"', 'bold 13px "JetBrains Mono"', '13px Inter', ...MORE].map(f => document.fonts.load(f, 'aĀЖ')), lookStart()])
+Promise.all([...['13px "JetBrains Mono"', 'bold 13px "JetBrains Mono"', '13px Inter'].map(f => document.fonts.load(f, 'aĀЖ')), lookStart()])
   .catch(() => {})
   .then(() => page)
   .then(el => {
     if (w === 'new' || w === 'ai') document.title = w === 'new' ? 'New workspace — Laki' : 'Laki AI' // the window's title: a screen share's picker, the Window menu
     createRoot(document.getElementById('root')!).render(<Boundary>{el}</Boundary>) // a throw while drawing: a message and Reload, not a black window
+    if (!w) {
+      const warm = () => void Promise.all(MORE.map(f => document.fonts.load(f, 'aĀЖ'))).catch(() => {})
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(warm, { timeout: 2500 })
+      else setTimeout(warm, 1500)
+    }
   })

@@ -717,14 +717,23 @@ ipcMain.handle('daemon-restart', async (e, hung?: unknown) => {
 // a row tell the window (daemon-hung, again each miss after: a reloaded page hears it), the next answer clears it. No
 // restart of its own: the window's Restart is a click. None while no daemon runs (gone isn't hung: the window reconnects)
 let pings = { misses: 0, hung: false }
+let pinging = false
+let hiddenPingAt = 0
 setInterval(async () => {
-  if (!win || win.isDestroyed() || quitting) return
-  const info = daemonInfo()
-  const answered = !info || !pidRunning(info.pid) || (await fetch(`http://127.0.0.1:${info.port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${info.token}` }, body: JSON.stringify({ method: 'ping', params: {} }), signal: AbortSignal.timeout(2000) }).then(r => (void r.body?.cancel().catch(() => {}), true), () => false))
-  const next = pingStep(pings.misses, answered)
-  if (next.hung || pings.hung) win?.webContents.send('daemon-hung', next.hung)
-  if (next.hung && !pings.hung) appLog(`the daemon (pid ${info?.pid}) hasn't answered ${next.misses} pings in a row`)
-  pings = next
+  if (pinging || !win || win.isDestroyed() || quitting) return
+  if (!win.isVisible() && !pings.hung && Date.now() - hiddenPingAt < 30_000) return
+  pinging = true
+  hiddenPingAt = Date.now()
+  try {
+    const info = daemonInfo()
+    const answered = !info || !pidRunning(info.pid) || (await fetch(`http://127.0.0.1:${info.port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${info.token}` }, body: JSON.stringify({ method: 'ping', params: {} }), signal: AbortSignal.timeout(2000) }).then(r => (void r.body?.cancel().catch(() => {}), true), () => false))
+    const next = pingStep(pings.misses, answered)
+    if (next.hung || pings.hung) win?.webContents.send('daemon-hung', next.hung)
+    if (next.hung && !pings.hung) appLog(`the daemon (pid ${info?.pid}) hasn't answered ${next.misses} pings in a row`)
+    pings = next
+  } finally {
+    pinging = false
+  }
 }, 5000).unref()
 ipcMain.handle('conn', async e => {
   if (!fromTokenPage(sender(e), devOrigin)) throw new Error('not the app') // the token: index.html's pages only (S9: not a card's, the bubbles' or the editor's)
@@ -738,13 +747,17 @@ ipcMain.handle('conn', async e => {
 // Linux's system title bar
 // macOS: doc's folder as the window's represented file (the title bar is hidden: no proxy icon to click) and its uncommitted changes as the close
 // button's dot, only a local folder that's there (a page, a host's workspace: none)
+const winTitles = new WeakMap<BrowserWindow, { title: string; rawPath: string; path: string; dirty: boolean }>()
 ipcMain.on('win-title', (e, text: unknown, hide: unknown, doc: unknown) => {
   if (!fromApp(e)) return
   const w = BrowserWindow.fromWebContents(e.sender)
   if (!w || w.isDestroyed()) return
-  w.setTitle(titleOf(text, Array.isArray(hide) ? hide.filter((x): x is string => typeof x === 'string').slice(0, 200) : []))
-  if (!mac) return
+  const title = titleOf(text, Array.isArray(hide) ? hide.filter((x): x is string => typeof x === 'string').slice(0, 200) : [])
+  const prev = winTitles.get(w)
+  if (prev?.title !== title) w.setTitle(title)
+  if (!mac) return void winTitles.set(w, { title, rawPath: '', path: '', dirty: false })
   const d = doc && typeof doc === 'object' ? (doc as { path?: unknown; dirty?: unknown }) : {}
+  const rawPath = typeof d.path === 'string' && d.path.length < 4096 && isAbsolute(d.path) ? d.path : ''
   const dirOk = (p: string) => {
     try {
       return !!statSync(p, { throwIfNoEntry: false })?.isDirectory()
@@ -752,9 +765,11 @@ ipcMain.on('win-title', (e, text: unknown, hide: unknown, doc: unknown) => {
       return false // EACCES, ENOTDIR: none, never the last one's
     }
   }
-  const path = typeof d.path === 'string' && d.path.length < 4096 && isAbsolute(d.path) && dirOk(d.path) ? d.path : ''
-  w.setRepresentedFilename(path)
-  w.setDocumentEdited(!!path && d.dirty === true)
+  const path = rawPath === prev?.rawPath ? prev.path : rawPath && dirOk(rawPath) ? rawPath : ''
+  const dirty = !!path && d.dirty === true
+  if (prev?.path !== path) w.setRepresentedFilename(path)
+  if (prev?.dirty !== dirty) w.setDocumentEdited(dirty)
+  winTitles.set(w, { title, rawPath, path, dirty })
 })
 
 // the daemon's Keychain values wrapped (keychain.ts, through the app window's socket): Electron's safeStorage, whose key

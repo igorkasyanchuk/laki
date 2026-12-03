@@ -7,7 +7,7 @@
 // own budget holds in its runs too: whichever ends first stops it. core.ts imports it; capTick runs after meterTick.
 // A closed tab's cost stays in the sum (Workspace.spentClosed, core.ts closeTab; tokens of an unpriced one don't).
 // ponytail: a host's tabs aren't metered
-import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Tab, type Workspace } from '../shared/types.ts'
+import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Project, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
 import { changed, findWs, input, log, presetOf, queueResume, rtOf, save, sessions, state, wsLog } from './core.ts'
 import { meterView } from './meters.ts'
@@ -46,21 +46,22 @@ export function capParse(v: unknown): Cap {
 }
 
 // the cap that holds: its own ({}: none), its first agent's profile's, its project's
-export function capOf(w: Workspace): Cap | undefined {
-  const c = w.cap ?? agents(w).map(t => presetOf(t)?.cap).find(some) ?? state.projects.find(p => p.id === w.project)?.cap
+export function capOf(w: Workspace, tabs?: readonly (Tab | TabView)[], proj?: Project): Cap | undefined {
+  const list = tabs ? tabs.filter(t => t.kind === 'agent') : agents(w)
+  const c = w.cap ?? list.map(t => presetOf(t)?.cap).find(some) ?? (proj ?? state.projects.find(p => p.id === w.project))?.cap
   return some(c) ? c : undefined
 }
 // what its agents spent against it; share: the larger part of it spent (none: nothing measured against it)
-export function capView(w: Workspace): CapView | undefined {
-  const cap = capOf(w)
+export function capView(w: Workspace, tabs?: readonly TabView[], proj?: Project): CapView | undefined {
+  const cap = capOf(w, tabs, proj)
   if (!cap) return
   let usd = w.spentClosed ?? 0
   let tokens = 0
   let priced = usd > 0
   let counted = false
   const none = new Set<string>() // models with no price: their tokens count in neither (the tip says so)
-  for (const t of agents(w)) {
-    const u = meterView(t).usage
+  for (const t of tabs ? tabs.filter(x => x.kind === 'agent') : agents(w)) {
+    const u = tabs ? (t as TabView).usage : meterView(t).usage
     if (u?.cost !== undefined) (usd += u.cost), (priced = true)
     else if (u?.tokens) (tokens += u.tokens), (counted = true)
     for (const m of u?.unpriced ?? []) none.add(m)
@@ -84,11 +85,11 @@ const tell = (w: Workspace, text: string, choices?: string[], mac?: string[]) =>
 // the amounts its project sets (on: false, none there), else Settings' when on, else none. Past yellow its cost shows
 // yellow, past red red; each amount is told once, as its cost goes past it while Laki watches: one passed while Laki
 // was off (a restart's first read) is marked told, never told late. A changed amount tells again.
-export function wsUsd(w: { id: string; spentClosed?: number }) {
+export function wsUsd(w: { id: string; spentClosed?: number }, tabs?: readonly TabView[]) {
   let usd = w.spentClosed ?? 0
   let priced = usd > 0
-  for (const t of agents(w)) {
-    const c = meterView(t).usage?.cost
+  for (const t of tabs ? tabs.filter(x => x.kind === 'agent') : agents(w)) {
+    const c = tabs ? (t as TabView).usage?.cost : meterView(t).usage?.cost
     if (c !== undefined) (usd += c), (priced = true)
   }
   return priced ? Math.round(usd * 100) / 100 : undefined
@@ -102,8 +103,8 @@ export function costWarnParse(v: unknown): CostWarn | undefined {
   const c: CostWarn = { ...(typeof o.on === 'boolean' && { on: o.on }), ...(amount(o.yellow) && { yellow: amount(o.yellow) }), ...(amount(o.red) && { red: amount(o.red) }) }
   return Object.keys(c).length ? c : undefined
 }
-export function costWarnOf(w: Workspace): CostWarn | undefined {
-  const own = state.projects.find(p => p.id === w.project)?.costWarn
+export function costWarnOf(w: Workspace, proj?: Project): CostWarn | undefined {
+  const own = (proj ?? state.projects.find(p => p.id === w.project))?.costWarn
   const all = state.settings?.costWarn
   if (own?.on === false) return
   const mine = !!(amount(own?.yellow) || amount(own?.red))
@@ -112,10 +113,10 @@ export function costWarnOf(w: Workspace): CostWarn | undefined {
   const warn = { yellow: pick('yellow'), red: pick('red') }
   return warn.yellow || warn.red ? warn : undefined
 }
-export function wsCost(w: Workspace) {
-  const usd = wsUsd(w)
+export function wsCost(w: Workspace, tabs?: readonly TabView[], proj?: Project) {
+  const usd = wsUsd(w, tabs)
   if (usd === undefined) return
-  const warn = costWarnOf(w)
+  const warn = costWarnOf(w, proj)
   const level: CostLevel | undefined = warn?.red && usd >= warn.red ? 'red' : warn?.yellow && usd >= warn.yellow ? 'yellow' : undefined
   return { usd, ...(level && { level }), ...(warn && { warn }) }
 }

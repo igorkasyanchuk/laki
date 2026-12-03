@@ -44,6 +44,7 @@
 .fr-files .sp-row.fr-done .sp-name { opacity: 0.55; }
 .fr-pr { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .fr-pr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.fr-file { content-visibility: auto; contain-intrinsic-block-size: auto 180px; }
 .fr-file > .sp-row .sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fr-note.outdated { border-style: dashed; opacity: 0.75; }
 .fr-note-head { display: flex; align-items: center; gap: var(--sp-2); }

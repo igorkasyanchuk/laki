@@ -65,7 +65,7 @@
   --grain-a: 0.04; /* and how much of it shows (a light theme's: 0.03) */
   --sel-a: 30%; /* the selection's strength (themes.ts SEL_A; a light theme's 24%, less where its text wouldn't read: selAlpha) */
   --cmap-w: 10px; /* the change map's strip (Diff.tsx ChangeMap) */
-  --z-sticky: 2; --z-dialog: 10; --z-toast: 20; --z-page: 30; --z-ask: 40; --z-pop: 50; --z-drag: 100; --z-tip: 200; --z-top: 9997; /* a dialog, a toast, a page over the work, a yes/no, a menu, a drag, a tooltip, the element picker; under 10: within a part */
+  --z-sticky: 2; --z-page: 20; --z-toast: 30; --z-dialog: 35; --z-ask: 40; --z-pop: 50; --z-drag: 100; --z-tip: 200; --z-top: 9997; /* a page over the work, a toast, a dialog, a yes/no, a menu, a drag, a tooltip, the element picker; under 10: within a part */
   --mono: 'JetBrains Mono', 'SF Mono', Menlo, Monaco, monospace;
   --ui-default: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; /* SF Pro on a Mac, Inter elsewhere */
   --ui-font: var(--ui-default);
@@ -396,8 +396,9 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
    where an element has none of its own (:where: no specificity), so none is overridden. ponytail: the 8px gutter stays
    (Chromium draws a custom scrollbar in its own room) */
 @property --sb { syntax: '<color>'; inherits: false; initial-value: transparent; }
-html[data-scrollbars='overlay'] :where(*) { transition: --sb var(--t-slow) var(--ease-out) 600ms; }
-html[data-scrollbars='overlay'] :where(:hover, :focus-within, [data-scrolling]) { --sb: color-mix(in srgb, var(--fg) 16%, transparent); transition-duration: var(--t-fast); transition-delay: 0s; }
+html[data-scrollbars='overlay'] :where([data-scroller], [data-scrolling], .side-scroll, .page-body, .settings-main, .settings-nav, .reader-scroll, .menu-list, .palette-list, .sp-body, .fr-diff, .fr-files, .fr-notes, .ai-thread, .sc-thread, .board, .board-col, .desk-body, .ext-main, .ext-full-body, .wf-scroll, .wf-insp, .wf-palette, .wf-time, .ship-files, .ship-form, .logs, .ob-steps, .modal, textarea, pre) { transition: --sb var(--t-slow) var(--ease-out) 600ms; }
+html[data-scrollbars='overlay'] :where([data-scroller], .side-scroll, .page-body, .settings-main, .settings-nav, .reader-scroll, .menu-list, .palette-list, .sp-body, .fr-diff, .fr-files, .fr-notes, .ai-thread, .sc-thread, .board, .board-col, .desk-body, .ext-main, .ext-full-body, .wf-scroll, .wf-insp, .wf-palette, .wf-time, .ship-files, .ship-form, .logs, .ob-steps, .modal, textarea, pre):where(:hover, :focus-within, [data-scrolling]) { --sb: color-mix(in srgb, var(--fg) 16%, transparent); transition-duration: var(--t-fast); transition-delay: 0s; }
+html[data-scrollbars='overlay'] [data-scrolling] { --sb: color-mix(in srgb, var(--fg) 16%, transparent); transition-duration: var(--t-fast); transition-delay: 0s; }
 html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb { --sb: inherit; background-color: var(--sb); }
 html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:is(:hover, :active) { background-color: color-mix(in srgb, var(--fg) 34%, transparent); }
 .side-foot { flex: none; display: flex; align-items: center; gap: var(--sp-1); min-width: 0; height: var(--h-m); padding: 0 var(--sp-3); border-top: 1px solid var(--line); overflow: hidden; }
@@ -724,7 +725,6 @@ html[data-ui-size] :is(.menu-sub, .menu-hint, .menu-head, .menu-none) { font-siz
 .app.wide-status { padding-bottom: var(--h-m); } /* the bar's height: a control's and room either side of its capsules (--h-s) */
 .status.wide { position: absolute; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-page) + 1); height: var(--h-m); padding-left: var(--sp-4); }
 .app.full .status.wide { display: none; }
-.app.wide-status:has(.overlay) .status.wide { z-index: 9; } /* a dialog open: under its backdrop, as under the main area's */
 .app.wide-status.full { padding-bottom: 0; }
 .status .sb-foot { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; }
 .status .sb-foot .ib { width: 22px; height: 20px; min-height: 0; }
@@ -737,7 +737,7 @@ html[data-ui-size] :is(.menu-sub, .menu-hint, .menu-head, .menu-none) { font-siz
 .full-exit:hover { opacity: 1; }
 /* Settings: a page over the main column */
 .settings-page { position: absolute; inset: 0; z-index: var(--z-page); display: flex; flex-direction: column; background: var(--bg); }
-.main:has(> .settings-page) > .body { visibility: hidden; } /* nothing under a page shows through it (glass, a see-through theme) */
+.main[data-pages] > .body { visibility: hidden; } /* nothing under a page shows through it (glass, a see-through theme); data-pages avoids :has() on .main */
 .settings-head { height: 40px; flex: none; display: flex; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-4) 0 var(--sp-6); border-bottom: 1px solid var(--line); background: var(--side); -webkit-app-region: drag; }
 .settings-head button { -webkit-app-region: no-drag; }
 .electron.side-closed .settings-head { padding-left: 76px; }
@@ -1105,7 +1105,7 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 @keyframes ask-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 @media (prefers-reduced-motion: reduce) { .ask-overlay, .ask-box { animation: none; } }
 /* an extension's own dialog (Widgets.tsx WidgetModal): over pages, under the app's asks; with a UI kit element, its size */
-.ext-overlay { z-index: calc(var(--z-page) + 5); padding-top: 14vh; animation: ask-fade 0.12s ease-out; }
+.ext-overlay { z-index: calc(var(--z-dialog) + 1); padding-top: 14vh; animation: ask-fade 0.12s ease-out; }
 .ext-overlay:has(> .ext-modal.l) { padding-top: 4vh; }
 .modal.ext-modal { width: 420px; max-height: 80vh; padding: 0; border-radius: var(--r-l); animation: ask-in 0.14s ease-out; }
 .modal.ext-modal.s { width: 560px; }
@@ -1351,7 +1351,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .find button.on { color: var(--accent-ink); border-color: var(--accent); }
 
 /* sidebar resize handle */
-.side-handle { position: absolute; top: 0; bottom: 0; width: 7px; transform: translateX(-50%); cursor: col-resize; z-index: var(--z-dialog); }
+.side-handle { position: absolute; top: 0; bottom: 0; width: 7px; transform: translateX(-50%); cursor: col-resize; z-index: 5; }
 .side-handle:hover, .side-handle:active { background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; }
 /* its grab pill: a short glass capsule at its middle, faded in on hover and while dragged */
 .side-handle::after { content: ''; position: absolute; top: 50%; left: 50%; width: var(--sp-2); height: var(--h-l); translate: -50% -50%; border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent), var(--lift-1); opacity: 0; transition: opacity var(--t-fast) var(--ease-out); pointer-events: none; }
@@ -2369,7 +2369,7 @@ html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .narrow .board-col { max-width: none; flex: none; }
 .narrow .grid2 { grid-template-columns: 1fr; }
 .narrow .help-row { grid-template-columns: 1fr; gap: var(--sp-1); }
-.narrow .overlay { padding-top: var(--sp-4); z-index: calc(var(--z-toast) + 1); } /* z: over the full-screen panels (Info, side panel, Preview: z-toast), as Ship from ⌘K with Files open */
+.narrow .overlay { padding-top: var(--sp-4); } /* z: --z-dialog (35) is already over the full-screen panels (Info, side panel, Preview: --z-toast 30) */
 .narrow .tunnel-pop { width: calc(100vw - 16px); }
 /* 16px: iOS zooms into a smaller field it focuses */
 .narrow input, .narrow select, .narrow textarea, .narrow .xterm-helper-textarea { font-size: var(--fs-4) !important; }
@@ -3039,16 +3039,17 @@ html.away .dim-panes .pane.multi:not(.active) .pane-body { opacity: 1; } /* the 
 .bird-ws h3 .muted { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bird-ws-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bird-cards { display: flex; flex-direction: column; gap: var(--sp-4); }
-.bird-card { display: flex; flex-direction: column; min-width: 0; padding: 0; text-align: left; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: var(--cur-act); }
+.bird-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; text-align: left; font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: var(--cur-act); }
 .bird-card:hover { border-color: var(--muted); }
 .bird-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* needs you (Bird.tsx' why): a waiting agent amber with a slow glow, a done one not looked at green; the outline makes the
-   border 2px without moving the grid (an outline takes no room), and paints over the card's screen */
-.bird-card.needs-wait { border-color: var(--waiting); outline: 1px solid var(--waiting); animation: bird-glow 2.4s ease-in-out infinite; }
+   border 2px without moving the grid (an outline takes no room), and paints over the card's screen; ::after animates opacity only (GPU-composited) */
+.bird-card.needs-wait { border-color: var(--waiting); outline: 1px solid var(--waiting); }
+.bird-card.needs-wait::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 14px 2px color-mix(in srgb, var(--waiting) 45%, transparent); will-change: opacity; animation: bird-glow 2.4s ease-in-out infinite; }
 .bird-card.needs-done { border-color: var(--done); outline: 1px solid var(--done); }
-@keyframes bird-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--waiting) 0%, transparent); } 50% { box-shadow: 0 0 14px 2px color-mix(in srgb, var(--waiting) 45%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .bird-card.needs-wait { animation: none; box-shadow: 0 0 10px 1px color-mix(in srgb, var(--waiting) 35%, transparent); } }
-html[data-motion='none'] .bird-card.needs-wait { animation: none !important; box-shadow: 0 0 10px 1px color-mix(in srgb, var(--waiting) 35%, transparent); }
+@keyframes bird-glow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bird-card.needs-wait::after { animation: none; opacity: 0.75; } }
+html[data-motion='none'] .bird-card.needs-wait::after { animation: none !important; opacity: 0.75; }
 .bird-card.asleep { opacity: 0.6; }
 .bird-card-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); font-size: var(--fs-2); border-bottom: 1px solid var(--line); }
 .bird-card-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3103,32 +3104,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .ws-sep.tinted::after { border-top-color: color-mix(in srgb, var(--tab-c) 45%, transparent); }
 @media (hover: hover) { .ws-sep:hover .ws-acts { display: inline-flex; } }
 
-/* Settings › Resources: memory by tab */
-.res-total { display: flex; align-items: baseline; gap: var(--sp-5); flex-wrap: wrap; }
-.res-total b { font-size: var(--fs-5); font-variant-numeric: tabular-nums; }
-.res-total b.res-cpu { font-size: var(--fs-4); font-weight: 600; color: var(--muted); }
-.res-graph { display: flex; flex-direction: column; gap: var(--sp-2); margin: 10px 0 4px; }
-.res-graph svg { width: 100%; height: 56px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); }
-.res-graph polyline { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.res-graph .g-mem { stroke: var(--accent); }
-.res-graph .g-cpu { stroke: var(--running); }
-.res-graph i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; border-radius: var(--r-xs); }
-.res-graph i.g-mem { background: var(--accent); }
-.res-graph i.g-cpu { background: var(--running); }
-.res-head { display: flex; align-items: center; gap: var(--sp-4); margin: 8px 0 4px; }
-.res-rows { display: flex; flex-direction: column; }
-.res-row { display: grid; grid-template-columns: 14px 1fr 44px 76px 124px; gap: var(--sp-4); align-items: center; padding: var(--sp-3) var(--sp-2); border-top: 1px solid var(--line); cursor: var(--cur-act); }
-.res-rows > :first-child, .res-rows > :first-child > .res-row { border-top: none; }
-.res-row:hover { background: var(--hover); }
-.res-row.still { cursor: default; } .res-row.still:hover { background: none; } /* an asleep tab's: nothing to open */
-.res-name { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.res-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.res-bar { display: block; height: 2px; min-width: 1px; border-radius: var(--r-xs); background: var(--accent); opacity: 0.7; }
-.res-row .num, .res-procs .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.res-acts { display: flex; gap: var(--sp-3); justify-content: flex-end; }
-.res-procs { display: flex; flex-direction: column; gap: var(--sp-1); padding: 0 var(--sp-2) var(--sp-4) 28px; font-size: var(--fs-2); }
-.res-procs > div { display: grid; grid-template-columns: 1fr 44px 76px; gap: var(--sp-4); color: var(--muted); }
-.res-procs .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Settings › Resources (.res-*, .disk-*) and Remote access activity (.remote-log*) moved to settings.css (lazy) */
 .tab:is(.asleep, .ended) > span { opacity: 0.55; font-style: italic; } /* asleep (Settings › Resources): a look resumes it; an agent that ended: ⏎ */
 
 /* development mode's logs (panels.tsx Logs) */
@@ -4185,6 +4161,7 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .sp-change { content-visibility: auto; contain-intrinsic-block-size: auto 34px; }
 .rd-agent { content-visibility: auto; contain-intrinsic-block-size: auto 120px; }
 .board-card { content-visibility: auto; contain-intrinsic-block-size: auto 96px; }
+.palette-item { content-visibility: auto; contain-intrinsic-block-size: auto 34px; }
 
 /* U5: the Ship sheet: the files on the left, the words and switches on the right */
 .ship { display: flex; flex-direction: column; gap: var(--sp-4); min-height: 0; }
@@ -4212,11 +4189,6 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .ship-secrets { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-in); background: color-mix(in srgb, var(--waiting) 10%, transparent); } /* the secret check's finds, over the columns */
 .ship-secret { display: flex; gap: var(--sp-3); align-items: center; }
 .ship-secret .ship-name { flex: 1; }
-.disk-list { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 360px; overflow: auto; } /* Settings › Resources › Disk */
-.disk-row { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-1) 0; }
-.disk-row .res-name { flex: 1; min-width: 0; }
-.disk-project { padding-top: var(--sp-3); }
-.disk-tidy { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .reader-earlier { align-self: center; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: var(--muted); font-size: var(--fs-2); cursor: var(--cur-act); } /* the Reader's Load earlier messages */
 .reader-earlier:hover { color: var(--fg); background: var(--hover); }
 .reader-kept { align-self: center; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); border: 1px solid var(--line); } /* the Reader's chat read from Laki's copy */
@@ -4439,8 +4411,6 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .iso-var { display: flex; align-items: baseline; gap: var(--sp-4); } .iso-var code { flex: none; min-width: 22ch; font: var(--fs-2) var(--mono); }
 .iso-eg { margin-top: var(--sp-2); } .iso-eg-head { display: flex; align-items: center; justify-content: space-between; }
 .iso-eg pre { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-m); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }
-.remote-log { display: flex; flex-direction: column; gap: var(--sp-2); max-height: 360px; overflow-y: auto; padding: var(--sp-4) var(--sp-5); } /* D9: Settings › Remote access › Activity */
-.remote-log-row { display: flex; gap: var(--sp-4); align-items: baseline; } .remote-log-row > :last-child { min-width: 0; overflow-wrap: anywhere; }
 /* Q6: the voice bar's level meter, its buttons, nothing heard; the last transcripts over it */
 .voice-level { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); width: 23px; height: 14px; } /* 5 bars (PromptInput.tsx LevelBars) */
 .mic-test { display: flex; flex-direction: column; gap: var(--sp-3); }

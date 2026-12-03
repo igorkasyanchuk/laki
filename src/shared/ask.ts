@@ -266,14 +266,20 @@ export type AllowRule = { tool: string; pattern: string; addedAt: number; hits?:
 export const RULE_TOOLS = ['Bash', 'Edit', 'Write', 'MultiEdit', 'Read']
 const CHAIN = /[;&|`<>\n\\]|\$[({]|↵/ // more than one command, a redirect, a substitution, an escape: a prefix says nothing of the rest
 // a path glob as a pattern: ** any folders, * anything but a /, ? one character
+const globCache = new Map<string, RegExp>()
 function globRe(g: string) {
+  const cached = globCache.get(g)
+  if (cached) return cached
   let re = ''
   for (let i = 0; i < g.length; i++) {
     const c = g[i]
     if (c === '*' && g[i + 1] === '*') (re += g[i + 2] === '/' ? '(?:.*/)?' : '.*'), (i += g[i + 2] === '/' ? 2 : 1)
     else re += c === '*' ? '[^/]*' : c === '?' ? '[^/]' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&')
   }
-  return new RegExp(`^${re}$`)
+  const rx = new RegExp(`^${re}$`)
+  if (globCache.size > 500) globCache.clear()
+  globCache.set(g, rx)
+  return rx
 }
 // a rule's pattern as Laki takes it: a command (a prefix, or a glob with *) for Bash, a path glob in the worktree for
 // the file tools; '' when it isn't one (refused: a risky or chained command, a bare *, a path out of the worktree)

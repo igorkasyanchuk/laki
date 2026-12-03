@@ -12,7 +12,7 @@ import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, t
 import { accountNamed, homeDir } from './accounts.ts'
 import { changed, chatFile, findWs, keptChat, keptOnly, openPath, presetOf, state, wsLog } from './core.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries } from '../shared/spend.ts'
-import { dir } from './dir.ts'
+import { dir, inRig } from './dir.ts'
 import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, transcriptOf, type UseRec } from './share.ts'
 export type { McpCall }
 import { claudeWindows } from './usage.ts'
@@ -57,16 +57,18 @@ function readOn(file: string, t: { pos?: number }, fresh: () => void): string | 
   if (size < t.pos) (t.pos = 0), fresh() // written anew
   if (size - t.pos > SHARE_READ) t.pos = size - SHARE_READ // the line it lands in is cut off: JSON.parse skips it
   if (size === t.pos) return ''
-  const buf = Buffer.alloc(size - t.pos)
+  const buf = Buffer.allocUnsafe(size - t.pos)
   const fd = openSync(file, 'r')
+  let got = 0
   try {
-    readSync(fd, buf, 0, buf.length, t.pos)
+    got = readSync(fd, buf, 0, buf.length, t.pos)
   } finally {
     closeSync(fd)
   }
-  const cut = buf.lastIndexOf(10) + 1
+  const view = buf.subarray(0, got)
+  const cut = view.lastIndexOf(10) + 1
   t.pos += cut
-  return buf.subarray(0, cut).toString('utf8')
+  return view.subarray(0, cut).toString('utf8')
 }
 
 // Reader view: a claude or codex tab's chat as what was said (share.ts' chatOf), read on as it grows; v moves with it
@@ -124,7 +126,7 @@ function kidRead(f: string, fresh = false): { kid: Kid; at: number } | undefined
     let text: string
     try {
       // its task at its start, its end at its end: a longer one's head and tail
-      const part = (from: number, n: number) => (b => b.subarray(0, readSync(fd, b, 0, n, from)).toString('utf8'))(Buffer.alloc(n))
+      const part = (from: number, n: number) => (b => b.subarray(0, readSync(fd, b, 0, n, from)).toString('utf8'))(Buffer.allocUnsafe(n))
       text = st.size <= KID_READ ? part(0, st.size) : `${part(0, 256 << 10)}\n${part(st.size - KID_READ, KID_READ)}`
     } finally {
       closeSync(fd)
@@ -183,15 +185,16 @@ function keptSaid(agent: string, file: string): Said[] {
   try {
     const size = statSync(file).size
     const n = Math.min(size, SHARE_READ)
-    const buf = Buffer.alloc(n)
+    const buf = Buffer.allocUnsafe(n)
     const fd = openSync(file, 'r')
+    let got = 0
     try {
-      readSync(fd, buf, 0, n, size - n)
+      got = readSync(fd, buf, 0, n, size - n)
     } finally {
       closeSync(fd)
     }
     const said: Said[] = []
-    chatOf(agent, buf.toString('utf8'), said)
+    chatOf(agent, buf.subarray(0, got).toString('utf8'), said)
     return said.slice(-400)
   } catch {
     return []
@@ -209,14 +212,15 @@ export function bgLeft(tab: Tab): BgTask[] {
     const size = file ? (statSync(file, { throwIfNoEntry: false })?.size ?? 0) : 0
     if (!size) return []
     const n = Math.min(size, BG_READ)
-    const buf = Buffer.alloc(n)
+    const buf = Buffer.allocUnsafe(n)
     const fd = openSync(file!, 'r')
+    let got = 0
     try {
-      readSync(fd, buf, 0, n, size - n)
+      got = readSync(fd, buf, 0, n, size - n)
     } finally {
       closeSync(fd)
     }
-    return [...bgOf(buf.toString('utf8'), bgNew()).bg.values()]
+    return [...bgOf(buf.subarray(0, got).toString('utf8'), bgNew()).bg.values()]
   } catch {
     return [] // gone or unreadable meanwhile: the tab resumes all the same, nothing said
   }
@@ -235,14 +239,15 @@ export function bgOutput(p: { tab: string; id: string }) {
   const size = statSync(t.out, { throwIfNoEntry: false })?.size
   if (size === undefined) return { text: '', size: 0 }
   const n = Math.min(size, 64 << 10)
-  const buf = Buffer.alloc(n)
+  const buf = Buffer.allocUnsafe(n)
   const fd = openSync(t.out, 'r')
+  let got = 0
   try {
-    readSync(fd, buf, 0, n, size - n)
+    got = readSync(fd, buf, 0, n, size - n)
   } finally {
     closeSync(fd)
   }
-  return { text: buf.toString('utf8'), size, cut: size > n }
+  return { text: buf.subarray(0, got).toString('utf8'), size, cut: size > n }
 }
 
 // the meters (share.ts' meterOf): each claude and codex tab's context and what its chat used, its transcript read on
@@ -354,14 +359,20 @@ function extraFiles(tab: Tab, r: Pick<MeterRun, 'file' | 'kept' | 'kids'>): stri
 // (sessions/<y>/<m>/<d>), each file's first line read once (parents)
 const parents = new Map<string, string | null>() // a rollout's parent thread; null: none
 const THREAD = /-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i
-const head = Buffer.alloc(1 << 20)
+let head: Buffer | undefined
 function parentOf(f: string): string | null | undefined {
   if (parents.has(f)) return parents.get(f)
   let fd: number | undefined
   try {
     fd = openSync(f, 'r')
-    const n = readSync(fd, head, 0, head.length, 0)
-    const end = head.subarray(0, n).indexOf(10)
+    head ??= Buffer.allocUnsafe(64 << 10)
+    let n = readSync(fd, head, 0, head.length, 0)
+    let end = head.subarray(0, n).indexOf(10)
+    if (end < 0 && n === head.length && head.length < (1 << 20)) {
+      head = Buffer.allocUnsafe(1 << 20)
+      n = readSync(fd, head, 0, head.length, 0)
+      end = head.subarray(0, n).indexOf(10)
+    }
     if (end < 0 && n < head.length) return // its first line not written whole yet: looked at again
     const line = head.subarray(0, end < 0 ? 0 : end).toString('utf8')
     const p = /"type"\s*:\s*"session_meta"/.test(line) ? (/"parent_thread_id"\s*:\s*"([0-9a-f-]{36})"/i.exec(line)?.[1]?.toLowerCase() ?? null) : null
@@ -391,13 +402,15 @@ export function codexKids(file: string, id: string): string[] {
       for (const mo of ls(join(root, y)))
         if (`${y}/${mo}` >= from.slice(0, 7)) for (const d of ls(join(root, y, mo))) if (`${y}/${mo}/${d}` >= from) for (const x of ls(join(root, y, mo, d))) if (x.startsWith('rollout-') && x.endsWith('.jsonl')) files.push(join(root, y, mo, d, x))
   const ids = new Set([id.toLowerCase()])
+  const seen = new Set<string>([file])
   const out: string[] = []
   for (let grew = true; grew; ) {
     grew = false
     for (const f of files) {
-      if (f === file || out.includes(f)) continue
+      if (seen.has(f)) continue
       const p = parentOf(f)
       if (!p || !ids.has(p)) continue
+      seen.add(f)
       out.push(f)
       const t = THREAD.exec(f)?.[1]
       if (t) ids.add(t.toLowerCase())
@@ -582,7 +595,7 @@ const timeOf = (day: string) => (([y, m, d]) => new Date(y, m - 1, d).getTime())
 // written a moment later, once for every tab a tick read (and as the daemon stops: main.ts' shutdown)
 function daysLater() {
   if (daysT) return
-  daysT = setTimeout(daysWrite, 2000)
+  daysT = setTimeout(daysWrite, inRig() ? 2000 : 10_000)
   daysT.unref?.()
 }
 export function daysWrite() {
@@ -704,10 +717,11 @@ export function meterTick() {
   const archived = new Set(state.workspaces.filter(w => w.archived).map(w => w.id)) // nothing to read until it's back
   for (const t of state.tabs) if (t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'pi') && !archived.has(t.workspace)) any = meterRead(t) || any
   for (const t of state.tabs) if (t.kind === 'agent' && (t.preset === 'grok' || t.preset === 'gemini' || t.preset === 'opencode') && !archived.has(t.workspace)) any = otherRead(t) || any
-  for (const id of meters.keys()) if (!state.tabs.some(t => t.id === id)) meters.delete(id)
-  for (const id of piCtx.keys()) if (!state.tabs.some(t => t.id === id)) piCtx.delete(id)
-  agentDaysTidy(id => state.tabs.some(t => t.id === id)) // grok's and agy's, closed
-  for (const id of lines.keys()) if (!state.tabs.some(t => t.id === id)) lines.delete(id)
+  const liveTabs = new Set(state.tabs.map(t => t.id))
+  for (const id of meters.keys()) if (!liveTabs.has(id)) meters.delete(id)
+  for (const id of piCtx.keys()) if (!liveTabs.has(id)) piCtx.delete(id)
+  agentDaysTidy(id => liveTabs.has(id)) // grok's and agy's, closed
+  for (const id of lines.keys()) if (!liveTabs.has(id)) lines.delete(id)
   if (any) changed()
 }
 // Grok's, Antigravity's and OpenCode's chats (agentUsage.ts): each answer into the ledger, under the tab's workspace
@@ -723,12 +737,23 @@ function otherRead(t: Tab) {
 const WINDOW = 200e3 // claude's context unless its model says [1m] (its transcript doesn't say)
 // claude's own settings, as it reads them (the workspace's local, then its project's, then yours: its account's folder):
 // a model made [1m] there (opus[1m]) runs a 1M window. ponytail: not ANTHROPIC_MODEL in an env
+const claudeModelCache = new Map<string, { mtime: number; model?: string }>()
+function claudeModelOf(f: string): string | undefined {
+  const mtime = statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? -1
+  const had = claudeModelCache.get(f)
+  if (had?.mtime === mtime) return had.model
+  const m = mtime < 0 ? undefined : readJson<{ model?: unknown }>(f)?.model
+  const model = typeof m === 'string' && m ? m : undefined
+  if (claudeModelCache.size > 200) claudeModelCache.clear()
+  claudeModelCache.set(f, { mtime, model })
+  return model
+}
 function claudeBig(tab: Tab) {
   const path = state.workspaces.find(w => w.id === tab.workspace)?.path
   const files = [...(path ? ['settings.local.json', 'settings.json'].map(f => join(path, '.claude', f)) : []), join(accountNamed(tab.account)?.dir ?? homeDir('claude'), 'settings.json')]
   for (const f of files) {
-    const m = readJson<{ model?: unknown }>(f)?.model
-    if (typeof m === 'string' && m) return /\[1m\]/i.test(m)
+    const m = claudeModelOf(f)
+    if (m) return /\[1m\]/i.test(m)
   }
   return false
 }
@@ -847,6 +872,8 @@ export function todayView(): Today | undefined {
   todayFlush()
   const chats = Object.values(spentNow().chats)
   if (!chats.length) return
+  const wsById = new Map(state.workspaces.map(y => [y.id, y]))
+  const privProj = new Set(state.projects.filter(p => p.private).map(p => p.id))
   const ws = new Map<string, { ws: string; name?: string; tokens: number; cost: number }>()
   const none = new Map<string, number>()
   let tokens = 0
@@ -857,7 +884,8 @@ export function todayView(): Today | undefined {
     if (c.ws) {
       const x = ws.get(c.ws) ?? { ws: c.ws, tokens: 0, cost: 0 }
       ws.set(c.ws, x)
-      x.name = state.workspaces.some(y => y.id === c.ws) ? nameOf(c.ws) : (c.name ?? x.name) // its name now (none if private), a removed one's as it was kept
+      const live = wsById.get(c.ws)
+      x.name = live ? (!live.private && !privProj.has(live.project) ? live.name || live.id : undefined) : (c.name ?? x.name) // its name now (none if private), a removed one's as it was kept
       w = x
     }
     for (const [model, r] of Object.entries(c.models)) {
@@ -990,13 +1018,14 @@ function spendOf(t: Tab, f: string, cwd: string): SpendEntry[] {
   let kept = spendKept.get(f)
   if (kept?.size !== size && !(kept && Date.now() - kept.at < SPEND_AGAIN)) {
     const fd = openSync(f, 'r')
-    const buf = Buffer.alloc(Math.min(size, SPEND_READ))
+    const buf = Buffer.allocUnsafe(Math.min(size, SPEND_READ))
+    let got = 0
     try {
-      readSync(fd, buf, 0, buf.length, size - buf.length)
+      got = readSync(fd, buf, 0, buf.length, size - buf.length)
     } finally {
       closeSync(fd)
     }
-    kept = { size, at: Date.now(), entries: spendEntries(t.preset!, buf.toString('utf8'), cwd) }
+    kept = { size, at: Date.now(), entries: spendEntries(t.preset!, buf.subarray(0, got).toString('utf8'), cwd) }
     spendKept.delete(f)
     spendKept.set(f, kept)
     if (spendKept.size > 200) spendKept.delete(spendKept.keys().next().value!)

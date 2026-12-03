@@ -23,7 +23,7 @@ const ORPHAN = Number(process.env.LAKI_PTY_ORPHAN_MS) || 72 * 3600_000 // no dae
 const VERSION = Number(process.env.LAKI_PTY_VERSION) || PTY_PROTO // tests': a host of another version
 const SIGNALS = new Set(['SIGHUP', 'SIGKILL', 'SIGINT', 'SIGTERM'])
 
-type P = { id: string; pty: ReturnType<typeof pty.spawn>; cols: number; rows: number; buf: string[]; size: number; start: number; exit?: number; last: number; subs: Set<Socket> }
+type P = { id: string; pty: ReturnType<typeof pty.spawn>; cols: number; rows: number; buf: string[]; head: number; size: number; start: number; exit?: number; last: number; subs: Set<Socket> }
 const ptys = new Map<string, P>()
 const socks = new Set<Socket>()
 let quiet = Date.now() // when the last daemon left or the last terminal ended
@@ -76,16 +76,21 @@ const ops: Record<string, (s: Socket, m: any) => void> = {
     } catch (e) {
       return send(s, { ev: 'exit', id, code: 1, error: (e as Error).message })
     }
-    const p: P = { id, pty: t, cols, rows, buf: [], size: 0, start: 0, last: Date.now(), subs: new Set([s]) }
+    const p: P = { id, pty: t, cols, rows, buf: [], head: 0, size: 0, start: 0, last: Date.now(), subs: new Set([s]) }
     ptys.set(id, p)
     t.onData(d => {
       const at = p.start + p.size
       p.buf.push(d)
       p.size += d.length
-      while (p.size > RING && p.buf.length > 1) {
-        const old = p.buf.shift()!
+      while (p.size > RING && p.buf.length - p.head > 1) {
+        const old = p.buf[p.head]
+        p.buf[p.head++] = ''
         p.size -= old.length
         p.start += old.length
+      }
+      if (p.head > 1024 && p.head * 2 >= p.buf.length) {
+        p.buf = p.buf.slice(p.head)
+        p.head = 0
       }
       p.last = Date.now()
       for (const c of p.subs) send(c, { ev: 'data', id, at, d })
@@ -103,7 +108,7 @@ const ops: Record<string, (s: Socket, m: any) => void> = {
     if (!p) return send(s, { re: m.re, ev: 'attached', id: m.id, gone: true })
     const want = Number(m.from) || 0
     let from = Math.max(p.start, Math.min(want, p.start + p.size))
-    let d = p.buf.join('').slice(from - p.start)
+    let d = (p.head ? p.buf.slice(p.head) : p.buf).join('').slice(from - p.start)
     const cut = want < p.start
     if (cut) {
       const i = d.slice(0, CLEAN_IN).search(/[\n\x1b]/)

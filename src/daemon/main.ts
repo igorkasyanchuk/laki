@@ -19,13 +19,13 @@ import { readCapped, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, API, HIDDEN, isAgent, isHiddenEvent, MASK, masked, maskSettings, neverAsks, onlyProjects, type Project, recorded, type Settings, type Tab, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, API, HIDDEN, isAgent, isHiddenEvent, MASK, masked, maskSettings, neverAsks, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { manifestOf } from '../shared/pwa.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
 import { getPublic } from './netAddr.ts'
-import { viewDiff } from '../shared/viewPatch.ts'
+import { type Sent, viewDiff } from '../shared/viewPatch.ts'
 import { artBlocked, artCsp, artHostOk } from '../shared/artHosts.ts'
 import * as core from './core.ts'
 import * as agentCliMod from './agentCli.ts'
@@ -2166,7 +2166,7 @@ function toolTally(method: string, params: unknown, known: Tab | undefined, how:
 const running: string[] = []
 let begun = new Set<string>()
 let begunBefore = new Set<string>()
-const TICK = 100
+const TICK = Math.min(500, Math.max(50, Math.floor((Number(process.env.LAKI_LOOP_REPORT_MS) || 2000) / 4)))
 let tickAt = performance.now()
 let worst = 0
 setInterval(() => {
@@ -2203,7 +2203,7 @@ async function once(c: core.Conn | undefined, cid: string, run: () => Promise<un
 }
 // the busy calls that only touch the view's own state (an agent's hooks, keys, what you looked at, a pane's size): their
 // save waits its SAVE_MS with the rest (stateSave.ts); any other call's answer comes once what it changed is written
-const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping'])
+const SAVE_LATER = new Set(['hook', 'input', 'resize', 'seen', 'unread', 'tabFocus', 'layoutSet', 'layoutMove', 'progress', 'view', 'detach', 'ping', 'presence', 'chatRead', 'widgetLogs', 'diff', 'termHeld', 'widgetRender', 'widgetRuns', 'usage', 'usageDays', 'resources', 'alerts', 'aiState'])
 const flushSave = () => {
   try {
     core.saveFlush()
@@ -2570,21 +2570,26 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
         // a stalled client (asleep, hung): drop it rather than buffer without bound; it reconnects and
         // re-attaches from a snapshot
         if (ws.bufferedAmount > 32 << 20) return ws.terminate()
-        const isState = typeof msg === 'string' ? msg.startsWith('{"ev":"state"') : (msg as any)?.ev === 'state'
+        const isState = typeof msg === 'string' ? msg.startsWith('{"ev":"state"') : (msg as { ev?: unknown })?.ev === 'state'
         // S7: in Recording mode a private workspace's events (its turns, asks, notices, output) as its state: none
         if (!isState && agent && core.state.settings?.recording && isHiddenEvent(typeof msg === 'string' ? JSON.parse(msg) : msg, core.state)) return
         if (isState && !known) return
-        const yours = isState && mineNow() // a state only: termOk per message would run on every byte of a screen
-        if (isState && (!yours || (agent && core.state.settings?.recording)))
-          msg = (m => ({ ...m, view: (v => (far && v.remote ? { ...v, remote: { ...v.remote, level: remoteMod.levelOf(c.device) } } : v))((v => (yours ? v : masked(v)))(agent ? recorded(m.view) : m.view)) }))(typeof msg === 'string' ? JSON.parse(msg) : msg) // D7: a remote page's own access
-        if (isState && c.patch) {
-          // P2: what changed since its last, as this client sees it (masked or not); the whole view first (hello)
-          const d = viewDiff(c.sent, (typeof msg === 'string' ? JSON.parse(msg) : msg).view)
-          c.sent = d.sent
-          if (!d.msg) return
-          msg = d.msg
+        if (isState) {
+          const m = (typeof msg === 'string' ? JSON.parse(msg) : msg) as { ev: 'state'; view: View; snap?: Sent; json?: string }
+          const yours = mineNow() // a state only: termOk per message would run on every byte of a screen
+          const needsMask = !yours || (agent && !!core.state.settings?.recording)
+          const view = needsMask
+            ? (v => (far && v.remote ? { ...v, remote: { ...v.remote, level: remoteMod.levelOf(c.device) } } : v))((v => (yours ? v : masked(v)))(agent ? recorded(m.view) : m.view))
+            : m.view
+          if (c.patch) {
+            // P2: what changed since its last, as this client sees it (masked or not); the whole view first (hello)
+            const d = viewDiff(c.sent, view as unknown as Record<string, unknown>, needsMask ? undefined : m.snap)
+            c.sent = d.sent
+            if (!d.msg) return
+            msg = d.msg
+          } else msg = needsMask ? { ev: 'state', view } : (m.json ??= JSON.stringify({ ev: 'state', view }))
         }
-        const text = typeof msg === 'string' ? msg : JSON.stringify(msg) // a string: JSON already (core's state, made once for all)
+        const text = typeof msg === 'string' ? msg : JSON.stringify(msg)
         ws.send(ch ? ch.seal(text) : text) // S14: remote access's, sealed
       },
     }
@@ -2659,6 +2664,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     })
     ws.on('close', () => {
       core.clients.delete(c)
+      cids.delete(`conn ${c.id}`)
       if (wrappers.has(c)) wrapperSet(c, false) // the last wrapping window gone: plain from now (keychain.ts)
       for (const s of core.sessions.values()) s.detach(c)
     })

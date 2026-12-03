@@ -16,31 +16,44 @@ export type Sent = { keys: Map<string, string>; items: Record<ItemKey, Map<strin
 const isItems = (k: string): k is ItemKey => (ITEMS as readonly string[]).includes(k)
 const listOf = (v: Obj, k: ItemKey) => (Array.isArray(v[k]) ? (v[k] as Item[]) : [])
 
-// the message for this view, given what the client got last (none: the whole view), and what it has after it; no
-// message when nothing changed
-export function viewDiff(last: Sent | undefined, v: Obj): { msg?: ViewMsg; sent: Sent } {
+// a view's serialized snapshot (keys + item maps + order), built once per broadcast and reused across unmasked clients
+export function viewSnap(v: Obj): Sent {
   const sent: Sent = { keys: new Map(), items: { workspaces: new Map(), tabs: new Map() }, order: { workspaces: '', tabs: '' } }
-  const patch: Obj = {}
-  const items: ViewMsg['items'] = {}
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue
     if (isItems(k)) {
       const list = listOf(v, k)
-      const set = list.filter(it => {
-        const j = JSON.stringify(it)
-        sent.items[k].set(it.id, j)
-        return last?.items[k].get(it.id) !== j
-      })
+      for (const it of list) sent.items[k].set(it.id, JSON.stringify(it))
       sent.order[k] = list.map(it => it.id).join('\0')
-      const moved = last?.order[k] !== sent.order[k]
-      if (set.length || moved) items[k] = { set, ...(moved && { order: list.map(it => it.id) }) }
-      continue
-    }
-    const j = JSON.stringify(x)
-    sent.keys.set(k, j)
-    if (last?.keys.get(k) !== j) patch[k] = x
+    } else sent.keys.set(k, JSON.stringify(x))
   }
+  return sent
+}
+
+export function sentEqual(a: Sent | undefined, b: Sent): boolean {
+  if (!a || a.keys.size !== b.keys.size) return false
+  for (const k of ITEMS) {
+    if (a.order[k] !== b.order[k] || a.items[k].size !== b.items[k].size) return false
+    for (const [id, j] of b.items[k]) if (a.items[k].get(id) !== j) return false
+  }
+  for (const [k, j] of b.keys) if (a.keys.get(k) !== j) return false
+  return true
+}
+
+// the message for this view, given what the client got last (none: the whole view), and what it has after it; no
+// message when nothing changed. snap: precomputed viewSnap(v) when broadcasting an unmasked view
+export function viewDiff(last: Sent | undefined, v: Obj, snap?: Sent): { msg?: ViewMsg; sent: Sent } {
+  const sent = snap ?? viewSnap(v)
   if (!last) return { msg: { ev: 'state', view: v }, sent }
+  const patch: Obj = {}
+  const items: ViewMsg['items'] = {}
+  for (const [k, j] of sent.keys) if (last.keys.get(k) !== j) patch[k] = v[k]
+  for (const k of ITEMS) {
+    const list = listOf(v, k)
+    const set = list.filter(it => last.items[k].get(it.id) !== sent.items[k].get(it.id))
+    const moved = last.order[k] !== sent.order[k]
+    if (set.length || moved) items[k] = { set, ...(moved && { order: list.map(it => it.id) }) }
+  }
   const gone = [...last.keys.keys()].filter(k => !sent.keys.has(k))
   if (!Object.keys(patch).length && !gone.length && !Object.keys(items).length) return { sent }
   return { msg: { ev: 'state', patch, ...(gone.length && { gone }), ...(Object.keys(items).length && { items }) }, sent }

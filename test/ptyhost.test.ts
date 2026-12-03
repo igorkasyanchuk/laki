@@ -405,3 +405,19 @@ test("R9: an install from before keeps the pty host off until it answers its one
   again.close()
   delete rig.env.LAKI_TEST_ASK_PTY
 })
+
+test('proto frame/reader: split header, multi-chunk payload, coalesced frames, multibyte utf-8, empty chunk', () => {
+  const msgs = [{ op: 'a', text: 'привіт 🚀' }, { op: 'b', big: 'x'.repeat(20000) }, { op: 'c', n: 3 }]
+  const wire = Buffer.concat(msgs.map(frame))
+  const got: unknown[] = []
+  const feed = reader(m => got.push(m))
+  feed(Buffer.alloc(0))
+  // feed 2 bytes (split header), 3 bytes, then irregular chunks through the large payload and coalesced tail
+  let i = 0
+  for (const step of [2, 3, 1, 7, 1024, 4096, 8192, wire.length]) {
+    if (i >= wire.length) break
+    feed(wire.subarray(i, Math.min(wire.length, i + step)))
+    i += step
+  }
+  assert.deepEqual(got, msgs)
+})
