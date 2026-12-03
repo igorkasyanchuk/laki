@@ -247,6 +247,32 @@ export function inline(s: string): Inline[] {
   return out
 }
 
+// #10: PR and issue numbers in an answer's text (Reader's; never in code or a link: the caller's): owner/repo#12, #812
+// and "PR 812", "PRs 812 and 815", "issue 12" on the workspace's repo (none: only owner/repo#12). A PR named so goes to
+// /pull/, else /issues/ (GitHub, and ghCard, send a PR's on). "PR 12, 2024" (a date after a comma) stays text
+export type GhRef = { text: string; href: string }
+const REFS = /(?<![\w&#/.-])(?:([\w.-]+\/[\w.-]+)?#([1-9]\d{0,6})(?![\w-])|\b(PRs?|pull requests?|issues?)\s+(#?[1-9]\d{0,6}(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|&)\s+)#?[1-9]\d{0,6})*)(?![\w-]))/gi
+export const REF_HINT = /#[1-9]|\b(?:PRs?|pull requests?|issues?)\s+#?[1-9]/i
+export function ghRefs(s: string, repo?: string): (string | GhRef)[] {
+  const out: (string | GhRef)[] = []
+  let at = 0
+  const ref = (text: string, n: string, r: string | undefined, pull: boolean, i: number) => {
+    if (!r) return
+    out.push(s.slice(at, i), { text, href: `https://github.com/${r}/${pull ? 'pull' : 'issues'}/${n}` })
+    at = i + text.length
+  }
+  for (const m of s.matchAll(REFS)) {
+    if (m[2]) ref(m[0], m[2], m[1] ?? repo, false, m.index)
+    else if (!/,\s*(?:19|20)\d\d(?!\d)/.test(m[4])) {
+      const pull = !/^issue/i.test(m[3])
+      const from = m.index + m[0].length - m[4].length
+      for (const n of m[4].matchAll(/#?([1-9]\d{0,6})/g)) ref(n[0], n[1], repo, pull, from + n.index)
+    }
+  }
+  out.push(s.slice(at))
+  return out.filter(x => x !== '')
+}
+
 // ---------- as HTML text (a shared tab's page, the UI kit's markdown element): every string escaped (the tree holds no
 // HTML); links http(s) and mailto only
 export const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)

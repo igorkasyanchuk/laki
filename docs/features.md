@@ -186,6 +186,8 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Safe mode**: after the daemon stops three times in a row in its first minute, Laki starts nothing on its own
   (extensions, scheduled tasks, workflows, the PR and port scans) until you pick on its banner: *Turn on without* what
   ran before the crash, or *Turn everything on*. Terminals and agents work meanwhile.
+- **PR and issue links in answers**: in Reader, #812, owner/repo#12, *PR 812* and *PRs 812 and 815* in an agent's answer
+  link to the project's PRs and issues on GitHub, with the hover card (state, checks, author).
 - **Dev servers on a new page**: a new, empty Browsers page lists the dev servers running in your workspaces, by project,
   each with its workspace, port, name and process; a click opens it there.
 - **Hidden browser pages**: an optional memory budget unloads the oldest Browsers page you aren't on; it never touches one playing,

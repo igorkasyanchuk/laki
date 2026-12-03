@@ -576,7 +576,10 @@ are tested in `test/units-more.test.ts`.
   with Settings' agent), *Ask Laki AI* (`aiAsk` with `whereNow`), the pill shown with ⌥ alone when no agent can be
   replied to), text.ts `replyText`: *From
   <tab>:* (*your output* from its own), the quote fenced, the words). A link's hover card (`LinkPeek.tsx`, 400 ms on,
-  500 ms to reach it; `peekOf`: a GitHub PR or issue link, `ghCard`; an image, by extension; a Markdown file, `MD`, or
+  500 ms to reach it; `peekOf`: a GitHub PR or issue link, `ghCard`, a PR's checks in a word (`checks`), an issue link that
+  is a PR the PR's card; the Reader's answers too: markdown.ts `ghRefs` splits their text (#812, owner/repo#12, PR 812,
+  PRs 812 and 815, issue 12; not *PR 12, 2024*, never in code or a link's words: the `GhRepo` context, the project's
+  `ghRepo` through `ReaderApi.repo`) into MarkdownView `GhLink`s; an image, by extension; a Markdown file, `MD`, or
   a plain text one, `TEXT` (JSON, pretty-printed by `textShown` when it parses; logs, CSV, YAML, TOML, XML, a diff; no
   `.env`), a local path only, drawn by MarkdownView's `Markdown` or as text in a `<pre>` (never HTML; its first 30,000
   characters; the card 540 wide, a picture up to 504 × 360; App's `peekText`, `peekFile` as

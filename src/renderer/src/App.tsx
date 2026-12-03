@@ -2131,6 +2131,7 @@ export function App() {
     ) : null
   const onePane = !group || tabsOf(group).length < 2
   const readerApi: ReaderApi = {
+    repo: ws => projOf(view?.workspaces.find(w => w.id === ws))?.ghRepo, // #10: an answer's #812 links to it
     dismiss: tab => call('failDismiss', { tab }),
     draft: (tab, text) => api.call('tabDraft', { tab, text: text && maskSecrets(text) }), // a pasted secret kept masked (secretHint)
     setMode: (tab, mode) => call('tabMode', { tab, mode }),

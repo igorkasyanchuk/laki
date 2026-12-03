@@ -12,7 +12,7 @@ import { Glyph } from './Glyph'
 import { ask, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu } from './ui'
 import { still } from './motion'
 import { Modal } from './panels'
-import { FileRefs, linkify, Markdown, RunCode, UiBlocks } from './MarkdownView'
+import { FileRefs, GhRepo, linkify, Markdown, RunCode, UiBlocks } from './MarkdownView'
 import { clean } from './Widgets'
 import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
@@ -40,7 +40,7 @@ type BgTask = { id: string; kind: 'agent' | 'shell'; name: string; out?: string 
 type BgOut = { text: string; size: number; cut?: boolean }
 // an MCP App (the daemon's mcpApps.ts): a tool call's app, under the said line it's in (at); src: its page on the daemon
 type App = { id: string; at: number; server: string; tool: string; src: string; input: unknown; result?: unknown; error?: boolean }
-export type ReaderApi = { explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
+export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; appCall?: (tab: string,
@@ -335,6 +335,8 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     const t = wait > 0 ? setTimeout(read, wait) : (read(), undefined)
     return () => clearTimeout(t)
   }, [tab.id, said?.length])
+  const repo = api.repo?.(tab.workspace)
+  const ghRepo = useMemo(() => ({ repo }), [repo])
   const fileRefs = useMemo(() => {
     if (!known || !api.openAt) return undefined
     const has = (p: string) => (q => (known.files.has(q) ? q : undefined))(known.root && p.startsWith(`${known.root}/`) ? p.slice(known.root.length + 1) : p.replace(/^\.\//, ''))
@@ -407,6 +409,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     <UiBlocks.Provider value={uiDraw}>
     <RunCode.Provider value={runCode}>
     <FileRefs.Provider value={fileRefs}>
+    <GhRepo.Provider value={ghRepo}>
     <div className={fading ? 'reader rd-live' : 'reader'}>
       {(said?.filter(x => x.who === 'you').length ?? 0) > 1 && (
         <div className="rd-jump">
@@ -577,6 +580,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
         </Modal>
       )}
     </div>
+    </GhRepo.Provider>
     </FileRefs.Provider>
     </RunCode.Provider>
     </UiBlocks.Provider>

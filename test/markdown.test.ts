@@ -1,7 +1,7 @@
 // The file preview's Markdown (src/renderer/src/markdown.ts): blocks and inline marks as a tree
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inline, lineBreaks, markdown, markdownHtml } from '../src/shared/markdown.ts'
+import { ghRefs, inline, lineBreaks, markdown, markdownHtml } from '../src/shared/markdown.ts'
 
 test('markdown blocks', () => {
   const md = markdown(
@@ -143,4 +143,17 @@ test('tableAs: Copy a table as Markdown, CSV or HTML', async () => {
   assert.match(h, /<td style="text-align:left"><code>\/login<\/code><\/td>/)
   assert.match(h, /a &#34;b&#34; \| c/)
   assert.doesNotMatch(tableAs(markdown('| a |\n|---|\n| <script>x</script> |')[0] as any, 'html'), /<script>/, 'escaped')
+})
+
+test("ghRefs: an answer's #812, owner/repo#12, PR 812, PRs 812 and 815, issue 12 as GitHub links; a date, C#7, a path's and no repo's stay text", () => {
+  const at = (n: number, k = 'issues', r = 'me/laki') => `https://github.com/${r}/${k}/${n}`
+  assert.deepEqual(ghRefs('Fixed in #812, see acme/api#12.', 'me/laki'), ['Fixed in ', { text: '#812', href: at(812) }, ', see ', { text: 'acme/api#12', href: at(12, 'issues', 'acme/api') }, '.'])
+  assert.deepEqual(ghRefs('PRs 812 and 815 are open', 'me/laki'), ['PRs ', { text: '812', href: at(812, 'pull') }, ' and ', { text: '815', href: at(815, 'pull') }, ' are open'])
+  assert.deepEqual(ghRefs('PRs 812, 815 and #820', 'me/laki').filter(x => typeof x !== 'string').map(x => (x as { text: string }).text), ['812', '815', '#820'])
+  assert.deepEqual(ghRefs('issue 12 and pull request 13', 'me/laki'), ['issue ', { text: '12', href: at(12) }, ' and pull request ', { text: '13', href: at(13, 'pull') }])
+  for (const t of ['Released PR 12, 2024', 'C#7 and abc#12', 'see src/foo/bar#12', 'color #0a0', 'a&#12;'])
+    assert.deepEqual(ghRefs(t, 'me/laki'), [t], t)
+  assert.deepEqual(ghRefs('no repo #5 but o/r#6'), ['no repo #5 but ', { text: 'o/r#6', href: at(6, 'issues', 'o/r') }])
+  // in code and in a link it's never text the Reader splits: inline() keeps those apart
+  assert.deepEqual(inline('`#812` and [PR 9](https://x.y)').map(x => (typeof x === 'string' ? 'text' : x.t)), ['code', 'text', 'a'])
 })

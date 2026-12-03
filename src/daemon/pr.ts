@@ -1202,13 +1202,15 @@ export function ghCard(o: { url: string }): Promise<GhCard> {
   if (kept && Date.now() - kept.at < 60e3) return kept.card
   if (ghCards.size > 200) ghCards.clear() // ponytail: a terminal's links, a minute each: none kept long
   const pr = kind === 'pull'
-  const fields = pr ? 'number,title,state,isDraft,author,additions,deletions,changedFiles,updatedAt,labels,reviewDecision' : 'number,title,state,author,labels,updatedAt,comments'
+  const fields = pr ? 'number,title,state,isDraft,author,additions,deletions,changedFiles,updatedAt,labels,reviewDecision,statusCheckRollup' : 'number,title,state,author,labels,updatedAt,comments,url'
   ghCount([pr ? 'pr' : 'issue', 'view'])
   const card = run('gh', [pr ? 'pr' : 'issue', 'view', url, '--json', fields], { timeout: 20000 }).then(
-    ({ stdout }): GhCard => {
+    ({ stdout }): GhCard | Promise<GhCard> => {
       const j = JSON.parse(stdout)
+      if (!pr && GH_LINK.exec(String(j.url ?? ''))?.[3] === 'pull') return ghCard({ url: j.url }) // #10: #812 was a PR: its card
+      const checks = pr ? checksOf(newest(j.statusCheckRollup ?? []).map(checkOf)) : ''
       const labels = Array.isArray(j.labels) ? (j.labels as object[]).map(labelOf).filter(l => l.name) : []
-      return { kind: pr ? 'pr' : 'issue', repo: `${owner}/${repo}`, url, number: Number(j.number) || Number(n), title: String(j.title ?? ''), state: String(j.state ?? '').toLowerCase(), ...(j.isDraft === true && { draft: true }), ...(j.author?.login && { author: String(j.author.login) }), ...(j.updatedAt && { at: String(j.updatedAt) }), ...(labels.length && { labels }), ...(pr && { add: Number(j.additions) || 0, del: Number(j.deletions) || 0, files: Number(j.changedFiles) || 0 }), ...(j.reviewDecision && { review: String(j.reviewDecision) }), ...(Array.isArray(j.comments) && { comments: j.comments.length }) }
+      return { kind: pr ? 'pr' : 'issue', repo: `${owner}/${repo}`, url, number: Number(j.number) || Number(n), title: String(j.title ?? ''), state: String(j.state ?? '').toLowerCase(), ...(j.isDraft === true && { draft: true }), ...(j.author?.login && { author: String(j.author.login) }), ...(j.updatedAt && { at: String(j.updatedAt) }), ...(labels.length && { labels }), ...(pr && { add: Number(j.additions) || 0, del: Number(j.deletions) || 0, files: Number(j.changedFiles) || 0 }), ...(j.reviewDecision && { review: String(j.reviewDecision) }), ...(checks && { checks }), ...(Array.isArray(j.comments) && { comments: j.comments.length }) }
     },
     e => {
       ghCards.delete(url) // a failure isn't kept: Retry asks again

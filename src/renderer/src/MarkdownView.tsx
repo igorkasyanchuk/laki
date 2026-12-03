@@ -6,7 +6,10 @@ import { openExternal } from './api'
 import { highlight } from './highlight'
 import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
 import { Icon, type MenuItem, useMenu, useNear } from './ui'
-import { type Block, type Inline, markdown, type Table, tableAs } from '../../shared/markdown'
+import { type Block, ghRefs, type Inline, markdown, REF_HINT, type Table, tableAs } from '../../shared/markdown'
+import type { GhRef } from '../../shared/markdown'
+import { LinkPeek } from './LinkPeek'
+import type { Peek } from './LinkPeek'
 
 // a Markdown file as the page it's written to be (markdown.ts' tree, as React nodes: nothing in it is HTML); links
 // open in the browser, images show as links (a preview fetches nothing)
@@ -60,6 +63,30 @@ function Prose({ text }: { text: string }) {
   }
   out.push(text.slice(at))
   return <>{out}</>
+}
+// #10: an answer's PR and issue numbers (markdown.ts ghRefs) as links to GitHub with its hover card (LinkPeek), where
+// the Reader says the workspace's repo ({} with none: owner/repo#12 only); off in a link's words and everywhere else
+export const GhRepo = createContext<{ repo?: string } | undefined>(undefined)
+function Refs({ text }: { text: string }) {
+  const gh = useContext(GhRepo)
+  const parts = gh ? ghRefs(text, gh.repo) : [text]
+  return <>{parts.map((p, i) => (typeof p !== 'string' ? <GhLink key={i} r={p} /> : p.includes('/') ? <Prose key={i} text={p} /> : p))}</>
+}
+function GhLink({ r }: { r: GhRef }) {
+  const [peek, setPeek] = useState<Peek | null>(null)
+  const show = useRef(0)
+  const hide = useRef(0)
+  useEffect(() => () => (clearTimeout(show.current), clearTimeout(hide.current)), [])
+  const off = () => (clearTimeout(show.current), clearTimeout(hide.current), (hide.current = window.setTimeout(() => setPeek(null), 500))) // time to reach the card
+  return (
+    <>
+      <a className="md-ref" href={r.href} onClick={e => (e.preventDefault(), openExternal(r.href))} onMouseLeave={off}
+        onMouseEnter={e => (clearTimeout(hide.current), clearTimeout(show.current), (({ clientX: x, clientY: y }) => (show.current = window.setTimeout(() => setPeek({ uri: r.href, x, y }), 400)))(e))}>
+        {r.text}
+      </a>
+      {peek && <LinkPeek peek={peek} onEnter={() => clearTimeout(hide.current)} onLeave={off} onOpen={() => {}} />}
+    </>
+  )
 }
 function Code({ text, lang }: { text: string; lang?: string }) {
   const chat = useContext(InChat)
@@ -461,7 +488,7 @@ function MdTable({ b }: { b: Table }) {
   )
 }
 function mdInline(x: Inline, k: number): React.ReactNode {
-  if (typeof x === 'string') return x.includes('/') ? <Prose key={k} text={x} /> : x
+  if (typeof x === 'string') return REF_HINT.test(x) ? <Refs key={k} text={x} /> : x.includes('/') ? <Prose key={k} text={x} /> : x
   switch (x.t) {
     case 'code': // a web address in backticks: a link still; a file's path: its link where the chat knows the files
       return /^https?:\/\/\S+$/.test(x.text) ? webLink(x.text, k, <code>{x.text}</code>) : pathAt(x.text) ? <FileRef key={k} text={x.text} code /> : <code key={k}>{x.text}</code>
@@ -478,7 +505,7 @@ function mdInline(x: Inline, k: number): React.ReactNode {
       const href = x.t === 'a' ? x.href : x.src
       const web = /^(https?:|mailto:|laki:)/i.test(href) // a relative one is a file of the repo: opened where the chat knows the files, else shown, not followed; laki://: in the app
       // a link's own words: no file links in them (a click would open the file, then follow this link too)
-      const kids = x.t === 'a' ? <FileRefs.Provider value={undefined}>{x.kids.map(mdInline)}</FileRefs.Provider> : `🖼 ${x.alt || 'image'}`
+      const kids = x.t === 'a' ? <FileRefs.Provider value={undefined}><GhRepo.Provider value={undefined}>{x.kids.map(mdInline)}</GhRepo.Provider></FileRefs.Provider> : `🖼 ${x.alt || 'image'}`
       if (!web && x.t === 'a' && pathAt(href)) return <FileRef key={k} text={href} kids={kids} />
       return (
         <a key={k} href={web ? href : undefined} data-tip={href} onClick={e => (e.preventDefault(), web && openExternal(href))}>

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- In Reader, PR and issue numbers in an agent's answer (#812, owner/repo#12, *PR 812*, *PRs 812 and 815*) are links to GitHub, and hovering one shows its state, checks and author
 - A new Browsers page lists the dev servers running in your workspaces, by project, with each one's workspace, port and process: a click opens it
 - When an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments one per line (`channel: #eng`, `text: Deploy is done…`), a long one folded till *Show all*, instead of one line of JSON cut off
 - Settings › Voice › *What Conversation reads*: for questions and their options, changes, commands, code and long answers, pick *Whole*, *Summary* or *Skip*; with questions on *Whole* a hands-free conversation reads an ask's options so you answer by voice, and a turn's changes as one line (it changed 3 files in src/cart)

@@ -28,6 +28,7 @@ export const textShown = (src: string, name: string) => {
     } catch {}
   return src
 }
+const CHECKS: Record<string, string> = { pass: 'checks passed', fail: 'checks failed', pending: 'checks running', cancelled: 'checks cancelled' }
 export type Peek = { uri: string; x: number; y: number; read?: () => Promise<string | undefined | null> } // read: a local picture's data URL, a Markdown file's text; null: nothing to show (no card)
 const MD_SHOWN = 30_000 // a Markdown file's first characters drawn: a card's worth, and quick
 
@@ -88,6 +89,7 @@ export function LinkPeek({ peek, onEnter, onLeave, onOpen }: { peek: Peek; onEnt
                 <span className="lp-meta muted">
                   <span className="add">+{card.add}</span> <span className="del">−{card.del}</span>
                   {!!card.files && ` · ${card.files} file${card.files === 1 ? '' : 's'}`}
+                  {card.checks && <span className={`lp-checks ${card.checks}`}> · {CHECKS[card.checks] ?? `checks ${card.checks}`}</span>}
                 </span>
               )}
             </>

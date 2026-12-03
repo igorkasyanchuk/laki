@@ -1154,7 +1154,7 @@ function projectView(p: Project) {
     ...(h && { cfgWait: h }),
     ...((c => c.setup && { hasSetup: true })(projectConfig({ project: p.id } as Workspace))),
     ...((t => t?.length && { repoTemplates: t })(projectConfig({ project: p.id } as Workspace).prompts)),
-    ...(!p.host && onGitHub(p.path) && { github: true }),
+    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))),
     ...(inRepo(p) && { memory: memoryOf(p), notes: notesOf(p) }),
   }
 }
@@ -3419,16 +3419,16 @@ export function tabReopen(p: { ws: string; index?: number; from?: { ws?: unknown
 // a project whose origin is on GitHub (the new-workspace page's In a codespace): its .git/config's remote "origin",
 // read again only when that file changes. ponytail: the file as written (no insteadOf, includes or a worktree's own),
 // hosts.ts' ghRepoOf asks git itself before gh
-const ghOrigin = new Map<string, { at: number; on: boolean }>()
-export function onGitHub(path: string) {
+const ghOrigin = new Map<string, { at: number; on: string }>()
+export function onGitHub(path: string): string { // its owner/name, '' when not on GitHub
   const f = join(path, '.git', 'config')
   const at = statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0
   const had = ghOrigin.get(path)
   if (had?.at === at) return had.on
-  let on = false
+  let on = ''
   try {
     const url = /\[remote "origin"\][^[]*?^\s*url\s*=\s*(\S+)/m.exec(readFileSync(f, 'utf8'))?.[1]
-    on = !!url && !!cs.ghRepo(url)
+    on = (url && cs.ghRepo(url)) || ''
   } catch {}
   ghOrigin.set(path, { at, on })
   return on

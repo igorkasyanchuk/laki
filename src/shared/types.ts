@@ -321,6 +321,7 @@ export type Project = {
   issueMark?: { id: number; etag?: string } // issue.labeled's (inbound.ts): the newest issue event read, its ETag
   prHeads?: { shas: Record<string, string>; etag?: string } // #3 pr.new_commits' (inbound.ts): each open PR's head as last read
   github?: boolean // the view's: its origin is on GitHub (core.ts onGitHub): the new-workspace page offers In a codespace
+  ghRepo?: string // the view's: that origin's owner/name (#10: an answer's #812 links to it)
   repoTemplates?: Template[] // the view's: its repo's .laki/prompts, once trusted (core.ts repoPrompts)
   hasSetup?: boolean // the view's: it has a setup script (projectConfig's: the app's, or a trusted .laki.json's): the new-workspace page's New worktree, no setup
   color?: string // TAB_COLORS': an accent (its icon, its workspaces' bar where they have none of their own, rail pins, bubbles)
@@ -1453,7 +1454,7 @@ export type Check = { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' 
 // a GitHub label: color as GitHub keeps it, 6 hex digits (none: anything else)
 export type PRLabel = { name: string; color?: string; description?: string }
 // ghCard's: a GitHub PR or issue for a hover card (state: open, closed, merged; at: updatedAt; add, del, files: a PR's size; review: its reviewDecision; comments: an issue's count)
-export type GhCard = { kind: 'pr' | 'issue'; repo: string; url: string; number: number; title: string; state: string; draft?: boolean; author?: string; at?: string; labels?: PRLabel[]; add?: number; del?: number; files?: number; review?: string; comments?: number }
+export type GhCard = { kind: 'pr' | 'issue'; repo: string; url: string; number: number; title: string; state: string; draft?: boolean; author?: string; at?: string; labels?: PRLabel[]; add?: number; del?: number; files?: number; review?: string; comments?: number; checks?: string /* a PR's, in one word: pass, fail, pending, cancelled */ }
 // checks: all of them in one word; list: each one. head: the commit the checks ran on.
 export type PR = {
   number: number
@@ -1803,7 +1804,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 254
+export const API = 255
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

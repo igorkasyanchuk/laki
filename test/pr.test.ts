@@ -861,7 +861,7 @@ test("who reviewed a PR (each one's last approval or ask for changes; a comment 
   await assert.rejects(rig.rpc('prViewed', { ws: ws.id, path: 'a.ts', viewed: true, id: 'PR_kw9' }), /gh: |not found/)
 })
 
-test("ghCard: a PR's or issue's card by its link (gh, kept a minute); other links refused, gh's failure said", async t => {
+test("ghCard: a PR's or issue's card by its link (gh, kept a minute), a PR's checks; an issue link to a PR: the PR's; other links refused, gh's failure said", async t => {
   const rig = await fresh(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh, { recursive: true })
@@ -873,6 +873,11 @@ test("ghCard: a PR's or issue's card by its link (gh, kept a minute); other link
   writeFileSync(join(gh, 'issue.json'), JSON.stringify({ number: 7, title: 'Login loops', state: 'CLOSED', author: { login: 'bo' }, labels: [], comments: [{}, {}, {}] }))
   const issue = await rig.rpc('ghCard', { url: 'https://github.com/o/r/issues/7#issuecomment-1' })
   assert.deepEqual([issue.kind, issue.state, issue.comments, issue.labels], ['issue', 'closed', 3, undefined])
+  // #10: an answer's #13 goes to issues/13: a PR's card when it is one (gh's url), with its checks in a word
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 13, title: 'Fix login', state: 'OPEN', statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE' }, { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
+  writeFileSync(join(gh, 'issue.json'), JSON.stringify({ number: 13, title: 'Fix login', state: 'OPEN', url: 'https://github.com/o/r/pull/13' }))
+  const viaIssue = await rig.rpc('ghCard', { url: 'https://github.com/o/r/issues/13' })
+  assert.deepEqual([viaIssue.kind, viaIssue.url, viaIssue.checks], ['pr', 'https://github.com/o/r/pull/13', 'fail'])
   await assert.rejects(rig.rpc('ghCard', { url: 'https://github.com/o/r/pull/12x' }), /not a link to a GitHub pull request or issue/)
   await assert.rejects(rig.rpc('ghCard', { url: 'https://gitlab.com/o/r/pull/1' }), /not a link/)
   rmSync(join(gh, 'issue.json'))
