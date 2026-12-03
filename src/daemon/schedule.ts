@@ -3,6 +3,7 @@
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle } from '../shared/when.ts'
@@ -11,6 +12,7 @@ import { accountFor, usageWho } from './accounts.ts'
 import { addTab, branches, broadcast, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { fillEvent, plain } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
+import { repoOf } from './inbound.ts'
 import { redact } from './share.ts'
 import { dir, inRig } from './dir.ts'
 import { usage } from './usage.ts'
@@ -305,7 +307,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   const what = (t?: TaskTrigger) => JSON.stringify([t?.event, t?.branch, t?.label])
   if (!trig || what(trig) !== what(old?.trigger)) delete s.marks, delete s.seen
   if (trig?.event === 'webhook' && proj.kind) throw new Error(`on a webhook: ${proj.name} isn't a project an agent works in`) // heard by Laki, on every project
-  else if (trig && trig.event !== 'webhook' && (proj.host || proj.kind || proj.git === false || !onGitHub(proj.path))) throw new Error(`on an event: ${proj.name} isn't a GitHub repository on this Mac (its origin), so there's nothing to hear`)
+  else if (trig && trig.event !== 'webhook' && (proj.kind || proj.git === false || (!proj.host && !onGitHub(proj.path)))) throw new Error(`on an event: ${proj.name} isn't a GitHub repository (its origin), so there's nothing to hear`)
   if (trig) Object.assign(s, { trigger: trig, when: '', rule: { days: [], times: [] } })
   else delete s.trigger
   if (aft) Object.assign(s, { after: aft, when: '', rule: { days: [], times: [] } })
@@ -517,8 +519,10 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
 // ---------- T4: a task on an event instead of a clock: CI failing on a branch, a PR opened or reviewed, an issue opened,
 // a push, a /laki comment. Heard by eventTick (every 3 minutes, slow while idle; never while GitHub's quota is low, as the PR scans): one
 // gh call per project and kind a tick, shared by its tasks. A task's first read only notes what's there (marks, seen).
-// ponytail: GitHub projects on this Mac only (no SSH host's). webhook: not read but heard: a signed POST to one of
-// Settings › Webhooks (inbound.ts) runs the tasks naming it at once (scheduleHook), its body fenced as data
+// An SSH host's project too: its origin read there (inbound.ts repoOf, kept an hour), then gh asks GitHub from this Mac
+// by that repo (-R, repos/<o>/<r>), git ls-remote and its runs' workspaces there as for any of its tasks. webhook: not
+// read but heard: a signed POST to one of Settings › Webhooks (inbound.ts) runs the tasks naming it at once
+// (scheduleHook), its body fenced as data
 export const EVENTS: TaskEvent[] = ['ci.failed', 'pr.opened', 'pr.review', 'issue.opened', 'push', 'webhook', 'comment']
 const EVENT_GAP = 30 // minutes between a task's runs (unset)
 const EVENT_DAY = 10 // runs a day at most (unset)
@@ -568,11 +572,11 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
 type Ask = <T>(key: string, f: () => Promise<T>) => Promise<T>
 // what's new for one task since its last read: its marks and seen moved on (on the task as it is now: scheduleSet may
 // have replaced it meanwhile); the first read only sets them
-async function eventsOf(s: Schedule, p: Project, ask: Ask): Promise<TaskEventIn[]> {
+async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promise<TaskEventIn[]> {
   const t = s.trigger!
   const m = s.marks
   const branch = t.branch || (await ask('main', async () => (await branches(p.id)).main)) || 'main'
-  const gh = <T>(args: string[]) => ask(args.join(' '), () => (ghCount(args), run('gh', args, { cwd: p.path, timeout: 30000, maxBuffer: 8 << 20 }).then(r => JSON.parse(String(r.stdout) || '[]') as T)))
+  const gh = <T>(args: string[]) => (a => ask(a.join(' '), () => (ghCount(a), run('gh', a, { cwd: repo ? homedir() : p.path, timeout: 30000, maxBuffer: 8 << 20 }).then(r => JSON.parse(String(r.stdout) || '[]') as T))))(onRepo(args, repo))
   const me = t.by ? await ask('me', () => run('gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase())) : ''
   const whose = (login?: string) => !t.by || (t.by === 'me') === (!!login && login.toLowerCase() === me)
   const marks: TaskMarks = {}
@@ -718,6 +722,9 @@ export function scheduleHook(name: string, event: string, body: unknown, project
   }
 }
 const HOOK_BODY = 8000 // a webhook's body in the prompt, at most
+// gh's args for a repo named (an SSH host's project: its folder isn't on this Mac): an API path's {owner}/{repo} filled,
+// else -R
+export const onRepo = (args: string[], repo?: string) => (!repo ? args : args[0] === 'api' ? ['api', args[1].replace('{owner}/{repo}', repo), ...args.slice(2)] : [...args, '-R', repo])
 export async function eventTick(now = clock()) {
   if (safeOn()) return
   const on = (state.schedules ?? []).filter(s => s.trigger && s.trigger.event !== 'webhook' && s.on && !s.archived && !projectArchived(s.project)) // a webhook's: heard, not read
@@ -727,9 +734,11 @@ export async function eventTick(now = clock()) {
   try {
     for (const s of on) {
       const p = state.projects.find(x => x.id === s.project)
-      if (!p || p.host || p.kind || p.git === false || !onGitHub(p.path)) continue
+      if (!p || p.kind || p.git === false || (!p.host && !onGitHub(p.path))) continue
+      const repo = p.host ? await repoOf(p, now) : undefined // a host's that isn't on GitHub (or is down): not read this tick
+      if (p.host && !repo) continue
       const ask: Ask = (k, f) => (memo.get(`${p.id} ${k}`) ?? memo.set(`${p.id} ${k}`, f()).get(`${p.id} ${k}`)) as ReturnType<typeof f>
-      const heard = await eventsOf(s, p, ask).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
+      const heard = await eventsOf(s, p, ask, repo).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
       if (!heard) continue
       save()
       for (const ev of heard) {
@@ -1238,16 +1247,18 @@ const lowBattery = async () => {
 
 // a /laki comment's run, its task's reply on: its agent's last answer posted to the issue or PR, once, by your gh
 // (secrets' shapes masked)
-function replyOn(r: ScheduleRun, text?: string) {
+async function replyOn(r: ScheduleRun, text?: string) {
   const n = r.reply!
   delete r.reply
   save()
   const p = state.projects.find(x => x.id === r.project)
   const body = redact(text?.trim() ?? '').slice(0, 4000)
   if (!p || !body) return
-  const args = ['api', `repos/{owner}/{repo}/issues/${n}/comments`, '-f', `body=${body}`]
+  const repo = p.host ? await repoOf(p, clock()) : undefined // an SSH host's: by its repo, from this Mac
+  if (p.host && !repo) return log(`scheduled task ${r.schedule}: its reply on #${n} not posted: ${p.name}'s GitHub repo not known`)
+  const args = onRepo(['api', `repos/{owner}/{repo}/issues/${n}/comments`, '-f', `body=${body}`], repo)
   ghCount(args)
-  run('gh', args, { cwd: p.path, timeout: 30000 }).then(
+  run('gh', args, { cwd: repo ? homedir() : p.path, timeout: 30000 }).then(
     () => log(`scheduled task ${r.schedule}: replied on #${n}`),
     e => log(`scheduled task ${r.schedule}: its reply on #${n} not posted: ${firstLine(e)}`),
   )
@@ -1277,7 +1288,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) 
     if (st === 'done') goodRun(s)
   }
   if (was === 'running' || was === 'waiting') afterEnded(r) // T9: the tasks waiting on it, as the run first ends (a later turn in its tab is yours, not the run's)
-  if (st === 'done' && r.reply) replyOn(r, text)
+  if (st === 'done' && r.reply) void replyOn(r, text)
   if (st === 'done' && was !== 'done') await emptyGone(r, d) // T5
   if (st !== 'waiting') lineNext() // T8: its place, to one waiting
 }

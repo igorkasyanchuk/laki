@@ -47,7 +47,7 @@ const prWs = (p: Project, n: unknown) => state.workspaces.find(w => w.project ==
 // an SSH host's project's GitHub repo, by its id: its origin read over SSH, kept an hour (none: asked again in 10
 // minutes, a host that was down)
 const hostRepo = new Map<string, { repo?: string; at: number }>()
-async function repoOf(p: Project, now: number) {
+export async function repoOf(p: Project, now: number) {
   if (!p.host) return cs.ghRepo(await git(p, 'remote', 'get-url', 'origin').catch(() => ''))
   const had = hostRepo.get(p.id)
   if (had && now - had.at < (had.repo ? 3600e3 : 10 * 60_000)) return had.repo

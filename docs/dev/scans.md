@@ -383,7 +383,9 @@ one) isn't read: inbound.ts' `onRequest`, past the signature, replay and rate ch
 each task on that hook (a project's hook: that project's tasks only; its event, when named) through `onEvent` (gap, runs
 a day) with its body (`HOOK_BODY` 8,000 characters) as `TaskEventIn.body`, fenced by `fillEvent` under `untrusted`
 (`{{event.body}}`: "(its body, below)"); `eventTick` leaves those tasks out. `eventTick` (3 minutes, slow while idle; `LAKI_EVENT_TICK_MS`; skipped while `quotaLow`, the PR scans'
-rule) reads each GitHub project on this Mac once per kind a tick, its tasks sharing the answer (`ask`'s memo): `gh run
+rule) reads each GitHub project once per kind a tick (an SSH host's too: `inbound.ts` `repoOf`, its origin read there and
+kept an hour, then gh from this Mac by that repo, `onRepo`: `-R o/r` or the API path's `{owner}/{repo}` filled, `cwd` the
+home folder; `git ls-remote` and the run's workspace there; `replyOn` the same way), its tasks sharing the answer (`ask`'s memo): `gh run
 list --branch` (completed failures by run id; a `pull_request` run on the branch is a fork's), `gh pr list` (opened: a
 number past `marks.pr`; reviewed: a PR's newest `latestReviews` past `marks.reviews`; `branch`: the PR's base), `gh
 issue list` (past `marks.issue`, `--label`), `git ls-remote origin` (`push`: the head past `marks.head`); `by` asks `gh
@@ -398,7 +400,7 @@ the comment, `pr` set on a PR; a review comment's id is `review:<id>`, with `pat
 `HUNK_MAX` characters), fenced by `fillEvent` under their own lines. Its run on a PR goes to the workspace linked to it, else a new one on its branch (wsNew
 `pr`), for `ws` new or same; `reply` sets the run's `reply` (the number), and `runEnded`'s first `done` posts its agent's
 last answer there (`replyOn`: `gh api …/issues/<n>/comments -f body=`, `redact`ed, 4,000 characters), once. main.ts'
-`agentNo` refuses an agent's `scheduleSet` that lists a login the task didn't have. A task's first read only sets `marks` and `seen`; a task on a project that isn't on GitHub here is
+`agentNo` refuses an agent's `scheduleSet` that lists a login the task didn't have. A task's first read only sets `marks` and `seen`; a task on a project that isn't on GitHub (a host's: read at the tick) is
 refused. `onEvent`: once per id (`seen`, the last 50), the runs today first (held ones count: `perDay`), then a fork's
 is a `held` run (no workspace, a `scheduled` event once a gap at most; kept past the log's cap and the view's 50;
 `scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `last` (logged skips), then `runSchedule`'s `event`: its words before

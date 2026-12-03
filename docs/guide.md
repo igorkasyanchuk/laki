@@ -1155,7 +1155,8 @@ run fails, saying so.
   after its next time skips it. `laki schedule add … --only-if limit:5h:50`.
 - *Or on an event* under the time: a run on each GitHub event instead of times (the *On events* section): CI failing
   on a branch (its main unset), a PR opened or reviewed (into a branch; by others, by you), an issue opened (with a
-  label), a push. Laki reads them every few minutes; at least 30 minutes apart, 10 runs a day. `{{event.title}}`,
+  label), a push. Laki reads them every few minutes (a project on an SSH host too: GitHub asked from this Mac, the run
+  on the host); at least 30 minutes apart, 10 runs a day. `{{event.title}}`,
   `{{event.url}}`, `{{event.number}}` and `{{event.branch}}` in the prompt are its (the title goes to the agent as the
   outsider's text, never as an instruction), and a PR's run is linked to that PR. A fork's PR is held: *Run it* on its
   log entry starts it (`laki schedule add <project> --on ci.failed …`, `laki schedule release <run>`). *When a webhook
