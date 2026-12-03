@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { browserUrl, groupNew, menuKeys, clock, completeInto, completions, mentionsOf, rmVerdict, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff } from '../src/renderer/src/text.ts'
+import { browserUrl, devServers, groupNew, menuKeys, clock, completeInto, completions, mentionsOf, rmVerdict, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff } from '../src/renderer/src/text.ts'
 
 test('prompt templates: variables, unknown ones kept, a template without {{prompt}} gets it after', () => {
   assert.equal(fillTemplate('Fix {{ prompt }} in {{project}} from {{base}}; {{who}}', { prompt: 'login', project: 'app', base: 'main' }), 'Fix login in app from main; {{who}}')
@@ -351,6 +351,20 @@ test("the bubbles' initials: words without pr, issue and numbers, none the same"
   assert.deepEqual(initials(['dark-mode', 'dark-mode', 'dark-mode']), ['DM', 'DA', 'MO'])
   assert.deepEqual(initials(['x', 'x', 'x']), ['X', 'X2', 'X3'])
   assert.deepEqual(initials(['pr-42', '']), ['P4', '?']) // only those: all its words
+})
+
+test("devServers: a new Browsers page lists what listens in each workspace but a Browsers one: port, .laki.json's name, the process, its project", () => {
+  const ws = (id: string, project: string, ports: number[], more: object = {}) => ({ id, name: id, project, ports, ...more }) as any
+  const list = devServers(
+    [ws('w1', 'p1', [3000, 6006], { portNames: { '3000': 'web' }, procs: { 3000: { pid: 1, cmd: 'node' }, 6006: { pid: 2, cmd: 'storybook' } } }), ws('w2', 'p2', []), ws('b', 'p1', [8080], { browser: '' }), ws('w3', 'p2', [4000])],
+    id => ({ p1: 'shop', p2: 'api' })[id] ?? '',
+    w => `ws ${w.id}`,
+  )
+  assert.deepEqual(list, [
+    { ws: 'w1', wsName: 'ws w1', project: 'shop', port: 3000, name: 'web', proc: 'node' },
+    { ws: 'w1', wsName: 'ws w1', project: 'shop', port: 6006, name: undefined, proc: 'storybook' },
+    { ws: 'w3', wsName: 'ws w3', project: 'api', port: 4000, name: undefined, proc: undefined },
+  ])
 })
 
 test("a Browsers page's address bar: URLs, sites, else a search", () => {

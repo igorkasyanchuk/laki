@@ -3,7 +3,7 @@
 import { tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
-import { type Found, type GitOp, HIDDEN, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type Found, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 // a group's defaults for a new workspace under it (Edit group): where it's made, permission mode ('ask': Ask first),
@@ -298,6 +298,11 @@ export const initials = (names: string[]) => {
   })
 }
 
+// #9: what a new, empty Browsers page lists: what listens in each workspace but a Browsers one (its ports, the status
+// bar's; own ones aren't there), with .laki.json's name for it and the process, each with its project's name
+export type DevServer = { ws: string; wsName: string; project: string; port: number; name?: string; proc?: string }
+export const devServers = (ws: WorkspaceView[], projectName: (id: string) => string, wsName: (w: WorkspaceView) => string): DevServer[] =>
+  ws.filter(w => w.browser === undefined).flatMap(w => w.ports.map(port => ({ ws: w.id, wsName: wsName(w), project: projectName(w.project), port, name: w.portNames?.[port], proc: w.procs?.[port]?.cmd })))
 // a Browsers page's address bar: a URL as it is, a site (example.com, localhost:3000/x, 192.168.1.1) on http(s), else a search
 export const browserUrl = (s: string) => {
   const t = s.trim()

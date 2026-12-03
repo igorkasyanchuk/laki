@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A new Browsers page lists the dev servers running in your workspaces, by project, with each one's workspace, port and process: a click opens it
 - When an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments one per line (`channel: #eng`, `text: Deploy is done…`), a long one folded till *Show all*, instead of one line of JSON cut off
 - Settings › Voice › *What Conversation reads*: for questions and their options, changes, commands, code and long answers, pick *Whole*, *Summary* or *Skip*; with questions on *Whole* a hands-free conversation reads an ask's options so you answer by voice, and a turn's changes as one line (it changed 3 files in src/cart)
 - A PR that just sits gets a mark on its row and in the status bar: a review asked for over a day ago with no answer (*Nudge reviewers* asks them again) or a check running over 2 hours (*Open the slow check*); a notification says so once, and Settings › Pull requests sets both times

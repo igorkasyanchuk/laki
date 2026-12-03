@@ -9,12 +9,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { bridge } from './api'
 import { browserUrl } from './text'
+import type { DevServer } from './text'
 import { IconButton, useMenu } from './ui'
 
 const shown = (u: string) => (u === 'about:blank' ? '' : u)
 
-export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest }: { onGuest?: (id: number | null) => void; url: string; hidden: boolean; onPage: (url: string, title: string) => void; onOpen: (url: string) => void; onShot?: (r: { path?: string; error?: string }) => void }) {
+// #9: a new, empty page lists the dev servers running in your workspaces (text.ts devServers); a click opens one here
+function DevServers({ list, go }: { list: DevServer[]; go: (port: number) => void }) {
+  const groups = [...new Set(list.map(x => x.project))].sort((a, b) => a.localeCompare(b))
+  return (
+    <div className="web-servers">
+      <h3>Running dev servers</h3>
+      {groups.map(g => (
+        <section key={g}>
+          <div className="muted small">{g}</div>
+          {list.filter(x => x.project === g).map(x => (
+            <button key={`${x.ws}:${x.port}`} type="button" className="web-server" data-tip={`Open http://localhost:${x.port} here`} onClick={() => go(x.port)}>
+              <span className="mono">localhost:{x.port}</span>
+              {x.name && <span className="port-name">{x.name}</span>}
+              <span className="muted small">{x.wsName}{x.proc ? ` · ${x.proc}` : ''}</span>
+            </button>
+          ))}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, servers }: { servers?: DevServer[]; onGuest?: (id: number | null) => void; url: string; hidden: boolean; onPage: (url: string, title: string) => void; onOpen: (url: string) => void; onShot?: (r: { path?: string; error?: string }) => void }) {
   const [addr, setAddr] = useState(shown(url))
+  const [blank, setBlank] = useState(!shown(url)) // nothing loaded yet: the dev servers instead
   const [menu, openMenu] = useMenu()
   const shot = (whole: boolean, save: boolean) => {
     const id = on(v => v.getWebContentsId()) as number | undefined
@@ -48,7 +72,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest }: { 
       setErr('')
       setGoogle(/^https:\/\/accounts\.google\.com\/(v\d\/)?signin\/rejected/.test(e.url))
       setAddr(shown(e.url))
-      if (/^https?:\/\//.test(e.url)) page.current(e.url, title)
+      if (/^https?:\/\//.test(e.url)) setBlank(false), page.current(e.url, title)
     }
     v.addEventListener('dom-ready', () => on(x => guest.current?.(x.getWebContentsId()))) // the memory budget's handle on it
     v.addEventListener('did-navigate', (e: any) => ((title = ''), at(e))) // a new page: its title comes after (page-title-updated)
@@ -68,12 +92,13 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest }: { 
       guest.current?.(null)
     }
   }, [])
-  const go = () => {
-    const u = browserUrl(addr)
-    if (!u) return
+  const load = (u: string) => {
     setErr('')
+    setBlank(false)
     if (on(v => v.loadURL(u).catch(() => {})) === undefined) view.current?.setAttribute('src', u) // a failure comes as did-fail-load
   }
+  const go = () => (u => u && load(u))(browserUrl(addr))
+  const list = blank ? (servers ?? []) : []
   return (
     <div className={`browser-pane ${hidden ? 'hidden' : ''}`}>
       <div className="sp-tools web-tools">
@@ -105,7 +130,8 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest }: { 
       {err && <div className="warn small pad">{err}</div>}
       {google && <div className="warn small pad">Google won’t sign in inside Laki’s browser: it opened in your own browser instead.</div>}
       {!bridge && <div className="muted small pad">The browser runs in the app. <button className="small" onClick={() => addr && onOpen(browserUrl(addr))}>Open it in this browser</button></div>}
-      <div className="web-body" ref={host} />
+      {list.length > 0 && <DevServers list={list} go={port => (u => (setAddr(u), load(u)))(`http://localhost:${port}`)} />}
+      <div className={`web-body ${list.length ? 'gone' : ''}`} ref={host} />
     </div>
   )
 }

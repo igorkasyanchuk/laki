@@ -55,6 +55,10 @@ hand-written classes and text's start, the first in one or two files, 3 s a word
 `PanelApi.agents` (`toAgent`, as its turn ends). text.ts `pickPrompt`: your words, then the element in a fence
 (shared/fence.ts `fenced`, `untrusted`: the page's own text, data), the saved screenshot's path, `Likely source:`. In a browser on the Mac it's an iframe (the CSP's `frame-src`); elsewhere, a note.
 
+A new, empty Browsers page (nothing loaded: `blank`, till a page or an address) lists *Running dev servers* (`DevServers`;
+text.ts `devServers`: each workspace's `ports` but a Browsers one's, `portNames`' name, `procs`' process, by project),
+the webview under it at no height (`.web-body.gone`); a click loads `http://localhost:<port>` there.
+
 A Browsers page's camera (`BrowserPane` `shot`, preload's `pageShot`, main's `page-shot`: the app window's own webview
 only; what's in sight by `capturePage`, the whole page by `wholePage`, DevTools' protocol `Page.captureScreenshot`
 `captureBeyondViewport`, 16384 CSS pixels tall at most, refused with its DevTools open), copied (`ClipboardItem`) or
