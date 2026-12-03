@@ -387,11 +387,15 @@ rule) reads each GitHub project on this Mac once per kind a tick, its tasks shar
 list --branch` (completed failures by run id; a `pull_request` run on the branch is a fork's), `gh pr list` (opened: a
 number past `marks.pr`; reviewed: a PR's newest `latestReviews` past `marks.reviews`; `branch`: the PR's base), `gh
 issue list` (past `marks.issue`, `--label`), `git ls-remote origin` (`push`: the head past `marks.head`); `by` asks `gh
-api user` once; `comment` (`logins`, `word`, `reply`): `gh api repos/{owner}/{repo}/issues/comments` (the newest 100,
-issue and PR comments alike; past `marks.comment`, a created_at), each whose first line is `/laki` (and `word`:
+api user` once; `comment` (`logins`, `word`, `reply`): `gh api repos/{owner}/{repo}/issues/comments` (issue and PR
+comments alike; past `marks.comment`, a created_at) and `…/pulls/comments` (review comments on a diff's lines, past
+`marks.reviewComment`), each `?since=<mark>&sort=created&direction=asc&per_page=100&page=n`, `COMMENT_PAGES` (5) at most a
+tick (more: the mark is the last read, the next tick goes on); no mark: the newest 100, only for the mark ('': none
+yet, all are new next time); each whose first line is `/laki` (and `word`:
 `commentSays`) by `gh api user`'s login or one of `logins`, then `gh pr view` (its title, branch and
 `isCrossRepository`: unread, held as a fork's) or `gh issue view` (its title) for it; `TaskEventIn.body` is the rest of
-the comment, `pr` set on a PR. Its run on a PR goes to the workspace linked to it, else a new one on its branch (wsNew
+the comment, `pr` set on a PR; a review comment's id is `review:<id>`, with `path` and `hunk` (its `diff_hunk`'s last
+`HUNK_MAX` characters), fenced by `fillEvent` under their own lines. Its run on a PR goes to the workspace linked to it, else a new one on its branch (wsNew
 `pr`), for `ws` new or same; `reply` sets the run's `reply` (the number), and `runEnded`'s first `done` posts its agent's
 last answer there (`replyOn`: `gh api …/issues/<n>/comments -f body=`, `redact`ed, 4,000 characters), once. main.ts'
 `agentNo` refuses an agent's `scheduleSet` that lists a login the task didn't have. A task's first read only sets `marks` and `seen`; a task on a project that isn't on GitHub here is

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A task on a `/laki` comment also starts on a review comment on a PR's diff lines (its file and lines go to the agent with it), and a busy repo's comments are read page by page, so none are missed past 100 between two reads
 - With the menu bar set to hide on its own, the notch island no longer opens a card over a full-screen app or video: its pill stays, and a hover or click opens it
 - A workflow's question with more than 3 choices pushed to ntfy lists them all and shows the first 2 as buttons and *More* opening remote access's page (when it's on), instead of quietly leaving out the rest
 - While an agent works, its row shows how many files it has changed so far (*3 files*): a click opens Changes

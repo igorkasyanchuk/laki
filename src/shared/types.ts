@@ -1414,10 +1414,10 @@ export const capSpent = (v: CapView) => `${v.measured ? [v.usd !== undefined && 
 export type TaskEvent = 'ci.failed' | 'pr.opened' | 'pr.review' | 'issue.opened' | 'push' | 'webhook' | 'comment'
 // webhook: hook, one of Settings › Webhooks (inbound.ts) by its name; hookEvent, only that event of it (X-GitHub-Event, a body's type or action)
 export type TaskTrigger = { event: TaskEvent; branch?: string; label?: string; by?: 'others' | 'me' | 'any'; gap?: number; perDay?: number; hook?: string; hookEvent?: string; logins?: string[]; word?: string; reply?: boolean } // comment's: logins who may start it besides your gh login, word the one after /laki that picks it (/laki fix), reply: its agent's last answer posted back as a comment as the turn ends
-export type TaskMarks = { pr?: number; issue?: number; head?: string; reviews?: Record<string, string>; comment?: string } // comment: the newest /laki comment's created_at it read
+export type TaskMarks = { pr?: number; issue?: number; head?: string; reviews?: Record<string, string>; comment?: string; reviewComment?: string } // comment, reviewComment: the newest issue or PR comment's, and review comment's (on a diff's lines), created_at it read ('' none)
 // one event a task heard: its id (once per id), words for the log, GitHub's fields (title: outsiders' text, fenced in the
 // prompt), fork: a fork's PR (held for your click, T4.3)
-export type TaskEventIn = { id: string; kind: TaskEvent; words: string; title?: string; url?: string; number?: number; branch?: string; by?: string; fork?: boolean; pr?: boolean; body?: string /* a webhook's: what its sender posted, a comment's: its text after /laki (and its word); fenced as data. pr: a comment's on a PR */ }
+export type TaskEventIn = { id: string; kind: TaskEvent; words: string; title?: string; url?: string; number?: number; branch?: string; by?: string; fork?: boolean; pr?: boolean; body?: string; path?: string; hunk?: string /* a webhook's: what its sender posted, a comment's: its text after /laki (and its word); fenced as data. pr: a comment's on a PR; path, hunk: a review comment's file and the diff lines it's on, fenced too */ }
 export type TaskNotify = 'never' | 'needs' | 'always'
 // T9: after another task's run ends: done (it ended done: not failed, not waiting for you) or any (however it ended);
 // perDay: runs a day at most (unset 10)

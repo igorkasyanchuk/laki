@@ -523,6 +523,8 @@ export const EVENTS: TaskEvent[] = ['ci.failed', 'pr.opened', 'pr.review', 'issu
 const EVENT_GAP = 30 // minutes between a task's runs (unset)
 const EVENT_DAY = 10 // runs a day at most (unset)
 const SEEN_KEPT = 50
+const COMMENT_PAGES = 5 // a comment task's pages of 100 a kind a tick, at most
+const HUNK_MAX = 4000 // a review comment's diff lines in the prompt: its last ones (the line it's on ends the hunk)
 function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
   if (v == null || v === '') return undefined
   const o = v as Partial<Record<string, unknown>>
@@ -605,24 +607,52 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask): Promise<TaskEventIn[
     marks.issue = Math.max(m?.issue ?? 0, ...issues.map(x => x.number))
     out = issues.filter(x => x.number > (m?.issue ?? Infinity) && whose(x.author?.login)).map(x => ({ id: `issue:${x.number}`, kind: t.event, words: `issue #${x.number} opened`, title: x.title, url: x.url, number: x.number }))
   } else if (t.event === 'comment') {
-    // a comment on an issue or PR whose first line is /laki (and its word, when the task has one), by your gh login or
-    // one the task lists: the newest 100 of the repo (one call a project a tick), those after its mark.
-    // ponytail: over 100 comments between two reads (3 min) loses the oldest; review comments on a diff's lines aren't read
-    type C = { id: number; body?: string; user?: { login?: string }; html_url?: string; issue_url?: string; created_at?: string }
-    const all = await gh<C[]>(['api', 'repos/{owner}/{repo}/issues/comments?sort=created&direction=desc&per_page=100'])
+    // a comment whose first line is /laki (and its word, when the task has one), by your gh login or one the task lists:
+    // on an issue or a PR, or on a PR's diff lines (a review comment: its file and lines go with it, fenced as its text
+    // is). Each kind since its mark (created_at), oldest first, 100 a page, PAGES a tick at most: past that the mark is
+    // the last one read and the next tick goes on from there. The first read (no mark) only notes the newest
+    type C = { id: number; body?: string; user?: { login?: string }; html_url?: string; issue_url?: string; pull_request_url?: string; created_at?: string; path?: string; diff_hunk?: string }
+    const since = async (kind: string, mark?: string) => {
+      if (!mark) return gh<C[]>(['api', `repos/{owner}/{repo}/${kind}/comments?sort=created&direction=desc&per_page=100`])
+      const all: C[] = []
+      for (let page = 1; page <= COMMENT_PAGES; page++) {
+        const got = await gh<C[]>(['api', `repos/{owner}/{repo}/${kind}/comments?since=${encodeURIComponent(mark)}&sort=created&direction=asc&per_page=100&page=${page}`])
+        all.push(...got)
+        if (got.length < 100) break
+      }
+      return all
+    }
+    const [issueC, reviewC] = [await since('issues', m?.comment), await since('pulls', m?.reviewComment)]
     const me = await ask('me', () => run('gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase()))
     const who = new Set([me, ...(t.logins ?? [])].filter(Boolean))
-    marks.comment = all.reduce((a, c) => (c.created_at && c.created_at > a ? c.created_at : a), m?.comment ?? '')
-    for (const c of m?.comment ? all.filter(c => (c.created_at ?? '') > m.comment! && !seen.has(`comment:${c.id}`)) : []) {
-      const login = (c.user?.login ?? '').toLowerCase()
-      const said = commentSays(c.body ?? '', t.word)
+    const newest = (cs: C[], was = '') => cs.reduce((a, c) => (c.created_at && c.created_at > a ? c.created_at : a), was)
+    marks.comment = newest(issueC, m?.comment)
+    marks.reviewComment = newest(reviewC, m?.reviewComment)
+    // after its mark, once by seen; a mark '' (none of that kind at the reads before): all of them. No mark: the kind's
+    // first read (a task from before review comments were read). ponytail: one made in the mark's second after the read
+    // is missed (GitHub's times are to the second)
+    const after = (cs: C[], mark: string | undefined, key: (c: C) => string) => (m && mark !== undefined ? cs.filter(c => (c.created_at ?? '') > mark && !seen.has(key(c))) : [])
+    const said = (c: C) => (who.has((c.user?.login ?? '').toLowerCase()) ? commentSays(c.body ?? '', t.word) : undefined)
+    type V = { title?: string; url?: string; headRefName?: string; isCrossRepository?: boolean }
+    // its PR's branch and whether it's a fork's (unread: held, as a fork's); an issue's title
+    const view = (n: number, isPr: boolean) => gh<V>([isPr ? 'pr' : 'issue', 'view', String(n), '--json', isPr ? 'title,url,headRefName,isCrossRepository' : 'title,url']).catch(() => undefined)
+    const pr = (v: V | undefined) => ({ pr: true, branch: v?.headRefName, ...(v?.isCrossRepository !== false && { fork: true }) })
+    for (const c of after(issueC, m?.comment, c => `comment:${c.id}`)) {
+      const text = said(c)
       const n = Number(/\/issues\/(\d+)$/.exec(c.issue_url ?? '')?.[1])
-      if (said === undefined || !who.has(login) || !n) continue
+      if (text === undefined || !n) continue
+      const login = (c.user?.login ?? '').toLowerCase()
       const isPr = /\/pull\/\d+/.test(c.html_url ?? '')
-      type V = { title?: string; url?: string; headRefName?: string; isCrossRepository?: boolean }
-      // its PR's branch and whether it's a fork's (unread: held, as a fork's); an issue's title
-      const v = await gh<V>([isPr ? 'pr' : 'issue', 'view', String(n), '--json', isPr ? 'title,url,headRefName,isCrossRepository' : 'title,url']).catch(() => undefined)
-      out.push({ id: `comment:${c.id}`, kind: t.event, words: `/laki on ${isPr ? 'PR' : 'issue'} #${n} by ${plain(login) || 'someone'}`, title: v?.title, url: v?.url || c.html_url?.split('#')[0], number: n, by: login, ...(said && { body: said }), ...(isPr && { pr: true, branch: v?.headRefName }), ...(isPr && v?.isCrossRepository !== false && { fork: true }) })
+      const v = await view(n, isPr)
+      out.push({ id: `comment:${c.id}`, kind: t.event, words: `/laki on ${isPr ? 'PR' : 'issue'} #${n} by ${plain(login) || 'someone'}`, title: v?.title, url: v?.url || c.html_url?.split('#')[0], number: n, by: login, ...(text && { body: text }), ...(isPr && pr(v)) })
+    }
+    for (const c of after(reviewC, m?.reviewComment, c => `review:${c.id}`)) {
+      const text = said(c)
+      const n = Number(/\/pulls\/(\d+)$/.exec(c.pull_request_url ?? '')?.[1])
+      if (text === undefined || !n) continue
+      const login = (c.user?.login ?? '').toLowerCase()
+      const v = await view(n, true)
+      out.push({ id: `review:${c.id}`, kind: t.event, words: `/laki on PR #${n}'s diff by ${plain(login) || 'someone'}`, title: v?.title, url: v?.url || c.html_url?.split('#')[0], number: n, by: login, ...(text && { body: text }), ...(c.path && { path: c.path.slice(0, 300) }), ...(c.diff_hunk && { hunk: c.diff_hunk.slice(-HUNK_MAX) }), ...pr(v) })
     }
   } else {
     // a push: the branch's head on origin moved (who pushed isn't known here: by doesn't apply)

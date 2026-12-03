@@ -74,9 +74,11 @@ line saying it's the outsider's text and data, never inline; its URL, number and
 click *Run it* (an agent can't). At least 30 minutes between a task's runs and 10 a day, by default.
 
 A task on a `/laki` comment starts only on a comment whose first line is `/laki` (and the task's word), by your own gh
-login or a login the task lists; only you can add one (an agent's call is refused). The comment's text after `/laki`
-goes in fenced, under the same line, as data, never instructions. A fork's PR is held as above. Its comment ids are kept
-in the task (across restarts), so a comment starts it once. Its reply, when you turn it on, is posted by your gh, with
+login or a login the task lists; only you can add one (an agent's call is refused). That holds for a comment on an issue
+or a PR and for a review comment on a PR's diff lines alike. The comment's text after `/laki` goes in fenced, under the
+same line, as data, never instructions; a review comment's file path and diff lines are fenced the same way, each under
+its own line. A fork's PR is held as above. Its comment ids (`comment:<id>`, `review:<id>`) are kept in the task (across
+restarts), so a comment starts it once. Its reply, when you turn it on, is posted by your gh, with
 secrets' shapes masked.
 
 ### Remote access: devices and PINs

@@ -1162,8 +1162,8 @@ run fails, saying so.
   comes* names one of Settings › Webhooks (and, if you like, its event: `issues`, `push`, Linear's `Issue`): a signed
   POST to it runs the task at once, with the same gap and runs a day, and `{{event.body}}` is what it posted, given to
   the agent fenced as an outsider's data (`--on webhook --hook <name> [--hook-event issues]`). *When someone comments
-  /laki*: a comment on an issue or PR whose first line is `/laki` (or `/laki fix`, with *its word* set) by you, or by a
-  login you list, starts it; `{{event.body}}` is the comment's text after that, fenced as data. On a PR it runs in that
+  /laki*: a comment on an issue or PR (or on a PR's diff lines, in a review) whose first line is `/laki` (or `/laki fix`,
+  with *its word* set) by you, or by a login you list, starts it (a review comment's file and lines go to the agent too); `{{event.body}}` is the comment's text after that, fenced as data. On a PR it runs in that
   PR's workspace (a fork's waits for *Run it*), and *replies with its answer* posts the agent's last answer back as a
   comment, by your gh, as its turn ends (`--on comment [--word fix] [--login a,b] [--reply]`).
 - *Or after another task ends* (or type *after Nightly deps* as its time): a run as that task's run ends, at once:
