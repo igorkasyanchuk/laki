@@ -249,9 +249,10 @@ export function inline(s: string): Inline[] {
 
 // #10: PR and issue numbers in an answer's text (Reader's; never in code or a link: the caller's): owner/repo#12, #812
 // and "PR 812", "PRs 812 and 815", "issue 12" on the workspace's repo (none: only owner/repo#12). A PR named so goes to
-// /pull/, else /issues/ (GitHub, and ghCard, send a PR's on). "PR 12, 2024" (a date after a comma) stays text
+// /pull/, else /issues/ (GitHub, and ghCard, send a PR's on). "PR 12, 2024" (a date after a comma) stays text, and so
+// does a site's example.com/docs#3 (an owner has no dots)
 export type GhRef = { text: string; href: string }
-const REFS = /(?<![\w&#/.-])(?:([\w.-]+\/[\w.-]+)?#([1-9]\d{0,6})(?![\w-])|\b(PRs?|pull requests?|issues?)\s+(#?[1-9]\d{0,6}(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|&)\s+)#?[1-9]\d{0,6})*)(?![\w-]))/gi
+const REFS = /(?<![\w&#/.-])(?:([\w-]+\/[\w.-]+)?#([1-9]\d{0,6})(?![\w-])|\b(PRs?|pull requests?|issues?)\s+(#?[1-9]\d{0,6}(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or|&)\s+)#?[1-9]\d{0,6})*)(?![\w-]))/gi
 export const REF_HINT = /#[1-9]|\b(?:PRs?|pull requests?|issues?)\s+#?[1-9]/i
 export function ghRefs(s: string, repo?: string): (string | GhRef)[] {
   const out: (string | GhRef)[] = []

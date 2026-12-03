@@ -154,6 +154,7 @@ test("ghRefs: an answer's #812, owner/repo#12, PR 812, PRs 812 and 815, issue 12
   for (const t of ['Released PR 12, 2024', 'C#7 and abc#12', 'see src/foo/bar#12', 'color #0a0', 'a&#12;'])
     assert.deepEqual(ghRefs(t, 'me/laki'), [t], t)
   assert.deepEqual(ghRefs('no repo #5 but o/r#6'), ['no repo #5 but ', { text: 'o/r#6', href: at(6, 'issues', 'o/r') }])
+  assert.deepEqual(ghRefs('see example.com/docs#3', 'me/laki'), ['see example.com/docs#3']) // a site's anchor, not a repo's
   // in code and in a link it's never text the Reader splits: inline() keeps those apart
   assert.deepEqual(inline('`#812` and [PR 9](https://x.y)').map(x => (typeof x === 'string' ? 'text' : x.t)), ['code', 'text', 'a'])
 })
