@@ -53,6 +53,8 @@ test("permOf args: an MCP tool's ask lists its arguments, a row each: a string a
   assert.equal(argsOf(Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`a${i}`, 'y'.repeat(1990)]))), undefined)
   assert.equal(argsOf({}), undefined)
   assert.equal(permOf({ tool_name: 'Bash', tool_input: { command: 'ls' } })!.args, undefined) // MCP tools only
+  assert.deepEqual(permOf(fx('mcp'))!.args?.map(a => a.name), ['channel', 'text', 'unfurl_links']) // the fake claude's "perm mcp"
+  assert.equal(permOf(fx('mcp'))!.args![2].value, 'false')
   const rlo = permOf({ tool_name: 'mcp__fs__write', tool_input: { path: 'notes\u202Etxt.sh' } })!
   assert.equal(noteWhole(argsBody(rlo)), false) // a right-to-left mark: no Yes on the notification
 })

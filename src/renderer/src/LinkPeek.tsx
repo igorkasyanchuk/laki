@@ -66,7 +66,7 @@ export function LinkPeek({ peek, onEnter, onLeave, onOpen }: { peek: Peek; onEnt
       {kind === 'gh' ? (
         <button type="button" className="lp-gh" onClick={() => openExternal(card?.url ?? peek.uri)} data-tip="Open on GitHub">
           <span className="lp-head">
-            <Icon name={what === 'pull' ? 'pr' : 'circle'} size={13} />
+            <Icon name={(card ? card.kind === 'pr' : what === 'pull') ? 'pr' : 'circle'} size={13} />
             <span className="lp-repo">
               {owner}/{name} #{num}
             </span>

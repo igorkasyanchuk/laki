@@ -1,0 +1,11 @@
+{
+  "session_id": "fake-session",
+  "hook_event_name": "PermissionRequest",
+  "tool_name": "mcp__slack__post_message",
+  "tool_input": {
+    "channel": "#eng",
+    "text": "Deploy is done. All 214 tests passed on main, the release notes are up and the dashboard shows no errors since 14:02. Ping me here if anything looks off in the next hour and I will roll it back.",
+    "unfurl_links": false
+  },
+  "permission_suggestions": []
+}
