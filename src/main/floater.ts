@@ -6,7 +6,7 @@ import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, talkDefault, type Talk
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
-import { type CardEvent, type CardLife, cardQueue, cardRect, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect } from '../shared/island.ts'
+import { type CardEvent, type CardLife, cardQueue, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { dirname, join } from 'node:path'
@@ -283,9 +283,29 @@ let flush = false // the island's screen has a notch: its card grows out of the 
 let isl: { tab: string; life: CardLife; list?: boolean; i: number } | null = null // the card that shows
 let islTick: NodeJS.Timeout | undefined
 let islSent = '' // what the shown card was last sent: the same again isn't (its reply box keeps what you type)
-// the menu bar set to hide on its own: every screen's work area is all of it, so a full-screen app can't be told.
-// ponytail: then the island shows over full-screen apps too
+// the menu bar set to hide on its own: every screen's work area is all of it, so placeFloater can't tell a full-screen
+// app by the screen. Then the island stays (a quiet pill, a hover or click opens it) but opens no card on its own while
+// the front window covers the island's screen (fsApp: island.ts coversScreen). fsCheck asks macOS once for its windows
+// (osascript's JXA, CGWindowListCopyWindowInfo: bounds only, no permission; ~0.1 s) as the Space or the front app
+// changes, never on a timer; off macOS, or failing, it's false: cards open as before. ponytail: a zoomed window that
+// fills the screen counts too; Laki's own windows don't
 const menuBarHides = () => process.platform === 'darwin' && systemPreferences.getUserDefault('_HIHideMenuBar', 'boolean') === true
+let fsApp = false
+const FS_JXA = 'ObjC.import("CoreGraphics");JSON.stringify(ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17,0))).filter(w=>w.kCGWindowLayer===0).slice(0,30).map(w=>[w.kCGWindowOwnerPID,w.kCGWindowLayer,w.kCGWindowAlpha,w.kCGWindowBounds.X,w.kCGWindowBounds.Y,w.kCGWindowBounds.Width,w.kCGWindowBounds.Height]))'
+function fsCheck() {
+  if (floats.at !== 'notch' || !menuBarHides()) return void (fsApp = false)
+  execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', FS_JXA], { timeout: 3000 }, (e, out) => {
+    try {
+      fsApp = !e && coversScreen(JSON.parse(out) as Win[], islandScreen(), process.pid)
+    } catch {
+      fsApp = false
+    }
+  })
+}
+if (process.platform === 'darwin')
+  app.whenReady().then(() => {
+    for (const n of ['NSWorkspaceActiveSpaceDidChangeNotification', 'NSWorkspaceDidActivateApplicationNotification']) systemPreferences.subscribeWorkspaceNotification(n, fsCheck)
+  })
 const islSeen = new Map<string, string>() // each float's status at the last list: a turn to waiting or done opens its card
 // the island's screen as Settings say (islandOn): the built-in one, the main one, or the one the pointer is on now
 const islandScreen = () => islandDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), floats.islandOn, floats.islandOn === 'pointer' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : undefined)
@@ -352,6 +372,7 @@ function islandFloats() {
   islSeen.clear()
   for (const f of floats.items) islSeen.set(f.tab, f.status ?? '')
   if (front || !floater?.isVisible()) return
+  if (open && fsApp && menuBarHides()) open = undefined // over a full-screen app: the pill only (fsCheck)
   if (open && !(isl && !isl.list && isl.life.kind === 'ask' && open.status !== 'waiting')) return island(open.tab)
   if (!isl) return
   if (isl.list) return island('', true)

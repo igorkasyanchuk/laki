@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { cardQueue, cardRect, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, WING } from '../src/shared/island.ts'
+import { cardQueue, cardRect, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -133,4 +133,21 @@ test('Q9: dropText: the words, the dropped text, the paths, as a paste gives the
   assert.equal(dropText('fix this', { paths: ['/tmp/a.png', '/Users/me/My Notes/b.txt'] }), 'fix this\n\n/tmp/a.png\n"/Users/me/My Notes/b.txt"')
   assert.equal(dropText(' look ', { text: 'https://example.com/x', paths: [] }), 'look\n\nhttps://example.com/x')
   assert.equal(dropText('', { text: '  ', paths: [] }), '')
+})
+
+test('island over a full-screen app with the menu bar hiding on its own: the front ordinary window on its screen covers it', () => {
+  const self = 99
+  const full: Win = [1, 0, 1, 0, 0, 1512, 982] // a video full screen
+  const zoomedUnder: Win = [2, 0, 1, 0, 38, 1512, 944] // under a menu bar that shows
+  const small: Win = [3, 0, 1, 200, 140, 900, 500]
+  const elsewhere: Win = [4, 0, 1, 1512, 0, 2560, 1440] // full screen on the external one
+  assert.equal(coversScreen([full, small], macbook, self), true)
+  assert.equal(coversScreen([[1, 0, 1, 0.5, 0, 1512.5, 982]], macbook, self), true) // within a point
+  assert.equal(coversScreen([small, full], macbook, self), false) // the front one is a window
+  assert.equal(coversScreen([zoomedUnder], macbook, self), false)
+  assert.equal(coversScreen([elsewhere, small], macbook, self), false) // another screen's full-screen app: the front one here is small
+  assert.equal(coversScreen([elsewhere], external, self), true)
+  assert.equal(coversScreen([[self, 0, 1, 0, 0, 1512, 982], small], macbook, self), false) // Laki's own window doesn't count
+  assert.equal(coversScreen([[5, 25, 1, 0, 0, 1512, 982], [6, 0, 0, 0, 0, 1512, 982], small], macbook, self), false) // the menu bar's layer, an unseen window: skipped
+  assert.equal(coversScreen([], macbook, self), false)
 })

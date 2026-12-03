@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- With the menu bar set to hide on its own, the notch island no longer opens a card over a full-screen app or video: its pill stays, and a hover or click opens it
 - A workflow's question with more than 3 choices pushed to ntfy lists them all and shows the first 2 as buttons and *More* opening remote access's page (when it's on), instead of quietly leaving out the rest
 - While an agent works, its row shows how many files it has changed so far (*3 files*): a click opens Changes
 - A workflow's command on an SSH host connects to it first when the connection went (one that can't be reached waits for *Try again*), and Stop now ends the command there too, not only the connection

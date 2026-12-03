@@ -12,6 +12,16 @@ export const menuBarOf = (d: Display) => d.workArea.y - d.bounds.y
 export const hasNotch = (d: Display) => !!d.internal && menuBarOf(d) > 24
 // a full-screen app's screen has no menu bar: its work area is all of it. ponytail: by the screen, not the front window
 export const fullScreen = (d: Display) => d.workArea.y === d.bounds.y && d.workArea.height === d.bounds.height
+// with the menu bar set to hide on its own every screen's work area is all of it, so the front window says it instead
+// (floater.ts' fsCheck: macOS's on-screen windows, front to back, as [pid, layer, alpha, x, y, width, height]): the
+// first ordinary one (layer 0, seen, not Laki's) on the screen covers all of it, within a point
+export type Win = [pid: number, layer: number, alpha: number, x: number, y: number, width: number, height: number]
+export function coversScreen(wins: Win[], d: Display, self: number) {
+  const b = d.bounds
+  const on = (w: Win) => (cx => cx >= b.x && cx < b.x + b.width)(w[3] + w[5] / 2) && (cy => cy >= b.y && cy < b.y + b.height)(w[4] + w[6] / 2)
+  const w = wins.find(w => w[1] === 0 && w[2] > 0 && w[0] !== self && w[5] > 0 && w[6] > 0 && on(w))
+  return !!w && Math.abs(w[3] - b.x) <= 1 && Math.abs(w[4] - b.y) <= 1 && Math.abs(w[5] - b.width) <= 1 && Math.abs(w[6] - b.height) <= 1
+}
 // the screen it goes on (Settings' Screen, islandOn): the built-in one (unset), else the main one; main: the one with
 // macOS's menu bar; pointer: the one the pointer is on as it shows (an external one you work on), else the main one
 export type IslandOn = 'main' | 'pointer'

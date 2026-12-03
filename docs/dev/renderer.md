@@ -690,7 +690,10 @@ are tested in `test/units-more.test.ts`.
   `hasNotch` by a built-in screen's menu bar over 24 points, `pillRect` (`NOTCH` 200, ponytail: Electron doesn't say the
   notch's width), `cardRect`, `cardQueue` (asks first, then finished ones, newest first by the float's `at`, its
   `needAt`), `lifeStep` (an ask folds only on Esc; a finished one `DONE_FOLD` 6 s after it showed unless the pointer is
-  on it, and as it leaves after being on it), `fullScreen` (ponytail: a screen with no menu bar; main's `menuBarHides`, `_HIHideMenuBar`: never then), `plainLines`,
+  on it, and as it leaves after being on it), `fullScreen` (ponytail: a screen with no menu bar; main's `menuBarHides`, `_HIHideMenuBar`: never then), `coversScreen`
+  (with `_HIHideMenuBar`: the front ordinary window on the island's screen covers it; floater.ts `fsCheck`, osascript's JXA
+  `CGWindowListCopyWindowInfo` once per Space or front-app change (`subscribeWorkspaceNotification`), never a timer:
+  `fsApp`, no card opens on its own, the pill stays), `plainLines`,
   `tookText`, `replyOf`); main's `islandAt` puts the bar at the pill (no drag, no snap; `home` and floater.json stay
   the edge's), `islandFloats` opens a card as a float turns waiting, or done within the last minute with `floaterDone` (an ask over a finished
   one; the same card again isn't redrawn, `islSent`: its reply box keeps what's typed), `island(tab, list)` sends it to the #card window (`island` IPC; its height back as `island-size`, then
