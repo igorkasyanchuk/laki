@@ -504,10 +504,12 @@ function pageOnly(w: BrowserWindow) {
 // Labs' New Window (settings.newWindow, File › New Window, ⌥⌘N: the newWin IPC from App): another app window, the same
 // page, options and preload, its own selection (App's state); closing it only closes it (never hides or quits), and
 // what only one window can do stays the first window's: its place (window.json), the Dock's count and the menu bar's
-// (badge), notifications and spoken ones (notify), laki:// links and a notification's tab (show). ponytail: a tab shown
+// (badge), notifications and spoken ones (notify), laki:// links and a notification's tab (show), floated tabs, the side panel's window and the agent browser. ponytail: a tab shown
 // in both has one size (the last to fit it), and the glass IPC's traffic lights follow the last window's look
 export const moreWins = new Set<BrowserWindow>()
 export const isMore = (s: Electron.WebContents) => [...moreWins].some(w => !w.isDestroyed() && w.webContents === s)
+// an app window's own call (the first window's or a New Window's), for what acts on that window or the clipboard
+export const appWin = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => (!!win && e.sender === win.webContents) || isMore(e.sender)
 export function moreWin() {
   const own = ownHead()
   const at = win && !win.isDestroyed() ? win.getBounds() : undefined
@@ -1266,12 +1268,12 @@ ipcMain.on('dock-bounce', e => mac && from(e) && !BrowserWindow.getFocusedWindow
 // window's only, a file inside root (the workspace's storage folder), links followed first. The user's call, asked for
 // by name: unlike the daemon's /artifact/ page (L11), its scripts run as a local file and may read others
 ipcMain.handle('open-file', async (e, path: unknown, root: unknown) => {
-  if (!win || e.sender !== win.webContents || typeof path !== 'string' || typeof root !== 'string' || !path.startsWith('/') || !root.startsWith('/')) return 'missing'
+  if (!win || !appWin(e) || typeof path !== 'string' || typeof root !== 'string' || !path.startsWith('/') || !root.startsWith('/')) return 'missing'
   const [real, top] = await Promise.all([realpath(path).catch(() => ''), realpath(root).catch(() => '')])
   if (!real || !top || !real.startsWith(`${top}/`) || !/\.html?$/i.test(real) || !(await stat(real).catch(() => null))?.isFile()) return 'missing'
   // S11: as file:// in your browser its scripts run outside Laki's viewer (its CSP, no network): asked once per file
   if (!fileOk.has(real)) {
-    const r = await dialog.showMessageBox(win, { type: 'question', message: `Open ${basename(real)} in your browser?`, detail: "An agent may have written this page. Opened as a file, its scripts run in your browser, outside Laki's viewer.", buttons: ['Open in the browser', 'Open in the viewer instead', 'Cancel'], defaultId: 1, cancelId: 2 })
+    const r = await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender) ?? win, { type: 'question', message: `Open ${basename(real)} in your browser?`, detail: "An agent may have written this page. Opened as a file, its scripts run in your browser, outside Laki's viewer.", buttons: ['Open in the browser', 'Open in the viewer instead', 'Cancel'], defaultId: 1, cancelId: 2 })
     if (r.response === 2) return 'opened' // nothing to say
     if (r.response === 1) return 'viewer'
     fileOk.add(real)
@@ -1284,15 +1286,15 @@ const fileOk = new Set<string>() // pages you said yes to (until Laki quits)
 // an artifact to the clipboard (the app window's, right click › Copy): a picture as a picture, any other file as the file
 // itself (Finder, Slack and mail paste it); its text the renderer copies on its own
 const PICS = /\.(png|jpe?g|gif|webp|heic|tiff?|bmp)$/i
-// OSC 52 (the window's clipCopy, after Settings › Terminal's rule): a program's copy as text, the app window's only, as
+// OSC 52 (the window's clipCopy, after Settings › Terminal's rule): a program's copy as text, an app window's only, as
 // much as the parse lets through (shared/osc52.ts); never a read
 ipcMain.handle('copy-text', async (e, text: unknown) => {
-  if (!win || e.sender !== win.webContents || typeof text !== 'string' || !text || text.length > OSC52_MAX) return false
+  if (!win || !appWin(e) || typeof text !== 'string' || !text || text.length > OSC52_MAX) return false
   await clipboard.writeText(text)
   return true
 })
 ipcMain.handle('copy-file', async (e, path: unknown) => {
-  if (!win || e.sender !== win.webContents || typeof path !== 'string' || !path.startsWith('/')) return 'missing'
+  if (!win || !appWin(e) || typeof path !== 'string' || !path.startsWith('/')) return 'missing'
   const real = await realpath(path).catch(() => '')
   if (!real || !(await stat(real).catch(() => null))?.isFile()) return 'missing'
   const img = PICS.test(real) ? nativeImage.createFromPath(real) : null

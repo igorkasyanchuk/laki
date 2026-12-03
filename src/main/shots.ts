@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { floater, placeFloater } from './floater.ts'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { from, pageURL, quickW, sendShot, show, win } from './index.ts'
+import { appWin, from, pageURL, quickW, sendShot, show } from './index.ts'
 
 export let shooting = false // a screenshot under way: the drop and its card stay out of it
 // the menu bar's screenshots: macOS's screencapture (a part: drag, or Space and a click for a window; Esc cancels; a
@@ -117,7 +117,7 @@ ipcMain.handle('capture', async (e, id: number) => {
 // a Browsers page's screenshot (its toolbar's camera): what's in sight, or the whole page; copied, or saved in Downloads
 // as <host>-<date>-<time>.png (its path back)
 ipcMain.handle('page-shot', async (e, id: number, whole: unknown, save: unknown) => {
-  if (!win || e.sender !== win.webContents) throw new Error('not the app window')
+  if (!appWin(e)) throw new Error('not the app window')
   const wc = webContents.fromId(id)
   if (!wc || wc.getType() !== 'webview' || wc.hostWebContents !== e.sender) throw new Error('no such page')
   const img = whole ? await wholePage(wc) : await wc.capturePage()
@@ -158,12 +158,12 @@ async function wholePage(wc: Electron.WebContents) {
     d.detach()
   }
 }
-// development mode's element picker: the app window's own pixels in a box (CSS pixels), a PNG in base64
+// development mode's element picker: an app window's own pixels in a box (CSS pixels), a PNG in base64
 ipcMain.handle('capture-rect', async (e, r: { x: unknown; y: unknown; width: unknown; height: unknown }) => {
-  if (!win || e.sender !== win.webContents) throw new Error('not the app window')
+  if (!appWin(e)) throw new Error('not the app window')
   const [x, y, width, height] = [r?.x, r?.y, r?.width, r?.height].map(n => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0))
   if (!width || !height) throw new Error('nothing to capture')
-  return (await win.webContents.capturePage({ x, y, width, height })).toPNG().toString('base64')
+  return (await e.sender.capturePage({ x, y, width, height })).toPNG().toString('base64') // the asking window's own
 })
 // a prompt box's picture to draw on (its chip's pencil, a PNG or another image in base64), from any of Laki's own pages
 // with a prompt box (the window, New workspace's, Laki AI's, a tab's own, the side panel's): the editor on it, the drawn PNG back at
@@ -174,4 +174,4 @@ ipcMain.handle('annotate-edit', (e, png: unknown) => {
   return new Promise<string | null>(done => annotate(png, 'edit', p => (done(p), p && asker && !asker.isDestroyed() && (asker.show(), asker.focus()))))
 })
 // a part of the screen for a prompt (the Desk's Build with AI): screenshot's, the PNG back in base64; null: cancelled
-ipcMain.handle('shoot', e => (!win || e.sender !== win.webContents ? null : new Promise<string | null>(done => screenshot(true, undefined, done, () => done(null)))))
+ipcMain.handle('shoot', e => (!appWin(e) ? null : new Promise<string | null>(done => screenshot(true, undefined, done, () => done(null)))))
