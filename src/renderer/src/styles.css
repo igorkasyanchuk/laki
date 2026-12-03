@@ -2880,6 +2880,8 @@ button[data-scope='broad'] .choice-rule, button[data-scope='broad'] .choice-plai
 .port-stop:hover { color: var(--error); }
 .ws-merged { flex: none; font-size: var(--fs-1); color: var(--tc-purple); opacity: 0.85; }
 .ws-stat { display: inline-flex; gap: var(--sp-2); flex: none; font-family: var(--mono); font-size: var(--fs-1); }
+.ws-files { flex: none; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-1); font-variant-numeric: tabular-nums; cursor: var(--cur-act); } /* a running agent's changed files: opens Changes */
+.ws-files:hover { color: var(--fg); background: var(--hover); }
 .ws-stat .add { color: var(--done); }
 .ws-stat .del { color: var(--error); }
 .ws-acts { display: none; flex: none; margin-right: -6px; }

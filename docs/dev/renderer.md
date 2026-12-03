@@ -329,7 +329,9 @@ are tested in `test/units-more.test.ts`.
     (`--proj-c`, set inline: every row's bar, no tint) or the accent; a
     look's `.ws.sel` background replaces it), `.needs` (a tab of `needsYou`) a bold name; a project with none shows
     *New workspace* (`.ws-new`). A row shows
-    `stat` (`.ws-stat`, with `settings.diffStat`) and, on hover, `.ws-acts` (its ⋯ menu) growing in after its marks, which slide left. The PR mark is red
+    `stat` (`.ws-stat`, with `settings.diffStat`), while one of its agents runs `.ws-files` (*n files*: `stat.files`, the
+    diff scan's, so a row the scan reads: `diffStat` on, or the workspace on screen; a click selects it and opens Changes;
+    not on a phone or a sidebar under 220 px) and, on hover, `.ws-acts` (its ⋯ menu) growing in after its marks, which slide left. The PR mark is red
     for a closed PR only: a merged one stays purple.
   - The sidebar's filter (`find`, the head's funnel, ⌘K): `shows` (words in a name, branch, PR title, author or
     `#n`, and `ONLY`: needs you, working, with a PR; `find.projects`: the project chips, text.ts `pickProject`, a

@@ -287,6 +287,12 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {st && !st.busy && (simple || !['conflict', 'ci'].includes(st.id)) /* its ⚠ and red mark say those (B4: a simple row has no marks) */ && <span className={`ws-step t-${st.tone ?? 'none'}`} aria-label={STEP_CHIP[st.id] ?? st.label} data-tip={`${st.label}: ${st.tip}`} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().doStep(w, st)))}><Icon name={STEP_ICON[st.id]} size={11} /><span className="ws-step-w">{STEP_CHIP[st.id] ?? st.label}</span></span>}
         {pctSide && !more && !words && settings.progressLook !== 'bar' && (top => top >= 0 && <span className="tab-pct" style={{ '--p': `${top}%` } as CSSProperties} data-tip={wt.filter(t => t.progress).map(t => `${t.name}: ${t.progress!.pct}%${t.progress!.note ? `, ${t.progress!.note}` : ''}`).join(' · ')}>{top}%</span>)(Math.max(-1, ...wt.map(t => t.progress?.pct ?? -1)))}
         {(settings.timers || simple) && (simple ? <span className="ws-keep"><TurnTime tabs={wt} /></span> : <TurnTime tabs={wt} />)}
+        {/* while an agent works: how many files it changed (ws.stat: the diff scan's, none of its own), a click opens Changes; not on a narrow sidebar */}
+        {!narrow && app.sideW >= 220 && (w.stat?.files ?? 0) > 0 && wt.some(t => t.kind === 'agent' && t.status === 'running') && (
+          <button type="button" className="ws-files" data-tip={`${w.stat!.files} changed ${w.stat!.files === 1 ? 'file' : 'files'} so far: open Changes`} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), L().setWsId(w.id), L().showPanel('changes'))}>
+            <Num value={w.stat!.files} /> {w.stat!.files === 1 ? 'file' : 'files'}
+          </button>
+        )}
         {w.stat && (w.stat.add > 0 || w.stat.del > 0) && settings.diffStat === true && (
           <span className="ws-stat">
             <span className="add">+<Num value={short(w.stat.add)} /></span>
