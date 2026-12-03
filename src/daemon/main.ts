@@ -2695,6 +2695,7 @@ remoteMod.remoteHooks.off = (text, again) =>
     .then(a => (a as { choice?: string }).choice === 'Turn on again' && again())
     .catch(e => log(`remote access: ${(e as Error).message}`))
 phoneMod.remoteKeepHook.fn = () => void remoteMod.remoteKeep()
+phoneMod.remotePage.fn = () => (v => (v?.url && !v.open ? v.url : undefined))(remoteMod.remoteView()) // a workflow ask's More: the origin alone
 // R8: an archived workspace deleted within a day: a notice in Laki's window (kept until answered), Keep postpones it
 Object.assign(resourcesMod.turnsOf, { kept: turnsKept, drop: turnsDrop }) // Disk's kept turns (resources.ts turnsOf: no import of turns.ts there)
 archiveMod.soonSay.fn = ws => {

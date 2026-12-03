@@ -53,6 +53,23 @@ test('push choices: as text in every format; with a nonce, ntfy actions (JSON, t
   assert.equal(auth.actions[0].url, 'https://ntfy.example/mine-xyz?auth=XYZ') // the topic's auth goes with the tap
 })
 
+test('ntfy past 3 choices: none dropped (all in the text); with a page to go to, the first 2 and More (n)… opening it', () => {
+  const w = { format: 'ntfy' as const, url: 'https://ntfy.sh/mine', replyTopic: 'xyz' }
+  for (const n of [4, 7]) {
+    const options = Array.from({ length: n }, (_, i) => ({ n: i + 1, label: `pick ${i + 1}` }))
+    const q = { ...p, options, nonce: '00112233aabbccdd', key: 'k' }
+    const plain = JSON.parse(String(pushRequest(w, q).body))
+    for (const o of options) assert.ok(plain.message.split('\n').includes(`${o.n}. ${o.label}`), `${n}: ${o.label} in the text`)
+    assert.deepEqual(plain.actions.map((a: { label: string }) => a.label), ['1. pick 1', '2. pick 2', '3. pick 3']) // no page: 3 taps
+    const page = JSON.parse(String(pushRequest(w, { ...q, url: 'https://abc.trycloudflare.com' }).body))
+    assert.equal(page.message, plain.message)
+    assert.deepEqual(page.actions.map((a: { action: string; label: string }) => `${a.action} ${a.label}`), ['http 1. pick 1', 'http 2. pick 2', `view More (${n - 2})…`])
+    assert.equal(page.actions[2].url, 'https://abc.trycloudflare.com')
+  }
+  const three = JSON.parse(String(pushRequest(w, { ...p, options: [1, 2, 3].map(n => ({ n, label: `pick ${n}` })), nonce: '00112233aabbccdd', key: 'k', url: 'https://abc.trycloudflare.com' }).body))
+  assert.deepEqual(three.actions.map((a: { action: string }) => a.action), ['http', 'http', 'http']) // 3 fit: no More
+})
+
 test('answer from the phone: an ntfy tap on a waiting menu picks that choice once, only while the same menu waits', async t => {
   const posts: any[] = []
   const queue: string[] = []

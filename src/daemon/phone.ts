@@ -228,15 +228,19 @@ export function flowPhone(name: string, ws: string | undefined, what: string, te
   if ((t.hook || t.tg) && !quiet()) send(t, { event: 'done', workspace: ws ?? 'Laki', tab: '', agent: `${kind} ${name}`, title: `${kind} ${name}${ws ? ` in ${ws}` : ''} ${what}`, question: text.slice(0, 500) }, undefined, { what: name })
 }
 // a workflow's Ask you, confirm, stuck or unsure decision (workflow.ts' ask, unsure): a waiting push like a tab's, its
-// choices as text, and buttons with Answer from the phone (a tap is flowHooks.answer; ponytail: ntfy shows the first 3);
-// typed words ({{answer}}) only in the app. An agent's question in a run isn't one: its tab pushed it
+// choices as text, and buttons with Answer from the phone (a tap is flowHooks.answer; ntfy's past 3: the first 2 and
+// More, opening remote access's page: remotePage, its plain address); typed words ({{answer}}) only in the app. An
+// agent's question in a run isn't one: its tab pushed it
+// remote access's page, while it runs and isn't open to anyone with the link (remote.ts sets it): its origin only, never
+// the link's token or key, nor a PIN
+export const remotePage: { fn?: () => string | undefined } = {}
 export function flowAsk(run: { id: string; name: string; ws?: string }, question: string, options: string[], show?: string) {
   const ws = run.ws ? state.workspaces.find(x => x.id === run.ws) : undefined
   const t = to('waiting')
   if ((!t.hook && !t.tg) || mutedWs(ws) || hidden(ws) || quiet(ws, true)) return
   const key = flowHooks.waitKey?.(run.id) // its block, question and choices, as phoneTick checks them
   const where = ws ? ws.name || ws.id : undefined
-  send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} asks you`, question: [question, show].filter(Boolean).join('\n').slice(0, 500), options: options.map((label, i) => ({ n: i + 1, label })) }, key ? { flow: run.id, key } : undefined, { what: run.name, tgTaps: false }) // Telegram: its choices as text (a workflow's answer isn't Telegram's)
+  send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} asks you`, question: [question, show].filter(Boolean).join('\n').slice(0, 500), options: options.map((label, i) => ({ n: i + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, key } : undefined, { what: run.name, tgTaps: false, tg: { url: undefined } }) // Telegram: its choices as text (a workflow's answer isn't Telegram's)
 }
 // D4: remote access's link to your phone (settings.remotePush, off unless set): as it starts, moves to a new address,
 // stops on its own (why) or pairs a new device. Never with *anyone with the link* (open): the webhook's host sees the

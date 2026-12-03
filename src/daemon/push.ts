@@ -51,11 +51,15 @@ export function pushRequest(w: Webhook, p: Push, now = Date.now()): RequestInit 
   const json = (b: object): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })
   switch (w.format ?? 'ntfy') {
     case 'ntfy': {
-      // buttons: JSON to the server's root (ntfy takes 3 actions at most: the first 3 choices; all are in the text),
-      // each posting its nonce:n to the reply topic. Else a header is bytes: anything past ASCII (an emoji in a
-      // name) as RFC 2047, which ntfy reads
-      if (ntfyJson(w, p))
-        return json({ topic: new URL(w.url!).pathname.replace(/^\/+|\/+$/g, ''), title, message: body || title, actions: taps.slice(0, 3).map(o => ({ action: 'http', label: cut(`${o.n}. ${o.label}`, 40), url: `${ntfyReplies(w)!.url}${ntfyReplies(w)!.query}`, method: 'POST', body: `${p.nonce}:${o.n}:${tapSig(p.key ?? '', p.nonce!, o.n)}`, clear: true })) })
+      // buttons: JSON to the server's root, each posting its nonce:n to the reply topic. ntfy takes 3 actions at most:
+      // past 3 choices with a page to go to (p.url: remote access's plain address), the first 2 and More (n)… opening
+      // it; else the first 3. Every choice is in the text either way. Else a header is bytes: anything past ASCII (an
+      // emoji in a name) as RFC 2047, which ntfy reads
+      if (ntfyJson(w, p)) {
+        const more = taps.length > 3 && !!p.url
+        const tap = (o: Option) => ({ action: 'http', label: cut(`${o.n}. ${o.label}`, 40), url: `${ntfyReplies(w)!.url}${ntfyReplies(w)!.query}`, method: 'POST', body: `${p.nonce}:${o.n}:${tapSig(p.key ?? '', p.nonce!, o.n)}`, clear: true })
+        return json({ topic: new URL(w.url!).pathname.replace(/^\/+|\/+$/g, ''), title, message: body || title, actions: [...taps.slice(0, more ? 2 : 3).map(tap), ...(more ? [{ action: 'view', label: `More (${taps.length - 2})…`, url: p.url }] : [])] })
+      }
       return { method: 'POST', headers: { title: /^[\x20-\x7e]*$/.test(title) ? title : `=?UTF-8?B?${Buffer.from(title).toString('base64')}?=`, ...(p.url && { click: p.url }) }, body: body || title }
     }
     case 'slack': // Slack reads <…> as links and mentions (<!channel>)

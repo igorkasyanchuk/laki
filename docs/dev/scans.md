@@ -540,7 +540,9 @@ pushed) are `flowAsk(run, question, options, show)`: a `waiting` push titled *Wo
 (`webhook.waiting`, a muted workspace's none), the question and `show` in 500 characters, `{ n: i + 1, label }`, and a
 nonce (`nonceFor`, the tab's rule) kept in `awaiting` as `flow` (the run) with its options' JSON; `phoneTick` (`stillAsks`)
 drops it once `flowHooks.waitKey(id)` (the run's wait's options, none past it) isn't that, and a tap is
-`flowHooks.answer({ id, n: n - 1 })` (`flowAnswer`). Tested in `test/push.test.ts`.
+`flowHooks.answer({ id, n: n - 1 })` (`flowAnswer`). Past 3 choices ntfy's actions are the first 2 taps and a `view`
+*More (n)…* to `phone.ts` `remotePage` (main.ts: remote access's origin while it runs and isn't open to anyone with the
+link; never its token, key or PIN), else the first 3; every choice is in the text either way. Tested in `test/push.test.ts`.
 
 Telegram (Settings › Telegram, `telegram.ts`; `state.telegram`, the view's `telegram` by `tgView`: no token, no code, no
 ids; `keyed`: a token is kept, so a view or a push never reads the key store) is your own bot, paired with one user in its private chat. The token: `telegramSet { token }` checks it with

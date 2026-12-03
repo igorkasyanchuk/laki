@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A workflow's question with more than 3 choices pushed to ntfy lists them all and shows the first 2 as buttons and *More* opening remote access's page (when it's on), instead of quietly leaving out the rest
 - While an agent works, its row shows how many files it has changed so far (*3 files*): a click opens Changes
 - A workflow's command on an SSH host connects to it first when the connection went (one that can't be reached waits for *Try again*), and Stop now ends the command there too, not only the connection
 - When your shell's alias for an agent sets its permission mode or turns its sandbox off (`alias codex='codex --yolo'`), its terminal says so as it starts and Reader shows an *Alias mode* chip
