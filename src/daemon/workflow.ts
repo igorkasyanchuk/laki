@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { tabAgent } from '../shared/install.ts'
 import { agentVars, eventOk, findAction, flowsOn, isAgent, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
+import { valuesMasked } from '../shared/secrets.ts'
 import { type Branch, queueOrder, settingsOnly, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -886,12 +887,12 @@ async function work(r: FlowRun, b: Block) {
     case 'run':
       return command(r, b)
     case 'llm':
-      return sent(r, b, llmSend(b, vars, `${r.flow.name} · ${blockName(b)}`, (t, v) => dataFill(r, t, v)))
+      return sent(r, b, llmSend(b, outVars(r, vars), `${r.flow.name} · ${blockName(b)}`, (t, v) => dataFill(r, t, v)))
     case 'decide':
-      return sent(r, b, decideSend(b, vars, before(r, vars), `${r.flow.name} · ${blockName(b)}`))
+      return sent(r, b, decideSend(b, outVars(r, vars), scrub(r, before(r, vars)), `${r.flow.name} · ${blockName(b)}`))
     case 'webhook': {
       const ws = wsOf(r)
-      const send = hookSend(b, vars, envOf(ws), ws?.path, runBody(r))
+      const send = hookSend(b, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r)))
       return r.dry ? leave(r, b, 'ok', send.dry) : sent(r, b, send)
     }
     case 'choice': {
@@ -1400,8 +1401,8 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       const log = (line: string, detail?: string) => mine() && say(r, `  ${line}`, detail)
       let got: Got
       try {
-        const hook = c.kind === 'webhook' ? hookSend(c, vars, envOf(ws), ws?.path, runBody(r)) : undefined
-        const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : llmSend(c, vars, `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
+        const hook = c.kind === 'webhook' ? hookSend(c, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r))) : undefined
+        const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
         got = hook && r.dry ? { exit: 'ok', why: hook.dry, vars: {} } : await send(signal, log)
       } catch (e) {
         got = { exit: c.kind === 'run' ? 'fail' : 'error', why: why(e, min), vars: {} }
@@ -1727,17 +1728,19 @@ function hookSend(b: Block, vars: Record<string, string>, envs: Record<string, s
   return Object.assign(send, { dry: `dry run: would ${method} ${new URL(url).origin}` })
 }
 const envOf = (ws?: Workspace) => ({ ...state.settings?.env, ...(ws && projectConfig(ws).env) }) as Record<string, string>
-// W3: every value Laki itself puts in a command's env (Settings', the project's, a preset's; 8+ characters, the longest
-// first) masked in what a run keeps, logs and passes on (an AI call's prompt, a webhook's body). The command still gets
+// W3: every value Laki itself puts in a command's env (Settings', the project's, a preset's; 8+ characters) masked in
+// what a run keeps, logs and passes on (an AI call's prompt and an AI decision's, a webhook's body and URL, Ship's
+// prompt: outVars), as it is and as it's commonly carried: base64 (unpadded; URL-safe too), URL-encoded, hex; each with
+// whitespace allowed between its characters (split over lines, wrapped), the longest first. The command still gets
 // them, and a webhook's {{env.NAME}} sends them: that's its purpose.
-// ponytail: by value only: a secret transformed (base64, URL-encoded, split over lines) gets through as it is
-const MASK = '••••'
+// ponytail: these encodings of the whole value only: a part of one, another encoding (gzip, base32, a cipher) or base64
+// of more than it at an offset not a multiple of 3 gets through as it is
 function scrub(r: FlowRun, text: string) {
   if (!text) return text
-  const ws = wsOf(r)
-  const vals = [...new Set([...Object.values(envOf(ws)), ...presets().flatMap(p => Object.values(p.env ?? {}))].map(String).filter(v => v.length >= 8))].sort((a, b) => b.length - a.length)
-  return vals.reduce((t, v) => (t.includes(v) ? t.split(v).join(MASK) : t), text)
+  return valuesMasked(text, [...new Set([...Object.values(envOf(wsOf(r))), ...presets().flatMap(p => Object.values(p.env ?? {}))].map(String))])
 }
+// what leaves Laki (a model's prompt, a webhook, Ship's prompt): every variable scrubbed again, as kept ones were
+const outVars = (r: FlowRun, vars: Record<string, string>) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, scrub(r, v)]))
 // a run's variables as a webhook's default body: the task and what the blocks gave
 const runBody = (r: FlowRun) => ({ task: r.task, ...Object.fromEntries(Object.entries(r.vars).filter(([k]) => k.startsWith('steps.'))) })
 // what the block before gave: its answer, else its output (an AI decision's default state)
@@ -1776,7 +1779,7 @@ async function act(r: FlowRun, b: Block) {
     // a gate's hold (widgets.ts): its error way, the reasons as its output
     const held = (h: GateHeld[]) => ((r.vars[`steps.${b.id}.output`] = h.map(x => `${x.name}: ${x.why}`).join('\n')), leave(r, b, 'error', `held by ${h.map(x => x.name).join(', ')}`))
     if (a === 'ship') {
-      const tab = await ship(ws.id, fill(b.text || '{{task}}', varsOf(r)), { by: 'workflow', agent: r.by, ...cause(r) })
+      const tab = await ship(ws.id, fill(b.text || '{{task}}', outVars(r, varsOf(r))), { by: 'workflow', agent: r.by, ...cause(r) })
       if ('held' in tab) return held(tab.held)
       // the secret check found some: its list as the output, the error way (only the user ships past it: the Ship sheet, laki ship --allow-secrets)
       if ('secrets' in tab) return (r.vars[`steps.${b.id}.output`] = tab.secrets.map(f => `${f.file}:${f.line}: ${f.kind} ${f.masked}`).join('\n')), leave(r, b, 'error', `possible secret${tab.secrets.length === 1 ? '' : 's'} in what it would commit: ${tab.secrets.slice(0, 3).map(f => `${f.file}:${f.line}`).join(', ')}${tab.secrets.length > 3 ? '…' : ''}`)

@@ -482,7 +482,7 @@ input: task
 next: x
 
 ## x
-run: echo "key=$API_KEY proj=$PROJ_TOKEN short=$SHORT"
+run: echo "key=$API_KEY proj=$PROJ_TOKEN short=$SHORT"; printf %s "$API_KEY" | base64; printf %s "$PROJ_TOKEN" | od -An -tx1 | tr -d ' \\n'; echo; printf %s "$API_KEY" | cut -c1-6; printf %s "$API_KEY" | cut -c7-
 ok: sum
 
 ## sum
@@ -501,13 +501,14 @@ end: success
   const run = await rig.rpc('flowStart', { workflow: 'secrets', project: p.id, task: 't' })
   const r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await rig.rpc('flowGet', { id: run.id })), 'the end', 20000)
   assert.equal(r.status, 'done', r.log.join('\n'))
-  assert.equal(r.vars['steps.x.output'], 'key=•••• proj=•••• short=abc', 'masked; a value under 8 characters stays')
-  assert.ok(!/fake-secret|fake-proj/.test(r.log.join('\n')), r.log.join('\n'))
+  assert.equal(r.vars['steps.x.output'], 'key=•••• proj=•••• short=abc\n••••\n••••\n••••', 'masked, its base64, hex and a value split over two lines too; one under 8 characters stays')
+  const forms = /fake-secret|fake-proj|ZmFrZS1zZWNyZXQtMTIz|66616b652d70726f6a|fake-s\s/ // as it is, base64, hex, split
+  assert.ok(!forms.test(r.log.join('\n')), r.log.join('\n'))
   assert.match(r.log.join('\n'), /key=•••• proj=••••/)
   assert.match(asked[0].messages[0].content, /key=•••• proj=••••/)
-  assert.ok(!/fake-secret|fake-proj/.test(JSON.stringify(asked)))
-  assert.equal(JSON.parse(posted[0])['steps.x.output'], 'key=•••• proj=•••• short=abc', 'the default body')
-  assert.ok(!/fake-secret|fake-proj/.test(posted[0]))
+  assert.ok(!forms.test(JSON.stringify(asked)))
+  assert.equal(JSON.parse(posted[0])['steps.x.output'], r.vars['steps.x.output'], 'the default body')
+  assert.ok(!forms.test(posted[0]))
   assert.equal(r.vars['steps.post.output'], 'got •••• back', 'its response, kept')
 })
 

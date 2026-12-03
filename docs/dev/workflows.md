@@ -307,7 +307,12 @@ text. Secrets out (W3): `scrub(r, text)` masks every value Laki itself puts in a
 project's, every preset's; 8+ characters, the longest first) as `••••` in what a run keeps and passes on: a run block's
 output (before `out:` reads it), an agent's answer (and its `out:`), a request's vars (a webhook's response, a model's
 answer), a wait's `steps.<id>.log`, and every log line (`say`). The command still gets the real env and a webhook's
-`{{env.NAME}}` still sends it; by value only (ponytail: base64 or a URL-encoded form gets through). `hints(wf)`: the editor's (`.wf-hint`, not a problem: it runs), an agent block with perm auto, acceptEdits or
+`{{env.NAME}}` still sends it. Each value is matched as it is and in its common carried forms (shared/secrets.ts
+`valuesMasked`: base64 unpadded and URL-safe, URL-encoded, hex in either case), with whitespace allowed between its
+characters (split over lines, wrapped); the pattern is built once per set of values. What leaves Laki gets every
+variable scrubbed again (`outVars`): an AI call's and an AI decision's prompt, a webhook's URL, body and default body,
+Ship's prompt (ponytail: a part of a value, other encodings, or base64 of more than it at an offset not a multiple of 3
+get through). `hints(wf)`: the editor's (`.wf-hint`, not a problem: it runs), an agent block with perm auto, acceptEdits or
 bypassPermissions using one. The run's event is its trigger's (`event <name>`, `try <name>`). Kept: an outside event is
 `from: { agent }`, so bypassPermissions and run blocks refuse to start on it (`fromEvent`). `test/workflow-events.test.ts`.
 

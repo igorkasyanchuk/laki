@@ -61,3 +61,23 @@ export const secretLine = (path: string, kind: string) => `The ${noun(kind)} is 
 export const maskSecret = (v: string) => (v.length <= 10 ? '••••' : `${v.slice(0, 4)}…${v.slice(-3)}`)
 // the text with each secret masked (a draft that's kept: secretHint's)
 export const maskSecrets = (text: string) => secretsIn(text).reduceRight((t, s) => t.slice(0, s.start) + maskSecret(t.slice(s.start, s.end)) + t.slice(s.end), text)
+
+// W3: known values (a workflow's env) masked in what leaves Laki, as they are and as they're commonly carried: base64
+// (unpadded; URL-safe too), URL-encoded, hex (either case); whitespace allowed between their characters (split over
+// lines, wrapped), the longest first. Values under 8 characters are left alone (too many false matches)
+export function secretForms(v: string) {
+  const bytes = new TextEncoder().encode(v)
+  const b64 = btoa(String.fromCharCode(...bytes)).replace(/=+$/, '')
+  const hex = Array.from(bytes, x => x.toString(16).padStart(2, '0')).join('')
+  return [v, b64, b64.replace(/\+/g, '-').replace(/\//g, '_'), encodeURIComponent(v), hex, hex.toUpperCase()]
+}
+let masks: { key: string; re: RegExp | undefined } | undefined // the last values' pattern: a run's env is the same each time
+function maskOf(vals: string[]) {
+  const key = vals.join('\0')
+  if (masks?.key !== key) {
+    const forms = [...new Set(vals.filter(v => v.length >= 8).flatMap(secretForms))].sort((a, b) => b.length - a.length)
+    masks = { key, re: forms.length ? new RegExp(forms.map(f => Array.from(f, c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*')).join('|'), 'g') : undefined }
+  }
+  return masks.re
+}
+export const valuesMasked = (text: string, vals: string[]) => (re => (re && text ? text.replace(re, '••••') : text))(maskOf(vals))

@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { apiQuestions, shellFill, inputVals, branchOf, check, exitsOf, FLOW_ENDED, flowPortable, flowSummary, flowVars, fromApi, holds, jsonFill, outsOf, parse, portableInputs, renameBlock, runOf, toFile, varsFill } from '../src/shared/workflow.ts'
+import { valuesMasked } from '../src/shared/secrets.ts'
 import { fresh, sleep, until } from './helpers.ts'
 import { AGENT, FLOW } from './flows.ts'
 
@@ -1404,4 +1405,27 @@ test("trust sheet: a project workflow's text kept as allowed, flowTrustDiff give
   assert.ok(execFileSync('tar', ['tzf', tgz], { encoding: 'utf8' }).includes(`flow-trust/${kept[0]}`), 'in a backup: a restore brings it back')
   await rig.rpc('flowRm', ref)
   assert.deepEqual(readdirSync(join(rig.data, 'flow-trust')), [], 'gone with the workflow')
+})
+
+test("W3: a workflow's env values masked as they are, base64 (URL-safe too), URL-encoded, hex and split by whitespace; short ones left", () => {
+  const key = 'fake-secret-value-123/+ x' // its URL-encoded and base64 forms differ from it
+  const b64 = Buffer.from(key).toString('base64')
+  const hex = Buffer.from(key).toString('hex')
+  const vals = [key, 'abc']
+  for (const [what, text] of [
+    ['as it is', `token ${key} here`],
+    ['base64, padded', `token ${b64} here`],
+    ['base64, wrapped', `token ${b64.slice(0, 10)}\n${b64.slice(10)} here`],
+    ['base64url', `token ${b64.replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')} here`],
+    ['URL-encoded', `https://x.test/?k=${encodeURIComponent(key)} here`],
+    ['hex', `token ${hex} here`],
+    ['HEX', `token ${hex.toUpperCase()} here`],
+    ['split over lines', `token ${key.slice(0, 7)}\n${key.slice(7, 15)}\r\n  ${key.slice(15)} here`],
+  ]) {
+    const out = valuesMasked(text, vals)
+    assert.match(out, /^(token|https:\/\/x\.test\/\?k=) ?••••=* here$/, `${what}: ${out}`)
+    assert.ok(!out.includes('fake-secret') && !out.includes(b64.slice(0, 12)) && !out.includes(hex.slice(0, 12)), what)
+  }
+  assert.equal(valuesMasked('abc and fake-secret-valu', vals), 'abc and fake-secret-valu', 'under 8 characters, and a part of one: as they are')
+  assert.equal(valuesMasked('nothing here', []), 'nothing here')
 })
