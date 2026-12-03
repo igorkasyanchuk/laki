@@ -523,20 +523,30 @@ function SayWhy({ label, onSend, onClose }: { label: string; onSend: (text: stri
   )
 }
 
-// an MCP tool's ask: each argument on a row of its own, a long one folded till Show all; one with a character you
+// an MCP tool's ask: each argument on a row of its own, two lines of it till Show all (shown when one is cut there); one with a character you
 // wouldn't see (HIDDEN: a direction mark, a zero-width space) says so, as it reads as something it isn't (no Yes on
 // the notification or the island for it either)
-const ARG_FOLD = 160
 export const argHidden = (a: { name: string; value: string }) => HIDDEN.test(a.name + a.value)
 export function AskArgs({ ask }: { ask: Ask }) {
   const [all, setAll] = useState(false)
   const args = ask.args ?? []
   const head = ask.what?.match(/^(.+?: \S+)/)?.[1] // server: tool, before its JSON
-  const long = args.some(a => a.value.length > ARG_FOLD || a.value.split('\n').length > 2)
+  const dl = useRef<HTMLDListElement>(null)
+  const [cut, setCut] = useState(false) // a value past its two lines: by what's drawn, the card's width
+  useLayoutEffect(() => {
+    const d = dl.current
+    if (!d || all) return
+    const check = () => setCut([...d.querySelectorAll('dd')].some(x => x.scrollHeight > x.clientHeight + 1))
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(d)
+    return () => ro.disconnect()
+  }, [args, all])
+  const long = all || cut
   return (
     <div className="ask-args" onClick={e => e.stopPropagation()}>
       {head && <div className="mono small muted">{head}</div>}
-      <dl className={all ? 'all' : undefined}>
+      <dl ref={dl} className={all ? 'all' : undefined}>
         {args.map(a => (
           <Fragment key={a.name}>
             <dt>{a.name}</dt>

@@ -143,7 +143,7 @@ const el = (tag: string, text: string, cls = '') => Object.assign(document.creat
 // a permission ask's buttons only when what it runs is shown whole, as it is (noteWhole, a notification's rule): a cut
 // one (ask.ts' WHAT_MAX), one with a bidi or invisible character, or an empty one gets none, its tab shows it
 const whole = (a?: Ask) => !a?.tool || (!!a.what?.trim() && noteWhole(a.what) && !a.args?.some(x => !noteWhole(x.name + x.value)))
-// an MCP tool's ask: an argument a row (Diff.tsx AskArgs'), a long one folded till Show all; one with a character you
+// an MCP tool's ask: an argument a row (Diff.tsx AskArgs'), two lines of it till Show all; one with a character you
 // wouldn't see says so (and its ask gets no buttons: whole)
 function argsEl(a: Ask, fit: () => void) {
   const box = el('div', '', 'i-args')
@@ -153,12 +153,11 @@ function argsEl(a: Ask, fit: () => void) {
     if (HIDDEN.test(x.name + x.value)) v.append(el('span', 'hidden characters', 'i-hidden'))
     dl.append(el('dt', x.name), v)
   }
-  box.append(dl)
-  if (a.args?.some(x => x.value.length > 80 || x.value.split('\n').length > 2)) {
-    const b = Object.assign(el('button', 'Show all', 'i-all'), { type: 'button' }) as HTMLButtonElement
-    b.onclick = e => (e.stopPropagation(), dl.classList.toggle('all'), (b.textContent = dl.classList.contains('all') ? 'Show less' : 'Show all'), fit())
-    box.append(b)
-  }
+  const b = Object.assign(el('button', 'Show all', 'i-all'), { type: 'button' }) as HTMLButtonElement
+  b.onclick = e => (e.stopPropagation(), dl.classList.toggle('all'), (b.textContent = dl.classList.contains('all') ? 'Show less' : 'Show all'), fit())
+  box.append(dl, b)
+  // drawn: Show all goes when no value is cut at its two lines (kept while it isn't on screen yet: never a part unseen)
+  requestAnimationFrame(() => dl.isConnected && !dl.classList.contains('all') && ![...dl.querySelectorAll('dd')].some(x => x.scrollHeight > x.clientHeight + 1) && (b.remove(), fit()))
   return box
 }
 // the buttons' line icons (constants: safe as markup)

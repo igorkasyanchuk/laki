@@ -89,7 +89,7 @@ export function cmdWords(cmd: string): string {
   for (const [re] of SECRETS) c = c.replace(re, ' ')
   const one = c.split(/&&|\|\||;|\||\n|↵/).map(x => x.trim().split(/\s+/).filter(w => !/^\w+=/.test(w))).find(ws => ws.length && ws[0] !== 'cd') ?? []
   const prog = one[0] ? baseOf(one[0]) : ''
-  const sub = one[1] && /^[a-z][\w-]*$/i.test(one[1]) ? one[1] : ''
+  const sub = one[1] && /^[a-z][a-z-]{0,19}$/i.test(one[1]) ? one[1] : '' // a word (install, push): a token of a shape SECRETS doesn't know never
   return /^[\w.+-]+$/.test(prog) ? [prog, sub].filter(Boolean).join(' ') : ''
 }
 // Q14: what a conversation (the talk pill's, talk.ts) reads out of an agent's finish or ask, read though the pill is

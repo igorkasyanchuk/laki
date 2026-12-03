@@ -341,9 +341,9 @@ const PR_FIELDS = 'number,state,url,mergedAt,title,author,isDraft,isCrossReposit
 // #3: an open PR that just sits: a check running past settings.prStuckChecks hours (its startedAt; the one running
 // longest), else a review asked for with no answer past prStuckReview hours. gh's PR view has no time for a request:
 // the PR's opening or its newest review, whichever is later, picks the candidates, and only then one GraphQL call reads
-// the newest request's time (askedAt, kept per PR and the people asked). ponytail: a team's request counts, its people's
+// the newest request's time (askedAt, kept per PR and the people asked for an hour; a nudge forgets it). ponytail: a team's request counts, its people's
 // answers as anyone's
-const askedAt = new Map<string, number>()
+const askedAt = new Map<string, { t: number; at: number }>()
 const hoursOf = (k: 'prStuckReview' | 'prStuckChecks', d: number) => (n => (n > 0 ? n * 3600_000 : 0))(state.settings?.[k] ?? d)
 type GhRun = { status?: string; startedAt?: string; name?: string; context?: string; detailsUrl?: string; targetUrl?: string }
 type GhAsked = { login?: string; slug?: string; name?: string }
@@ -359,15 +359,17 @@ async function stuckOf(at: At, j: GhPr, list: GhRun[], now = Date.now()): Promis
   let since = Math.max(Date.parse(j.createdAt ?? '') || 0, ...(j.reviews ?? []).map(r => Date.parse(r.submittedAt ?? '') || 0))
   if (!since || now - since <= wait) return
   const key = `${j.url}|${asked.join(',')}`
-  if (!askedAt.has(key)) {
+  const kept = askedAt.get(key)
+  if (!kept || now - kept.at > 3600_000) {
     const m = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(j.url ?? '')
     const q = 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){timelineItems(itemTypes:[REVIEW_REQUESTED_EVENT],last:1){nodes{...on ReviewRequestedEvent{createdAt}}}}}}'
     const t = m ? await exec(at, 'gh', ['api', 'graphql', '-f', `query=${q}`, '-F', `o=${m[1]}`, '-F', `r=${m[2]}`, '-F', `n=${m[3]}`, '--jq', '.data.repository.pullRequest.timelineItems.nodes[0].createdAt'], { timeout: 20000 }).then(r => Date.parse(r.stdout.trim()) || 0, () => -1) : 0
     if (t < 0) return // gh failed: asked again at the next scan
-    askedAt.set(key, t)
+    askedAt.delete(key) // the newest at the end: the oldest goes first past 500
+    askedAt.set(key, { t, at: now })
     if (askedAt.size > 500) askedAt.delete(askedAt.keys().next().value!)
   }
-  since = Math.max(since, askedAt.get(key)!)
+  since = Math.max(since, askedAt.get(key)!.t)
   if (now - since > wait) return { kind: 'review', since }
 }
 // a stuck PR told once (the renderer's notification, settings.notifyOn.prStuck), by its kind and since
@@ -788,7 +790,7 @@ function tellAgent(ws: Workspace, text: string) {
 // git merge, no editor), else over to its agent, as the fix-conflicts switch says it; rebase: onto the base, put back
 // as it was when it stops. Never a fetch, never a push
 // resolve, continue, abort: a paused rebase, merge, cherry-pick or revert (gitOps): its conflicted files to its agent, or
-// git <kind> --continue (no editor) or --abort, no hooks
+// git <kind> --continue (no editor: GIT_EDITOR=true) or --abort, no hooks
 export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: string } }) {
   const ws = findWs(o.ws)
   // git under an agent's turn: HEAD and files would move while it writes (its own call, from its turn, is its own doing)
@@ -807,7 +809,8 @@ export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: st
     }
     gitGuard(ws, o.how === 'abort' ? 'aborted' : 'continued') // a planted rebase todo's exec line: before its git runs
     busy()
-    await git(ws, '-c', 'core.editor=true', '-c', 'core.hooksPath=/dev/null', op.kind, `--${o.how}`).catch(e => {
+    // GIT_EDITOR, not core.editor: one in Laki's environment (started from your shell) wins over core.editor and would wait
+    await exec(ws, 'git', ['-c', 'core.hooksPath=/dev/null', op.kind, `--${o.how}`], { env: { ...process.env, GIT_EDITOR: 'true' }, timeout: 120_000 }).catch(e => {
       throw new Error(`git ${op.kind} --${o.how}: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
     })
     wsLog(ws, `git ${what}: ${o.how === 'abort' ? 'aborted' : 'continued'}`)
@@ -1083,17 +1086,23 @@ function diffLines(text: string) {
 // as you, when the project's settings allow it (prAllows); a merge's way becomes the project's next default. Then a
 // scan, for its new state. revert: a merged one undone by a new PR (prRevert), its answer
 // ci: a fork's held workflow runs approved (Approve and run), under the project's Approve switch, pinned to head
-// nudge (#3): its reviews asked again of the people asked who haven't answered (gh pr edit --add-reviewer: GitHub asks
-// them again), as you
+// nudge (#3): its reviews asked again of the people asked who haven't answered, as you: taken off, then added (GitHub
+// asks no one already asked again; put back once more if that fails)
 export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' | 'revert' | 'ci' | 'nudge'; method?: MergeMethod; deleteBranch?: boolean; head?: string } & GateOpts) {
   const ws = findWs(o.ws)
   const pr = prs.get(ws.id)
   if (!pr) throw new Error(`${ws.id} has no PR`)
   if (o.act === 'nudge') {
     if (isLab(pr) || pr.state !== 'OPEN' || !pr.asked?.length) throw new Error(`PR #${pr.number} has no one asked to review it`)
-    await exec(ws, 'gh', ['pr', 'edit', pr.url, '--add-reviewer', pr.asked.join(',')], { timeout: 30000 }).catch(e => {
+    const who = pr.asked.join(',')
+    const edit = (how: string) => exec(ws, 'gh', ['pr', 'edit', pr.url, how, who], { timeout: 30000 })
+    await edit('--remove-reviewer').catch(e => {
       throw new Error(ghSays(e, `PR #${pr.number}`))
     })
+    await edit('--add-reviewer').catch(e => edit('--add-reviewer').catch(() => { // a second try: they were taken off
+      throw new Error(`${ghSays(e, `PR #${pr.number}`)}: ${who} no longer asked to review it, ask again on GitHub`)
+    }))
+    for (const k of askedAt.keys()) if (k.startsWith(`${pr.url}|`)) askedAt.delete(k) // its new request's time, at the next scan
     wsLog(ws, `PR #${pr.number}: review asked again of ${pr.asked.join(', ')}`)
     return { asked: pr.asked }
   }

@@ -312,7 +312,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
           </span>
         ))(new Set(radarOf(w).map(c => c.ws ?? `base:${c.base}`)).size)}
         {w.pr?.state === 'OPEN' && w.pr.stuck && ( // #3: its PR just sits
-          <span className="ws-mark" data-tip={stuckTip(w.pr.stuck)} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), L().openMenu(e as React.MouseEvent, L().stuckItems(w))))}>
+          <span className="ws-mark" data-tip={stuckTip(w.pr.stuck)} onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), (it => (it.length ? L().openMenu(e as React.MouseEvent, it) : openExternal(w.pr!.url)))(L().stuckItems(w))))}>
             <Icon name="hourglass" size={11} />
           </span>
         )}

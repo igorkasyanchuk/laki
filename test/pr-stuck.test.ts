@@ -1,6 +1,6 @@
 // #3: a PR that just sits (pr.ts stuckOf): a check running past prStuckChecks hours, a review asked for with no answer
 // past prStuckReview (the request's time from GraphQL, only for a candidate); told once in the dev log; prAct nudge asks
-// the reviewers again (gh pr edit --add-reviewer), never for an agent
+// the reviewers again (gh pr edit --remove-reviewer, then --add-reviewer), never for an agent
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -55,11 +55,14 @@ test('stuck PRs: a slow check, a review waiting a day (its request time read onc
   pr({ isDraft: true, reviewRequests: [{ __typename: 'User', login: 'ana' }, { __typename: 'User', login: 'bo' }] })
   assert.equal((await prOf()).stuck, undefined)
 
-  // Nudge reviewers: gh pr edit --add-reviewer, as you; not for an agent, not with no one asked
+  // Nudge reviewers: taken off and added again (gh pr edit), as you; not for an agent, not with no one asked
   pr({ reviewRequests: [{ __typename: 'User', login: 'ana' }, { __typename: 'User', login: 'bo' }] })
   await prOf()
   assert.deepEqual(await rig.rpc('prAct', { ws: ws.id, act: 'nudge' }), { asked: ['ana', 'bo'] })
-  assert.ok(readFileSync(rig.env.FAKE_LOG, 'utf8').includes(`gh pr edit ${url} --add-reviewer ana,bo`))
+  assert.ok(readFileSync(rig.env.FAKE_LOG, 'utf8').includes(`gh pr edit ${url} --remove-reviewer ana,bo\ngh pr edit ${url} --add-reviewer ana,bo`), 'taken off, then asked again')
+  // its request's time read again after a nudge: asked 1 hour ago now, not stuck
+  writeFileSync(join(gh, 'asked.txt'), `${ago(1)}\n`)
+  assert.equal((await prOf()).stuck, undefined, 'the new request counts')
   const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'agent' })
   await assert.rejects(rig.rpc('prAct', { ws: ws.id, act: 'nudge', from: { ws: other.id, tab: (await rig.tab(other.id)).id } }), /ask reviewers again as you/)
   pr({})

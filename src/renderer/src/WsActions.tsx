@@ -206,7 +206,7 @@ export function wsActionsOf(r: WsActionsIn) {
     if (pr) call('prDraft', { ws: w.id, draft: !pr.draft }).then(() => toast(pr.draft ? `${prName(pr)} is ready for review` : `${prName(pr)} is a draft`, undefined, undefined, true), () => {})
   }
   // #3: a stuck PR's (the daemon's pr.stuck): its review asked again of who hasn't answered (prAct nudge, as you), or
-  // the check that runs too long, opened
+  // the check that runs too long, opened; none (a team asked, a check with no link): its clicks open the PR
   const stuckItems = (w: WorkspaceView): MenuItem[] => {
     const st = w.pr?.state === 'OPEN' ? w.pr.stuck : undefined
     if (!st) return []

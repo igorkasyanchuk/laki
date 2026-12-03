@@ -1474,7 +1474,7 @@ export function noNested(at: At, args: string[]) {
 }
 
 // a command in a folder: here, or on its SSH host (with the PATH its login shell has)
-export async function exec(at: At, cmd: string, args: string[], o: { timeout?: number; maxBuffer?: number } = {}) {
+export async function exec(at: At, cmd: string, args: string[], o: { timeout?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv /* this Mac's only */ } = {}) {
   if (cmd === 'gh') ghCount(args)
   if (cmd === 'git') args = noNested(at, args)
   if (!at.host) return run(cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o })

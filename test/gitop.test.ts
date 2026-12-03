@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
 
 test('gitOp: a merge stopped on a conflict shows with its files; resolve tells the agent; continue and abort run git; a todo exec line refuses', async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t, { env: { GIT_EDITOR: 'false' } }) // an editor in Laki's environment (your shell's): Continue never opens it
   const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const fails = (cwd: string, ...a: string[]) => assert.throws(() => g(cwd, ...a))
   const p = await rig.rpc('projectAdd', { path: rig.repo })

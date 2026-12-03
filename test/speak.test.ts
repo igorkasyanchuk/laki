@@ -95,6 +95,7 @@ test("Q15 What Conversation reads: each kind's level, the stricter where two mee
   assert.equal(convoNote(code, { code: 'summary' }), 'shop finished: Set PORT in app.ts: (a code block) key there.')
   assert.doesNotMatch(convoNote({ ...q, command: 'curl -H sk-abcdefghijklmnopqrstuv1234' }) + cmdWords('sk-abcdefghijklmnopqrstuv1234 run'), /sk-|abcdef/)
   assert.equal(cmdWords('/usr/bin/git push --force origin main'), 'git push')
+  assert.equal(cmdWords('deploy a3f9c0d2e8b14f6a9c7e5d3b1a0f2e4c'), 'deploy', 'a token of no known shape: not read')
   assert.equal(changeWords({ n: 1, files: ['README.md'] }), 'It changed README.md.')
   assert.equal(readLevel({ diff: 'whole' }, 'diff'), 'summary', "a level a kind doesn't have: its default")
 })

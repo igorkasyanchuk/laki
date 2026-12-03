@@ -203,10 +203,11 @@
   for (`reviewRequests`, as `PR.asked`: users' logins) with no answer past `prStuckReview` hours (`PR_STUCK_REVIEW`, 24)
   `{ kind: 'review', since }`: gh's view has no request time, so the PR's `createdAt` or its newest review, whichever is
   later, picks the candidates, and only then one `gh api graphql` (the newest `ReviewRequestedEvent`) reads it, kept
-  per PR and who's asked (`askedAt`, 500). 0: never. Told once per kind and since (`stuckTold`): a `prStuck` event (the
+  per PR and who's asked for an hour (`askedAt`, 500; a nudge forgets the PR's). 0: never. Told once per kind and since (`stuckTold`): a `prStuck` event (the
   renderer's notification, `settings.notifyOn.prStuck`, Settings › Notifications' *A PR is stuck*) and a `wsLog` line.
   The renderer: the status bar's *review waits* / *slow check* chip and a row's ⏳, each a menu (WsActions
-  `stuckItems`: *Nudge reviewers*, `prAct` nudge; *Open the slow check*), first in the PR's ⋯ too.
+  `stuckItems`: *Nudge reviewers*, `prAct` nudge; *Open the slow check*; neither, a team asked or a check with no link:
+  the click opens the PR), first in the PR's ⋯ too.
   GitLab (`gitlab.ts`, build prompt 1): `forgeOf` per project (its origin's host: gitlab.com, or one `glab auth status
   --hostname` accepts, asked once a daemon; anything else, a path too, GitHub's), then `glabPR`: `glab mr view <branch
   or !n> --output json` and its head pipeline's jobs (`glab api projects/:id/pipelines/<id>/jobs?per_page=100`, `jobsOf`) in the
