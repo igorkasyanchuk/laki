@@ -393,7 +393,8 @@ api user` once; `comment` (`logins`, `word`, `reply`): `gh api repos/{owner}/{re
 comments alike; past `marks.comment`, a created_at) and `…/pulls/comments` (review comments on a diff's lines, past
 `marks.reviewComment`), each `?since=<mark>&sort=created&direction=asc&per_page=100&page=n`, `COMMENT_PAGES` (5) at most a
 tick (more: the mark is the last read, the next tick goes on); no mark: the newest 100, only for the mark ('': none
-yet, all are new next time); each whose first line is `/laki` (and `word`:
+yet, all are new next time); review comments gh can't read (a token without pull requests) are logged, the issue
+comments read as before; each whose first line is `/laki` (and `word`:
 `commentSays`) by `gh api user`'s login or one of `logins`, then `gh pr view` (its title, branch and
 `isCrossRepository`: unread, held as a fork's) or `gh issue view` (its title) for it; `TaskEventIn.body` is the rest of
 the comment, `pr` set on a PR; a review comment's id is `review:<id>`, with `path` and `hunk` (its `diff_hunk`'s last

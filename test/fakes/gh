@@ -82,6 +82,7 @@ case "$1 $2" in
   "api repos/"*"/actions/runs?"*) f held.json || echo '[]' ;; # a fork's PR: the ids of its runs held for approval (--jq's answer)
   "api repos/"*"/comments?"*) # T4 comment: the repo's issue and PR comments (comments.json), review comments (reviews.json); a page past the first: <name>-p<n>.json
     k=comments; case "$*" in *"/pulls/comments?"*) k=reviews ;; esac
+    [ "$k" = reviews ] && f reviews-fail >&2 && exit 1 # a token that can't read pull requests
     pg=$(printf '%s' "$*" | sed -n 's/.*[?&]page=\([0-9]*\).*/\1/p'); pg=${pg:-1}
     f "$k-p$pg.json" || { [ "$pg" = 1 ] && f "$k.json"; } || echo '[]' ;;
   "api repos/"*) f comment.json || { echo 'HTTP 422: Unprocessable Entity' >&2; exit 1; } ;;

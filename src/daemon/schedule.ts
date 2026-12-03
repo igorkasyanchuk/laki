@@ -626,12 +626,14 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
       }
       return all
     }
-    const [issueC, reviewC] = [await since('issues', m?.comment), await since('pulls', m?.reviewComment)]
+    // review comments read apart: one gh can't read (a token without pull requests) leaves the issue comments' as before
+    const issueC = await since('issues', m?.comment)
+    const reviewC = await since('pulls', m?.reviewComment).catch(e => void log(`scheduled task ${s.id}: its review comments not read: ${firstLine(e)}`))
     const me = await ask('me', () => run('gh', ['api', 'user', '--jq', '.login'], { timeout: 10000 }).then(r => String(r.stdout).trim().toLowerCase()))
     const who = new Set([me, ...(t.logins ?? [])].filter(Boolean))
     const newest = (cs: C[], was = '') => cs.reduce((a, c) => (c.created_at && c.created_at > a ? c.created_at : a), was)
     marks.comment = newest(issueC, m?.comment)
-    marks.reviewComment = newest(reviewC, m?.reviewComment)
+    marks.reviewComment = reviewC ? newest(reviewC, m?.reviewComment) : m?.reviewComment
     // after its mark, once by seen; a mark '' (none of that kind at the reads before): all of them. No mark: the kind's
     // first read (a task from before review comments were read). ponytail: one made in the mark's second after the read
     // is missed (GitHub's times are to the second)
@@ -650,7 +652,7 @@ async function eventsOf(s: Schedule, p: Project, ask: Ask, repo?: string): Promi
       const v = await view(n, isPr)
       out.push({ id: `comment:${c.id}`, kind: t.event, words: `/laki on ${isPr ? 'PR' : 'issue'} #${n} by ${plain(login) || 'someone'}`, title: v?.title, url: v?.url || c.html_url?.split('#')[0], number: n, by: login, ...(text && { body: text }), ...(isPr && pr(v)) })
     }
-    for (const c of after(reviewC, m?.reviewComment, c => `review:${c.id}`)) {
+    for (const c of after(reviewC ?? [], m?.reviewComment, c => `review:${c.id}`)) {
       const text = said(c)
       const n = Number(/\/pulls\/(\d+)$/.exec(c.pull_request_url ?? '')?.[1])
       if (text === undefined || !n) continue

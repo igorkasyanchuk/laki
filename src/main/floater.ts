@@ -262,6 +262,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
   if (!floats.cards && hover?.tab !== TIP) (hover = null), card?.hide()
   if (floats.menu !== 'card' || !floats.add || floats.at === 'notch') menu?.close()
   if (parked && floatState() !== parked) parked = ''
+  if (floats.at !== was && floats.at === 'notch') fsCheck() // over a full-screen app already: its first read
   if (floats.at !== was) (fold(), (pinned = { tab: '' }), card?.hide(), card?.setIgnoreMouseEvents(floats.at !== 'notch'), floats.at === 'edge' && floater && snap()) // to the edge again: where it was
   placeFloater()
   islandFloats()

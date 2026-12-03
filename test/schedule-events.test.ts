@@ -272,6 +272,7 @@ test('T4 comment: /laki fix by you starts one run, its text fenced; not twice af
   mkdirSync(gh, { recursive: true })
   writeFileSync(join(gh, 'user'), 'Me\n')
   writeFileSync(join(gh, 'comment.json'), '{}')
+  writeFileSync(join(gh, 'reviews-fail'), 'HTTP 403: Resource not accessible by personal access token') // review comments unread: issue comments still are
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'do what #{{event.number}} asks', ...o })
   await assert.rejects(task({ trigger: { event: 'comment', logins: ['no spaces'] } }), /login no spaces\? a GitHub login/)
