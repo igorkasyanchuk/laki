@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- When git stops in the middle of a rebase, merge, cherry-pick or revert, the workspace's row and its agent tabs say so (*Rebasing feature/x: 2 conflicted files*) with one button: *Resolve* sends the conflicts to the agent, *Continue* finishes it once none are left; *Abort* is in its ⋯
 - Labs: File › New Window (⌥⌘N) opens another window on the same projects, each with its own workspace and tab; turn it on in Settings › General › Pages
 - Frosted: the segmented control's blue pick leaves a drop behind as it slides, which snaps off like liquid
 - Screen readers hear when an agent needs you (its workspace and choices) and when agents finish, at most once every 5 seconds; Needs you's cards are labeled groups

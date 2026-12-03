@@ -8,6 +8,7 @@ import type { WorkflowItem } from '../../shared/workflow'
 import { type Worker, workerOf } from './workers'
 import { bridge, openExternal } from './api'
 import { forgeName, pendingWords, prName, prNo } from './text'
+import { opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { parseAt } from '../../shared/when'
 import { type Dialog, type RailKind, wsName } from './appCtx'
@@ -235,5 +236,14 @@ export function wsActionsOf(r: WsActionsIn) {
     ...(w.pr?.state === 'MERGED' && allows(w, 'revert') && hasCap(view, 'pr.revert') ? [null, { label: `Revert ${K}…`, icon: 'undo', key: 'v', tip: `A new ${K} on ${F} that undoes this one, after you confirm`, run: () => prAct(w, 'revert') } as MenuItem] : []),
     ...(w.pr ? [null, { label: `Detach ${prName(w.pr)}`, icon: 'unlink', key: 'd', sub: 'Only related, kept off this workspace (Attach a PR brings it back)', run: () => detachPr(w) } as MenuItem] : []),
   ]
-  return { allows, attachable, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
+  // a paused rebase, merge, cherry-pick or revert (the view's gitOp): its conflicts to the agent, git's --continue, or
+  // --abort once you confirm (wsUpdate)
+  const gitOpAct = async (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => {
+    const op = w.gitOp
+    if (!op) return
+    if (how === 'abort' && !(await ask(`Abort the ${op.kind}?`, { text: `${opWords(op)} stops: the branch goes back to where it was before it started, and conflicts resolved so far are lost.`, ok: 'Abort', danger: true }))) return
+    await call('wsUpdate', { ws: w.id, how }).then(() => toast(how === 'resolve' ? 'Its agent resolves the conflicts' : how === 'abort' ? `The ${op.kind} is aborted` : `The ${op.kind} goes on`), () => {})
+  }
+  const gitOpItems = (w: WorkspaceView): MenuItem[] => (w.gitOp ? [{ label: `Abort the ${w.gitOp.kind}…`, icon: 'x', danger: true, tip: `${opWords(w.gitOp)}: git ${w.gitOp.kind} --abort, after you confirm`, run: () => void gitOpAct(w, 'abort') }] : [])
+  return { allows, attachable, gitOpAct, gitOpItems, ciLog, detachPr, flowMenu, flowsHere, groupMoves, infoOf, labelApi, laterCancel, laterChange, laterNow, prAct, prFix, prMenu, refreshPR, runFlow, setAuto, shortBranch, workerAsks } as const
 }

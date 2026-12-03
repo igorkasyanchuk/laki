@@ -41,7 +41,13 @@
   stays: its branch's own replaces a guessed one once pushed), and scans PRs now. A workspace's first agent turn's end
   keeps the branch it ended on (`turnBranch`, from HEAD then: turns.ts calls pr.ts `branchTurnEnd`); while `branch` is
   another, each agent tab shows the Branch changed card (panels.tsx `BranchStrip`) till `branchCard`'s keep or back, or
-  a move back.
+  a move back. Then `scanOps`, one at a time: a local workspace's paused rebase, merge, cherry-pick or revert (`opOf`
+  reads its git folder: `rebase-merge/`, `rebase-apply/` without `applying` (git am's), `MERGE_HEAD`, `CHERRY_PICK_HEAD`,
+  `REVERT_HEAD`; a rebase's `head-name` its branch) and, only then, `git diff --name-only -z --diff-filter=U` (50 at
+  most) as `gitOps`, the view's `WorkspaceView.gitOp`, a `wsLog` line as it starts. The renderer: a row mark, the Words
+  style's line, One next step's *Resolve* or *Continue* (nextStep.ts `opResolve`, `opContinue`), *Abort the …* in the
+  ⋯ (WsActions `gitOpItems`), the palette's For items, and panels.tsx `GitOpStrip` over each agent tab's prompt.
+  ponytail: an SSH host's isn't read; a cherry-pick sequence between picks isn't shown.
 - **Short on memory** (resources.ts `loadTick`, every `LAKI_LOAD_MS`, 30 s): macOS's memory pressure (`sysctl
   kern.memorystatus_vm_pressure_level`: 1, 2 warn, 4 critical, as 0 to 2) and the 1-minute load per core (`CPU_MARKS`:
   elevated from 2, left under 1.5; severe from 3, left under 2.5); the higher is the level, memory first. While it's up

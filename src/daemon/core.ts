@@ -79,7 +79,7 @@ import { capOver, capParse, capSet, capToolEnd, capView, costWarnParse, wsCost }
 import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, startPending } from './schedule.ts'
 import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
-import { ghRepos, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
+import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
 import { alertShow } from './alerts.ts'
@@ -1118,7 +1118,7 @@ function wsView(w: Workspace) {
     scripts: RUN_SCRIPTS.filter(k => typeof c[k] === 'string' && c[k].trim()),
     // what the scans found: its diff's size, a broken worktree, the radar, the Done check, its proof, annotations
     stat: stats.get(w.id),
-    broken: broken.get(w.id),
+    broken: broken.get(w.id), gitOp: gitOps.get(w.id), // a paused rebase, merge, cherry-pick or revert (pr.ts)
     overlaps: collisions.get(w.id),
     check: checks.get(w.id),
     proof: proofs.get(w.id),

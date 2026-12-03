@@ -61,6 +61,8 @@ export type ChromeIn = {
   placeName: (p: Place) => string
   prAct: (w: WorkspaceView, act: PRAct, method?: MergeMethod) => Promise<void | false>
   prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>
+  gitOpAct: (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => Promise<void>
+  gitOpItems: (w: WorkspaceView) => MenuItem[]
   projOf: (w?: { project: string; } | null) => Project | undefined
   projWords: (w: WorkspaceView) => string
   project: Project | undefined
@@ -106,7 +108,7 @@ export type ChromeIn = {
 }
 
 export function chromeOf(r: ChromeIn) {
-  const { achKept, allows, archive, byId, call, dialog, dropOn, dropProps, fail, find, flowsOn, hist, historyOn, kh, kindOf, kt, live, narrow, needing, needsYou, openMenu, order, picking, pickKey, placeName, prAct, prFix, project, projOf, projWords, quickNew, radarHid, rail, railKind, railOf, railTo, railW, railWords, rawKind, runsSeen, selectTab, setDialog, setPicking, setSideOpen, setStrip, settings, setWsId, showPanel, sideOpen, sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, video, view, watches, widgetApi, widgetsNow, ws, wsActions, wsHere, wsMenu, wsTabMenu } = r
+  const { achKept, allows, archive, byId, call, dialog, dropOn, dropProps, fail, find, flowsOn, hist, historyOn, kh, kindOf, kt, live, narrow, needing, needsYou, openMenu, order, picking, pickKey, placeName, prAct, prFix, gitOpAct, gitOpItems, project, projOf, projWords, quickNew, radarHid, rail, railKind, railOf, railTo, railW, railWords, rawKind, runsSeen, selectTab, setDialog, setPicking, setSideOpen, setStrip, settings, setWsId, showPanel, sideOpen, sideOpens, specsOn, startMenu, strips, tab, tabs, timers, tint, toast, travel, video, view, watches, widgetApi, widgetsNow, ws, wsActions, wsHere, wsMenu, wsTabMenu } = r
   const schedulesFor = schedulesOf(dialog)
   const ports = ws ? portsOf(ws.ports, ws.tunnels).filter(p => p !== ws.port || !!project?.kind) : [] // $PORT has its own, always (a terminal: none, its ports as any)
   // ✕ beside a port something of the workspace listens on: stops it, once you say so
@@ -153,6 +155,7 @@ export function chromeOf(r: ChromeIn) {
     const at = () => (setWsId(w.id), setDialog(null))
     if (s.tab && ['answer', 'plan', 'check', 'working'].includes(s.id)) return selectTab({ id: s.tab, workspace: w.id })
     if (s.id === 'continue') return void call('send', { target: s.tab, text: 'continue' }).catch(() => {})
+    if (s.id === 'opResolve' || s.id === 'opContinue') return void gitOpAct(w, s.id === 'opResolve' ? 'resolve' : 'continue')
     if (s.id === 'conflict' || s.id === 'ci' || s.id === 'review') return void prFix(w, s.id)
     if (s.id === 'merge') return void prAct(w, 'merge')
     if (s.id === 'restack' && s.stack) return void moveStack(w)
@@ -171,9 +174,9 @@ export function chromeOf(r: ChromeIn) {
       toast(r.stopped ? `${n}; ${name(r.stopped.ws)} ${r.stopped.toAgent ? 'conflicts: sent to its agent' : `stopped: ${r.stopped.why}`}` : n)
     }, () => {})
   // the step as the first item of a workspace's ⋯ (the toolbar's, a row's and its right click), a line under it; Move
-  // stack's a second: this one only
+  // stack's a second: this one only; a paused rebase's Abort after it
   const stepItem = (w: WorkspaceView): MenuItem[] =>
-    (st => (st ? [{ label: st.label, icon: STEP_ICON[st.id], hint: w.id === ws?.id ? kh('step') : undefined, tip: st.tip, run: () => doStep(w, st) } as MenuItem, ...(st.stack ? [{ label: `Move onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')} only`, icon: STEP_ICON.restack, tip: 'This one, not the ones stacked on it', run: () => doStep(w, { ...st, stack: undefined }) } as MenuItem] : []), null] : []))(stepsOn && !projOf(w)?.kind && !w.term ? (st => (st?.id === 'archive' && w.kind === 'worktree' ? undefined : st))(stepOf(w)) : undefined)
+    (st => (it => (it.length ? [...it, null] : []))([...(st ? [{ label: st.label, icon: STEP_ICON[st.id], hint: w.id === ws?.id ? kh('step') : undefined, tip: st.tip, run: () => doStep(w, st) } as MenuItem, ...(st.stack ? [{ label: `Move onto ${(w.parentBase ?? 'its base').replace(/^origin\//, '')} only`, icon: STEP_ICON.restack, tip: 'This one, not the ones stacked on it', run: () => doStep(w, { ...st, stack: undefined }) } as MenuItem] : [])] : []), ...gitOpItems(w)]))(stepsOn && !projOf(w)?.kind && !w.term ? (st => (st?.id === 'archive' && w.kind === 'worktree' ? undefined : st))(stepOf(w)) : undefined)
   // the tabs: in the top bar (the default), or a strip of their own under the terminals or beside them (Settings ›
   // Appearance; a phone keeps them on top)
   const tabsAt = (!narrow && (['bottom', 'left', 'right'] as const).find(x => x === settings.tabsAt)) || 'top' // an unknown value: top

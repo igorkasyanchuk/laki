@@ -292,6 +292,7 @@ export type AppBase = {
   setAuto: (w: WorkspaceView, k: AutoKey, v: boolean) => Promise<void>
   previewed: Opened | null
   prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>
+  gitOpAct: (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => Promise<void> // a paused rebase's (WsActions)
   prMenu: (w: WorkspaceView) => MenuItem[]
   project: Project | undefined
   projOf: (w?: { project: string } | null) => Project | undefined
@@ -508,4 +509,4 @@ export type AppBase = {
 // and what the parts App builds first give the ones after: the menus (menusOf), the Layout menu (layoutOf)
 export type AppCtx = AppBase & ReturnType<typeof menusOf> & ReturnType<typeof layoutOf> & ReturnType<typeof sideOf>
 
-export const STEP_ICON: Record<StepId, IconName> = { continue: 'run', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button
+export const STEP_ICON: Record<StepId, IconName> = { continue: 'run', answer: 'bell', plan: 'clipboardCheck', check: 'alertCircle', restack: 'gitBranch', opResolve: 'conflict', opContinue: 'gitBranch', conflict: 'conflict', ci: 'ciFail', review: 'pr', merge: 'gitMerge', archive: 'archive', look: 'changes', ship: 'ship', working: 'pr', wait: 'pr' } // One next step's button

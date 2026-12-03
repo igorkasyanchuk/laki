@@ -1525,12 +1525,15 @@ export type NamedTunnel = { name?: string; domain?: string }
 export type Broken = { kind: 'gone' | 'unlinked' | 'moved'; detail: string; remote?: boolean }
 // #C1: a file merging the base in conflicts in: its path, its places (conflict regions), its kind
 export type Conflict = { path: string; places: number; kind: 'content' | 'delete/modify' | 'rename' }
+// a paused rebase, merge, cherry-pick or revert in its folder (pr.ts gitOps): the branch a rebase is on, the files still
+// conflicted (50 at most)
+export type GitOp = { kind: 'rebase' | 'merge' | 'cherry-pick' | 'revert'; branch?: string; conflicts: string[] }
 export type Stat = { conflicts?: Conflict[]; conflictsMore?: number; add: number; del: number; files: number; dirty: number; made?: number; gone?: number; behind?: number; ahead?: number; clean?: boolean } // F8: commits its base has that it hasn't (behind) and the other way (ahead), as this clone has the base (no fetch); clean: merging the base in would have no conflicts (behind only)
 // procs: what listens on each of its ports (the status bar's ✕ stops it); portNames: .laki.json's ports; artifacts:
 // the files in its storage folder ($LAKI_STORAGE_FOLDER), the status bar's count
 // a workspace's linked ticket (daemon/tickets.ts: its project's Ticket script)
 export type Ticket = { key: string; title?: string; status?: string; url?: string }
-export type WorkspaceView = Omit<Workspace, 'pending'> & { pending?: PendingView; spend?: CapView /* its spend cap and what its agents spent against it (cap.ts) */; cost?: { usd: number; level?: CostLevel; warn?: CostWarn } /* #3: its agents' chats at API prices, past its warning's amounts (cap.ts costOf) */; broken?: Broken /* T13: its worktree broke (wsRepair) */; ticket?: Ticket; annotAt?: number /* P6: when its extensions' notes on diff lines changed (widgetAnnotations) */; setup: boolean; scripts?: RunScript[]; ports: number[]; procs?: Record<number, Proc>; portNames?: Record<string, string>; tunnels: Tunnel[]; pr?: PR; run: boolean; stat?: Stat; overlaps?: Collision[]; check?: CheckRun; proof?: Proof; artifacts?: number; links?: Link[]; canvas?: number /* #8: its canvas's frames (canvas.ts) */; artKey?: string; wtKey?: string } // artKey: its artifacts' pages' key (GET /artifact/<artKey>/<ws>/…); wtKey: its worktree's files' (GET /worktree/…: View as page)
+export type WorkspaceView = Omit<Workspace, 'pending'> & { pending?: PendingView; spend?: CapView /* its spend cap and what its agents spent against it (cap.ts) */; cost?: { usd: number; level?: CostLevel; warn?: CostWarn } /* #3: its agents' chats at API prices, past its warning's amounts (cap.ts costOf) */; broken?: Broken /* T13: its worktree broke (wsRepair) */; ticket?: Ticket; annotAt?: number /* P6: when its extensions' notes on diff lines changed (widgetAnnotations) */; setup: boolean; scripts?: RunScript[]; ports: number[]; procs?: Record<number, Proc>; portNames?: Record<string, string>; tunnels: Tunnel[]; pr?: PR; run: boolean; stat?: Stat; gitOp?: GitOp; overlaps?: Collision[]; check?: CheckRun; proof?: Proof; artifacts?: number; links?: Link[]; canvas?: number /* #8: its canvas's frames (canvas.ts) */; artKey?: string; wtKey?: string } // artKey: its artifacts' pages' key (GET /artifact/<artKey>/<ws>/…); wtKey: its worktree's files' (GET /worktree/…: View as page)
 // a link an agent kept in the storage folder (a .url file: what it published), its title the file's name
 export type Link = { path: string; url: string; title: string; at: number }
 export type Proc = { pid: number; cmd: string; own?: boolean } // own: an agent's own (no shell between: its browser bridge, an MCP server) or a browser: not in ports
@@ -1791,7 +1794,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 251
+export const API = 252
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

@@ -3,10 +3,11 @@ import { type ArtBlocked, artHostOk, artSay } from '../../shared/artHosts'
 import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
 import { keyFor, keyMap, keyShow } from '../../shared/keys'
 import { aiOn as aiOnOf } from '../../shared/types'
+import { opLeft, opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
-import { type Suggestion, GOAL_SAYS, REPO, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { type GitOp, type Suggestion, GOAL_SAYS, REPO, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
 import { api, bridge, fileOf, openExternal, openKeptLink } from './api'
 import icon from './icon.svg'
@@ -3112,6 +3113,28 @@ export function BranchStrip({ ws, onAct }: { ws: { id: string; name?: string; br
         </button>
         <button type="button" disabled={busy} onClick={() => go('keep')}>
           Keep
+        </button>
+      </div>
+    </div>
+  )
+}
+// a paused rebase, merge, cherry-pick or revert in its folder (the view's gitOp), over each agent tab's prompt: what,
+// its conflicts, and the one next step (Resolve: the agent fixes them; Continue once none are left); Abort in the ⋯
+export function GitOpStrip({ ws, onAct }: { ws: { id: string; gitOp?: GitOp }; onAct: (how: 'resolve' | 'continue') => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const op = ws.gitOp
+  if (!op) return null
+  const how = op.conflicts.length ? 'resolve' : 'continue'
+  const files = op.conflicts.slice(0, 3).map(f => f.split('/').pop()).join(', ') + (op.conflicts.length > 3 ? '…' : '')
+  return (
+    <div className="queue-strip show-strip branch-strip" data-dock="bottom" role="region" aria-label={opWords(op)}>
+      <div className="queue-head">
+        <Icon name={how === 'resolve' ? 'conflict' : 'gitBranch'} size={13} />
+        <span className="queue-what" title={op.conflicts.join('\n') || undefined}>
+          {opWords(op)}: {opLeft(op)}{files && <span className="mono"> ({files})</span>}. To undo it: Abort, in the workspace's ⋯.
+        </span>
+        <button type="button" disabled={busy} onClick={() => (setBusy(true), void onAct(how).finally(() => setBusy(false)))}>
+          {how === 'resolve' ? 'Resolve' : 'Continue'}
         </button>
       </div>
     </div>

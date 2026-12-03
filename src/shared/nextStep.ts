@@ -3,9 +3,9 @@
 // the toolbar's button (⌘G) and a chip on its sidebar row. busy: nothing for you yet (an agent works, CI runs), the
 // button says so and the row shows no chip. The palette's *For <workspace>* lists every one that applies; this picks one.
 import { planNow } from './todos.ts'
-import { type TabView, type View, veiled, type WorkspaceView } from './types.ts'
+import { type GitOp, type TabView, type View, veiled, type WorkspaceView } from './types.ts'
 
-export type StepId = 'continue' | 'answer' | 'plan' | 'check' | 'restack' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
+export type StepId = 'continue' | 'answer' | 'plan' | 'check' | 'restack' | 'opResolve' | 'opContinue' | 'conflict' | 'ci' | 'review' | 'merge' | 'archive' | 'look' | 'ship' | 'working' | 'wait'
 export type Step = { id: StepId; label: string; tip?: string; tab?: string; busy?: boolean; tone?: 'ask' | 'bad' | 'go'; stack?: number } // stack: Move stack's n
 
 // the live workspaces stacked on this one, at any depth (by parent): Move stack (n)'s n, it included
@@ -18,6 +18,11 @@ export const stackAbove = (w: WorkspaceView, all: WorkspaceView[]): number => {
   return ids.size - 1
 }
 
+// a paused rebase, merge, cherry-pick or revert (the view's gitOp) in words: Rebasing feature/x; and its conflicts
+const OP_WORDS: Record<GitOp['kind'], string> = { rebase: 'Rebasing', merge: 'Merging', 'cherry-pick': 'Cherry-picking', revert: 'Reverting' }
+export const opWords = (op: GitOp) => `${OP_WORDS[op.kind]}${op.branch ? ` ${op.branch}` : ''}`
+export const opLeft = (op: GitOp) => (n => (n ? `${n}${n >= 50 ? '+' : ''} conflicted file${n === 1 ? '' : 's'}` : 'no conflicts left'))(op.conflicts.length)
+
 // above: how many are stacked on it (stackAbove): its Move onto moves them too (Move stack)
 export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean; git?: boolean; above?: number } = {}): Step | undefined {
   if (w.archived) return
@@ -29,6 +34,9 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
   if (loops?.loop) return { id: 'answer', label: `${loops.name} loops`, tip: `Ran ${loops.loop.cmd} ${loops.loop.n} times with the same error: open it to nudge or stop it`, tab: loops.id, tone: 'bad' }
   const runs = mine.find(t => t.status === 'running' && (t.kind === 'agent' || t.runs))
   if (runs) return { id: 'working', label: (runs.plan && !runs.plan.stale && planNow(runs.plan)) || `${runs.name} works`, tip: 'Nothing for you yet: it tells you when it needs you', tab: runs.id, busy: true }
+  const op = w.gitOp // git stopped in the middle of one: nothing else moves till it's done or aborted
+  if (op?.conflicts.length) return { id: 'opResolve', label: 'Resolve', tip: `${opWords(op)}: ${opLeft(op)} (${op.conflicts.slice(0, 3).map(f => f.split('/').pop()).join(', ')}${op.conflicts.length > 3 ? '…' : ''}): the agent fixes them`, tone: 'bad' }
+  if (op) return { id: 'opContinue', label: 'Continue', tip: `${opWords(op)}: ${opLeft(op)}: git ${op.kind} --continue`, tone: 'go' }
   const failed = mine.find(t => t.failed)
   if (failed) return { id: 'continue', label: 'Continue', tip: `${failed.name} stopped: ${failed.failed}`, tab: failed.id, tone: 'bad' }
   if (w.check?.status === 'checking') return { id: 'working', label: 'Checking its work', tip: 'Its Done check runs before you\'re told it\'s done', busy: true }

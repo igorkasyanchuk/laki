@@ -186,6 +186,9 @@ time and AI money per run (`budget: 60 min, $5`).
   downloading, being inspected, or with typing or form edits. A page that plays sound shows a speaker on its row: a click mutes just it. A site behind a password asks in a card over the page (the Preview too), and a page's `prompt()` in the same kind of card.
 - **Branch changed**: a card above an agent's prompt when its workspace's branch moved since its first turn ended
   (its agent's `git checkout`, or yours), with *Switch back* and *Keep*.
+- **Paused rebase or merge**: when git stops in the middle of a rebase, merge, cherry-pick or revert in a workspace
+  (an agent's or yours), its row and a card over its agents' prompts say so (*Rebasing feature/x: 2 conflicted files*)
+  with one next step: *Resolve* (the agent fixes the conflicts) or *Continue* once none are left; *Abort* is in its ⋯.
 - **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll, a pinch, or its corner's + −), pans
   (a drag) and grows taller by its corner; a double click or *Fit* fits it again.
 - **MCP tool hints**: each of `laki mcp`'s tools says whether it only reads, deletes or overwrites, or reaches outside

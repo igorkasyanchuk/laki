@@ -2,7 +2,8 @@
 
 import { tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
-import { type Found, HIDDEN, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { opLeft, opWords } from '../../shared/nextStep.ts'
+import { type Found, type GitOp, HIDDEN, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 // a group's defaults for a new workspace under it (Edit group): where it's made, permission mode ('ask': Ask first),
@@ -599,11 +600,12 @@ export function pendingWords(p: PendingView, long = false) {
 // card can say the same (ROW_WORDS)
 export const ROW_WORDS = { asks: 'Asks', pick: 'Asks you to pick', ci: 'CI failing', conflict: 'Conflicts with', changes: 'Changes requested by', working: 'Working', done: 'Done', unseen: 'not looked at', ready: 'Ready to merge' }
 export type RowTone = 'waiting' | 'error' | 'running' | 'done' | 'muted'
-export type RowFact = { kind: 'asks' | 'ci' | 'conflict' | 'changes' | 'working' | 'done' | 'ready' | 'later' | 'branch'; text: string; tone: RowTone; since?: number; note?: string } // since: a turn's start, its time after the words; note: the agent's progress after that
-export function rowFact(w: { branch?: string; base?: string; pr?: PR; stat?: Stat; pending?: PendingView }, tabs: TabView[]): RowFact {
+export type RowFact = { kind: 'asks' | 'gitop' | 'ci' | 'conflict' | 'changes' | 'working' | 'done' | 'ready' | 'later' | 'branch'; text: string; tone: RowTone; since?: number; note?: string } // since: a turn's start, its time after the words; note: the agent's progress after that
+export function rowFact(w: { branch?: string; base?: string; pr?: PR; stat?: Stat; pending?: PendingView; gitOp?: GitOp }, tabs: TabView[]): RowFact {
   const agents = tabs.filter(t => t.kind === 'agent' || t.runs)
   const asks = agents.find(t => t.status === 'waiting')
   if (asks) return { kind: 'asks', text: asks.ask?.question ? `${ROW_WORDS.asks}: ${asks.ask.question}` : ROW_WORDS.pick, tone: 'waiting' }
+  if (w.gitOp) return { kind: 'gitop', text: `${opWords(w.gitOp)} · ${opLeft(w.gitOp)}`, tone: w.gitOp.conflicts.length ? 'error' : 'waiting' }
   const pr = w.pr?.state === 'OPEN' ? w.pr : undefined
   if (pr?.checks === 'fail') return { kind: 'ci', text: (c => (c ? `${ROW_WORDS.ci} · ${c}` : ROW_WORDS.ci))(pr.list?.find(c => c.state === 'fail')?.name), tone: 'error' }
   if (pr?.conflict) return { kind: 'conflict', text: `${ROW_WORDS.conflict} ${pr.base || w.base || 'its base'}`, tone: 'error' }

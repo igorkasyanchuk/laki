@@ -10,7 +10,7 @@ import { type Action, wsName } from './appCtx'
 import { aiOn, HOME_ACCOUNT, AGENT_NAMES, type View } from '../../shared/types'
 const LAB_PAGES = [['calendar', 'Calendar', 'calendar'], ['desk', 'My Desk', 'desk'], ['notes', 'Notes', 'note'], ['todoList', 'To-dos', 'listChecks'], ['specs', 'Specs & Brainstorms', 'spec'], ['workflows', 'Workflows', 'flow']] as const
 import { cmdMap, keyShow } from '../../shared/keys'
-import { reviewQueue } from '../../shared/nextStep'
+import { opLeft, opWords, reviewQueue } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { LAYOUT_PRESETS } from '../../shared/layout'
 import { quietChoices } from '../../shared/tray'
@@ -195,7 +195,7 @@ export function Palette({ items, onClose, forName, view }: { items: PaletteItem[
 
 // ⌘K's items: for the workspace you're in first, then every workspace, tab and action
 export function paletteItems(app: AppCtx): PaletteItem[] {
-  const { reviewGo, accountsOf, achKept, aiDock, allows, call, canOverlap, checkOverlaps, closePreview, closeTabs, copyTab, devRunning, devTab, dock, done, fail, editLayout, editor, editScripts, extMenus, extRun, find, floated, floatTab, flowItems, flowMenu, flowsHere, flowsOn, full, gallery, git, hereCtx, keyText, kh, layoutMenu, live, needing, newTabActions, newWs, nextNeed, openIn, openPort, openProject, order, panelHost, prAct, previewed, prFix, project, projOf, quickNew, restore, run, runFlow, runScript, selectTab, sendLater, setDialog, setFind, setFolded, setOnboard, setSharing, setSideOpen, setTimers, settings, setVideo, setWsId, showInfo, showPanel, sideOpen, specsOn, staleMin, tab, tabMenu, targets, timers, toast, toggleArtifacts, toggleFull, video, view, ws, wsActions, wsMenu } = app
+  const { reviewGo, accountsOf, achKept, aiDock, allows, call, canOverlap, checkOverlaps, closePreview, closeTabs, copyTab, devRunning, devTab, dock, done, fail, editLayout, editor, editScripts, extMenus, extRun, find, floated, floatTab, flowItems, flowMenu, flowsHere, flowsOn, full, gallery, git, gitOpAct, hereCtx, keyText, kh, layoutMenu, live, needing, newTabActions, newWs, nextNeed, openIn, openPort, openProject, order, panelHost, prAct, previewed, prFix, project, projOf, quickNew, restore, run, runFlow, runScript, selectTab, sendLater, setDialog, setFind, setFolded, setOnboard, setSharing, setSideOpen, setTimers, settings, setVideo, setWsId, showInfo, showPanel, sideOpen, specsOn, staleMin, tab, tabMenu, targets, timers, toast, toggleArtifacts, toggleFull, video, view, ws, wsActions, wsMenu } = app
   const items: PaletteItem[] = []
   const cmds = cmdMap(settings.cmdKeys)
   const a = (x: Action & { id?: string; on?: string }) => items.push({ ...x, hint: (x.id && cmds[x.id] && keyShow(cmds[x.id])) || (x.hint ?? 'action') }) // id: a key can be given it (Settings › Keys)
@@ -207,6 +207,9 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
     if (asks) f({ label: `Answer ${asks.name}: ${asks.ask?.question || asks.ask?.options.map(o => o.label).join(' / ') || 'it waits for you'}`, icon: 'bell', run: () => selectTab(asks) })
     const failed = wt.find(t => t.failed)
     if (failed) f({ label: `Continue ${failed.name}: ${failed.failed}`, icon: 'run', run: () => void call('send', { target: failed.id, text: 'continue' }).catch(() => {}) })
+    const op = ws.gitOp // a paused rebase, merge, cherry-pick or revert
+    if (op) f({ label: op.conflicts.length ? `Resolve: ${opWords(op)}, ${opLeft(op)}` : `Continue: ${opWords(op)}`, icon: op.conflicts.length ? 'conflict' : 'gitBranch', run: () => void gitOpAct(ws, op.conflicts.length ? 'resolve' : 'continue') })
+    if (op) f({ label: `Abort the ${op.kind}…`, icon: 'x', run: () => void gitOpAct(ws, 'abort') })
     const pr = ws.pr?.state === 'OPEN' ? ws.pr : undefined
     if (pr?.checks === 'fail') f({ label: `Fix CI: send ${prNo(pr)}'s failing checks to the agent`, icon: 'ciFail', run: () => void prFix(ws, 'ci') })
     if (pr?.conflict) f({ label: `Resolve conflicts with ${pr.base ?? 'the base'}`, icon: 'conflict', run: () => void prFix(ws, 'conflict') })

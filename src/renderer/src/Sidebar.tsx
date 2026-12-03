@@ -19,7 +19,7 @@ import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Wid
 import { planCount } from '../../shared/todos'
 import { phVars, sideVars, sideAttrs } from './SettingsLook'
 import { Video, TimerBar, StopwatchBar, stepsOf, OnboardBar } from './panels'
-import type { StepId } from '../../shared/nextStep'
+import { opLeft, opWords, type StepId } from '../../shared/nextStep'
 import { snoozeTimes, usualText } from '../../shared/nextStep'
 import { useRowSwipe } from './swipe'
 import type { SpendView } from './Spend'
@@ -29,7 +29,7 @@ import { foldRows, recentGroups } from './fold'
 import { dockRows, dockSum, workerOf } from './workers'
 import { BLOCK, type Clash, portClashes } from '../../shared/isolation'
 
-const STEP_CHIP: Partial<Record<StepId, string>> = { answer: 'Answer', plan: 'Plan', check: 'Check', review: 'Changes', look: 'Review', merge: 'Merge' } // a row's: short
+const STEP_CHIP: Partial<Record<StepId, string>> = { opResolve: 'Resolve', opContinue: 'Continue', answer: 'Answer', plan: 'Plan', check: 'Check', review: 'Changes', look: 'Review', merge: 'Merge' } // a row's: short
 
 // the rows and what they need: a workspace's row, a group's, the ones being made, the peek card; several picked at
 // once (⌘-click, ⇧-click), the timers' menus, the + menus
@@ -311,6 +311,11 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
             {n}
           </span>
         ))(new Set(radarOf(w).map(c => c.ws ?? `base:${c.base}`)).size)}
+        {w.gitOp && ( // git stopped in the middle of a rebase, merge, cherry-pick or revert there
+          <span className={`ws-mark ${w.gitOp.conflicts.length ? 'err' : ''}`} data-tip={`${opWords(w.gitOp)}: ${opLeft(w.gitOp)}`}>
+            <Icon name={w.gitOp.conflicts.length ? 'conflict' : 'gitBranch'} size={11} />
+          </span>
+        )}
         {w.broken && ( // T13: its worktree broke
           <span className="ws-mark err" data-tip={`Broken worktree: ${w.broken.detail}`}>
             <Icon name="alertCircle" size={11} />
