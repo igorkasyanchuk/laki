@@ -547,8 +547,8 @@ export function AskArgs({ ask }: { ask: Ask }) {
     <div className="ask-args" onClick={e => e.stopPropagation()}>
       {head && <div className="mono small muted">{head}</div>}
       <dl ref={dl} className={all ? 'all' : undefined}>
-        {args.map(a => (
-          <Fragment key={a.name}>
+        {args.map((a, i) => (
+          <Fragment key={i /* a name cut at 100 may repeat */}>
             <dt>{a.name}</dt>
             <dd>
               {a.value || <span className="muted">(empty)</span>}

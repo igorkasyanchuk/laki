@@ -18,6 +18,7 @@ export type PRInfo = {
   checks: '' | 'pass' | 'fail' | 'pending' | 'cancelled'
   head?: string // its head commit (a review thread's Fixed in)
   stuck?: PRStuck // #3: it just sits (pr.ts stuckOf)
+  asked?: string[] // the people asked to review who haven't yet (a team's left out): a stuck one's Nudge
   list?: Check[]
   title?: string
   author?: string
@@ -232,7 +233,8 @@ export const AUTO_SAYS: Record<AutoKey, string> = { autoFix: 'Failing CI goes to
 export const conflictWords = (c: { places: number }[], more = 0) => (n => `${n} file${n === 1 ? '' : 's'}, ${(p => `${p}${more ? '+' : ''} place${p === 1 && !more ? '' : 's'}`)(c.reduce((a, x) => a + x.places, 0))}`)(c.length + more) // more: files past the listed ones, their places not counted
 // #3: a stuck PR in words: how long, and what to do
 const hoursSince = (t: number) => Math.max(1, Math.round((Date.now() - t) / 3600_000))
-export const stuckTip = (st: PRStuck) => (st.kind === 'review' ? `A review was asked for ${hoursSince(st.since)} h ago with no answer: click to nudge the reviewers` : `${st.check ?? 'A check'} has run for ${hoursSince(st.since)} h: click to open it`)
+// (no one to nudge, a team only, or a check with no link: its click opens the PR)
+export const stuckTip = (st: PRStuck, asked?: string[]) => (st.kind === 'review' ? `A review was asked for ${hoursSince(st.since)} h ago with no answer: click to ${asked?.length ? 'nudge the reviewers' : 'open the PR'}` : `${st.check ?? 'A check'} has run for ${hoursSince(st.since)} h: click to open ${st.url ? 'it' : 'the PR'}`)
 export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflictsMore, onConflicts, onStuck }: { w: WsInfo; face?: boolean; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onMenu?: (e: MouseEvent<HTMLElement>) => void; conflicts?: { path: string; places: number }[]; conflictsMore?: number; onConflicts?: (e: MouseEvent<HTMLElement>) => void; onStuck?: (e: MouseEvent<HTMLElement>) => void }) {
   const pr = w.pr
   const [card, setCard] = useState<{ left: number; bottom: number } | null>(null)
@@ -267,7 +269,7 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
             </button>
           )}
           {pr.stuck && ( // #3: it just sits: Nudge reviewers or Open the slow check
-            <button className="pr pr-stuck" data-tip={stuckTip(pr.stuck)} onClick={e => (onStuck ? onStuck(e) : onOpen(pr.stuck!.url ?? pr.url))}>
+            <button className="pr pr-stuck" data-tip={stuckTip(pr.stuck, pr.asked)} onClick={e => (onStuck ? onStuck(e) : onOpen(pr.stuck!.url ?? pr.url))}>
               <Icon name="hourglass" size={11} /> {pr.stuck.kind === 'review' ? 'review waits' : 'slow check'}
             </button>
           )}
