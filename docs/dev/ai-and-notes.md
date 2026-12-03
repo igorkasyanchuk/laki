@@ -289,6 +289,14 @@ count in the prompt, left to *Everything else* (`walkFold`'s `unread`) and count
 changes Laki AI did not read*). The kept walk's hash starts `walk 2` (1: the input that stopped at the first big hunk,
 asked anew). `docs/dev/renderer.md` has the rest.
 
+Read out an answer (Q15, `speakSum { tab }`, ai.ts): Settings › Voice › What Conversation reads' *Long answers* on
+*Summary*: the tab's last answer (`rt.last`, `redact`ed, 8,000 characters) in one spoken sentence by one `aiOnce` (no
+tools, the answer fenced as data), kept per answer (200). The renderer's `convoTell` (useDaemon.ts) asks only for a long
+one (speak.ts `isLong`) while a conversation is open (preload `talkOpen`, main's `talk-open`), else reads its two
+sentences. The user's alone (AGENT_NO), not remote (REMOTE_NO). The levels themselves: speak.ts `READ_LEVELS`,
+`READ_DEFAULT`, `readLevel`, `convoNote` (`Heard`: an ask's options, command, file and diff counts; a finish's
+changes: `changeWords`), `cmdWords`; `speakable`'s `code: 'summary'` and `sentences`; settings `voice.readOut`.
+
 Explain an ask (`askExplain { tab }`, ai.ts): the ? on a command ask and E on its card (Diff.tsx `useExplain`: the ask
 bar's `AskWrap`, the Reader's card, Needs you's; the cards on screen through main's `ask-explain`, a card `explain` when
 App's notify says so). Which asks: shared/ask.ts `explainWhat`, the window's guard too: claude's Bash; another agent's

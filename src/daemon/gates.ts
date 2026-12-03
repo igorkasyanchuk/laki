@@ -18,6 +18,7 @@ export const AGENT_NO: Record<string, string> = { prCosts: "read every workspace
   askExplain: "explain the user's ask (an agent spends no Laki AI on its own asks)", tabSnooze: "snooze or dismiss what's in the user's Needs you", reviewSteps: "walk the user through a diff (it spends the user's Laki AI)",
   aiCredits: "read Laki AI's OpenRouter credits and spend (the user's)", scheduleCopy: 'duplicate a scheduled task (the user does, in Scheduled tasks)',
   promptQuestions: "ask Laki AI what a task leaves open (the New workspace page's Ask me first: it spends the user's AI money)",
+  speakSum: "have Laki AI sum up an answer to read out (the talk pill's conversation: it spends the user's AI money)",
   promptImprove: "have Laki AI rewrite the user's draft (a prompt box's ✨: it spends the user's AI money)",
   baseSync: "move the user's base branch (the user does: New workspace's Sync)",
   tabPath: "find a file by a terminal's folder (the user's ⌘-click)",
@@ -130,7 +131,7 @@ export const TELEGRAM_OK: Record<string, 'answer' | 'control'> = { answer: 'answ
 // devices, secrets and keys, accounts, webhooks, extensions' files, what runs outside a workspace (a clone, the CLI's
 // install, apps' windows: device's and Laki AI's aiShot, an app opened: aiOpenApp), the clock. hookAdd: a new webhook and its secret; presetSave: a profile's args and env, as
 // REMOTE_KEYS' presets; hook: agents' own (hookWho); tunnelStart, scheduleSet: S11
-export const REMOTE_NO = new Set(['tabPath', 'canvasShot', 'wsTrashRm', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'scheduleCopy', 'secretForget', 'gitTidy', 'goalSet', 'flowImportSave', 'dataBackup', 'dataRestore', 'keptOpen', 'keptRm', 'uninstall',
+export const REMOTE_NO = new Set(['speakSum', 'tabPath', 'canvasShot', 'wsTrashRm', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'scheduleCopy', 'secretForget', 'gitTidy', 'goalSet', 'flowImportSave', 'dataBackup', 'dataRestore', 'keptOpen', 'keptRm', 'uninstall',
   'skillOpen', 'wsRepair', 'events', 'clientLog', 'tabUnbox', 'projectNetAllow', 'ticketMint', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'clientWho', 'diskTidy', 'proofShot', 'termAnswer', 'termList', 'termRevoke', 'screenLock', 'presence', 'remoteLog', 'diagnostics', 'agentContext',
   'agentContextOpen', 'remotePair', 'remoteDeviceRm', 'remoteDeviceSet', 'stateOwn', 'hookAdd', 'hookRm', 'hookSecret', 'hookExpose', 'imageRead', 'remoteStart',

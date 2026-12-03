@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { convoNote, langOf, personalOutput, speakable, spokenNote } from '../src/shared/speak.ts'
+import { changeWords, cmdWords, convoNote, langOf, personalOutput, readLevel, speakable, spokenNote } from '../src/shared/speak.ts'
 
 test('speakable: two sentences of plain prose, no code, links, paths, URLs or secrets, 240 at most', () => {
   assert.equal(speakable('**Done.** The tests pass now. I also renamed the helper.'), 'Done. The tests pass now.')
@@ -65,9 +65,36 @@ test("#H1: Out loud's Only on headphones: which outputs are yours alone, by thei
 })
 
 test("Q14 convoNote: a conversation reads an agent's finish or ask whatever Speak asks and Speak when done say; never Quiet, Recording mode, a private workspace or speakers when only headphones", () => {
-  assert.equal(convoNote({ kind: 'done', ws: 'fix-cart', text: 'Done. The cart totals are fixed and tested.' }), 'fix-cart finished: Done.')
+  assert.equal(convoNote({ kind: 'done', ws: 'fix-cart', text: 'Done. The cart totals are fixed and tested.' }), 'fix-cart finished: Done. The cart totals are fixed and tested.')
   assert.equal(convoNote({ kind: 'ask', ws: 'shop', text: 'npm install left-pad' }), 'shop asks: npm install left-pad')
   for (const o of [{ quiet: true }, { recording: true }, { private: true }, { silent: true }]) assert.equal(convoNote({ kind: 'done', ws: 'x', text: 'Done.', ...o }), '', JSON.stringify(o))
   assert.equal(convoNote({ kind: 'done', ws: 'x', text: 'See `src/app.ts`: ```diff\n+1\n```' }), 'x finished: See:', 'no code or paths read out')
 })
 
+
+test("Q15 What Conversation reads: each kind's level, the stricter where two meet, secrets never", () => {
+  const ws = 'shop'
+  const q = { kind: 'ask' as const, ws, text: 'Which database? Pick the one you run.', options: ['Postgres', 'SQLite'] }
+  assert.equal(convoNote(q), 'shop asks: Which database? Pick the one you run. Options: Postgres, SQLite.', 'questions on Whole: its options, to answer by voice')
+  assert.equal(convoNote(q, { ask: 'summary' }), 'shop asks: Which database?')
+  assert.equal(convoNote(q, { ask: 'skip' }), 'shop asks.')
+  assert.equal(convoNote({ ...q, command: 'cd web && NODE_ENV=x npm install left-pad --save', options: ['Yes', 'No'] }), 'shop asks to run npm install. Options: Yes, No.')
+  assert.equal(convoNote({ ...q, command: 'npm install left-pad' }, { command: 'skip', ask: 'summary' }), 'shop asks to run a command.')
+  assert.equal(convoNote({ ...q, command: 'npm i x', options: ['Yes'] }, { ask: 'skip' }), 'shop asks.', 'questions on Skip: the stricter wins')
+  assert.equal(convoNote({ ...q, options: undefined, file: 'src/cart/total.ts', diff: { add: 3, del: 1 } }), 'shop asks to change total.ts, 3 lines in and 1 out.')
+  assert.equal(convoNote({ ...q, options: undefined, file: 'src/cart/total.ts', diff: { add: 3, del: 1 } }, { diff: 'skip' }), 'shop asks to change a file.')
+  // a finish: two sentences, Laki AI's sum, or none; its changes as a line
+  const done = { kind: 'done' as const, ws, text: 'Done. The totals round right. I added tests. And docs.', changes: { n: 3, files: ['src/cart/a.ts', 'src/cart/b.ts', 'src/cart/x/c.ts'] } }
+  assert.equal(convoNote(done), 'shop finished: Done. The totals round right. It changed 3 files in src/cart.')
+  assert.equal(convoNote({ ...done, sum: 'It fixed the cart totals.' }, { long: 'summary', diff: 'skip' }), 'shop finished: It fixed the cart totals.')
+  assert.equal(convoNote(done, { long: 'skip', diff: 'skip' }), 'shop finished.')
+  assert.equal(convoNote({ ...done, text: 'Short one.', sum: 'never used' }, { long: 'summary' }), 'shop finished: Short one. It changed 3 files in src/cart.', 'not long: read as it is')
+  // code and paths: skipped, or said as a code block and a file's name; a secret never, in any of them
+  const code = { kind: 'done' as const, ws, text: 'Set `PORT` in src/app.ts: ```js\nlisten()\n``` key sk-abcdefghijklmnopqrstuv1234 there.' }
+  assert.equal(convoNote(code), 'shop finished: Set in: key there.')
+  assert.equal(convoNote(code, { code: 'summary' }), 'shop finished: Set PORT in app.ts: (a code block) key there.')
+  assert.doesNotMatch(convoNote({ ...q, command: 'curl -H sk-abcdefghijklmnopqrstuv1234' }) + cmdWords('sk-abcdefghijklmnopqrstuv1234 run'), /sk-|abcdef/)
+  assert.equal(cmdWords('/usr/bin/git push --force origin main'), 'git push')
+  assert.equal(changeWords({ n: 1, files: ['README.md'] }), 'It changed README.md.')
+  assert.equal(readLevel({ diff: 'whole' }, 'diff'), 'summary', "a level a kind doesn't have: its default")
+})

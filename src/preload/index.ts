@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('laki', {
   conn: (): Promise<{ port: number; token: string }> => ipcRenderer.invoke('conn'),
   title: (text: string, hide?: string[], doc?: { path?: string; dirty?: boolean }) => ipcRenderer.send('win-title', text, hide, doc), // this window's title (shared/title.ts): Mission Control, the Window menu, a screen share's picker; doc: its workspace's folder (macOS: ⌘-click the title) and uncommitted changes (the close button's dot)
   talkNote: (tab: string, kind: 'done' | 'ask', text: string) => ipcRenderer.send('talk-note', tab, kind, text), // Q14: to the talk pill's conversation (main's: only while one is open)
+  talkOpen: (): Promise<boolean> => ipcRenderer.invoke('talk-open'), // Q15: a conversation is open (a long answer's Laki AI sum only then)
   notify: (title: string, body: string, tab: string, sound?: string, actions?: { text: string; n?: number; label?: string; pick?: string }[], card?: { diff?: string; ask?: boolean; alert?: string; tone?: string; origin?: string }, speak?: string) => ipcRenderer.send('notify', title, body, tab, sound, actions, card, speak), // speak: read out (shared/speak.ts spokenNote)
   onSpeak: (cb: (text: string) => void) => ipcRenderer.on('speak', (_e, t) => typeof t === 'string' && cb(t)), // notify's speak, back unless the talk key is down; '': stop
   cardGone: (key: string) => ipcRenderer.send('card-gone', key), // a laki alert over: its card goes

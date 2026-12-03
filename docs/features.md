@@ -219,7 +219,8 @@ time and AI money per run (`budget: 60 min, $5`).
   idb tap, swipe and type in the simulator to check what they built.
 - **Talk to agents**: a key from any app opens a pill that hears you and sends it to an agent or Laki AI; say yes or
   no to answer an ask. *Conversation* keeps it going hands-free: it sends when you pause, reads the answer out and
-  listens again until you say "stop" (on headphones you can talk over it). *Push to talk* (a Mac's): hold Right Option
+  listens again until you say "stop" (on headphones you can talk over it). *What Conversation reads* picks, per kind
+  (questions and their options, changes, commands, code and paths, long answers), *Whole*, *Summary* or *Skip*. *Push to talk* (a Mac's): hold Right Option
   to talk, let go to send. "Run deploy check." starts that workflow after 2 s you can stop.
 - **A video while you work**: a YouTube link plays at the bottom of the sidebar.
 - **Laki AI** (optional): ask in plain words, or paste a screenshot of PR links, and it starts workspaces, reviews

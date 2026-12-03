@@ -820,8 +820,9 @@ ipcMain.on('talk-note', (e, tab: unknown, kind: unknown, text: unknown) => {
   if (!from(e) || !floats.talkConvo || !talkW || talkW.isDestroyed() || typeof tab !== 'string' || (kind !== 'done' && kind !== 'ask')) return
   const list = talkList()
   for (const f of list) talkTo.add(f.tab)
-  talkW.webContents.send('talk-note', { tab, kind, text: typeof text === 'string' ? text.slice(0, 400) : '', list })
+  talkW.webContents.send('talk-note', { tab, kind, text: typeof text === 'string' ? text.slice(0, 800) : '', list }) // READ_MAX's question and its options
 })
+ipcMain.handle('talk-open', e => from(e) && !!floats.talkConvo && !!talkW && !talkW.isDestroyed()) // Q15: a long answer's Laki AI sum is asked only then
 // the talk key's on-device engine (native/laki-speech.swift, built by after-pack.cjs beside the app's binary): main runs
 // it, so its microphone and speech grants are Laki's; its lines (shared/speech.ts) go on to the pill. None (Linux, a dev
 // run, a build without swiftc): Cloud only

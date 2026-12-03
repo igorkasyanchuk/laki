@@ -5,16 +5,19 @@
 import { SECRETS } from './secrets.ts'
 
 export const SPEAK_MAX = 240
-export function speakable(text: string, max = SPEAK_MAX): string {
-  let t = text.replace(/(```|~~~)[\s\S]*?(\1|$)/g, ' ') // code blocks, an unclosed one to the end
+// o.code 'summary' (Q15: What Conversation reads' Code and paths): a code block said as one, short inline code read, a
+// path as its file's name; o.sentences: how many (Infinity: all, to max)
+export function speakable(text: string, max = SPEAK_MAX, o: { code?: 'summary' | 'skip'; sentences?: number } = {}): string {
+  const sum = o.code === 'summary'
+  let t = text.replace(/(```|~~~)[\s\S]*?(\1|$)/g, sum ? ' (a code block) ' : ' ') // code blocks, an unclosed one to the end
   for (const [re] of SECRETS) t = t.replace(re, ' ') // never read out, not even as a mask
   t = t
-    .replace(/`[^`\n]*`/g, ' ') // inline code
+    .replace(/`([^`\n]*)`/g, (_, c: string) => (sum ? ` ${c.length <= 30 && !/[/\\$|;&<>]/.test(c) ? c : 'some code'} ` : ' ')) // inline code
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ') // pictures
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // a link: its words
     .replace(/<?\b(?:https?|ftp|file):\/\/[^\s>)\]]+>?/gi, ' ') // URLs
-    .replace(/(^|[\s(])(?:~|\.{1,2})?\/[\w.@-]+(?:\/[\w.@-]*)*/g, '$1 ') // absolute and ~ paths
-    .replace(/(^|[\s(])[\w.-]+(?:\/[\w.-]+)+\.\w+/g, '$1 ') // relative paths with a file's name (src/app.ts)
+    .replace(/(^|[\s(])(?:~|\.{1,2})?\/[\w.@-]+(?:\/[\w.@-]*)*/g, (m, pre: string) => `${pre}${sum ? baseOf(m) : ''} `) // absolute and ~ paths
+    .replace(/(^|[\s(])[\w.-]+(?:\/[\w.-]+)+\.\w+/g, (m, pre: string) => `${pre}${sum ? baseOf(m) : ''} `) // relative paths with a file's name (src/app.ts)
     .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '') // heads, quotes, list marks
     .replace(/^\s*(?:[-*_]\s*){3,}$/gm, ' ') // rules
     .replace(/(\*\*|~~|\*)(?=\S)([^\n]*?\S)\1/g, '$2') // emphasis: its words
@@ -23,8 +26,8 @@ export function speakable(text: string, max = SPEAK_MAX): string {
     .replace(/\s+/g, ' ')
     .replace(/\s+([,.;:!?])/g, '$1')
     .trim()
-  const sentences = t.match(/[^.!?。！？]+(?:[.!?。！？]+["')\]]*|$)/g) ?? []
-  let out = sentences.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim()
+  const sentences = t.match(/(?:[^.!?。！？]|[.!?](?=[^\s.!?]))+(?:[.!?。！？]+["')\]]*|$)/g) ?? [] // a dot inside a word (app.ts, v2.3) ends none
+  let out = sentences.slice(0, o.sentences ?? 2).join(' ').replace(/\s+/g, ' ').trim()
   if (out.length > max) {
     const cut = out.slice(0, max)
     const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '))
@@ -32,6 +35,8 @@ export function speakable(text: string, max = SPEAK_MAX): string {
   }
   return out
 }
+
+const baseOf = (p: string) => p.trim().split('/').filter(Boolean).pop() ?? ''
 
 // a script's languages, the most spoken first; Latin script: the user's own language (prefer's first)
 const SCRIPTS: [RegExp, string[]][] = [
@@ -67,10 +72,61 @@ export function spokenNote(n: Spoken): string {
   return words.length > SPOKEN_WORDS ? `${words.slice(0, SPOKEN_WORDS).join(' ').replace(/[,;:]$/, '')}…` : said
 }
 
-// Q14: what a conversation (the talk pill's, talk.ts) reads out of an agent's finish or ask: spokenNote's words, read
-// though the pill is open and whatever Speak asks and Speak when done say; never in Quiet or Recording mode, never a
-// private workspace's, not on speakers with Out loud's Only on headphones ('': the pill says it finished or asks)
-export const convoNote = (n: Omit<Spoken, 'on' | 'dictating' | 'inView'>) => spokenNote({ ...n, on: true })
+// Q15: Settings › Voice › What Conversation reads (voice.readOut): how much of each kind of thing a conversation reads of
+// an agent's ask or finish. Where two meet the stricter wins: questions on Skip says only that it asks; a command or a
+// change an ask is about goes by its own level, code in a question by code's. Secrets are never read, whatever the levels
+export type ReadKind = 'ask' | 'diff' | 'command' | 'code' | 'long'
+export type ReadLevel = 'whole' | 'two' | 'summary' | 'skip'
+export type ReadOut = Partial<Record<ReadKind, ReadLevel>>
+export const READ_LEVELS: Record<ReadKind, readonly ReadLevel[]> = { ask: ['whole', 'summary', 'skip'], diff: ['summary', 'skip'], command: ['summary', 'skip'], code: ['summary', 'skip'], long: ['two', 'summary', 'skip'] }
+export const READ_DEFAULT: Record<ReadKind, ReadLevel> = { ask: 'whole', diff: 'summary', command: 'summary', code: 'skip', long: 'two' }
+export const readLevel = (r: ReadOut | undefined, k: ReadKind): ReadLevel => (l => (l && READ_LEVELS[k].includes(l) ? l : READ_DEFAULT[k]))(r?.[k])
+export const READ_MAX = 600 // a whole question and its options, at most
+// a command in a few words: its program and what it does (npm install, git push), past env settings, cd and flags;
+// a path as its name; nothing that could be a secret
+export function cmdWords(cmd: string): string {
+  let c = cmd
+  for (const [re] of SECRETS) c = c.replace(re, ' ')
+  const one = c.split(/&&|\|\||;|\||\n|↵/).map(x => x.trim().split(/\s+/).filter(w => !/^\w+=/.test(w))).find(ws => ws.length && ws[0] !== 'cd') ?? []
+  const prog = one[0] ? baseOf(one[0]) : ''
+  const sub = one[1] && /^[a-z][\w-]*$/i.test(one[1]) ? one[1] : ''
+  return /^[\w.+-]+$/.test(prog) ? [prog, sub].filter(Boolean).join(' ') : ''
+}
+// Q14: what a conversation (the talk pill's, talk.ts) reads out of an agent's finish or ask, read though the pill is
+// open and whatever Speak asks and Speak when done say, by readOut's levels; never in Quiet or Recording mode, never a
+// private workspace's, not on speakers with Out loud's Only on headphones ('': the pill says it finished or asks).
+// An ask: its question (text) and options, or the command (Bash) or the file and diff counts it asks for; a finish: its
+// answer (text; sum: Laki AI's one sentence of it, for long answers on Summary) and the files its turn changed
+export type Heard = Omit<Spoken, 'on' | 'dictating' | 'inView'> & { options?: string[]; command?: string; file?: string; diff?: { add: number; del: number }; changes?: { n: number; files: string[] }; sum?: string }
+// an answer long enough for Long answers' level: past two sentences or SPEAK_MAX
+export const isLong = (text: string) => (t => t.length > SPEAK_MAX || (t.match(/[.!?。！？]+(\s|$)/g)?.length ?? 0) > 2)(speakable(text, 10_000, { sentences: Infinity, code: 'summary' }))
+export function convoNote(n: Heard, r?: ReadOut): string {
+  if (n.quiet || n.recording || n.private || n.silent) return ''
+  const lv = (k: ReadKind) => readLevel(r, k)
+  const code = lv('code') === 'summary' ? 'summary' : 'skip'
+  const ws = speakable(n.ws, 60).replace(/[.!?…]+$/, '') || 'An agent'
+  if (n.kind === 'ask') {
+    const ask = lv('ask')
+    if (ask === 'skip') return `${ws} asks.`
+    const opts = ask === 'whole' && n.options?.length ? ` Options: ${n.options.map(o => speakable(o, 80, { code })).filter(Boolean).join(', ')}.` : ''
+    if (n.command !== undefined) return `${ws} asks to run ${(lv('command') === 'summary' && cmdWords(n.command)) || 'a command'}.${opts}`
+    if (n.file !== undefined || n.diff) return `${ws} asks to change ${(lv('diff') === 'summary' && n.file && speakable(baseOf(n.file), 60, { code: 'summary' })) || 'a file'}${lv('diff') === 'summary' && n.diff ? `, ${n.diff.add} lines in and ${n.diff.del} out` : ''}.${opts}`
+    const q = speakable(n.text, ask === 'whole' ? READ_MAX : SPEAK_MAX, { code, sentences: ask === 'whole' ? Infinity : 1 })
+    return `${ws} asks${q ? `: ${q}` : '.'}${opts}`
+  }
+  const long = lv('long')
+  const said = !isLong(n.text) ? speakable(n.text, SPEAK_MAX, { code }) : long === 'skip' ? '' : long === 'summary' && n.sum ? speakable(n.sum, SPEAK_MAX, { code }) : speakable(n.text, SPEAK_MAX, { code })
+  const ch = lv('diff') === 'summary' && n.changes?.n ? changeWords(n.changes) : ''
+  return `${ws} finished${said ? `: ${said}` : '.'}${ch ? ` ${ch}` : ''}`
+}
+// a turn's changes in a line: "It changed 3 files in src/cart." (the folder its files share, two deep at most)
+export function changeWords(c: { n: number; files: string[] }) {
+  const dirs = c.files.map(f => f.split('/').slice(0, -1))
+  let common = dirs[0] ?? []
+  for (const d of dirs) common = common.slice(0, common.findIndex((x, i) => d[i] !== x) < 0 ? Math.min(common.length, d.length) : common.findIndex((x, i) => d[i] !== x))
+  const dir = common.slice(0, 2).join('/')
+  return `It changed ${c.n === 1 && c.files[0] ? baseOf(c.files[0]) : `${c.n} files`}${dir && /^[\w./-]+$/.test(dir) ? ` in ${dir}` : ''}.`
+}
 
 // #H1: Settings › Voice › Out loud's Only on headphones (voice.speakOn 'headphones'): is the output, by the name the
 // system gives it (navigator.mediaDevices' default audiooutput; Chromium's "Default - " before it), yours alone:

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Settings › Voice › *What Conversation reads*: for questions and their options, changes, commands, code and long answers, pick *Whole*, *Summary* or *Skip*; with questions on *Whole* a hands-free conversation reads an ask's options so you answer by voice, and a turn's changes as one line (it changed 3 files in src/cart)
 - A PR that just sits gets a mark on its row and in the status bar: a review asked for over a day ago with no answer (*Nudge reviewers* asks them again) or a check running over 2 hours (*Open the slow check*); a notification says so once, and Settings › Pull requests sets both times
 - When git stops in the middle of a rebase, merge, cherry-pick or revert, the workspace's row and its agent tabs say so (*Rebasing feature/x: 2 conflicted files*) with one button: *Resolve* sends the conflicts to the agent, *Continue* finishes it once none are left; *Abort* is in its ⋯
 - Labs: File › New Window (⌥⌘N) opens another window on the same projects, each with its own workspace and tab; turn it on in Settings › General › Pages

@@ -21,7 +21,7 @@ import { hasCap } from '../../shared/caps'
 import { noteCut, noteWhole } from './text'
 import { settle } from './motion'
 import { viewShare } from './viewShare'
-import { convoNote, personalOutput, spokenNote } from '../../shared/speak'
+import { convoNote, type Heard, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
 import { outputLabel, sayInit } from './say'
 import { toolLine, toolOn } from './AppParts'
 const QUIET = new Set(['turn', 'long', 'loop', 'check', 'reminder', 'started', 'archived', 'tunnel', 'peek', 'flow'])
@@ -313,9 +313,23 @@ export function useDaemon(a: DaemonCtx) {
 
 // Q14: what the talk pill's conversation reads out of a tab's finish or ask (convoNote: never in Quiet or Recording
 // mode, never a private workspace's, not on speakers with Only on headphones; '' then: the pill says so without it)
+// Q15: by Settings › Voice › What Conversation reads (voice.readOut): an ask's options, its command or its file and
+// change, a finish's changed files; a long answer on Summary: Laki AI's sentence (speakSum), asked only while a
+// conversation is open, else its two sentences
 const convoTell = (v: View | null | undefined, kind: 'ask' | 'done', t: TabView, text: string) => {
   const w = v?.workspaces.find(w => w.id === t.workspace)
-  bridge?.talkNote?.(t.id, kind, convoNote({ kind, ws: w ? wsName(w) : '', text, quiet: !!v?.dnd, recording: !!v?.settings.recording, private: !!w?.private || !!v?.projects.find(p => p.id === w?.project)?.private, silent: v?.settings.voice?.speakOn === 'headphones' && !personalOutput(outputLabel()) }))
+  const r = v?.settings.voice?.readOut
+  const a = kind === 'ask' ? t.ask : undefined
+  const heard: Heard = {
+    kind, ws: w ? wsName(w) : '', text, quiet: !!v?.dnd, recording: !!v?.settings.recording, private: !!w?.private || !!v?.projects.find(p => p.id === w?.project)?.private, silent: v?.settings.voice?.speakOn === 'headphones' && !personalOutput(outputLabel()),
+    ...(a?.options.length && { options: a.options.map(o => optLabel(a, o)) }),
+    ...(a?.tool === 'Bash' && { command: a.what ?? '' }),
+    ...(a?.tool && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(a.tool) && { file: a.what ?? '', ...(a.diff && { diff: diffCounts(a.diff) }) }),
+    ...(kind === 'done' && t.changes?.n && { changes: { n: t.changes.n, files: t.changes.files.map(f => f.path) } }),
+  }
+  const tell = (sum?: string) => bridge?.talkNote?.(t.id, kind, convoNote({ ...heard, ...(sum && { sum }) }, r))
+  if (kind !== 'done' || readLevel(r, 'long') !== 'summary' || !isLong(text) || !aiOn(v?.settings) || !convoNote(heard, r) || !bridge?.talkOpen) return void tell()
+  void bridge.talkOpen().then(open => (open ? api.call<{ text: string }>('speakSum', { tab: t.id }).then(x => tell(x.text), () => tell()) : undefined), () => tell())
 }
 // Settings › Voice › Speak asks, Speak when done: what an ask or a finish says out loud (shared/speak.ts spokenNote;
 // main reads it out unless the talk key is down), the app window's own speaker (say.ts) listening for it

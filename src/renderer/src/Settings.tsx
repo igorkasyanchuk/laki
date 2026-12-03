@@ -1,7 +1,7 @@
 // The app's settings, a page of its own (⌘,): saved as you change them. The daemon keeps
 // the settings. The sections' parts are SettingsKit.tsx (Says, Group, Scope), SettingsAgents.tsx,
 // SettingsProject.tsx, SettingsConnect.tsx, SettingsResources.tsx and SettingsExtensions.tsx, which it re-exports.
-import { personalOutput, speakable } from '../../shared/speak'
+import { personalOutput, READ_DEFAULT, READ_LEVELS, type ReadKind, type ReadLevel, readLevel, speakable } from '../../shared/speak'
 import { onOutput, outputLabel } from './say'
 import type { Call } from '../../shared/api'
 import { BrowserGate, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
@@ -3357,6 +3357,7 @@ export function SettingsPage(p: {
                     <Says title="Answer asks" hint="Say just yes or no (allow, deny, так, ні…) while an agent waits on a permission: the pill shows the ask, and ⏎ answers it. A plain command it answers by itself in 1.5 s; a question, a plan, a secret or a risky command stays for Laki's window. Tab sends your words as a message instead" />
                   </Switch>
                   <ConvoSwitch s={s} set={set} />
+                  {s.talkConvo === true && <ReadOutTable s={s} set={set} />}
                   <Switch className="switch-row" on={s.talkCards === true} onChange={on => set({ talkCards: on || undefined })}>
                     <Says title="Answer cards" hint="While an ask's card is on screen, the key answers the newest one: say its number or its words, yes, or no and why. The card shows what it heard and answers in 2 s; any key stops it. A choice that holds from now on, a risky command, a secret or a plan: click those" />
                   </Switch>
@@ -3699,6 +3700,36 @@ export function SettingsPage(p: {
   )
 }
 
+// Q15: Settings › Voice › What Conversation reads: a level per kind (shared/speak.ts READ_LEVELS), shown while
+// Conversation is on; Long answers' Summary needs Laki AI
+const READ_ROWS: [ReadKind, string, string][] = [
+  ['ask', 'Questions and options', "Whole reads an ask's options, so you can answer by voice"],
+  ['diff', 'Changes', 'A change an agent asks to make, and what its turn changed: as a line (it changed 3 files in src/cart)'],
+  ['command', 'Commands', 'A command an agent asks to run: as its program and what it does (npm install)'],
+  ['code', 'Code and paths', 'Code in an answer said as "a code block", a path as its file\'s name'],
+  ['long', 'Long answers', 'Past two sentences: the first two, or one sentence by Laki AI'],
+]
+const READ_WORDS: Record<ReadLevel, string> = { whole: 'Whole', two: 'Two sentences', summary: 'Summary', skip: 'Skip' }
+function ReadOutTable({ s, set }: { s: AppSettings; set: (p: Partial<AppSettings>) => void }) {
+  const r = s.voice?.readOut ?? {}
+  return (
+    <>
+      <div className="muted small">What Conversation reads out (secrets never):</div>
+      {READ_ROWS.map(([k, title, hint]) => (
+        <label key={k} className="switch-row">
+          <select aria-label={title} value={readLevel(r, k)} onChange={e => set({ voice: { ...s.voice, readOut: { ...r, [k]: e.target.value as ReadLevel } } })}>
+            {READ_LEVELS[k].map(l => (
+              <option key={l} value={l} disabled={k === 'long' && l === 'summary' && !aiOn(s)}>
+                {READ_WORDS[l]}{k === 'long' && l === 'summary' ? ' (Laki AI)' : ''}{l === READ_DEFAULT[k] ? ' (default)' : ''}
+              </option>
+            ))}
+          </select>
+          <Says title={title} hint={hint} />
+        </label>
+      ))}
+    </>
+  )
+}
 // Q14: Settings › Voice › Talk key › Conversation; Cloud's line: each utterance billed, at the Model line's price
 function ConvoSwitch({ s, set }: { s: AppSettings; set: (p: Partial<AppSettings>) => void }) {
   const cloud = s.voice?.talkEngine !== 'mac'

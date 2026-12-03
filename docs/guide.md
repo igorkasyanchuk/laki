@@ -3232,7 +3232,13 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   its red dot whenever the microphone is open, and the last thing it heard. Never in Quiet or Recording mode, never a
   private workspace's answer read out, and neither an agent nor remote access can turn it on; nothing is kept but
   what you sent. On *Cloud* each thing you say is a recording of its own, billed at the model's price (Settings shows
-  it as the *Model* line does).
+  it as the *Model* line does). Under it, while it's on, *What Conversation reads* sets how much of each kind it
+  reads: *Questions and options* (*Whole*, the default: an ask's question and its options, so you answer by voice;
+  *Summary*: its first sentence; *Skip*: only that it asks), *Changes* (*Summary*: "shop asks to change total.ts, 3
+  lines in and 1 out", "It changed 3 files in src/cart"; *Skip*), *Commands* (*Summary*: "asks to run npm install";
+  *Skip*: "a command"), *Code and paths* (*Skip*, the default; *Summary*: "a code block", a path as its file's name)
+  and *Long answers*, past two sentences (*Two sentences*, the default; *Summary*: one sentence by Laki AI, asked only
+  while a conversation is open; *Skip*). Where two meet the stricter wins; a secret is never read.
   *Out loud* (Settings › Voice, both off until on): *Speak asks* says "web asks: May I run the tests?" as an agent
   asks, *Speak when done* "web finished: Added the CSV export." as one finishes: the workspace and the first
   sentence, 20 words at most, without code, links, paths or anything secret-shaped. Never in Quiet or Recording mode,
