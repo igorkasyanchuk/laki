@@ -587,6 +587,7 @@ test("a wrapped claude reads its own MCP file, no other; a deleted workspace's t
   const rig = await fresh(t)
   const args = join(rig.home, 'sandbox-exec.args')
   writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), `#!/bin/sh\nprintf '%s\\0' "$@" > '${args}'\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n`, { mode: 0o755 })
+  writeFileSync(join(rig.home, 'claude-help'), '  --append-system-prompt[-file] <prompt>  Append to the system prompt\n') // its note in a file: read back too
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, config: { mcp: [{ name: 'docs', command: 'npx', env: { DOCS_TOKEN: 'fake-secret' } }] } })
   await rig.rpc('presetSave', { name: 'claude-box', add: true, set: { agent: 'claude', wrap: true } })
@@ -596,6 +597,9 @@ test("a wrapped claude reads its own MCP file, no other; a deleted workspace's t
   const mine = said.filter(a => /^P\d+=.*\/mcp\/[\w-]+\.json$/.test(a)) // the profile's parameters: what it reads back
   assert.deepEqual(mine.map(a => a.split('/').pop()), [`${c.tab}.json`], 'its own file read back, no other')
   assert.equal(realpathSync(c.mcp.path), realpathSync(mine[0].replace(/^[^=]*=/, '')))
+  const note = said.filter(a => /^P\d+=.*\/claude\/notes\/[\w-]+\.md$/.test(a))
+  assert.deepEqual(note.map(a => a.split('/').pop()), [`${c.tab}.md`], 'its note file read back, no other')
+  assert.ok(c.args.includes('--append-system-prompt-file'), c.args.join(' '))
   await rig.rpc('wsRm', { id: ws.id })
   await until(() => !existsSync(c.mcp.path), 'its MCP file gone with the workspace')
 })
@@ -688,6 +692,12 @@ $c" "$@"; fi\nBASH_SILENCE_DEPRECATION_WARNING=1 exec /bin/bash --noprofile --no
   const screen = await until(async () => (t => t.includes('alias for codex') && t)(await rig.rpc('screen', { target: `${ws.id}/${tab.id}` })), 'the notice')
   assert.ok(screen.includes(said.slice(0, 120)), screen)
   assert.equal((await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === tab.id)?.aliasPerm, '--dangerously-bypass-approvals-and-sandbox')
+  // a daemon that dies (no shutdown: its terminals live on in the pty host) adopts it as it runs: the chip stays
+  const daemon = rig.info().pid
+  process.kill(daemon, 'SIGKILL')
+  await until(() => { try { return void process.kill(daemon, 0) } catch { return true } }, 'the daemon gone')
+  await rig.start()
+  assert.equal(await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === tab.id)?.aliasPerm, 'the chip after a restart'), '--dangerously-bypass-approvals-and-sandbox')
   // a harmless alias (claude --verbose): no notice, no chip
   const cl = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
   const ct = await until(async () => await rig.tab(cl.id), 'its claude tab')

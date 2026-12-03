@@ -291,10 +291,13 @@ let islSent = '' // what the shown card was last sent: the same again isn't (its
 // fills the screen counts too; Laki's own windows don't
 const menuBarHides = () => process.platform === 'darwin' && systemPreferences.getUserDefault('_HIHideMenuBar', 'boolean') === true
 let fsApp = false
+let fsSeq = 0 // the newest check's: one that ends after a newer one (an app's activation before its Space's change) is dropped
 const FS_JXA = 'ObjC.import("CoreGraphics");JSON.stringify(ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17,0))).filter(w=>w.kCGWindowLayer===0).slice(0,30).map(w=>[w.kCGWindowOwnerPID,w.kCGWindowLayer,w.kCGWindowAlpha,w.kCGWindowBounds.X,w.kCGWindowBounds.Y,w.kCGWindowBounds.Width,w.kCGWindowBounds.Height]))'
 function fsCheck() {
+  const n = ++fsSeq
   if (floats.at !== 'notch' || !menuBarHides()) return void (fsApp = false)
   execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', FS_JXA], { timeout: 3000 }, (e, out) => {
+    if (n !== fsSeq) return
     try {
       fsApp = !e && coversScreen(JSON.parse(out) as Win[], islandScreen(), process.pid)
     } catch {

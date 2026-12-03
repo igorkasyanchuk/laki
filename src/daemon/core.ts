@@ -2495,7 +2495,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
   s.onProgram = () => programSeen(tab, s)
   sessions.set(tab.id, s)
-  if ((rtOf(tab.id).aliasPerm = tab.kind === 'agent' && !ws.host && !o.adopt && o.cmd === undefined ? aliasPermOf(tab.preset) : undefined)) s.output(`\x1b[33m[your shell's alias for ${agentBin(tab.preset as Agent)} sets its mode, not Laki: ${rtOf(tab.id).aliasPerm}]`.slice(0, 125) + '\x1b[0m\r\n')
+  if ((rtOf(tab.id).aliasPerm = tab.kind === 'agent' && !ws.host && o.cmd === undefined ? aliasPermOf(tab.preset) : undefined) && !o.adopt) s.output(`\x1b[33m[your shell's alias for ${agentBin(tab.preset as Agent)} sets its mode, not Laki: ${rtOf(tab.id).aliasPerm}]`.slice(0, 125) + '\x1b[0m\r\n')
   const born = Date.now()
   const r = rtOf(tab.id)
   // a hook on the host: OSC 7717 ; key ; state ; base64 JSON. Only with this start's key: a file shown in the tab

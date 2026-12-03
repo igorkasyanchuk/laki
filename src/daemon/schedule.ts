@@ -725,6 +725,7 @@ const HOOK_BODY = 8000 // a webhook's body in the prompt, at most
 // gh's args for a repo named (an SSH host's project: its folder isn't on this Mac): an API path's {owner}/{repo} filled,
 // else -R
 export const onRepo = (args: string[], repo?: string) => (!repo ? args : args[0] === 'api' ? ['api', args[1].replace('{owner}/{repo}', repo), ...args.slice(2)] : [...args, '-R', repo])
+const noRepo = new Set<string>() // host projects whose events can't be read, said once
 export async function eventTick(now = clock()) {
   if (safeOn()) return
   const on = (state.schedules ?? []).filter(s => s.trigger && s.trigger.event !== 'webhook' && s.on && !s.archived && !projectArchived(s.project)) // a webhook's: heard, not read
@@ -735,8 +736,12 @@ export async function eventTick(now = clock()) {
     for (const s of on) {
       const p = state.projects.find(x => x.id === s.project)
       if (!p || p.kind || p.git === false || (!p.host && !onGitHub(p.path))) continue
-      const repo = p.host ? await repoOf(p, now) : undefined // a host's that isn't on GitHub (or is down): not read this tick
-      if (p.host && !repo) continue
+      const repo = p.host ? await repoOf(p, now) : undefined // a host's that isn't on GitHub (or is down): not read this tick, said once
+      if (p.host && !repo) {
+        if (!noRepo.has(p.id)) noRepo.add(p.id), log(`scheduled task ${s.id}: its events not read: ${p.name}'s origin on ${p.host} isn't a GitHub repo, or ${p.host} can't be reached`)
+        continue
+      }
+      noRepo.delete(p.id)
       const ask: Ask = (k, f) => (memo.get(`${p.id} ${k}`) ?? memo.set(`${p.id} ${k}`, f()).get(`${p.id} ${k}`)) as ReturnType<typeof f>
       const heard = await eventsOf(s, p, ask, repo).catch(e => void log(`scheduled task ${s.id}: its events not read: ${firstLine(e)}`))
       if (!heard) continue

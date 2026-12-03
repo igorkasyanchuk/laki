@@ -53,7 +53,7 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
     tmp: [realOf('/tmp'), dirname(realOf(tmpdir()))],
     write: [...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
     data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
-    allowRead: [...wrapReads(), join(dir, 'mcp', `${tab.id}.json`), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile)
+    allowRead: [...wrapReads(), join(dir, 'mcp', `${tab.id}.json`), join(dir, 'claude', 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: --append-system-prompt-file)
     net: presetOf(tab)?.net,
     ptySock: realOf(ptySock()),
   })
