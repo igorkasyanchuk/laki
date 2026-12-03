@@ -1,4 +1,5 @@
 import { type CSSProperties, lazy, type MouseEvent, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { type ArtBlocked, artHostOk, artSay } from '../../shared/artHosts'
 import { type ArtMark, artNotes, pickOf } from '../../shared/artPick'
 import { keyFor, keyMap, keyShow } from '../../shared/keys'
@@ -28,7 +29,7 @@ const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.Med
 // a click outside closes it, unless something was typed in it: then it nods instead (Esc or its buttons close it);
 // loose: closed by a click outside whatever was typed (a search; notes, whose close saves)
 // macOS 26's sheet: the window behind an open one sinks a little (styles.css' html[data-sheet]), counted so two open
-// at once leave it set; never for one inside the sidebar or the main area (a page's: they'd sink with it)
+// at once leave it set; Modal portals into .app (outside aside and main) so pages never clip or sink with it
 let sheets = 0
 const modals: object[] = [] // the open Modals, the newest last: Esc closes that one alone
 export function Modal({ title, onClose, children, wide, loose, className = '' }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; loose?: boolean; className?: string }) {
@@ -36,7 +37,6 @@ export function Modal({ title, onClose, children, wide, loose, className = '' }:
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => (modals.push(box), () => void (i => i >= 0 && modals.splice(i, 1))(modals.indexOf(box))), [])
   useEffect(() => {
-    if (box.current?.closest('.app > :is(aside, main)')) return
     const root = document.documentElement
     sheets++
     root.dataset.sheet = ''
@@ -59,7 +59,7 @@ export function Modal({ title, onClose, children, wide, loose, className = '' }:
     }
   }, [])
   const outside = () => (typed.current && !loose ? box.current?.animate([{ scale: 1 }, { scale: 1.02 }, { scale: 1 }], { duration: 200, easing: 'ease-out' }) : onClose())
-  return (
+  return createPortal(
     <div className="overlay" onMouseDown={e => e.target === e.currentTarget && outside()}>
       <div ref={box} tabIndex={-1} className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-label={title} onInput={() => (typed.current = true)}>
         <div className="modal-title">
@@ -68,7 +68,8 @@ export function Modal({ title, onClose, children, wide, loose, className = '' }:
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.querySelector('.app') ?? document.body,
   )
 }
 
@@ -1032,7 +1033,6 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
         ...(p.preset !== def && view.presets.some(x => x.name === p.preset) ? [{ label: `Make ${p.preset} the default for new workspaces`, icon: 'pin', foot: true, run: () => void api.call('settingsSet', { agent: p.preset }) } as MenuItem] : []),
         { label: 'Manage agents…', icon: 'settings', foot: true, tip: 'Settings › Agents & profiles: add one, its model, flags and account', run: () => openExternal('laki://settings/presets') },
       ],
-      'right',
     )
   const said = told[toldKey]?.length ? told[toldKey] : undefined
   const models = said?.map(m => m.id) ?? (ag && MODELS[ag]) ?? []
@@ -1102,7 +1102,6 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
         { label: 'None: the prompt as typed', hint: !tpl ? ON : undefined, run: () => setTplName('') },
         ...templates.map((t, i) => ({ label: t.name || '(no name)', icon: 'file', hint: String(i) === tpl ? ON : undefined, run: () => setTplName(t.name) }) as MenuItem),
       ],
-      'right',
     )
   const other = OTHER_AGENTS.find(o => o[0] === p.preset)
   const cap = (x: string) => x[0].toUpperCase() + x.slice(1)

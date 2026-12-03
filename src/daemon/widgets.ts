@@ -178,19 +178,26 @@ export function writeStore(id: string, s: Store) {
 // <data>/widget-secrets.json, 0600): never in the store, state.json, the view or an export; only its fetch's and
 // actions' env (and a script's config) get it
 const secretsPath = () => join(dir, 'widget-secrets.json')
+let secRaw: string | undefined
+let secObj: Record<string, Record<string, string>> = {}
 const readSecrets = (): Record<string, Record<string, string>> => {
+  const raw = keyRead('widget-secrets', secretsPath()) || '{}'
+  if (raw === secRaw) return secObj
   try {
-    return (s => (s && typeof s === 'object' && !Array.isArray(s) ? s : {}))(JSON.parse(keyRead('widget-secrets', secretsPath()) || '{}'))
+    const s = JSON.parse(raw)
+    secObj = s && typeof s === 'object' && !Array.isArray(s) ? s : {}
   } catch {
-    return {} // one that won't parse: none (its file stays as it is)
+    secObj = {} // one that won't parse: none (its file stays as it is)
   }
+  secRaw = raw
+  return secObj
 }
 export const secretsOf = (id: string) => readSecrets()[id] ?? {}
 export function setSecrets(id: string, f: (s: Record<string, string>) => void) {
   readSecrets()
   if (keyUnread('widget-secrets')) throw new Error("the Keychain didn't answer: try again in a minute (the other extensions' secrets would be lost)")
   masks.delete(id)
-  const all = readSecrets()
+  const all = { ...readSecrets() }
   const s = { ...all[id] }
   f(s)
   if (Object.keys(s).length) all[id] = s

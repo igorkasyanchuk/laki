@@ -4,7 +4,7 @@
 // schedule (main.ts and the others import each directly, not through core.ts). None of the modules in this cycle
 // reads another's const or let as it loads (test/load-order.test.ts); the data folder is dir.ts', out of it.
 import { now as clock } from '../shared/clock.ts'
-import type { Sent } from '../shared/viewPatch.ts'
+import { type Sent, sentEqual, viewSnap } from '../shared/viewPatch.ts'
 import { artHostOk } from '../shared/artHosts.ts'
 import { noteStates } from '../shared/reviewNotes.ts'
 import type { ReviewNote } from '../shared/reviewNotes.ts'
@@ -1097,17 +1097,15 @@ function tabView(t: Tab, status: Status): TabView {
   }
 }
 
-// a workspace as the view has it: its record and what the scans found. ponytail: run and portNames read .laki.json per
-// workspace on every view; cache by mtime if many workspaces
-function wsView(w: Workspace) {
-  const c = projectConfig(w)
+// a workspace as the view has it: its record and what the scans found.
+function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p => p.id === w.project), wsTabs?: readonly TabView[]) {
   const portNames = c.ports && typeof c.ports === 'object' ? Object.fromEntries(Object.entries(c.ports).filter(([, v]) => typeof v === 'string')) : undefined // a repo's file: strings only
   const ticket = ticketOf(w.id)
   return {
     ...wsOut(w),
-    ...(!w.muted && state.projects.find(p => p.id === w.project)?.muted && { muted: true, mutedBy: 'project' as const }), // Mute project: every check of a workspace's muted holds
-    spend: capView(w),
-    cost: wsCost(w),
+    ...(!w.muted && proj?.muted && { muted: true, mutedBy: 'project' as const }), // Mute project: every check of a workspace's muted holds
+    spend: capView(w, wsTabs, proj),
+    cost: wsCost(w, wsTabs, proj),
     setup: existsSync(setupMarker(w)),
     // what runs there
     ports: ports.get(w.id) ?? [],
@@ -1145,16 +1143,15 @@ export function pictureOf(p: Project) {
   if (got === undefined) pictures.set(p.path, (got = pictureIn(p.path)))
   return got
 }
-function projectView(p: Project) {
+function projectView(p: Project, cfg?: ProjectConfig) {
   if (p.kind) return p
-  const h = cfgWait(p)
-  const pic = p.picture === false ? '' : pictureOf(p)
+  const c = cfg ?? projectConfig({ project: p.id } as Workspace), h = cfgWait(p), pic = p.picture === false ? '' : pictureOf(p)
   return {
     ...p,
     ...(pic && { picture: pic }),
     ...(h && { cfgWait: h }),
-    ...((c => c.setup && { hasSetup: true })(projectConfig({ project: p.id } as Workspace))),
-    ...((t => t?.length && { repoTemplates: t })(projectConfig({ project: p.id } as Workspace).prompts)),
+    ...(c.setup && { hasSetup: true }),
+    ...(c.prompts?.length && { repoTemplates: c.prompts }),
     ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))),
     ...(inRepo(p) && { memory: memoryOf(p), notes: notesOf(p) }),
   }
@@ -1164,6 +1161,9 @@ export function view(): View {
   const status = new Map(state.tabs.map(t => [t.id, statusOf(t)]))
   for (const t of state.tabs) noteStatus(t, status.get(t.id)!)
   const tabs: TabView[] = state.tabs.map(t => tabView(t, status.get(t.id)!))
+  const tabsByWs = new Map<string, TabView[]>(), projById = new Map(state.projects.map(p => [p.id, p])), cfgByProj = new Map<string, ProjectConfig>()
+  for (const t of tabs) (tabsByWs.get(t.workspace) ?? (tabsByWs.set(t.workspace, []), tabsByWs.get(t.workspace)!)).push(t)
+  const cfgOf = (id: string) => cfgByProj.get(id) ?? (c => (cfgByProj.set(id, c), c))(projectConfig({ project: id } as Workspace))
   // an archived project: none of it in the lists (sidebar, pickers, ⌘K, MCP's state), but Settings' Archived projects
   const shelved = new Set(state.projects.filter(p => p.archived).map(p => p.id))
   const hidden = new Set(state.workspaces.filter(w => shelved.has(w.project)).map(w => w.id))
@@ -1171,18 +1171,14 @@ export function view(): View {
     ...(n => n && { modelNeeds: n, claudeHas: claudeVersion() })(modelNeedsView()),
     ...(agentCliMod.outdated.length && { agentUpdates: agentCliMod.outdated }), // A9: a dot on Settings
     ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
-    projects: state.projects.filter(p => !p.archived).map(projectView),
+    projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))),
     ...(shelved.size && {
       archivedProjects: state.projects.filter(p => p.archived).map(p => ({
-        id: p.id,
-        name: p.name,
-        path: p.path,
-        ...(p.host && { host: p.host }),
-        archived: p.archived!,
+        id: p.id, name: p.name, path: p.path, ...(p.host && { host: p.host }), archived: p.archived!,
         workspaces: state.workspaces.filter(w => w.project === p.id && !w.archived).length,
       })),
     }),
-    workspaces: state.workspaces.filter(w => !hidden.has(w.id)).map(wsView),
+    workspaces: state.workspaces.filter(w => !hidden.has(w.id)).map(w => wsView(w, cfgOf(w.project), projById.get(w.project), tabsByWs.get(w.id) ?? [])),
     tabs: hidden.size ? tabs.filter(t => !hidden.has(t.workspace)) : tabs,
     presets: presets(),
     settings: state.settings ?? {},
@@ -1224,11 +1220,11 @@ export function view(): View {
 let pending: NodeJS.Timeout | null = null
 // the view as last sent: the same again isn't (claude's every tool call says running; each view the app gets, it
 // draws again whole). A client that connects gets one of its own (main.ts)
-let sent = ''
+let sent: Sent | undefined
 // a client that connects: the view now (whole: P2's patches start from it), and the next change goes out to all,
 // whatever was sent before it came
 export function hello(c: Conn) {
-  sent = ''
+  sent = undefined
   c.sent = undefined
   c.send({ ev: 'state', view: view() })
 }
@@ -1239,16 +1235,18 @@ export function changed() {
     const v = view()
     for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
     prune() // a pushed ask answered or gone: its Telegram message says so now
-    for (const w of state.workspaces) worked(w.id, v.tabs.some(t => t.workspace === w.id && t.status === 'running' && tracked(t))) // an agent's: a shell's command isn't
+    const busyWs = new Set(v.tabs.filter(t => t.status === 'running' && tracked(t)).map(t => t.workspace))
+    for (const w of state.workspaces) worked(w.id, busyWs.has(w.id)) // an agent's: a shell's command isn't
     const agents = agentsBusy(v)
     keepAwake('agents', agents)
     keepAwake('remote', remoteAwake()) // D8
     whenDone(agents)
-    if (!clients.size) return void (sent = '') // nobody to send it to
-    const json = JSON.stringify({ ev: 'state', view: v }) // once for every client
-    if (json === sent) return
-    sent = json
-    for (const c of clients) c.send(json)
+    if (!clients.size) return void (sent = undefined) // nobody to send it to
+    const snap = viewSnap(v)
+    if (sentEqual(sent, snap)) return
+    sent = snap
+    const ev = { ev: 'state', view: v, snap } // main.ts reuses snap for ?patch=1, strips it on the wire
+    for (const c of clients) c.send(ev)
   }, 30)
 }
 
@@ -5238,15 +5236,16 @@ export const agentOf = (ws: Workspace) => tabsOf(ws.id).find(t => tracked(t) && 
 // while and no "esc to interrupt" on screen (claude and codex show it while they work) means idle. For an agent
 // without hooks it's how every turn ends: done, as a hook would say (ponytail: a turn under 8s, likely Enter on a
 // menu, ends without a notification)
-const BG_MAX = 60 * 60_000 // a pause on subagents past this: the screen's word again (one that never reported back)
-const COMPACT_MAX = 5 * 60_000
+const BG_MAX = 60 * 60_000, COMPACT_MAX = 5 * 60_000 // a pause on subagents past this: the screen's word again
+const modeAt = new WeakMap<Session, number>() // lastOutput already checked for claudeMode once settled (>500 ms)
 export function sweepRunning(now = Date.now()) {
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)
     if (r && t.kind === 'agent') stuckScan(t, now) // #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)
-    if (t.preset === 'claude' && s && !s.exited && r && r.status !== 'waiting') {
+    if (t.preset === 'claude' && s && !s.exited && r && r.status !== 'waiting' && modeAt.get(s) !== s.lastOutput) {
+      if (now - s.lastOutput > 500) modeAt.set(s, s.lastOutput) // settled: headless xterm finished parsing
       const m = claudeMode(s.screenText(6))
       if (m ? r.mode !== m || r.modeUnknown : !r.modeUnknown) (m ? ((r.mode = m), (r.modeUnknown = undefined)) : (r.modeUnknown = true), changed())
     }
@@ -5374,7 +5373,8 @@ export async function treeAgent(tab?: Tab) {
   const kids = new Map<number, { pid: number; args: string }[]>()
   for (const [pid, rest] of psRows(stdout)) {
     const [, ppid, args = ''] = /^(\d+)\s*(.*)$/.exec(rest) ?? []
-    kids.set(Number(ppid), [...(kids.get(Number(ppid)) ?? []), { pid, args }])
+    const p = Number(ppid)
+    ;(kids.get(p) ?? (kids.set(p, []), kids.get(p)!)).push({ pid, args })
   }
   let agent: Agent | undefined
   for (const q = [s.pty.pid], seen = new Set(q); q.length && !agent; )

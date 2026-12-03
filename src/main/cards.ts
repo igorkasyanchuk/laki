@@ -148,10 +148,17 @@ export function inboxOpen() {
   w.loadURL(pageURL('ask.html', `?window=inbox${solid ? '&solid' : ''}`))
 }
 // the app window's list for the Inbox, with each badge (inbox: none, an older page or Menu bar click isn't Inbox)
+let lastInboxKey = ''
 export function inboxSet(inbox: unknown, sum?: unknown) {
   barInbox = mac && Array.isArray(inbox) // Menu bar click: Inbox (macOS: a tray's left and right clicks are its own)
-  inboxList = inboxCards(inbox, inboxList)
   const today = sum && typeof sum === 'object' ? str((sum as { today?: unknown }).today, 60) : ''
+  const key = barInbox ? JSON.stringify([inbox, today]) : ''
+  if (key === lastInboxKey) {
+    if (!barInbox) inboxHide()
+    return
+  }
+  lastInboxKey = key
+  inboxList = inboxCards(inbox, inboxList)
   inboxSum = today ? { today } : undefined
   if (inboxWin?.isVisible()) sendInbox()
   else if (!barInbox) inboxHide()

@@ -1174,13 +1174,20 @@ export function remoteTick(now?: number) {
     }
   }
   if (r?.url && (woke || at - (r.check?.at ?? 0) >= CHECK_EVERY)) void selfCheck(r, woke ? 1 : 2, at)
-  if (r) void power()
+  if (r && process.platform === 'darwin' && (state.settings?.remoteAwake ?? 'ac') === 'ac') void power()
   // the tailnet's other devices online, again: a phone that came online clears Settings' "no other device" note
-  if (r?.via === 'tailscale' && !r.funnel)
-    tsReady().then(
-      ({ peers }) => r === remote && peers !== r.peers && ((r.peers = peers), changed()),
-      () => {},
-    )
+  if (r?.via === 'tailscale' && !r.funnel && !tsChecking && (!r.peers || at - tsCheckAt >= 60_000)) {
+    tsChecking = true
+    tsCheckAt = at
+    void tsReady()
+      .then(
+        ({ peers }) => r === remote && peers !== r.peers && ((r.peers = peers), changed()),
+        () => {},
+      )
+      .finally(() => {
+        tsChecking = false
+      })
+  }
 }
 
 // D8: is it reachable from outside? Its public address's root fetched, no token (a quick tunnel's, My domain's: under
@@ -1268,10 +1275,19 @@ export async function screenLock(p: { locked?: unknown; now?: number }) {
 // D8: the Mac awake while remote access runs (core's keepAwake, its reason remote): settings.remoteAwake 'ac' (unset):
 // while on AC power (pmset -g batt; none: a desktop, or not a Mac), 'always', 'off'. ponytail: a closed lid still
 // sleeps a MacBook without an external display (Settings says so)
+let tsChecking = false
+let tsCheckAt = 0
+let powering = false
 let onAc = true
 export const remoteAwake = () => !!remote && (m => m === 'always' || (m !== 'off' && onAc))(state.settings?.remoteAwake)
 async function power() {
-  const r = await run('pmset', ['-g', 'batt'], { timeout: 5000 }).catch(() => null)
-  const ac = !r || !/'Battery Power'/.test(r.stdout)
-  if (ac !== onAc) (onAc = ac), changed()
+  if (powering) return
+  powering = true
+  try {
+    const r = await run('pmset', ['-g', 'batt'], { timeout: 5000 }).catch(() => null)
+    const ac = !r || !/'Battery Power'/.test(r.stdout)
+    if (ac !== onAc) (onAc = ac), changed()
+  } finally {
+    powering = false
+  }
 }

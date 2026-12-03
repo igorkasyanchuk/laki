@@ -14,12 +14,11 @@ export const DAEMON = 1
 export const keyOf = (secret: Buffer, salt: Buffer, info = E2E_INFO) => Buffer.from(hkdfSync('sha256', secret, salt, info, 32))
 
 export function seal(key: Buffer, dir: number, n: bigint, plain: Buffer | string): Buffer {
-  const iv = Buffer.alloc(12)
+  const iv = Buffer.allocUnsafe(12)
   iv.writeUInt32BE(dir, 0)
   iv.writeBigUInt64BE(n, 4)
   const c = createCipheriv('aes-256-gcm', key, iv)
-  const body = Buffer.concat([c.update(plain), c.final()])
-  return Buffer.concat([iv, body, c.getAuthTag()])
+  return Buffer.concat([iv, c.update(plain), c.final(), c.getAuthTag()])
 }
 // a frame's plain text and counter; a wrong key, tag or direction throws
 export function open(key: Buffer, dir: number, frame: Buffer): { n: bigint; plain: Buffer } {

@@ -64,13 +64,14 @@
 .wf-node .s { margin-top: 3px; font: 10.5px/1.2 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wf-node .tries { position: absolute; top: 6px; right: 9px; font: 10px var(--mono); color: var(--muted); }
 .wf-node .badge { position: absolute; top: -8px; right: -8px; width: 19px; height: 19px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; font: 700 10.5px/1 var(--ui-font); color: var(--bg); border: 2px solid var(--bg); }
-.wf-node[data-state='running'] { border-color: var(--running); animation: wf-pulse 1.4s ease-in-out infinite; }
+.wf-node[data-state='running'] { border-color: var(--running); }
+.wf-node[data-state='running']::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--running) 25%, transparent); opacity: 0; will-change: opacity; animation: wf-pulse 1.4s ease-in-out infinite; }
 .wf-node[data-state='running'] .badge { background: var(--running); }
 .wf-node[data-state='waiting'] { border-color: var(--waiting); }
 .wf-node[data-state='waiting'] .badge { background: var(--waiting); color: var(--on-waiting); }
 .wf-node[data-state='done'] .badge { background: var(--done); }
 .wf-node[data-state='failed'] .badge { background: var(--error); color: var(--on-error); }
-@keyframes wf-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--running) 25%, transparent); } }
+@keyframes wf-pulse { 50% { opacity: 1; } }
 /* a running run: the block's gear turns, the arrow it took flows with a dot along it; a block that asks you breathes */
 .wf-gear { display: grid; animation: wf-spin 2.4s linear infinite; }
 .wf-node[data-state='running'] .badge { width: 26px; height: 26px; top: -12px; right: -12px; }
@@ -86,7 +87,7 @@
 @keyframes wf-flow { to { stroke-dashoffset: -12; } }
 @keyframes wf-breathe { 50% { opacity: 0.45; transform: scale(0.88); } }
 @media (prefers-reduced-motion: reduce) {
-  .wf-node[data-state='running'], .wf-node[data-state='running']::after, .wf-gear, .wf-e.live, .wf-node[data-state='waiting'] .badge, [data-status='running'] > .wf-status-dot { animation: none; }
+  .wf-node[data-state='running']::before, .wf-node[data-state='running']::after, .wf-gear, .wf-e.live, .wf-node[data-state='waiting'] .badge, [data-status='running'] > .wf-status-dot { animation: none; }
   .wf-run-dot { display: none; }
 }
 .wf-insp { width: 320px; flex: none; overflow-y: auto; border-left: 1px solid var(--line); padding: 12px 14px 72px; /* the Laki AI button floats over its bottom corner */ display: flex; flex-direction: column; gap: 10px; }

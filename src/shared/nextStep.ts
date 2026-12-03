@@ -70,15 +70,25 @@ export function nextStep(w: WorkspaceView, tabs: TabView[], o: { merge?: boolean
 export function reviewQueue(v: Pick<View, 'workspaces' | 'tabs' | 'projects' | 'settings'>, current?: string | null): WorkspaceView[] {
   const w = veiled(v as View)
   const git = new Map(w.projects.map(p => [p.id, p.git !== false]))
+  const tabsByWs = new Map<string, TabView[]>()
+  for (const t of w.tabs) (tabsByWs.get(t.workspace) ?? (tabsByWs.set(t.workspace, []), tabsByWs.get(t.workspace)!)).push(t)
   const review = (x: WorkspaceView) => {
-    const st = nextStep(x, w.tabs, { merge: true })
+    const st = nextStep(x, tabsByWs.get(x.id) ?? [], { merge: true })
     const pr = x.pr?.state === 'OPEN' && !x.pr.draft ? x.pr : undefined
     return st?.id === 'look' || st?.id === 'merge' || (st?.id === 'wait' && !!pr && pr.checks !== 'pending' && pr.checks !== 'cancelled')
   }
-  const since = (x: WorkspaceView) => (at => (at.length ? Math.min(...at) : (x.created ?? 0)))(w.tabs.filter(t => t.workspace === x.id && t.done && t.needAt).map(t => t.needAt!))
+  const since = (x: WorkspaceView) => {
+    let min = Infinity
+    for (const t of tabsByWs.get(x.id) ?? []) if (t.done && t.needAt && t.needAt < min) min = t.needAt
+    return min === Infinity ? (x.created ?? 0) : min
+  }
   const green = (x: WorkspaceView) => (x.pr?.state === 'OPEN' && x.pr.checks === 'pass' ? 0 : 1)
   const tab = (x: WorkspaceView) => !!x.stat && (x.stat.files > 0 || x.pr?.state === 'OPEN') && x.browser === undefined && !x.term
-  return w.workspaces.filter(x => x.id !== current && !x.archived && git.get(x.project) !== false && tab(x) && review(x)).sort((a, b) => green(a) - green(b) || since(a) - since(b))
+  return w.workspaces
+    .filter(x => x.id !== current && !x.archived && git.get(x.project) !== false && tab(x) && review(x))
+    .map(x => ({ x, g: green(x), s: since(x) }))
+    .sort((a, b) => a.g - b.g || a.s - b.s)
+    .map(o => o.x)
 }
 
 // the edge glow (settings.edgeGlow): an ask or a secret request waits in a tab that isn't the focused one, the window

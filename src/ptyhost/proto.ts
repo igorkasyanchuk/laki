@@ -22,24 +22,40 @@ export function ptySock() {
 export const ptySecret = () => join(dataDir(), 'pty.secret')
 
 export function frame(m: unknown) {
-  const body = Buffer.from(JSON.stringify(m))
-  const head = Buffer.alloc(4)
-  head.writeUInt32BE(body.length)
-  return Buffer.concat([head, body])
+  const s = JSON.stringify(m)
+  const n = Buffer.byteLength(s)
+  const out = Buffer.allocUnsafe(4 + n)
+  out.writeUInt32BE(n, 0)
+  out.write(s, 4, n, 'utf8')
+  return out
 }
 
 // a socket's bytes as frames; throws on one too long or not JSON (the caller drops the connection)
 export function reader(on: (m: any) => void) {
-  let buf: Buffer = Buffer.alloc(0)
+  const chunks: Buffer[] = []
+  let total = 0
+  const merge = () => {
+    if (chunks.length === 1) return chunks[0]
+    const buf = Buffer.concat(chunks, total)
+    chunks.length = 1
+    chunks[0] = buf
+    return buf
+  }
   return (chunk: Buffer | string) => {
     const d = typeof chunk === 'string' ? Buffer.from(chunk) : chunk // a socket with an encoding set gives strings
-    buf = buf.length ? Buffer.concat([buf, d]) : d
-    while (buf.length >= 4) {
-      const n = buf.readUInt32BE(0)
+    if (!d.length) return
+    chunks.push(d)
+    total += d.length
+    while (total >= 4) {
+      const n = chunks[0].length >= 4 ? chunks[0].readUInt32BE(0) : merge().readUInt32BE(0)
       if (n > MAX) throw new Error('frame too long')
-      if (buf.length < 4 + n) return
+      if (total < 4 + n) return
+      const buf = merge()
       const m = JSON.parse(buf.subarray(4, 4 + n).toString('utf8'))
-      buf = buf.subarray(4 + n)
+      const rest = buf.subarray(4 + n)
+      chunks.length = 0
+      if (rest.length) chunks.push(rest)
+      total = rest.length
       on(m)
     }
   }

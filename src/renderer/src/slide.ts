@@ -91,7 +91,7 @@ export function slideStart() {
     const seen = new Set<HTMLElement>()
     for (const m of ms) {
       const g = (m.target as Element).parentElement
-      if (!g?.matches(GROUP) || seen.has(g)) continue
+      if (!g || !g.classList.length || seen.has(g) || !g.matches(GROUP)) continue
       seen.add(g)
       if (filled(g, g.querySelector(PICKED))) {
         g.classList.remove('slid') // a look that fills it (one switched to as it showed, too)
@@ -109,7 +109,8 @@ export function slideStart() {
       place(g, g.querySelector(PICKED), false) // after React's commit already: the new pick is there
     }
   }).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'aria-checked', 'aria-pressed', 'aria-selected'] })
-  addEventListener('resize', () => document.querySelectorAll<HTMLElement>('.slid').forEach(again)) // an item's width with the group's the same
+  let resizeRaf = 0
+  addEventListener('resize', () => (resizeRaf ||= requestAnimationFrame(() => ((resizeRaf = 0), document.querySelectorAll<HTMLElement>('.slid').forEach(again))))) // an item's width with the group's the same, batched to one frame
   // another look: the tab bar's and the rows' fill back to the look's own where it draws one (filled)
   new MutationObserver(() => document.querySelectorAll<HTMLElement>('.tab-list.slid, .project-ws.slid').forEach(g => filled(g, null) && g.classList.remove('slid'))).observe(document.documentElement, { attributes: true, attributeFilter: ['data-look'] })
 }

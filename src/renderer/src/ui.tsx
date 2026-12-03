@@ -269,24 +269,43 @@ export function MidText({ text, className = '', floor }: { text: string; classNa
   )
 }
 
+// One shared 1s clock for all Elapsed and Countdown timers: ticks only while mounted and visible, and Elapsed selects
+// its formatted string so turns past 60s re-render once a minute instead of every second
+let clockNow = Date.now()
+let clockTimer: ReturnType<typeof setInterval> | undefined
+const clockSubs = new Set<() => void>()
+const clockTick = () => {
+  if (typeof document !== 'undefined' && document.hidden) return
+  clockNow = Date.now()
+  for (const f of clockSubs) f()
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => !document.hidden && clockSubs.size && clockTick())
+function onClock(cb: () => void) {
+  if (!clockSubs.size) {
+    clockNow = Date.now()
+    clockTimer = setInterval(clockTick, 1000)
+  }
+  clockSubs.add(cb)
+  return () => {
+    clockSubs.delete(cb)
+    if (!clockSubs.size && clockTimer !== undefined) (clearInterval(clockTimer), (clockTimer = undefined))
+  }
+}
+
 export function Elapsed({ since, usual }: { since: number; usual?: number }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [])
-  const s = Math.max(0, Math.round((now - since) / 1000))
-  return <span className={`elapsed ${usual && overUsual(s, usual) ? 'over' : ''}`}>{s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`}</span>
+  const shown = useSyncExternalStore(onClock, () => {
+    const s = Math.max(0, Math.round((clockNow - since) / 1000))
+    const text = s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+    return `${usual && overUsual(s, usual) ? '!' : ''}${text}`
+  })
+  const over = shown.startsWith('!')
+  return <span className={`elapsed ${over ? 'over' : ''}`}>{over ? shown.slice(1) : shown}</span>
 }
 
 // seconds left until `to`, ticking
 export function Countdown({ to }: { to: number }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return <span className="elapsed">{Math.max(0, Math.ceil((to - now) / 1000))} s</span>
+  const secs = useSyncExternalStore(onClock, () => Math.max(0, Math.ceil((to - clockNow) / 1000)))
+  return <span className="elapsed">{secs} s</span>
 }
 
 // the turn timer (settings.timers): since the earliest turn going among these tabs
@@ -621,7 +640,7 @@ export function usePageTitle(ref: { current: HTMLElement | null }, on = true) {
 export function Page({ title, head, tools, onClose, children, wide, esc = true, backdrop, big, side }: { title: string; head?: ReactNode; tools?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; esc?: boolean; backdrop?: ReactNode /* Backdrop.tsx's: behind the page's body */; big?: boolean | ReactNode /* its title large over its content, small in its head once scrolled (usePageTitle; the page imports pagetitle.css); a node: its own top, with a .page-title-l in it (the project page's) */; side?: ReactNode /* a panel at its right, beside the body under the head (Scheduled's task form); over it on a narrow window */ }) {
   useEffect(() => {
     if (!esc) return
-    const f = (e: KeyboardEvent) => escapes(e) && onClose()
+    const f = (e: KeyboardEvent) => escapes(e) && !document.querySelector('.overlay') && onClose()
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
   }, [onClose, esc])
@@ -829,7 +848,7 @@ export function useFlip(ref: { current: HTMLElement | null }, within: string) {
     const was = last.current.at
     last.current = { order, at }
     const root = document.documentElement
-    if (!was.size || root.dataset.motion === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches || box.closest('[data-away], [data-swiping]') || box.querySelector('[data-swiping]')) return
+    if (!was.size || still() || box.closest('[data-away], [data-swiping]') || box.querySelector('[data-swiping]')) return
     const moves = flipMoves(was, at)
     if (!moves?.length) return
     const cs = getComputedStyle(root)
@@ -1135,14 +1154,33 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     const r = el.getBoundingClientRect()
     // above it, held by its bottom: a filter that shrinks it keeps it by the button
     if (r.bottom > window.innerHeight - 6) beside ? (el.style.top = px(Math.max(6, window.innerHeight - r.height - 6))) : anchor.top - r.height - 4 < 6 ? (el.style.top = px(6)) : ((el.style.top = 'auto'), (el.style.bottom = px(window.innerHeight - anchor.top + 4)))
-    // held by its right edge: by the left one, its width as measured squeezed against the window's edge, it'd widen past it
-    if (r.right > window.innerWidth - 6) (el.style.left = 'auto'), (el.style.right = px(beside ? window.innerWidth - beside.left + 4 : 6)) // a submenu: on the other side
-    // where it grows from (styles.css' transform-origin, clamped to its box there): the button's middle, the pointer (a
-    // right click's anchor is a point), a submenu's item on the side it touches; from the places set above, nothing read
+    // held by its right edge: by the left one, its width as measured squeezed against the window's edge, it'd widen past it;
+    // also flip/clamp when a right-aligned menu or left-flipped submenu overflows past the window's left edge
     const [w, h, iw, ih] = [r.width, r.height, window.innerWidth, window.innerHeight]
+    let left = align === 'left' ? anchor.left : anchor.right - w
+    let flip = false
+    if (r.right > iw - 6) {
+      flip = true
+      if (beside && beside.left - 4 - w >= 6) {
+        el.style.left = 'auto'
+        el.style.right = px(iw - beside.left + 4)
+        left = beside.left - 4 - w
+      } else if (iw - 6 - w >= 6) {
+        el.style.left = 'auto'
+        el.style.right = px(6)
+        left = iw - 6 - w
+      } else {
+        el.style.right = 'auto'
+        el.style.left = px(6)
+        left = 6
+      }
+    } else if (r.left < 6) {
+      flip = true
+      left = align === 'right' && anchor.left >= 6 && anchor.left + w <= iw - 6 ? anchor.left : 6
+      el.style.right = 'auto'
+      el.style.left = px(left)
+    }
     const top = r.bottom > ih - 6 ? (beside ? Math.max(6, ih - h - 6) : anchor.top - h - 4 < 6 ? 6 : anchor.top - 4 - h) : anchor.bottom + 4
-    const flip = r.right > iw - 6
-    const left = flip ? (beside ? beside.left - 4 - w : iw - 6 - w) : align === 'left' ? anchor.left : anchor.right - w
     const [x, y] = beside ? [flip ? beside.left : beside.right, (beside.top + beside.bottom) / 2] : [(anchor.left + anchor.right) / 2, (anchor.top + anchor.bottom) / 2]
     el.style.setProperty('--ox', px(x - left))
     el.style.setProperty('--oy', px(y - top))
@@ -1207,11 +1245,12 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
       {sub}
     </>
   )
-  return (
+  return createPortal(
     <div className="menu-backdrop" onPointerDown={e => e.target === e.currentTarget && onClose()} onContextMenu={e => (e.preventDefault(), onClose())}>
       {menu}
       {sub}
-    </div>
+    </div>,
+    document.querySelector('.app') ?? document.body,
   )
   function item(it: Act, i: number) {
     const on = it.hint === ON
@@ -1482,28 +1521,35 @@ export function Num({ value, format }: { value: number | string; format?: (v: nu
 // the capsule (or ⌘K) under the pointer lit where it is (--mx, --my, a frame at most), the one it left unlit; Frosted's
 // glass rail and list too, as one panel each (looks/frosted.css), never a row
 let lit: HTMLElement | null = null
-const LIT = ".capsule, .finder, .modal.palette, html[data-look='frosted'].glass .app[data-dz] :is(.rail, .sidebar)"
+let litRect: DOMRect | null = null
+const LIT_BASE = '.capsule, .finder, .modal.palette'
+const LIT_FROST = ".capsule, .finder, .modal.palette, html[data-look='frosted'].glass .app[data-dz] :is(.rail, .sidebar)"
 let litAt: { x: number; y: number } | null = null
 let litFrame = 0
-if (typeof window !== 'undefined' && typeof document !== 'undefined')
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const dropRect = () => (litRect = null)
+  window.addEventListener('resize', dropRect, { passive: true })
+  window.addEventListener('scroll', dropRect, { capture: true, passive: true })
   window.addEventListener(
     'pointermove',
     e => {
       litAt = { x: e.clientX, y: e.clientY }
-      const over = (e.target as Element | null)?.closest?.(LIT) as HTMLElement | null
-      if (over !== lit) lit?.removeAttribute('data-lit'), (lit = over), over?.setAttribute('data-lit', '')
+      const sel = document.documentElement.dataset.look === 'frosted' ? LIT_FROST : LIT_BASE
+      const over = (e.target as Element | null)?.closest?.(sel) as HTMLElement | null
+      if (over !== lit) lit?.removeAttribute('data-lit'), (lit = over), (litRect = null), over?.setAttribute('data-lit', '')
       if (!lit || litFrame) return
       litFrame = requestAnimationFrame(() => {
         litFrame = 0
         if (!lit || !litAt) return
-        const r = lit.getBoundingClientRect()
+        const r = (litRect ??= lit.getBoundingClientRect())
         lit.style.setProperty('--mx', `${litAt.x - r.left}px`)
         lit.style.setProperty('--my', `${litAt.y - r.top}px`)
       })
     },
     { passive: true },
   )
-if (typeof document !== 'undefined') document.documentElement?.addEventListener?.('pointerleave', () => (lit?.removeAttribute('data-lit'), (lit = null))) // out of the window: none lit
+}
+if (typeof document !== 'undefined') document.documentElement?.addEventListener?.('pointerleave', () => (lit?.removeAttribute('data-lit'), (lit = null), (litRect = null))) // out of the window: none lit
 
 // in-window toasts (App's toast): a column at the bottom right, the front first (text.ts stackOrder: errors, then an
 // Undo's, then the newest). More than two: stacked as macOS stacks notifications, the front whole, the next two

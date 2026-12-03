@@ -1291,7 +1291,7 @@ export function SettingsPage(p: {
   }, [s])
   useEffect(() => () => void (unsaved.current && save.current(unsaved.current)), [])
   useEffect(() => {
-    const f = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.settings-page .overlay, .menu[role=menu]') && !cardOpen() && (findRef.current ? (e.stopPropagation(), setFindQ('')) : onClose()) // Esc clears a search first; a dialog in it (a widget's), an open menu (a font's) or a setting's ? card takes it
+    const f = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.overlay, .menu[role=menu]') && !cardOpen() && (findRef.current ? (e.stopPropagation(), setFindQ('')) : onClose()) // Esc clears a search first; a dialog in it (a widget's), an open menu (a font's) or a setting's ? card takes it
     window.addEventListener('keydown', f, true) // before the preview terminal takes it
     return () => window.removeEventListener('keydown', f, true)
   }, [onClose])

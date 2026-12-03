@@ -32,78 +32,89 @@ const THEIRS = /chrom|firefox|webkit|msedge|headless|^qemu-system|^netsimd$/i //
 // ponytail: a minute; a server that takes longer to come back is new to extensions
 export const restoredAt = new Map<string, number>()
 const RESTORED_QUIET = 60_000
+let portScanning = false
+let portAgain = false
 export async function scanPorts() {
-  syncBranches()
-  void scanArtifacts()
-  if (safeOn()) return // safe mode: no port scan (safe.ts)
-  const root = new Map<number, string>()
-  const rootTab = new Map<number, string>() // each pid's tab (the tree it's under)
-  const agents: number[] = [] // agent tabs' pids
-  for (const [id, s] of sessions) {
-    const t = state.tabs.find(t => t.id === id)
-    if (t && !s.exited) root.set(s.pty.pid, t.workspace), rootTab.set(s.pty.pid, t.id), t.kind === 'agent' && agents.push(s.pty.pid)
-  }
-  const next = new Map<string, number[]>()
-  const nextProcs = new Map<string, Record<number, Proc>>()
-  if (root.size) {
-    const kids = new Map<number, number[]>()
-    const comm = new Map<number, string>() // each one's program, by name
-    const { stdout: ps } = await run('ps', ['-axo', 'pid=,ppid=,comm=']).catch(() => ({ stdout: '' }))
-    for (const l of ps.split('\n')) {
-      const m = /^\s*(\d+)\s+(\d+)\s*(.*)$/.exec(l)
-      if (!m || !Number(m[1])) continue
-      kids.set(Number(m[2]), [...(kids.get(Number(m[2])) ?? []), Number(m[1])])
-      comm.set(Number(m[1]), basename(m[3].trim()))
+  if (portScanning) return void (portAgain = true)
+  portScanning = true
+  try {
+    syncBranches()
+    void scanArtifacts()
+    if (safeOn()) return // safe mode: no port scan (safe.ts)
+    const root = new Map<number, string>()
+    const rootTab = new Map<number, string>() // each pid's tab (the tree it's under)
+    const agents: number[] = [] // agent tabs' pids
+    const tabById = new Map(state.tabs.map(t => [t.id, t]))
+    for (const [id, s] of sessions) {
+      const t = tabById.get(id)
+      if (t && !s.exited) root.set(s.pty.pid, t.workspace), rootTab.set(s.pty.pid, t.id), t.kind === 'agent' && agents.push(s.pty.pid)
     }
-    const own = new Set<number>()
-    const mine = (pid: number) => {
-      own.add(pid)
-      for (const k of kids.get(pid) ?? []) if (!own.has(k) && !SHELLS.test(comm.get(k) ?? '')) mine(k)
-    }
-    agents.forEach(mine)
-    const owner = new Map<number, string>()
-    const walk = (pid: number, ws: string, tab: string) => {
-      owner.set(pid, ws)
-      rootTab.set(pid, tab)
-      for (const k of kids.get(pid) ?? []) if (!owner.has(k)) walk(k, ws, tab)
-    }
-    for (const [pid, ws] of root) walk(pid, ws, rootTab.get(pid)!)
-    const out = await run('lsof', ['-nP', '-a', '-p', [...owner.keys()].join(','), '-iTCP', '-sTCP:LISTEN', '-Fpcn']).then(
-      r => r.stdout,
-      e => String(e.stdout ?? ''),
-    )
-    let pid = 0
-    let cmd = ''
-    for (const l of out.split('\n')) {
-      if (l[0] === 'p') pid = Number(l.slice(1))
-      else if (l[0] === 'c') cmd = l.slice(1)
-      else if (l[0] === 'n') {
-        const port = Number(l.slice(l.lastIndexOf(':') + 1))
-        const ws = owner.get(pid)
-        if (!ws || !port) continue
-        const inner = own.has(pid) || THEIRS.test(cmd)
-        if (!inner && !next.get(ws)?.includes(port)) next.set(ws, [...(next.get(ws) ?? []), port].sort((a, b) => a - b))
-        nextProcs.set(ws, { ...nextProcs.get(ws), [port]: { pid, cmd, ...(inner && { own: true }) } })
+    const next = new Map<string, number[]>()
+    const nextProcs = new Map<string, Record<number, Proc>>()
+    if (root.size) {
+      const kids = new Map<number, number[]>()
+      const comm = new Map<number, string>() // each one's program, by name
+      const { stdout: ps } = await run('ps', ['-axo', 'pid=,ppid=,comm=']).catch(() => ({ stdout: '' }))
+      for (const l of ps.split('\n')) {
+        const m = /^\s*(\d+)\s+(\d+)\s*(.*)$/.exec(l)
+        if (!m || !Number(m[1])) continue
+        const pid = Number(m[1]), ppid = Number(m[2])
+        ;(kids.get(ppid) ?? (kids.set(ppid, []), kids.get(ppid)!)).push(pid)
+        comm.set(pid, basename(m[3].trim()))
+      }
+      const own = new Set<number>()
+      const mine = (pid: number) => {
+        own.add(pid)
+        for (const k of kids.get(pid) ?? []) if (!own.has(k) && !SHELLS.test(comm.get(k) ?? '')) mine(k)
+      }
+      agents.forEach(mine)
+      const owner = new Map<number, string>()
+      const walk = (pid: number, ws: string, tab: string) => {
+        owner.set(pid, ws)
+        rootTab.set(pid, tab)
+        for (const k of kids.get(pid) ?? []) if (!owner.has(k)) walk(k, ws, tab)
+      }
+      for (const [pid, ws] of root) walk(pid, ws, rootTab.get(pid)!)
+      const out = await run('lsof', ['-nP', '-a', '-p', [...owner.keys()].join(','), '-iTCP', '-sTCP:LISTEN', '-Fpcn']).then(
+        r => r.stdout,
+        e => String(e.stdout ?? ''),
+      )
+      let pid = 0
+      let cmd = ''
+      for (const l of out.split('\n')) {
+        if (l[0] === 'p') pid = Number(l.slice(1))
+        else if (l[0] === 'c') cmd = l.slice(1)
+        else if (l[0] === 'n') {
+          const port = Number(l.slice(l.lastIndexOf(':') + 1))
+          const ws = owner.get(pid)
+          if (!ws || !port) continue
+          const inner = own.has(pid) || THEIRS.test(cmd)
+          if (!inner && !next.get(ws)?.includes(port)) next.set(ws, [...(next.get(ws) ?? []), port].sort((a, b) => a - b))
+          nextProcs.set(ws, { ...nextProcs.get(ws), [port]: { pid, cmd, ...(inner && { own: true }) } })
+        }
       }
     }
-  }
-  // a port newly listening in a workspace
-  for (const [w, list] of next)
-    for (const port of list)
-      if (!ports.get(w)?.includes(port)) {
-        const p = nextProcs.get(w)?.[port]
-        const tab = p && rootTab.get(p.pid)
-        if (tab && Date.now() - (restoredAt.get(tab) ?? 0) < RESTORED_QUIET) continue
-        const x = state.workspaces.find(v => v.id === w)
-        const name = x && (projectConfig(x).ports as Record<string, unknown> | undefined)?.[port]
-        widgetEvent('port.open', { port, pid: p?.pid, command: p?.cmd, ...(typeof name === 'string' && { name }) }, w)
-      }
-  if (JSON.stringify([...next, ...nextProcs]) !== JSON.stringify([...ports, ...procs])) {
-    ports.clear()
-    procs.clear()
-    for (const [k, v] of next) ports.set(k, v)
-    for (const [k, v] of nextProcs) procs.set(k, v)
-    changed()
+    // a port newly listening in a workspace
+    for (const [w, list] of next)
+      for (const port of list)
+        if (!ports.get(w)?.includes(port)) {
+          const p = nextProcs.get(w)?.[port]
+          const tab = p && rootTab.get(p.pid)
+          if (tab && Date.now() - (restoredAt.get(tab) ?? 0) < RESTORED_QUIET) continue
+          const x = state.workspaces.find(v => v.id === w)
+          const name = x && (projectConfig(x).ports as Record<string, unknown> | undefined)?.[port]
+          widgetEvent('port.open', { port, pid: p?.pid, command: p?.cmd, ...(typeof name === 'string' && { name }) }, w)
+        }
+    if (JSON.stringify([...next, ...nextProcs]) !== JSON.stringify([...ports, ...procs])) {
+      ports.clear()
+      procs.clear()
+      for (const [k, v] of next) ports.set(k, v)
+      for (const [k, v] of nextProcs) procs.set(k, v)
+      changed()
+    }
+  } finally {
+    portScanning = false
+    if (portAgain) (portAgain = false), void scanPorts()
   }
 }
 

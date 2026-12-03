@@ -23,10 +23,17 @@ export type DaemonInfo = { port: number; token: string; pid: number }
 export const inTab = () => 'LAKI_TAB' in process.env || 'LAKI_TAB_TOKEN' in process.env
 export const NO_START = "Laki's daemon isn't running, and laki in a Laki tab never starts one: open Laki"
 
+let infoCache: { path: string; ino: number; mtime: number; size: number; info: DaemonInfo } | undefined
 export function daemonInfo(): DaemonInfo | null {
   try {
-    return JSON.parse(readFileSync(join(dataDir(), 'daemon.json'), 'utf8'))
+    const p = join(dataDir(), 'daemon.json')
+    const st = statSync(p)
+    if (infoCache && infoCache.path === p && infoCache.ino === st.ino && infoCache.mtime === st.mtimeMs && infoCache.size === st.size) return infoCache.info
+    const info = JSON.parse(readFileSync(p, 'utf8')) as DaemonInfo
+    infoCache = { path: p, ino: st.ino, mtime: st.mtimeMs, size: st.size, info }
+    return info
   } catch {
+    infoCache = undefined
     // a tab in the macOS wrapper sandbox (shared/wrap.ts) can't read daemon.json (the daemon's own token): its port is
     // in its env, its tab's token is its key (post's LAKI_TAB_TOKEN). Never outside a tab
     const port = Number(process.env.LAKI_DAEMON_PORT)
@@ -177,9 +184,9 @@ export function tailOf(path: string, n: number) {
     const fd = openSync(path, 'r')
     try {
       const size = fstatSync(fd).size
-      const buf = Buffer.alloc(Math.min(size, 512 << 10))
-      readSync(fd, buf, 0, buf.length, size - buf.length)
-      return buf.toString('utf8').trimEnd().split('\n').slice(-n).join('\n') || '(empty)'
+      const buf = Buffer.allocUnsafe(Math.min(size, 512 << 10))
+      const got = readSync(fd, buf, 0, buf.length, size - buf.length)
+      return buf.subarray(0, got).toString('utf8').trimEnd().split('\n').slice(-n).join('\n') || '(empty)'
     } finally {
       closeSync(fd)
     }

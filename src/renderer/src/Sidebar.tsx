@@ -37,7 +37,7 @@ const STEP_CHIP: Partial<Record<StepId, string>> = { opResolve: 'Resolve', opCon
 const markOf = (p: Project): IconName => (p.kind === 'shells' ? 'terminal' : p.kind === 'browsers' ? 'globe' : p.host ? 'server' : p.git === false ? 'folder' : 'fork')
 
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
-  const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, projOf, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, ring, rows, selectTab, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
+  const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, ring, rows, selectTab, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
     clearTimeout(peekTimer.current)
     peekTimer.current = window.setTimeout(() => {
@@ -195,8 +195,16 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
       if (await ask(`Restart ${t.name} without ${wrap ? 'the wrapper sandbox' : 'its sandbox'}?`, { text: `It starts again with its chat. It can then write anywhere you can${wrap ? ' and read your keys and other agents’ settings' : ' and reach any host'}. Its profile keeps ${wrap ? 'the wrapper' : 'its sandbox'}.`, ok: wrap ? 'Restart without the wrapper' : 'Restart without sandbox' })) void call('tabUnbox', { tab: t.id }).catch(e => toast((e as Error).message))
     },
   }
+  const tabsByWs = new Map<string, TabView[]>()
+  for (const t of view.tabs) {
+    const a = tabsByWs.get(t.workspace)
+    if (a) a.push(t)
+    else tabsByWs.set(t.workspace, [t])
+  }
+  const projById = new Map(view.projects.map(p => [p.id, p]))
+  const wsById = new Map(view.workspaces.map(w => [w.id, w]))
   // a folded project's or sep's busiest workspace state (a setup script counts as running, as on its row)
-  const busiest = (list: WorkspaceView[]) => rollup([...view.tabs.filter(t => list.some(w => w.id === t.workspace)), ...(list.some(w => w.setup) ? [{ status: 'running' } as TabView] : [])])
+  const busiest = (list: WorkspaceView[]) => rollup([...list.flatMap(w => tabsByWs.get(w.id) ?? []), ...(list.some(w => w.setup) ? [{ status: 'running' } as TabView] : [])])
   // a workspace's row: under its project, or under Pinned (with its project's name; no drag there: pins keep the
   // sidebar's order)
   const sideStyle = settings.sideStyle ?? 'default'
@@ -209,40 +217,43 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const needNext = needAfter()
   const needsShown = !find && (!rail || railKind === 'projects') && settings.needsList !== false && !folded.includes('needs')
   const needWs = needsShown ? undefined : needNext?.workspace
-  const radarWhose = (c: Collision) => (c.ws ? wsName(view.workspaces.find(x => x.id === c.ws) ?? { id: c.ws }) : c.base!)
+  const radarWhose = (c: Collision) => (c.ws ? wsName(wsById.get(c.ws) ?? { id: c.ws }) : c.base!)
   // F7: a dev server on a port of another workspace's block: a chip on both, saying who has the port
   const clashes = portClashes(view.workspaces)
   const clashTip = (cs: Clash[]) =>
-    cs.map(c => (o => (c.theirs ? `Port ${c.port} is ${o ? wsName(o) : c.other}'s (its ports: ${o?.port} to ${(o?.port ?? 0) + BLOCK - 1}): a server here listens on it` : `${o ? wsName(o) : c.other} listens on port ${c.port}, one of this workspace's`))(view.workspaces.find(x => x.id === c.other))).join('\n') + '\nEach workspace has its own ten: $PORT and $PORT_1…$PORT_9'
+    cs.map(c => (o => (c.theirs ? `Port ${c.port} is ${o ? wsName(o) : c.other}'s (its ports: ${o?.port} to ${(o?.port ?? 0) + BLOCK - 1}): a server here listens on it` : `${o ? wsName(o) : c.other} listens on port ${c.port}, one of this workspace's`))(wsById.get(c.other))).join('\n') + '\nEach workspace has its own ten: $PORT and $PORT_1…$PORT_9'
   // a kept row's handlers: the latest app's (ui.tsx Kept), never the render's it was kept from
   const L = () => app.cur.current
   const dropLive = (w: WorkspaceView) => ({ onDragOver: (e: DragEvent) => L().dropProps(w).onDragOver(e), onDragLeave: (e: DragEvent) => L().dropProps(w).onDragLeave(e), onDrop: (e: DragEvent) => L().dropProps(w).onDrop(e) })
   const widgetLive = new Proxy({} as WidgetApi, { get: (_, k) => (L().widgetApi as Record<string | symbol, unknown>)[k] })
   const radarTip = (w: WorkspaceView) => radarOf(w).map(c => `${c.file}: ${c.ws ? `${radarWhose(c)} changes it too` : `${c.base} changed it since this branched`} (${spanText(c.theirs)}; here ${spanText(c.mine)})`).join('\n')
   const wsRow = (w: WorkspaceView, pin = false) => {
-    const wt = view.tabs.filter(t => t.workspace === w.id)
+    const wt = tabsByWs.get(w.id) ?? []
+    const proj = projById.get(w.project)
     // #8: Show › Workers off: the workers its tabs started, counted here as their dock counts them
     const crew = settings.hideWorkers === true ? live.filter(x => x.fromTab && wt.some(t => t.id === x.fromTab)) : []
-    const crewSum = crew.length ? dockSum(dockRows(crew.map(x => workerOf(x, wsName(x), view.tabs)), [], rollup).map(r => r.state)) : ''
+    const crewSum = crew.length ? dockSum(dockRows(crew.map(x => workerOf(x, wsName(x), tabsByWs.get(x.id) ?? [])), [], rollup).map(r => r.state)) : ''
     const queued = wt.reduce((n, t) => n + (t.queue?.length ?? 0), 0)
     const state = more ? rollup(wt) : 'idle' // the second line's
     const status = sideStyle === 'status' // an edge in its state's color, a line that fills with its agents' progress
     const pct = status ? Math.max(-1, ...wt.map(t => t.progress?.pct ?? -1)) : -1
-    const pc = projOf(w)?.color // its bar's color where it has none of its own (styles.css' --ws-bar)
+    const pc = proj?.color // its bar's color where it has none of its own (styles.css' --ws-bar)
     const moves = [w.id === upWs && '⌘↑', w.id === downWs && '⌘↓', w.id === needWs && kh('next')].filter(Boolean).join(' ') // the hold-⌘ overlay's
     const yes = words ? null : prMarks(w.pr)
     const fact = words ? rowFact(w, wt) : undefined
     const pill = words && w.pr && settings.prIcon !== false ? prPill(w.pr) : undefined
     const last = sideStyle === 'cards' ? wt.find(t => t.kind === 'agent' && t.last)?.last?.trim().replace(/\s+/g, ' ').slice(0, 300) : undefined // a card's: the agent's last answer
     const simple = settings.simpleRow === true // B4: a name and one next-step chip (or the turn's time); the other marks on hover and in the peek card
-    const st = (simple || (stepsOn && mark('step'))) && !projOf(w)?.kind && !w.term ? stepOf(w) : undefined
+    const st = (simple || (stepsOn && mark('step'))) && !proj?.kind && !w.term ? stepOf(w) : undefined
     const isNew = fresh(w.id)
     const sweep = sweepNow(w.id, w.pr?.state)
     const needs = wt.some(needsYou)
     const cs = clashes.get(w.id)
+    const wsFlow = w.flow && flowsOn ? view.flows?.find(f => f.id === w.flow) : undefined
+    const wsWidgets = (view.widgets ?? []).filter(x => (!x.project || x.project === w.project) && !!x.inst?.[w.id])
     // drawn again only when one of these changed (its tabs by each object: viewShare keeps the unchanged ones)
     const heard = w.browser !== undefined ? app.sound[w.id] : undefined // a Browsers page's sound: its speaker
-    const deps = [heard, w, pin, crew.length, crewSum, settings, view.projects, view.widgets, view.flows, narrow, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), cs && clashTip(cs), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
+    const deps = [heard, w, pin, crew.length, crewSum, settings, proj, wsFlow, wsWidgets.length, ...wsWidgets, narrow, app.sideW >= 220, w.id === ws?.id, picked.includes(w.id), going[w.id], needs, dropOn === w.id && (dropAgent(w)?.name ?? null), isNew, rows.at('ws', w.id), moves, st && JSON.stringify(st), cs && clashTip(cs), mark('radar') && radarOf(w).length ? radarTip(w) : '', timers.some(t => t.then === 'remind' && t.ws === w.id), wt.length, ...wt]
     return <Kept key={w.id} deps={deps} render={() => (
       <div data-floor
         className={`ws ${w.parent && live.some(x => x.id === w.parent) ? 'ws-child' : ''} ${w.id === ws?.id ? 'sel' : ''} ${picked.includes(w.id) ? 'ws-picked' : ''} ${going[w.id] ? 'going' : ''} ${needs ? 'needs' : ''} ${dropOn === w.id ? 'drop-on' : ''} ${simple ? 'ws-simple' : ''} ${isNew ? 'v-new' : ''} ${rows.at('ws', w.id)}`}
@@ -258,9 +269,9 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         tabIndex={-1}
         data-keys={moves || undefined}
         data-group={pin ? 'pinned' : w.project}
-        data-peek={(!narrow && !view.projects.find(p => p.id === w.project)?.kind) || undefined /* its peek card names it: no native title on its cut name (ui.tsx MidText) */}
+        data-peek={(!narrow && !proj?.kind) || undefined /* its peek card names it: no native title on its cut name (ui.tsx MidText) */}
         onPointerDown={e => (clearTimeout(peekTimer.current), L().setPeek(null), !pin && !L().find && L().rows.start(e, 'ws', w.id, w.project)) /* filtered: the order isn't all there */}
-        onPointerEnter={e => e.pointerType === 'mouse' && !e.buttons && !narrow && !view.projects.find(p => p.id === w.project)?.kind && L().peekAt(w.id, e.currentTarget) /* Terminals and Browsers: no port, PR or agent to tell of */}
+        onPointerEnter={e => e.pointerType === 'mouse' && !e.buttons && !narrow && !proj?.kind && L().peekAt(w.id, e.currentTarget) /* Terminals and Browsers: no port, PR or agent to tell of */}
         onPointerLeave={() => L().peekAt()}
         onClick={e => ((e.metaKey || e.shiftKey) && !narrow && pickable(w) ? L().pickRow(w, e) : (L().setWsId(w.id), (!pin && !L().find && L().rows.dragged()) || (L().setPicked([]), L().setDialog(null)), narrow && L().setSideOpen(false))) /* ⌘ and ⇧: picked; a page over the main area (Settings, the new-workspace page…) gives way to it, and the picks go, not at a drag's end */}
         onDoubleClick={e => !(e.metaKey || e.shiftKey) && L().setDialog({ renameWs: w.id })}
@@ -273,7 +284,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         <MidText className="ws-name" text={wsName(w)} floor={{ chars: 10, extra: 8 }} />
         {marksAt === 'name' && yes}
         {going[w.id] && <span className="ws-going">{going[w.id]}…</span>}
-        {pin && <span className="ws-proj">{view.projects.find(p => p.id === w.project)?.name}</span>}
+        {pin && <span className="ws-proj">{proj?.name}</span>}
         {crew.length > 0 && (
           <span className="ws-mark ws-crew" data-tip={`${crew.length} worker${crew.length === 1 ? '' : 's'}${crewSum ? `: ${crewSum}` : ''} · their rows are hidden (Show › Workers): its tab's workers dock has them`} aria-label={`${crew.length} workers`}>
             <Icon name="users" size={11} />
@@ -688,6 +699,7 @@ function treeKey(e: ReactKey<HTMLElement>) {
 }
 
 export function Sidebar({ app }: { app: AppCtx }) {
+  const { addMenu, busiest, dialog, find, lastAt, view, narrow, fitFoot, fold, folded, footButtons, found, groupMoves, histNav, kt, labels, listed, listOff, live, making, makingRows, needing, needNext, needsApi, newIn, newWord, onboard, onboardDone, openMenu, ownWidgets, pause, picked, pickedArchive, pickedMute, pickedRm, pickedWs, picking, pickKey, pins, plusMenu, projectActions, quickNew, rail, railBar, railKind, reminder, rows, sendTo, setDialog, setFind, setOnboard, setPicked, setPicking, setSideOpen, setStrip, setTimer, settings, setVideo, setWatch, shownRows, shows, sideOpen, sideStyle, sideW, staleMin, strip, termIn, termsOk, timerMenu, timers, toast, video, watches, wideBar, widgetApi, ws, wsRow } = app
   const tree = useRef<HTMLDivElement>(null)
   useFlip(tree, '.project-ws, .needs-cards') // V18: a row that changes place glides there, within its project or Needs you
   // a stuck head's collapse: its section's top back in view (not the rows after it)
@@ -699,7 +711,6 @@ export function Sidebar({ app }: { app: AppCtx }) {
     const stop = t.querySelector<HTMLElement>(`.ws.sel${ITEM}`) ?? t.querySelector<HTMLElement>(ITEM)
     if (stop) rove(t, stop)
   })
-  const { addMenu, busiest, dialog, find, lastAt, view, narrow, fitFoot, fold, folded, footButtons, found, groupMoves, histNav, kt, labels, listed, listOff, live, making, makingRows, needing, needNext, needsApi, newIn, newWord, onboard, onboardDone, openMenu, ownWidgets, pause, picked, pickedArchive, pickedMute, pickedRm, pickedWs, picking, pickKey, pins, plusMenu, projectActions, quickNew, rail, railBar, railKind, reminder, rows, sendTo, setDialog, setFind, setOnboard, setPicked, setPicking, setSideOpen, setStrip, setTimer, settings, setVideo, setWatch, shownRows, shows, sideOpen, sideStyle, sideW, staleMin, strip, termIn, termsOk, timerMenu, timers, toast, video, watches, wideBar, widgetApi, ws, wsRow } = app
   // two fingers across a row (swipe.ts): a Needs you card's or a workspace row's tab that needs you: left Snooze (an
   // hour; not one at work: its next hook would end it), further Archive (its workspace), right Seen (a finished turn's);
   // Settings › Layout › Swipe on rows (a Mac's default on), never on a phone (its own swipes)

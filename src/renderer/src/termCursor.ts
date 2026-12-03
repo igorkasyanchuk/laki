@@ -19,17 +19,33 @@ export function glideCursor(term: Terminal, color: string): () => void {
   let hidden = false // DECTCEM
   let at = 0 // the last move's time
   let was = '' // where it is: a render that leaves it there touches no transition (one going on keeps going)
+  let cw = 0
+  let ch = 0
+  let wasHidden: boolean | undefined
+  let wasStyle = ''
+  let wasBlink: boolean | undefined
+  let wasW = -1
+  let wasH = -1
+  const measure = () => {
+    cw = screen.clientWidth / term.cols
+    ch = screen.clientHeight / term.rows
+  }
   const place = () => {
+    if (!cw || !ch) measure()
     const b = term.buffer.active
     const y = b.baseY + b.cursorY - b.viewportY
-    const w = screen.clientWidth / term.cols
-    const h = screen.clientHeight / term.rows
+    const w = cw
+    const h = ch
     const focused = !!term.textarea && document.activeElement === term.textarea // its keys go there (xterm's own focus class waits for the window to be the key one)
-    c.hidden = hidden || !focused || y < 0 || y >= term.rows || !w || !h
-    c.dataset.style = term.options.cursorStyle ?? 'block'
-    c.classList.toggle('blink', !!term.options.cursorBlink)
-    c.style.width = `${w}px`
-    c.style.height = `${h}px`
+    const nextHidden = hidden || !focused || y < 0 || y >= term.rows || !w || !h
+    if (nextHidden !== wasHidden) c.hidden = wasHidden = nextHidden
+    if (nextHidden) return
+    const style = term.options.cursorStyle ?? 'block'
+    if (style !== wasStyle) c.dataset.style = wasStyle = style
+    const blink = !!term.options.cursorBlink
+    if (blink !== wasBlink) c.classList.toggle('blink', (wasBlink = blink))
+    if (w !== wasW) ((wasW = w), (c.style.width = `${w}px`))
+    if (h !== wasH) ((wasH = h), (c.style.height = `${h}px`))
     const to = `translate(${b.cursorX * w}px, ${y * h}px)`
     if (to === was) return
     const now = performance.now()
@@ -38,20 +54,24 @@ export function glideCursor(term: Terminal, color: string): () => void {
     was = to
     c.style.transform = to
   }
+  const resized = () => (measure(), place())
   const subs: IDisposable[] = [
     term.onCursorMove(place),
     term.onRender(place),
     term.onScroll(place),
-    term.onResize(place),
+    term.onResize(resized),
     // CSI ?25 h / l: the program shows or hides it (not swallowed: xterm acts on it too)
     term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, p => ((p as number[]).includes(25) && ((hidden = false), queueMicrotask(place)), false)),
     term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, p => ((p as number[]).includes(25) && ((hidden = true), queueMicrotask(place)), false)),
   ]
+  const ro = new ResizeObserver(resized)
+  ro.observe(screen)
   const ta = term.textarea
   ta?.addEventListener('focus', place)
   ta?.addEventListener('blur', place)
-  place()
+  resized()
   return () => {
+    ro.disconnect()
     for (const s of subs) s.dispose()
     ta?.removeEventListener('focus', place)
     ta?.removeEventListener('blur', place)

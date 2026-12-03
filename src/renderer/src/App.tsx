@@ -310,20 +310,32 @@ export function App() {
   useLayoutEffect(() => { // kept inside the window, as its text changes too
     const el = peekBox.current
     if (el && peek) el.style.top = `${Math.max(8, Math.min(peek.top - 6, window.innerHeight - el.offsetHeight - 8))}px`
-  })
+  }, [peek, peekStat, view])
   const mru = useRef<string[]>([]) // sessions, most recently focused first: which pane a tab focuses
 
   const live = useMemo(() => view?.workspaces.filter(w => !w.archived) ?? [], [view])
+  const tabsByWs = useMemo(() => {
+    const m = new Map<string, TabView[]>()
+    for (const t of view?.tabs ?? []) {
+      const a = m.get(t.workspace)
+      if (a) a.push(t)
+      else m.set(t.workspace, [t])
+    }
+    return m
+  }, [view?.tabs])
+  const wsById = useMemo(() => new Map((view?.workspaces ?? []).map(w => [w.id, w])), [view?.workspaces])
+  const tabById = useMemo(() => new Map((view?.tabs ?? []).map(t => [t.id, t])), [view?.tabs])
   // files open in a workspace that's gone (archived, deleted) close with it
   useEffect(() => void (view && setOpenFiles(l => (l.every(f => live.some(w => w.id === f.ws)) ? l : l.filter(f => live.some(w => w.id === f.ws))))), [live])
   // a shell's spinner stops SHELL_SPIN after its command started (Glyph's spins): drawn again as one crosses it
   const [, spinTick] = useState(0)
   const spinLeft = view ? spinsUntil(view.tabs) : undefined
+  const spinAt = spinLeft === undefined ? -1 : Math.ceil((Date.now() + spinLeft) / 50) // when, not how long: the next shell's is another
   useEffect(() => {
     if (spinLeft === undefined) return
     const t = setTimeout(() => spinTick(n => n + 1), spinLeft + 50)
     return () => clearTimeout(t)
-  })
+  }, [spinAt])
   // when each agent tab last worked or waited (laki.active, by tab), for the recent ones
   const active = useRef<Record<string, number>>((a => (a && typeof a === 'object' && !Array.isArray(a) ? a : {}))(load<unknown>('laki.active', {})) as Record<string, number>)
   const turnAt = useRef<Record<string, number>>({}) // each tab's last turn start (the island's done in 4m 12s)
@@ -789,7 +801,7 @@ export function App() {
     const pr = w.pr
     return {
       branch: `${w.branch || w.path.split('/').pop()} · $PORT ${w.port}`,
-      agents: view!.tabs.filter(t => t.workspace === w.id && t.kind === 'agent').map(t => `${t.name}${t.progress ? ` ${t.progress.pct}%` : ''}`).join(' · '),
+      agents: (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent').map(t => `${t.name}${t.progress ? ` ${t.progress.pct}%` : ''}`).join(' · '),
       pr: pr && { state: prState(pr), text: `${prNo(pr)} ${pr.title}`, meta: [pr.author && !pr.mine && `by ${pr.author}`, (pr.list?.length || pr.checks) && ciText(pr), pr.review && REVIEW[pr.review], pr.conflict && pr.state === 'OPEN' && 'conflicts'].filter(Boolean).join(' · ') },
       lines: [
         w.stat && (w.stat.add > 0 || w.stat.del > 0 || w.stat.dirty > 0) && `+${w.stat.add} −${w.stat.del} in ${w.stat.files} ${w.stat.files === 1 ? 'file' : 'files'}${w.stat.dirty ? `, ${w.stat.dirty} not committed` : ''}`,
@@ -802,52 +814,53 @@ export function App() {
   for (const t of view?.tabs ?? []) if (t.runAt) turnAt.current[t.id] = t.runAt
   const islandOf = (t: TabView) => ({ agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }) })
   const talkOn = fs?.talkOn === true && fs?.voice?.on !== false && (fs?.voice?.engine === 'cloud' || fs?.voice?.talkEngine === 'mac') // Q2: the talk key: its pill needs the cloud engine, or this Mac's (Laki Speech)
-  const atWork = fs?.floater === false && !talkOn ? [] : live.flatMap(w => {
-    const ag = view!.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
-    const t = ag.find(t => t.status === 'waiting') ?? ag.find(t => t.status === 'running')
-    const last = t && (t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') : t.last && `Its last turn: ${t.last}`) // working: what it said the turn before
-    return t ? [{ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...(t.plan?.items.length && !t.plan.stale && { plan: [t.plan.items.filter(x => x.state === 'done').length, t.plan.items.length] as [number, number] }) /* its plan's ring, over that one */, ...islandOf(t), ...floatMore(w) }] : []
-  }).sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'))
   // Settings' Recent sessions too: the workspaces whose agent worked last, one bubble each, after the ones at work
   // (finished ones you haven't seen first, then by when; one idle longer than floaterRecentHours drops out)
   const recentN = Math.min(5, Math.max(0, Math.floor(fs?.floaterRecent ?? 3)))
   const recentFor = (fs?.floaterRecentHours ?? 4) * 3600e3
   const staleMin = fs?.staleAfter ?? STALE_AFTER // a finish this many minutes old is stale (isStale): Needs you's Earlier, ⌘J and the bubbles last
-  const [, minute] = useState(0)
+  const [minTick, minute] = useState(0)
   useEffect(() => {
     if ((!recentN || !recentFor) && !(staleMin > 0)) return
-    const t = setInterval(() => minute(n => n + 1), 60e3) // recent ones age out, and finishes go stale, without a state change
+    const t = setInterval(() => minute(n => n + 1), 60e3) // recent ones age out, and finishes go stale, without a state change (hidden too: the bubbles are their own windows)
     return () => clearInterval(t)
   }, [recentN, recentFor, staleMin])
-  // Finished ones stand out (floaterDone, unset: on): one you haven't seen stays a bubble, green, past recentN and the hours;
-  // a stale one (isStale) is an idle one again: no fill, after the fresh ones, recentN and the hours decide
-  // drawn as idle; its right click's Seen stays (unseen: main's menu)
   const doneAlert = fs?.floaterDone !== false
-  const freshDone = (t: TabView) => t.done && !isStale(t, staleMin)
-  const recent = (!recentN && !doneAlert) || (fs?.floater === false && !talkOn) ? [] : live
-    .filter(w => !atWork.some(f => view!.tabs.find(t => t.id === f.tab)?.workspace === w.id))
-    .flatMap(w => {
-      const t = view!.tabs.filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited' && active.current[t.id]).sort((a, b) => active.current[b.id] - active.current[a.id])[0]
-      return t && (!recentFor || (doneAlert && freshDone(t)) || Date.now() - active.current[t.id] < recentFor) ? [{ t, w, at: active.current[t.id] }] : []
-    })
-    .sort((a, b) => Number(freshDone(b.t)) - Number(freshDone(a.t)) || b.at - a.at)
-    .filter((x, i) => i < recentN || (doneAlert && freshDone(x.t)))
-    .map(({ t, w }) => ({ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: (freshDone(t) ? 'done' : 'idle') as 'idle' | 'done', color: tint(w), last: t.last && `Its last answer: ${t.last.replace(/\s+/g, ' ').trim().slice(0, 300)}`, ...(t.done && { unseen: true }), ...islandOf(t), ...floatMore(w) }))
-  const pool = [...atWork, ...recent].slice(0, Math.max(1, fs?.floaterMax ?? 12))
-  const floats = fs?.floater === false ? [] : pool // the talk pill's are the same, with the bubbles off too
   const floatColors = useMemo(() => Object.fromEntries(([['bg', '--panel'], ['fg', '--fg'], ['muted', '--muted'], ['line', '--line'], ['running', '--running'], ['waiting', '--waiting'], ['done', '--done'], ['error', '--error'], ['accent', '--accent'], ['font', '--ui-font'], ...TAB_COLORS.map(c => [`tc${c}`, `--tc-${c}`])] as const).map(([k, v]) => [k, css(v)])), [theme]) // as painted just above
-  const floatOpts = { style: fs?.floaterStyle ?? 'gradient', cards: fs?.floaterCards !== false, add: fs?.floater !== false && fs?.floaterNew !== false,
-    menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(fs?.voice?.on !== false && fs?.voice?.engine === 'cloud' && { cloudVoice: true }),
-    ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(fs?.hideFloats === true && { hide: true }),
-    ...(talkOn && { talk: pool }), ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
-    ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
-    ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !((view?.dnd?.until ?? 0) > Date.now()) && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }),
-    ...(talkOn && fs?.talkHold === 'rightOption' && !fs?.recording && !((view?.dnd?.until ?? 0) > Date.now()) && { hold: true }) /* Q15: never in Quiet or Recording mode */,
-    ...(talkOn && aiOn(fs) && fs?.voice?.speak === 'short' && !fs?.recording && !((view?.dnd?.until ?? 0) > Date.now()) && { speak: true }) /* never in Quiet or
-    Recording mode */, ...(fs?.voice?.route !== false && { route: { projects: (view?.projects ?? []).filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })),
-    note: fs?.voice?.routeNote !== false, todo: fs?.voice?.routeTodo !== false, aiWord: fs?.voice?.aiWord, fixes: fs?.voice?.fixes } }) } // Q5: Route by first
-    // words' names
-  const floatKey = JSON.stringify([floats, floatColors, floatOpts])
+  const { floats, floatOpts, floatKey } = useMemo(() => {
+    const atWork = fs?.floater === false && !talkOn ? [] : live.flatMap(w => {
+      const ag = (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent')
+      const t = ag.find(t => t.status === 'waiting') ?? ag.find(t => t.status === 'running')
+      const last = t && (t.status === 'waiting' ? waits.current.get(t.id) || t.ask?.options.map(o => o.label).join(' / ') : t.last && `Its last turn: ${t.last}`) // working: what it said the turn before
+      return t ? [{ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: t.status as 'running' | 'waiting' | 'idle' | 'done', color: tint(w), last: last?.replace(/\s+/g, ' ').trim().slice(0, 300), ...(t.status === 'waiting' && (t.secret || t.planAsk) && { held: true }), ...(t.status === 'waiting' && t.ask?.tool && { perm: { tool: t.ask.tool, what: t.ask.what ?? '' } }), ...(t.status === 'running' && t.runAt && t.usual && { started: t.runAt, usual: t.usual * 1000 }) /* its bubble's ring (floater.ts) */, ...(t.plan?.items.length && !t.plan.stale && { plan: [t.plan.items.filter(x => x.state === 'done').length, t.plan.items.length] as [number, number] }) /* its plan's ring, over that one */, ...islandOf(t), ...floatMore(w) }] : []
+    }).sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting'))
+    const workingWs = new Set(atWork.map(f => tabById.get(f.tab)?.workspace).filter(Boolean))
+    const freshDone = (t: TabView) => t.done && !isStale(t, staleMin)
+    const recent = (!recentN && !doneAlert) || (fs?.floater === false && !talkOn) ? [] : live
+      .filter(w => !workingWs.has(w.id))
+      .flatMap(w => {
+        const t = (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent' && t.status !== 'exited' && active.current[t.id]).sort((a, b) => active.current[b.id] - active.current[a.id])[0]
+        return t && (!recentFor || (doneAlert && freshDone(t)) || Date.now() - active.current[t.id] < recentFor) ? [{ t, w, at: active.current[t.id] }] : []
+      })
+      .sort((a, b) => Number(freshDone(b.t)) - Number(freshDone(a.t)) || b.at - a.at)
+      .filter((x, i) => i < recentN || (doneAlert && freshDone(x.t)))
+      .map(({ t, w }) => ({ tab: t.id, name: wsName(w), project: projWords(w), pid: w.project, ...(t.alias && { alias: t.alias }), status: (freshDone(t) ? 'done' : 'idle') as 'idle' | 'done', color: tint(w), last: t.last && `Its last answer: ${t.last.replace(/\s+/g, ' ').trim().slice(0, 300)}`, ...(t.done && { unseen: true }), ...islandOf(t), ...floatMore(w) }))
+    const pool = [...atWork, ...recent].slice(0, Math.max(1, fs?.floaterMax ?? 12))
+    const floats = fs?.floater === false ? [] : pool // the talk pill's are the same, with the bubbles off too
+    const quietNow = (view?.dnd?.until ?? 0) > Date.now()
+    const optsBase = { style: fs?.floaterStyle ?? 'gradient', cards: fs?.floaterCards !== false, add: fs?.floater !== false && fs?.floaterNew !== false,
+      menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(fs?.voice?.on !== false && fs?.voice?.engine === 'cloud' && { cloudVoice: true }),
+      ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(fs?.hideFloats === true && { hide: true }),
+      ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
+      ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
+      ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !quietNow && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }),
+      ...(talkOn && fs?.talkHold === 'rightOption' && !fs?.recording && !quietNow && { hold: true }) /* Q15: never in Quiet or Recording mode */,
+      ...(talkOn && aiOn(fs) && fs?.voice?.speak === 'short' && !fs?.recording && !quietNow && { speak: true }) /* never in Quiet or Recording mode */,
+      ...(fs?.voice?.route !== false && { route: { projects: (view?.projects ?? []).filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })),
+      note: fs?.voice?.routeNote !== false, todo: fs?.voice?.routeTodo !== false, aiWord: fs?.voice?.aiWord, fixes: fs?.voice?.fixes } }) } // Q5: Route by first words' names
+    const floatOpts = talkOn ? { ...optsBase, talk: pool } : optsBase
+    return { floats, floatOpts, floatKey: JSON.stringify([pool, fs?.floater === false, floatColors, optsBase, talkOn]) }
+  }, [view, live, tabsByWs, tabById, floatColors, minTick])
   const asking = view?.tabs.filter(t => t.status === 'waiting').map(t => t.id).join(' ') // none: not connected, nothing known
   useEffect(() => void (asking !== undefined && bridge?.asking?.(asking ? asking.split(' ') : [])), [asking]) // asks on screen: an answered one's card goes
   useEffect(() => {
@@ -2182,7 +2195,8 @@ export function App() {
   const readerLive = useMemo(() => new Proxy({} as ReaderApi, { get: (_, k) => (paneNow.current.readerApi as Record<string | symbol, unknown>)[k] }), [])
   const turnLive = (ws: string) => new Proxy({} as TurnApi, { get: (_, k) => (paneNow.current.turnApi(ws) as Record<string | symbol, unknown>)[k] })
   // what a pane's body and foot draw from (Panes' deps): its tab, its workspace, the settings and state they read
-  const paneDeps = (id: string) => (t => [t, view?.workspaces.find(x => x.id === t?.workspace), settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers, JSON.stringify(workerAsks(id))])(byId(id))
+  const workerParentIds = useMemo(() => new Set(live.map(w => w.fromTab).filter((x): x is string => !!x)), [live])
+  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : ''])(tabById.get(id))
   const restore = (id: string) => call('wsRestore', { id }).then(() => showNew(id))
   const newWs = (projectId?: string, init?: Partial<NewWsParams>) => {
     setNewFor(projectId)

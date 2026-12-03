@@ -261,9 +261,11 @@ export function Term({
       if (e.button === 0 && (props.current.onReply || props.current.onSelection)) setTimeout(() => term.getSelection().trim() && (setAlt(e.altKey), setPill({ x: e.clientX, y: e.clientY, text: term.getSelection() }))) // after xterm's own mouseup ends the selection
     })
     term.element?.addEventListener('wheel', () => setPill(null), { passive: true }) // a scroll of yours: new output scrolls too, and keeps it
+    let lastJump: 'top' | 'end' | null = null
     const where = () => {
       const b = term.buffer.active
-      setJump(b.type !== 'normal' || !b.baseY ? null : b.viewportY > 0 ? 'top' : 'end')
+      const next = b.type !== 'normal' || !b.baseY ? null : b.viewportY > 0 ? 'top' : 'end'
+      if (next !== lastJump) setJump((lastJump = next))
     }
     term.onScroll(where)
     term.buffer.onBufferChange(where)
@@ -314,7 +316,7 @@ export function Term({
       else if (m.tab === tab && m.ev === 'responder') responder = m.on
       else if (m.tab === tab && m.ev === 'exit' && m.code === -1) attach(true) // the daemon replaced its session (a restart, a wake): the new one's
       else if (m.ev === 'open') attach()
-      else if (m.ev === 'state') term.options.disableStdin = api.answerOnly // D7: answer only: no keys (the Reader's box sends to an agent)
+      else if (m.ev === 'state' && !readOnly && term.options.disableStdin !== api.answerOnly) term.options.disableStdin = api.answerOnly // D7: answer only: no keys (the Reader's box sends to an agent)
     })
     // a keypress whose keydown went elsewhere isn't ours: Enter that closed a dialog and so focused this
     let down = false
@@ -370,6 +372,7 @@ export function Term({
       if (peers.size) [...peers.keys()].at(-1)!() // another view of it here: it stays attached, as that one
       else views.delete(tab), api.send('detach', { tab })
       off()
+      cancelAnimationFrame(raf)
       ro.disconnect()
       window.removeEventListener('focus', mine)
       document.removeEventListener('visibilitychange', mine)
@@ -384,22 +387,41 @@ export function Term({
   useEffect(() => {
     if (!xt) return
     const family = fontStack(fontFamily)
-    if (xt.term.options.fontSize === fontSize && xt.term.options.fontFamily === family) return
-    xt.term.options.fontSize = fontSize
-    xt.term.options.fontFamily = family
-    xt.fit.fit()
+    if (xt.term.options.fontSize !== fontSize || xt.term.options.fontFamily !== family) {
+      xt.term.options.fontSize = fontSize
+      xt.term.options.fontFamily = family
+      xt.fit.fit()
+    }
+    // a bundled font main.tsx warms only after the first paint (a floated window: never): measured again once it's in
+    const faces = [`${fontSize}px ${family}`, `bold ${fontSize}px ${family}`]
+    if (faces.every(f => document.fonts.check(f))) return
+    let on = true
+    void Promise.all(faces.map(f => document.fonts.load(f, 'aĀЖ'))).then(() => {
+      if (!on || xt.term.options.fontFamily !== family) return
+      xt.term.options.fontFamily = 'monospace' // xterm measures its cells and drops its glyphs only as the option changes
+      xt.term.options.fontFamily = family
+      xt.fit.fit()
+    }, () => {})
+    return () => void (on = false)
   }, [fontSize, fontFamily, xt])
   const lookKey = JSON.stringify(look)
+  const lookFor = useRef<Terminal | null>(null)
   useEffect(() => {
     if (!xt) return
+    if (lookFor.current !== xt.term) return void (lookFor.current = xt.term) // initial mount already passed look + fit.fit()
     Object.assign(xt.term.options, look)
     xt.fit.fit()
   }, [lookKey, xt])
   const gliding = !!glide && !still()
+  const themeFor = useRef<Terminal | null>(null)
   useEffect(() => {
     if (!xt) return
-    xt.term.options.allowTransparency = transparent()
-    xt.term.options.theme = gliding ? glideTheme(termTheme()) : termTheme()
+    const first = themeFor.current !== xt.term
+    themeFor.current = xt.term
+    if (!first || gliding) {
+      xt.term.options.allowTransparency = transparent()
+      xt.term.options.theme = gliding ? glideTheme(termTheme()) : termTheme()
+    }
     if (!gliding) return
     return glideCursor(xt.term, termTheme().cursor ?? 'currentColor')
   }, [theme, xt, gliding])

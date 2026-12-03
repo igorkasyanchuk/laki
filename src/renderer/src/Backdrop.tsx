@@ -56,6 +56,7 @@ export function Backdrop({ kind: asked, motion = 'low' }: { kind?: BackdropKind;
     }
     let w = 0
     let h = 0
+    let boxRect = { left: 0, top: 0 }
     // the pointer, and how much it counts (eased in as it comes, out as it leaves)
     const p = { x: 0, y: 0, sx: 0, sy: 0, on: 0, want: 0 }
     type Knot = { hx: number; hy: number; x: number; y: number; vx: number; vy: number }
@@ -91,6 +92,7 @@ export function Backdrop({ kind: asked, motion = 'low' }: { kind?: BackdropKind;
     }
     const fit = () => {
       const r = box.getBoundingClientRect()
+      boxRect = { left: r.left, top: r.top }
       const dpr = window.devicePixelRatio || 1
       if (!r.width || !r.height || (Math.round(r.width) === Math.round(w) && Math.round(r.height) === Math.round(h) && cv.width === Math.round(w * dpr))) return false // hidden: kept as it was
       const [ow, oh] = [w, h]
@@ -321,8 +323,9 @@ export function Backdrop({ kind: asked, motion = 'low' }: { kind?: BackdropKind;
     let raf = 0
     let seen = false // the cards to cut out: looked at again on the next frame
     let last = 0
-    // drifting on its own: Motion High, and not while the window is away (html.away: its CSS animations pause too)
-    const drifts = () => ambient && !document.documentElement.classList.contains('away')
+    // drifting on its own: Motion High, and not while the window is away, hidden, or covered by a page (html.away)
+    const visible = () => !document.hidden && (!cv.checkVisibility || cv.checkVisibility({ visibilityProperty: true }))
+    const drifts = () => ambient && !document.documentElement.classList.contains('away') && visible()
     let drift = ambient // this frame's: the net's knots and the fireflies wander only while it holds
     const paint = (t: number, dt: number) => {
       drift = drifts()
@@ -345,6 +348,7 @@ export function Backdrop({ kind: asked, motion = 'low' }: { kind?: BackdropKind;
     }
     const frame = (t: number) => {
       raf = 0
+      if (!visible()) return void (last = 0)
       if (ambient && t - last < 33 && last) return void (raf = requestAnimationFrame(frame)) // 30 fps is plenty
       const dt = last ? Math.min(3, (t - last) / 16.7) : 1
       last = t
@@ -353,12 +357,13 @@ export function Backdrop({ kind: asked, motion = 'low' }: { kind?: BackdropKind;
       if (!still && (moving || drift || p.on !== p.want)) raf = requestAnimationFrame(frame)
       else last = 0
     }
-    const kick = () => (raf ||= requestAnimationFrame(frame))
-    const again = () => ((seen = true), kick())
+    const kick = () => {
+      if (!raf && visible()) raf = requestAnimationFrame(frame)
+    }
+    const again = () => ((seen = true), (boxRect = (r => ({ left: r.left, top: r.top }))(cv.getBoundingClientRect())), kick())
     const move = (e: PointerEvent) => {
-      const r = cv.getBoundingClientRect()
-      p.x = e.clientX - r.left
-      p.y = e.clientY - r.top
+      p.x = e.clientX - boxRect.left
+      p.y = e.clientY - boxRect.top
       p.want = 1
       kick()
     }
@@ -383,18 +388,37 @@ export function Backdrop({ kind: asked, motion = 'low' }: { kind?: BackdropKind;
     mc.observe(box, { childList: true, subtree: true })
     box.addEventListener('scroll', again, { capture: true, passive: true })
     const settle = window.setTimeout(again, 450)
-    // a theme or accent change: <html>'s class, style or data-* attributes
-    const mo = new MutationObserver(() => (colors(), again()))
-    mo.observe(document.documentElement, { attributes: true })
-    if (!still) box.addEventListener('pointermove', move)
-    if (!still) box.addEventListener('pointerleave', leave)
+    // a theme or accent change only: never data-typing / data-unfold / data-sheet, and an away toggle only wakes drift
+    const root = document.documentElement
+    const themeSig = () => `${root.className.replace(/\baway\b/g, '').trim()}|${root.getAttribute('style') ?? ''}|${root.dataset.look ?? ''}|${root.dataset.theme ?? ''}`
+    let lastSig = themeSig()
+    const mo = new MutationObserver(() => {
+      const sig = themeSig()
+      if (sig !== lastSig) {
+        lastSig = sig
+        colors()
+        again()
+      } else if (drifts()) kick()
+    })
+    mo.observe(root, { attributes: true, attributeFilter: ['class', 'style', 'data-look', 'data-theme'] })
+    const onVis = () => {
+      if (visible() && (ambient || seen)) kick()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    const main = box.closest('.main')
+    const mp = main ? new MutationObserver(onVis) : null // resume when a covering page (.main[data-pages]) closes
+    mp?.observe(main!, { attributes: true, attributeFilter: ['data-pages'] })
+    if (!still) box.addEventListener('pointermove', move, { passive: true })
+    if (!still) box.addEventListener('pointerleave', leave, { passive: true })
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
       mo.disconnect()
+      mp?.disconnect()
       mc.disconnect()
       clearTimeout(settle)
       clearTimeout(typed)
+      document.removeEventListener('visibilitychange', onVis)
       box.removeEventListener('scroll', again, { capture: true })
       box.removeEventListener('pointermove', move)
       box.removeEventListener('pointerleave', leave)
