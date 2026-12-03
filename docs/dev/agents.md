@@ -627,6 +627,9 @@ names by the long one; an alias to another command or with none: none).
 see: an alias that sets how freely it acts takes the place of Laki's mode (codex refuses `--approve-for-me` beside
 `--dangerously-bypass-approvals-and-sandbox`), and counts for the never-asks gates. An agent that exits at once
 refusing its arguments (`ARGS_REFUSED`: clap's and others' words) gets a line saying what adds flags, the alias named.
+One whose alias sets its mode or sandbox (`aliasPermOf`: `permInArgs` or `neverAsks` of the alias's flags alone) gets one
+amber line in its terminal as it starts (`spawnTab`: 120 characters at most; not on a host, not an adopted session),
+and `aliasPerm` (the flags) on its `TabView` while it runs: Reader's *Alias mode* chip beside the mode, its tip the flags.
 ponytail: the default shell's, read once; a tab's own shell and a host's aren't. `test/presets.test.ts`.
 
 A group's defaults (`Sep`: `preset`, `where`, `perm`, `model`, `effort`, `base`; Edit group: panels.tsx `GroupEdit`: with

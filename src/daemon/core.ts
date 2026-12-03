@@ -182,7 +182,7 @@ priceYours.of = () => state.settings?.prices // your model prices (Settings › 
 export const sessions = new Map<string, Session>()
 export type Runtime = { stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
-  (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number;
+  (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
   project rule answered */; failed?: string; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
@@ -940,10 +940,12 @@ export function adoptLoginPath(path = true) {
 // the flags your shell's alias for an agent's command adds (adoptLoginPath, types.ts aliasFlags): agents run in an
 // interactive login shell, so an alias's flags go in beside Laki's. Ones that set how freely it acts count as the
 // profile's own (ownArgs): Laki adds no mode beside them (codex refuses --approve-for-me beside an alias's
-// --dangerously-bypass-approvals-and-sandbox) and its never-asks checks see them. ponytail: the default shell's, read
-// as the daemon starts; a tab's own shell (tab.shell) and a host's aren't read
+// --dangerously-bypass-approvals-and-sandbox) and its never-asks checks see them; such flags (aliasPermOf) are said in its
+// terminal as it starts and as a chip in Reader. ponytail: the default shell's, read as the daemon starts; a tab's own
+// shell (tab.shell) and a host's aren't read
 export const aliasOf: Record<string, string> = {}
 export const ownArgs = (agent?: string, args?: string) => [args?.trim(), aliasOf[agent ?? '']].filter(Boolean).join(' ') || undefined
+export const aliasPermOf = (agent?: string) => (a => (a && (permInArgs(agent, a) || neverAsks(agent, undefined, a)) ? a : undefined))(aliasOf[agent ?? ''])
 
 // ---------- view and events
 
@@ -1028,8 +1030,7 @@ function tabView(t: Tab, status: Status): TabView {
   const s = sessions.get(t.id)
   const r = rtOf(t.id)
   const sleeping = asleep.has(t.id)
-  const waiting = status === 'waiting'
-  const idle = status === 'idle'
+  const waiting = status === 'waiting', idle = status === 'idle'
   const menu = waiting && s ? s.ask(shellAgents.has(t.id)) : undefined
   const ask = menu && r.perm ? { ...menu, ...r.perm } : menu
   // usedAt: restoreAll's, moved by every hook: not the view's (a tool call would send one)
@@ -1059,7 +1060,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
     ...(r.stuck && { stuck: r.stuck }),
     ...(looping && { loop: looping }),
-    ...(r.boxed && (waiting || idle) && { boxed: r.boxed }),
+    ...(r.boxed && (waiting || idle) && { boxed: r.boxed }), ...(r.aliasPerm && status !== 'exited' && { aliasPerm: r.aliasPerm }),
     // claude's permission mode, while it runs
     ...(t.preset === 'claude' && status !== 'exited' && !sleeping && r.mode && {
       mode: r.mode,
@@ -2491,11 +2492,10 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     s.pty.onExit(() => ptyKept[tab.id]?.id === id && (delete ptyKept[tab.id], ptySave()))
   }
   wsLog(ws, () => `${tab.name}: ${[file, ...args].join(' ').slice(0, 600)} (in ${ws.host ? `${ws.host}:` : ''}${ws.path})`) // what it runs, as a shell line
-  s.hookKey = hookKey
-  s.tabToken = tabToken
-  s.agent = tab.kind === 'agent'
+  Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
   s.onProgram = () => programSeen(tab, s)
   sessions.set(tab.id, s)
+  if ((rtOf(tab.id).aliasPerm = tab.kind === 'agent' && !ws.host && !o.adopt && o.cmd === undefined ? aliasPermOf(tab.preset) : undefined)) s.output(`\x1b[33m[your shell's alias for ${agentBin(tab.preset as Agent)} sets its mode, not Laki: ${rtOf(tab.id).aliasPerm}]`.slice(0, 125) + '\x1b[0m\r\n')
   const born = Date.now()
   const r = rtOf(tab.id)
   // a hook on the host: OSC 7717 ; key ; state ; base64 JSON. Only with this start's key: a file shown in the tab

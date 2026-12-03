@@ -671,7 +671,7 @@ test("your shell's alias for an agent: its permission flags count as the profile
   const dir = mkdtempSync(join(tmpdir(), 'laki-alias-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const sh = join(dir, 'ash')
-  writeFileSync(sh, `#!/bin/bash\nif [ "$1" = "-lic" ] || [ "$1" = "-lc" ]; then c=$2; shift 2; BASH_SILENCE_DEPRECATION_WARNING=1 exec /bin/bash --noprofile --norc -O expand_aliases -c "alias codex='codex --dangerously-bypass-approvals-and-sandbox'
+  writeFileSync(sh, `#!/bin/bash\nif [ "$1" = "-lic" ] || [ "$1" = "-lc" ]; then c=$2; shift 2; BASH_SILENCE_DEPRECATION_WARNING=1 exec /bin/bash --noprofile --norc -O expand_aliases -c "alias codex='codex --dangerously-bypass-approvals-and-sandbox'; alias claude='claude --verbose'
 $c" "$@"; fi\nBASH_SILENCE_DEPRECATION_WARNING=1 exec /bin/bash --noprofile --norc -i\n`, { mode: 0o755 })
   const rig = await fresh(t, { env: { SHELL: sh } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -683,6 +683,17 @@ $c" "$@"; fi\nBASH_SILENCE_DEPRECATION_WARNING=1 exec /bin/bash --noprofile --no
   // an agent's call may not start one that never asks: the alias's counts
   const tab = await until(async () => await rig.tab(ws.id), 'its tab')
   await assert.rejects(rig.rpc('wsNew', { project: p.id, preset: 'cx', prompt: 'x', from: tab.id }), /never asks|approval|bypass/i)
+  // said as it starts: one amber line in its terminal (120 characters at most), and the tab's aliasPerm (Reader's chip)
+  const said = "[your shell's alias for codex sets its mode, not Laki: --dangerously-bypass-approvals-and-sandbox]"
+  const screen = await until(async () => (t => t.includes('alias for codex') && t)(await rig.rpc('screen', { target: `${ws.id}/${tab.id}` })), 'the notice')
+  assert.ok(screen.includes(said.slice(0, 120)), screen)
+  assert.equal((await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === tab.id)?.aliasPerm, '--dangerously-bypass-approvals-and-sandbox')
+  // a harmless alias (claude --verbose): no notice, no chip
+  const cl = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const ct = await until(async () => await rig.tab(cl.id), 'its claude tab')
+  await until(async () => (await rig.rpc('screen', { target: `${cl.id}/${ct.id}` })).includes('hi'), 'claude up')
+  assert.ok(!(await rig.rpc('screen', { target: `${cl.id}/${ct.id}` })).includes('alias for'))
+  assert.equal((await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === ct.id)?.aliasPerm, undefined)
 })
 
 test("a group's agent, model, effort and permission mode: laki new --group starts them (the new-workspace page's too); another agent named keeps its own", async t => {

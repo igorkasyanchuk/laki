@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- When your shell's alias for an agent sets its permission mode or turns its sandbox off (`alias codex='codex --yolo'`), its terminal says so as it starts and Reader shows an *Alias mode* chip
 - Claude Code and Laki AI get Laki's note and your memory from a private file instead of their command line, where other accounts on the Mac could read it (with a Claude Code that takes `--append-system-prompt-file`)
 - A workflow hides your env's secrets in what it keeps and sends even when a step prints them base64-encoded, URL-encoded, as hex or split over lines
 - In Reader, PR and issue numbers in an agent's answer (#812, owner/repo#12, *PR 812*, *PRs 812 and 815*) are links to GitHub, and hovering one shows its state, checks and author

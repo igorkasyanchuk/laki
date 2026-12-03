@@ -529,6 +529,11 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
               {tab.modeUnknown ? 'Mode unknown' : modeLabel(tab.mode)} ▾
             </button>
           )}
+          {tab.aliasPerm && (
+            <span className="rd-chip rd-mode rd-alias" data-tip={`Your shell's alias for this agent adds ${tab.aliasPerm}: those flags set its mode, not Laki's`}>
+              Alias mode
+            </span>
+          )}
           <textarea
             ref={box}
             value={text}

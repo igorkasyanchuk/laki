@@ -3459,6 +3459,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .rd-chips { display: flex; flex-wrap: wrap; gap: var(--sp-3); padding-top: var(--sp-3); }
 .rd-mode { flex: none; align-self: center; font: inherit; font-size: var(--fs-2); cursor: var(--cur-act); }
 .rd-mode.danger { color: var(--error); border-color: var(--error); }
+.rd-alias { color: var(--waiting); border-color: color-mix(in srgb, var(--waiting) 65%, transparent); cursor: default; } /* your shell's alias sets the mode */
 .menu-item.off { opacity: 0.45; cursor: default; }
 .rd-app { display: flex; flex-direction: column; gap: var(--sp-2); }
 .rd-app-frame { width: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
