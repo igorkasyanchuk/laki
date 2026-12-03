@@ -581,7 +581,7 @@ const api = {
   quickNew: (p: In<typeof core.quickNew>) => core.quickNew(p),
   wsRm: async p => (await wsRmAsk(p), (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(() => (turnsTidy(), trashed ? { ok: true, trashed } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? ''))))), // trashKeep (wsTrash.ts): first, its files still there; { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
   wsPeek: p => core.wsPeek(p.id), // what Delete would take with it (the app's question)
-  overlapCheck: p => filesMod.overlapCheck(String(p.ws ?? '')), // the workspace menu's Check overlaps: one worktree's now, the radar on or off
+  overlapCheck: p => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: one worktree's now, the radar on or off (an agent's: Recording mode's hidden ones left out)
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), // a row's hover card: its diff's size now
   wsArchive: p => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, from: p.from }), // R1: an agent's only with nothing uncommitted; // { held }: a gate said no (force: yours only)
   doctor: () => core.doctor(),
@@ -684,7 +684,7 @@ const api = {
   wsUpdate: (p: In<typeof prMod.wsUpdate>) => prMod.wsUpdate(p), // F8 { ws, how?: 'rebase' | 'resolve' | 'continue' | 'abort' }: its base merged in (or its agent told to), or rebased onto; a paused rebase, merge, cherry-pick or revert to its agent, continued or aborted; an agent: its own workspace's only
   prLog: (p: In<typeof prMod.prLog>) => prMod.prLog(p), // { ws, job }: a failing check's log, its steps named (Info's Log)
   logs: (p: In<typeof core.logs>) => core.logs(p), // development mode's: ws:<id> or widget:<id> (an agent's: its own workspace's, agentNo)
-  scriptLogs: (p: { from?: unknown }) => ownRuns(p), // development mode's setup and teardown runs, the last 30 workspaces' (an agent's: its own)
+  scriptLogs: () => scriptLogs(), // development mode's setup and teardown runs, the last 30 workspaces' (yours: AGENT_NO)
   progress: p => core.progress(p),
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
   turnDiff: p => (turnsSeen(p), turnDiff(p)), // Changes' This turn
@@ -1138,7 +1138,7 @@ const remoteNo = (method: string, p: Params) =>
 // double fork out of its tab, launchctl submit): only the app's token (appToken), a terminal of yours or the daemon's
 // own children are you (core.tabOfPeer); an agent tab's token is that agent whatever its tree (S12: LAKI_TAB_TOKEN).
 // FROM: from is the caller ({ ws, tab }); CALLER: caller is
-const FROM = new Set(['wsFork', 'prFix', 'speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
+const FROM = new Set(['wsFork', 'prFix', 'sourceGuess', 'wsPeek', 'wsStat', 'overlapCheck', 'prLog', 'fileWeb', 'speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
   'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave', 'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm',
   'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'prCosts', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
@@ -1166,12 +1166,12 @@ const CALLER = new Set(['updateIdle', 'tabNew', 'wsNew', 'wsFan', 'run', 'flowSa
 // a connection's own view and size, the hook: hookWho's). Every method of api is in FROM, CALLER or OPEN, checked as
 // the daemon loads (below api): a new one is classified, never open by default
 const OPEN = new Set(['load', 'keptList', 'agentVersions', 'clientWho', 'voiceModels', 'ping', 'state', 'agentModels', 'memoryRm', 'projectFile', 'branches',
-  'csMachines', 'wsPeek', 'overlapCheck', 'wsStat', 'doctor', 'hooksSeen', 'unread', 'seen', 'showDone', 'browse', 'timer', 'browseDone', 'wsRestore',
+  'csMachines', 'doctor', 'hooksSeen', 'unread', 'seen', 'showDone', 'browse', 'timer', 'browseDone', 'wsRestore',
   'layoutSet', 'layoutMove', 'tabFocus', 'todoAdd', 'todoRm', 'memoryCompactLog', 'cliState', 'reminderAdd', 'reminderSet', 'reminderRm', 'failDismiss',
-  'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'prLog', 'progress',
+  'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'progress',
   'prList', 'prRefresh', 'meme', 'aiHelp', 'aiQuestion', 'aiPermission', 'hook', 'worktreeList', 'baseBranches',
-  'sourceGuess', 'skills', 'agentCommands', 'issueList', 'usageDays', 'prLabels', 'ghCard',
-  'fileWeb', 'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'tabWake', 'tunnelCheck',
+  'skills', 'agentCommands', 'issueList', 'usageDays', 'prLabels', 'ghCard',
+  'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'tabWake', 'tunnelCheck',
   'resize', 'view', 'detach', 'remoteCheck', 'widgetRender', 'widgetLogs', 'widgetLog', 'widgetWhat', 'widgetFull', 'widgetTrash',
   'widgetRemix', 'widgetSlug', 'widgetReload', 'widgetFiles', 'widgetPush', 'widgetEvents', 'widgetTools', 'widgetRuns', 'widgetAnnotations',
   'widgetMock', 'planList', 'planNew', 'planGet', 'planFile', 'planUpload', 'planWrite', 'planEdit', 'planUndo', 'flowList', 'flowTrash', 'flowHistory',
@@ -1802,23 +1802,17 @@ const newLogin = (p: Params) => {
 // crossAsk's rule, the orchestrator's laki diff), as its sandbox reads no other worktree (wrap.ts denies the data
 // folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17); #8's
 // canvas calls write too, its own workspace's canvas only
-const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles'])
+const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'sourceGuess', 'wsPeek', 'wsStat', 'overlapCheck', 'prLog', 'fileWeb'])
 // a workspace's thing an agent acts on (a share, a tunnel, a run, an extension's Always there): its own workspace's or a
 // worker's it started (laki new from its tab); Recording mode's hidden one is none (hiddenNo, first)
 const ownWs = (me: string, ws: Workspace | undefined, ref: string) => (hiddenNo(me, ws, ref), !!ws && (ws.id === me || ws.from === me))
-// development mode's setup and teardown runs: an agent's own workspace's and its workers' (a hidden worker's left out, a
-// gone workspace's too: whose it was isn't known); yours every one
-async function ownRuns(p: { from?: unknown }) {
-  const me = core.agentCaller(p?.from)
-  const runs = await scriptLogs()
-  return me ? runs.filter(r => r.ws === me || (w => !!w && w.from === me && !phoneMod.hidden(w))(core.state.workspaces.find(x => x.id === r.ws))) : runs
-}
 function readsOwn(method: string, p: Params, me: string) {
   const no = () => new Error("an agent can read its own workspace's files, diffs and turns only (and a worker's it started)")
   // Recording mode's hidden one is none (hiddenNo, first: no refusal tells it's there); a tab names its workspace too
   // (turnDiff reads the tab's, whatever ws says): each one said is checked
   const check = (ref: string, ws: Workspace) => (hiddenNo(me, ws, ref), ws.id === me || ws.from === me)
   if (method === 'files' && p.project !== undefined) throw no()
+  if (method === 'wsPeek') p = { ws: p.id } // its workspace by id
   if ((p.ws !== undefined || p.tab === undefined) && !check(String(p.ws ?? ''), core.findWs(String(p.ws ?? '')))) throw no()
   if (p.tab !== undefined && !check(String(p.tab), core.findWs(core.findTab(String(p.tab)).workspace))) throw no()
 }

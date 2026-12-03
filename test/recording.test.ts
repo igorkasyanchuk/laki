@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { veiled, type View } from '../src/shared/types.ts'
@@ -73,7 +73,8 @@ test("Recording mode: a private workspace's files, database, commits, artifacts 
   const tabA = (await until(() => rig.tab(a.id), "a's agent")).id
   const tabB = (await until(() => rig.tab(b.id), "b's agent")).id
   const from = { ws: a.id, tab: tabA }
-  const reads = (ws: string): [string, object][] => [['fileRead', { ws, path: 'README.md' }], ['dbRead', { ws, path: 'x.db' }], ['commits', { ws }], ['artifactList', { ws }], ['files', { ws }], ['fileSearch', { ws, q: 'x' }], ['blame', { ws, path: 'README.md' }]]
+  const reads = (ws: string): [string, object][] => [['fileRead', { ws, path: 'README.md' }], ['dbRead', { ws, path: 'x.db' }], ['commits', { ws }], ['artifactList', { ws }], ['files', { ws }], ['fileSearch', { ws, q: 'x' }], ['blame', { ws, path: 'README.md' }],
+    ['sourceGuess', { ws, words: ['README'] }], ['wsPeek', { id: ws }], ['wsStat', { ws }], ['overlapCheck', { ws }], ['prLog', { ws, job: '1' }], ['fileWeb', { ws, path: 'README.md' }], ['logs', { key: `ws:${ws}` }]]
   // not private: S16's refusal, which names it as another workspace's
   await assert.rejects(rig.rpc('fileRead', { ws: b.id, path: 'README.md', from }), /its own workspace's files/)
   await rig.rpc('wsSet', { id: b.id, private: true })
@@ -85,6 +86,17 @@ test("Recording mode: a private workspace's files, database, commits, artifacts 
   // a fork of it, a prompt into its agent (prFix): none either, a sandboxed agent's too
   const boxed = { ws: a.id, tab: (await rig.rpc('tabNew', { ws: a.id, preset: 'claude', sandbox: true, perm: '' })).id }
   for (const by of [from, boxed]) for (const [m, q] of [['wsFork', { id: b.id }], ['prFix', { ws: b.id, what: 'review' }]] as [string, object][]) await assert.rejects(rig.rpc(m, { ...q, from: by }), new RegExp(`^Error: no workspace ${b.id}$`), m)
+  // the same with its tab's token and no from said (the process's caller: FROM)
+  await until(async () => (await rig.rpc('screen', { target: `${a.id}/${tabA}` })).includes('> '), 'its prompt')
+  const said = join(rig.home, 'tab-token')
+  await rig.rpc('send', { target: `${a.id}/${tabA}`, text: `run printenv LAKI_TAB_TOKEN > ${said}` })
+  const token = (await until(() => existsSync(said) && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string
+  const post = (method: string, params: object) => fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) }).then(r => r.json() as Promise<{ error?: string }>)
+  for (const [m, q] of reads(b.id)) assert.equal((await post(m, q)).error, `no workspace ${b.id}`, `${m}: no from said`)
+  // overlaps: a's own, the hidden one's left out of what it meets (yours: there)
+  for (const w of [a, b]) writeFileSync(join(w.path, 'README.md'), 'the same line changed in both\n')
+  assert.ok((await rig.rpc('overlapCheck', { ws: a.id })).some((c: { ws?: string }) => c.ws === b.id), 'yours: b meets a')
+  assert.ok(!(await rig.rpc('overlapCheck', { ws: a.id, from })).some((c: { ws?: string }) => c.ws === b.id), "a's agent: b isn't there")
   // its own: as before; yours: any
   assert.match((await rig.rpc('fileRead', { ws: a.id, path: 'README.md', from })).text, /\w/)
   await rig.rpc('artifactList', { ws: a.id, from })

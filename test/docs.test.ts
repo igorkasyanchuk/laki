@@ -1,4 +1,4 @@
-// The numbers the docs state, kept true: AGENTS.md's API range, src/shared/AGENTS.md's achievements count, docs/api-history.md's last entry,
+// The numbers the docs state, kept true (and a few source facts: OPEN's handlers, line lengths, any): AGENTS.md's API range, src/shared/AGENTS.md's achievements count, docs/api-history.md's last entry,
 // and the themes count in docs/features.md and docs/guide.md (no daemon: in test:fast)
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -138,6 +138,34 @@ test("SECURITY.md: the settings it says an agent can and can't change are gates.
     assert.ok(cant.includes(name), `SECURITY.md says an agent can't change ${name}`)
     for (const k of keys) assert.ok(!AGENT_SETTINGS_OK.has(k) && (AGENT_SETTINGS_NO.has(k) || REMOTE_KEYS.test(k)), `${name}: ${k} is the user's`)
   }
+})
+
+// S5: an OPEN method runs with no caller looked up, so one that names a workspace or a tab (p.ws, p.tab, p.id with findWs)
+// (a findWs or core.ws… call's) would read or act on any workspace for any agent: it goes in FROM or CALLER (its gate decides), or is named here with why
+const OPEN_NAMES: Record<string, string> = {
+  unread: "a tab's ● mark, the app's own view state",
+  seen: "a tab's ● mark, the app's own view state",
+  showDone: "a tab's ✕ on its finish, the app's own view state",
+  baseBranches: "a project's branch names (Changes' base menu): no file, no diff",
+  prLabels: "the repo's label names (the PR menu's): no workspace's work",
+  tabWake: 'a sleeping tab woken as a pane looks at it: nothing read, nothing typed',
+  resize: "the connection's own size of a tab it attached",
+  detach: "the connection's own attach of a tab",
+  widgetTools: "the extensions' tools a workspace's agents get: names, no data",
+  wsRestore: 'an archived workspace back as it was archived: nothing read, its agents resumed in their own modes',
+}
+test("S5: OPEN handlers that name a workspace or a tab are justified (OPEN_NAMES) or in FROM or CALLER", () => {
+  const src = read('src/daemon/main.ts')
+  const open = new Set([...(/^const OPEN = new Set\(\[([\s\S]*?)\]\)/m.exec(src)?.[1] ?? '').matchAll(/'(\w+)'/g)].map(m => m[1]))
+  assert.ok(open.size > 20, "main.ts' OPEN read")
+  const api = src.slice(src.indexOf('\nconst api = {'), src.indexOf('\n} satisfies Record<string, Handler>'))
+  const parts = api.split(/\n(?= {2}(?:async )?['"]?(\w+)['"]?\??\s*[:(])/)
+  const named: string[] = []
+  for (let i = 1; i < parts.length; i += 2)
+    if (open.has(parts[i]) && (/\bp\??\.(ws|tab)\b/.test(parts[i + 1]) || (/\bp\??\.id\b/.test(parts[i + 1]) && /findWs|\bcore\.ws\w*\(/.test(parts[i + 1])))) named.push(parts[i])
+  assert.ok(named.length, 'the scan finds what it looks for')
+  assert.deepEqual(named.filter(k => !OPEN_NAMES[k]), [], 'OPEN handlers naming a workspace or a tab: move them to FROM (and AGENT_OWN, readsOwn) or say why in OPEN_NAMES')
+  assert.deepEqual(Object.keys(OPEN_NAMES).filter(k => !named.includes(k)), [], "OPEN_NAMES' stale names (no longer OPEN, or no longer naming one)")
 })
 
 // AGENTS.md is read into every agent's session: the root stays a map (its Files rows live in each folder's AGENTS.md),

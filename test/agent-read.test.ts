@@ -58,11 +58,24 @@ test("S16: an agent reads its own workspace's files, database and diff, a worker
     assert.match((await post(m, p)).error ?? '', NO, `${m}: no from said`)
   assert.ok(Array.isArray((await post('files', { ws: a.id })).result?.files), 'its own files')
   assert.match((await post('fileRead', { ws: a.id, path: 'README.md' })).result?.text ?? '', /\w/)
+  // what was OPEN (a Preview pick's files, Delete's question, a row's diff size, overlaps, a check's log, a file's page on
+  // its site): another's refused, with a from said or not; its own and yours as before
+  const more = (ws: string): [string, object][] => [['sourceGuess', { ws, words: ['README'] }], ['wsPeek', { id: ws }], ['wsStat', { ws }], ['overlapCheck', { ws }], ['prLog', { ws, job: '1' }], ['fileWeb', { ws, path: 'README.md' }]]
+  for (const [m, q] of more(b.id)) {
+    await assert.rejects(rig.rpc(m, { ...q, from }), NO, m)
+    assert.match((await post(m, q)).error ?? '', NO, `${m}: no from said`)
+    assert.doesNotMatch(await rig.rpc(m, q).then(() => '', e => String(e.message)), /an agent can/, `${m}: yours`)
+  }
+  for (const [m, q] of more(a.id)) assert.doesNotMatch((await post(m, q)).error ?? '', /an agent can/, `${m}: its own`)
+  // development mode's runs, every workspace's: yours; another's log: refused, with no from said too
+  assert.match((await post('scriptLogs', {})).error ?? '', /an agent can't read every workspace's setup and teardown runs/)
+  assert.match((await post('logs', { key: `ws:${b.id}` })).error ?? '', /its own workspace's log only/)
+  assert.ok(Array.isArray((await post('logs', { key: `ws:${a.id}` })).result), 'its own log')
 })
 
-// development mode's logs: a workspace's log (logs { key: 'ws:<id>' }) and the setup and teardown runs (scriptLogs) are
-// an agent's own workspace's or a worker's it started, as OWN_READS; Recording mode's hidden one answers as an unknown one
-test("S16: an agent reads its own workspace's log and script runs, a worker's too, never another's; a hidden one's is as unknown; you read any", async t => {
+// development mode's logs: a workspace's log (logs { key: 'ws:<id>' }) is an agent's own workspace's or a worker's it
+// started, as OWN_READS; Recording mode's hidden one answers as an unknown one; the setup and teardown runs (scriptLogs) are yours
+test("S16: an agent reads its own workspace's log, a worker's too, never another's nor the script runs; a hidden one's is as unknown; you read any", async t => {
   const rig = await fresh(t, { config: { setup: 'echo set up' } })
   await rig.rpc('settingsSet', { devMode: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -73,8 +86,7 @@ test("S16: an agent reads its own workspace's log and script runs, a worker's to
   const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'worker', caller: from })
   const all = await until(async () => (r => r.length >= 3 && r)(await rig.rpc('scriptLogs')), 'three setups ran')
   assert.deepEqual(new Set(all.map((r: { ws: string }) => r.ws)), new Set([a.id, b.id, w.id]), 'yours: every run')
-  const mine = await rig.rpc('scriptLogs', { from })
-  assert.deepEqual(new Set(mine.map((r: { ws: string }) => r.ws)), new Set([a.id, w.id]), 'its own and its worker’s')
+  await assert.rejects(rig.rpc('scriptLogs', { from }), /an agent can't read every workspace's setup and teardown runs/) // AGENT_NO: yours
   await until(async () => (await rig.rpc('logs', { key: `ws:${b.id}` })).length, "b's log")
   await assert.rejects(rig.rpc('logs', { key: `ws:${b.id}`, from }), /an agent can read its own workspace's log only/)
   assert.ok((await rig.rpc('logs', { key: `ws:${a.id}`, from })).length, 'its own')

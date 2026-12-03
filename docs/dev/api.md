@@ -989,9 +989,13 @@ rule, so an orchestrator's `laki diff <worker>` still works): `files` (never a p
 `tab` checked as well as its `ws`), `prFile`, `prDiff`, `prFiles` (main.ts' `OWN_READS`, one branch of `agentNo`:
 `readsOwn`; Recording mode's hidden workspace is "no workspace" first). Development mode's logs too: `logs` with a
 `ws:<id>` key (its own branch of `agentNo`, `ownWs`: an unknown id is findWs' "no workspace", a hidden one's the same
-words; `widget:` and other keys as before) and `scriptLogs` (`ownRuns`: its own workspace's runs and its workers', not a
-hidden worker's nor a deleted workspace's). `progress` (its `tab`) and `prLog` (its `ws`) name their workspace by the
-params the generic check (`turnsSeen`) reads, so they're as they were. A sandboxed agent's sandbox denies the data
+words; `widget:` and other keys as before). `scriptLogs` (every workspace's setup and teardown runs) is the user's
+(`AGENT_NO`). The reads that were `OPEN` are `OWN_READS` too: `sourceGuess`, `wsPeek` (its `id`), `wsStat`,
+`overlapCheck` (an agent's: Recording mode's hidden workspaces left out of what it meets), `prLog` and `fileWeb`; an
+agent's `laki rm` of another workspace goes on past the refused `wsPeek` (`wsRmAsk` names what goes in its question).
+`test/docs.test.ts` holds it: an `OPEN` handler naming `p.ws`, `p.tab`, or `p.id` with a `findWs` or `core.ws…` call is
+moved to `FROM` or named in its `OPEN_NAMES` with why (`unread`, `seen`, `showDone`, `baseBranches`, `prLabels`,
+`tabWake`, `resize`, `detach`, `widgetTools`, `wsRestore`). A sandboxed agent's sandbox denies the data
 folder where worktrees live; these went round it. They moved from `OPEN` to `FROM` (`AGENT_OK` to `AGENT_OWN`), so the
 caller is its process's (`whoCalls`), never a `from` it typed; the app's own token is still never looked up, and a
 terminal Laki hasn't seen is asked about once (*Allow this terminal*) as for any other `FROM` call. As the daemon loads,
