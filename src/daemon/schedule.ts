@@ -9,6 +9,8 @@ import { flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
+import { lockedNotice } from './alerts.ts'
+import { keysLocked, wrapping } from './keychain.ts'
 import { addTab, branches, broadcast, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { fillEvent, plain } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -929,6 +931,8 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     }
     const pre = [o.late, o.event?.words].filter(Boolean).join(', ') // a catch-up's, a retry's; T4: the event that started it
     if (pre) r.what = `${pre}: `
+    // its env's secrets still locked (keychain.ts: wrapped, no window to unwrap them): it runs without them, and says so
+    if (!wrapping()) lockedNotice(`Scheduled task "${s.name || s.id}" ran without them`, keysLocked().filter(n => /^env:(?!project:)/.test(n) || n.startsWith(`env:project:${s.project}:`) || n === 'proxy:out'))
   } catch (e) {
     Object.assign(r, { ok: false, what: (e as Error).message })
     settle(s, r, o, now)

@@ -297,6 +297,12 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   written while the window was closed, until it opens; Copy diagnostics says *not wrapped* then. A wrapped value needs
   the window to be read: with the app closed, a new tab doesn't get it until it opens. An ad-hoc build, a custom
   `LAKI_HOME` and Linux keep the files.
+- Locked secrets: with the window closed, the view names the wrapped values not read yet (`secretsLocked`, names
+  only), and a scheduled task or the Telegram bot that needed one says so in daemon.log and in a notice the next window
+  shows (it ran without it). Settings › Security › *With Laki closed* lets you keep chosen ones readable with no window
+  (`allowHeadless`, off for each by default): those are stored **plain** in the Keychain, never wrapped, so any program
+  running as you, an agent's `security find-generic-password` too, can read them again. Only you change that list: an
+  agent's or a remote page's settingsSet can't.
 - Secret-looking environment values (a name like `*_TOKEN`, `*_KEY`, `*_SECRET`, or a value that is one: a URL with a
   password such as `DATABASE_URL`, a token's shape; Settings' env, a profile's, a project's and its MCP servers'), the phone push's URL and reply topic, and the Outbound proxy's address
   when it has a user or password (Settings › General: the whole value; if the store can't give it back, Laki's own

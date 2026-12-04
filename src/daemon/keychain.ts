@@ -18,6 +18,10 @@
 // plain one is there that long), but a secret you save (keyWriteSafe) is wrapped first; a plain one read is wrapped then too. A wrapped one read with no app open: unread
 // until the app is (keyUnread; onKeys tells core, which fills what it missed). Headless (no window ever): plain, as
 // before, and keysWhere says so
+// Locked (keysLocked, the view's secretsLocked: names only): read wrapped, no window to unwrap them yet; a schedule or
+// Telegram that needs one then says so (alerts.ts lockedNotice). Headless (setHeadless, Settings › Security › With Laki
+// closed: settings.allowHeadless): the names you let a daemon with no window read, kept plain in the Keychain (never
+// wrapped; one read wrapped is written back plain as the app unwraps it), as any other program of yours could
 // kcWarm (main.ts, before the state loads): the names it will read asked for together, KC_AT_ONCE at a time, async, 5 s
 // each, so the start doesn't wait on one sync spawn per name; keyRead takes a warmed answer once (keyWrite drops it).
 // ponytail: a name not warmed is still a sync spawn on its first read (a few ms; 5 s at worst)
@@ -91,13 +95,14 @@ function unwrapNow(name: string, raw: string) {
       kept.set(name, v)
       retry.delete(name)
       where.set(name, 'Keychain (wrapped)')
+      if (headless.has(name)) toPlain(name, v)
       told()
     },
     () => {}, // the app couldn't: still unread, asked again as it connects
   )
 }
 function wrapNow(name: string, value: string) {
-  if (!value || !keychainOn()) return void plain.delete(name)
+  if (!value || !keychainOn() || headless.has(name)) return void plain.delete(name)
   if (!wrapper) return // kept in plain: wrapped as the app connects (setWrapper)
   void wrapper('wrap', value).then(
     w => {
@@ -168,7 +173,7 @@ const writes = new Map<string, number>() // each name's writes so far: a wrap th
 // can't wait: a crash between the two keeps the plain one). No window, a wrap refused or the Keychain not taking it:
 // keyWrite's way. Never logged
 export async function keyWriteSafe(name: string, path: string, key: string) {
-  if (!key || !keychainOn() || !wrapper) return keyWrite(name, path, key)
+  if (!key || !keychainOn() || !wrapper || headless.has(name)) return keyWrite(name, path, key)
   const n = (writes.get(name) ?? 0) + 1
   writes.set(name, n)
   const w = await wrapper('wrap', key).catch(() => undefined) // 3 s at most (main.ts' wrapVia)
@@ -179,6 +184,22 @@ export async function keyWriteSafe(name: string, path: string, key: string) {
   rmSync(path, { force: true })
   kept.set(name, key)
   where.set(name, 'Keychain (wrapped)')
+}
+// the view's secretsLocked: read wrapped, not unwrapped yet (no window that can): names only
+export const keysLocked = () => [...wrappedRaw.keys()].sort()
+// the view's secretsHeld (Settings › Security › With Laki closed): every name in the Keychain so far, names only
+export const keysHeld = () => (keychainOn() ? [...where].filter(([, w]) => w.startsWith('Keychain')).map(([k]) => k).sort() : [])
+const headless = new Set<string>()
+const HEADLESS = 'Keychain (not wrapped: you let it be read with Laki closed)'
+const toPlain = (name: string, v: string) => keychainOn() && kcSet(name, v) && (plain.delete(name), where.set(name, HEADLESS))
+// settings.allowHeadless (core's load, main.ts' settingsSet before its save): each name added written back plain now
+// (one still locked: as the app unwraps it), each taken out wrapped again (now, or as the app connects). The list kept
+export function setHeadless(names: unknown): string[] | undefined {
+  const now = new Set(Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string' && n.length <= 200).slice(0, 200) : [])
+  for (const n of now) if (!headless.has(n) && (headless.add(n), kept.get(n)) && !plain.has(n)) toPlain(n, kept.get(n)!)
+  for (const n of now) plain.delete(n)
+  for (const n of [...headless]) if (!now.has(n)) headless.delete(n), kept.get(n) && (plain.add(n), wrapNow(n, kept.get(n)!))
+  return now.size ? [...now] : undefined
 }
 // the diagnostics' line: where each key read or written so far is kept
 export const keysWhere = () => (keychainOn() ? `the Keychain${wrapper ? ' (wrapped by the app)' : " (not wrapped: no Laki window that can, a Developer ID build's)"}${where.size ? `: ${[...where].map(([k, w]) => `${k} in ${w}`).join(', ')}` : ''}` : 'files (0600)')

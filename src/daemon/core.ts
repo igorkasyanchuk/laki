@@ -49,7 +49,7 @@ import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersi
 import { redact, transcriptOf } from './share.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { envRestore, envRetry, envScrub, envUnread } from './envKeys.ts'
-import { keysWhere, onKeys } from './keychain.ts'
+import { keysHeld, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
 import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
@@ -335,7 +335,7 @@ export function load() {
   // secret values out of state.json (envKeys.ts): read back from the Keychain; one still in it (state v1, a restored
   // backup) moved into the Keychain, then state.json and its dated copies saved without it, now. Before anything reads
   // them (the push's URL just below)
-  if (envRestore(state)) setImmediate(() => (save(), scrubCopies()))
+  if ((setHeadless(state.settings?.allowHeadless), envRestore(state))) setImmediate(() => (save(), scrubCopies())) // the ones you let be read with Laki closed known first (keychain.ts)
   const hook = state.settings?.webhook
   if ((hook?.format as string) === 'telegram') tgMigrate(hook!) // Settings › Telegram since 0.60: its token to the Keychain, off state.json
   else if (hook?.answer && hook.url && !answerOk(hook)) Object.assign(hook, { answer: false, answerOff: true }) // a public ntfy.sh topic's taps: off, Settings says why; a URL the Keychain didn't give this time: left as it is
@@ -1022,7 +1022,7 @@ export function view(): View {
     api: API,
     ...(diskFullNow() && { diskFull: diskFullNow() }),
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
-    ...(envUnread() && { envUnread: envUnread() }),
+    ...(envUnread() && { envUnread: envUnread() }), ...(keysLocked().length && { secretsLocked: keysLocked() }), ...(keysHeld().length && { secretsHeld: keysHeld() }), // names only (keychain.ts)
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),
     ...(dndOn() && { dnd: { until: state.dnd!.until, ...(state.dnd!.open && { open: true }) } }), // U8; open: until it's turned off
     ...(state.digest && { digest: state.digest }),

@@ -2,6 +2,7 @@
 import type { Call } from '../../shared/api'
 import { ANSWER_WHY, answerOk, type InHook, type NamedTunnel, type SimCheck, type SimDev, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
 import { pinPrint } from '../../shared/pins'
+import { secretLabel } from '../../shared/env'
 import { openExternal } from './api'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Group, Says } from './SettingsKit'
@@ -1227,6 +1228,26 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
         )}
         {err && <p className="warn small">{err}</p>}
       </div>
+    </Group>
+  )
+}
+
+// Settings › Security › With Laki closed (keychain.ts setHeadless, settings.allowHeadless): the Keychain's secrets a
+// daemon with no window may read (an overnight schedule's, Telegram's), kept unlocked in the Keychain then. Names only
+// (the view's secretsHeld, secretsLocked); none while Laki keeps them in files (those never lock)
+export function HeadlessSecrets({ held, locked, allow, project, onAllow }: { held: string[]; locked: string[]; allow: string[]; project: (id: string) => string; onAllow: (names: string[]) => void }) {
+  const names = [...new Set([...held, ...locked, ...allow])].sort()
+  if (!names.length) return null
+  return (
+    <Group title="With Laki closed" hint="Laki's window locks the secrets it keeps in the Keychain, so a scheduled task or Telegram that runs while it's closed goes without them (Laki says so when you open it). Turn one on to keep it readable then.">
+      <div className="setting-box">
+        {names.map(n => (
+          <Switch key={n} className="switch-row" on={allow.includes(n)} onChange={v => onAllow(v ? [...allow, n] : allow.filter(x => x !== n))}>
+            <Says title={secretLabel(n, project)} hint={locked.includes(n) ? "Locked now: Laki's window unlocks it" : undefined} />
+          </Switch>
+        ))}
+      </div>
+      <p className="muted small">On: kept unlocked in the Keychain, where any program you run, an agent's command too, can read it.</p>
     </Group>
   )
 }

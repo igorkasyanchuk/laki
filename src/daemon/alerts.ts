@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { readJson, writeAtomic } from '../shared/conn.ts'
+import { secretLabel } from '../shared/env.ts'
 import { ALERT_WAIT, HIDDEN, type Tab } from '../shared/types.ts'
 import { dir } from './dir.ts'
 import { broadcast, clients, findWs, log, resolveTarget, shown, state, type Conn } from './core.ts'
@@ -180,6 +181,7 @@ export function alertsSeen(c: Conn) {
 
 // the notices up, for a window that connects (main.ts): none from or about a workspace Recording mode hides now
 export function noticesTo(c: Conn) {
+  lockedSaid.clear() // a window: it unlocks them (keychain.ts); locked again later, said again
   for (const ev of notices.values()) {
     const from = state.tabs.find(t => t.id === ev.tab)?.workspace
     if (!hides(from) && !hides((ev.to as { ws?: string } | undefined)?.ws)) c.send(ev)
@@ -195,4 +197,19 @@ export function alertAnswer(o: { id?: unknown; choice?: unknown }) {
   if (o.choice !== undefined && !w.choices.includes(o.choice as string)) throw new Error('not one of its choices')
   w.finish(o.choice !== undefined ? { id: String(o.id), choice: o.choice as string } : { id: String(o.id), closed: true })
   return { ok: true }
+}
+
+// a scheduled task or Telegram that needed a secret still locked in the Keychain (keychain.ts keysLocked: wrapped, no
+// window open to unwrap it): daemon.log says why and what to do, and a notice waits for the next window (noticesTo).
+// Each once until a window connects. Names only, never a value
+const lockedSaid = new Set<string>()
+export function lockedNotice(what: string, names: string[]) {
+  if (!names.length || lockedSaid.has(what)) return
+  lockedSaid.add(what)
+  const list = names.map(n => secretLabel(n, id => state.projects.find(p => p.id === id)?.name ?? id)).join(', ')
+  const text = `${what}: ${list} ${names.length > 1 ? 'were' : 'was'} locked in the Keychain (Laki's window was closed, so nothing could unlock ${names.length > 1 ? 'them' : 'it'}). Open Laki, or let ${names.length > 1 ? 'them' : 'it'} be read with Laki closed: Settings › Security`
+  log(`keychain: ${text}`)
+  try {
+    alertShow({ title: 'Secrets locked', text }, 'notice', 'Laki')
+  } catch {} // Recording mode, a full list: daemon.log has it
 }

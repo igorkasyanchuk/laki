@@ -38,7 +38,7 @@ import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
 import { ActionsField, ARGS_EG, ENV_VARS, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField, VarChips } from './SettingsProject'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillSection, TalkEngine, useVoicePrice, VoiceSection, WhatItSees } from './SettingsAgents'
-import { hookOf, type RemoteApi, RemoteSection, type SimApi, SimSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
+import { HeadlessSecrets, hookOf, type RemoteApi, RemoteSection, type SimApi, SimSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
 import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
@@ -194,6 +194,7 @@ export type AppSettings = Paint & {
   backupDir?: string
   mcp?: McpServer[] // #6: MCP servers for every project's agents (shared/mcp.ts)
   bgHold?: boolean // a turn told done once its background tasks end
+  allowHeadless?: string[] // Security › With Laki closed: the Keychain's names kept unlocked (keychain.ts setHeadless)
   outProxy?: string // Outbound proxy: Laki's own requests through it ('' none)
   continueOnError?: boolean // a turn ended on an API error continued by itself, once, after a minute
   timerAlert?: 'dialog' | 'notification' // what a timer's end shows (unset: the dialog)
@@ -1135,6 +1136,7 @@ export function SettingsPage(p: {
   managed?: { from: string; keys: string[]; remote?: false; bypass?: false; agents?: string[] } // a managed policy's locks (view.managed)
   ptyHostOff?: string // R9: why new terminals run in the daemon (view.ptyHostOff)
   backupLast?: { at: number; file: string; bytes: number } // #B2: the last weekly backup (view.backupLast)
+  secrets?: { held?: string[]; locked?: string[] } // Security › With Laki closed: the Keychain's names (view.secretsHeld, secretsLocked)
   clients?: { show: (label: string) => void; copy: (text: string) => void; view?: OpenFrom } // T12: Security › Trusted clients (the app's window: a client's list is yours); view: What's open's
   onUpdateIdle?: (on: boolean) => void
   projectFile?: (id: string) => Promise<ProjectConfig> // its .laki.json
@@ -3199,6 +3201,7 @@ export function SettingsPage(p: {
               <TrustedClients showWorkspaces={p.clients.show} copy={p.clients.copy} />
               <Terminals />
               <BrowserGate mode={s.browserGate} allow={s.browserAllow} onMode={browserGate => set({ browserGate })} onAllow={browserAllow => set({ browserAllow })} />
+              <HeadlessSecrets held={p.secrets?.held ?? []} locked={p.secrets?.locked ?? []} allow={s.allowHeadless ?? []} project={id => p.projects?.find(x => x.id === id)?.name ?? id} onAllow={allowHeadless => set({ allowHeadless })} />
             </>
           )}
           {sec === 'tunnels' && p.tunnels && <TunnelsSection named={s.tunnel ?? {}} onNamed={tunnel => set({ tunnel })} check={p.tunnels} other={p.remote && (() => openSec('remote'))} />}

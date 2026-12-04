@@ -81,7 +81,7 @@ import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideS
 import { alertAnswer, alertMacOnly, alertShow, alertsLoad, alertsSeen, noticesTo } from './alerts.ts'
 import { capRaises, capTick } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
-import { kcWarm, keychainOn, setWrapper, wrapping } from './keychain.ts'
+import { kcWarm, keychainOn, setHeadless, setWrapper, wrapping } from './keychain.ts'
 import { envNames, envPreWrap } from './envKeys.ts'
 import { elicitAnswer } from './elicit.ts'
 import { wsTools } from './wsTools.ts'
@@ -699,7 +699,7 @@ const api = {
   hookSecret: (p: In<typeof hookSecret>) => hookSecret(p),
   hookExpose: (p: In<typeof hookExpose>) => hookExpose(p),
   tabSet: ({ from: _, ...p }) => core.tabSet(p), // from: whoCalls' (an agent names its own tab only: agentNo)
-  settingsSet: ({ from: _, ...p }) => inTurn(async () => (await envPreWrap({ settings: p }), core.settingsSet(outProxyOk(p)))), // from: whoCalls', not a setting; its secret env values wrapped before its save (envKeys.ts)
+  settingsSet: ({ from: _, ...p }) => inTurn(async () => ('allowHeadless' in p && (p.allowHeadless = setHeadless(p.allowHeadless)), await envPreWrap({ settings: p }), core.settingsSet(outProxyOk(p)))), // from: whoCalls', not a setting; its secret env values wrapped before its save (envKeys.ts); With Laki closed's names first (keychain.ts setHeadless)
   storageInfo: () => core.storageInfo(), // Settings › General › Storage: its folder and size
   storageTidy: p => core.storageTidy(p.now), // tests move the clock
   presetSave: async p => (await presetAsk(p), core.presetSave(p)), // laki preset: one profile; an agent's asked in the app first

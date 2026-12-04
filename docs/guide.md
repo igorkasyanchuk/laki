@@ -3676,6 +3676,14 @@ Laki's window: *Allow this terminal* or *Deny*. Settings › Security › *Termi
 what started it, when, its last call) with *Revoke*: its next call asks again. One goes when its shell exits, or after 12
 hours with no call. The terminal Laki's daemon was started from shows as *started Laki* and stays.
 
+### With Laki closed
+
+On a signed build Laki keeps secrets (env values, Laki AI's keys, the Telegram bot's token) in the Keychain, locked by
+its window: with the window closed nothing can read them, Laki's own daemon neither. A scheduled task or the Telegram bot
+that runs then goes without them, and Laki says which when you open it. Settings › Security › *With Laki closed* lists
+them by name; turn one on and it stays readable with the window closed, kept unlocked in the Keychain, where any program
+you run (an agent's command too) can read it.
+
 ### Trusted clients
 
 An app outside Laki (a desktop app's MCP server, a script, a launchd job) runs `laki` in no tab and with no terminal of

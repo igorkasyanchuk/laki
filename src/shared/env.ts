@@ -45,3 +45,14 @@ export const envAllowOf = (agent: string | undefined, envAllow?: readonly string
 // or a tool's git (another repo's GIT_DIR, its index, -c's), node --test's and npm run's (FORCE_COLOR, npm_*, INIT_CWD),
 // a CI's. Not PATH, HOME, SSH_AUTH_SOCK, LANG, proxies or anything a profile sets on purpose
 export const STARTER_ENV = /^(GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|PREFIX|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)|FORCE_COLOR|NO_COLOR|CI|INIT_CWD|npm_.*)$/
+
+// a key-store name (envKeys.ts, keychain.ts) as you'd read it: the variable and where it's set, or what the secret is.
+// Names only, never a value (the view's secretsLocked, secretsHeld; alerts.ts lockedNotice)
+const KEY_NAMES: Record<string, string> = { openrouter: "Laki AI's OpenRouter key", endpoint: "Laki AI's endpoint key", telegram: "the Telegram bot's token", 'push:url': "the phone push's URL", 'push:replyTopic': "the phone push's reply topic", 'proxy:out': 'the outbound proxy', 'widget-secrets': "the extensions' secrets", 'remote:e2e': "remote access's secret" }
+export function secretLabel(n: string, project: (id: string) => string = id => id) {
+  if (KEY_NAMES[n]) return KEY_NAMES[n]
+  const m = /^env:(?:project:([^:]+):)?(?:(profile|mcp):([^:]+):)?(.+)$/.exec(n)
+  if (!m) return n.startsWith('quota-') ? "a plan limit source's token" : n.replace(/^secret:/, '')
+  const where = [m[2] && `${m[2] === 'mcp' ? 'MCP server' : 'profile'} ${m[3]}`, m[1] && `project ${project(m[1])}`].filter(Boolean).join(', ')
+  return where ? `${m[4]} (${where})` : m[4]
+}
