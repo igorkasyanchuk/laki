@@ -816,7 +816,8 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
   box (unticked ones stay uncommitted) and its +/−, a click shows its diff, and a mark after the name on one to read
   with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message, the PR's
   title and body (from the workspace's name, its first prompt and the agent's last answer, no model asked), its base
-  branch and reviewers, and *Draft*, *Merge when green*, *Send CI failures to the agent*. A line on top says how the
+  branch and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any),
+  and *Draft*, *Merge when green*, *Send CI failures to the agent*. An agent's ship asks those owners too, and no one else. A line on top says how the
   Done check went, the Collision radar's overlaps (a click opens *Check overlaps* over the sheet) and how far behind its
   base it is, with *Update from <base>* when it is: the base merged in (or, when that conflicts, its agent asked to),
   then the files read again, the sheet left open with what you typed. *Commit only*, *Push* (commit and

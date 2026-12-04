@@ -4,6 +4,7 @@
 // loads (test/load-order.test.ts).
 import { execFile } from 'node:child_process'
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { CODEOWNERS_AT, codeowners, ownersOf } from '../shared/codeowners.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
 import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX } from '../shared/prTemplate.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
@@ -15,7 +16,7 @@ import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, 
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
-import { scanPRs } from './pr.ts'
+import { ghLogin, scanPRs } from './pr.ts'
 import { findSecrets, redact } from './share.ts'
 import { stackBase } from './stack.ts'
 import { widgetEvent } from './widgets.ts'
@@ -202,6 +203,19 @@ function proofOf(ws: Workspace, tree: string, stale: boolean) {
 // the changed files the ship leaves uncommitted (not in its PR), out of the steps
 const walkOf = async (ws: Workspace, left: string[] = []) => (w => (walkFresh(w) ? walkMd(walkWithout(w, left), redact) : ''))(await reviewSteps({ ws: ws.id, kept: true }).catch(() => null))
 
+// CODEOWNERS' owners (codeowners.ts) of a PR's paths: its commits the base hasn't and what it would commit, by the first of
+// CODEOWNERS_AT as HEAD has it, without you (gh's login): GitHub logins and org/team names, as gh's --reviewer takes them.
+// GitLab's: none (its CODEOWNERS has sections and groups, and glab's --reviewer takes users only)
+async function ownersFor(ws: Workspace, files: string[]) {
+  if ((await gitlab.forgeOf(ws)) === 'gitlab') return []
+  let text = ''
+  for (const f of CODEOWNERS_AT) if ((text = await git(ws, 'show', `HEAD:${f}`).catch(() => ''))) break
+  if (!text) return []
+  const committed = (await git(ws, 'diff', '--name-only', '-z', `${ws.base}...HEAD`).catch(() => '')).split('\0').filter(Boolean)
+  const me = (await ghLogin(ws).catch(() => '')).toLowerCase()
+  return ownersOf(codeowners(text.slice(0, 100_000)), [...new Set([...committed, ...files])]).filter(o => o.toLowerCase() !== me)
+}
+
 // U5: the Ship sheet's start: what ship would commit (each uncommitted file, +/−), the commits already on the branch,
 // and shipWords' title and body
 export async function shipDraft(ref: string) {
@@ -215,7 +229,8 @@ export async function shipDraft(ref: string) {
   const checked = proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
   const proof = checked ? (staleProof(ws, tree) ? 'stale' : 'yes') : undefined
   const walk = await walkOf(ws) // the sheet's Add reading order (off unless you tick it)
-  return { title, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }) }
+  const owners = await ownersFor(ws, files.map(f => f.path)).catch(() => []) // the sheet's Reviewers to start: yours to take out
+  return { title, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }) }
 }
 
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {
@@ -258,6 +273,13 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // git add -A here would go into a nested repo (noNested), so what treeOf stages, a host's worktree there
   const all = await treeOf(ws, true)
   const tree = files ? await treePick(ws, all, files) : all
+  // an agent's PR: CODEOWNERS' owners of its changes asked to review, as the sheet suggests them; it may name fewer of
+  // them, never anyone else (the user adds others)
+  if (mode === 'pr' && !lab && agentCaller(o.from)) {
+    const owners = await ownersFor(ws, (await changedIn(ws, tree)).map(f => f.path))
+    if (o.reviewers === undefined) reviewers.push(...owners)
+    else for (const r of reviewers) if (!owners.some(x => x.toLowerCase() === r.toLowerCase())) throw new Error(`an agent asks only the CODEOWNERS owners of its changes to review (${owners.join(', ') || 'none here'}): ${r} isn't one; the user adds others`)
+  }
   // the secret check, before the commit: yours to pass (allowSecrets: true, laki ship --allow-secrets; or the hashes the
   // sheet's Not a secret named, remembered), never an agent's (main.ts agentNo)
   if (o.allowSecrets && agentCaller(o.from)) throw new Error("an agent can't ship past the secret check: it's the user's (ask them)")

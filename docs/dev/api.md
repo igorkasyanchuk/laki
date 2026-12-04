@@ -346,7 +346,11 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   the PR's (said: always passed); `reviewers`, logins or org/team, `--reviewer`; `mode` `commit` or `push` stops the
   script there; `allowSecrets`: below), `shipDraft` (the sheet's start: `treeOf`'s files with +/−, `ahead` of the base, `secrets`: the secret check's finds over every uncommitted file, a `title` from the
   name, else the first prompt's words, a `body` from the first prompt and the agent's last answer, no model asked;
-  agent-refused: it quotes the chat). The secret check (ship.ts `shipSecrets`, share.ts `findSecrets`: the masking's
+  agent-refused: it quotes the chat; `owners`: ship.ts `ownersFor`, the CODEOWNERS owners of the PR's paths, its commits
+  on the base and what it would commit, by the first of `CODEOWNERS_AT` at HEAD (shared/codeowners.ts, `test/codeowners.test.ts`),
+  without gh's login (`ghLogin`); GitLab's none: its file has sections and groups glab's `--reviewer` doesn't take; the
+  sheet's Reviewers start with them, chips to take out). An agent's `pr` ship (`agentCaller`) asks them all when it names
+  no `reviewers`, and is refused one outside them (`test/ship-owners.test.ts`). The secret check (ship.ts `shipSecrets`, share.ts `findSecrets`: the masking's
   `SECRETS`, each with its kind) runs on the lines the commit adds, HEAD to the tree it commits (`diff-tree -p -U0`): a
   deleted file, a lockfile, a binary one or one over 1 MB skipped. Thousands of paths never make one argument list past
   the OS's limit (E2BIG): `ls-tree` and `diff-tree` take them in parts (`chunked`: 500 paths or 100 KB), `treePick`'s

@@ -84,7 +84,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki screen shot [app] | windows            a screenshot of the iOS Simulator, or of an app's window (its PNG's path)
   laki screen tap <x> <y> | swipe <x1> <y1> <x2> <y2> | type <text> | describe
                                               the simulator's hands, in points (needs idb); describe: its elements
-  laki diff <ws> [--uncommitted] | run <ws> [test|lint|format|deploy|setup] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--files a,b] [--force] [--allow-secrets] [--proof|--no-proof] [--walk]
+  laki diff <ws> [--uncommitted] | run <ws> [test|lint|format|deploy|setup] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--reviewer a,org/team] [--files a,b] [--force] [--allow-secrets] [--proof|--no-proof] [--walk]
                                               diff: against its base (--uncommitted: only what isn't committed);
                                               run: the run script (a dev server), or that script in a tab of its own
   laki browser [<ws>] open [url|/path] | screenshot | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
@@ -566,7 +566,11 @@ with it.
 
   laki ship a1b2 -m "Add CSV export"
   laki ship a1b2 -m "Add CSV export" --title "CSV export" --body "Adds Export ▾ › CSV" --draft
-  laki ship a1b2 -m "Fix the parser" --files src/parse.ts,test/parse.test.ts`,
+  laki ship a1b2 -m "Fix the parser" --files src/parse.ts,test/parse.test.ts
+  laki ship a1b2 -m "Fix the parser" --reviewer octocat,acme/web
+
+--reviewer: logins or org/team names asked to review. From an agent, only the repo's CODEOWNERS owners of its changes
+(none given: all of them; GitHub only).`,
   schedule: `A prompt for an agent at the times a line of English says, while the Mac is awake. A run the Mac slept
 through runs once it wakes (--missed catchup, the default for at most 2 times a day; until --catch-until, else its next
 time) or is skipped (--missed skip, every N minutes or hours). --only-if: commits (new ones on its base since its last

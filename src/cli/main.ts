@@ -1044,7 +1044,7 @@ async function main() {
     case 'ship': {
       // --force: past the extensions' gates; yours only (the daemon refuses it from an agent's tab)
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
-      const t = await rpc('ship', { ws: rest[0], message: flags.m || flags.message, force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }) })
+      const t = await rpc('ship', { ws: rest[0], message: flags.m || flags.message, force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(typeof flags.reviewer === 'string' && { reviewers: flags.reviewer.split(',').map(r => r.trim()).filter(Boolean) }), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }) })
       if (t.held) held('ship', t)
       if (t.secrets) {
         out(t, ['Not shipped: possible secrets in what it would commit:', ...t.secrets.map((f: SecretFound) => `  ${f.file}:${f.line}  ${f.kind}  ${f.masked}`), 'Leave the file out (--files), or laki ship --allow-secrets ships it anyway (you, not an agent)'].join('\n'))

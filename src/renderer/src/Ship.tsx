@@ -8,9 +8,10 @@ import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } fro
 import { risksOf } from '../../shared/walk'
 import { Modal } from './panels'
 import { shipPrimary } from './text'
+import { ChipsInput } from './ChipsInput'
 import { Ghosts } from './ui'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[] }
 export type ShipMode = 'commit' | 'push' | 'pr'
 const withProof = (body: string, md: string) => (md && !body.includes(md) ? [body.trimEnd(), md].filter(Boolean).join('\n\n') : body) // the section at the end, once
 export type ShipAsk = { message: string; files?: string[]; title?: string; body?: string; draft: boolean; base?: string; reviewers?: string[]; mode: ShipMode; autoLand: boolean; autoFix: boolean; allowSecrets?: string[]; proof?: boolean; walk?: boolean }
@@ -56,7 +57,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
       x =>
         again
           ? (setOn(o => new Set(x.files.map(f => f.path).filter(p => o.has(p) || !d?.files.some(f => f.path === p)))), setD(x), setFound(x.secrets ?? []))
-          : (setD(x), setMsg(x.message), setPrTitle(x.title), setBody(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body), setProofOn(x.proof === 'yes'), setBase(x.base), setOn(new Set(x.files.map(f => f.path))), setFound(x.secrets ?? [])),
+          : (setD(x), setReviewers((x.owners ?? []).join(',')), setMsg(x.message), setPrTitle(x.title), setBody(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body), setProofOn(x.proof === 'yes'), setBase(x.base), setOn(new Set(x.files.map(f => f.path))), setFound(x.secrets ?? [])),
       e => setErr(String(e?.message ?? e)),
     )
     call<{ diff: string }>('diff', { ws: ws.id, uncommitted: true }).then(r => (setDiffs(diffByFile(r.diff)), setRisks(risksOf(r.diff))), () => setDiffs(new Map()))
@@ -204,7 +205,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
               </label>
               <label className="small muted">
                 Reviewers
-                <input value={reviewers} onChange={e => setReviewers(e.target.value)} placeholder="login, org/team" />
+                <ChipsInput value={reviewers} onChange={setReviewers} placeholder="login, org/team" />
               </label>
             </div>
             <label className="small">

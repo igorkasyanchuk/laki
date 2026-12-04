@@ -6,6 +6,7 @@ import { ICONS } from '../../shared/icons'
 import { UI_TYPES, type UiProblem } from '../../shared/widgetUi'
 import { type KeyboardEvent as KeyEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon, IconButton, Switch, useMenu } from './ui'
+import { ChipsInput } from './ChipsInput' // Ship's Reviewers too
 import { Group, Says } from './SettingsKit'
 import { BARS, extMenuItems, fits, flipPlace, PLACES, SIZES } from './extMenu'
 export { extMenuItems }
@@ -60,50 +61,9 @@ const VIEWS: [WidgetSize, string][] = [
   ['m', 'Medium'],
   ['l', 'Large'],
 ]
+export { ChipsInput }
 const enter = (e: KeyEvent<HTMLInputElement>) => e.key === 'Enter' && e.currentTarget.blur()
 
-// a list setting (logins, labels): each item a chip; Enter, a comma or leaving the box adds what's typed, ⌫ in an
-// empty box takes the last one back
-export function ChipsInput({ value, onChange: save, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
-  // what was sent, until the daemon's view brings it back: a second chip added meanwhile keeps the first
-  const [mine, setMine] = useState(value)
-  useEffect(() => setMine(value), [value])
-  const items = mine ? mine.split(',') : []
-  const onChange = (v: string) => (setMine(v), save(v))
-  const [draft, setDraft] = useState('')
-  const add = (t: string) => {
-    const more = [...new Set(t.split(/[,\n]/).map(x => x.trim()))].filter(x => x && !items.includes(x))
-    setDraft('')
-    if (more.length) onChange([...items, ...more].join(','))
-  }
-  return (
-    <div role="presentation" className="chips-input" onClick={e => (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.focus()}>
-      {items.map(x => (
-        <span key={x} className="chip" data-tip={x.length > 40 ? x : undefined}>
-          <span>{x}</span>
-          <button type="button" aria-label={`Remove ${x}`} onClick={() => onChange(items.filter(y => y !== x).join(','))}>
-            <Icon name="x" size={10} />
-          </button>
-        </span>
-      ))}
-      <input
-        value={draft}
-        spellCheck={false}
-        placeholder={items.length ? '' : placeholder}
-        onChange={e => (/[,\n]/.test(e.target.value) ? add(e.target.value) : setDraft(e.target.value))}
-        onKeyDown={e => {
-          if (e.key === 'Enter') e.preventDefault(), add(draft)
-          else if (e.key === 'Backspace' && !draft && items.length) onChange(items.slice(0, -1).join(','))
-        }}
-        onBlur={() => draft.trim() && add(draft)}
-        onPaste={e => {
-          const t = e.clipboardData.getData('text') // a one-line box would drop the line breaks between them
-          if (/[,\n]/.test(t)) e.preventDefault(), add(draft + t)
-        }}
-      />
-    </div>
-  )
-}
 
 // one setting of a widget, as its kind takes it, its hint in the empty box (and the name's tooltip); saved as it
 // changes (text and numbers as you leave the box)
