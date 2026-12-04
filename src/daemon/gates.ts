@@ -12,6 +12,7 @@ export const AGENT_NO: Record<string, string> = { prCosts: "read every workspace
   artifactAllow: "let a report's page load from another host (the user does, in the viewer)",
   flowTrustDiff: "read the text the user allowed a workflow at (it would shape its change to it)",
   suggestAnswer: 'start or dismiss a suggested task (the user picks, on its card)',
+  unanswered: "answer or dismiss a question an agent moved past, or set how long they're kept (the user does, in Needs you)",
   branchCard: "keep a workspace's branch change or switch back (the user's, on its card)",
   mcpImport: "read the agents' own MCP servers or copy them into Laki's (the user's, in Settings)",
   mcpShareLogs: "read a shared MCP server's log (the user's, in Settings)",
@@ -141,7 +142,7 @@ export const REMOTE_NO = new Set(['speakSum', 'tabPath', 'canvasShot', 'wsTrashR
   'widgetMock', 'widgetCheck', ...TICKS])
 // REMOTE_OK: the page may call it; main.ts' remoteNo still refuses some by what they say (widgetSet's on, a settingsSet of
 // REMOTE_KEYS, a share with no end, a project's scripts and auto-answer rules)
-export const REMOTE_OK = new Set(['prCosts', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'wsTrashList', 'wsTrashRestore', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'promptQuestions', 'promptImprove', 'goalClear',
+export const REMOTE_OK = new Set(['unanswered', 'prCosts', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'wsTrashList', 'wsTrashRestore', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'promptQuestions', 'promptImprove', 'goalClear',
   'flowExport', 'flowImport', 'flowWaitEnd', 'signIn', 'mcpSignIn', 'keptList', 'agentVersions', 'secretKeep', 'wsSpend', 'tabBell', 'remoteKeep', 'agentCalls', 'agentLog', 'diskUsage',
   'mergeQueueStart', 'mergeQueueStop', 'archivedKeep', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet',
   ...'ping state projectAdd sampleNew sampleRm projectRm projectArchive updateIdle agentModels projectSet memoryAdd memoryRm projectFile projectTrust branches csMachines wsNew quickNew wsRm wsPeek overlapCheck wsStat wsArchive doctor hooksSeen wsFan answer unread seen show showDone browse timer browseDone wsRestore wsFork tabNew layoutSet layoutMove tabFocus uiDo todoAdd todoRm memoryCompact \

@@ -30,6 +30,7 @@ import { artBlocked, artCsp, artHostOk } from '../shared/artHosts.ts'
 import * as core from './core.ts'
 import { folderMove } from './folderMove.ts'
 import { outFetch, outProxyOk } from './outProxy.ts'
+import { unanswered, unansweredHeard, unansweredTick } from './unanswered.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
@@ -596,6 +597,7 @@ const api = {
   wsFan: p => core.wsFan(yours(core.byCaller(p))),
   // F15: your answer counted toward a rule's suggestion (askStreak.ts): the ask as it was before it's answered
   answer: async p => {
+    unansweredHeard(p?.tab) // answered: not a question it moved past (unanswered.ts)
     const t = core.state.tabs.find(x => x.id === p?.tab)
     const perm = t && core.rt.get(t.id)?.perm
     const r = await core.answer(p)
@@ -659,6 +661,7 @@ const api = {
   failDismiss: (p: In<typeof core.failDismiss>) => core.failDismiss(p), // { tab }: the Reader's and Needs you's Dismiss
   tabSnooze: (p: In<typeof core.tabSnooze>) => core.tabSnooze(p), // { tab, until? }: Needs you's ✕ (none: until it asks something new) and Snooze (a time); null: back now
   projectNetAllow: (p: In<typeof core.projectNetAllow>) => core.projectNetAllow(p), // { project, host, rm? }: a sandboxed agent's network list here (the card's Allow this domain)
+  unanswered: (p: In<typeof unanswered>) => unanswered(p), // Needs you › Unanswered: { id, answer } | { id, dismiss } | { project, days } (unanswered.ts)
   folderMove: (p: In<typeof folderMove>) => folderMove(p), // { project, path? } | { ws, path }: a project's folder moved (the view's gone): Change folder, Check again; a worktree's (folderMove.ts)
   wsRepair: (p: In<typeof core.wsRepair>) => core.wsRepair(p), // { ws, how: recreate | relink | forget }: T13, a broken worktree (the view's broken)
   tabBell: (p: In<typeof core.tabBell>) => core.tabBell(p), // { id (a tab or a target) | ws, on }: T16's one-time bell (the user's, a phone's too)
@@ -897,7 +900,7 @@ const api = {
   ship: p => shipMod.ship(p.ws, p.message, { force: p.force === true, from: p.from, ...((p.allowSecrets === true || Array.isArray(p.allowSecrets)) && { allowSecrets: p.allowSecrets === true || p.allowSecrets.map(String) }), ...(Array.isArray(p.files) && { files: p.files.map(String) }), ...(typeof p.title === 'string' && { title: p.title }), ...(typeof p.body === 'string' && { body: p.body }), draft: p.draft === true, ...(typeof p.base === 'string' && { base: p.base }), ...(Array.isArray(p.reviewers) && { reviewers: p.reviewers.map(String) }), ...(typeof p.mode === 'string' && { mode: p.mode }), ...(typeof p.proof === 'boolean' && { proof: p.proof }), ...(p.walk === true && { walk: true }) }),
   shipDraft: p => shipMod.shipDraft(p.ws),
   screen: async p => (await crossAsk(p, 'screen'), core.screen(p.target, p.lines, p.by, p.all === true)),
-  input: async (p, c) => (text(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), typed(p, String(p.tab), p.data), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
+  input: async (p, c) => (text(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
   resize: (p, c) => core.resize(p.tab, p.cols, p.rows, c),
   view: (p, c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p, c) => c && core.sessions.get(p.tab)?.detach(c),
@@ -1144,7 +1147,7 @@ const remoteNo = (method: string, p: Params) =>
 // FROM: from is the caller ({ ws, tab }); CALLER: caller is
 const FROM = new Set(['wsFork', 'prFix', 'sourceGuess', 'wsPeek', 'wsStat', 'overlapCheck', 'prLog', 'fileWeb', 'speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
   'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave', 'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm',
-  'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'prCosts', 'wsRepair', 'folderMove', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
+  'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'prCosts', 'wsRepair', 'folderMove', 'unanswered', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
   'safeOff', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'screenLock', 'presence', 'remoteLog', 'diagnostics',
   'agentContext', 'agentContextOpen', 'stateOwn', 'aiState', 'aiNew', 'aiStop', 'aiChats', 'aiOpen', 'aiChatRm', 'aiUnqueue', 'aiContinue', 'studioChatRm',
@@ -1720,6 +1723,8 @@ chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookL
   tabNew: newOk(true),
   wsSet: p => Object.keys(p ?? {}).find(k => !WS_SET.has(k)) ?? '',
   alertAnswer: p => (alertMacOnly(p) ? 'raise or remove a spend cap' : ''), // cap.ts' choices that raise it: the Mac's
+  // Needs you › Unanswered: Dismiss, or one of its choices; your own words are a message to the agent, a project's days its setting
+  unanswered: p => (p?.project !== undefined ? "a project's setting" : p?.dismiss === true || core.state.unanswered?.find(u => u.id === p?.id)?.options.includes(String(p?.answer ?? '').trim()) ? '' : 'your own words (a message to the agent)'),
 }
 const ANSWER_NO = new Set(['speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'issueComment', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
   'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm', 'uninstall', 'skillOpen', 'wsRepair', 'folderMove', 'tabBell', 'remoteKeep', 'clientLog',
@@ -2749,6 +2754,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('screensSave', screensMod.SCREEN_EVERY(), () => screensMod.screensSave(), { idle: 'slow' }) // #S1: shell tabs' screens whose output changed, kept for a restart
   ticks.register('backupTick', Number(process.env.LAKI_BACKUP_MS) || 3_600_000, () => void backupMod.backupTick(), { idle: 'keep' }) // #B2: the weekly backup, when it's due (tests: LAKI_BACKUP_MS, both the tick and the week)
   ticks.register('sweepRunning', Number(process.env.LAKI_SWEEP_MS) || 2000, core.sweepRunning, { idle: 'slow' }) // tests' shorter
+  ticks.register('unansweredTick', 2000, () => unansweredTick()) // questions an agent moved past, for Needs you › Unanswered (only projects with it on)
   ticks.register('hookTick', 30000, () => core.hookTick(), { idle: 'slow' }) // hooks not heard: a tab's strip says so
   ticks.register('shellTick', 2000, core.shellTick, { idle: 'pause' })
   ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick(), { idle: 'slow' })

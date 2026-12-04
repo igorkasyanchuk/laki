@@ -424,6 +424,14 @@ selected workspace's PR is in the status bar.
   click opens its tab), each choice *for all n* (answered one tab at a time; one that fails gets its own card back, with
   why), and *Separately* for a card each again (until the group changes). A risky or chained command, a question, a
   plan, a secret and a *don't ask again* choice are never answered for all. Not on a phone.
+- **Unanswered**: an agent that asks a question (claude's own questions, a menu with a question over it) and then goes
+  on without your answer (it carries on, or its turn ends) leaves it under *Unanswered · n* at Needs you's end, for a
+  project whose settings say so (Settings › the project › *Questions an agent moved past*: *Keep unanswered questions*,
+  and the days kept, 14 by default). Each shows the question, its workspace and when; a choice, or *Answer…* with your
+  own words, goes to that agent as a message (*Earlier you asked: … My answer: …*; queued while it works, as a reply
+  is), and ✕ dismisses it. A key or an answer of yours while it asked (an Esc too) means it was heard: nothing is kept.
+  The same question moved past again replaces the older one; asked again, it's live in Needs you and leaves the list;
+  an archived workspace's go too. Not a permission prompt, a plan to approve or a secret.
 - **Auto-answer rules**: *Always allow in this project* on a permission ask's card (the ask bar's *Always allow here*,
   the Reader's) turns its command or path into a rule of the project's, which you can edit first; from then on the
   same ask from any agent there (Claude Code's permission asks) is answered Allow as your click would, no one

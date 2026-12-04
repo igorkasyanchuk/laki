@@ -7,7 +7,7 @@
 // detail (open but for a stale one); anywhere else on a card opens the tab, whatever its state. With a card focused,
 // 1–9 answer and Enter opens.
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import type { Ask, AskExplained, TabView, View, WorkspaceView } from '../../shared/types'
+import type { Ask, AskExplained, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/ask'
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
@@ -18,7 +18,8 @@ import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
 import { isStale, STALE_AFTER } from './text'
 import { probablyDone, snoozeTimes } from '../../shared/nextStep'
-import { ask, Elapsed, Fold, Icon, type MenuItem, MidText, Num } from './ui'
+import { ago } from '../../shared/widget'
+import { ask, askText, Elapsed, Fold, Icon, type MenuItem, MidText, Num } from './ui'
 
 export type Need = { t: TabView; w: WorkspaceView }
 export type NeedsApi = {
@@ -52,6 +53,7 @@ export type NeedsApi = {
   phone?: boolean
   seenUndo?: (t: TabView) => void
   explain?: (t: TabView) => Promise<AskExplained> // a command ask's ? and E (Laki AI on): what it will do (Diff.tsx useExplain)
+  unanswered?: (id: string, o: { answer: string } | { dismiss: true }) => Promise<unknown> // Unanswered's answer or Dismiss (unanswered.ts)
 }
 
 // a phone's order and groups: asks (waiting), failures (a turn ended on an error, a limit, a sandbox's stop, a failed
@@ -99,13 +101,14 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
   const [oldOpen, setOldOpen] = useState(false) // Probably done unfolded
   const [errs, setErrs] = useState<Map<string, string>>(new Map()) // a group's answer that failed for a tab (its id and wait): its own card, with why
-  if (!given.length) return null
+  const [unOpen, setUnOpen] = useState(true) // Unanswered unfolded
+  if (!given.length && !unanswered.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
   const counts = [g.asks.length && `${g.asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
@@ -187,8 +190,46 @@ export function NeedsList({ items: given, shut, onFold, api, next, staleAfter = 
             </div>
           )}
           {oldOpen && old.map(x => card(x, true))}
+          {unanswered.length > 0 && api.unanswered && (
+            <div className="need-earlier">
+              <button type="button" className="need-earlier-head" aria-expanded={unOpen} onClick={() => setUnOpen(!unOpen)} data-tip="Questions an agent moved past before you answered: an answer here still goes to it">
+                <span className={`fold-chev${unOpen ? '' : ' shut'}`}><Icon name="chevron" size={12} /></span>
+                Unanswered · {unanswered.length}
+              </button>
+            </div>
+          )}
+          {unOpen && api.unanswered && unanswered.map(u => <UnansweredRow key={u.id} u={u} api={api} />)}
         </div>
       )}</Fold>
+    </div>
+  )
+}
+
+// a question its agent moved past (unanswered.ts): its words, where and when; a choice it offered, or your own words,
+// go to that agent as a message; Dismiss drops it
+function UnansweredRow({ u, api }: { u: Unanswered & { w: WorkspaceView }; api: NeedsApi }) {
+  const [busy, setBusy] = useState(false)
+  const go = (o: { answer: string } | { dismiss: true }) => (setBusy(true), void api.unanswered!(u.id, o).catch(() => {}).finally(() => setBusy(false)))
+  const own = () => void askText(`Answer ${api.name(u.w)}`, { text: u.question, ok: 'Send', placeholder: 'Your answer', multi: true }).then(t => t?.trim() && go({ answer: t.trim() }))
+  return (
+    <div className="need-unans" aria-busy={busy || undefined}>
+      <div className="need-unans-q">{u.question}</div>
+      <div className="muted small">
+        {api.name(u.w)} · {ago(u.at)}
+      </div>
+      <div className="need-unans-acts">
+        {u.options.slice(0, 4).map(o => (
+          <button key={o} type="button" disabled={busy} data-tip={`Send: ${o}`} onClick={() => go({ answer: o })}>
+            {o.length > 40 ? `${o.slice(0, 39)}…` : o}
+          </button>
+        ))}
+        <button type="button" disabled={busy} onClick={own}>
+          Answer…
+        </button>
+        <button type="button" className="ghost" disabled={busy} aria-label="Dismiss" data-tip="Dismiss: it leaves the list" onClick={() => go({ dismiss: true })}>
+          <Icon name="x" size={12} />
+        </button>
+      </div>
     </div>
   )
 }

@@ -309,6 +309,16 @@ claude's own dialog). The card (`Elicit.tsx`, under the tab and in Needs you) an
 values checked as their fields say, decline, cancel, or terminal (nothing printed: claude's own dialog). A newer one
 drops the older; the user's alone (AGENT_NO), remote access's page may answer.
 
+Needs you › Unanswered (`daemon/unanswered.ts`, API 257): `unansweredTick` (ticks, 2 s; only projects with
+`Project.unanswered`, the days kept) notes a waiting tab's question on screen (`s.ask()`'s `question` over its menu; a
+PermissionRequest only for claude's `AskUserQuestion`; never a plan, a secret or another tool's permission prompt); when
+the tab stops waiting with no `input` or `answer` meanwhile (`unansweredHeard`, main.ts) and is still alive, it goes into
+`state.unanswered` (the view's as is, at most 200; the same question in that workspace replaces the older, asked again
+drops it; an archived or gone workspace, a project's setting off or past its days: tidied away). `unanswered { id,
+answer }` sends *Earlier you asked: "…" My answer: …* to the tab (gone: its workspace's agent) as `send` with `whenIdle`
+and `steer`, then drops it; `{ id, dismiss }`; `{ project, days }` (0 off) is the project's setting. The user's alone
+(AGENT_NO); remote access's answer level takes Dismiss and one of its choices (main.ts' ANSWER), not your own words.
+
 ### Sessions
 
 - **Closed tabs** (⇧⌘T): `tabClose` (yours, the app's ⌘W, `laki tab close`) keeps the tab on its workspace's `closed`

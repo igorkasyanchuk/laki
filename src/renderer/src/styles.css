@@ -622,6 +622,13 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .need-earlier-head:hover { color: var(--fg); }
 .need-earlier .need-all { flex: none; font: inherit; font-size: var(--fs-1); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-m); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: var(--cur-act); }
 .need-earlier .need-all:hover { border-color: var(--muted); }
+/* Needs you › Unanswered (Needs.tsx UnansweredRow): a question an agent moved past, its choices and Answer… */
+.need-unans { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-m); background: var(--panel); }
+.need-unans-q { font-size: var(--fs-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.need-unans-acts { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.need-unans-acts button { font: inherit; font-size: var(--fs-1); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-m); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: var(--cur-act); }
+.need-unans-acts button.ghost { border-color: transparent; background: none; color: var(--muted); }
+.need-unans[aria-busy] { opacity: 0.6; }
 /* Needs you's cards in the default look and Frosted (glass or not; a themed look keeps its own shapes: looks/): no
    outline within an outline. The card a step up the panel's material, its state the glyph beside the name and, on the
    newest card only, a hairline ring in that state's color; its choices fills, the first tinted with the accent, the key

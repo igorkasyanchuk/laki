@@ -1,10 +1,10 @@
 // a project's settings (its scripts, env, folders, templates, actions), and the fields Settings' global sections share
 // with it. Settings.tsx re-exports it.
 import { type MouseEvent, useEffect, useRef, useState } from 'react'
-import { bridge } from './api'
+import { api, bridge } from './api'
 import { ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
 import { MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
-import { actionSlug, type Agent, AGENT_NAMES, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, type SecretKept } from '../../shared/types'
+import { actionSlug, type Agent, AGENT_NAMES, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, type SecretKept } from '../../shared/types'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
@@ -128,7 +128,7 @@ export function FolderField({ value, placeholder, label, onChange }: { value?: s
     </span>
   )
 }
-export type ProjectInfo = { id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean }
+export type ProjectInfo = { unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -674,6 +674,19 @@ export function ProjectSection(p: {
           </div>
         </Group>
       )}
+      <Group title="Questions an agent moved past" hint="When an agent asks something and goes on before you answer, the question waits under Needs you › Unanswered; your answer still goes to it">
+        <div className="setting-box">
+          <Switch className="switch-row" on={!!p.project.unanswered} onChange={v => void api.call('unanswered', { project: p.project.id, days: v ? (p.project.unanswered ?? UNANSWERED_DAYS) : 0 }).catch(() => {})}>
+            <Says title="Keep unanswered questions" hint="Off by default. Dismiss one, or archive its workspace, and it goes" />
+          </Switch>
+          {!!p.project.unanswered && (
+            <label className="switch-row">
+              <input type="number" min={1} max={365} value={p.project.unanswered} aria-label="Days kept" onChange={e => (d => d >= 1 && d <= 365 && void api.call('unanswered', { project: p.project.id, days: d }).catch(() => {}))(Math.round(Number(e.target.value)))} />
+              <Says title="Days kept" hint="Older ones leave the list" />
+            </label>
+          )}
+        </div>
+      </Group>
       <Group title="Scripts" hint="For workspace setup, teardown, the Run button and Run ▾'s Test, Lint, Format and Deploy; empty: the repo's .laki.json">
         <ScriptsField value={c} file={file} git={p.project.git} tab={p.script} onChange={x => setC(y => ({ ...y, ...x }))} />
       </Group>

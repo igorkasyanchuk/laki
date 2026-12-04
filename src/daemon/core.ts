@@ -1210,7 +1210,7 @@ export function view(): View {
     ...(updateIdle && { updateIdle }),
     ...(trouble && { trouble }),
     ...(safeOn() && { safe: safeView() }), // safe mode after crashes (safe.ts): MainArea's banner
-    ...(state.mergeQueues?.length && { mergeQueues: state.mergeQueues }),
+    ...(state.mergeQueues?.length && { mergeQueues: state.mergeQueues }), ...(state.unanswered && { unanswered: state.unanswered }), // unanswered.ts: Needs you › Unanswered
     ...(newerData && { newerData }),
     ...(t => t && { telegram: t })(tgView()), // Settings › Telegram: no token, no code
     ...((m => m && { managed: m })(managedView())),
