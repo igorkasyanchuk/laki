@@ -1753,7 +1753,7 @@ export function isHiddenEvent(msg: unknown, s: Seen): boolean {
   return ws(m.ws) || tab(m.tab) || off(m.project) || (!!m.wf && typeof m.wf === 'object' && off(m.wf.project)) || (!!m.to && typeof m.to === 'object' && (ws(m.to.ws) || tab(m.to.tab)))
 }
 // a view without some projects and workspaces: their tabs, layouts, today's and the digest's rows too
-const viewWithout = (v: View, off: Set<string>, gone: Set<string>): View => ({ ...v, projects: v.projects.filter(p => !off.has(p.id)), workspaces: v.workspaces.filter(w => !gone.has(w.id)), tabs: v.tabs.filter(t => !gone.has(t.workspace)), layouts: v.layouts && Object.fromEntries(Object.entries(v.layouts).filter(([k]) => !gone.has(k))), today: v.today && { ...v.today, ws: v.today.ws.filter(x => !gone.has(x.ws)) }, digest: v.digest && { ...v.digest, rows: v.digest.rows.filter(r => !gone.has(r.ws)) } })
+const viewWithout = (v: View, off: Set<string>, gone: Set<string>): View => ({ ...v, projects: v.projects.filter(p => !off.has(p.id)), workspaces: v.workspaces.filter(w => !gone.has(w.id)), tabs: v.tabs.filter(t => !gone.has(t.workspace)), layouts: v.layouts && Object.fromEntries(Object.entries(v.layouts).filter(([k]) => !gone.has(k))), today: v.today && { ...v.today, ws: v.today.ws.filter(x => !gone.has(x.ws)) }, digest: v.digest && { ...v.digest, rows: v.digest.rows.filter(r => !gone.has(r.ws)) }, unanswered: v.unanswered?.filter(u => !gone.has(u.ws)) })
 // T1: a trusted client kept to some projects (clients.ts): only those, and their scheduled tasks, runs and archived ones
 export function onlyProjects(v: View, ids: readonly string[]): View {
   const off = new Set(v.projects.filter(p => !ids.includes(p.id)).map(p => p.id))

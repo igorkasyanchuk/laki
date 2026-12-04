@@ -129,6 +129,8 @@ test('S7: Recording mode: an agent gets no private workspace, its tabs or a priv
   const r = recorded(v)
   assert.deepEqual([r.projects.map(x => x.id), r.workspaces.map(x => x.id), r.tabs.map(x => x.id), Object.keys(r.layouts!), r.today!.ws], [['p'], ['a'], ['t1'], ['a'], []])
   assert.equal(recorded({ ...v, settings: {} } as View).workspaces.length, 3, 'off: all of it')
+  const un = (ws: string) => ({ id: ws, project: 'p', ws, tab: 't', question: 'Which key?', options: [], at: 0 })
+  assert.deepEqual(recorded({ ...v, unanswered: [un('a'), un('b'), un('c')] } as View).unanswered?.map(u => u.ws), ['a'], 'Needs you › Unanswered: a private one\'s questions too')
 
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

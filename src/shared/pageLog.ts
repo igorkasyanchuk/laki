@@ -10,7 +10,7 @@ const HIDE = '[redacted]'
 const SECRET_HEADER = /^(cookie|set-cookie|authorization|proxy-authorization|x-api-key|x-auth-token|x-csrf-token)$/i
 const SECRET_KEY = /pass(word|wd|phrase)?$|secret|token|api[-_]?key|^auth$|authorization|cookie|^session$|session[-_]?id|credential|^otp$|^pin$|^cvc$|^cvv$|card[-_]?number/i
 
-export const redactHeaders = (h: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(h).map(([k, v]) => [k, SECRET_HEADER.test(k) ? HIDE : String(v)]))
+export const redactHeaders = (h: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(h).map(([k, v]) => [k, SECRET_HEADER.test(k) || SECRET_KEY.test(k) ? HIDE : String(v)])) // x-goog-api-key, x-amz-security-token… too
 
 // a body as text: JSON's and a form's secret fields hidden (at any depth), cut at BODY_MAX; other text as it is
 export function redactBody(body: string | undefined, mime = '') {
@@ -18,7 +18,8 @@ export function redactBody(body: string | undefined, mime = '') {
   const t = body.trim()
   if (/json/i.test(mime) || /^[{[]/.test(t)) {
     try {
-      const hide = (v: unknown): unknown => (Array.isArray(v) ? v.map(hide) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEY.test(k) && x !== null && typeof x !== 'object' ? HIDE : hide(x)])) : v)
+      // under a secret key every value is hidden, in a list or deeper too ({"api_keys": ["sk-…"]})
+      const hide = (v: unknown, secret = false): unknown => (Array.isArray(v) ? v.map(x => hide(x, secret)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, hide(x, secret || SECRET_KEY.test(k))])) : secret && v !== null ? HIDE : v)
       return cut(JSON.stringify(hide(JSON.parse(t))))
     } catch {} // not JSON after all: as text
   }

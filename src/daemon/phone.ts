@@ -15,6 +15,7 @@ import { flowHooks } from './schedule.ts'
 import { redact } from './share.ts'
 import { tgAnswers, tgDone, tgOn, tgPush } from './telegram.ts'
 import { register } from './ticks.ts'
+import { unansweredHeard } from './unanswered.ts'
 
 // a push to your phone (push.ts, telegram.ts) for a turn that waits or is done: once per state change of a tab (pushed: what went
 // since it last ran; view() clears it), never for a muted tab or workspace, nor a private one in Recording mode
@@ -215,6 +216,7 @@ export async function takeTap(tap: Tap, tg = false): Promise<string | undefined>
   const o = now && JSON.stringify(now.options) === a.key ? now.options.find(x => x.n === tap.n) : undefined
   if (!o) return done(undefined) // it moved on
   const perm = rtOf(a.tab).perm // the ask as it was, for F15's count (askStreak.ts), as main.ts' answer does
+  unansweredHeard(a.tab) // answered: not a question it moved past (unanswered.ts), as main.ts' answer does
   return answer({ tab: a.tab, n: o.n, label: o.label }).then(
     r => (answered(state.tabs.find(t => t.id === a.tab)?.workspace, perm, r.picked), touched(a.tab), log(`answered ${a.tab} from the phone: ${o.label}`), done(`Picked: ${r.picked}`)), // touched: yours, as main.ts' answer has it
     e => void (log(`answer from the phone ${a.tab}: ${e.message}`), done(undefined)),

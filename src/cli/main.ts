@@ -607,7 +607,7 @@ async function main() {
           : op === 'viewport' ? { text: more.join(' ') }
           : op === 'drag' ? { selector: more[0], to: more[1] }
           : op === 'scroll' ? { selector: more.join(' ') || undefined, px: by, edge: typeof f.to === 'string' ? f.to : undefined }
-          : op === 'console' || op === 'network' ? { keep: f.keep === true || undefined, ...(op === 'network' && { failed: f.failed === true || undefined, n: f.id === undefined ? undefined : Number(f.id) }) }
+          : op === 'console' || op === 'network' ? { keep: f.keep === true || undefined, ...(op === 'network' && { failed: f.failed === true || undefined, n: f.id === undefined ? undefined : Number(String(f.id).replace(/^#/, '')) }) }
           : op === 'tabs' ? { act: more[0] ?? 'list', ...(more[0] === 'new' ? { url: more[1] } : more[1] !== undefined && { n: Number(more[1]) }) }
           : {}
         return { op, ...p, expect: typeof f['expect-url'] === 'string' ? f['expect-url'] : undefined } // refused, nothing done, when the page isn't that

@@ -13,6 +13,8 @@ test('page log: cookies, auth and a body’s secret fields redacted; other text 
   })
   assert.equal(redactBody('{"email":"a@b.co","password":"hunter2","user":{"api_key":"k","name":"Ann","author":"Bo"}}', 'application/json'), '{"email":"a@b.co","password":"[redacted]","user":{"api_key":"[redacted]","name":"Ann","author":"Bo"}}')
   assert.equal(redactBody('[{"token":"t","n":1}]'), '[{"token":"[redacted]","n":1}]', 'JSON by its look too')
+  assert.equal(redactBody('{"api_keys":["sk-1"],"session":{"id":3},"ok":[1],"token":null}'), '{"api_keys":["[redacted]"],"session":{"id":"[redacted]"},"ok":[1],"token":null}', 'under a secret key: in a list or deeper too')
+  assert.deepEqual(redactHeaders({ 'x-goog-api-key': 'k', 'api-key': 'k', 'x-amz-security-token': 't', Accept: '*/*' }), { 'x-goog-api-key': '[redacted]', 'api-key': '[redacted]', 'x-amz-security-token': '[redacted]', Accept: '*/*' })
   assert.equal(redactBody('email=a%40b.co&password=x+y&name=Ann+Lee', 'application/x-www-form-urlencoded'), 'email=a@b.co&password=[redacted]&name=Ann Lee')
   assert.equal(redactBody('{not json', 'application/json'), '{not json')
   assert.equal(redactBody('plain text'), 'plain text')
