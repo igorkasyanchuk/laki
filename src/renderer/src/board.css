@@ -1,4 +1,14 @@
 /* The board's page (Board.tsx): out of the window's first load, it loads with the page (npm run size) */
+/* from styles.css, in its order, before this file's own */
+.board-more { display: grid; place-items: center; width: 20px; height: 18px; margin: -2px -4px -2px 0; padding: 0; border: none; background: none; border-radius: var(--r-s); color: var(--muted); cursor: var(--cur-act); opacity: 0; }
+@media (hover: none) { .board-more { opacity: 1; } }
+.board-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.board-name { min-width: 0; padding: 0; border: none; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: var(--cur-act); }
+button.board-name:hover { background: none; }
+.board-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: hidden; }
+.board-last { font-size: var(--fs-2); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.board-queue { margin-left: auto; font: inherit; font-size: var(--fs-1); font-weight: 600; padding: 0 var(--sp-3); height: var(--h-s); border-radius: var(--r-pill); display: inline-flex; align-items: center; white-space: nowrap; max-width: 100%; } /* the Merge column's Merge in order (n) */
+.board-queue-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long project name cut, the count kept */
 .narrow .board-col.empty h3 { writing-mode: horizontal-tb; }
 .board-col h3 { margin: 0 0 2px; font-size: var(--fs-2); font-weight: 600; color: var(--muted); display: flex; gap: var(--sp-3); }
 .board-count { font-weight: 400; }

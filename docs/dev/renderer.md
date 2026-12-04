@@ -134,7 +134,7 @@ are tested in `test/units-more.test.ts`.
   KB in 12 after; the first sidebar row painted at 177–219 ms before, 179–210 ms after (the parse saved is within the
   noise). The board's own chunk is 11 KB, but its import of the AI page's `Thumbs` kept that one in the first load.
   Their CSS too (`npm run size`): a styles.css rule that only one lazy page draws is in that page's own file
-  (`ai.css`, `extension.css`, `uikit.css`, `schedules.css`, `board.css`, `review.css`), imported by it, so it loads
+  (`ai.css`, `extension.css`, `uikit.css`, `schedules.css`, `board.css`, `review.css`, `settings.css`, `project.css`), imported by it, so it loads
   with its chunk, after styles.css, components.css and looks-base.css (a look's file may come after). A rule moves only when no rule of the same
   specificity after it styles the same element (Glass's `:is(input, select, textarea)` beat `.kit-edit textarea` only
   by coming later; `.ai-shimmer`'s reduced-motion override follows it): those stay in styles.css. `test/css.test.ts`

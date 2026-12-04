@@ -1,4 +1,23 @@
 /* An extension's page (Extension.tsx): out of the window's first load, it loads with the page (npm run size) */
+/* from styles.css, in its order, before this file's own */
+.ext-where { position: absolute; top: 10px; left: 12px; }
+.ext-button { width: 200px; height: var(--h-l); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--side); overflow: hidden; }
+.ext-full { position: relative; display: flex; flex-direction: column; height: 420px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--bg); box-shadow: var(--lift-3); } /* drawn as the window it opens in */
+.dt-chev { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; padding: 0; border: 0; background: none; color: var(--muted); }
+.dt-key, .dt-val, .dt-each { padding: 0 var(--sp-2); border: 0; border-radius: var(--r-xs); background: none; color: var(--fg); font: inherit; cursor: var(--cur-act); }
+.dt-key:hover, .dt-val:hover, .dt-each:hover { background: var(--sel); } .dt-val { overflow: hidden; color: var(--accent); text-overflow: ellipsis; white-space: nowrap; }
+.dt-each { color: var(--muted); font-size: var(--fs-1); } .dt-key:disabled, .dt-val:disabled { cursor: default; opacity: 0.6; }
+.b-kit { max-height: 72vh; overflow: auto; } .b-group summary { padding: var(--sp-2) 0; cursor: var(--cur-act); font-weight: 600; }
+.b-add { display: block; width: 100%; margin: var(--sp-1) 0; text-align: left; font-family: var(--mono); }
+.b-outline { margin: 0; padding: 0; list-style: none; }
+.b-problems { margin: var(--sp-4) 0 0; padding-left: var(--sp-6); }
+.b-side { display: flex; flex-direction: column; gap: var(--sp-3); max-height: 72vh; overflow: auto; }
+.b-field { display: flex; flex-direction: column; gap: var(--sp-1); } .b-label { font-family: var(--mono); font-size: var(--fs-1); color: var(--muted); }
+.ext-json { min-height: 320px; resize: vertical; font-size: var(--fs-2); line-height: 1.45; white-space: pre; tab-size: 2; }
+.ext-run-more pre { margin: 0; max-height: 220px; overflow: auto; padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); font-size: var(--fs-1); white-space: pre-wrap; }
+.ext-steps > li { display: flex; gap: var(--sp-4); padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--bg); }
+.ext-ai-hello > svg { color: var(--accent-ink); }
+.ext-ai-runs pre { margin: 0; padding: var(--sp-4) var(--sp-4); max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); font-size: var(--fs-2); white-space: pre-wrap; word-break: break-word; }
 .ext-chat { min-height: 0; display: flex; border-left: 1px solid var(--line); background: var(--side); }
 .ext-ai-off { margin: auto; display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); max-width: 280px; padding: 24px; text-align: center; color: var(--muted); }
 .ext-ai-off > b { color: var(--fg); }

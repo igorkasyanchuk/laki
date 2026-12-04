@@ -1,4 +1,21 @@
 /* Scheduled tasks' page (Schedules.tsx): out of the window's first load, it loads with the page (npm run size) */
+/* from styles.css, in its order, before this file's own */
+.nw-chips { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: 0; border: none; background: none; }
+.nw-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sched-arch-head, .sched-arch-head:hover { background: none; border: 0; padding: 0; color: inherit; cursor: var(--cur-act); align-items: center; }
+.sched-paused { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); border: 1px solid color-mix(in srgb, var(--error) 40%, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--error) 8%, transparent); color: var(--fg); } /* T6: a task off after failing, with Fix */
+.sched-paused > span { flex: 1; min-width: 0; }
+.sched-paused > svg { color: var(--error); flex: none; }
+.sched-event { margin-top: 0; }
+/* Grouped (Schedules.tsx): its groups' heads, a row picked (⌘/⇧-click) or dragged over a head */
+.grp > * + * { border-top: 1px solid var(--line); }
+.grp-row[draggable] { cursor: default; }
+.grp-bar { position: sticky; bottom: 12px; z-index: 2; margin: 8px 0 0; box-shadow: var(--lift-2); } /* under the list: picking never moves the rows */
+.grp-bar button { font-size: var(--fs-2); padding: var(--sp-1) var(--sp-4); }
+/* T9: the tasks that run after one, under it, a step in */
+.sched-deps { margin-left: var(--sp-6); padding-left: var(--sp-4); border-left: 1px solid var(--line); }
+.sched-example { display: flex; align-items: center; gap: var(--sp-4); width: 100%; padding: var(--sp-4) var(--sp-4); border: 1px dashed var(--line); border-radius: var(--radius); background: none; color: var(--fg); text-align: left; cursor: var(--cur-act); }
+.sched-examples-head { margin-top: 14px; }
 .sched-arch-head h3 { margin: 0; }
 .sched-form { display: flex; flex-direction: column; gap: var(--sp-4); }
 .sched-form .nw-composer textarea { min-height: 76px; }

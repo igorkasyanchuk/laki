@@ -1,4 +1,22 @@
 /* The project page's own (Project.tsx, lazy: out of the first load) */
+/* from styles.css, in its order, before this file's own */
+.actions-only { display: flex; align-items: center; gap: var(--sp-4); } /* Settings › Actions' filter */
+.actions-only select { flex: none; width: auto; min-width: 160px; }
+.scripts-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.scripts-box { position: relative; }
+.scripts-box textarea { font-family: var(--mono); font-size: var(--fs-2); line-height: 1.5; min-height: 120px; padding-bottom: 26px; white-space: pre; overflow-x: auto; }
+.notes-field { width: 100%; box-sizing: border-box; resize: vertical; font-size: var(--fs-2); line-height: 1.5; }
+.pp-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); }
+.mem-head { display: flex; align-items: baseline; gap: var(--sp-4); margin-top: 8px; } /* Memory's two lists: yours, and what agents learned */
+.mem-log { display: flex; flex-direction: column; gap: var(--sp-2); margin: 4px 0 10px; font-size: var(--fs-2); }
+.mem-log summary { cursor: var(--cur-act); color: var(--muted); }
+.mem-log-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5); padding: var(--sp-3) 0 var(--sp-3) var(--sp-5); }
+.mem-log-cols ul { margin: 4px 0 0; padding-left: var(--sp-6); }
+.mem-log-cols li { margin: 2px 0; }
+.iso { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); } /* F7: Settings › a project › Isolation */
+.iso-var { display: flex; align-items: baseline; gap: var(--sp-4); } .iso-var code { flex: none; min-width: 22ch; font: var(--fs-2) var(--mono); }
+.iso-eg { margin-top: var(--sp-2); } .iso-eg-head { display: flex; align-items: center; justify-content: space-between; }
+.iso-eg pre { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-m); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* its top (Project.tsx Hero): the mark in a tile, the name (pagetitle.css' large one, glass heads only), chips under it */
 .page-body > .pp-hero { display: flex; align-items: center; gap: var(--sp-4); margin-top: 0; margin-bottom: var(--sp-6); width: 100%; } /* from the top: styles.css' .page-body > * centers a page both ways, and its two parts gave the hero all the room above (a short tab's content at the bottom) */ /* as wide as the page's column (.page-body > *) */
 .pp-mark { flex: none; display: grid; place-items: center; width: calc(var(--h-l) * 1.5); height: calc(var(--h-l) * 1.5); border-radius: var(--r-l); background: color-mix(in oklab, var(--accent) 12%, var(--panel)); border: 1px solid var(--line); box-shadow: var(--lift-1); }

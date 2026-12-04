@@ -1,4 +1,79 @@
 /* the Settings page's own rules (it loads as it opens: out of the window's first load, npm run size) */
+/* from styles.css, in its order, before this file's own */
+.bg-pick { gap: var(--sp-4); flex-wrap: wrap; align-items: center; } /* Settings › Appearance › Background image */
+.hdr-probe { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-2) 0; }
+.hdr-swatch { flex: none; width: var(--h-m); height: var(--h-m); border-radius: var(--r-m); border: 1px solid var(--line); }
+.hdr-bright { background: var(--sdr-white); }
+@media (dynamic-range: high) { .hdr-bright { background: color(srgb-linear 4 4 4); dynamic-range-limit: no-limit; } }
+.wc-title { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; flex: 1; }
+.wc-name { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; } .wc-name b { font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* its name as a field: the bold text until hovered (a faint box) or typed in (the input's own focus ring) */
+.wc-name-input { min-width: 0; max-width: 100%; margin: -3px 0 -3px -6px; padding: var(--sp-1) var(--sp-3); border: 1px solid transparent; border-radius: var(--r-m); background: transparent; color: var(--fg); font: inherit; font-size: var(--fs-4); font-weight: 700; text-overflow: ellipsis; }
+.wc-name-input:hover:not(:focus) { border-color: var(--line); cursor: text; }
+.wc-acts { display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
+.wc-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
+.wc-desc { margin-top: -6px; }
+.wc-sec-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding: var(--sp-4) var(--sp-5) var(--sp-4); }
+.wc-sec-head b { font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.wc-hours { width: 220px; }
+.wc-where-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.pm-sidebar, .pm-main { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.pm-body { flex: 1; display: flex; gap: var(--sp-2); min-height: 0; }
+.wc-every { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.wc-every input { width: 64px; padding: var(--sp-2) var(--sp-3); }
+.wo-bool { justify-content: center; }
+.wo-secret { display: flex; gap: var(--sp-3); } .wo-secret input { flex: 1; min-width: 0; }
+.client-log { margin-top: var(--sp-2); }
+.rail-buttons { display: flex; flex-direction: column; gap: var(--sp-4); }
+.rail-grip { width: 12px; flex: none; color: var(--muted); cursor: grab; font-size: var(--fs-1); letter-spacing: -2px; }
+/* themes (Settings → Appearance) */
+.theme-find { max-width: 320px; position: sticky; top: 0; z-index: 2; } /* in sight while the themes scroll */
+.ext-find { width: 100%; } /* Settings › Extensions' search: in the page's flow, never over its rows */
+.themes-head { margin: 4px 0 -4px; font-size: var(--fs-2); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.sim-dev-head { font-size: var(--fs-1); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; padding: var(--sp-4) 0 var(--sp-1); }
+.sim-dev-head:first-of-type { padding-top: var(--sp-1); }
+.sim-dev-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); flex: none; cursor: var(--cur-act); }
+.storage-use { display: flex; align-items: center; gap: var(--sp-4); margin: 8px 0 4px; } /* General › Storage's size, Refresh, Show in Finder */
+/* Settings › Terminal: the preview on top, its summary and Reset beside the title; a segment's glyph (the cursor's shape) */
+.term-top-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-5); }
+.term-top-head button { flex: none; display: inline-flex; align-items: center; gap: var(--sp-3); }
+.seg-glyph { display: inline-block; width: 1em; margin-right: 5px; font-family: var(--mono); color: var(--accent-ink); }
+.term-font-name { width: 220px; }
+/* Settings › General › Developer: the CLI's links under its row */
+.custom-css { width: 100%; min-height: 96px; resize: vertical; font-size: var(--fs-2); tab-size: 2; } /* Appearance › Custom CSS */
+.cli-row { align-items: center; } /* its buttons as tall as a button, not as the words beside them (Updates' too) */
+.cli-links { display: flex; gap: var(--sp-5); margin-top: 3px; }
+.cli-links a { color: var(--accent-ink); }
+/* Settings › General › Updates: the newest release's notes, scrolled past a few lines */
+.update-notes { max-height: 220px; overflow: auto; margin: 2px 0 10px; padding: var(--sp-4) var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-l); font-size: var(--fs-3); }
+.update-notes > a { color: var(--accent-ink); }
+.update-bar { display: block; width: 100%; margin: var(--sp-2) 0 var(--sp-4); accent-color: var(--accent); } /* an AppImage's download: its bytes so far */
+.update-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2) var(--sp-5); margin: 0; padding-top: var(--sp-4); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.update-foot > a { color: var(--accent-ink); white-space: nowrap; }
+/* Settings › Release notes: a card per version, Next (the coming one) in the accent */
+.release-notes > div > h2 { margin: 22px 0 8px; padding-top: var(--sp-6); border-top: 1px solid var(--line); font-size: var(--fs-4); }
+.release-notes > div > h2:first-child { margin-top: 4px; padding-top: 0; border-top: none; }
+.release-notes li { margin: 3px 0; line-height: 1.5; }
+.sched-desc { overflow: hidden; text-overflow: ellipsis; } /* Settings › Extensions: what one shows, one line */
+.find-hit { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; color: var(--fg); }
+.side-styles { margin-bottom: 8px; }
+.icon-pack-strip { display: flex; gap: var(--sp-4); }
+.wc-when { display: flex; flex-wrap: wrap; gap: var(--sp-3); } .wc-when input { width: 140px; }
+/* Settings › Tunnels' setup: numbered, a command each where there is one */
+.tunnel-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-5); }
+.tunnel-steps > li { display: flex; gap: var(--sp-4); }
+.tunnel-steps > li > div { flex: 1; min-width: 0; }
+.tunnel-steps p { margin: 2px 0 0; }
+.managed-box { border-left: 3px solid var(--waiting); margin-bottom: 12px; } /* Settings: a managed policy's locks (policy.ts) */
+/* U10: Settings' Basic | All, and Basic's view: only its cards (Shown), none of the sections' own heads and notes */
+.settings-view { display: flex; margin: 4px 0 8px; }
+.settings-view button { flex: 1; }
+.mic-test { display: flex; flex-direction: column; gap: var(--sp-3); }
+.mic-test-rec { color: var(--error); font-variant-numeric: tabular-nums; }
+.mic-test-level { width: 34px; height: 18px; } .mic-test-level > i { width: 5px; }
+.mic-test-audio { width: 100%; max-width: 420px; height: 32px; }
+.sees-skills > summary { cursor: var(--cur-act); } .sees-skills > summary > h4 { display: inline; }
 /* S18: Settings › General › Storage: the hosts the artifacts viewer's Always allow added */
 .art-hosts-list { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
 .art-hosts-list .chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 1px var(--sp-2) 1px var(--sp-4); border-radius: var(--r-pill); background: var(--sel); font-size: var(--fs-2); }
