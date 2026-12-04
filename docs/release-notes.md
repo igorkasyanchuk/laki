@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.77.0 · Dec 4, 2026
 
 - Markdown files as a rendered diff: in Changes and the Review tab, the eye on a `.md` file shows the page as it reads, added blocks green, removed ones red and changed words marked inside the sentence; comments still work
 - Agents read the agent browser's console and network log: `laki browser console`, `laki browser network --failed` and `--id` for one request's headers and bodies, with cookies, auth headers and passwords redacted
