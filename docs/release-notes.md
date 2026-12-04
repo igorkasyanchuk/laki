@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- With an Outbound proxy set, pictures in pages and quota sources go through it too, never direct
 - An Outbound proxy's password is kept in the Keychain, not in Laki's state file; backups made before this update may still hold it
 
 ## 0.77.0 · Dec 4, 2026

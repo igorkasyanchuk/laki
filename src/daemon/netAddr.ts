@@ -1,12 +1,14 @@
 // L7: an address on the internet, by what a name resolves to, not by the name: the picture proxy (main.ts imgPage)
 // looks a host up, refuses it when any of its addresses is this Mac's, a private network's or none, then connects to the
-// address it checked (a second lookup can't answer otherwise: DNS rebinding). Pure but for the lookup: test/net-addr.test.ts
+// address it checked (a second lookup can't answer otherwise: DNS rebinding); with an Outbound proxy, through it by name
+// (getPublic). Pure but for the lookup and the proxy setting: test/net-addr.test.ts
 import type { LookupAddress } from 'node:dns'
 import { lookup } from 'node:dns/promises'
 import { request } from 'node:https'
 import type { IncomingMessage } from 'node:http'
-import { BlockList, isIP } from 'node:net'
+import { BlockList, isIP, type Socket } from 'node:net'
 import { inRig } from './dir.ts'
+import { proxyVia } from './outProxy.ts'
 
 // loopback, private, link-local, CGNAT, unique local, unspecified ("this network"), multicast, documentation, Teredo
 // (2001::/32: an IPv4 inside, obfuscated) and NAT64's local-use 64:ff9b:1::/48; BlockList checks an IPv4 mapped in IPv6
@@ -57,10 +59,26 @@ export async function publicAddr(host: string, look: Look = looks): Promise<Look
   return all[0]
 }
 
-// GET an https URL at the address publicAddr checked: the name stays the TLS server name and the Host header
+// GET an https URL at the address publicAddr checked: the name stays the TLS server name and the Host header.
+// Settings' Outbound proxy set (outProxy.ts proxyVia): never direct, a CONNECT to the host by name through it, after
+// the checks a name still allows: no IP literal of a private or loopback range, no localhost name, and a name this
+// Mac resolves to such an address refused too (one it can't resolve: the proxy may). The address the proxy itself
+// resolves isn't checked: accepted, as the proxy is the user's own choice of exit for Laki's requests (what it reaches
+// is what they chose it to reach), and pinning needs a lookup the proxy's network may not answer the same
 export async function getPublic(u: string, signal: AbortSignal, headers: Record<string, string>): Promise<IncomingMessage> {
   const url = new URL(u)
   if (url.protocol !== 'https:') throw new Error('https only')
+  const via = proxyVia()
+  if (via) {
+    const h = url.hostname.replace(/^\[|\]$/g, '')
+    const no = isIP(h) ? addrPrivate(h) : /(^|\.)localhost\.?$/i.test(h) || (await looks(h).catch(() => [])).some(a => addrPrivate(a.address))
+    if (no) throw new Error(`${url.hostname} isn't on the internet`)
+    return new Promise((ok, fail) => {
+      const req = request(url, { signal, headers, createConnection: ((_o: unknown, cb: (e: Error | null, s?: Socket) => void) => via.connect({ hostname: h, port: url.port, protocol: 'https:' }, cb)) as never }, ok)
+      req.on('error', e => fail(e.name === 'AbortError' ? e : via.fail(url.hostname, e)))
+      req.end()
+    })
+  }
   const at = await publicAddr(url.hostname)
   return new Promise((ok, fail) => {
     const req = request(url, { signal, headers, lookup: (_h, o, cb) => (o.all ? cb(null, [at]) : cb(null, at.address, at.family)) }, ok)

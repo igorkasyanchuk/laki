@@ -6,7 +6,7 @@
 // the launch environment's (Node's own dispatcher). One with a user or password is kept out of state.json (envKeys.ts,
 // as the webhook's URL); the store not giving it back: requests fail, never direct. This Mac's own addresses always go direct. Not the wrapper sandbox's
 // proxy (netProxy.ts), which is the agents'. The app's own update check: main's update.ts, its own session's proxy.
-// ponytail: netAddr's getPublic (a page's https picture, a quota source's numbers: pinned to the address it checked) goes direct
+// netAddr's getPublic (a page's https picture, a quota source's numbers) goes through it too (proxyVia), by name.
 import net from 'node:net'
 import tls from 'node:tls'
 import { log, state } from './core.ts'
@@ -94,8 +94,7 @@ export function outFetch() {
     () => {},
   )
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
-    const url = typeof state.settings?.outProxy === 'string' ? state.settings.outProxy.trim() : ''
-    if (!url && outProxyUnread()) throw new Error("the outbound proxy's address (it has a password) couldn't be read from the Keychain: open Laki's window, or set it again in Settings › General")
+    const url = proxyNow()
     if (!url) return plain(input, init)
     let host = ''
     try {
@@ -109,9 +108,24 @@ export function outFetch() {
     } catch (e) {
       const err = e as Error & { cause?: Error }
       if (err.name === 'AbortError' || err.name === 'TimeoutError') throw e
-      const why = err.cause?.message || err.message
-      log(`outbound proxy ${where(proxyUrl(url))}: ${host}: ${why}`)
-      throw new Error(`through the outbound proxy ${where(proxyUrl(url))}: ${why}`, { cause: err.cause ?? err })
+      throw failed(url, host, err.cause ?? err)
     }
   }
+}
+// the setting's proxy, '' none; one the key store didn't give back fails (envKeys.ts), never direct
+function proxyNow() {
+  const url = typeof state.settings?.outProxy === 'string' ? state.settings.outProxy.trim() : ''
+  if (!url && outProxyUnread()) throw new Error("the outbound proxy's address (it has a password) couldn't be read from the Keychain: open Laki's window, or set it again in Settings › General")
+  return url
+}
+// a request through it that failed: logged, and said the same way wherever it was made (never its password)
+function failed(url: string, host: string, e: Error) {
+  log(`outbound proxy ${where(proxyUrl(url))}: ${host}: ${e.message}`)
+  return new Error(`through the outbound proxy ${where(proxyUrl(url))}: ${e.message}`, { cause: e })
+}
+// netAddr's getPublic while a proxy is set: a connection to the site through it (TLS to the site inside), and its
+// errors said as outFetch's; undefined: none set
+export function proxyVia(): { connect: Connect; fail: (host: string, e: Error) => Error } | undefined {
+  const url = proxyNow()
+  return url ? { connect: tunnel(proxyUrl(url)), fail: (host, e) => failed(url, host, e) } : undefined
 }

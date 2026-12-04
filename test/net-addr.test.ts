@@ -1,11 +1,13 @@
 // L7: the picture proxy's address check (daemon/netAddr.ts): this Mac's, a private network's, none, by what a name
 // resolves to. No daemon: test:fast (api.test.ts has the proxy's refusal of a name that resolves to 127.0.0.1)
 import assert from 'node:assert/strict'
+import net from 'node:net'
 import { test } from 'node:test'
 import { PassThrough } from 'node:stream'
 import type { IncomingMessage } from 'node:http'
 import { addrPrivate, getFollow, getPublic, localUrl, publicAddr } from '../src/daemon/netAddr.ts'
 import { quotaGet } from '../src/daemon/usage.ts'
+import { state } from '../src/daemon/core.ts'
 
 test("addrPrivate: loopback, private, link-local, CGNAT, unique local, unspecified, IPv4 in IPv6; the internet's goes", () => {
   for (const a of ['127.0.0.1', '127.9.9.9', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '100.127.255.255', '0.0.0.0', '::', '::1', 'fc00::1', 'fd12:3456::1', 'fe80::1', 'febf::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1', '::ffff:7f00:1', 'not an address', ''])
@@ -88,4 +90,27 @@ test("a quota source moved to another host: an error on its row, its token never
 test("localUrl: this Mac by the URL's parsed host, never a userinfo's localhost@ or a URL that won't parse", () => {
   for (const u of ['http://localhost:3000/x', 'https://127.0.0.1/', 'http://[::1]:8080/a']) assert.equal(localUrl(u), true, u)
   for (const u of ['https://localhost:1@evil.example/', 'https://localhost.evil.example/', 'http://{{config.host}}/', 'file://localhost/etc/hosts', 'localhost:3000']) assert.equal(localUrl(u), false, u)
+})
+
+// Settings' Outbound proxy set: getPublic goes through its CONNECT by name, never direct; https only and no IP literal
+// of a private range or localhost name still refused before the proxy sees anything; the proxy down: outFetch's words
+test('getPublic with an Outbound proxy: a CONNECT by name through it, the name checks kept, its failure said as outFetch says it', async t => {
+  const asked: string[] = []
+  const proxy = net.createServer(c => c.once('data', d => (asked.push(d.toString('latin1').split('\r\n')[0]), c.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'))))
+  const port = await new Promise<number>(r => proxy.listen(0, '127.0.0.1', () => r((proxy.address() as net.AddressInfo).port)))
+  t.after(() => (proxy.close(), (state.settings = undefined)))
+  state.settings = { outProxy: `http://127.0.0.1:${port}` }
+  const sig = new AbortController().signal
+  // far.example.invalid resolves nowhere: direct would fail on its lookup; the proxy gets the name instead
+  await assert.rejects(getPublic('https://far.example.invalid/pic.png', sig, {}), /^Error: through the outbound proxy 127\.0\.0\.1:\d+: .*502/)
+  assert.deepEqual(asked, ['CONNECT far.example.invalid:443 HTTP/1.1'])
+  for (const u of ['http://far.example.invalid/', 'https://127.0.0.1/', 'https://[::1]/', 'https://10.0.0.5/', 'https://localhost/', 'https://a.localhost/'])
+    await assert.rejects(getPublic(u, sig, {}), /https only|isn't on the internet/, u)
+  assert.equal(asked.length, 1, 'none of them reached the proxy')
+  // the proxy down: the same words as outFetch's
+  await new Promise(r => proxy.close(r))
+  await assert.rejects(getPublic('https://far.example.invalid/', sig, {}), /^Error: through the outbound proxy 127\.0\.0\.1:\d+: /)
+  // none set: as before (the name's own lookup fails)
+  state.settings = {}
+  await assert.rejects(getPublic('https://far.example.invalid/', sig, {}), (e: Error) => !/outbound proxy/.test(e.message))
 })

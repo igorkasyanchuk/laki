@@ -199,7 +199,7 @@ time and AI money per run (`budget: 60 min, $5`).
   (extensions, scheduled tasks, workflows, the PR and port scans) until you pick on its banner: *Turn on without* what
   ran before the crash, or *Turn everything on*. Terminals and agents work meanwhile.
 - **Outbound proxy** (Settings › General): Laki's own requests (Laki AI, plan limits, prices, phone pushes, Telegram,
-  the update check) through `http://[user:password@]host:port`, from the next request on; terminals and agents keep
+  pictures in pages, quota sources, the update check) through `http://[user:password@]host:port`, from the next request on; terminals and agents keep
   their own environment. A proxy that's down makes them fail and say so, never go around it.
 - **PR and issue links in answers**: in Reader, #812, owner/repo#12, *PR 812* and *PRs 812 and 815* in an agent's answer
   link to the project's PRs and issues on GitHub, with the hover card (state, checks, author).
