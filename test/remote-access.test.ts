@@ -391,12 +391,14 @@ test('D8: a self-check of its address at start, every 5 minutes (test clock) and
   assert.deepEqual([first.ok, first.what, typeof first.ms], [true, 'its public address', 'number'])
   await until(() => caf().length === 1, 'caffeinate held for remote access: no agent works')
   assert.match(caf()[0], /^caffeinate -i -w \d+$/)
-  // on battery: let go, unless Always
-  writeFileSync(join(rig.home, 'power'), "Now drawing from 'Battery Power'\n")
-  await rig.rpc('remoteTick', { now: Date.now() })
-  await until(() => caf().at(-1) === 'caffeinate stopped', 'let go on battery')
-  await rig.rpc('settingsSet', { remoteAwake: 'always' })
-  await until(() => caf().filter(l => l.startsWith('caffeinate -i')).length === 2, 'held again: Always')
+  // on battery: let go, unless Always (pmset is read on a Mac only: remote.ts power())
+  if (process.platform === 'darwin') {
+    writeFileSync(join(rig.home, 'power'), "Now drawing from 'Battery Power'\n")
+    await rig.rpc('remoteTick', { now: Date.now() })
+    await until(() => caf().at(-1) === 'caffeinate stopped', 'let go on battery')
+    await rig.rpc('settingsSet', { remoteAwake: 'always' })
+    await until(() => caf().filter(l => l.startsWith('caffeinate -i')).length === 2, 'held again: Always')
+  }
   // failing: once is said in the view only; twice, the app is told and its tunnel starts again
   status = 502
   const app = await connect(rig)
