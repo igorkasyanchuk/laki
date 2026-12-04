@@ -345,7 +345,7 @@ export function load() {
   // Check for updates (on unless false): one saved off before 0.33 is back on, once; turned off after that, it stays off
   if (!state.updatesOn && state.settings?.updateCheck === false) delete state.settings.updateCheck
   state.updatesOn = true
-  // U1, U2: a new install starts small: the rail's Projects, Board, Schedule, AI and Settings, no achievements game. LABS'
+  // U1, U2: a new install starts small: the rail's Projects, Board, Schedule, Workflows, Terminal, Browser, AI and Settings, no achievements game. LABS'
   // pages and buttons are saved off, each still its own switch (Settings › General › Pages; its Labs switch: all at
   // once). One from before keeps what it had: labs true, once. A test's daemon (dir.ts' inRig) leaves it all alone, the
   // tests being of those pages, unless LAKI_TEST_LEAN=1
@@ -374,6 +374,10 @@ export function load() {
   if (!had && state.settings?.sandboxNew === undefined && (!inRig() || process.env.LAKI_TEST_LEAN === '1')) state.settings = { ...state.settings, sandboxNew: true }
   if (state.settings?.labs === undefined && (!inRig() || process.env.LAKI_TEST_LEAN === '1'))
     state.settings = { ...state.settings, labs: had, ...(!had && { ...Object.fromEntries(LABS.map(k => [k, false])), achievements: { off: true }, theme: 'laki', themeAuto: true, themeLight: 'laki-light', themeDark: 'laki', ...(process.platform === 'darwin' && { design: 'frosted' }), ...NEW_DEFAULTS }) } // B2: Laki's own theme pair, light or dark as the system is, with its orange (macOS's accent color is a click away in Appearance), on a Mac the Frosted design
+  // Workflows and the rail's Terminal and Browser are core, out of Labs: an install that saved them off (a new install's
+  // Labs off, or a switch) has them on once; after that each switch is the user's
+  if (!state.coreOn && state.settings) for (const k of ['workflows', 'railShells', 'railBrowsers'] as const) if (state.settings[k] === false) delete state.settings[k]
+  state.coreOn = true
   slugActions() // actions from before slugs
 }
 

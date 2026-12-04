@@ -1387,8 +1387,9 @@ Laki was built twice while the stack was picked; the Go + Wails build is now its
 and nothing here keeps it in step. Many renderer files were
 shared with it: some class and variable names in `looks/` and `themes.ts` are its, and harmless here.
 
-Labs (U1): `settings.labs` and types.ts' `LABS` (desk, specs, workflows, calendar, notes, todoList, railShells,
-railBrowsers, videoButton, fun, timerButton). core.ts `load`: no state.json yet, each of them is saved `false` with
+Labs (U1): `settings.labs` and types.ts' `LABS` (desk, specs, calendar, notes, todoList, videoButton, fun,
+timerButton). Workflows and the rail's Terminal and Browser (`railShells`, `railBrowsers`) are core: on unless false, and
+`load` turns them on once (`state.coreOn`) where an install had saved them off. core.ts `load`: no state.json yet, each of them is saved `false` with
 `labs: false` and `achievements: { off: true }` (U2); a state from before gets `labs: true` once and nothing else. Every
 check stays the page's own *on unless false*; Settings › General › Pages' *Labs* switch writes them all at once. A test's
 daemon is left alone unless `LAKI_TEST_LEAN=1` (`test/restart.test.ts`). ⌘K lists *Turn on <page> (Labs)* for the off

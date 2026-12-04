@@ -8,7 +8,7 @@ import { Glyph, rollup } from './Glyph'
 import { copyDiagnostics, Modal } from './panels'
 import { type Action, wsName } from './appCtx'
 import { aiOn, HOME_ACCOUNT, AGENT_NAMES, type View } from '../../shared/types'
-const LAB_PAGES = [['calendar', 'Calendar', 'calendar'], ['desk', 'My Desk', 'desk'], ['notes', 'Notes', 'note'], ['todoList', 'To-dos', 'listChecks'], ['specs', 'Specs & Brainstorms', 'spec'], ['workflows', 'Workflows', 'flow']] as const
+const LAB_PAGES = [['calendar', 'Calendar', 'calendar'], ['desk', 'My Desk', 'desk'], ['notes', 'Notes', 'note'], ['todoList', 'To-dos', 'listChecks'], ['specs', 'Specs & Brainstorms', 'spec']] as const
 import { cmdMap, keyShow } from '../../shared/keys'
 import { opLeft, opWords, reviewQueue } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'

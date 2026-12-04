@@ -1959,7 +1959,7 @@ export function SettingsPage(p: {
               <Group title="Pages" hint="On unless you turn them off; a new install starts with Labs off">
               <div className="setting-box">
                 <Switch className="switch-row" on={s.labs !== false} onChange={v => set({ labs: v, ...Object.fromEntries(LABS.map(k => [k, v])) })}>
-                  <Says title="Labs: everything beyond the core" hint="All of these at once, and the rail's Terminal and Browser and the sidebar foot's Video, Meme and Timer (Appearance). Off, Laki is Projects, Board, Schedule, AI and Settings. Each keeps its own switch" />
+                  <Says title="Labs: everything beyond the core" hint="All of these at once, and the sidebar foot's Video, Meme and Timer (Appearance). Off, Laki is Projects, Board, Schedule, Workflows, Terminals, Browsers, AI and Settings. Each keeps its own switch" />
                 </Switch>
                 <Switch className="switch-row" on={s.desk !== false} onChange={v => set({ desk: v })}>
                   <Says title="My Desk" hint="A page of your extensions as tiles you drag and resize" />

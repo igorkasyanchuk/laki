@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Workflows and the rail's Terminal and Browser are on for everyone, out of Labs; each still has its own switch
 - Prompt? on a diff hunk (Laki AI on): which sentence of yours asked for that change, and Revise & send fix to correct just that
 - The menu bar's Inbox: Quiet for 30 minutes or an hour in a click, and Reply to an agent that finished (a mic too, with Cloud voice) without opening Laki
 - Ship suggests reviewers from the repo's CODEOWNERS: the owners of what the PR changes, as chips you can take out (GitHub)

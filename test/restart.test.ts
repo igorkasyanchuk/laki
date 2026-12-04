@@ -420,6 +420,7 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   s = (await rig.rpc('state')).settings
   assert.equal(s.labs, false)
   for (const k of LABS) assert.equal(s[k], false, k)
+  assert.deepEqual([s.workflows, s.railShells, s.railBrowsers], [undefined, undefined, undefined]) // core, out of Labs: on
   assert.deepEqual(s.achievements, { off: true })
   assert.deepEqual([s.theme, s.themeAuto, s.themeLight, s.themeDark], ['laki', true, 'laki-light', 'laki']) // B2: Laki's own pair, as the system is
   assert.equal(s.design, process.platform === 'darwin' ? 'frosted' : undefined) // a Mac's window: the Frosted design
@@ -429,6 +430,19 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   await assert.rejects(rig.rpc('noteList', {}), /Notes are off/)
   await rig.rpc('settingsSet', { notes: true }) // each its own switch still
   await rig.rpc('noteList', {})
+  // an install that saved Workflows and the rail's Terminal and Browser off (with Labs, before they were core): on once
+  await rig.stop()
+  const file = join(rig.data, 'state.json')
+  const old = JSON.parse(readFileSync(file, 'utf8'))
+  delete old.coreOn
+  writeFileSync(file, JSON.stringify({ ...old, settings: { ...old.settings, workflows: false, railShells: false, railBrowsers: false } }))
+  await rig.start()
+  s = (await rig.rpc('state')).settings
+  assert.deepEqual([s.workflows, s.railShells, s.railBrowsers], [undefined, undefined, undefined])
+  await rig.rpc('settingsSet', { workflows: false }) // then the user's: off stays off
+  await rig.stop()
+  await rig.start()
+  assert.equal((await rig.rpc('state')).settings.workflows, false)
 })
 
 test("#S1: a shell tab's last screen comes back after a restart, dimmed, above a line with when; a Private workspace's isn't kept; a closed tab's file goes", async t => {
