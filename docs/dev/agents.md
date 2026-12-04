@@ -413,7 +413,7 @@ SSH host the generated `/bin/sh` script exports them. A preset's `args` stay as 
   false (unset: on); archive keeps it in place. artifacts.ts' `keptList`, `keptOpen`, `keptRm` are Settings › Resources'.
 
 B6: a project with `inRepo` (this Mac's state; projectSet's `inRepo`, the user's only) keeps its notes and memory in its
-repo: `.laki/notes.md` and `.laki/memory.md` (core's `notesOf`, `memoryOf`, `notesSet`, `memorySet`, `memoryParse` and
+repo: `.laki/notes.md` and `.laki/memory.md` (projectMemory.ts' `notesOf`, `memoryOf`, `notesSet`, `memorySet`, `memoryParse` and
 `memoryText`: `- <date> · <id> · [learned · ]<text>`, newest first; a line written by hand is the user's, its id a hash
 of its text). The view's project `notes` and `memory` are the checkout's files then (`p.notes`, `p.memory` kept as they
 were: switching moves nothing). `memoryRoot`: an agent's workspace's own folder for its start (`memoryNote`'s `root`),
