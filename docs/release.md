@@ -25,6 +25,11 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    The build tools' high and critical ones only warn. The registry not answering warns and passes, unless
    `LAKI_AUDIT_STRICT=1` (release.sh sets it); `LAKI_SKIP_AUDIT=1` skips it loudly. package.json's minimatch override
    (electron-builder's own copies) stays until electron-builder takes minimatch 11 itself.
+   Then Laki AI's evals (`npm run eval:ai -- --release --model <id>`, `scripts/ai-evals.ts`): the asks marked
+   `"release"` in `scripts/ai-evals.json` (a dozen, each tool group the evals cover once) against a real model; at most 2
+   may fail (`--max-fail`). release.sh runs it on its `EVAL_MODEL` when `OPENROUTER_API_KEY` is set (from your
+   environment only: never written, never echoed), warns loudly and goes on without one; `LAKI_SKIP_EVAL=1` skips it,
+   loudly. Results in `dist/ai-evals`. A local gate, no CI.
    Then `npm run prices` (`scripts/prices.ts`): LiteLLM's model price table, fetched, into `src/shared/prices.json`
    (the claude-*, gpt-5*, grok-* and gemini-* rows Laki prices transcripts by, dated); read its diff (a price that moved,
    a model gone) and commit it. A model LiteLLM lacks or gets wrong goes in `src/shared/types.ts` `PRICE_OWN`, which wins;

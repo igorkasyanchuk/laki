@@ -38,3 +38,16 @@ test('eval:ai: no key and no local upstream: refused; against the fake OpenRoute
   assert.ok(fake.hits.length >= 4 && fake.hits.every(h => h.url === '/chat/completions' && !h.auth), JSON.stringify(fake.hits.map(h => [h.url, h.auth])))
   assert.ok(fake.hits[0].body.messages.some((m: any) => m.role === 'user' && /Which workspaces need me/.test(JSON.stringify(m.content))))
 })
+
+test('eval:ai --release: only the asks marked release, and it passes with at most --max-fail failing', async t => {
+  const state = (id: string) => reply({ role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: { name: 'laki_state', arguments: '{}' } }] })
+  const fake = await openrouter(t, [state('c1'), reply({ role: 'assistant', content: 'Two need you.' }), state('c2'), reply({ role: 'assistant', content: 'Sent.' })])
+  const out = mkdtempSync(join(tmpdir(), 'laki-evals-out-'))
+  t.after(() => rmSync(out, { recursive: true, force: true }))
+  // status-running isn't a release ask: left out; send-tax gets laki_state, not laki_send: one failed, one allowed
+  const r = await run(['--api', fake.url, '--release', '--only', 'status-needs,send-tax,status-running', '--max-fail', '1', '--out', out])
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /1 of 2 passed/)
+  assert.match(r.out, /release: 1 failed, 1 at most/)
+  assert.doesNotMatch(r.out, /status-running/)
+})

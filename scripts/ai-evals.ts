@@ -7,7 +7,10 @@
 // the way to OpenRouter; the daemon keeps a stand-in key. --api <url>: another upstream on this Mac (tests' fake
 // OpenRouter, no key needed). A removal Laki AI asks about (laki_archive's, laki_remove's card) is answered No, so
 // nothing is removed. dist/ai-evals/<date>.json gets each ask's result; the table says pass or fail, the total, the
-// last run's and the money spent (its call log's costs)
+// last run's and the money spent (its call log's costs).
+// --release (scripts/release.sh, its model one variable there): only the asks marked "release" (a dozen, each tool group
+// the evals have once: core, sessions, prs, schedule, settings), and it passes with at most --max-fail (2) failing; else
+// every ask must pass
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -16,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export type Expect = { id: string; ask: string; tool: string[]; args?: Record<string, unknown>; asks?: boolean }
+export type Expect = { id: string; ask: string; tool: string[]; args?: Record<string, unknown>; asks?: boolean; release?: boolean }
 export type Call = { name: string; args: Record<string, unknown> }
 // lookups a model may make first (ids it needs): the call compared is the first after them, unless the ask expects one
 export const LOOKUPS = new Set(['laki_state', 'laki_find', 'laki_profiles', 'laki_project', 'laki_help'])
@@ -60,7 +63,8 @@ async function main() {
   const model = flag('model') ?? (local ? 'anthropic/claude-sonnet-5.5' : undefined)
   if (!model) throw new Error('--model <id>, as OpenRouter names it (anthropic/claude-sonnet-5.5)')
   const only = flag('only')?.split(',')
-  const asks = (JSON.parse(readFileSync(flag('asks') ?? join(root, 'scripts/ai-evals.json'), 'utf8')) as Expect[]).filter(e => !only || only.includes(e.id))
+  const release = process.argv.includes('--release')
+  const asks = (JSON.parse(readFileSync(flag('asks') ?? join(root, 'scripts/ai-evals.json'), 'utf8')) as Expect[]).filter(e => (!only || only.includes(e.id)) && (!release || e.release))
   const out = flag('out') ?? join(root, 'dist/ai-evals')
   const upstream = (local ?? 'https://openrouter.ai/api/v1').replace(/\/$/, '')
   // the proxy: the daemon's requests to upstream, the key added here (in memory only)
@@ -119,7 +123,9 @@ async function main() {
     const file = join(out, `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`)
     writeFileSync(file, JSON.stringify({ model, at: Date.now(), passed, total: rows.length, spent, rows }, null, 2))
     console.log(`\n${passed} of ${rows.length} passed${last ? ` (last run: ${last.passed} of ${last.total})` : ''} · $${spent.toFixed(4)} spent · ${file}`)
-    return { passed, total: rows.length, file }
+    const maxFail = release ? Number(flag('max-fail') ?? 2) : 0
+    if (release) console.log(`release: ${rows.length - passed} failed, ${maxFail} at most`)
+    return { passed, total: rows.length, file, ok: rows.length > 0 && rows.length - passed <= maxFail }
   } finally {
     await rpc?.('shutdown').catch(() => {})
     proxy.close()
@@ -128,4 +134,4 @@ async function main() {
   }
 }
 
-if (import.meta.main) main().then(r => process.exit(r.passed === r.total ? 0 : 1), e => (console.error(`eval:ai: ${(e as Error).message}`), process.exit(2)))
+if (import.meta.main) main().then(r => process.exit(r.ok ? 0 : 1), e => (console.error(`eval:ai: ${(e as Error).message}`), process.exit(2)))

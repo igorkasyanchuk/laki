@@ -253,6 +253,18 @@ npm run typecheck
 npm run test:release # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
 # what ships has no high or critical advisory (scripts/audit.ts); strict: the registry not answering fails it too
 if [ "${LAKI_SKIP_AUDIT:-}" = 1 ]; then printf '\n\033[1;31m!!! LAKI_SKIP_AUDIT=1: the dependency audit is SKIPPED\033[0m\n\n'; else LAKI_AUDIT_STRICT=1 npm run audit:deps; fi
+# Laki AI's tool choice against a real model (scripts/ai-evals.ts --release: the asks marked "release", at most 2
+# failing), with OPENROUTER_API_KEY from your environment (never echoed or written: ai-evals.ts adds it in memory);
+# none: said loudly and on; LAKI_SKIP_EVAL=1 skips it loudly. Its results: dist/ai-evals
+EVAL_MODEL=anthropic/claude-haiku-5.5 # fixed and inexpensive, so runs compare
+if [ "${LAKI_SKIP_EVAL:-}" = 1 ]; then
+  printf '\n\033[1;31m!!! LAKI_SKIP_EVAL=1: Laki AI is NOT checked against a model (npm run eval:ai -- --release)\033[0m\n\n'
+elif [ -z "${OPENROUTER_API_KEY:+set}" ]; then
+  printf '\n\033[1;31m!!! No OPENROUTER_API_KEY: Laki AI is NOT checked against a model (npm run eval:ai -- --release). Set it, or LAKI_SKIP_EVAL=1\033[0m\n\n'
+else
+  say "Laki AI's evals: the release asks on $EVAL_MODEL"
+  npm run eval:ai -- --release --model "$EVAL_MODEL" || die "Laki AI's evals failed more than 2 asks: no release. Its results: $ROOT/dist/ai-evals"
+fi
 
 say "Version"
 BUMPED=0 DONE=0

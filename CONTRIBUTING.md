@@ -44,7 +44,9 @@ OPENROUTER_API_KEY=… npm run eval:ai -- --model anthropic/claude-sonnet-5.5   
 Each ask in `scripts/ai-evals.json` goes through the AI page's own method to a demo world of its own, and the first
 tool the model calls (after any lookups) is compared with what the ask expects: a pass or fail each, the total, the
 last run's and the money spent; `dist/ai-evals/<date>.json` keeps them. The key stays in the script's memory (a proxy
-on 127.0.0.1 adds it), and a removal Laki AI asks about is answered No.
+on 127.0.0.1 adds it), and a removal Laki AI asks about is answered No. `--release` runs only the asks marked
+`"release": true` (about a dozen, each tool group once) and passes with at most 2 failing (`--max-fail`): the release
+script's gate (docs/release.md). A new tool group's first ask: mark one of its asks `"release"` too.
 
 ## The rules
 

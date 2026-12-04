@@ -136,7 +136,11 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 1. **Preflight**: a clean tree on `main`, not behind `origin`; `## Next` in the notes; `gh` signed in and the
    releases repo public; Docker running; Laki.app quit; Rosetta; the Developer ID in the Keychain and the notary
    profile answering. It stops here, before anything changes, if one is missing.
-2. **Checks**: `npm ci`, `npm run typecheck`, `npm test`.
+2. **Checks**: `npm ci`, `npm run typecheck`, `npm test`, the dependency audit, then Laki AI's evals when
+   `OPENROUTER_API_KEY` is in your environment: `npm run eval:ai -- --release` on `EVAL_MODEL` (one variable in the
+   script, an inexpensive model), the dozen asks marked `"release"` in `scripts/ai-evals.json`; more than 2 failing stops
+   the release, results in `dist/ai-evals`. The key is read from the environment only, never echoed or written. No key:
+   a loud warning, and the release goes on; `LAKI_SKIP_EVAL=1` skips it, loudly.
 3. **Version**: `npm version <bump>` and `scripts/notes.ts` (`## Next` becomes `## <v> · <date>`). If anything fails
    from here until the commit, `package.json`, `package-lock.json` and the notes are put back.
 4. **macOS**: node-pty's Intel binary beside this Mac's (as `pack:x64`), `electron-vite build`, `npm run test:ui` (the
@@ -172,6 +176,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 | `--any-branch` | release from a branch other than `main` |
 | `scripts/release.sh upload <v>` | upload `dist/release/<v>` to its draft again (`--clobber`), e.g. after a failed upload |
 | `scripts/release.sh publish <v>` | push the tag `v<v>`; the draft goes live and, unless it's a pre-release, *latest* and the tap's cask; its contact sheet becomes the baseline |
+| `LAKI_SKIP_EVAL=1` | no Laki AI evals against a model (said loudly); without `OPENROUTER_API_KEY` they're skipped with a warning too |
 | `LAKI_SKIP_SHEET=1` | no contact sheet against the last release's (said loudly); `LAKI_SHEET_YES=1`: the sheet runs, but changed pages don't ask |
 | `scripts/release.sh tap <v>` | the tap's cask to a published `v<v>` again, e.g. after a failed bump |
 | `scripts/release.sh cask <v> <SHA256SUMS.txt>` | print the cask it would write (`test/release.test.ts`) |
