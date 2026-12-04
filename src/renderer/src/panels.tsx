@@ -2145,7 +2145,6 @@ const CLOUDFLARED_WHY =
 // the command typed, not run (App's onRun: as that terminal exits, Welcome is back and checks again), and they're checked
 // again as Laki's window comes back (an install or sign-in done in another app). A row: its mark, its name and words as one
 // line that wraps, its button
-// sample: Try it on a sample repo (a daemon with the sample cap)
 const LOGIN: Partial<Record<Agent, string>> = { claude: 'claude auth login', codex: 'codex login', gemini: 'agy' } // each agent's own sign-in (Antigravity CLI asks as it starts)
 // U13: What's new after an update: the version's first three lines of its release notes (shared/update.ts notesOf),
 // Try on one with a laki:// link (routed as any), All changes: Settings › Release notes. × or All changes: seen
@@ -2181,7 +2180,7 @@ export function WhatsNew({ version, news, onTry, onAll, onClose }: { version: st
   )
 }
 
-export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun, onSample }: { onOpen: () => void; onSsh: () => void; onClone: () => void; onNew?: () => void; check: () => Promise<Doctor>; onRun?: (cmd: string) => void; onSample?: (agent?: Agent) => void }) {
+export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun }: { onOpen: () => void; onSsh: () => void; onClone: () => void; onNew?: () => void; check: () => Promise<Doctor>; onRun?: (cmd: string) => void }) {
   const [d, setD] = useState<Doctor | null>(null)
   const busy = useRef(false)
   const again = () => void (busy.current || ((busy.current = true), check().then(setD, () => {}).finally(() => (busy.current = false)))) // R12: no restart of Laki to see a new install
@@ -2235,11 +2234,6 @@ export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun, onSample 
       <button className="welcome-ssh" onClick={onSsh}>
         <Icon name="server" /> Open a folder over SSH…
       </button>
-      {onSample && (
-        <button className="welcome-ssh" data-tip="A tiny JS project with a failing test, in Laki's own folder: an agent fixes it" onClick={() => onSample(found.find(a => a.signedIn !== false)?.id)}>
-          <Icon name="flask" /> Try it on a sample repo
-        </button>
-      )}
       {d && (
         <div className="welcome-checks">
           {ready.length > 0 && (

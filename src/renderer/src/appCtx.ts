@@ -484,7 +484,6 @@ export type AppBase = {
   theme: string
   turnLive: (ws: string) => TurnApi
   welcomeRun: (cmd: string) => Promise<void>
-  welcomeSample: (agent?: string) => Promise<void>
   workerAsks: (tab: string) => { ws: string; name: string; tabs: TabView[]; failed?: string }[] // the workers a tab's agent started (WorkersDock)
   wsFiles: Opened[]
   drag: Drag | null

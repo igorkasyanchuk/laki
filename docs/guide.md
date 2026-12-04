@@ -329,9 +329,7 @@ npm link
    links and remote access), which agents are on your PATH and whether each is signed in. What's ready is one line;
    each thing missing has one button: *Install* or *Sign in* opens a terminal with the command typed (press Return to
    run it); as it finishes, the terminal goes and Welcome checks again, as it does each time you come back to Laki's
-   window (an install or a sign-in done elsewhere). *Try it on a
-   sample repo* makes a tiny project with a failing test in Laki's data folder and opens New workspace with a task
-   for it; it's tagged *sample* in the sidebar, and its menu's *Remove sample* takes it and its folder away.
+   window (an install or a sign-in done elsewhere).
 2. *Get started* is a bar at the sidebar's bottom from the first launch (it pulses as a step is done); a click opens
    it, it never opens by itself. Five steps, the loop of a task: add a project, start a task, answer the agent (the
    first answer ticks it), review its changes (Changes or the Review tab on a workspace with a diff), ship a PR or

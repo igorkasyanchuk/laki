@@ -5749,41 +5749,6 @@ async function signedIn(id: Agent): Promise<boolean | undefined> {
   return undefined
 }
 
-// U4: Welcome's Try it on a sample repo: a tiny JS project whose test fails, made once under <data>/sample (in code, no
-// binary), a project marked sample; again: the same one. sampleRm: it goes, and its folder (Laki's own) with it
-const SAMPLE: Record<string, string> = {
-  'README.md': '# Sample shop\n\nA tiny project to try Laki on. `npm test` fails: ask an agent to fix it.\n',
-  'package.json': `${JSON.stringify({ name: 'sample-shop', private: true, type: 'module', scripts: { test: 'node --test' } }, null, 2)}\n`,
-  'cart.js': '// the total of a cart: each item\'s price times how many\nexport function total(items) {\n  return items.reduce((sum, item) => sum + item.price, 0)\n}\n',
-  'cart.test.js': "import assert from 'node:assert/strict'\nimport { test } from 'node:test'\nimport { total } from './cart.js'\n\ntest('an empty cart costs nothing', () => assert.equal(total([]), 0))\ntest('each item counts as many times as its quantity', () => assert.equal(total([{ price: 2, qty: 3 }, { price: 5, qty: 1 }]), 11))\n",
-}
-export async function sampleNew(): Promise<Project> {
-  const had = state.projects.find(p => p.sample)
-  if (had) return unshelve(had, true)
-  const path = join(dir, 'sample')
-  if (!existsSync(join(path, '.git'))) {
-    rmSync(path, { recursive: true, force: true }) // one half made
-    mkdirSync(path, { recursive: true })
-    for (const [f, text] of Object.entries(SAMPLE)) writeFileSync(join(path, f), text)
-    const at = { path }
-    await git(at, 'init', '-q', '-b', 'main')
-    await git(at, 'add', '-A')
-    await git(at, '-c', 'user.name=Laki', '-c', 'user.email=sample@laki.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'A sample shop: its test fails')
-  }
-  const p = await projectAdd(path)
-  p.sample = true
-  save()
-  changed()
-  return p
-}
-export async function sampleRm() {
-  const p = state.projects.find(x => x.sample)
-  if (!p) return false
-  await spareDrop(p) // its spare worktree while the repo is there (projectRm's own drop isn't awaited); made again if it refuses
-  projectRm(p.id) // its worktrees first: projectRm says so
-  if ([join(dir, 'sample'), join(realpathSync(dir), 'sample')].includes(p.path)) rmSync(p.path, { recursive: true, force: true }) // Laki's own folder only
-  return true
-}
 // doctor's hooks: Laki's hook command runs, as agents run it (hook ping: no RPC, exits at once)
 const hooksRun = () =>
   new Promise<{ ok: boolean; why?: string }>(done =>

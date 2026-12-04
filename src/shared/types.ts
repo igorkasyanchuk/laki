@@ -335,7 +335,6 @@ export type Project = { unanswered?: number /* Needs you › Unanswered: its age
   private?: boolean // Recording mode (settings.recording) hides it and its workspaces (veiled)
   muted?: boolean // Mute project: none of its workspaces notifies, sounds, shows a card, pushes or counts in Needs you (wsView's muted, mutedBy), ones made later too; the user's (AGENT_NO)
   netAllow?: string[] // hosts a sandboxed agent's list (net: list) has here beyond netList's own: the user's alone (projectNetAllow, a card's Allow this domain)
-  sample?: boolean // U4: Welcome's sample repo (<data>/sample, core.ts sampleNew): a tag on its head, Remove sample in its menu
 }
 // each mark unset: on; at: where a row shows them (unset: start, by the status circle)
 export type PRMarks = { approved?: boolean; mine?: boolean; commented?: boolean; at?: 'start' | 'name' | 'end' }

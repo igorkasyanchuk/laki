@@ -43,7 +43,7 @@ async function gone(pid: number) {
 type Step = { name: string; ok: boolean; ms: number; why?: string }
 const electron = createRequire(import.meta.url)('electron') as string // Electron's binary itself: .bin/electron is a node script, and a version manager's node shim can't find node under the temp HOME
 // the first run, before the demo world: a short launch of its own on an empty data folder (no state.json, no project),
-// its daemon the app's own, the fakes first on PATH (main's uiSmoke firstRun: Welcome, then Try it on a sample repo)
+// its daemon the app's own, the fakes first on PATH (main's uiSmoke firstRun: Welcome)
 async function firstRun(): Promise<{ steps: Step[]; shots: string }> {
   const at = mkdtempSync('/tmp/laki-ui-first-')
   const fenv = { ...env, HOME: at, LAKI_HOME: join(at, 'data'), LAKI_SMOKE_FIRST: '1', SHELL: join(root, 'test/fakes/tsh'), PATH: `${join(root, 'test/fakes')}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin` }

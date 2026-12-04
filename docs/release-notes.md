@@ -18,6 +18,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A deleted workspace restored from the trash gets its agent tabs back, asleep: each picks up its old chat when you look at it
 - With an Outbound proxy set, pictures in pages and quota sources go through it too, never direct
 - An Outbound proxy's password is kept in the Keychain, not in Laki's state file; backups made before this update may still hold it
+- Welcome no longer offers *Try it on a sample repo*: open, clone or start a project of your own
 
 ## 0.77.0 · Dec 4, 2026
 

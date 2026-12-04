@@ -2370,11 +2370,6 @@ export function App() {
     setWsId(null)
     setRailKind('projects')
   }, [view, fixTab])
-  // U4: Try it on a sample repo: the project (made once), then New workspace with a task for it and the first agent
-  const welcomeSample = async (agent?: string) => {
-    const p = await call<Project>('sampleNew').catch(() => null)
-    if (p) newWs(p.id, { prompt: 'Fix the failing test in cart.js and add one more test', ...(agent && view?.presets.some(x => x.name === agent && !x.off) && { preset: agent }) })
-  }
   const quickRef = useRef(quickNew)
   quickRef.current = quickNew
   useEffect(() => {
@@ -2516,7 +2511,7 @@ export function App() {
     todosOn, toggleArtifacts, toggleFull, togglePanel, toSettings, touch, travel, video, view, waits, watches,
     whereNow, wideBar, widgetApi, ws, wsActions, phoneAt, wsAt, wsHere, wsMore, zoom, cur,
     AI_TIP, achMore, aiFab, aiFloat, behindMenu, branchFull, connected, fly, infoOf, limits, noBar, pageBar, portStop, portUp, ports, problem, readerApi, setBranchFull, shortBranch, toAi, tracked, tunnelApi, turnApi, upd,
-    artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, welcomeSample, workerAsks, wsFiles,
+    artsIn, browsed, checkHid, ciLog, closeFile, detachPr, finds, guests, sound, muteWs, hookHid, label, labelApi, pageSeen, paneDeps, paneNow, previewW, queueRemove, queueSave, readerLive, reviewApi, reviewTight, setCheckHid, setHookHid, setOpenFiles, setPreviewW, setReviewTight, setShownFile, sizeOf, theme, turnLive, welcomeRun, workerAsks, wsFiles,
     drag,
     alwaysAllow, glow, hung, keyOffer, locked, news, newsSeen, oldSkills, restartDaemon, setGlow, setHung, setKeyOffer, setLink, setOldSkills, setTroubleSeen, skillsLater, troubleSeen, updateSkills,
   }

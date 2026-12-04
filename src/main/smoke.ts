@@ -565,11 +565,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       for (const p of (await rpc<View>('state')).projects) await rpc('projectRm', { id: p.id }).catch(() => {})
     }, async () => (await has('.welcome')) && (await hasText('.welcome-checks .check', 'not signed in')) && (await hasText('.welcome-checks button', 'Sign in')) && (await has('.welcome-ready'))],
   ]
-  // the first run (LAKI_SMOKE_FIRST, ui-smoke.ts' own short launch on an empty data folder, before the demo's): Welcome,
-  // then Try it on a sample repo lands on New workspace with the sample's task (0.49.1's fix: it ended on Laki hit an error)
+  // the first run (LAKI_SMOKE_FIRST, ui-smoke.ts' own short launch on an empty data folder, before the demo's): Welcome
   const firstRun: typeof steps = [
     ['first-welcome', null, '.welcome'],
-    ['first-sample', () => clickText('.welcome button', 'Try it on a sample repo'), async () => (await has('.nw-composer')) && (await js<boolean>("[...document.querySelectorAll('.nw-composer textarea')].some(t => t.value.includes('Fix the failing test'))"))],
   ]
   // the README stills' desktop: a bright, macOS-like wallpaper (soft light from the top left, warm at the bottom right)
   const WALL = 'radial-gradient(60% 70% at 15% 10%, #bfe3ff, transparent 70%), radial-gradient(55% 60% at 85% 20%, #f6c6e8, transparent 70%), radial-gradient(70% 70% at 75% 95%, #ffd9a8, transparent 70%), linear-gradient(160deg, #9fc8f2, #e9b8d8 55%, #f7c99a)'

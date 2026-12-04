@@ -40,7 +40,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   the window's vibrancy isn't in it), to compare a look's glass over a bright and a dark one.
 - `npm run test:ui` (`scripts/ui-smoke.ts`): first a short launch of its own on an empty data folder (no state.json, no
   project; its daemon the app's own, `test/fakes` first on PATH; main's `LAKI_SMOKE_FIRST`, `firstRun`): the Welcome
-  screen, then *Try it on a sample repo* lands on New workspace with the sample's task (`first-*.png`). Then a demo world of its own, the built app (`out/`) in Electron with
+  screen (`first-*.png`). Then a demo world of its own, the built app (`out/`) in Electron with
   `--laki-smoke=<dir>` (main's `uiSmoke`, smoke.ts): Projects, Reader, the Review tab, New workspace, Settings, Board, Schedule,
   AI, Workflows and ⌘K, each opened (its laki:// link, a click, a key), a selector of its own waited for, failed by
   ui.tsx' Boundary (`.boom`) or a console error; a screenshot each. Then the flows (E3), each done as you would (a right
