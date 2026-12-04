@@ -28,6 +28,7 @@ import { getPublic } from './netAddr.ts'
 import { type Sent, viewDiff } from '../shared/viewPatch.ts'
 import { artBlocked, artCsp, artHostOk } from '../shared/artHosts.ts'
 import * as core from './core.ts'
+import { folderMove } from './folderMove.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
@@ -656,6 +657,7 @@ const api = {
   failDismiss: (p: In<typeof core.failDismiss>) => core.failDismiss(p), // { tab }: the Reader's and Needs you's Dismiss
   tabSnooze: (p: In<typeof core.tabSnooze>) => core.tabSnooze(p), // { tab, until? }: Needs you's ✕ (none: until it asks something new) and Snooze (a time); null: back now
   projectNetAllow: (p: In<typeof core.projectNetAllow>) => core.projectNetAllow(p), // { project, host, rm? }: a sandboxed agent's network list here (the card's Allow this domain)
+  folderMove: (p: In<typeof folderMove>) => folderMove(p), // { project, path? } | { ws, path }: a project's folder moved (the view's gone): Change folder, Check again; a worktree's (folderMove.ts)
   wsRepair: (p: In<typeof core.wsRepair>) => core.wsRepair(p), // { ws, how: recreate | relink | forget }: T13, a broken worktree (the view's broken)
   tabBell: (p: In<typeof core.tabBell>) => core.tabBell(p), // { id (a tab or a target) | ws, on }: T16's one-time bell (the user's, a phone's too)
   tabUnbox: (p: In<typeof core.tabUnbox>) => core.tabUnbox(p), // { tab }: a command its sandbox stopped (the view's boxed): restarted once without it, its chat resumed
@@ -1140,7 +1142,7 @@ const remoteNo = (method: string, p: Params) =>
 // FROM: from is the caller ({ ws, tab }); CALLER: caller is
 const FROM = new Set(['wsFork', 'prFix', 'sourceGuess', 'wsPeek', 'wsStat', 'overlapCheck', 'prLog', 'fileWeb', 'speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
   'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave', 'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm',
-  'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'prCosts', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
+  'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'prCosts', 'wsRepair', 'folderMove', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
   'safeOff', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'screenLock', 'presence', 'remoteLog', 'diagnostics',
   'agentContext', 'agentContextOpen', 'stateOwn', 'aiState', 'aiNew', 'aiStop', 'aiChats', 'aiOpen', 'aiChatRm', 'aiUnqueue', 'aiContinue', 'studioChatRm',
@@ -1718,7 +1720,7 @@ chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookL
   alertAnswer: p => (alertMacOnly(p) ? 'raise or remove a spend cap' : ''), // cap.ts' choices that raise it: the Mac's
 }
 const ANSWER_NO = new Set(['speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'issueComment', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
-  'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm', 'uninstall', 'skillOpen', 'wsRepair', 'tabBell', 'remoteKeep', 'clientLog',
+  'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm', 'uninstall', 'skillOpen', 'wsRepair', 'folderMove', 'tabBell', 'remoteKeep', 'clientLog',
   'tabUnbox', 'projectNetAllow', 'clientAdd', 'clientRotate', 'clientRm', 'clientList', 'clientAnswer', 'clientWho', 'events', 'ticketMint', 'diskTidy',
   'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp', 'aiHelp', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'diagnostics', 'agentContext',
   'agentContextOpen', 'remoteDeviceSet', 'projectAdd', 'projectClone', 'projectNew', 'sampleNew', 'sampleRm', 'projectRm', 'projectArchive', 'updateIdle', 'projectSet',

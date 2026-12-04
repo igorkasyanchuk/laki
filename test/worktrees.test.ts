@@ -1,7 +1,7 @@
 // Worktrees and their files: ignored files copied, .laki.json's trust, setup, diff, the side panel's files, a folder without git.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, seen, sleep, until } from './helpers.ts'
@@ -1043,6 +1043,51 @@ test('T13: a broken worktree: gone, recreated (never over a folder there now); u
   assert.equal((await view()).archived, true)
   assert.ok(existsSync(join(ws.path, '.git')))
   assert.ok(execFileSync('git', ['-C', rig.repo, 'branch', '--list', ws.branch], { encoding: 'utf8' }).includes(ws.branch))
+})
+
+// folderMove.ts: a project whose folder moved (renamed in Finder): the view's gone; Change folder takes only the same repo
+// (its first commit), moves its workspaces' paths and relinks its worktrees; Check again; one worktree moved: Choose folder
+test("a project's folder moved: gone in the view; Change folder takes the same repo only and relinks its worktrees; a worktree's Choose folder", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const proj = async () => (await rig.rpc('state')).projects.find((x: { id: string }) => x.id === p.id)
+  const scan = () => rig.rpc('settingsSet', { diffStat: true }) // scanStats now: brokenScan, projectRoots
+  await until(async () => (await scan(), (await proj()).root), 'its first commit recorded')
+  assert.equal((await proj()).gone, undefined)
+  await assert.rejects(rig.rpc('folderMove', { project: p.id, path: rig.repo }), /still at/)
+
+  const moved = `${rig.repo}-moved`
+  renameSync(rig.repo, moved)
+  assert.equal((await proj()).gone, true)
+  assert.deepEqual(await rig.rpc('folderMove', { project: p.id }), { gone: true }, 'Check again: still gone')
+  await assert.rejects(rig.rpc('folderMove', { project: p.id, path: moved, from: { ws: ws.id, tab: tab.id } }), /an agent can't change a project's or a worktree's folder/)
+  const other = join(rig.home, 'other')
+  mkdirSync(other)
+  execFileSync('git', ['init', '-q', other])
+  execFileSync('git', ['-C', other, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'another'])
+  await assert.rejects(rig.rpc('folderMove', { project: p.id, path: other }), /is another repo/)
+  await assert.rejects(rig.rpc('folderMove', { project: p.id, path: join(rig.home, 'nowhere') }), /isn't a folder/)
+
+  assert.deepEqual(await rig.rpc('folderMove', { project: p.id, path: moved }), { gone: false })
+  const after = await proj()
+  assert.equal(after.path, moved)
+  assert.equal(after.gone, undefined)
+  assert.ok((await rig.rpc('state')).workspaces.filter((w: any) => w.project === p.id && w.kind === 'local').every((w: any) => w.path === moved))
+  assert.equal(execFileSync('git', ['-C', ws.path, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim(), ws.branch, 'its worktree relinked')
+  assert.ok(execFileSync('git', ['-C', moved, 'worktree', 'list'], { encoding: 'utf8' }).includes(ws.path))
+
+  // one worktree moved: gone, then Choose folder (only that worktree's folder)
+  const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  const wsTo = `${ws.path}-moved`
+  renameSync(ws.path, wsTo)
+  await until(async () => (await scan(), (await view()).broken?.kind === 'gone'), 'its worktree gone')
+  await assert.rejects(rig.rpc('folderMove', { ws: ws.id, path: other }), /isn't this workspace's worktree/)
+  assert.deepEqual(await rig.rpc('folderMove', { ws: ws.id, path: wsTo }), { gone: false })
+  assert.equal((await view()).path, wsTo)
+  assert.equal((await view()).broken, undefined)
+  assert.equal(execFileSync('git', ['-C', wsTo, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim(), ws.branch)
 })
 
 // backup.ts: worktrees out of Time Machine (tmutil addexclusion, a fake first on PATH recording its arguments) and

@@ -184,6 +184,15 @@
   reports a fix: the link read again decides), `forget` (archived as it is: its terminals stopped, a folder still there
   marked `imported` so teardown and Disk's Tidy never remove it, its branch kept). Each git in the project's repo with
   `-c core.fsmonitor=false -c core.hooksPath=/dev/null`.
+- A project's folder moved (folderMove.ts): the project view's `gone` (core's `projectView`: a local project's folder
+  not there; the card in MainArea and its Settings, FolderGone.tsx, over the worktrees' own). `projectRoots` (brokenScan's
+  start) records each local git project's first commit once (`Project.root`). `folderMove { project, path }` (the
+  user's: AGENT_NO, REMOTE_NO): only while it's gone, only the same repo (that first commit; none recorded: a worktree
+  of its that `<path>/.git/worktrees/*/gitdir` names, or nothing to tell it by), then the project's and its workspaces'
+  paths under the old folder moved to the new one (`plans` too) and `git worktree repair <each live worktree>`, the
+  ones still broken in `unlinked`; no path: Check again (`{ gone }`). `folderMove { ws, path }`: one worktree's
+  folder gone, pointed at where it is (its `.git` and the repo's record of it name each other: the old place), then
+  `git worktree repair <path>`, put back if it's still broken.
 - PRs: `gh pr view <branch> --json …` (`PR_FIELDS`: title, author, checks list, head commit, base
   branch, review decision, mergeable: `PR.conflict`, the sidebar's ⚠, mergeStateStatus: `PR.ready` (CLEAN or HAS_HOOKS; UNKNOWN: none), size, body, reviews:
   `reviewersOf`'s (each author's last approval or ask for changes) `approved`, `changes` (the PR section's *Approved by*, the hover card, the status bar's tip); `yoursOn`'s `approvedByMe` and `commentedByMe` (someone else's PR: your approval, your comments or reviews with them; `comments` in `PR_FIELDS`), the sidebar's ✓, ✓✓ and 👀 (`settings.prMarks`: `approved`, `mine`, `commented`, unset on; `at`: start, name or end); `mine`: the author is `ghLogin`'s,

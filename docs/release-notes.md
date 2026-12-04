@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A project whose folder was moved or renamed says so, with Change folder (its worktrees and chats kept), Check again and Remove project; a moved worktree gets Choose folder
 - Menus and modals now open cleanly above pages and the status bar without clipping at the left or bottom edge, including the agent and template pickers on New workspace in Frosted
 - Faster startup and smoother 60fps rendering: smaller first load, GPU-composited glows, paused background canvas work when hidden or covered, and lower daemon and menu-bar CPU use while agents work
 

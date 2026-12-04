@@ -15,6 +15,7 @@ import { bodyOf } from './Body'
 import { hasCap } from '../../shared/caps'
 import { ruleFrom } from '../../shared/ask'
 import { xterms } from './Term'
+import { FolderGone } from './FolderGone'
 
 export function mainOf(app: AppCtx) {
   const { alwaysAllow, call, connected, fail, full, glow, hung, inReader, keyOffer, kt, listOff, locked, narrow, news, newsSeen, oldSkills, panelOpen, previewed, restartDaemon, reviewOn, setDialog, setGlow, setHung, setKeyOffer, setLink, setOldSkills, settings, setTroubleSeen, sideOpen, skillsLater, tab, tabsAt, toast, toggleFull, touch, troubleSeen, updateSkills, video, view, ws } = app
@@ -63,7 +64,8 @@ export function mainOf(app: AppCtx) {
             )}
           </div>
         )}
-        {connected && ws?.broken && ( // T13: its worktree broke: what Laki found, and the repairs for that kind
+        {connected && (p => p?.gone && <FolderGone p={p} toast={toast} fail={fail} />)(view.projects.find(p => p.id === ws?.project))}
+        {connected && ws?.broken && !view.projects.find(p => p.id === ws.project)?.gone && ( // T13: its worktree broke: what Laki found, and the repairs for that kind
           <div className="stale-bar" role="alert">
             <Icon name="alertCircle" size={16} />
             <span>
@@ -72,6 +74,11 @@ export function mainOf(app: AppCtx) {
             </span>
             {!ws.broken.remote &&
               (([how, label]) => <button onClick={() => void api.call<{ lost?: string }>('wsRepair', { ws: ws.id, how }).then(r => toast(how === 'relink' ? 'Relinked' : r.lost ? `Recreated. Lost: ${r.lost}` : 'Recreated'), fail)}>{label}</button>)(ws.broken.kind === 'gone' ? ['recreate', 'Recreate'] : ['relink', 'Relink'])}
+            {!ws.broken.remote && ws.broken.kind === 'gone' && ( // moved, not deleted: where it is now
+              <button className="ghost" onClick={() => void (bridge ? bridge.pickFolder() : Promise.resolve(prompt('Where the worktree is now, its full path'))).then(path => void (path && api.call('folderMove', { ws: ws.id, path }).then(() => toast('Relinked'), fail)))}>
+                Choose folder
+              </button>
+            )}
             {!ws.broken.remote && (
               <button className="ghost" onClick={() => void api.call<{ kept?: string }>('wsRepair', { ws: ws.id, how: 'forget' }).then(r => toast(r.kept ? `Archived. Its folder stays at ${r.kept}` : 'Archived. Its branch stays'), fail)}>
                 Archive, keep the branch

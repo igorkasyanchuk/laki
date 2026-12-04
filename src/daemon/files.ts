@@ -18,6 +18,7 @@ import { away, broken, hostUp, live, sshIn } from './hosts.ts'
 import { diffFiles } from './pr.ts'
 import { type Sheet, SHEET_MAX, TOO_BIG } from './sheet.ts'
 import { type DbAsk, DB_MAX, isDb } from './db.ts'
+import { projectRoots } from './folderMove.ts'
 
 // ---------- the worktree as a tree
 
@@ -545,6 +546,7 @@ async function brokenRemote(w: Workspace): Promise<Broken | undefined> {
   return out.includes('gone') ? { kind: 'gone', detail: `Its folder on ${w.host} is gone: ${w.path}`, remote: true } : out.includes('unlinked') ? { kind: 'unlinked', detail: `Its folder on ${w.host} has no .git`, remote: true } : undefined
 }
 export async function brokenScan() {
+  void projectRoots() // Change folder's same-repo check (folderMove.ts)
   for (const id of broken.keys()) if (!state.workspaces.some(w => w.id === id && !w.archived)) broken.delete(id), remoteAt.delete(id)
   for (const w of state.workspaces) {
     if (w.kind !== 'worktree' || w.archived || w.codespace === '') continue

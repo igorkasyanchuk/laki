@@ -10,6 +10,7 @@ import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
 import { MCP_AGENTS, MCP_NAME, type McpServer } from '../../shared/mcp'
 import { ago } from '../../shared/widget'
+import { FolderGone } from './FolderGone'
 
 const EXAMPLE_TEMPLATE: Template = {
   name: 'fix',
@@ -127,7 +128,7 @@ export function FolderField({ value, placeholder, label, onChange }: { value?: s
     </span>
   )
 }
-export type ProjectInfo = { id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn }
+export type ProjectInfo = { id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -613,6 +614,7 @@ export function ProjectSection(p: {
           {p.project.path} · {p.project.git ? 'git' : 'folder (no git)'}
         </div>
       </div>
+      {p.project.gone && <FolderGone p={p.project} />}
       {p.rename && (
         <Group title="Name" hint="As the sidebar shows it; optional: empty, its folder's name">
           <input value={name} aria-label="Name" placeholder={p.project.path.split('/').filter(Boolean).pop()} onChange={e => setName(e.target.value)} />

@@ -35,7 +35,7 @@ export const AGENT_NO: Record<string, string> = { prCosts: "read every workspace
   keptRm: 'delete the kept artifacts of deleted workspaces (the user does, in Settings › Resources)',
   uninstall: 'uninstall Laki (the user does, in Settings › General › Developer or laki uninstall)',
   skillOpen: 'open a file in the user\'s editor (the user does, from the context meter)',
-  secretKeep: "keep a secret from a prompt box (the user does, as they paste one)", wsRepair: 'repair a broken worktree (you do, from its card)',
+  secretKeep: "keep a secret from a prompt box (the user does, as they paste one)", folderMove: "change a project's or a worktree's folder (the user does, from its card)", wsRepair: 'repair a broken worktree (you do, from its card)',
   tabBell: 'set a bell (you do: laki bell, a tab\'s menu)', remoteKeep: 'keep remote access on', clientLog: "read what a trusted client did",
   clientAdd: 'add a trusted client (an app outside Laki with a token of its own)', clientRotate: "rotate a trusted client's token or change its scopes",
   clientRm: 'revoke a trusted client', clientList: 'list trusted clients', clientAnswer: 'allow a trusted client',
@@ -132,7 +132,7 @@ export const TELEGRAM_OK: Record<string, 'answer' | 'control'> = { answer: 'answ
 // install, apps' windows: device's and Laki AI's aiShot, an app opened: aiOpenApp), the clock. hookAdd: a new webhook and its secret; presetSave: a profile's args and env, as
 // REMOTE_KEYS' presets; hook: agents' own (hookWho); tunnelStart, scheduleSet: S11
 export const REMOTE_NO = new Set(['speakSum', 'tabPath', 'canvasShot', 'wsTrashRm', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'scheduleCopy', 'secretForget', 'gitTidy', 'goalSet', 'flowImportSave', 'dataBackup', 'dataRestore', 'keptOpen', 'keptRm', 'uninstall',
-  'skillOpen', 'wsRepair', 'events', 'clientLog', 'tabUnbox', 'projectNetAllow', 'ticketMint', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
+  'skillOpen', 'wsRepair', 'folderMove', 'events', 'clientLog', 'tabUnbox', 'projectNetAllow', 'ticketMint', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
   'clientAnswer', 'clientWho', 'diskTidy', 'proofShot', 'termAnswer', 'termList', 'termRevoke', 'screenLock', 'presence', 'remoteLog', 'diagnostics', 'agentContext',
   'agentContextOpen', 'remotePair', 'remoteDeviceRm', 'remoteDeviceSet', 'stateOwn', 'hookAdd', 'hookRm', 'hookSecret', 'hookExpose', 'imageRead', 'remoteStart',
   'cliInstall', 'cliRemove', 'shutdown', 'quotaSourceSet', 'quotaSourceRm', 'aiKey', 'aiEndpointKey', 'aiEndpointTest', 'skillSet', 'accountAdd', 'accountLogin', 'agentUpdate', 'presetSave',

@@ -320,6 +320,8 @@ export type Project = {
   cfgWait?: string // the view's: its .laki.json's hash while it has more than port names and you haven't trusted it as it is
   issueMark?: { id: number; etag?: string } // issue.labeled's (inbound.ts): the newest issue event read, its ETag
   prHeads?: { shas: Record<string, string>; etag?: string } // #3 pr.new_commits' (inbound.ts): each open PR's head as last read
+  root?: string // its repo's first commit, recorded once (folderMove.ts projectRoots): Change folder takes only the same repo
+  gone?: boolean // the view's: its folder isn't there (moved or renamed): the card's Change folder, Check again, Remove project
   github?: boolean // the view's: its origin is on GitHub (core.ts onGitHub): the new-workspace page offers In a codespace
   ghRepo?: string // the view's: that origin's owner/name (#10: an answer's #812 links to it)
   repoTemplates?: Template[] // the view's: its repo's .laki/prompts, once trusted (core.ts repoPrompts)
@@ -1804,7 +1806,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 255
+export const API = 256
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

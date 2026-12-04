@@ -3912,8 +3912,12 @@ Laki starts agents and what Laki does itself, not what you type in a shell tab: 
 - **A workspace says its worktree is broken**: its folder was deleted, or it lost its link to the repo (the repo
   moved, or its `.git` file changed). The card over its terminals says which: *Recreate* checks its branch out again at
   the same path (never over a folder that's there now; uncommitted files are lost unless an archive kept them),
-  *Relink* runs `git worktree repair`, *Archive, keep the branch* archives it and leaves its folder and branch alone.
-  On an SSH host or a codespace Laki only says so: repair it there.
+  *Relink* runs `git worktree repair`, *Choose folder* (a folder moved, not deleted) points it where it is now,
+  *Archive, keep the branch* archives it and leaves its folder and branch alone. On an SSH host or a codespace Laki
+  only says so: repair it there.
+- **A project says its folder is gone**: it was moved or renamed (in Finder). *Change folder* points the project where
+  it is now, only the same repo (the same first commit), and relinks its worktrees; its workspaces and chats stay.
+  *Check again* looks once more (a disk plugged back in), *Remove project* takes it out of Laki.
 - **A host won't connect**: run `ssh <host>` in a terminal; it must sign in without asking anything (keys or agent, a
   known host key). Laki's error is in `~/.laki/daemon.log` and in the tab.
 
