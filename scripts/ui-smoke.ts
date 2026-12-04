@@ -106,6 +106,7 @@ try {
     const steps = [...(fr?.steps ?? []), ...(JSON.parse(readFileSync(result, 'utf8')) as Step[])]
     if (!process.env.LAKI_SHEET) for (const s of steps) console.log(`${s.ok ? 'ok  ' : 'FAIL'} ${s.name.padEnd(18)} ${String(s.ms).padStart(5)} ms${s.why ? `  ${s.why}` : ''}`)
     if (fr?.steps.some(s => !s.ok)) code ||= 1
+    if (!existsSync(join(home, 'shots/done'))) (code ||= 1), console.log(`the walk stopped after ${steps.length} steps: its window quit or was closed midway`) // it exits 0 then
     rmSync(shots, { recursive: true, force: true })
     cpSync(join(home, 'shots'), shots, { recursive: true })
     if (fr) for (const f of readdirSync(fr.shots).filter(f => f.endsWith('.png'))) cpSync(join(fr.shots, f), join(shots, `first-${f}`))

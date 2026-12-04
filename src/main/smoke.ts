@@ -721,6 +721,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     if (/(^|-)(palette|get-started|ship-sheet)$/.test(name)) await key('Escape')()
   }
   writeFileSync(join(dir, 'result.json'), JSON.stringify(out, null, 2))
+  writeFileSync(join(dir, 'done'), '') // every step ran: a window quit midway exits 0 without it (ui-smoke.ts)
   app.exit(out.every(s => s.ok) ? 0 : 1)
 }
 // R2: the main process's own log, <data>/app.log (rotated as daemon.log is): what went wrong here used to leave no
