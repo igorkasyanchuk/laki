@@ -46,6 +46,10 @@ time and AI money per run (`budget: 60 min, $5`).
   all sleep and as one wakes (`docker compose stop` / `start`).
 - **Risky browser steps ask first**: an agent's `laki browser` click that would pay, send, delete or change an account
   waits for *Allow once*, *Always on this site* or *Deny*, with a log in Settings › Security.
+- **The page's console and requests, for agents**: `laki browser console` prints the agent browser's console, every
+  level; `laki browser network --failed` its 4xx, 5xx and failed requests, `--id 14` one request's headers and bodies,
+  so an agent reads why a form's POST failed. Cookies, Authorization headers and a body's passwords, tokens and keys
+  show as *[redacted]*.
 - **Your words for talking**: a vocabulary for dictation (`term = heard as`), suggestions from your projects and
   prompts, and an optional Laki AI fix of the heard text.
 - **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
@@ -97,6 +101,12 @@ time and AI money per run (`budget: 60 min, $5`).
   ends, one notification and card sum up what waits, finished and failed.
 - **Recording mode**: mark workspaces or projects *Private*; Recording mode (⌘K, the menu bar) hides them everywhere,
   notifications and phone pushes too, while they keep running.
+- **Wait for background work** (Settings › Notifications, off by default): a Claude Code turn that ends while its
+  background shells or tasks still run says *Working in the background*; its done (notification, sound, phone push,
+  Needs you, the Dock count) comes once they end, or 20 minutes on. A failed turn or a limit tells you at once.
+- **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
+  answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes
+  to that agent as a message, queued while it works; ✕ dismisses it.
 - **Import chats**: Claude Code and Codex chats you ran in a project from a plain terminal open as tabs that resume them.
 - **One next step**: first in a workspace's ⋯ menus (⌘G does it) and, if you like, a chip on each row: what it needs
   from you now: answer, fix CI, resolve conflicts, merge, review its changes, ship, archive.
@@ -111,6 +121,8 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Reader's box**: text you haven't sent stays, tab by tab, through ⇧⌘T, a restart or an archive; a chip changes a running Claude Code tab's permission mode, mid-turn too; a turn that ended on an API error offers *Continue* (or does it once by itself).
 - **Tidy on its own**: worktrees nobody touched for 3 to 30 days archived with Undo (off by default), never one with unsaved work or anything running. A deleted worktree with uncommitted files or unpushed commits keeps them 30 days: *Undo* on the delete, *Restore* in Settings › Resources › Deleted workspaces.
 - **Race**: one prompt to several agents, a worktree each; compare them side by side and keep the best.
+- **Message several workspaces**: pick rows in the sidebar (⌘-click, ⇧-click), then *Message them*: one follow-up to
+  each one's agent, each with its status and an ✕; the ones that fail stay with why. `laki send --to ws1,ws2 "…"` too.
 - **Suggested tasks**: an agent that notices work outside its task (a flaky test, a bug next door) suggests it
   (`laki suggest`) instead of starting it: a card under its tab with the why and the prompt, *Start*, *Edit first* or
   *Dismiss*, and a bulb on its row. Nothing starts without you.
@@ -186,6 +198,9 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Safe mode**: after the daemon stops three times in a row in its first minute, Laki starts nothing on its own
   (extensions, scheduled tasks, workflows, the PR and port scans) until you pick on its banner: *Turn on without* what
   ran before the crash, or *Turn everything on*. Terminals and agents work meanwhile.
+- **Outbound proxy** (Settings › General): Laki's own requests (Laki AI, plan limits, prices, phone pushes, Telegram,
+  the update check) through `http://[user:password@]host:port`, from the next request on; terminals and agents keep
+  their own environment. A proxy that's down makes them fail and say so, never go around it.
 - **PR and issue links in answers**: in Reader, #812, owner/repo#12, *PR 812* and *PRs 812 and 815* in an agent's answer
   link to the project's PRs and issues on GitHub, with the hover card (state, checks, author).
 - **Dev servers on a new page**: a new, empty Browsers page lists the dev servers running in your workspaces, by project,
@@ -197,8 +212,17 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Paused rebase or merge**: when git stops in the middle of a rebase, merge, cherry-pick or revert in a workspace
   (an agent's or yours), its row and a card over its agents' prompts say so (*Rebasing feature/x: 2 conflicted files*)
   with one next step: *Resolve* (the agent fixes the conflicts) or *Continue* once none are left; *Abort* is in its ⋯.
+- **A project's folder moved**: a project whose folder was moved or renamed says so, with *Change folder* (only the same
+  repo; its worktrees relinked, its workspaces and chats kept), *Check again* and *Remove project*; a worktree whose
+  own folder moved gets *Choose folder*.
 - **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll, a pinch, or its corner's + −), pans
   (a drag) and grows taller by its corner; a double click or *Fit* fits it again.
+- **Math**: LaTeX in answers, PR bodies and file previews typeset: `$$ … $$` as a formula card with *Copy LaTeX*,
+  `$ … $` inside a sentence; "$5 and $10" stays text.
+- **Markdown files as they read**: the eye on a `.md` file in Changes and the Review tab shows the diff rendered:
+  blocks added green, removed red and struck, changed ones with their words marked; a click on one comments on it.
+- **Listen to a Walk through**: ▶ *Play* in the Review tab reads each step aloud (its title, why, the files by their
+  names' words, what to read with care) and shows its changes as it goes; ⏸, ⏮ ⏭ and ⏹.
 - **MCP tool hints**: each of `laki mcp`'s tools says whether it only reads, deletes or overwrites, or reaches outside
   Laki, so an agent's app can run the read ones without asking.
 - **Get started**: the first steps in a window that ticks them as you go, what's left at the sidebar's bottom.

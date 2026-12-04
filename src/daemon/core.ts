@@ -1152,7 +1152,7 @@ function projectView(p: Project, cfg?: ProjectConfig) {
     ...(h && { cfgWait: h }),
     ...(c.setup && { hasSetup: true }),
     ...(c.prompts?.length && { repoTemplates: c.prompts }),
-    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !existsSync(p.path) && { gone: true }), // gone: folderMove.ts' card
+    ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !existsSync(p.path) && { gone: true }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
     ...(inRepo(p) && { memory: memoryOf(p), notes: notesOf(p) }),
   }
 }

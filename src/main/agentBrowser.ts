@@ -311,7 +311,7 @@ async function pageLog(wc: Electron.WebContents, r: Browse, url: string) {
   const resBody =
     e.status === undefined || e.failed ? undefined
     : await ask('Network.getResponseBody').then(
-        x => (b => (text(e.mime) ? redactBody(b.toString('utf8'), e.mime) ?? '' : `(${e.mime}: ${b.length} bytes)`))(Buffer.from(x.body ?? '', x.base64Encoded ? 'base64' : 'utf8')),
+        x => (b => (text(e.mime) && !b.includes(0) ? redactBody(b.toString('utf8'), e.mime) ?? '' : `(${e.mime ?? 'no type'}: ${b.length} bytes)`))(Buffer.from(x.body ?? '', x.base64Encoded ? 'base64' : 'utf8')), // a NUL: bytes, whatever its type says
         () => '(its body is gone: the page moved on, or it had none)',
       )
   return { url, request: { ...d, ...(reqBody !== undefined && { reqBody }), ...(resBody !== undefined && { resBody }) } satisfies NetDetail }

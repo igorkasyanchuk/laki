@@ -63,13 +63,12 @@ function tunnel(proxy: URL): Connect {
       const end = head.indexOf('\r\n\r\n')
       if (end < 0) return void (head.length > 16384 && fail(new Error('its answer was too long')))
       s.off('data', read)
-      s.setTimeout(0)
       const line = head.subarray(0, head.indexOf('\r\n')).toString('latin1')
       if (!/^HTTP\/1\.[01] 2\d\d/.test(line)) return fail(new Error(`it answered ${line.replace(/^HTTP\/1\.[01] /, '').slice(0, 80) || 'nothing'}`))
-      s.off('error', fail)
-      if (o.protocol !== 'https:') return tell(null, s)
+      if (o.protocol !== 'https:') return s.setTimeout(0), s.off('error', fail), tell(null, s)
+      // the site's TLS inside the tunnel: the 30 s still run until it's up (a proxy that lets CONNECT through, then stalls)
       const t = tls.connect({ socket: s, servername: o.servername || (net.isIP(o.hostname) ? undefined : o.hostname), ALPNProtocols: ['http/1.1'] })
-      t.once('secureConnect', () => tell(null, t)).once('error', e => (t.destroy(), tell(e)))
+      t.once('secureConnect', () => (s.setTimeout(0), s.off('error', fail), tell(null, t))).once('error', e => (t.destroy(), tell(e)))
     }
     s.on('data', read)
   }
