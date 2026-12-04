@@ -821,7 +821,8 @@ aside one of Laki's own stores that won't parse (`OWN`: the data folder's JSON f
 oldest first; a tracked agent whose `usedAt` (a tab's: made, or `turn()`'s every state but start and a wake, through `used`: on disk at most
 `USED_SAVE` (a minute) behind, so a crash or a dead battery finds the agents used lately; `keepShells` saves it at shutdown) is older than `sleepAfter` is `dormant`: queued, never started by `nextRestore`, only by `restoreNow`, its view
 `asleep` without `queued`; `RESTORE_GAP` 2.5 s apart, a shell's a tenth; the view's `queued`, the tab's tooltip; `restoreNow` for one a look, a key or a message wakes,
-and every one of a workspace a window shows, `setView`; `LAKI_RESTORE_GAP` 0: all at once, tests'; shutdown clears it). Shells come back with what ran in them: `keepShells`, in `main.ts`'s
+and every one of a workspace a window shows, `setView` (a workspace restored from the trash, wsTrash.ts, gets its agent
+tabs back the same way, dormant); `LAKI_RESTORE_GAP` 0: all at once, tests'; shutdown clears it). Shells come back with what ran in them: `keepShells`, in `main.ts`'s
 `shutdown` before the sessions are killed, gives each local shell tab `again` (state.json): its front program's
 folder (`lsof -d cwd`) and `rerun`'s command. An agent resumes and runs: claude by `~/.claude/sessions/<pid>.json`'s
 `sessionId` (read only), else `--continue`; codex `resume --last` (its newest chat in that folder). Anything else is

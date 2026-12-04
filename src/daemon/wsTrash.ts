@@ -3,13 +3,19 @@
 // head), with a small record in state.wsTrash, for settings.wsTrashDays (WS_TRASH_DAYS; 0: off). Restore makes the
 // worktree again on its branch (made again at that head if it went) and puts the files back (archiveBack); past its
 // days, the record and its ref go (wsTrashTidy, hourly). An archived one's kept files (refs/laki/archived) move over.
-// ponytail: SSH hosts and codespaces aren't kept (their files are there, not here: the delete dialog says so); its tabs
-// aren't made again (a new agent, a new chat)
+// Its agent tabs come back too (their profile, name and chat), asleep as restoreAll leaves an unused one (core's dormant:
+// a look, a key or a message starts it, its chat resumed); a claude or codex chat that's gone starts a new one, and the
+// workspace's log says so. ponytail: SSH hosts and codespaces aren't kept (their files are there, not here: the delete
+// dialog says so); a tab's account, model and mode aren't kept (its profile's)
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { WS_TRASH_DAYS, type Workspace, type WsTrashed } from '../shared/types.ts'
-import { allocPort, changed, copyIncludes, findProject, git, hasRef, log, save, state, uniqueWsId, worktreeAdd, wsLog, wsPeek } from './core.ts'
+import { isAgent, type Tab, type TrashedTab, WS_TRASH_DAYS, type Workspace, type WsTrashed } from '../shared/types.ts'
+import { homeDir } from './accounts.ts'
+import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, queued, save, state, uniqueWsId, worktreeAdd, wsLog, wsPeek } from './core.ts'
 import { archiveBack, archivedRef, archiveKeep } from './files.ts'
+import { asleep } from './resources.ts'
+import { transcriptOf } from './share.ts'
 
 const DAY = 86400e3
 export const trashRef = (id: string) => `refs/laki/trash/${id}`
@@ -31,7 +37,8 @@ export async function trashKeep(ws: Workspace): Promise<boolean> {
       if (n.dirty === 0 && n.unpushed === 0) return false // nothing of its own; a count git couldn't make: kept all the same
       if (!(await archiveKeep(ws, trashRef(ws.id), true))) return false
     }
-    const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }) }
+    const tabs: TrashedTab[] = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent' && isAgent(t.preset ?? '')).map(t => ({ kind: 'agent', name: t.name, ...(t.preset && { preset: t.preset }), ...(t.profile && { profile: t.profile }), ...(t.resumeId && { resumeId: t.resumeId }) }))
+    const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }), ...(tabs.length && { tabs }) }
     state.wsTrash = [...(state.wsTrash ?? []).filter(x => x.id !== ws.id), rec]
     wsLog(ws, `deleted: its files and commits kept at ${trashRef(ws.id)} for ${trashDays()} days`)
     return true
@@ -67,8 +74,16 @@ export async function wsTrashRestore(o: { id: string }) {
   state.workspaces.push(ws)
   await copyIncludes(proj, ws).catch(() => {}) // .env and the like: they went with the worktree
   await archiveBack(ws, ref).catch(e => wsLog(ws, `restore: its files didn't come back (${(e as Error).message}): git has them at ${ref}`)) // back: its ref goes too
+  for (const k of r.tabs ?? []) {
+    const agent = k.preset === 'claude' || k.preset === 'codex' ? k.preset : undefined
+    const gone = !!k.resumeId && !!agent && !transcriptOf(agent, homeDir(agent), k.resumeId)
+    if (gone) wsLog(ws, `restore: ${k.name}'s chat (${k.resumeId}) is gone: it starts a new one`)
+    const t: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name: k.name, kind: 'agent', ...(k.preset && { preset: k.preset }), ...(k.profile && presetNamed(k.profile) && { profile: k.profile }), ...(!gone && k.resumeId && { resumeId: k.resumeId }), usedAt: Date.now() }
+    state.tabs.push(t)
+    queued.add(t.id), asleep.add(t.id), dormant.add(t.id) // restoreAll's unused one: restoreNow starts it, resumed
+  }
   state.wsTrash = state.wsTrash?.filter(x => x !== r)
-  wsLog(ws, 'restored from the trash')
+  wsLog(ws, `restored from the trash${r.tabs?.length ? ` with ${r.tabs.length} agent tab${r.tabs.length > 1 ? 's' : ''}, asleep` : ''}`)
   save()
   changed()
   return ws

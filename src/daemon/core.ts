@@ -4116,7 +4116,7 @@ export async function wsFork(ref: string) {
 // have slept had the daemon stayed up; one made before usedAt counts as unused. Not one with messages waiting for it
 const RESTORE_GAP = Number(process.env.LAKI_RESTORE_GAP ?? 2500)
 export const queued = new Set<string>()
-const dormant = new Set<string>() // queued ones nextRestore skips
+export const dormant = new Set<string>() // queued ones nextRestore skips (wsTrash.ts' restored tabs too)
 export function restoreAll() {
   for (const f of readdirSync(runDir)) if (/\.(setup|go|err)$/.test(f)) rmSync(join(runDir, f), { force: true }) // hostTab's too
   state.tabs = state.tabs.filter(t => t.kind === 'agent' || t.kind === 'shell' || (t.kind === 'dev' && t.again) || sessions.has(t.id)) // sessions: ptyAdopt's, still running
