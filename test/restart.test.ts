@@ -420,25 +420,34 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   s = (await rig.rpc('state')).settings
   assert.equal(s.labs, false)
   for (const k of LABS) assert.equal(s[k], false, k)
-  assert.deepEqual([s.workflows, s.railShells, s.railBrowsers], [undefined, undefined, undefined]) // core, out of Labs: on
+  assert.deepEqual([s.workflows, s.notes, s.railShells, s.railBrowsers], [undefined, undefined, undefined, undefined]) // core, out of Labs: on
   assert.deepEqual(s.achievements, { off: true })
   assert.deepEqual([s.theme, s.themeAuto, s.themeLight, s.themeDark], ['laki', true, 'laki-light', 'laki']) // B2: Laki's own pair, as the system is
   assert.equal(s.design, process.platform === 'darwin' ? 'frosted' : undefined) // a Mac's window: the Frosted design
   assert.equal(s.accent, undefined) // in Laki's orange: macOS's accent color only when picked
   // U10: the base from origin, the row's next-step chip, memory compaction off, no notification as a turn finishes
   assert.deepEqual([s.syncBase, s.rowMarks, s.memoryCompact, s.notifyOn], ['origin', { step: true }, { on: false }, { done: false }])
-  await assert.rejects(rig.rpc('noteList', {}), /Notes are off/)
-  await rig.rpc('settingsSet', { notes: true }) // each its own switch still
-  await rig.rpc('noteList', {})
+  await rig.rpc('noteList', {}) // Notes: core, on
+  await assert.rejects(rig.rpc('todoListGet', {}), /To-dos are off/) // a Labs page: off
+  await rig.rpc('settingsSet', { todoList: true }) // each its own switch still
+  await rig.rpc('todoListGet', {})
   // an install that saved Workflows and the rail's Terminal and Browser off (with Labs, before they were core): on once
   await rig.stop()
   const file = join(rig.data, 'state.json')
   const old = JSON.parse(readFileSync(file, 'utf8'))
   delete old.coreOn
-  writeFileSync(file, JSON.stringify({ ...old, settings: { ...old.settings, workflows: false, railShells: false, railBrowsers: false } }))
+  writeFileSync(file, JSON.stringify({ ...old, settings: { ...old.settings, workflows: false, notes: false, railShells: false, railBrowsers: false } }))
   await rig.start()
   s = (await rig.rpc('state')).settings
-  assert.deepEqual([s.workflows, s.railShells, s.railBrowsers], [undefined, undefined, undefined])
+  assert.deepEqual([s.workflows, s.notes, s.railShells, s.railBrowsers], [undefined, undefined, undefined, undefined])
+  // one that ran the first step only (coreOn: true, before Notes): Notes on, Workflows as the user left it
+  await rig.stop()
+  const one = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ ...one, coreOn: true, settings: { ...one.settings, workflows: false, notes: false } }))
+  await rig.start()
+  s = (await rig.rpc('state')).settings
+  assert.deepEqual([s.workflows, s.notes], [false, undefined])
+  await rig.rpc('settingsSet', { workflows: true })
   await rig.rpc('settingsSet', { workflows: false }) // then the user's: off stays off
   await rig.stop()
   await rig.start()

@@ -123,8 +123,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   conflict, the conflicts chip (the PR's, or one beside *↓n*) says where, *2 files, 3 places*; its click lists each
   file with its places and kind (content, delete/modify, rename), and one opens it in the Review tab (a lock file:
   regenerate it). The message its agent gets names them too.
-- **Labs**: a new install starts with Projects, Board, Schedule, Workflows, the rail's Terminal and Browser, AI and Settings. Notes,
-  To-dos, Specs, My Desk, Calendar and the Video, Meme and Timer buttons are one switch away (Settings ›
+- **Labs**: a new install starts with Projects, Board, Schedule, Workflows, Notes, the rail's Terminal and Browser, AI and
+  Settings. To-dos, Specs, My Desk, Calendar and the Video, Meme and Timer buttons are one switch away (Settings ›
   General › Pages › *Labs*), or each on its own; ⌘K finds them as *Turn on …*. Achievements start off too (Settings ›
   Achievements). An install from before keeps everything it had.
 - **PRs**: the workspace's PR and its CI in the status bar; the ⋯ beside the PR (also its right click and the workspace's

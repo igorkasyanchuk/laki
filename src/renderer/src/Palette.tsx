@@ -8,7 +8,7 @@ import { Glyph, rollup } from './Glyph'
 import { copyDiagnostics, Modal } from './panels'
 import { type Action, wsName } from './appCtx'
 import { aiOn, HOME_ACCOUNT, AGENT_NAMES, type View } from '../../shared/types'
-const LAB_PAGES = [['calendar', 'Calendar', 'calendar'], ['desk', 'My Desk', 'desk'], ['notes', 'Notes', 'note'], ['todoList', 'To-dos', 'listChecks'], ['specs', 'Specs & Brainstorms', 'spec']] as const
+const LAB_PAGES = [['calendar', 'Calendar', 'calendar'], ['desk', 'My Desk', 'desk'], ['todoList', 'To-dos', 'listChecks'], ['specs', 'Specs & Brainstorms', 'spec']] as const
 import { cmdMap, keyShow } from '../../shared/keys'
 import { opLeft, opWords, reviewQueue } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
@@ -275,7 +275,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   if (settings.todoList !== false) a({ id: 'todos', label: 'To-dos: your checklist', icon: 'listChecks', run: () => setDialog('todos') })
   // a Labs page that's off (a new install's): found here still, turned on from here
   for (const [k, label, icon] of LAB_PAGES) if (settings[k] === false) a({ label: `Turn on ${label} (Labs)`, icon, hint: 'Settings › General › Pages', run: () => void call('settingsSet', { [k]: true }).catch(() => {}) })
-  if (settings.workflows === false) a({ label: 'Turn on Workflows', icon: 'flow', hint: 'Settings › General › Pages', run: () => void call('settingsSet', { workflows: true }).catch(() => {}) }) // core, not Labs: still found here once off
+  for (const [k, label, icon] of [['workflows', 'Workflows', 'flow'], ['notes', 'Notes', 'note']] as const) if (settings[k] === false) a({ label: `Turn on ${label}`, icon, hint: 'Settings › General › Pages', run: () => void call('settingsSet', { [k]: true }).catch(() => {}) }) // core, not Labs: still found here once off
   if (aiOn(settings)) a({ id: 'ai', label: 'Laki AI: ask Laki to work your agents, and what it cost', icon: 'ai', run: () => setDialog('ai') })
   a({ label: "Release notes: what's new in Laki", icon: 'file', run: () => setDialog({ section: 'notes' }) })
   for (const w of view?.widgets ?? []) if (w.on && w.full && (!w.project || w.project === ws?.project)) a({ label: `Extension: ${w.name}`, icon: 'panel', run: () => setDialog({ widget: w.id }) })
