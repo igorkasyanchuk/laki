@@ -85,21 +85,32 @@ export function MdDiff({ path, fd, read, gone, row, after }: { path: string; fd:
   if (got?.path === path && got.err) return note(`Can't show it rendered: ${got.err}`)
   if (ops === 'moved') return note('The file changed since this diff: refresh it, or see it by lines.')
   if (!ops) return note('Reading…')
-  const linesOf = (a?: MdBlock, b?: MdBlock) => {
-    const out: DiffLine[] = []
-    if (a) for (let n = a.from; n <= a.to; n++) (l => l && out.push(l))(at.old.get(n))
-    if (b) for (let n = b.from; n <= b.to; n++) (l => l && out.push(l))(at.neu.get(n))
-    return out
+  // a block's diff lines (own), and those since the block before (gap: a blank line's; their comments go between the
+  // two); ops go in the file's order on both sides
+  let lastOld = 0
+  let lastNew = 0
+  const linesOf = (a?: MdBlock, b?: MdBlock, end = false) => {
+    const own: DiffLine[] = []
+    const gap: DiffLine[] = []
+    const take = (m: Map<number, DiffLine>, from: number, last: number, to: number) => {
+      for (let n = from; n <= to; n++) (l => l && (n < last ? gap : own).push(l))(m.get(n))
+    }
+    if (a || end) (take(at.old, lastOld + 1, a?.from ?? Infinity, a?.to ?? top(at.old)), (lastOld = a?.to ?? lastOld))
+    if (b || end) (take(at.neu, lastNew + 1, b?.from ?? Infinity, b?.to ?? top(at.neu)), (lastNew = b?.to ?? lastNew))
+    return { own, gap }
   }
+  const top = (m: Map<number, DiffLine>) => [...m.keys()].reduce((x, y) => Math.max(x, y), 0)
+  const notesOf = (lines: DiffLine[]) => lines.map((l, j) => <Fragment key={j}>{after(l)}</Fragment>)
   return (
     <div className="mdd">
       {ops.map((o, i) => {
-        const lines = linesOf(o.a, o.b)
-        const take = lines.find(l => !l.ctx && /^[+-]/.test(l.text))
-        const notes = lines.map((l, j) => <Fragment key={j}>{after(l)}</Fragment>)
-        if (o.op === 'same') return <Fragment key={i}><div className="mdd-b"><Markdown src={o.b!.text} /></div>{notes}</Fragment>
+        const { own, gap } = linesOf(o.a, o.b)
+        const take = own.find(l => !l.ctx && /^[+-]/.test(l.text))
+        const notes = notesOf(own)
+        if (o.op === 'same') return <Fragment key={i}>{notesOf(gap)}<div className="mdd-b"><Markdown src={o.b!.text} /></div>{notes}</Fragment>
         return (
           <Fragment key={i}>
+            {notesOf(gap)}
             <div className={`mdd-b mdd-${o.op}`} {...(take && row(take))} data-tip={take ? 'A click comments on its line' : undefined}>
               {o.op === 'chg' ? <Changed a={o.a!} b={o.b!} /> : <Markdown src={(o.b ?? o.a)!.text} />}
             </div>
@@ -107,6 +118,7 @@ export function MdDiff({ path, fd, read, gone, row, after }: { path: string; fd:
           </Fragment>
         )
       })}
+      {notesOf(linesOf(undefined, undefined, true).gap) /* the comments on the lines after the last block */}
     </div>
   )
 }

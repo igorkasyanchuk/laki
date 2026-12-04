@@ -1896,7 +1896,8 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
 // switches no running agent's model: each keeps its own) and no Send later for several
 export type ManyTo = { ws: string; name: string; tab?: string; status?: string }
 export function MessageManyDialog(p: { to: ManyTo[]; complete?: (tab: string) => Complete | undefined; onSend: (to: ManyTo, text: string) => Promise<{ queued?: number; steered?: boolean }>; onDone: (sent: number, queued: number) => void; onClose: () => void }) {
-  const [to, setTo] = useState(p.to)
+  const [ids, setIds] = useState(() => p.to.map(x => x.ws)) // the ones left in; each one's agent and status from p.to as they are now
+  const to = ids.flatMap(id => p.to.filter(x => x.ws === id))
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [why, setWhy] = useState<Record<string, string>>({})
@@ -1913,7 +1914,7 @@ export function MessageManyDialog(p: { to: ManyTo[]; complete?: (tab: string) =>
     const sent = res.length - failed.length
     if (sent) p.onDone(sent, res.filter(r => 'r' in r && r.r?.queued).length)
     if (!failed.length) return p.onClose()
-    setTo(failed.map(f => f.x))
+    setIds(failed.map(f => f.x.ws))
     setWhy(Object.fromEntries(failed.map(f => [f.x.ws, (f as { err: string }).err])))
   }
   const said = (x: ManyTo) => (!x.tab ? 'no agent' : x.status === 'running' ? 'working' : x.status === 'waiting' ? 'asks you' : x.status === 'exited' ? 'stopped' : 'idle')
@@ -1928,7 +1929,7 @@ export function MessageManyDialog(p: { to: ManyTo[]; complete?: (tab: string) =>
               {x.name}
               <span className="muted">({why[x.ws] ? 'not sent' : said(x)})</span>
               {to.length > 1 && (
-                <button type="button" className="many-x" aria-label={`Leave out ${x.name}`} onClick={() => setTo(to.filter(y => y.ws !== x.ws))}>
+                <button type="button" className="many-x" aria-label={`Leave out ${x.name}`} onClick={() => setIds(ids.filter(y => y !== x.ws))}>
                   <Icon name="x" size={10} />
                 </button>
               )}

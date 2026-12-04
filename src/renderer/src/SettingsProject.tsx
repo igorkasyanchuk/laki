@@ -128,6 +128,7 @@ export function FolderField({ value, placeholder, label, onChange }: { value?: s
     </span>
   )
 }
+const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
 export type ProjectInfo = { unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
@@ -676,12 +677,12 @@ export function ProjectSection(p: {
       )}
       <Group title="Questions an agent moved past" hint="When an agent asks something and goes on before you answer, the question waits under Needs you › Unanswered; your answer still goes to it">
         <div className="setting-box">
-          <Switch className="switch-row" on={!!p.project.unanswered} onChange={v => void api.call('unanswered', { project: p.project.id, days: v ? (p.project.unanswered ?? UNANSWERED_DAYS) : 0 }).catch(() => {})}>
+          <Switch className="switch-row" on={!!p.project.unanswered} onChange={v => void api.call('unanswered', { project: p.project.id, days: v ? (p.project.unanswered ?? UNANSWERED_DAYS) : 0 }).catch(unansweredFail)}>
             <Says title="Keep unanswered questions" hint="Off by default. Dismiss one, or archive its workspace, and it goes" />
           </Switch>
           {!!p.project.unanswered && (
             <label className="switch-row">
-              <input type="number" min={1} max={365} value={p.project.unanswered} aria-label="Days kept" onChange={e => (d => d >= 1 && d <= 365 && void api.call('unanswered', { project: p.project.id, days: d }).catch(() => {}))(Math.round(Number(e.target.value)))} />
+              <input type="number" min={1} max={365} value={p.project.unanswered} aria-label="Days kept" onChange={e => (d => d >= 1 && d <= 365 && void api.call('unanswered', { project: p.project.id, days: d }).catch(unansweredFail))(Math.round(Number(e.target.value)))} />
               <Says title="Days kept" hint="Older ones leave the list" />
             </label>
           )}

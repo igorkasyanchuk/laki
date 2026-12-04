@@ -71,7 +71,6 @@ export function unanswered(o: { id?: unknown; answer?: unknown; dismiss?: unknow
     const d = Number(o.days)
     if (!Number.isInteger(d) || d < 0 || d > 365) throw new Error('days: whole days, 0 (off) to 365')
     p.unanswered = d || undefined
-    if (!d) live.clear()
     save()
     changed()
     return { days: d }

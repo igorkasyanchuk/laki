@@ -34,6 +34,14 @@ export function outProxyOk<T extends object>(p: T): T {
   return { ...p, outProxy: v }
 }
 const where = (u: URL) => `${u.hostname}:${u.port || (u.protocol === 'https:' ? 443 : 80)}` // never its password
+// a user or password as typed in the URL: its %XX decoded; a lone % (50%off) kept as it is
+const dec = (s: string) => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
 
 // a connection to the site through the proxy: CONNECT host:port, a 2xx, then TLS to the site (an https one)
 function tunnel(proxy: URL): Connect {
@@ -47,7 +55,7 @@ function tunnel(proxy: URL): Connect {
     s.once('error', fail)
     const port = Number(o.port) || (o.protocol === 'https:' ? 443 : 80)
     const target = `${o.hostname.includes(':') && !o.hostname.startsWith('[') ? `[${o.hostname}]` : o.hostname}:${port}`
-    const auth = proxy.username ? `Proxy-Authorization: Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}\r\n` : ''
+    const auth = proxy.username ? `Proxy-Authorization: Basic ${Buffer.from(`${dec(proxy.username)}:${dec(proxy.password)}`).toString('base64')}\r\n` : ''
     s.once(proxy.protocol === 'https:' ? 'secureConnect' : 'connect', () => s.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n${auth}\r\n`))
     let head = Buffer.alloc(0)
     const read = (d: Buffer) => {

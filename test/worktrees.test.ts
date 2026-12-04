@@ -1088,6 +1088,11 @@ test("a project's folder moved: gone in the view; Change folder takes the same r
   assert.equal((await view()).path, wsTo)
   assert.equal((await view()).broken, undefined)
   assert.equal(execFileSync('git', ['-C', wsTo, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim(), ws.branch)
+  // moved by git itself (git worktree move): the repo's record names the new place already
+  const wsTo2 = `${ws.path}-again`
+  execFileSync('git', ['-C', moved, 'worktree', 'move', wsTo, wsTo2])
+  assert.deepEqual(await rig.rpc('folderMove', { ws: ws.id, path: wsTo2 }), { gone: false })
+  assert.equal((await view()).path, wsTo2)
 })
 
 // backup.ts: worktrees out of Time Machine (tmutil addexclusion, a fake first on PATH recording its arguments) and

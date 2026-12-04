@@ -24,10 +24,10 @@ const AGENT_TABS = 5 // ponytail: five tabs per workspace; a sixth is refused
 export const agentWins = new Map<string, AgentWin>()
 export const agentEnd = (a: AgentWin) => (clearTimeout(a.idle), a.tabs.forEach(w => !w.isDestroyed() && w.destroy()))
 // #4: a tab's page log (laki browser console | network): its console lines, every level, and its requests through the
-// DevTools protocol's Network domain, LOG_MAX of each, each with the page it came on (a navigation starts the next: the
+// DevTools protocol's Network domain, LOG_MAX of each, each with the page it came on (a navigation starts the next; the one on screen is the last that committed: the
 // ops show the page's own unless --keep); headers and bodies redacted as they come (shared/pageLog.ts)
 type Net = NetEntry & { rid: string; start: number; reqHeaders: Record<string, string>; resHeaders?: Record<string, string>; reqBody?: string; hasBody?: boolean }
-type PageLog = { page: number; n: number; con: ConsoleLine[]; net: Net[]; live: Map<string, Net>; gone: { con: number; net: number } }
+type PageLog = { page: number; cur: number /* the page on screen: the navigation it committed (did-navigate); one blocked or a download never moves it */; n: number; con: ConsoleLine[]; net: Net[]; live: Map<string, Net>; gone: { con: number; net: number } }
 const logs = new WeakMap<Electron.WebContents, PageLog>()
 const ms = (e: Net, t: number) => Math.max(0, Math.round((t - e.start) * 1000))
 // a response: its status, type and headers (a redirect's ends its request: the next is its own line)
@@ -58,7 +58,7 @@ async function watch(wc: Electron.WebContents, log: PageLog) {
   try {
     if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
     wc.debugger.on('message', (_e, method, p) => netEvent(log, method, p))
-    await wc.debugger.sendCommand('Network.enable', { maxPostDataSize: BODY_MAX })
+    await wc.debugger.sendCommand('Network.enable', { maxPostDataSize: BODY_MAX, maxResourceBufferSize: 5e6, maxTotalBufferSize: 20e6 }) // bodies kept for --id: 20 MB a tab at most
   } catch {} // ponytail: a debugger that won't attach (none else does here): its console log only
 }
 const pageJs = (f: string, ...args: unknown[]) => `(${f})(${args.map(a => JSON.stringify(a)).join(',')})`
@@ -70,9 +70,10 @@ function agentTab(a: AgentWin) {
   w.webContents.on('will-navigate', (ev, u) => !local(u) && (ev.preventDefault(), block(u)))
   w.webContents.on('will-redirect', (ev, u) => !local(u) && (ev.preventDefault(), block(u)))
   w.webContents.on('login', (_e, _d, info) => void (!info.isProxy && (a.signIn = info.host))) // not prevented: refused, as no one types here
-  const log: PageLog = { page: 1, n: 0, con: [], net: [], live: new Map(), gone: { con: 0, net: 0 } }
+  const log: PageLog = { page: 1, cur: 1, n: 0, con: [], net: [], live: new Map(), gone: { con: 0, net: 0 } }
   logs.set(w.webContents, log)
   w.webContents.on('did-start-navigation', d => void (d.isMainFrame && !d.isSameDocument && log.page++))
+  w.webContents.on('did-navigate', () => void (log.cur = log.page)) // committed: what came since its start is this page's
   w.webContents.on('console-message', ev => {
     if (ev.level === 'error' && a.errors.length < 20) a.errors.push(ev.message.slice(0, 300))
     log.con.push({ page: log.page, level: ev.level, text: ev.message.slice(0, 4000), ...(ev.sourceId && { src: `${ev.sourceId.replace(/^https?:\/\/[^/]+/, '')}:${ev.lineNumber}` }) })
@@ -297,7 +298,7 @@ async function browseOp(entry: AgentWin, r: Browse) {
 async function pageLog(wc: Electron.WebContents, r: Browse, url: string) {
   const log = logs.get(wc)
   if (!log) throw new Error("this tab keeps no log: open a page first (laki browser open)")
-  const mine = <T extends { page: number }>(x: T[]) => (r.keep ? x : x.filter(e => e.page === log.page))
+  const mine = <T extends { page: number }>(x: T[]) => (r.keep ? x : x.filter(e => e.page >= log.cur))
   if (r.op === 'console') return { url, console: mine(log.con), ...(r.keep && log.gone.con > 0 && { more: log.gone.con }) }
   if (r.n === undefined) return { url, network: mine(log.net).filter(e => !r.failed || netFailed(e)).map(({ rid: _r, start: _s, reqHeaders: _q, resHeaders: _h, reqBody: _b, hasBody: _y, ...e }) => e), ...(r.keep && log.gone.net > 0 && { more: log.gone.net }) }
   const e = log.net.find(x => x.n === r.n)

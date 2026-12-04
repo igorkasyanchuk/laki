@@ -447,10 +447,6 @@ const SAMPLE = [
 ].join('\r\n')
 
 // a terminal drawing SAMPLE with the settings; click it to see the cursor as in a focused tab
-// Terminal › Shell: the login shell, or one of this Mac's (the daemon's termShells: /etc/shells and the usual install
-// folders), or another path; each checked by the daemon before it's set (Settings saves every setting at once: a bad one
-// would hold the rest back); '' is the login shell again (undefined never reaches it). One set and gone since says so: shell
-// tabs start the login shell meanwhile. Its group: none until the daemon lists them (an older one doesn't)
 // Settings › General › Outbound proxy: set as it's typed once it's an address (Settings saves every setting at once: a bad
 // one would hold the rest back); the daemon checks it again (outProxy.ts)
 const proxyBad = (v: string) => {
@@ -472,6 +468,10 @@ function ProxyField({ value, onChange }: { value: string; onChange: (v: string) 
     </label>
   )
 }
+// Terminal › Shell: the login shell, or one of this Mac's (the daemon's termShells: /etc/shells and the usual install
+// folders), or another path; each checked by the daemon before it's set (Settings saves every setting at once: a bad one
+// would hold the rest back); '' is the login shell again (undefined never reaches it). One set and gone since says so: shell
+// tabs start the login shell meanwhile. Its group: none until the daemon lists them (an older one doesn't)
 function ShellField({ value, call, onChange }: { value?: string; call?: Call; onChange: (v: string) => void }) {
   const [list, setList] = useState<{ login: string; shells: string[] }>()
   const [other, setOther] = useState(false)

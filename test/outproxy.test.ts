@@ -39,6 +39,11 @@ test('outbound proxy: through a CONNECT tunnel, its password, down or refusing f
   assert.equal(await r.text(), 'hello far.example.invalid:8080') // the name went to the proxy, never resolved here
   assert.deepEqual(asked, ['CONNECT far.example.invalid:8080 HTTP/1.1'])
   assert.equal(Buffer.from(auth.replace(/^Basic /, ''), 'base64').toString(), 'me:p@ss')
+  state.settings = { outProxy: `http://me:50%off@127.0.0.1:${proxyPort}` } // a lone %: as typed
+  await (await fetch('http://far.example.invalid:8080/y')).text()
+  assert.equal(Buffer.from(auth.replace(/^Basic /, ''), 'base64').toString(), 'me:50%off')
+  asked.pop() // its CONNECT: one so far below
+  state.settings = { outProxy: `http://me:p%40ss@127.0.0.1:${proxyPort}` }
 
   assert.equal(await (await fetch(`http://127.0.0.1:${sitePort}/`)).text(), `hello 127.0.0.1:${sitePort}`, 'this Mac: direct')
   assert.equal(asked.length, 1)

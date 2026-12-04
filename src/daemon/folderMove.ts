@@ -94,7 +94,10 @@ async function wsMove(w: Workspace, path: unknown) {
   const p = findProject(w.project)
   const link = /^gitdir:\s*(.+)$/m.exec(readOr(join(to, '.git')))?.[1]?.trim()
   const gd = link && resolve(to, link)
-  if (!gd || realOr(dirname(gd)) !== realOr(join(p.path, '.git', 'worktrees')) || gone(dirname(resolve(gd, readOr(join(gd, 'gitdir'))))) !== gone(w.path)) throw new Error(`${to} isn't this workspace's worktree (its .git names another)`)
+  // the record names its old place; or this one already (git worktree move): then its branch is this workspace's, no other has it
+  const named = gd ? gone(dirname(resolve(gd, readOr(join(gd, 'gitdir'))))) : ''
+  const moved = named === gone(to) && readOr(join(gd || '', 'HEAD')) === `ref: refs/heads/${w.branch}` && !state.workspaces.some(x => x.id !== w.id && !x.host && gone(x.path) === named)
+  if (!gd || realOr(dirname(gd)) !== realOr(join(p.path, '.git', 'worktrees')) || (named !== gone(w.path) && !moved)) throw new Error(`${to} isn't this workspace's worktree (its .git names another)`)
   const from = w.path
   w.path = to
   await worktreeDo(p, () => git(p, ...SAFE_GIT, 'worktree', 'repair', to)).catch(() => {})

@@ -256,7 +256,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     pickStep(i)
     const u = (voice.current = utter(walkSpoken(walk.steps[i], i, walk.steps.filter(x => !x.rest).length)))
     u.onend = () => voice.current === u && readStep(i + 1)
-    u.onerror = e => voice.current === u && e.error !== 'interrupted' && e.error !== 'canceled' && readStop()
+    u.onerror = () => void (voice.current === u && ((voice.current = undefined), setReading(null))) // its error, or another voice cut it off (ours never: voice.current moved first): stopped, theirs goes on
     setReading({ i, paused: false })
     speechSynthesis.speak(u)
   }
