@@ -131,7 +131,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   ].filter(Boolean)
   const warn = c === 'failed' || c === 'over' || !!ws.overlaps?.length || !!ws.stat?.behind
   return (
-    <Modal title={title} onClose={onClose} wide>
+    <Modal title={title} onClose={onClose} wide sheet>
       <div className="ship" onKeyDown={e => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), !primaryOff && primary())}>
         <div className={`ship-banner small ${warn ? 'warn' : 'muted'}`}>
           {notes.map((n, i) => (

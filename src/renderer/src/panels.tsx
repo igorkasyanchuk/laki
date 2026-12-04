@@ -32,7 +32,9 @@ const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.Med
 // at once leave it set; Modal portals into .app (outside aside and main) so pages never clip or sink with it
 let sheets = 0
 const modals: object[] = [] // the open Modals, the newest last: Esc closes that one alone
-export function Modal({ title, onClose, children, wide, loose, className = '' }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; loose?: boolean; className?: string }) {
+// sheet: a workspace's own (Ship, Tools, Check overlaps), hung from under the toolbar as macOS's sheet (a phone's: a
+// drawer from the bottom): styles.css' .modal-sheet
+export function Modal({ title, onClose, children, wide, loose, sheet, className = '' }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; loose?: boolean; sheet?: boolean; className?: string }) {
   const typed = useRef(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => (modals.push(box), () => void (i => i >= 0 && modals.splice(i, 1))(modals.indexOf(box))), [])
@@ -60,8 +62,8 @@ export function Modal({ title, onClose, children, wide, loose, className = '' }:
   }, [])
   const outside = () => (typed.current && !loose ? box.current?.animate([{ scale: 1 }, { scale: 1.02 }, { scale: 1 }], { duration: 200, easing: 'ease-out' }) : onClose())
   return createPortal(
-    <div className="overlay" onMouseDown={e => e.target === e.currentTarget && outside()}>
-      <div ref={box} tabIndex={-1} className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-label={title} onInput={() => (typed.current = true)}>
+    <div className={`overlay${sheet ? ' sheet' : ''}`} onMouseDown={e => e.target === e.currentTarget && outside()}>
+      <div ref={box} tabIndex={-1} className={`modal ${wide ? 'wide' : ''} ${sheet ? 'modal-sheet' : ''} ${className}`} role="dialog" aria-label={title} onInput={() => (typed.current = true)}>
         <div className="modal-title">
           <span className="grow">{title}</span>
           <IconButton icon="x" title="Close (Esc)" onClick={onClose} />

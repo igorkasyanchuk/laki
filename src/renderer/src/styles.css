@@ -1060,6 +1060,15 @@ html .tip.tip-card { background: var(--panel); } /* solid (over a look's glass t
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.28); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; z-index: var(--z-dialog); }
 .modal { width: 520px; max-width: calc(100vw - 32px); padding: var(--sp-5); max-height: 76vh; display: flex; flex-direction: column; }
 .modal.wide { width: 680px; }
+/* Modal's sheet (panels.tsx sheet: Ship, Tools, Check overlaps): hung from just under the toolbar, its top corners
+   square as macOS's sheet; it slides down in and up out (the motion rules' --sheet-off); a phone's is a drawer from the
+   bottom, up in and down out */
+.overlay.sheet { padding-top: 52px; }
+.modal.modal-sheet { --sheet-off: calc(-1 * var(--sp-6)); border-start-start-radius: 0; border-start-end-radius: 0; max-height: calc(100vh - 52px - var(--sp-6)); }
+@media (max-width: 640px) {
+  .overlay.sheet { align-items: flex-end; padding-top: 0; }
+  .modal.modal-sheet { --sheet-off: calc(2 * var(--sp-6)); width: 100vw; max-width: 100vw; max-height: 88vh; border-radius: var(--r-xl) var(--r-xl) 0 0; padding-bottom: calc(var(--sp-5) + env(safe-area-inset-bottom)); }
+}
 .modal-title { font-weight: 600; letter-spacing: -0.01em; margin-bottom: 10px; display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
 .modal-title > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-title > .ib { margin: -4px -6px -4px 0; }
@@ -3899,6 +3908,8 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
 @keyframes fx-err { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
 .leaving { pointer-events: none !important; animation: v-fade-out var(--t-fast) var(--ease-out) forwards !important; } /* !important: over an element's own (Motion: high's) */
 .leaving:is(.menu, .toast), .leaving :is(.menu, .modal) { animation: v-out var(--t-fast) var(--ease-out) forwards !important; }
+.leaving .modal-sheet { animation: v-sheet-out var(--t-fast) var(--ease-out) forwards !important; } /* back the way it came, fast */
+@keyframes v-sheet-out { to { opacity: 0; translate: 0 var(--sheet-off); } }
 @keyframes v-stagger { from { opacity: 0; translate: 0 var(--sp-1); } }
 @keyframes focus-in { from { outline-offset: var(--sp-3); outline-color: transparent; } } /* "from" only: each control's own offset and color end it */
 @media (prefers-reduced-motion: no-preference) {
@@ -3948,6 +3959,8 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
      CSS can't animate a node that's gone), which a starting style mustn't catch */
   :where(.menu, .modal, .toast, .tunnel-pop, .shown-pop, .link-peek, .ws-peek, .nw-start-pop) { transition: opacity var(--t-fast) ease-out, scale var(--t-spring-soft) var(--spring-soft), display var(--t-fast) allow-discrete, overlay var(--t-fast) allow-discrete; }
   @starting-style { :where(.menu, .modal, .toast, .tunnel-pop, .shown-pop, .link-peek, .ws-peek, .nw-start-pop):not(.leaving) { opacity: 0; scale: 0.96; } }
+  .modal.modal-sheet { transition: opacity var(--t-fast) ease-out, translate var(--t-spring-soft) var(--spring-soft), display var(--t-fast) allow-discrete, overlay var(--t-fast) allow-discrete; }
+  @starting-style { .modal.modal-sheet:not(.leaving) { opacity: 0; scale: 1; translate: 0 var(--sheet-off); } } /* a sheet slides from its edge */
   /* where each grows from: its button's middle or the pointer (ui.tsx Menu, LinkPeek), a submenu's item, a peek's row;
      a status bar popover's button under it (Tunnel, BgTasks, Usage: --ox), Start task's under its right end, a notice
      from the window's bottom right corner, Share's from the top middle */

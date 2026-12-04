@@ -280,7 +280,7 @@ are tested in `test/units-more.test.ts`.
       tasks' open form (Cancel asks when it changed); `laki.settingsSec`: Settings' last section. Their forms don't
       submit on Enter (`onSubmit` prevents it; ⌘⏎ or the button), and `Page`'s and `Modal`'s Esc is `escapes` (not one
       a menu or field took, nor an IME's; a `Modal` takes the keyboard as it opens unless a field of its has it, and gives it
-      back as it closes: a terminal that kept it took Esc to its agent; its title has a ✕; the AI page's `Page` has `esc` false); a `Modal` with something typed in it nods at a click outside instead of closing
+      back as it closes: a terminal that kept it took Esc to its agent; its title has a ✕; the AI page's `Page` has `esc` false); a `Modal` with something typed in it nods at a click outside instead of closing; `sheet` (Ship, Tools, Check overlaps: a workspace's own) is `.modal-sheet` in `.overlay.sheet`: hung from just under the toolbar, its top corners square (looks/frosted.css too), sliding down in on `--spring-soft` (`@starting-style`) and up out (`.leaving`'s `v-sheet-out`); 640px wide or less, a drawer up from the bottom
       (`loose`: the palette closes anyway).
     - Settings › General › Development › *Reset the interface* (`resetUi`): the daemon's `uiReset` (core.ts: every setting
       but `SETTINGS_KEPT`, what the user set up or wrote (`specs` and `workflows` too: on unless false), back to unset, the experimental ones too; `widgetsOff`: every

@@ -806,7 +806,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
       {overlapsAt &&
         (w =>
           w && (
-            <Modal title={`Collision radar · ${wsName(w)}`} onClose={() => setOverlapsAt(null)}>
+            <Modal title={`Collision radar · ${wsName(w)}`} onClose={() => setOverlapsAt(null)} sheet>
               {overlapsAt.err ? (
                 <p className="warn small">{overlapsAt.err}</p>
               ) : !overlapsAt.list ? (

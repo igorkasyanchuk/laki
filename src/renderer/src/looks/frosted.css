@@ -251,3 +251,6 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
 @media (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
   html:not([data-motion='none'], .away)[data-look='frosted'] :is(.seg, .settings-nav).slid[data-moving]::before { filter: url(#laki-goo); animation: f-drip var(--t-spring) var(--spring) both; }
 }
+/* Modal's sheet (styles.css .modal-sheet): its top corners square under the toolbar; a phone's drawer, its bottom ones */
+[data-look='frosted'] .modal.modal-sheet { border-radius: 0 0 var(--rs, 16px) var(--rs, 16px); }
+@media (max-width: 640px) { [data-look='frosted'] .modal.modal-sheet { border-radius: var(--rs, 16px) var(--rs, 16px) 0 0; } }

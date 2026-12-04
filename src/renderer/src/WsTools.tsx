@@ -22,7 +22,7 @@ export function ToolsDialog({ ws, project, all, profile = 'claude', onClose }: {
   const on = (n: string) => mcp[n] ?? byDefault.has(n)
   const save = () => void api.call('wsTools', { id: ws.id, mcp, skillsOff: [...off] }).then(onClose, e => setErr((e as Error).message))
   return (
-    <Modal title="Tools" onClose={onClose}>
+    <Modal title="Tools" onClose={onClose} sheet>
       <p className="muted small">What {ws.name ?? ws.id}'s agents get, from each one's next start. Workers its agents start take the same.</p>
       <h4>MCP servers</h4>
       {servers.length ? (
