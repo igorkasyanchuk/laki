@@ -468,7 +468,7 @@ test("No, and say why: the tell-why choice, then the words as its next prompt; a
   await until(async () => /picked: No\r?\n[\s\S]*answer: build it first/.test(await screen()), 'the No, then the words')
 })
 
-// a project's memory reaches every agent at start: claude by --append-system-prompt, codex by developer_instructions,
+// a project's memory reaches every agent at start: claude by --append-system-prompt, codex in a file its developer_instructions name,
 // grok by --rules, opencode by its config's instructions (a 0600 file of the tab's), agy in front of its new chat's
 // first message (fenced, as background rules); once each, and a resumed agy chat isn't told again
 test("a project's memory: every agent gets it once at start, by flag or in a new chat's first message; not again on a resume", async t => {
@@ -500,9 +500,10 @@ test("a project's memory: every agent gets it once at start, by flag or in a new
   const first = ag.args[ag.args.indexOf('-i') + 1]
   assert.equal(count(first), 1)
   assert.match(first, /^Background rules from Laki for this project[^]*```text\n[^]*\n```\n\nstart here$/)
-  // claude and codex as before: once each
+  // claude as before: once; codex: in the 0600 file its note names, not on argv (core's codexMemory)
   assert.equal(count(all(runs.claude.run)), 1)
-  assert.equal(count(all(runs.codex.run)), 1)
+  assert.equal(count(all(runs.codex.run)), 0)
+  assert.equal(count(runs.codex.run.noteFile.text), 1)
   // resumed after a restart: agy's chat isn't told again; the flags are each start's (not in the chat), once
   const before = rig.fakeLog().length
   await rig.stop()

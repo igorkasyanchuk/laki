@@ -428,7 +428,9 @@ Claude and Codex are told about Laki at every start (`LAKI_NOTE` and Settings' g
 `PROGRESS_NOTE` with `settings.progress`; one text through `--append-system-prompt-file` (a 0600 file of the tab's,
 `<data>/claude/notes/<tab>.md`: `memoryFile`, gone in `tabFilesGone`) when the claude on the daemon's PATH names that flag in
 its `--help` (agentCli.ts `claudeNoteFile`: read once per binary's real path and mtime; else `--append-system-prompt` with
-the text) / `-c developer_instructions` (codex: on argv, no file of its own), not when
+the text) / `-c developer_instructions` (codex: on argv, no file of its own; the memory part of `memoryNote`,
+`memoryParts`' `mem`, goes in `<data>/codex/notes/<tab>.md`, 0600, which the note names: `codexMemory`, gone in
+`tabFilesGone`, readable in the wrapper sandbox), not when
 the preset's args set their own, nor for codex when its `config.toml` has `developer_instructions` (`codexOwn`: `-c` would
 replace them), not on a host): what Laki is, `laki rename .`, `laki pr .`, `laki new .`, `laki browser`,
 `$LAKI_STORAGE_FOLDER` (`STORAGE_NOTE`: files, and a link to what it publishes). The CLI's `rename`/`pr` take `.` for `$LAKI_WORKSPACE` (`wsSet` name, `prAttach`).
@@ -588,7 +590,7 @@ TOML strings quoted by `tomlString`); an env's values never on argv: `codexMcpAr
 `LAKI_MCP_<i>_<NAME>` (the server's index), which `agentCmd` puts in codex's environment, with `env_vars` naming them
 (codex 0.171: names forwarded from its environment, not renamed, so the server's command is `/bin/sh -c 'export
 NAME="$LAKI_MCP_<i>_<NAME>"; unset …; exec "$0" "$@"' <command> <args…>`, names only). Laki's note
-(`developer_instructions`) stays on argv: codex reads it from config only (checked on 0.171: no env var or per-run file;
+(`developer_instructions`, the user's memory out of it in a file: `codexMemory`) stays on argv: codex reads it from config only (checked on 0.171: no env var or per-run file;
 `-p` reads `$CODEX_HOME/<name>.config.toml`, in `~/.codex`, never written; `model_instructions_file` replaces its own
 prompt instead); SECURITY.md says so; gemini, grok and opencode none yet (the page says so). What it sees lists them as
 `scope: 'laki'`, *from Laki*.
@@ -698,8 +700,8 @@ but the worktree, `gitWrites`' folders, /tmp and $TMPDIR's folder, the agent's o
 account's folder, claude's status line folder; deny reads of Laki's whole data folder (`file-read-data` only: its files
 and listings, never a stat, so a worktree or storage folder in it is still walked to; trusted clients' tokens and any
 secret added later too), read back what it works in that's in it and `wrapReads` (claude's settings and plugin,
-opencode's folder, statusline.sh, pasted `images/` and `files/`), its own `mcp/<tab>.json` and `claude/notes/<tab>.md`
-(Laki's note, `--append-system-prompt-file`), its account's folder and its project's
+opencode's folder, statusline.sh, pasted `images/` and `files/`), its own `mcp/<tab>.json`, `claude/notes/<tab>.md`
+(Laki's note, `--append-system-prompt-file`) and `codex/notes/<tab>.md` (the memory `codexMemory` names), its account's folder and its project's
 checkout (a repo in the data folder, the sample: git reads its `.git`); then deny reads of
 `SECRET_HOME` and every other agent's folders (as `file-read*` and `file-read-data` both: macOS gives a `file-read-data`
 rule the win over a `file-read*` one, wherever it is); each path `realOf` (realpath, or its nearest folder's) and a

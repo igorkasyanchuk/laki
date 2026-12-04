@@ -107,6 +107,9 @@ Q14: several in one question, and more of the Mac.
   `-c model_reasoning_effort`;
 - `codex`: `codex exec [resume <thread>] --json --skip-git-repo-check --ignore-user-config (its MCP servers) -c sandbox_mode="read-only"
   -c developer_instructions=… -c mcp_servers.laki.{command,args,env,tool_timeout_sec}`, `-i` per image; no cost.
+  `developer_instructions` is `lakiSystem` (Laki's own text) only: `userSystem` (a spec's README, an extension's brief,
+  Your instructions) goes in a 0600 `secretFile` the note names (codex has no file key for them), gone as the call
+  ends; `aiOnce`'s codex reads its prompt on stdin (`-`), not argv.
   S13: nothing in argv carries a tab's token (any process of yours reads argv with `ps`): claude's `--mcp-config` (the
   chat's, and `aiOnce`'s `laki_ask`) is the path of a 0600 JSON file, codex's `env` has `LAKI_TAB_TOKEN_FILE`, a 0600
   file `laki mcp` reads as it starts (unreadable: it exits, never your token); both `secretFile`s in `<data>/ai-run`

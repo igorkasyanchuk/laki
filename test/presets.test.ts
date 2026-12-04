@@ -753,3 +753,39 @@ test("Laki's note to claude: in a 0600 file when claude takes --append-system-pr
   assert.ok(ai.noteFile.text.length > 100, 'its instructions')
   assert.ok(!existsSync(ai.noteFile.path), 'gone after the call')
 })
+
+// codex has no file for developer_instructions (0.171: only model_instructions_file, which replaces its own prompt), so
+// Laki's own note stays on argv and the user's memory goes in a 0600 file it names (core's codexMemory), gone with the
+// tab; Laki AI's codex: the user's instructions likewise (gone as the call ends), and aiOnce's prompt on stdin
+test("codex: the user's memory in a 0600 file its note names, never on argv; Laki AI's codex likewise", async t => {
+  const rig = await fresh(t)
+  const MARK = 'zebra-memory-marker-7731'
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('memoryAdd', { project: p.id, text: `${MARK} mine`, auto: false })
+  await rig.rpc('wsNew', { project: p.id, preset: 'codex' })
+  const run = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find(l => l.bin === 'codex' && l.tab), 'codex up')
+  assert.ok(!run.args.join('\n').includes(MARK), 'no memory on argv')
+  assert.ok(run.args.some((a: string) => a.startsWith('developer_instructions=') && a.includes('Laki')), "Laki's own note on argv")
+  const file = join(rig.data, 'codex', 'notes', `${run.tab}.md`)
+  assert.equal(run.noteFile?.path, file)
+  assert.equal(run.noteFile.mode, 0o600)
+  assert.ok(run.noteFile.text.includes(MARK))
+  await rig.rpc('tabClose', { id: run.tab })
+  await until(() => !existsSync(file), 'its memory file gone with the tab')
+  // Laki AI's codex chat: the user's own instructions in a file of the call's
+  await rig.rpc('settingsSet', { ai: { on: true, backend: 'codex', context: MARK } })
+  await rig.rpc('aiAsk', { text: 'how many?' })
+  const ai = rig.fakeLog().find(l => l.bin === 'codex' && l.args?.[0] === 'exec')
+  assert.ok(ai && !ai.args.join('\n').includes(MARK), ai?.args.join(' '))
+  assert.equal(ai.noteFile.mode, 0o600)
+  assert.ok(ai.noteFile.text.includes(MARK))
+  assert.ok(!existsSync(ai.noteFile.path), 'gone after the call')
+  // aiOnce (memory's compaction): the memory in the prompt, on stdin
+  await rig.rpc('memoryAdd', { project: p.id, text: `${MARK} learned one`, auto: true })
+  await rig.rpc('memoryAdd', { project: p.id, text: `${MARK} learned two`, auto: true })
+  await rig.rpc('memoryCompact', { project: p.id }).catch(() => {}) // the fake's answer isn't a list
+  const once = rig.fakeLog().filter(l => l.bin === 'codex' && l.args?.[0] === 'exec').at(-1)
+  assert.equal(once.args.at(-1), '-')
+  assert.ok(!once.args.join('\n').includes(MARK), 'no memory on argv')
+  assert.ok(rig.fakeLog().some(l => l.stdin?.includes(MARK)), 'it read it on stdin')
+})

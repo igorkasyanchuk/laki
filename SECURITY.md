@@ -252,10 +252,13 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   0600 file's path) and Codex as `-c mcp_servers.…` flags (which `ps` shows), never in the agents' own config. An env's
   values never go in those flags: they're in Codex's own environment (readable only by you), and a small `/bin/sh`
   launcher hands them to the server under their own names.
-- Laki's note to Codex at its start (what Laki is, your global and project memory) goes as `-c developer_instructions=…`
-  on its command line, which `ps` shows to every account on the machine (Codex 0.171 takes it from no file of Laki's
-  without writing `~/.codex`); on a shared Mac, keep secrets out of memory, or turn the note off in the profile (*Tell
-  it about Laki*). Claude Code gets it in a 0600 file of the tab's (`--append-system-prompt-file`, gone as the tab
+- Laki's note to Codex at its start (what Laki is, how to use its CLI) goes as `-c developer_instructions=…` on its
+  command line, which `ps` shows to every account on the machine: Codex 0.171 has no config key that takes a file of
+  instructions (`model_instructions_file` replaces Codex's own prompt) and Laki never writes `~/.codex`. Your global
+  and project memory don't go there: they're in a 0600 file of the tab's (`<data>/codex/notes/<tab>.md`, gone as the tab
+  closes) that the note names for Codex to read. Laki AI's Codex likewise: Laki's own instructions on argv, yours (Your
+  instructions, a spec's or extension's chat) in a 0600 file gone as each call ends, and a one-off ask's prompt (a
+  project's memory in some) on its stdin. A profile's own system prompt still goes on argv. Claude Code gets it in a 0600 file of the tab's (`--append-system-prompt-file`, gone as the tab
   closes) when its `--help` names that flag (read once per installed version), and Laki AI's claude the same, its file
   gone as each call ends; an older claude gets it on its command line (`--append-system-prompt`). OpenCode and Pi get
   it in a file too. A project on an SSH host gets none of it.

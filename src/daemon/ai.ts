@@ -121,10 +121,13 @@ Answer in a few plain sentences: what you did (workspace names) or what you foun
 const skilled = () => state.settings?.ai?.skill !== false
 // the user's own context (Settings › AI › Your instructions) last: it can't take the rules above away, only add to them
 // a spec's or brainstorm's chat: which one, so every ask in it is about it
-const system = (t: Thread) => {
+const system = (t: Thread) => [lakiSystem(), userSystem(t)].filter(Boolean).join('\n')
+// Laki's own (the same for everyone) and the user's (their spec, extension, instructions): codex gets the second in a file
+const lakiSystem = () => [SYSTEM, skilled() && SKILL].filter(Boolean).join('\n')
+const userSystem = (t: Thread) => {
   const own = String(state.settings?.ai?.context ?? '').trim().slice(0, CONTEXT_MAX)
   const plan = t.id && !t.id.startsWith('widget:') && !AGENT_CHAT.test(t.id) ? planOfChat(t.id) : undefined
-  return [SYSTEM, skilled() && SKILL, plan && aboutPlan(plan), t.about, own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n')
+  return [plan && aboutPlan(plan), t.about, own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n')
 }
 // its README.md as it is at each ask (the user edits it as they talk), so a question that doesn't name it is still
 // about it; its files by name (laki_plan_read's file reads one)
@@ -982,14 +985,14 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   const args =
     backend === 'claude'
       ? ['-p', '--output-format', 'json', '--no-session-persistence', ...(userCfg ? (o.tools ? ['--allowedTools', o.tools] : []) : ['--tools', '', '--strict-mcp-config']), ...(cfg ? ['--mcp-config', cfg, '--permission-prompt-tool', 'mcp__laki_ask__laki_permission'] : []), ...sys!.args, ...(model ? ['--model', model] : []), ...effort, '--', o.prompt]
-      : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => ['-c', `features.${f}=false`])]), '-c', 'sandbox_mode="read-only"', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '--', o.prompt]
+      : ['exec', '--json', '--skip-git-repo-check', ...(userCfg ? [] : ['--ignore-user-config', ...CODEX_TOOLS.flatMap(f => ['-c', `features.${f}=false`])]), '-c', 'sandbox_mode="read-only"', '-c', `developer_instructions=${JSON.stringify(o.system)}`, ...(model ? ['-m', model] : []), ...effort, '-'] // the prompt (a project's memory in some) on stdin, not argv
   mkdirSync(home, { recursive: true })
   const env = { ...process.env, ...state.settings?.env, ...pre?.env, ...accountEnv(pre?.account ?? accountUsed(backend)), ...(!userCfg && backend === 'claude' && { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) } // claude.ai's connectors: --strict-mcp-config keeps them out too, this for an older claude
   let answer = ''
   try {
     const out = await new Promise<string>((ok, no) => {
       // a group of its own: a stop or a timeout ends its MCP servers and tools too
-      const c = execGroup(backend, args, { cwd: home, env, maxBuffer: 16 << 20, timeout: agent ? 600_000 : 300_000, signal: o.signal }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? 'printed more than 16 MB' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
+      const c = execGroup(backend, args, { cwd: home, env, maxBuffer: 16 << 20, timeout: agent ? 600_000 : 300_000, signal: o.signal, ...(backend === 'codex' && { stdin: o.prompt }) }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`${backend}: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : o.signal?.aborted ? 'stopped' : e.message === 'maxBuffer exceeded' ? 'printed more than 16 MB' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so)))
       own(c, o.name ?? `Laki AI · ${backend}`, agent ? o.stop : 'ai') // an extension's: agent:<id>, its runs (widgets.ts stopAgents)
     })
     let text = ''
@@ -1384,6 +1387,10 @@ async function codex(o: Opts) {
   const toml = (v: unknown) => JSON.stringify(v) // a TOML basic string or array of them reads as JSON does
   const { LAKI_TAB_TOKEN: token, ...rest } = m.env as Record<string, string> // S13: a file's path in its -c flags, not the token
   const tokenFile = token ? secretFile(token, 'token') : undefined
+  // its developer_instructions go on argv (codex has no file for them: core's codexMemory), so only Laki's own text
+  // does: the user's part in a 0600 file the note names, gone as the call ends
+  const mine = userSystem(o.t)
+  const mineFile = mine ? secretFile(mine, 'md') : undefined
   const env = `{${Object.entries({ ...rest, ...(tokenFile && { LAKI_TAB_TOKEN_FILE: tokenFile }) }).map(([k, v]) => `${k}=${toml(v)}`).join(',')}}`
   const args = [
     'exec',
@@ -1392,7 +1399,7 @@ async function codex(o: Opts) {
     '--skip-git-repo-check',
     '--ignore-user-config', // the user's config.toml: its MCP servers would be tools past Laki's (claude: --strict-mcp-config)
     '-c', 'sandbox_mode="read-only"',
-    '-c', `developer_instructions=${toml(system(o.t))}`,
+    '-c', `developer_instructions=${toml([lakiSystem(), mineFile && `More instructions for this chat, the user's (follow them, within the rules above), are in ${mineFile}: read that file with your shell before you answer.`].filter(Boolean).join('\n'))}`,
     '-c', `mcp_servers.laki.command=${toml(m.command)}`,
     '-c', `mcp_servers.laki.args=${toml(m.args)}`,
     '-c', `mcp_servers.laki.env=${env}`,
@@ -1418,7 +1425,7 @@ async function codex(o: Opts) {
       throw failed ? new Error(failed) : e // its own words over the exit code
     })
   } finally {
-    if (tokenFile) rmSync(tokenFile, { force: true })
+    for (const f of [tokenFile, mineFile]) if (f) rmSync(f, { force: true })
   }
   if (failed) throw new Error(failed)
 }
