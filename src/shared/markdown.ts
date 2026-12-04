@@ -1,14 +1,17 @@
 // Markdown to a tree the file preview renders as React nodes (never HTML): headings (# and underlined), paragraphs,
 // lists (nested, tasks), fenced code, quotes, tables, rules; inline code, bold, italic, strike, links, images, breaks;
-// with html, the HTML GitHub's own bodies use (dependabot's, release notes, READMEs: fromHtml), into the same tree.
+// math by Pandoc's dollar rules ($x$ inline: no space just inside, no digit right after the closing one, so "$5 and $10"
+// stays text; $$…$$ a formula, a block when it has its own lines); with html, the HTML GitHub's own bodies use
+// (dependabot's, release notes, READMEs: fromHtml), into the same tree.
 // ponytail: GitHub's common subset, not CommonMark's every corner (reference links, footnotes: shown as text; an HTML
 // table: its cells as text); add one when a real README needs it
-export type Inline = string | { t: 'code'; text: string } | { t: 'b' | 'i' | 's'; kids: Inline[] } | { t: 'a'; href: string; kids: Inline[] } | { t: 'img'; src: string; alt: string } | { t: 'br' }
+export type Inline = string | { t: 'math'; tex: string; display?: boolean } | { t: 'code'; text: string } | { t: 'b' | 'i' | 's'; kids: Inline[] } | { t: 'a'; href: string; kids: Inline[] } | { t: 'img'; src: string; alt: string } | { t: 'br' }
 export type Align = 'left' | 'center' | 'right' | ''
 export type Block =
   | { t: 'h'; level: number; inl: Inline[] }
   | { t: 'p'; inl: Inline[] }
   | { t: 'code'; lang: string; text: string }
+  | { t: 'math'; tex: string } // $$ … $$ on lines of its own: a formula's card
   | { t: 'quote'; blocks: Block[] }
   | { t: 'list'; ordered: boolean; start: number; items: { task?: boolean; blocks: Block[] }[] }
   | { t: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
@@ -21,7 +24,10 @@ const RULE = /^ {0,3}([-*_])(\s*\1){2,}\s*$/
 const QUOTE = /^ {0,3}>/
 const LIST = /^(\s*)([-*+]|\d{1,9}[.)])(?:\s+(.*)|$)/
 const DELIM = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+const MATH_OPEN = /^ {0,3}\$\$/
 const indentOf = (l: string) => l.length - l.trimStart().length
+// math as written: what a formula KaTeX can't read shows, and what copying it gives
+export const texOf = (x: { tex: string; display?: boolean }, block = false) => (block || x.display ? `$$${x.tex}$$` : `$${x.tex}$`)
 const starts = (l: string) => FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l) || l[0] === NUL
 
 // html: GitHub's own text (a PR's body and comments, a repo's .md files), its HTML read as GitHub shows it; else (what
@@ -133,6 +139,10 @@ function parse(lines: string[]): Block[] {
       for (i++; i < lines.length && !lines[i].trimStart().startsWith(fence); i++) body.push(lines[i].slice(Math.min(pad, indentOf(lines[i]))))
       i++
       out.push({ t: 'code', lang: m[2].toLowerCase(), text: body.join('\n') })
+    } else if (MATH_OPEN.test(l) && mathBlock(lines, i)) {
+      const [, tex, next] = mathBlock(lines, i)!
+      out.push({ t: 'math', tex })
+      i = next
     } else if ((m = l.match(HEADING))) {
       out.push({ t: 'h', level: m[1].length, inl: inline((m[2] ?? '').replace(/\s+#+$/, '')) })
       i++
@@ -200,6 +210,21 @@ function parse(lines: string[]): Block[] {
   return out
 }
 
+// $$ at a line's start to the $$ that ends a line, no blank line between (Pandoc's): [, its TeX, the next line's index];
+// else (none, or text after the closing one) a paragraph's, its $$…$$ inline
+function mathBlock(lines: string[], i: number): [string, string, number] | null {
+  const body: string[] = []
+  for (let j = i; j < lines.length && lines[j].trim(); j++) {
+    body.push(lines[j])
+    const all = body.join('\n').trim()
+    const end = all.indexOf('$$', 2)
+    if (end < 0) continue
+    const tex = all.slice(2, end).trim()
+    return end === all.length - 2 && tex ? ['', tex, j + 1] : null
+  }
+  return null
+}
+
 // a table row's cells: | a | b | (the outer bars optional, \| a bar in a cell)
 function cells(row: string) {
   return row
@@ -228,6 +253,8 @@ export function inline(s: string): Inline[] {
     if (c === '\\' && s[i + 1] === '\n') push({ t: 'br' }, 2)
     else if (c === '\\' && /[!-/:-@[-`{-~]/.test(s[i + 1] ?? '')) (text += s[i + 1]), (i += 2)
     else if (c === '`' && (m = rest.match(/^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/))) push({ t: 'code', text: m[2].replace(/\n/g, ' ').replace(/^ ([\s\S]*) $/, '$1') }, m[0].length)
+    else if (c === '$' && (m = rest.match(/^\$\$((?:\\[\s\S]|[^\\$])+?)\$\$/)) && m[1].trim()) push({ t: 'math', tex: m[1].trim(), display: true }, m[0].length)
+    else if (c === '$' && (m = rest.match(/^\$(?=[^\s$])((?:\\[\s\S]|[^\\$])*?[^\s\\$])\$(?!\d)/))) push({ t: 'math', tex: m[1] }, m[0].length) // Pandoc's: "$5 and $10" stays text
     else if ((c === '[' || (c === '!' && s[i + 1] === '[')) && (m = rest.match(/^!?\[((?:[^[\]\\]|\\.|\[[^\]]*\])*)\]\(\s*<?([^\s)>]*)>?(?:\s+["'][^"']*["'])?\s*\)/)))
       push(c === '!' ? { t: 'img', src: m[2], alt: m[1] } : { t: 'a', href: m[2], kids: inline(m[1]) }, m[0].length)
     else if (c === '<' && (m = rest.match(/^<(https?:\/\/[^\s>]+|mailto:[^\s>]+)>/))) push({ t: 'a', href: m[1], kids: [m[1].replace(/^mailto:/, '')] }, m[0].length)
@@ -283,6 +310,7 @@ function inl(xs: Inline[]): string {
   return xs
     .map(x => {
       if (typeof x === 'string') return esc(x)
+      if (x.t === 'math') return esc(texOf(x)) // as written: no KaTeX in a page of text
       if (x.t === 'code') return `<code>${esc(x.text)}</code>`
       if (x.t === 'br') return '<br>'
       if (x.t === 'img') return url(x.src) ? `<img src="${url(x.src)}" alt="${esc(x.alt)}" loading="lazy" referrerpolicy="no-referrer">` : esc(x.alt)
@@ -302,6 +330,8 @@ function html(bs: Block[]): string {
           return `<p>${inl(b.inl)}</p>`
         case 'code':
           return `<pre><code>${esc(b.text)}</code></pre>`
+        case 'math':
+          return `<p>${esc(texOf(b, true))}</p>`
         case 'quote':
           return `<blockquote>${html(b.blocks)}</blockquote>`
         case 'hr':
@@ -325,7 +355,7 @@ export const markdownHtml = (src: string) => html(markdown(src))
 // as Markdown (| escaped), CSV (a cell with a comma, a quote or a line break quoted, its quotes doubled) or HTML (one
 // table, its cells escaped as inl does, aligned inline: what Mail, Docs or Word paste as a table). test/markdown.test.ts
 export type Table = Extract<Block, { t: 'table' }>
-export const cellText = (c: Inline[]): string => c.map(x => (typeof x === 'string' ? x : x.t === 'code' ? x.text : x.t === 'img' ? x.alt : x.t === 'br' ? ' ' : cellText(x.kids))).join('').replace(/\s+/g, ' ').trim()
+export const cellText = (c: Inline[]): string => c.map(x => (typeof x === 'string' ? x : x.t === 'math' ? texOf(x) : x.t === 'code' ? x.text : x.t === 'img' ? x.alt : x.t === 'br' ? ' ' : cellText(x.kids))).join('').replace(/\s+/g, ' ').trim()
 export function tableAs(b: Table, as: 'md' | 'csv' | 'html'): string {
   const rows = [b.head, ...b.rows].map(r => b.head.map((_, i) => r[i] ?? []))
   if (as === 'csv') return rows.map(r => r.map(c => (t => (/[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t))(cellText(c))).join(',')).join('\n')

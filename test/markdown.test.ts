@@ -158,3 +158,17 @@ test("ghRefs: an answer's #812, owner/repo#12, PR 812, PRs 812 and 815, issue 12
   // in code and in a link it's never text the Reader splits: inline() keeps those apart
   assert.deepEqual(inline('`#812` and [PR 9](https://x.y)').map(x => (typeof x === 'string' ? 'text' : x.t)), ['code', 'text', 'a'])
 })
+
+test("math: Pandoc's dollar rules ($5 and $10 stay text), $$ on its own lines a block, as written in a page of text", () => {
+  const m = (tex: string, display?: boolean) => ({ t: 'math', tex, ...(display && { display }) })
+  assert.deepEqual(inline('Euler: $e^{i\\pi}+1=0$, and $x$.'), ['Euler: ', m('e^{i\\pi}+1=0'), ', and ', m('x'), '.'])
+  for (const t of ['costs $5 and $10 now', 'US$5 and US$10', '$ x$ and $x $', 'a $ b', '$$ $$']) assert.deepEqual(inline(t), [t], t)
+  assert.deepEqual(inline('pay \\$5 here $a\\$b$'), ['pay $5 here ', m('a\\$b')], 'escaped: a dollar; in TeX: its own')
+  assert.deepEqual(inline('`$x$` is code'), [{ t: 'code', text: '$x$' }, ' is code'])
+  assert.deepEqual(inline('inline $$a^2$$ here'), ['inline ', m('a^2', true), ' here'])
+  assert.deepEqual(markdown('Before\n\n$$\n\\int_0^1 x\\,dx\n- 1\n$$\n\nAfter'), [{ t: 'p', inl: ['Before'] }, { t: 'math', tex: '\\int_0^1 x\\,dx\n- 1' }, { t: 'p', inl: ['After'] }], 'a line like a list item inside it stays TeX')
+  assert.deepEqual(markdown('$$ a+b $$'), [{ t: 'math', tex: 'a+b' }])
+  assert.deepEqual(markdown('$$a$$ then text'), [{ t: 'p', inl: [m('a', true), ' then text'] }])
+  assert.deepEqual(markdown('$$ unclosed\n\nnext'), [{ t: 'p', inl: ['$$ unclosed'] }, { t: 'p', inl: ['next'] }], 'a blank line ends it')
+  assert.equal(markdownHtml('Area $\\pi r^2$\n\n$$\nx<y\n$$'), '<p>Area $\\pi r^2$</p><p>$$x&#60;y$$</p>')
+})

@@ -2262,6 +2262,10 @@ shell tab opens in the workspace with the command typed, several lines as one pa
 start left out (and, in a block with `$ ` lines, what the commands printed); nothing runs until you press ⏎ there.
 A table (in Reader, an answer or any rendered Markdown) has a copy button on hover: *Copy as Markdown*, *Copy as CSV*
 (straight into Numbers or a sheet) or *Copy as HTML* (pastes as a real table in Mail, Docs, Notion or Word).
+Math in LaTeX is typeset there too: `$$ … $$` on lines of its own as a formula card (a wide one scrolls sideways) with
+*Copy LaTeX*, `$ … $` inside the sentence. Only Pandoc's rule counts as math: no space just inside the dollars and no
+digit right after the closing one, so "$5 and $10" stays text (`\$` is a dollar). A formula it can't read shows as
+written, and copying a selection gives the LaTeX back. Notes and Specs' editors show it as typed.
 ⌥-click types it into the workspace's last shell tab at its prompt instead. A block with a hidden character in it (a bidi mark, a zero-width space, a control) has Copy only.
 
 Settings › Layout › *Tool calls in the Reader*: *Show all*, *Hide successful* (a run of steps that all worked folds

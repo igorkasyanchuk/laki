@@ -1,12 +1,13 @@
 // Markdown as React nodes (markdown.ts' tree: nothing in it is HTML), for a file's preview, a PR's description and
 // review comments; links open in the browser. A ```mermaid block is a diagram: mermaid's SVG (securityLevel strict:
-// its labels are text, no scripts or links), the library loaded the first time one shows
+// its labels are text, no scripts or links), the library loaded the first time one shows. Math ($x$, $$…$$: markdown.ts)
+// is KaTeX's, loaded the first time a formula shows
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { openExternal } from './api'
 import { highlight } from './highlight'
 import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
 import { Icon, type MenuItem, useMenu, useNear } from './ui'
-import { type Block, ghRefs, type Inline, markdown, REF_HINT, type Table, tableAs } from '../../shared/markdown'
+import { type Block, ghRefs, type Inline, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
 import { LinkPeek } from './LinkPeek'
 import type { Peek } from './LinkPeek'
@@ -86,6 +87,46 @@ function GhLink({ r }: { r: GhRef }) {
       </a>
       {peek && <LinkPeek peek={peek} onEnter={() => clearTimeout(hide.current)} onLeave={off} onOpen={() => {}} />}
     </>
+  )
+}
+// a formula: KaTeX's HTML (trust off: no \href, \url or \html* commands, so nothing in it links or runs), the TeX as
+// written while it loads or when KaTeX can't read it (its error the tip). katex/contrib/copy-tex: a selection copied
+// with formulas in it gives their $TeX$. ponytail: every font format KaTeX's CSS names is bundled (woff2 is all Electron
+// reads); and Notes' and Specs' editors (BlockNote) show $x$ as typed
+let katex: Promise<typeof import('katex').default> | undefined
+const loadKatex = () => (katex ??= Promise.all([import('katex'), import('katex/dist/katex.min.css'), import('katex/contrib/copy-tex')]).then(([k]) => k.default))
+function MathTex({ tex, display, block }: { tex: string; display?: boolean; block?: boolean }) {
+  const [out, setOut] = useState<{ html?: string; err?: string }>({})
+  useEffect(() => {
+    let live = true
+    const fail = (e: unknown) => live && setOut({ err: (e as Error).message })
+    void loadKatex().then(k => {
+      if (!live) return
+      try {
+        setOut({ html: k.renderToString(tex, { displayMode: !!(display || block), throwOnError: true, trust: false, strict: 'ignore', maxSize: 50, maxExpand: 500 }) })
+      } catch (e) {
+        fail(e)
+      }
+    }, fail)
+    return () => void (live = false)
+  }, [tex, display, block])
+  const raw = texOf({ tex, display }, block)
+  if (!out.html) return <span className={`md-math-raw${out.err ? ' bad' : ''}`} data-tip={out.err ? `Not drawn: ${out.err}` : undefined}>{raw}</span>
+  return <span className={display ? 'md-math-d' : 'md-math-i'} dangerouslySetInnerHTML={{ __html: out.html }} />
+}
+// $$…$$ on lines of its own: a card that scrolls sideways when it's wide, with Copy LaTeX
+function MathBlock({ tex }: { tex: string }) {
+  const [copied, setCopied] = useState('')
+  const copy = () => void navigator.clipboard.writeText(tex).then(() => (setCopied('ok'), setTimeout(() => setCopied(''), 1500)), () => (setCopied('no'), setTimeout(() => setCopied(''), 2000)))
+  return (
+    <div className="md-math">
+      <div className="md-math-body">
+        <MathTex tex={tex} block />
+      </div>
+      <button type="button" className="md-table-copy" aria-label={copied === 'no' ? 'Not copied: the clipboard refused' : copied ? 'Copied' : 'Copy LaTeX'} data-tip={copied === 'no' ? 'Not copied: the clipboard refused' : 'Copy LaTeX'} onClick={copy}>
+        <Icon name={copied === 'no' ? 'x' : copied ? 'check' : 'copy'} size={12} />
+      </button>
+    </div>
   )
 }
 function Code({ text, lang }: { text: string; lang?: string }) {
@@ -405,6 +446,8 @@ function mdBlock(b: Block, k: number): React.ReactNode {
           {b.blocks.map(mdBlock)}
         </details>
       )
+    case 'math':
+      return <MathBlock key={k} tex={b.tex} />
     case 'code':
       if (b.lang === 'mermaid') return <Mermaid key={k} text={b.text} />
       if (b.lang === 'laki-ui') return <UiFence key={k} text={b.text} />
@@ -490,6 +533,8 @@ function MdTable({ b }: { b: Table }) {
 function mdInline(x: Inline, k: number): React.ReactNode {
   if (typeof x === 'string') return REF_HINT.test(x) ? <Refs key={k} text={x} /> : x.includes('/') ? <Prose key={k} text={x} /> : x
   switch (x.t) {
+    case 'math':
+      return <MathTex key={k} tex={x.tex} display={x.display} />
     case 'code': // a web address in backticks: a link still; a file's path: its link where the chat knows the files
       return /^https?:\/\/\S+$/.test(x.text) ? webLink(x.text, k, <code>{x.text}</code>) : pathAt(x.text) ? <FileRef key={k} text={x.text} code /> : <code key={k}>{x.text}</code>
     case 'b':

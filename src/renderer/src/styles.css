@@ -2118,6 +2118,14 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .md a:hover { text-decoration: underline; }
 .md a:not([href]) { cursor: default; }
 .md-table { overflow-x: auto; position: relative; }
+/* math (MarkdownView's MathTex, KaTeX's): a $$ block's card scrolls sideways when it's wide; one KaTeX can't read: as written */
+.md-math { position: relative; margin: 0 0 0.85em; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.md-math-body { overflow-x: auto; overflow-y: hidden; padding: var(--sp-2) var(--sp-5); }
+.md-math-body .katex-display { margin: 0.4em 0; }
+.md-math:hover .md-table-copy, .md-math .md-table-copy:focus-visible { opacity: 1; }
+.md-math-d { display: block; overflow-x: auto; overflow-y: hidden; }
+.md-math-raw { font-family: var(--mono); font-size: 0.9em; white-space: pre-wrap; }
+.md-math-raw.bad { text-decoration: underline dotted var(--muted); }
 .md-table-copy { position: absolute; top: var(--sp-1); right: var(--sp-1); opacity: 0; display: inline-flex; padding: var(--sp-1); border-radius: var(--r-xs); background: var(--panel); color: var(--muted); border: 1px solid var(--line); }
 .md-table:hover .md-table-copy, .md-table-copy:focus-visible { opacity: 1; }
 @media (hover: none) { .md-table-copy { opacity: 1; } }
