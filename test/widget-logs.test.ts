@@ -20,7 +20,8 @@ test('logs: nothing while off; Laki’s lines, a run’s line and its stderr wit
   make(rig, 'x', { name: 'X', fetch: 'echo "warn: careful" >&2; echo "plain line" >&2; echo "error: it broke" >&2; echo \'{"n": 1}\'', actions: { go: 'echo "debug: going" >&2; echo done' } })
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 'x', on: true })
-  await rig.rpc('widgetRun', { id: 'x' })
+  const run = () => until(async () => (await rig.rpc('widgetRun', { id: 'x' })).ok, 'a run of its own') // turning it on fetches (settings): "already fetching" until that's over
+  await run()
   let r = await logs(rig, 'x')
   assert.deepEqual([r.on, r.lines], [false, []])
   assert.ok(!existsSync(join(rig.data, 'widget-data', 'x.log')), 'no file while off')
@@ -28,7 +29,7 @@ test('logs: nothing while off; Laki’s lines, a run’s line and its stderr wit
 
   // for every extension (Settings)
   await rig.rpc('settingsSet', { widgetLogs: true })
-  await rig.rpc('widgetRun', { id: 'x' })
+  await run()
   r = await logs(rig, 'x')
   assert.equal(r.on, true)
   const seen = r.lines.map((l: any) => `${l.level} ${l.src} ${l.text}`)
