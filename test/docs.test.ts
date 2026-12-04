@@ -22,6 +22,14 @@ test("the docs' numbers: API's range and last entry, the achievements, the theme
   assert.match(read('docs/guide.md'), new RegExp(`\\b${THEMES.length} themes\\b`), 'docs/guide.md: N themes')
 })
 
+// a sentence added in the middle of a bullet splits its list: the line after one ending in a period goes on in
+// lowercase ("…, with *Stop*." then "a Dock and menu bar count…"). Put the new sentence at the bullet's end instead
+test('docs/features.md: no bullet goes on in lowercase after a line that ends a sentence', () => {
+  const lines = read('docs/features.md').split('\n')
+  const bad = lines.flatMap((l, i) => (i && /^\s+[a-z]/.test(l) && /\.$/.test(lines[i - 1]) && /^(\s+\S|- )/.test(lines[i - 1]) ? [`${i + 1}: ${l.trim().slice(0, 60)}`] : []))
+  assert.deepEqual(bad, [], 'a continuation line in lowercase after a period (a sentence inserted mid-list?)')
+})
+
 // every agent Laki runs is named where people look first: the README's line under its title and docs/features.md
 test('every agent (AGENT_NAMES) in the README and docs/features.md', () => {
   const [readme, features] = [read('README.md'), read('docs/features.md')]
