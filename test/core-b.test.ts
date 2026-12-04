@@ -648,6 +648,13 @@ test('the agent browser: ops and urls checked, an answer, a screenshot, failures
   await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'click', selector: '#x' }), /no such element/)
   reply = () => ({ ok: false })
   await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'text' }), /the agent browser failed/)
+  // #4: console and network pass their flags to main; network's n is a request's number
+  reply = () => ({ ok: true, result: { url: 'http://localhost:1/', network: [] } })
+  await rig.rpc('browse', { ws: ws.id, op: 'network', failed: true, keep: true, n: 14 })
+  assert.deepEqual([asked.at(-1).op, asked.at(-1).failed, asked.at(-1).keep, asked.at(-1).n], ['network', true, true, 14])
+  await rig.rpc('browse', { ws: ws.id, op: 'console' })
+  assert.deepEqual([asked.at(-1).op, asked.at(-1).keep, asked.at(-1).failed], ['console', undefined, undefined])
+  await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'network', n: 0 }), /a request’s number/)
 })
 
 test('scheduled tasks: the default agent, empty prompts and times, edits that keep the rule, a custom tab passed over, one deleted mid-tick', async t => {

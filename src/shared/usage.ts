@@ -90,6 +90,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki browser [<ws>] open [url|/path] | screenshot | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>
   laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h>
+  laki browser [<ws>] console [--keep] | network [--failed] [--id <n>] [--keep]
+                                              the page's console (every level) and requests; --id: one whole
   laki browser [<ws>] batch < steps           those ops in order, a line each from stdin; the first that fails stops it
                                               a hidden browser on the workspace's localhost (the app must be open);
                                               screenshot prints a PNG's path; in a tab, <ws> is its own;
@@ -458,7 +460,10 @@ ArrowDown, a letter, with Meta+, Control+, Alt+ or Shift+ (Meta+K). hover, press
 can't tell them from yours). back, forward and reload move in its history; tabs lists its tabs (* the one the ops go
 to), tabs new <url> opens another (5 at most), select <n> and close <n>. viewport lays its tabs out at a size:
 desktop (1440×900), laptop (1280×800, as it starts), tablet (768×1024), phone (390×844) or <w>x<h>, so a phone's
-breakpoints apply; screenshots after it are that size. Each op but screenshot, text and tabs prints
+breakpoints apply; screenshots after it are that size. console prints the page's console lines, every level;
+network its requests (#n, method, path, status, time; --failed: only 4xx, 5xx and failed loads), and --id <n> one
+request whole: its headers and bodies, cookies, Authorization and a body's passwords, tokens and keys [redacted].
+Both show this page's (--keep: since its tab opened, 500 at most). Each op but screenshot, text, tabs, console and network prints
 what it caused: → <url> when the page moved, blocked: (a popup or a link off localhost), console error: lines, and
 the text lines added (+) and gone (-), or (no changes). In a tab, <ws> is its own. --expect-url <url|/path> on any op
 but open: the page it's meant for (that address, or one under it); on any other page it's refused and nothing is
@@ -468,6 +473,9 @@ what it caused; the first that fails stops it, saying its step and why (exit 1).
 
   laki browser open /settings
   laki browser fill "#email" "a@b.co" --expect-url /login
+  laki browser network --failed            why the form didn't save: its POST's status
+  laki browser network --id 14             that request's headers and bodies
+  laki browser console                     the page's console, every level
   laki browser click "button[type=submit]"
   laki browser hover "nav .account"
   laki browser press Meta+K

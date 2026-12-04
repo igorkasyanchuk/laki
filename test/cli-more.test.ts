@@ -123,6 +123,10 @@ test('cli: browser ops through the app’s window, each one’s answer as text',
           ? { text: 'Hello from the page' }
           : e.op === 'screenshot'
             ? { url: e.home, png: png.toString('base64') }
+            : e.op === 'network' // #4: main's log, already redacted
+              ? e.n ? { url: e.home, request: { n: e.n, page: 1, method: 'POST', url: `${e.home}api/signup`, status: 500, ms: 212, reqHeaders: { Cookie: '[redacted]' }, reqBody: '{"password":"[redacted]"}', resBody: '{"error":"duplicate"}' } } : { url: e.home, network: [{ n: 14, page: 1, method: 'POST', url: `${e.home}api/signup`, status: 500, ms: 212 }] }
+            : e.op === 'console'
+              ? { url: e.home, console: [{ page: 1, level: 'warning', text: 'deprecated' }] }
             : e.selector === '#gone'
               ? undefined
               : e.op === 'click' // what main says a click caused
@@ -145,6 +149,13 @@ test('cli: browser ops through the app’s window, each one’s answer as text',
   const shot = r.out.trim()
   assert.match(shot, new RegExp(`^${join(rig.data, 'images')}/\\d+-\\w+\\.png$`), r.err)
   assert.deepEqual(readFileSync(shot), png)
+  r = await rig.cli('browser', 'web', 'network', '--failed', '--keep')
+  assert.equal(r.out, '#14  POST  /api/signup  500  212 ms\n', r.err)
+  assert.deepEqual([asked.at(-1).failed, asked.at(-1).keep, asked.at(-1).n], [true, true, undefined])
+  r = await rig.cli('browser', 'web', 'network', '--id', '14')
+  assert.match(r.out, /^#14 POST http:\/\/localhost:\d+\/api\/signup\n500 in 212 ms\nrequest headers:\n {2}Cookie: \[redacted\]\n→ \{"password":"\[redacted\]"\}\n← \{"error":"duplicate"\}\n$/, r.err)
+  r = await rig.cli('browser', 'web', 'console')
+  assert.equal(r.out, 'warning deprecated\n', r.err)
   r = await rig.cli('browser', 'web', 'click', '#gone')
   assert.deepEqual([r.code, r.err], [1, 'laki: no element matches #gone\n'])
   assert.deepEqual(
@@ -156,6 +167,9 @@ test('cli: browser ops through the app’s window, each one’s answer as text',
       ['fill', 'web', undefined, 'input[name=q]', 'two words'],
       ['text', 'web', undefined, undefined, undefined],
       ['screenshot', 'web', undefined, undefined, undefined],
+      ['network', 'web', undefined, undefined, undefined],
+      ['network', 'web', undefined, undefined, undefined],
+      ['console', 'web', undefined, undefined, undefined],
       ['click', 'web', undefined, '#gone', undefined],
     ],
   )

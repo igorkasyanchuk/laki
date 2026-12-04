@@ -148,7 +148,11 @@ changing it: [AGENTS.md](../AGENTS.md).
   consequential (a click or Enter that would pay or check out, send or post, delete, or change an account; a form with
   card or password fields) waits for a card: *Allow once*, *Always on this site*, *Deny*. A denial tells the agent not
   to try again and to ask you. Settings › Security › *Agent browser*: ask for risky steps (the default), for every form
-  too, or never; the sites always allowed (✕ asks again); the recent decisions.
+  too, or never; the sites always allowed (✕ asks again); the recent decisions. `console` prints the page's console,
+  every level, and `network` its requests (method, path, status, time; `--failed`: only 4xx, 5xx and failed loads;
+  `--id 14`: one request's headers and bodies), so an agent sees why a form's POST returned 500 instead of guessing.
+  Both show the page it's on (`--keep`: since its tab opened, 500 at most); cookies, Authorization headers and a
+  body's passwords, tokens and keys show as *[redacted]*.
 - **MCP and links**: `laki mcp` gives any MCP client (Claude Code, Codex…) Laki's tools; `laki://` links open
   a workspace, a tab or a page of the app.
 - **Board**: every workspace in a column by what it needs next (Working, Answer, Review, Fix, Merge, Done: the sidebar's rules), and to-dos
@@ -3534,6 +3538,7 @@ laki browser fix-the-login click "#save" --expect-url /settings   # refused, not
 laki browser fix-the-login hover "nav .menu" | press Meta+K | scroll --to bottom | select "#plan" Pro | check "#terms"
 laki browser fix-the-login drag ".card" "#done" | back | forward | reload | tabs [list | new /admin | select 2 | close 2]
 laki browser fix-the-login batch < steps.txt              # those ops in order, a line each; stops at the first that fails
+laki browser fix-the-login console [--keep] | network [--failed] [--id 14] [--keep]   # the page's console, its requests
 laki canvas put signup-1 signup.html [--size phone|tablet|laptop|desktop|390x844] [--title t] [--at x,y]   # a frame on the Canvas (stdin too)
 laki canvas read [name] | rm <name>… | shot <name> | keep <name> | export   # the frames | a PNG at its size, and any overflow | an artifact | canvas.html
 laki archive fix-the-login | restore … | fork … | rm …

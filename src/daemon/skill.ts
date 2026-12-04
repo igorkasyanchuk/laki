@@ -341,7 +341,9 @@ instead of asking them to check: \`hover "<css>"\` (a menu that opens on hover),
 caused: \`→ <url>\` when the page moved, \`blocked:\` (a popup or a link off localhost), \`console error:\` lines,
 and the page's text lines added (\`+\`) and gone (\`-\`), or \`(no changes)\`: read that before taking a screenshot.
 Add \`--expect-url /login\` (a path or a localhost URL) to an op meant for one page: on any other it's refused and
-nothing is done.
+nothing is done. Something failed and the page doesn't say why? \`console\` prints its console (every level) and
+\`network --failed\` its 4xx, 5xx and failed requests (\`#14 POST /api/signup 500\`); \`network --id 14\` that request's
+headers and bodies (secrets redacted): read the server's answer instead of guessing. \`--keep\`: since the tab opened.
 
 `,
   }

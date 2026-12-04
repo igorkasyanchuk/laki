@@ -1,17 +1,20 @@
 // the agent browser (laki browser, MCP's laki_browser): a hidden window per tab, AGENT_TABS per workspace, in the
 // preview's session (this Mac's localhost), gone after 10 idle minutes; browse's ops (open, click, type, read, wait,
-// screenshot…) through the Chrome DevTools Protocol, each one's errors, blocked loads and the changes it caused; the
+// screenshot…) through the Chrome DevTools Protocol, each one's errors, blocked loads and the changes it caused, each
+// tab's console and requests (#4: console, network); the
 // app window only asks (browse), the daemon's call through it
 import { AGENT_BROWSER, local } from './guards.ts'
 import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts'
 import { FACTS, type GateMode, RISKY, riskOf } from '../shared/browserRisk.ts'
+import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
+import { BODY_MAX, LOG_MAX, netFailed, redactBody, redactHeaders, redactUrl } from '../shared/pageLog.ts'
 import { BrowserWindow, ipcMain } from 'electron'
 import { win } from './index.ts'
 
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size } // expect: --expect-url's; size: viewport's
+type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean } // expect: --expect-url's; size: viewport's; failed, keep: network's and console's
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
@@ -20,6 +23,44 @@ type AgentWin = { signIn?: string /* #3: a host that asked for HTTP auth this op
 const AGENT_TABS = 5 // ponytail: five tabs per workspace; a sixth is refused
 export const agentWins = new Map<string, AgentWin>()
 export const agentEnd = (a: AgentWin) => (clearTimeout(a.idle), a.tabs.forEach(w => !w.isDestroyed() && w.destroy()))
+// #4: a tab's page log (laki browser console | network): its console lines, every level, and its requests through the
+// DevTools protocol's Network domain, LOG_MAX of each, each with the page it came on (a navigation starts the next: the
+// ops show the page's own unless --keep); headers and bodies redacted as they come (shared/pageLog.ts)
+type Net = NetEntry & { rid: string; start: number; reqHeaders: Record<string, string>; resHeaders?: Record<string, string>; reqBody?: string; hasBody?: boolean }
+type PageLog = { page: number; n: number; con: ConsoleLine[]; net: Net[]; live: Map<string, Net>; gone: { con: number; net: number } }
+const logs = new WeakMap<Electron.WebContents, PageLog>()
+const ms = (e: Net, t: number) => Math.max(0, Math.round((t - e.start) * 1000))
+// a response: its status, type and headers (a redirect's ends its request: the next is its own line)
+const answered = (e: Net, r: Res) => Object.assign(e, { status: r.status, mime: r.mimeType || undefined, resHeaders: redactHeaders(r.headers) })
+type Res = { status: number; mimeType?: string; headers?: Record<string, unknown> }
+type NetMsg = { requestId: string; timestamp: number; type?: string; request: { url: string; method: string; headers?: Record<string, unknown>; postData?: string; hasPostData?: boolean }; redirectResponse?: Res; response: Res; blockedReason?: string; canceled?: boolean; errorText?: string }
+function netEvent(log: PageLog, method: string, p: NetMsg) {
+  if (method === 'Network.requestWillBeSent') {
+    const was = log.live.get(p.requestId)
+    if (was && p.redirectResponse) (answered(was, p.redirectResponse), (was.ms = ms(was, p.timestamp)))
+    const q = p.request
+    if (/^(data|blob):/.test(q.url)) return
+    const type = String(q.headers?.['Content-Type'] ?? q.headers?.['content-type'] ?? '')
+    const e: Net = { n: ++log.n, page: log.page, rid: p.requestId, start: p.timestamp, method: q.method, url: redactUrl(q.url), type: p.type, reqHeaders: redactHeaders(q.headers), ...(q.postData ? { reqBody: redactBody(q.postData, type) } : q.hasPostData && { hasBody: true }) }
+    log.live.set(p.requestId, e)
+    log.net.push(e)
+    if (log.net.length > LOG_MAX) (x => (log.gone.net++, log.live.get(x.rid) === x && log.live.delete(x.rid)))(log.net.shift()!)
+    return
+  }
+  const e = log.live.get(p.requestId)
+  if (!e) return
+  if (method === 'Network.responseReceived') answered(e, p.response)
+  else if (method === 'Network.loadingFinished') e.ms = ms(e, p.timestamp)
+  else if (method === 'Network.loadingFailed') (e.failed = p.blockedReason ? `blocked (${p.blockedReason})` : p.canceled ? 'canceled' : String(p.errorText || 'failed')), (e.ms = ms(e, p.timestamp))
+}
+// the tab's debugger, attached as it opens (cdp's too), its Network domain on
+async function watch(wc: Electron.WebContents, log: PageLog) {
+  try {
+    if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
+    wc.debugger.on('message', (_e, method, p) => netEvent(log, method, p))
+    await wc.debugger.sendCommand('Network.enable', { maxPostDataSize: BODY_MAX })
+  } catch {} // ponytail: a debugger that won't attach (none else does here): its console log only
+}
 const pageJs = (f: string, ...args: unknown[]) => `(${f})(${args.map(a => JSON.stringify(a)).join(',')})`
 // a tab: a hidden window (its timers at full speed), its popups and links off localhost refused and told
 function agentTab(a: AgentWin) {
@@ -29,7 +70,15 @@ function agentTab(a: AgentWin) {
   w.webContents.on('will-navigate', (ev, u) => !local(u) && (ev.preventDefault(), block(u)))
   w.webContents.on('will-redirect', (ev, u) => !local(u) && (ev.preventDefault(), block(u)))
   w.webContents.on('login', (_e, _d, info) => void (!info.isProxy && (a.signIn = info.host))) // not prevented: refused, as no one types here
-  w.webContents.on('console-message', ev => ev.level === 'error' && a.errors.length < 20 && a.errors.push(ev.message.slice(0, 300)))
+  const log: PageLog = { page: 1, n: 0, con: [], net: [], live: new Map(), gone: { con: 0, net: 0 } }
+  logs.set(w.webContents, log)
+  w.webContents.on('did-start-navigation', d => void (d.isMainFrame && !d.isSameDocument && log.page++))
+  w.webContents.on('console-message', ev => {
+    if (ev.level === 'error' && a.errors.length < 20) a.errors.push(ev.message.slice(0, 300))
+    log.con.push({ page: log.page, level: ev.level, text: ev.message.slice(0, 4000), ...(ev.sourceId && { src: `${ev.sourceId.replace(/^https?:\/\/[^/]+/, '')}:${ev.lineNumber}` }) })
+    if (log.con.length > LOG_MAX) (log.con.shift(), log.gone.con++)
+  })
+  void watch(w.webContents, log)
   if (a.size) w.setContentSize(a.size.w, a.size.h)
   a.tabs.push(w)
   a.at = a.tabs.length - 1
@@ -56,10 +105,12 @@ ipcMain.handle('browse', async (e, r: Browse) => {
 })
 // trusted input (hover, press, drag): Chromium's own events through the DevTools protocol, the page told it has the
 // focus (a hidden window has none, and keys go to the focused element)
+const focused = new WeakSet<Electron.WebContents>()
 async function cdp(wc: Electron.WebContents) {
   const d = wc.debugger
-  if (!d.isAttached()) {
-    d.attach('1.3')
+  if (!d.isAttached()) d.attach('1.3')
+  if (!focused.has(wc)) {
+    focused.add(wc)
     await d.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
   }
   return (method: string, params?: object) => d.sendCommand(method, params)
@@ -86,11 +137,12 @@ async function browseOp(entry: AgentWin, r: Browse) {
   }
   const lines = () => wc.executeJavaScript(`(document.body?.innerText ?? '').slice(0, 200000)`).then((t: string) => t.split('\n').map(l => l.trim()).filter(Boolean), () => [] as string[])
   const caused = () => ({ ...(entry.errors.length > 0 && { errors: [...entry.errors] }), ...(entry.blocked.length > 0 && { blocked: [...entry.blocked] }), ...(entry.signIn && { signIn: `${entry.signIn} asks for a username and password (HTTP auth): the agent browser doesn't sign in, so the page is its 401. Ask the user, or test a page that doesn't need one` }) })
-  if (r.op === 'open' || (!wc.getURL() && r.op !== 'tabs')) await load(wc, r.url ?? r.home)
+  if (r.op === 'open' || (!wc.getURL() && !['tabs', 'console', 'network'].includes(r.op))) await load(wc, r.url ?? r.home)
   if (r.op === 'open') await settle() // its scripts' first errors
   const page = { url: wc.getURL(), title: wc.getTitle() }
   if (r.expect && !urlIs(page.url, r.expect)) throw new Error(`the agent browser is on ${page.url}, not ${r.expect}: nothing done`)
   if (r.op === 'open') return { ...page, ...caused() }
+  if (r.op === 'console' || r.op === 'network') return pageLog(wc, r, page.url)
   if (r.op === 'tabs') {
     // list; new <url> (a blank first tab takes it); select <n>, close <n> (1 is the first)
     const act = r.act ?? 'list'
@@ -239,4 +291,27 @@ async function browseOp(entry: AgentWin, r: Browse) {
     changed = pageChanges(was, await lines())
   }
   return { ...now, ...(now.url !== page.url && { nav: now }), ...caused(), changed } satisfies BrowseDid
+}
+// #4: the tab's console lines or its requests, this page's (keep: since the tab opened, LOG_MAX at most, more: how many
+// went); network's failed: 4xx, 5xx and failed loads; n: one request whole, its bodies read now and redacted
+async function pageLog(wc: Electron.WebContents, r: Browse, url: string) {
+  const log = logs.get(wc)
+  if (!log) throw new Error("this tab keeps no log: open a page first (laki browser open)")
+  const mine = <T extends { page: number }>(x: T[]) => (r.keep ? x : x.filter(e => e.page === log.page))
+  if (r.op === 'console') return { url, console: mine(log.con), ...(r.keep && log.gone.con > 0 && { more: log.gone.con }) }
+  if (r.n === undefined) return { url, network: mine(log.net).filter(e => !r.failed || netFailed(e)).map(({ rid: _r, start: _s, reqHeaders: _q, resHeaders: _h, reqBody: _b, hasBody: _y, ...e }) => e), ...(r.keep && log.gone.net > 0 && { more: log.gone.net }) }
+  const e = log.net.find(x => x.n === r.n)
+  if (!e) throw new Error(`no request #${r.n}${r.n! <= log.n ? ` any more (${LOG_MAX} are kept)` : ''}: laki browser network lists them`)
+  const { rid, start: _s, hasBody, ...d } = e
+  const ask = (m: string) => wc.debugger.sendCommand(m, { requestId: rid }) as Promise<{ postData?: string; body?: string; base64Encoded?: boolean }>
+  const text = (m?: string) => !m || /^text\/|json|xml|javascript|ecmascript|x-www-form-urlencoded|svg|csv/i.test(m)
+  const reqType = d.reqHeaders['Content-Type'] ?? d.reqHeaders['content-type']
+  const reqBody = d.reqBody ?? (hasBody ? await ask('Network.getRequestPostData').then(x => redactBody(x.postData, reqType), () => '(its body is gone)') : undefined)
+  const resBody =
+    e.status === undefined || e.failed ? undefined
+    : await ask('Network.getResponseBody').then(
+        x => (b => (text(e.mime) ? redactBody(b.toString('utf8'), e.mime) ?? '' : `(${e.mime}: ${b.length} bytes)`))(Buffer.from(x.body ?? '', x.base64Encoded ? 'base64' : 'utf8')),
+        () => '(its body is gone: the page moved on, or it had none)',
+      )
+  return { url, request: { ...d, ...(reqBody !== undefined && { reqBody }), ...(resBody !== undefined && { resBody }) } satisfies NetDetail }
 }

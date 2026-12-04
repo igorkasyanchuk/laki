@@ -8,6 +8,7 @@ import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
 import { AI_ACTS, AI_ITEMS, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { WORKFLOW_FORMAT } from './workflow.ts'
 import { widgetFormat } from './widgetGuide.ts'
@@ -58,7 +59,7 @@ export function sentLine(r: { sent?: boolean; steered?: boolean; interrupted?: b
 // fails stops them (its number, op and error), each one before said as it says alone
 export const STEPS_MAX = 50
 export type StepsDid = { done: { n: number; op: string; said: string }[]; failed?: { n: number; op: string; error: string } }
-type Browsed = BrowseDid & { text?: string; path?: string; tabs?: { n: number; url: string; current?: boolean }[] }
+type Browsed = BrowseDid & PageLogged & { text?: string; path?: string; tabs?: { n: number; url: string; current?: boolean }[] }
 export async function browseSteps<S extends { op: unknown }>(browse: (p: S & { ws: string }) => Promise<Browsed>, ws: string, steps: S[]): Promise<StepsDid> {
   if (!steps.length || steps.length > STEPS_MAX) throw new Error(`batch: 1 to ${STEPS_MAX} steps`)
   const r: StepsDid = { done: [] }
@@ -67,7 +68,7 @@ export async function browseSteps<S extends { op: unknown }>(browse: (p: S & { w
     try {
       if (!op || op === 'batch') throw new Error(op ? 'a batch in a batch' : 'no op')
       const b = await browse({ ...s, ws })
-      r.done.push({ n: i + 1, op, said: op === 'text' ? (b.text ?? '') : op === 'screenshot' ? (b.path ?? '') : op === 'tabs' ? (b.tabs ?? []).map(x => `${x.current ? '*' : ''}${x.n} ${x.url || '(blank)'}`).join(', ') : browseSays(b) })
+      r.done.push({ n: i + 1, op, said: op === 'console' || op === 'network' ? logSays(op, b) : op === 'text' ? (b.text ?? '') : op === 'screenshot' ? (b.path ?? '') : op === 'tabs' ? (b.tabs ?? []).map(x => `${x.current ? '*' : ''}${x.n} ${x.url || '(blank)'}`).join(', ') : browseSays(b) })
     } catch (e) {
       return { ...r, failed: { n: i + 1, op, error: (e as Error).message } }
     }
@@ -262,11 +263,11 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Agent browser',
     does: 'write', world: true,
     description:
-      "Drive a browser on the workspace's dev server (this Mac's localhost only; needs the Laki app open): open a URL or path (default: http://localhost:$PORT/), screenshot (a PNG's path, to read), read the page's text, and on an element by CSS selector: click, fill, hover (real mouse: a menu that opens on hover), select (a <select>'s option by its text), check (a checkbox, radio or switch; off unticks), drag (onto a second selector, to), scroll (it, or the page without a selector: px, negative goes up, or edge top/bottom). press: a key in the focused element (Enter, Escape, Tab, ArrowDown, a letter; Meta+K, Shift+Tab), real input. back, forward, reload: its history. tabs: act list, new (url), select or close (n, 1 is the first; 5 tabs at most). viewport (text): lay its tabs out at desktop 1440×900, laptop 1280×800 (as it starts), tablet 768×1024, phone 390×844 or WxH, to check a page at a phone's width; a screenshot says its viewport. Every op but screenshot, text and tabs answers with what it caused: nav (the page it moved to), errors (the page's console errors), blocked (popups and links off localhost refused) and changed (the page's text lines added + and gone -; [] is no change): read it before taking a screenshot.",
+      "Drive a browser on the workspace's dev server (this Mac's localhost only; needs the Laki app open): open a URL or path (default: http://localhost:$PORT/), screenshot (a PNG's path, to read), read the page's text, and on an element by CSS selector: click, fill, hover (real mouse: a menu that opens on hover), select (a <select>'s option by its text), check (a checkbox, radio or switch; off unticks), drag (onto a second selector, to), scroll (it, or the page without a selector: px, negative goes up, or edge top/bottom). press: a key in the focused element (Enter, Escape, Tab, ArrowDown, a letter; Meta+K, Shift+Tab), real input. back, forward, reload: its history. tabs: act list, new (url), select or close (n, 1 is the first; 5 tabs at most). viewport (text): lay its tabs out at desktop 1440×900, laptop 1280×800 (as it starts), tablet 768×1024, phone 390×844 or WxH, to check a page at a phone's width; a screenshot says its viewport. console: the page's console lines, every level; network: its requests (method, URL, status, time; failed: only 4xx, 5xx and failed loads; n: one request's headers and bodies, secrets redacted), this page's (keep: since the tab opened, 500 at most): why a form's POST failed. Every op but screenshot, text and tabs answers with what it caused: nav (the page it moved to), errors (the page's console errors), blocked (popups and links off localhost refused) and changed (the page's text lines added + and gone -; [] is no change): read it before taking a screenshot.",
     inputSchema: obj(
       {
         ws: str('a workspace id'),
-        op: { type: 'string', enum: ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'batch'] },
+        op: { type: 'string', enum: ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'batch'] },
         steps: { type: 'array', items: { type: 'object' }, description: `for batch: up to ${STEPS_MAX} ops run in order in this one call, each { op, and its fields as above: url, selector, text, …, expect_url }; the first that fails stops them, saying which (a known flow: a login, a form)` },
         url: str('for open and tabs new: a URL on localhost, or a path like /login'),
         selector: str('for click, fill, hover, select, check, drag (the one dragged) and scroll (optional): a CSS selector'),
@@ -277,13 +278,15 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
         edge: { type: 'string', enum: ['top', 'bottom'], description: 'for scroll: to the top or the bottom instead' },
         off: { type: 'boolean', description: 'for check: untick it' },
         act: { type: 'string', enum: ['list', 'new', 'select', 'close'], description: 'for tabs (default list)' },
-        n: { type: 'number', description: 'for tabs select and close: the tab’s number (1 is the first)' },
+        n: { type: 'number', description: 'for tabs select and close: the tab’s number (1 is the first); for network: one request’s number (#14), with its headers and bodies' },
+        failed: { type: 'boolean', description: 'for network: only 4xx, 5xx and failed loads' },
+        keep: { type: 'boolean', description: 'for console and network: since the tab opened, not only this page’s' },
         expect_url: str('for every op but open: the page (a localhost URL or a path) it is meant for; refused, nothing done, when the browser is on another'),
       },
       ['ws', 'op'],
     ),
     run: async a => {
-      const one = (s: Record<string, unknown>) => ({ op: s.op, url: s.url, selector: s.selector, text: s.text, to: s.to, key: s.key, px: s.px, edge: s.edge, off: s.off, act: s.act, n: s.n, expect: s.expect_url })
+      const one = (s: Record<string, unknown>) => ({ op: s.op, url: s.url, selector: s.selector, text: s.text, to: s.to, key: s.key, px: s.px, edge: s.edge, off: s.off, act: s.act, n: s.n, failed: s.failed, keep: s.keep, expect: s.expect_url })
       if (a.op !== 'batch') return rpc('browse', { ws: a.ws, ...one(a) }, 110000) // its risky step's card waits 60 s (browserGate.ts)
       if (!Array.isArray(a.steps)) throw new Error('batch: steps, a list of { op, … }')
       const r = await browseSteps(p => rpc('browse', p, 110000), a.ws, a.steps.map((s: unknown) => one(s && typeof s === 'object' ? (s as Record<string, unknown>) : {})))

@@ -80,7 +80,15 @@ DuckDuckGo search).
 
 The agent browser (`browse` above) is main's: hidden `BrowserWindow`s per workspace, its tabs (`AgentWin.tabs`, ops on
 `at`'s; `AGENT_TABS` 5 at most; `tabs close` of the last leaves a blank one) (1280×800, a partition of
-its own, `AGENT_BROWSER`, in memory: S12, never the Preview's cookies; `PREVIEW_OK` permissions; sandboxed, no popups, navigation and redirects kept to local URLs), destroyed after 10 idle minutes;
+its own, `AGENT_BROWSER`, in memory: S12, never the Preview's cookies; `PREVIEW_OK` permissions; sandboxed, no popups, navigation and redirects kept to local URLs), destroyed after 10 idle minutes; #4: each tab's page log (`PageLog`,
+a `WeakMap` by its webContents): every `console-message` and, through its `debugger` (attached as the tab opens, `watch`;
+`Network.enable`), each request (`netEvent`: requestWillBeSent, a redirect ending the one before, responseReceived,
+loadingFinished, loadingFailed), `LOG_MAX` (500) of each, each with its page (a main-frame `did-start-navigation`
+starts the next); headers, a URL's query and a body (`maxPostDataSize` `BODY_MAX`) redacted as they come
+(`shared/pageLog.ts`: Cookie, Set-Cookie, Authorization, API keys; JSON's and a form's password, token, secret and key
+fields). The `console` and `network` ops read it (`pageLog`: this page's unless `keep`; `failed`, 4xx, 5xx and failed
+loads; `n`, one request whole, its response body asked for then, `Network.getResponseBody`, binary as its size); the CLI
+and batch print `logSays`;
 click and fill run in the page (`pageJs`: the first match, scrolled into view; fill sets the value through the
 native setter and fires input and change), then wait 300 ms (`settle`: and a load it started, 5 s at most). Open,
 click and fill answer with what they caused (shared/types.ts `BrowseDid`): `nav` (moved), `errors` (`console-message`

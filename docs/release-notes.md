@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Agents read the agent browser's console and network log: `laki browser console`, `laki browser network --failed` and `--id` for one request's headers and bodies, with cookies, auth headers and passwords redacted
 - Questions an agent moved past stay answerable: turn it on in a project's settings and Needs you keeps them under Unanswered, where a choice or your own words still go to that agent
 - Wait for background work (Settings › Notifications, off by default): a turn that ends while its background shells still run says Working in the background and tells you it's done once they end
 - Message several workspaces at once: pick them in the sidebar (⌘-click, ⇧-click), then Message N workspaces sends one follow-up to each agent; `laki send --to ws1,ws2` too
