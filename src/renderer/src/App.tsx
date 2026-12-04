@@ -1215,7 +1215,7 @@ export function App() {
     if (running.length && !settings.closeNoAsk && !(await ask(`Close ${ts.map(t => t.name).join(', ')}?`, { text: `${running.length > 1 ? 'Their processes' : 'Its process'} will be stopped.`, ok: 'Close', danger: true }))) return
     for (const t of ts) await flushDraft(t.id), await call('tabClose', { id: t.id })
     const w = ts.length === 1 ? wsById.get(ts[0].workspace) : undefined
-    const last = !!w?.term && !(view?.tabs ?? []).some(t => t.workspace === w.id && t.id !== ts[0].id) // a terminal's last: it goes too (the daemon's tabClose)
+    const last = !!w && isTerm(w) && hasCap(view, 'term.last') && !(view?.tabs ?? []).some(t => t.workspace === w.id && t.id !== ts[0].id) // a terminal's last: it goes too (the daemon's tabClose)
     if (ts.length === 1 && (ts[0].kind === 'agent' || ts[0].kind === 'shell') && kb.reopenTab && !last) toast(`Closed ${ts[0].name} · ${keyShow(kb.reopenTab)} brings it back`)
   }
   // ⇧⌘T, the + menu's Recently closed: a tab you closed back in its workspace, its chat resumed (the newest, or index's)

@@ -2369,7 +2369,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     if (asleep.has(tab.id)) return changed() // put to sleep (sleepTick): it stays, and says so
     // `exit` closes a shell's tab, a clean exit a command's. An AI agent's stays, any exit: its last screen (the chat id
     // it printed) is there, and Enter resumes it. A host's shell that lost its connection (ssh's 255) stays too
-    if (((tab.kind === 'shell' && (!ws.host || code !== 255)) || (tab.kind === 'agent' && code === 0 && !tracked(tab))) && state.tabs.includes(tab)) return closeTab(tab.id)
+    if (((tab.kind === 'shell' && (!ws.host || code !== 255)) || (tab.kind === 'agent' && code === 0 && !tracked(tab))) && state.tabs.includes(tab)) return closeTab(tab.id), void termGone(ws.id).catch(() => {})
     changed()
     if (tab.kind !== 'agent' && tab.kind !== 'dev' && tab.kind !== 'script' && !(ws.host && tab.kind === 'shell')) return
     s.term.write('', () => {
@@ -3056,6 +3056,15 @@ export function uiReset() {
 }
 
 export const branchPrefix = () => state.settings?.branchPrefix?.trim() || 'laki/'
+
+// a terminal (a project's, or the rail's Terminals) goes with its last tab, closed or exited: no empty row left in the
+// sidebar. true: it went
+export async function termGone(id: string) {
+  const ws = state.workspaces.find(w => w.id === id)
+  if (!ws || ws.archived || !(ws.term || state.projects.find(p => p.id === ws.project)?.kind === 'shells') || state.tabs.some(t => t.workspace === id)) return false
+  await wsRm(id)
+  return true
+}
 
 export const CLOSED_MAX = 10
 // keep: a tab you closed (tabClose), kept for ⇧⌘T; not one that exited, nor a Run ▾ tab's or a workflow's cleanup

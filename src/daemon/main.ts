@@ -679,9 +679,7 @@ const api = {
   tabClose: async p => {
     const t = core.findTab(String(p.id ?? ''))
     core.closeTab(t.id, { cwd: await core.shellCwd(t.workspace, t.id) }) // kept for ⇧⌘T, a shell with its folder
-    // a terminal (a project's, or the rail's Terminals) goes with its last tab: no empty row left in the sidebar
-    const ws = core.state.workspaces.find(w => w.id === t.workspace)
-    if (ws?.term && !ws.archived && !core.state.tabs.some(x => x.workspace === ws.id)) await core.wsRm(ws.id)
+    if (await core.termGone(t.workspace)) turnsTidy() // its kept turns' refs, as wsRm's
   },
   tabReopen: (p: In<typeof core.tabReopen>) => core.tabReopen(p),
   reviewNotesGet: p => core.reviewNotesGet(p), // R10: the Review tab's unsent comments, per workspace

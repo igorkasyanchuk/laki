@@ -260,7 +260,7 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
     `copyIncludes`' copies are. On a host every one counts (nothing is copied there), and none inside a submodule does.
   `unsavedWhy` puts it in words for a log (Archive on merge's, when idle's, a workflow's `stays`);
   `doctor` (the first-run screen's: git, `gh auth status`, `cloudflared` (optional; Welcome's ? says what for), which agents are on PATH, and each found one's `signedIn` (U4: its sign-in's file or Keychain item there, never read; an API key in the env; grok and opencode: unset));
-- tabs and agents: `tabNew`/`tabClose` (a terminal's workspace, `term`, goes with its last tab; a tab's name: `addTab`, `freeName` numbers it; an agent tab after the
+- tabs and agents: `tabNew`/`tabClose` (a terminal's workspace, `term` or a Terminals one, goes with its last tab, closed or exited: core.ts `termGone`; a tab's name: `addTab`, `freeName` numbers it; an agent tab after the
   workspace's first, with a prompt, is `<agent>: <taskTitle(prompt)>` (`shared/types.ts`: its first words, no URLs, paths,
   flags or please), `titled`; one without takes its first prompt's words, `titleFrom`: claude's UserPromptSubmit `prompt`,
   codex's first notify `input-messages`, never a bare /command; in an untitled workspace

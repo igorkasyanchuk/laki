@@ -89,6 +89,10 @@ test("a project's + › Terminal: a local workspace with a shell in the project'
   for (const x of await until(() => tabsOf(ws.id).then(ts => ts.length && ts), 'its shell')) await rig.rpc('tabClose', { id: x.id })
   assert.ok((await rig.rpc('state')).workspaces.some((w: any) => w.id === ws.id), 'a workspace stays')
   await rig.rpc('wsRm', { id: ws.id })
+  // `exit` in its last shell: the same
+  await rig.rpc('send', { target: (await tabsOf(b.id))[0].id, text: 'exit' })
+  await until(async () => !(await rig.rpc('state')).workspaces.some((w: any) => w.id === b.id), 'gone with its exit')
+  for (let i = 0; i < 2; i++) await rig.rpc('quickNew', { kind: 'shells', project: p.id })
   // one made before the mark: marked as the daemon starts, by its name and its shells
   await rig.stop()
   const file = join(rig.data, 'state.json')
@@ -96,7 +100,7 @@ test("a project's + › Terminal: a local workspace with a shell in the project'
   for (const w of st.workspaces) delete w.term
   writeFileSync(file, JSON.stringify(st))
   await rig.start()
-  assert.deepEqual((await rig.rpc('state')).workspaces.filter((w: any) => w.project === p.id).map((w: any) => w.term), [true])
+  assert.deepEqual((await rig.rpc('state')).workspaces.filter((w: any) => w.project === p.id).map((w: any) => w.term), [true, true])
 })
 
 test('Terminals and Browsers: a project each in the home folder, a workspace per terminal or page', async t => {
