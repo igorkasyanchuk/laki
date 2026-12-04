@@ -153,3 +153,24 @@ export function floatTimes(x: unknown, now = Date.now()): { started?: number; us
   const ok = (n: unknown, lo: number, hi: number): n is number => typeof n === 'number' && Number.isFinite(n) && n >= lo && n <= hi
   return ok(o.started, 1, now + 60_000) && ok(o.usual, 1000, 86_400_000) ? { started: o.started, usual: o.usual } : {}
 }
+
+// File › New Window's routing (index.ts show with a tab, openLink): which app window takes a notification's tab or a
+// laki:// link. The one whose selection is it (the tab, else the workspace); else the one focused last; none focused
+// yet: the first (as with one window). wins: each window's id, its selection (the renderer's win-sel) and its last focus
+export type WinOf = { id: number; tab?: string; ws?: string; focused?: number }
+export function chooseWindow(wins: WinOf[], to: { tab?: string; ws?: string }, first: number): number {
+  const on = (to.tab && wins.find(w => w.tab === to.tab)) || (to.ws && wins.find(w => w.ws === to.ws))
+  if (on) return on.id
+  return wins.reduce<WinOf | undefined>((a, w) => ((w.focused ?? 0) > (a?.focused ?? 0) ? w : a), undefined)?.id ?? first
+}
+// what a laki:// link names for chooseWindow: laki://ws/<id>[?tab=<tab>]; any other link names none (the window focused last)
+export function linkTarget(url: string): { ws?: string; tab?: string } {
+  const m = /^laki:\/\/ws\/([^/?#]+)/.exec(url)
+  if (!m) return {}
+  const tab = URL.canParse(url) ? new URL(url).searchParams.get('tab') : null
+  try {
+    return { ws: decodeURIComponent(m[1]), ...(tab && { tab }) }
+  } catch {
+    return {}
+  }
+}

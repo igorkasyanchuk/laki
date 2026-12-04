@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { backAsk, titleOf, appFile, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
+import { backAsk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
 
 test('main guards: only the app window’s main frame on the app’s own page is the app', () => {
   const page = 'app://laki/index.html'
@@ -236,4 +236,21 @@ test("a window's title in Recording mode: a private workspace's (or its project'
   assert.equal(veiledWs(v, v.workspaces[1]), true, 'its project private')
   assert.equal(veiledWs({ ...v, settings: { recording: false } }, v.workspaces[0]), false, 'Recording mode off')
   assert.equal(veiledWs(v, { project: 'p' }), false)
+})
+
+// File › New Window: a notification's tab or a laki:// link goes to the window showing it, else the one in front last,
+// else the first
+test("chooseWindow: the window showing it, else the one in front last, else the first", () => {
+  const wins = [{ id: 1, tab: 'a', ws: 'w1', focused: 100 }, { id: 2, tab: 'b', ws: 'w2', focused: 300 }, { id: 3, tab: 'c', ws: 'w3', focused: 200 }]
+  assert.equal(chooseWindow(wins, { tab: 'c' }, 1), 3, 'its tab selected there')
+  assert.equal(chooseWindow(wins, { ws: 'w1' }, 1), 1, 'its workspace selected there')
+  assert.equal(chooseWindow(wins, { ws: 'w1', tab: 'b' }, 1), 2, 'the tab before the workspace')
+  assert.equal(chooseWindow(wins, { tab: 'z' }, 1), 2, 'shown nowhere: the one in front last')
+  assert.equal(chooseWindow(wins, {}, 1), 2, 'a link that names none: the same')
+  assert.equal(chooseWindow([{ id: 1 }, { id: 2, tab: 'b' }], { tab: 'z' }, 1), 1, 'none focused yet: the first')
+  assert.equal(chooseWindow([], { tab: 'z' }, 7), 7, 'no window known: the first')
+  assert.deepEqual(linkTarget('laki://ws/w%201?tab=t1'), { ws: 'w 1', tab: 't1' })
+  assert.deepEqual(linkTarget('laki://ws/w1/'), { ws: 'w1' })
+  assert.deepEqual(linkTarget('laki://board'), {})
+  assert.deepEqual(linkTarget('laki://ws/%E0%A4'), {}, 'a bad escape: none')
 })

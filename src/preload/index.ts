@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld('laki', {
   // hold Fn (voice.ts): main watches Fn while this page asks (Chromium never gives a page Fn's own key events on macOS)
   fnWatch: (on: boolean) => ipcRenderer.send('fn-watch', on),
   sidebarState: (shown: boolean) => ipcRenderer.send('sidebar-state', shown), // View's Hide Sidebar or Show Sidebar
+  selected: (tab: string, ws: string) => ipcRenderer.send('win-sel', tab, ws), // this window's tab and workspace ('' none): main routes a notification's tab or a link to the window showing it
   newWindowOn: (on: boolean) => ipcRenderer.send('new-window-on', on), // Labs' New Window: File › New Window shown
   onFn: (cb: (down: boolean) => void) => ipcRenderer.on('fn', (_e, down: boolean) => cb(down === true)),
   // the quick bar's: show and tell's picture (Laki's Microphone access, macOS dictation on), or the editor's drawing on it

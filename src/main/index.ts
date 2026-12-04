@@ -16,7 +16,7 @@ import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { AGENT_BROWSER, APP_ORIGIN, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import './agentBrowser.ts' // its IPC (browse): registered as it loads
 import { guardFloat, pin, talk, voice } from './floater.ts'
@@ -99,6 +99,8 @@ app.on('second-instance', () => show())
 // laki://… (Info.plist names the scheme): the renderer routes it; it only selects and opens pages, never creates
 export const openLink = (url: string) => {
   if (/^laki:\/\/quick\/?$/.test(url) && app.isReady()) return quickWin() // Q1: the quick bar, over the app you're in (it only opens: you type and send)
+  const w = win && routed(linkTarget(url)) // a New Window's when it shows that workspace, or was in front last
+  if (w && w !== win) return void (front(w), w.webContents.send('deep-link', url))
   if (linkReady && win) win.webContents.send('deep-link', url)
   else link = url
   if (app.isReady()) show()
@@ -132,7 +134,7 @@ ipcMain.on('shot-ready', e => {
   shot = null
 })
 ipcMain.on('deep-link-ready', e => {
-  if (!from(e)) return
+  if (!from(e) || e.sender !== win?.webContents) return // the first window's (a New Window's is sent to as it is)
   linkReady = true
   if (link) win?.webContents.send('deep-link', link)
   link = null
@@ -504,9 +506,26 @@ function pageOnly(w: BrowserWindow) {
 // Labs' New Window (settings.newWindow, File › New Window, ⌥⌘N: the newWin IPC from App): another app window, the same
 // page, options and preload, its own selection (App's state); closing it only closes it (never hides or quits), and
 // what only one window can do stays the first window's: its place (window.json), the Dock's count and the menu bar's
-// (badge), notifications and spoken ones (notify), laki:// links and a notification's tab (show), floated tabs, the side panel's window and the agent browser. ponytail: a tab shown
+// (badge), floated tabs, the side panel's window and the agent browser (and its page alone makes the notifications, so
+// each is made once). A notification's tab and a laki:// link go to the window showing that tab or workspace, else the
+// one in front last (routed: guards.ts chooseWindow); Laki forward with neither is the first. ponytail: a tab shown
 // in both has one size (the last to fit it), and the glass IPC's traffic lights follow the last window's look
 export const moreWins = new Set<BrowserWindow>()
+// each app window's selection (its renderer's win-sel) and when it was last in front: show's and openLink's routing
+const sels = new Map<BrowserWindow, { tab?: string; ws?: string; focused?: number }>()
+const seen = (w: BrowserWindow) => void w.on('focus', () => sels.set(w, { ...sels.get(w), focused: Date.now() })).on('closed', () => sels.delete(w))
+ipcMain.on('win-sel', (e, tab: unknown, ws: unknown) => {
+  const w = appWin(e) ? BrowserWindow.fromWebContents(e.sender) : null
+  if (w) sels.set(w, { ...sels.get(w), tab: typeof tab === 'string' ? tab : undefined, ws: typeof ws === 'string' ? ws : undefined })
+})
+// the window a tab or a workspace goes to (guards.ts chooseWindow); the first while it's the only one
+function routed(to: { tab?: string; ws?: string }): BrowserWindow | null {
+  const all = [win, ...moreWins].filter((w): w is BrowserWindow => !!w && !w.isDestroyed())
+  const id = chooseWindow(all.map(w => ({ id: w.id, ...sels.get(w) })), to, win?.id ?? -1)
+  return all.find(w => w.id === id) ?? win
+}
+// a window to the front: back from the Dock first
+const front = (w: BrowserWindow) => (w.isMinimized() && w.restore(), w.show(), w.focus())
 export const isMore = (s: Electron.WebContents) => [...moreWins].some(w => !w.isDestroyed() && w.webContents === s)
 // an app window's own call (the first window's or a New Window's), for what acts on that window or the clipboard
 export const appWin = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => (!!win && e.sender === win.webContents) || isMore(e.sender)
@@ -515,6 +534,7 @@ export function moreWin() {
   const at = win && !win.isDestroyed() ? win.getBounds() : undefined
   const w = new BrowserWindow({ ...winOpts(own), ...(at && { x: at.x + 28, y: at.y + 28, width: at.width, height: at.height }) })
   moreWins.add(w)
+  seen(w)
   if (own) for (const e of ['maximize', 'unmaximize'] as const) w.on(e as 'maximize', () => w.webContents.send('win-maxed', w.isMaximized()))
   w.once('ready-to-show', () => w.show())
   pageOnly(w)
@@ -528,6 +548,7 @@ function create(hidden = false) {
   const own = ownHead()
   float = !!at?.float
   win = new BrowserWindow({ ...winOpts(own), ...(at && { x: at.x, y: at.y, width: at.width, height: at.height }) })
+  seen(win)
   if (own) for (const e of ['maximize', 'unmaximize'] as const) win.on(e as 'maximize', () => win?.webContents.send('win-maxed', win.isMaximized())) // its middle button's look
   win.once('ready-to-show', () => {
     const place = () => (!at || at.max ? win?.maximize() : undefined, at?.full && win?.setFullScreen(true)) // either shows it
@@ -590,16 +611,17 @@ function create(hidden = false) {
 // an achievement only main sees (shared/achievements.ts): App's earn, as for a call
 export const earn = (id: 'hotkey' | 'bubble') => win?.webContents.send('earn', id)
 
+// Laki to the front: the first window; with a tab (a notification's, a bubble's, the menu bar's), the window routed
+// shows it (one with it selected, else the one in front last: a New Window's too)
 export function show(tab?: string, panel?: 'changes') {
   if (!win) {
     pendingTab = tab ?? null
     create()
     return
   }
-  if (win.isMinimized()) win.restore()
-  win.show()
-  win.focus()
-  if (tab) win.webContents.send('focus-tab', tab, panel)
+  const w = (tab && routed({ tab })) || win
+  front(w)
+  if (tab) w.webContents.send('focus-tab', tab, panel)
 }
 
 // the global hotkey (Settings › General, ui.tsx keyLabel's text: ⌃⌥⌘L; '' none): Laki forward from any app. False:

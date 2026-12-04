@@ -77,6 +77,7 @@ type Bridge = {
   talkKey?(label: string): Promise<boolean> // Q2: the talk key ('' none)
   speechLocales?(): Promise<{ locales?: string[]; none?: true; error?: string }> // the talk key's on-device engine's languages (none: not in this build)
   sidebarState?(shown: boolean): void // View's Hide Sidebar or Show Sidebar (menu.ts)
+  selected?(tab: string, ws: string): void // this window's selection: main's show and openLink route to the window showing it
   newWindowOn?(on: boolean): void // Labs' New Window (settings.newWindow): File › New Window shown (menu.ts)
   fnWatch?(on: boolean): void // hold Fn: main watches Fn for this page (voice.ts; Chromium drops Fn's key events on macOS)
   onFn?(cb: (down: boolean) => void): void

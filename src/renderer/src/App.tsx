@@ -479,6 +479,7 @@ export function App() {
   const pe = emojiOf(hereP?.icon)
   const here = titleAt.current === null ? (ws ? `${pe ? `${pe} ` : ''}${wsName(ws)}${hereP ? ` — ${hereP.name}` : ''}` : '') : view ? placeName({ d: titleAt.current, ws: ws?.id ?? null }) : ''
   useWinTitle(veiledWs(view, ws) ? 'Laki' : here || 'Laki', hiddenNames(view), titleAt.current === null && !veiledWs(view, ws) ? docOf(ws) : undefined) // Recording mode: a private one's, Laki alone
+  useEffect(() => bridge?.selected?.(tab?.id ?? '', ws?.id ?? ''), [tab?.id, ws?.id]) // main routes a notification's tab or a laki:// link to the window showing it
   useEffect(() => void localStorage.setItem('laki.tabs', JSON.stringify(tabByWs)), [tabByWs])
   useEffect(() => void localStorage.setItem('laki.groups', JSON.stringify(stored)), [stored])
   const layoutsOn = hasCap(view, 'layouts')

@@ -9,6 +9,15 @@ workspace or tab, the new-workspace page filled in (`initial`: a prompt and a na
 page's *Filled in from a link* while the prompt is the link's), Scheduled tasks, the Board, Settings, Help, About, Get started (`onboard`: the Help menu's *Get Started Again…*), My Desk (`desk`), the UI kit (`uikit`, `/icons`: its icon gallery, `/can`: What it can do) and the starter picker (`starters`: App's dialog `'starters'`, UiKit.tsx' `StarterPicker`; a pick is `WidgetsApi.make`, its page with nothing behind). Links select and fill
 in; they never create or run anything.
 
+With File › New Window's windows (Labs, main's `moreWin`), a link and a notification's tab (`show(tab)`: a card's
+click, a bubble's, the menu bar's) are routed: each window's renderer says its selection (preload's `selected`, IPC
+`win-sel`, App's tab and workspace as they change) and main notes when each was last in front (`seen`); guards.ts
+`chooseWindow` picks the one showing that tab (else that workspace: `linkTarget` reads `laki://ws/<id>?tab=`), else the
+one in front last, else the first, which `front` restores and raises (tested in `test/main-guards.test.ts`). Only the
+first window's `deep-link-ready` holds links back; a New Window's is sent to at once. Laki forward with no tab (the
+global key, the Dock) is the first window, as are the Dock's count, the menu bar, floated tabs, the side panel's window
+and the agent browser.
+
 ### The app's pages: app://laki (S9)
 
 The built pages (`index.html`, `ask.html`, `floater.html`, `annotate.html`) load from `app://laki/`, not `file://`:
