@@ -740,11 +740,15 @@ hand on a packaged, signed app (scripts/pack-smoke.sh's build), not in tests.
 
 What's new (U13): settings' `seenVersion` is the version whose card was closed (core's `load`: a new install's own
 `VERSION`, one from before U13 `''`). While it isn't this app's version (package.json's), App loads the release notes
-(`?raw`, only then) and `update.ts` `notesOf` gives that version's first three lines (`## <version> ·`'s bullets), a
-line's trailing `[Try it](laki://…)` apart as its link. panels.tsx `WhatsNew` shows them top right: *Try* routes the
-link (App's `setLink`), *All changes* opens Settings › Release notes (for everyone now, its ⌘K item too), × or All
-changes sets `seenVersion`. A version with no section (a build between releases) shows nothing. ui-smoke's
-`whats-new` steps: shown for an old `seenVersion`, closed, gone after a reload.
+(`?raw`, only then) and `update.ts` `newsSince(md, seenVersion, version)` picks the lines (`## <version> ·`'s bullets,
+a line's trailing `[Try it](laki://…)` apart as its link): one version (seen the one before, unknown, or not in the
+file): `notesOf`'s first three; versions skipped (every section newer than seen, up to this one, newest first): each
+line with a Try link, then each version's first line not picked yet, up to 5, with the count left out and the range's
+versions. panels.tsx `WhatsNew` shows them top right, titled with the range when it's more than one (*New in 0.75 to
+0.77*): *Try* routes the link (App's `setLink`), the last row (*All changes*, or *n more in Release notes* when lines
+were left out) opens Settings › Release notes (for everyone now, its ⌘K item too), × or that row sets `seenVersion`. A version with no section (a build between releases) shows nothing. ui-smoke's
+`whats-new` steps (smoke.ts): shown for an old `seenVersion`, the range in the title with 0.75.0 seen, closed, gone after a
+reload.
 
 **After an update** (S9, conn.ts `freshDaemon`, main's `daemon()` once per app start): a daemon whose `ping { caps }` says an API under 167 (`daemonStale`: no app://laki), or a plain `pong`, is asked for `shutdown { keep: true }`; one that refuses (the app before the update started it: this app's token isn't the one it gave) is stopped by SIGTERM (`stopDaemon`, only a pid whose command line runs `out/main/daemon.js`: `isDaemonCmd`), then a current one starts. `test/upgrade.test.ts`: a fake old daemon that refuses, and one another copy started that stops by its shutdown.
 

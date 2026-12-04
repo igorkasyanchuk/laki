@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseLink } from '../src/renderer/src/links.ts'
-import { appImageName, BACK_FREE, backOf, backRefused, feedName, feedOf, heldUntil, keepWhy, newer, notesOf, outLine, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
+import { appImageName, BACK_FREE, backOf, backRefused, feedName, feedOf, heldUntil, keepWhy, newer, newsSince, notesOf, outLine, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
 
 test('newer: numbers by part, a pre-release before its release, a leading v', () => {
   assert.equal(newer('0.25.0', '0.24.0'), true)
@@ -98,6 +98,59 @@ test("U13: What's new: a version's first three lines, each with its trailing lak
     assert.ok(lines.length > 0 && lines.length <= 3, v)
     for (const l of lines) assert.ok(!l.link || l.link.startsWith('laki://'), v)
   }
+})
+
+// U13 after skipped versions: newest first, each Try line, then each section's first line not picked, up to max; the rest
+// counted; one version: notesOf's three; seen unknown or not in the file: current's alone
+test("U13 newsSince: skipped versions' Try lines, then each one's first line, up to max; the rest counted", () => {
+  const md = `# Release notes
+
+## Next
+
+- Not out yet. [Try it](laki://next)
+
+## 0.77.0 · Dec 1, 2026
+
+- Newest first line.
+- Newest second line.
+- Newest third line.
+- Newest fourth line.
+
+## 0.76.0 · Nov 28, 2026
+
+- Middle first line.
+- Middle tried. [Try it](laki://middle)
+
+## 0.75.0 · Nov 25, 2026
+
+- Old first line.
+- Old tried. [Try it](laki://old)
+- Old third line.
+
+## 0.74.0 · Nov 20, 2026
+
+- Seen already. [Try it](laki://seen)
+`
+  // one version: as notesOf, the rest counted
+  assert.deepEqual(newsSince(md, '0.76.0', '0.77.0'), { lines: notesOf(md, '0.77.0'), more: 1, versions: ['0.77.0'] })
+  assert.deepEqual(newsSince(md, '0.75.0', '0.76.0'), { lines: notesOf(md, '0.76.0'), more: 0, versions: ['0.76.0'] }, 'three or fewer: as before')
+  // two skipped: an older Try line before the newest's plain first line
+  assert.deepEqual(newsSince(md, '0.74.0', '0.77.0'), {
+    lines: [
+      { text: 'Middle tried.', link: 'laki://middle' },
+      { text: 'Old tried.', link: 'laki://old' },
+      { text: 'Newest first line.' },
+      { text: 'Middle first line.' },
+      { text: 'Old first line.' },
+    ],
+    more: 4,
+    versions: ['0.77.0', '0.76.0', '0.75.0'],
+  })
+  // max
+  assert.deepEqual(newsSince(md, '0.74.0', '0.77.0', 3), { lines: [{ text: 'Middle tried.', link: 'laki://middle' }, { text: 'Old tried.', link: 'laki://old' }, { text: 'Newest first line.' }], more: 6, versions: ['0.77.0', '0.76.0', '0.75.0'] })
+  // seen unknown, absent from the file, or a later one (Go back): current's alone
+  for (const seen of [undefined, '0.70.0', '0.78.0', '0.77.0']) assert.deepEqual(newsSince(md, seen, '0.76.0').versions, ['0.76.0'], String(seen))
+  assert.deepEqual(newsSince(md, '0.74.0', '0.79.0'), { lines: [], more: 0, versions: [] }, 'current not in the file: nothing')
 })
 
 test('#G1 Go back: a copy kept only by the packaged Mac app with 1 GB free; refused unless the kept one is older, intact and the same developer', () => {

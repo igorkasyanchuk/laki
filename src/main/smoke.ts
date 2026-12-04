@@ -348,12 +348,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       ws.keyed = (await named((await js<string>("document.activeElement?.dataset.row ?? ''")).slice(3)))
       await press('Enter')
     }, async () => !!ws.keyed && (await has(`.ws.sel${row(ws.keyed.id)}`))],
-    // U13: What's new after an update (seenVersion another version's): the card with this version's lines and All
-    // changes; closed, it's seen: gone, and not back after a reload
-    ['whats-new', async () => (await key('Escape')(), await rpc('settingsSet', { seenVersion: '0.0.1' })), async () => (await has('.whats-new li')) && (await hasText('.whats-new button', 'All changes'))],
+    // U13: What's new after an update (seenVersion another version's): one not in the notes, this version's lines and
+    // its last row; versions skipped (0.75.0 seen), their range in the title; closed, it's seen: gone, not back after a reload
+    ['whats-new', async () => (await key('Escape')(), await rpc('settingsSet', { seenVersion: '0.0.1' })), async () => (await has('.whats-new li')) && ((await hasText('.whats-new button', 'All changes')) || (await hasText('.whats-new button', 'more in Release notes')))],
+    ['whats-new-skipped', async () => await rpc('settingsSet', { seenVersion: '0.75.0' }), async () => (await has('.whats-new li')) && (await hasText('.whats-new header b', 'New in 0.76 to '))],
     ['whats-new-once', async () => {
       await click('.whats-new header button')()
-      await waitFor(async () => (await rpc<View>('state')).settings.seenVersion !== '0.0.1', 'seenVersion set')
+      await waitFor(async () => (await rpc<View>('state')).settings.seenVersion !== '0.75.0', 'seenVersion set')
       w.webContents.reload()
       await nap(1500)
       await waitFor(() => has('.sidebar, .welcome'), 'the window again')

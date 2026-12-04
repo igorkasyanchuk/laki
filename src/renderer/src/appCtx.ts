@@ -32,6 +32,7 @@ import type { ReaderApi } from './Reader'
 import type { TunnelApi } from './Tunnel'
 import type { TurnApi } from './TurnStrip'
 import type { NewLine, UpdateState } from '../../shared/update'
+export type News = { lines: NewLine[]; more: number; versions: string[] } // U13's card: shared/update.ts newsSince
 import type { ReviewApi } from './FullReview'
 import type { SelectionUse } from './Term'
 import type { Drag } from './Panes'
@@ -492,7 +493,7 @@ export type AppBase = {
   hung: "no" | "waited" | "yes"
   keyOffer: boolean
   locked: { pin: boolean; } | null
-  news: NewLine[]
+  news: News
   newsSeen: () => undefined
   oldSkills: SkillInfo[]
   restartDaemon: () => Promise<unknown>

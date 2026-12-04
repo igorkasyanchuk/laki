@@ -139,8 +139,29 @@ export function notesOf(md: string, version: string, n = 3): NewLine[] {
   return (end < 0 ? body : body.slice(0, end))
     .filter(l => l.startsWith('- '))
     .slice(0, n)
-    .map(l => {
-      const m = /\s*\[[^\]]*\]\((laki:\/\/[^)\s]+)\)\s*$/.exec(l)
-      return { text: (m ? l.slice(0, m.index) : l).slice(2).trim(), ...(m && { link: m[1] }) }
-    })
+    .map(newLine)
+}
+const newLine = (l: string): NewLine => {
+  const m = /\s*\[[^\]]*\]\((laki:\/\/[^)\s]+)\)\s*$/.exec(l)
+  return { text: (m ? l.slice(0, m.index) : l).slice(2).trim(), ...(m && { link: m[1] }) }
+}
+// U13 after versions were skipped: the sections newer than seen up to current (seen unknown or not in the file, or none
+// between: current's alone), newest first. One section: notesOf's three lines. More: each line with a Try link, then each
+// section's first line not picked yet, up to max. more: the range's lines left out; versions: the range's, newest first
+export function newsSince(md: string, seen: string | undefined, current: string, max = 5): { lines: NewLine[]; more: number; versions: string[] } {
+  const secs = md
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .split(/^## /m)
+    .slice(1)
+    .map(c => (([head, ...body]) => ({ v: head.split(' ·')[0].trim(), lines: body.filter(l => l.startsWith('- ')).map(newLine) }))(c.split('\n')))
+    .filter(s => /^v?\d+(\.\d+)*(-\S+)?$/.test(s.v))
+  if (!secs.some(s => s.v === current)) return { lines: [], more: 0, versions: [] } // a build between releases
+  const since = seen && secs.some(s => s.v === seen) ? secs.filter(s => newer(s.v, seen) && !newer(s.v, current)) : []
+  const range = (since.length ? since : secs.filter(s => s.v === current)).sort((a, b) => (newer(a.v, b.v) ? -1 : newer(b.v, a.v) ? 1 : 0)) // none newer (seen is current, or a Go back's later one): current's
+  const all = range.reduce((n, s) => n + s.lines.length, 0)
+  if (range.length < 2) return (l => ({ lines: l, more: all - l.length, versions: range.map(s => s.v) }))(range[0]?.lines.slice(0, 3) ?? [])
+  const lines: NewLine[] = []
+  for (const s of range) for (const l of s.lines) if (l.link && lines.length < max) lines.push(l)
+  for (const s of range) if (s.lines[0] && !lines.includes(s.lines[0]) && lines.length < max) lines.push(s.lines[0])
+  return { lines, more: all - lines.length, versions: range.map(s => s.v) }
 }

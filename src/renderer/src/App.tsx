@@ -4,7 +4,7 @@ import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense,
 import { WS_TRASH_DAYS, type AchievementsKept, type Agent, AGENT_NAMES, aiOn, type Annotations, type Blame, flowsOn as flowsOnIn, type Gate, type GateHeld, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type RunScript, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
-import { type NewLine, notesOf as newLines, type UpdateState } from '../../shared/update'
+import { newsSince, type UpdateState } from '../../shared/update'
 import { version as appVersion } from '../../../package.json'
 import { Outbox } from './OutboxStrip'
 import { api, bridge, daemonBase, type Msg, notify, openExternal, reportView, setQuiet } from './api'
@@ -53,7 +53,7 @@ import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
 import { ask, AskHost, askText, choose, copyImage, useKept, type Fact, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag, type Verdict } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
-import { type Action, type AppBase, type AppCtx, appIcon, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, SCRIPT_ICONS, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
+import { type Action, type AppBase, type AppCtx, appIcon, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, SCRIPT_ICONS, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
 import { menusOf } from './menus'
 import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
@@ -85,6 +85,7 @@ Object.assign(window, { lakiSelection: () => (d => (d.trim() ? d : (selFrom.tab 
 // back and forward (settings.history, on unless false): a place is a page (or none: the workspace view) and the workspace
 // selected; a dialog over them (⌘K, a rename, a timer) isn't one. HISTORY_MAX back, as a browser's
 const HISTORY_MAX = 25
+const NO_NEWS: News = { lines: [], more: 0, versions: [] }
 const ACH_QUIET = 10 * 60_000 // U2: an Unlocked toast at most this often
 
 const PICTURE = /\.(png|jpe?g|gif|webp|heic|tiff?|bmp)$/i // what Copy puts on the clipboard as a picture (main's PICS)
@@ -1881,17 +1882,17 @@ export function App() {
   // main's update.ts: a newer release stays in the status bar until you update (every check says so, a restart too);
   // a version a scheduled check found also toasts, once each (main's update.json). Its notes and Download: Settings
   const [upd, setUpd] = useState<UpdateState | null>(null)
-  // U13: What's new, once a version: the notes (loaded only then) of this one when settings' seenVersion is another;
-  // none for it (a build between releases): nothing shown
-  const [news, setNews] = useState<NewLine[]>([])
+  // U13: What's new, once a version: the notes (loaded only then) since settings' seenVersion when it's another, the
+  // versions skipped too (newsSince); none for it (a build between releases): nothing shown
+  const [news, setNews] = useState<News>(NO_NEWS)
   const seenV = view?.settings.seenVersion
   useEffect(() => {
-    if (seenV === undefined || seenV === appVersion) return setNews([])
+    if (seenV === undefined || seenV === appVersion) return setNews(NO_NEWS)
     let on = true
-    void import('../../../docs/release-notes.md?raw').then(m => on && setNews(newLines(m.default, appVersion)))
+    void import('../../../docs/release-notes.md?raw').then(m => on && setNews(newsSince(m.default, seenV, appVersion)))
     return () => void (on = false)
   }, [seenV])
-  const newsSeen = () => (setNews([]), void api.call('settingsSet', { seenVersion: appVersion }).catch(() => {}))
+  const newsSeen = () => (setNews(NO_NEWS), void api.call('settingsSet', { seenVersion: appVersion }).catch(() => {}))
   // Update when idle (the daemon's view.updateIdle, so it outlives this window: Settings › Updates, an agent's laki
   // update --when-idle): the release looked for and downloaded, installed once no agent works or asks (the agent that
   // asked aside: its turn goes on, the daemon outlives the app), then, in the new app, the older daemon restarted once

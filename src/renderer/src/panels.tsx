@@ -2147,17 +2147,21 @@ const CLOUDFLARED_WHY =
 const LOGIN: Partial<Record<Agent, string>> = { claude: 'claude auth login', codex: 'codex login', gemini: 'agy' } // each agent's own sign-in (Antigravity CLI asks as it starts)
 // U13: What's new after an update: the version's first three lines of its release notes (shared/update.ts notesOf),
 // Try on one with a laki:// link (routed as any), All changes: Settings › Release notes. × or All changes: seen
-export function WhatsNew({ version, lines, onTry, onAll, onClose }: { version: string; lines: { text: string; link?: string }[]; onTry: (link: string) => void; onAll: () => void; onClose: () => void }) {
+// U13's card: one version's lines, or (versions skipped) newsSince's pick, its title the range, its last row what's left
+export function WhatsNew({ version, news, onTry, onAll, onClose }: { version: string; news: { lines: { text: string; link?: string }[]; more: number; versions: string[] }; onTry: (link: string) => void; onAll: () => void; onClose: () => void }) {
+  const v = news.versions
+  const short = (x: string) => x.replace(/\.0$/, '')
+  const title = `New in ${v.length > 1 ? `${short(v[v.length - 1])} to ${short(v[0])}` : version}`
   return (
-    <section className="whats-new" aria-label={`New in ${version}`}>
+    <section className="whats-new" aria-label={title}>
       <header>
         <Icon name="ai" size={14} />
-        <b>New in {version}</b>
+        <b>{title}</b>
         <span className="grow" />
         <IconButton icon="x" title="Close" onClick={onClose} />
       </header>
       <ul>
-        {lines.map(l => (
+        {news.lines.map(l => (
           <li key={l.text}>
             <Markdown src={l.text} />
             {l.link && (
@@ -2169,7 +2173,7 @@ export function WhatsNew({ version, lines, onTry, onAll, onClose }: { version: s
         ))}
       </ul>
       <button type="button" className="link small" onClick={onAll}>
-        All changes
+        {news.more ? `${news.more} more in Release notes` : 'All changes'}
       </button>
     </section>
   )

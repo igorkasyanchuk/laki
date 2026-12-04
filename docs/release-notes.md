@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- After skipping updates, What's new names each version you missed: their Try lines and headlines first, and how many more are in Release notes
 - A workflow run that waits for your answer, is paused or waits for a time no longer takes one of its Runs at once: another run goes meanwhile
 - A deleted workspace restored from the trash gets its agent tabs back, asleep: each picks up its old chat when you look at it
 - With an Outbound proxy set, pictures in pages and quota sources go through it too, never direct
