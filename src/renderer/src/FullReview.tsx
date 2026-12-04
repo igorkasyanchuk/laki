@@ -19,8 +19,9 @@ import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, DiffRows, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
+import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
 import type { PanelApi, Thread } from './SidePanel'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
@@ -368,7 +369,9 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
 
   // expand arrows: the unchanged lines around the hunks, from the worktree's file (what the diff's new side is), or for
   // the PR's diff the PR head's (prFile: this worktree needn't be at it); not an image or a file added or taken out
-  const xp = useExpand(p => (all ? api.prFile(p) : api.read(p)), p => !IMAGE.test(p) && !/^[AD?]/.test(files.find(f => f.path === p)?.status ?? 'A'), p => `${all}#${hashOf(p)}`)
+  const readOf = (p: string) => (all ? api.prFile(p) : api.read(p)) // the diff's new side: the worktree's file, or the PR head's
+  const rendered = useRendered() // #3: a Markdown file as it reads (MdDiff.tsx)
+  const xp = useExpand(readOf, p => !IMAGE.test(p) && !/^[AD?]/.test(files.find(f => f.path === p)?.status ?? 'A'), p => `${all}#${hashOf(p)}`)
 
   // the comments, kept until sent
   // R10: the daemon keeps them (another window, the phone, a cleared cache see the same); this window's copy draws them at
@@ -952,6 +955,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                   <span className="fr-file-acts" data-show={pins.includes(f.path) || f.path === here ? '' : undefined}>
                     <IconButton icon="pin" title={pins.includes(f.path) ? 'Unpin (p)' : 'Pin to the top (p): first in both lists'} on={pins.includes(f.path)} onClick={e => (e.stopPropagation(), pinGo(f.path))} />
                     {!all && !IMAGE.test(f.path) && <IconButton icon="history" title={blaming ? 'Hide blame (b)' : "Blame (b): who last changed each line, the base's for lines taken out, the branch's for the rest"} on={blaming} onClick={e => (e.stopPropagation(), blame(f.path))} />}
+                    {!all && <RenderedToggle path={f.path} r={rendered} />}
                     {api.web && <IconButton icon="externalLink" title={`Open on remote: at ${baseName.replace(/^origin\//, '')} or at ${branch || 'the branch'}`} onClick={e => (e.stopPropagation(), openMenu(e, webSub(api, f.path, baseName, branch)))} />}
                     {f.status[0] !== 'D' && !all && canPage(api, f.path) && <IconButton icon="globe" title="View as page: the file as it is in the worktree now" onClick={e => (e.stopPropagation(), api.page!(f.path))} />}
                     {f.status[0] !== 'D' && !all && <IconButton icon="file" title="Show the file" onClick={e => (e.stopPropagation(), api.preview(f.path))} />}
@@ -973,7 +977,8 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                   <Near root={body} lines={fdx.lines.length} map={f.del ? (f.add ? 'both' : 'del') : 'add'} on={goneTo === f.path || found.has(f.path)} first={i < 3}>
                     {() => (
                   <div className={`sp-diff ${split ? 'split' : ''} ${blaming ? 'blamed' : ''}`}>
-                    <DiffRows
+                    <DiffOrMd
+                      md={rendered.on(f.path) && !all ? { path: f.path, read: readOf, gone: f.status[0] === 'D' } : undefined}
                       fd={fdx}
                       split={split}
                       cls={l => (l.ctx ? 'dl dl-ctx' : lineClass(l, rv.picked(f.path, l))) + annotClass(annotsOn(annots, f.path, l))}

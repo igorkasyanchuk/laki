@@ -1311,6 +1311,11 @@ line, after the tab restarts.
   GitHub's split view, and Laki remembers it (⇧⌘D, in Settings › Keys; under 900px of room it stays one column and
   its button says so; a selection copies the side it began on); the tree button groups the files by folder (a folder holding only one
   folder is one row with it; a click folds it), here and in the Review tab's file list, and that's remembered too.
+  A Markdown file (`.md`, `.markdown`, `.mdx`: a spec, a README, docs) has an eye button on its row: *Rendered*
+  shows the page as it reads, the blocks added in green, the ones gone in red (struck through) and a changed one as
+  its sentence with the words gone and come marked; a click on a changed block comments on its line, and comments
+  on its lines show under it. The code button goes back to the lines; the choice is kept per file type, here and in
+  the Review tab.
   The branch after *changed vs* (a worktree's) changes its base: pick another branch, local or origin's, or type
   one, for a base that was deleted or wrong; the diff, its size and later compares (Commits, Collision radar, Ship's
   count) use it, and the worktree, its branch and its PR stay as they are (a PR's base is GitHub's). A base that isn't

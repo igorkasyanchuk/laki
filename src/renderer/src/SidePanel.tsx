@@ -7,6 +7,7 @@ import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, 
 import { bridge } from './api'
 import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
+import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
 import { HideTests, OnlyTests, useHideTests, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
@@ -388,6 +389,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const keys = useMemo(() => new Map([...byFile].map(([p, fd]) => [p, `${all}#${fd.hunks.join('\n')}`])), [byFile, all]) // once per diff: the arrows ask it often
   const annotsAll = useAnnots(wsApi)
   const annots = scope === 'pr' || inTurn ? NO_ANNOTS : annotsAll // P6: on the worktree's lines: not a PR's diff or a turn's
+  const rendered = useRendered() // #3: a Markdown file as it reads (MdDiff.tsx)
   const xp = useExpand(p => (all ? api.prFile(p) : api.read(p)), p => !inTurn && !IMAGE.test(p) && !/^[AD?]/.test(files.find(f => f.path === p)?.status ?? 'A'), p => keys.get(p) ?? '') // a turn's: its files as it left them aren't read
   // Viewed, as on GitHub's Files changed: a box for each file in the PR (in both views); ticked, it folds and dims
   const vw = useGhViewed(api, ws, pr?.number)
@@ -411,6 +413,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                 {f.path.slice(f.path.lastIndexOf('/') + 1)} {depth === undefined && <span className="muted">{parentOf(f.path)}</span>}
               </span>
               {f.status[0] !== 'D' && canPage(api, f.path) && <IconButton icon="globe" title="View as page: the file as it is in the worktree now" onClick={e => (e.stopPropagation(), api.page!(f.path))} />}
+              {!all && !inTurn && open.has(f.path) && <RenderedToggle path={f.path} r={rendered} />}
               {f.add !== undefined && !IMAGE.test(f.path) /* git counts no lines in an image */ && (
                 <span className="mono small">
                   <span className="add">+{f.add}</span> <span className="del">−{f.del ?? 0}</span>
@@ -431,7 +434,8 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                   const tail = xp.expander(f.path, fd, 'down')
                   return (
                     <>
-                      <DiffRows
+                      <DiffOrMd
+                        md={rendered.on(f.path) && !all && !inTurn ? { path: f.path, read: api.read, gone: f.status[0] === 'D' } : undefined}
                         fd={fdx}
                         split={split}
                         cls={l => (l.ctx ? 'dl dl-ctx' : lineClass(l, rv.picked(f.path, l))) + annotClass(annotsOn(annots, f.path, l))}

@@ -1772,6 +1772,20 @@ button.fold-more { padding: 0; min-height: 20px; font-size: var(--fs-2); }
 mark.wd { color: var(--fg); border-radius: var(--r-xs); }
 mark.wd-add { background: color-mix(in srgb, var(--add) 15%, transparent); }
 mark.wd-del { background: color-mix(in srgb, var(--del) 15%, transparent); }
+/* #3: a Markdown file's diff as it reads (MdDiff.tsx): its blocks, the added green, the gone red, the changed amber; off
+   screen ones skip their layout */
+.sp-diff .mdd { font: var(--fs-3)/1.5 var(--ui-font); white-space: normal; padding: 0 var(--sp-4); user-select: text; }
+.mdd-b { content-visibility: auto; contain-intrinsic-size: auto 3em; border-left: 3px solid transparent; padding: 0 var(--sp-3); margin: 0 calc(-1 * var(--sp-3)); }
+.mdd-b > .md > :first-child { margin-top: var(--sp-2); }
+.mdd-b > .md > :is(ul, ol) { margin-block: var(--sp-1); } /* a list's items: a block each, close as in one list */
+.mdd-add { border-left-color: var(--add); background: var(--add-bg); }
+.mdd-del { border-left-color: var(--del); background: var(--del-bg); }
+.mdd-del .md { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--del) 60%, transparent); }
+.mdd-chg { border-left-color: var(--waiting); }
+.mdd-chg mark.wd-del { text-decoration: line-through; }
+.mdd-b[data-tip] { cursor: var(--cur-act); }
+.mdd-b[data-tip]:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.mdd-note { padding: var(--sp-2) var(--sp-4); font-family: var(--ui-font); }
 /* Settings › Appearance › Diff style: Quiet: the code's own color on a light tint, a bar at the edge, the sign (.dl-mk)
    in full color; a word mark keeps its 15%, stronger than the row's 9% (test/contrast.test.ts: the text on both) */
 html[data-diff='quiet'] :is(.sp-diff, .ask-diff) .dl-add { color: var(--fg); background: color-mix(in srgb, var(--add) 9%, transparent); box-shadow: inset 3px 0 var(--add); }

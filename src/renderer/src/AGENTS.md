@@ -10,6 +10,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/FolderGone.tsx` | the card of a project whose folder is gone (the view's `gone`): Change folder, Check again, Remove project (MainArea, the project's Settings) |
 | `src/renderer/src/ask.ts` | cards on screen (ask.html; an important workspace's asks and finishes, timer, reminder): main's bottom-right panel, a card each with its diff and choices, Open, ×, Close all (keys 1-9, Esc) |
 | `src/renderer/src/Diff.tsx` | a diff's shared pieces (Changes, Review, the full review): `diffByFile`, `DiffRows`, `AskDiff` and `AskWrap` (an Edit's or Write's ask: Reader, Needs you, the ask bar's chip), `CommentBox`, `ImageDiff`, `useRevert`, `useGhViewed`, `ThreadCard`, `useSuggestions`, `useLoad` |
+| `src/renderer/src/MdDiff.tsx` | #3: a Markdown file's diff as it reads (`MdDiff`, `DiffOrMd` for Changes and the Review tab), `useRendered` and `RenderedToggle` (per file type: `laki.diffRendered.<ext>`) |
 | `src/renderer/src/Elicit.tsx` | #1: `ElicitStrip`, an MCP server's form or link (claude's Elicitation hook) under the tab and in Needs you: fields, Accept / Decline / Cancel, Answer in the terminal |
 | `src/renderer/src/WsTools.tsx` | #6: `ToolsDialog`, a workspace's ⋯ › Tools…: its MCP servers and skills, from its agents' next start |
 | `src/renderer/src/Notes.tsx` | the Notes page: the list with search and colors, the open note in BlockNote (SpecEditor) |

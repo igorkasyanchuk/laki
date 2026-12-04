@@ -224,6 +224,14 @@ are tested in `test/units-more.test.ts`.
       was picked (`SplitToggle` says why); Settings › Keys' `diffSplit` (⇧⌘D, keydown.ts' `laki-diff-split` event while a
       `.sp-diff` shows); a cell's `data-side`, and a press in one sets its grid's `data-pick`, so the other side is
       `user-select: none` and a selection copies one side. test:ui's `review-split`.
+    - `laki.diffRendered.<ext>` (#3, `MdDiff.tsx` `useRendered`, `RenderedToggle` on a Markdown file's row in Changes and
+      the Review tab; not a PR's files, not a turn's): `on` draws `MdDiff` instead of `DiffRows` (`DiffOrMd`). It reads
+      the file (the expand's read), undoes the diff on it (`shared/mdDiff.ts` `oldOf`; none when the file moved on since:
+      a note), cuts both into blocks with their lines (`mdBlocks`: a heading, a paragraph, a list item, a table, a
+      quote, a fence), matches them (`mdDiff`: common head and tail, then an LCS; a gone and a come block of one kind,
+      alike by their words, are one changed block) and marks a changed block's words (`wordOps`, its text plain:
+      `cellText(inline(…))`). Each block's diff lines give its comments (`after`) and its first changed line's `row`
+      (a click comments there). `.mdd-b` has `content-visibility: auto`. Tested in `test/md-diff.test.ts`.
     - `laki.changesScope`, `laki.reviewScope`: Changes' and the Review tab's *Branch* or *Uncommitted* (Diff.tsx `useScope`).
     - `laki.reviewUnviewed`: the Review tab's *Unviewed n / m* (`text.ts` `reviewList`: the filter's files not viewed,
       one just marked kept a frame (`leaving`), then the cursor on the next); its `]` / `[` (`hunk`: each hunk head's

@@ -39,6 +39,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/nextStep.ts` | One next step: what a workspace needs from you now, from its tabs, check and PR |
 | `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow` |
 | `src/shared/overlap.ts` | Collision radar: a -U0 diff's base lines per file, where two diffs meet |
+| `src/shared/mdDiff.ts` | #3: a Markdown diff as it reads, pure: `oldOf` (the file before: the new one with the diff undone), `mdBlocks`, `mdDiff` (blocks matched, changed ones paired), `wordOps` |
 | `src/shared/walk.ts` | the Review tab's Walk through (R13): a diff's hunks (`hunksOf`, `hunkKey`), what the model reads (`walkInput`, 200 KB), its answer's strict check (`walkCheck`), the fold that puts every hunk in one step (`walkFold`, Everything else), `riskOf`; the daemon's `reviewSteps` (ai.ts) |
 | `src/shared/achievements.ts` | the achievements (54): their groups, words, where each is done, and what earns each (a call, a page, the view) |
 | `src/shared/settingsMap.ts` | Settings' sections and each setting's title and words (`FIND`): the page's *Find a setting* and Laki AI's `laki_settings_find` (`skillTools`: where it is, a `laki://settings/<section>?spot=` link, matching plain values, never `SAID_NOT`'s) |
