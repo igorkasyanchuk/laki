@@ -8,7 +8,6 @@ import { request } from 'node:https'
 import type { IncomingMessage } from 'node:http'
 import { BlockList, isIP, type Socket } from 'node:net'
 import { inRig } from './dir.ts'
-import { proxyVia } from './outProxy.ts'
 
 // loopback, private, link-local, CGNAT, unique local, unspecified ("this network"), multicast, documentation, Teredo
 // (2001::/32: an IPv4 inside, obfuscated) and NAT64's local-use 64:ff9b:1::/48; BlockList checks an IPv4 mapped in IPv6
@@ -59,8 +58,12 @@ export async function publicAddr(host: string, look: Look = looks): Promise<Look
   return all[0]
 }
 
+// Settings' Outbound proxy, as outProxy.ts' outFetch sets it when the daemon starts (that module imports core: this one
+// stays out of its graph, the usage scan's worker imports it through usage.ts)
+export type ProxyVia = { connect: (o: { hostname: string; port: string; protocol: string }, cb: (e: Error | null, s?: Socket) => void) => void; fail: (host: string, e: Error) => Error }
+export const outVia: { get?: () => ProxyVia | undefined } = {}
 // GET an https URL at the address publicAddr checked: the name stays the TLS server name and the Host header.
-// Settings' Outbound proxy set (outProxy.ts proxyVia): never direct, a CONNECT to the host by name through it, after
+// Settings' Outbound proxy set (outVia: outProxy.ts proxyVia): never direct, a CONNECT to the host by name through it, after
 // the checks a name still allows: no IP literal of a private or loopback range, no localhost name, and a name this
 // Mac resolves to such an address refused too (one it can't resolve: the proxy may). The address the proxy itself
 // resolves isn't checked: accepted, as the proxy is the user's own choice of exit for Laki's requests (what it reaches
@@ -68,7 +71,7 @@ export async function publicAddr(host: string, look: Look = looks): Promise<Look
 export async function getPublic(u: string, signal: AbortSignal, headers: Record<string, string>): Promise<IncomingMessage> {
   const url = new URL(u)
   if (url.protocol !== 'https:') throw new Error('https only')
-  const via = proxyVia()
+  const via = outVia.get?.()
   if (via) {
     const h = url.hostname.replace(/^\[|\]$/g, '')
     const no = isIP(h) ? addrPrivate(h) : /(^|\.)localhost\.?$/i.test(h) || (await looks(h).catch(() => [])).some(a => addrPrivate(a.address))

@@ -8,6 +8,8 @@ import type { IncomingMessage } from 'node:http'
 import { addrPrivate, getFollow, getPublic, localUrl, publicAddr } from '../src/daemon/netAddr.ts'
 import { quotaGet } from '../src/daemon/usage.ts'
 import { state } from '../src/daemon/core.ts'
+import { proxyVia } from '../src/daemon/outProxy.ts'
+import { outVia } from '../src/daemon/netAddr.ts'
 
 test("addrPrivate: loopback, private, link-local, CGNAT, unique local, unspecified, IPv4 in IPv6; the internet's goes", () => {
   for (const a of ['127.0.0.1', '127.9.9.9', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1', '100.127.255.255', '0.0.0.0', '::', '::1', 'fc00::1', 'fd12:3456::1', 'fe80::1', 'febf::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1', '::ffff:7f00:1', 'not an address', ''])
@@ -98,7 +100,8 @@ test('getPublic with an Outbound proxy: a CONNECT by name through it, the name c
   const asked: string[] = []
   const proxy = net.createServer(c => c.once('data', d => (asked.push(d.toString('latin1').split('\r\n')[0]), c.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'))))
   const port = await new Promise<number>(r => proxy.listen(0, '127.0.0.1', () => r((proxy.address() as net.AddressInfo).port)))
-  t.after(() => (proxy.close(), (state.settings = undefined)))
+  t.after(() => (proxy.close(), (state.settings = undefined), (outVia.get = undefined)))
+  outVia.get = proxyVia // outFetch's, as the daemon starts
   state.settings = { outProxy: `http://127.0.0.1:${port}` }
   const sig = new AbortController().signal
   // far.example.invalid resolves nowhere: direct would fail on its lookup; the proxy gets the name instead

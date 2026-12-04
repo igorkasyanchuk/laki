@@ -11,6 +11,7 @@ import net from 'node:net'
 import tls from 'node:tls'
 import { log, state } from './core.ts'
 import { outProxyUnread } from './envKeys.ts'
+import { outVia, type ProxyVia } from './netAddr.ts'
 
 type Opts = { hostname: string; port: string; protocol: string; servername?: string }
 type Connect = (o: Opts, cb: (e: Error | null, s?: net.Socket) => void) => void
@@ -86,6 +87,7 @@ function dispatcher(url: string) {
 
 // the daemon's fetch, through the proxy while one is set (main.ts, as it starts)
 export function outFetch() {
+  outVia.get = proxyVia // netAddr's getPublic too
   const plain = globalThis.fetch
   const g = globalThis as unknown as Record<symbol, { constructor: typeof AgentOf } | undefined>
   // the Agent class of node's own fetch: its global dispatcher's (made as fetch first runs; .2 on node 26, .1 before)
@@ -125,7 +127,7 @@ function failed(url: string, host: string, e: Error) {
 }
 // netAddr's getPublic while a proxy is set: a connection to the site through it (TLS to the site inside), and its
 // errors said as outFetch's; undefined: none set
-export function proxyVia(): { connect: Connect; fail: (host: string, e: Error) => Error } | undefined {
+export function proxyVia(): ProxyVia | undefined {
   const url = proxyNow()
   return url ? { connect: tunnel(proxyUrl(url)), fail: (host, e) => failed(url, host, e) } : undefined
 }
