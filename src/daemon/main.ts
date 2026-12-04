@@ -125,9 +125,13 @@ chmodSync(dir, 0o700) // state, queued messages and agents' answers live here
 // ---------- single instance: a lock file with our pid. It's hard-linked from a file already holding the
 // pid, so no one ever reads it empty and takes a starting daemon's lock for a stale one. A stale one (its pid dead, or
 // another program's) is renamed aside, not removed: of starters that found it at once, one moves it and the others find
-// it gone; one that moved a lock other than the one it judged (another starter's, made meanwhile) puts it back.
-// ponytail: a third starter taking the lock in that put-back's moment would hold it too; flock if that matters
+// it gone; one that moved a lock other than the one it judged (another starter's, made meanwhile) puts it back. Before
+// that, a daemon whose daemon.json port still answers /rpc's ping is live whatever the lock's pid says (one reused, a
+// pid from another namespace): refused. Replacing a stale lock is one starter at a time (lockDir: mkdir is atomic; one
+// left by a starter that died is taken after LOCK_DIR_STALE), so a put-back never meets a third starter's lock
 const lockPath = join(dir, 'daemon.lock')
+const lockDir = `${lockPath}.d`
+const LOCK_DIR_STALE = 10e3
 // a live process running the daemon (node …/daemon/main.ts, Electron-as-node …/daemon.js, or `laki daemon`)
 function isDaemon(pid: number) {
   try {
@@ -150,12 +154,22 @@ function lockNow(): { pid: number; ino?: number } | undefined {
     if (fd !== undefined) closeSync(fd)
   }
 }
-function takeLock(): boolean {
+// daemon.json's port answers a ping with its token: a daemon runs there
+async function answering(): Promise<boolean> {
+  try {
+    const { port, token } = JSON.parse(readFileSync(join(dir, 'daemon.json'), 'utf8')) as { port: number; token: string }
+    const r = await fetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method: 'ping', params: {} }), signal: AbortSignal.timeout(1500) })
+    return (await r.json())?.result === 'pong'
+  } catch {
+    return false
+  }
+}
+async function takeLock(): Promise<boolean> {
   const tmp = `${lockPath}.${process.pid}`
   const aside = `${lockPath}.stale.${process.pid}`
   writeFileSync(tmp, String(process.pid))
   try {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 50; i++) {
       try {
         linkSync(tmp, lockPath)
         return true
@@ -163,16 +177,27 @@ function takeLock(): boolean {
       const was = lockNow()
       if (!was) continue // gone meanwhile (another starter set it aside): try again
       if (was.pid && was.pid !== process.pid && isDaemon(was.pid)) return false
+      if (await answering()) return false
       try {
-        renameSync(lockPath, aside) // stale: dead, or its pid now belongs to another program
+        mkdirSync(lockDir) // one starter replaces it at a time
       } catch {
-        continue // another starter moved it first: try again, and read what it made
+        if (Date.now() - (statSync(lockDir, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > LOCK_DIR_STALE) rmSync(lockDir, { recursive: true, force: true }) // its starter died in there
+        await new Promise(r => setTimeout(r, 50))
+        continue // another starter is at it: try again, and read what it made
       }
-      if (was.ino !== undefined && statSync(aside, { throwIfNoEntry: false })?.ino !== was.ino)
-        try {
-          linkSync(aside, lockPath) // not the one judged stale (a starter's, made meanwhile): back
-        } catch {}
-      rmSync(aside, { force: true })
+      try {
+        if (lockNow()?.ino !== was.ino) continue // changed meanwhile: judged again
+        renameSync(lockPath, aside) // stale: dead, or its pid now belongs to another program
+        if (was.ino !== undefined && statSync(aside, { throwIfNoEntry: false })?.ino !== was.ino)
+          try {
+            linkSync(aside, lockPath) // not the one judged stale: back
+          } catch {}
+        rmSync(aside, { force: true })
+      } catch {
+        // moved meanwhile: try again
+      } finally {
+        rmSync(lockDir, { recursive: true, force: true })
+      }
     }
     return false
   } finally {
@@ -180,7 +205,7 @@ function takeLock(): boolean {
     rmSync(aside, { force: true })
   }
 }
-if (!takeLock()) {
+if (!(await takeLock())) {
   console.log('laki daemon already running')
   process.exit(0)
 }
@@ -2384,7 +2409,8 @@ const server = createServer(async (req, res) => {
   const reply2 = (code: number, o: object) => (sealedCh ? (res.writeHead(code, { 'content-type': 'application/octet-stream' }), res.end(sealedCh.seal(JSON.stringify(o)))) : reply(code, o))
   if (sealedCh && !(Math.abs(Date.now() - sealedAt) <= SEALED_AGE)) return sealedFailed(who), reply2(400, { error: "a sealed call from more than 5 minutes ago: a replay, or this Mac's clock is off" })
   if (far) remoteMod.remoteSeen() // T10: a device used it
-  if (salt && !saltKeep(salt.h)) return reply2(503, { error: 'too many sealed calls in the last 10 minutes: try again in a few' })
+  const unkept = salt && saltKeep(salt.h)
+  if (unkept) return reply2(503, { error: unkept })
   try {
     const { method, params } = JSON.parse(body)
     // S1: the app's token for the app's own process, with daemon.json's: a daemon it didn't start (appPeer checks it)
@@ -2422,22 +2448,26 @@ function saltOf(s: unknown): { h: string; b: Buffer } | undefined {
   saltsBusy.add(h)
   return { h, b }
 }
-// its call opened and is recent: kept, on disk too before the call runs (false: full of live salts)
-function saltKeep(h: string): boolean {
+// its call opened and is recent: kept, on disk too before the call runs; '' then, else why it's refused (503): full of
+// live salts, or the file couldn't be written (fails closed: run without it, a restart would forget the salt and a
+// replay of the call would run again)
+function saltKeep(h: string): string {
   const now = Date.now()
   for (const [k, at] of saltsSeen) if (now - at > 2 * SEALED_AGE) saltsSeen.delete(k)
   else break // oldest first: the rest are newer
-  if (saltsSeen.size >= SALTS_MAX) return false
+  if (saltsSeen.size >= SALTS_MAX) return 'too many sealed calls in the last 10 minutes: try again in a few'
   saltsSeen.set(h, now)
   saltsBusy.delete(h)
   try {
     writeAtomic(SALTS_FILE, JSON.stringify(Object.fromEntries(saltsSeen)), 0o600)
     saltsUnkept = false
   } catch (e) {
-    if (!saltsUnkept) log(`e2e salts not kept: ${(e as Error).message}`) // once till a write works again; ponytail: the call still runs, a restart before then forgets them
+    saltsSeen.delete(h) // not kept: the same call may come again once the file can be written
+    if (!saltsUnkept) log(`e2e salts not kept: ${(e as Error).message}: sealed calls refused till a write works`) // once till then
     saltsUnkept = true
+    return "this Mac couldn't save the call's replay guard (e2e-salts.json): try again in a moment"
   }
-  return true
+  return ''
 }
 // a failed sealed call (a salt again, not its key, too old), by the address the tunnel says (ipOf; one that lies dodges
 // it: saltKeep is what holds against a flood): FAILS_MAX in a minute and that address is refused till the minute's out.

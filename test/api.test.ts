@@ -2,7 +2,7 @@
 // timers, the view's sends (remote access: api-remote.test.ts; workspaces and projects: api-workspaces.test.ts)
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join } from 'node:path'
@@ -447,6 +447,32 @@ test('daemon start: four at once over a stale lock: exactly one takes it and sta
   assert.deepEqual(readdirSync(rig.data).filter(f => f.startsWith('daemon.lock.')), [], 'no file of the lock left')
   live[0].kill('SIGTERM')
   await until(() => live[0].exitCode !== null || live[0].signalCode !== null, 'it ended')
+})
+
+// a lock whose pid is gone, while daemon.json's port still answers /rpc's ping: a live daemon, not taken over; a
+// starter's mutex left behind (it died while replacing a lock) is taken once it's old
+test('daemon start: a dead pid in the lock but daemon.json still answering: refused; an old mutex folder is taken', async t => {
+  const rig = await fresh(t)
+  const lock = join(rig.data, 'daemon.lock')
+  writeFileSync(lock, String(spawnSync('true').pid)) // the lock says a gone process, the daemon still runs
+  const [bin, ...args] = daemonCmd()
+  const run = () => {
+    const k = spawn(bin, args, { env: rig.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    k.stdout!.on('data', d => (out += d))
+    return new Promise<{ code: number | null; out: string }>(r => k.once('exit', code => r({ code, out })))
+  }
+  const second = await run()
+  assert.equal(second.code, 0)
+  assert.match(second.out, /laki daemon already running/)
+  assert.equal(await rig.rpc('ping'), 'pong', 'the first goes on')
+  await rig.stop()
+  writeFileSync(lock, String(spawnSync('true').pid))
+  mkdirSync(`${lock}.d`)
+  utimesSync(`${lock}.d`, new Date(Date.now() - 60e3), new Date(Date.now() - 60e3)) // a starter that died in there
+  await rig.start()
+  assert.equal(readFileSync(lock, 'utf8'), String(rig.info().pid))
+  assert.ok(!existsSync(`${lock}.d`))
 })
 
 test('daemon start: a stale lock is taken over; from the app, the login shell\'s PATH; a dev origin when configured', async t => {

@@ -437,7 +437,8 @@ A salt is kept (`saltKeep`) only once its call opened with the page's key and it
 and the header in clear, and its junk never fills `saltsSeen`. It's reserved while its body streams (`saltsBusy`, freed
 as the response closes), so two copies in flight can't both pass. None younger than 2 × `SEALED_AGE` is dropped:
 `SALTS_MAX` (20,000) live ones and a call is refused, 503. They're kept in `<data>/e2e-salts.json` (0600, `writeAtomic`,
-before the call runs), so a restart forgets none; refusing an `at` before the daemon's start would refuse a phone whose
+before the call runs), so a restart forgets none; a write that fails takes the salt back out and refuses the call (503:
+it never runs unguarded, and the same call goes through once the file can be written); refusing an `at` before the daemon's start would refuse a phone whose
 clock is behind for that long after every start. A sealed call that fails (a salt again, not its key, too old) counts
 against its address (`farWho`: X-Forwarded-For's last entry, the hop the proxy appended, else CF-Connecting-IP;
 `sealedFailed`): `FAILS_MAX` (20) in a minute and it's refused (429) till the minute's out; a tunnel that lies about

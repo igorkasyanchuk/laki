@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -521,6 +521,15 @@ test('S14: a sealed call runs once: replayed after 20,001 junk salts, after a re
   assert.ok(await replayed(two), 'after a restart: still a replay')
   assert.equal(await send(sealed()), 200, 'a new one')
   assert.equal(statSync(join(rig.data, 'e2e-salts.json')).mode & 0o777, 0o600)
+  // its salts can't be written (a folder where the file goes): refused (503), never run unguarded; once it can, it runs
+  const salts = join(rig.data, 'e2e-salts.json')
+  rmSync(salts)
+  mkdirSync(join(salts, 'x'), { recursive: true })
+  const three = sealed()
+  assert.equal(await send(three), 503, 'not kept: refused')
+  rmSync(salts, { recursive: true })
+  assert.equal(await send(three), 200, 'its salt was never taken: it goes through now')
+  assert.ok(await replayed(three))
   // an address whose sealed calls keep failing is refused a while, others aren't; X-Forwarded-For's last entry is the
   // proxy's, so a first one the client makes up each time doesn't dodge it
   const xff = () => ({ 'x-forwarded-for': `${randomBytes(4).join('.')}, 198.51.100.9`, 'cf-connecting-ip': randomBytes(4).join('.') })
