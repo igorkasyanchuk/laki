@@ -935,10 +935,53 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
   }
   // ⌥ and ⇧ pick lines: no text selection meanwhile
   const noSelect = (e: MouseEvent) => (e.altKey || e.shiftKey) && !off && e.preventDefault()
-  // a hunk header's Revert
+  // Prompt? (a hunk header's, Laki AI on): the sentence of yours that asked for this change (PanelApi's promptBlame,
+  // the workspace's first agent's chat), under the header; its Revise & send fix: a correction to that agent naming the
+  // file and lines (toAgent: when its turn ends). A second click closes it
+  const [blame, setBlame] = useState<{ path: string; hunk: number; text: string; tab: string; got?: { quote?: string } | { err: string }; fix: string } | null>(null)
+  useEffect(() => setBlame(null), [reset])
+  const askBlame = (path: string, hunk: number) => {
+    const text = byFile.get(path)?.hunks[hunk]
+    const tab = api.agents[0]?.id
+    if (text === undefined || !tab || !api.promptBlame) return
+    if (blame?.path === path && blame.hunk === hunk) return setBlame(null)
+    setBlame({ path, hunk, text, tab, fix: '' })
+    const got = (g: { quote?: string } | { err: string }) => setBlame(b => (b && b.path === path && b.hunk === hunk && b.text === text ? { ...b, got: g } : b))
+    api.promptBlame(path, text, tab).then(got, (e: Error) => got({ err: e.message }))
+  }
+  const blameBox = (path: string, l: DiffLine) => {
+    const b = blame
+    if (!b || b.path !== path || b.hunk !== l.hunk || !l.text.startsWith('@@')) return null
+    const quote = b.got && 'quote' in b.got ? b.got.quote : undefined
+    const send = () => {
+      const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(b.text)
+      const n = m ? Number(m[2] ?? 1) : 0
+      const where = m ? (n > 1 ? `, lines ${m[1]}–${Number(m[1]) + n - 1}` : `, line ${m[1]}`) : ''
+      void api.toAgent(`In ${path}${where}${quote ? ` (what you changed for my “${quote}”)` : ''}: ${b.fix.trim()}`, false, b.tab).then(() => setBlame(null), () => {})
+    }
+    return (
+      <div className="dl-blame">
+        {!b.got ? <span className="muted">Laki AI is reading your messages…</span> : 'err' in b.got ? <span className="err">{b.got.err}</span> : quote ? <blockquote>“{quote}”</blockquote> : <span className="muted">None of your messages to the agent asks for this change</span>}
+        {b.got && !('err' in b.got) && (
+          <form onSubmit={e => (e.preventDefault(), b.fix.trim() && send())}>
+            <input value={b.fix} placeholder={quote ? 'Revise it: what it should do instead' : 'What it should do instead'} aria-label="Revise" onChange={e => setBlame(x => x && { ...x, fix: e.target.value })} />
+            <button type="submit" className="primary" disabled={!b.fix.trim()}>
+              Revise & send fix
+            </button>
+          </form>
+        )}
+      </div>
+    )
+  }
+  // a hunk header's Prompt? and Revert
   const hunkHead = (path: string, l: DiffLine, cut?: boolean) => (
     <>
       <span>{l.text || ' '}</span>
+      {api.promptBlame && api.agents.length > 0 && l.hunk !== undefined && (
+        <button type="button" className={`dl-prompt${blame?.path === path && blame.hunk === l.hunk ? ' on' : ''}`} data-tip="Which of your messages asked for this change (Laki AI)" onClick={e => (e.stopPropagation(), askBlame(path, l.hunk!))}>
+          Prompt?
+        </button>
+      )}
       {!off && !cut && l.hunk !== undefined && (
         <button type="button" className="dl-revert" disabled={busy} data-tip="Take this hunk back to the base: Undo is in the toast" onClick={e => (e.stopPropagation(), revertHunk(path, l.hunk!))}>
           Revert
@@ -959,7 +1002,7 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
       </button>
     </div>
   )
-  return { picked, onPick, noSelect, hunkHead, revertFile, bar }
+  return { picked, onPick, noSelect, hunkHead, blameBox, revertFile, bar }
 }
 
 // Viewed, as on GitHub's Files changed: each file of the PR's viewerViewedState (VIEWED, UNVIEWED, DISMISSED: viewed,

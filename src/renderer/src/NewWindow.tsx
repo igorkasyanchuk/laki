@@ -449,6 +449,7 @@ export function PanelWindow() {
       done(`Applied ${edits.length === 1 ? 'the suggestion' : `${edits.length} suggestions`}`, () => void api.call('fileWrite', { ws, path, text: was, was: text }).then(() => (then?.(), done('Back as it was')), fail))
     },
     comment: c => api.call('prComment', { ws, ...c }).then(() => toast(`Commented on PR #${w.pr?.number}`)),
+    ...(aiOn(view.settings) && { promptBlame: (path: string, hunk: string, tab: string) => api.call<{ quote?: string }>('promptBlame', { ws, tab, hunk: { path, text: hunk } }) }),
     toAgent: (text, _line, to) => api.call('send', { target: to ?? ws, text, whenIdle: true, steer: true }).then(() => toast(`Sent to ${(to && view.tabs.find(t => t.id === to)?.name) || 'the agent'}`)),
     saveImage: data => api.call<string>('imageSave', { data, ext: 'png' }),
     toPrompt: text => api.call('send', { target: agentTabs[0]?.id ?? ws, text, enter: false }),

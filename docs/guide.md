@@ -1335,7 +1335,9 @@ line, after the tab restarts.
   (when its turn ends). ⌘⏎ does the first that applies, Esc closes it. A changed image (PNG, JPEG, GIF, WebP, SVG)
   shows before and after side by side, each with its size in pixels and bytes (one side when it's new or deleted);
   click one for full size. *Revert* (in *Here* only): a hunk's header shows it on hover, and it takes that hunk back
-  to the base; ⌥-click a + or − line to pick it, ⇧-click to pick a range in the same hunk, then *Revert these* in the bar
+  to the base. With Laki AI on, *Prompt?* beside it finds the sentence of yours that asked for that change (Laki AI
+  reads your messages to the workspace's agent) and quotes it; *Revise & send fix* sends the agent a correction naming
+  the file and lines. ⌥-click a + or − line to pick it, ⇧-click to pick a range in the same hunk, then *Revert these* in the bar
   (Esc drops the picks); a file's right click has *Revert this file…* (binaries and images too). Each revert's toast
   has *Undo*; nothing is staged, and a file that changed since you looked is refused (refresh Changes). With an agent at
   work in the workspace, Laki asks first: it may write the file again.

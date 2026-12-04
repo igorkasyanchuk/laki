@@ -32,6 +32,7 @@ import { widgetChatFile, widgetCheck, widgetFiles, widgetHome, widgetLogs, widge
 import { widgetFormat } from '../shared/widgetGuide.ts'
 import { IMPROVE_MAX, IMPROVE_SYSTEM, improvedOf, treeOf } from '../shared/improve.ts'
 import { chatRead, usageSkip } from './meters.ts'
+import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
 
@@ -1158,6 +1159,33 @@ export async function speakSum(p: { tab?: unknown }): Promise<{ text: string }> 
   summed.set(key, sum)
   sum.catch(() => summed.delete(key))
   return sum
+}
+// Prompt blame (a diff hunk's Prompt?): the sentence of the user's own messages to a workspace's agent (tab: that one,
+// else its first) that asked for this change, quoted by Laki AI (one aiOnce, no tools, logged as Prompt blame); only on
+// the user's click (gates.ts: it spends their AI money). Their messages (chatRead's who 'you', secrets' shapes masked:
+// share.ts redact) and the hunk go as data, capped and fenced (shared/promptBlame.ts); a quote that isn't word for word
+// in one of them is none
+export async function promptBlame(p: { ws?: unknown; tab?: unknown; hunk?: unknown }): Promise<{ tab: string; quote?: string }> {
+  if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
+  const ws = typeof p.ws === 'string' ? state.workspaces.find(w => w.id === p.ws) : undefined
+  if (!ws) throw new Error(`no workspace ${String(p.ws)}`)
+  const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent' && (p.tab === undefined || t.id === p.tab))
+  if (!tab) throw new Error(p.tab === undefined ? `${ws.name ?? ws.id} has no agent` : `no agent tab ${String(p.tab)} in ${ws.name ?? ws.id}`)
+  const h = p.hunk as { path?: unknown; text?: unknown } | undefined
+  if (typeof h?.path !== 'string' || typeof h.text !== 'string' || !h.text.trim()) throw new Error('which hunk?')
+  const said = (() => {
+    try {
+      return chatRead({ tab: tab.id }).said ?? []
+    } catch {
+      return []
+    }
+  })()
+  const mine = said.filter(x => x.who === 'you' && x.text.trim()).map(x => redact(x.text.trim()))
+  if (!mine.length) throw new Error(`no message of yours to ${tab.name} to find it in`)
+  const { msgs, prompt } = blameInput(mine, { path: h.path, text: redact(h.text) })
+  const b = blameOf(await aiOnce({ system: BLAME_SYSTEM, prompt, ask: 'Prompt blame', json: true }), msgs)
+  if (b === undefined) throw new Error("Laki AI's answer wasn't one: try again")
+  return { tab: tab.id, ...(b && { quote: b.quote }) }
 }
 // its answer, strictly: the first JSON object in it (a fenced one too), does a sentence cut at 160, outside only when
 // true, undo one of three

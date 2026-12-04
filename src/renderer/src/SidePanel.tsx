@@ -65,6 +65,7 @@ export type PanelApi = {
   threadResolve?: (thread: string, resolved: boolean, body?: string) => Promise<unknown> // resolve or unresolve one, a reply first when given
   apply: (path: string, edits: Suggestion[], then?: () => void) => Promise<unknown> // Review's suggestions put in the file, Undo in the toast; then: after it and after its Undo
   comment: (c: { path: string; line: number; side: 'LEFT' | 'RIGHT'; body: string }) => Promise<unknown> // on the PR, at a diff line
+  promptBlame?: (path: string, hunk: string, tab: string) => Promise<{ quote?: string }> // a hunk header's Prompt? (Laki AI on): the sentence of yours that asked for it (the daemon's promptBlame)
   toAgent: (text: string, line?: boolean, tab?: string) => Promise<unknown> // to the workspace's agent (tab: that one), when its turn ends; line: a comment on a line (an achievement)
   saveImage: (base64png: string) => Promise<string> // its path, for a prompt
   proofShot?: (turn: number, png: string) => Promise<unknown> // the Proof card's picture of a checked turn (verify.ts proofShot)
@@ -448,6 +449,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                         )}
                         after={l => (
                           <>
+                            {rv.blameBox(f.path, l)}
                             <AnnotRows as={annotsOn(annots, f.path, l)} />
                             {at && l === box && <CommentBox path={f.path} line={at.line} text={at.text} setText={text => setAt(a => a && { ...a, text })} pr={pr?.number} api={api} onClose={() => setAt(null)} />}
                           </>

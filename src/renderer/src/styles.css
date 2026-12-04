@@ -1808,6 +1808,16 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .sp-diff .dl-hunk:hover .dl-revert, .sp-diff .dl-revert:focus-visible { opacity: 1; }
 @media (pointer: coarse) { .sp-diff .dl-revert { opacity: 1; } }
 .sp-diff .dl-revert:hover { border-color: var(--del); color: var(--del); }
+.sp-diff .dl-prompt { margin-left: auto; padding: 0 var(--sp-4); height: 18px; font-size: var(--fs-1); font-family: var(--ui-font, inherit); color: var(--muted); background: none; border: 1px solid transparent; border-radius: var(--r-m); opacity: 0; } /* a hunk's Prompt? (Laki AI on): beside Revert, as quiet */
+.sp-diff .dl-prompt + .dl-revert { margin-left: 0; }
+.sp-diff .dl-hunk:hover .dl-prompt, .sp-diff .dl-prompt:focus-visible, .sp-diff .dl-prompt.on { opacity: 1; }
+.sp-diff .dl-prompt:hover, .sp-diff .dl-prompt.on { color: var(--fg); border-color: var(--line); }
+@media (pointer: coarse) { .sp-diff .dl-prompt { opacity: 1; } }
+.dl-blame { display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); font-family: var(--ui-font, inherit); font-size: var(--fs-2); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel, var(--bg)); white-space: normal; }
+.dl-blame blockquote { margin: 0; padding-left: var(--sp-3); border-left: 2px solid var(--accent); }
+.dl-blame .err { color: var(--del); }
+.dl-blame form { display: flex; gap: var(--sp-3); }
+.dl-blame input { flex: 1; min-width: 0; }
 .sp-diff .dl.picked { box-shadow: inset 3px 0 var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 /* Revert's picked lines: a bar over the diff */
 .dl-picks { position: sticky; bottom: 8px; z-index: 2; display: flex; align-items: center; gap: var(--sp-4); width: max-content; max-width: calc(100% - 16px); margin: 8px auto 0; padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-5); font-size: var(--fs-2); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--panel, var(--bg)); box-shadow: var(--lift-2); }

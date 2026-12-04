@@ -21,6 +21,7 @@ export const AGENT_NO: Record<string, string> = { prCosts: "read every workspace
   promptQuestions: "ask Laki AI what a task leaves open (the New workspace page's Ask me first: it spends the user's AI money)",
   speakSum: "have Laki AI sum up an answer to read out (the talk pill's conversation: it spends the user's AI money)",
   promptImprove: "have Laki AI rewrite the user's draft (a prompt box's ✨: it spends the user's AI money)",
+  promptBlame: "have Laki AI find which of the user's messages asked for a change (a diff hunk's Prompt?: it spends the user's AI money)",
   baseSync: "move the user's base branch (the user does: New workspace's Sync)",
   tabPath: "find a file by a terminal's folder (the user's ⌘-click)",
   issueView: "read an issue's whole thread (anyone's words: it reaches an agent fenced, by Send to the agent)",
@@ -142,7 +143,7 @@ export const REMOTE_NO = new Set(['speakSum', 'tabPath', 'canvasShot', 'wsTrashR
   'widgetMock', 'widgetCheck', ...TICKS])
 // REMOTE_OK: the page may call it; main.ts' remoteNo still refuses some by what they say (widgetSet's on, a settingsSet of
 // REMOTE_KEYS, a share with no end, a project's scripts and auto-answer rules)
-export const REMOTE_OK = new Set(['unanswered', 'prCosts', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'wsTrashList', 'wsTrashRestore', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'reviewSteps', 'aiCredits', 'promptQuestions', 'promptImprove', 'goalClear',
+export const REMOTE_OK = new Set(['unanswered', 'prCosts', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'wsTrashList', 'wsTrashRestore', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'promptBlame', 'reviewSteps', 'aiCredits', 'promptQuestions', 'promptImprove', 'goalClear',
   'flowExport', 'flowImport', 'flowWaitEnd', 'signIn', 'mcpSignIn', 'keptList', 'agentVersions', 'secretKeep', 'wsSpend', 'tabBell', 'remoteKeep', 'agentCalls', 'agentLog', 'diskUsage',
   'mergeQueueStart', 'mergeQueueStop', 'archivedKeep', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet',
   ...'ping state projectAdd sampleNew sampleRm projectRm projectArchive updateIdle agentModels projectSet memoryAdd memoryRm projectFile projectTrust branches csMachines wsNew quickNew wsRm wsPeek overlapCheck wsStat wsArchive doctor hooksSeen wsFan answer unread seen show showDone browse timer browseDone wsRestore wsFork tabNew layoutSet layoutMove tabFocus uiDo todoAdd todoRm memoryCompact \

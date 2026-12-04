@@ -301,6 +301,17 @@ sentences. The user's alone (AGENT_NO), not remote (REMOTE_NO). The levels thems
 `READ_DEFAULT`, `readLevel`, `convoNote` (`Heard`: an ask's options, command, file and diff counts; a finish's
 changes: `changeWords`), `cmdWords`; `speakable`'s `code: 'summary'` and `sentences`; settings `voice.readOut`.
 
+Prompt blame (`promptBlame { ws, tab?, hunk: { path, text } }`, ai.ts): a diff hunk header's *Prompt?* (Diff.tsx
+`useRevert`'s `hunkHead` and `blameBox`, Changes and the full review; PanelApi's `promptBlame`, set only with Laki AI on;
+the workspace's first agent, `api.agents[0]`). The tab's chat (meters.ts `chatRead`), only the user's messages (`who:
+'you'`, share.ts `redact`ed), and the hunk go to one `aiOnce` (`ask: 'Prompt blame'`, json) as data:
+shared/promptBlame.ts `blameInput` keeps the newest messages that fit 12,000 characters (each cut at 2,000), numbered
+oldest first, and the hunk's first 4,096 characters, each in shared/fence.ts' `fenced` (a fence longer than any run of
+backticks in it). `blameOf` takes `{ message, quote }` and keeps the quote only when it's word for word (spaces aside)
+in one of those messages: none, or a made-up one, is no quote; no JSON is an error. The box under the header shows the
+quote and *Revise & send fix*: `toAgent` (a send when its turn ends) with the file, the hunk's new lines from its `@@`
+and the quote. Only on a click; the user's alone (AGENT_NO; REMOTE_OK, ANSWER: a phone may ask, it answers nothing).
+
 Explain an ask (`askExplain { tab }`, ai.ts): the ? on a command ask and E on its card (Diff.tsx `useExplain`: the ask
 bar's `AskWrap`, the Reader's card, Needs you's; the cards on screen through main's `ask-explain`, a card `explain` when
 App's notify says so). Which asks: shared/ask.ts `explainWhat`, the window's guard too: claude's Bash; another agent's

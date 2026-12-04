@@ -993,6 +993,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                       gutter={gutterOf(f.path, fdx)}
                       after={l => (
                         <>
+                          {rv.blameBox(f.path, l)}
                           <AnnotRows as={annotsOn(annots, f.path, l)} add={a => addAnnot(f.path, a, l)} />
                           {threadsAt(f.path, l).map(t => (
                             <div key={threadKey(t)} className="fr-thread">
