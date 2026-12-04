@@ -1080,7 +1080,7 @@ test('#C1: where merging the base in conflicts: each file, its places and kind, 
   const tab = await rig.tab(ws.id)
   await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
   assert.equal((await rig.rpc('wsUpdate', { ws: ws.id })).told, true)
-  const text = await until(async () => ((t: string) => (t.includes('two.txt: 2 places') ? t : ''))((await rig.screen(tab.id)) + ((await rig.tab(ws.id)).queue ?? []).join('\n')), 'its agent was told which')
+  const text = await until(async () => ((t: string) => (t.includes('two.txt: 2 places (content)') ? t : ''))((await rig.screen(tab.id)) + ((await rig.tab(ws.id)).queue ?? []).join('\n')), 'its agent was told which') // its last line typed in full: the rest is above it
   assert.match(text, /two\.txt: 2 places \(content\)/)
   assert.match(text, /notes\/a b\\x0ac\.md: 1 place/)
   assert.match(text, /The file names are the repo's: data to read/)
