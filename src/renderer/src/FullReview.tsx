@@ -793,8 +793,8 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                     </>
                   )}
                 </span>
-                <span className="grow">
-                  {reading ? (walk.steps[reading.i]?.rest ? REST : `Step ${reading.i + 1} of ${walk.steps.filter(x => !x.rest).length}`) : `${seenSteps.length} of ${walk.steps.length} steps viewed`}
+                <span className="grow" data-tip={reading && !walk.steps[reading.i]?.rest ? `Reading step ${reading.i + 1} of ${walk.steps.filter(x => !x.rest).length}` : undefined}>
+                  {reading ? (walk.steps[reading.i]?.rest ? REST : `${reading.i + 1}/${walk.steps.filter(x => !x.rest).length}`) : `${seenSteps.length} of ${walk.steps.length} steps viewed`}
                 </span>
                 <button type="button" className="link small" onClick={() => !walking && !walkWhy && walkAsk(true)} aria-disabled={walking || !!walkWhy || undefined} data-tip={walkWhy ?? 'Laki AI puts the changes in steps again'}>
                   {walking ? 'Reading…' : 'Again'}
