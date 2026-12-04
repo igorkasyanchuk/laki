@@ -298,7 +298,9 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   the window to be read: with the app closed, a new tab doesn't get it until it opens. An ad-hoc build, a custom
   `LAKI_HOME` and Linux keep the files.
 - Secret-looking environment values (a name like `*_TOKEN`, `*_KEY`, `*_SECRET`, or a value that is one: a URL with a
-  password such as `DATABASE_URL`, a token's shape; Settings' env, a profile's, a project's and its MCP servers') and the phone push's URL and reply topic are kept the same way (else a 0600 file each
+  password such as `DATABASE_URL`, a token's shape; Settings' env, a profile's, a project's and its MCP servers'), the phone push's URL and reply topic, and the Outbound proxy's address
+  when it has a user or password (Settings › General: the whole value; if the store can't give it back, Laki's own
+  requests fail rather than go direct) are kept the same way (else a 0600 file each
   in `env-keys/`); `state.json`, its dated copies and `laki backup`'s archive keep only their names. A backup's manifest
   lists them: on another Mac they're set again. Tabs and scripts get them as before. Extensions' secret settings are
   one item too (`widget-secrets`; else `widget-secrets.json`, 0600). A name or value with a line break or a NUL never

@@ -1,5 +1,6 @@
 // Secret values out of state.json: a secret-looking variable (shared/env.ts secretLooking) in Settings' env, a
-// profile's, a project's or one of its MCP servers', and the phone push's URL and reply topic (a token in either), kept
+// profile's, a project's or one of its MCP servers', the phone push's URL and reply topic (a token in either) and the
+// outbound proxy's address when it holds a user or password (settings.outProxy, whole), kept
 // by keychain.ts as Laki AI's keys are (the Keychain on a signed release with the default data folder, else a 0600 file
 // of its own in <data>/env-keys); a value that is a secret whatever its name too (shared/env.ts secretValue: a URL with
 // a password, a token's shape); remote access's end-to-end secret at a stable address too (S14: state.remote.e2e).
@@ -16,7 +17,7 @@ import { keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 
 type Holder = Record<string, unknown>
 type Spot = { key: string; at: Holder; field: string }
-type S = { settings?: { env?: Holder; presets?: { name: string; env?: Holder }[] | null; webhook?: Holder; mcp?: { name: string; env?: Holder }[] }; remote?: Holder; projects?: { id: string; config?: { env?: Holder; mcp?: { name: string; env?: Holder }[] } }[] }
+type S = { settings?: { env?: Holder; presets?: { name: string; env?: Holder }[] | null; webhook?: Holder; mcp?: { name: string; env?: Holder }[]; outProxy?: unknown }; remote?: Holder; projects?: { id: string; config?: { env?: Holder; mcp?: { name: string; env?: Holder }[] } }[] }
 
 // every place a secret can sit, by its key-store name; a value of any kind (null: kept, its value in the store)
 function spots(s: S): Spot[] {
@@ -39,10 +40,15 @@ function spots(s: S): Spot[] {
   }
   const w = s.settings?.webhook
   if (w && typeof w === 'object') for (const f of ['url', 'replyTopic']) if (f in w) out.push({ key: `push:${f}`, at: w, field: f })
+  // Settings › General › Outbound proxy (outProxy.ts) with a user or password: the whole value, as the webhook's URL
+  const st = s.settings as Holder | undefined
+  const px = st?.outProxy
+  if (st && typeof st === 'object' && (px === null || stored.has(PROXY) || unread.has(PROXY) || (typeof px === 'string' && /^[a-z][\w+.-]*:\/\/[^/?#]*@/i.test(px.trim())))) out.push({ key: PROXY, at: st, field: 'outProxy' })
   const r = s.remote // remote.ts keepRemote: its page reconnects after a restart with it; forget() takes it with state.remote
   if (r && typeof r === 'object' && 'e2e' in r) out.push({ key: 'remote:e2e', at: r, field: 'e2e' })
   return out
 }
+const PROXY = 'proxy:out'
 // its own file when the Keychain isn't used: by the name's hash (a profile's name can be anything)
 const fileOf = (key: string) => join(dir, 'env-keys', createHash('sha256').update(key).digest('hex').slice(0, 32))
 const stored = new Map<string, string>() // what the store has, by key: written or read here
@@ -143,5 +149,7 @@ export function envRetry(s: S): { got: number; left: number } {
   return { got, left: unread.size }
 }
 export const envUnread = () => unread.size
+// the outbound proxy's value the store didn't give (outProxy.ts: its requests fail then, never direct)
+export const outProxyUnread = () => unread.has(PROXY)
 // laki backup's manifest: the names whose values aren't in its state.json
 export const envKept = () => [...stored.keys(), ...unread].sort()

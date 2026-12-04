@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, until } from './helpers.ts'
@@ -312,4 +313,30 @@ test("a secret you save in Settings' or a project's env with the app's window op
   const s = await rig.rpc('state')
   assert.equal(s.settings.notifySound, 'Ping', 'the later save stands')
   assert.ok(!readFileSync(join(rig.data, 'state.json'), 'utf8').includes('prewrapped'), 'state.json has their names only')
+})
+
+// Settings › General › Outbound proxy with a password (http://user:password@host:port): the whole value in the key store
+// (envKeys.ts' proxy:out), null in state.json and the dated backups; after a restart Laki's requests still go through it
+// with the password (the fake proxy sees Proxy-Authorization); cleared: gone from the store
+test('outbound proxy with a password: kept out of state.json and its backups, through the proxy after a restart', async t => {
+  const rig = await fresh(t)
+  const seen: string[] = []
+  const proxy = net.createServer(c => c.once('data', d => (seen.push(d.toString('latin1')), c.end('HTTP/1.1 403 Forbidden\r\n\r\n'))))
+  const port = await new Promise<number>(r => proxy.listen(0, '127.0.0.1', () => r((proxy.address() as net.AddressInfo).port)))
+  t.after(() => proxy.close())
+  await rig.rpc('settingsSet', { outProxy: `http://u:fake-secret@127.0.0.1:${port}` })
+  assert.ok(!onDisk(rig.data).includes('fake-secret'), 'not in state.json')
+  assert.equal(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).settings.outProxy, null)
+  for (const _ of [1, 2]) {
+    await rig.stop()
+    await rig.start()
+  }
+  assert.ok(readdirSync(rig.data).some(f => /^state\.json\.bak-\d{4}-/.test(f)), 'a dated backup')
+  assert.ok(!onDisk(rig.data).includes('fake-secret'), 'nor in a dated backup')
+  await rig.rpc('webhookTest', { url: 'https://far.example.invalid/laki', format: 'ntfy' }).catch(() => {}) // the proxy refuses it
+  const head = await until(() => seen.find(h => h.startsWith('CONNECT far.example.invalid:443')), 'the push through the proxy')
+  assert.equal(Buffer.from(/^Proxy-Authorization: Basic (.+)$/im.exec(head!)![1].trim(), 'base64').toString(), 'u:fake-secret')
+  // cleared: gone from the store too
+  await rig.rpc('settingsSet', { outProxy: '' })
+  assert.ok(!readdirSync(join(rig.data, 'env-keys')).length, 'its stored value gone')
 })

@@ -3,12 +3,14 @@
 // CONNECT tunnel with TLS to the site inside it, from the next request on (outFetch wraps globalThis.fetch once, as the
 // daemon starts, and reads the setting at each call). Never put in process.env: terminals and agents keep the
 // environment they were started with. The proxy down or refusing: those requests fail and say so, never direct. Unset:
-// the launch environment's (Node's own dispatcher). This Mac's own addresses always go direct. Not the wrapper sandbox's
+// the launch environment's (Node's own dispatcher). One with a user or password is kept out of state.json (envKeys.ts,
+// as the webhook's URL); the store not giving it back: requests fail, never direct. This Mac's own addresses always go direct. Not the wrapper sandbox's
 // proxy (netProxy.ts), which is the agents'. The app's own update check: main's update.ts, its own session's proxy.
 // ponytail: netAddr's getPublic (a page's https picture, a quota source's numbers: pinned to the address it checked) goes direct
 import net from 'node:net'
 import tls from 'node:tls'
 import { log, state } from './core.ts'
+import { outProxyUnread } from './envKeys.ts'
 
 type Opts = { hostname: string; port: string; protocol: string; servername?: string }
 type Connect = (o: Opts, cb: (e: Error | null, s?: net.Socket) => void) => void
@@ -93,6 +95,7 @@ export function outFetch() {
   )
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof state.settings?.outProxy === 'string' ? state.settings.outProxy.trim() : ''
+    if (!url && outProxyUnread()) throw new Error("the outbound proxy's address (it has a password) couldn't be read from the Keychain: open Laki's window, or set it again in Settings › General")
     if (!url) return plain(input, init)
     let host = ''
     try {

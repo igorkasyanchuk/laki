@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- An Outbound proxy's password is kept in the Keychain, not in Laki's state file; backups made before this update may still hold it
+
 ## 0.77.0 · Dec 4, 2026
 
 - Markdown files as a rendered diff: in Changes and the Review tab, the eye on a `.md` file shows the page as it reads, added blocks green, removed ones red and changed words marked inside the sentence; comments still work
