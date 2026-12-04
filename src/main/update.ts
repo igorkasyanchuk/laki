@@ -4,7 +4,7 @@
 // Restart to update; on Linux an AppImage Laki may replace by its own download and swap (appimage.ts: the release's
 // SHA256SUMS.txt checks it, no updater package); anywhere else Download is the release's page. The daemon outlives it:
 // its yellow bar, as before. ponytail: no beta channel
-import { app, autoUpdater, net } from 'electron'
+import { app, autoUpdater, net, session } from 'electron'
 import { execFile } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -51,14 +51,31 @@ export function updater(send: (s: UpdateState) => void) {
   let wired = false
   let delay = 0 // Settings' Update delay, days
   let fetched: Release | null | undefined // the last check's newest release (null: none published; undefined: no check yet)
+  // Settings › General › Outbound proxy: the check and an AppImage's download through it, in a session of their own (the
+  // windows' untouched); none set: the system's. ponytail: no proxy password (net.fetch raises no login event for it):
+  // one that asks fails the check and says so; Squirrel.Mac's download goes the system's way
+  let proxied = ''
+  let ready: Promise<unknown> = Promise.resolve()
+  let via = (u: string, o?: RequestInit) => net.fetch(u, o)
+  function proxy(url: string) {
+    if (url === proxied) return
+    proxied = url
+    const u = URL.canParse(url) ? new URL(url) : undefined
+    const rules = u && (u.protocol === 'http:' || u.protocol === 'https:') ? `${u.protocol}//${u.host}` : ''
+    if (!rules) return void (via = (x, o) => net.fetch(x, o))
+    const ses = session.fromPartition('laki-update')
+    ready = ses.setProxy({ mode: 'fixed_servers', proxyRules: rules, proxyBypassRules: '<local>' }).catch(() => {})
+    via = (x, o) => ses.fetch(x, o)
+  }
 
   // auto: a scheduled check, the only kind that announces a version, and only one no check saw before (update.json)
   async function check(auto = false) {
     if (s.status === 'checking' || s.status === 'downloading' || s.status === 'ready') return s
     set({ status: 'checking', error: undefined }) // before any await: a second check meanwhile returns this one's state
     await known
+    await ready
     try {
-      const r = await net.fetch(`https://api.github.com/repos/${RELEASES}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(30_000) })
+      const r = await via(`https://api.github.com/repos/${RELEASES}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(30_000) })
       if (!r.ok && r.status !== 404) throw new Error(`GitHub answered ${r.status}`)
       fetched = r.ok ? releaseOf(await r.json(), process.arch, process.platform) : null // 404: no release published yet
       s.checked = Date.now()
@@ -109,7 +126,7 @@ export function updater(send: (s: UpdateState) => void) {
       set({ status: 'downloading', error: undefined, bytes: undefined })
       let told = 0 // its bytes so far to Settings, 5 a second at most
       const progress = (got: number, all: number) => s.status === 'downloading' && Date.now() - told >= 200 && ((told = Date.now()), set({ bytes: { got, all } }))
-      void appImageGet({ f, base: `https://github.com/${RELEASES}/releases/download/v${v}`, version: v, arch: process.arch, fetch: (u, o) => net.fetch(u, o), progress }).then(
+      void appImageGet({ f, base: `https://github.com/${RELEASES}/releases/download/v${v}`, version: v, arch: process.arch, fetch: (u, o) => via(u, o), progress }).then(
         p => ((part = p), set({ status: 'ready', back: undefined, bytes: undefined })),
         (e: Error) => set({ status: 'error', error: `The download failed: ${e.message}`, bytes: undefined }),
       )
@@ -182,8 +199,9 @@ export function updater(send: (s: UpdateState) => void) {
   }
 
   // Settings' Check for updates: at launch (once, a little after), then every UPDATE_EVERY; off stops both. The
-  // same again (a window's reload) keeps the timer. `days`: Settings' Update delay
-  function auto(on: boolean, days = 0) {
+  // same again (a window's reload) keeps the timer. `days`: Settings' Update delay; `proxyUrl`: its Outbound proxy
+  function auto(on: boolean, days = 0, proxyUrl = '') {
+    proxy(proxyUrl)
     if (days !== delay) {
       delay = days // a new delay judges the last check's release again, nothing fetched
       if (fetched !== undefined && (s.status === 'none' || s.status === 'available')) judge(false)

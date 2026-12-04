@@ -86,7 +86,7 @@ type Bridge = {
   quickHeight?(h: number): void // its window as tall as the page
   update?(op: 'state' | 'check' | 'download' | 'install' | 'skip' | 'pass' | 'unpass'): Promise<UpdateState | null> // main's update.ts
   updateBack?(): Promise<string> // #G1: Go back to the kept version: '' as the app relaunches, else why not
-  updateAuto?(on: boolean, days?: number): void // Settings' Check for updates (at launch, then every 4 hours) and Update delay
+  updateAuto?(on: boolean, days?: number, proxy?: string): void // Settings' Check for updates (at launch, then every 4 hours), Update delay and Outbound proxy
   onUpdate?(cb: (s: UpdateState) => void): () => void // its state as it changes; the function stops listening
   onAiShot?(cb: (png: string) => void): void // the AI window's: that screenshot (a PNG, base64)
   floatTab?(tab: string, on?: boolean): void // a tab in a window of its own over every app (main's tabWin), or back (on false)

@@ -694,7 +694,10 @@ while `latest` is there (*Update to x.y*, *Downloading…*, *Restart to update*:
 30 s (`AbortSignal.timeout`) and sets `checking` before any await, so a second one meanwhile returns its state; `auto`
 the same again (a window's reload) keeps the timer. Else *Download* is the release's page. The
 daemon outlives it: the stale bar, as before. IPC `update` (state, check, download, install; `from(e)`), `update-auto`,
-the `update` event; preload's `update`, `updateAuto`, `onUpdate` (returns its unsubscribe). The app menu's *Check for
+the `update` event; preload's `update`, `updateAuto` (on, delay, Settings' Outbound proxy), `onUpdate` (returns its unsubscribe).
+With an outbound proxy the check and an AppImage's download go through `session.fromPartition('laki-update')`'s
+`setProxy` (fixed servers, `<local>` bypassed; the windows' session untouched), its host only: no proxy password (net.fetch
+raises no login event), and Squirrel.Mac's download goes the system's way. The app menu's *Check for
 Updates…* is `laki://settings/general?spot=Updates` (links.ts' settings `spot`) and a check. `scripts/release.sh`
 `upload` writes each Mac zip's `update-mac-<arch>.json` (`feedOf` through `node -e`) before the checksums, only for a
 Developer ID one (its `Laki.app/Contents/MacOS/Laki` through `codesign -dv`: Squirrel.Mac turns an ad-hoc one down). The
@@ -1081,3 +1084,20 @@ read, a line at a time), each line as it was but its `sessionId` and a picked `t
 fork goes and it says so. Then `addTab` resumes it in the same workspace with the tab's profile, account, model and
 switches, named `<name> (trimmed)`; the tab you were in goes on as it was. The user's and a phone's (AGENT_NO,
 REMOTE_OK). Info's *Where it went* lists them under *Heavy tool outputs* (`Spend.tsx` `Trim`), *Trim and fork*.
+
+### Outbound proxy
+
+`src/daemon/outProxy.ts`: Settings › General › *Outbound proxy* (`settings.outProxy`, `http(s)://[user:password@]host:port`;
+unset or `''`: the launch environment's). `outFetch` (main.ts, as the daemon starts) wraps `globalThis.fetch` once and
+reads the setting at each call, so every daemon fetch (Laki AI, Usage's prices and plan limits, phone pushes, Telegram,
+widgets', agents' versions…) goes through it from the next request on; nothing goes into `process.env`, so terminals and
+agents keep theirs. Each call gets a `dispatcher`: node's own undici `Agent` class (its global dispatcher's constructor,
+`undici.globalDispatcher.2`, `.1` before node 26; none when it isn't an `Agent`, as under `NODE_USE_ENV_PROXY`) with a
+`connect` that opens a CONNECT tunnel (TLS to an https proxy, `Proxy-Authorization: Basic` from the URL's user and
+password), then TLS to the site inside it for an https one; one cached per URL. `localhost`, `127.*` and `[::1]` go direct.
+A proxy down, refusing (not 2xx) or slow (30 s) fails the request as `through the outbound proxy host:port: why` (its
+`cause` kept, the password never in it) and a log line; nothing falls back to a direct connection. `outProxyOk`
+(main.ts' `settingsSet`) checks the value; `maskSettings` masks its password (`http://•••@host:port`), sent back
+unchanged is kept. Agents can't set it (`AGENT_SETTINGS_NO`), nor remote access's page (`REMOTE_KEYS`). netAddr's
+`getPublic` (a page's https picture, a quota source's numbers: pinned to the address it checked) goes direct. Tested in
+`test/outproxy.test.ts`.

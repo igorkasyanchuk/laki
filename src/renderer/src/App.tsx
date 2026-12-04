@@ -1876,7 +1876,8 @@ export function App() {
   useEffect(() => void (talkKey !== null && bridge?.talkKey?.(talkKey).then(talk => setHeld(h => ({ ...h, talk })))), [talkKey])
   const updateAuto = !view ? null : settings.updateCheck !== false // Settings' Check for updates (null: no settings yet)
   const updateDelay = settings.updateDelay ?? 0 // and its Update delay, days
-  useEffect(() => void (updateAuto !== null && bridge?.updateAuto?.(updateAuto, updateDelay)), [updateAuto, updateDelay])
+  const outProxy = settings.outProxy ?? '' // Settings › General › Outbound proxy: the update check's too
+  useEffect(() => void (updateAuto !== null && bridge?.updateAuto?.(updateAuto, updateDelay, outProxy)), [updateAuto, updateDelay, outProxy])
   // main's update.ts: a newer release stays in the status bar until you update (every check says so, a restart too);
   // a version a scheduled check found also toasts, once each (main's update.json). Its notes and Download: Settings
   const [upd, setUpd] = useState<UpdateState | null>(null)

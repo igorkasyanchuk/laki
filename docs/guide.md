@@ -2691,7 +2691,11 @@ title large at the top and small in the glass head once you scroll.
   element*: the rail's *Pick* (without the rail, the crosshair beside Help) or its hotkey, ⇧⌘C unless you record
   another, works on every page and over dialogs: point at anything in Laki's window, click, and it tells what it is
   (selector, React components, classes, styles, a screenshot) to copy into a prompt; Esc or a right click stops; *Reset the interface*: Laki as it starts: every setting at its default (the theme, Custom CSS, the rail and sidebar, the terminal, notifications, the experimental features), every extension off, Get started again, the window's layout (widths, open panels, folded projects, the selected workspace and tabs, text sizes); projects, workspaces, sessions, profiles and accounts, Laki AI, phone pushes, remote access, env, actions, templates, global memory, how long pasted images are kept, your editor, folders, timers and drafts stay; and per extension, *Logs* in Settings › Extensions: each fetch, how
-  long it took or why it failed, its actions; the last 500 lines each, in the daemon's memory; off by default), and environment
+  long it took or why it failed, its actions; the last 500 lines each, in the daemon's memory; off by default), *Outbound
+  proxy* (`http://host:port`, or `http://user:password@host:port`: Laki's own requests, such as plan limits, Usage's prices,
+  Laki AI, update checks and phone pushes, go through it from the next one on, without starting Laki again with
+  `HTTPS_PROXY`; terminals and agents keep the environment they started with; a proxy that's down or refuses makes those
+  requests fail and say so, never go around it; empty: as Laki was started), and environment
   variables for every session (a project's or preset's env wins over them). *Move to another Mac*: Export saves
   every setting of these pages to `laki-settings.json`, but env, presets' env, the phone webhook, remote access's and
   tunnels' emails and workflows' variables (set those again there; Import keeps the other Mac's); Import on the other

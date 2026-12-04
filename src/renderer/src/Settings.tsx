@@ -194,6 +194,7 @@ export type AppSettings = Paint & {
   backupDir?: string
   mcp?: McpServer[] // #6: MCP servers for every project's agents (shared/mcp.ts)
   bgHold?: boolean // a turn told done once its background tasks end
+  outProxy?: string // Outbound proxy: Laki's own requests through it ('' none)
   continueOnError?: boolean // a turn ended on an API error continued by itself, once, after a minute
   timerAlert?: 'dialog' | 'notification' // what a timer's end shows (unset: the dialog)
   timerSound?: string // a macOS sound or 'none' as a timer ends (unset: Glass)
@@ -450,6 +451,27 @@ const SAMPLE = [
 // folders), or another path; each checked by the daemon before it's set (Settings saves every setting at once: a bad one
 // would hold the rest back); '' is the login shell again (undefined never reaches it). One set and gone since says so: shell
 // tabs start the login shell meanwhile. Its group: none until the daemon lists them (an older one doesn't)
+// Settings › General › Outbound proxy: set as it's typed once it's an address (Settings saves every setting at once: a bad
+// one would hold the rest back); the daemon checks it again (outProxy.ts)
+const proxyBad = (v: string) => {
+  if (!v.trim()) return ''
+  const u = URL.canParse(v.trim()) ? new URL(v.trim()) : undefined
+  return u && (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname && (u.pathname === '/' || !u.pathname) && !u.search && !u.hash ? '' : 'An address like http://host:port, or http://user:password@host:port'
+}
+function ProxyField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const bad = proxyBad(draft)
+  return (
+    <label>
+      <span>
+        Proxy <span className="muted">· http://host:port</span>
+      </span>
+      <input className="mono" value={draft} placeholder="http://proxy.example.com:8080" spellCheck={false} autoComplete="off" onChange={e => (setDraft(e.target.value), !proxyBad(e.target.value) && onChange(e.target.value.trim()))} />
+      {bad && <span className="muted small">{bad}</span>}
+    </label>
+  )
+}
 function ShellField({ value, call, onChange }: { value?: string; call?: Call; onChange: (v: string) => void }) {
   const [list, setList] = useState<{ login: string; shells: string[] }>()
   const [other, setOther] = useState(false)
@@ -1969,6 +1991,9 @@ export function SettingsPage(p: {
                   <Says title="Cloud workspaces (GitHub Codespaces)" hint="A workspace in a GitHub Codespace of its own, made through your gh" />
                 </Switch>
               </div>
+              </Group>
+              <Group title="Outbound proxy" hint="Laki's own requests (plan limits, Usage's prices, Laki AI, update checks, phone pushes) go through it from the next one on. Terminals and agents keep their own environment. If it's down, those fail and say so; nothing goes around it. Empty: as Laki was started">
+                <ProxyField value={s.outProxy ?? ''} onChange={outProxy => set({ outProxy })} />
               </Group>
               <Group title="Environment" hint="Every session's (agents, shells, setup); a project's or preset's env wins. New sessions get it.">
                 <EnvField value={s.env} onChange={env => set({ env })} />

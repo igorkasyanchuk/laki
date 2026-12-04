@@ -29,6 +29,7 @@ import { type Sent, viewDiff } from '../shared/viewPatch.ts'
 import { artBlocked, artCsp, artHostOk } from '../shared/artHosts.ts'
 import * as core from './core.ts'
 import { folderMove } from './folderMove.ts'
+import { outFetch, outProxyOk } from './outProxy.ts'
 import * as agentCliMod from './agentCli.ts'
 import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
@@ -183,6 +184,7 @@ if (!takeLock()) {
   process.exit(0)
 }
 safeStart() // safe mode after three young deaths in a row (safe.ts)
+outFetch() // Settings' Outbound proxy: the daemon's fetch through it while one is set (outProxy.ts)
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a)
 
@@ -669,7 +671,7 @@ const api = {
   hookSecret: (p: In<typeof hookSecret>) => hookSecret(p),
   hookExpose: (p: In<typeof hookExpose>) => hookExpose(p),
   tabSet: ({ from: _, ...p }) => core.tabSet(p), // from: whoCalls' (an agent names its own tab only: agentNo)
-  settingsSet: ({ from: _, ...p }) => inTurn(async () => (await envPreWrap({ settings: p }), core.settingsSet(p))), // from: whoCalls', not a setting; its secret env values wrapped before its save (envKeys.ts)
+  settingsSet: ({ from: _, ...p }) => inTurn(async () => (await envPreWrap({ settings: p }), core.settingsSet(outProxyOk(p)))), // from: whoCalls', not a setting; its secret env values wrapped before its save (envKeys.ts)
   storageInfo: () => core.storageInfo(), // Settings › General › Storage: its folder and size
   storageTidy: p => core.storageTidy(p.now), // tests move the clock
   presetSave: async p => (await presetAsk(p), core.presetSave(p)), // laki preset: one profile; an agent's asked in the app first

@@ -1019,6 +1019,7 @@ export type Settings = {
   sleepAfter?: number // minutes an idle claude or codex nobody looks at keeps its process (unset: SLEEP_AFTER; 0: always)
   webhook?: Webhook // pushes to your phone
   inHooks?: InHook[] // Settings › Webhooks: the hooks a POST from outside starts workflows by (inbound.ts; their secrets in <data>/hooks)
+  outProxy?: string // Settings › General › Outbound proxy: Laki's own requests through it, http(s)://[user:password@]host:port (outProxy.ts; unset, '': the launch environment's)
   bgHold?: boolean // Settings › Notifications › Wait for background work: a turn that ends with background tasks still running is told done as they end (bgHold.ts; unset: off)
   continueOnError?: boolean // a turn ended on an API error is continued by itself, once, after a minute (unset: off)
   longTurn?: number // minutes: a turn working that long notifies, once (unset, 0: off)
@@ -1772,7 +1773,7 @@ const maskUrl = (u: string) => {
 const maskEnv = <T extends { env?: Record<string, string> }>(x: T): T => (x.env && Object.keys(x.env).length ? { ...x, env: Object.fromEntries(Object.keys(x.env).map(k => [k, MASK])) } : x)
 export function maskSettings(s: Settings): Settings {
   const w = s.webhook
-  return { ...maskEnv(s), ...(w && (w.url || w.replyTopic) && { webhook: { ...w, ...(w.url && { url: maskUrl(w.url) }), ...(w.replyTopic && { replyTopic: MASK }) } }), ...(s.presets && { presets: s.presets.map(maskEnv) }), ...(s.mcp && { mcp: s.mcp.map(maskEnv) }) }
+  return { ...maskEnv(s), ...(w && (w.url || w.replyTopic) && { webhook: { ...w, ...(w.url && { url: maskUrl(w.url) }), ...(w.replyTopic && { replyTopic: MASK }) } }), ...(s.presets && { presets: s.presets.map(maskEnv) }), ...(s.mcp && { mcp: s.mcp.map(maskEnv) }), ...(s.outProxy?.includes('@') && { outProxy: s.outProxy.replace(/\/\/[^/]*@/, `//${MASK}@`) }) }
 }
 export function masked(v: View): View {
   const { link: _, ...remote } = v.remote ?? ({} as Remote)

@@ -699,7 +699,7 @@ ipcMain.handle('update', (e, op: unknown) =>
 // Settings' Check for updates and Update delay (days)
 // #G1: Go back to the kept version (back.ts): its checks, the swap, a relaunch; '' when it went, else why not
 ipcMain.handle('update-back', async e => (backAsk(sender(e), !!win && e.sender === win.webContents, devOrigin) ? updates.back() : 'Only the app window can do that'))
-ipcMain.on('update-auto', (e, on: unknown, days: unknown) => from(e) && updates.auto(on === true, typeof days === 'number' && days > 0 && days <= 365 ? days : 0))
+ipcMain.on('update-auto', (e, on: unknown, days: unknown, proxy: unknown) => from(e) && updates.auto(on === true, typeof days === 'number' && days > 0 && days <= 365 ? days : 0, typeof proxy === 'string' ? proxy.slice(0, 2000) : ''))
 
 // the stale-daemon bar's Restart when the daemon refuses this window's shutdown: one another Laki started (another
 // bundle's path: appPair gives the app's token to its own binary only, S1), so it can't tell this app is the user's.
