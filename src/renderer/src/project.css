@@ -13,7 +13,7 @@
 .mem-log-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5); padding: var(--sp-3) 0 var(--sp-3) var(--sp-5); }
 .mem-log-cols ul { margin: 4px 0 0; padding-left: var(--sp-6); }
 .mem-log-cols li { margin: 2px 0; }
-.iso { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); } /* F7: Settings › a project › Isolation */
+.iso { gap: var(--sp-3); } /* F7: Settings › a project › Isolation */
 .iso-var { display: flex; align-items: baseline; gap: var(--sp-4); } .iso-var code { flex: none; min-width: 22ch; font: var(--fs-2) var(--mono); }
 .iso-eg { margin-top: var(--sp-2); } .iso-eg-head { display: flex; align-items: center; justify-content: space-between; }
 .iso-eg pre { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-m); background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }

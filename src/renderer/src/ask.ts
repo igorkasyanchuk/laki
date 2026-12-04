@@ -65,6 +65,8 @@ let replyText = ''
 let rec: Awaited<ReturnType<typeof recordMic>> | null = null
 const recDrop = () => rec && (void rec.stop(false), (rec = null))
 addEventListener('blur', recDrop) // the popover hides as it loses the focus: the mic let go
+// the reply box's part on screen now: the list may be drawn again while the mic or its writing down is waited for
+const onScreen = <T extends Element>(sel: string, was: T) => document.querySelector<T>(`.reply-box ${sel}`) ?? was
 function replyEl(c: Card, voice: boolean) {
   const f = el('form', '', 'reply') as HTMLFormElement
   const i = Object.assign(el('input') as HTMLInputElement, { placeholder: 'Reply…', ariaLabel: `Reply to ${c.title}`, value: replyText })
@@ -79,10 +81,10 @@ function replyEl(c: Card, voice: boolean) {
           const r = (rec = await recordMic())
           if (!document.hasFocus()) return recDrop() // the popover hid meanwhile (the mic's permission ask): let it go
           void r.ended.then(() => rec === r && document.querySelector<HTMLButtonElement>('.reply .mic')?.click()) // its cap reached: written down
-          mic.classList.add('rec')
-          note.textContent = 'Listening… click to stop'
+          onScreen('.mic', mic).classList.add('rec')
+          onScreen('.reply-note', note).textContent = 'Listening… click to stop'
         } catch {
-          note.textContent = "Couldn't open the mic"
+          onScreen('.reply-note', note).textContent = "Couldn't open the mic"
         }
         return
       }
@@ -92,8 +94,9 @@ function replyEl(c: Card, voice: boolean) {
       note.textContent = 'Writing it down…'
       const audio = await r.stop(true)
       const w = audio ? await bridge?.voiceText(await wavB64(audio)) : { error: 'Nothing heard' }
-      note.textContent = w?.error ?? ''
-      if (w?.text) (i.value = replyText = `${i.value.trim()} ${w.text}`.trim()), i.focus()
+      const [box, said] = [onScreen('input', i), onScreen('.reply-note', note)]
+      said.textContent = w?.error ?? ''
+      if (w?.text) (box.value = replyText = `${box.value.trim()} ${w.text}`.trim()), box.focus()
     }
     f.append(mic)
   }

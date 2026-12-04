@@ -100,8 +100,8 @@ test('workflow agents: a timeout Escs the turn and takes error; a silent one is 
   assert.deepEqual([r.status, r.decisions.at(-1).exit, r.decisions.at(-1).why], ['failed', 'error', 'no answer after 1 min'])
   assert.match(await rig.screen(r.tabs.a), /Interrupted/, 'the agent was stopped')
 
-  // no timeout of its own (60): silent 10 min, a nudge typed in; 10 more, it asks you
-  await rig.rpc('flowSave', { id: 'stalls', text: STALLS.replace('timeout: 1\n', '') })
+  // no timeout of its own (60): silent 10 min, a nudge typed in; 10 more, it asks you (at once: 1)
+  await rig.rpc('flowSave', { id: 'stalls', text: STALLS.replace('timeout: 1\n', '').replace('session: new', 'session: new · at once: 1') })
   const run = await rig.rpc('flowStart', { workflow: 'stalls', project: p.id, task: 'quiet' })
   r = await working(run.id)
   const tab = r.wait.tab
@@ -116,6 +116,10 @@ test('workflow agents: a timeout Escs the turn and takes error; a silent one is 
   assert.deepEqual([r.status, r.wait.kind, r.wait.options, r.wait.tab], ['waiting', 'stuck', ['Nudge again', 'Try again', 'Skip it', 'Stop the run'], tab])
   assert.match(r.wait.question, /^a: its agent printed nothing for 10 minutes, even after Laki checked in$/)
   assert.ok(r.wait.used >= 22 * min, 'what its timeout has had')
+  // its agent still at work: the ask keeps its at once: slot, another run is queued
+  const next = await rig.rpc('flowStart', { workflow: 'stalls', project: p.id, task: 'next' })
+  assert.equal(next.status, 'queued', 'a stuck agent still running holds its slot')
+  await rig.rpc('flowStop', { id: next.id })
   // Nudge again: on again, nudged; silent again: asks again
   await rig.rpc('flowAnswer', { id: run.id, n: 0 })
   r = await get(run.id)

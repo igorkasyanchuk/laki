@@ -944,14 +944,14 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
     const text = byFile.get(path)?.hunks[hunk]
     const tab = api.agents[0]?.id
     if (text === undefined || !tab || !api.promptBlame) return
-    if (blame?.path === path && blame.hunk === hunk) return setBlame(null)
+    if (blame?.path === path && blame.hunk === hunk && blame.text === text) return setBlame(null)
     setBlame({ path, hunk, text, tab, fix: '' })
     const got = (g: { quote?: string } | { err: string }) => setBlame(b => (b && b.path === path && b.hunk === hunk && b.text === text ? { ...b, got: g } : b))
     api.promptBlame(path, text, tab).then(got, (e: Error) => got({ err: e.message }))
   }
   const blameBox = (path: string, l: DiffLine) => {
     const b = blame
-    if (!b || b.path !== path || b.hunk !== l.hunk || !l.text.startsWith('@@')) return null
+    if (!b || b.path !== path || b.hunk !== l.hunk || !l.text.startsWith('@@') || byFile.get(path)?.hunks[b.hunk] !== b.text) return null // its hunk changed since (the agent at work): gone
     const quote = b.got && 'quote' in b.got ? b.got.quote : undefined
     const send = () => {
       const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(b.text)
@@ -978,7 +978,7 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
     <>
       <span>{l.text || ' '}</span>
       {api.promptBlame && api.agents.length > 0 && l.hunk !== undefined && (
-        <button type="button" className={`dl-prompt${blame?.path === path && blame.hunk === l.hunk ? ' on' : ''}`} data-tip="Which of your messages asked for this change (Laki AI)" onClick={e => (e.stopPropagation(), askBlame(path, l.hunk!))}>
+        <button type="button" className={`dl-prompt${blame?.path === path && blame.hunk === l.hunk && byFile.get(path)?.hunks[l.hunk!] === blame.text ? ' on' : ''}`} data-tip="Which of your messages asked for this change (Laki AI)" onClick={e => (e.stopPropagation(), askBlame(path, l.hunk!))}>
           Prompt?
         </button>
       )}

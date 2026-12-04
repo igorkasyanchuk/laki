@@ -399,7 +399,10 @@ const going = (r: FlowRun) => live(r) && r.status !== 'queued' && !r.sim // star
 // a wait that frees its at once: slot: paused, asking you (an ask, a confirm, a stuck block, a decision) or waiting for a
 // time; back from it (enter), it takes a slot again, or waits for one (slot) ahead of the queued runs
 const FREES: (FlowWait['kind'] | undefined)[] = ['hold', 'ask', 'confirm', 'stuck', 'decide', 'timer', 'slot']
-const slotted = (r: FlowRun) => going(r) && !FREES.includes(r.wait?.kind) // what at once: counts
+// but not a stalled or over-budget agent's ask while its turn still runs (that agent is at work: flowTick's next frees it
+// once the turn ends). ponytail: a confirm's yes acts at once, past at once for that one action
+const frees = (w?: FlowWait) => FREES.includes(w?.kind) && !(w && 'tab' in w && w.tab && tabStatus(w.tab) === 'running')
+const slotted = (r: FlowRun) => going(r) && !frees(r.wait) // what at once: counts
 const ofRun = (r: FlowRun) => ({ id: r.workflow, source: r.source, project: r.project })
 const slotFree = (r: FlowRun) => runs().filter(x => x !== r && slotted(x) && runOf(x, ofRun(r))).length < (r.flow.runs ?? RUNS_AT_ONCE)
 const freed = () => void setImmediate(next) // a run's wait freed its slot: the next one may go

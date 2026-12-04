@@ -10,7 +10,7 @@
 /* Grouped (Schedules.tsx): its groups' heads, a row picked (⌘/⇧-click) or dragged over a head */
 .grp > * + * { border-top: 1px solid var(--line); }
 .grp-row[draggable] { cursor: default; }
-.grp-bar { position: sticky; bottom: 12px; z-index: 2; margin: 8px 0 0; box-shadow: var(--lift-2); } /* under the list: picking never moves the rows */
+.grp-bar { position: sticky; bottom: 12px; z-index: 2; box-shadow: var(--lift-2); } /* under the list: picking never moves the rows */
 .grp-bar button { font-size: var(--fs-2); padding: var(--sp-1) var(--sp-4); }
 /* T9: the tasks that run after one, under it, a step in */
 .sched-deps { margin-left: var(--sp-6); padding-left: var(--sp-4); border-left: 1px solid var(--line); }
