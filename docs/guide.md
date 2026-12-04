@@ -448,7 +448,11 @@ selected workspace's PR is in the status bar.
   paths sent, a folder by its path; the agent you were last on there gets them, queued while it works (the message
   says so, with Undo), and a workspace with no agent running starts one with them. Hold ⌥ as you drop to add a line
   first. Terminals', Browsers' and archived rows take none.
-- ⌘-click picks a workspace, ⇧-click every one between it and the last picked: a bar over the list then archives them
+- ⌘-click picks a workspace, ⇧-click every one between it and the last picked: a bar over the list then messages them
+  (*Message N workspaces*: one box, the same follow-up to each one's agent, without opening each; the *To* row shows each
+  with its agent's status and an ✕ to leave it out; a working agent gets it after its turn, or in it as its profile's
+  *Send into the running turn* says, an idle one at once; any that fail stay in the dialog with why, the text kept;
+  each agent keeps its own model; ⌘⏎ sends), archives them
   (the ones with uncommitted changes asked once; Undo brings them all back), mutes them, moves them to a group or
   deletes them (asked first; Delete or ⌫ does it too, and their artifacts are kept unless you tick *Also delete their
   artifacts*), and dragging one of them moves them all. Esc or a plain click lets them go.
@@ -3493,6 +3497,7 @@ laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   # L
 laki send fix-the-login "now add tests"                 # queued while it works (--queue, the default); typed in when the turn ends
 laki send fix-the-login --steer "skip the e2e tests"    # into its running turn (Claude Code, Codex); others are stopped first
 laki send fix-the-login --interrupt "stop: rebase first" # its turn stopped (Esc), then sent; the reply says which happened
+laki send --to fix-the-login,api-cache "rebase on main"  # the same to each workspace's agent: a line each, exit 1 if any wasn't sent
 laki suggest "Fix the flaky test" --why "…" --prompt "…"  # (in an agent's tab) a task it noticed: a card you Start, Edit first or Dismiss
 laki name backend                                       # in an agent's tab: other agents reach it as @backend, in any workspace
 laki agents                                             # the named agents: where, which agent, what they're doing

@@ -212,6 +212,27 @@ test('tabs: a command preset, numbered names, close, resize, detach, queue, code
   assert.equal((await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id).length, 6) // the send modes' tab too
 })
 
+test("laki send --to: the same text to each workspace's agent, a line each; one with no agent says why, exit 1", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const idle = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix login' })
+  const busy = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow work', name: 'api cache' })
+  const none = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'docs' })
+  await until(async () => (await rig.screen((await rig.tab(idle.id)).id)).includes('fake claude'), 'claude up')
+  await until(async () => (await rig.tab(busy.id)).status === 'running', 'a slow turn')
+  const r = await rig.cli('send', '--to', `${idle.id}, ${busy.id},${none.id}`, 'rebase on main')
+  assert.equal(r.code, 1)
+  const lines = r.out.trim().split('\n')
+  assert.equal(lines[0], `${idle.id}: sent`)
+  assert.equal(lines[1], `${busy.id}: queued, next: sent when its turn ends`)
+  assert.match(lines[2], new RegExp(`^${none.id}: not sent: no tab \\(agent\\)`))
+  await until(async () => (await rig.screen((await rig.tab(idle.id)).id)).includes('answer: rebase on main'), 'the idle one got it at once')
+  assert.deepEqual((await rig.tab(busy.id)).queue, ['rebase on main'])
+  assert.match((await rig.cli('send', '--to', ',', 'x')).err, /usage: laki send --to/)
+  const json = JSON.parse((await rig.cli('send', '--json', '--to', idle.id, 'again')).out)
+  assert.deepEqual(json.map((x: { to: string; sent?: boolean }) => [x.to, x.sent]), [[idle.id, true]])
+})
+
 test('claude StopFailure on a usage limit: ◷ until it resets; a time gone by is tomorrow\'s', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

@@ -39,7 +39,7 @@ import type { Drag } from './Panes'
 // the page or dialog over the workspace, App's `dialog`
 export type Dialog = null | 'toolbar' | 'chats' | 'scriptLogs' | 'new' | 'project' | 'clone' | 'newProject' | 'palette' | 'starters' | 'onboard' | 'files' | 'search' | 'ship' |
   'custom' | 'settings' | 'help' | 'about' | 'board' | 'achievements' | 'bird' | 'ai' | 'usage' | 'calendar' | 'desk' | 'todos' | 'schedules' | 'fun' | 'video' |
-  'timer' | 'importantTimer' | { timer: string } | { timerNote: string } | { remind: string } | { sendLater: string; edit?: string; to?: string; text?: string;
+  'timer' | 'importantTimer' | { timer: string } | { timerNote: string } | { remind: string } | { message: string[] /* Message N workspaces: the sidebar's picked */ } | { sendLater: string; edit?: string; to?: string; text?: string;
   back?: 'ai' } | { timerCmd: string } | { schedules: string; make?: true /* opened on a new task's form (a project page's New task) */ } | { compare: string } | { widget: string; back?: Dialog; turn?: { tab: string; at: number } /* P5:
   a turn chip's: that turn's data */ } | { extension: string; back?: Dialog; tab?: ExtTab; edit?: string; start?: DeskAsk; key?: string } | { uikit: true;
   icons?: boolean; can?: boolean; back?: Dialog } | { sees: 'claude' | 'codex' | 'pi'; in?: string } /* F6: What it sees, from a workspace's Info: in that project */ |

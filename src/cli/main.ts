@@ -84,7 +84,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'rename' && a === '--asked') flags.asked = true // laki rename's only: elsewhere it's a word
   else if (!textOnly && args[0] === 'wait-on' && a === '--done') flags.done = true // laki wait-on's only
   else if (!textOnly && ['alert', 'notice'].includes(args[0]) && (a === '--choice' || a === '--title')) a === '--choice' ? choices.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki alert's and notice's only
-  else if (!textOnly && args[0] === 'notice' && a === '--to') flags.to = argv[++i] ?? '' // laki notice's only
+  else if (!textOnly && (args[0] === 'notice' || args[0] === 'send') && a === '--to') flags.to = argv[++i] ?? '' // laki notice's, and laki send's workspaces
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
@@ -871,11 +871,21 @@ async function main() {
       return out(t, `${t.name} (${t.id})`)
     }
     case 'send': {
-      const [target, ...words] = rest
+      // --to ws1,ws2: the same text to each workspace's agent, one after another; each one's line, and an exit of 1 if any failed
+      const many = flags.to !== undefined ? String(flags.to).split(',').map(x => x.trim()).filter(Boolean) : undefined
+      if (many && !many.length) throw new Error('usage: laki send --to <ws>,<ws>… <text>')
+      const [target, ...words] = many ? ['', ...rest] : rest
       // #4: --queue (the default; --when-idle the same), --steer or --interrupt; the reply says which happened
       const modes = (['queue', 'steer', 'interrupt'] as const).filter(m => flags[m] || (m === 'queue' && flags['when-idle']))
       if (modes.length > 1) throw new Error('one of --queue, --steer, --interrupt')
-      const r = await rpc('send', { target, text: words.join(' '), mode: modes[0] ?? 'queue', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000) // another workspace's from an agent: the user is asked first; --queue said: a terminal refuses it (no turns)
+      const sendTo = (to: string) => rpc('send', { target: to, text: words.join(' '), mode: modes[0] ?? 'queue', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
+      if (many) {
+        const res: ({ to: string; error: string } | ({ to: string } & Awaited<ReturnType<typeof sendTo>>))[] = []
+        for (const to of [...new Set(many)]) res.push(await sendTo(to).then(r => ({ to, ...r }), (e: Error) => ({ to, error: e.message })))
+        if (res.some(r => 'error' in r)) process.exitCode = 1
+        return out(res, res.map(r => `${r.to}: ${'error' in r ? `not sent: ${r.error}` : sentLine(r)}`).join('\n'))
+      }
+      const r = await sendTo(target) // another workspace's from an agent: the user is asked first; --queue said: a terminal refuses it (no turns)
       return out(r, sentLine(r))
     }
     case 'bell': {

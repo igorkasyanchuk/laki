@@ -2118,6 +2118,14 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .md a:hover { text-decoration: underline; }
 .md a:not([href]) { cursor: default; }
 .md-table { overflow-x: auto; position: relative; }
+/* Message N workspaces (panels.tsx MessageManyDialog): the To row's names, each with its agent's status and an ✕ */
+.many-to { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.many-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); font-size: var(--fs-2); }
+.many-chip.bad { border-color: var(--error); }
+.many-dot { width: var(--sp-2); height: var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--muted); }
+.many-dot.on { background: var(--accent); border-color: var(--accent); }
+.many-x { display: inline-flex; padding: 0; border: 0; background: none; color: var(--muted); cursor: var(--cur-act); }
+.many-x:hover { color: var(--fg); }
 /* math (MarkdownView's MathTex, KaTeX's): a $$ block's card scrolls sideways when it's wide; one KaTeX can't read: as written */
 .md-math { position: relative; margin: 0 0 0.85em; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .md-math-body { overflow-x: auto; overflow-y: hidden; padding: var(--sp-2) var(--sp-5); }

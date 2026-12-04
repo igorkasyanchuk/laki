@@ -15,7 +15,7 @@ import { type PanelTab, type Changes, type FileContent, FileFinder, type FileLis
 import { DigestCard, NoticeCard, ShownDialog, ShownPops } from './Shown'
 import { QR, SharePop } from './Tunnel'
 import { ToolsDialog } from './WsTools'
-import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, ArtifactsBar, type Artifact, ArtifactView, AddProject, Prompt, GroupEdit, Modal, TimerDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
+import { ReplyPop, About, Onboarding, moreOf, ScriptLogs, Logs, Fun, type Meme, NewWorkspace, ArtifactsBar, type Artifact, ArtifactView, AddProject, Prompt, GroupEdit, Modal, TimerDialog, MessageManyDialog, RemindDialog, SendLaterDialog, ProjectNotes, ImportChats, ImportWorktrees, CiLog } from './panels'
 import { xterms } from './Term'
 import { LayoutBar, WidgetDialog, WidgetModal, WidgetPeek } from './Widgets'
 import { Picker } from './Picker'
@@ -884,6 +884,15 @@ export function Dialogs({ app }: { app: AppCtx }) {
             setDialog(null)
             done(`I'll remind you at ${new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)
           }}
+        />
+      )}
+      {dialog && typeof dialog === 'object' && 'message' in dialog && (
+        <MessageManyDialog
+          to={dialog.message.flatMap(id => (w => (w ? [w] : []))(live.find(x => x.id === id))).map(w => (t => ({ ws: w.id, name: wsName(w), tab: t?.id, status: t?.status }))(view.tabs.find(t => t.workspace === w.id && t.kind === 'agent')))}
+          complete={to => (t => completeOf(view, { ws: t?.workspace, agent: t?.preset }))(view.tabs.find(x => x.id === to))}
+          onSend={(to, text) => api.call<{ queued?: number; steered?: boolean }>('send', { target: to.tab, text, whenIdle: true, steer: true }) /* no toast: a failure stays in the dialog */}
+          onDone={(n, q) => done(`Sent to ${n} workspace${n === 1 ? '' : 's'}${q ? `: ${q} queued until ${q === 1 ? 'its' : 'their'} turn ends` : ''}`)}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog && typeof dialog === 'object' && 'sendLater' in dialog && (() => {

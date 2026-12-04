@@ -60,6 +60,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               a new tab; with a prompt, its agent starts on it; an agent's --cmd: asked in the app first
   laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>
                                               type text into an agent: after its turn (--queue, --when-idle), into it, or stopping it
+  laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>
+                                              the same text to each workspace's agent, a line each
   laki suggest <title> --prompt <task> [--why <why>] [--ws <ws>] | --withdraw <id>
                                               a task you noticed outside yours: a card the user starts, edits or dismisses
   laki name <name>                            in an agent's tab: its @name, for other agents' send and ask
@@ -273,9 +275,11 @@ into the running turn (Claude Code and Codex read what's typed while they work; 
 queued (how many ahead), joined its running turn, interrupted. An agent that asks something (status waiting: a
 permission prompt) is never typed into or stopped: it's queued. Options go before the text; a text that starts with
 -- goes after --: laki send a1b2 -- --flag is the text. From an agent's tab, a tab in another workspace: the user is
-asked in the app first.
+asked in the app first. --to ws1,ws2 sends the same text to each workspace's agent, one after another: a line each
+(sent, queued, or not sent and why), and exit 1 if any wasn't.
 
   laki send a1b2 "Now add tests for it"
+  laki send --to fix-login,api-cache "Rebase on main and run the tests again"
   laki send a1b2/codex --steer "Skip the e2e tests, they're broken on main"
   laki send @backend --interrupt "Stop: the API changed, rebase on main first"`,
   suggest: `A task you noticed outside your own (a flaky test, a bug next door), for the user to start: a card under your

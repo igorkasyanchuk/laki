@@ -1890,6 +1890,73 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
   )
 }
 
+// Message N workspaces (the sidebar's picked rows): one message to each workspace's agent, as a reply would go (queued
+// while it works, or into its turn by its profile's Send into the running turn; at once when idle). The To row: each
+// with its agent's status and an ✕; the ones that fail stay, with why, the text kept. ponytail: no model picker (Laki
+// switches no running agent's model: each keeps its own) and no Send later for several
+export type ManyTo = { ws: string; name: string; tab?: string; status?: string }
+export function MessageManyDialog(p: { to: ManyTo[]; complete?: (tab: string) => Complete | undefined; onSend: (to: ManyTo, text: string) => Promise<{ queued?: number; steered?: boolean }>; onDone: (sent: number, queued: number) => void; onClose: () => void }) {
+  const [to, setTo] = useState(p.to)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [why, setWhy] = useState<Record<string, string>>({})
+  const box = useRef<HTMLTextAreaElement>(null)
+  const first = to.find(x => x.tab)?.tab
+  const cmp = useComplete(box, first ? p.complete?.(first) : undefined, setText)
+  const ok = !busy && !!text.trim() && to.some(x => x.tab)
+  const send = async () => {
+    if (!ok) return
+    setBusy(true)
+    const res = await Promise.all(to.map(x => (x.tab ? p.onSend(x, text.trim()) : Promise.reject(new Error('no agent here'))).then(r => ({ x, r }), (e: Error) => ({ x, err: e.message }))))
+    setBusy(false)
+    const failed = res.filter(r => 'err' in r)
+    const sent = res.length - failed.length
+    if (sent) p.onDone(sent, res.filter(r => 'r' in r && r.r?.queued).length)
+    if (!failed.length) return p.onClose()
+    setTo(failed.map(f => f.x))
+    setWhy(Object.fromEntries(failed.map(f => [f.x.ws, (f as { err: string }).err])))
+  }
+  const said = (x: ManyTo) => (!x.tab ? 'no agent' : x.status === 'running' ? 'working' : x.status === 'waiting' ? 'asks you' : x.status === 'exited' ? 'stopped' : 'idle')
+  return (
+    <Modal title={`Message ${to.length === 1 ? to[0].name : `${to.length} workspaces`}`} onClose={p.onClose}>
+      <form className="form" onSubmit={e => (e.preventDefault(), void send())}>
+        <div className="many-to" aria-label="To">
+          <span className="muted">To</span>
+          {to.map(x => (
+            <span key={x.ws} className={`many-chip ${why[x.ws] ? 'bad' : ''}`} data-tip={why[x.ws] ? `Not sent: ${why[x.ws]}` : undefined}>
+              <span className={`many-dot ${x.status === 'running' ? 'on' : ''}`} aria-hidden />
+              {x.name}
+              <span className="muted">({why[x.ws] ? 'not sent' : said(x)})</span>
+              {to.length > 1 && (
+                <button type="button" className="many-x" aria-label={`Leave out ${x.name}`} onClick={() => setTo(to.filter(y => y.ws !== x.ws))}>
+                  <Icon name="x" size={10} />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+        <label>
+          Message
+          <span className="pi-wrap">
+            <textarea ref={box} rows={4} value={text} autoFocus placeholder="Rebase on main and run the tests again · @ a file, / a template" onChange={e => (setText(e.target.value), cmp.look())} onSelect={cmp.look} onBlur={cmp.blur} {...cmp.aria} onKeyDown={e => cmp.key(e) || (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), void send()))} />
+            {cmp.menu}
+          </span>
+        </label>
+        <div className="muted small">{Object.keys(why).length ? 'These were not sent: their reasons are on their names. Send again, or leave them out.' : 'Working agents get it after their turn (or in it, as their profile says); idle ones at once. Each keeps its own model.'}</div>
+        <div className="buttons">
+          <span className="spacer" />
+          <button type="button" onClick={p.onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={!ok}>
+            {busy ? 'Sending…' : `Send to ${to.filter(x => x.tab).length}`} <kbd>⌘⏎</kbd>
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
 export { REPO } // shared/types.ts': the schema's address is built from it too
 
 // a nudge to star the repo, at the foot of the empty pages

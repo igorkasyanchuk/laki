@@ -47,7 +47,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     }, !id ? 250 : peek ? 120 : 550)
   }
   const pause = (id: string) => setTimer(id, x => (x.left === undefined ? { ...x, left: Math.max(1000, x.end - Date.now()) } : { ...x, end: Date.now() + x.left, left: undefined })) // or go on
-  // several picked in the sidebar (⌘-click, ⇧-click): archive, mute, move to a group, delete, drag, all at once
+  // several picked in the sidebar (⌘-click, ⇧-click): message, archive, mute, move to a group, delete, drag, all at once
   const pickable = (w: WorkspaceView) => rawKind(w) === 'projects' && !w.term && !w.archived
   const pickedWs = () => order.filter(w => picked.includes(w.id) && pickable(w))
   const pickRow = (w: WorkspaceView, e: { metaKey: boolean; shiftKey: boolean }) => {
@@ -810,6 +810,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <div className="pick-bar" role="toolbar" aria-label={`${picked.length} picked`}>
           <b>{picked.length} picked</b>
           <span className="grow" />
+          <IconButton icon="send" title="Message them…" onClick={() => setDialog({ message: pickedWs().map(w => w.id) })} />
           <IconButton icon="archive" title="Archive them" onClick={pickedArchive} />
           <IconButton icon="bellOff" title="Mute or unmute them" onClick={pickedMute} />
           <IconButton icon="sep" title="Move to group" onClick={e => (items => (items.length ? openMenu(e, items) : toast('Pick workspaces of one project to move them')))(groupMoves(pickedWs()))} />
