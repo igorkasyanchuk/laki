@@ -1147,7 +1147,7 @@ function projectView(p: Project, cfg?: ProjectConfig) {
   if (p.kind) return p
   const c = cfg ?? projectConfig({ project: p.id } as Workspace), h = cfgWait(p), pic = p.picture === false ? '' : pictureOf(p)
   return {
-    ...p,
+    ...p, root: undefined, // Project.root: folderMove.ts' same-repo check, not the window's
     ...(pic && { picture: pic }),
     ...(h && { cfgWait: h }),
     ...(c.setup && { hasSetup: true }),

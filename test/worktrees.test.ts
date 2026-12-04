@@ -1054,7 +1054,9 @@ test("a project's folder moved: gone in the view; Change folder takes the same r
   const tab = await until(() => rig.tab(ws.id), 'its agent')
   const proj = async () => (await rig.rpc('state')).projects.find((x: { id: string }) => x.id === p.id)
   const scan = () => rig.rpc('settingsSet', { diffStat: true }) // scanStats now: brokenScan, projectRoots
-  await until(async () => (await scan(), (await proj()).root), 'its first commit recorded')
+  const saved = () => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).projects.find((x: { id: string }) => x.id === p.id)
+  await until(async () => (await scan(), saved()?.root), 'its first commit recorded (in state.json: the view leaves it out)')
+  assert.equal((await proj()).root, undefined, "the window's view has no first commit")
   assert.equal((await proj()).gone, undefined)
   await assert.rejects(rig.rpc('folderMove', { project: p.id, path: rig.repo }), /still at/)
 
