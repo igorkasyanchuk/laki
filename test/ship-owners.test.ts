@@ -1,5 +1,6 @@
 // Ship's reviewers from CODEOWNERS (ship.ts ownersFor): the sheet's draft suggests the owners of the PR's paths, without
-// you; an agent's ship asks them all when it names none, and can't name anyone else. gh gets them as --reviewer
+// you; an agent's ship asks them all when it names none, and can't name anyone else. gh gets them as --reviewer. The
+// base's CODEOWNERS, never the branch's
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -28,6 +29,11 @@ test("CODEOWNERS: the draft suggests the owners of what the PR changes, not you;
   // the sheet's suggestion: src/ and *.md's owners (the last match wins: not @lead), you (gh's login: me) and the email left out
   const d = await rig.rpc('shipDraft', { ws: ws.id })
   assert.deepEqual([...d.owners].sort(), ['acme/web', 'docs-team'])
+  // the branch's own CODEOWNERS counts for nothing (GitHub's: the base's): an agent's edit to it names no one
+  writeFileSync(join(ws.path, '.github', 'CODEOWNERS'), '* @stranger\n')
+  execFileSync('git', ['commit', '-qam', 'mine now'], { cwd: ws.path, env: rig.env })
+  assert.deepEqual([...(await rig.rpc('shipDraft', { ws: ws.id })).owners].sort(), ['acme/web', 'docs-team', 'lead'], "its file's own owner (*) by the base's rules, no stranger")
+  execFileSync('git', ['reset', '-q', '--hard', 'HEAD~1'], { cwd: ws.path, env: rig.env }) // the new files untracked: kept
 
   // an agent: no one outside the suggestion
   const from = { tab: tab.id }

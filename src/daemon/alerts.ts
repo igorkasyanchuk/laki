@@ -181,7 +181,7 @@ export function alertsSeen(c: Conn) {
 
 // the notices up, for a window that connects (main.ts): none from or about a workspace Recording mode hides now
 export function noticesTo(c: Conn) {
-  lockedSaid.clear() // a window: it unlocks them (keychain.ts); locked again later, said again
+  if (!c.remote) lockedSaid.clear() // a window of this Mac's: it unlocks them (keychain.ts); locked again later, said again
   for (const ev of notices.values()) {
     const from = state.tabs.find(t => t.id === ev.tab)?.workspace
     if (!hides(from) && !hides((ev.to as { ws?: string } | undefined)?.ws)) c.send(ev)

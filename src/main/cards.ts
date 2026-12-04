@@ -112,18 +112,18 @@ const cardOf = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, key: unk
 const INBOX_W = 360
 export let inboxWin: BrowserWindow | null = null
 let inboxList: Card[] = []
-let inboxSum: { today?: string; quiet?: { until: number; open?: true }; voice?: true } = {} // its Today line (the app window's: costs on, not in Recording mode), Quiet's state, its mic (Settings › Voice: Cloud)
+let inboxSum: { today?: string; quiet?: { until: number; open?: true } } = {} // its Today line (the app window's: costs on, not in Recording mode), Quiet's state
 let inboxShow = false // opened by a click: shown at its next size (the page's), not on every list update
 let inboxHid = 0 // when the blur hid it: the tray's own click (which blurred it) doesn't open it again
 export let barInbox = false
 const inboxSender = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!inboxWin && !inboxWin.isDestroyed() && e.sender === inboxWin.webContents && from(e, 'inbox')
 export const inboxHide = () => ((inboxShow = false), inboxWin?.isDestroyed() || inboxWin?.hide())
-export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, inboxSum)
+export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, { ...inboxSum, ...(floats.cloudVoice === true && { voice: true }) }) // voice: as it is now (Settings › Voice changes no badge)
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
 // each item as a card; diff (an Edit's or Write's, cut), explain (a command's ?) and each choice's scope (the card warns on a
 // broad one) as the cards on screen have them. was: the list before, its explanations kept for the same ask
 export function inboxCards(items: unknown, was: Card[] = []): Card[] {
-  return (Array.isArray(items) ? items : []).slice(0, 12).flatMap((i): Card[] => {
+  return (Array.isArray(items) ? items : []).slice(0, 15).flatMap((i): Card[] => {
     if (!i || typeof i !== 'object' || typeof i.tab !== 'string') return []
     const ask = i.kind === 'ask'
     const actions = ask && Array.isArray(i.options) ? i.options.slice(0, 9).filter((o: { n?: unknown; label?: unknown }) => Number.isInteger(o?.n) && typeof o.label === 'string').map((o: { n: number; label: string; scope?: unknown }) => ({ text: o.label.slice(0, 80), n: o.n, label: o.label, ...(typeof o.scope === 'string' && o.scope && { scope: o.scope.slice(0, 600) }) })) : []
@@ -154,14 +154,14 @@ export function inboxSet(inbox: unknown, sum?: unknown) {
   const today = sum && typeof sum === 'object' ? str((sum as { today?: unknown }).today, 60) : ''
   const q = sum && typeof sum === 'object' ? (sum as { quiet?: { until?: unknown; open?: unknown } }).quiet : undefined
   const quiet = q && typeof q.until === 'number' && Number.isFinite(q.until) ? { until: q.until, ...(q.open === true && { open: true as const }) } : undefined
-  const key = barInbox ? JSON.stringify([inbox, today, quiet, floats.cloudVoice === true]) : ''
+  const key = barInbox ? JSON.stringify([inbox, today, quiet]) : ''
   if (key === lastInboxKey) {
     if (!barInbox) inboxHide()
     return
   }
   lastInboxKey = key
   inboxList = inboxCards(inbox, inboxList)
-  inboxSum = { ...(today && { today }), ...(quiet && { quiet }), ...(floats.cloudVoice === true && { voice: true as const }) }
+  inboxSum = { ...(today && { today }), ...(quiet && { quiet }) }
   if (inboxWin?.isVisible()) sendInbox()
   else if (!barInbox) inboxHide()
 }

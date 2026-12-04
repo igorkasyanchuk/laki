@@ -245,7 +245,9 @@ async function subscribe(uri: unknown, on: boolean) {
   if (!m || m[1] !== 'ws' || m[3] === 'memory') throw new Error(`no updates for ${u}: laki://ws/<id>/diff or laki://ws/<id>/plan`)
   if (!on) return void subs.delete(u)
   if (subs.has(u)) return
-  subs.set(u, (await live()) ? markOf(await viewOf(), m[2], m[3]) : undefined) // as it is now: a change from here on
+  const v = (await live()) ? await viewOf() : undefined
+  if (v && !v.workspaces.some(w => w.id === m[2])) throw new Error(`no workspace ${m[2]}`) // one it can't see either
+  subs.set(u, v && markOf(v, m[2], m[3])) // as it is now: a change from here on
 }
 
 async function answer(m: any): Promise<object | undefined> {

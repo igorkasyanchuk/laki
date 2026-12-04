@@ -54,6 +54,8 @@ test('laki mcp tells its client: tools/list_changed as an extension with a tool 
   assert.deepEqual((await c.answer(3)).result, {})
   c.send({ id: 4, method: 'resources/subscribe', params: { uri: `laki://project/${p.id}/memory` } })
   assert.match((await c.answer(4)).error.message, /no updates for/)
+  c.send({ id: 41, method: 'resources/subscribe', params: { uri: 'laki://ws/nope/plan' } })
+  assert.match((await c.answer(41)).error.message, /no workspace nope/)
   await sleep(700) // a look or two: nothing changed, nothing said
   assert.equal(c.said('notifications/resources/updated').length, 0)
   await rig.rpc('send', { target: (await agent()).id, text: 'todo! Read;Fix' })

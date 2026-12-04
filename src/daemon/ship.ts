@@ -204,12 +204,13 @@ function proofOf(ws: Workspace, tree: string, stale: boolean) {
 const walkOf = async (ws: Workspace, left: string[] = []) => (w => (walkFresh(w) ? walkMd(walkWithout(w, left), redact) : ''))(await reviewSteps({ ws: ws.id, kept: true }).catch(() => null))
 
 // CODEOWNERS' owners (codeowners.ts) of a PR's paths: its commits the base hasn't and what it would commit, by the first of
-// CODEOWNERS_AT as HEAD has it, without you (gh's login): GitHub logins and org/team names, as gh's --reviewer takes them.
+// CODEOWNERS_AT as the base has it (GitHub's: the PR's own copy counts for nothing, so an agent's edit to it names no
+// one), without you (gh's login): GitHub logins and org/team names, as gh's --reviewer takes them.
 // GitLab's: none (its CODEOWNERS has sections and groups, and glab's --reviewer takes users only)
 async function ownersFor(ws: Workspace, files: string[]) {
   if ((await gitlab.forgeOf(ws)) === 'gitlab') return []
   let text = ''
-  for (const f of CODEOWNERS_AT) if ((text = await git(ws, 'show', `HEAD:${f}`).catch(() => ''))) break
+  for (const f of CODEOWNERS_AT) if ((text = await git(ws, 'show', `${ws.base}:${f}`).catch(() => ''))) break
   if (!text) return []
   const committed = (await git(ws, 'diff', '--name-only', '-z', `${ws.base}...HEAD`).catch(() => '')).split('\0').filter(Boolean)
   const me = (await ghLogin(ws).catch(() => '')).toLowerCase()

@@ -77,6 +77,7 @@ function replyEl(c: Card, voice: boolean) {
       if (!rec) {
         try {
           const r = (rec = await recordMic())
+          if (!document.hasFocus()) return recDrop() // the popover hid meanwhile (the mic's permission ask): let it go
           void r.ended.then(() => rec === r && document.querySelector<HTMLButtonElement>('.reply .mic')?.click()) // its cap reached: written down
           mic.classList.add('rec')
           note.textContent = 'Listening… click to stop'
@@ -226,7 +227,8 @@ bridge?.onCards((cards, colors, sum) => {
   for (const t of seen) if (!now.has(t)) seen.delete(t)
   bridge.size(document.body.scrollHeight) // now: a hidden window gets no animation frames
 })
-if (inbox) new ResizeObserver(() => bridge?.size(document.body.scrollHeight)).observe(document.body) // a Reply opened, a note under it: the popover fits
+// a Reply opened, a note under it: the popover fits (a ResizeObserver wouldn't see it: the body is as tall as the window)
+if (inbox) new MutationObserver(() => bridge?.size(document.body.scrollHeight)).observe(document.body, { childList: true, subtree: true, characterData: true })
 
 addEventListener('keydown', e => {
   if (inbox && e.key === 'Escape') return bridge?.closeAll()
