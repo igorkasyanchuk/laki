@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.78.0 · Dec 5, 2026
 
 - Closing a terminal's last tab, or typing `exit` in it, closes the terminal too: no empty row left in the sidebar
 - Workflows, Notes and the rail's Terminal and Browser are on for everyone, out of Labs; each still has its own switch
