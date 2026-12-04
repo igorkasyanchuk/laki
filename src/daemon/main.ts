@@ -679,7 +679,7 @@ const api = {
   tabClose: async p => {
     const t = core.findTab(String(p.id ?? ''))
     core.closeTab(t.id, { cwd: await core.shellCwd(t.workspace, t.id) }) // kept for ⇧⌘T, a shell with its folder
-    if (await core.termGone(t.workspace)) turnsTidy() // its kept turns' refs, as wsRm's
+    if (await core.termGone(t.workspace).catch(() => false)) turnsTidy() // its kept turns' refs, as wsRm's; the tab is closed either way
   },
   tabReopen: (p: In<typeof core.tabReopen>) => core.tabReopen(p),
   reviewNotesGet: p => core.reviewNotesGet(p), // R10: the Review tab's unsent comments, per workspace
