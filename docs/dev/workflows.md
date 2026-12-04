@@ -137,7 +137,7 @@ a `next` on the next tick) `flowStart` saves the run `queued`
 (`queueOrder`: Run First's `promoted`, the newest first, cleared as it starts; then the oldest), its `at once` the
 run's own copy. Back from a wait that freed its slot (`enter`, past the Pause check), a run whose workflow has none free
 waits `{ kind: 'slot', block, again }` (status `waiting`, its block not entered: no visit counted); `next` serves those
-first, the longest waiting first, before any queued run. `flowResume` leaves queued ones (one cut short before its workspace: queued again);
+first, the longest waiting first, before any queued run (`flowStart` queues a new one while one waits so). `flowResume` leaves queued ones (one cut short before its workspace: queued again);
 `flowStop`/`flowForget` end one without a workspace; a schedule's run queues (core's skip while one is live stays).
 Parallel blocks (`parallel: all|any`, `children`: `PAR_MIN`-`PAR_MAX` of `PAR_KINDS`, run, llm and webhook, written
 indented under it as `  ## id` and its lines: `parse`'s `lineOf` takes a child's lines as a block's; `blockFile` writes

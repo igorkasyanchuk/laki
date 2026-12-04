@@ -96,13 +96,13 @@ export function outFetch() {
     () => {},
   )
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
-    const url = proxyNow()
-    if (!url) return plain(input, init)
     let host = ''
     try {
       host = new URL(input instanceof Request ? input.url : String(input)).hostname
     } catch {}
-    if (!host || LOCAL.test(host)) return plain(input, init) // this Mac's own, a data: URL
+    if (!host || LOCAL.test(host)) return plain(input, init) // this Mac's own, a data: URL: direct, whatever the setting
+    const url = proxyNow()
+    if (!url) return plain(input, init)
     await ready
     const d = dispatcher(url)
     try {
@@ -117,7 +117,7 @@ export function outFetch() {
 // the setting's proxy, '' none; one the key store didn't give back fails (envKeys.ts), never direct
 function proxyNow() {
   const url = typeof state.settings?.outProxy === 'string' ? state.settings.outProxy.trim() : ''
-  if (!url && outProxyUnread()) throw new Error("the outbound proxy's address (it has a password) couldn't be read from the Keychain: open Laki's window, or set it again in Settings › General")
+  if (!url && outProxyUnread()) throw new Error("the outbound proxy's address (it has a password) couldn't be read back (a locked Keychain?): open Laki's window, or set it again in Settings › General")
   return url
 }
 // a request through it that failed: logged, and said the same way wherever it was made (never its password)

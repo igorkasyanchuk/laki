@@ -596,7 +596,8 @@ export async function flowStart(o: Start) {
   const atOnce = wf.runs ?? RUNS_AT_ONCE
   const busy = runs().filter(r => slotted(r) && runOf(r, wf)).length
   const ahead = runs().filter(r => r.status === 'queued' && runOf(r, wf)).length
-  const queue = busy >= atOnce || ahead > 0
+  const back = runs().some(r => live(r) && r.wait?.kind === 'slot' && runOf(r, wf)) // one back from a wait goes first (next)
+  const queue = busy >= atOnce || ahead > 0 || back
   if (queue && ahead >= QUEUE_MAX) throw new Error(`${wf.name} has ${ahead} runs waiting their turn already (at once: ${atOnce}): stop one, or wait`)
   const { source, project, path, text, problems, byAgent: _, untrusted: _u, changed: _c, skipped: _s, stats: _t, events: _e, ...flow } = wf
   const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, ...(pick && { pick: pick.id }), where: wf.where, session: wf.session, ...(o.dry && { dry: true }), task, trigger: o.trigger || 'you', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), ...(o.evWs && { evWs: o.evWs }), ...(o.hops && { hops: o.hops }), status: queue ? 'queued' : 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
@@ -1927,8 +1928,8 @@ function ask(r: FlowRun, kind: 'ask' | 'confirm' | 'stuck' | 'sim', question: st
   Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind, question, ...(show && { show }), options, ...more } })
   say(r, `asks you: ${question}${more && 'until' in more ? ` (no answer in ${leftWords(more.until - Date.now())}: ${more.fallback})` : ''}`, show)
   touch()
-  if (r.sim) return
-  freed() // a simulation's: its page asks, nothing notifies
+  if (r.sim) return // a simulation's: its page asks, nothing notifies
+  freed()
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question })
   flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, options, show)
 }

@@ -238,12 +238,12 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   on no remote (`wsPeek`; a count git couldn't make: kept anyway) keeps them with `archiveKeep(ws, refs/laki/trash/<id>,
   always)` (its parent HEAD holds the commits), an archived one's `refs/laki/archived/<id>` copied there; a record in
   `state.wsTrash` (id, name, project, branch, base, path, `deletedAt`, the counts, `tabs`: each agent tab's kind, name,
-  preset, profile and chat id, `TrashedTab`); `{ trashed }` back for the toast's
+  preset, profile, account, chat id and `usedAt`, `TrashedTab`); `{ trashed }` back for the toast's
   Undo. `wsTrashList`, `wsTrashRestore { id }` (its branch made again at `<ref>^` if gone; `git worktree add` at its old
   path, refused when a folder is there; `copyIncludes`, `archiveBack(ws, ref)`; a new id if its own was taken; its agent
   tabs made again asleep, as `restoreAll` leaves an unused one: `queued`, `asleep` and `dormant`, so `restoreNow` starts
-  each, resumed, on a look, a key or a message; a claude or codex chat whose transcript is gone gets none, and the
-  workspace's log says so), `wsTrashRm
+  each, resumed, on a look, a key or a message; a claude or codex chat whose transcript is gone (looked for in its account's folder, as `tabReopen` does) gets none, and the
+  workspace's log says so; its own `usedAt`, so an old one stays asleep through a restart too), `wsTrashRm
   { id } | { all }` (record and ref), `wsTrashTidy` (hourly and at start: past `settings.wsTrashDays`, `WS_TRASH_DAYS` 30;
   0: none kept, none tidied). All `AGENT_NO`; `wsTrashRm` `REMOTE_NO`. SSH hosts and codespaces aren't kept.
 - `wsArchive` `ifClean`: archives only with nothing uncommitted (the worktree goes, and that with it), else returns

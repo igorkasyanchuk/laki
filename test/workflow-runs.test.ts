@@ -152,12 +152,15 @@ test('workflow runs: a block past its max asks you, Try again or Stop; at once; 
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { workflows: true })
-  await rig.rpc('flowSave', { id: 'fails', text: '# Fails\nruns in: main · at once: 1\n\n## start\ninput: task\nnext: t\n\n## t\nrun: sleep 0.5; echo nope; exit 3\nok: end\nfail: t\nmax: 2\n\n## end\nend: success\n' })
+  // t waits for its gate file so the second start lands while it still holds the slot (stuck frees it)
+  const gate = join(rig.home, 'go-fails')
+  await rig.rpc('flowSave', { id: 'fails', text: `# Fails\nruns in: main · at once: 1\n\n## start\ninput: task\nnext: t\n\n## t\nrun: while [ ! -f ${gate} ]; do sleep 0.1; done; echo nope; exit 3\nok: end\nfail: t\nmax: 2\n\n## end\nend: success\n` })
   const run = await rig.rpc('flowStart', { workflow: 'fails', project: p.id, task: 'x' })
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === run.ws).kind, 'local', 'runs in: main')
   const second = await rig.rpc('flowStart', { workflow: 'fails', project: p.id, task: 'y' })
   assert.equal(second.status, 'queued', 'past at once: queued')
   await rig.rpc('flowForget', { id: second.id })
+  writeFileSync(gate, '')
   let r = await until(async () => {
     const x = await rig.rpc('flowGet', { id: run.id })
     return x.status === 'waiting' && x

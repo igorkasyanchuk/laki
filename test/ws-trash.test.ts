@@ -51,20 +51,26 @@ test('trash: a deleted worktree with an uncommitted file comes back with it; one
   for (const m of ['wsTrashList', 'wsTrashRestore', 'wsTrashRm']) await assert.rejects(rig.rpc(m, { id: back.id, from: { ws: other.id, tab } }), /it's the user's/, m)
 })
 
-// its agent tab comes back with its chat: asleep (no agent starts by itself), resumed as a look wakes it; a chat whose
-// transcript is gone starts a new one and the workspace's log says so
+// its agent tab comes back with its chat and account: asleep (no agent starts by itself), resumed as a look wakes it, in
+// that account's folder; a chat whose transcript is gone starts a new one and the workspace's log says so
 test('trash: Restore brings its agent tab back asleep, its chat resumed on the first look; a gone chat starts anew', async t => {
   const rig = await fresh(t)
   await rig.rpc('settingsSet', { devMode: true }) // the workspace's log (devLog)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'chat' })
+  mkdirSync(join(rig.env.HOME, '.claude'), { recursive: true })
+  const a = await rig.rpc('accountAdd', { agent: 'claude', name: 'Work' })
+  await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'work', agent: 'claude', account: a.id }] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'work', name: 'chat' })
   const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat id')
+  assert.equal(tab.account, a.id)
   const chats = join(rig.env.HOME, '.claude', 'projects', 'x')
   mkdirSync(chats, { recursive: true })
   writeFileSync(join(chats, `${tab.resumeId}.jsonl`), '{}\n') // its transcript, where claude keeps it
   writeFileSync(join(ws.path, 'draft.txt'), 'only here\n')
   assert.equal((await rig.rpc('wsRm', { id: ws.id })).trashed, true)
-  assert.deepEqual((await rig.rpc('wsTrashList'))[0].tabs, [{ kind: 'agent', name: tab.name, preset: 'claude', profile: 'claude', resumeId: tab.resumeId }])
+  const kept = (await rig.rpc('wsTrashList'))[0].tabs
+  assert.deepEqual(kept, [{ kind: 'agent', name: tab.name, preset: 'claude', profile: 'work', account: a.id, resumeId: tab.resumeId, usedAt: kept[0].usedAt }])
+  assert.ok(kept[0].usedAt <= Date.now())
   const starts = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.args.includes('--resume')).length
   const before = starts()
   const back = await rig.rpc('wsTrashRestore', { id: ws.id })
@@ -72,11 +78,14 @@ test('trash: Restore brings its agent tab back asleep, its chat resumed on the f
   const tabs = (await rig.rpc('state')).tabs.filter((x: any) => x.workspace === back.id)
   assert.equal(tabs.length, 1)
   assert.equal(tabs[0].resumeId, tab.resumeId)
+  assert.equal(tabs[0].account, a.id)
+  assert.equal(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs.find((x: any) => x.id === tabs[0].id).usedAt, kept[0].usedAt, 'its own: an old one stays asleep through a restart')
   await new Promise(r => setTimeout(r, 500))
   assert.equal(starts(), before, 'asleep: not started by itself')
   await rig.rpc('tabWake', { tab: tabs[0].id })
   const run = await until(() => rig.fakeLog().filter(l => l.bin === 'claude' && l.args.includes('--resume')).at(before), 'resumed as it was looked at')
   assert.equal(run.args[run.args.indexOf('--resume') + 1], tab.resumeId)
+  assert.equal(run.env.CLAUDE_CONFIG_DIR, a.dir, "in its account's folder")
   // gone: its transcript removed before the restore
   const id2 = (await until(async () => (await rig.tab(back.id))?.resumeId, 'its chat id again')) as string
   writeFileSync(join(back.path, 'draft.txt'), 'again\n')

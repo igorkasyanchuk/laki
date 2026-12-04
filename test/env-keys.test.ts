@@ -339,4 +339,13 @@ test('outbound proxy with a password: kept out of state.json and its backups, th
   // cleared: gone from the store too
   await rig.rpc('settingsSet', { outProxy: '' })
   assert.ok(!readdirSync(join(rig.data, 'env-keys')).length, 'its stored value gone')
+  // the store doesn't give it back as Laki starts (its file gone): its requests fail and say so, never direct
+  await rig.rpc('settingsSet', { outProxy: `http://u:fake-secret@127.0.0.1:${port}` })
+  await rig.stop()
+  for (const f of readdirSync(join(rig.data, 'env-keys'))) rmSync(join(rig.data, 'env-keys', f))
+  await rig.start()
+  const n = seen.length
+  const r = await rig.rpc('webhookTest', { url: 'https://far.example.invalid/laki', format: 'ntfy' }).then(x => JSON.stringify(x), e => (e as Error).message)
+  assert.match(r, /couldn't be read back/)
+  assert.equal(seen.length, n, 'nothing sent')
 })

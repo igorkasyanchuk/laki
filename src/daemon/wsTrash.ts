@@ -6,12 +6,12 @@
 // Its agent tabs come back too (their profile, name and chat), asleep as restoreAll leaves an unused one (core's dormant:
 // a look, a key or a message starts it, its chat resumed); a claude or codex chat that's gone starts a new one, and the
 // workspace's log says so. ponytail: SSH hosts and codespaces aren't kept (their files are there, not here: the delete
-// dialog says so); a tab's account, model and mode aren't kept (its profile's)
+// dialog says so); a tab's model and mode aren't kept (its profile's)
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { isAgent, type Tab, type TrashedTab, WS_TRASH_DAYS, type Workspace, type WsTrashed } from '../shared/types.ts'
-import { homeDir } from './accounts.ts'
+import { HOME_ACCOUNT, isAgent, type Tab, type TrashedTab, WS_TRASH_DAYS, type Workspace, type WsTrashed } from '../shared/types.ts'
+import { accountNamed, homeDir } from './accounts.ts'
 import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, queued, save, state, uniqueWsId, worktreeAdd, wsLog, wsPeek } from './core.ts'
 import { archiveBack, archivedRef, archiveKeep } from './files.ts'
 import { asleep } from './resources.ts'
@@ -37,7 +37,7 @@ export async function trashKeep(ws: Workspace): Promise<boolean> {
       if (n.dirty === 0 && n.unpushed === 0) return false // nothing of its own; a count git couldn't make: kept all the same
       if (!(await archiveKeep(ws, trashRef(ws.id), true))) return false
     }
-    const tabs: TrashedTab[] = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent' && isAgent(t.preset ?? '')).map(t => ({ kind: 'agent', name: t.name, ...(t.preset && { preset: t.preset }), ...(t.profile && { profile: t.profile }), ...(t.resumeId && { resumeId: t.resumeId }) }))
+    const tabs: TrashedTab[] = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent' && isAgent(t.preset ?? '')).map(t => ({ kind: 'agent', name: t.name, ...(t.preset && { preset: t.preset }), ...(t.profile && { profile: t.profile }), ...(t.account && { account: t.account }), ...(t.resumeId && { resumeId: t.resumeId }), ...(t.usedAt && { usedAt: t.usedAt }) }))
     const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }), ...(tabs.length && { tabs }) }
     state.wsTrash = [...(state.wsTrash ?? []).filter(x => x.id !== ws.id), rec]
     wsLog(ws, `deleted: its files and commits kept at ${trashRef(ws.id)} for ${trashDays()} days`)
@@ -76,9 +76,11 @@ export async function wsTrashRestore(o: { id: string }) {
   await archiveBack(ws, ref).catch(e => wsLog(ws, `restore: its files didn't come back (${(e as Error).message}): git has them at ${ref}`)) // back: its ref goes too
   for (const k of r.tabs ?? []) {
     const agent = k.preset === 'claude' || k.preset === 'codex' ? k.preset : undefined
-    const gone = !!k.resumeId && !!agent && !transcriptOf(agent, homeDir(agent), k.resumeId)
+    const account = k.account === HOME_ACCOUNT || accountNamed(k.account) ? k.account : undefined // its chat is in that account's folder (a gone one: the agent's own)
+    const gone = !!k.resumeId && !!agent && !transcriptOf(agent, accountNamed(account)?.dir ?? homeDir(agent), k.resumeId)
     if (gone) wsLog(ws, `restore: ${k.name}'s chat (${k.resumeId}) is gone: it starts a new one`)
-    const t: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name: k.name, kind: 'agent', ...(k.preset && { preset: k.preset }), ...(k.profile && presetNamed(k.profile) && { profile: k.profile }), ...(!gone && k.resumeId && { resumeId: k.resumeId }), usedAt: Date.now() }
+    // its own usedAt: an old one stays asleep through a restart too (restoreAll), as the tab would have
+    const t: Tab = { id: randomUUID().slice(0, 8), workspace: ws.id, name: k.name, kind: 'agent', ...(k.preset && { preset: k.preset }), ...(k.profile && presetNamed(k.profile) && { profile: k.profile }), ...(account && { account }), ...(!gone && k.resumeId && { resumeId: k.resumeId }), usedAt: k.usedAt ?? Date.now() }
     state.tabs.push(t)
     queued.add(t.id), asleep.add(t.id), dormant.add(t.id) // restoreAll's unused one: restoreNow starts it, resumed
   }
