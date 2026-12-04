@@ -104,8 +104,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // the next step) with its Change it
     ['settings-security', async () => (await rpc('presetSave', { name: 'yolo', add: true, set: { agent: 'claude', args: '--dangerously-skip-permissions' } }), await link('laki://settings/security')()), async () => (await hasText('.settings-nav > button.on', 'Security')) && (await hasText('.settings-main .open-row', 'Profile yolo'))],
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await link('laki://board')()), '.board'],
-    // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it
-    ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && Math.abs(s.getBoundingClientRect().height - m.getBoundingClientRect().height) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],
+    // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it; down to the
+    // window's foot as the page (Frosted: it starts under the title row, the page in it)
+    ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && s.getBoundingClientRect().height > innerHeight / 2 && Math.abs(s.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],
     // Watch: the whole window, a tile per workspace at work (the demo's asks first, each read out by its label); Esc leaves
     ['watch', link('laki://watch'), async () => (await js<boolean>("(t => !!t && t.dataset.state === 'asking' && /, asking: /.test(t.getAttribute('aria-label')))(document.querySelector('.watch-tile'))")) && (await js<boolean>("(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector('.watch').getBoundingClientRect())"))],
     ['watch-esc', key('Escape'), async () => !(await has('.watch'))],
