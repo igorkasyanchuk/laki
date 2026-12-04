@@ -1,6 +1,6 @@
 // Shell tabs: running until the prompt is back; the Terminals and Browsers projects.
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -77,6 +77,18 @@ test("a project's + › Terminal: a local workspace with a shell in the project'
   assert.equal(v.projects.some((x: any) => x.kind === 'shells'), false) // no Terminals project for it
   assert.equal(v.workspaces.find((w: any) => w.project === p.id).id, b.id) // placed first (a group's + gives its id)
   await assert.rejects(rig.rpc('quickNew', { kind: 'shells', project: 'nope' }), /no project nope/)
+  // a terminal goes with its last tab (no empty row), the project's folder stays; a workspace's last tab leaves it
+  const tabsOf = async (id: string) => (await rig.rpc('state')).tabs.filter((x: any) => x.workspace === id)
+  const two = await rig.rpc('tabNew', { ws: a.id, preset: 'shell' })
+  await rig.rpc('tabClose', { id: two.id })
+  assert.ok((await rig.rpc('state')).workspaces.some((w: any) => w.id === a.id), 'a tab left: it stays')
+  await rig.rpc('tabClose', { id: (await tabsOf(a.id))[0].id })
+  assert.equal((await rig.rpc('state')).workspaces.some((w: any) => w.id === a.id), false)
+  assert.ok(existsSync(p.path))
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell', local: true })
+  for (const x of await until(() => tabsOf(ws.id).then(ts => ts.length && ts), 'its shell')) await rig.rpc('tabClose', { id: x.id })
+  assert.ok((await rig.rpc('state')).workspaces.some((w: any) => w.id === ws.id), 'a workspace stays')
+  await rig.rpc('wsRm', { id: ws.id })
   // one made before the mark: marked as the daemon starts, by its name and its shells
   await rig.stop()
   const file = join(rig.data, 'state.json')
@@ -84,7 +96,7 @@ test("a project's + › Terminal: a local workspace with a shell in the project'
   for (const w of st.workspaces) delete w.term
   writeFileSync(file, JSON.stringify(st))
   await rig.start()
-  assert.deepEqual((await rig.rpc('state')).workspaces.filter((w: any) => w.project === p.id).map((w: any) => w.term), [true, true])
+  assert.deepEqual((await rig.rpc('state')).workspaces.filter((w: any) => w.project === p.id).map((w: any) => w.term), [true])
 })
 
 test('Terminals and Browsers: a project each in the home folder, a workspace per terminal or page', async t => {

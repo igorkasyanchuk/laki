@@ -1214,7 +1214,9 @@ export function App() {
     const running = ts.filter(t => t.status !== 'exited')
     if (running.length && !settings.closeNoAsk && !(await ask(`Close ${ts.map(t => t.name).join(', ')}?`, { text: `${running.length > 1 ? 'Their processes' : 'Its process'} will be stopped.`, ok: 'Close', danger: true }))) return
     for (const t of ts) await flushDraft(t.id), await call('tabClose', { id: t.id })
-    if (ts.length === 1 && (ts[0].kind === 'agent' || ts[0].kind === 'shell') && kb.reopenTab) toast(`Closed ${ts[0].name} · ${keyShow(kb.reopenTab)} brings it back`)
+    const w = ts.length === 1 ? wsById.get(ts[0].workspace) : undefined
+    const last = !!w?.term && !(view?.tabs ?? []).some(t => t.workspace === w.id && t.id !== ts[0].id) // a terminal's last: it goes too (the daemon's tabClose)
+    if (ts.length === 1 && (ts[0].kind === 'agent' || ts[0].kind === 'shell') && kb.reopenTab && !last) toast(`Closed ${ts[0].name} · ${keyShow(kb.reopenTab)} brings it back`)
   }
   // ⇧⌘T, the + menu's Recently closed: a tab you closed back in its workspace, its chat resumed (the newest, or index's)
   // U8: Stop all agents (⌘K, the File menu, a key of yours): the turns under way named, asked once, then each gets Esc
