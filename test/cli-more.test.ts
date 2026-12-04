@@ -386,7 +386,7 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   rig.env.LAKI_MCP_ALL = '1'
   const e = await mcp(rig, [{ jsonrpc: '2.0', id: 1, method: 'initialize' }, list(2)])
   every(e.by[2])
-  assert.deepEqual(e.by[1].result.capabilities.tools, {})
+  assert.deepEqual(e.by[1].result.capabilities.tools, { listChanged: true }, "the extensions' tools still change (test/mcp.test.ts)")
   delete rig.env.LAKI_MCP_ALL
   // every tool has a group
   for (const x of [...tools(any), ...skillTools(any)]) assert.ok(toolGroup(x.name), `${x.name} has no group`)

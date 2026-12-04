@@ -3631,7 +3631,9 @@ agent asks you.
 
 Besides its tools it serves resources: a workspace's diff (`laki://ws/<id>/diff`, cut at 200 KB), its agents' plan,
 live (`laki://ws/<id>/plan`), and a project's memory (`laki://project/<id>/memory`); an agent's own workspace and
-project, every live one for a client of yours, read through the same gates as `laki_diff` and `laki_memory`. Its
+project, every live one for a client of yours, read through the same gates as `laki_diff` and `laki_memory`. A client
+can subscribe to a workspace's diff or plan and hears when it changes, and hears when your extensions' tools change
+(within a few seconds, while Laki runs). Its
 prompts are your prompt templates (Settings' and the project's), each `{{variable}}` an argument, read-only.
 
 Outside a Laki tab (an app of yours), a client that can ask you (MCP elicitation) asks before a tool that deletes or

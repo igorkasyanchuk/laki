@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- `laki mcp` tells its client when your extensions' tools change, and when a workspace's diff or plan it subscribed to does
 - A scheduled task or the Telegram bot that ran with Laki's window closed and needed a locked secret now says so when you open Laki; Settings › Security › With Laki closed keeps chosen ones readable then
 - Watch (⌘K, View › Watch): a calm board for the whole window, to read from across the room: each agent that asks, failed, works or just finished, asks first
 - Ship, Tools and Check overlaps open as a sheet that slides down from under the toolbar, as macOS's do; on a phone, a drawer from the bottom

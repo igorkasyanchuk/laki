@@ -710,7 +710,12 @@ checklist, `planMd`), `laki://project/<id>/memory` (the `laki_memory` tool's): l
 every live one otherwise (a trusted client's `state` keeps to its projects); read through those same calls, so their gates
 hold (Recording mode's `hiddenNo`: `diff` is in `RECORDED` with `turnList` and `turnDiff`). Prompts: `templatesFor`
 (Settings' and the caller's project's), `promptArgs` (prompt, then each `{{name}}` that isn't a date), `prompts/get` fills
-with `templated` as the new-workspace page does, one user message; read-only, no subscriptions (`test/cli-more.test.ts`). Each tool is
+with `templated` as the new-workspace page does, one user message; read-only (`test/cli-more.test.ts`). Live (`watch`,
+`test/mcp.test.ts`): `capabilities.resources.subscribe`; `resources/subscribe` and `unsubscribe` take a workspace's diff
+or plan (memory refused); a look every `LAKI_MCP_WATCH_MS` (5 s) while a daemon runs (never starts one; `look`) sends
+`notifications/resources/updated` when one's mark changed (the plan's `planMd`, the diff's `stat` but conflicts: an edit
+that keeps its numbers waits for the next) and `notifications/tools/list_changed` when `extNames(extTools())` did (since
+the client's last `tools/list`); `listChanged` advertised for every client but a trusted one (no extension tools). Each tool is
 one or two `rpc` calls (`shared/tools.ts` `tools(rpc)`: Laki AI passes the daemon's own); none deletes, archives or ships.
 `laki_wait` (A5) is `laki wait`'s `waitTabs` (`state` every 3 s until no named agent tab runs or has a queue), capped at
 4.5 minutes a call, under a client's MCP_TOOL_TIMEOUT (5): `timedOut` and *still running* past it. The CLI's own (A4):

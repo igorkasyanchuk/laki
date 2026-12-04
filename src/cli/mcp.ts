@@ -19,7 +19,7 @@ const conn: Rpc = (method, params, ms) => byName(method, params, ms, asked.getSt
 // protocol's)
 type ExtTool = { tool: string; id: string; action: string; name: string; description: string; input: object; agents?: string }
 // each one's name: ext_<id>_<action>, made safe; one cut at 64 or the same as another's ends in 6 hex of its id.action.
-// ponytail: no listChanged: a name a new extension makes collide changes at the client's next tools/list
+// The list changing (one on or off, a collision renaming one): tools/list_changed (watch, below)
 export function extNames<T extends { id: string; action: string }>(ts: T[]): Map<string, T> {
   const base = (t: T) => `ext_${t.id}_${t.action}`.replace(/[^a-zA-Z0-9_-]/g, '_')
   const n = new Map<string, number>()
@@ -144,7 +144,7 @@ async function call(name: string, args: unknown) {
 // same daemon methods as laki_diff, laki_state and laki_memory (every gate as the tools have it: Recording mode, a trusted
 // client's projects); listed for the caller's own workspace in a Laki tab, every live one for your own client (no tab).
 // Prompts: the user's prompt templates (Settings' and the caller's project's), each {{variable}} an argument, filled as the
-// new-workspace page fills them (templated); read-only. No subscriptions
+// new-workspace page fills them (templated); read-only. A workspace's diff and plan can be subscribed to (watch, below)
 const DIFF_MAX = 200 * 1024
 const live = () => !process.env.LAKI_PERM_EXT && alive()
 const viewOf = () => own<View>('state')
@@ -208,21 +208,65 @@ async function readResource(uri: unknown) {
   return { contents: [{ uri: String(uri), mimeType: what === 'diff' ? 'text/x-diff' : 'text/markdown', text }] }
 }
 
+// ---------- live: tools/list_changed as the extensions' tools change, notifications/resources/updated as a subscribed
+// workspace's plan or diff does. A look every WATCH_MS while a daemon runs (never one started for it): laki mcp has no
+// event socket (a tab's token reaches /rpc only), so the view and widgetTools, as laki_wait looks.
+// ponytail: a look every 5 s, not the daemon's events; a diff by its stat (lines, files, dirty, ahead): an edit that keeps
+// all of them gets no notice until the next one changes it
+const WATCH_MS = Number(process.env.LAKI_MCP_WATCH_MS) || 5000
+const subs = new Map<string, string | undefined>() // a subscribed uri → what it was at the last look
+let extWas: string | undefined
+const extKey = async () => [...extNames(client ? [] : await extTools()).keys()].sort().join(' ')
+const markOf = (v: View, id: string, what: string) => (what === 'plan' ? planMd(v.tabs.filter(t => t.workspace === id)) : JSON.stringify((({ conflicts: _, ...s }) => s)(v.workspaces.find(w => w.id === id)?.stat ?? ({} as never))))
+let looking = false
+async function look(send: (o: object) => void) {
+  if (looking || !(await live())) return
+  looking = true
+  try {
+    const k = await extKey()
+    if (extWas !== undefined && k !== extWas) changed()
+    extWas = k
+    if (!subs.size) return
+    const v = await viewOf()
+    for (const [uri, was] of subs) {
+      const [, , id, what] = RES.exec(uri)!
+      const now = markOf(v, id, what)
+      if (was !== undefined && now !== was) send({ method: 'notifications/resources/updated', params: { uri } })
+      subs.set(uri, now)
+    }
+  } catch {} // the daemon gone meanwhile: the next look
+  finally {
+    looking = false
+  }
+}
+async function subscribe(uri: unknown, on: boolean) {
+  const u = String(uri ?? '')
+  const m = RES.exec(u)
+  if (!m || m[1] !== 'ws' || m[3] === 'memory') throw new Error(`no updates for ${u}: laki://ws/<id>/diff or laki://ws/<id>/plan`)
+  if (!on) return void subs.delete(u)
+  if (subs.has(u)) return
+  subs.set(u, (await live()) ? markOf(await viewOf(), m[2], m[3]) : undefined) // as it is now: a change from here on
+}
+
 async function answer(m: any): Promise<object | undefined> {
   switch (m.method) {
     case 'initialize':
       elicits = !!m.params?.capabilities?.elicitation
       return {
         protocolVersion: typeof m.params?.protocolVersion === 'string' ? m.params.protocolVersion : '2025-06-18',
-        capabilities: { tools: all || client ? {} : { listChanged: true }, ...(!process.env.LAKI_PERM_EXT && { resources: {}, prompts: {} }) },
+        capabilities: { tools: client ? {} : { listChanged: true }, ...(!process.env.LAKI_PERM_EXT && { resources: { subscribe: true }, prompts: {} }) },
         serverInfo: { name: 'laki', version: `api ${API}` },
         instructions: 'Laki runs coding agents side by side, each task in its own git worktree. Ask the user before scheduling tasks.',
       }
     case 'ping':
       return {}
-    case 'tools/list':
+    case 'tools/list': {
       // an extension's tool runs a command of the user's: not read only, maybe destructive (MCP's default), outside Laki
-      return { tools: [...(await listed()).map(({ run, max, title, does, world, asks, ...t }) => ({ ...t, ...mcpHints({ title, does, world }) })), ...[...extNames(client ? [] : await extTools())].map(([name, t]) => ({ name, description: `${t.name}: ${t.description}${t.agents ? `\n\n${t.agents}` : ''}`, inputSchema: t.input, ...mcpHints({ title: t.name, does: 'delete', world: true }) }))] }
+      const shown = listed() // the groups open now, before any wait: a laki_more read after this line opens its group after it
+      const ext = extNames(client ? [] : await extTools())
+      extWas = [...ext.keys()].sort().join(' ') // what this client has now: watch's next change from here
+      return { tools: [...(await shown).map(({ run, max, title, does, world, asks, ...t }) => ({ ...t, ...mcpHints({ title, does, world }) })), ...[...ext].map(([name, t]) => ({ name, description: `${t.name}: ${t.description}${t.agents ? `\n\n${t.agents}` : ''}`, inputSchema: t.input, ...mcpHints({ title: t.name, does: 'delete', world: true }) }))] }
+    }
     case 'resources/list':
       return { resources: await resources() }
     case 'resources/templates/list':
@@ -237,6 +281,10 @@ async function answer(m: any): Promise<object | undefined> {
       }
     case 'resources/read':
       return readResource(m.params?.uri)
+    case 'resources/subscribe':
+    case 'resources/unsubscribe':
+      if (process.env.LAKI_PERM_EXT) return undefined
+      return subscribe(m.params?.uri, m.method === 'resources/subscribe').then(() => ({}))
     case 'prompts/list':
       return { prompts: (await live()) ? (await templates()).map(t => ({ name: t.name.trim(), description: `Prompt template: ${t.text.split('\n')[0].slice(0, 120)}`, arguments: promptArgs(t) })) : [] }
     case 'prompts/get': {
@@ -261,6 +309,7 @@ export function mcp(every = false) {
   const send = (o: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
   out = send
   changed = () => send({ method: 'notifications/tools/list_changed' })
+  if (!process.env.LAKI_PERM_EXT) setInterval(() => void look(send), WATCH_MS).unref() // watch: the extensions' tools, subscribed resources
   const busy = new Set<Promise<unknown>>()
   const going = new Map<unknown, AbortController>() // the requests being answered, by id
   const lines = createInterface({ input: process.stdin })
