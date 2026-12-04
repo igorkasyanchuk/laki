@@ -67,6 +67,7 @@ export const PRELOAD = {
   ai: () => import('./Ai'),
   board: () => import('./Board'),
   schedules: () => import('./Schedules'),
+  watch: () => import('./Watch'),
 }
 // ponytail: its props as any inside (lazy's own types don't carry a generic page's); the page's are checked where it's used
 function lazyPage<P extends object>(load: () => Promise<ComponentType<P>>, title: string) {
@@ -86,6 +87,7 @@ const ProjectPage = lazyPage(() => PRELOAD.project().then(m => m.ProjectPage), '
 const AiPage = lazyPage(() => PRELOAD.ai().then(m => m.AiPage), 'Laki AI')
 const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board')
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
+const WatchPage = lazyPage(() => PRELOAD.watch().then(m => m.WatchPage), 'Watch')
 const StarterLazy = lazy(() => PRELOAD.uikit().then(m => ({ default: m.StarterPicker })))
 const StarterPicker = (p: Parameters<typeof StarterLazy>[0]) => (
   <Suspense fallback={null}>
@@ -518,6 +520,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
         />
       )}
+      {dialog === 'watch' && <WatchPage view={view} onOpen={tab => (setDialog(null), selectTab(tab), view.tabs.find(t => t.id === tab)?.asleep && call('tabWake', { tab }).catch(() => {}))} onClose={() => setDialog(null)} />}
       {dialog === 'board' && (
         <BoardPage
           view={view}

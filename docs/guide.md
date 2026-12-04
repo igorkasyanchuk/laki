@@ -2486,6 +2486,13 @@ and terminals, as a card under its workspace with its screen as it is now (read 
 *All*, *Working* or *Needs you* (a red dot on those). A click opens that session. The cards stand in columns, each as
 tall as its screen, and each workspace is tinted with its color (its group's, else one of its own).
 
+### Watch
+
+A calm board for the whole window, to read from across the room while agents work (⌘K › *Watch*, View › *Watch*,
+`laki://watch`). A large tile per workspace whose agent asks, failed, works or just finished (for 10 minutes), asks
+first: its name, the state in its color, how long, the cost, and the ask's whole text. An asking tile breathes (not with
+Motion: None). A click opens that tab and leaves; Esc leaves.
+
 ### Achievements
 
 54 small things to do, one action each: a quick tour of Laki, grouped by area (Getting started, Agents, Git & PRs,
@@ -3767,6 +3774,7 @@ give it the fewest scopes it needs (with `cmd` or `yolo` it's as good as a shell
 | `laki://settings[/<section>]` | Settings (`general`, `appearance`, `remote`…) |
 | `laki://board` | the Board |
 | `laki://achievements` | Achievements |
+| `laki://watch` | Watch, the board to read from across the room |
 | `laki://desk` | My Desk |
 | `laki://usage` | Usage (the menu bar Inbox's Today line) |
 | `laki://uikit[/icons|/can]` | the extensions' UI kit, its icons, or What it can do |

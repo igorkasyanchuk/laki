@@ -106,6 +106,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['board', async () => (await rpc('presetSave', { name: 'yolo', rm: true }).catch(() => {}), await link('laki://board')()), '.board'],
     // behind a rail page the sidebar is hidden but keeps its box (its scroll with it), the main area over it
     ['board-sidebar', null, () => js<boolean>(`(([s, m]) => getComputedStyle(s).visibility === 'hidden' && s.getBoundingClientRect().width > 0 && Math.abs(s.getBoundingClientRect().height - m.getBoundingClientRect().height) < 2 && m.getBoundingClientRect().left < s.getBoundingClientRect().right)([document.querySelector('.sidebar'), document.querySelector('.main')])`)],
+    // Watch: the whole window, a tile per workspace at work (the demo's asks first, each read out by its label); Esc leaves
+    ['watch', link('laki://watch'), async () => (await js<boolean>("(t => !!t && t.dataset.state === 'asking' && /, asking: /.test(t.getAttribute('aria-label')))(document.querySelector('.watch-tile'))")) && (await js<boolean>("(r => r.width === innerWidth && r.height === innerHeight)(document.querySelector('.watch').getBoundingClientRect())"))],
+    ['watch-esc', key('Escape'), async () => !(await has('.watch'))],
     ['schedule', link('laki://schedules'), '.sched-empty, .sched-row, .ghosts'],
     // a page's title large, then small in its glass head once scrolled past 40px (ui.tsx usePageTitle): room to scroll
     // under it (the demo's few tasks fit), then 200px down: the frame's data-scrolled and the small title shown, in any

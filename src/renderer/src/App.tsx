@@ -1110,6 +1110,7 @@ export function App() {
     else if (l?.to === 'extension') view.widgets?.some(w => w.id === l.id) ? setDialog({ extension: l.id, back: { section: 'widgets' }, ...(l.inspect && { tab: 'data' as const }) }) : toast(`No extension ${l.id}`)
     else if (l?.to === 'help') setDialog('help')
     else if (l?.to === 'board') setDialog('board')
+    else if (l?.to === 'watch') setDialog('watch')
     else if (l?.to === 'achievements') setDialog('achievements')
     else if (l?.to === 'ai') setDialog('ai')
     else if (l?.to === 'about') setDialog('about')

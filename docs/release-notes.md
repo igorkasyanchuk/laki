@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Watch (⌘K, View › Watch): a calm board for the whole window, to read from across the room: each agent that asks, failed, works or just finished, asks first
 - Ship, Tools and Check overlaps open as a sheet that slides down from under the toolbar, as macOS's do; on a phone, a drawer from the bottom
 - With more than one window (File › New Window), a notification or a laki:// link opens in the window that shows it, else the one you used last
 - After skipping updates, What's new names each version you missed: their Try lines and headlines first, and how many more are in Release notes

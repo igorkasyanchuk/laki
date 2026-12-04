@@ -1297,6 +1297,11 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   every live tab (not exited) of each live workspace, Browsers' left out, by workspace in project order, a card each
   with the daemon's `screen` (40 lines, every 2.5 s while open and the page is visible; a `<pre>` whose newest lines
   show), *All* / *Working* / *Needs you* (App's `needsYou`); a click is `selectTab`. App.tsx passes a `BirdApi`.
+- **`Watch.tsx`** (dialog `'watch'`: ⌘K, View › *Watch*, `laki://watch`; lazy, its CSS `watch.css`): `watchTiles.ts`
+  (pure, `test/watch-tiles.test.ts`) picks a tile per live workspace: asking > failed > working > done (`needAt` within
+  `DONE_STAYS`, 10 minutes), asks first by `needAt`. Only reads the view; a 1 s tick for times. The board portals to
+  `.app` (a look's chrome hides any child of `.main[data-pages]` but Page's), with a hidden `usePageMark` marker left
+  in main so the tabs stop drawing. Each tile is a button with an aria-label `<name>, <state>: <ask>`.
 - **`Achievements.tsx`** (dialog `'achievements'`: the status bar's trophy at its end, `.sb-trophy`, ⌘K,
   Settings › Achievements' *Open achievements*, `laki://achievements`): `shared/achievements.ts`' 54 (`ACHIEVEMENTS`, in
   `ACH_GROUPS`), each with its `how` and `go` (Dialogs.tsx' `achGo`: a page, Settings' section, the right panel's tab; an

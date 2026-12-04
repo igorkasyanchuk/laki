@@ -10,6 +10,7 @@ export type Link =
   | { to: 'studio'; id: string } // laki://settings/widgets/new, laki://settings/widgets/<id>/studio: its page with Laki AI's chat ('': a new one)
   | { to: 'help' }
   | { to: 'board' }
+  | { to: 'watch' }
   | { to: 'achievements' }
   | { to: 'ai' }
   | { to: 'about' }
@@ -56,6 +57,8 @@ export function parseLink(url: string): Link | null {
       return { to: 'help' }
     case 'board':
       return { to: 'board' }
+    case 'watch':
+      return { to: 'watch' }
     case 'achievements':
       return { to: 'achievements' }
     case 'ai':

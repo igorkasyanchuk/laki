@@ -1,0 +1,21 @@
+/* Watch.tsx: the whole window, read from across the room. Its own file: it loads with the page (npm run size). Sizes from
+   the type scale up by clamp(), surfaces from the look's (--surface-*), states in their status colors */
+.watch { position: fixed; inset: 0; z-index: var(--z-dialog); display: flex; flex-direction: column; gap: var(--sp-6); padding: var(--sp-6) clamp(var(--sp-6), 3vw, 48px); background: var(--bg); overflow: auto; }
+.watch-head { display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-5); }
+.watch-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: var(--sp-6); }
+.watch-grid > li { display: flex; }
+.watch-tile { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-6); text-align: start; color: var(--fg); font: inherit; cursor: pointer; border-radius: var(--r-xl); background: var(--surface-bg); backdrop-filter: var(--surface-blur); border: 0.5px solid var(--surface-edge); box-shadow: var(--surface-lift); }
+.watch-name { font-size: clamp(var(--fs-5), 2.4vw, 40px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-state { font-size: clamp(var(--fs-5), 2vw, 32px); font-weight: 600; }
+.watch-tile[data-state='asking'] .watch-state { color: var(--waiting); }
+.watch-tile[data-state='failed'] .watch-state { color: var(--error); }
+.watch-tile[data-state='working'] .watch-state { color: var(--running); }
+.watch-tile[data-state='done'] .watch-state { color: var(--done); }
+.watch-meta { font-size: var(--fs-5); color: var(--muted); font-variant-numeric: tabular-nums; }
+.watch-ask { font-size: clamp(var(--fs-4), 1.4vw, 24px); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.watch-empty { margin: auto; font-size: var(--fs-5); color: var(--muted); }
+/* an asking tile breathes: its opacity only, and not with Motion: None */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .watch-tile[data-state='asking'] { animation: watch-breathe 3.2s ease-in-out infinite; }
+}
+@keyframes watch-breathe { 50% { opacity: 0.7; } }

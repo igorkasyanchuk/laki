@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import postcss from 'postcss'
 
 // styles.css' rules only a lazy page uses, in a file it imports: they load with it, out of the first load (npm run size)
-const PAGES = ['ai.css', 'board.css', 'extension.css', 'review.css', 'schedules.css', 'uikit.css']
+const PAGES = ['ai.css', 'board.css', 'extension.css', 'review.css', 'schedules.css', 'uikit.css', 'watch.css']
 
 // looks-base.css and every look's own file (looks/<look>.css: themes.ts lookCss)
 const LOOKS = ['looks-base.css', ...readdirSync(new URL('../src/renderer/src/looks/', import.meta.url)).map(f => `looks/${f}`)]

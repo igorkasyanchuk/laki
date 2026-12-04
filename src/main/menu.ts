@@ -316,6 +316,7 @@ export const appMenu = () => Menu.setApplicationMenu(
         { type: 'separator' },
         bound('Command Palette…', 'palette'),
         { label: 'Customize Toolbar…', click: () => openLink('laki://toolbar') },
+        { label: 'Watch', click: () => openLink('laki://watch') }, // every agent at work, big: a board to read from across the room
         { type: 'separator' },
         key('Bigger Text in This Tab', 'CmdOrCtrl+Plus', '='),
         key('Smaller Text in This Tab', 'CmdOrCtrl+-', '-'),
