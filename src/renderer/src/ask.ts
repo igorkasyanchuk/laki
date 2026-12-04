@@ -5,15 +5,17 @@
 // A laki alert's words as Markdown (links open in the browser: main's window-open handler), a line break kept as one
 // ?window=inbox: the menu bar's Inbox (main's inboxOpen): the same cards under the tray, no ×, then New task… (the
 // quick bar with what's typed) and its Today line (what agents cost today, a click: the Usage page); Esc closes it,
-// nothing waiting says so
+// nothing waiting says so. Over them Quiet (Do not disturb: 30m, 1h, End); a finished one's Reply: a line to its agent
+// sent from here (Laki's window left as it is), with a mic when Settings › Voice is Cloud; its height follows what's in it
 import { imgsAsLinks, lineBreaks, markdownHtml } from '../../shared/markdown'
 import { askScope } from '../../shared/ask'
+import { recordMic, wavB64 } from './voiceRec'
 type Action = { text: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
-type Card = { key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
+type Card = { reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
 type Bridge = {
   ask: {
-    onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: { today: string }) => void): void
+    onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: Sum) => void): void
     size(h: number): void
     act(key: string, i: number): Promise<void>
     explain(key: string): Promise<void>
@@ -22,8 +24,12 @@ type Bridge = {
     open(key: string): void
     newTask(text: string): void
     usage(): void
+    quiet(minutes: number): void
+    reply(key: string, text: string): Promise<{ error?: string }>
+    voiceText(audio: string): Promise<{ text?: string; error?: string }>
   }
 }
+type Sum = { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean }
 const bridge = (window as unknown as { laki?: Bridge }).laki?.ask
 const el = (tag: string, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls })
 let shown: Card[] = []
@@ -43,6 +49,67 @@ function todayEl(today: string) {
   b.title = 'What agents cost today: the Usage page'
   b.onclick = () => bridge?.usage()
   return b
+}
+// Quiet: Do not disturb (the daemon's dndSet) for 30 minutes or an hour; on, until when and End
+function quietEl(q?: Sum['quiet']) {
+  const row = el('div', '', 'quiet')
+  const on = !!q && q.until > Date.now()
+  const btn = (text: string, m: number, tip: string) => Object.assign(el('button', text, 'q-btn') as HTMLButtonElement, { type: 'button', title: tip, onclick: () => bridge?.quiet(m) })
+  row.append(el('span', on ? (q.open ? 'Quiet' : `Quiet until ${time(q.until)}`) : 'Quiet', `q-label${on ? ' on' : ''}`))
+  row.append(...(on ? [btn('End', 0, 'Notifications again')] : [btn('30m', 30, 'No notifications for 30 minutes'), btn('1h', 60, 'No notifications for an hour')]))
+  return row
+}
+// a finished one's Reply: the card it's open on, what's typed (kept as the list is drawn again), the mic while it records
+let replying = ''
+let replyText = ''
+let rec: Awaited<ReturnType<typeof recordMic>> | null = null
+const recDrop = () => rec && (void rec.stop(false), (rec = null))
+addEventListener('blur', recDrop) // the popover hides as it loses the focus: the mic let go
+function replyEl(c: Card, voice: boolean) {
+  const f = el('form', '', 'reply') as HTMLFormElement
+  const i = Object.assign(el('input') as HTMLInputElement, { placeholder: 'Reply…', ariaLabel: `Reply to ${c.title}`, value: replyText })
+  const note = el('span', '', 'reply-note')
+  i.oninput = () => (replyText = i.value)
+  f.append(i)
+  if (voice) {
+    const mic = Object.assign(el('button', '', `mic${rec ? ' rec' : ''}`) as HTMLButtonElement, { type: 'button', title: 'Say it (Settings › Voice: Cloud)', ariaLabel: 'Say it' })
+    mic.onclick = async () => {
+      if (!rec) {
+        try {
+          const r = (rec = await recordMic())
+          void r.ended.then(() => rec === r && document.querySelector<HTMLButtonElement>('.reply .mic')?.click()) // its cap reached: written down
+          mic.classList.add('rec')
+          note.textContent = 'Listening… click to stop'
+        } catch {
+          note.textContent = "Couldn't open the mic"
+        }
+        return
+      }
+      const r = rec
+      rec = null
+      mic.classList.remove('rec')
+      note.textContent = 'Writing it down…'
+      const audio = await r.stop(true)
+      const w = audio ? await bridge?.voiceText(await wavB64(audio)) : { error: 'Nothing heard' }
+      note.textContent = w?.error ?? ''
+      if (w?.text) (i.value = replyText = `${i.value.trim()} ${w.text}`.trim()), i.focus()
+    }
+    f.append(mic)
+  }
+  f.onsubmit = e => {
+    e.preventDefault()
+    if (!i.value.trim() || i.disabled) return
+    i.disabled = true
+    void bridge?.reply(c.key, i.value).then(r => {
+      i.disabled = false
+      if (r.error) return void (note.textContent = r.error)
+      replying = replyText = ''
+      f.replaceChildren(el('span', 'Sent', 'reply-note'))
+    })
+  }
+  const box = el('div', '', 'reply-box')
+  box.append(f, note)
+  return box
 }
 const seen = new Set<string>() // cards already drawn (key and time): only a new one slides in
 const id = (c: Card) => `${c.key}@${c.at}`
@@ -89,7 +156,7 @@ function explainEl(c: Card) {
   return row
 }
 
-function cardEl(c: Card) {
+function cardEl(c: Card, voice = false) {
   const box = el('div', '', `card ${c.tone}${seen.has(id(c)) ? '' : ' new'}`)
   const x = el('button', '×', 'x')
   x.title = 'Close (Esc)'
@@ -128,8 +195,18 @@ function cardEl(c: Card) {
   foot.append(el('span', c.error ?? (waits ? (c.actions.length ? 'Waiting for you' : `Waiting for you: ${c.tab ? 'its tab' : 'Laki'} has the choices`) : time(c.at)), c.error ? 'err' : ''))
   const open = el('button', c.tab ? 'Open tab' : 'Open Laki', 'open')
   open.onclick = () => bridge?.open(c.key)
+  if (inbox && c.reply && replying !== c.key) {
+    const r = el('button', 'Reply', 'open')
+    r.onclick = () => {
+      if (replying !== c.key) (replying = c.key), (replyText = ''), recDrop()
+      box.replaceWith(cardEl(c, voice))
+      document.querySelector<HTMLInputElement>('.reply input')?.focus()
+    }
+    foot.append(r)
+  }
   foot.append(open)
   box.append(foot)
+  if (inbox && c.reply && replying === c.key) box.append(replyEl(c, voice))
   return box
 }
 
@@ -140,12 +217,16 @@ bridge?.onCards((cards, colors, sum) => {
   const shut = el('button', `Close all ${cards.length}`, 'open')
   shut.onclick = () => bridge.closeAll()
   all.append(shut)
-  document.body.replaceChildren(...(cards.length > 1 && !inbox ? [all] : []), ...cards.map(cardEl), ...(inbox ? [...(cards.length ? [] : [el('div', 'Nothing waits on you', 'empty')]), newTask(), ...(sum?.today ? [todayEl(sum.today)] : [])] : []))
+  const typing = document.activeElement?.closest('.reply') // a reply being typed: its focus kept as the list is drawn again
+  if (!cards.some(c => c.key === replying && c.reply)) (replying = replyText = ''), recDrop() // it's at work again, or gone
+  document.body.replaceChildren(...(inbox ? [quietEl(sum?.quiet)] : []), ...(cards.length > 1 && !inbox ? [all] : []), ...cards.map(c => cardEl(c, !!sum?.voice)), ...(inbox ? [...(cards.length ? [] : [el('div', 'Nothing waits on you', 'empty')]), newTask(), ...(sum?.today ? [todayEl(sum.today)] : [])] : []))
+  if (typing) document.querySelector<HTMLInputElement>('.reply input')?.focus()
   const now = new Set(cards.map(id))
   for (const c of now) seen.add(c)
   for (const t of seen) if (!now.has(t)) seen.delete(t)
   bridge.size(document.body.scrollHeight) // now: a hidden window gets no animation frames
 })
+if (inbox) new ResizeObserver(() => bridge?.size(document.body.scrollHeight)).observe(document.body) // a Reply opened, a note under it: the popover fits
 
 addEventListener('keydown', e => {
   if (inbox && e.key === 'Escape') return bridge?.closeAll()

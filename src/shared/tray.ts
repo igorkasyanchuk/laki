@@ -118,13 +118,15 @@ export function trayBitmap(state: TrayState, o: { quiet?: boolean; drop?: boolea
 // the menu bar's Inbox (Settings › General › Menu bar click: Inbox; main's inbox window, ask.html?window=inbox): what
 // it lists, from the view as drawn (Recording mode's private workspaces already out). The agents waiting on you first,
 // the oldest first, each with its question and its menu's choices (9 at most: keys 1-9), then the ones at work, 3 at
-// most; muted and archived workspaces aside, as the Dock's count
+// most, then the ones that finished (done, idle), the newest first, 3 at most: a quick reply each; muted and archived
+// workspaces aside, as the Dock's count
 // an ask's as the cards on screen have it: its Edit's or Write's diff, explain (a command's ?, Laki AI on), each standing
 // choice's scope (its words, whole: the card shows the rule and warns on a broad one)
 // at: the ask's own time (Ask.at): which ask a card is, as a tab asks one after another (an explanation is that ask's)
-export type InboxItem = { tab: string; title: string; body: string; kind: 'ask' | 'working'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; at?: number }
+export type InboxItem = { tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; at?: number }
 export const INBOX_ASKS = 9
 export const INBOX_WORKING = 3
+export const INBOX_DONE = 3
 export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: string) => string | undefined = () => undefined, explain = false): InboxItem[] {
   const ws = new Map(view.workspaces.map(w => [w.id, w]))
   const tabs = view.tabs.filter(t => t.kind === 'agent' && !t.muted && ws.has(t.workspace) && !ws.get(t.workspace)!.muted && !ws.get(t.workspace)!.archived)
@@ -138,5 +140,10 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: str
     .filter(t => t.status === 'running')
     .slice(0, INBOX_WORKING)
     .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Working').slice(0, 120), kind: 'working' }))
-  return [...asks, ...working]
+  const done = tabs
+    .filter(t => t.done && t.status !== 'running' && t.status !== 'waiting')
+    .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
+    .slice(0, INBOX_DONE)
+    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done' }))
+  return [...asks, ...working, ...done]
 }

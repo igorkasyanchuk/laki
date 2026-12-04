@@ -97,7 +97,7 @@ contextBridge.exposeInMainWorld('laki', {
   panelFloating: (): Promise<boolean> => ipcRenderer.invoke('panel-floating'), // whether it is (opened again if it was at quit)
   onPanelFloating: (cb: (on: boolean) => void) => ipcRenderer.on('panel-floating', (_e, on: boolean) => cb(on)),
   // the Dock's count (agents that need a look) and the menu bar's item: the same count, those tabs, whether it's shown
-  badge: (n: number, items?: { tab: string; label: string }[], tray?: boolean, recording?: boolean, state?: object, progress?: number, inbox?: object[], sum?: { today: string }) => ipcRenderer.send('badge', n, items, tray, recording, state, progress, inbox, sum), // inbox: the menu bar's Inbox (tray.ts inboxOf), with Menu bar click: Inbox; sum: its Today line // state: Q8's (shared/tray.ts stateOf)
+  badge: (n: number, items?: { tab: string; label: string }[], tray?: boolean, recording?: boolean, state?: object, progress?: number, inbox?: object[], sum?: { today?: string; quiet?: object }) => ipcRenderer.send('badge', n, items, tray, recording, state, progress, inbox, sum), // inbox: the menu bar's Inbox (tray.ts inboxOf), with Menu bar click: Inbox; sum: its Today line // state: Q8's (shared/tray.ts stateOf)
   handoff: (r: { url?: string; via?: string; host?: string } | null) => ipcRenderer.send('handoff', r), // Handoff's address (main's handoffUrl checks it)
   onDeepLink: (cb: (url: string) => void) => {
     ipcRenderer.on('deep-link', (_e, url: string) => cb(url))
@@ -193,7 +193,7 @@ contextBridge.exposeInMainWorld('laki', {
   },
   // cards on screen (ask.html): the cards in, the page's height, a choice, ×, Close all and Open out (by each card's key)
   ask: {
-    onCards: (cb: (cards: object[], colors: Record<string, string>, sum?: { today: string }) => void) => ipcRenderer.on('ask-cards', (_e, cards, colors, sum) => cb(cards, colors, sum)),
+    onCards: (cb: (cards: object[], colors: Record<string, string>, sum?: { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean }) => void) => ipcRenderer.on('ask-cards', (_e, cards, colors, sum) => cb(cards, colors, sum)),
     size: (h: number) => ipcRenderer.send('ask-size', h),
     act: (key: string, i: number): Promise<void> => ipcRenderer.invoke('ask-act', key, i),
     explain: (key: string): Promise<void> => ipcRenderer.invoke('ask-explain', key), // a command ask's ? (Laki AI's words, on the card)
@@ -202,6 +202,9 @@ contextBridge.exposeInMainWorld('laki', {
     open: (key: string) => ipcRenderer.send('ask-open', key),
     newTask: (text: string) => ipcRenderer.send('inbox-new', text), // the menu bar's Inbox: New task…, the quick bar with it
     usage: () => ipcRenderer.send('inbox-usage'), // its Today line: the Usage page
+    quiet: (minutes: number) => ipcRenderer.send('inbox-quiet', minutes), // its Quiet: 30, 60 minutes, End (0)
+    reply: (key: string, text: string): Promise<{ error?: string }> => ipcRenderer.invoke('inbox-reply', key, text), // a finished one's quick reply, Laki's window left as it is
+    voiceText: (audio: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('inbox-voice', audio), // its mic (Settings › Voice: Cloud)
   },
   // the screenshot's editor window (annotate.html): the picture in, the drawn one and a note out
   annotate: {

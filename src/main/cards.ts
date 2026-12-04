@@ -74,7 +74,7 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
 // no focus taken, a click lands at once), stacked, the newest on top. key: one per tab (its ask, its finish: the newer
 // replaces it), else its own. An ask stays until it's answered there or anywhere else (asking: the tabs still
 // waiting), any card until it's opened or closed (×, Close all)
-export type Card = { key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
+export type Card = { key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
 const CARD_W = 380
 export let cards: Card[] = []
@@ -112,7 +112,7 @@ const cardOf = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent, key: unk
 const INBOX_W = 360
 export let inboxWin: BrowserWindow | null = null
 let inboxList: Card[] = []
-let inboxSum: { today: string } | undefined // its Today line (the app window's: costs on, not in Recording mode)
+let inboxSum: { today?: string; quiet?: { until: number; open?: true }; voice?: true } = {} // its Today line (the app window's: costs on, not in Recording mode), Quiet's state, its mic (Settings › Voice: Cloud)
 let inboxShow = false // opened by a click: shown at its next size (the page's), not on every list update
 let inboxHid = 0 // when the blur hid it: the tray's own click (which blurred it) doesn't open it again
 export let barInbox = false
@@ -127,7 +127,7 @@ export function inboxCards(items: unknown, was: Card[] = []): Card[] {
     if (!i || typeof i !== 'object' || typeof i.tab !== 'string') return []
     const ask = i.kind === 'ask'
     const actions = ask && Array.isArray(i.options) ? i.options.slice(0, 9).filter((o: { n?: unknown; label?: unknown }) => Number.isInteger(o?.n) && typeof o.label === 'string').map((o: { n: number; label: string; scope?: unknown }) => ({ text: o.label.slice(0, 80), n: o.n, label: o.label, ...(typeof o.scope === 'string' && o.scope && { scope: o.scope.slice(0, 600) }) })) : []
-    const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : 'info', at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...(ask && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }) }
+    const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : i.kind === 'done' ? 'ok' : 'info', ...(i.kind === 'done' && { reply: true }), at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...(ask && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }) }
     const old = c.explain && c.askAt ? was.find(x => x.key === c.key && x.askAt === c.askAt && x.said) : undefined // the same ask's, a ? under way too: its answer finds it (ask-explain)
     return [old ? { ...c, said: old.said } : c]
   })
@@ -152,19 +152,37 @@ let lastInboxKey = ''
 export function inboxSet(inbox: unknown, sum?: unknown) {
   barInbox = mac && Array.isArray(inbox) // Menu bar click: Inbox (macOS: a tray's left and right clicks are its own)
   const today = sum && typeof sum === 'object' ? str((sum as { today?: unknown }).today, 60) : ''
-  const key = barInbox ? JSON.stringify([inbox, today]) : ''
+  const q = sum && typeof sum === 'object' ? (sum as { quiet?: { until?: unknown; open?: unknown } }).quiet : undefined
+  const quiet = q && typeof q.until === 'number' && Number.isFinite(q.until) ? { until: q.until, ...(q.open === true && { open: true as const }) } : undefined
+  const key = barInbox ? JSON.stringify([inbox, today, quiet, floats.cloudVoice === true]) : ''
   if (key === lastInboxKey) {
     if (!barInbox) inboxHide()
     return
   }
   lastInboxKey = key
   inboxList = inboxCards(inbox, inboxList)
-  inboxSum = today ? { today } : undefined
+  inboxSum = { ...(today && { today }), ...(quiet && { quiet }), ...(floats.cloudVoice === true && { voice: true as const }) }
   if (inboxWin?.isVisible()) sendInbox()
   else if (!barInbox) inboxHide()
 }
 // its Today line: the Usage page in Laki's window
 ipcMain.on('inbox-usage', e => inboxSender(e) && (inboxHide(), openLink('laki://usage')))
+// Quiet: Do not disturb for 30 minutes or an hour, or End (0)
+ipcMain.on('inbox-quiet', (e, m: unknown) => inboxSender(e) && (m === 30 || m === 60 || m === 0) && void rpc('dndSet', m ? { minutes: m } : { off: true }).catch(() => {}))
+// a finished one's quick reply: to its agent (the daemon's send), from here: Laki's window not brought up
+ipcMain.handle('inbox-reply', async (e, key: unknown, text: unknown) => {
+  const c = cardOf(e, key)
+  if (!inboxSender(e) || !c?.reply) return { error: 'not one to reply to' }
+  const t = str(text, 20001).trim()
+  if (!t || t.length > 20000) return { error: t ? 'too long: 20,000 characters at most' : 'nothing to send' }
+  return rpc('send', { target: c.tab, text: t }).then(() => ({}), (err: Error) => ({ error: err.message }))
+})
+// its mic (Settings › Voice: Cloud): what was said, written down by the daemon (voiceText)
+ipcMain.handle('inbox-voice', async (e, audio: unknown) => {
+  if (!inboxSender(e) || floats.cloudVoice !== true) return { error: 'Settings › Voice: Cloud is off' }
+  if (typeof audio !== 'string' || !audio || audio.length > 25_000_000) return { error: 'no recording' }
+  return rpc<{ text: string }>('voiceText', { audio }).catch((err: Error) => ({ error: err.message }))
+})
 // New task…: the quick bar with what was typed
 ipcMain.on('inbox-new', (e, text: unknown) => inboxSender(e) && (inboxHide(), quickWin(str(text, 20000).trim() || undefined)))
 // its height (the page's, every card in it), kept to the screen; bottom right of the work area

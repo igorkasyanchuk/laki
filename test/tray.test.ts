@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'
-import { bounceOf, dockProgress, hhmm, INBOX_ASKS, INBOX_WORKING, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
+import { bounceOf, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
 
 const tab = (o: object) => ({ id: Math.random().toString(36).slice(2), workspace: 'w1', kind: 'agent', status: 'idle', done: false, ...o }) as any
 const view = (tabs: any[], workspaces: any[] = [{ id: 'w1' }]) => ({ tabs, workspaces }) as any
@@ -169,6 +169,19 @@ test('inboxOf: the asks first, oldest first, with their choices; then 3 at work;
   const many = inboxOf(view(Array.from({ length: 20 }, (_, i) => tab({ id: 'q' + i, status: 'waiting' }))))
   assert.equal(many.length, INBOX_ASKS)
   assert.deepEqual(inboxOf(view([tab({ status: 'idle' })])), [])
+})
+
+test('inboxOf: then the finished ones (done, idle), the newest first, 3 at most: a Reply each; one at work or waiting again is not one', () => {
+  const tabs = [
+    ...Array.from({ length: 5 }, (_, i) => tab({ id: 'd' + i, status: 'idle', done: true, needAt: i, progress: { pct: 100, note: `Did  ${i}` } })),
+    tab({ id: 'w', status: 'waiting', done: true }),
+    tab({ id: 'r', status: 'running', done: true }),
+    tab({ id: 'i', status: 'idle' }),
+  ]
+  const l = inboxOf(view(tabs, [{ id: 'w1', name: 'login' }]))
+  assert.deepEqual(l.map(i => `${i.tab}:${i.kind}`), ['w:ask', 'r:working', 'd4:done', 'd3:done', 'd2:done'])
+  assert.equal(l.filter(i => i.kind === 'done').length, INBOX_DONE)
+  assert.equal(l[2].body, 'Did 4')
 })
 
 test("inboxOf: an ask as the cards on screen have it: an Edit's diff, a command's ? (Laki AI on), each standing choice's scope", () => {
