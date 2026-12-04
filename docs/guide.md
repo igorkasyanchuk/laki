@@ -706,6 +706,9 @@ selected workspace's PR is in the status bar.
   changes do; *Again* asks anew. It reads the branch's changes (or *Uncommitted*), not *PR #n*'s, and only on your click.
   The ⋯ by *Again*: *Copy as Markdown* (for a PR description), *Export as Markdown* or *Export as HTML* (one page, no
   scripts): every step, its reason, what to read with care and its files, *Everything else* last; no Laki AI call.
+  ▶ *Play*, beside it, reads the steps aloud (what changed, why it comes there, what to read with care; files by the
+  words in their names, never a path letter by letter) and shows each step's changes as it reads it, for a big diff
+  hands-free: ⏸ pauses, ⏮ ⏭ go a step, ⏹ stops, a click on a step reads that one, and *Step 2 of 5* says where it is.
   Kept on this Mac. It reads the diff again as the workspace's files change, keeping your place and comments.
   The files show as a tree by folder unless you pick the list (the List | Tree switch over them, remembered): each
   folder folds with a click, says how many of its files are viewed and has a *Viewed* box for all of them; its right

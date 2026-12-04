@@ -16,7 +16,8 @@
 import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent } from 'react'
 import type { Blame, PR } from '../../shared/types'
 import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
-import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc } from '../../shared/walk'
+import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
+import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
 import { HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, DiffRows, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
@@ -242,6 +243,27 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     setShown([...new Set(walk.steps[i].hunks.map(h => h.file))], true)
     requestAnimationFrame(() => body.current?.scrollTo({ top: 0 }))
   }
+  // ▶ Play: the steps read aloud (walk.ts walkSpoken: written for listening; say.ts utter: a voice of their language),
+  // each picked as it's read, the next as one ends; Pause holds the voice, ⏮ ⏭ go a step, a click on a step reads that
+  // one; the steps asked again, the tab closed or the last read: it stops. Whatever else Laki was saying stops first
+  const [reading, setReading] = useState<{ i: number; paused: boolean } | null>(null)
+  const voice = useRef<SpeechSynthesisUtterance>(undefined)
+  const readStop = () => ((voice.current = undefined), speechSynthesis.cancel(), setReading(null))
+  const readStep = (i: number) => {
+    if (!walk || i < 0 || i >= walk.steps.length) return readStop()
+    hush()
+    pickStep(i)
+    const u = (voice.current = utter(walkSpoken(walk.steps[i], i, walk.steps.filter(x => !x.rest).length)))
+    u.onend = () => voice.current === u && readStep(i + 1)
+    u.onerror = e => voice.current === u && e.error !== 'interrupted' && e.error !== 'canceled' && readStop()
+    setReading({ i, paused: false })
+    speechSynthesis.speak(u)
+  }
+  const readPause = () => reading && (reading.paused ? speechSynthesis.resume() : speechSynthesis.pause(), setReading({ ...reading, paused: !reading.paused }))
+  useEffect(() => {
+    setReading(null)
+    return () => void (voice.current && ((voice.current = undefined), speechSynthesis.cancel()))
+  }, [walk])
   const seeStep = (i: number, on: boolean) => {
     if (!walk) return
     const next = on ? [...new Set([...seenSteps, i])] : seenSteps.filter(x => x !== i)
@@ -758,8 +780,18 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           {walk && walkOk && stepsOn ? (
             <div className="fr-steps">
               <div className="fr-viewed muted small">
+                <span className="fr-play">
+                  <IconButton icon={reading && !reading.paused ? 'pauseCircle' : 'playCircle'} title={!reading ? 'Play: Laki reads each step aloud and shows its changes as it goes' : reading.paused ? 'Go on reading' : 'Pause'} on={!!reading} onClick={() => (reading ? readPause() : readStep(step ?? 0))} />
+                  {reading && (
+                    <>
+                      <IconButton icon="skipBack" title="Previous step" onClick={() => readStep(Math.max(0, reading.i - 1))} />
+                      <IconButton icon="skipForward" title="Next step" onClick={() => readStep(reading.i + 1)} />
+                      <IconButton icon="stopCircle" title="Stop reading" onClick={readStop} />
+                    </>
+                  )}
+                </span>
                 <span className="grow">
-                  {seenSteps.length} of {walk.steps.length} steps viewed
+                  {reading ? (walk.steps[reading.i]?.rest ? REST : `Step ${reading.i + 1} of ${walk.steps.filter(x => !x.rest).length}`) : `${seenSteps.length} of ${walk.steps.length} steps viewed`}
                 </span>
                 <button type="button" className="link small" onClick={() => !walking && !walkWhy && walkAsk(true)} aria-disabled={walking || !!walkWhy || undefined} data-tip={walkWhy ?? 'Laki AI puts the changes in steps again'}>
                   {walking ? 'Reading…' : 'Again'}
@@ -772,7 +804,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                 const risky = [...new Set(x.hunks.flatMap(h => (h.risky ? [h.risky] : [])))]
                 const n = new Set(x.hunks.map(h => h.file)).size
                 return (
-                  <div key={i} className={`sp-row fr-step ${step === i ? 'sel' : ''} ${seenSteps.includes(i) ? 'fr-done' : ''}`} {...act(() => pickStep(step === i ? null : i))} data-tip={step === i ? 'Click: every change again' : undefined}>
+                  <div key={i} className={`sp-row fr-step ${step === i ? 'sel' : ''} ${seenSteps.includes(i) ? 'fr-done' : ''} ${reading?.i === i ? 'fr-reading' : ''}`} {...act(() => (reading ? readStep(i) : pickStep(step === i ? null : i)))} data-tip={reading ? 'Click: read this step' : step === i ? 'Click: every change again' : undefined} aria-current={reading?.i === i ? 'step' : undefined}>
                     <span className="fr-step-n">{x.rest ? '…' : i + 1}</span>
                     <span className="fr-step-text">
                       <span className="fr-step-title">{x.title}</span>

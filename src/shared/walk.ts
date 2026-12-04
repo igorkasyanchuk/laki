@@ -215,3 +215,30 @@ export const walkFresh = (w: Walk | null | undefined): w is Walk => {
   const rest = w?.steps.find(s => s.rest)?.hunks.length ?? 0
   return !!w && all > 0 && rest * 4 <= all
 }
+// ▶ Play (FullReview's): a step as said aloud, written for listening: its place, title and why, the files by the words
+// in their names (src/cache/readPath.ts: "read path"; never a path letter by letter), at most three, and what to read
+// with care. test/walk.test.ts
+const said = (file: string) =>
+  file
+    .slice(file.lastIndexOf('/') + 1)
+    .replace(/^\.+/, '')
+    .replace(/\.(test|spec)(?=\.)/, ' test')
+    .replace(/\.[^.]+$/, '')
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .replace(/[-_.]+/g, ' ')
+    .trim()
+    .toLowerCase() || file
+export function walkSpoken(s: WalkStep, i: number, n: number): string {
+  const files = [...new Set(s.hunks.map(h => said(h.file)))]
+  const names = files.length > 3 ? `${files.slice(0, 3).join(', ')} and ${files.length - 3} more` : files.length > 1 ? `${files.slice(0, -1).join(', ')} and ${files.at(-1)}` : (files[0] ?? '')
+  const care = [...new Set(s.hunks.flatMap(h => (h.risky ? [h.risky] : [])))]
+  const end = (x: string) => (x = x.trim()) && `${x[0].toUpperCase()}${x.slice(1)}${/[.!?]$/.test(x) ? '' : '.'}` // a sentence each
+  return [
+    s.rest ? `Last, ${REST.toLowerCase()}.` : `Step ${i + 1} of ${n}. ${end(s.title)}`,
+    end(s.why),
+    `${s.hunks.length === 1 ? 'One change' : `${s.hunks.length} changes`}${names ? ` in ${names}` : ''}.`,
+    care.length ? `Read with care: ${care.join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}

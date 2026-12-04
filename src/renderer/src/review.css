@@ -65,6 +65,10 @@ html[data-glide] .fr-cols { transition: grid-template-columns var(--t-spring-sof
 .fr-step-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .fr-step-title { font-weight: 600; }
 .fr-step.fr-done .fr-step-text { opacity: 0.55; }
+/* ▶ Play (FullReview's readStep): the controls, and the step being read */
+.fr-play { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.fr-step.fr-reading { box-shadow: inset 3px 0 0 var(--accent); }
+.fr-step.fr-reading .fr-step-n { color: var(--accent-ink); }
 .fr-risk { flex: none; color: var(--waiting); }
 .fr-care { display: flex; padding: var(--sp-3) var(--sp-4) 0; } /* Read with care (n): the files riskOf marks, a chip over the list */
 .fr-care .seg button { display: inline-flex; align-items: center; gap: var(--sp-2); }

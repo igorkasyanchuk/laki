@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fileRisk, hunkKey, hunksOf, REST, riskOf, risksOf, type Walk, WALK_MAX, walkCheck, walkFold, walkFresh, walkInput, walkMd, walkPrompt, walkWithout, type WalkStep } from '../src/shared/walk.ts'
+import { fileRisk, hunkKey, hunksOf, REST, riskOf, risksOf, type Walk, WALK_MAX, walkCheck, walkFold, walkFresh, walkInput, walkMd, walkPrompt, walkSpoken, walkWithout, type WalkStep } from '../src/shared/walk.ts'
 import { fresh, openrouter, reply, until } from './helpers.ts'
 
 const DIFF = [
@@ -318,4 +318,13 @@ test('walkDoc: a Walk through as Markdown or one HTML page, no scripts, escaped'
   assert.doesNotMatch(html, /<script|<first>|web <b>/, 'no scripts; the words escaped')
   assert.match(html, /default-src 'none'/)
   assert.match(html, /<h2>1\. The schema &#60;first&#62;<\/h2><p>the rest builds on it<\/p><p class="care"><b>Read with care:<\/b> a migration<\/p><ul><li><code>db\/migrate\/1\.rb<\/code> \(lines 1, 40\)<\/li><\/ul>/)
+})
+
+test('walkSpoken: a step written for listening: its place, title and why, files by the words in their names, care', () => {
+  const s: WalkStep = { title: 'The read path checks the cache first', why: 'reads go to the cache before the database', hunks: [{ file: 'src/cache/readPath.ts', start: 3 }, { file: 'src/cache/read_path.test.ts', start: 9 }, { file: 'db/migrate/20261204_cache.sql', start: 1, risky: 'a migration' }, { file: 'src/cache/readPath.ts', start: 40 }] }
+  assert.equal(walkSpoken(s, 1, 5), 'Step 2 of 5. The read path checks the cache first. Reads go to the cache before the database. 4 changes in read path, read path test and 20261204 cache. Read with care: a migration.')
+  const many = { ...s, why: '', hunks: ['a/one.ts', 'b/two.ts', 'c/three.ts', 'd/four.ts', 'e/five.ts'].map(file => ({ file, start: 1 })) }
+  assert.equal(walkSpoken(many, 0, 3), 'Step 1 of 3. The read path checks the cache first. 5 changes in one, two, three and 2 more.')
+  assert.equal(walkSpoken({ title: REST, why: '', rest: true, hunks: [{ file: '.github/workflows/CI.yml', start: 0 }] }, 3, 3), 'Last, everything else. One change in ci.')
+  assert.doesNotMatch(walkSpoken(s, 1, 5), /\/|\.ts\b/, 'no path read letter by letter')
 })

@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Wait for background work (Settings › Notifications, off by default): a turn that ends while its background shells still run says Working in the background and tells you it's done once they end
+- Listen to a Walk through: ▶ Play in the Review tab reads each step aloud and shows its changes as it goes, with pause and previous or next step
 - Math in answers: LaTeX between `$$` shows as a typeset formula with Copy LaTeX, and `$…$` inside a sentence; prices like "$5 and $10" stay text
 - Outbound proxy (Settings › General): Laki's own requests (plan limits, prices, Laki AI, update checks, phone pushes) go through a proxy you type in, at once, without starting Laki again; if it's down they fail and say so
 - A project whose folder was moved or renamed says so, with Change folder (its worktrees and chats kept), Check again and Remove project; a moved worktree gets Choose folder

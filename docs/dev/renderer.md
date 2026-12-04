@@ -1397,7 +1397,10 @@ it's gone). A note without the fields is drawn as before.
 
 Walk through's ⋯ (FullReview's `walkSave`): walk.ts `walkDoc` as Markdown (copied, or a download) or one HTML page
 (a CSP of `default-src 'none'`, no scripts, every word escaped), a download through `<a download>` (Electron's save
-dialog); test/walk.test.ts.
+dialog); test/walk.test.ts. Its ▶ Play (`readStep`): each step's walk.ts `walkSpoken` (its place, title, why, at most three
+files by the words of their names, what to read with care) through say.ts `utter` (a voice of its language; `hush`
+first), the step picked as it's read (`pickStep`), the next on `onend`; `readPause` is speechSynthesis' pause and
+resume; a new walk or the tab's close cancels it; the step read has `.fr-reading` (review.css).
 Walk through (R13): the Review tab head's *Walk through* (ReviewApi's `walk`, App's `reviewApi`: the daemon's
 `reviewSteps`, `review.steps` cap; `walkOff`: Laki AI is off, the button says so; on *PR #n* it says to pick Branch, the
 daemon's diff being the branch's or Uncommitted's). The daemon (ai.ts `reviewSteps`) reads the diff (files.ts `diff`),
