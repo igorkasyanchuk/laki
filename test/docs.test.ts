@@ -2,6 +2,7 @@
 // and the themes count in docs/features.md and docs/guide.md (no daemon: in test:fast)
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { builtinModules } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, REMOTE_KEYS } from '../src/daemon/gates.ts'
@@ -129,6 +130,31 @@ test(`rpcAny and callAny: ${RPC_ANY_MAX} uses at most`, () => {
   }
   walk(src)
   assert.ok(n <= RPC_ANY_MAX, `${n} uses of rpcAny or callAny in src, the ceiling ${RPC_ANY_MAX}: call rpc or call by a name the typecheck knows, or raise RPC_ANY_MAX on purpose`)
+})
+
+// every bare import in src (static, dynamic, require; a package's subpath counts as the package) is one package.json
+// names, or node's own or electron: one that only arrives through another package (katex through mermaid) must be named
+// too, so an update of that one can't take it away. ObjC.import(…) in JXA strings isn't one
+test("src imports only packages package.json names", () => {
+  const pkg = JSON.parse(read('package.json'))
+  const have = new Set([...Object.keys(pkg.dependencies), ...Object.keys(pkg.devDependencies), ...Object.keys(pkg.optionalDependencies), 'electron', ...builtinModules])
+  const src = new URL('../src/', import.meta.url).pathname
+  const bad: string[] = []
+  const walk = (d: string) => {
+    for (const f of readdirSync(d)) {
+      const p = join(d, f)
+      if (statSync(p).isDirectory()) walk(p)
+      else if (/\.[cm]?[tj]sx?$/.test(f))
+        for (const m of readFileSync(p, 'utf8').matchAll(/^\s*(?:import|export)\b[^;'"`]*?\bfrom\s*['"]([^'"\s]+)['"]|^\s*import\s*['"]([^'"\s]+)['"]|(?<![.\w])(?:import|require)\(\s*['"]([^'"\s]+)['"]\s*\)/gm)) {
+          const spec = (m[1] ?? m[2] ?? m[3]).replace(/\?.*$/, '')
+          if (/^[./]/.test(spec) || spec.startsWith('node:')) continue
+          const name = spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/')
+          if (!have.has(name)) bad.push(`${p.slice(src.length)}: ${spec}`)
+        }
+    }
+  }
+  walk(src)
+  assert.deepEqual(bad, [], "name each in package.json (the version the lock already has), or don't import it")
 })
 
 // SECURITY.md's paragraph on what settings an agent can change, by their names in Settings, against gates.ts

@@ -1014,7 +1014,7 @@ are tested in `test/units-more.test.ts`.
   `dbWorker.ts`: 256 MB, 5 s); Copy as CSV. ponytail: no editing yet, nor a host's database. Math: `shared/markdown.ts`
   reads Pandoc's dollar rules (`inline`'s `math`, `display` for `$$…$$` in a sentence; `parse`'s `math` block for `$$`
   on lines of its own, no blank line inside: `mathBlock`; `texOf` as written, what `markdownHtml` and `cellText` give);
-  `MarkdownView.tsx` `MathTex` draws it with KaTeX (`katex`, already here through mermaid, its CSS and
+  `MarkdownView.tsx` `MathTex` draws it with KaTeX (`katex`, the copy mermaid takes, named in package.json's devDependencies at the same version; its CSS and its fonts, bundled files, and
   `katex/contrib/copy-tex` imported on the first formula: out of the first load), `trust: false`, `throwOnError` (an error:
   the TeX as written, the error its tip); `MathBlock` is the card (`.md-math`, Copy LaTeX). ```` ```mermaid ```` blocks: `MarkdownView.tsx` `Mermaid`, the `mermaid` package imported on first use
   (`securityLevel: strict`), each chart an `<img>` of its SVG (inline, a brainstorm's 50 were 18k nodes that every

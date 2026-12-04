@@ -5,7 +5,7 @@ Laki is MIT (`LICENSE`). The app bundles open-source packages, each under its ow
 - **Electron** (MIT, https://github.com/electron/electron/blob/main/LICENSE) and the **Chromium** and Node.js it
   embeds (their notices: Electron's `LICENSES.chromium.html`, in each Electron release's zip).
 - **MIT or ISC**: most of the rest (about 170 packages), among them React, xterm.js and its addons, node-pty, ws,
-  Mantine, React Flow, mermaid, html-to-image.
+  Mantine, React Flow, mermaid, html-to-image, KaTeX (MIT, its fonts too: Markdown's formulas, loaded only for one).
 - **MPL-2.0**: BlockNote (`@blocknote/core`, `@blocknote/react`, `@blocknote/mantine`), the Specs, Notes and To-dos
   editor. Its source: https://github.com/TypeCellOS/BlockNote. Laki uses it as published on npm, unchanged.
 - **MPL-2.0 or Apache-2.0**: DOMPurify (through mermaid).
