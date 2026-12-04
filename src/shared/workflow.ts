@@ -1246,6 +1246,7 @@ export type FlowWait =
   | { kind: 'retry'; until: number } // a bad exit's try again, at until
   | { kind: 'timer'; until: number; from?: number } // from: when it began to wait; W9: a wait block's time: it goes on at until (absolute: a restart keeps it), holding nothing meanwhile
   | { kind: 'limit'; tab: string; until?: number }
+  | { kind: 'slot'; block: string; again?: boolean } // back from a wait that freed its at once: slot (FREES), none free yet: it enters block when one is, ahead of the queued runs
   | { kind: 'hold'; again?: boolean; end?: string } // Pause after this block: parked before cur (again: its retry, not a new visit), or before the run's end (end: finish's words)
   | { kind: 'agent-ask'; tab: string; question: string; options: string[]; ns: number[]; used?: number } // its agent asks (a permission prompt): options its menu's choices (ns: their numbers), then Stop the run
 export type FlowRun = {

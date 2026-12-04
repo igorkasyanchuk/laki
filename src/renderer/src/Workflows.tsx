@@ -51,10 +51,10 @@ const H = 58
 const RUNS_SHOWN = 12
 const KIND_COLOR: Record<BlockKind, string> = { start: 'teal', agent: 'purple', llm: 'red', decide: 'yellow', popup: 'teal', webhook: 'brown', run: 'blue', choice: 'yellow', case: 'yellow', ask: 'orange', action: 'green', wait: 'pink', save: 'lime', extension: 'teal', parallel: 'blue', each: 'blue', call: 'teal', end: 'gray' }
 const STATUS_WORDS: Record<string, string> = { queued: 'queued', running: 'running', waiting: 'asks you', paused: 'paused', done: 'done', stopped: 'stopped', failed: 'failed' }
-const statusWords = (r: { status: string; hold?: number; wait?: FlowRun['wait'] }) => (r.hold ? 'pausing' : r.wait?.kind === 'timer' && r.status === 'waiting' ? `waiting until ${untilWords(r.wait.until)}` : STATUS_WORDS[r.status]) // Pause after this block, asked: its block finishing
+const statusWords = (r: { status: string; hold?: number; wait?: FlowRun['wait'] }) => (r.hold ? 'pausing' : r.wait?.kind === 'timer' && r.status === 'waiting' ? `waiting until ${untilWords(r.wait.until)}` : r.wait?.kind === 'slot' ? 'waiting for a slot' : STATUS_WORDS[r.status]) // Pause after this block, asked: its block finishing
 // W9: a wait block's end, short: Thu 18:00 (today's: 18:00)
 const untilWords = (t: number) => new Date(t).toLocaleString([], new Date(t).toDateString() === new Date().toDateString() ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-export const asksYou = (r: { status: string; wait?: FlowRun['wait'] }) => r.status === 'waiting' && r.wait?.kind !== 'timer' // a wait for a time asks nothing
+export const asksYou = (r: { status: string; wait?: FlowRun['wait'] }) => r.status === 'waiting' && r.wait?.kind !== 'timer' && r.wait?.kind !== 'slot' // a wait for a time or a slot asks nothing
 const atEnd = (r: { wait?: FlowRun['wait'] }) => r.wait?.kind === 'hold' && r.wait.end !== undefined // parked before the run's end: cur is the block it finished
 const same = (a: Sel | null | undefined, w: { id: string; source: WorkflowSource; project?: string }) => !!a && a.id === w.id && a.source === w.source && (a.project ?? '') === (w.project ?? '')
 const ended = (r: { status: FlowRun['status'] }) => FLOW_ENDED.includes(r.status)

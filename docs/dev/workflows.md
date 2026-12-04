@@ -129,11 +129,15 @@ on `RETRY_KINDS`, a run block's `retryOn` exit codes): `leave` hands a bad exit 
 in `r.tries` (cleared when the block is entered anew, not on a try), decides `retry`, says it, and waits
 (`RETRY_WAIT`: 10 s, then 60 s) as `wait` `{ kind: 'retry', until }`: a timer and `flowTick` (tests move the clock) both
 call `again` (`until` must match: an earlier timer never takes a later wait), `enter(r, b, true)` (no visit); `flowResume`
-leaves the wait to `flowTick`. Past `at once` (`going`: live and not queued) `flowStart` saves the run `queued`
+leaves the wait to `flowTick`. Past `at once` (`slotted`: live, not queued, and not in a wait of `FREES`: paused
+(`hold`), asking you (`ask`, `confirm`, `stuck`, `decide`) or waiting for a time (`timer`); entering one calls `freed`,
+a `next` on the next tick) `flowStart` saves the run `queued`
 (no workspace, `QUEUE_MAX` 20 per workflow, then refused) and returns it; `begin` is the `wsNew` and the start;
 `next` (from `finish`, `flowFirst` and `flowTick` in case) begins the first queued one of each workflow with a slot
 (`queueOrder`: Run First's `promoted`, the newest first, cleared as it starts; then the oldest), its `at once` the
-run's own copy. `flowResume` leaves queued ones (one cut short before its workspace: queued again);
+run's own copy. Back from a wait that freed its slot (`enter`, past the Pause check), a run whose workflow has none free
+waits `{ kind: 'slot', block, again }` (status `waiting`, its block not entered: no visit counted); `next` serves those
+first, the longest waiting first, before any queued run. `flowResume` leaves queued ones (one cut short before its workspace: queued again);
 `flowStop`/`flowForget` end one without a workspace; a schedule's run queues (core's skip while one is live stays).
 Parallel blocks (`parallel: all|any`, `children`: `PAR_MIN`-`PAR_MAX` of `PAR_KINDS`, run, llm and webhook, written
 indented under it as `  ## id` and its lines: `parse`'s `lineOf` takes a child's lines as a block's; `blockFile` writes

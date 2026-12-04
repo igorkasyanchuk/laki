@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A workflow run that waits for your answer, is paused or waits for a time no longer takes one of its Runs at once: another run goes meanwhile
 - A deleted workspace restored from the trash gets its agent tabs back, asleep: each picks up its old chat when you look at it
 - With an Outbound proxy set, pictures in pages and quota sources go through it too, never direct
 - An Outbound proxy's password is kept in the Keychain, not in Laki's state file; backups made before this update may still hold it

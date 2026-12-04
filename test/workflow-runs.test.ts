@@ -21,9 +21,29 @@ input: task
 next: gate
 
 ## gate
+run: while [ ! -f {{task}} ]; do sleep 0.1; done
+ok: end
+
+## end
+end: success
+`
+
+// at once: 1 while a run waits for you: its slot is free for another; answered, it waits for one again
+const PARK = `# Park
+runs in: worktree · session: new · at once: 1
+
+## start
+input: task
+next: gate
+
+## gate
 ask: Go on?
-- Done → end
+- Go → hold
 - Stop → stop
+
+## hold
+run: while [ ! -f {{task}} ]; do sleep 0.1; done
+ok: end
 
 ## end
 end: success
@@ -132,7 +152,7 @@ test('workflow runs: a block past its max asks you, Try again or Stop; at once; 
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { workflows: true })
-  await rig.rpc('flowSave', { id: 'fails', text: '# Fails\nruns in: main · at once: 1\n\n## start\ninput: task\nnext: t\n\n## t\nrun: echo nope; exit 3\nok: end\nfail: t\nmax: 2\n\n## end\nend: success\n' })
+  await rig.rpc('flowSave', { id: 'fails', text: '# Fails\nruns in: main · at once: 1\n\n## start\ninput: task\nnext: t\n\n## t\nrun: sleep 0.5; echo nope; exit 3\nok: end\nfail: t\nmax: 2\n\n## end\nend: success\n' })
   const run = await rig.rpc('flowStart', { workflow: 'fails', project: p.id, task: 'x' })
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === run.ws).kind, 'local', 'runs in: main')
   const second = await rig.rpc('flowStart', { workflow: 'fails', project: p.id, task: 'y' })
@@ -308,17 +328,18 @@ test('workflow queue: past at once a run is queued, no workspace; it starts as a
   await rig.rpc('settingsSet', { workflows: true })
   await rig.rpc('flowSave', { id: 'queue', text: QUEUE })
   const get = (id: string) => rig.rpc('flowGet', { id })
-  const a = await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: 'first' })
+  const go = (k: string) => join(rig.home, `go-${k}`) // its gate's file: there, the run goes on
+  const a = await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: go('a') })
   assert.ok(a.ws)
-  await until(async () => (await get(a.id)).status === 'waiting', 'a asks')
-  const b = await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: 'second' })
+  await until(async () => (await get(a.id)).cur === 'gate', 'a at its gate')
+  const b = await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: go('b') })
   assert.equal(b.status, 'queued')
   assert.equal(b.ws, undefined, 'no workspace yet')
   assert.ok(b.log.some((l: string) => / queued: 1 going \(at once: 1\)$/.test(l)))
   assert.equal((await rig.rpc('state')).flows.find((r: any) => r.id === b.id).status, 'queued')
 
   // a stop ends a queued one, no workspace made
-  const c = await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: 'third' })
+  const c = await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: go('c') })
   assert.ok(c.log.some((l: string) => /1 ahead of it$/.test(l)))
   assert.equal((await rig.rpc('flowStop', { id: c.id })).status, 'stopped')
   assert.equal((await get(c.id)).ws, undefined)
@@ -329,20 +350,20 @@ test('workflow queue: past at once a run is queued, no workspace; it starts as a
   await assert.rejects(rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: 'one too many' }), new RegExp(`Queue has ${QUEUE_MAX} runs waiting their turn already \\(at once: 1\\): stop one, or wait`))
   for (const r of more) await rig.rpc('flowForget', { id: r.id })
 
-  // a restart: still queued, a still asks
+  // a restart: still queued, a still at its gate
   await rig.stop()
   await rig.start()
   await sleep(300)
   assert.equal((await get(b.id)).status, 'queued')
-  assert.equal((await get(a.id)).status, 'waiting')
+  assert.equal((await get(a.id)).cur, 'gate')
 
   // a ends: b starts in its own worktree
-  await rig.rpc('flowAnswer', { id: a.id, n: 0 })
-  assert.equal((await get(a.id)).status, 'done')
+  writeFileSync(go('a'), '')
+  await until(async () => (await get(a.id)).status === 'done', 'a done', 15000)
   const r = await until(async () => {
     const x = await get(b.id)
-    return x.status === 'waiting' && x
-  }, 'b asks', 15000)
+    return x.cur === 'gate' && x.status === 'running' && x
+  }, 'b at its gate', 15000)
   assert.ok(r.log.some((l: string) => / its turn: a slot freed$/.test(l)))
   const ws = (await rig.rpc('state')).workspaces.find((w: any) => w.id === r.ws)
   assert.equal(ws.kind, 'worktree')
@@ -356,19 +377,52 @@ test('workflow queue: Run First takes the next free slot, the newest promotion f
   await rig.rpc('settingsSet', { workflows: true })
   await rig.rpc('flowSave', { id: 'queue', text: QUEUE })
   const get = (id: string) => rig.rpc('flowGet', { id })
-  const a = await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: 'first' })
-  await until(async () => (await get(a.id)).status === 'waiting', 'a asks')
-  const [b, c, d] = [await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: 'b' }), await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: 'c' }), await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: 'd' })]
-  await assert.rejects(rig.rpc('flowFirst', { id: a.id }), /that run is waiting, not queued/)
+  const go = (k: string) => join(rig.home, `go-${k}`)
+  const a = await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: go('a') })
+  await until(async () => (await get(a.id)).cur === 'gate', 'a at its gate')
+  const [b, c, d] = [await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: go('b') }), await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: go('c') }), await rig.rpc('flowStart', { workflow: 'queue', project: p.id, task: go('d') })]
+  await assert.rejects(rig.rpc('flowFirst', { id: a.id }), /that run is running, not queued/)
   assert.ok((await rig.rpc('flowFirst', { id: c.id })).promoted)
   await sleep(5)
   assert.equal((await rig.rpc('flowFirst', { id: d.id })).status, 'queued', 'no slot yet: it waits, first in line')
-  await rig.rpc('flowAnswer', { id: a.id, n: 0 })
-  const x = await until(async () => (r => r.status === 'waiting' && r)(await get(d.id)), 'd goes first', 15000)
+  writeFileSync(go('a'), '')
+  const x = await until(async () => (r => r.cur === 'gate' && r)(await get(d.id)), 'd goes first', 15000)
   assert.equal(x.promoted, undefined, 'its mark cleared as it starts')
   assert.ok(x.log.some((l: string) => / Run First: it takes the next free slot$/.test(l)))
   assert.equal((await get(b.id)).status, 'queued')
   assert.equal((await get(c.id)).status, 'queued')
+})
+
+// at once: 1: a run waiting at an ask frees its slot, so another runs meanwhile; answered while that one holds the slot,
+// it waits for one (slot), ahead of any queued run, and goes on as it frees
+test('workflow at once: a run waiting at an ask frees its slot; answered, it waits for one again, then goes on', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'park', text: PARK })
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  const go = (k: string) => join(rig.home, `go-${k}`)
+  const one = await rig.rpc('flowStart', { workflow: 'park', project: p.id, task: go('one') })
+  await until(async () => (await get(one.id)).wait?.kind === 'ask', 'one asks')
+  const two = await rig.rpc('flowStart', { workflow: 'park', project: p.id, task: go('two') })
+  assert.notEqual(two.status, 'queued', 'one waits for you: its slot is free')
+  await until(async () => (await get(two.id)).wait?.kind === 'ask', 'two asks')
+  await rig.rpc('flowAnswer', { id: two.id, n: 0 }) // Go: two holds the slot at hold
+  await until(async () => (r => r.cur === 'hold' && r.status === 'running')(await get(two.id)), 'two at work')
+  const three = await rig.rpc('flowStart', { workflow: 'park', project: p.id, task: go('three') })
+  assert.equal(three.status, 'queued', 'the slot is taken')
+  await rig.rpc('flowAnswer', { id: one.id, n: 0 }) // Go: no slot now
+  const parked = await until(async () => (r => r.wait?.kind === 'slot' && r)(await get(one.id)), 'one waits for a slot')
+  assert.equal(parked.wait.block, 'hold')
+  assert.equal((await get(three.id)).status, 'queued')
+  writeFileSync(go('two'), '')
+  await until(async () => (await get(two.id)).status === 'done', 'two done', 15000)
+  const back = await until(async () => (r => r.cur === 'hold' && r.status === 'running' && r)(await get(one.id)), 'one goes on first', 15000)
+  assert.ok(back.log.some((l: string) => / its turn again: a slot freed$/.test(l)))
+  assert.equal((await get(three.id)).status, 'queued', 'behind the run that was back first')
+  writeFileSync(go('one'), '')
+  await until(async () => (await get(one.id)).status === 'done', 'one done', 15000)
+  await until(async () => (await get(three.id)).wait?.kind === 'ask', 'three starts as it frees', 15000)
 })
 
 test('workflow runs in a workspace you have: none made, no mark, one run there at a time; runs in: here needs one; archived refused; the CLI’s --ws', async t => {

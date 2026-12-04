@@ -395,7 +395,14 @@ const live = (r: FlowRun) => !FLOW_ENDED.includes(r.status)
 // #5: what a run causes (its workspace, tabs, ship, archive): its id and one hop more than the event that started it (core's Cause)
 const hop = (r: FlowRun) => (r.hops ?? 0) + 1
 const cause = (r: FlowRun) => ({ run: r.id, hops: hop(r) })
-const going = (r: FlowRun) => live(r) && r.status !== 'queued' && !r.sim // what at once: counts (a simulation never)
+const going = (r: FlowRun) => live(r) && r.status !== 'queued' && !r.sim // started (a simulation never)
+// a wait that frees its at once: slot: paused, asking you (an ask, a confirm, a stuck block, a decision) or waiting for a
+// time; back from it (enter), it takes a slot again, or waits for one (slot) ahead of the queued runs
+const FREES: (FlowWait['kind'] | undefined)[] = ['hold', 'ask', 'confirm', 'stuck', 'decide', 'timer', 'slot']
+const slotted = (r: FlowRun) => going(r) && !FREES.includes(r.wait?.kind) // what at once: counts
+const ofRun = (r: FlowRun) => ({ id: r.workflow, source: r.source, project: r.project })
+const slotFree = (r: FlowRun) => runs().filter(x => x !== r && slotted(x) && runOf(x, ofRun(r))).length < (r.flow.runs ?? RUNS_AT_ONCE)
+const freed = () => void setImmediate(next) // a run's wait freed its slot: the next one may go
 const procs = new Map<string, ChildProcess>() // a run block's command, by run
 const calls = new Map<string, AbortController>() // an AI call's or a webhook's request, by run
 const blockOf = (r: FlowRun, id?: string) => r.flow.blocks.find(b => b.id === id) ?? r.inner?.find(b => b.id === id) ?? hostOf(r, id)?.children?.find(b => b.id === id)
@@ -587,7 +594,7 @@ export async function flowStart(o: Start) {
   if (o.by === 'agent' && own && (['ms', 'usd'] as const).some(k => own[k] !== undefined && !((budget?.[k] ?? Infinity) <= own[k]!))) throw new Error(`an agent can't raise ${wf.name}'s budget (${budgetText(own)}): give a lower one, or none`)
   // past at once: queued, behind the others waiting (a slot that frees goes to the oldest: next)
   const atOnce = wf.runs ?? RUNS_AT_ONCE
-  const busy = runs().filter(r => going(r) && runOf(r, wf)).length
+  const busy = runs().filter(r => slotted(r) && runOf(r, wf)).length
   const ahead = runs().filter(r => r.status === 'queued' && runOf(r, wf)).length
   const queue = busy >= atOnce || ahead > 0
   if (queue && ahead >= QUEUE_MAX) throw new Error(`${wf.name} has ${ahead} runs waiting their turn already (at once: ${atOnce}): stop one, or wait`)
@@ -745,10 +752,22 @@ async function begin(r: FlowRun) {
 function next() {
   if (!flowsOn(state.settings)) return
   const held = new Set<string>() // a workflow whose first waiting (queueOrder) can't go: none after it goes either (each pins its at once)
-  for (const r of runs().filter(x => x.status === 'queued').sort(queueOrder)) {
-    const of = { id: r.workflow, source: r.source, project: r.project }
+  // first the runs back from a wait that freed their slot (the longest waiting first), then the queued ones
+  for (const r of runs().filter(x => live(x) && x.wait?.kind === 'slot').sort((a, b) => (a.at ?? 0) - (b.at ?? 0))) {
     const k = `${r.source}/${r.source === 'project' ? r.project : ''}/${r.workflow}`
-    if (held.has(k) || runs().filter(x => going(x) && x.wait?.kind !== 'timer' && runOf(x, of)).length >= (r.flow.runs ?? RUNS_AT_ONCE)) { // W9: a run waiting for a time holds no slot
+    const w = r.wait as Extract<FlowWait, { kind: 'slot' }>
+    const b = blockOf(r, w.block)
+    if (held.has(k) || !b || !slotFree(r)) {
+      held.add(k)
+      continue
+    }
+    Object.assign(r, { status: 'running' as FlowStatus, wait: undefined })
+    say(r, 'its turn again: a slot freed')
+    enter(r, b, !!w.again)
+  }
+  for (const r of runs().filter(x => x.status === 'queued').sort(queueOrder)) {
+    const k = `${r.source}/${r.source === 'project' ? r.project : ''}/${r.workflow}`
+    if (held.has(k) || !slotFree(r)) {
       held.add(k)
       continue
     }
@@ -764,6 +783,12 @@ function next() {
 function enter(r: FlowRun, b: Block, again = false, cut = false): void {
   if (!live(r)) return
   if (r.hold && !cut) return park(r, b, again) // Pause after this block: the one before is done, this one waits for Resume
+  // back from a wait that freed its slot and the workflow's at once is full now: it waits for one, ahead of the queue
+  if (!r.sim && !slotFree(r)) {
+    Object.assign(r, { status: 'waiting' as FlowStatus, at: Date.now(), wait: { kind: 'slot', block: b.id, ...(again && { again }) } })
+    say(r, `waits for a slot (at once: ${r.flow.runs ?? RUNS_AT_ONCE}) before ${blockName(b)}`)
+    return touch()
+  }
   if (!again) {
     const n = (r.visits[b.id] ?? 0) + 1
     if (b.max && n > b.max.n) {
@@ -840,6 +865,7 @@ function park(r: FlowRun, b: Block | undefined, again: boolean, end?: string) {
   Object.assign(r, { status: 'paused' as FlowStatus, at: Date.now(), wait: b ? { kind: 'hold', ...(again && { again }) } : { kind: 'hold', end }, ...(b && { cur: b.id }) })
   say(r, `paused before ${b ? blockName(b) : 'the end'}: Resume goes on from there`)
   touch()
+  freed()
 }
 
 // retry: a bad exit with tries left enters the block again after a wait (RETRY_WAIT), not counted as a visit (an agent's
@@ -963,6 +989,7 @@ function pause(r: FlowRun, b: Block) {
   Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind: 'timer', until, from: Date.now() } })
   say(r, `${blockName(b)}: waits until ${new Date(until).toLocaleString()} (${pauseText(b.pause!)})`)
   touch()
+  freed()
 }
 // the runs whose time came, the earliest first: a restart or a sleep past it, at flowTick's first look once the agents'
 // tabs are back (RESUME_AFTER)
@@ -1698,6 +1725,7 @@ function unsure(r: FlowRun, b: Block, names: string[]) {
   Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind: 'decide', question: `${blockName(b)}: ${q.ask}`, show: `The model isn't sure${odds ? `: ${odds}` : ''}. Your answer is ${q.name}'s.`, options, key, rest } })
   say(r, `asks you: ${q.ask}`, odds)
   touch()
+  freed()
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: q.ask })
   flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, `${blockName(b)}: ${q.ask}`, options, r.wait && 'show' in r.wait ? r.wait.show : undefined)
 }
@@ -1899,7 +1927,8 @@ function ask(r: FlowRun, kind: 'ask' | 'confirm' | 'stuck' | 'sim', question: st
   Object.assign(r, { status: 'waiting' as FlowStatus, wait: { kind, question, ...(show && { show }), options, ...more } })
   say(r, `asks you: ${question}${more && 'until' in more ? ` (no answer in ${leftWords(more.until - Date.now())}: ${more.fallback})` : ''}`, show)
   touch()
-  if (r.sim) return // a simulation's: its page asks, nothing notifies
+  if (r.sim) return
+  freed() // a simulation's: its page asks, nothing notifies
   broadcast({ ev: 'flow', id: r.id, ws: r.ws, kind: 'waiting', name: r.flow.name, text: question })
   flowAsk({ id: r.id, name: r.flow.name, ws: r.ws }, question, options, show)
 }
@@ -2176,7 +2205,7 @@ const tidying = new Set<string>()
 
 // Pause after this block (on: true): the block it's on finishes, then the run parks before the next (park); Resume (on:
 // false) enters it then, once: the wait is gone before it does. On a run still pausing, Resume only takes the pause back.
-// ponytail: a parked run keeps its slot (at once:), as a run waiting for you does
+// A parked run frees its at once: slot (FREES), as a run waiting for you does; Resume takes one again, or waits for it
 export function flowHold(o: { id: string; on: boolean }) {
   const r = flowGet(o)
   if (typeof o.on !== 'boolean') throw new Error('on: true pauses, false resumes')
