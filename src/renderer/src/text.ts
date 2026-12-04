@@ -522,7 +522,7 @@ export function wavOf(samples: Float32Array, rate: number) {
 export const SHELL_SPIN = 5000
 const shellish = (t: TabView) => (t.kind === 'shell' || t.kind === 'dev') && !t.runs // a terminal or the run tab; not one running an agent
 const quiet = (t: TabView, now: number) => t.status === 'running' && shellish(t) && !!t.runAt && now - t.runAt >= SHELL_SPIN
-export const shownStatus = (t: TabView, now = Date.now()) => (quiet(t, now) ? 'idle' : t.status)
+export const shownStatus = (t: TabView, now = Date.now()) => (quiet(t, now) ? 'idle' : t.status === 'idle' && t.bgHold ? 'running' : t.status) // bgHold: its done held for its background work: still at work
 export const spins = (t: TabView, now = Date.now()) => shownStatus(t, now) === 'running'
 // when the next shell stops spinning (ms from now), or undefined: none will
 export function spinsUntil(tabs: TabView[], now = Date.now()) {
@@ -606,7 +606,7 @@ export function pendingWords(p: PendingView, long = false) {
 // the Words sidebar style (Settings' SIDE_STYLES 'words'): a row's second line says the one thing that matters most,
 // the first of these that applies; its first line one PR pill (prPill) instead of the marks. The palette and the peek
 // card can say the same (ROW_WORDS)
-export const ROW_WORDS = { asks: 'Asks', pick: 'Asks you to pick', ci: 'CI failing', conflict: 'Conflicts with', changes: 'Changes requested by', working: 'Working', done: 'Done', unseen: 'not looked at', ready: 'Ready to merge' }
+export const ROW_WORDS = { asks: 'Asks', pick: 'Asks you to pick', ci: 'CI failing', conflict: 'Conflicts with', changes: 'Changes requested by', working: 'Working', background: 'Working in the background', done: 'Done', unseen: 'not looked at', ready: 'Ready to merge' }
 export type RowTone = 'waiting' | 'error' | 'running' | 'done' | 'muted'
 export type RowFact = { kind: 'asks' | 'gitop' | 'ci' | 'conflict' | 'changes' | 'working' | 'done' | 'ready' | 'later' | 'branch'; text: string; tone: RowTone; since?: number; note?: string } // since: a turn's start, its time after the words; note: the agent's progress after that
 export function rowFact(w: { branch?: string; base?: string; pr?: PR; stat?: Stat; pending?: PendingView; gitOp?: GitOp }, tabs: TabView[]): RowFact {
@@ -623,6 +623,8 @@ export function rowFact(w: { branch?: string; base?: string; pr?: PR; stat?: Sta
     const p = working.progress
     return { kind: 'working', text: ROW_WORDS.working, tone: 'running', since: working.runAt, ...(p && { note: p.note || `${p.pct}%` }) }
   }
+  const bg = agents.find(t => t.bgHold && t.status === 'idle')
+  if (bg) return { kind: 'working', text: ROW_WORDS.background, tone: 'running', since: bg.bgHold }
   if (agents.some(t => t.done && t.status === 'idle')) {
     const stat = w.stat && (w.stat.add || w.stat.del) ? `+${w.stat.add} −${w.stat.del}` : ''
     return { kind: 'done', text: [ROW_WORDS.done, stat, ROW_WORDS.unseen].filter(Boolean).join(' · '), tone: 'done' }

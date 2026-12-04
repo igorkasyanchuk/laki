@@ -50,6 +50,7 @@ export const FIND: [string, string, string?][] = [
   ['notifications', 'Bounce the Dock icon', 'dock bounce jump attention waiting notification'],
   ['notifications', 'Quiet', 'do not disturb dnd focus silence mute notifications pause snooze summary until 9'],
   ['notifications', 'An agent waits for you', 'waiting permission question notify macos phone push table'],
+  ['notifications', 'Wait for background work', 'background task shell subagent hold done later finished notify'],
   ['notifications', 'A turn finished', 'done end notify macos phone push table'],
   ['notifications', 'CI keeps failing', 'checks failing red ci notify macos'],
   ['notifications', 'A plan limit is hit', 'usage limit reached notify macos'],

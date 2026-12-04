@@ -193,6 +193,7 @@ export type AppSettings = Paint & {
   backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week
   backupDir?: string
   mcp?: McpServer[] // #6: MCP servers for every project's agents (shared/mcp.ts)
+  bgHold?: boolean // a turn told done once its background tasks end
   continueOnError?: boolean // a turn ended on an API error continued by itself, once, after a minute
   timerAlert?: 'dialog' | 'notification' // what a timer's end shows (unset: the dialog)
   timerSound?: string // a macOS sound or 'none' as a timer ends (unset: Glass)
@@ -2017,6 +2018,9 @@ export function SettingsPage(p: {
                 {p.quiet && p.cli && macApp() && <FocusQuiet cli={p.cli} />}
                 <Switch className="switch-row" on={s.notify !== false} onChange={v => set({ notify: v })}>
                   <Says title="macOS notifications" hint="When an agent off screen waits or finishes, or CI keeps failing. A workspace's or tab's menu mutes just it." />
+                </Switch>
+                <Switch className="switch-row" on={s.bgHold === true} onChange={v => set({ bgHold: v })}>
+                  <Says title="Wait for background work" hint="A turn that ends while its agent's background tasks (shells, subagents) still run says Working in the background, and tells you it's done once they end (20 minutes on, all the same). A failed turn tells you at once. Needs you, the Dock count and phone pushes wait too" />
                 </Switch>
                 <label className="switch-row">
                   <select value={s.notifySound ?? ''} disabled={s.notify === false} onChange={e => set({ notifySound: e.target.value })}>

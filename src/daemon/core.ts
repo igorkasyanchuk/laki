@@ -72,6 +72,7 @@ import { phone, phoneLong, prune, pushed } from './phone.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
 import { daemonPort, remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { stuck, stuckScan } from './stuck.ts'
+import { bgHold, bgHoldScan } from './bgHold.ts'
 import { mcpShareStop, mcpShareWhere, sharedFor } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
@@ -180,7 +181,7 @@ export const presetOf = (t: Tab) => presetNamed(t.profile ?? t.preset)
 export let state: State = { projects: [], workspaces: [], tabs: [] }
 priceYours.of = () => state.settings?.prices // your model prices (Settings › Usage) over Laki's, wherever priceOf runs in the daemon
 export const sessions = new Map<string, Session>()
-export type Runtime = { stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
+export type Runtime = { stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
   (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
@@ -1043,8 +1044,7 @@ function tabView(t: Tab, status: Status): TabView {
   const card = cards.get(t.id)
   const share = shareLink(t.id)
   const hookless = deafOf(t.id) // hooks not heard (hookTick)
-  return {
-    // its record, less what's the daemon's own
+  return { // its record, less what's the daemon's own
     ...t,
     ...(u && { usual: u }),
     usedAt: undefined,
@@ -1058,7 +1058,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(signedOut && { signedOut }),
     ...(mcpAuth && { mcpAuth }),
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
-    ...(r.stuck && { stuck: r.stuck }),
+    ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }),
     ...(looping && { loop: looping }),
     ...(r.boxed && (waiting || idle) && { boxed: r.boxed }), ...(r.aliasPerm && status !== 'exited' && { aliasPerm: r.aliasPerm }),
     // claude's permission mode, while it runs
@@ -1392,8 +1392,7 @@ export function findTab(id: string): Tab {
 export function resolveTarget(ref: string): Tab {
   const direct = state.tabs.find(t => t.id === ref)
   if (direct) return direct
-  if (ref.startsWith('@')) {
-    // an agent's @name (laki name), in any workspace
+  if (ref.startsWith('@')) { // an agent's @name (laki name), in any workspace
     const named = state.tabs.find(t => t.alias === ref.slice(1).toLowerCase())
     if (!named) throw new Error(`no agent is named ${ref} (laki agents lists the names)`)
     return named
@@ -3800,7 +3799,6 @@ export function startCheck(at: unknown, preset: string, agent: string, codespace
   if (at < Date.now() - 60_000) throw new Error(`${new Date(at).toLocaleString()} has passed`)
 }
 
-
 function runSetup(ws: Workspace, setup: string, agent?: string, cause: Cause = {}) {
   writeFileSync(setupMarker(ws), String(Date.now()))
   return addTab(ws.id, { kind: 'setup', name: 'setup', cmd: setup, agent, ...cause })
@@ -4728,11 +4726,13 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       r.endAt = now
       if (r.limit) stuck(tab, 'limit', { reset: r.limit }) // #3: its lead told (a worker's)
       else if (r.failed && !goesOn) stuck(tab, 'failed', { failed: r.failed })
-      if (!viewed(tab.id)) r.done = true
       const checking = !r.limit && !out && p.state !== 'failed' && !!checkHooks.will?.(tab)
-      const bell = !checking && ring(tab) // a check follows: its end rings it (verify.ts say)
-      broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: r.limit ? 'limit' : out && r.signedOut ? 'signedout' : 'done', text: out && r.signedOut ? `Signed out: sign in to ${tab.preset === 'codex' ? 'Codex' : 'Claude Code'}, and your message goes` : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `Goal ${GOAL_SAYS[goalEnd]}: ${goalOf(tab)?.text ?? ''}` : (r.last ?? ''), ...(checking && { checking }), ...(bell && { bell }) })
-      if (!r.limit || bell) phone(tab, 'done', r.limit ? 'hit a usage limit' : out && r.signedOut ? 'is signed out' : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `goal ${GOAL_SAYS[goalEnd]}` : (r.last ?? ''), bell)
+      bgHold(tab, r, !r.limit && !out && p.state !== 'failed' && !checking, () => { // told now, or as its background work ends (settings.bgHold: bgHold.ts)
+        if (!viewed(tab.id)) r.done = true
+        const bell = !checking && ring(tab) // a check follows: its end rings it (verify.ts say)
+        broadcast({ ev: 'turn', tab: tab.id, ws: tab.workspace, kind: r.limit ? 'limit' : out && r.signedOut ? 'signedout' : 'done', text: out && r.signedOut ? `Signed out: sign in to ${tab.preset === 'codex' ? 'Codex' : 'Claude Code'}, and your message goes` : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `Goal ${GOAL_SAYS[goalEnd]}: ${goalOf(tab)?.text ?? ''}` : (r.last ?? ''), ...(checking && { checking }), ...(bell && { bell }) })
+        if (!r.limit || bell) phone(tab, 'done', r.limit ? 'hit a usage limit' : out && r.signedOut ? 'is signed out' : out ? (r.last ?? '') : goalEnd && goalEnd !== 'cleared' ? `goal ${GOAL_SAYS[goalEnd]}` : (r.last ?? ''), bell)
+      }, pl.background_tasks)
       if (!r.limit && !out && p.state !== 'failed' && took !== undefined) turnTook(tab, took / 1000) // a clean end's
       if (r.limit || out || p.state === 'failed') widgetEvent('turn.failed', { error: (typeof err === 'string' ? err : JSON.stringify(err)).slice(0, 4000) || undefined, limit: r.limit }, tab.workspace, tab)
       else widgetEvent('turn.done', { last: last ? String(last).slice(0, 4000) : undefined, seconds: r.runAt ? Math.round((Date.now() - r.runAt) / 1000) : undefined }, tab.workspace, tab)
@@ -5242,7 +5242,7 @@ export function sweepRunning(now = Date.now()) {
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)
-    if (r && t.kind === 'agent') stuckScan(t, now) // #3: a worker silent, retrying, or past its turn with a background task
+    if (r && t.kind === 'agent') stuckScan(t, now), bgHoldScan(t, r, now) // bgHold.ts: a held done told; #3: a worker silent, retrying, or past its turn with a background task
     // ⇧⇥ in its terminal too; a menu over its footer says nothing, nor a screen without it (S9: the last one seen stays, marked)
     if (t.preset === 'claude' && s && !s.exited && r && r.status !== 'waiting' && modeAt.get(s) !== s.lastOutput) {
       if (now - s.lastOutput > 500) modeAt.set(s, s.lastOutput) // settled: headless xterm finished parsing

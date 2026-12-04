@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { connect, fresh, sleep, until } from './helpers.ts'
 
 const line = (o: object) => JSON.stringify(o) + '\n'
 
@@ -150,6 +150,49 @@ test('Reader chips: subagents and background shells a claude chat started, until
   const b = await until(async () => (x => x?.now.length === 0 && x)(await bgView()), 'ended in the view')
   assert.deepEqual([b.done, b.last.map((x: any) => x.name)], [3, ['Scan deps', 'dev server', 'Review the diff']])
   assert.ok(!r.said.some((x: any) => x.who === 'you' && x.text.includes('task-notification')), 'claude\'s notice isn\'t yours')
+})
+
+// bgHold.ts: Wait for background work (settings.bgHold): a turn that ends with a background shell running isn't told
+// done until the transcript says it ended (or LAKI_STUCK_BG_MS on); off, or a failed turn: told at once
+test('Wait for background work: a done held while a background shell runs, told as it ends or past the wait; off or failed: at once', async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '300', LAKI_STUCK_BG_MS: '4000' } })
+  const { tab, add } = await chatTab(rig, 'chat-hold')
+  const watcher = await connect(rig)
+  const dones = () => watcher.events.filter(e => e.ev === 'turn' && e.kind === 'done' && e.tab === tab.id).map(e => e.text)
+  const view = () => rig.tab(tab.workspace)
+  const out = join(rig.home, 'bx7.output')
+  const turn = async (say: string, o: { bg?: boolean; failed?: boolean } = {}) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: say } })
+    await rig.rpc('hook', { tab: tab.id, state: o.failed ? 'failed' : 'idle', payload: { hook_event_name: o.failed ? 'StopFailure' : 'Stop', last_assistant_message: say, ...(o.bg && { background_tasks: [{ type: 'shell', status: 'running' }, { type: 'teammate', status: 'running' }] }) } })
+  }
+  // off (as it is unless set): told at once, the shell running or not
+  add({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_s', name: 'Bash', input: { command: 'npm test', description: 'tests', run_in_background: true } }] } }, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_s', content: `Command running in background with ID: bx7. Output is being written to: ${out}.` }] }, toolUseResult: { backgroundTaskId: 'bx7' } })
+  await turn('started the tests', { bg: true })
+  await until(() => dones().includes('started the tests'), 'told at once while off')
+  await rig.rpc('settingsSet', { bgHold: true })
+  await watcher.call('view', { tab: tab.id, focused: true }) // its ● seen
+  await until(async () => !(await view()).done, 'seen')
+  await watcher.call('view', { tab: null, focused: true })
+  // on: held, its row working in the background, nothing told; the shell's end tells it, once
+  await turn('tests still running', { bg: true })
+  const held = await until(async () => (x => x.bgHold && x)(await view()), 'held')
+  assert.deepEqual([held.status, held.done], ['idle', false])
+  await sleep(1500)
+  assert.ok(!dones().includes('tests still running'), 'not told while it runs')
+  add({ type: 'user', message: { content: '<task-notification>\n<task-id>bx7</task-id>\n<status>completed</status>\n</task-notification>' }, origin: { kind: 'task-notification' } })
+  await until(() => dones().includes('tests still running'), 'told as the shell ended')
+  assert.equal((await view()).bgHold, undefined)
+  assert.equal(dones().filter(x => x === 'tests still running').length, 1)
+  // a failed turn: at once
+  await turn('it broke', { bg: true, failed: true })
+  await until(() => watcher.events.some(e => e.ev === 'turn' && e.tab === tab.id && e.text?.includes('it broke')), 'a failed turn told at once')
+  assert.equal((await view()).bgHold, undefined)
+  // a shell that never ends (the transcript says nothing more): told past LAKI_STUCK_BG_MS all the same
+  add({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_d', name: 'Bash', input: { command: 'npm run dev', description: 'dev server', run_in_background: true } }] } }, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_d', content: 'Command running in background with ID: bx8.' }] }, toolUseResult: { backgroundTaskId: 'bx8' } })
+  await turn('server up', { bg: true })
+  await until(async () => (await view()).bgHold, 'held again')
+  await until(() => dones().includes('server up'), 'told past the wait', 15000)
+  watcher.close()
 })
 
 test("laki-ui: the skill's example is UI kit JSON the Reader draws (no errors)", async () => {
