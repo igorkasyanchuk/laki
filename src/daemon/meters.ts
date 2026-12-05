@@ -21,7 +21,7 @@ import { agentDays, agentDaysTidy } from './agentUsage.ts'
 
 // ---------- transcripts: a claude or codex tab's (share.ts' transcriptOf), read as it grows, by shared tabs and the meters
 
-export type Tail = { file?: string; looked?: number; for?: string; since?: number; pos?: number; kept?: true } // kept: file is Laki's copy (core's chatFile) // for: the chat it looked for, since when
+export type Tail = { file?: string; looked?: number; for?: string; since?: number; pos?: number; kept?: true } // kept: file is Laki's copy (storage.ts' chatFile) // for: the chat it looked for, since when
 const SHARE_READ = 32 << 20 // a transcript's most read at once: a longer one starts there (ponytail: its start is left out)
 // what was written to the tab's transcript since t's last read, whole lines only (the last may be half written); ''
 // nothing new; undefined none (another agent, a host's, not found yet, empty); fresh: it's read from its start again

@@ -681,7 +681,7 @@ export type Tab = {
   profile?: string // the preset (Settings) it started from: its args and env
   cmd?: string // custom command
   resumeId?: string // the agent's chat: claude session_id, codex thread-id, opencode session, pi's session (its extension says it), agy's conversation (what it printed as it exited), grok's (Laki picks it)
-  kept?: string // the chat (a resumeId) Laki kept a copy of as its workspace was archived (core's keepChats): <storage>/chats/<id>.jsonl
+  kept?: string // the chat (a resumeId) Laki kept a copy of as its workspace was archived (storage.ts' keepChats): <storage>/chats/<id>.jsonl
   forkOf?: string // claude session to fork on first start
   queue?: string[] // follow-ups for when the agent is idle
   goalRun?: TabGoal // A1b: the goal Laki runs for it (an agent with no /goal of its own)

@@ -186,7 +186,7 @@ export async function artifactList(ref: string) {
   return list.filter(x => !!x).sort((a, b) => b.at - a.at).slice(0, 500) // the links: the view's (links), not files
 }
 
-// C5: Artifacts of deleted workspaces (Settings › Resources): each kept folder (core's rmStorage: <storage>/.kept/<its
+// C5: Artifacts of deleted workspaces (Settings › Resources): each kept folder (storage.ts' rmStorage: <storage>/.kept/<its
 // folder>) with who it was, its files (newest first, 200 at most) and its size
 const keptDir = (dir: unknown) => {
   if (typeof dir !== 'string' || !/^[^/\\]+$/.test(dir) || dir.startsWith('.') || !existsSync(join(keptRoot(), dir))) throw new Error(`no kept artifacts ${String(dir)}`)

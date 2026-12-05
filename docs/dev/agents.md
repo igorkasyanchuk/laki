@@ -349,7 +349,7 @@ and `steer`, then drops it; `{ id, dismiss }`; `{ project, days }` (0 off) is th
   resume; the tab bar dims it, ✓), unless the daemon ended it: closing, archiving and shutdown drop the session from `sessions`
   first, restarting replaces it.
 
-Kept chats (core.ts `keepChats`, at `wsArchive`): each claude or codex tab's transcript (share.ts `transcriptOf`) as
+Kept chats (storage.ts `keepChats`, at `wsArchive`): each claude or codex tab's transcript (share.ts `transcriptOf`) as
 `<storage>/chats/<tab id>.jsonl`, a hard link where the volume allows (`linkSync`), else a copy; past 50 MB its newest
 part from a line's start; a transcript whose real path isn't inside the agent's folder (its own or the account's,
 `realpathSync`) isn't copied; `tab.kept` is the chat's id. `chatFile(tab)`: the agent's own file, else that copy (a
@@ -404,7 +404,7 @@ SSH host the generated `/bin/sh` script exports them. A preset's `args` stay as 
   daemon knows an agent tab's caller: `docs/dev/api.md`); `LAKI_HOOK` (a key per start, the Session's `hookKey`: `laki hook` sends it, and
   main.ts' `hookWho` takes a tab's state with its key only, else from a process of that tab or of none (`peerOf`: tests'
   direct `hook` calls), never another tab's; never from remote access, `REMOTE_NO`);
-- `LAKI_STORAGE_FOLDER` (`storageOf`; `STORAGE_NOTE`, the start note's and the laki skill's words: files, and a
+- `LAKI_STORAGE_FOLDER` (storage.ts `storageOf`; `STORAGE_NOTE`, the start note's and the laki skill's words: files, and a
   link for each thing an agent publishes, kept in its `LINKS`, `.laki-links.json`; a `.url` file it saves is moved in, read by `urlOf`): the workspace's own folder for what its agents keep for you, `<settings.storageDir
   or <data>/storage>/<name>-<id>`, named and made at its first tab, kept as `ws.storage` (a rename doesn't move it); none
   for Terminals, Browsers and hosts. `wsRm` and `projectRm` (and `archivedTidy`) move it to `<storage>/.kept/<name>-<id>`
