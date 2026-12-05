@@ -2555,10 +2555,10 @@ export function SettingsPage(p: {
                     </Switch>
                   </>
                 )}
-                {!glassy && (
-                  // V17: where menus blur (not in glass: its floats are solid), styles.css html.lens
+                {!(glassy && (s.glassWindow ?? GLASS.glassWindow) > 0) && (
+                  // V17: where menus blur: not in full glass (the main area see-through: its floats are solid), styles.css html.lens
                   <Switch className="switch-row" on={s.refraction !== false} onChange={v => paint({ refraction: v })}>
-                    <Says title="Refraction" hint="Menus bend what's under their edges, as thick glass does. Not in a flat look, with Reduce transparency or Motion: None." />
+                    <Says title="Refraction" hint={`Menus bend what's under their edges, as thick glass does. Not in a flat look, with Reduce transparency or Motion: None${glassy ? ', or with the main area see-through (Window over 0)' : ''}.`} />
                   </Switch>
                 )}
                 {!glassy && /Mac/.test(navigator.userAgent) && bridge && (

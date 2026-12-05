@@ -181,6 +181,9 @@
    Reduce transparency, or no glass: near solid, as above */
 @media (prefers-reduced-transparency: no-preference) {
   [data-look='frosted'].glass :is(.menu, .modal, .tunnel-pop, .toast) { background: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 8%)), transparent); }
+  /* the main area an opaque canvas (no glass, or Window at 0): the floats blur what's under them (--surface-blur: none in
+     full glass and opaque looks); styles.css' Refraction lens over it on menus, ⌘K and the peeks */
+  [data-look='frosted']:not(.glass-full, .opaque) :is(.menu, .modal, .tunnel-pop, .toast, .ws-peek) { backdrop-filter: var(--surface-blur); }
 }
 [data-look='frosted'] .menu { border-radius: var(--rs, 13px); }
 [data-look='frosted'] :is(.modal, .tunnel-pop) { border-radius: var(--rs, 16px); }
