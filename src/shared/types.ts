@@ -1122,8 +1122,8 @@ export type AchievementsKept = { got?: Record<string, number>; hidden?: string[]
 // Settings › General › Pages: Specs & Brainstorms and Workflows, on unless turned off
 export const specsOn = (s?: { specs?: boolean }) => s?.specs !== false
 // Labs: what a new install starts without (each a setting of its own, on unless false): the pages beyond Projects, Board,
-// Schedule, AI and Settings, the rail's Terminal and Browser, the foot's Video, Meme and Timer
-export const LABS = ['desk', 'specs', 'calendar', 'todoList', 'videoButton', 'fun', 'timerButton'] as const
+// Schedule, Workflows, My Desk, Notes, AI and Settings, the rail's Terminal and Browser, the foot's Video, Meme and Timer
+export const LABS = ['specs', 'calendar', 'todoList', 'videoButton', 'fun', 'timerButton'] as const
 export const flowsOn = (s?: { workflows?: boolean }) => s?.workflows !== false
 
 // Settings › Voice: engine device, macOS dictation (the mic starts it; Fn Fn is macOS's own); cloud, Laki records and

@@ -233,7 +233,7 @@ const readState = (p: string): State => {
 // and no macOS notification as a turn finishes (asks still notify; finishes are in Needs you); the edge glow while an
 // agent waits, the floating windows kept out of screen recording. On a Mac its window is
 // the Frosted design (Settings › Layout › Design: macOS's glass), set where the theme pair is
-const NEW_DEFAULTS = { syncBase: 'origin', rowMarks: { step: true }, memoryCompact: { on: false }, notifyOn: { done: false }, wsTint: true, edgeGlow: true, hideFloats: true } as const // wsTint: a new install starts on Laki's theme (and Frosted on a Mac), where it's made to show
+const NEW_DEFAULTS = { syncBase: 'origin', rowMarks: { step: true }, memoryCompact: { on: false }, notifyOn: { done: false }, wsTint: true, edgeGlow: true, hideFloats: true, railHide: ['board', 'browsers'] as string[], railColors: { schedules: 'red', desk: 'lime', ai: 'pink' } } as const // wsTint: a new install starts on Laki's theme (and Frosted on a Mac), where it's made to show
 // an install from before hideSecrets, not asked yet (load): main.ts' one notice
 export const askSecrets = { on: false }
 export const askPty = { on: false } // R9: an install from before the pty host's default, asked once (main.ts)
@@ -262,8 +262,8 @@ function scrubCopies() {
     } catch {} // gone, or one that won't parse: left
 }
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-// load's steps out of Labs: Workflows and the rail's Terminal and Browser, then Notes (state.coreOn: how many ran)
-const CORE_ON = [['workflows', 'railShells', 'railBrowsers'], ['notes']] as const
+// load's steps out of Labs: Workflows and the rail's Terminal and Browser, then Notes, then My Desk (state.coreOn: how many ran)
+const CORE_ON = [['workflows', 'railShells', 'railBrowsers'], ['notes'], ['desk']] as const
 export function load() {
   mkdirSync(runDir, { recursive: true, mode: 0o700 })
   // save()'s temp copies a killed daemon left (each save names its own; the one before 0.69 always state.json.tmp)
@@ -347,7 +347,7 @@ export function load() {
   // Check for updates (on unless false): one saved off before 0.33 is back on, once; turned off after that, it stays off
   if (!state.updatesOn && state.settings?.updateCheck === false) delete state.settings.updateCheck
   state.updatesOn = true
-  // U1, U2: a new install starts small: the rail's Projects, Board, Schedule, Workflows, Notes, Terminal, Browser, AI and Settings, no achievements game. LABS'
+  // U1, U2: a new install starts small: the rail's Projects, Schedule, Workflows, My Desk, Notes, Terminal, More (Board, Browser), AI and Settings, no achievements game. LABS'
   // pages and buttons are saved off, each still its own switch (Settings › General › Pages; its Labs switch: all at
   // once). One from before keeps what it had: labs true, once. A test's daemon (dir.ts' inRig) leaves it all alone, the
   // tests being of those pages, unless LAKI_TEST_LEAN=1

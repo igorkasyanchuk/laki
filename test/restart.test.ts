@@ -413,14 +413,15 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   rig.env.LAKI_TEST_LEAN = '1'
   await rig.start() // an install from before Labs
   let s = (await rig.rpc('state')).settings
-  assert.deepEqual([s.labs, s.notes, s.fun, s.desk, s.achievements, s.theme, s.themeAuto, s.syncBase, s.notifyOn, s.design, s.accent], [true, true, false, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]) // its theme, design and accent too, and U10's defaults
+  assert.deepEqual([s.labs, s.notes, s.fun, s.desk, s.achievements, s.theme, s.themeAuto, s.syncBase, s.notifyOn, s.design, s.accent, s.railHide, s.railColors], [true, true, false, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]) // its theme, design and accent too, and U10's defaults
   await rig.stop()
   for (const f of readdirSync(rig.data).filter(f => f.startsWith('state.json'))) rmSync(join(rig.data, f), { force: true }) // its dated backups too (R7)
   await rig.start() // a new one
   s = (await rig.rpc('state')).settings
   assert.equal(s.labs, false)
   for (const k of LABS) assert.equal(s[k], false, k)
-  assert.deepEqual([s.workflows, s.notes, s.railShells, s.railBrowsers], [undefined, undefined, undefined, undefined]) // core, out of Labs: on
+  assert.deepEqual([s.workflows, s.desk, s.notes, s.railShells, s.railBrowsers], [undefined, undefined, undefined, undefined, undefined]) // core, out of Labs: on
+  assert.deepEqual([s.railHide, s.railColors], [['board', 'browsers'], { schedules: 'red', desk: 'lime', ai: 'pink' }]) // the rail: Board and Browser in More, three colors
   assert.deepEqual(s.achievements, { off: true })
   assert.deepEqual([s.theme, s.themeAuto, s.themeLight, s.themeDark], ['laki', true, 'laki-light', 'laki']) // B2: Laki's own pair, as the system is
   assert.equal(s.design, process.platform === 'darwin' ? 'frosted' : undefined) // a Mac's window: the Frosted design
@@ -436,10 +437,10 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   const file = join(rig.data, 'state.json')
   const old = JSON.parse(readFileSync(file, 'utf8'))
   delete old.coreOn
-  writeFileSync(file, JSON.stringify({ ...old, settings: { ...old.settings, workflows: false, notes: false, railShells: false, railBrowsers: false } }))
+  writeFileSync(file, JSON.stringify({ ...old, settings: { ...old.settings, workflows: false, desk: false, notes: false, railShells: false, railBrowsers: false } }))
   await rig.start()
   s = (await rig.rpc('state')).settings
-  assert.deepEqual([s.workflows, s.notes, s.railShells, s.railBrowsers], [undefined, undefined, undefined, undefined])
+  assert.deepEqual([s.workflows, s.desk, s.notes, s.railShells, s.railBrowsers], [undefined, undefined, undefined, undefined, undefined])
   // one that ran the first step only (coreOn: true, before Notes): Notes on, Workflows as the user left it
   await rig.stop()
   const one = JSON.parse(readFileSync(file, 'utf8'))
@@ -447,6 +448,13 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   await rig.start()
   s = (await rig.rpc('state')).settings
   assert.deepEqual([s.workflows, s.notes], [false, undefined])
+  // one that ran two (before My Desk): My Desk on, Notes as the user left it
+  await rig.stop()
+  const two = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ ...two, coreOn: 2, settings: { ...two.settings, notes: false, desk: false } }))
+  await rig.start()
+  s = (await rig.rpc('state')).settings
+  assert.deepEqual([s.notes, s.desk], [false, undefined])
   await rig.rpc('settingsSet', { workflows: true })
   await rig.rpc('settingsSet', { workflows: false }) // then the user's: off stays off
   await rig.stop()

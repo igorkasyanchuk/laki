@@ -466,7 +466,8 @@ are tested in `test/units-more.test.ts`.
     `RAIL_FIT` buttons above the pins, `RAIL_MORE`'s (todos, calendar, workflows, specs, board: the least used first; the default
     pages: workflows and specs) go into a ⋯ More menu, lit while its page is open. `settings.railOrder` and `railHide` (Settings › Appearance › Rail's
     `RailField`: `RAIL_ITEMS`' boxes, an HTML5 drag; `railSorted`; AI fixed at the foot): the order and the ones put
-    into More; a right click on the rail (`railMenu`) colors one (`settings.railColors`, by its `data-rail` key, a pinned spec's `plan:<project>/<kind>/<slug>`; `.rail-icon.tinted` in `--tab-c`) or moves one there, More's foot shows them all again or opens it.
+    into More; a right click on the rail (`railMenu`) colors one (`settings.railColors`, by its `data-rail` key, a pinned spec's `plan:<project>/<kind>/<slug>`; `.rail-icon.tinted` in `--tab-c`) or moves one there, More's foot shows them all again or opens it. A new install's (core.ts `NEW_DEFAULTS`):
+    `railHide` board and browsers, `railColors` schedules red, desk lime, ai pink.
 - **Linux's head** (`own-head`): main makes the window with `frame: false` unless `userData/system-title-bar` exists
   (`ownHead`, read as it's made; Settings › Appearance › Window's *Use the system's title bar*, settings `systemBar`, Linux
   only: App's effect sends `systemBar`, the `system-bar` IPC writes or removes that file, so it takes from the next
@@ -1387,8 +1388,8 @@ Laki was built twice while the stack was picked; the Go + Wails build is now its
 and nothing here keeps it in step. Many renderer files were
 shared with it: some class and variable names in `looks/` and `themes.ts` are its, and harmless here.
 
-Labs (U1): `settings.labs` and types.ts' `LABS` (desk, specs, calendar, todoList, videoButton, fun,
-timerButton). Workflows, Notes and the rail's Terminal and Browser (`railShells`, `railBrowsers`) are core: on unless false, and
+Labs (U1): `settings.labs` and types.ts' `LABS` (specs, calendar, todoList, videoButton, fun,
+timerButton). Workflows, My Desk (`desk`), Notes and the rail's Terminal and Browser (`railShells`, `railBrowsers`) are core: on unless false, and
 `load` turns them on once (core.ts `CORE_ON`, each step once: `state.coreOn` counts them) where an install had saved them off. core.ts `load`: no state.json yet, each of them is saved `false` with
 `labs: false` and `achievements: { off: true }` (U2); a state from before gets `labs: true` once and nothing else. Every
 check stays the page's own *on unless false*; Settings › General › Pages' *Labs* switch writes them all at once. A test's

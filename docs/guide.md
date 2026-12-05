@@ -123,8 +123,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   conflict, the conflicts chip (the PR's, or one beside *↓n*) says where, *2 files, 3 places*; its click lists each
   file with its places and kind (content, delete/modify, rename), and one opens it in the Review tab (a lock file:
   regenerate it). The message its agent gets names them too.
-- **Labs**: a new install starts with Projects, Board, Schedule, Workflows, Notes, the rail's Terminal and Browser, AI and
-  Settings. To-dos, Specs, My Desk, Calendar and the Video, Meme and Timer buttons are one switch away (Settings ›
+- **Labs**: a new install starts with Projects, Board, Schedule, Workflows, My Desk, Notes, the rail's Terminal and Browser, AI and
+  Settings. To-dos, Specs, Calendar and the Video, Meme and Timer buttons are one switch away (Settings ›
   General › Pages › *Labs*), or each on its own; ⌘K finds them as *Turn on …*. Achievements start off too (Settings ›
   Achievements). An install from before keeps everything it had.
 - **PRs**: the workspace's PR and its CI in the status bar; the ⋯ beside the PR (also its right click and the workspace's
@@ -1726,8 +1726,9 @@ and report through the laki skill (Settings › Agent skill) or MCP's `laki_prog
 *Specs*, *Flows*, *My Desk*, *Terminal* and *Browser*, the kinds each with a count of their tabs that need you (or a dot while one works), and
 *AI* (when it's on) over *Settings* at its bottom (Settings › Layout › Rail › *Labels* off: icons only and a narrower rail;
 *Terminals* or *Browsers* off: no button, and that project is in Projects' list). With labels on and more pages turned
-on than fit, the least used (To-dos, Calendar, then Flows, Specs, Board) go into a ⋯ *More* menu on the rail: with
-the pages that are on by default, Flows and Specs. Settings ›
+on than fit, the least used (To-dos, Calendar, then Flows, Specs, Board) go into a ⋯ *More* menu on the rail. A new
+install's rail is Projects, Schedule, Workflows, My Desk, Notes, Terminal and *More* (Board, Browser), Schedule red, My
+Desk lime and AI pink. Settings ›
 Appearance › Rail › *Its buttons* picks which show (the others go into ⋯ *More*) and, dragged, their order; a right
 click on a rail button gives its icon a color (a row of swatches; the first takes it off) or puts it into *More*, and *More*'s *Show them all on the rail* brings them back. Board and Schedule are pages
 over the list (only the rail stays); Video, Meme and Timer stay at the list's bottom, under its ⋯ (a video playing or a

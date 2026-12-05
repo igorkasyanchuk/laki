@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- My Desk is on for everyone, out of Labs. A new install's rail: Schedule, Workflows, My Desk, Notes and Terminal, with Board and Browser in ⋯ More
+
 ## 0.78.0 · Dec 5, 2026
 
 - Closing a terminal's last tab, or typing `exit` in it, closes the terminal too: no empty row left in the sidebar
