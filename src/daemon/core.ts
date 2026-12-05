@@ -4027,6 +4027,15 @@ export async function shellCwd(wsRef: string, tabId: unknown): Promise<string | 
   return run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', String(s.pty.pid)], { timeout: 2000 }).then(r => String(r.stdout).split('\n').find(l => l[0] === 'n')?.slice(1), () => undefined)
 }
 
+// keepShells' folder for a crash too (it keeps nothing on one): each local shell's, every minute (main.ts' ticks), saved
+// only when one moved; restoreNow starts it there
+export async function shellCwds() {
+  let moved = false
+  for (const t of state.tabs.filter(x => x.kind === 'shell' && sessions.has(x.id)))
+    await shellCwd(t.workspace, t.id).then(c => c && c !== t.again?.cwd && ((t.again = { ...t.again, cwd: c }), (moved = true)), () => {})
+  if (moved) save()
+}
+
 // ps's lines (pid, then the rest) by pid
 const psRows = (text: string) => new Map(text.split('\n').flatMap(l => (m => (m ? [[+m[1], m[2].trim()] as const] : []))(/^\s*(\d+)\s+(.*)$/.exec(l))))
 

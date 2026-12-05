@@ -185,8 +185,10 @@ what the view shows on the tab's runtime:
   last end, or Undo's tree, is its start); a tab's
   `changes` (`TurnChanges`: `n`, `add`, `del`, the first `TURN_FILES` files, git's A/M/D, no renames). The Reader's
   `TurnCard` (Review: Changes' *This turn*, `Scope` `turn`, the `laki-scope` event, `turnDiff`, read only; Undo:
-  `turnUndo`, after `ask`: refused while it runs or once one of its files changed since, then `git restore
-  --source=<before> --worktree` and its added files removed, `inside`). ponytail: the card is the last turn per tab,
+  `turnUndo`, after `ask`: refused while it runs or once one of its files changed since (`git diff --name-only` in
+  chunks of argv: `gEach`), then `git restore --source=<before> --worktree --pathspec-from-file=- --pathspec-file-nul`,
+  the paths on its stdin (`restore`; a host's in chunks: thousands of paths never past E2BIG; `turnRewind` the same)
+  and its added files removed, `inside`). ponytail: the card is the last turn per tab,
   in memory; this Mac's git workspaces only;
 - every turn kept (F1, `settings.turnsKept`: 50 unset, 0 none, 500 at most; `KEEP_DAYS` 14): `turnEnded` hands each
   turn that changed files to `turnKeep`: `<data>/turns/<ws>.json` (`{ repo, next, turns: TurnKept[] }`: n, tab, name,
@@ -825,7 +827,7 @@ oldest first; a tracked agent whose `usedAt` (a tab's: made, or `turn()`'s every
 and every one of a workspace a window shows, `setView` (a workspace restored from the trash, wsTrash.ts, gets its agent
 tabs back the same way, dormant); `LAKI_RESTORE_GAP` 0: all at once, tests'; shutdown clears it). Shells come back with what ran in them: `keepShells`, in `main.ts`'s
 `shutdown` before the sessions are killed, gives each local shell tab `again` (state.json): its front program's
-folder (`lsof -d cwd`) and `rerun`'s command. An agent resumes and runs: claude by `~/.claude/sessions/<pid>.json`'s
+folder (`lsof -d cwd`) and `rerun`'s command; a crash keeps none of that, so `shellCwds` (a tick, every minute) notes each local shell's own folder in `again` too, saved only when one moved. An agent resumes and runs: claude by `~/.claude/sessions/<pid>.json`'s
 `sessionId` (read only), else `--continue`; codex `resume --last` (its newest chat in that folder). Anything else is
 typed, no Enter; a node shim's line is its name again (`node /…/bin/npm run dev` is `npm run dev`). A live Run tab
 gets `again` `{ run: true }`, and `restoreAll` keeps it. `restoreAll` starts the shell in that folder, then `bringBack`

@@ -17,7 +17,8 @@ import { phoneLong } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { diff, g as gHere, inside, treeOf, turnDir } from './files.ts'
+import { diff, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
+import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
 import { aiOnce, hasKey } from './ai.ts'
 import { accountEnv, accountFor, accountNamed, homeDir } from './accounts.ts'
@@ -221,6 +222,16 @@ export const TURN_FILES = 50
 // user there: commit-tree's)
 const g = (ws: Workspace, args: string[], env?: NodeJS.ProcessEnv): Promise<string> =>
   ws.host ? exec(ws, 'git', ['-c', 'core.quotePath=false', ...(env?.GIT_AUTHOR_NAME ? ['-c', `user.name=${env.GIT_AUTHOR_NAME}`, '-c', `user.email=${env.GIT_AUTHOR_EMAIL ?? ''}`] : []), '--literal-pathspecs', ...args]).then(r => r.stdout) : gHere(ws, args, env)
+// a turn's files (thousands, a formatter's run): never one argument list past the OS's limit (E2BIG). restore here reads
+// them on its stdin (--pathspec-from-file, NUL-separated); diff, and a host's git (its ssh line has the same limit), in
+// chunks of argv (ship.ts chunked)
+const gEach = async (ws: Workspace, args: string[], paths: string[]) => {
+  let out = ''
+  for (const part of chunked(paths)) out += await g(ws, [...args, '--', ...part])
+  return out
+}
+const restore = (ws: Workspace, ref: string, paths: string[]) =>
+  ws.host ? gEach(ws, ['restore', `--source=${ref}`, '--worktree'], paths) : gStdin(ws, ['restore', `--source=${ref}`, '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'], paths.join('\0'))
 // a file of the worktree removed, never one outside it: here inside() follows links; on a host, its folder's real path
 // (cd, pwd -P) must be under the worktree's
 const rmIn = (ws: Workspace, rel: string) => {
@@ -396,7 +407,7 @@ export async function turnRewind(o: { ws?: string; tab?: string; n?: number }) {
   if (tabsOf(ws.id).some(x => rtOf(x.id).status === 'running')) throw new Error('a turn started meanwhile: nothing rewound')
   const kept = await turnKeep(ws, { tab: t.tab, name: 'You', prompt: `Rewound to before turn ${t.n}`, rewind: t.n, before: now, after: t.before, files }, true)
   const back = files.filter(f => f.status !== 'D').map(f => f.path)
-  if (back.length) await g(ws, ['restore', `--source=${t.before}`, '--worktree', '--', ...back])
+  if (back.length) await restore(ws, t.before, back)
   for (const f of files)
     if (f.status === 'D')
       try {
@@ -439,11 +450,11 @@ export async function turnUndo(o: { tab?: string }) {
   const ws = findWs(tab.workspace)
   const now = await treeOf(ws)
   const paths = t.files.map(f => f.path)
-  const moved = (await g(ws, ['diff', '--no-renames', '-z', '--name-only', t.after, now, '--', ...paths])).split('\0').filter(Boolean)
+  const moved = (await gEach(ws, ['diff', '--no-renames', '-z', '--name-only', t.after, now], paths)).split('\0').filter(Boolean)
   if (rtOf(tab.id).status === 'running' || cuts.get(tab.id)?.turn !== t) throw new Error(`${tab.name} started another turn meanwhile: nothing undone`)
   if (moved.length) throw new Error(`changed since the turn: ${moved.slice(0, 5).join(', ')}${moved.length > 5 ? ` and ${moved.length - 5} more` : ''}`)
   const back = t.files.filter(f => f.status !== 'A').map(f => f.path)
-  if (back.length) await g(ws, ['restore', `--source=${t.before}`, '--worktree', '--', ...back])
+  if (back.length) await restore(ws, t.before, back)
   for (const f of t.files)
     if (f.status === 'A')
       try {

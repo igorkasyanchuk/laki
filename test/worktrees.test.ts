@@ -437,6 +437,33 @@ test("a turn's changes: the worktree as it starts and ends; This turn's diff; Un
   assert.equal((await rig.tab(ws.id)).changes, undefined)
 })
 
+test("a turn of thousands of files with long names and spaces: Undo and a rewind put each back, never past the OS's argument limit (E2BIG)", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'claude up')
+  const dir = join(ws.path, 'many files')
+  mkdirSync(dir)
+  const N = 4500 // 4,500 paths of ~240 bytes: past macOS's 1 MB ARG_MAX in one argv
+  const names = Array.from({ length: N }, (_, i) => `${String(i).padStart(5, '0')} ${'x'.repeat(220)}.txt`)
+  for (const n of names) writeFileSync(join(dir, n), 'before\n')
+  execFileSync('git', ['-C', ws.path, 'add', '-A'])
+  execFileSync('git', ['-C', ws.path, 'commit', '-qm', 'many'])
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
+  await sleep(500)
+  for (const n of names) writeFileSync(join(dir, n), 'after\n')
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Done.' } })
+  await until(async () => (await rig.tab(ws.id)).changes?.n === N, 'its changes', 60000)
+  assert.deepEqual(await rig.rpc('turnUndo', { tab: tab.id }), { files: N })
+  assert.ok(names.every(n => readFileSync(join(dir, n), 'utf8') === 'before\n'), 'every file as it was')
+  // a rewind to before that turn (kept: F1): the same files back, each as it was
+  for (const n of names) writeFileSync(join(dir, n), 'mine\n')
+  const kept = await rig.rpc('turnList', { ws: ws.id })
+  const back = await rig.rpc('turnRewind', { ws: ws.id, n: kept.at(-1).n })
+  assert.equal(back.files, N)
+  assert.ok(names.every(n => readFileSync(join(dir, n), 'utf8') === 'before\n'), 'rewound, every one')
+})
+
 test("a nested repo an agent made: its config never runs in Laki's git, whatever its .gitmodules says (status, diff, a turn's snapshot, fetch)", async t => {
   const rig = await fresh(t)
   const ran = join(rig.home, 'ran')

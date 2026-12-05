@@ -25,6 +25,13 @@ import { projectRoots } from './folderMove.ts'
 export const turnDir = join(dir, 'turns')
 const lines = new Map<string, Promise<unknown>>() // by workspace: one git add at a time on its index
 export const g = async (ws: Workspace, args: string[], env?: NodeJS.ProcessEnv) => (await run('git', ['-c', 'core.quotePath=false', '--literal-pathspecs', ...noNested(ws, args)], { cwd: ws.path, env: env ?? process.env, maxBuffer: 256 << 20 })).stdout
+// g with what git reads on its stdin (--pathspec-from-file=- and the like: thousands of paths, never past E2BIG)
+export const gStdin = (ws: Workspace, args: string[], input: string) =>
+  new Promise<string>((ok, no) => {
+    const p = execFile('git', ['-c', 'core.quotePath=false', '--literal-pathspecs', ...noNested(ws, args)], { cwd: ws.path, maxBuffer: 256 << 20 }, (e, out, err) => (e ? no(Object.assign(e, { stderr: err })) : ok(out)))
+    p.stdin?.on('error', () => {}) // git gone before it read it all (EPIPE): its exit says why
+    p.stdin?.end(input)
+  })
 const emptyDir = (p: string) => {
   try {
     return !readdirSync(p).length
