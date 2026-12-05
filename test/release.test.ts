@@ -50,10 +50,10 @@ test('the dependency audit (scripts/audit.ts auditOf): a high production advisor
   assert.deepEqual(auditOf(npm, [{ ...old, package: 'qs', until: '2027-01-01' }], now).fail.length, 1, 'an allowance is for its package')
 })
 
-test('the window is a gate: release.sh and dmg.sh run npm run test:ui before signing or the version bump, LAKI_SKIP_UI=1 skips it loudly', () => {
+test('the window is a gate: release.sh and dmg.sh run npm run test:ui before signing or packaging, LAKI_SKIP_UI=1 skips it loudly', () => {
   const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
   const dmg = readFileSync(join(root, 'scripts/dmg.sh'), 'utf8')
-  for (const [name, s, before] of [['release.sh', release, 'npx electron-builder --mac dmg zip'], ['dmg.sh', dmg, 'npm version minor']] as const) {
+  for (const [name, s, before] of [['release.sh', release, 'npx electron-builder --mac dmg zip'], ['dmg.sh', dmg, 'npx electron-builder --mac --dir']] as const) {
     const ui = s.indexOf('npm run test:ui ||')
     assert.ok(ui > 0, `${name} runs npm run test:ui, its failure stopping it`)
     assert.ok(ui < s.indexOf(before), `${name}: test:ui before ${before}`)
@@ -64,6 +64,22 @@ test('the window is a gate: release.sh and dmg.sh run npm run test:ui before sig
   assert.ok(release.indexOf('npm run build\n') < release.indexOf('npm run test:ui ||'), 'release.sh: the build first')
   assert.ok(dmg.indexOf('npm run check') < dmg.indexOf('npm run test:ui ||'), 'dmg.sh: after check')
   assert.ok(dmg.indexOf('npx electron-vite build') < dmg.indexOf('npm run test:ui ||'), 'dmg.sh: built before it')
+  // dmg.sh builds once: the version and the notes move first (undo puts them back on a failure), then the walk on that build
+  assert.equal(dmg.match(/npx electron-vite build/g)?.length, 1, 'dmg.sh: one build')
+  assert.ok(dmg.indexOf('trap undo EXIT') < dmg.indexOf('npm version minor') && dmg.indexOf('scripts/notes.ts') < dmg.indexOf('npx electron-vite build'), 'dmg.sh: the bump undone on a failure, before the build')
+})
+
+test("release.sh: the audit and Laki AI's evals beside the tests, judged after them; both Linux arches at once, each in its own folder", () => {
+  const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
+  const tests = release.indexOf('npm run test:release ||')
+  assert.ok(tests > 0)
+  for (const [what, line] of [['audit', 'LAKI_AUDIT_STRICT=1 npm run audit:deps > "$BG/audit.log"'], ['eval', 'npm run eval:ai -- --release --model "$EVAL_MODEL" > "$BG/eval.log"']]) {
+    assert.ok(release.indexOf(line) > 0 && release.indexOf(line) < tests, `${what} started before the tests`)
+    assert.ok(release.indexOf(`[ "$(cat "$BG/${what}.code")" = 0 ] || die`, tests) > tests, `${what}'s failure stops the release, after the tests`)
+  }
+  assert.ok(release.indexOf('[ ${#bg[@]} = 0 ] || wait') > tests && release.indexOf('[ ${#bg[@]} = 0 ] || wait') < release.indexOf('say "Version"'), 'waited for before the version moves')
+  assert.match(release, /LINUX_OUT=\$ROOT\/dist\/linux-\$a bash scripts\/linux\.sh > "dist\/linux-\$a\.log" 2>&1\) & lp\+=\(\$!\)/)
+  assert.match(readFileSync(join(root, 'scripts/linux.sh'), 'utf8'), /OUT=\$\{LINUX_OUT:-\$ROOT\/dist\/linux\}/)
 })
 
 test('memory is a gate: release.sh runs npm run mem on its own build after electron-builder, LAKI_SKIP_MEM=1 skips it loudly', () => {

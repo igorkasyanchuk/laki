@@ -3,8 +3,8 @@
 # built and smoke-tested (scripts/pack-smoke.sh: its daemon, CLI and hooks inside the bundle, a window), and only then
 # the dmg, from that same app (--prepackaged): what was tested is what ships. A failed step stops it: exit non-zero,
 # package.json, package-lock.json and the release notes as they were, no partial dmg, no smoke daemon left running.
-# The window is walked first (npm run test:ui), before the version moves. LAKI_SKIP_AUDIT=1, LAKI_SKIP_SMOKE=1 and
-# LAKI_SKIP_UI=1 skip those, loudly. macOS only (the Linux build: npm run pack:linux).
+# The window is walked (npm run test:ui) on the one build, after the version moves (undo puts it back if it fails), before
+# anything is packaged. LAKI_SKIP_AUDIT=1, LAKI_SKIP_SMOKE=1 and LAKI_SKIP_UI=1 skip those, loudly. macOS only (the Linux build: npm run pack:linux).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -20,14 +20,6 @@ echo "The oldest security shortcuts (npm run debt -- --old):" # never fails the 
 npm run -s debt -- --old 2> /dev/null | grep '  security  ' | head -3 || true
 # the price table (src/shared/prices.json, npm run prices): a warning past 30 days, never a failure
 node -e 'const d = require("./src/shared/prices.json").date; const n = Math.floor((Date.now() - Date.parse(d)) / 864e5); if (!(n <= 30)) console.log(`\x1b[33mWARNING: src/shared/prices.json is ${n} days old (${d}): npm run prices, then check its diff\x1b[0m`)' || true
-# the real window walked page by page and through the risky flows (scripts/ui-smoke.ts), before the version moves
-if [ "${LAKI_SKIP_UI:-}" = 1 ]; then
-  loud "LAKI_SKIP_UI=1: the window is NOT smoke-tested (npm run test:ui)"
-else
-  npx electron-vite build
-  echo "npm run test:ui: Laki's window shows on your screen for about half a minute"
-  npm run test:ui || { loud "the window's smoke test failed: no dmg. Its screenshots: $ROOT/dist/ui-smoke"; exit 1; }
-fi
 T=$(mktemp -d "${TMPDIR:-/tmp}/laki-dmg.XXXXXX")
 H=$T/smoke # pack-smoke's own HOME and LAKI_HOME (never ~/.laki)
 
@@ -56,7 +48,14 @@ npm version minor --no-git-tag-version > /dev/null
 V=$(node -p "require('./package.json').version")
 node --experimental-strip-types --no-warnings scripts/notes.ts
 echo "Laki $V"
-npx electron-vite build
+npx electron-vite build # once: the window's walk below and the app are this build (the version and the notes in it)
+# the real window walked page by page and through the risky flows (scripts/ui-smoke.ts), before anything is packaged
+if [ "${LAKI_SKIP_UI:-}" = 1 ]; then
+  loud "LAKI_SKIP_UI=1: the window is NOT smoke-tested (npm run test:ui)"
+else
+  echo "npm run test:ui: Laki's window shows on your screen for about half a minute"
+  npm run test:ui || { loud "the window's smoke test failed: no dmg. Its screenshots: $ROOT/dist/ui-smoke"; exit 1; }
+fi
 npm run size
 npx electron-builder --mac --dir --publish never "-c.directories.output=$OUT"
 

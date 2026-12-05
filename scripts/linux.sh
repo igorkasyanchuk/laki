@@ -1,7 +1,8 @@
 #!/bin/bash
 # The Linux build, in Docker (npm ci there gets node-pty's Linux binary): an AppImage in dist/linux, then the tests and
 # scripts/pack-smoke.sh against it under Xvfb (the window's screenshot: dist/linux/shot.png). ARCH=x64 for Intel/AMD
-# (emulated on Apple silicon: slow); TESTS=0 skips the tests.
+# (emulated on Apple silicon: slow); TESTS=0 skips the tests; LINUX_OUT: another folder than dist/linux (release.sh's
+# two arches at once, each its own)
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ARCH=${ARCH:-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')}
@@ -12,8 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends git jq lsof pro
     libatk-bridge2.0-0 libcups2 libdrm2 libgtk-3-0 libgbm1 libasound2t64 libxss1 libxshmfence1 libxkbcommon0 libnotify4 \
   && rm -rf /var/lib/apt/lists/* && useradd -m t
 EOF
-mkdir -p "$ROOT/dist/linux"
-docker run --rm --platform "$PLAT" -e TESTS -v "$ROOT":/src:ro -v "$ROOT/dist/linux":/out -v "laki-npm-$ARCH":/root/.npm \
+OUT=${LINUX_OUT:-$ROOT/dist/linux}
+mkdir -p "$OUT"
+docker run --rm --platform "$PLAT" -e TESTS -v "$ROOT":/src:ro -v "$OUT":/out -v "laki-npm-$ARCH":/root/.npm \
   -v "laki-cache-$ARCH":/root/.cache "laki-linux-$ARCH" bash -c '
 set -e
 mkdir /w && cd /src && tar --exclude=./node_modules --exclude=./out --exclude=./dist --exclude=./.git -cf - . | tar xf - -C /w
@@ -26,4 +28,4 @@ echo "--- smoke test"; script -qec "bash scripts/pack-smoke.sh /tmp/laki-pack" /
 echo "--- tests (dist/linux/test.log)"; chown -R t /w; r=0; su t -c "git config --global user.name t && git config --global user.email t@t.invalid && npm test" > /out/test.log 2>&1 || r=$?
 grep -E "^(#|ℹ) (tests|pass|fail) |^not ok|^✖" /out/test.log || true; exit $r # the summary (node:test spec: ℹ, TAP: #); none found is no failure, the code of npm test is
 '
-ls -la "$ROOT/dist/linux"
+ls -la "$OUT"

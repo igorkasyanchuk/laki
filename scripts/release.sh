@@ -250,21 +250,37 @@ echo "Releases: $REPO$([ $UPLOAD = 1 ] || echo ' (not this time: --no-upload)')"
 say "Checks"
 npm ci --no-audit --no-fund
 npm run typecheck
-npm run test:release # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
+# the dependency audit and Laki AI's evals run beside the tests (the registry and a model: mostly waiting), each into
+# a log of its own, read out and judged once the tests are done. bg: their pids, stopped if the tests fail
+BG=$(mktemp -d "${TMPDIR:-/tmp}/laki-release-bg.XXXXXX")
+bg=()
 # what ships has no high or critical advisory (scripts/audit.ts); strict: the registry not answering fails it too
-if [ "${LAKI_SKIP_AUDIT:-}" = 1 ]; then printf '\n\033[1;31m!!! LAKI_SKIP_AUDIT=1: the dependency audit is SKIPPED\033[0m\n\n'; else LAKI_AUDIT_STRICT=1 npm run audit:deps; fi
+if [ "${LAKI_SKIP_AUDIT:-}" = 1 ]; then printf '\n\033[1;31m!!! LAKI_SKIP_AUDIT=1: the dependency audit is SKIPPED\033[0m\n\n'; else (LAKI_AUDIT_STRICT=1 npm run audit:deps > "$BG/audit.log" 2>&1; echo $? > "$BG/audit.code") & bg+=($!); fi
 # Laki AI's tool choice against a real model (scripts/ai-evals.ts --release: the asks marked "release", at most 2
 # failing), with OPENROUTER_API_KEY from your environment (never echoed or written: ai-evals.ts adds it in memory);
-# none: said loudly and on; LAKI_SKIP_EVAL=1 skips it loudly. Its results: dist/ai-evals
+# none: said loudly and on; LAKI_SKIP_EVAL=1 skips it loudly. Its results: dist/ai-evals. Niced: the tests come first
 EVAL_MODEL=anthropic/claude-haiku-5.5 # fixed and inexpensive, so runs compare
 if [ "${LAKI_SKIP_EVAL:-}" = 1 ]; then
   printf '\n\033[1;31m!!! LAKI_SKIP_EVAL=1: Laki AI is NOT checked against a model (npm run eval:ai -- --release)\033[0m\n\n'
 elif [ -z "${OPENROUTER_API_KEY:+set}" ]; then
   printf '\n\033[1;31m!!! No OPENROUTER_API_KEY: Laki AI is NOT checked against a model (npm run eval:ai -- --release). Set it, or LAKI_SKIP_EVAL=1\033[0m\n\n'
 else
-  say "Laki AI's evals: the release asks on $EVAL_MODEL"
-  npm run eval:ai -- --release --model "$EVAL_MODEL" || die "Laki AI's evals failed more than 2 asks: no release. Its results: $ROOT/dist/ai-evals"
+  echo "Laki AI's evals: the release asks on $EVAL_MODEL, beside the tests"
+  (nice -n 10 npm run eval:ai -- --release --model "$EVAL_MODEL" > "$BG/eval.log" 2>&1; echo $? > "$BG/eval.code") & bg+=($!)
 fi
+npm run test:release || { [ ${#bg[@]} = 0 ] || kill "${bg[@]}" 2> /dev/null; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
+[ ${#bg[@]} = 0 ] || wait "${bg[@]}" || true
+if [ -f "$BG/audit.code" ]; then
+  say "The dependency audit"
+  cat "$BG/audit.log"
+  [ "$(cat "$BG/audit.code")" = 0 ] || die "the dependency audit failed: no release"
+fi
+if [ -f "$BG/eval.code" ]; then
+  say "Laki AI's evals"
+  cat "$BG/eval.log"
+  [ "$(cat "$BG/eval.code")" = 0 ] || die "Laki AI's evals failed more than 2 asks: no release. Its results: $ROOT/dist/ai-evals"
+fi
+rm -rf "$BG"
 
 say "Version"
 BUMPED=0 DONE=0
@@ -343,13 +359,22 @@ if [ ${#MAC[@]} -gt 0 ]; then
   fi
 fi
 
-for a in arm64 x64; do
-  want "linux-$a" || continue
-  say "Linux $a (Docker: the AppImage, its smoke test$([ $a = arm64 ] && echo ', the tests: native here'))"
-  rm -f dist/linux/*.yml # each run leaves its own feed: latest-linux.yml (x64), latest-linux-arm64.yml
-  ARCH=$a TESTS=$([ $a = arm64 ] && echo 1 || echo 0) bash scripts/linux.sh
-  cp "dist/linux/Laki-$V-$([ $a = x64 ] && echo x86_64 || echo arm64).AppImage" dist/linux/*-linux*.yml "$OUT/"
-done
+# both Linux arches at once, each in its own Docker run and folder (dist/linux-<arch>: its AppImage, its feed, its log)
+LIN=()
+for a in arm64 x64; do want "linux-$a" && LIN+=("$a"); done
+if [ ${#LIN[@]} -gt 0 ]; then
+  say "Linux ${LIN[*]} (Docker, at once: each AppImage and its smoke test, the tests on arm64: native here; logs in dist/linux-<arch>.log)"
+  lp=()
+  for a in "${LIN[@]}"; do
+    rm -rf "dist/linux-$a" && mkdir -p "dist/linux-$a"
+    (ARCH=$a TESTS=$([ $a = arm64 ] && echo 1 || echo 0) LINUX_OUT=$ROOT/dist/linux-$a bash scripts/linux.sh > "dist/linux-$a.log" 2>&1) & lp+=($!)
+  done
+  failed=
+  for i in "${!LIN[@]}"; do wait "${lp[$i]}" || failed+=" ${LIN[$i]}"; done
+  for a in "${LIN[@]}"; do echo "--- Linux $a"; tail -15 "dist/linux-$a.log"; done
+  [ -z "$failed" ] || die "the Linux build failed:$failed (dist/linux-<arch>.log): no release"
+  for a in "${LIN[@]}"; do cp "dist/linux-$a/Laki-$V-$([ $a = x64 ] && echo x86_64 || echo arm64).AppImage" "dist/linux-$a/"*-linux*.yml "$OUT/"; done
+fi
 
 say "Release files"
 (cd "$OUT" && ls -lh $(files "$V"))
