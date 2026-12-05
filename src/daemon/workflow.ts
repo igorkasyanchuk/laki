@@ -1501,7 +1501,7 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
 }
 // a parallel block's agent: a tab of its own in the run's workspace (session: always new), its prompt as an agent block's
 // (its text fenced as data where it's from outside, out: and json: asked), its turn's end its answer and out:, its chat's
-// cost the run's. Stopped (the run's stop or budget, its timeout, join: any's first): Esc. Its ask stays in its tab
+// cost the run's. Stopped (the run's stop or budget, its timeout, the first ok under join any): Esc. Its ask stays in its tab
 // (Needs you); while every agent of the block asks, the run frees its at once: slot (parAsks). ponytail: a restart
 // starts the ones not done again in new tabs; a usage limit ends its turn as an error, not a pause
 const parTabs = new Map<string, Set<string>>() // a parallel's agents at work, by run
