@@ -32,8 +32,13 @@ export const swipeAct = (s: Swipe, has: SwipeActs, dragging = false): SwipeAct |
 // Electron has no haptic binding, and macOS' NSHapticFeedbackManager plays only for the frontmost app's own process
 // (osascript or a helper as laki-speech can't); a native addon would, a new dependency (docs/dev/renderer.md)
 export const swipeDetent = (was: SwipeAct | undefined, now: SwipeAct | undefined) => was !== now
-// how far the row is drawn: as far as it has actions, a little past the last
-export const swipeShown = (dx: number, has: SwipeActs) => Math.max(has.left2 ? -(SWIPE_ARM2 + 40) : has.left ? -(SWIPE_ARM + 40) : 0, Math.min(has.right ? SWIPE_ARM + 40 : 0, dx))
+// how far the row is drawn: with the finger up to its last action's threshold, then a rubber band (a quarter of the
+// rest, 48px at most); not at all toward a side with none
+export const swipeShown = (dx: number, has: SwipeActs) => {
+  const max = dx < 0 ? (has.left2 ? SWIPE_ARM2 : has.left ? SWIPE_ARM : 0) : has.right ? SWIPE_ARM : 0
+  const over = Math.abs(dx) - max
+  return !max ? 0 : Math.sign(dx) * (over <= 0 ? Math.abs(dx) : max + Math.min(48, over * 0.24))
+}
 
 export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: HTMLElement) => SwipeActs | undefined, on = true) {
   const of = useRef(actsOf)
@@ -74,14 +79,16 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
         strip = document.createElement('div')
         strip.setAttribute('aria-hidden', 'true')
         Object.assign(strip.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, display: 'flex', alignItems: 'center', padding: '0 var(--sp-4)', boxSizing: 'border-box', fontSize: 'var(--fs-2)', fontWeight: '600', color: 'var(--fg)', borderRadius: 'var(--r-m)', pointerEvents: 'none', zIndex: 'var(--z-pop)' })
+        strip.append(document.createElement('span'))
         document.body.append(strip)
       }
       const w = Math.abs(x)
       Object.assign(strip.style, { visibility: 'visible', justifyContent: x < 0 ? 'flex-end' : 'flex-start', clipPath: x < 0 ? `inset(0 0 0 ${box.width - w}px)` : `inset(0 ${box.width - w}px 0 0)`, background: `color-mix(in srgb, ${COLOR[side]} ${armed ? 34 : 12}%, transparent)`, opacity: armed ? '1' : '0.7' })
-      strip.textContent = SWIPE_SAYS[side]
-      // its detent, seen: the strip's word gives a little as an action arms (no haptic: swipeDetent's note)
+      const word = strip.firstElementChild as HTMLElement
+      word.textContent = SWIPE_SAYS[side]
+      // its detent, seen: the strip's word pops as an action arms (no haptic: swipeDetent's note)
       const now = swipeAct(s!, acts)
-      if (swipeDetent(armedWas, now)) (armedWas = now), now && !still() && strip.animate([{ scale: '1 1.08' }, { scale: '1 1' }], { duration: 160, easing: 'ease-out' })
+      if (swipeDetent(armedWas, now)) (armedWas = now), now && !still() && word.animate([{ scale: '1' }, { scale: '1.16' }, { scale: '1' }], { duration: 180, easing: 'ease-out' })
     }
     const end = (run: boolean) => {
       clearTimeout(idle)

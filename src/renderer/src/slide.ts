@@ -6,7 +6,7 @@
 // (Density, the zoom) or the window's puts them back without moving. Motion: Off / Reduce motion: styles.css' catch-all.
 // The rail's list too, down it: its fill is the pick's icon's (.rail-icon), not the whole button with its word. In
 // Frosted a segmented control's pick and Settings' section slide too (looks/frosted.css: a thumb on the spring, a
-// moment's stretch as it travels: data-moving); every other look keeps their fills standing still. A project's
+// moment's stretch as it travels: data-moving, the rail's and the Reader's switch too); every other look keeps their fills standing still. A project's
 // workspace row's pick (.sel) slides in the default look and Frosted, the tab bar's in Frosted (its capsule: the
 // default's open tab is an underline in its own color, no fill), drawn as the list's ::before by styles.css and
 // looks/frosted.css (its corners the pick's own: --ind-r); every other look draws its own. A tab or
@@ -51,7 +51,7 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   g.style.setProperty('--ind-h', `${t.offsetHeight}px`)
   if (g.matches(LISTS)) g.style.setProperty('--ind-r', getComputedStyle(t).borderRadius)
   if (still) void g.offsetWidth, g.removeAttribute('data-still') // drawn there at once, then free to move
-  else if (g.matches('.seg, .settings-nav, .tab-list')) {
+  else if (g.matches('.seg, .settings-nav, .tab-list, .rail-list, .reader-switch')) {
     // where it was from where it goes (Frosted's drop left behind as it moves: looks/frosted.css f-drip)
     g.style.setProperty('--ind-dx', `${was[0] - parseFloat(g.style.getPropertyValue('--ind-x'))}px`)
     g.style.setProperty('--ind-dy', `${was[1] - parseFloat(g.style.getPropertyValue('--ind-y'))}px`)

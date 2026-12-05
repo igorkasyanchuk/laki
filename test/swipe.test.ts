@@ -29,11 +29,20 @@ test('swipe: a drag in progress cancels it', () => {
   assert.equal(swipeAct(go([-100, 0]), all, true), undefined)
 })
 
-test('swipe: drawn as far as its actions, a little past', () => {
-  assert.equal(swipeShown(-500, all), -(SWIPE_ARM2 + 40))
-  assert.equal(swipeShown(-500, { left: all.left }), -(SWIPE_ARM + 40))
-  assert.equal(swipeShown(500, { left: all.left }), 0)
+test('swipe: drawn with the finger to its last threshold, then a rubber band', () => {
   assert.equal(swipeShown(-30, all), -30)
+  assert.equal(swipeShown(-SWIPE_ARM2, all), -SWIPE_ARM2)
+  assert.equal(swipeShown(-(SWIPE_ARM2 + 100), all), -(SWIPE_ARM2 + 24), 'a quarter past it')
+  assert.equal(swipeShown(-5000, all), -(SWIPE_ARM2 + 48), '48px at most')
+  assert.equal(swipeShown(-500, { left: all.left }), -(SWIPE_ARM + 48))
+  assert.equal(swipeShown(500, { left: all.left }), 0, 'no action that way: not drawn')
+  assert.equal(swipeShown(SWIPE_ARM + 40, all), SWIPE_ARM + 9.6)
+  let was = 0
+  for (let dx = 0; dx <= 600; dx += 7) {
+    const x = -swipeShown(-dx, all)
+    assert.ok(x >= was, `monotonic at ${dx}`)
+    was = x
+  }
 })
 
 test('swipe: a detent once per threshold crossing, out and back', async () => {
