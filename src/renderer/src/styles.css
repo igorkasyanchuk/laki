@@ -3966,8 +3966,8 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 /* tabs: pills, or opening into the card under them */
 .app[data-dz~='pills'] .tabbar { align-items: center; }
 .app[data-dz~='pills'] .tabbar > .tab-list > .tab { height: 26px; margin: 0 1px; padding: 0 var(--sp-2) 0 var(--sp-5); border: 1px solid transparent; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab-c, transparent) 40%, transparent); }
-:where(.app[data-dz~='pills'] .tabbar) > .tab-list > .tab.sel { background: var(--panel); } /* a look's own selected tab (its color and text) wins */
-.app[data-dz~='pills'] .tabbar > .tab-list > .tab.sel { border-color: var(--line); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab-c, var(--accent)) 45%, transparent), var(--d-lift); }
+:where(.app[data-dz~='pills'] .tabbar) > .tab-list > .tab.sel { background: color-mix(in srgb, var(--tab-c, var(--accent)) 14%, var(--sel)); } /* the bar's own color under --panel (Cards, glass): --sel, tinted its color; a look's own selected tab (its color and text) wins */
+.app[data-dz~='pills'] .tabbar > .tab-list > .tab.sel { border-color: var(--line); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab-c, var(--accent)) 80%, transparent), var(--d-lift); } /* stronger than the others' 40% ring: every colored tab has one */
 .app[data-dz~='pills'] .tabbar > .tab-list > .tab:not(.sel) + .tab:not(.sel)::after { display: none; }
 .app[data-dz~='pills'] .tabbar > .tab-list > .tab.review-tab { flex: none; justify-content: center; width: 34px; padding: 0; } /* only its icon: in the middle (a tab's room is for its ✕) */
 /* V6, V1: Classic's tabs (no Design traits; not on a phone or the pill looks, which have their own): on --r-control,
