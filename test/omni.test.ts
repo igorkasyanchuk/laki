@@ -1,0 +1,48 @@
+// Search everywhere (daemon/omni.ts omniSearch): a live worktree's diff (a changed line, a file's path), a note, and
+// each kind alone; Recording mode leaves a private workspace's out; an agent can't call it (gates.ts)
+import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { diffHits } from '../src/daemon/omni.ts'
+import { fresh, until } from './helpers.ts'
+
+test("diffHits: a changed line with its line in the new file, a line taken out, a path; a file's /dev/null side never", () => {
+  const d = ['diff --git a/src/cart.ts b/src/cart.ts', '--- a/src/cart.ts', '+++ b/src/cart.ts', '@@ -3 +3,2 @@', '-const ROUNDING = 1', '+const rounding = 2', '+// rounding again', 'diff --git a/rounding.md b/rounding.md', '--- /dev/null', '+++ b/rounding.md', '@@ -0,0 +1 @@', '+notes'].join('\n')
+  assert.deepEqual(diffHits('w1', d, 'rounding'), [
+    { kind: 'diff', ws: 'w1', path: 'src/cart.ts', text: 'const ROUNDING = 1', gone: true },
+    { kind: 'diff', ws: 'w1', path: 'src/cart.ts', text: 'const rounding = 2', line: 3 },
+    { kind: 'diff', ws: 'w1', path: 'src/cart.ts', text: '// rounding again', line: 4 },
+    { kind: 'diff', ws: 'w1', path: 'rounding.md', text: '' },
+  ])
+  assert.equal(diffHits('w1', d, 'rounding', 2).length, 2, 'at most max')
+  // a deleted file: its path and lines; a line taken out that starts with -- (SQL's comment) is a line, not a path
+  const gone = ['diff --git a/old.sql b/old.sql', 'deleted file mode 100644', '--- a/old.sql', '+++ /dev/null', '@@ -1,2 +0,0 @@', '--- legacy rounding', '-select 1']
+  assert.deepEqual(diffHits('w1', gone.join('\n'), 'legacy'), [{ kind: 'diff', ws: 'w1', path: 'old.sql', text: '-- legacy rounding', gone: true }])
+})
+
+test("omniSearch: a worktree's diff and a note at once, one kind by its pill; Recording mode hides a private workspace's; refused to an agent", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'cart' })
+  writeFileSync(join(ws.path, 'README.md'), 'the zebracorn total is off by one\n')
+  const note = await rig.rpc('noteNew', { title: 'Zebracorn plan' })
+  await rig.rpc('noteSave', { id: note.id, md: 'ship the zebracorn fix' })
+  const r = await until(async () => (x => x.hits.length >= 2 && x)(await rig.rpc('omniSearch', { q: 'ZEBRACORN' })), 'its hits')
+  assert.deepEqual(
+    r.hits.map((h: any) => [h.kind, h.kind === 'diff' ? h.path : h.title]),
+    [['note', 'Zebracorn plan'], ['diff', 'README.md']],
+  )
+  assert.equal(r.hits.find((h: any) => h.kind === 'diff').line, 1)
+  assert.deepEqual((await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['diff'] })).hits.map((h: any) => h.kind), ['diff'])
+  assert.deepEqual((await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['note', 'spec'] })).hits.map((h: any) => h.kind), ['note'])
+  await assert.rejects(rig.rpc('omniSearch', { q: ' ' }), /search for what/)
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await assert.rejects(rig.rpc('omniSearch', { q: 'zebracorn', from: { ws: ws.id, tab: tab.id } }), /search the user's chats, notes, specs/) // an agent's call
+  // Recording mode: the private workspace's diff left out; off again: back
+  await rig.rpc('wsSet', { id: ws.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.deepEqual((await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['diff'] })).hits, [])
+  await rig.rpc('settingsSet', { recording: false })
+  assert.equal((await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['diff'] })).hits.length, 1)
+})

@@ -1,0 +1,212 @@
+// Settings › Notifications, out of Settings.tsx (test/docs.test.ts SETTINGS_MAX): Quiet, macOS notifications and their
+// sounds, the per-event table (macOS, card, phone, sound), the window's edge glow and the Dock's bounce
+import { type ReactNode, useEffect, useState } from 'react'
+import { quietUntil } from '../../shared/tray'
+import { COST_WARN, type NotifyKind } from '../../shared/types'
+import { bridge, openExternal } from './api'
+import type { AppSettings, CliApi, CliState } from './Settings'
+import { Group, Says } from './SettingsKit'
+import { USAGE_AT } from './text'
+import { macApp } from './themes'
+import { Switch } from './ui'
+
+const LONG_TURN: [number, string][] = [[0, 'Off'], [30, '30 min'], [60, '1 h'], [120, '2 h'], [240, '4 h']]
+const SOUNDS = ['Basso', 'Blow', 'Bottle', 'Frog', 'Funk', 'Glass', 'Hero', 'Morse', 'Ping', 'Pop', 'Purr', 'Sosumi', 'Submarine', 'Tink']
+const QUIET_FOR: [number, string][] = [[30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']] // Quiet's default length
+
+// Follow macOS Focus: there's no API for the Focus state (and Laki reads no private files), so a Shortcuts personal
+// automation runs laki quiet on / off as a Focus turns on and off. The two commands with the launcher's full path (a
+// Shortcuts shell has no PATH of yours): Copy each; Open Shortcuts. macOS only
+function FocusQuiet({ cli }: { cli: CliApi }) {
+  const [st, setSt] = useState<CliState | null>(null)
+  const [copied, setCopied] = useState('')
+  useEffect(() => void cli.state().then(setSt, () => {}), [])
+  const bin = st?.path ?? st?.to
+  const cmd = (on: boolean) => `${!bin ? 'laki' : /^[\w./-]+$/.test(bin) ? bin : `'${bin.replace(/'/g, `'\\''`)}'`} quiet ${on ? 'on' : 'off'}` // a shell's: quoted as it can't expand
+  const copy = (t: string) => void navigator.clipboard?.writeText(t).then(() => (setCopied(t), setTimeout(() => setCopied(''), 1500)))
+  return (
+    <details className="focus-quiet">
+      <summary>
+        <Says title="Follow macOS Focus" hint="Quiet turns on and off with a Focus, through a Shortcuts automation" />
+      </summary>
+      {!st?.path && <p className="muted small">First install the command line tool (General › Developer).</p>}
+      <ol className="small">
+        <li>
+          In Shortcuts, open Automation and add a personal automation: <b>Focus</b>, pick one (Do Not Disturb, Work…), <b>When Turning On</b>, Run Immediately.
+        </li>
+        <li>Add the action <b>Run Shell Script</b> with this line:</li>
+      </ol>
+      {[true, false].map(on => (
+        <div key={String(on)} className="focus-cmd">
+          {!on && <p className="small">3. Add a second automation for <b>When Turning Off</b>, with this line:</p>}
+          <code>{cmd(on)}</code>
+          <button type="button" className="link small" onClick={() => copy(cmd(on))}>
+            {copied === cmd(on) ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      ))}
+      <button type="button" className="link small" onClick={() => openExternal('shortcuts://')}>
+        Open Shortcuts
+      </button>
+    </details>
+  )
+}
+
+export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings; set: (k: Partial<AppSettings>) => void; quiet?: { until?: number; set: (o: { off?: true; minutes?: number }) => void }; cli?: CliApi; openSec: (id: string) => void }) {
+  const [longTyped, setLongTyped] = useState(false) // Custom picked: its field stays while a typed number passes through a preset's (30 on the way to 300)
+  const longOwn = longTyped || !LONG_TURN.some(([m]) => m === (s.longTurn ?? 0))
+  return (
+    <>
+      <h2>Notifications</h2>
+      <Group title="Notifications" hint="Where each thing tells you. Phone pushes are set up in their own section">
+      <div className="setting-box">
+        {quiet && (
+          <label className="switch-row">
+            <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <select aria-label="Quiet for" value={s.quietMinutes ?? 60} onChange={e => set({ quietMinutes: Number(e.target.value) })}>
+                {QUIET_FOR.map(([m, t]) => (
+                  <option key={m} value={m}>{t}</option>
+                ))}
+              </select>
+              {quiet.until ? <button type="button" onClick={() => quiet!.set({ off: true })}>End now</button> : <button type="button" onClick={() => quiet!.set({ minutes: s.quietMinutes ?? 60 })}>Start</button>}
+            </span>
+            <Says title={quiet.until ? `Quiet ${quietUntil(quiet.until)}` : 'Quiet'} hint="No notifications, sounds, cards or phone pushes for a while. Asks still show in Needs you, and laki alert still shows. As it ends, one summary of what happened. Also in the menu bar's menu, ⌘K and laki quiet." />
+          </label>
+        )}
+        {quiet && cli && macApp() && <FocusQuiet cli={cli} />}
+        <Switch className="switch-row" on={s.notify !== false} onChange={v => set({ notify: v })}>
+          <Says title="macOS notifications" hint="When an agent off screen waits or finishes, or CI keeps failing. A workspace's or tab's menu mutes just it." />
+        </Switch>
+        <Switch className="switch-row" on={s.bgHold === true} onChange={v => set({ bgHold: v })}>
+          <Says title="Wait for background work" hint="A turn that ends while its agent's background tasks (shells, subagents) still run says Working in the background, and tells you it's done once they end (20 minutes on, all the same). A failed turn tells you at once. Needs you, the Dock count and phone pushes wait too" />
+        </Switch>
+        <label className="switch-row">
+          <select value={s.notifySound ?? ''} disabled={s.notify === false} onChange={e => set({ notifySound: e.target.value })}>
+            <option value="">Default</option>
+            <option value="none">None</option>
+            {SOUNDS.map(x => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <Says title="Sound" hint="macOS notifications' sound, as in System Settings › Sound" />
+        </label>
+        <label className="switch-row">
+          <select value={s.needsSound ?? ''} disabled={s.notify === false} onChange={e => set({ needsSound: e.target.value })}>
+            <option value="">Same as finished</option>
+            <option value="none">None</option>
+            {SOUNDS.map(x => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <Says title="Needs you sound" hint="When an agent asks you something or wants a permission: a sound of its own tells you by ear to come now" />
+        </label>
+      </div>
+      {(() => {
+        // the per-event switches as a table: a row per event, a column per place; a cell only where a setting is
+        const mac = s.notify !== false
+        const push = !!(s.webhook?.url || s.webhook?.format === 'webpush')
+        const kind = (k: NotifyKind, what: string) => <Switch on={s.notifyOn?.[k] !== false} disabled={!mac} tip={`${what}: macOS`} onChange={v => set({ notifyOn: { ...s.notifyOn, [k]: v } })} />
+        const phone = (k: 'waiting' | 'done', on: boolean, what: string) => <Switch on={on} disabled={!push} tip={push ? `${what}: Phone` : 'Set up Phone pushes first'} onChange={v => set({ webhook: { ...s.webhook, [k]: v } })} />
+        const rows: [ReactNode, ReactNode?, ReactNode?, ReactNode?, ReactNode?][] = [
+          ['An agent waits for you', kind('waiting', 'An agent waits for you'), undefined, phone('waiting', s.webhook?.waiting !== false, 'An agent waits for you')],
+          ['A turn finished', kind('done', 'A turn finished'), undefined, phone('done', s.webhook?.done === true, 'A turn finished')],
+          [<span data-tip="The same switch as An agent waits for you">CI keeps failing</span>, kind('waiting', 'CI keeps failing')],
+          [<span data-tip="A review asked for with no answer, or a check that runs too long (Pull requests › Checks says how long)">A PR is stuck</span>, kind('prStuck', 'A PR is stuck')],
+          ['A plan limit is hit', kind('limit', 'A plan limit is hit')],
+          [<span data-tip="The same command failing with the same error 3 times in a row, or 5 times in one turn (Claude Code's hooks say so). Needs you shows it either way. Off: no phone push for it either">An agent loops</span>, <Switch on={s.notifyOn?.loop !== false} tip="Tell me when an agent loops: macOS, and the phone when you're away" onChange={v => set({ notifyOn: { ...s.notifyOn, loop: v } })} /* not kind's: it holds the phone's push too, macOS notifications off or not */ />],
+          [
+            <span className="nt-when">
+              A plan limit is
+              <select aria-label="Plan limit at" value={s.usageAt ?? USAGE_AT} onChange={e => set({ usageAt: Number(e.target.value) })}>
+                {[75, 90, 95].map(x => (
+                  <option key={x} value={x}>{x}%</option>
+                ))}
+              </select>
+              used
+            </span>,
+            kind('usage', 'A plan limit is nearly used'),
+          ],
+          [
+            <span className="nt-when">
+              A turn runs longer than
+              {longOwn && <input type="number" min={1} style={{ width: 70 }} aria-label="Minutes" value={s.longTurn} onChange={e => set({ longTurn: Math.max(1, Number(e.target.value) || 1) })} />}
+              <select aria-label="Tell me when a turn runs longer than" value={longOwn ? -1 : (s.longTurn ?? 0)} onChange={e => (v => (setLongTyped(v < 0), set({ longTurn: v < 0 ? s.longTurn || 90 : v })))(Number(e.target.value))}>
+                {LONG_TURN.map(([m, t]) => (
+                  <option key={m} value={m}>{t}</option>
+                ))}
+                <option value={-1}>Custom (minutes)</option>
+              </select>
+            </span>,
+          ],
+          [
+            <span className="nt-when">
+              <Switch on={s.costWarn?.on === true} tip="Its cost turns yellow, then red, in the status bar and the sidebar, and Laki tells you once at each amount. A project can set its own (Settings › its name)" onChange={v => set({ costWarn: { ...COST_WARN, ...s.costWarn, on: v } })} />
+              A workspace costs over $
+              {(['yellow', 'red'] as const).map((k, i) => (
+                <span key={k} className="nt-when">
+                  {i > 0 && ', then $'}
+                  <input type="number" min={0.01} step={1} style={{ width: 64 }} aria-label={`Cost warning: ${k}`} disabled={s.costWarn?.on !== true} defaultValue={s.costWarn?.[k] ?? COST_WARN[k]} onChange={e => Number(e.target.value) > 0 && set({ costWarn: { ...COST_WARN, ...s.costWarn, [k]: Number(e.target.value) } })} />
+                </span>
+              ))}
+            </span>,
+          ],
+          [
+            'A timer ended',
+            <Switch on={s.timerAlert === 'notification'} tip="A timer ended: macOS (off: Laki's own dialog, which stays until you close it)" onChange={v => set({ timerAlert: v ? 'notification' : 'dialog' })} />,
+            undefined,
+            undefined,
+            <select aria-label="A timer ended: sound" value={s.timerSound ?? 'Glass'} onChange={e => (set({ timerSound: e.target.value }), e.target.value !== 'none' && bridge?.sound?.(e.target.value))}>
+              <option value="none">None</option>
+              {SOUNDS.map(x => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>,
+          ],
+        ]
+        return (
+          <div className="nt-wrap">
+            <table className="nt-table">
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">macOS</th>
+                  <th scope="col">Card on screen</th>
+                  <th scope="col">
+                    {push ? 'Phone' : (
+                      <button type="button" className="link" onClick={() => openSec('webhook')} data-tip="Set up Phone pushes: then these switches work">
+                        Phone
+                      </button>
+                    )}
+                  </th>
+                  <th scope="col">Sound</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(([when, ...cells], i) => (
+                  <tr key={i}>
+                    <th scope="row">{when}</th>
+                    {[0, 1, 2, 3].map(j => (
+                      <td key={j}>{cells[j]}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      })()}
+      <p className="muted small">A turn running long tells you on macOS, and on your phone when pushes are on. Cards on screen are a workspace's: its ⋯ › Workspace › Important. A workspace's or tab's menu mutes just it.</p>
+      <div className="setting-box">
+        <Switch className="switch-row" on={s.edgeGlow === true} onChange={v => set({ edgeGlow: v })}>
+          <Says title="Glow the window's edge when an agent waits" hint="While an agent in another tab waits for you and Laki is in use. A thin line instead with reduced motion; none in a flat look or on a phone." />
+        </Switch>
+        {bridge?.bounce && (
+          <Switch className="switch-row" on={s.dockBounce !== false} onChange={v => set({ dockBounce: v })}>
+            <Says title="Bounce the Dock icon" hint="Once, when a workspace starts waiting on you and Laki isn't in front. Not for a muted workspace, nor while quiet unless it's important." />
+          </Switch>
+        )}
+      </div>
+      </Group>
+    </>
+  )
+}

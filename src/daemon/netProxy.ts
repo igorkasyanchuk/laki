@@ -8,7 +8,8 @@
 // (stdlib and netAddr.ts only): test/net-proxy.test.ts runs it alone.
 // ponytail: the URL is in the agent's environment, which another process of yours can read (as LAKI_HOOK is)
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { writeAtomic } from '../shared/conn.ts'
 import type { LookupAddress } from 'node:dns'
 import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { connect, type AddressInfo, type Socket } from 'node:net'
@@ -110,7 +111,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
 
 const keep = () => {
   try {
-    writeFileSync(file, JSON.stringify({ port: (server?.address() as AddressInfo | null)?.port, tabs: Object.fromEntries(pass) }), { mode: 0o600 })
+    writeAtomic(file, JSON.stringify({ port: (server?.address() as AddressInfo | null)?.port, tabs: Object.fromEntries(pass) }), 0o600)
   } catch {}
 }
 // at the daemon's start, before tabs start again: the port it had (a kept terminal's URL), else a new one

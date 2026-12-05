@@ -530,7 +530,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
             {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => ((pinned.current = true), void api.send(tab.id, r.text).catch(() => setText(r.text)))}>{r.label}</button>)}
           </div>
         ))(quickReplies(tab))}
-        <form className="rd-box capsule" ref={fabOver} onSubmit={e => (e.preventDefault(), send())}>
+        <form className="rd-box capsule" data-run={running ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}>
           {tab.mode && (
             <button type="button" className={`rd-chip rd-mode${tab.mode === 'bypassPermissions' ? ' danger' : ''}`} data-tip={tab.modeUnknown ? `Claude's footer isn't on screen (a menu, a transcript view or a narrow pane hides it). Last seen: ${modeLabel(tab.mode)}` : 'Its permission mode: change it without restarting'} onClick={e => openMenu(e, modeItems(tab, m => api.setMode(tab.id, m).catch(() => {})))}>
               {tab.modeUnknown ? 'Mode unknown' : modeLabel(tab.mode)} ▾

@@ -55,7 +55,7 @@ const notices = (last: boolean) => ({
     }
     const rule = `\n\n${'='.repeat(78)}\n`
     const groups = [...byText].map(([text, names]) => `${names.sort().join('\n')}\n\n${text}`).sort()
-    const fonts = ['NOTICE.md', 'OFL.txt', 'HACK-LICENSE.md'].map(f => readFileSync(resolve('src/renderer/src/fonts', f), 'utf8').trim())
+    const fonts = ['NOTICE.md', 'OFL.txt', 'HACK-LICENSE.md', 'UBUNTU-FONT-LICENCE.txt', 'DEJAVU-LICENSE.txt', 'NERD-FONTS-LICENSE.txt'].map(f => readFileSync(resolve('src/renderer/src/fonts', f), 'utf8').trim())
     // the icon packs' icons Laki carries (scripts/icon-packs.ts: copied in, no package of theirs)
     fonts.push(`Icons from Tabler Icons and Lucide (src/shared/iconPacks.ts):\n\n${readFileSync(resolve('src/shared/icon-licenses.txt'), 'utf8').trim()}`)
     const n = [...byText.values()].reduce((n, names) => n + names.length, 0)

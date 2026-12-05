@@ -2,7 +2,7 @@
 // week old (LAKI_BACKUP_MS: the tick and the week, a test's), the newest four of its own kept, nothing else in the
 // folder touched; a folder that isn't there: one notice, not one a tick; offered once after your first backup
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -84,5 +84,21 @@ test("a restore's move that fails midway is rolled back: what was here is back, 
   assert.equal(moveIn(stage, join(home, 'aside'), into, ['a', 'b']), true)
   assert.deepEqual(['a', 'b'].map(n => readFileSync(join(into, n), 'utf8')), ['new a', 'new b'])
   assert.deepEqual(['a', 'b'].map(n => readFileSync(join(home, 'aside', n), 'utf8')), ['old a', 'old b'])
+  rmSync(home, { recursive: true, force: true })
+})
+
+test("a restore's state.json keeps this Mac's own keys: written whole (writeAtomic), 0600, no temp file left", async () => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-restore-'))
+  process.env.LAKI_HOME = join(home, 'data') // dataBackup.ts' import: never yours
+  const { moveIn } = await import('../src/daemon/dataBackup.ts')
+  const [into, stage] = [join(home, 'into'), join(home, 'stage')]
+  for (const d of [into, stage]) mkdirSync(d)
+  writeFileSync(join(into, 'state.json'), JSON.stringify({ projects: [], backupLast: 1 }), { mode: 0o644 })
+  writeFileSync(join(stage, 'state.json'), JSON.stringify({ projects: [{ id: 'p1' }], backupLast: 2 }))
+  assert.equal(moveIn(stage, join(home, 'aside'), into, ['state.json']), true)
+  const now = JSON.parse(readFileSync(join(into, 'state.json'), 'utf8'))
+  assert.deepEqual([now.projects, now.backupLast], [[{ id: 'p1' }], 1], "the backup's, this Mac's own key kept")
+  assert.equal(statSync(join(into, 'state.json')).mode & 0o777, 0o600)
+  assert.deepEqual(readdirSync(into).filter(f => f.endsWith('.tmp')), [])
   rmSync(home, { recursive: true, force: true })
 })

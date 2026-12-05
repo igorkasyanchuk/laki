@@ -1,69 +1,118 @@
-// Search chats (⌥⌘F, ⌘K): every chat Laki knows (the daemon's chatSearch), the hits under their workspace's name; ↑↓
-// and Enter open one in the Reader at that message. An archived workspace's opens only from its Restore (a click)
+// Search (⌥⌘F, ⌘K): everywhere at once (the daemon's omniSearch) or one kind by its pill: chats (the hits under their
+// workspace's name; Enter opens one in the Reader at that message), Specs & Notes, Diffs (a file a live worktree
+// changed, or a line: its Review at that file). ↑↓ and Enter, ←→ on an empty box (or a pill's click) the kinds. An
+// archived workspace's chat opens only from its Restore (a click)
 import { useEffect, useRef, useState } from 'react'
-import type { ChatHit } from '../../shared/types'
+import type { ChatHit, OmniHit, OmniKind } from '../../shared/types'
 import { act, Icon } from './ui'
 
-export function ChatSearch(p: { search: (q: string) => Promise<{ hits: ChatHit[]; more?: true }>; wsName: (id: string) => string; archived: (id: string) => boolean; onOpen: (h: ChatHit) => void; onRestore: (h: ChatHit) => void; onClose: () => void }) {
+const PILLS: [string, OmniKind[] | undefined][] = [
+  ['All', undefined],
+  ['Chats', ['chat']],
+  ['Specs & Notes', ['spec', 'note']],
+  ['Diffs', ['diff']],
+]
+// the hits' places: a workspace (a chat's or a diff's), Notes, Specs & Brainstorms; in the order their first hit came
+const placeOf = (h: OmniHit) => (h.kind === 'chat' ? `ws:${h.chat.ws}` : h.kind === 'diff' ? `diff:${h.ws}` : h.kind)
+
+export function ChatSearch(p: {
+  search: (q: string, kinds?: OmniKind[]) => Promise<{ hits: OmniHit[]; more?: OmniKind[] }>
+  wsName: (id: string) => string
+  archived: (id: string) => boolean
+  onOpen: (h: ChatHit) => void
+  onRestore: (h: ChatHit) => void
+  onNote?: (id: string) => void
+  onSpec?: (h: Extract<OmniHit, { kind: 'spec' }>) => void
+  onDiff?: (ws: string, path: string) => void
+  onClose: () => void
+}) {
   const [q, setQ] = useState('')
-  const [got, setGot] = useState<{ q: string; hits: ChatHit[]; more?: true; err?: string }>()
+  const [pill, setPill] = useState(0)
+  const [got, setGot] = useState<{ q: string; hits: OmniHit[]; more?: OmniKind[]; err?: string }>()
   const [i, setI] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const words = q.trim()
     if (!words) return setGot(undefined)
     let alive = true
-    const t = setTimeout(() => void p.search(words).then(r => alive && (setGot({ q: words, ...r }), setI(0)), e => alive && setGot({ q: words, hits: [], err: String(e?.message ?? e) })), 250)
+    const t = setTimeout(() => void p.search(words, PILLS[pill][1]).then(r => alive && (setGot({ q: words, ...r }), setI(0)), e => alive && setGot({ q: words, hits: [], err: String(e?.message ?? e) })), 250)
     return () => ((alive = false), clearTimeout(t))
-  }, [q])
+  }, [q, pill])
   useEffect(() => void list.current?.querySelector('.ff-item.sel')?.scrollIntoView({ block: 'nearest' }), [i])
   const hits = got?.hits ?? []
-  // grouped by workspace, in the order their newest hit came; i counts the hits in that order
-  const groups = [...new Set(hits.map(h => h.ws))].map(ws => ({ ws, hits: hits.filter(h => h.ws === ws) }))
+  const groups = [...new Set(hits.map(placeOf))].map(place => ({ place, hits: hits.filter(h => placeOf(h) === place) }))
   const flat = groups.flatMap(g => g.hits)
-  const open = (h?: ChatHit) => h && !p.archived(h.ws) && (p.onClose(), p.onOpen(h))
+  const close = (f: () => void) => (p.onClose(), f())
+  const open = (h?: OmniHit) => {
+    if (!h) return
+    if (h.kind === 'chat') return !p.archived(h.chat.ws) && close(() => p.onOpen(h.chat))
+    if (h.kind === 'note') return p.onNote && close(() => p.onNote!(h.id))
+    if (h.kind === 'spec') return p.onSpec && close(() => p.onSpec!(h))
+    return p.onDiff && close(() => p.onDiff!(h.ws, h.path))
+  }
   const when = (at?: number) => (at ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
+  const head = (place: string) => (place.startsWith('ws:') ? p.wsName(place.slice(3)) : place.startsWith('diff:') ? `${p.wsName(place.slice(5))} · its changes` : place === 'note' ? 'Notes' : 'Specs & Brainstorms')
   let k = -1
   return (
     <div className="overlay top" onMouseDown={e => e.target === e.currentTarget && p.onClose()}>
-      <div className="finder chat-search" role="dialog" aria-label="Search chats">
+      <div className="finder chat-search" role="dialog" aria-label="Search">
         <input
           autoFocus
           value={q}
-          placeholder="Search chats: what you or an agent said"
+          placeholder="Search chats, specs, notes and changes"
           spellCheck={false}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
               e.preventDefault()
               setI(x => Math.max(0, Math.min(flat.length - 1, x + (e.key === 'ArrowDown' ? 1 : -1))))
+            } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (!q || e.altKey)) {
+              e.preventDefault()
+              setPill(x => (x + (e.key === 'ArrowRight' ? 1 : PILLS.length - 1)) % PILLS.length)
             } else if (e.key === 'Enter') {
               e.preventDefault() // or its keypress reaches the terminal focused after it closes
               open(flat[i])
             } else if (e.key === 'Escape') (e.stopPropagation(), p.onClose())
           }}
         />
+        <div className="seg cs-pills" role="tablist" aria-label="What to search">
+          {PILLS.map(([label], n) => (
+            <button key={label} type="button" role="tab" aria-selected={n === pill} className={n === pill ? 'on' : ''} onClick={() => setPill(n)} data-tip={n === 0 ? 'Everything at once (⌥← ⌥→ picks one)' : undefined}>
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="ff-list" ref={list}>
           {got?.err && <div className="warn small pad">{got.err}</div>}
           {q.trim() && !got && <div className="muted small pad">Searching…</div>}
           {groups.map(g => (
-            <div key={g.ws} className="cs-group">
+            <div key={g.place} className="cs-group">
               <div className="cs-head small muted">
-                {p.wsName(g.ws)}
-                {p.archived(g.ws) && <> · archived</>}
+                {head(g.place)}
+                {g.place.startsWith('ws:') && p.archived(g.place.slice(3)) && <> · archived</>}
               </div>
               {g.hits.map(h => {
                 const n = ++k
-                const old = p.archived(h.ws)
+                const sel = `ff-item cs-hit ${n === i ? 'sel' : ''}`
+                if (h.kind !== 'chat')
+                  return (
+                    <div key={`${g.place}${n}`} className={sel} onMouseEnter={() => setI(n)} {...act(() => open(h))}>
+                      <Icon name={h.kind === 'note' ? 'note' : h.kind === 'spec' ? 'spec' : 'file'} />
+                      <span className="cs-text">{h.kind === 'diff' ? h.text || h.path : `${h.title}${h.text ? ` · ${h.text}` : ''}`}</span>
+                      <span className="cs-where small muted">{h.kind === 'diff' ? `${h.path}${h.line ? `:${h.line}` : ''}${h.gone ? ' (taken out)' : ''}` : when(h.at)}</span>
+                    </div>
+                  )
+                const c = h.chat
+                const old = p.archived(c.ws)
                 return (
-                  <div key={`${h.id}${h.who}${n}`} className={`ff-item cs-hit ${n === i ? 'sel' : ''}`} onMouseEnter={() => setI(n)} {...act(() => open(h))}>
-                    <Icon name={h.who === 'you' ? 'user' : h.who === 'tool' ? 'terminal' : 'robot'} />
-                    <span className="cs-text">{h.text}</span>
+                  <div key={`${c.id}${c.who}${n}`} className={sel} onMouseEnter={() => setI(n)} {...act(() => open(h))}>
+                    <Icon name={c.who === 'you' ? 'user' : c.who === 'tool' ? 'terminal' : 'robot'} />
+                    <span className="cs-text">{c.text}</span>
                     <span className="cs-where small muted">
-                      {h.tab ? h.name : `${h.name} (closed)`} · {when(h.at)}
+                      {c.tab ? c.name : `${c.name} (closed)`} · {when(c.at)}
                     </span>
                     {old && (
-                      <button type="button" className="cs-restore" onClick={e => (e.stopPropagation(), p.onClose(), p.onRestore(h))}>
+                      <button type="button" className="cs-restore" onClick={e => (e.stopPropagation(), p.onClose(), p.onRestore(c))}>
                         Restore
                       </button>
                     )}
@@ -72,8 +121,8 @@ export function ChatSearch(p: { search: (q: string) => Promise<{ hits: ChatHit[]
               })}
             </div>
           ))}
-          {got && !got.err && !hits.length && <div className="muted small pad">Nothing said matches.</div>}
-          {got?.more && <div className="muted small pad">More… (the newest {hits.length} shown: add words to narrow it)</div>}
+          {got && !got.err && !hits.length && <div className="muted small pad">Nothing matches.</div>}
+          {!!got?.more?.length && <div className="muted small pad">More… (the first ones shown: add words to narrow it)</div>}
         </div>
       </div>
     </div>

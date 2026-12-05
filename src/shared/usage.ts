@@ -12,6 +12,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
   laki usage [--from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said)
   laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   Laki's events as they happen, a line each (never starts Laki)
+  laki watch [ws] [--json] [--events turn,ask,pr,ship]   a workspace's (or every one's) turns, asks and PRs as they happen, a line each (--json: NDJSON) until Ctrl-C
   laki project add <path|host:path> | ls | rm <id>   host:path: a folder over SSH (a ~/.ssh/config name or user@host)
   laki new <project|.> [--base b | --on <workspace>] [--preset claude|codex|gemini|grok|opencode|pi|shell|none] (gemini: Antigravity CLI, agy) [--cmd c] [--prompt text] [--name n] [--local]
             [--model opus|sonnet|…] [--effort low|medium|high|xhigh|max (claude), minimal…xhigh (codex), off…xhigh (pi: its thinking)]

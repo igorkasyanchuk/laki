@@ -2,7 +2,7 @@
 // GATES, a row per method of api, and the sets each gate reads made from it; the settings an agent or a phone may change.
 
 // what moves Laki's clock (tests do): a far-off now would run every tidy and timer at once
-const TICKS = 'gitTidyTick hookTick memoryTick reminderTick storageTidy secretsTidy phoneTick aiTick sleepTick spareTick archiveIdleTick longTurnTick watchLimits scheduleTick eventTick pendingTick remoteTick archivedTidy shareTick tunnelTick widgetTick factsTick widgetTrashTidy flowTrashTidy wsTrashTidy saveBurst flowTick'.split(' ')
+const TICKS = 'testReset gitTidyTick hookTick memoryTick reminderTick storageTidy secretsTidy phoneTick aiTick sleepTick spareTick archiveIdleTick longTurnTick watchLimits scheduleTick eventTick pendingTick remoteTick archivedTidy shareTick tunnelTick widgetTick factsTick widgetTrashTidy flowTrashTidy wsTrashTidy saveBurst flowTick'.split(' ')
 const TICK = "move Laki's clock (its timers and tidies run on their own)"
 
 // GATES: every method of api, one row each, and who may call it. main.ts throws as it loads on a method with no row, a
@@ -108,6 +108,7 @@ export const GATES: Record<string, Gate> = {
   chatList: { who: 'from', agent: { no: "list the user's chats outside Laki" }, remote: 'answer', read: true },
   chatRead: { who: 'from', agent: { no: "read a tab's chat (laki screen reads what it shows)" }, remote: 'answer', read: true, telegram: 'answer' }, // telegram: a workspace card's last reply (and /find's Show more)
   chatSearch: { who: 'from', agent: { no: "search the user's chats (laki screen reads what one tab shows)" }, remote: 'answer', read: true, telegram: 'answer' }, // telegram: /find
+  omniSearch: { who: 'from', agent: { no: "search the user's chats, notes, specs and every workspace's diff" }, remote: 'answer', read: true },
   checkAgain: { who: 'from', agent: { no: 'run the Done check (its scripts run as the user)' }, remote: 'full' },
   checkStop: { who: 'from', agent: { no: 'stop the Done check' }, remote: 'full' },
   cliInstall: { who: 'from', agent: { no: 'install the laki command on PATH (the user does, in Settings › General)' }, remote: 'no' },
@@ -332,6 +333,7 @@ export const GATES: Record<string, Gate> = {
   shareStart: { who: 'from', agent: { no: "share a tab's page with anyone who has its link (the user does, from the tab)" }, remote: 'full' },
   shareStop: { who: 'from', agent: 'own', remote: 'full' },
   ship: { who: 'from', agent: 'ok', remote: 'full', client: { scope: 'ship', ws: 'ws' } },
+  shipDraftAi: { who: 'from', agent: { no: "draft the Ship sheet's words with Laki AI" }, remote: 'full' }, // the sheet's ✨ Draft from diff: Laki AI's spend
   shipDraft: { who: 'from', agent: { no: "read the Ship sheet's draft (it quotes the tab's chat)" }, remote: 'full' }, // no client's (an agent's no): it quotes the tab's chat
   show: { who: 'from', agent: 'ok', remote: 'full' },
   showDone: { who: 'open', agent: 'ok', remote: 'answer', read: true },
@@ -403,6 +405,7 @@ export const GATES: Record<string, Gate> = {
   view: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   viewTick: { who: 'open', agent: 'ok', remote: 'answer', read: true, client: { scope: 'read', ws: null } },
   voiceModels: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  voiceLocalFind: { who: 'from', agent: { no: "read this Mac's programs for the user's voice settings" }, remote: 'full' },
   voiceSuggest: { who: 'from', agent: { no: "read words from the user's prompts" }, remote: 'no' },
   voiceText: { who: 'from', agent: { no: "use the user's voice transcription" }, remote: 'answer', telegram: 'answer' }, // answer: the mic on the phone's prompt boxes (Reader's too), your words written down, nothing sent; telegram: a voice note heard
   voiceWords: { who: 'from', agent: { no: "read the user's voice vocabulary" }, remote: 'no' },
@@ -504,7 +507,7 @@ export const AGENT_SETTINGS_OK = new Set('theme themeAuto updateDot projectBadge
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
-export const AGENT_SETTINGS_NO = new Set('wsTrashDays chatKeepDays browserGate browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
+export const AGENT_SETTINGS_NO = new Set('wsTrashDays promptTyped chatKeepDays browserGate browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter webhook inHooks continueOnError bgHold outProxy allowHeadless longTurn costWarn mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \

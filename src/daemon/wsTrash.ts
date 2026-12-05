@@ -10,7 +10,8 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { HOME_ACCOUNT, isAgent, type Tab, type TrashedTab, WS_TRASH_DAYS, type Workspace, type WsTrashed } from '../shared/types.ts'
+import { join } from 'node:path'
+import { HOME_ACCOUNT, isAgent, type Tab, TRASH_FAILED, type TrashedTab, WS_TRASH_DAYS, type Workspace, type WsTrashed } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, queued, save, state, uniqueWsId, worktreeAdd, wsLog, wsPeek } from './core.ts'
 import { archiveBack, archivedRef, archiveKeep } from './files.ts'
@@ -22,21 +23,32 @@ export const trashRef = (id: string) => `refs/laki/trash/${id}`
 export const trashDays = () => (n => (Number.isFinite(n) && n >= 0 ? n : WS_TRASH_DAYS))(Number(state.settings?.wsTrashDays ?? WS_TRASH_DAYS))
 const repoGit = (repo: string, args: string[]) => new Promise<string>((ok, no) => execFile('git', ['-C', repo, ...args], (e, out) => (e ? no(e) : ok(out))))
 
-// wsRm's, before its teardown: kept or not (never throws: a delete goes on without it)
-export async function trashKeep(ws: Workspace): Promise<boolean> {
+// wsRm's, before its teardown: kept (true), or nothing to keep (false: the trash off, not a local worktree, its folder
+// gone, nothing uncommitted or unpushed). Work of its own that git couldn't keep (a ref it can't write, a locked repo)
+// throws, so the delete stops with its folder still there, unless the user said to lose it (allowLose)
+export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}): Promise<boolean> {
+  const proj = state.projects.find(p => p.id === ws.project)
+  if (!trashDays() || ws.kind !== 'worktree' || ws.host || ws.codespace !== undefined || !proj || proj.host || proj.git === false || !/^[\w.-]+$/.test(ws.id)) return false
+  let n: { dirty?: number; unpushed?: number } = {}
   try {
-    const proj = state.projects.find(p => p.id === ws.project)
-    if (!trashDays() || ws.kind !== 'worktree' || ws.host || ws.codespace !== undefined || !proj || proj.host || proj.git === false || !/^[\w.-]+$/.test(ws.id)) return false
-    let n: { dirty?: number; unpushed?: number } = {}
     if (ws.archived) {
       // its files went as it was archived: what that kept moves here (dropWs deletes the archive's ref)
       if (!(await hasRef(proj, archivedRef(ws.id)))) return false
       await repoGit(proj.path, ['update-ref', trashRef(ws.id), archivedRef(ws.id)])
     } else {
+      if (!existsSync(ws.path)) return false // its folder gone: nothing here to keep
+      if (ws.imported && !existsSync(join(ws.path, '.git'))) return false // made outside Laki, git can't see it: git won't remove it, so it stays (core.ts wsRm)
       n = await wsPeek(ws.id).catch(() => ({}))
       if (n.dirty === 0 && n.unpushed === 0) return false // nothing of its own; a count git couldn't make: kept all the same
-      if (!(await archiveKeep(ws, trashRef(ws.id), true))) return false
+      await archiveKeep(ws, trashRef(ws.id), true, true)
     }
+  } catch (e) {
+    const why = `${ws.name ?? ws.id}'s uncommitted files and unpushed commits ${TRASH_FAILED} (git: ${(e as Error).message.split('\n').find(l => l.trim())?.slice(0, 200) ?? '?'})`
+    log(`trash: ${why}${o.allowLose ? ': deleted all the same, as asked' : ''}`)
+    if (!o.allowLose) throw new Error(`${why}: nothing was deleted`)
+    return false
+  }
+  try {
     const tabs: TrashedTab[] = state.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent' && isAgent(t.preset ?? '')).map(t => ({ kind: 'agent', name: t.name, ...(t.preset && { preset: t.preset }), ...(t.profile && { profile: t.profile }), ...(t.account && { account: t.account }), ...(t.resumeId && { resumeId: t.resumeId }), ...(t.usedAt && { usedAt: t.usedAt }) }))
     const rec: WsTrashed = { id: ws.id, name: ws.name, project: ws.project, branch: ws.branch, base: ws.base, path: ws.path, deletedAt: Date.now(), ...(n.dirty && { dirty: n.dirty }), ...(n.unpushed && { unpushed: n.unpushed }), ...(tabs.length && { tabs }) }
     state.wsTrash = [...(state.wsTrash ?? []).filter(x => x.id !== ws.id), rec]

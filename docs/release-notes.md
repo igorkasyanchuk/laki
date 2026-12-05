@@ -5,6 +5,21 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- 14 more terminal fonts built in, Omarchy's among them (iA Writer Mono, Cascadia Mono, Noto Sans Mono, DejaVu Sans Mono, Commit Mono, Monaspace Neon, Maple Mono…), and Nerd Fonts' icons draw in every font: a prompt's powerline arrows and file icons, with no Nerd Font to install
+- Search (⌥⌘F) looks everywhere at once: chats, specs, notes and every workspace's changes, with a pill for each kind
+- Voice can write you down on this Mac, nothing sent anywhere: Settings › Voice › Engine › On this Mac: Whisper (local), with whisper.cpp or mlx_whisper
+- On your phone, what you send while the Mac is out of reach waits in a queue (a new workspace too) and goes once it's back, even after the page was closed
+- The phone has a talk button: say an agent's name, "New task" or Laki AI first; it shows where it goes for 2 seconds, with Cancel
+- Telegram: an Edit ask shows its change, narrow enough for a phone, with line numbers, − and +, the shared indent trimmed (full detail only)
+- `laki watch [workspace]` prints turns, asks and PRs as they happen; `--events turn,ask,pr,ship` picks which
+- The Ship sheet's ✨ Draft from diff writes the PR's title and body from the branch's changes
+- The new workspace page shows a chip for each GitHub or GitLab issue or PR link in the prompt
+- The full review has an Agent tab: the workspace's agents, and their asks answered right there
+- While a workspace's setup script runs, its agent's tab shows the script's last lines
+- Removing a workspace with uncommitted work keeps it in the trash, or says why it can't
+- Space on an artifact's card opens Quick Look; a file held over a workspace's row opens that workspace, and over a folded project unfolds it
+- Frosted: softer shadows in light themes, a rounder lens, springy presses and page switches, the Reader's box glowing while its agent works, the side panel's window on macOS's sidebar material
+- The Window menu is macOS's own: Minimize, Zoom and the list of windows
 - With Glass on, the picked segment (a project's Notes, Scheduled tasks, Memory…) shows as picked again
 - Clicking Laki's Dock icon while another copy of Laki runs no longer greys the window and flashes the bubbles: the second start hands over at once
 - Plan limits: hover a row's time to read all of it, with the day and hour it resets

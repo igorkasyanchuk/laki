@@ -8,7 +8,7 @@ import { opLeft, opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
-import { type GitOp, type Suggestion, GOAL_SAYS, REPO, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { type GitOp, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
 import { api, bridge, fileOf, openExternal, openKeptLink } from './api'
 import icon from './icon.svg'
@@ -1426,6 +1426,15 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
             ))}
           </div>
         )}
+        {(refs => refs.length > 0 && (
+          <div className="nw-refs" role="note" aria-label="Links in the prompt">
+            {refs.slice(0, 5).map(r => (
+              <a key={r.url} className="tag nw-ref" href={r.url} onClick={e => (e.preventDefault(), openExternal(r.url))} data-tip={r.forge === 'github' && r.kind === 'pr' ? 'The workspace is named after it and linked to it; a click opens it' : 'The agent reads it; a click opens it'}>
+                {r.forge === 'gitlab' ? 'GitLab' : 'GitHub'} {forgeLabel(r)}
+              </a>
+            ))}
+          </div>
+        ))(forgeRefsIn(p.prompt))}
         {initial?.linked && p.prompt === initial.prompt && !busy && (
           <p className="warn-soft small nw-linked" role="note">
             Filled in from a link: read it before you start. The agent runs it in this project as you.
@@ -2304,7 +2313,8 @@ export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun }: { onOpe
 export type Artifact = { path: string; size: number; at: number }
 // reveal: its folder in Finder ('' the whole storage folder); files: the side panel's Files, on the Artifacts
 // menu: a file's right click (Open, Finder, Copy…); copy: text to the clipboard (a link's URL)
-export type ArtifactsApi = { comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
+export type ArtifactsApi = { comment?: (text: string) => Promise<unknown> /* #3: notes on an HTML one's parts, into the agent's prompt */; shot?: (png: string) => Promise<string> /* #7: a frame with its marks, saved: its path */; list: () => Promise<Artifact[]>; stat?: (path: string) => Promise<{ size: number; at?: number }>; read: (path: string, media?: boolean) => Promise<{ size: number; text?: string; image?: string; media?: string; src?: string }>; open?: (path: string) => void; editor?: (path: string) => void; reveal?: (path: string) => void; files?: () => void; menu?: (path: string) => MenuItem[]; copy?: (text: string) => void; page?: (path: string) => string | undefined; external?: (path: string) => void; unlink?: (url: string) => Promise<unknown>; drag?: (path: string) => void
+  quick?: (path: string) => void /* Space on a card: macOS's Quick Look (U14) */ } // unlink: a kept link taken off; page: an HTML one's address for the app's viewer (Settings: in Laki); external: in the default browser
 const host = (url: string) => (fileOf(url) ? fileOf(url).split('/').pop()! : url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0]) // a file:/// link: its file's name
 const sizeOf = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`)
 type Seen = { size: number; text?: string; image?: string; media?: string } | { error: string }
@@ -2670,9 +2680,10 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
           <button
             key={f.path}
             className={`art-card ${linkOf(f.path) ? 'link' : ''}`}
-            data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeOf(f.size)} · ${new Date(f.at).toLocaleString()}`}
+            data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeOf(f.size)} · ${new Date(f.at).toLocaleString()}${a.quick ? ' · Space: Quick Look' : ''}`}
             onClick={e => (linkOf(f.path) ? go(linkOf(f.path)!.url) : openFrom(e.currentTarget, () => setBig(f.path)))}
             onContextMenu={e => rightClick(e, f)}
+            onKeyDown={e => e.key === ' ' && a.quick && !linkOf(f.path) && (e.preventDefault(), a.quick(f.path))}
             {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
           >
             <span className="art-thumb">{look(f)}</span>
@@ -3079,6 +3090,24 @@ function OwnGoal({ g, onAct }: { g: NonNullable<TabView['goal']>; onAct: (act: '
           Clear
         </button>
       </div>
+    </div>
+  )
+}
+
+// its workspace's setup script runs (the agent waits for it): its last lines, live (the view's setupTail, 2 a second)
+export function SetupStrip({ ws, onOpen }: { ws?: WorkspaceView; onOpen: (tab: string) => void }) {
+  const t = ws?.setup ? ws.setupTail : undefined
+  if (!t) return null
+  return (
+    <div className="queue-strip show-strip setup-strip" data-dock="bottom" role="status" aria-label="The setup script runs">
+      <div className="queue-head">
+        <Glyph s="setup" />
+        <span className="queue-what">Setting up · the agent starts when it ends</span>
+        <button type="button" onClick={() => onOpen(t.tab)} data-tip="Its whole output, in the setup tab">
+          Open setup tab
+        </button>
+      </div>
+      {t.lines.length > 0 && <pre className="setup-tail">{t.lines.join('\n')}</pre>}
     </div>
   )
 }

@@ -9,14 +9,16 @@ import { fileURLToPath } from 'node:url'
 import { manifestCheck, WIDGET_SCHEMA } from '../src/shared/widgetSchema.ts'
 import { STARTER_KINDS } from '../src/shared/widgetStarters.ts'
 import { reservedIn, UI_EXAMPLES, UI_SAMPLES, UI_TYPES, uiCheck } from '../src/shared/widgetUi.ts'
-import { fresh, sleep, until } from './helpers.ts'
+import { fresh, shared, sleep, until } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const find = async (rig: any, id: string) => ((await rig.rpc('state')).widgets ?? []).find((w: any) => w.id === id)
 const errors = (ps: any[]) => ps.filter(p => p.level === 'error')
 
 test('starters: each kind made through the CLI is on, checks out with its fetch, and shows its fixture', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   for (const kind of STARTER_KINDS.filter(k => k !== 'workspace' && k !== 'turn' && k !== 'stream' && k !== 'launcher' && k !== 'pullmain' && k !== 'context' && k !== 'background' /* per workspace (turn: widget-turn), a stream: widget-ws and widget-events tests (Pull main, Context: below); the launcher: no data, below; background: widget-background */)) {
     const made = await rig.cli('widget', 'new', `My ${kind}`, '--kind', kind)
     assert.equal(made.code, 0, made.err)
@@ -53,7 +55,7 @@ test('starters: each kind made through the CLI is on, checks out with its fetch,
 })
 
 test('the Pull main starter: per workspace, a button; git merges the base in, conflicts go to claude -p in the background; agent asks the agent', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
   assert.match((await rig.cli('widget', 'new', 'Pull main', '--kind', 'pullmain')).out, /made pull-main in /)
@@ -141,7 +143,7 @@ test('the Pull main starter fetches the base itself: a commit pushed to origin s
 })
 
 test('the Context starter: its three menus, each told where you are; check passes', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const made = await rig.cli('widget', 'new', 'Context', '--kind', 'context')
   assert.equal(made.code, 0, made.err)
   const check = await rig.cli('widget', 'check', 'context')
@@ -192,7 +194,7 @@ test('the schema: docs/widget.schema.json in step, every manifest key and UI ele
 })
 
 test('check: unknown keys, places, click, a row field, a fetch that prints no JSON; an AI-written one not run', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const d = join(rig.data, 'widgets', 'bad')
   mkdirSync(d, { recursive: true })
   writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Bad', plcae: 'side', place: 'stauts', click: 'go', fetch: 'echo nope', ui: { type: 'list', each: 'prs', title: '{{titel}}' }, sample: { prs: [{ title: 'a' }] } }))
@@ -232,7 +234,7 @@ test("check: a field of the data's named at, error, config… is hidden behind L
   const ps = uiCheck({ type: 'text', value: 'deployed {{ago at}}' }, { at: '2026-10-17T09:00:00Z', n: 1 })
   assert.ok(ps.some(p => p.level === 'warn' && p.where === 'data' && p.text === `"at" is Laki's: rename it or read it as data.at`), JSON.stringify(ps))
   for (const x of [...UI_SAMPLES, ...UI_EXAMPLES]) assert.deepEqual(reservedIn(x.data), [], `the kit's own ${'type' in x ? x.type : x.title}`)
-  const rig = await fresh(t)
+  const rig = await world(t)
   const d = join(rig.data, 'widgets', 'hid')
   mkdirSync(join(d, 'fixtures'), { recursive: true })
   writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Hid', fetch: 'echo {}', sample: { error: 'none', n: 1 } }))
@@ -252,7 +254,7 @@ test('check: a setting marked required: true or false, never on a switch', () =>
 })
 
 test('one-file extensions: found, their interval, settings, place and ui; seconds refused by check; they run', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const home = join(rig.data, 'widgets')
   mkdirSync(home, { recursive: true })
   const script = `#!/bin/sh
@@ -310,7 +312,7 @@ printf '{"repo": "%s", "n": 3, "state": "%s"}' "$WIDGET_REPO" "$WIDGET_STATE"
 })
 
 test('widgetWrite: fixtures/<name>.json, never another folder, ../ or a link', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const wj = JSON.stringify({ name: 'Fx', fetch: 'cat fixtures/x.json', ui: { type: 'stat', value: '{{n}}' }, sample: { n: 1 } })
   await rig.rpc('widgetWrite', { id: 'fx', files: { 'widget.json': wj, 'fixtures/x.json': '{"n": 2}' } })
   assert.equal((await rig.rpc('widgetFiles', { id: 'fx' })).files['fixtures/x.json'], '{"n": 2}')

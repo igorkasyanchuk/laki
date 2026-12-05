@@ -4,10 +4,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, sym
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { connect, fresh, until } from './helpers.ts'
+import { connect, shared, until } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('/laki:new and /laki:extension: claude tabs get Laki’s plugin (its commands); laki new . is the tab’s own project', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const plugin = join(rig.data, 'claude-plugin')
@@ -64,7 +66,7 @@ test('/laki:new and /laki:extension: claude tabs get Laki’s plugin (its comman
 })
 
 test('agents are told about Laki (a preset can say no); a storage folder per workspace, gone with it; laki rename and pr', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'quiet', agent: 'claude', laki: false }, { name: 'codex', agent: 'codex' }] })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'work' })
@@ -124,7 +126,7 @@ test('agents are told about Laki (a preset can say no); a storage folder per wor
 })
 
 test('project memory: yours and what agents learned, 50 each, given to claude at its start; laki memory', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, memory: [{ id: 'm1', text: 'deploys go\nthrough\u0000 fly', at: 1 }] }) // a NUL would fail the spawn
   // an agent's: auto, the same text only dated anew, the oldest past 50 goes
@@ -168,7 +170,7 @@ test('project memory: yours and what agents learned, 50 each, given to claude at
 })
 
 test("cli: an agent's laki new and laki tab can't start a command of its own (--cmd, a command preset); yours can", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'sh-x', agent: 'command', cmd: 'echo hi' }] })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', name: 'one' })
@@ -247,7 +249,7 @@ test("cli: an agent's laki new and laki tab can't start a command of its own (--
 
 // M5: who calls is the tab its process runs in, not what its env says
 test('cli: an agent is the tab its process is in, whatever its env says; outside any tab, you', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', local: true })
   const tab = (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id), 'its agent')).id
@@ -309,7 +311,7 @@ test('cli: an agent is the tab its process is in, whatever its env says; outside
 })
 
 test("cli: laki show puts a card under the agent's tab (a folder, a file, a link); an agent's laki preset asks the user, none there: refused", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }] })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', name: 'one' })
@@ -353,7 +355,7 @@ test("cli: laki show puts a card under the agent's tab (a folder, a file, a link
 })
 
 test('laki secret: a masked card on the tab; the value only in a 0600 file in its storage, the agent gets its path', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const tab = await until(async () => {
@@ -421,7 +423,7 @@ test('laki secret: a masked card on the tab; the value only in a 0600 file in it
 })
 
 test("Pass as a secret: a pasted secret into a 0600 file in the workspace's storage, the prompt has its path; nobody reads it through Laki", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
@@ -459,7 +461,7 @@ test("Pass as a secret: a pasted secret into a 0600 file in the workspace's stor
 })
 
 test('a name you gave a workspace stays: an agent renames it only when you asked (--asked); a page title never', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'work on the cart' })
   const tab = await until(async () => await rig.tab(ws.id), 'its tab')
@@ -512,7 +514,7 @@ test('a name you gave a workspace stays: an agent renames it only when you asked
 // S4: a sandboxed claude runs laki outside its sandbox: in a tab ($LAKI_TAB, an empty one too) laki never starts a
 // daemon, so a LAKI_HOME of the agent's own (a state.json it wrote) gets none
 test('S4: laki in a tab with a LAKI_HOME of its own starts no daemon there; laki daemon and serve are refused', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, kind: 'local' })
   const tab = (await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })).id
@@ -537,7 +539,7 @@ test('S4: laki in a tab with a LAKI_HOME of its own starts no daemon there; laki
 })
 
 test("#3: a worker that can't go on tells its lead once, in its chat (a plan limit, its process gone mid-turn); laki wait says stuck", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const lead = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'lead up')

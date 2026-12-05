@@ -66,7 +66,7 @@
   --sel-a: 30%; /* the selection's strength (themes.ts SEL_A; a light theme's 24%, less where its text wouldn't read: selAlpha) */
   --cmap-w: 10px; /* the change map's strip (Diff.tsx ChangeMap) */
   --z-sticky: 2; --z-page: 20; --z-dialog: 30; --z-toast: 35; --z-ask: 40; --z-pop: 50; --z-drag: 100; --z-tip: 200; --z-top: 9997; /* a page over the work, a dialog, a toast, a yes/no, a menu, a drag, a tooltip, the element picker; under 10: within a part */
-  --mono: 'JetBrains Mono', 'SF Mono', Menlo, Monaco, monospace;
+  --mono: 'JetBrains Mono', 'Symbols Nerd Font Mono', 'SF Mono', Menlo, Monaco, monospace;
   --ui-default: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; /* SF Pro on a Mac, Inter elsewhere */
   --ui-font: var(--ui-default);
   --tc-red: #f7768e;
@@ -1395,6 +1395,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .check-out pre, .check-note { margin: 4px 0; max-height: 160px; overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
 .check-note { margin: 0 12px 8px; font-family: inherit; font-size: var(--fs-3); }
 .hook-strip .queue-head > .icon-svg { color: var(--waiting); } /* hooks not heard (panels.tsx HookStrip) */
+.setup-strip .setup-tail { margin: 0; padding: 0 var(--sp-5) var(--sp-3); font: var(--fs-2) / 1.45 var(--mono); color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; } /* the setup script's last lines (panels.tsx SetupStrip) */
 .signin-strip .queue-head > .icon-svg { color: var(--error); } /* A2, C6: its agent signed out (panels.tsx SignInStrip) */
 .signin-strip.opened .queue-head > .icon-svg { color: var(--waiting); }
 .signin-strip.in .queue-head > .icon-svg, .signin-strip.in .queue-what { color: var(--done); }
@@ -2199,6 +2200,7 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .ff-item b { color: var(--accent-ink); font-weight: 700; }
 /* Search chats (ChatSearch.tsx): hits under their workspace's name, the words over where and when */
 .chat-search { width: 720px; }
+.chat-search .cs-pills { align-self: flex-start; margin: var(--sp-2) var(--sp-3) 0; }
 .cs-head { padding: var(--sp-3) var(--sp-4) var(--sp-1); font-weight: 600; }
 .cs-hit { align-items: flex-start; flex-wrap: wrap; white-space: normal; }
 .cs-hit > svg { margin-top: var(--sp-1); }
@@ -2341,6 +2343,14 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 @media (prefers-reduced-motion: reduce) { .app.phone-bar-on > .phone-bar { transition: none; } }
 html[data-motion='none'] .app.phone-bar-on > .phone-bar { transition: none; }
 .app.phone-bar-on :is(.sidebar, .side-backdrop) { bottom: var(--pbar); }
+/* the phone's talk button (Phone.tsx PhoneTalk): round glass over the bar's right end, what it heard to its left */
+.pb-talk-wrap { display: none; }
+.app.phone-bar-on > .pb-talk-wrap { position: fixed; right: var(--sp-5); bottom: calc(var(--pbar-at) + 49px + var(--sp-3)); z-index: var(--z-ask); display: flex; align-items: center; gap: var(--sp-2); max-width: calc(100vw - var(--sp-6) * 2); }
+:is(html[data-kb] .app.phone-bar-on, .app.phone-bar-on:has(.overlay)) > .pb-talk-wrap { display: none; }
+.pb-talk { flex: none; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift-2); color: var(--fg); touch-action: none; } /* solid: it floats over the terminal, never a blur over its canvas */
+.pb-talk.on { background: var(--accent); color: var(--accent-fg); }
+.pb-talk-pill { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift-2); }
+.pb-talk-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app.phone-bar-on .status { height: 26px; padding-bottom: 0; }
 .app.phone-bar-on .side-foot { height: var(--h-m); padding-bottom: 0; }
 .app.phone-bar-on .toasts { bottom: calc(var(--pbar) + var(--sp-4)); }
@@ -4109,6 +4119,9 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .ship-update { margin-left: var(--sp-3); padding: 0 var(--sp-3); min-height: var(--h-s); font-size: var(--fs-2); } /* Update from <base> */
 .ship-cols { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: minmax(0, 1fr); gap: var(--sp-5); min-height: 0; } /* a short window: the row fits the sheet and each column scrolls (not clipped: a field's focus ring shows) */
 .narrow .ship-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow-y: auto; } /* a phone: the files over the words, the two scrolling as one */
+.nw-refs { display: flex; flex-wrap: wrap; gap: var(--sp-2); } /* the new-workspace page's links in the prompt (forgeRefsIn) */
+.nw-ref { text-decoration: none; }
+.ship-ai { display: flex; align-items: center; gap: var(--sp-3); } /* the Ship sheet's ✨ Draft from diff and Restore */
 .narrow .ship-form { margin: 0; } /* inside its column: no scroll of its overhang, sideways or down */
 .ship-files { overflow: auto; max-height: 52vh; display: flex; flex-direction: column; gap: var(--sp-1); }
 .ship-head { display: flex; gap: var(--sp-2); align-items: center; padding-bottom: var(--sp-2); }
@@ -4326,6 +4339,14 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
    overlay takes no clicks. Off under Reduce motion and Motion: Off (morph doesn't start one: ui.tsx morphOk) */
 :root { view-transition-name: none; }
 .main > .settings-page { view-transition-name: page; }
+/* V20: a page switch (ui.tsx pageMorph): the main area goes with a short fade and lift, the next comes in on the spring */
+::view-transition-old(laki-page) { animation: vt-page-out var(--t-fast) var(--ease-out) both; }
+::view-transition-new(laki-page) { animation: vt-page-in var(--t-mid) var(--spring) both; }
+@keyframes vt-page-out { to { opacity: 0; translate: 0 -4px; } }
+@keyframes vt-page-in { from { opacity: 0; translate: 0 6px; } }
+/* V20: the side panel closing (ui.tsx springClose): out to the right, on the spring */
+.side-panel[data-closing] { animation: side-out 0.2s var(--spring) forwards; pointer-events: none; }
+@keyframes side-out { to { opacity: 0; translate: 24px 0; } }
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { animation-duration: var(--t-mid); animation-timing-function: var(--ease-out); }
 ::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--t-mid); }
@@ -4464,6 +4485,7 @@ html[data-glide] .panes > .pane { transition: left var(--t-spring-soft) var(--sp
 .outbox { position: fixed; bottom: 56px; left: 50%; transform: translateX(-50%); z-index: var(--z-toast); display: flex; flex-direction: column; gap: var(--sp-2); width: max-content; max-width: min(560px, calc(100vw - 32px)); }
 .outbox-item { display: flex; align-items: baseline; gap: var(--sp-4); padding: var(--sp-3) var(--sp-5); background: var(--panel); border: 1px solid var(--waiting); border-radius: var(--r-m); box-shadow: var(--lift-2); }
 .outbox-item.note { border-color: var(--line); }
+.outbox-head { align-self: center; padding: var(--sp-1) var(--sp-4); border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--line); color: var(--muted); box-shadow: var(--lift-1); }
 .outbox-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Proof.tsx: the Proof card, under a checked turn */
 .proof { display: flex; flex-direction: column; gap: 1px; margin: var(--sp-2) 0; }
@@ -4532,7 +4554,7 @@ html.theme-fade::view-transition-group(*), html.theme-fade::view-transition-old(
 /* the quick bar and the new-workspace window on a Mac without Reduce transparency (NewWindow.tsx' panel-glass): main
    gives the window macOS's popover material (panelWin), the page a tint over it and a lit top edge */
 html.panel-glass, html.panel-glass body { background: transparent; }
-html.panel-glass .quick-bar, html.panel-glass.new-window .settings-page { background: color-mix(in srgb, var(--panel) 62%, transparent); box-shadow: inset 0 1px 0 var(--f-hi, color-mix(in srgb, var(--fg) 9%, transparent)); }
+html.panel-glass .quick-bar, html.panel-glass.new-window .settings-page, html.panel-glass .panel-window > .side-panel { background: color-mix(in srgb, var(--panel) 62%, transparent); box-shadow: inset 0 1px 0 var(--f-hi, color-mix(in srgb, var(--fg) 9%, transparent)); }
 
 /* the Reader's prose at a comfortable measure (code, tables and pictures keep the column) */
 .rd-agent .md :is(p, li, blockquote, h1, h2, h3, h4) { max-width: 68ch; }

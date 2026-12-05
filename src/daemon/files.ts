@@ -1117,7 +1117,7 @@ export async function fileWrite(o: { ws: string; path: string; text: string; was
 export const archivedRef = (ws: string) => `refs/laki/archived/${ws}`
 // ref: another place for it (a deleted workspace's trash: wsTrash.ts); always: kept with nothing uncommitted too, its
 // parent (HEAD) then holding the branch's commits
-export async function archiveKeep(ws: Workspace, ref = archivedRef(ws.id), always = false) {
+export async function archiveKeep(ws: Workspace, ref = archivedRef(ws.id), always = false, strict = false) {
   if (ws.host || ws.codespace !== undefined || !/^[\w.-]+$/.test(ws.id) || !existsSync(ws.path)) return false
   try {
     const tree = await treeOf(ws, true)
@@ -1132,6 +1132,7 @@ export async function archiveKeep(ws: Workspace, ref = archivedRef(ws.id), alway
     return true
   } catch (e) {
     wsLog(ws, `archive: its uncommitted files weren't kept: ${(e as Error).message}`)
+    if (strict) throw e // the trash's (wsTrash.ts): a delete doesn't go on without it
     return false
   }
 }

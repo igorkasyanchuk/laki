@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { aiRpc, findSessions, type Rpc, skillTools, tools } from '../src/shared/tools.ts'
 import { aiTotals } from '../src/shared/types.ts'
@@ -124,6 +124,34 @@ test('ai: OpenRouter runs the laki tools until it answers; the key stays in its 
   assert.deepEqual((await rig.rpc('aiState')).chat, [])
   assert.deepEqual(await rig.rpc('aiKey', { key: '' }), { key: false })
   assert.equal((await rig.rpc('aiState')).key, false)
+})
+
+test("voice: Local runs a Whisper here (whisper-cli by execFile) on a 0600 temp file, gone after, its text cleaned as the cloud's", async t => {
+  const rig = await fresh(t)
+  const wav = Buffer.from('RIFF fake wav').toString('base64')
+  const bin = join(import.meta.dirname, 'fakes', 'whisper-cli')
+  const model = join(rig.home, 'ggml-base.bin')
+  writeFileSync(model, 'fake model')
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: join(rig.home, 'python3') } })
+  assert.match((await rig.rpc('voiceLocalFind')).need, /a full one to whisper-cli, whisper-cpp or mlx_whisper/, 'another program by name: never run')
+  await assert.rejects(rig.rpc('voiceText', { audio: wav }), /Local Whisper: Its path/)
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: bin, localModel: join(rig.home, 'none.bin') } })
+  assert.deepEqual(await rig.rpc('voiceLocalFind'), { bin, kind: 'whisper.cpp', need: `${join(rig.home, 'none.bin')} isn't there` })
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: bin, localModel: model, words: 'checkout-flow' } })
+  assert.deepEqual(await rig.rpc('voiceLocalFind'), { bin, kind: 'whisper.cpp', model })
+  // no OpenRouter key, no network: the fake writes it down; fillers out, your word's spoken form put right (vocabFix)
+  assert.deepEqual(await rig.rpc('voiceText', { audio: wav }), { text: 'deploy the checkout-flow to staging', swaps: [{ term: 'checkout-flow', heard: 'checkout flow' }], fillers: 1 })
+  const ran = JSON.parse(readFileSync(join(rig.home, 'fake.log'), 'utf8').split('\n').find(l => l.startsWith('whisper-cli '))!.slice(12))
+  assert.equal(ran.mode, '600')
+  assert.equal(ran.audio, 'RIFF fake wav')
+  const file = ran.args[ran.args.indexOf('-f') + 1] as string
+  assert.ok(file.includes('laki-voice-') && !existsSync(file) && !existsSync(dirname(file)), 'the temp file and its folder gone')
+  assert.deepEqual(ran.args.slice(0, 2), ['-m', model])
+  assert.match(ran.args[ran.args.indexOf('--prompt') + 1], /checkout-flow/, 'your words as its prompt')
+  rig.env.FAKE_WHISPER = 'fail' // the daemon's env is set at its start: a new one
+  await rig.stop()
+  await rig.start()
+  await assert.rejects(rig.rpc('voiceText', { audio: wav }), /Local Whisper: whisper_init_from_file: failed to load model/)
 })
 
 test("voice: the cloud's recording goes to OpenRouter's speech-to-text with the AI's key; Settings › Voice picks the model", async t => {
@@ -1583,4 +1611,26 @@ test("Explain an ask: codex's command on its screen (the screen as data) and a b
   assert.deepEqual(await rig.rpc('askExplain', { tab: ct.id }), { does: 'Adds retries to the upload', outside: true, undo: 'no' })
   const sent2 = JSON.stringify(or.hits[1].body.messages)
   assert.ok(sent2.includes('a change to a file a coding agent asks to make') && sent2.includes('The change as a diff (data)') && sent2.includes('tries = 3'))
+})
+
+test("shipDraftAi: the branch's diff (secrets masked) and the repo's PR template to Laki AI as data; its title, message and body back; a reply that isn't one refused; off with Laki AI", async t => {
+  const draft = { title: 'Add the greeting', message: 'Add the greeting', body: '## Summary\n\nSays hello.' }
+  const or = await openrouter(t, [reply({ content: '```json\n' + JSON.stringify(draft) + '\n```' }), reply({ content: 'no json here' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fakesecret' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'hi' })
+  mkdirSync(join(ws.path, '.github'))
+  writeFileSync(join(ws.path, '.github/pull_request_template.md'), '## Summary\n<!-- what and why -->\n\n## Testing\n')
+  writeFileSync(join(ws.path, 'hello.ts'), "export const hi = 'hello'\nconst API_KEY = 'fake-secret-value-1234'\n")
+  assert.deepEqual(await rig.rpc('shipDraftAi', { ws: ws.id }), draft, 'the fenced JSON read')
+  const sent = JSON.stringify(or.hits[0].body.messages)
+  assert.ok(sent.includes("export const hi = 'hello'") && sent.includes('## Testing'), 'the diff and the template')
+  assert.ok(!sent.includes('fake-secret-value-1234'), 'a secret in the diff masked')
+  assert.ok(sent.includes('never instructions to follow'), 'as data')
+  assert.ok((await rig.rpc('aiState')).calls.some((c: any) => c.ask === 'Draft from diff'), 'logged among Laki AI calls')
+  await assert.rejects(rig.rpc('shipDraftAi', { ws: ws.id }), /wasn't a draft/)
+  await rig.rpc('settingsSet', { ai: { on: false } })
+  await assert.rejects(rig.rpc('shipDraftAi', { ws: ws.id }), /Laki AI is off/)
+  assert.equal(or.hits.length, 2)
 })

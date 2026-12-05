@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSy
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ago, hasFull, hasScript, pageOf, render, sayOf, spark, viewOf } from '../src/shared/widget.ts'
-import { fixtureWidgets, fresh, type Rig, until } from './helpers.ts'
+import { fixtureWidgets, fresh, type Rig, shared, until } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('widget toasts and modals: sayOf keeps what the app can show', () => {
   assert.equal(sayOf(null), null)
@@ -74,7 +76,7 @@ function widget(rig: Rig, id: string, json: object, html = '{{data}}', files: Re
 const find = async (rig: Rig, id: string) => ((await rig.rpc('state')).widgets ?? []).find((w: any) => w.id === id)
 
 test('widgets: found in folders, fetched on schedule into storage, rendered, set, reloaded', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   // a folder of yours (Settings' extension folders): listed, off
   const fx = await fixtureWidgets(rig)
   let v = await rig.rpc('state')
@@ -181,7 +183,7 @@ test('widgets: found in folders, fetched on schedule into storage, rendered, set
 })
 
 test('widgets: typed settings, the size of the full view', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   widget(
     rig,
     'typed',
@@ -235,7 +237,7 @@ test('widgets: typed settings, the size of the full view', async t => {
 })
 
 test('widgets: a JS fetch script, a JS page served sandboxed, actions', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   widget(
     rig,
     'js',
@@ -291,7 +293,7 @@ test('widgets: a JS fetch script, a JS page served sandboxed, actions', async t 
 })
 
 test('widget fixtures: My PRs, Links', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await fixtureWidgets(rig)
   mkdirSync(rig.env.FAKE_GH, { recursive: true })
   const pr = (number: number, login: string, mergeable: string, o: object = {}) => ({
@@ -372,7 +374,7 @@ test('widget fixtures: My PRs, Links', async t => {
 })
 
 test('widget sizes: half a cell down is kept (a thin line), other fractions round, Auto for a bar; Links is one', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await fixtureWidgets(rig)
   const links = async () => (await rig.rpc('state')).widgets.find((w: { id: string }) => w.id === 'links')
   assert.deepEqual((await links()).size, [4, 0.5], 'Links: a line across')
@@ -390,7 +392,7 @@ test('widget sizes: half a cell down is kept (a thin line), other fractions roun
 })
 
 test('extensions Laki AI writes: in its own folder only, saved off (one on stays on; an agent’s change to what it runs turns it off), read back; never over another folder’s', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await fixtureWidgets(rig)
   const json = JSON.stringify({ name: 'NY clock', fetch: 'echo "{\\"t\\": 1}"', every: 1, sample: { t: 7 } })
   await assert.rejects(rig.rpc('widgetWrite', { id: 'ny', files: { 'widget.json': JSON.stringify({ name: 'NY clock', fetch: 'date' }) } }), /a sample too/, 'a fetch without made-up data for its preview')
@@ -473,7 +475,7 @@ test('extensions Laki AI writes: in its own folder only, saved off (one on stays
 })
 
 test('extensions: a place (sidebar, top bar, status bar), network access for a JS page, deleted', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   widget(rig, 'net', { name: 'Net', place: 'status' }, '<template preview><script>1</script></template>', {})
   widget(rig, 'plain', { name: 'Plain', place: 'nowhere' }, '<template preview>hi</template>', {})
   await rig.rpc('widgetReload')
@@ -508,7 +510,7 @@ test('extensions: a place (sidebar, top bar, status bar), network access for a J
 })
 
 test('extensions as buttons: the rail and the foot, an icon, a label, a badge and a tip from the data, a click', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const btn = { name: 'My PRs', place: 'rail', icon: 'pr', label: '{{open}} open', badge: '{{#if open}}{{open}}{{/if}}', tip: 'yours: <b>{{open}}</b> & more', fetch: 'echo "{\\"open\\": $(cat n)}"', click: 'bump', actions: { bump: 'echo $(( $(cat n) + 1 )) > n' } }
   widget(rig, 'prs', btn, '', { n: '3' }) // no preview: a button wherever it is
   widget(rig, 'page', { name: 'Page', place: 'foot', icon: '👨‍👩‍👧', click: 'nope' }, '<template preview>hi</template>')
@@ -529,7 +531,7 @@ test('extensions as buttons: the rail and the foot, an icon, a label, a badge an
 })
 
 test('Reset the interface: every setting at its default but what you set up, the experimental ones too; every extension off', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   widget(rig, 'mine', { name: 'Mine', fetch: 'echo "{}"' }, '<template preview>hi</template>')
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 'mine', on: true, place: 'top' })
@@ -542,7 +544,7 @@ test('Reset the interface: every setting at its default but what you set up, the
 })
 
 test('extensions: a secret setting reaches its fetch only, never the view, a render, a page, ls or the Env; an old value moves; a remix has none', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const SECRET = 'sk-live-very-secret-42'
   widget(rig, 'sec', { name: 'Sec', config: { apiToken: { type: 'secret', label: 'API token' }, repo: 'o/r' }, fetch: 'printf \'%s|%s\' "$WIDGET_APITOKEN" "$LAKI_WIDGET_CONFIG" > seen.txt; echo \'{"n": 1}\'' }, '<template preview>[{{config.apiToken}}]<script>1</script></template>')
   // an older version kept it as text: it moves to the secrets file at the scan, gone from the store
@@ -670,7 +672,7 @@ test('extensions: Delete moves to the trash, Undo puts back folder, link and one
 })
 
 test("an extension's trust covers its subfolders: an edit of lib/helper.js asks again, a folder linked inside counts, what it writes (its state) doesn't", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const d = join(rig.data, 'widgets', 'deep')
   for (const f of ['lib', 'cache', '.kept']) mkdirSync(join(d, f), { recursive: true })
   writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Deep', script: 'main.js', sample: { n: 1 }, state: ['cache/'], actions: { go: { run: 'sh cache/go.sh' } } }))

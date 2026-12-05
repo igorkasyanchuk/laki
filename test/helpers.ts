@@ -4,7 +4,7 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
 import { dirname, join, relative } from 'node:path'
-import type { TestContext } from 'node:test'
+import { after, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import WebSocket from 'ws'
 import { randomBytes } from 'node:crypto'
@@ -307,6 +307,27 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
   mark()
   freshTook(performance.now() - began)
   return rig
+}
+
+// One daemon for a test file's tests, instead of one each (fresh's ~200 ms): call it at the file's top level, then
+// `const rig = await world(t)` in each test. Before each test after the first, the daemon's testReset (its state as it
+// started: no projects, workspaces, tabs; its settings), $HOME emptied but the data folder, a new copy of the repo, an
+// empty rig.out. Only for tests that pass fresh no options and never stop or start the daemon; what the data folder
+// keeps (extensions, logs) and modules keep in memory (alerts, scans' caches) carries over: a test reading those takes fresh(t)
+export function shared() {
+  const ends: (() => unknown)[] = []
+  let rig: Promise<Rig> | undefined
+  after(async () => { for (const f of ends) await f() })
+  return async (_t: TestContext) => {
+    if (!rig) return (rig = fresh({ after: (f: () => unknown) => void ends.push(f) } as unknown as TestContext))
+    const r = await rig
+    await r.rpc('testReset')
+    for (const f of readdirSync(r.home)) if (join(r.home, f) !== r.data) rmSync(join(r.home, f), { recursive: true, force: true }) // what the last test made there (a fake gh's answers, $HOME/bin)
+    mkdirSync(join(r.home, 'bin'))
+    cpSync(repoFor(undefined, r.env), r.repo, { recursive: true, preserveTimestamps: true })
+    r.out = ''
+    return r
+  }
 }
 
 // S14: remote access's links: the page's token (#t=) and the end-to-end secret (#k=), kept by its origin for farFetch

@@ -13,6 +13,7 @@ import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, rea
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { VERSION } from '../shared/version.ts'
+import { writeAtomic } from '../shared/conn.ts'
 import { BACKUP_DIR } from '../shared/types.ts'
 import { agentsBusy, changed, log, save, settingsSet, state, STATE_V, view } from './core.ts'
 import { alertShow } from './alerts.ts'
@@ -237,7 +238,7 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
     const now = json(join(into, 'state.json'))
     if (was && now) {
       for (const k of MACHINE) if (was[k] !== undefined) now[k] = was[k]
-      writeFileSync(join(into, 'state.json'), JSON.stringify(now, null, 2), { mode: 0o600 })
+      writeAtomic(join(into, 'state.json'), JSON.stringify(now, null, 2), 0o600) // a crash mid-write leaves the old or the new, never half (writeAtomic syncs the folder)
     }
     log(`restore: done; what was here is in ${aside}`)
     return true

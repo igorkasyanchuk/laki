@@ -25,6 +25,7 @@ import { urlKeyOk } from './widgets.ts'
 const here = dirname(fileURLToPath(import.meta.url))
 const pageDir = process.env.LAKI_PAGE || [join(here, '../renderer'), join(here, '../../out/renderer')].find(d => existsSync(join(d, 'assets'))) // built: from source, ../renderer is the dev page
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' }
+export const HTML_HEADERS = { 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': "frame-ancestors 'none'" }
 export function page(path: string, res: ServerResponse) {
   let file = ''
   let body: Buffer | undefined
@@ -41,7 +42,9 @@ export function page(path: string, res: ServerResponse) {
   // (assets/index-B3x_k9aZ.js) never changes: kept a year, never asked again
   const html = extname(file) === '.html'
   const hashed = /^\/assets\/[^/]+-[\w-]{8,}\.[a-z0-9]+$/i.test(path)
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': html ? 'no-store' : hashed ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' })
+  // the page in no other site's frame (clickjacking: a tap on it through a page on top), and no address of it sent on.
+  // frame-ancestors is only read from a header: the rest of its CSP is the built index.html's meta
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': html ? 'no-store' : hashed ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff', ...(html && HTML_HEADERS) })
   res.end(body)
 }
 
@@ -62,6 +65,7 @@ const swJs = () => `const CACHE = 'laki-shell-${(() => { try { return statSync(j
 const SHELL = ['/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
 const OFFLINE = ${JSON.stringify(OFFLINE)}
 const CHANGED = ${JSON.stringify(CHANGED)}
+const HTML = ${JSON.stringify({ ...HTML_HEADERS, 'x-content-type-options': 'nosniff' })} // the page's own headers (pwaServe.ts page)
 // #P1 (pins.ts in shared): the daemon's list of the page's files, given in its sealed socket; LIST holds it and the cache
 // that has its files (laki-pin-<n>), the one switch point of a swap
 const META = 'laki-pins'
@@ -125,7 +129,7 @@ async function pinnedPage(res) {
   let kept = await c.match('/')
   if (!kept) {
     const buf = await res.arrayBuffer()
-    if ((await hashOf(buf)) !== p.files['/']) return tell({ pinBad: ['/'] }), new Response(CHANGED, { status: 409, headers: { 'content-type': 'text/html; charset=utf-8' } })
+    if ((await hashOf(buf)) !== p.files['/']) return tell({ pinBad: ['/'] }), new Response(CHANGED, { status: 409, headers: { 'content-type': 'text/html; charset=utf-8', ...HTML } })
     kept = new Response(buf, { headers: { 'content-type': 'text/html; charset=utf-8' } })
     await c.put('/', kept.clone())
   }
@@ -143,7 +147,7 @@ self.addEventListener('fetch', e => {
   const r = e.request
   const u = new URL(r.url)
   if (r.method !== 'GET' || u.origin !== location.origin) return
-  const off = () => new Response(OFFLINE, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+  const off = () => new Response(OFFLINE, { headers: { 'content-type': 'text/html; charset=utf-8', ...HTML } })
   // a navigation: the network's answer first (a sign-in's redirect, the tunnel's 5xx: the Mac unreachable); the page
   // itself (/), pinned: the kept index.html in place of what came. Any other address (an artifact's page) as it came
   if (r.mode === 'navigate') return e.respondWith(fetch(r).then(res => (res.status >= 500 ? off() : u.pathname === '/' && res.ok && res.type === 'basic' ? pinnedPage(res) : res), off))
@@ -206,7 +210,7 @@ export function pwaPage(path: string, res: ServerResponse) {
   const no = () => (res.writeHead(404, { 'content-type': 'text/plain' }), res.end('not found'))
   if (PWA_ICONS.has(path)) return remoteMod.remoteOn() ? page(path, res) : no()
   if (!remoteMod.pwaOn()) return no()
-  res.writeHead(200, path === '/sw.js' ? { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' } : { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache' })
+  res.writeHead(200, { ...(path === '/sw.js' ? { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' } : { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache' }), 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' })
   res.end(path === '/sw.js' ? swJs() : MANIFEST)
 }
 

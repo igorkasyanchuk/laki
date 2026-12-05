@@ -4,7 +4,7 @@
 // in Laki to talk, let go to insert; the mic button starts and stops it the same way. The recorder is voiceRec.ts',
 // shared with the bubbles' Say it (floater.ts), which records the same way in the cloud
 import { useSyncExternalStore } from 'react'
-import type { TabView, VoiceSettings, WorkspaceView } from '../../shared/types'
+import { type TabView, type VoiceSettings, voiceRecords, type WorkspaceView } from '../../shared/types'
 import { api, bridge } from './api'
 import { wsShown } from './text'
 import { levels, MIC, wavB64 } from './voiceRec'
@@ -15,7 +15,7 @@ let tabs: TabView[] = [] // which terminal's agent shows a menu (its ask): no ty
 let wss: WorkspaceView[] = [] // the history's Send to…: its agents by workspace
 // Recording mode, or Keep the last transcripts turned off: the history goes
 api.on(m => void (m.ev === 'state' && ((settings = m.view?.settings?.voice ?? {}), (tabs = m.view?.tabs ?? []), (wss = m.view?.workspaces ?? []), (m.view?.settings?.recording || settings.history === false) && forget(), fnAsk())))
-export const cloudVoice = () => settings.on !== false && settings.engine === 'cloud' // off: the mic is macOS dictation
+export const cloudVoice = () => voiceRecords(settings) // Laki records (Cloud, or Local's Whisper); off: the mic is macOS dictation
 // Send as you stop talking (settings' send): where the text goes, it's sent too (insert, below)
 // ponytail: cloud only; macOS dictation's stop is macOS's, so its text is only typed
 export const voiceSends = () => cloudVoice() && settings.send === true

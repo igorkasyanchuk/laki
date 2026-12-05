@@ -33,7 +33,7 @@ test('agent caps: each column as the code decides it', () => {
   assert.deepEqual(yes('usageScan'), known(quoted(job!)), 'the machine scan reads these')
   const skill = /const AGENTS = \{([\s\S]*?)\n\}/.exec(src('daemon/skill.ts'))?.[1]
   assert.ok(skill, "skill.ts' AGENTS")
-  const piSkills = src('daemon/core.ts').includes("'--skill'") ? ['pi'] : [] // pi's by its own flag (agentCmd)
+  const piSkills = src('daemon/agentCmd.ts').includes("'--skill'") ? ['pi'] : [] // pi's by its own flag (agentCmd)
   assert.deepEqual(yes('skills'), known([...[...skill!.matchAll(/^\s+([a-z]+):/gm)].map(m => m[1]), ...piSkills]), "skill.ts' agents, and pi's --skill")
   const res = /t\.preset === 'gemini' \? [^:]*: (\[[^\]]*\])\.includes/.exec(src('daemon/resources.ts'))?.[1]
   assert.ok(res, "resources.ts' resumable")

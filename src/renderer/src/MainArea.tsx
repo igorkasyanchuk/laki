@@ -28,7 +28,7 @@ export function mainOf(app: AppCtx) {
           <div className="stale-bar soft" role="alert">
             <Icon name="alertCircle" size={16} />
             <span>
-              <b>The daemon isn't answering.</b>{view.settings.ptyHost && !view.ptyHostOff && ' If you restart it, your terminals stay.'}
+              <b>The daemon isn't answering.</b>{view.settings.ptyHost && !view.ptyHostOff ? ' If you restart it, your terminals stay.' : view.ptyInDaemon ? ` Restarting it stops ${view.ptyInDaemon} terminal${view.ptyInDaemon === 1 ? '' : 's'} running inside it.` : ''}
             </span>
             <button onClick={() => void bridge?.restartDaemon?.(true).then(ok => (ok ? setHung('no') : fail(new Error("the daemon didn't stop")))).catch(fail)}>Restart the daemon</button>
             <button onClick={() => setHung('waited')}>Wait</button>

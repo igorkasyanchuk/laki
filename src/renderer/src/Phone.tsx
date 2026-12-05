@@ -3,20 +3,23 @@
 // label, a floating glass capsule 49px high over the bottom safe area; as a page scrolls down it folds to its icons
 // (data-folded: text.ts barFold), up, at the top or with the keyboard's focus in it it unfolds. Hidden while the
 // keyboard is up (main.tsx' html[data-kb]) or a dialog covers the page (styles.css). More: a sheet with the rest, AI
-// and Settings, and Quiet
+// and Settings, and Quiet. With Laki recording your voice (Cloud or Local), a talk button over it (PhoneTalk)
 import { useEffect, useRef, useState } from 'react'
 import { barFold, type BarFold } from './text'
 import { quietChoices, quietUntil } from '../../shared/tray'
 import type { IconName } from './ui'
 import { Icon, Num } from './ui'
 import { still } from './motion'
+import { phoneCall, type PhoneCall, routeOf, type RouteTab } from '../../shared/talk'
+import { recordMic, wavB64 } from './voiceRec'
+import { api } from './api'
 
 export type BarItem = { key: string; icon: IconName; label: string; on: boolean; run: () => void; n?: number }
 export type QuietApi = { until?: number; set: (o: { off?: true; minutes?: number; until?: number }) => void }
 
 export const BAR_FIT = 4 // the items before More
 
-export function PhoneBar({ items, quiet }: { items: BarItem[]; quiet: QuietApi }) {
+export function PhoneBar({ items, quiet, talk }: { items: BarItem[]; quiet: QuietApi; talk?: PhoneTalkCtx }) {
   const [more, setMore] = useState(false)
   const head = items.slice(0, BAR_FIT)
   const rest = items.slice(BAR_FIT)
@@ -65,6 +68,7 @@ export function PhoneBar({ items, quiet }: { items: BarItem[]; quiet: QuietApi }
           <span className="pb-label">More</span>
         </button>
       </nav>
+      {talk && <PhoneTalk t={talk} />}
       {more && (
         <div className="phone-sheet-back" role="presentation" onClick={() => setMore(false)}>
           <div className="phone-sheet" role="dialog" aria-label="More" onClick={e => e.stopPropagation()}>
@@ -184,4 +188,92 @@ export function useDrawerSwipe(on: boolean, open: boolean, set: (open: boolean) 
       clear()
     }
   }, [on])
+}
+
+// the phone's talk button: tap to talk and tap again, or hold and let go (HOLD_TALK); the words (the daemon's voiceText)
+// go where their first words say (shared/talk.ts routeOf, phoneCall): an agent by its name, "New task…", Laki AI, else
+// the tab in front. Shown 2 s first (Send now, Cancel), then sent, by this connection's own calls: Answer only's gates hold
+export type PhoneTalkCtx = { tabs: RouteTab[]; projects: { id: string; name: string }[]; aiOn: boolean; aiWord?: string; front?: string }
+const HOLD_TALK = 450
+function PhoneTalk({ t }: { t: PhoneTalkCtx }) {
+  const [phase, setPhase] = useState<'' | 'rec' | 'hear' | 'route'>('')
+  const [msg, setMsg] = useState('')
+  const rec = useRef<Awaited<ReturnType<typeof recordMic>> | null>(null)
+  const down = useRef(0)
+  const next = useRef<{ c: Exclude<PhoneCall, { none: string }>; timer: number } | null>(null)
+  const said = useRef(0)
+  const flash = (m: string) => (setMsg(m), clearTimeout(said.current), (said.current = window.setTimeout(() => setMsg(''), 3500)))
+  useEffect(() => () => (clearTimeout(said.current), next.current && clearTimeout(next.current.timer), void rec.current?.stop(false)), [])
+  const quit = useRef(false) // let go (or tapped) while the mic was still starting: stopped as soon as it's on
+  const start = async () => {
+    setPhase('rec')
+    setMsg('Listening… tap to stop')
+    quit.current = false
+    try {
+      rec.current = await recordMic()
+      if (quit.current) void stop()
+    } catch (e) {
+      setPhase('')
+      flash(`No mic: ${(e as Error).message}`)
+    }
+  }
+  const stop = async () => {
+    const r = rec.current
+    rec.current = null
+    if (!r) return void (quit.current = true)
+    const blob = await r.stop(true)
+    if (!blob) return void (setPhase(''), setMsg(''))
+    setPhase('hear')
+    setMsg('Writing it down…')
+    try {
+      const text = (await api.call<{ text: string }>('voiceText', { audio: await wavB64(blob) })).text
+      const c = phoneCall(routeOf(text, { tabs: t.tabs, projects: t.projects, aiOn: t.aiOn, aiWord: t.aiWord, note: false, todo: false }), { tabs: t.tabs, front: t.front, answerOnly: api.answerOnly })
+      if ('none' in c) return void (setPhase(''), flash(c.none))
+      setPhase('route')
+      setMsg(`→ ${c.to}: ${'text' in c.params ? c.params.text : c.params.prompt}`)
+      next.current = { c, timer: window.setTimeout(() => void go(), 2000) }
+    } catch (e) {
+      setPhase('')
+      flash(`Not heard: ${(e as Error).message}`)
+    }
+  }
+  const go = async () => {
+    const n = next.current
+    next.current = null
+    if (!n) return
+    clearTimeout(n.timer)
+    setPhase('')
+    const c = n.c // send and wsNew kept while the Mac is out of reach (outbox.ts), as the bar's
+    await (c.method === 'aiAsk' ? api.call('aiAsk', c.params) : api.callKept<unknown>(c.method, c.params)).then(
+      r => flash(r && typeof r === 'object' && 'kept' in r ? `Queued for ${c.to}: it goes when the Mac is back` : `Sent to ${c.to}`),
+      (e: Error) => flash(`Not sent: ${e.message}`),
+    )
+  }
+  const cancel = () => (next.current && clearTimeout(next.current.timer), (next.current = null), setPhase(''), flash('Not sent'))
+  return (
+    <div className="pb-talk-wrap">
+      {msg && (
+        <div className="pb-talk-pill" role="status" aria-live="polite">
+          <span className="pb-talk-msg">{msg}</span>
+          {phase === 'route' && (
+            <>
+              <button type="button" className="link" onClick={cancel}>Cancel</button>
+              <button type="button" className="link" onClick={() => void go()}>Send now</button>
+            </>
+          )}
+        </div>
+      )}
+      <button
+        type="button"
+        className={`pb-talk ${phase === 'rec' ? 'on' : ''}`}
+        aria-pressed={phase === 'rec'}
+        aria-label={phase === 'rec' ? 'Stop and send' : 'Talk: an agent by its name, New task, or Laki AI first'}
+        disabled={phase === 'hear'}
+        onPointerDown={() => (phase === 'rec' ? void stop() : phase === '' && ((down.current = Date.now()), void start()))}
+        onPointerUp={() => phase === 'rec' && down.current && Date.now() - down.current > HOLD_TALK && ((down.current = 0), void stop())}
+      >
+        <Icon name="mic" size={22} />
+      </button>
+    </div>
+  )
 }

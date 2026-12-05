@@ -41,7 +41,7 @@ const alive = (pid: number) => {
 // core's (no import of it here): keep, the pty ids a live tab still holds, never ended as orphans (a terminal told gone
 // for a lost connection, its process still in the host); regained, called once the host lists one of those: core takes
 // it back (core.ts ptyBack). lostIds: the ones told gone for a lost connection, not their own exit
-let hooks: { keep?: () => Set<string>; regained?: () => void } = {}
+let hooks: { keep?: () => Set<string>; regained?: () => void; changed?: () => void } = {}
 export const ptyHooks = (h: typeof hooks) => void (hooks = h)
 const lostIds = new Set<string>()
 export const ptyLost = (id: string) => lostIds.has(id)
@@ -172,6 +172,7 @@ export class HostPty {
       if (m.error) for (const f of this.data) f(`\r\n\x1b[90m[${m.error}]\x1b[0m\r\n`)
       for (const f of this.exits) f({ exitCode: Number(m.code) || 0 })
       post({ op: 'forget', id: this.id })
+      if (hostVersion !== PTY_PROTO) void upgrade() // an older host's last live terminal gone: started again on this one's
     }
   }
 }
@@ -305,6 +306,29 @@ async function up(again = true, tries = 0, start = true): Promise<void> {
   await sleep(300)
   return up(false)
 }
+// an older protocol's host, kept for its live terminals (up): once none is left, quit and started again on PTY_PROTO,
+// so new terminals outlive a restart again. Never while one lives (an update never ends a turn)
+let upgrading = false
+async function upgrade() {
+  if (upgrading || !sock || hostVersion === PTY_PROTO || open.size) return
+  upgrading = true
+  try {
+    if ((await ptyList()).some(p => p.exit === undefined)) return
+    log(`protocol ${hostVersion}: its last terminal ended, starting it again on ${PTY_PROTO}`)
+    const s = sock
+    const closed = new Promise(r => s.once('close', r))
+    ptyQuit()
+    await closed
+    await sleep(300)
+    await ptyUp()
+    hooks.changed?.()
+  } catch (e) {
+    log(`upgrade: ${(e as Error).message}`)
+  } finally {
+    upgrading = false
+  }
+}
+export const ptyUpgrade = upgrade // tests'
 // the setting off: a host left from when it was on is ended, its terminals with it (their tabs start again as any)
 export async function ptyGone() {
   why = undefined

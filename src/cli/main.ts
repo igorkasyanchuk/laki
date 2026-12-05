@@ -82,6 +82,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
+  else if (!textOnly && args[0] === 'watch' && a === '--events') flags.events = argv[++i] ?? '' // laki watch's kinds
   else if (!textOnly && args[0] === 'events' && ['--ws', '--type', '--once'].includes(a)) a === '--ws' ? wsRefs.push(argv[++i] ?? '') : a === '--once' ? (flags.once = true) : (flags.type = argv[++i] ?? '') // laki events' only
   else if (!textOnly && args[0] === 'rename' && a === '--asked') flags.asked = true // laki rename's only: elsewhere it's a word
   else if (!textOnly && args[0] === 'wait-on' && a === '--done') flags.done = true // laki wait-on's only
@@ -138,6 +139,8 @@ const gzipped = (f: string) => {
     return false
   }
 }
+// laki watch's kinds: the events each takes in (shared/types.ts WIDGET_EVENTS)
+const WATCH: Record<string, string[]> = { turn: ['turn.done', 'turn.failed', 'turn.long'], ask: ['turn.waiting'], pr: ['pr.opened', 'pr.new_commits', 'pr.checks.failed', 'pr.checks.passed', 'pr.review', 'pr.review_requested', 'pr.merged', 'pr.closed'], ship: ['ship.done'] }
 // laki events' line: when, the event, its workspace and tab, the first words it says
 const eventLine = (e: Record<string, any>) => {
   const said = [e.last, e.error, e.text, e.title, e.message].find(x => typeof x === 'string' && x.trim())
@@ -304,18 +307,26 @@ async function main() {
       }
       return
     }
+    case 'watch':
     case 'events': {
       // Laki's events as they happen (the daemon's events, long-polled), a line each; never starts a daemon. --once: the
-      // first, exit 0; --timeout: none by then, exit 3
-      if (!(await alive())) throw new Error("Laki's daemon isn't running (laki events never starts it): open Laki")
+      // first, exit 0; --timeout: none by then, exit 3. laki watch [ws]: a person's view of it, the turns, asks and PRs
+      // (--events picks among WATCH), one workspace or all, until Ctrl-C (exit 0)
+      const watch = cmd === 'watch'
+      if (!(await alive())) throw new Error(`Laki's daemon isn't running (laki ${cmd} never starts it): open Laki`)
+      const kinds = watch ? (typeof flags.events === 'string' ? flags.events : 'turn,ask,pr').split(',').map(s => s.trim()).filter(Boolean) : []
+      if (kinds.some(k => !WATCH[k]) || (watch && !kinds.length)) throw new Error(`--events takes ${Object.keys(WATCH).join(', ')}, a comma between`)
+      if (watch) for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => process.exit(0))
       const secs = flags.timeout === undefined ? Infinity : Number(flags.timeout)
       if (!(secs > 0)) throw new Error('--timeout takes seconds')
       const end = Date.now() + secs * 1000
+      const type = watch ? kinds.flatMap(k => WATCH[k]).join(',') : typeof flags.type === 'string' ? flags.type : undefined
+      const ws = watch ? (rest[0] ? [rest[0]] : undefined) : wsRefs.length ? wsRefs : undefined
       let after: number | undefined
       for (;;) {
         const left = end - Date.now()
         if (left <= 0) return void (process.exitCode = 3)
-        const r = await rpc<{ next: number; events: Record<string, any>[] }>('events', { after, ws: wsRefs.length ? wsRefs : undefined, type: typeof flags.type === 'string' ? flags.type : undefined, wait: Math.min(20, Math.ceil(left / 1000)), from: caller() }, 30000)
+        const r = await rpc<{ next: number; events: Record<string, any>[] }>('events', { after, ws, type, wait: Math.min(20, Math.ceil(left / 1000)), from: caller() }, 30000)
         after = r.next
         for (const e of r.events) {
           console.log(json ? JSON.stringify(e) : eventLine(e))
@@ -1339,7 +1350,7 @@ async function main() {
           throw new Error(`not JSON: ${text.trim().slice(0, 80)}`)
         }
         const r = await rpc('widgetEmit', { name: id, data, ws: ws ?? process.env.LAKI_WORKSPACE, from: { ...caller(), widget: process.env.LAKI_WIDGET }, hops: process.env.LAKI_EVENT_HOPS, agent: process.env.LAKI_EVENT_AGENT })
-        return out(r, r.ok ? `${r.event}: ${[...r.widgets, ...r.flows.map((f: string) => `workflow ${f}`)].join(', ') || 'nothing answers it'}` : `✗ ${r.dropped}`)
+        return out(r, r.ok ? `${r.event}: ${[...(r.widgets ?? []), ...(r.flows ?? []).map((f: string) => `workflow ${f}`)].join(', ') || 'nothing answers it'}` : `✗ ${r.dropped}`)
       }
       if (sub === 'events') {
         const r = (await rpc('widgetEvents', {})) as EventSent[]

@@ -17,7 +17,9 @@ const w = new URLSearchParams(location.search).get('window') // main's new-works
 if (!w) new MutationObserver((_, o) => document.querySelector('.sidebar .ws') && (o.disconnect(), requestAnimationFrame(() => performance.mark('laki-sidebar')))).observe(document, { childList: true, subtree: true })
 exits(document.body) // V7: what floats fades out as it closes
 // V17: Refraction's lens (styles.css html.lens): a displacement map 10px deep at each edge of the box (red across x,
-// green across y, 0.5 none), so the backdrop there comes from further in. Drawn by feImage, never from the backdrop:
+// green across y, 0.5 none), so the backdrop there comes from further in; the two maps' sum blurred (T17), so where
+// the strips meet at a corner the bend turns round it instead of a seam. #laki-lens-soft: half the depth, softer
+// (Frosted's Reader box). Drawn by feImage, never from the backdrop:
 // Chromium ignores a map made from what's behind (its SourceAlpha: tainted). Every window has it: a missing one drops
 // the menus' blur too
 const lensMap = (hi: string, mid: string, y: boolean) => {
@@ -27,7 +29,8 @@ const lensMap = (hi: string, mid: string, y: boolean) => {
 }
 // and #laki-goo: Frosted's sliding thumb mid-move (looks/frosted.css): its alpha blurred and cut back to a hard edge
 // (a drop it left bridges to it while within a few px, then snaps off), the accent through that, the thumb itself over it
-document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="laki-lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage href="${lensMap('#f00', '#800000', false)}" preserveAspectRatio="none" result="x"/><feImage href="${lensMap('#0f0', '#008000', true)}" preserveAspectRatio="none" result="y"/><feComposite in="x" in2="y" operator="arithmetic" k2="1" k3="1" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="14" xChannelSelector="R" yChannelSelector="G"/></filter>\
+document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="laki-lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage href="${lensMap('#f00', '#800000', false)}" preserveAspectRatio="none" result="x"/><feImage href="${lensMap('#0f0', '#008000', true)}" preserveAspectRatio="none" result="y"/><feComposite in="x" in2="y" operator="arithmetic" k2="1" k3="1" result="m0"/><feGaussianBlur in="m0" stdDeviation="2.5" edgeMode="duplicate" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="14" xChannelSelector="R" yChannelSelector="G"/></filter>\
+<filter id="laki-lens-soft" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage href="${lensMap('#f00', '#800000', false)}" preserveAspectRatio="none" result="x"/><feImage href="${lensMap('#0f0', '#008000', true)}" preserveAspectRatio="none" result="y"/><feComposite in="x" in2="y" operator="arithmetic" k2="1" k3="1" result="m0"/><feGaussianBlur in="m0" stdDeviation="4" edgeMode="duplicate" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>\
 <filter id="laki-goo" x="-300%" y="-150%" width="700%" height="400%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/><feComponentTransfer in="b" result="m"><feFuncA type="linear" slope="14" intercept="-5"/></feComponentTransfer><feFlood style="flood-color: var(--accent)"/><feComposite in2="m" operator="in" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter></svg>`)
 slideStart() // the picked segment's fill slides to the next (slide.ts)
 // overlay scrollbars (macOS's Show scroll bars unless Always; off a Mac and on the phone page none: the thumb always):

@@ -16,7 +16,7 @@ test("laki_settings_find: where a setting is, a link that opens it lit, the valu
 })
 
 test("U10: Basic's four heads name real sections and cards; its settings are FIND's, marked basic by laki_settings_find", async () => {
-  const src = ['Settings', 'SettingsAgents', 'SettingsConnect', 'SettingsProject'].map(f => readFileSync(join(import.meta.dirname, `../src/renderer/src/${f}.tsx`), 'utf8')).join('\n')
+  const src = ['Settings', 'SettingsAgents', 'SettingsConnect', 'SettingsNotify', 'SettingsProject'].map(f => readFileSync(join(import.meta.dirname, `../src/renderer/src/${f}.tsx`), 'utf8')).join('\n')
   assert.deepEqual(BASIC.map(b => b.label), ['Agents', 'Notifications', 'Look', 'Git & PRs'])
   for (const b of BASIC)
     for (const [sec, card] of b.cards) {

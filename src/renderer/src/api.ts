@@ -4,7 +4,7 @@
 // access: Cloudflare's email sign-in sends the browser back with the path and query, without the hash).
 import { viewPatch } from '../../shared/viewPatch'
 import type { Method, Out, ParamsOf } from '../../shared/api'
-import { outCall, outFlush } from './outbox'
+import { outCall, outFlush, outLoad, type OutMethod } from './outbox'
 import type { InboxItem, TrayInfo } from '../../shared/tray'
 import { quietLets } from '../../shared/tray'
 import type { UpdateState } from '../../shared/update'
@@ -377,6 +377,11 @@ class Api {
     if (bridge || (method !== 'send' && method !== 'answer')) return this.direct(method, params)
     return outCall((k, q) => this.direct(k, q), method, params, this.waitingSince)
   }
+  // a call the remote page keeps in its outbox while the Mac is away (the New workspace page's wsNew): { kept } then
+  callKept<T>(method: OutMethod, params: Record<string, unknown>): Promise<T | { kept: string }> {
+    if (bridge) return this.direct(method, params)
+    return outCall((k, q) => this.direct(k, q), method, params, this.waitingSince) as Promise<T | { kept: string }>
+  }
   private waitingSince = (tab: string) => (t => (t?.status === 'waiting' ? t.needAt : undefined))(this.waits?.find(x => x.id === tab))
   private direct<T = any>(method: string, params: object = {}): Promise<T> {
     method = sendAs(method, this.caps) // an older daemon (or no view yet): note.list as noteList
@@ -421,6 +426,7 @@ class Api {
 export const api = new Api()
 // a phone's page (no bridge) back from the background, or the network back: the socket checked at once (Api.resume)
 if (!bridge && typeof document !== 'undefined') {
+  void outLoad() // what a page before this one kept for the Mac (outbox.ts' IndexedDB): shown now, sent once unlocked and back
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void api.resume())
   window.addEventListener('online', () => void api.resume())
 }

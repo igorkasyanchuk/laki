@@ -794,6 +794,37 @@ test("codex: the user's memory in a 0600 file its note names, never on argv; Lak
   assert.ok(rig.fakeLog().some(l => l.stdin?.includes(MARK)), 'it read it on stdin')
 })
 
+// grok takes its rules on argv only (--rules): Laki's own note there, the user's memory and the profile's system prompt in
+// a 0600 file it names (agentCmd.ts codexMemory), gone with the tab
+test("grok: the user's memory in a 0600 file its --rules names, never on argv", async t => {
+  const rig = await fresh(t)
+  const MARK = 'okapi-memory-marker-4417'
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('memoryAdd', { project: p.id, text: `${MARK} mine`, auto: false })
+  await rig.rpc('wsNew', { project: p.id, preset: 'grok' })
+  const run = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find(l => l.bin === 'grok' && l.tab), 'grok up')
+  assert.ok(!run.args.join('\n').includes(MARK), 'no memory on argv')
+  assert.ok(run.args.includes('--rules') && /Laki/.test(run.args[run.args.indexOf('--rules') + 1]), "Laki's own note on argv")
+  const file = join(rig.data, 'grok', 'notes', `${run.tab}.md`)
+  assert.equal(run.noteFile?.path, file)
+  assert.equal(run.noteFile.mode, 0o600)
+  assert.ok(run.noteFile.text.includes(MARK))
+  await rig.rpc('tabClose', { id: run.tab })
+  await until(() => !existsSync(file), 'its memory file gone with the tab')
+})
+
+// settings.promptTyped: a new chat's first prompt typed in once claude is ready (its queue), never on its argv (ps)
+test("promptTyped: claude's first prompt typed in once it's ready, not on its command line", async t => {
+  const rig = await fresh(t)
+  const PROMPT = 'tapir private task 9182'
+  await rig.rpc('settingsSet', { promptTyped: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: PROMPT })
+  const run = await until(() => existsSync(rig.env.FAKE_LOG) && rig.fakeLog().find(l => l.bin === 'claude' && l.tab), 'claude up')
+  assert.ok(!run.args.join('\n').includes(PROMPT), 'not on argv')
+  await until(async () => (await rig.screen(`${ws.id}/${run.tab}`)).includes(PROMPT), 'typed in once ready')
+})
+
 // pasted pictures and files kept per workspace (core's keepIn): a wrapped agent reads its own workspace's folders and
 // the _global ones its first prompt names, never another workspace's nor the whole images/ or files/; tidied one level down
 test("wrapper sandbox: pasted pictures and files, its own workspace's only (and the _global ones its prompt names); old ones tidied in each folder", { skip: process.platform !== 'darwin' }, async t => {

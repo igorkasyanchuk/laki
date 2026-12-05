@@ -13,3 +13,7 @@
 .cv-frame iframe { display: block; border: 0; background: white; pointer-events: none; }
 .cv-frame.live iframe { pointer-events: auto; }
 .cv-name { position: absolute; left: 0; bottom: 100%; padding-bottom: var(--sp-1); transform-origin: 0 100%; font-size: var(--fs-1); white-space: nowrap; color: var(--fg); cursor: move; user-select: none; }
+
+/* T14: Frosted's Liquid Glass on this page: surfaces as glass (a translucent fill, a lit top, a soft drop), solid under
+   Reduce transparency; a press springs only with motion. Never over a terminal */
+[data-look='frosted'] .cv-frame { border-radius: var(--r-s); box-shadow: 0 0 0 1px var(--f-edge), var(--f-lift, var(--lift-2)); } /* an artboard stays white: only its lift is glass's */

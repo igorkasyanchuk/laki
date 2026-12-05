@@ -3,7 +3,10 @@
 // "ask…" waits on a permission prompt (its title says Action Required) until y
 const fs = require('fs')
 const args = process.argv.slice(2)
-fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'grok', tab: process.env.LAKI_TAB, args }) + '\n')
+// agentCmd's codexMemory: the user's memory in a 0600 file named in --rules, its mode and text logged
+const nf = /(\/[^\s"]+\.md)\b/.exec(args[args.indexOf('--rules') + 1] ?? '')?.[1]
+const noteFile = nf && args.includes('--rules') ? (() => { try { return { path: nf, mode: fs.statSync(nf).mode & 0o777, text: fs.readFileSync(nf, 'utf8') } } catch { return null } })() : undefined
+fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ noteFile, bin: 'grok', tab: process.env.LAKI_TAB, args }) + '\n')
 const ri = args.indexOf('--resume')
 if (ri >= 0 && args[ri + 1].startsWith('gone-')) {
   process.stdout.write(`Error: session not found: ${args[ri + 1]}\r\n`)

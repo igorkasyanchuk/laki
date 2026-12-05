@@ -311,6 +311,37 @@ test("S1: a detached process with daemon.json's token is refused what's yours; t
   app.close()
 })
 
+// S1, S12: the window's stream (/ws) with daemon.json's token: a process in no tab and no terminal (setsid) is closed
+// 4401 and an agent tab's 4403, neither sent a state or an event; the app's window and a terminal of yours connect
+test("S1: /ws with daemon.json's token: a detached process 4401, an agent tab's 4403, nothing sent; the app's window and your terminal connect", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await until(async () => (await rig.screen(`${ws.id}/${tab.id}`)).includes('> '), 'its prompt')
+  const { port, token } = rig.info()
+  const js = join(rig.home, 'ws.js') // its close code and how many messages it got, into argv[2]'s file
+  writeFileSync(js, `const w = new WebSocket('ws://127.0.0.1:${port}/ws?token=${token}'); let n = 0; const end = code => (require('node:fs').writeFileSync(process.argv[2], JSON.stringify({ code, n })), process.exit(0)); w.onmessage = () => n++; w.onclose = e => end(e.code); setTimeout(() => end(0), 4000)`)
+  const said = (f: string) => until(() => existsSync(f) && readFileSync(f, 'utf8').trim() && JSON.parse(readFileSync(f, 'utf8')), `${f} written`, 60000)
+  const detached = join(rig.home, 'detached.json')
+  spawn(process.execPath, [js, detached], { env: rig.env, detached: true, stdio: 'ignore' })
+  assert.deepEqual(await said(detached), { code: 4401, n: 0 })
+  const inTab = join(rig.home, 'in-tab.json')
+  await rig.rpc('send', { target: `${ws.id}/${tab.id}`, text: `run ${process.execPath} ${js} ${inTab}` })
+  assert.deepEqual(await said(inTab), { code: 4403, n: 0 })
+  // a terminal of yours (script gives it one), not allowed yet: kept, its states masked (S1)
+  const term = join(rig.home, 'term.json')
+  const sh = pty([process.execPath, js, term], rig.env)
+  spawn(sh.file, sh.args, { env: sh.env, stdio: 'ignore' })
+  const mine = await said(term)
+  assert.equal(mine.code, 0, 'still open')
+  assert.ok(mine.n > 0, 'its states')
+  const app = await connect(rig)
+  await seen(app, (e: any) => e.ev === 'state', "the window's state")
+  app.close()
+  await until(() => /refused websocket .*an agent's tab/.test(rig.out), 'said in its log')
+})
+
 // S5: deny unless allowed: every method of api is classified (main.ts checks it as it loads; this reads its api's names)
 test('S5: every api method is in FROM, CALLER or OPEN', () => {
   const s = readFileSync(fileURLToPath(new URL('../src/daemon/main.ts', import.meta.url)), 'utf8')

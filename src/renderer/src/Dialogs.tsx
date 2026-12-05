@@ -4,11 +4,12 @@
 // appCtx.ts says they read.
 import { ToolbarSheet } from './ToolbarSheet'
 import type { Call } from '../../shared/api'
+import { reviewFileGo } from './reviewFile'
 import { type AppCtx, backWord, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
 import type { AccountsApi, SkillInfo } from './Settings'
 import { FONT_SIZE } from './settingsBase'
 import { api, bridge, openExternal } from './api'
-import { type WsTrashed, AGENT_NAMES, type ChatHit, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
+import { type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
 import { ask, type MenuItem, Icon } from './ui'
 import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
@@ -208,6 +209,7 @@ export function Pages({ app }: { app: AppCtx }) {
           updateIdle={!!view.updateIdle}
           managed={view.managed}
           ptyHostOff={view.ptyHostOff}
+          ptyInDaemon={view.ptyInDaemon}
           backupLast={view.backupLast}
           onUpdateIdle={on => void call('updateIdle', { on })}
           onUnarchive={id => void call('projectArchive', { project: id, on: false }).then(() => done(`${view.archivedProjects?.find(x => x.id === id)?.name ?? 'The project'} is back`), () => {})}
@@ -636,8 +638,8 @@ export function Pages({ app }: { app: AppCtx }) {
             // a PR whose branch a workspace has already: that one, a click away
             const got = await (p.fan
               ? call<WorkspaceView[]>('wsFan', { ...p, presets: p.fan })
-              : api.call<WorkspaceView>('wsNew', p).then(
-                  w => [w],
+              : api.callKept<WorkspaceView>('wsNew', p as Record<string, unknown>).then(
+                  w => ('kept' in w ? [] : [w]), // the remote page offline: in its outbox (outbox.ts), made once the Mac is back
                   e => {
                     const there = (e as Error).message.match(/checked out in workspace (\S+)$/)?.[1]
                     toast((e as Error).message, there ? () => (setWsId(there), setDialog(null)) : undefined, 'Open it', false, true)
@@ -645,6 +647,7 @@ export function Pages({ app }: { app: AppCtx }) {
                   },
                 )
             ).finally(gone)
+            if (!got.length) return setDialog(d => (d !== 'new' ? d : null)), setNewInit(undefined), toast('Offline: the new workspace starts when the Mac is back')
             if (newInit?.suggested) void call('suggestAnswer', { ...newInit.suggested, act: 'started', made: got[0].id }).catch(() => {}) // #5: Edit first's: its card goes
             if (page !== made.current.page) {
               // closed meanwhile: you went on with something else, which keeps the focus; the new one is a click away
@@ -682,6 +685,7 @@ export function Pages({ app }: { app: AppCtx }) {
             unlink: url => api.call('linkRm', { ws: ws.id, url }),
             external: bridge?.openPath && (path => inBrowser(ws, path)), // HTML as the sandboxed page (L11), as the right click's
             drag: bridge?.dragOut && !ws.host ? path => bridge!.dragOut!(`${ws.storage}/${path}`, ws.storage!) : undefined,
+            quick: bridge?.quickLook && !ws.host ? path => bridge!.quickLook!(`${ws.storage}/${path}`) : undefined, // U14: Space on a card
           }}
         />
       )}
@@ -711,7 +715,7 @@ export function Pages({ app }: { app: AppCtx }) {
 
 // the dialogs over everything (and the keys overlay, between them as it always was)
 export function Dialogs({ app }: { app: AppCtx }) {
-  const { addTimer, byId, call, notesOn, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
+  const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
   // a chat search's hit: its tab in the Reader at that message; a closed tab's: its workspace, ⇧⌘T to reopen it
   const openHit = (h: ChatHit) => {
     if (!h.tab || !view.tabs.some(t => t.id === h.tab)) return void (setWsId(h.ws), toast(`${h.name} is closed: ⇧⌘T reopens it`))
@@ -773,10 +777,13 @@ export function Dialogs({ app }: { app: AppCtx }) {
         chats={q => call('chatSearch', { q })} onChat={openHit} {...(notesOn && { notes: (q: string) => call('noteList', { q }), onNote: (note: string) => setDialog({ note }) })} memory={[...(view.projects.find(x => x.id === ws.project)?.memory ?? []).map(m => ({ text: m.text, project: ws.project })), ...(settings.memory ?? []).map(m => ({ text: m.text }))]} onMemory={proj => setDialog(proj ? { project: proj, tab: 'memory' } : { section: 'memory' })} />}
       {dialog === 'chats' && (
         <ChatSearch
-          search={q => call('chatSearch', { q })}
+          search={(q, kinds) => call<{ hits: OmniHit[]; more?: OmniKind[] }>('omniSearch', { q, kinds: kinds ?? [...(['chat', 'diff'] as OmniKind[]), ...(notesOn ? (['note'] as OmniKind[]) : []), ...(specsOn ? (['spec'] as OmniKind[]) : [])] })}
           wsName={id => (w => (w ? wsName(w) : id))(view.workspaces.find(w => w.id === id))}
           archived={id => !!view.workspaces.find(w => w.id === id)?.archived}
           onOpen={openHit}
+          onNote={notesOn ? note => setDialog({ note }) : undefined}
+          onSpec={specsOn ? h => setDialog({ specs: h.project, kind: h.planKind, slug: h.slug }) : undefined}
+          onDiff={(id, path) => (w => w && (reviewGo(w), reviewFileGo(id, path)))(view.workspaces.find(w => w.id === id))}
           onRestore={h => void restore(h.ws).then(() => openHit(h))}
           onClose={() => setDialog(null)}
         />

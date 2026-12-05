@@ -66,6 +66,7 @@
       .open:hover { text-decoration: underline; }
       /* the menu bar's Inbox: on the popover's material (or solid), no shadow under the cards */
       .inbox, .inbox body { background: transparent; } .inbox.solid body { background: var(--bg); }
+      :root[data-light] .card { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 2px 6px rgb(20 20 40 / 0.08), 0 14px 36px -10px rgb(20 20 40 / 0.26); } /* T25: light-mode elevation (ask.ts data-light) */
       .inbox .card { box-shadow: none; } .inbox .card.new { animation: none; }
       .inbox:not(.solid) .card { background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--tone) 14%, transparent), transparent 60%), color-mix(in srgb, var(--bg) 55%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent); } /* the inbox window is the popover material itself (cards.ts): its cards a tint over it, not boxes on it */
       .empty { padding: 10px 4px; color: var(--muted); text-align: center; }

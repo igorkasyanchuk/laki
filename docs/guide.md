@@ -165,9 +165,11 @@ changing it: [AGENTS.md](../AGENTS.md).
   lines); ▷ Run starts the run script in its tab, ■ stops it, Run ▾ runs the others, each in a tab of its own; listening ports you click to open, name (`.laki.json`), stop (✕), or expose to
   the world (a public trycloudflare.com link and its QR code, optionally only for some email addresses).
 - **Look**: 104 themes, including Warp-style gradients and eighty-two that also change shapes, borders and type;
-  glass (a see-through window, as see-through as you set, with a color glow); Inter and eleven terminal fonts
+  glass (a see-through window, as see-through as you set, with a color glow); Inter and 25 terminal fonts
   built in (JetBrains Mono, Fira Code, Cascadia Code, Source Code Pro, IBM Plex Mono, Geist Mono, Hack, Iosevka,
-  Inconsolata, Roboto Mono, Victor Mono); tab and
+  Inconsolata, Roboto Mono, Victor Mono; Omarchy's iA Writer Mono, Cascadia Mono, Noto Sans Mono and DejaVu Sans Mono;
+  Ubuntu Mono, Fira Mono, Space Mono, Red Hat Mono, Martian Mono, Commit Mono, Monaspace Neon, Intel One Mono, Maple
+  Mono, Anonymous Pro), with Nerd Fonts' icons in every one; tab and
   workspace colors.
 - **Remote access**: the whole app in a browser on another computer or your phone, through a Cloudflare
   tunnel that lets in one email address (or, if you type *confirm*, anyone with the link), or through Tailscale for
@@ -2274,6 +2276,11 @@ Reader at that message. An archived workspace's opens only from its *Restore*. T
 search (`laki screen` reads one tab); in Recording mode, private workspaces' chats are left out. Change its key in
 Settings › Keys.
 
+Its pills search more than chats: *All* looks everywhere at once, *Specs & Notes* your specs' and brainstorms' text and
+your notes (with those Labs on), *Diffs* every live workspace's changes against its base (a file's path, or a line it
+adds or takes out; Enter opens its Review at that file). ←→ on an empty box (⌥←→ otherwise) picks a pill; what isn't
+back in 200 ms is left out, said as *More…*.
+
 Each Claude Code, Codex and Pi tab has a *Terminal | Reader* switch: in the tab bar, or in a split pane's header (never over the terminal). Reader shows its chat as a
 conversation, read from the agent's own transcript: your messages on the right (a long one folds to 10 lines: *Show more*), its answers as formatted text, each run
 of tool calls folded into one line (click for the list), and what it's doing now. When it asks something, its choices
@@ -2917,8 +2924,12 @@ title large at the top and small in the glass head once you scroll.
   (light: pink wallpaper stripes, a pastry box with a ribbon, lobby purple) and Replicant (a haze from amber smog to
   night teal).
   Terminals take its 16 colors.
-- *Terminal*: font (JetBrains Mono by default; Fira Code, Cascadia Code, Source Code Pro, IBM Plex Mono, Geist
-  Mono, Hack, Iosevka, Inconsolata, Roboto Mono and Victor Mono are built in too; the monospace fonts you have, or any other by name; each font picker, here and in Appearance, shows every name in its own typeface, with a filter on top), font size (every tab's; ⌘+ / ⌘− / ⌘0 change one tab's, which keeps it),
+- *Terminal*: font (JetBrains Mono by default; 24 more are built in, Omarchy's among them: Fira Code, Cascadia Code
+  and Mono, Source Code Pro, IBM Plex Mono, Geist Mono, Hack, Iosevka, Inconsolata, Roboto Mono, Victor Mono, iA Writer
+  Mono, Noto Sans Mono, DejaVu Sans Mono, Ubuntu Mono, Fira Mono, Space Mono, Red Hat Mono, Martian Mono, Commit Mono,
+  Monaspace Neon, Intel One Mono, Maple Mono and Anonymous Pro, Latin letters in each; a Nerd Fonts icon (a prompt's
+  powerline arrows, starship's or Powerlevel10k's file and git icons) draws in any of them from the bundled Symbols
+  Nerd Font Mono, so no Nerd Font needs installing; the monospace fonts you have, or any other by name; each font picker, here and in Appearance, shows every name in its own typeface, with a filter on top), font size (every tab's; ⌘+ / ⌘− / ⌘0 change one tab's, which keeps it),
   line height, letter spacing, font weight, minimum contrast (text lightens or darkens to stay readable),
   cursor style (block, bar, underline) and blinking, *Smooth cursor* (it glides to where it goes; off by default), *Padding* (the space around the text: tiny, normal or roomy), *Inset panes* (each pane a rounded card with a margin around it), *Smooth scrolling* (on by default: your scrolling glides, a wheel, Page Up and Down, a jump to the end, while new output follows at once; not with Motion: None or Reduce motion), *Scroll speed* (lines per wheel step: 3× by default, xterm's own
   is 1×; with ⌥ three times that), copy selected text to the clipboard (on by default), *Mac editing keys* (⌘← and
@@ -3216,7 +3227,11 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   with the OpenRouter key Laki AI uses (one key for both, set in either section): *Model* picks it (MAI-Transcribe 2
   by default: 60 languages, mixed in one sentence too, about $0.10 an hour of audio; Whisper, Parakeet, GPT-4o
   Transcribe and others, or *Another model…* for any id), each with its price: OpenRouter's now when its list loads
-  (its other speech-to-text models under *More on OpenRouter*), else as Laki last knew it, with the date. Neither the audio nor the text is kept. *Hold Fn to talk*
+  (its other speech-to-text models under *More on OpenRouter*), else as Laki last knew it, with the date. Neither the audio nor the text is kept.
+  *On this Mac: Whisper (local)* has Laki record you and a Whisper of your own here write it down: whisper.cpp
+  (`brew install whisper-cpp`, and a `ggml-*.bin` model) or mlx_whisper (`pipx install mlx-whisper`), found on your PATH
+  and Homebrew's, or named under *Program* and *Model*; no key, nothing leaves the Mac, the recording's temp file gone
+  once it's read; everything below works as with *Cloud*. *Hold Fn to talk*
   (on): hold Fn anywhere in Laki (the app's window, the new-workspace and AI windows), talk, let go, and the text is typed where your cursor is; another key while you
   hold it, or Esc, drops it. *Lock by double tap* (on): tap Fn twice and the mic stays on without holding it (the bar
   says *Locked*); Fn again stops it and types what you said, Esc drops it. A recording the mic button or a screenshot
@@ -3527,6 +3542,7 @@ laki limits [--agent claude] [--json]      # each plan's use and when it resets 
 laki load [--json]                         # the Mac's memory pressure and load: agents ask before a heavy build or test run
 laki spend <ws> [--json]                   # where a workspace's tokens went: file reads, command output, the carried chat; hints
 laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   # Laki's events as they happen, a line each (extensions' events; never starts Laki; exit 3: --timeout passed)
+laki watch [ws] [--json] [--events turn,ask,pr,ship]   # a workspace's (or every one's) turns, asks (turn.waiting) and PRs as they happen, a timed line each, or NDJSON with --json; Ctrl-C ends it (exit 0); never starts Laki
 laki send fix-the-login "now add tests"                 # queued while it works (--queue, the default); typed in when the turn ends
 laki send fix-the-login --steer "skip the e2e tests"    # into its running turn (Claude Code, Codex); others are stopped first
 laki send fix-the-login --interrupt "stop: rebase first" # its turn stopped (Esc), then sent; the reply says which happened

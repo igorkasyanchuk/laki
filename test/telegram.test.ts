@@ -7,7 +7,9 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { AGENT_NO, clientMethod, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
-import { esc, scrub, tgHtml } from '../src/daemon/telegram.ts'
+import { plainPush } from '../src/daemon/push.ts'
+import { esc, scrub, tgDiff, tgHtml } from '../src/daemon/telegram.ts'
+import { permDiff } from '../src/shared/ask.ts'
 import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
 import { wsWords } from '../src/shared/types.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
@@ -83,6 +85,30 @@ test('Telegram HTML: values escaped, the title bold, a long body folded; a token
   assert.match(tgHtml({ ...p, question: 'x'.repeat(400) }), /\n<blockquote expandable>x{400}<\/blockquote>$/)
   assert.equal(esc('<&>'), '&lt;&amp;&gt;')
   assert.equal(scrub(`fetch https://api.telegram.org/bot${TOKEN}/getMe failed`, ''), 'fetch https://api.telegram.org/bot•••/getMe failed')
+})
+
+// an Edit ask's change on a phone: its file's line numbers, − and +, the shared indent trimmed, far kept lines folded,
+// a long line cut, secrets masked (a key over several lines too); titles only and none drop it
+test("Telegram: an Edit ask's diff, numbered and narrow, secrets masked; titles only drops it", () => {
+  const file = ['a', '  b', '  c', '  d', '  if (x) {', '    old()', '  }', '  e', '  f', 'g'].join('\n')
+  const d = permDiff('Edit', { old_string: '  b\n  c\n  d\n  if (x) {\n    old()\n  }\n  e\n  f', new_string: `  b\n  c\n  d\n  if (x) {\n    API_KEY = "fake-secret-value"\n    ${'y'.repeat(80)}\n  }\n  e\n  f` })!
+  const html = tgDiff(d, file)
+  assert.equal(html, `<pre>  ⋯\n4   d\n5   if (x) {\n6 −   old()\n6 +   API_KEY = ••••\n7 +   ${'y'.repeat(37)}…\n8   }\n9   e\n  ⋯</pre>`)
+  assert.doesNotMatch(html, /fake-secret/)
+  assert.match(tgDiff(d), /^<pre> {2}⋯\n3 {3}d\n/, 'its file unknown: from 1')
+  // MultiEdit: each hunk at its own line, a later one shifted by the lines an earlier one added
+  const m = permDiff('MultiEdit', { edits: [{ old_string: '  b', new_string: '  B\n  B2' }, { old_string: '    old()', new_string: '    fresh()' }] })!
+  assert.equal(tgDiff(m, file), '<pre>2 − b\n2 + B\n3 + B2\n  ⋯\n6 −   old()\n7 +   fresh()</pre>')
+  // a line permDiff cut (past 300): the hunk still found by what comes before it
+  const wide = permDiff('Edit', { old_string: `  d\n  ${'z'.repeat(400)}`, new_string: '  d\n  short' })!
+  assert.match(tgDiff(wide, `a\n  b\n  c\n  d\n  ${'z'.repeat(400)}\ng`), /^<pre>4 {3}d\n5 − z+…\n5 \+ short<\/pre>$/)
+  const key = permDiff('Edit', { old_string: 'a', new_string: 'a\n-----BEGIN RSA PRIVATE KEY-----\nfakefakefake\n-----END RSA PRIVATE KEY-----' })!
+  assert.doesNotMatch(tgDiff(key), /fakefake|BEGIN/)
+  // in a push: under its ask; titles only and none: no diff, nor its file read
+  const p = { event: 'waiting', workspace: 'w', tab: 't', agent: 'claude', question: 'Edit: src/a.ts', diff: { text: d } } as const
+  assert.match(tgHtml(p), /^<b>claude in w is waiting for you<\/b>\nEdit: src\/a\.ts\n<pre>/)
+  for (const detail of ['titles', 'none'] as const) assert.equal(plainPush(detail, p).diff, undefined)
+  assert.doesNotMatch(tgHtml(plainPush('titles', p)), /pre|old/)
 })
 
 test('P1: a bot token checked with getMe and kept off state.json, the view and the log; a wrong one refused without it', async t => {

@@ -8,7 +8,7 @@ import { createCipheriv, createECDH, createHmac, createPrivateKey, type ECDH, ge
 import { type PushDetail, type Webhook, webhookUrl } from '../shared/types.ts'
 
 export type Option = { n: number; label: string }
-export type Push = { event: 'waiting' | 'done' | 'test' | 'long' | 'loop' | 'remote'; workspace: string; tab: string; agent: string; question?: string; options?: Option[]; nonce?: string; key?: string; title?: string; url?: string; badge?: number } // badge: Web Push's, the remote page's icon count (webPush.badge); title: its own (a workflow's, remote access's); key: what signs ntfy's taps; url: D4, what a tap on it opens (remote access's link)
+export type Push = { event: 'waiting' | 'done' | 'test' | 'long' | 'loop' | 'remote'; workspace: string; tab: string; agent: string; question?: string; options?: Option[]; nonce?: string; key?: string; title?: string; url?: string; badge?: number; diff?: { text: string; file?: string } } // diff: Telegram's, an Edit, MultiEdit or Write ask's change (ask.ts permDiff; file: its path, to number its lines: telegram.ts tgDiff); badge: Web Push's, the remote page's icon count (webPush.badge); title: its own (a workflow's, remote access's); key: what signs ntfy's taps; url: D4, what a tap on it opens (remote access's link)
 
 // an ntfy tap is nonce:n:<sig>, signed with a key in Laki's data folder (never in settings): a tap made up without it
 // is ignored. ponytail: anyone who reads the pushed topic sees the taps too, so answers need a topic only you read (answerOk)
@@ -37,7 +37,7 @@ export const ntfyReplies = (w: Webhook) => {
 // (an opaque id: Web Push's tag) stays
 export function plainPush(detail: PushDetail | undefined, p: Push): Push {
   if (!detail) return p
-  const cut = { ...p, question: undefined, options: undefined, nonce: undefined }
+  const cut = { ...p, question: undefined, options: undefined, nonce: undefined, diff: undefined }
   if (detail === 'titles' || p.event === 'remote' || p.event === 'test') return cut
   const who = p.tab ? 'An agent' : 'Laki' // a workflow's, a schedule's, a cap's: no tab
   return { ...cut, workspace: '', agent: '', title: p.event === 'waiting' ? `${who} needs you` : p.event === 'done' ? (p.tab ? 'An agent is done' : 'Laki has news for you') : 'An agent needs a look' }

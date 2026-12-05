@@ -9,13 +9,12 @@ import type { OpenFrom } from '../../shared/whatsOpen'
 import { FitAddon } from '@xterm/addon-fit'
 import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '../../shared/settingsMap'
 import { Terminal } from '@xterm/xterm'
-import { type CSSProperties, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { CHAT_KEEP_DAYS, WS_TRASH_DAYS, BACKUP_DIR, type CostWarn, COST_WARN, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type UninstallRow, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, specsOn, type TelegramView, type VoiceSettings, VOICE_MODEL, type Webhook, type WhenDone } from '../../shared/types'
+import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { CHAT_KEEP_DAYS, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type CostWarn, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type UninstallRow, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, specsOn, type TelegramView, type VoiceSettings, VOICE_MODEL, type Webhook, type WhenDone } from '../../shared/types'
 import { COPILOT, CURSOR, isCopilot, isCursor } from '../../shared/install'
-import { quietUntil } from '../../shared/tray'
 import { outLine, RELEASES_URL, SANDBOX_DOCS, STATE_V, UPDATE_DELAYS, type UpdateState } from '../../shared/update'
 import { ago } from '../../shared/widget'
-import { exportable, importable, type RunAction, STALE_AFTER, type Template, USAGE_AT } from './text'
+import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
 import { api, bridge, openExternal } from './api'
 import { DOCK_ICONS } from './dock'
 import { applyTheme, BG, GLASS, GLASS_LEVELS, glassLevelOf, macApp, type Paint, paintKey, paintOf, paintTheme, preview, systemAccent, termTheme, themeFor, THEMES, transparent } from './themes'
@@ -41,7 +40,8 @@ import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi,
 import { HeadlessSecrets, hookOf, type RemoteApi, RemoteSection, type SimApi, SimSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
-import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
+import { NotifySection } from './SettingsNotify'
+import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, MONO_OWN, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
 import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
 export * from './settingsBase'
 export * from './SettingsKit'
@@ -209,6 +209,7 @@ export type AppSettings = Paint & {
   hideSecrets?: boolean // shared/types.ts Settings': secret-looking variables kept from agents
   updateDot?: boolean // A9: a dot on the rail's Settings while a newer agent CLI is out (unset: off; its tooltip says so either way)
   hideSecretsAsked?: boolean
+  promptTyped?: boolean // shared/types.ts Settings'
   secretHint?: boolean
   accountUse?: Partial<Record<AccountAgent, string>> // each agent's default account for new sessions (unset: its own sign-in)
   limitFallback?: Partial<Record<AccountAgent, string[]>> // Auto fallback: accounts in order, the next taking over a tab at its plan limit
@@ -368,7 +369,6 @@ export type AppSettings = Paint & {
 
 export type AppInfo = { id: string; name: string; browser?: boolean } // somewhere a folder can open; a browser: only a file
 
-const LONG_TURN: [number, string][] = [[0, 'Off'], [30, '30 min'], [60, '1 h'], [120, '2 h'], [240, '4 h']]
 const IDLE_DAYS: [number, string][] = [[0, 'Off'], [3, '3 days'], [7, '7 days'], [14, '14 days'], [30, '30 days']]
 // the PR switches' prompts (Settings › Pull requests): the status bar's names
 const ARCHIVED_DAYS: [number, string][] = [[0, 'Never'], [1, 'After a day'], [3, 'After 3 days'], [7, 'After a week'], [14, 'After 2 weeks'], [30, 'After a month']]
@@ -385,7 +385,6 @@ const WHEN_DONE_SAYS: readonly (readonly [WhenDone, string])[] = [
   ['shutdown', 'Shut down'],
 ]
 
-const SOUNDS = ['Basso', 'Blow', 'Bottle', 'Frog', 'Funk', 'Glass', 'Hero', 'Morse', 'Ping', 'Pop', 'Purr', 'Sosumi', 'Submarine', 'Tink']
 
 // General › Storage › Delete files after: days (0: never)
 const CHAT_KEEP: [number, string][] = [[30, '30 days'], [90, '90 days'], [180, '180 days'], [365, 'A year'], [730, '2 years'], [3650, '10 years']]
@@ -420,10 +419,11 @@ const UI_SIZES = [9, 10, 11, 12, 13, 14, 15, 16] // Appearance › Interface ›
 export const FONTS = ['SF Mono', 'Menlo', 'Monaco', 'Courier New', 'JetBrains Mono', 'Fira Code', 'Fira Mono', 'Cascadia Code', 'Cascadia Mono',
   'Source Code Pro', 'IBM Plex Mono', 'Hack', 'Iosevka', 'Victor Mono', 'Roboto Mono', 'Ubuntu Mono', 'Inconsolata', 'Geist Mono', 'Commit Mono',
   'Monaspace Neon', 'Berkeley Mono', 'Input Mono', 'Hasklig', 'Anonymous Pro', 'DejaVu Sans Mono', 'Meslo LG S', 'MesloLGS NF', 'MesloLGS Nerd Font',
-  'JetBrainsMono Nerd Font', 'FiraCode Nerd Font', 'Hack Nerd Font', 'Operator Mono', 'Dank Mono', 'PT Mono', 'Andale Mono']
+  'JetBrainsMono Nerd Font', 'FiraCode Nerd Font', 'Hack Nerd Font', 'CaskaydiaMono Nerd Font', 'MesloLGL Nerd Font', 'VictorMono Nerd Font', 'Iosevka Nerd Font Mono',
+  'Operator Mono', 'Dank Mono', 'PT Mono', 'Andale Mono', 'iA Writer Mono', 'Noto Sans Mono', 'Space Mono', 'Red Hat Mono', 'Martian Mono', 'Intel One Mono', 'Maple Mono']
 export const FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 28, 32]
 
-// the FONTS this Mac has: an installed font draws text at another width than at least one fallback
+// the FONTS this Mac has: an installed font draws text at another width than at least one fallback, and Laki's own
 export function installedFonts() {
   const c = document.createElement('canvas').getContext('2d')
   if (!c) return FONTS
@@ -433,7 +433,7 @@ export function installedFonts() {
   }
   const fallbacks = ['monospace', 'serif']
   const base = fallbacks.map(width)
-  return FONTS.filter(f => fallbacks.some((b, i) => width(`"${f}", ${b}`) !== base[i]))
+  return FONTS.filter(f => MONO_OWN.includes(f) || fallbacks.some((b, i) => width(`"${f}", ${b}`) !== base[i])) // Laki's own: before they've loaded too
 }
 let devList: string[] | undefined
 const devFonts = () => (devList ??= installedFonts()) // the font pickers' For developers, measured once
@@ -877,44 +877,6 @@ function UpdatesField({ on, onOn, delay, onDelay, idle, onIdle }: { on: boolean;
 }
 
 const CLI_DOCS = 'https://github.com/igorkasyanchuk/laki/blob/main/docs/guide.md#cli' // panels.tsx' REPO
-// Follow macOS Focus: there's no API for the Focus state (and Laki reads no private files), so a Shortcuts personal
-// automation runs laki quiet on / off as a Focus turns on and off. The two commands with the launcher's full path (a
-// Shortcuts shell has no PATH of yours): Copy each; Open Shortcuts. macOS only
-function FocusQuiet({ cli }: { cli: CliApi }) {
-  const [st, setSt] = useState<CliState | null>(null)
-  const [copied, setCopied] = useState('')
-  useEffect(() => void cli.state().then(setSt, () => {}), [])
-  const bin = st?.path ?? st?.to
-  const cmd = (on: boolean) => `${!bin ? 'laki' : /^[\w./-]+$/.test(bin) ? bin : `'${bin.replace(/'/g, `'\\''`)}'`} quiet ${on ? 'on' : 'off'}` // a shell's: quoted as it can't expand
-  const copy = (t: string) => void navigator.clipboard?.writeText(t).then(() => (setCopied(t), setTimeout(() => setCopied(''), 1500)))
-  return (
-    <details className="focus-quiet">
-      <summary>
-        <Says title="Follow macOS Focus" hint="Quiet turns on and off with a Focus, through a Shortcuts automation" />
-      </summary>
-      {!st?.path && <p className="muted small">First install the command line tool (General › Developer).</p>}
-      <ol className="small">
-        <li>
-          In Shortcuts, open Automation and add a personal automation: <b>Focus</b>, pick one (Do Not Disturb, Work…), <b>When Turning On</b>, Run Immediately.
-        </li>
-        <li>Add the action <b>Run Shell Script</b> with this line:</li>
-      </ol>
-      {[true, false].map(on => (
-        <div key={String(on)} className="focus-cmd">
-          {!on && <p className="small">3. Add a second automation for <b>When Turning Off</b>, with this line:</p>}
-          <code>{cmd(on)}</code>
-          <button type="button" className="link small" onClick={() => copy(cmd(on))}>
-            {copied === cmd(on) ? 'Copied' : 'Copy'}
-          </button>
-        </div>
-      ))}
-      <button type="button" className="link small" onClick={() => openExternal('shortcuts://')}>
-        Open Shortcuts
-      </button>
-    </details>
-  )
-}
-
 // the laki command for any shell (core.ts cliInstall): a launcher in Homebrew's bin, /usr/local/bin or ~/.local/bin
 export type CliState = { path?: string; current: boolean; onPath: boolean; other?: string; to: string }
 export type CliApi = { state(): Promise<CliState>; install(): Promise<CliState>; remove(): Promise<CliState> }
@@ -1123,7 +1085,6 @@ const UI_KEEP = ['laki.timers', 'laki.watches', 'laki.newDraft', 'laki.newDrafts
 
 // who reads what Laki AI sends (memory compaction's line): its backend's company, OpenRouter's model
 const aiWho = (ai?: AppSettings['ai'], endpoint?: AppSettings['aiEndpoint']) => (b => (b === 'claude' ? 'Anthropic (claude -p, your Claude Code sign-in)' : b === 'codex' ? 'OpenAI (codex exec, your Codex sign-in)' : b === 'endpoint' ? `your endpoint${endpoint?.url && URL.canParse(endpoint.url) ? ` (${new URL(endpoint.url).host})` : ''}` : `OpenRouter${ai?.models?.openrouter ? ` (${ai.models.openrouter})` : ''}`))(ai?.backend ?? 'openrouter')
-const QUIET_FOR: [number, string][] = [[30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']] // Quiet's default length
 export function SettingsPage(p: {
   own?: number // its own ⌘± size (App's), over Pages size
   settings: AppSettings
@@ -1137,6 +1098,7 @@ export function SettingsPage(p: {
   updateIdle?: boolean // Update when idle asked (view.updateIdle)
   managed?: { from: string; keys: string[]; remote?: false; bypass?: false; agents?: string[] } // a managed policy's locks (view.managed)
   ptyHostOff?: string // R9: why new terminals run in the daemon (view.ptyHostOff)
+  ptyInDaemon?: number // and how many of them a restart of it stops
   backupLast?: { at: number; file: string; bytes: number } // #B2: the last weekly backup (view.backupLast)
   secrets?: { held?: string[]; locked?: string[] } // Security › With Laki closed: the Keychain's names (view.secretsHeld, secretsLocked)
   clients?: { show: (label: string) => void; copy: (text: string) => void; view?: OpenFrom } // T12: Security › Trusted clients (the app's window: a client's list is yours); view: What's open's
@@ -1261,8 +1223,6 @@ export function SettingsPage(p: {
   // theme, glass, interface font: painted now (the app paints again once saved)
   const paint = (k: Partial<AppSettings>) => (paintTheme({ ...s, ...k }), set(k)) // a theme, look or light/dark picked: a cross-fade (one shown by a hover's preview already: none)
   const glassy = !!paintOf(s).glass // Glass on, or the Frosted design's
-  const [longTyped, setLongTyped] = useState(false) // Custom picked: its field stays while a typed number passes through a preset's (30 on the way to 300)
-  const longOwn = longTyped || !LONG_TURN.some(([m]) => m === (s.longTurn ?? 0))
   const bgInput = useRef<HTMLInputElement>(null)
   const [bgErr, setBgErr] = useState('')
   // Export / Import (General): every setting in a file, for another Mac; an import goes through the page, so it's
@@ -1720,7 +1680,7 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={!!s.ptyHost} onChange={v => set({ ptyHost: v })}>
                   <Says title="Terminals outlive the daemon" hint="New tabs' terminals keep running when the daemon crashes or restarts" />
                 </Switch>
-                {s.ptyHost && p.ptyHostOff && <p className="hint">Off for now: {p.ptyHostOff}. New tabs run inside Laki.</p>}
+                {s.ptyHost && p.ptyHostOff && <p className="hint">Off for now: {p.ptyHostOff}. New tabs run inside Laki{p.ptyInDaemon ? `: ${p.ptyInDaemon} terminal${p.ptyInDaemon === 1 ? '' : 's'} there would stop if Laki's daemon restarts (back on as the older host's last one ends)` : ''}.</p>}
                 <Switch className="switch-row" on={s.keepAwake === true} onChange={v => set({ keepAwake: v })}>
                   <Says title="Keep the Mac awake while agents work" hint="While an agent works or waits for your answer, the Mac doesn't go to sleep, on battery too. The screen still turns off and locks as usual, and closing the lid still sleeps it" />
                 </Switch>
@@ -2026,160 +1986,7 @@ export function SettingsPage(p: {
               </Group>
             </>
           )}
-          {on('notifications') && (
-            <>
-              <h2>Notifications</h2>
-              <Group title="Notifications" hint="Where each thing tells you. Phone pushes are set up in their own section">
-              <div className="setting-box">
-                {p.quiet && (
-                  <label className="switch-row">
-                    <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      <select aria-label="Quiet for" value={s.quietMinutes ?? 60} onChange={e => set({ quietMinutes: Number(e.target.value) })}>
-                        {QUIET_FOR.map(([m, t]) => (
-                          <option key={m} value={m}>{t}</option>
-                        ))}
-                      </select>
-                      {p.quiet.until ? <button type="button" onClick={() => p.quiet!.set({ off: true })}>End now</button> : <button type="button" onClick={() => p.quiet!.set({ minutes: s.quietMinutes ?? 60 })}>Start</button>}
-                    </span>
-                    <Says title={p.quiet.until ? `Quiet ${quietUntil(p.quiet.until)}` : 'Quiet'} hint="No notifications, sounds, cards or phone pushes for a while. Asks still show in Needs you, and laki alert still shows. As it ends, one summary of what happened. Also in the menu bar's menu, ⌘K and laki quiet." />
-                  </label>
-                )}
-                {p.quiet && p.cli && macApp() && <FocusQuiet cli={p.cli} />}
-                <Switch className="switch-row" on={s.notify !== false} onChange={v => set({ notify: v })}>
-                  <Says title="macOS notifications" hint="When an agent off screen waits or finishes, or CI keeps failing. A workspace's or tab's menu mutes just it." />
-                </Switch>
-                <Switch className="switch-row" on={s.bgHold === true} onChange={v => set({ bgHold: v })}>
-                  <Says title="Wait for background work" hint="A turn that ends while its agent's background tasks (shells, subagents) still run says Working in the background, and tells you it's done once they end (20 minutes on, all the same). A failed turn tells you at once. Needs you, the Dock count and phone pushes wait too" />
-                </Switch>
-                <label className="switch-row">
-                  <select value={s.notifySound ?? ''} disabled={s.notify === false} onChange={e => set({ notifySound: e.target.value })}>
-                    <option value="">Default</option>
-                    <option value="none">None</option>
-                    {SOUNDS.map(x => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                  <Says title="Sound" hint="macOS notifications' sound, as in System Settings › Sound" />
-                </label>
-                <label className="switch-row">
-                  <select value={s.needsSound ?? ''} disabled={s.notify === false} onChange={e => set({ needsSound: e.target.value })}>
-                    <option value="">Same as finished</option>
-                    <option value="none">None</option>
-                    {SOUNDS.map(x => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                  <Says title="Needs you sound" hint="When an agent asks you something or wants a permission: a sound of its own tells you by ear to come now" />
-                </label>
-              </div>
-              {(() => {
-                // the per-event switches as a table: a row per event, a column per place; a cell only where a setting is
-                const mac = s.notify !== false
-                const push = !!(s.webhook?.url || s.webhook?.format === 'webpush')
-                const kind = (k: NotifyKind, what: string) => <Switch on={s.notifyOn?.[k] !== false} disabled={!mac} tip={`${what}: macOS`} onChange={v => set({ notifyOn: { ...s.notifyOn, [k]: v } })} />
-                const phone = (k: 'waiting' | 'done', on: boolean, what: string) => <Switch on={on} disabled={!push} tip={push ? `${what}: Phone` : 'Set up Phone pushes first'} onChange={v => set({ webhook: { ...s.webhook, [k]: v } })} />
-                const rows: [ReactNode, ReactNode?, ReactNode?, ReactNode?, ReactNode?][] = [
-                  ['An agent waits for you', kind('waiting', 'An agent waits for you'), undefined, phone('waiting', s.webhook?.waiting !== false, 'An agent waits for you')],
-                  ['A turn finished', kind('done', 'A turn finished'), undefined, phone('done', s.webhook?.done === true, 'A turn finished')],
-                  [<span data-tip="The same switch as An agent waits for you">CI keeps failing</span>, kind('waiting', 'CI keeps failing')],
-                  [<span data-tip="A review asked for with no answer, or a check that runs too long (Pull requests › Checks says how long)">A PR is stuck</span>, kind('prStuck', 'A PR is stuck')],
-                  ['A plan limit is hit', kind('limit', 'A plan limit is hit')],
-                  [<span data-tip="The same command failing with the same error 3 times in a row, or 5 times in one turn (Claude Code's hooks say so). Needs you shows it either way. Off: no phone push for it either">An agent loops</span>, <Switch on={s.notifyOn?.loop !== false} tip="Tell me when an agent loops: macOS, and the phone when you're away" onChange={v => set({ notifyOn: { ...s.notifyOn, loop: v } })} /* not kind's: it holds the phone's push too, macOS notifications off or not */ />],
-                  [
-                    <span className="nt-when">
-                      A plan limit is
-                      <select aria-label="Plan limit at" value={s.usageAt ?? USAGE_AT} onChange={e => set({ usageAt: Number(e.target.value) })}>
-                        {[75, 90, 95].map(x => (
-                          <option key={x} value={x}>{x}%</option>
-                        ))}
-                      </select>
-                      used
-                    </span>,
-                    kind('usage', 'A plan limit is nearly used'),
-                  ],
-                  [
-                    <span className="nt-when">
-                      A turn runs longer than
-                      {longOwn && <input type="number" min={1} style={{ width: 70 }} aria-label="Minutes" value={s.longTurn} onChange={e => set({ longTurn: Math.max(1, Number(e.target.value) || 1) })} />}
-                      <select aria-label="Tell me when a turn runs longer than" value={longOwn ? -1 : (s.longTurn ?? 0)} onChange={e => (v => (setLongTyped(v < 0), set({ longTurn: v < 0 ? s.longTurn || 90 : v })))(Number(e.target.value))}>
-                        {LONG_TURN.map(([m, t]) => (
-                          <option key={m} value={m}>{t}</option>
-                        ))}
-                        <option value={-1}>Custom (minutes)</option>
-                      </select>
-                    </span>,
-                  ],
-                  [
-                    <span className="nt-when">
-                      <Switch on={s.costWarn?.on === true} tip="Its cost turns yellow, then red, in the status bar and the sidebar, and Laki tells you once at each amount. A project can set its own (Settings › its name)" onChange={v => set({ costWarn: { ...COST_WARN, ...s.costWarn, on: v } })} />
-                      A workspace costs over $
-                      {(['yellow', 'red'] as const).map((k, i) => (
-                        <span key={k} className="nt-when">
-                          {i > 0 && ', then $'}
-                          <input type="number" min={0.01} step={1} style={{ width: 64 }} aria-label={`Cost warning: ${k}`} disabled={s.costWarn?.on !== true} defaultValue={s.costWarn?.[k] ?? COST_WARN[k]} onChange={e => Number(e.target.value) > 0 && set({ costWarn: { ...COST_WARN, ...s.costWarn, [k]: Number(e.target.value) } })} />
-                        </span>
-                      ))}
-                    </span>,
-                  ],
-                  [
-                    'A timer ended',
-                    <Switch on={s.timerAlert === 'notification'} tip="A timer ended: macOS (off: Laki's own dialog, which stays until you close it)" onChange={v => set({ timerAlert: v ? 'notification' : 'dialog' })} />,
-                    undefined,
-                    undefined,
-                    <select aria-label="A timer ended: sound" value={s.timerSound ?? 'Glass'} onChange={e => (set({ timerSound: e.target.value }), e.target.value !== 'none' && bridge?.sound?.(e.target.value))}>
-                      <option value="none">None</option>
-                      {SOUNDS.map(x => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>,
-                  ],
-                ]
-                return (
-                  <div className="nt-wrap">
-                    <table className="nt-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">When</th>
-                          <th scope="col">macOS</th>
-                          <th scope="col">Card on screen</th>
-                          <th scope="col">
-                            {push ? 'Phone' : (
-                              <button type="button" className="link" onClick={() => openSec('webhook')} data-tip="Set up Phone pushes: then these switches work">
-                                Phone
-                              </button>
-                            )}
-                          </th>
-                          <th scope="col">Sound</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map(([when, ...cells], i) => (
-                          <tr key={i}>
-                            <th scope="row">{when}</th>
-                            {[0, 1, 2, 3].map(j => (
-                              <td key={j}>{cells[j]}</td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              })()}
-              <p className="muted small">A turn running long tells you on macOS, and on your phone when pushes are on. Cards on screen are a workspace's: its ⋯ › Workspace › Important. A workspace's or tab's menu mutes just it.</p>
-              <div className="setting-box">
-                <Switch className="switch-row" on={s.edgeGlow === true} onChange={v => set({ edgeGlow: v })}>
-                  <Says title="Glow the window's edge when an agent waits" hint="While an agent in another tab waits for you and Laki is in use. A thin line instead with reduced motion; none in a flat look or on a phone." />
-                </Switch>
-                {bridge?.bounce && (
-                  <Switch className="switch-row" on={s.dockBounce !== false} onChange={v => set({ dockBounce: v })}>
-                    <Says title="Bounce the Dock icon" hint="Once, when a workspace starts waiting on you and Laki isn't in front. Not for a muted workspace, nor while quiet unless it's important." />
-                  </Switch>
-                )}
-              </div>
-              </Group>
-            </>
-          )}
+          {on('notifications') && <NotifySection s={s} set={set} quiet={p.quiet} cli={p.cli} openSec={openSec} />}
           {on('appearance') && (
             <>
               <h2>Theme & type</h2>
@@ -3363,7 +3170,7 @@ export function SettingsPage(p: {
                 def={TALK_KEY}
                 title="Talk to an agent from any app"
                 hint="Press it and talk: a small pill at the pointer records (its red dot), shows how loud and who gets it: the agent that asked last, else the one you last sent to, else a new task (Tab changes it). Press it again or ⏎ to send, Esc to drop it. macOS asks for the microphone the first time; it's on only while the pill records."
-                off={s.voice?.on !== false && (s.voice?.engine === 'cloud' || s.voice?.talkEngine === 'mac') ? undefined : 'Needs the cloud engine (Speech to text above) or On this Mac (above): macOS dictation only types into a field you are in'}
+                off={s.voice?.on !== false && (voiceRecords(s.voice) || s.voice?.talkEngine === 'mac') ? undefined : 'Needs the cloud or local engine (Speech to text above) or On this Mac (above): macOS dictation only types into a field you are in'}
                 bind={k => bridge!.talkKey!(k || '')}
                 onOn={talkOn => set({ talkOn })}
                 onKeys={talkKey => set({ talkKey })}
@@ -3528,6 +3335,9 @@ export function SettingsPage(p: {
               </Group>}
               <Switch className="switch-row" on={!!s.hideSecrets} onChange={on => set({ hideSecrets: on, hideSecretsAsked: true })}>
                 <Says title="Hide secret-looking variables from agents" hint="Names like …_TOKEN, …_SECRET, …_KEY from where Laki was started stay out of agents' environment; their own sign-in key and what you set here, in a project or a profile still go through" />
+              </Switch>
+              <Switch className="switch-row" on={s.promptTyped === true} onChange={on => set({ promptTyped: on })}>
+                <Says title="Keep a new task's prompt off the command line" hint="Claude Code and Codex get a new chat's first prompt typed in once they're ready, not as an argument any program on this Mac can list (ps). Off: an argument, as before" />
               </Switch>
               <Switch className="switch-row" on={s.secretHint !== false} onChange={on => set({ secretHint: on })}>
                 <Says title="Warn about a pasted secret" hint="A token, key or password in a prompt box: a line under it offers to pass it as a secret, a file only the agent reads; checked in this window, nothing sent to look" />

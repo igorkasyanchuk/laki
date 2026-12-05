@@ -141,6 +141,7 @@ async function prTemplate(ws: Workspace, lab: boolean): Promise<string | undefin
     } catch {} // not there, a link out, a folder
   }
 }
+export const shipTemplate = async (ws: Workspace) => prTemplate(ws, (await gitlab.forgeOf(ws)) === 'gitlab') // ai.ts shipDraftAi's
 // Ship's words to start from (no model asked): the PR's title from the workspace's name, its body from the first prompt
 // and the agent's last answer, put into the repo's PR template when it has one
 async function shipWords(ws: Workspace) {

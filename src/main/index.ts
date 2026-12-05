@@ -450,9 +450,16 @@ const winFile = () => join(app.getPath('userData'), 'window.json')
 // on the next start
 const sysBarFile = () => join(app.getPath('userData'), 'system-title-bar')
 const ownHead = () => !mac && !existsSync(sysBarFile())
-type WinAt = { x: number; y: number; width: number; height: number; max?: boolean; full?: boolean; float?: boolean }
+type WinAt = { x: number; y: number; width: number; height: number; max?: boolean; full?: boolean; float?: boolean; light?: boolean }
 let float = false // the Frosted design (glass IPC), kept beside the bounds: the first frame needs it, before the renderer has the settings
-const lights = () => (float ? { x: 22, y: 20 } : { x: 14, y: 13 }) // Frosted: inside its sidebar panel's top, in the list's head row (8px in), else centered in the 40px sidebar header
+// T18: Frosted's traffic lights centered in its sidebar panel's top row (LIGHTS_H tall: looks/frosted.css --lights-h,
+// whose corner radius follows from it), the panel 8 in from the window's edge; else centered in the 40px sidebar header
+const LIGHTS_H = 40
+const lights = () => (float ? { x: 8 + 14, y: 8 + LIGHTS_H / 2 - 8 } : { x: 14, y: 13 }) // the buttons 16 tall: y 20
+// T16: a window's color before its page draws (and under Reduce transparency): Laki's theme's dark or light (the glass
+// IPC's, kept beside the bounds as float is), else the system's: never a dark flash in a light theme, nor a light one in a dark
+let lightTheme: boolean | undefined
+const winBg = () => ((lightTheme ?? !nativeTheme.shouldUseDarkColors) ? '#f4f4f6' : '#0e1014')
 function winAt(): WinAt | null {
   try {
     const w: WinAt = JSON.parse(readFileSync(winFile(), 'utf8'))
@@ -468,7 +475,7 @@ const saveWin = () => {
   clearTimeout(winSave)
   if (!win || win.isDestroyed() || win.isMinimized()) return
   try {
-    writeFileSync(winFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized(), full: focusFull ?? win.isFullScreen(), float }))
+    writeFileSync(winFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized(), full: focusFull ?? win.isFullScreen(), float, light: lightTheme }))
   } catch {}
 }
 const keepWin = () => (clearTimeout(winSave), (winSave = setTimeout(saveWin, 500))) // a drag's moves: once it rests
@@ -479,7 +486,7 @@ const winOpts = (own: boolean): Electron.BrowserWindowConstructorOptions => ({
     height: 900,
     minWidth: 700,
     minHeight: 400,
-    backgroundColor: '#0e1014',
+    backgroundColor: winBg(),
     visualEffectState: 'followWindow', // as macOS's own windows: its material goes inactive with the window (the floating panels' stay active)
     // a see-through window from the start (macOS: the `glass` IPC's blur comes later, with a clear background): an opaque
     // one never clears what it drew where the page is see-through, so the sidebar kept copies of its earlier rows and of
@@ -550,6 +557,7 @@ function create(hidden = false) {
   const at = winAt()
   const own = ownHead()
   float = !!at?.float
+  lightTheme = typeof at?.light === 'boolean' ? at.light : undefined
   win = new BrowserWindow({ ...winOpts(own), ...(at && { x: at.x, y: at.y, width: at.width, height: at.height }) })
   seen(win)
   if (own) for (const e of ['maximize', 'unmaximize'] as const) win.on(e as 'maximize', () => win?.webContents.send('win-maxed', win.isMaximized())) // its middle button's look
@@ -881,12 +889,13 @@ ipcMain.on('glass', (e, on: boolean, light?: boolean | null, frosted?: boolean, 
   if (!from(e)) return
   const w = BrowserWindow.fromWebContents(e.sender) // the app window, or a New Window's: its own blur
   float = !!frosted
+  lightTheme = light ?? undefined // a theme that follows the system: the system's
   if (mac) w?.setWindowButtonPosition(lights())
   // the blur takes the window's appearance: a light theme's over a dark Mac's blur is grey under its dark text and icons.
   // ponytail: app-wide, so pages that follow prefers-color-scheme (an artifact, an extension's) follow the theme meanwhile
   nativeTheme.themeSource = on && light != null ? (light ? 'light' : 'dark') : 'system' // B3: no light given: a theme that follows the system, and so does the blur
   w?.setVibrancy(on ? (side === true ? 'sidebar' : 'under-window') : null) // V5's translucent sidebar: the sidebar material
-  w?.setBackgroundColor(on ? '#00000000' : '#0e1014')
+  w?.setBackgroundColor(on ? '#00000000' : winBg())
 })
 // V9: macOS's accent color (System Settings › Appearance) for Settings › Appearance › Accent color: System; none off a
 // Mac (the option is hidden there). A change goes to the app's own windows ('accent'); themes.ts paints them again
@@ -1148,7 +1157,9 @@ function panelOpen() {
     minWidth: 380,
     minHeight: 320,
     title: 'Side panel — Laki',
-    backgroundColor: '#0e1014',
+    // T16: macOS's sidebar material behind the page (NewWindow.tsx' panel-glass), as the app window's glass; solid under
+    // Reduce transparency and off a Mac
+    ...(mac && !nativeTheme.prefersReducedTransparency ? { transparent: true, backgroundColor: '#00000000', vibrancy: 'sidebar' as const, visualEffectState: 'followWindow' as const } : { backgroundColor: winBg() }),
     ...(!mac && { autoHideMenuBar: true }),
     show: false,
     webPreferences: { preload: fileURLToPath(new URL('../preload/index.cjs', import.meta.url)), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true }, // the Preview tab's webview (will-attach-webview's guard)
@@ -1192,7 +1203,7 @@ function panelWin(query: Record<string, string>, width: number, height: number, 
     frame: false, // the page's head is its title bar (a drag region)
     // the quick bar and the new-workspace window: macOS's popover material behind the page's tint (NewWindow.tsx'
     // panel-glass), as the inbox's; solid under Reduce transparency and off a Mac
-    ...(mac && !nativeTheme.prefersReducedTransparency && (query.window === 'quick' || query.window === 'new') ? { transparent: true, backgroundColor: '#00000000', vibrancy: 'popover', visualEffectState: 'active', roundedCorners: true } : { backgroundColor: '#0e1014' }),
+    ...(mac && !nativeTheme.prefersReducedTransparency && (query.window === 'quick' || query.window === 'new' || query.window === 'ai') ? { transparent: true, backgroundColor: '#00000000', vibrancy: 'popover', visualEffectState: 'active', roundedCorners: true } : { backgroundColor: winBg() }), // T16: the AI window too
     minimizable: false,
     maximizable: false,
     fullscreenable: false,

@@ -76,6 +76,37 @@ const VOICE_MODELS: [string, string, string][] = [
 // the speech model wrote; a silent recording says so, with the input's name. On this Mac: the level and the playback
 // only (macOS writes what you dictate, Laki never sees it)
 type Tested = { url: string; heard: boolean; device?: string; text?: string; err?: string }
+// Settings › Voice › Local: the Whisper found here (the daemon's voiceLocalFind), its own path and model if you'd
+// rather name them; Test above writes a recording down with it
+function LocalWhisper({ v, onChange }: { v: VoiceSettings; onChange: (v: VoiceSettings) => void }) {
+  const [found, setFound] = useState<{ bin?: string; kind?: string; model?: string; need?: string } | { error: string } | null>(null)
+  const n = useRef(0) // the latest look's: an older one's answer never over it
+  const look = () => (k => void api.call<{ bin?: string; kind?: string; model?: string; need?: string }>('voiceLocalFind').then(r => k === n.current && setFound(r), (e: Error) => k === n.current && setFound({ error: e.message })))(++n.current)
+  useEffect(() => (t => () => clearTimeout(t))(window.setTimeout(look, 500)), [v.localCmd, v.localModel]) // once the setting has reached the daemon
+  const f = found && !('error' in found) ? found : undefined
+  return (
+    <Group title="Local Whisper" hint="Found on your PATH (and Homebrew's), or the one you name here">
+      <p className={`small ${f?.bin && !f.need ? '' : 'warn'}`} role="status">
+        {!found ? 'Looking…' : 'error' in found ? found.error : f?.bin ? `${f.kind === 'mlx' ? 'mlx_whisper' : 'whisper.cpp'}: ${f.bin}${f.model ? ` · ${f.model}` : ''}${f.need ? ` · ${f.need}` : ''}` : f?.need}
+        {' '}
+        <button type="button" className="link" onClick={look}>
+          Check again
+        </button>
+      </p>
+      <div className="grid2">
+        <label>
+          Program
+          <input className="mono" value={v.localCmd ?? ''} placeholder="found by itself" spellCheck={false} onChange={e => onChange({ ...v, localCmd: e.target.value || undefined })} />
+        </label>
+        <label>
+          Model
+          <input className="mono" value={v.localModel ?? ''} placeholder={f?.kind === 'mlx' ? "mlx_whisper's own" : 'a ggml-*.bin file'} spellCheck={false} onChange={e => onChange({ ...v, localModel: e.target.value || undefined })} />
+        </label>
+      </div>
+    </Group>
+  )
+}
+
 function MicTest({ cloud }: { cloud: boolean }) {
   const [rec, setRec] = useState(0) // recording since (ms), 0: not
   const [got, setGot] = useState<Tested | { fail: string } | null>(null)
@@ -254,6 +285,8 @@ export function VoiceSection({ v, keyApi, onChange }: { v: VoiceSettings; keyApi
   const [has, setHas] = useState<boolean>()
   useEffect(() => void keyApi.state().then(st => setHas(st.key), () => {}), [])
   const cloud = v.engine === 'cloud' && v.on !== false // turned off before it was on by default: this Mac's until Cloud is picked again
+  const local = v.engine === 'local' && v.on !== false // a Whisper of yours here (daemon/voiceLocal.ts)
+  const rec = cloud || local // Laki records you: hold Fn, Send as you stop and the rest below
   const model = v.model || VOICE_MODEL
   const [live, setLive] = useState<{ at: number; models: VoiceModel[] } | { error: string } | null>(null) // OpenRouter's list now
   useEffect(() => void (cloud && !live && api.call<{ at: number; models: VoiceModel[] }>('voiceModels').then(setLive, (e: Error) => setLive({ error: e.message }))), [cloud])
@@ -273,18 +306,21 @@ export function VoiceSection({ v, keyApi, onChange }: { v: VoiceSettings; keyApi
         <div className="grid2">
           <label>
             Engine
-            <select value={cloud ? 'cloud' : 'device'} onChange={e => onChange({ ...v, on: undefined, engine: e.target.value === 'cloud' ? 'cloud' : undefined })}>
+            <select value={cloud ? 'cloud' : local ? 'local' : 'device'} onChange={e => onChange({ ...v, on: undefined, engine: e.target.value === 'cloud' || e.target.value === 'local' ? e.target.value : undefined })}>
               <option value="device">On this Mac: macOS dictation</option>
+              <option value="local">On this Mac: Whisper (local)</option>
               <option value="cloud">Cloud: OpenRouter</option>
             </select>
           </label>
         </div>
         <p className="muted small">
-          {cloud
+          {local
+            ? 'Laki records you and a Whisper on this Mac writes it down: nothing leaves it, no key, free. whisper.cpp (brew install whisper-cpp) or mlx_whisper (pipx install mlx-whisper); the first words take a moment as its model loads.'
+            : cloud
             ? 'Your recording goes to OpenRouter and the model you pick below, then is gone: Laki keeps neither the audio nor the text. Paid per minute of audio with your OpenRouter key, about $0.10 an hour with MAI-Transcribe 2.'
             : 'Free, and on this Mac where macOS can (System Settings › Keyboard › Dictation: its languages and microphone). Press Fn twice anywhere to start it. Cloud adds a choice of model and hold Fn to talk.'}
         </p>
-        <MicTest cloud={cloud} />
+        <MicTest cloud={rec} />
       </Group>
       {cloud && (
         <>
@@ -333,6 +369,11 @@ export function VoiceSection({ v, keyApi, onChange }: { v: VoiceSettings; keyApi
               <p className="muted small mono">{model}</p>
             )}
           </Group>
+        </>
+      )}
+      {local && <LocalWhisper v={v} onChange={onChange} />}
+      {rec && (
+        <>
           {/Mac/.test(navigator.userAgent) /* a Mac's (Linux's Fn seldom reaches an app) */ && (
           <Group title="Hold Fn" hint="Fn is the 🌐 key on newer Macs">
             <div className="setting-box">

@@ -151,6 +151,23 @@ export function routeOf(text: string, o: { tabs: RouteTab[]; flows?: RouteFlow[]
   return { target: { kind: 'tab', tab: all[0].tab }, rest, how: all[0].name }
 }
 
+// the phone's talk button (Phone.tsx PhoneTalk): what routeOf picked, as the call that does it: a message to a tab, a
+// new workspace, Laki AI's ask. Nothing named: the tab in front, else the newest that waits on you. At Answer only
+// (remote access' D7) only a message to a tab that waits on you: the rest is the Mac's or Full access'
+export type PhoneCall = { method: 'send'; params: { target: string; text: string }; to: string } | { method: 'wsNew'; params: { project?: string; prompt: string }; to: string } | { method: 'aiAsk'; params: { text: string }; to: string } | { none: string }
+export function phoneCall(r: Route, o: { tabs: RouteTab[]; front?: string; answerOnly?: boolean }): PhoneCall {
+  const t = r.target
+  if (!r.rest) return { none: r.how ? `Nothing after “${r.how}”: say it again with what to do` : 'Nothing heard' }
+  const tab = (id?: string) => o.tabs.find(x => x.tab === id)
+  const waiting = o.tabs.filter(x => x.status === 'waiting').sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
+  const to = t.kind === 'tab' ? tab(t.tab) : t.kind === 'default' ? (tab(o.front) ?? waiting) : undefined
+  if (o.answerOnly && !(to && to.status === 'waiting')) return { none: 'Answer only: a message to an agent that waits on you, by its name' }
+  if (to) return { method: 'send', params: { target: to.tab, text: r.rest }, to: to.name }
+  if (t.kind === 'new') return { method: 'wsNew', params: { ...(t.project && { project: t.project }), prompt: r.rest }, to: r.how }
+  if (t.kind === 'ai') return { method: 'aiAsk', params: { text: r.rest }, to: 'Laki AI' }
+  return { none: t.kind === 'default' ? 'Say who it is for first: an agent\'s name, “New task”, or Laki AI' : `${r.how}: on the Mac` }
+}
+
 // Q6: Fn's keys (voice.ts), pure with the clock passed in (test/talk.test.ts). Held HOLD_MS, the mic opens and the
 // release inserts; tapped twice (each press shorter than HOLD_MS, the second pressed within TAP2_MS of the first's
 // release) it locks on, and the next press stops it and inserts. down: Fn pressed with no other key held; held:

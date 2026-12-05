@@ -226,6 +226,8 @@ function cardEl(c: Card, voice = false) {
 
 bridge?.onCards((cards, colors, sum) => {
   for (const [k, v] of Object.entries(colors ?? {})) if (/^[a-z]+$/.test(k) && typeof v === 'string') document.documentElement.style.setProperty(`--${k}`, v)
+  // T25: a light theme's cards lifted as light-mode floats are (ask.html [data-light]: a hairline and two soft drops)
+  ;(hex => hex && document.documentElement.toggleAttribute('data-light', (n => 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150)(parseInt(hex, 16))))(/^#([0-9a-f]{6})$/i.exec(String(colors?.bg ?? ''))?.[1])
   shown = cards
   const all = el('div', '', 'all')
   const shut = el('button', `Close all ${cards.length}`, 'open')

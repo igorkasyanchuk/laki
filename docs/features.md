@@ -52,6 +52,10 @@ time and AI money per run (`budget: 60 min, $5`).
   show as *[redacted]*.
 - **Your words for talking**: a vocabulary for dictation (`term = heard as`), suggestions from your projects and
   prompts, and an optional Laki AI fix of the heard text.
+- **Local Whisper**: Settings › Voice › Engine › *On this Mac: Whisper (local)*: your words written down by whisper.cpp or
+  mlx_whisper on this Mac, no key and nothing sent; the hold-Fn bar, the talk key and the phone's mic work as with *Cloud*.
+- **Search everywhere** (⌥⌘F): chats, specs and brainstorms, notes and every live workspace's changes at once, or one kind by
+  its pill; a diff hit opens its Review at that file.
 - **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
   attaches again after a Wi-Fi blip or a closed lid.
 - **Agents & profiles, accounts**: each agent's profiles (model, effort, account, flags, env, a system prompt of its own), and more than one Claude
@@ -186,6 +190,9 @@ time and AI money per run (`budget: 60 min, $5`).
   tailnet's devices only (a PIN too if you like), or with Funnel and a PIN for the internet. Its link opens once, in one tab;
   copy the link and the PIN apart, or *Copy all* for both in one message. End to end: what the phone and the Mac say is
   sealed between them, so the tunnel's provider can't read or log it.
+- **The phone, offline**: what you send (an answer, a message, a new workspace) while the Mac is out of reach waits on the
+  phone, kept even if the page closes, and goes once it's back; a talk button sends your words to an agent by its name,
+  a new task or Laki AI, shown 2 seconds first.
 - **Linux**: an AppImage for x64 and arm64 (Ubuntu, Debian, Fedora) that updates itself in place, checked against the
   release's checksums, with Go back; on Ubuntu 23.10 and later, one AppArmor profile keeps Chromium's sandbox on.
 - **Headless**: on a server with no screen, `./Laki.AppImage --headless --tailscale`, and Laki in your browser

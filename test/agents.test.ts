@@ -469,7 +469,7 @@ test("No, and say why: the tell-why choice, then the words as its next prompt; a
 })
 
 // a project's memory reaches every agent at start: claude by --append-system-prompt, codex in a file its developer_instructions name,
-// grok by --rules, opencode by its config's instructions (a 0600 file of the tab's), agy in front of its new chat's
+// grok in a 0600 file its --rules names (as codex's), opencode by its config's instructions (a 0600 file of the tab's), agy in front of its new chat's
 // first message (fenced, as background rules); once each, and a resumed agy chat isn't told again
 test("a project's memory: every agent gets it once at start, by flag or in a new chat's first message; not again on a resume", async t => {
   const rig = await fresh(t)
@@ -484,10 +484,12 @@ test("a project's memory: every agent gets it once at start, by flag or in a new
     runs[preset] = { ws, run: await until(() => rig.fakeLog().find(l => l.bin === bin && l.args.join(' ').length && (preset !== 'claude' || l.args.includes('--append-system-prompt'))), `${preset} up`) }
   }
   const all = (r: any) => [...r.args, r.config ?? ''].join('\n')
-  // by flag: in its args once (grok's --rules)
+  // grok's --rules names the 0600 file that has it (agentCmd.ts codexMemory), never argv
   const g = runs.grok.run
-  assert.equal(count(g.args[g.args.indexOf('--rules') + 1]), 1, "grok's --rules has it")
-  assert.equal(count(all(g)), 1)
+  assert.match(g.args[g.args.indexOf('--rules') + 1], /are in \/.+\/grok\/notes\/.+\.md\. Read that file/, "grok's --rules names its file")
+  assert.equal(count(all(g)), 0)
+  assert.equal(count(g.noteFile.text), 1)
+  assert.equal(g.noteFile.mode.toString(8), '600')
   // opencode: its config names a file that has it; its args don't
   const oc = runs.opencode.run
   const cfg = JSON.parse(oc.config)
@@ -511,7 +513,7 @@ test("a project's memory: every agent gets it once at start, by flag or in a new
   const again = (bin: string) => until(() => rig.fakeLog().slice(before).find(l => l.bin === bin), `${bin} resumed`, 15000)
   const ag2 = await again('agy')
   assert.equal(count(all(ag2)), 0, "agy's resumed chat: not again")
-  assert.equal(count(all(await again('grok'))), 1)
+  assert.equal((g2 => count(all(g2)) + count(g2.noteFile?.text ?? ''))(await again('grok')), 1, "grok's file again, each start")
   // an agy chat started with no prompt: the first message Laki types into it carries the note, the next doesn't
   const quiet = await rig.rpc('wsNew', { project: p.id, preset: 'gemini', name: 'm-quiet' })
   const qt = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(quiet.id)), 'agy idle', 15000)

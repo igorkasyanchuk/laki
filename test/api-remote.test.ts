@@ -521,7 +521,7 @@ test('remote access as an app (M4): its manifest, service worker and icons close
   assert.equal(await status('/icon-192.png'), 404)
 })
 
-test("a send or an answer with a client's id (the remote page's outbox) is applied once: a repeat gets the first one's answer", async t => {
+test("a send, an answer or a wsNew with a client's id (the remote page's outbox) is applied once: a repeat gets the first one's answer", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const w = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'outbox' })
@@ -534,6 +534,12 @@ test("a send or an answer with a client's id (the remote page's outbox) is appli
   // one that failed isn't kept: its retry runs
   await assert.rejects(rig.rpc('answer', { tab: tab.id, n: 1, cid: 'c-3' }), /isn't asking anything now/)
   await assert.rejects(rig.rpc('answer', { tab: tab.id, n: 1, cid: 'c-3' }), /isn't asking anything now/)
+  // a new workspace the page kept offline: sent again after a lost reply, it's made once
+  const count = async () => (await rig.rpc('state')).workspaces.length as number
+  const was = await count()
+  const made = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'queued', cid: 'c-4' })
+  assert.equal((await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'queued', cid: 'c-4' })).id, made.id)
+  assert.equal(await count(), was + 1)
 })
 
 test("Touch ID: with it on, remoteStart takes a fresh ticket of its own, once; a reused, expired or another action's is refused; turning it off takes one too", async t => {

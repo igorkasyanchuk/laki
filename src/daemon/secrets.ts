@@ -11,7 +11,7 @@ import { join, sep } from 'node:path'
 import { SECRET_WAIT } from '../shared/types.ts'
 import { broadcast, changed, log, rtOf, save, slug, state, storageOf, storageRoot, tracked } from './core.ts'
 import { dir as dataDir } from './dir.ts'
-import { keyRead, keyWrite } from './keychain.ts'
+import { keyRead, keySave, keyWrite } from './keychain.ts'
 import { phone } from './phone.ts'
 
 const SECRET_HOURS = 24
@@ -46,7 +46,7 @@ export const keptFor = (project: string | undefined, label: string) =>
 function keep(scope: string, label: string, value: string) {
   mkdirSync(join(dataDir, 'secrets'), { recursive: true, mode: 0o700 })
   const k = keyOf({ scope, label })
-  keyWrite(k.name, k.file, value)
+  keySave(k.name, k.file, value) // wrapped first with the window there (keyWriteSafe): never in the Keychain plain
   state.secretsKept = [...(state.secretsKept ?? []).filter(x => !(x.scope === scope && norm(x.label) === norm(label))), { scope, label, at: Date.now() }]
   resaved()
   save()

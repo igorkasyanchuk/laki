@@ -36,6 +36,15 @@ const STEP_CHIP: Partial<Record<StepId, string>> = { opResolve: 'Resolve', opCon
 // a project's mark when it has no icon of its own: its kind's, a host's, a plain folder's, a repo's
 const markOf = (p: Project): IconName => (p.kind === 'shells' ? 'terminal' : p.kind === 'browsers' ? 'globe' : p.host ? 'server' : p.git === false ? 'folder' : 'fork')
 
+// Finder's spring-loaded folders: one drag's hover at a time, gone as it leaves or drops
+const SPRING_MS = 600
+let spring: { key: string; t: number } | undefined
+const springOver = (key: string, go: () => void) => {
+  if (spring?.key === key) return
+  clearTimeout(spring?.t)
+  spring = { key, t: window.setTimeout(() => ((spring = undefined), go()), SPRING_MS) }
+}
+const springOff = (key?: string) => void ((!key || spring?.key === key) && (clearTimeout(spring?.t), (spring = undefined)))
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, ring, rows, selectTab, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
@@ -228,7 +237,13 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     cs.map(c => (o => (c.theirs ? `Port ${c.port} is ${o ? wsName(o) : c.other}'s (its ports: ${o?.port} to ${(o?.port ?? 0) + BLOCK - 1}): a server here listens on it` : `${o ? wsName(o) : c.other} listens on port ${c.port}, one of this workspace's`))(wsById.get(c.other))).join('\n') + '\nEach workspace has its own ten: $PORT and $PORT_1…$PORT_9'
   // a kept row's handlers: the latest app's (ui.tsx Kept), never the render's it was kept from
   const L = () => app.cur.current
-  const dropLive = (w: WorkspaceView) => ({ onDragOver: (e: DragEvent) => L().dropProps(w).onDragOver(e), onDragLeave: (e: DragEvent) => L().dropProps(w).onDragLeave(e), onDrop: (e: DragEvent) => L().dropProps(w).onDrop(e) })
+  // a drag held over a row it takes (files, text) SPRING_MS shows that workspace (Finder's spring-loaded folders), so
+  // the drop can go to its prompt too
+  const dropLive = (w: WorkspaceView) => ({
+    onDragOver: (e: DragEvent) => (L().dropProps(w).onDragOver(e), e.defaultPrevented && springOver(`ws:${w.id}`, () => L().setWsId(w.id))),
+    onDragLeave: (e: DragEvent) => (!e.currentTarget.contains(e.relatedTarget as Node | null) && springOff(`ws:${w.id}`), L().dropProps(w).onDragLeave(e)),
+    onDrop: (e: DragEvent) => (springOff(), L().dropProps(w).onDrop(e)),
+  })
   const widgetLive = new Proxy({} as WidgetApi, { get: (_, k) => (L().widgetApi as Record<string | symbol, unknown>)[k] })
   const radarTip = (w: WorkspaceView) => radarOf(w).map(c => `${c.file}: ${c.ws ? `${radarWhose(c)} changes it too` : `${c.base} changed it since this branched`} (${spanText(c.theirs)}; here ${spanText(c.mine)})`).join('\n')
   const wsRow = (w: WorkspaceView, pin = false) => {
@@ -876,6 +891,9 @@ export function Sidebar({ app }: { app: AppCtx }) {
               onPointerDown={e => rows.start(e, 'project', p.id)}
               onClick={e => !rows.dragged() && !(e.target as Element).closest('button') && (p.kind || (e.target as Element).closest('.project-chev') ? (stuckFold(e.currentTarget), fold(p.id)) : setDialog({ project: p.id }))}
               onContextMenu={e => openMenu(e, projectActions(p))}
+              // a file or text held over a folded project SPRING_MS opens it (its rows take the drop)
+              onDragOver={e => shut && ['Files', 'text/plain'].some(k => e.dataTransfer.types.includes(k)) && springOver(`project:${p.id}`, () => fold(p.id))}
+              onDragLeave={e => !e.currentTarget.contains(e.relatedTarget as Node | null) && springOff(`project:${p.id}`)}
             >
               <span className="project-chev">
                 <Icon name={shut ? 'chevronRight' : 'chevron'} size={12} />

@@ -176,6 +176,9 @@ export async function keyWriteSafe(name: string, path: string, key: string) {
   if (!key || !keychainOn() || !wrapper || headless.has(name)) return keyWrite(name, path, key)
   const n = (writes.get(name) ?? 0) + 1
   writes.set(name, n)
+  // read back as this at once, while its wrap is under way (a blob of many, widget-secrets: the next change builds on it)
+  kept.set(name, key)
+  retry.delete(name)
   const w = await wrapper('wrap', key).catch(() => undefined) // 3 s at most (main.ts' wrapVia)
   if (writes.get(name) !== n) return // a newer write meanwhile: its value stands
   if (!w || !ONE_LINE.test(w) || !kcSet(name, WRAP + w)) return keyWrite(name, path, key)
@@ -185,6 +188,8 @@ export async function keyWriteSafe(name: string, path: string, key: string) {
   kept.set(name, key)
   where.set(name, 'Keychain (wrapped)')
 }
+// keyWriteSafe for a caller that can't wait (it's read back at once, keyRead): its failure in daemon.log, never the value
+export const keySave = (name: string, path: string, key: string) => void keyWriteSafe(name, path, key).catch((e: Error) => console.error(`keychain: ${name} not saved: ${e.message}`))
 // the view's secretsLocked: read wrapped, not unwrapped yet (no window that can): names only
 export const keysLocked = () => [...wrappedRaw.keys()].sort()
 // the view's secretsHeld (Settings › Security › With Laki closed): every name in the Keychain so far, names only

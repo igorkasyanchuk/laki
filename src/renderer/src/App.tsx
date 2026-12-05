@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { WS_TRASH_DAYS, type AchievementsKept, type Agent, AGENT_NAMES, aiOn, type Annotations, type Blame, flowsOn as flowsOnIn, type Gate, type GateHeld, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type RunScript, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { WS_TRASH_DAYS, TRASH_FAILED, voiceRecords, type AchievementsKept, type Agent, AGENT_NAMES, aiOn, type Annotations, type Blame, flowsOn as flowsOnIn, type Gate, type GateHeld, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type RunScript, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -50,7 +50,7 @@ import { type ShownPop, type ShownWin, useNotices } from './Shown'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
-import { ask, AskHost, askText, choose, copyImage, useKept, type Fact, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag, type Verdict } from './ui'
+import { ask, AskHost, askText, choose, copyImage, useKept, type Fact, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag, type Verdict } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
 import { type Action, type AppBase, type AppCtx, appIcon, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, SCRIPT_ICONS, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
@@ -171,7 +171,17 @@ export function App() {
   const [newInit, setNewInit] = useState<Partial<NewWsParams> & { linked?: boolean; suggested?: { ws: string; id: string } }>() // a laki://new link's prompt and name (linked: the page says so); suggested: a suggested task's Edit first (#5), answered once it's made
   const [newImages, setNewImages] = useState<Shot[]>([]) // the menu bar's screenshots, in the new workspace's prompt
   const [link, setLink] = useState<string>() // a laki:// link, routed once the view is in
-  const [panelOpen, setPanelOpen] = useState<boolean>(() => load('laki.panel', false)) // the right panel: files, changes, review
+  const [panelOpen, setPanelOpenNow] = useState<boolean>(() => load('laki.panel', false)) // the right panel: files, changes, review
+  const panelWant = useRef({ on: panelOpen, n: 0 }) // what was asked last (a toggle mid-close builds on it); n: an open cancels a close under way
+  // closing, it springs out first (ui.tsx springClose); opening, at once
+  const setPanelOpen = useCallback<Dispatch<SetStateAction<boolean>>>(v => {
+    const w = panelWant.current
+    const next = typeof v === 'function' ? v(w.on) : v
+    const n = ++w.n
+    w.on = next
+    if (next) return document.querySelector('.side-panel[data-closing]')?.removeAttribute('data-closing'), setPanelOpenNow(true)
+    springClose(document.querySelector('.app .side-panel:not(.panel-window > .side-panel)'), () => w.n === n && setPanelOpenNow(false))
+  }, [])
   const [panelTab, setPanelTab] = useState<PanelTab>(() => load('laki.panelTab', 'files'))
   const [panelW, setPanelW] = useState<number>(() => load('laki.panelW', PANEL_WIDTH))
   // files open in the app, as tabs over the preview (each workspace its own); n: each request reloads it; edit: its
@@ -815,7 +825,7 @@ export function App() {
   // answer and how long its turn took (runs: each tab's last turn start, as the view gave it while it ran)
   for (const t of view?.tabs ?? []) if (t.runAt) turnAt.current[t.id] = t.runAt
   const islandOf = (t: TabView) => ({ agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }) })
-  const talkOn = fs?.talkOn === true && fs?.voice?.on !== false && (fs?.voice?.engine === 'cloud' || fs?.voice?.talkEngine === 'mac') // Q2: the talk key: its pill needs the cloud engine, or this Mac's (Laki Speech)
+  const talkOn = fs?.talkOn === true && fs?.voice?.on !== false && (voiceRecords(fs?.voice) || fs?.voice?.talkEngine === 'mac') // Q2: the talk key: its pill needs the cloud engine, or this Mac's (Laki Speech)
   // Settings' Recent sessions too: the workspaces whose agent worked last, one bubble each, after the ones at work
   // (finished ones you haven't seen first, then by when; one idle longer than floaterRecentHours drops out)
   const recentN = Math.min(5, Math.max(0, Math.floor(fs?.floaterRecent ?? 3)))
@@ -851,7 +861,7 @@ export function App() {
     const floats = fs?.floater === false ? [] : pool // the talk pill's are the same, with the bubbles off too
     const quietNow = (view?.dnd?.until ?? 0) > Date.now()
     const optsBase = { style: fs?.floaterStyle ?? 'gradient', cards: fs?.floaterCards !== false, add: fs?.floater !== false && fs?.floaterNew !== false,
-      menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(fs?.voice?.on !== false && fs?.voice?.engine === 'cloud' && { cloudVoice: true }),
+      menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(voiceRecords(fs?.voice) && { cloudVoice: true }),
       ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(typeof fs?.notchWidth === 'number' && { notchWidth: fs.notchWidth }), ...(fs?.hideFloats === true && { hide: true }),
       ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
       ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
@@ -1334,8 +1344,11 @@ export function App() {
     const drop = w.artifacts && view?.settings?.keepStorage !== false ? { label: `Also delete its ${w.artifacts === 1 ? 'artifact' : `${w.artifacts} artifacts`}`, on: false } : undefined
     const { facts, verdict } = await rmFacts(w)
     if ((await choose(`Delete ${wsName(w)}?`, `Its tabs stop${w.kind === 'worktree' ? ', the worktree is removed (the branch stays)' : ''}.`, [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }], drop, undefined, facts, verdict)) !== 1) return
-    const r = await busyWith([w.id], 'deleting', () => call<{ trashed?: boolean } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }) }).then(x => x ?? {}, () => undefined))
-    if (!r) return // the toast says why
+    const rm = (allowLose?: true) => busyWith([w.id], 'deleting', () => call<{ trashed?: boolean } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined)))
+    let r = await rm()
+    // git couldn't keep its work in the trash (wsTrash.ts): nothing was deleted; gone for good only on a second yes
+    if (r === 'trash') r = (await ask(`Delete ${wsName(w)} without the trash?`, { text: "Its uncommitted files and unpushed commits couldn't be kept (the toast says why): deleted now, they're gone for good.", ok: 'Delete anyway', danger: true })) ? await rm(true) : undefined
+    if (!r || r === 'trash') return // the toast says why
     // kept in the trash (wsTrash.ts): Undo makes it again, its files and commits back
     done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}`, r.trashed ? () => void call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`), () => {}) : undefined)
   }
@@ -1982,7 +1995,8 @@ export function App() {
     lastIn.current[k] = ws.id
     setRailKind(k) // picked anywhere (⌘J, the palette, a link, a new one): its kind's list shows it
   }, [ws?.id, project?.id])
-  const railTo = (k: RailKind) => {
+  const railTo = (k: RailKind) => pageMorph(() => railGo(k))
+  const railGo = (k: RailKind) => {
     setRailKind(k)
     setDialog(null) // a page over the main area gives way, as a row's click does
     const to = live.find(w => w.id === lastIn.current[k]) ?? order.find(w => kindOf(w) === k)
@@ -2576,7 +2590,14 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       </main>
       {strip === 'right' && stripBar}
       {wideBar && statusBar}
-      {narrow && <PhoneBar items={phoneItems} quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }} />}
+      {narrow && (
+        <PhoneBar
+          items={phoneItems}
+          quiet={{ until: view.dnd?.until, set: o => void call('dndSet', o).catch(() => {}) }}
+          // its talk button (Phone.tsx PhoneTalk): each live agent by its workspace's name (its tab's as an alias)
+          talk={voiceRecords(settings.voice) ? { tabs: view.tabs.flatMap(t => (w => (t.kind === 'agent' && t.status !== 'exited' && w && !w.archived ? [{ tab: t.id, name: wsName(w), status: t.status, at: t.needAt, project: w.project, alias: t.name }] : []))(view.workspaces.find(x => x.id === t.workspace))), projects: view.projects.map(p => ({ id: p.id, name: p.name })), aiOn: aiOn(settings), aiWord: settings.voice?.aiWord, front: ws ? tabByWs[ws.id] : undefined } : undefined}
+        />
+      )}
 
       {menu}
       <Tips />

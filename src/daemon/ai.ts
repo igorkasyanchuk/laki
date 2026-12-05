@@ -22,6 +22,9 @@ import { broadcast, cliArgv, clients, exec, findWs, git, memoryOf, modelCheck, p
 import { hidden } from './phone.ts'
 import { VOCAB_MAX, vocabFix, vocabOf, vocabSuggest, yourWords } from '../shared/vocab.ts'
 import { diff } from './files.ts'
+import { shipTemplate } from './ship.ts'
+import { voiceLocalText } from './voiceLocal.ts'
+import { fenced, untrusted } from '../shared/fence.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
 import { keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
@@ -252,6 +255,7 @@ export async function voiceText(o: { audio?: unknown; text?: unknown; format?: u
   const audio = typeof o.audio === 'string' ? o.audio : ''
   if (!audio) throw new Error('no audio')
   if (audio.length > MAX_AUDIO) throw new Error('a recording up to 9 minutes')
+  if (state.settings?.voice?.engine === 'local') return voiceAi(voiceClean(await voiceLocalText(audio, String(o.format ?? 'wav'), terms), terms), terms) // a Whisper here (voiceLocal.ts): no key, no network
   const key = readKey()
   if (!key) throw new Error('no OpenRouter API key: Settings › Voice')
   const m: unknown = state.settings?.voice?.model
@@ -1251,6 +1255,36 @@ export async function reviewSteps(p: { ws: string; uncommitted?: boolean; again?
   walks.set(hash, run)
   run.catch(() => walks.get(hash) === run && walks.delete(hash))
   return run
+}
+
+// the Ship sheet's ✨ Draft from diff: the branch's diff against its base (secrets masked, at most SHIP_DIFF_MAX) and the
+// repo's PR template to Laki AI; its title, commit message and body back, for the sheet to show (Restore puts back yours)
+export const SHIP_DIFF_MAX = 60_000
+const SHIP_SYSTEM = `You draft a pull request from its diff. Answer with one JSON object only: {"title": "…", "message": "…", "body": "…"}.
+title: at most 72 characters, imperative mood, what the change does. message: the commit's subject line, at most 72 characters.
+body: Markdown. With a PR template, fill in its sections and keep its headings; without one, a short summary, then the changes as a list.
+Say only what the diff shows: no invented tests, issues, numbers or screenshots.`
+export function shipAiOf(text: string): { title: string; message: string; body: string } | undefined {
+  try {
+    const j = JSON.parse(text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')) as Record<string, unknown>
+    const [title, message, body] = [j.title, j.message ?? j.title, j.body].map(v => (typeof v === 'string' ? v.trim() : ''))
+    return title && body ? { title: title.split('\n')[0].slice(0, 200), message: (message || title).split('\n')[0].slice(0, 200), body: body.slice(0, 20_000) } : undefined
+  } catch {
+    return undefined
+  }
+}
+export async function shipDraftAi(p: { ws: string }) {
+  if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
+  const ws = findWs(p.ws)
+  if (ws.kind !== 'worktree') throw new Error('ship works on worktree workspaces')
+  const d = redact((await diff(ws.id)).diff)
+  if (!d.trim()) throw new Error('no changes to draft from')
+  const tpl = await shipTemplate(ws).catch(() => undefined)
+  const cut = d.length > SHIP_DIFF_MAX ? `\n(the diff is cut at ${SHIP_DIFF_MAX} characters: ${d.length} in all)` : ''
+  const prompt = `${untrusted('The diff')}\n${fenced(d.slice(0, SHIP_DIFF_MAX))}${cut}\n\n${tpl ? `${untrusted("The repo's PR template")}\n${fenced(redact(tpl))}` : 'The repo has no PR template.'}`
+  const out = shipAiOf(await aiOnce({ system: SHIP_SYSTEM, prompt, ask: 'Draft from diff', json: true }))
+  if (!out) throw new Error("Laki AI's answer wasn't a draft: try again")
+  return out
 }
 
 // one decision (a workflow's AI decision block): the state and typed questions to OpenRouter's Decisions API, the

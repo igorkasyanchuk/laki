@@ -1,7 +1,7 @@
 // Q2: the talk key's pill: who a recording goes to by default, Tab's next, the time it shows (shared/talk.ts)
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, routeOf, type RouteTab, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
+import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, phoneCall, routeOf, type RouteTab, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { voicePrice } from '../src/shared/types.ts'
 import { voiceFix } from '../src/shared/types.ts'
 
@@ -217,4 +217,19 @@ test('Q5: "Run <workflow>." routes to that workflow; two it could be both, never
   assert.deepEqual(f('Run dark mode.').target, { kind: 'flow', flows: ['yours::dark-mode'] }, 'the start word: the workflow')
   assert.deepEqual(f('Run the tests, then fix them').target, { kind: 'default' }, 'no workflow of that name: nothing')
   assert.deepEqual(route('Run deploy check.').target, { kind: 'default' }, 'no workflows given: as before')
+})
+
+test("the phone's talk button: routeOf's pick as its call; nothing named, the tab in front or the newest waiting; Answer only, a waiting agent's message alone", () => {
+  const list: RouteTab[] = [...tabs, { tab: 't4', name: 'api-tests', status: 'waiting', at: 5, project: 'site' }, { tab: 't5', name: 'old-ask', status: 'waiting', at: 1, project: 'site' }]
+  const call = (text: string, o: { front?: string; answerOnly?: boolean } = {}) => phoneCall(routeOf(text, { tabs: list, projects, aiOn: true }), { tabs: list, ...o })
+  assert.deepEqual(call('Dark mode, make it darker'), { method: 'send', params: { target: 't2', text: 'make it darker' }, to: 'dark-mode' })
+  assert.deepEqual(call('New task in Shop: add a coupon field'), { method: 'wsNew', params: { project: 'shop', prompt: 'add a coupon field' }, to: 'a new task in Shop' })
+  assert.deepEqual(call('Laki, what is running?'), { method: 'aiAsk', params: { text: 'what is running?' }, to: 'Laki AI' })
+  assert.deepEqual(call('yes go ahead', { front: 't1' }), { method: 'send', params: { target: 't1', text: 'yes go ahead' }, to: 'checkout-flow' }, 'nothing named: the tab in front')
+  assert.deepEqual(call('yes go ahead'), { method: 'send', params: { target: 't4', text: 'yes go ahead' }, to: 'api-tests' }, 'else the newest that waits')
+  assert.match((call('Dark mode,') as { none: string }).none, /Nothing after “dark-mode”/)
+  // Answer only: a waiting agent, by its name or as the default; never a new task, Laki AI or a working one
+  assert.deepEqual(call('Old ask: yes', { answerOnly: true }), { method: 'send', params: { target: 't5', text: 'yes' }, to: 'old-ask' })
+  for (const text of ['New task: add a field', 'Laki, hi there', 'Dark mode, darker']) assert.match((call(text, { answerOnly: true }) as { none: string }).none, /^Answer only/, text)
+  assert.equal('none' in phoneCall({ target: { kind: 'default' }, rest: 'hm', how: '' }, { tabs: tabs }), true, 'nothing named, nothing waiting: asked who')
 })

@@ -14,7 +14,8 @@
 // Keys: j/k the next or last file, v Viewed, b blame, p pin, c a comment (the line under the mouse, else the file's
 // first change), ⌘⏎ sends to the agent.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent } from 'react'
-import type { Blame, PR } from '../../shared/types'
+import type { Blame, PR, TabView } from '../../shared/types'
+import { Glyph } from './Glyph'
 import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
@@ -56,7 +57,7 @@ const HEAD_MIN = 720 // under it the head's count is +a −d alone
 const NOTES_OFF = 'laki.reviewNotesOff' // true: the comments hidden to a strip
 const UNVIEWED = 'laki.reviewUnviewed' // true: only the files not viewed yet
 const FILES_OFF = 'laki.reviewFilesOff' // true: the files hidden to a strip, likewise
-const SIDE = 'laki.reviewSide' // the comments' column: yours (mine), the PR's description (pr) or GitHub's (gh)
+const SIDE = 'laki.reviewSide' // the comments' column: yours (mine), the PR's description (pr), GitHub's (gh) or the agent's (agent)
 const PINS = 'laki.reviewPins' // each workspace's pinned files, in the order pinned
 const WALK_SEEN = 'laki.reviewWalkSeen' // each workspace's Walk through: its hash and the steps viewed
 const FILES_INIT = 220
@@ -95,7 +96,7 @@ const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous fil
 // next: the workspace to review after this one (shared/nextStep.ts reviewQueue: App's), its bar once every file is viewed
 // (asked only then: the queue walks every workspace)
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
-export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts }: { phone?: () => void /* Continue on phone */; conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), on the bar once every file is viewed
+export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts, agents = [], onAnswer }: { phone?: () => void /* Continue on phone */; conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), on the bar once every file is viewed
   const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty) // Diff.tsx: Branch, Uncommitted, PR #n
   const all = scope === 'pr'
   const unc = scope === 'uncommitted'
@@ -695,9 +696,9 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   const hideNotes = (off: boolean) => (setNotesOff(off), store(NOTES_OFF, off))
   const [filesOff, setFilesOff] = useState(() => load(FILES_OFF, false))
   const hideFiles = (off: boolean) => (setFilesOff(off), store(FILES_OFF, off))
-  const [side, setSide] = useState<'mine' | 'pr' | 'gh'>(() => load<'mine' | 'pr' | 'gh' | ''>(SIDE, '') || (notes.length || !pr ? 'mine' : 'gh'))
-  const pickTab = (s: 'mine' | 'pr' | 'gh') => (setSide(s), store(SIDE, s))
-  const tab = pr ? (side === 'gh' && pr.forge === 'gitlab' ? 'pr' : side) : 'mine' // an MR has no GitHub tab
+  const [side, setSide] = useState<'mine' | 'pr' | 'gh' | 'agent'>(() => load<'mine' | 'pr' | 'gh' | 'agent' | ''>(SIDE, '') || (notes.length || !pr ? 'mine' : 'gh'))
+  const pickTab = (s: 'mine' | 'pr' | 'gh' | 'agent') => (setSide(s), store(SIDE, s))
+  const tab = side === 'agent' ? (agents.length ? 'agent' : 'mine') : pr ? (side === 'gh' && pr.forge === 'gitlab' ? 'pr' : side) : 'mine' // an MR has no GitHub tab
   const left = filesOff ? STRIP : fw
   // U6: the diff keeps DIFF_MIN of the tab's own width (a ResizeObserver: the side panel and the sidebar take theirs):
   // too narrow, the comments fold to their strip first (not saved: your choice comes back with the room), then the side
@@ -1064,16 +1065,19 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
             <Edge x={{ right: nw }} to={(x, box) => setNw(Math.round(Math.max(200, Math.min(box.right - x, 720, box.width - left - 320))))} done={() => store(NOTES_W, nw)} reset={() => (setNw(NOTES_INIT), store(NOTES_W, NOTES_INIT))} init={NOTES_INIT} />
             <div className="fr-notes">
               <div className="fr-notes-head">
-                {pr ? (
+                {pr || agents.length ? (
                   <span className="seg">
                     <button type="button" className={tab === 'mine' ? 'on' : ''} onClick={() => pickTab('mine')} data-tip="Your comments, not sent yet">
                       Yours{notDone.length > 0 && ` ${notDone.length}`}
                     </button>
-                    <button type="button" className={tab === 'pr' ? 'on' : ''} onClick={() => pickTab('pr')} data-tip={`${prName(pr)}: its title and description`}>
+                    {pr && <button type="button" className={tab === 'pr' ? 'on' : ''} onClick={() => pickTab('pr')} data-tip={`${prName(pr)}: its title and description`}>
                       PR
-                    </button>
-                    {pr.forge !== 'gitlab' && <button type="button" className={tab === 'gh' ? 'on' : ''} onClick={() => pickTab('gh')} data-tip={`Everyone's on PR #${pr.number}: the open threads, then the conversation`}>
+                    </button>}
+                    {pr && pr.forge !== 'gitlab' && <button type="button" className={tab === 'gh' ? 'on' : ''} onClick={() => pickTab('gh')} data-tip={`Everyone's on PR #${pr.number}: the open threads, then the conversation`}>
                       GitHub{ghN > 0 && ` ${ghN}`}
+                    </button>}
+                    {agents.length > 0 && <button type="button" className={tab === 'agent' ? 'on' : ''} onClick={() => pickTab('agent')} data-tip="The agent as it works: its asks to answer, a message to send, without leaving the review">
+                      Agent{agents.some(a => a.ask) && ' •'}
                     </button>}
                   </span>
                 ) : (
@@ -1168,6 +1172,8 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                     )}
                   </div>
                 </>
+              ) : tab === 'agent' ? (
+                <AgentPane agents={agents} send={wsApi.send} answer={onAnswer} />
               ) : tab === 'pr' && pr ? (
                 <div className="fr-pr">
                   <h3>{pr.title || prName(pr)}</h3>
@@ -1301,6 +1307,48 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
         </div>
       )}
       {menu}
+    </div>
+  )
+}
+
+// the Review's Agent tab: each agent of the workspace, live (its state, what it asks with its choices), and a box to
+// message it (Review's single keys skip its box)
+const STATE: Record<string, string> = { running: 'working', waiting: 'needs you', idle: 'idle', done: 'done', exited: 'ended' }
+function AgentPane({ agents, send, answer }: { agents: TabView[]; send: (tab: string, text: string) => Promise<unknown>; answer?: (tab: string, n: number) => Promise<unknown> }) {
+  const [to, setTo] = useState(agents[0]?.id)
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  const a = agents.find(x => x.id === to) ?? agents[0]
+  const go = () => text.trim() && a && void send(a.id, text.trim()).then(() => setText(''), (e: Error) => setErr(e.message))
+  return (
+    <div className="fr-agent">
+      {agents.map(t => (
+        <div key={t.id} className={`fr-agent-row ${t.id === a?.id ? 'on' : ''}`}>
+          <Glyph s={t.status} />
+          <button type="button" className="link fr-agent-name" onClick={() => setTo(t.id)} aria-pressed={t.id === a?.id} data-tip="Message this one">
+            {t.name}
+          </button>
+          <span className="muted small">{STATE[t.status] ?? t.status}</span>
+          {t.ask && (
+            <div className="fr-ask" role="group" aria-label={`${t.name} asks`}>
+              {t.ask.question && <p className="small">{t.ask.question}</p>}
+              {t.ask.what && <p className="muted small mono">{t.ask.what}</p>}
+              <div className="fr-ask-opts">
+                {t.ask.options.map(o => (
+                  <button key={o.n} type="button" className={o.n === 1 ? 'primary' : ''} disabled={!answer} onClick={() => void answer?.(t.id, o.n).catch((x: Error) => setErr(x.message))}>
+                    {o.n}. {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+      {err && <div className="warn small">{err}</div>}
+      <textarea value={text} rows={3} placeholder={a ? `Message ${a.name} (⌘⏎ sends)` : ''} aria-label="A message to the agent" onChange={e => (setText(e.target.value), setErr(''))} onKeyDown={e => e.key === 'Enter' && e.metaKey && (e.preventDefault(), go())} />
+      <button type="button" className="primary" disabled={!text.trim() || !a} onClick={go}>
+        Send to {a?.name ?? 'the agent'}
+      </button>
     </div>
   )
 }

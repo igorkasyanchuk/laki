@@ -204,6 +204,7 @@ export const FIND: [string, string, string?][] = [
   ['presets', 'Wrapper sandbox (macOS)', 'sandbox-exec wrap seatbelt opencode gemini grok keys ssh aws keychain write read deny'],
   ['presets', 'Warn about a pasted secret', 'paste token key password prompt box warn pass as a secret file mask leak'],
   ['presets', 'A dot on Settings when an agent update is out', 'agent cli version update newer out dot badge rail settings claude codex npm'],
+  ['presets', "Keep a new task's prompt off the command line", 'prompt argument argv ps process list command line privacy typed first message'],
   ['presets', 'Hide secret-looking variables from agents', 'env environment variables token secret api key password npm github aws hide keep pass let through'],
   ['presets', 'Accounts', 'sign in login switch account claude max codex plan another second CLAUDE_CONFIG_DIR CODEX_HOME'],
   ['pr', 'Check pull requests every', 'pr github scan frequency interval minutes how often'],
@@ -449,6 +450,11 @@ export const HELP: Record<string, SettingHelp> = {
     what: "A token, key or password in a prompt box (GitHub's, AWS's, Slack's, OpenAI's, Anthropic's, a private key, a JWT, password=…) gets a line under the box: Send as it is, or Pass as a secret, which puts it in a file only you and the agent read and its path in the prompt.",
     when: 'You paste a log or a config with a key in it: the agent works with it without the key going into its chat.',
     cost: 'Checked in the window as you type; nothing is sent to look. ⏎ with the line showing waits for a second ⏎.',
+  },
+  "Keep a new task's prompt off the command line": {
+    what: "Claude Code and Codex get a new chat's first prompt typed in once they're ready, instead of as an argument on their command line, which any program on this Mac can list (ps).",
+    when: 'Prompts with something private in them, on a Mac other accounts or tools you run can look at.',
+    cost: "The first turn starts a moment later, once the agent's ready. A first-run dialog of the agent's (a folder trust question) waits for you before the prompt goes in.",
   },
   'Hide secret-looking variables from agents': {
     what: "Agents don't get the variables Laki was started with whose names look like secrets (…_TOKEN, …_SECRET, …_KEY, AWS's, NPM_TOKEN, GITHUB_TOKEN…). An agent's own sign-in key, and what you set in Settings, a project or a profile, still go through.",

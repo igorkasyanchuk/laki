@@ -1,7 +1,7 @@
 // The numbers the docs state, kept true (and a few source facts: OPEN's handlers, line lengths, any): AGENTS.md's API range, src/shared/AGENTS.md's achievements count, docs/api-history.md's last entry,
 // and the themes count in docs/features.md and docs/guide.md (no daemon: in test:fast)
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -89,7 +89,7 @@ test('no more any in src than test/any-baseline.txt', () => {
 
 // T14: the api table's handlers whose params are typed ((p: In<typeof fn>), or a shape of their own): their calls get
 // params and results checked. Never fewer than this floor (raise it as more are typed; lower it only on purpose)
-const TYPED_MIN = 300
+const TYPED_MIN = 350
 test(`main.ts' api: ${TYPED_MIN} handlers with typed params at least`, () => {
   const table = read('src/daemon/main.ts').split('\nconst api = {')[1].split('\n} satisfies Record<string, Handler>')[0]
   // (p: In<typeof fn>), (p: { … }), ({ caller, ...p }: In<…> & { … }), (p: Parameters<…>[1]): a type after the params
@@ -101,7 +101,7 @@ test(`main.ts' api: ${TYPED_MIN} handlers with typed params at least`, () => {
 // params: kept to the few that must, never above this ceiling (lower it as they go; raise it only on purpose)
 // core.ts is the model and keeps growing: past CORE_MAX lines, put the new code in a topic module of its own (ship.ts,
 // archive.ts, wrapBox.ts, gitFence.ts, stateSave.ts, openIn.ts, hosts.ts…), as src/daemon/AGENTS.md lists them. Lowering it is always fine, in the same commit
-const CORE_MAX = 5678
+const CORE_MAX = 5509
 test(`core.ts: ${CORE_MAX} lines at most`, () => {
   const n = readFileSync(new URL('../src/daemon/core.ts', import.meta.url), 'utf8').split('\n').length - 1
   assert.ok(n <= CORE_MAX, `core.ts has ${n} lines, CORE_MAX ${CORE_MAX}: put the new code in a topic module of its own (src/daemon/AGENTS.md), or move some out`)
@@ -112,7 +112,7 @@ test(`core.ts: ${CORE_MAX} lines at most`, () => {
 // App*.tsx part or a hook; styles.css: a lazy page's own file). Lowering one is always fine, in the same commit
 const MAX_LINES: [string, number][] = [
   ['src/daemon/main.ts', 2600], // MAIN_MAX
-  ['src/renderer/src/Settings.tsx', 3800], // SETTINGS_MAX
+  ['src/renderer/src/Settings.tsx', 3650], // SETTINGS_MAX
   ['src/renderer/src/App.tsx', 2650], // APP_MAX
   ['src/renderer/src/styles.css', 4600], // STYLES_MAX
 ]
@@ -230,6 +230,18 @@ test('AGENTS.md: the root at most 20,000 bytes; every .ts in src/daemon, src/mai
   const docs = [...walk('.'), ...readdirSync(join(root, 'docs/dev')).filter(f => f.endsWith('.md')).map(f => `docs/dev/${f}`)].map(read).join('\n')
   const missing = ['src/daemon', 'src/main', 'src/shared'].flatMap(d => readdirSync(join(root, d)).filter(f => f.endsWith('.ts')).filter(f => !docs.includes(`${d.slice(4)}/${f}`) && !new RegExp(`[\`(]${f.replace('.', '\\.')}\\b`).test(docs)).map(f => `${d}/${f}`))
   assert.deepEqual(missing, [], 'name each in its folder\'s AGENTS.md (a row of its table) or the docs/dev page of its part')
+})
+
+// each folder's Files table: a row (or a mention) for every source file in it, and no row for one that's gone
+test("each folder's AGENTS.md names every source file in it, and no row names a file that's gone", () => {
+  const root = new URL('..', import.meta.url).pathname
+  for (const d of ['bin', 'scripts', 'src/cli', 'src/daemon', 'src/main', 'src/preload', 'src/ptyhost', 'src/renderer/src', 'src/shared']) {
+    const md = read(`${d}/AGENTS.md`)
+    const files = readdirSync(join(root, d), { withFileTypes: true }).filter(e => e.isFile() && /\.(tsx?|mjs|sh|swift|json)$/.test(e.name)).map(e => e.name)
+    assert.deepEqual(files.filter(f => !new RegExp(`[\`/ (]${f.replace(/\./g, '\\.')}\\b`).test(md)), [], `${d}/AGENTS.md: add a row (| \`${d}/<file>\` | what |)`)
+    const rows = [...md.matchAll(/^\| `([^`]+)` \|/gm)].map(m => m[1]).filter(f => !f.endsWith('/'))
+    assert.deepEqual(rows.filter(f => !existsSync(join(root, f))), [], `${d}/AGENTS.md: rows for files that are gone`)
+  }
 })
 
 test("docs: the theme and look counts features.md and the guide state are themes.ts' (THEMES, and those with a look)", () => {

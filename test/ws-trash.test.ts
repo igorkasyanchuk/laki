@@ -96,3 +96,20 @@ test('trash: Restore brings its agent tab back asleep, its chat resumed on the f
   assert.equal(t2.resumeId, undefined, 'a new chat')
   assert.ok((await rig.rpc('logs', { key: `ws:${again.id}` })).some((l: any) => l.text.includes(`chat (${id2}) is gone`)), 'said in its log')
 })
+
+test("trash: git can't keep a dirty worktree's files (its ref can't be written): wsRm refuses, the folder and file stay; allowLose deletes it", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'draft' })
+  writeFileSync(join(ws.path, 'draft.txt'), 'only here\n')
+  // refs/laki/trash a file: git can't make refs/laki/trash/<id> under it
+  mkdirSync(join(rig.repo, '.git', 'refs', 'laki'), { recursive: true })
+  writeFileSync(join(rig.repo, '.git', 'refs', 'laki', 'trash'), 'not a folder\n')
+  await assert.rejects(rig.rpc('wsRm', { id: ws.id }), /couldn't be kept in the trash .*nothing was deleted/)
+  assert.equal(readFileSync(join(ws.path, 'draft.txt'), 'utf8'), 'only here\n', 'its file stays')
+  assert.ok((await rig.rpc('state')).workspaces.some((w: any) => w.id === ws.id), 'still a workspace')
+  assert.deepEqual(await rig.rpc('wsTrashList'), [])
+  // the user's second yes: deleted without the trash
+  assert.equal((await rig.rpc('wsRm', { id: ws.id, allowLose: true }))?.trashed, undefined)
+  assert.ok(!existsSync(ws.path), 'its folder went')
+})

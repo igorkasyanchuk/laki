@@ -659,3 +659,29 @@ test('laki usage: --from and --to are its days (both counted), checked', async t
   assert.match((await rig.cli('usage', '--from', '2026-12-05', '--to', '2026-12-01')).err, /--from 2026-12-05 is after --to 2026-12-01/)
   assert.match((await rig.cli('usage', '--from', 'yesterday')).err, /--from: a day, YYYY-MM-DD/)
 })
+
+test('laki watch: one workspace\'s turns as NDJSON (--json), a line each, none of another\'s; --events checked; Ctrl-C ends it with 0', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'watched' })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'other' })
+  const ta = await until(() => rig.tab(a.id), 'its tab')
+  const tb = await until(() => rig.tab(b.id), 'its tab')
+  const done = async (tab: { id: string }, last: string) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'go' } })
+    await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: last } })
+  }
+  assert.match((await rig.cli('watch', '--events', 'turn,nope')).err, /--events takes turn, ask, pr, ship/)
+  const w = rig.cliProc('watch', 'watched', '--json', '--events', 'turn')
+  let out = ''
+  w.stdout!.on('data', d => (out += d))
+  const exited = new Promise<number | null>(r => w.on('exit', code => r(code)))
+  // it listens from its start: turns again until it has heard one
+  for (let i = 0; !out.includes('\n') && i < 40; i++) await done(tb, `not this ${i}`), await done(ta, `watched turn ${i}`), await new Promise(r => setTimeout(r, 300))
+  const e = JSON.parse(out.split('\n')[0])
+  assert.deepEqual([e.event, e.ws.id, e.tab.id], ['turn.done', a.id, ta.id])
+  assert.match(e.last, /^watched turn \d+$/)
+  assert.ok(!out.includes('not this'), "another workspace's turn: not shown")
+  w.kill('SIGINT')
+  assert.equal(await exited, 0)
+})

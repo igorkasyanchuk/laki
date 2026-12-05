@@ -13,8 +13,9 @@ Laki is MIT (`LICENSE`). The app bundles open-source packages, each under its ow
 - **Apache-2.0**: Chevrotain (through mermaid).
 - **BSD-3-Clause**: d3-array, d3-ease, d3-path, d3-shape, d3-sankey, rw (through mermaid).
 - **0BSD**, **Unlicense**, **MIT or CC0-1.0**: tslib, robust-predicates, type-fest.
-- **Fonts**: SIL Open Font License 1.1, and Hack's MIT and Bitstream Vera licenses: `src/renderer/src/fonts/NOTICE.md`,
-  `OFL.txt`, `HACK-LICENSE.md`.
+- **Fonts**: SIL Open Font License 1.1; Hack's MIT and Bitstream Vera licenses; Ubuntu Mono's Ubuntu Font Licence;
+  DejaVu's Bitstream Vera and Arev licenses; Symbols Nerd Font's MIT: `src/renderer/src/fonts/NOTICE.md`, `OFL.txt`,
+  `HACK-LICENSE.md`, `UBUNTU-FONT-LICENCE.txt`, `DEJAVU-LICENSE.txt`, `NERD-FONTS-LICENSE.txt`.
 - **Icons**: Tabler Icons (MIT) and Lucide (ISC; its Feather-derived icons MIT), the ones Laki names, copied into
   `src/shared/iconPacks.ts` by `scripts/icon-packs.ts`: `src/shared/icon-licenses.txt`.
 

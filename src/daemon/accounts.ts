@@ -10,7 +10,7 @@ import { readJson } from '../shared/conn.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { type Account, ACCOUNT_AGENTS, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
-import { keyRead, keyWrite } from './keychain.ts'
+import { keyRead, keySave, keyWrite } from './keychain.ts'
 import { localUrl } from './netAddr.ts'
 import { changed, presetNamed, q, save, state } from './core.ts'
 import { dir } from './dir.ts'
@@ -287,7 +287,7 @@ export function quotaSourceSet(p: { id?: unknown; name?: unknown; url?: unknown;
   if (typeof p.token === 'string') {
     const t = p.token.trim()
     if (t.length > 4096 || /[\r\n]/.test(t)) throw new Error('its token: one line')
-    keyWrite(...quotaKey(id), t)
+    t ? keySave(...quotaKey(id), t) : keyWrite(...quotaKey(id), '') // wrapped first (keyWriteSafe); '' deletes it
     token = !!t
   }
   const s: QuotaSource = { id, name, url: u.href, ...(token && { token: true as const }) }

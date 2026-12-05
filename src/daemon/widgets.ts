@@ -24,7 +24,7 @@ import { aiOnce } from './ai.ts'
 import { alertShow } from './alerts.ts'
 import { hidden } from './phone.ts'
 import { dir, realOf } from './dir.ts'
-import { keyRead, keyUnread, keyWrite } from './keychain.ts'
+import { keyRead, keySave, keyUnread } from './keychain.ts'
 import { agentCaller, annotAt, broadcast, sessions, git, ghSaid, imageSave, within, changed, cliArgv, cliEnv, clients, devKeep, devLog, plainEnv, prOf, presets, procs, q, rt, state, tabStatus, wsVars } from './core.ts'
 import { headOf } from './pr.ts'
 import { diff, inside, stats } from './files.ts'
@@ -202,7 +202,7 @@ export function setSecrets(id: string, f: (s: Record<string, string>) => void) {
   f(s)
   if (Object.keys(s).length) all[id] = s
   else delete all[id]
-  keyWrite('widget-secrets', secretsPath(), JSON.stringify(all))
+  keySave('widget-secrets', secretsPath(), JSON.stringify(all)) // wrapped first (keyWriteSafe); read back as this at once
 }
 
 const instDir = (id: string) => join(dir, 'widget-data', id, 'ws')

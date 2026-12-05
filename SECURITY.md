@@ -280,6 +280,13 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   gone as each call ends; an older claude gets it on its command line (`--append-system-prompt`). A side chat's question
   goes to its `claude -p` on stdin, never its command line. OpenCode and Pi get
   it in a file too. A project on an SSH host gets none of it.
+- Grok takes its rules only as `--rules` on its command line: Laki's own note goes there, your memory and a profile's
+  system prompt in a 0600 file of the tab's (`<data>/grok/notes/<tab>.md`, gone as the tab closes) that the note names.
+- A new chat's first prompt is an argument of the agent's process, which `ps` lists to every account on the Mac. The
+  shell line itself never has it (`"$LAKI_ARG_n"`, from the tab's environment) and the agent's children don't inherit it
+  (bash and zsh: `LAKI_ARG_n=` before the command; fish: `/usr/bin/env -u LAKI_ARG_n`). *Keep a new task's prompt off the
+  command line* (Settings › Agents & profiles, `promptTyped`) types it into Claude Code or Codex once they're ready
+  instead. A project on an SSH host keeps it on the host's command line.
 - An agent can change only how Laki looks and is laid out: the theme, fonts, the accent, corners, density, glass,
   icons, the sidebar's rows, the rail, where the tabs are, the status bar, saved layouts and the Reader's switch
   (`AGENT_SETTINGS_OK` in `src/daemon/gates.ts`). Every other setting is yours: Global memory, workflows' variables,
@@ -308,8 +315,9 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   so a program running as you can read it with that tool. While Laki's window is open, each value is stored wrapped:
   `v10:` and Electron's safeStorage encryption of it, whose key is the app's own Keychain item (another program reading
   that item is asked about), so `security find-generic-password` from an agent's tab gets the wrapped value, not the
-  secret. A key you type in (Laki AI's, the Telegram bot's token) is wrapped first and only then stored, so it is never
-  in the Keychain plain; any other new value goes in plain first and is wrapped once the window gives it back (a few
+  secret. A secret you type or save (Laki AI's key, the Telegram bot's token, a `laki secret` you keep, an extension's
+  secret settings, a quota source's token) is wrapped first and only then stored, so it is never in the Keychain plain
+  (keyWriteSafe; read back at once from memory meanwhile); any other new value goes in plain first and is wrapped once the window gives it back (a few
   hundred milliseconds), and a plain one from before is wrapped the first time it's read with the window open. Not wrapped: a daemon with no window
   (headless, one the CLI started and the app never opened), a build that isn't Developer ID signed, and any value
   written while the window was closed, until it opens; Copy diagnostics says *not wrapped* then. A wrapped value needs

@@ -49,6 +49,8 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [ok, setOk] = useState<Set<string>>(new Set())
   const [tried, setTried] = useState<ShipMode | null>(null)
   const [updating, setUpdating] = useState(false) // Update from <base> at work: the sheet's buttons wait
+  const [drafting, setDrafting] = useState(false) // ✨ Draft from diff at work (Laki AI: shipDraftAi)
+  const [mine, setMine] = useState<{ msg: string; title: string; body: string } | null>(null) // the words before Laki AI's, for Restore
   const [told, setTold] = useState(false) // it conflicted: its agent was asked to merge (once is enough)
   // the files and their diff (the uncommitted one at once: a file's peek shows it, and its Read with care marks); again
   // after an update: the files and the finds anew, what you typed and ticked kept (a file new since: ticked)
@@ -192,6 +194,23 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             ))}
           </div>
           <div className="ship-form">
+            <div className="ship-ai">
+              <button type="button" disabled={drafting || !!going} onClick={() => {
+                setDrafting(true)
+                setErr('')
+                void call('shipDraftAi', { ws: ws.id })
+                  .then(r => (setMine(m => m ?? { msg, title: prTitle, body }), setMsg(r.message), setPrTitle(r.title), setBody(proofOn && d?.checked ? withProof(r.body, d.checked) : r.body)))
+                  .catch((e: Error) => setErr(e.message))
+                  .finally(() => setDrafting(false))
+              }} data-tip="Laki AI writes the title, message and body from the diff (secrets masked) and the repo's PR template">
+                {drafting ? 'Drafting…' : '✨ Draft from diff'}
+              </button>
+              {mine && (
+                <button type="button" className="link" onClick={() => (setMsg(mine.msg), setPrTitle(mine.title), setBody(mine.body), setMine(null))} data-tip="Your words back, as they were before the draft">
+                  Restore
+                </button>
+              )}
+            </div>
             <label className="small muted">Commit message</label>
             <input autoFocus value={msg} onChange={e => setMsg(e.target.value)} placeholder="Commit message" />
             <label className="small muted">PR title</label>

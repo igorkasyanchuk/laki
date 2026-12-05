@@ -1310,3 +1310,15 @@ test("Ship and Update refuse a worktree whose git folder an agent could have pla
   await rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'commit' })
   await until(() => execFileSync('git', ['-C', ws.path, 'log', '-1', '--format=%s'], { encoding: 'utf8', env: rig.env }).trim() === 'x', 'committed')
 })
+
+test("setup's tail: while the setup script runs, the view's workspace has its tab and its last 4 lines (the agent tab's card); none once it ends", async t => {
+  const rig = await fresh(t, { config: { setup: 'for i in 1 2 3 4 5 6; do echo step-$i; done; while [ ! -e go ]; do sleep 0.1; done; echo done-now' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'tail' })
+  const got = await until(async () => (w => w?.setupTail?.lines.includes('step-6') && w)((await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)), 'the tail in the view')
+  assert.equal(got.setup, true)
+  assert.deepEqual(got.setupTail.lines, ['step-3', 'step-4', 'step-5', 'step-6'], 'the last 4')
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === got.setupTail.tab).kind, 'setup', 'its tab, for Open setup tab')
+  writeFileSync(join(ws.path, 'go'), '')
+  await until(async () => (w => !w.setup && w.setupTail === undefined)((await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)), 'gone as setup ends')
+})

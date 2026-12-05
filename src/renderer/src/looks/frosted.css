@@ -10,6 +10,11 @@
 [data-look='frosted'] { --radius: 8px; --r-xs: var(--rs, 3px); --r-s: var(--rs, 5px); --r-m: var(--rs, 8px); --r-l: var(--rs, 13px); --r-xl: var(--rs, 19px); --f-gap: 8px; --f-r: var(--rs, 18px); --f-fill: color-mix(in srgb, var(--fg) 9%, transparent); --f-fill-up: color-mix(in srgb, var(--fg) 15%, transparent);
   --f-edge: var(--line); --f-hi: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.09));
   --f-drop: light-dark(rgb(30 30 50 / 0.16), rgb(0 0 0 / 0.38)); --f-ring: color-mix(in srgb, var(--accent) 38%, transparent);
+  /* T18: concentric corners: the traffic lights' row is --lights-h tall (main/index.ts LIGHTS_H), a panel's corner half
+     that less its inset, so its curve runs with the window's around the lights; T25: in light mode a float is lifted by
+     a hairline and two soft drops (a white glass on white reads flat with one), in dark by one deep drop */
+  --lights-h: 40px; --f-r: var(--rs, calc(var(--lights-h) / 2 - 2px));
+  --f-lift: 0 0 0 1px light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.06)), 0 2px 6px light-dark(rgb(20 20 40 / 0.08), transparent), 0 18px 48px -12px light-dark(rgb(20 20 40 / 0.26), rgb(0 0 0 / 0.55));
   --proj-divider: none; }
 [data-look='frosted'].glass body { background: transparent; }
 [data-look='frosted'].glass body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
@@ -298,4 +303,44 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
   html:not([data-motion='none'])[data-look='frosted'] .diff-fold[data-shut] { grid-template-rows: 0fr; }
   @starting-style { html:not([data-motion='none'])[data-look='frosted'] .diff-fold[data-grow] { grid-template-rows: 0fr; } }
   html:not([data-motion='none'])[data-look='frosted'] .diff-fold-in { min-height: 0; overflow: clip; }
+}
+
+/* T15: the tab bar's tabs and the status bar as floating capsules: a fill of their own, a lit top, a soft drop. Never a
+   backdrop-filter: a terminal's WebGL canvas may sit under them (a blur over it repaints it each frame) */
+[data-look='frosted'] .app[data-dz] .main > .tabbar > .tab-list { padding: 2px; border-radius: var(--r-pill); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop); backdrop-filter: none; }
+[data-look='frosted'] .app[data-dz] .main > .status:not(.wide) { margin: 0 var(--f-gap) var(--f-gap); border: none; border-radius: var(--r-pill); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop); backdrop-filter: none; }
+
+/* T25: what floats, lifted (--f-lift) */
+[data-look='frosted'] :is(.menu, .modal, .toast, .tunnel-pop, .ws-peek, .link-peek, .finder) { box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
+
+/* T19: the pointer's light (ui.tsx LIT_FROST: data-lit, --mx, --my) on the primary buttons, the Reader's box, a board's
+   cards and a workflow's blocks, and a spring press; light only with motion and transparency, the press only with motion */
+@media (prefers-reduced-transparency: no-preference) and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none'])[data-look='frosted'] button.primary[data-lit] { background-image: radial-gradient(circle 70px at var(--mx, 50%) var(--my, 0), rgb(255 255 255 / 0.24), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)); }
+  html:not([data-motion='none'])[data-look='frosted'] .rd-box.capsule[data-lit] { background-image: radial-gradient(circle 120px at var(--mx, 50%) var(--my, 0), color-mix(in srgb, var(--fg) 7%, transparent), transparent 70%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none'])[data-look='frosted'] button.primary { transition: scale var(--t-fast) var(--spring), filter var(--t-fast); }
+  html:not([data-motion='none'])[data-look='frosted'] button.primary:active:not(:disabled) { scale: 0.96; }
+}
+
+/* T21: the Reader. Your message a symmetric squircle (each corner the same; a squircle where corner-shape is known),
+   the tool calls a timeline (a dot on the line each, red when it failed), and the box's edge alive while the agent works */
+[data-look='frosted'] .rd-you { border-radius: var(--r-xl); }
+@supports (corner-shape: squircle) { [data-look='frosted'] .rd-you { corner-shape: squircle; border-radius: calc(var(--r-xl) * 1.6); } }
+[data-look='frosted'] .rd-tool { position: relative; }
+[data-look='frosted'] .rd-tool::before { content: ''; position: absolute; left: calc(var(--sp-1) * -1 - 1px); top: 0.55em; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 60%, var(--bg)); box-shadow: 0 0 0 2px var(--app-bg, var(--bg)); }
+[data-look='frosted'] .rd-tool.fail::before { background: var(--error); }
+[data-look='frosted'] .rd-box.capsule[data-run] { box-shadow: inset 0 1px 0 var(--cap-spec, var(--f-hi)), 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 0 22px -6px color-mix(in srgb, var(--accent) 55%, transparent); }
+/* its breath while the agent works, not while you type in it (its focus ring stays); still in a window away (a turn can
+   run for hours: no repaint a frame meanwhile) */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none'], .away)[data-look='frosted'] .rd-box.capsule[data-run]:not(:focus-within) { animation: rd-alive 2.4s ease-in-out infinite; }
+}
+@keyframes rd-alive { 50% { box-shadow: inset 0 1px 0 var(--cap-spec, var(--f-hi)), 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent), 0 0 30px -4px color-mix(in srgb, var(--accent) 70%, transparent); } }
+
+/* T17: the Reader's box bends what's under its edges (main.tsx #laki-lens-soft: rounded corners, half the depth), where
+   menus have Refraction (styles.css html.lens) */
+@media (prefers-reduced-transparency: no-preference) {
+  html.lens:not(.opaque, .glass-full, .away, [data-motion='none'])[data-look='frosted'] .rd-box.capsule { backdrop-filter: url(#laki-lens-soft) blur(22px) saturate(1.6); }
 }

@@ -6,7 +6,7 @@
 // (Do not disturb, mute, Recording mode, titles only) and redact, a message a second at most.
 import { spawn } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { readCapped, writeAtomic } from '../shared/conn.ts'
 import { esc, mdToTg, tgScreen } from '../shared/tgmd.ts'
@@ -181,7 +181,49 @@ export function tgHtml(p: Push, choices = false) {
   const b = redact(cut(body, 3000))
   const h = mdToTg(b)
   const fold = (b.length > 300 || b.split('\n').length > 6) && !/<(pre|blockquote)>/.test(h)
-  return `<b>${esc(redact(title))}</b>${b ? (fold ? `\n<blockquote expandable>${h}</blockquote>` : `\n${h}`) : ''}`
+  return `<b>${esc(redact(title))}</b>${b ? (fold ? `\n<blockquote expandable>${h}</blockquote>` : `\n${h}`) : ''}${p.diff ? `\n${tgDiff(p.diff.text, fileText(p.diff.file))}` : ''}`
+}
+const fileText = (f?: string) => {
+  try {
+    return f && statSync(f).size < 2 << 20 ? readFileSync(f, 'utf8') : undefined
+  } catch {
+    return undefined
+  }
+}
+// an Edit's ask (ask.ts permDiff's lines) for a phone's narrow screen: secrets masked first (the whole, so a key over
+// several lines goes too); each hunk (MultiEdit's, between …) numbered by its line in the file (file: its text before
+// the edit, where the hunk's old lines are; else from 1); the indent all lines share trimmed; kept lines past 2 from a
+// change folded (⋯); − and + marks; a line past TG_DIFF_W cut with …; at most TG_DIFF_LINES. One <pre>
+// ponytail: a key masked over several lines shifts the numbers after it
+export const TG_DIFF_W = 40
+export const TG_DIFF_LINES = 30
+export function tgDiff(diff: string, file?: string): string {
+  const hunks = (t: string) => t.split('\n').reduce<string[][]>((a, l) => (l === '…' ? a.push([]) : a.at(-1)!.push(l), a), [[]])
+  const raw = hunks(diff)
+  const shown = hunks(redact(diff))
+  const foot = /^…\d+ more lines/.test(shown.at(-1)?.at(-1) ?? '') ? shown.at(-1)!.pop()! : ''
+  type Row = { n?: number; m: string; t: string }
+  const rows: Row[] = []
+  let delta = 0 // earlier hunks' lines added less taken out: where a later one is in the new file
+  shown.forEach((h, k) => {
+    const olds = (raw[k] ?? []).filter(l => l[0] === ' ' || l[0] === '-').map(l => l.slice(1))
+    const long = olds.findIndex(l => l.length >= 299 && l.endsWith('…')) // permDiff cut it: looked for up to there
+    const old = (long < 0 ? olds : olds.slice(0, long)).join('\n')
+    const at = file && old ? file.indexOf(old) : -1
+    let o = at >= 0 ? file!.slice(0, at).split('\n').length : 1
+    let n = o + delta
+    const hr: Row[] = h.map(l => (l[0] === '-' ? { n: o++, m: '−', t: l.slice(1) } : l[0] === '+' ? { n: n++, m: '+', t: l.slice(1) } : (o++, { n: n++, m: ' ', t: l.slice(1) })))
+    delta += hr.filter(r => r.m === '+').length - hr.filter(r => r.m === '−').length
+    const near = (i: number) => hr.slice(Math.max(0, i - 2), i + 3).some(r => r.m !== ' ')
+    if (k) rows.push({ m: '⋯', t: '' })
+    hr.forEach((r, i) => (near(i) ? rows.push(r) : rows.at(-1)?.m !== '⋯' && rows.push({ m: '⋯', t: '' })))
+  })
+  const body = rows.slice(0, TG_DIFF_LINES).map(r => ({ ...r, t: r.t.replace(/\t/g, '  ') }))
+  const indent = Math.min(...body.filter(r => r.t.trim()).map(r => /^ */.exec(r.t)![0].length))
+  const w = String(Math.max(0, ...body.map(r => r.n ?? 0))).length
+  const lines = body.map(r => (r.n === undefined ? `${' '.repeat(w)} ⋯` : `${String(r.n).padStart(w)} ${r.m} ${cut(r.t.slice(Number.isFinite(indent) ? indent : 0).trimEnd(), TG_DIFF_W)}`))
+  const more = rows.length - body.length
+  return `<pre>${esc([...lines, ...(more > 0 ? [`… ${more} more`] : []), ...(foot ? [foot] : [])].join('\n'))}</pre>`
 }
 // what a push says (Settings › Telegram: push.ts plainPush): titles, who needs you, nothing off the screen; none, no name
 const shown = (p: Push): Push => plainPush(state.telegram?.detail, p)
@@ -1047,7 +1089,7 @@ export function tgMigrate(w: Webhook) {
   delete state.settings!.webhook
   setImmediate(save) // the URL (its token) off state.json on disk now, not at the next change
   if (!tok || !TOKEN.test(decodeURIComponent(tok))) return void (T().notice = "Your Telegram push's URL had no bot token Laki could read: set your bot up again here (step 1)")
-  keyWrite(KEY, keyFile(), decodeURIComponent(tok))
+  keyWrite(KEY, keyFile(), decodeURIComponent(tok)) // at once (plain, then wrapped): state.json loses it now, a crash mid-wrap must not
   const t = T()
   Object.assign(t, { keyed: true, level: 'answer', waiting: w.waiting, done: w.done === true, detail: w.detail })
   if (Number.isSafeInteger(id) && id > 0) t.user = { id, name: '', at: Date.now() }

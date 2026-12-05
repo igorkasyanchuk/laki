@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, type Rig } from './helpers.ts'
+import { shared, type Rig } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 // files committed to the repo's main, then a worktree off it
 async function setup(rig: Rig, files: Record<string, string | Buffer>, host = '') {
@@ -34,7 +36,7 @@ const read = (ws: { path: string }, f: string) => readFileSync(join(ws.path, f),
 const lines = (n: number, f = (i: number) => `line ${i}`) => Array.from({ length: n }, (_, i) => f(i + 1)).join('\n') + '\n'
 
 test('a whole hunk reverts, the others stay, and Undo puts it back', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'a.txt': lines(30) })
   const now = lines(30, i => (i === 3 ? 'three!' : i === 25 ? 'twenty-five!' : `line ${i}`))
   writeFileSync(join(ws.path, 'a.txt'), now)
@@ -50,7 +52,7 @@ test('a whole hunk reverts, the others stay, and Undo puts it back', async t => 
 })
 
 test('picked lines revert alone; a hunk with no context lines (a count of 0)', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'b.txt': '1\n2\n3\n', 'empty.txt': '', 'one.txt': 'x\n' })
   writeFileSync(join(ws.path, 'b.txt'), '1\nA\nB\n3\n')
   const [h] = await hunks(rig, ws, 'b.txt')
@@ -77,7 +79,7 @@ test('picked lines revert alone; a hunk with no context lines (a count of 0)', a
 })
 
 test("a new file's hunk takes the file away, a deleted file's brings it back, whole only", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'gone.txt': 'one\ntwo\n' })
   writeFileSync(join(ws.path, 'new.txt'), 'hello\nworld\n')
   const [n] = await hunks(rig, ws, 'new.txt')
@@ -97,7 +99,7 @@ test("a new file's hunk takes the file away, a deleted file's brings it back, wh
 })
 
 test('a hunk changed since the diff was read is refused; a path outside too', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'c.txt': '1\n2\n3\n' })
   writeFileSync(join(ws.path, 'c.txt'), '1\nB\n3\n')
   const [h] = await hunks(rig, ws, 'c.txt')
@@ -109,7 +111,7 @@ test('a hunk changed since the diff was read is refused; a path outside too', as
 })
 
 test('a committed hunk reverts in the worktree, the commit stays', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'd.txt': '1\n2\n3\n' })
   writeFileSync(join(ws.path, 'd.txt'), '1\ntwo\n3\n')
   gitIn(rig, ws, 'commit', '-qam', 'agent')
@@ -121,7 +123,7 @@ test('a committed hunk reverts in the worktree, the commit stays', async t => {
 })
 
 test('a renamed file, a CRLF file, a file with no newline at its end', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'r.txt': lines(10), 'crlf.txt': 'a\r\nb\r\nc\r\n', 'nl.txt': 'a\nb' })
   gitIn(rig, ws, 'mv', 'r.txt', 's.txt')
   writeFileSync(join(ws.path, 's.txt'), lines(10, i => (i === 5 ? 'five!' : `line ${i}`)))
@@ -151,7 +153,7 @@ test('a renamed file, a CRLF file, a file with no newline at its end', async t =
 })
 
 test('fileUndo: modified, added, deleted and binary files, each with Undo; nothing staged', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const bin = Buffer.from([0, 1, 2, 3, 255, 0, 7])
   const ws = await setup(rig, { 'm.txt': '1\n2\n', 'del.txt': 'bye\n', 'img.bin': bin })
   writeFileSync(join(ws.path, 'm.txt'), '1\ntwo\n')
@@ -183,7 +185,7 @@ test('fileUndo: modified, added, deleted and binary files, each with Undo; nothi
 })
 
 test('a renamed file reverts whole: back to its old name', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'old.txt': lines(10) })
   gitIn(rig, ws, 'mv', 'old.txt', 'new.txt')
   gitIn(rig, ws, 'commit', '-qm', 'renamed')
@@ -196,7 +198,7 @@ test('a renamed file reverts whole: back to its old name', async t => {
 })
 
 test('over SSH: a hunk, a file and their Undo on the host', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'h.txt': '1\n2\n3\n' }, 'devbox')
   writeFileSync(join(ws.path, 'h.txt'), '1\nB\n3\n')
   writeFileSync(join(ws.path, 'n.txt'), 'new\n')
@@ -213,7 +215,7 @@ test('over SSH: a hunk, a file and their Undo on the host', async t => {
 })
 
 test("a folder without git can't revert", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const dir = mkdtempSync(join(rig.home, 'plain-'))
   writeFileSync(join(dir, 'f.txt'), 'x\n')
   const p = await rig.rpc('projectAdd', { path: dir })
@@ -223,7 +225,7 @@ test("a folder without git can't revert", async t => {
 })
 
 test("Uncommitted: only what isn't committed (against HEAD), its hunks and files revert to the last commit", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'a.txt': lines(30), 'b.txt': 'b\n' })
   // a commit on the branch, then an edit over it and a new file
   writeFileSync(join(ws.path, 'a.txt'), lines(30, i => (i === 3 ? 'three!' : `line ${i}`)))
@@ -246,7 +248,7 @@ test("Uncommitted: only what isn't committed (against HEAD), its hunks and files
 })
 
 test("the user's diff.mnemonicPrefix or diff.noprefix: each file read by its name, a hunk still reverts", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await setup(rig, { 'a.txt': lines(5) })
   for (const c of ['diff.mnemonicPrefix', 'diff.noprefix']) {
     gitIn(rig, ws, 'config', c, 'true')

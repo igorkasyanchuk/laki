@@ -4,11 +4,11 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import { secret as e2eSecret, unwrap, wrap } from './e2e.ts'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { readJson } from '../shared/conn.ts'
+import { readJson, writeAtomic } from '../shared/conn.ts'
 import { type Agent, AGENT_NAMES, type Remote, type RemoteCheck, type RemoteDevice, REMOTE_TRIES, type SavedDevice, type Tunnel } from '../shared/types.ts'
 import { broadcast, changed, findWs, firstLine, log, onPath, projectConfig, resolveTarget, run, save, screen, settingsSet, state } from './core.ts'
 import { dir, inRig } from './dir.ts'
@@ -79,7 +79,7 @@ const kids = new Map<number, Kid>()
 const kidsFile = () => join(dir, 'children.json')
 const writeKids = () => {
   try {
-    writeFileSync(kidsFile(), JSON.stringify([...kids.values()]), { mode: 0o600 })
+    writeAtomic(kidsFile(), JSON.stringify([...kids.values()]), 0o600)
   } catch (e) {
     log('children.json', e)
   }
@@ -377,7 +377,7 @@ function connect(): Promise<void> {
   const folder = join(dir, 'cloudflared')
   mkdirSync(folder, { recursive: true, mode: 0o700 })
   const file = join(folder, 'ingress.yml')
-  writeFileSync(file, `# Laki's permanent tunnels (Settings › Tunnels): written each time one starts or stops\ningress:\n${ins.map(([h, to]) => `  - hostname: ${h}\n    service: ${to}\n`).join('')}  - service: http_status:404\n`, { mode: 0o600 })
+  writeAtomic(file, `# Laki's permanent tunnels (Settings › Tunnels): written each time one starts or stops\ningress:\n${ins.map(([h, to]) => `  - hostname: ${h}\n    service: ${to}\n`).join('')}  - service: http_status:404\n`, 0o600)
   const me = {} as Connector
   const { cf, url } = publisher('cloudflared', 'cloudflared', ['tunnel', '--no-autoupdate', '--config', file, 'run', n.name], /Registered tunnel connection/, why => connDown(me, `cloudflared ended (${why})`), ['Permanent tunnels', 'tunnel:named'])
   Object.assign(me, {

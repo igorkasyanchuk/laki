@@ -11,7 +11,7 @@ import type { Socket } from 'node:net'
 import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
-import { aiHooks, aiResume, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
+import { aiHooks, aiResume, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
 import { planChat } from '../shared/plans.ts'
 import { readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
@@ -93,6 +93,8 @@ import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
 import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack } from './stack.ts'
 import { wsFlowDraft } from './flowDraft.ts'
+import { voiceLocalFind } from './voiceLocal.ts'
+import { omniSearch } from './omni.ts'
 import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy } from './wsTrash.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, AGENT_SETTINGS_OK, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_KEYS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
@@ -216,6 +218,7 @@ core.adoptLoginPath(!!process.env.LAKI_FROM_APP) // the app's: its login shell's
 // would set an unreadable one aside before core.load's own handling of it)
 if (keychainOn()) await kcWarm([...envNames((() => { try { return JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')) } catch {} })()), 'openrouter', 'endpoint', 'widget-secrets', 'telegram'])
 core.load()
+const BORN = inRig() ? structuredClone(core.state) : undefined // testReset's: the state this test daemon started with
 alertsLoad() // the notices kept, and what waited as the last daemon went (alerts.ts)
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
 core.writeHooks()
@@ -274,21 +277,21 @@ type Handler = (p: any, c?: core.Conn) => unknown
 type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters<F>[0]> & { from?: unknown }
 // T14: satisfies, not a type: each method's own name, params and result stay its own (Api, shared/api.ts)
 const api = {
-  ping: p => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
+  ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
   state: (p, c) => (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view())), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
-  projectAdd: p => core.projectAdd(p.path, !core.agentCaller(p.from)), // an agent's: never out of the archive
-  projectClone: p => core.projectClone(p.url, p.into), // U7: yours only (FROM, AGENT_NO)
-  projectNew: p => core.projectNew(p.name, p.into), // #10: yours only, as projectClone
+  projectAdd: (p: { path: string; from?: unknown }) => core.projectAdd(p.path, !core.agentCaller(p.from)), // an agent's: never out of the archive
+  projectClone: (p: { url: string; into?: string }) => core.projectClone(p.url, p.into), // U7: yours only (FROM, AGENT_NO)
+  projectNew: (p: { name: string; into?: string }) => core.projectNew(p.name, p.into), // #10: yours only, as projectClone
   projectRm: async p => (await rmAsk(p, `remove the project ${core.findProject(String(p.id ?? '')).name}`, 'Its workspaces list, notes and settings in Laki go; the folder stays.'), core.projectRm(p.id)),
   projectArchive: (p: { project: string; on?: boolean }) => core.projectArchive({ project: p.project, on: p.on !== false }),
   updateIdle: (p: In<typeof core.updateWhenIdle>) => core.updateWhenIdle({ on: p.on, caller: p.caller }),
   agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset }),
   projectSet: p => inTurn(async () => (p?.config && typeof p.id === 'string' && (await envPreWrap({ projects: [{ id: core.findProject(p.id).id, config: p.config }] })), core.projectSet(p.id, p))), // its secret env values wrapped before its save (envKeys.ts)
-  memoryAdd: p => core.memoryAdd({ ...p, tab: p.from?.tab ?? p.tab }), // an agent's (auto-memory), or --mine (yours: agentNo); by: the tab found by its process
+  memoryAdd: (p: In<typeof core.memoryAdd> & { from?: { tab?: string } }) => core.memoryAdd({ ...p, tab: p.from?.tab ?? p.tab }), // an agent's (auto-memory), or --mine (yours: agentNo); by: the tab found by its process
   memoryRm: (p: In<typeof core.memoryRm>) => core.memoryRm(p), // an agent's only
   projectFile: (p: { id: string }) => core.projectFileConfig(p.id),
   projectTrust: (p: In<typeof core.projectTrust>) => core.projectTrust(p),
-  branches: async p => (async r => ({ ...r, stray: r.main ? await baseSyncMod.strays(core.findProject(p.project), r.main).catch(() => undefined) : undefined }))(await core.branches(p.project)), // stray: commits only on the local main (#5)
+  branches: async (p: { project: string }) => (async r => ({ ...r, stray: r.main ? await baseSyncMod.strays(core.findProject(p.project), r.main).catch(() => undefined) : undefined }))(await core.branches(p.project)), // stray: commits only on the local main (#5)
   baseSync: ({ from: _, ...p }) => baseSyncMod.baseSync(p), // #5: New workspace's Sync, and its Undo
   csMachines: (p: In<typeof hostsMod.csMachines>) => hostsMod.csMachines(p),
   wsNew: p => stackNew(p, q => core.wsNew(yours(core.byCaller(q)))), // on: stacked on that workspace's branch (stack.ts)
@@ -296,16 +299,16 @@ const api = {
   wsRestack: (p: In<typeof wsRestack>) => wsRestack(p), // a stacked one's Move onto <base>, once its parent's PR merged
   stackMove: (p: In<typeof stackMove>) => stackMove(p), // Move stack (n): it and the ones stacked on it, a level at a time
   quickNew: (p: In<typeof core.quickNew>) => core.quickNew(p),
-  wsRm: async p => (await wsRmAsk(p), (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(() => (turnsTidy(), trashed ? { ok: true, trashed } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? ''))))), // trashKeep (wsTrash.ts): first, its files still there; { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
+  wsRm: async p => (await wsRmAsk(p), (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(() => (turnsTidy(), trashed ? { ok: true, trashed } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? '')), { allowLose: p.allowLose === true && !core.agentCaller(p.from) }))), // trashKeep (wsTrash.ts): first, its files still there (git couldn't keep them: refused, nothing deleted, unless allowLose: the user's); { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
   wsPeek: (p: { id: string }) => core.wsPeek(p.id), // what Delete would take with it (the app's question)
-  overlapCheck: p => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: one worktree's now, the radar on or off (an agent's: Recording mode's hidden ones left out)
+  overlapCheck: (p: { ws?: unknown; from?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: one worktree's now, the radar on or off (an agent's: Recording mode's hidden ones left out)
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), // a row's hover card: its diff's size now
   wsArchive: p => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, from: p.from }), // R1: an agent's only with nothing uncommitted; // { held }: a gate said no (force: yours only)
   doctor: () => core.doctor(),
-  diagnostics: p => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
-  agentContext: p => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
-  agentContextOpen: p => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)),
-  hookTick: p => core.hookTick(p?.now), // tests move the clock
+  diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
+  agentContext: (p: In<typeof agentContext>) => (notAgent(p, "read what an agent sees (the user's rule files and MCP servers)"), agentContext(p)), // F6: Settings › Agents & profiles' What it sees, Info's
+  agentContextOpen: (p: In<typeof agentContextOpen>) => (notAgent(p, 'open a rule file in the editor'), agentContextOpen(p)),
+  hookTick: (p: { now?: number }) => core.hookTick(p?.now), // tests move the clock
   hooksSeen: () => core.hooksSeen(), // Settings › Agents & profiles: each agent's last hook
   wsFan: p => core.wsFan(yours(core.byCaller(p))),
   // F15: your answer counted toward a rule's suggestion (askStreak.ts): the ask as it was before it's answered
@@ -329,7 +332,7 @@ const api = {
   browserGateLog: () => gateLog(), // #8: Settings › Browsers' recent decisions
   timer: (p: In<typeof core.timer>) => core.timer(p),
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p),
-  wsRestore: async p => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
+  wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
   wsFork: (p: { id: string }) => core.wsFork(p.id),
   tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, ...p }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
     const by = core.agentCaller(caller) ?? core.saidFrom(from) // as wsNew's (byCaller)
@@ -358,14 +361,14 @@ const api = {
   todoRm: (p: In<typeof scheduleMod.todoRm>) => scheduleMod.todoRm(p),
   memoryCompact: (p: In<typeof memoryCompact>) => memoryCompact(p),
   memoryCompactLog: (p: In<typeof memoryCompactLog>) => memoryCompactLog(p),
-  memoryTick: p => memoryTick(p.now), // tests move the clock
+  memoryTick: (p: { now?: number }) => memoryTick(p.now), // tests move the clock
   cliState: () => core.cliState(),
   cliInstall: () => core.cliInstall(),
   cliRemove: () => core.cliRemove(),
   reminderAdd: (p: In<typeof scheduleMod.reminderAdd>) => scheduleMod.reminderAdd(p),
   reminderSet: (p: In<typeof scheduleMod.reminderSet>) => scheduleMod.reminderSet(p),
   reminderRm: (p: In<typeof scheduleMod.reminderRm>) => scheduleMod.reminderRm(p),
-  reminderTick: p => scheduleMod.reminderTick(p.now), // tests move the clock
+  reminderTick: (p: { now?: number }) => scheduleMod.reminderTick(p.now), // tests move the clock
   tabClose: async p => {
     const t = core.findTab(String(p.id ?? ''))
     core.closeTab(t.id, { cwd: await core.shellCwd(t.workspace, t.id) }) // kept for ⇧⌘T, a shell with its folder
@@ -383,7 +386,7 @@ const api = {
   wsRepair: (p: In<typeof core.wsRepair>) => core.wsRepair(p), // { ws, how: recreate | relink | forget }: T13, a broken worktree (the view's broken)
   tabBell: (p: In<typeof core.tabBell>) => core.tabBell(p), // { id (a tab or a target) | ws, on }: T16's one-time bell (the user's, a phone's too)
   tabUnbox: (p: In<typeof core.tabUnbox>) => core.tabUnbox(p), // { tab }: a command its sandbox stopped (the view's boxed): restarted once without it, its chat resumed
-  gateRestart: p => core.gateRestart({ tab: p.tab }), // S8: claude tabs started before a tool gate was on, the idle ones again (resumed)
+  gateRestart: (p: In<typeof core.gateRestart>) => core.gateRestart({ tab: p.tab }), // S8: claude tabs started before a tool gate was on, the idle ones again (resumed)
   tabMode: (p: In<typeof core.tabMode>) => core.tabMode(p), // { tab, mode }: a running claude's permission mode, ⇧⇥ pressed for it
   hookList: () => hookList(), // Settings › Webhooks (inbound.ts)
   hookAdd: (p: In<typeof hookAdd>) => hookAdd(p),
@@ -393,7 +396,7 @@ const api = {
   tabSet: ({ from: _, ...p }: In<typeof core.tabSet>) => core.tabSet(p), // from: whoCalls' (an agent names its own tab only: agentNo)
   settingsSet: ({ from: _, ...p }) => inTurn(async () => ('allowHeadless' in p && (p.allowHeadless = setHeadless(p.allowHeadless)), await envPreWrap({ settings: p }), core.settingsSet(outProxyOk(p)))), // from: whoCalls', not a setting; its secret env values wrapped before its save (envKeys.ts); With Laki closed's names first (keychain.ts setHeadless)
   storageInfo: () => core.storageInfo(), // Settings › General › Storage: its folder and size
-  storageTidy: p => core.storageTidy(p.now), // tests move the clock
+  storageTidy: (p: { now?: number }) => core.storageTidy(p.now), // tests move the clock
   presetSave: async (p: In<typeof core.presetSave>) => (await presetAsk(p), core.presetSave(p)), // laki preset: one profile; an agent's asked in the app first
   openIn: ({ from: _, ...p }) => core.openIn(p as Parameters<typeof core.openIn>[0]), // from: whoCalls' (agentNo: no file of an agent's opened by its default app)
   apps: () => core.apps(),
@@ -412,9 +415,9 @@ const api = {
   progress: (p: In<typeof core.progress>) => core.progress(p),
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
   turnDiff: (p: In<typeof turnDiff>) => (turnsSeen(p), turnDiff(p)), // Changes' This turn
-  turnUndo: async p => (r => (core.streakReset(core.state.tabs.find(x => x.id === p?.tab)?.workspace ?? '', 'a turn undone'), r))(await turnUndo(p)), // the Reader's card's Undo
+  turnUndo: async (p: In<typeof turnUndo>) => (r => (core.streakReset(core.state.tabs.find(x => x.id === p?.tab)?.workspace ?? '', 'a turn undone'), r))(await turnUndo(p)), // the Reader's card's Undo
   turnList: (p: In<typeof turnList>) => (turnsSeen(p), turnList(p)), // F1: a workspace's kept turns (the strip under a tab, Changes' picker)
-  turnRewind: async p => (r => (core.streakReset(p?.ws ?? core.state.tabs.find(x => x.id === p?.tab)?.workspace ?? '', 'a rewind'), r))(await turnRewind(p)), // its files as before turn n
+  turnRewind: async (p: In<typeof turnRewind>) => (r => (core.streakReset(p?.ws ?? core.state.tabs.find(x => x.id === p?.tab)?.workspace ?? '', 'a rewind'), r))(await turnRewind(p)), // its files as before turn n
   turnFork: (p: In<typeof turnFork>) => turnFork(p), // a new workspace on turn n's files
   contextExcise: (p: In<typeof contextExcise>) => contextExcise(p), // a Claude chat's heavy tool outputs; ids: forked without them, in a new tab
   sideAsk: (p: In<typeof sideAsk>) => sideAsk(p), // Side chat: a question about an agent's work beside it (its chat forked)
@@ -429,7 +432,7 @@ const api = {
   wsTools: (p: In<typeof wsTools>) => wsTools(p), // #6: a workspace's MCP servers and skills
   secretForget: (p: In<typeof secretForget>) => secretForget(p), // Settings' kept secrets: Remove (the user's)
   secretKeep: (p: In<typeof secretKeep>) => secretKeep(p), // a prompt box's Pass as a secret: the value into a 0600 file, its path back (the user's, a phone's)
-  secretsTidy: p => secretsTidy(p.now), // tests move the clock
+  secretsTidy: (p: { now?: number }) => secretsTidy(p.now), // tests move the clock
   prAttach: (p: In<typeof prMod.prAttach>) => prMod.prAttach(p), // the app's Attach PR, related's Make primary: { ws, pr: a URL or number }
   prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
   phoneTick: () => phoneMod.phoneTick(), // answers from the phone now (tests: not every 5 s)
@@ -458,7 +461,7 @@ const api = {
   aiOpenApp: ({ from, ...p }) => aiOpenApp(core.agentCaller(from) ? { ...p, chat: agentChat(String(from.tab)) } : p), // laki_open_app: an app on the Mac, a web address
   aiHelp: (p: In<typeof aiHelp>) => aiHelp(p), // laki_help: Laki's guide, the parts a question is about
   aiQuestion: (p: In<typeof aiQuestion>) => aiQuestion(p), // the skill's laki_ask and laki_remove: a question with buttons, only while an ask works
-  aiPermission: p => (p.ext ? widgetPermission(p) : aiPermission(p)), // laki mcp's laki_permission (claude -p's permission prompt): Allow / Deny in the chat (an extension's: the app's dialog), waited for
+  aiPermission: (p: In<typeof widgetPermission> & In<typeof aiPermission>) => (p.ext ? widgetPermission(p) : aiPermission(p)), // laki mcp's laki_permission (claude -p's permission prompt): Allow / Deny in the chat (an extension's: the app's dialog), waited for
   aiAnswer: (p, c) => aiAnswer(p, aiRpcOf(c)), // the AI page's buttons: a removal is done here, on Yes
   aiNew: ({ from, ...p }) => aiNew(core.agentCaller(from) ? { chat: agentChat(String(from.tab)) } : p), // an agent's: its own chat; the AI page's: the chat it ends kept among the earlier ones (aiChats)
   aiChats: () => aiChats(),
@@ -467,12 +470,13 @@ const api = {
   aiImage: (p: In<typeof aiImage>) => aiImage(p), // a message's pasted image as a data URL
   aiStop: ({ from, ...p }) => aiStop(core.agentCaller(from) ? { chat: agentChat(String(from.tab)) } : { chat: p.chat }), // quit: shutdown's alone
   aiContinue: (p: In<typeof aiContinue>) => aiContinue(p), // an ended chat (a spec's, unused 12 hours) taken up again
-  aiTick: p => aiTick(p.now), // tests move the clock
+  aiTick: (p: { now?: number }) => aiTick(p.now), // tests move the clock
   aiKey: (p: In<typeof aiKey>) => aiKey(p),
   aiEndpointKey: (p: In<typeof aiEndpointKey>) => aiEndpointKey(p),
   aiEndpointTest: () => aiEndpointTest(),
   voiceWords: () => voiceWords(), // #V9: the phrases Laki Speech expects (main's talk key)
   voiceSuggest: () => voiceSuggest(), // #V9: Settings › Voice's Suggest: words for Your words
+  voiceLocalFind: () => voiceLocalFind(), // Settings › Voice › Local: the Whisper found here, its model, or what's missing (voiceLocal.ts)
   voiceText: (p: In<typeof voiceText>) => voiceText(p), // Settings › Voice's cloud: { audio: WAV in base64 } → { text }
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
   send: async p => {
@@ -487,12 +491,12 @@ const api = {
   prompts: () => core.promptList(), // your prompts, newest first: the prompt boxes' history
   chatList: (p: In<typeof chatList>) => chatList(p), // Import chats: Claude Code's and Codex's sessions in the project's folders, outside Laki
   chatImport: (p: In<typeof chatImport>) => chatImport(p),
-  queueClear: async p => (await crossAsk(p, 'send', p.target, ''), core.clearQueue(p.target)),
+  queueClear: async (p: { target: string; from?: unknown }) => (await crossAsk(p, 'send', p.target, ''), core.clearQueue(p.target)),
   queueSet: async (p: In<typeof core.queueSet>) => (await crossAsk(p, 'send', p.tab, Array.isArray(p.queue) ? p.queue.join('\n\n') : ''), core.queueSet(p)), // the queue strip's edit, reorder, remove
-  stopAll: p => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); yours only (FROM, AGENT_NO)
-  queueResume: async p => (await crossAsk(p, 'send', p.tab, ''), core.queueResume(p.tab)), // a queue Stop all held
+  stopAll: (p: { tab?: unknown; from?: unknown } = {}) => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); yours only (FROM, AGENT_NO)
+  queueResume: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueResume(p.tab)), // a queue Stop all held
   dndSet: p => core.dndSet(p), // U8: Do not disturb { minutes | until | off }; yours only
-  queueNow: async p => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab)), // its Send now: the turn stopped, the first one typed
+  queueNow: async (p: { tab: string; from?: unknown }) => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab)), // its Send now: the turn stopped, the first one typed
   hook: ({ key: _, ...p }: In<typeof core.hook> & { key?: unknown }) => core.hook(p), // hookWho's first
   worktreeList: (p: { project: string }) => core.worktreeList(p.project),
   worktreeImport: (p: In<typeof core.worktreeImport>) => core.worktreeImport(p),
@@ -512,7 +516,7 @@ const api = {
   tabPath: (p: { tab: string; path: string }) => filesMod.tabPath(String(p.tab ?? ''), String(p.path ?? '')).then(path => ({ path })), // a terminal's relative path ⌘-clicked: where it is (the shell's folder now, up)
   imageRead: (p: In<typeof filesMod.imageRead>) => filesMod.imageRead(p), // a terminal link's picture anywhere on this Mac (its hover card)
   artifactList: (p: { ws: string }) => artifactsMod.artifactList(p.ws),
-  linkRm: p => (notAgent(p, "take a kept link off (the user's, in the gallery)"), artifactsMod.linkRm(p.ws, String(p.url ?? ''))), // a kept link taken off (the gallery's right click)
+  linkRm: (p: { ws: string; url?: string; from?: unknown }) => (notAgent(p, "take a kept link off (the user's, in the gallery)"), artifactsMod.linkRm(p.ws, String(p.url ?? ''))), // a kept link taken off (the gallery's right click)
   fileWrite: (p: In<typeof filesMod.fileWrite>) => filesMod.fileWrite(p),
   hunkUndo: async (p: In<typeof filesMod.hunkUndo>) => (r => (core.streakReset(p?.ws, 'a revert'), r))(await filesMod.hunkUndo(p)), // Changes' Revert: a hunk or lines of it, a whole file; hunkRedo is its Undo
   fileUndo: async (p: In<typeof filesMod.fileUndo>) => (r => (core.streakReset(p?.ws, 'a revert'), r))(await filesMod.fileUndo(p)),
@@ -557,14 +561,14 @@ const api = {
   run: (p: { ws: string; script?: string; caller?: { ws?: unknown; tab?: unknown } }) => core.runDev(p.ws, p.script, core.callerAgent(p.caller)), // an agent's: its tab.new the agent's
   device: async (p: In<typeof device>) => (await windowAsk(p), device({ ...p, ws: core.agentCaller((p as Params).from) })), // ws: an agent's picture in its own workspace's images/ (wrapBox.ts) // laki screen's: the iOS Simulator and apps' windows; an agent's look at a window asks you first
   sim: p => sim(p), // the side panel's Simulator: iOS Simulators and Android (adb) devices
-  cloudflared: (o: { ws?: string }) => remoteMod.cloudflared(o),
+  cloudflared: (p: { ws?: string }) => remoteMod.cloudflared(p),
   aiCredits: () => aiCredits(), // Usage's OpenRouter part: credits left, the key's spend
-  usage: (p?: { now?: number }) => Promise.all([usage(core.state.settings?.usage, usageWho(), p?.now, metersMod.statusLimits), quotaUsage(core.state.settings?.quotaSources, quotaToken, p?.now)]).then(([a, b]) => withForecast([...a, ...b], p?.now)), // claude's status line's, while fresh; a quota source's accounts after; left: each window's minutes to 100% (forecast.ts)
+  usage: (p: { now?: number } = {}) => Promise.all([usage(core.state.settings?.usage, usageWho(), p?.now, metersMod.statusLimits), quotaUsage(core.state.settings?.quotaSources, quotaToken, p?.now)]).then(([a, b]) => withForecast([...a, ...b], p?.now)), // claude's status line's, while fresh; a quota source's accounts after; left: each window's minutes to 100% (forecast.ts)
   quotaSourceSet: (p: In<typeof quotaSourceSet>) => quotaSourceSet(p), // Settings › Usage › Add a quota source: its token to the Keychain
   quotaSourceRm: (p: In<typeof quotaSourceRm>) => quotaSourceRm(p),
   // laki limits, laki_limits: usage's own cache and back-off (no request the status bar's ring wouldn't make), only the
   // agents the managed policy allows. Recording mode: no account names, unless the caller's workspace isn't a private one
-  limits: async (p?: { agent?: unknown; from?: { ws?: unknown; tab?: unknown } }) => {
+  limits: async (p: { agent?: unknown; from?: { ws?: unknown; tab?: unknown } } = {}) => {
     const only = policy()?.agents
     const list = await usage(core.state.settings?.usage, usageWho().filter(w => (!p?.agent || w.agent === p.agent) && (!only || only.includes(w.agent))), undefined, metersMod.statusLimits)
     const ws = core.state.workspaces.find(w => w.id === core.agentCaller(p?.from))
@@ -604,10 +608,10 @@ const api = {
     if (t) return remoteMod.tunnelStop({ ws: t[1], port: Number(t[2]) })
     throw new Error(`nothing to stop called ${k}`)
   },
-  sleepTick: p => resourcesMod.sleepTick(p?.now), // tests move the clock
-  spareTick: p => (!process.env.LAKI_TEST_PARENT ? undefined : p?.peek ? { making: core.spareBusy() } : core.spareTick()), // tests': the tick now, or how many are being made
-  archiveIdleTick: p => prMod.archiveIdleTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // tests move the clock; nobody else: a far-off now would archive every clean worktree
-  longTurnTick: p => longTurnTick(p?.now), // tests move the clock
+  sleepTick: (p: { now?: number }) => resourcesMod.sleepTick(p?.now), // tests move the clock
+  spareTick: (p: { peek?: unknown } = {}) => (!process.env.LAKI_TEST_PARENT ? undefined : p?.peek ? { making: core.spareBusy() } : core.spareTick()), // tests': the tick now, or how many are being made
+  archiveIdleTick: (p: { now?: number }) => prMod.archiveIdleTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // tests move the clock; nobody else: a far-off now would archive every clean worktree
+  longTurnTick: (p: { now?: number }) => longTurnTick(p?.now), // tests move the clock
   longStop: (p: In<typeof longStop>) => longStop(p), // { tab }: a long turn's notification's Stop
   tabSleep: (p: { tab: string }) => resourcesMod.sleepNow(p.tab),
   load: () => resourcesMod.loadNow(), // #1: laki load: the Mac's memory pressure and load now, a level while either is up
@@ -617,20 +621,21 @@ const api = {
   tunnelCheck: (p: In<typeof remoteMod.tunnelCheck>) => remoteMod.tunnelCheck(p), // Settings › Tunnels: is the named tunnel ready
   ship: p => shipMod.ship(p.ws, p.message, { force: p.force === true, from: p.from, ...((p.allowSecrets === true || Array.isArray(p.allowSecrets)) && { allowSecrets: p.allowSecrets === true || p.allowSecrets.map(String) }), ...(Array.isArray(p.files) && { files: p.files.map(String) }), ...(typeof p.title === 'string' && { title: p.title }), ...(typeof p.body === 'string' && { body: p.body }), draft: p.draft === true, ...(typeof p.base === 'string' && { base: p.base }), ...(Array.isArray(p.reviewers) && { reviewers: p.reviewers.map(String) }), ...(typeof p.mode === 'string' && { mode: p.mode }), ...(typeof p.proof === 'boolean' && { proof: p.proof }), ...(p.walk === true && { walk: true }) }),
   shipDraft: (p: { ws: string }) => shipMod.shipDraft(p.ws),
+  shipDraftAi: (p: In<typeof shipDraftAi>) => shipDraftAi(p), // the Ship sheet's ✨ Draft from diff
   screen: async (p: { target: string; lines?: number; by?: string; all?: boolean; from?: unknown }) => (await crossAsk(p, 'screen'), core.screen(p.target, p.lines, p.by, p.all === true)),
   input: async (p, c) => (text(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
-  resize: (p, c) => core.resize(p.tab, p.cols, p.rows, c),
-  view: (p, c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
-  detach: (p, c) => c && core.sessions.get(p.tab)?.detach(c),
-  watchLimits: p => core.watchLimits(p.now), // tests move the clock
+  resize: (p: { tab: string; cols: number; rows: number }, c) => core.resize(p.tab, p.cols, p.rows, c),
+  view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
+  detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
+  watchLimits: (p: { now?: number }) => core.watchLimits(p.now), // tests move the clock
   scheduleSet: ({ from, ...p }: In<typeof scheduleMod.scheduleSet>) => scheduleMod.scheduleSet(core.agentCaller(from) ? { ...p, on: false } : p), // an agent's: off, until you turn it on (M5)
   scheduleRm: async (p: { id: string; dependents?: 'off'; from?: unknown }) => (await rmAsk(p, `remove the scheduled task ${String(p.id ?? '')}`, 'It runs no more.'), scheduleMod.scheduleRm(p.id, p.dependents)),
   scheduleRun: (p: { id: string; from?: unknown }) => (notAgent(p, 'run a scheduled task now'), scheduleMod.scheduleRun(p.id)),
   scheduleCopy: (p: { id: string }) => scheduleMod.scheduleCopy(p?.id), // Duplicate: off, … (copy), no runs
   scheduleTick: (p: { now?: number }) => scheduleMod.scheduleTick(p.now), // tests move the clock
-  eventTick: p => scheduleMod.eventTick(p.now), // T4: tasks on events
+  eventTick: (p: { now?: number }) => scheduleMod.eventTick(p.now), // T4: tasks on events
   scheduleRelease: (p: In<typeof scheduleMod.scheduleRelease>) => (notAgent(p, "start a fork's held run (the user does: Run it)"), scheduleMod.scheduleRelease(p)),
-  pendingTick: p => scheduleMod.pendingTick(p.now),
+  pendingTick: (p: { now?: number }) => scheduleMod.pendingTick(p.now),
   remoteStart: (p: In<typeof remoteMod.remoteStart>) => remoteMod.remoteStart(p),
   stateOwn: () => core.view(), // S3: the whole view, its secrets too (laki remote's link, a profile's env): yours only; state's is masked
   remoteStop: () => remoteMod.remoteStop(),
@@ -662,10 +667,10 @@ const api = {
   agentCalls: () => agentCalls(), // what agents call: the last 7 days per method (calls, refused, errors, the last error), the tools none of whose methods they called (toolDays.ts); the user's
   prCosts: (p: In<typeof metersMod.prCosts>) => metersMod.prCosts(p), // Usage's cost per merged PR, for days
   wsSpend: (p: In<typeof metersMod.wsSpend>) => metersMod.wsSpend(p), // where a workspace's tokens went (shared/spend.ts): the user's; an agent's for its own workspace (agentNo)
-  diskUsage: p => resourcesMod.diskUsage({ again: p?.again === true }), // Settings › Resources › Disk, laki doctor --disk (kept 10 minutes)
+  diskUsage: (p: { again?: unknown; from?: unknown } = {}) => resourcesMod.diskUsage({ again: p?.again === true }), // Settings › Resources › Disk, laki doctor --disk (kept 10 minutes)
   diskTidy: (p: In<typeof resourcesMod.diskTidy>) => resourcesMod.diskTidy(p ?? {}), // its three ways to make room; dry: what would go
-  gitTidy: ({ from, ...p }) => gitTidyMod.gitTidy({ project: p.project, asked: true }), // B8: Tidy now (the Disk page): the user's
-  gitTidyTick: p => gitTidyMod.gitTidyTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // weekly per project; tests move the clock
+  gitTidy: ({ from: _, ...p }: In<typeof gitTidyMod.gitTidy>) => gitTidyMod.gitTidy({ project: p.project, asked: true }), // B8: Tidy now (the Disk page): the user's
+  gitTidyTick: (p: { now?: number }) => gitTidyMod.gitTidyTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // weekly per project; tests move the clock
   ticketMint: (p: In<typeof ticketMint>) => ticketMint(p), // Touch ID's (shared/confirm.ts): main's own process only, after the prompt (call())
   remotePair: () => remoteMod.remotePair(), // D3: Add a device
   remoteDeviceRm: (p: In<typeof remoteMod.remoteDeviceRm>) => remoteMod.remoteDeviceRm(p), // Revoke, Revoke all, Forget devices
@@ -673,16 +678,16 @@ const api = {
   // D6: a paired device's passkey (its page's only: c.device), set up just after pairing, then the unlock of each of
   // its pages (a challenge, then the signature or the PIN), which opens that connection (unlocked)
   passkeyOptions: (_p, c) => remoteMod.passkeyOptions(devOf(c)),
-  passkeyRegister: (p, c) => remoteMod.passkeyRegister(devOf(c), p),
+  passkeyRegister: (p: Parameters<typeof remoteMod.passkeyRegister>[1], c) => remoteMod.passkeyRegister(devOf(c), p),
   passkeyChallenge: (_p, c) => remoteMod.passkeyChallenge(devOf(c)),
-  passkeyUnlock: (p, c) => remoteMod.passkeyUnlock(devOf(c), p) && unlocked(c!),
+  passkeyUnlock: (p: Parameters<typeof remoteMod.passkeyUnlock>[1], c) => remoteMod.passkeyUnlock(devOf(c), p) && unlocked(c!),
   passkeyPin: (p, c) => remoteMod.passkeyPin(devOf(c), p?.pin, { ip: c?.ip }) && unlocked(c!), // ip: its wrong ones' address, as /pin's (D5)
   pushSub: (p: { sub?: unknown; off?: unknown }, c) => pushSub(sockDevice(c), p ?? {}), // M4: this device's Web Push, sealed (pwa.tsx)
-  remoteTick: p => remoteMod.remoteTick(p.now), // tests move the clock
-  archivedTidy: p => archiveMod.archivedTidy(p.now), // tests move the clock
+  remoteTick: (p: { now?: number }) => remoteMod.remoteTick(p.now), // tests move the clock
+  archivedTidy: (p: { now?: number }) => archiveMod.archivedTidy(p.now), // tests move the clock
   archivedKeep: (p: In<typeof archiveMod.archivedKeep>) => archiveMod.archivedKeep(p), // R8: the notice's Keep: archivedDays again from now
-  shareTick: p => remoteMod.shareTick(p.now),
-  tunnelTick: p => remoteMod.tunnelTick(p.now), // tests move the clock
+  shareTick: (p: { now?: number }) => remoteMod.shareTick(p.now),
+  tunnelTick: (p: { now?: number }) => remoteMod.tunnelTick(p.now), // tests move the clock
   widgetRender: (p: In<typeof widgetRender>) => widgetRender(p),
   widgetSet: p => widgetSet(p),
   widgetLogs: (p: In<typeof widgetLogs>) => widgetLogs(p), // the Logs tab (every 2 s, from its cursor), laki widget logs, MCP's laki_extension_logs
@@ -704,11 +709,11 @@ const api = {
   widgetFiles: (p: In<typeof widgetFiles>) => widgetFiles(p),
   widgetFileSave: (p: In<typeof widgetFileSave>) => widgetFileSave(p),
   widgetWrite: ({ from, by, chat, ...p }) => widgetWrite({ ...p, agent: by !== 'ai' || !!core.agentCaller(from), page: by === 'ai' && chat === `widget:${p.id}` }), // Laki AI's (aiRpc's by and chat) and MCP's: a new one saved off; agent: any other writer (an agent's tab, an MCP client outside Laki); page: Laki AI in its page's chat, the user's
-  widgetTick: p => widgetTick(p.now), // tests move the clock
+  widgetTick: (p: { now?: number }) => widgetTick(p.now), // tests move the clock
   factsTick: () => factsTick(), // tests: workspace facts read now
-  widgetTrashTidy: p => widgetTrashTidy(p.now), // tests move the clock
+  widgetTrashTidy: (p: { now?: number }) => widgetTrashTidy(p.now), // tests move the clock
   widgetPush: (p: In<typeof widgetPush>) => widgetPush(p),
-  widgetEmit: async p => (await crossAsk(p, 'emit'), widgetEmit(p)), // laki widget emit, MCP's laki_extension_emit: custom.<name>; an agent's into another workspace asks first (#3)
+  widgetEmit: async (p: In<typeof widgetEmit>) => (await crossAsk(p, 'emit'), widgetEmit(p)), // laki widget emit, MCP's laki_extension_emit: custom.<name>; an agent's into another workspace asks first (#3)
   widgetEvents: () => widgetEvents(), // laki widget events: the last 50, what each reached
   widgetTools: (p: { ws?: string }) => widgetTools({ ws: p.ws }), // ws: the caller's workspace (a repo's only in its project's)
   widgetToolCall: (p: In<typeof widgetToolCall>) => widgetToolCall(p),
@@ -755,6 +760,7 @@ const api = {
   },
   chatRead: (p: In<typeof chatWithApps>) => chatWithApps(p), // Reader view: meters.ts, with its MCP Apps (mcpApps.ts)
   chatSearch: (p: In<typeof metersMod.chatSearch>) => metersMod.chatSearch(p), // Search chats: every chat Laki knows (meters.ts)
+  omniSearch: (p: In<typeof omniSearch>) => omniSearch(p), // ⌥⌘F's All: chats, notes, specs, live diffs (omni.ts)
   // laki events (widgetEvents.ts eventsWait): Laki's events as extensions get them, long-polled (wait: 25 s at most). An
   // agent's tab: its own workspace's only; Recording mode: no private workspace's (anyone's); remote access: none
   events: p => {
@@ -771,7 +777,7 @@ const api = {
   mcpAppCall: (p: In<typeof mcpAppCall>) => mcpAppCall(p), // an MCP App's own tool call, once you allowed it
   bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
   checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), // Done means checked: verify.ts
-  goalSet: ({ from, ...p }) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
+  goalSet: ({ from: _, ...p }: In<typeof goalSet>) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
   goalClear: ({ from: _, ...p }: In<typeof goalClear>) => goalClear(p),
   proofShot: (p: In<typeof proofShot>) => proofShot(p), // the Proof card's screenshot: the app's Preview
   checkStop: (p: In<typeof checkStop>) => checkStop(p),
@@ -793,6 +799,22 @@ const api = {
   wsTrashRestore: (p: In<typeof wsTrashRestore>) => wsTrashRestore(p), // its Restore, the delete toast's Undo
   wsTrashRm: (p: In<typeof wsTrashRm>) => wsTrashRm(p), // its Delete, Delete all
   wsTrashTidy: (p: { now?: number }) => wsTrashTidy(p.now), // tests move the clock
+  // test/helpers.ts shared(): one daemon for a test file, each test's world as it started (state.json's: no projects,
+  // workspaces, tabs, schedules; its settings). ponytail: what modules keep in memory (alerts, scans' caches) stays
+  testReset: async () => {
+    if (!BORN) throw new Error("a test's daemon only")
+    for (const t of [...core.state.tabs])
+      try {
+        core.closeTab(t.id)
+      } catch (e) {
+        log(`testReset ${t.id}: ${(e as Error).message}`)
+      }
+    for (const w of core.state.workspaces.filter(w => w.kind === 'worktree')) await core.wsRm(w.id).catch(e => log(`testReset ${w.id}: ${(e as Error).message}`))
+    for (const k of Object.keys(core.state)) delete (core.state as Record<string, unknown>)[k]
+    Object.assign(core.state, structuredClone(BORN))
+    core.save()
+    core.changed()
+  },
   saveBurst: async (p: { n?: number }) => { // a test's: n saves in a row, the writes they made (stateSave.ts' debounce)
     if (!inRig()) throw new Error("a test's daemon only")
     const was = saveWrites()
@@ -819,19 +841,19 @@ const api = {
   flowWaitEnd: (p: In<typeof flowWaitEnd>) => flowWaitEnd(p), // W9: a run waiting for a time: Continue now, or Cancel (stops it); the user's
   termAnswer: (p: In<typeof termAnswer>) => termAnswer(p), // S1: Allow this terminal / Deny, from the app's window only (call's check)
   termList: () => core.termList(), // S1: the terminals allowed (Settings › Security › Terminals), the app's window only
-  termRevoke: p => (r => (log(`a terminal revoked: ${String(p?.key).split(':')[0]}`), r))(core.termRevoke(p?.key)), // its next call asks again
+  termRevoke: (p: { key?: string }) => (r => (log(`a terminal revoked: ${String(p?.key).split(':')[0]}`), r))(core.termRevoke(p?.key)), // its next call asks again
   clientAdd: (p: Parameters<typeof clientAsk>[1]) => clientAsk('add', p), // T1: a trusted client, once you say yes in Laki's window
   clientRotate: (p: Parameters<typeof clientAsk>[1]) => clientAsk('rotate', p), // a new token (its scopes too), asked the same way
   clientRm: (p: { id: string; from?: unknown }) => (c => (log(`trusted client ${c.label}: revoked`), clientLogMod.clientLogDrop(c.id), c))(clientsMod.clientRm(p.id)), // at once: no ask, it only takes away
   clientList: () => clientsMod.clientList().map(c => ({ ...c, use: clientUseOf(c), today: clientLogMod.callsToday(c.id) })),
-  remoteKeep: p => remoteMod.remoteKeep(typeof p?.now === 'number' ? p.now : undefined), // T10: its idle clock starts over (the window's line, the push's Keep)
+  remoteKeep: (p: { now?: unknown } = {}) => remoteMod.remoteKeep(typeof p?.now === 'number' ? p.now : undefined), // T10: its idle clock starts over (the window's line, the push's Keep)
   clientLog: (p: { id?: string; refused?: boolean }) => ({ lines: p.id ? clientLogMod.clientLogOf(clientsMod.clientFind(p.id).id, p.refused === true).slice(0, 2000) : [], unknown: clientLogMod.unknownTokens() }), // T12: { id, refused? }: what it did, newest first; calls with a token nobody has today // T9, T11: last call, calls, days left, unused; its limits and what it uses of them now
   clientAnswer: (p: In<typeof clientAnswer>) => clientAnswer(p), // the window's Allow / Deny (call's check: the app's token only)
   remoteQuickAnswer: (p: In<typeof remoteQuickAnswer>) => remoteQuickAnswer(p), // a quick tunnel's page: the window's Allow / Deny (quickAsk; the app's token only)
   kcWrapper: (p: { on?: boolean }, c) => (typeof p?.on === 'boolean' && wrapperSet(c, p.on), { on: wrapping(), keychain: keychainOn() }), // keychain.ts: this window wraps the Keychain's values (main's safeStorage), or no longer (the app's token only); none said: only whether this daemon keeps them there (the window asks main only then)
   kcWrapped: (p: { req?: string; value?: unknown; error?: unknown }) => void (w => w && (typeof p?.value === 'string' ? w.ok(p.value) : w.no(new Error(String(p?.error ?? 'refused')))))(wraps.get(String(p?.req))), // its answer to a kcWrap
   clientWho: (p: { byClient?: string }) => (p.byClient ? clientsMod.clientWho(p.byClient) : null), // laki mcp's: the calling client's scopes (call() sets byClient)
-  shutdown: p => void setTimeout(() => shutdown(p?.keep === true), 50), // keep: R6, the pty host's terminals go on (laki stop --keep)
+  shutdown: (p: { keep?: unknown; from?: unknown } = {}) => void setTimeout(() => shutdown(p?.keep === true), 50), // keep: R6, the pty host's terminals go on (laki stop --keep)
 } satisfies Record<string, Handler>
 export type Api = typeof api
 const table: Record<string, Handler> = api // a name looked up at run time
@@ -1873,7 +1895,7 @@ setInterval(() => {
   lateSaid = Date.now()
   log(`the event loop was blocked for ${(ms / 1000).toFixed(1)} s (API methods running then: ${who.join(', ') || 'none'})`)
 }, Number(process.env.LAKI_LOOP_REPORT_MS) || 2000).unref() // tests' shorter
-// a remote page's outbox (renderer outbox.ts): a send or an answer it may send again after a lost reply carries its own
+// a remote page's outbox (renderer outbox.ts): a send, an answer or a wsNew it may send again after a lost reply carries its own
 // id (cid); the last CIDS of each device (else of the connection; /rpc's: rpc) are kept with their call: a repeat gets
 // its answer and isn't done again. A call that failed is forgotten (its retry runs)
 const CIDS = 100
@@ -1929,7 +1951,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     begun.add(method)
     try {
       if (process.env.LAKI_TEST_BUSY === method) for (const end = Date.now() + 3000; Date.now() < end; ); // a test's blocked event loop (restart.test.ts)
-      const cid = (method === 'send' || method === 'answer') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
+      const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
       ran = true
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
     } finally {
@@ -2253,7 +2275,26 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       ws.close(4401, f ? 'bad token' : 'bad key')
     })
   })
-  function opened(ws: import('ws').WebSocket, device?: string, ch?: e2e.Channel, hold?: { code: string; from: string }) {
+  function opened(ws: import('ws').WebSocket, device?: string, ch?: e2e.Channel, hold?: { code: string; from: string }, peer?: { tab?: Tab; term?: core.Term }) {
+    // S1, S12: a local socket that isn't the app's window: whose process first, nothing sent or kept until it's known (its
+    // early calls held, then run). Not found (setsid, a double fork, a launchd job: no tab, no terminal): closed 4401, as
+    // /rpc fails closed; an agent tab's: closed 4403 (its CLI and hooks use /rpc, never the window's stream)
+    if (!far && !peer && !isApp(url.searchParams.get('token'), req.headers.origin)) {
+      const early: [import('ws').RawData, boolean][] = []
+      const keep = (raw: import('ws').RawData, binary: boolean) => void early.push([raw, binary])
+      ws.on('message', keep)
+      const at = `${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'}`
+      return void peerOf(req.socket).then(
+        p => {
+          ws.off('message', keep)
+          if (ws.readyState !== ws.OPEN) return
+          if (p.tab && core.agentCaller({ ws: p.tab.workspace, tab: p.tab.id })) return refusedWs(`${at} (an agent's tab)`), ws.close(4403, "an agent's tab: call /rpc")
+          opened(ws, device, ch, hold, p)
+          for (const [raw, binary] of early) ws.emit('message', raw, binary)
+        },
+        () => (ws.off('message', keep), refusedWs(`${at} (${core.WHO})`), ws.close(4401, core.WHO)),
+      )
+    }
     if (device) devSocks.set(ws, device), ws.once('close', () => devSocks.delete(ws))
     if (far) farSocks.add(ws), ws.once('close', () => farSocks.delete(ws))
     const locked = !!device && remoteMod.deviceLocks(device) // D6: its page unlocks first (a passkey, or the PIN)
@@ -2261,7 +2302,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     // S7: its process is in an agent's tab, couldn't be found, or it's remote access's page (a phone is on camera too): in
     // Recording mode its state has no private workspace. Until its process is known, in that mode: as an agent's
     let agent = !app && (far || !!core.state.settings?.recording)
-    let known = far || app // a local one's first state waits for whose it is (hello below): none before it, masked then whole
+    let known = far || app // a local one's is known before it's kept (peer)
     let mine = app // S3: its process is known and in no agent's tab (your window, your own listener): the view's secrets go to it
     let wsTerm: core.Term | undefined // S1: a terminal of its own: the secrets only while it's allowed (Revoke, 12 hours idle: masked from the next state on)
     const mineNow = () => mine && (!wsTerm || core.termOk(wsTerm))
@@ -2303,16 +2344,13 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     }
     // looked up as it opens: the app's first keys don't wait. In Recording mode the first state waits for it (S7)
     if (app) apps.add(c)
-    const who = c.remote ? undefined : (local.set(c, req.socket), app ? undefined : peerOf(req.socket).then(({ tab: t, term }) => void ((agent = !!t && !!core.agentCaller({ ws: t.workspace, tab: t.id })), (mine = !agent), (wsTerm = term)), () => void (agent = true))) // S1: a terminal not allowed yet: no secrets
+    if (!c.remote) local.set(c, req.socket)
+    if (peer) (agent = false), (mine = true), (wsTerm = peer.term), (known = true) // S1: known before it's kept (above); a terminal not allowed yet: no secrets
     own.set(c, () => mineNow())
     core.clients.add(c)
-    // the first state once it's known whose it is (S3: yours has the secrets, and it draws it once); remote's at once
-    // a slow lookup (lsof under load): a masked one meanwhile, so the window isn't left with none
+    // the first state: whose it is is known by now (S3: yours has the secrets, and it draws it once)
     const first = () => ((known = true), core.clients.has(c) && (c.held ? c.send({ ev: 'awaitingMacApproval' }) : c.locked ? lockedSay(c) : (core.hello(c), offer(c))))
-    if (who) {
-      const late = setTimeout(first, 500)
-      void who.then(() => (clearTimeout(late), first()))
-    } else first()
+    first()
     const dk = device && ch ? remoteMod.deviceKeyNew(req.headers.cookie) : undefined // S14: a paired device's own key, given inside its sealed socket (its next visits have no link)
     if (dk) ws.send(ch!.seal(JSON.stringify({ ev: 'e2e-device', key: dk.toString('base64') }))) // past a locked page's filter: it can't come in again without it
     if (device && ch && remoteMod.pwaOn()) (p => p && ws.send(ch.seal(JSON.stringify({ ev: 'pins', ...p }))))(pinsNow()) // #P1: the page's files' hashes, sealed only (a quick tunnel: no worker to pin them)
@@ -2427,8 +2465,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   const addr = server.address()
   port = typeof addr === 'object' && addr ? addr.port : 0
   const info = join(dir, 'daemon.json')
-  writeFileSync(info, JSON.stringify({ port, token, pid: process.pid }), { mode: 0o600 })
-  chmodSync(info, 0o600)
+  writeAtomic(info, JSON.stringify({ port, token, pid: process.pid }), 0o600) // a CLI reading it meanwhile sees the old or the new, never half
   if (appPipe)
     try {
       if (fstatSync(3).isSocket() || fstatSync(3).isFIFO()) writeSync(3, `${appToken}\n`) // S1: to the app that started us

@@ -6,7 +6,8 @@
 // its yellow bar, as before. ponytail: no beta channel
 import { app, autoUpdater, net, session } from 'electron'
 import { execFile } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { writeAtomic } from '../shared/conn.ts'
 import { join } from 'node:path'
 import { backOf, feedName, RELEASES, type Release, releaseOf, UPDATE_EVERY, type UpdateState, verdict } from '../shared/update.ts'
 import { appImageBack, appImageGet, appImageOf, appImageSwap, appImageTidy, backWhy, keptOf } from './appimage.ts'
@@ -28,7 +29,7 @@ const kept = (): { told?: string; skip?: string; pass?: string } => {
 }
 const keep = (o: { told?: string; skip?: string; pass?: string }) => {
   try {
-    writeFileSync(toldFile(), JSON.stringify({ ...kept(), ...o }))
+    writeAtomic(toldFile(), JSON.stringify({ ...kept(), ...o }), 0o600)
   } catch {} // unwritable: it may be told again, the check still answered
 }
 // Squirrel.Mac replaces only a signed app: a Developer ID one (an ad-hoc build, a dev run: Download instead)

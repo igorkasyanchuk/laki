@@ -339,7 +339,8 @@ export const appMenu = () => Menu.setApplicationMenu(
         { label: 'Scheduled Tasks', click: () => openLink('laki://schedules') },
       ],
     },
-    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
+    // macOS's own Window menu (its windows listed, Bring All to Front, tiling and Move to a display); elsewhere ours
+    process.platform === 'darwin' ? { role: 'windowMenu' } : { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] },
     {
       role: 'help',
       submenu: [

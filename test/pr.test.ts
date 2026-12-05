@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { fresh, shared, until } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const job = (n: number) => `https://github.com/o/r/actions/runs/1/job/${n}`
 const said = (login: string | null, body: string, __typename = 'User', authorAssociation = 'MEMBER') => ({ author: login ? { login, __typename } : null, authorAssociation, body })
@@ -13,7 +15,7 @@ const graphql = (gh: string, threads: object[]) =>
   writeFileSync(join(gh, 'graphql.json'), JSON.stringify({ data: { viewer: { login: 'me' }, repository: { pullRequest: { reviewThreads: { nodes: threads } } } } }))
 
 test('PR feedback by hand: every kind of check, CI and review messages, threads for the side panel, a PR gh drops', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), 'no pull requests found') // not a PR
@@ -80,7 +82,7 @@ test('PR feedback by hand: every kind of check, CI and review messages, threads 
 })
 
 test("a failing check's log: prLog's tail with its steps named, refused without a PR; prFix's message the same, one check's with job", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
@@ -117,7 +119,7 @@ test("a failing check's log: prLog's tail with its steps named, refused without 
 })
 
 test('a re-run check counts by its newest run (a queued one is the newest), prRefresh scans now', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const run = (name: string, conclusion: string, startedAt?: string, o: object = {}) => ({ __typename: 'CheckRun', name, workflowName: 'CI', status: conclusion ? 'COMPLETED' : 'QUEUED', conclusion, startedAt, ...o })
@@ -137,7 +139,7 @@ test('a re-run check counts by its newest run (a queued one is the newest), prRe
 })
 
 test("gh failing (a rate limit, the network) keeps the PR shown; only gh's none drops it", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -153,7 +155,7 @@ test("gh failing (a rate limit, the network) keeps the PR shown; only gh's none 
 })
 
 test('autoFix and autoReview: they wait for an agent; CI goes over to you after 3 fixes in a row; a pass starts over', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const pr = (head: string, conclusion = 'FAILURE') =>
@@ -213,7 +215,7 @@ test('autoFix and autoReview: they wait for an agent; CI goes over to you after 
 })
 
 test('cancelled checks: their own state, under fail and pending, a re-run replaces one cancelled before it started, and nothing goes to the agent', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const at = '2026-10-06T10:00:00Z'
@@ -250,7 +252,7 @@ test('cancelled checks: their own state, under fail and pending, a re-run replac
 })
 
 test('hidden comments: out of Send review and the threads; a thread of only hidden ones goes; hiding one sends nothing, the next reply does', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 6, state: 'OPEN', url: 'https://example.invalid/pr/6', headRefOid: 'abc', statusCheckRollup: [] }))
@@ -290,7 +292,7 @@ test('hidden comments: out of Send review and the threads; a thread of only hidd
 })
 
 test('development mode: a workspace log of PR scans, what the switches did and why not, turns', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 4, state: 'OPEN', url: 'https://example.invalid/pr/4', headRefOid: 'abcdef123', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' }] }))
@@ -322,7 +324,7 @@ test('development mode: a workspace log of PR scans, what the switches did and w
 })
 
 test('autoMerge: merge conflicts go to the agent once per head commit, with your prompt and tries; unknown keeps the count, none starts it over', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const pr = (head: string, mergeable = 'CONFLICTING') =>
@@ -360,7 +362,7 @@ test('autoMerge: merge conflicts go to the agent once per head commit, with your
 })
 
 test('a diff line comment on the PR: gh api with the head commit, a line not in the PR, checks', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
@@ -416,7 +418,7 @@ test('a diff line comment on the PR: gh api with the head commit, a line not in 
 })
 
 test("a PR's author: yours (gh api user) is mine; its whole diff (gh pr diff) for Changes, each file's status and lines", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -486,7 +488,7 @@ test("a PR's author: yours (gh api user) is mine; its whole diff (gh pr diff) fo
 })
 
 test('approve or close the PR: gh as you, by its URL; refused with none, when not open, or as gh says', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
@@ -530,7 +532,7 @@ test('approve or close the PR: gh as you, by its URL; refused with none, when no
 })
 
 test('labels: the PR\'s from its scan (a color GitHub wouldn\'t give: none), the repo\'s kept a while, one put on or taken off by gh pr edit', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
@@ -561,7 +563,7 @@ test('labels: the PR\'s from its scan (a color GitHub wouldn\'t give: none), the
 })
 
 test('merge: gh pr merge by the way picked (kept as the project\'s next), -R off this worktree; the project\'s switches allow each act; merge when green once per head, only allowed', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -610,7 +612,7 @@ test('merge: gh pr merge by the way picked (kept as the project\'s next), -R off
 })
 
 test("merge when green waits while the workspace's agent works; the project's switch turned off clears the workspaces'", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const pr = { number: 9, state: 'OPEN', url: 'https://github.com/o/r/pull/9', headRefOid: 'aaa', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] }
@@ -640,7 +642,7 @@ test("merge when green waits while the workspace's agent works; the project's sw
 })
 
 test('a workspace from a PR: gh pr checkout on its branch, named after it, its PR by URL, a fork’s as <owner>/<branch>; gh and branch errors', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -671,7 +673,7 @@ test('a workspace from a PR: gh pr checkout on its branch, named after it, its P
 })
 
 test('a prompt naming a PR: the workspace named after it and linked to it (gh failing: by its number); a name given, a race, a local session', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -706,7 +708,7 @@ test('a prompt naming a PR: the workspace named after it and linked to it (gh fa
 })
 
 test('a PR its agent names is linked when none is on the branch (a scheduled run that pushed elsewhere): one, of a remote’s repo', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), 'no pull requests found') // none on its branch
@@ -738,7 +740,7 @@ test('a PR its agent names is linked when none is on the branch (a scheduled run
 })
 
 test('the primary PR and related links: an agent’s new session keeps its prompt’s PRs related (link makes one its PR); a linked one gives way to its own pushed PR; Not this workspace’s PR; Make it its PR', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -803,7 +805,7 @@ test('the primary PR and related links: an agent’s new session keeps its promp
 })
 
 test('Attach PR: one by URL or number becomes the workspace’s (asked for by URL); another branch’s only linked; a folder refused', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -828,7 +830,7 @@ test('Attach PR: one by URL or number becomes the workspace’s (asked for by UR
 })
 
 test("who reviewed a PR (each one's last approval or ask for changes; a comment keeps it, a dismissal drops it); its files' Viewed boxes, read and ticked through GitHub's GraphQL", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -862,7 +864,7 @@ test("who reviewed a PR (each one's last approval or ask for changes; a comment 
 })
 
 test("ghCard: a PR's or issue's card by its link (gh, kept a minute), a PR's checks; an issue link to a PR: the PR's; other links refused, gh's failure said", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh, { recursive: true })
   writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 12, title: 'Add CSV export', state: 'OPEN', isDraft: true, author: { login: 'ann' }, additions: 40, deletions: 3, changedFiles: 2, updatedAt: '2026-10-29T10:00:00Z', labels: [{ name: 'feature', color: '0e8a16' }], reviewDecision: 'REVIEW_REQUIRED' }))
@@ -1038,7 +1040,7 @@ test("ship: the PR's body ends with what the last Done check ran; changed since,
 })
 
 test('#C1: where merging the base in conflicts: each file, its places and kind, a name with a space or a newline read safely; a clean branch none; its agent told which', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' })
   const odd = 'notes/a b\nc.md' // a space and a newline in its name
   mkdirSync(join(rig.repo, 'notes'), { recursive: true })
@@ -1088,7 +1090,7 @@ test('#C1: where merging the base in conflicts: each file, its places and kind, 
 })
 
 test("a review thread's Reply, Resolve and Unresolve: gh's GraphQL mutations by its id, a reply after when given; GitHub's only, the user's", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 7, state: 'OPEN', url: 'https://example.invalid/pr/7', headRefOid: 'abc1234def', statusCheckRollup: [] }))

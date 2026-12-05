@@ -24,7 +24,7 @@ import { parseLink, wsLink } from '../src/renderer/src/links.ts'
 import { inline, markdown } from '../src/shared/markdown.ts'
 import { draftNewest, draftPut, draftsOf, DRAFTS_MAX } from '../src/renderer/src/text.ts'
 import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
-import { type TabView, aiFromOf, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
+import { type TabView, aiFromOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
@@ -33,7 +33,7 @@ import { speechLine } from '../src/shared/speech.ts'
 import { menuModel } from '../src/renderer/src/menuModel.ts'
 import { SNAP_MAX, SNAP_VERSION, snapOf, snapshotOf } from '../src/renderer/src/snapshot.ts'
 import { hexToOklch, inP3, oklchToHex, p3Boost } from '../src/renderer/src/color.ts'
-import { OUT_MAX, type OutItem, outAdd, outParams, outReplay } from '../src/renderer/src/outbox.ts'
+import { OUT_MAX, type OutItem, outAdd, outDrop, outParams, outReplay, outText } from '../src/renderer/src/outbox.ts'
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
@@ -970,6 +970,25 @@ test('the remote page’s outbox: kept in order, replayed while fresh, an answer
   assert.deepEqual(outParams(ans('b', 500)), { tab: 't2', n: 1, label: 'Yes', cid: 'b' })
   assert.deepEqual(outParams({ ...ans('p', 500), params: { tab: 't2', pick: 'first' } }), { tab: 't2', pick: 'first', cid: 'p' })
   assert.deepEqual(outParams({ ...send('e'), params: { target: 't1', text: 'hi e', enter: false, by: 'side' } }), { target: 't1', text: 'hi e', cid: 'e', enter: false, by: 'side' })
+})
+
+test('the remote page’s outbox offline: a new workspace waits in order with the messages, Cancel takes one out, a repeat and an old one go', () => {
+  const now = 3_600_000
+  const send = (cid: string, at = now - 1000): OutItem => ({ cid, at, method: 'send', tab: 't1', params: { target: 't1', text: `hi ${cid}` } })
+  const made = (cid: string, at = now - 1000): OutItem => ({ cid, at, method: 'wsNew', tab: 'p1', params: { project: 'p1', prompt: 'fix the login bug', preset: 'claude' } })
+  let box = [send('a'), made('w'), send('b')].reduce(outAdd, [] as OutItem[])
+  box = outAdd(box, made('w')) // the same draft again (a retry): once, last
+  assert.deepEqual(box.map(x => x.cid), ['a', 'b', 'w'])
+  // Cancel: that one out, the rest in their order
+  box = outDrop(box, 'b')
+  assert.deepEqual(box.map(x => x.cid), ['a', 'w'])
+  assert.deepEqual(outDrop(box, 'none'), box, 'an id not there: nothing changes')
+  // a new workspace never needs an ask: it goes while fresh, as messages do; past 30 minutes it's dropped and said
+  const r = outReplay([...box, made('old', now - OUT_MAX - 1)], now, () => undefined)
+  assert.deepEqual(r.go.map(x => x.cid), ['a', 'w'])
+  assert.deepEqual(r.dropped.map(d => d.item.cid), ['old'])
+  assert.equal(outText(made('w')), 'New workspace: fix the login bug')
+  assert.deepEqual(outParams(made('w')), { project: 'p1', prompt: 'fix the login bug', preset: 'claude', cid: 'w' })
 })
 
 test("launcherOurs: Laki's launcher is this bundle's for this data dir (an update rewrites it), never another copy's", () => {
@@ -2027,4 +2046,14 @@ test('a menu closed mid-grow goes back from where it got to, in a shorter time; 
   assert.equal(growBack(start, end, 1000, 350, 1000).frames[0].scale, '0.2 0.5', 'not grown at all: from its start')
   assert.deepEqual(growBack(start, end, NaN, 350, 1175), { frames: [end, start], duration: 120 }, 'no time: the whole way')
   assert.equal(growBack({ ...start, scale: '0.5' }, end, 0, 100, 50).frames[0].scale, '0.75 0.75', 'one number: both')
+})
+
+test('parseForgeUrl: GitHub PRs and issues, GitLab MRs and issues (any host, nested groups), anything after the number dropped; forgeRefsIn each once', () => {
+  assert.deepEqual(parseForgeUrl('https://github.com/o/r/pull/12/files#diff'), { forge: 'github', kind: 'pr', repo: 'o/r', number: 12, url: 'https://github.com/o/r/pull/12' })
+  assert.deepEqual(parseForgeUrl('https://github.com/o/r.js/issues/7'), { forge: 'github', kind: 'issue', repo: 'o/r.js', number: 7, url: 'https://github.com/o/r.js/issues/7' })
+  assert.deepEqual(parseForgeUrl('https://gitlab.example.com:8443/g/sub/r/-/merge_requests/3?tab=diffs'), { forge: 'gitlab', kind: 'pr', repo: 'g/sub/r', number: 3, url: 'https://gitlab.example.com:8443/g/sub/r/-/merge_requests/3' })
+  assert.equal(parseForgeUrl('https://gitlab.com/g/r/-/issues/9')?.kind, 'issue')
+  for (const no of ['https://github.com/o/r/pull/12x', 'https://github.com/o/pull/1', 'https://example.com/o/r/issues/1', 'ftp://github.com/o/r/pull/1', '']) assert.equal(parseForgeUrl(no), undefined, no)
+  const refs = forgeRefsIn('see (https://github.com/o/r/pull/1), https://GITHUB.com/o/r/pull/1 and https://gitlab.com/g/r/-/merge_requests/2.')
+  assert.deepEqual(refs.map(forgeLabel), ['PR #1 · o/r', 'MR !2 · g/r'])
 })

@@ -100,6 +100,34 @@ export function morph(fn: () => void, grow?: 'open' | 'close') {
   t.ready.catch(() => {}) // skipped: its ready rejects
   setTimeout(() => ran || t.skipTransition(), 400)
 }
+// V20: a page switch (the rail's Projects to Terminals: its list and the main area) in a view transition: the main area
+// named laki-page as it goes and as the next comes (styles.css: a short fade and lift, a spring in). As morph, fn at once
+// without view transitions, under Reduce motion or Motion: Off, in a window away or in ui-smoke; skipped past 400 ms
+let pageN = 0 // the latest page switch's: an earlier one's end (skipped by this one) leaves its name alone
+export function pageMorph(fn: () => void) {
+  if (!morphOk()) return fn()
+  const main = () => document.querySelector<HTMLElement>('.main')
+  const name = (on: boolean) => void (m => m && (m.style.viewTransitionName = on ? 'laki-page' : ''))(main())
+  const n = ++pageN
+  name(true)
+  let ran = false
+  const t = document.startViewTransition(() => {
+    ran = true
+    name(false)
+    flushSync(fn)
+    name(true)
+  })
+  t.finished.then(() => n === pageN && name(false), () => n === pageN && name(false))
+  t.ready.catch(() => {})
+  setTimeout(() => ran || t.skipTransition(), 400)
+}
+// V20: the side panel closing on a spring (styles.css .side-panel[data-closing]), then gone; at once where nothing moves
+// (Reduce motion, Motion: Off, a window away, ui-smoke)
+export function springClose(el: Element | null | undefined, done: () => void, ms = 200) {
+  if (!(el instanceof HTMLElement) || !moving() || 'smoke' in document.documentElement.dataset || el.hasAttribute('data-closing')) return done()
+  el.setAttribute('data-closing', '')
+  setTimeout(() => (el.removeAttribute('data-closing'), done()), ms)
+}
 // a Needs you card opening its tab (Sidebar's needs api open): the card flies into what shows its ask there, the tab's ask
 // bar or, when the ask is only in the terminal (the card had its choices), the tab: both named the same for the change
 // (a unique name, class need: styles.css' soft spring), cleared when it ends or is skipped. As morph, never without
@@ -1591,7 +1619,7 @@ export function Num({ value, format }: { value: number | string; format?: (v: nu
 let lit: HTMLElement | null = null
 let litRect: DOMRect | null = null
 const LIT_BASE = '.capsule, .finder, .modal.palette'
-const LIT_FROST = ".capsule, .finder, .modal.palette, html[data-look='frosted'].glass .app[data-dz] :is(.need, .side-panel, .rail, .sidebar)" // a Needs you card in the list: it, not the list
+const LIT_FROST = ".capsule, .finder, .modal.palette, html[data-look='frosted'] :is(button.primary, .board-card, .wf-node), html[data-look='frosted'].glass .app[data-dz] :is(.need, .side-panel, .rail, .sidebar)" // T19: the primary buttons, a board's cards, a workflow's blocks too // a Needs you card in the list: it, not the list
 let litAt: { x: number; y: number } | null = null
 let litFrame = 0
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

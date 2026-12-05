@@ -57,8 +57,12 @@ export const FONT_SIZE = 13
 
 export const PAGE_ZOOMS = [0.9, 1, 1.1, 1.25, 1.5]
 
-// a font name for xterm, with fallbacks
-export const fontStack = (f?: string) => [f?.trim() && JSON.stringify(f.trim()), '"JetBrains Mono"', '"SF Mono"', 'Menlo', 'Monaco', 'monospace'].filter(Boolean).join(', ')
+// a font name for xterm, with fallbacks; Nerd Fonts' icons from the bundled symbols (fonts.css: their codepoints only), so
+// a prompt's powerline arrows and file icons draw in any font
+export const fontStack = (f?: string) => [f?.trim() && JSON.stringify(f.trim()), '"JetBrains Mono"', '"Symbols Nerd Font Mono"', '"SF Mono"', 'Menlo', 'Monaco', 'monospace'].filter(Boolean).join(', ')
+// the terminal fonts Laki brings (fonts.css): always in Settings › Terminal's list, whatever this Mac has
+export const MONO_OWN = ['JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Source Code Pro', 'IBM Plex Mono', 'Geist Mono', 'Hack', 'Iosevka', 'Inconsolata', 'Roboto Mono', 'Victor Mono',
+  'iA Writer Mono', 'Cascadia Mono', 'Noto Sans Mono', 'DejaVu Sans Mono', 'Ubuntu Mono', 'Fira Mono', 'Space Mono', 'Red Hat Mono', 'Martian Mono', 'Commit Mono', 'Monaspace Neon', 'Intel One Mono', 'Maple Mono', 'Anonymous Pro']
 
 export const SCROLL = 3 // xterm's own 1 crawls through a long agent session
 // the terminal's typography and cursor, as xterm options (size and family: Term's props, zoom changes them)

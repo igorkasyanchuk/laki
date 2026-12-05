@@ -2,8 +2,10 @@
 // from the phone. core.ts imports it, and its users import it directly.
 
 import { randomBytes } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { writeAtomic } from '../shared/conn.ts'
+import { homedir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
 import { badgeOf } from '../shared/nextStep.ts'
 import { answerOk, pushOn, type Tab, type Webhook, type Workspace } from '../shared/types.ts'
 import { answered } from './askStreak.ts'
@@ -96,7 +98,9 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     // Telegram's done one: the agent's last line and the workspace's diff (+add −del · files), a reply to it goes back
     const st = kind === 'done' ? stats.get(tab.workspace) : undefined
     const last = kind === 'done' ? (text.split('\n').map(l => l.trim()).filter(Boolean).at(-1) ?? '').slice(0, 500) : ''
-    const tg = kind === 'done' ? { question: [last, st && st.files ? `+${st.add} −${st.del} · ${st.files} file${st.files === 1 ? '' : 's'}` : ''].filter(Boolean).join('\n') || undefined } : undefined
+    // Telegram's ask: an Edit's change too (tgDiff; titles only and none drop it, plainPush), its file to number it by
+    const file = perm?.diff && ws && !ws.host ? (perm.what.startsWith('~/') ? join(homedir(), perm.what.slice(2)) : isAbsolute(perm.what) ? perm.what : join(ws.path, perm.what)) : undefined
+    const tg = kind === 'done' ? { question: [last, st && st.files ? `+${st.add} −${st.del} · ${st.files} file${st.files === 1 ? '' : 's'}` : ''].filter(Boolean).join('\n') || undefined } : perm?.diff ? { diff: { text: perm.diff, file } } : undefined
     send(t, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: said || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg })
   }
   if (hold) log(`push held: ${tab.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
@@ -122,7 +126,7 @@ function tapKey() {
   try {
     tapKeyIs = readFileSync(f, 'utf8').trim()
   } catch {}
-  if (!/^[0-9a-f]{64}$/.test(tapKeyIs)) writeFileSync(f, (tapKeyIs = randomBytes(32).toString('hex')), { mode: 0o600 })
+  if (!/^[0-9a-f]{64}$/.test(tapKeyIs)) writeAtomic(f, (tapKeyIs = randomBytes(32).toString('hex')), 0o600)
   return tapKeyIs
 }
 
@@ -279,7 +283,7 @@ export function vapid(): Vapid {
     const v = JSON.parse(readFileSync(f, 'utf8')) as Vapid
     if (/^[\w-]{87}$/.test(v.pub) && v.key.includes('PRIVATE KEY')) return (vapidIs = v)
   } catch {}
-  writeFileSync(f, JSON.stringify((vapidIs = vapidNew())), { mode: 0o600 })
+  writeAtomic(f, JSON.stringify((vapidIs = vapidNew())), 0o600)
   return vapidIs
 }
 webPush.vapid = vapid

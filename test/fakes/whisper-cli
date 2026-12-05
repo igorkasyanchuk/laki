@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+// fake whisper.cpp whisper-cli (voiceLocal.ts): records its args and its input file's mode, writes the transcript
+// (FAKE_WHISPER, else a fixed one) to <-of>.txt as -otxt does; FAKE_WHISPER=fail: exits 1 with a message on stderr
+const fs = require('fs')
+const args = process.argv.slice(2)
+const at = k => args[args.indexOf(k) + 1]
+const file = at('-f')
+if (process.env.FAKE_LOG) fs.appendFileSync(process.env.FAKE_LOG, `whisper-cli ${JSON.stringify({ args, mode: (fs.statSync(file).mode & 0o777).toString(8), audio: fs.readFileSync(file, 'utf8') })}\n`)
+if (process.env.FAKE_WHISPER === 'fail') {
+  process.stderr.write('whisper_init_from_file: failed to load model\n')
+  process.exit(1)
+}
+fs.writeFileSync(`${at('-of')}.txt`, process.env.FAKE_WHISPER ?? ' um, deploy the checkout flow to staging \n')
