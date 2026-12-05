@@ -355,7 +355,8 @@ test('images: the kind kept, empty ones refused, month-old ones cleaned up', asy
   writeFileSync(join(images, `${Date.now() - 31 * 86400e3}-old.png`), 'x')
   const path = await rig.rpc('imageSave', { data: Buffer.from('jpeg!').toString('base64'), ext: 'jpg' })
   assert.match(path, /\.jpg$/)
-  assert.deepEqual(readdirSync(images), [path.slice(images.length + 1)])
+  assert.deepEqual(readdirSync(images), ['_global']) // the old one went; a new one with no workspace: _global (core's keepIn)
+  assert.equal(dirname(path), join(images, '_global'))
   await assert.rejects(rig.rpc('imageSave', { data: '' }), /an image up to 20 MB/)
 })
 
@@ -367,14 +368,14 @@ test('files: any kind, its name kept (its last part, readable, never out of its 
   writeFileSync(join(old, 'a.pdf'), 'x')
   const b64 = (s: string) => Buffer.from(s).toString('base64')
   const path = await rig.rpc('fileSave', { name: 'Q3 report.pdf', data: b64('pdf!') })
-  assert.equal(path, join(files, basename(dirname(path)), 'Q3 report.pdf'))
+  assert.equal(path, join(files, '_global', basename(dirname(path)), 'Q3 report.pdf')) // no workspace: _global (core's keepIn)
   assert.equal(readFileSync(path, 'utf8'), 'pdf!')
   assert.equal(statSync(path).mode & 0o777, 0o600)
   assert.equal(statSync(dirname(path)).mode & 0o777, 0o700)
-  assert.deepEqual(readdirSync(files), [basename(dirname(path))]) // the month-old one went
+  assert.deepEqual(readdirSync(files), ['_global']) // the month-old one went
   const named = async (name: unknown) => {
     const p = await rig.rpc('fileSave', { name, data: '' })
-    assert.equal(dirname(dirname(p)), files)
+    assert.equal(dirname(dirname(p)), join(files, '_global'))
     return basename(p)
   }
   assert.equal(await named('../../state.json'), 'state.json')

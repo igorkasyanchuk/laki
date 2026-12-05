@@ -228,7 +228,7 @@ function spaced(host: string) {
 // with spaces), which stays the same there
 export async function toHost(host: string, h: HostRun, text?: string) {
   const at = (sub: string) => `${join(dir, sub)}/`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  for (const p of new Set(text?.match(new RegExp(`${at('images')}[\\w-]+\\.[A-Za-z]+|${at('files')}[\\w-]+/`, 'g')) ?? [])) {
+  for (const p of new Set(text?.match(new RegExp(`${at('images')}(?:[\\w-]+/)?[\\w-]+\\.[A-Za-z]+|${at('files')}(?:[\\w-]+/)?\\d{10,}-[\\da-f]{6}/`, 'g')) ?? [])) { // a workspace's folder (core's keepIn) or none
     const file = p.endsWith('/')
     const there = `${h.dir}/${file ? 'files' : 'images'}/${basename(p)}${file ? '/' : ''}`
     try {

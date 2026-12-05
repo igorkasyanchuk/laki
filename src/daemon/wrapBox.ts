@@ -37,9 +37,16 @@ export function realOf(p: string): string {
   }
 }
 // what a wrapped agent and its hooks read in the data folder: claude's settings and plugin, opencode's
-// config folder, the status line's script, pasted pictures and files (laki hook's tool-gates: a stat, so not here).
-// ponytail: every workspace's images/ and files/, as claude's own sandbox gives them
-const wrapReads = () => [...new Set([...Object.keys(hookFiles(localHooks)), ...Object.keys(claudePlugin())].map(f => f.split('/')[0]))].map(f => join(dir, f)).concat(statusSh, join(dir, 'images'), join(dir, 'files'))
+// config folder, the status line's script (laki hook's tool-gates: a stat, so not here). Pasted pictures and files: its
+// own workspace's (core's keepIn: images/<ws>/, files/<ws>/), and the ones with none (_global: a new workspace's or a
+// to-do's, pasted before it was there) its first prompt names, each alone (keptNamed). ponytail: one sent later from
+// _global (Laki AI's, a scheduled task's) isn't readable; the sender passing its ws is the fix
+const wrapReads = () => [...new Set([...Object.keys(hookFiles(localHooks)), ...Object.keys(claudePlugin())].map(f => f.split('/')[0]))].map(f => join(dir, f)).concat(statusSh)
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export const keptNamed = (env: Record<string, string>) => {
+  const re = new RegExp(`${esc(join(dir, 'images', '_global'))}/\\d{10,}-[\\da-f]{6}\\.[A-Za-z]+|${esc(join(dir, 'files', '_global'))}/\\d{10,}-[\\da-f]{6}(?=/)`, 'g')
+  return [...new Set(Object.entries(env).flatMap(([k, v]) => (k.startsWith('LAKI_ARG_') ? (v.match(re) ?? []) : [])))]
+}
 export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { cmd: string; env: Record<string, string> } {
   const bin = sandboxBin()
   if (!bin) throw new Error(WRAP_MISSING)
@@ -53,7 +60,7 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
     tmp: [realOf('/tmp'), dirname(realOf(tmpdir()))],
     write: [...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
     data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
-    allowRead: [...wrapReads(), join(dir, 'mcp', `${tab.id}.json`), ...['claude', 'codex'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
+    allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), ...['claude', 'codex'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
     net: presetOf(tab)?.net,
     ptySock: realOf(ptySock()),
   })

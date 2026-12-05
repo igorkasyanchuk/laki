@@ -38,7 +38,7 @@ async function windows(): Promise<{ rec: boolean; wins: Win[] }> {
 // a PNG a command writes, into images/: at its size in points when known (a Retina capture is 2 or 3 times that), so
 // a spot in the picture is where to tap; else at most SHOT_MAX pixels across. sips failing keeps it as it came
 const SHOT_MAX = 1400
-async function shot(cmd: string, args: (file: string) => string[], fail: (e: unknown) => string, size?: () => Promise<{ width: number; height: number } | undefined>) {
+async function shot(cmd: string, args: (file: string) => string[], fail: (e: unknown) => string, size?: () => Promise<{ width: number; height: number } | undefined>, ws?: string) {
   const tmp = mkdtempSync(join(tmpdir(), 'laki-shot-'))
   const file = join(tmp, 'shot.png')
   try {
@@ -46,7 +46,7 @@ async function shot(cmd: string, args: (file: string) => string[], fail: (e: unk
     const pts = await size?.().catch(() => undefined)
     const ok = pts && pts.width > 0 && pts.height > 0
     await run('sips', ok ? ['-z', String(Math.round(pts.height)), String(Math.round(pts.width)), file] : ['-Z', String(SHOT_MAX), file], { timeout: 15000 }).catch(() => {})
-    return { path: imageSave({ data: readFileSync(file).toString('base64'), ext: 'png' }), points: !!ok }
+    return { path: imageSave({ data: readFileSync(file).toString('base64'), ext: 'png', ws }), points: !!ok }
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
@@ -106,7 +106,7 @@ const LAKI = /^(laki|electron)\b/i
 const hiding = () => !!state.settings?.recording && (state.workspaces.some(w => w.private) || state.projects.some(x => x.private))
 const veiled = (w: Win) => (hiding() && LAKI.test(w.app) ? { ...w, title: '' } : w)
 
-export async function device(p: { op: string; app?: string; x?: unknown; y?: unknown; x2?: unknown; y2?: unknown; text?: string }) {
+export async function device(p: { op: string; app?: string; x?: unknown; y?: unknown; x2?: unknown; y2?: unknown; text?: string; ws?: string }) {
   const op = p.op as (typeof DEVICE_OPS)[number]
   if (!DEVICE_OPS.includes(op)) throw new Error(`screen: ${p.op}? one of ${DEVICE_OPS.join(', ')}`)
   const app = p.app?.trim()
@@ -118,13 +118,13 @@ export async function device(p: { op: string; app?: string; x?: unknown; y?: unk
     const w = all.find(x => x.app.toLowerCase() === app.toLowerCase()) ?? all.find(x => x.app.toLowerCase().includes(app.toLowerCase()) || x.title.toLowerCase().includes(app.toLowerCase()))
     if (!w) throw new Error(`no window of ${app} on screen (laki screen windows lists them)`)
     if (hiding() && LAKI.test(w.app)) throw new Error("Laki's own window, while Recording mode hides private workspaces: no screenshot")
-    const s = await shot('screencapture', f => ['-x', '-o', '-l', String(w.id), f], e => `screencapture: ${said(e)}. Laki needs Screen Recording: System Settings › Privacy & Security`, async () => w)
+    const s = await shot('screencapture', f => ['-x', '-o', '-l', String(w.id), f], e => `screencapture: ${said(e)}. Laki needs Screen Recording: System Settings › Privacy & Security`, async () => w, p.ws)
     return { path: s.path, app: w.app, title: w.title, width: w.width, height: w.height }
   }
   const sim = await booted()
   if (op === 'shot') {
     // at the screen's size in points: taps go by the picture
-    const s = await shot('xcrun', f => ['simctl', 'io', sim.udid, 'screenshot', f], e => `xcrun simctl: ${said(e)}`, () => simPoints(sim.udid))
+    const s = await shot('xcrun', f => ['simctl', 'io', sim.udid, 'screenshot', f], e => `xcrun simctl: ${said(e)}`, () => simPoints(sim.udid), p.ws)
     return { path: s.path, simulator: sim.name, ...(s.points && { note: "the picture's pixels are points: tap where you see it" }) }
   }
   if (op === 'tap') await idb('tap', sim.udid, num(p.x, 'x'), num(p.y, 'y'))

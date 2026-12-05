@@ -431,7 +431,7 @@ async function deliver(tab: string, m: TgMessage, heardText?: string) {
   const own = !f && !!ask && tgAnswers() && a?.tab === tab && a.key === JSON.stringify(ask.options)
   const o = own ? ask.options.find(x => String(x.n) === text || x.label.toLowerCase() === text.toLowerCase()) : undefined
   if (o) return void (await act('answer', { tab, n: o.n, label: o.label }), pickedFor(tab, `Picked: ${o.label}`))
-  if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name)}`
+  if (f) text = `${text ? `${text}\n` : ''}${await fileIn(f, !m.photo?.length && m.document?.file_name, t.workspace)}`
   if (!text) throw new Error('nothing to send')
   await act('send', { target: tab, text, whenIdle: true })
   if (ask) void sayIn(m, `Queued: ${esc(t.name)} asks something first (${tgAnswers() ? "reply to its question's message with a choice's number to answer it" : `${plainWhy()}: answer it on the Mac`}).`)
@@ -452,11 +452,11 @@ async function download(f: TgFile) {
   if (cut) throw new Error('over 20 MB')
   return { buf, path: got.file_path }
 }
-async function fileIn(f: TgFile, name: string | false | undefined) {
+async function fileIn(f: TgFile, name: string | false | undefined, ws?: string) {
   const { buf, path } = await download(f)
   const got = { file_path: path }
   const ext = extname(got.file_path).slice(1).toLowerCase()
-  return name || !['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext) ? fileSave({ name: name || basename(got.file_path), data: buf.toString('base64') }) : imageSave({ data: buf.toString('base64'), ext })
+  return name || !['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext) ? fileSave({ name: name || basename(got.file_path), data: buf.toString('base64'), ws }) : imageSave({ data: buf.toString('base64'), ext, ws })
 }
 // ---------- navigation by buttons (/menu): Projects › a project's workspaces › a workspace's card, each in the same
 // message (edited), ◀ ▶ a page of PAGE, ⬆ ⬇ the workspace before or after, ⬅ back up. A card: its agents' state and the

@@ -743,7 +743,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
     if (!fs.length) return false
     setKeeping(k => k + fs.length)
     for (const f of fs)
-      void keepFile(f, (data, ext) => daemon.call<string>('imageSave', { data, ext }), (data, name) => daemon.call<string>('fileSave', { data, name }))
+      void keepFile(f, (data, ext) => daemon.call<string>('imageSave', { data, ext, ws: api.ws }), (data, name) => daemon.call<string>('fileSave', { data, name, ws: api.ws }))
         .then(r => setText((latest.current = `${latest.current.replace(/\s+$/, '')}\n${ATTACH}${r.path}`.replace(/^\n/, ''))), e => setErr(`${f.name}: ${(e as Error).message}`))
         .finally(() => setKeeping(k => k - 1))
     return true

@@ -36,6 +36,7 @@ export type FileContent = { size: number; text?: string; image?: string; cut?: b
 export type Edit = { text: string; was: string }
 export const edited = (e?: Edit | null) => !!e && e.text !== e.was.replace(/\r\n/g, '\n')
 export type PanelApi = {
+  ws?: string // its workspace: a pasted picture or file kept in its folder (core's keepIn)
   files: (o?: { ignored?: boolean; under?: string }) => Promise<FileList> // under: an ignored folder's entries, one level
   annots?: () => Promise<Annotations> // P6: its extensions' notes on diff lines (widgetAnnotations), read again as annotAt changes
   annotAt?: number

@@ -1001,7 +1001,7 @@ export function App() {
         continue
       }
       try {
-        paths.push((await keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext }), (data, name) => api.call<string>('fileSave', { data, name }))).path)
+        paths.push((await keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: w.id }), (data, name) => api.call<string>('fileSave', { data, name, ws: w.id }))).path)
       } catch (e) {
         toast(`${f.name}: ${(e as Error).message}, not sent`)
       }
@@ -1649,7 +1649,8 @@ export function App() {
     comment: c => api.call('prComment', { ws: w.id, ...c }).then(() => (earn('comment'), toast(`Commented on PR #${w.pr?.number}`))),
     ...(view && aiOn(view.settings) && { promptBlame: (path: string, hunk: string, tab: string) => api.call<{ quote?: string }>('promptBlame', { ws: w.id, tab, hunk: { path, text: hunk } }) }),
     toAgent: (text, line, tab) => api.call('send', { target: tab ?? w.id, text, whenIdle: true, steer: true }).then(() => (line && earn('comment'), toast(`Sent to ${(tab && view?.tabs.find(t => t.id === tab)?.name) || 'the agent'}`))),
-    saveImage: data => api.call<string>('imageSave', { data, ext: 'png' }),
+    ws: w.id,
+    saveImage: data => api.call<string>('imageSave', { data, ext: 'png', ws: w.id }),
     proofShot: (turn, png) => api.call('proofShot', { ws: w.id, turn, png }),
     toPrompt: text => intoAgent(w.id, text),
     sourceGuess: words => api.call<string[]>('sourceGuess', { ws: w.id, words }).catch(() => []),

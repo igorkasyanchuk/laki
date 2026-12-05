@@ -700,7 +700,8 @@ but the worktree, `gitWrites`' folders, /tmp and $TMPDIR's folder, the agent's o
 account's folder, claude's status line folder; deny reads of Laki's whole data folder (`file-read-data` only: its files
 and listings, never a stat, so a worktree or storage folder in it is still walked to; trusted clients' tokens and any
 secret added later too), read back what it works in that's in it and `wrapReads` (claude's settings and plugin,
-opencode's folder, statusline.sh, pasted `images/` and `files/`), its own `mcp/<tab>.json`, `claude/notes/<tab>.md`
+opencode's folder, statusline.sh), its own workspace's pasted `images/<ws>/` and `files/<ws>/` (never another's) and the
+`_global` ones its first prompt names, each alone (`keptNamed`: the `LAKI_ARG_*` env), its own `mcp/<tab>.json`, `claude/notes/<tab>.md`
 (Laki's note, `--append-system-prompt-file`) and `codex/notes/<tab>.md` (the memory `codexMemory` names), its account's folder and its project's
 checkout (a repo in the data folder, the sample: git reads its `.git`); then deny reads of
 `SECRET_HOME` and every other agent's folders (as `file-read*` and `file-read-data` both: macOS gives a `file-read-data`

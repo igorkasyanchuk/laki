@@ -19,15 +19,15 @@ import { ranOf, scriptLog } from './scriptLogs.ts'
 import { claudeShared, sharedFor as skillsShared, shareOn } from './shareSkills.ts'
 import type { GateMode } from '../shared/browserRisk.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY } from '../shared/ask.ts'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { logTail, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, keyEvent, MASK, type TurnMark, type DigestRow, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, agentVars, ANSWER_WHY, answerOk, API,
-  type Doctor, doctorRows, doctorText, EFFORTS, FAST, FILE_MAX, GOAL_SAYS, type GoalState, fillVars, type Card, type ClosedTab, flowsOn, type Gate,
-  type GateHeld, IMAGE_DAYS, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permArgs, permInArgs,
+  type Doctor, doctorRows, doctorText, EFFORTS, FAST, GOAL_SAYS, type GoalState, fillVars, type Card, type ClosedTab, flowsOn, type Gate,
+  type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permArgs, permInArgs,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, type Net, NET_OK, NET_NO, NET_HOST, netList, type PR, type PRAllow, prAllows, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
@@ -103,6 +103,8 @@ export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf
 import { gitGuard, gitTampered, gitWrites } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
+import { imageSave } from './pasted.ts'
+export { fileSave, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
 export { chatFile, KEPT_META, keptChat, keptOnly, keptRoot, rmStorage, storageFull, storageInfo, storageOf, storageRoot, storageTidy } from './storage.ts' // a workspace's storage folder (storage.ts), as other modules import them from here
 
 export const run = promisify(execFile)
@@ -2713,31 +2715,6 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
   return w
 }
 
-// a pasted image, kept for an agent's prompt (by its path)
-// pasted images and attached files (fileSave's folders) older than settings.imageDays (Settings › AI; unset: IMAGE_DAYS)
-// go: as one is saved, and hourly
-export function imagesTidy() {
-  const days = Number(state.settings?.imageDays) >= 1 ? Number(state.settings!.imageDays) : IMAGE_DAYS
-  const held = new Set(state.todos?.flatMap(t => t.images ?? []).flatMap(p => [basename(p), basename(dirname(p))])) // a to-do's: kept until it starts (an image by its name, a file by its folder)
-  for (const sub of ['images', 'files']) {
-    let names: string[] = []
-    try {
-      names = readdirSync(join(dir, sub))
-    } catch {}
-    for (const f of names) if (Number(f.split('-')[0]) < Date.now() - days * 86400e3 && !held.has(f)) rmSync(join(dir, sub, f), { force: true, recursive: true })
-  }
-}
-export function imageSave(o: { data: string; ext?: string }) {
-  const ext = ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(o.ext ?? '') ? o.ext : 'png'
-  const buf = Buffer.from(o.data, 'base64')
-  if (!buf.length || buf.length > 20 << 20) throw new Error('an image up to 20 MB')
-  const images = join(dir, 'images')
-  mkdirSync(images, { recursive: true })
-  imagesTidy()
-  const path = join(images, `${Date.now()}-${randomUUID().slice(0, 6)}.${ext}`)
-  writeFileSync(path, buf)
-  return path
-}
 // Settings › Appearance › Background image: one picture behind the window, <data>/background/<ms>.<ext> (the one before
 // goes; no data: none). settings.background.file names it, so each window loads it again (bgGet) as it changes
 const BG_FILE = /^\d+\.(png|jpe?g|gif|webp)$/
@@ -2763,26 +2740,6 @@ export function bgGet() {
   if (!path || !existsSync(path)) return null
   const ext = f!.split('.').pop()
   return `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${readFileSync(path).toString('base64')}`
-}
-// any other file attached to a prompt (PromptInput's chips): <data>/files/<ms>-<hex>/<its name>, a folder each so the
-// name stays as it was (0700, the file 0600); its path goes into the prompt. The name: its last part only, no control
-// or bidi characters, never '', '.' or '..', cut to 200 bytes with its extension kept
-function fileName(n: unknown) {
-  let s = String(n ?? '').split(/[/\\]/).pop()!.replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, '').trim()
-  if (/^\.*$/.test(s)) s = 'file'
-  const ext = extname(s).length <= 16 ? extname(s) : ''
-  while (Buffer.byteLength(s) > 200) s = [...s.slice(0, s.length - ext.length)].slice(0, -1).join('') + ext
-  return s
-}
-export function fileSave(o: { name: string; data: string }) {
-  const buf = typeof o?.data === 'string' ? Buffer.from(o.data, 'base64') : null
-  if (!buf || buf.length > FILE_MAX) throw new Error('a file up to 25 MB')
-  imagesTidy()
-  const at = join(dir, 'files', `${Date.now()}-${randomUUID().slice(0, 6)}`)
-  mkdirSync(at, { recursive: true, mode: 0o700 })
-  const path = join(at, fileName(o.name))
-  writeFileSync(path, buf, { mode: 0o600 })
-  return path
 }
 
 // a new workspace first in its project's sidebar ('top'), or first under one of its seps (its id; one gone since: the
@@ -5484,7 +5441,7 @@ export async function browse(p: BrowseIn) {
   })
   if (!r.ok) throw new Error(r.error || 'the agent browser failed')
   if (p.op !== 'screenshot') return r.result
-  return { url: r.result.url, path: imageSave({ data: r.result.png, ext: 'png' }), ...(r.result.viewport && { viewport: r.result.viewport }) }
+  return { url: r.result.url, path: imageSave({ data: r.result.png, ext: 'png', ws: ws.id }), ...(r.result.viewport && { viewport: r.result.viewport }) }
 }
 // the app's answer to a browse or a timer event, by its req
 export function browseDone(p: { id: string; ok: boolean; result?: any; error?: string }) {

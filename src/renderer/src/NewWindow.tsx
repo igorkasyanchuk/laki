@@ -270,6 +270,7 @@ export function QuickWindow() {
   const targets = targetsOf(view, pick)
   const at = Math.max(0, targets.findIndex(x => keyOf(x) === pick)) // gone (its workspace archived): the first
   const t = targets[at]
+  const keepWs = t?.kind === 'send' ? view?.tabs.find(x => x.id === t.tab)?.workspace : undefined // a pasted picture in that workspace's folder (a new one's: _global, its first prompt names it)
   const turn = (d: number) => targets.length && setPick(keyOf(targets[(at + d + targets.length) % targets.length]))
   // "@word " at the start: the target whose name has it, the word taken out
   const change = (v: string) => {
@@ -326,8 +327,8 @@ export function QuickWindow() {
         onChange={change}
         images={images}
         onImages={setImages}
-        save={(data, ext) => api.call<string>('imageSave', { data, ext })}
-        saveFile={(data, name) => api.call<string>('fileSave', { data, name })}
+        save={(data, ext) => api.call<string>('imageSave', { data, ext, ws: keepWs })}
+        saveFile={(data, name) => api.call<string>('fileSave', { data, name, ws: keepWs })}
         onBusy={setSaving}
         onSubmit={send}
         enter
@@ -451,7 +452,8 @@ export function PanelWindow() {
     comment: c => api.call('prComment', { ws, ...c }).then(() => toast(`Commented on PR #${w.pr?.number}`)),
     ...(aiOn(view.settings) && { promptBlame: (path: string, hunk: string, tab: string) => api.call<{ quote?: string }>('promptBlame', { ws, tab, hunk: { path, text: hunk } }) }),
     toAgent: (text, _line, to) => api.call('send', { target: to ?? ws, text, whenIdle: true, steer: true }).then(() => toast(`Sent to ${(to && view.tabs.find(t => t.id === to)?.name) || 'the agent'}`)),
-    saveImage: data => api.call<string>('imageSave', { data, ext: 'png' }),
+    ws,
+    saveImage: data => api.call<string>('imageSave', { data, ext: 'png', ws }),
     toPrompt: text => api.call('send', { target: agentTabs[0]?.id ?? ws, text, enter: false }),
     sourceGuess: words => api.call<string[]>('sourceGuess', { ws, words }).catch(() => []),
     sim: p => api.call('sim', p),

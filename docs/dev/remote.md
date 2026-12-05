@@ -28,8 +28,8 @@ A project with `host` (`projectAdd` `host:path`, `REMOTE` in `shared/types.ts`: 
 - `.laki.json` there: `hostCfg` (null: none), the project's folder's, read by `readHostCfg`/`readHostCfgs` (project add, `wsNew`, `wsRestore`,
   a tab's start when not read yet, each PR scan: `hostSync`, which also follows the branch); `projectConfig` reads the
   cache. `wsArchive` needs the host up (teardown there would fail quietly); `diff` gets new files' diffs in one call.
-- `toHost` copies the images a prompt or `send` names (`<data>/images/…`) to the host and rewrites their paths, and
-  attached files by their folder (`<data>/files/<id>/`: the one file in it to the same name there, only the folder
+- `toHost` copies the images a prompt or `send` names (`<data>/images/[<ws>/]…`) to the host and rewrites their paths, and
+  attached files by their folder (`<data>/files/[<ws>/]<id>/`: the one file in it to the same name there, only the folder
   rewritten, so a quoted name with spaces stays whole) (`textFor`, `typeInto` takes a promise). `files`, `fileRead` (`hostFileRead`: base64), `fileNew`, `diff`, stats run
   there; `openIn` opens `vscode|cursor|windsurf://vscode-remote/ssh-remote+<host><path>`, other apps refuse.
 - Not there (ponytail): `copyIncludes`, port scans (`scanPorts` sees none), new files' lines in `stat`, a local

@@ -204,7 +204,7 @@ exit 0
   }
   // the CLI's verbs; anything else is still a tab's screen
   assert.equal((await rig.cli('screen', 'tap', '5', '6')).out.trim(), 'ok')
-  assert.match((await rig.cli('screen', 'shot')).out, /\/images\/\d+-\w+\.png/)
+  assert.match((await rig.cli('screen', 'shot')).out, /\/images\/(_global\/)?\d+-\w+\.png/)
   assert.match((await rig.cli('screen', 'nope')).err, /no workspace|not found|no tab/i)
 })
 

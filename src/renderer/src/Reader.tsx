@@ -553,7 +553,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
               const el = e.currentTarget
               const [a, b, was] = [el.selectionStart, el.selectionEnd, el.value]
               const put = (s: string) => setText(v => (v === was ? `${v.slice(0, a)}${a && !/\s$/.test(v.slice(0, a)) ? ' ' : ''}${s}${v.slice(b)}` : `${v}${v && !/\s$/.test(v) ? ' ' : ''}${s}`)) // typed in meanwhile: at the end
-              void keepFile(pastedFile(t), () => Promise.reject(new Error('text only')), (data, name) => daemon.call<string>('fileSave', { data, name })).then(
+              void keepFile(pastedFile(t), () => Promise.reject(new Error('text only')), (data, name) => daemon.call<string>('fileSave', { data, name, ws: tab.workspace })).then(
                 k => put(`[pasted text, ${linesOf(t)} lines: ${k.path}] `),
                 () => put(t), // not kept: as text, as before
               )

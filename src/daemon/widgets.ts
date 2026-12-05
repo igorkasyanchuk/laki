@@ -1587,7 +1587,7 @@ function filesOut(w: Entry, raw: unknown, ws: Workspace | undefined, action: str
       const st = statSync(real)
       if (!st.isFile() || !roots.some(r => within(r, real))) throw 0
       const ext = IMG_EXT.exec(real)?.[1].toLowerCase()
-      out.push(ext && st.size <= 20 << 20 ? { path: imageSave({ data: readFileSync(real).toString('base64'), ext }), image: true, size: st.size } : { path: real, size: st.size })
+      out.push(ext && st.size <= 20 << 20 ? { path: imageSave({ data: readFileSync(real).toString('base64'), ext, ws: ws?.id }), image: true, size: st.size } : { path: real, size: st.size })
     } catch {
       bad.push(typeof f === 'string' ? f : JSON.stringify(f))
     }

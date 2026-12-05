@@ -1,0 +1,67 @@
+// Pasted pictures and attached files (a prompt box's, a terminal's, Telegram's, an agent's screenshot): kept in
+// <data>/images and <data>/files, each in its workspace's folder, and tidied by age: moved out of core.ts as they were
+// (test/docs.test.ts CORE_MAX); core re-exports them. In core's cycle: nothing here reads another module's binding as it
+// loads (test/load-order.test.ts)
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join } from 'node:path'
+import { FILE_MAX, IMAGE_DAYS } from '../shared/types.ts'
+import { state } from './core.ts'
+import { dir } from './dir.ts'
+
+// a pasted image, kept for an agent's prompt (by its path)
+// pasted images and attached files (fileSave's folders) older than settings.imageDays (Settings › AI; unset: IMAGE_DAYS)
+// go: as one is saved, and hourly
+// each in its workspace's folder (images/<ws>/, files/<ws>/: a wrapped agent reads its own workspace's only, wrapBox.ts),
+// one for none (_global: a new workspace's or a to-do's, Laki AI's); dated by its name (<ms>-<hex>), one level down
+// too, a folder from before (images/<ms>-<hex>.png at the top) as it was
+const DATED = /^\d{10,}-/
+export const keepIn = (sub: 'images' | 'files', ws?: unknown) => join(dir, sub, typeof ws === 'string' && state.workspaces.some(w => w.id === ws) ? ws : '_global')
+export function imagesTidy() {
+  const days = Number(state.settings?.imageDays) >= 1 ? Number(state.settings!.imageDays) : IMAGE_DAYS
+  const held = new Set(state.todos?.flatMap(t => t.images ?? []).flatMap(p => [basename(p), basename(dirname(p))])) // a to-do's: kept until it starts (an image by its name, a file by its folder)
+  const ls = (d: string) => {
+    try {
+      return readdirSync(d, { withFileTypes: true })
+    } catch {
+      return []
+    }
+  }
+  const tidy = (d: string, top: boolean) => {
+    for (const f of ls(d))
+      if (DATED.test(f.name)) Number(f.name.split('-')[0]) < Date.now() - days * 86400e3 && !held.has(f.name) && rmSync(join(d, f.name), { force: true, recursive: true })
+      else if (top && f.isDirectory()) tidy(join(d, f.name), false) // a workspace's folder (never followed: a link isn't one)
+  }
+  for (const sub of ['images', 'files']) tidy(join(dir, sub), true)
+}
+export function imageSave(o: { data: string; ext?: string; ws?: string }) {
+  const ext = ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(o.ext ?? '') ? o.ext : 'png'
+  const buf = Buffer.from(o.data, 'base64')
+  if (!buf.length || buf.length > 20 << 20) throw new Error('an image up to 20 MB')
+  const images = keepIn('images', o.ws)
+  mkdirSync(images, { recursive: true, mode: 0o700 })
+  imagesTidy()
+  const path = join(images, `${Date.now()}-${randomUUID().slice(0, 6)}.${ext}`)
+  writeFileSync(path, buf)
+  return path
+}
+// any other file attached to a prompt (PromptInput's chips): <data>/files/<ws>/<ms>-<hex>/<its name>, a folder each so the
+// name stays as it was (0700, the file 0600); its path goes into the prompt. The name: its last part only, no control
+// or bidi characters, never '', '.' or '..', cut to 200 bytes with its extension kept
+function fileName(n: unknown) {
+  let s = String(n ?? '').split(/[/\\]/).pop()!.replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, '').trim()
+  if (/^\.*$/.test(s)) s = 'file'
+  const ext = extname(s).length <= 16 ? extname(s) : ''
+  while (Buffer.byteLength(s) > 200) s = [...s.slice(0, s.length - ext.length)].slice(0, -1).join('') + ext
+  return s
+}
+export function fileSave(o: { name: string; data: string; ws?: string }) {
+  const buf = typeof o?.data === 'string' ? Buffer.from(o.data, 'base64') : null
+  if (!buf || buf.length > FILE_MAX) throw new Error('a file up to 25 MB')
+  imagesTidy()
+  const at = join(keepIn('files', o.ws), `${Date.now()}-${randomUUID().slice(0, 6)}`)
+  mkdirSync(at, { recursive: true, mode: 0o700 })
+  const path = join(at, fileName(o.name))
+  writeFileSync(path, buf, { mode: 0o600 })
+  return path
+}

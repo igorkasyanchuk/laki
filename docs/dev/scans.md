@@ -274,11 +274,13 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
   Messages go to the first live claude/codex tab with `send({ whenIdle })`. Each starts with `prPrompt`: the
   `settings.prPrompts` text for ci, review or conflict, else `PR_PROMPTS` (`shared/types.ts`), `{{pr}}`, `{{url}}`,
   `{{base}}` filled in; the checks' logs or the threads follow. Info's send buttons use the same.
-- Images pasted into a prompt: `imageSave` writes them to `<data>/images/`; the prompt gets their paths. Any other file
-  (`fileSave`: `name`, `data` base64, `FILE_MAX` 25 MB, an empty one too) goes to `<data>/files/<ms>-<hex>/<its name>`
+- Images pasted into a prompt: `imageSave` writes them to `<data>/images/<ws>/` (its `ws`, a workspace's id; none or
+  another: `_global`: core's `keepIn`); the prompt gets their paths. Any other file
+  (`fileSave`: `name`, `data` base64, `ws`, `FILE_MAX` 25 MB, an empty one too) goes to `<data>/files/<ws>/<ms>-<hex>/<its name>`
   (the folder 0700, the file 0600; `fileName`: its last part, no control or bidi characters, never '', '.' or '..', 200
   bytes at most, its extension kept), its path back. 25 MB is 33 in base64: the socket's `maxPayload` is 34 MB, `/rpc`
-  stays at 16 (the app's go over the socket). `imagesTidy` (at each save and hourly) deletes the ones older than
+  stays at 16 (the app's go over the socket). `imagesTidy` (at each save and hourly; in each workspace's folder too, and
+  the top level's from before, by their dated names: `DATED`) deletes the ones older than
   `settings.imageDays` (Settings › AI › *Pasted images*; unset: `IMAGE_DAYS`, 30), Laki AI's chats' too, and the files'
   folders; a waiting to-do's stay (an image by its name, a file by its folder). Laki AI never takes a file: `imageOk`
   reads `<data>/images` only.
