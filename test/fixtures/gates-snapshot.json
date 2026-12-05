@@ -326,6 +326,7 @@
   "wsPeek",
   "wsRepair",
   "wsRestack",
+  "wsRestore",
   "wsRm",
   "wsSet",
   "wsSpend",
@@ -446,8 +447,7 @@
   "widgetTools",
   "widgetTrash",
   "widgetWhat",
-  "worktreeList",
-  "wsRestore"
+  "worktreeList"
  ],
  "ANSWER": [
   "accounts",
@@ -1151,8 +1151,7 @@
   "widgetWhat",
   "widgetWrite",
   "worktreeList",
-  "wsArchive",
-  "wsRestore"
+  "wsArchive"
  ],
  "AGENT_OWN": [
   "aiAsk",
@@ -1227,6 +1226,7 @@
   "wsFork",
   "wsNew",
   "wsPeek",
+  "wsRestore",
   "wsRm",
   "wsSet",
   "wsSpend",

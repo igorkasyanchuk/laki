@@ -639,3 +639,28 @@ test("an agent stops its own workspace's share and tunnel, takes back its own Al
   assert.equal((await rig.rpc('flowStop', { id: theirs.id })).status, 'stopped', 'yours: any')
   await rig.rpc('flowForget', { id: theirs.id })
 })
+
+test("wsRestore: a sandboxed agent's refused; another's asks the user (a worker it started: not); Recording mode's hidden one is none", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two' })
+  const from = { ws: one.id, tab: (await until(() => rig.tab(one.id))).id }
+  const worker = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'worker', caller: from })
+  const boxed = await rig.rpc('tabNew', { ws: one.id, preset: 'claude', sandbox: true, perm: '' })
+  for (const w of [two, worker]) await rig.rpc('wsArchive', { id: w.id })
+  await assert.rejects(rig.rpc('wsRestore', { id: two.id, from: { ws: one.id, tab: boxed.id } }), /a sandboxed agent can't restore a workspace/)
+  await assert.rejects(rig.rpc('wsRestore', { id: two.id, from }), /says yes in Laki's window, and it isn't open/)
+  assert.ok(!(await rig.rpc('wsRestore', { id: worker.id, from })).archived, 'its own worker: unasked')
+  // Recording mode: a private one is none, in a missing one's words, before any question
+  await rig.rpc('wsSet', { id: two.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  await assert.rejects(rig.rpc('wsRestore', { id: two.id, from }), new RegExp(`no workspace ${two.id}`))
+  await rig.rpc('settingsSet', { recording: false })
+  const app = await connect(rig)
+  const going = rig.rpc('wsRestore', { id: two.id, from })
+  const ask = await until(() => app.events.find(m => m.ev === 'toolAsk' && m.cross === 'remove'), 'asked in the app')
+  assert.match(ask.target, /restore the workspace two/)
+  await rig.rpc('widgetToolAnswer', { req: ask.req, allow: 'once' })
+  assert.ok(!(await going).archived)
+})

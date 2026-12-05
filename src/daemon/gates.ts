@@ -450,7 +450,7 @@ export const GATES: Record<string, Gate> = {
   wsPeek: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'id' } },
   wsRepair: { who: 'from', agent: { no: 'repair a broken worktree (you do, from its card)' }, remote: 'no' },
   wsRestack: { who: 'from', agent: { no: 'move a stacked workspace onto its new base and push it again (the user does: its next step)' }, remote: 'full' },
-  wsRestore: { who: 'open', agent: 'ok', remote: 'full' },
+  wsRestore: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: a worker's it started as it is, another asks you (main.ts restoreAsk); none sandboxed (boxNo)
   wsRm: { who: 'from', agent: 'own', remote: 'full', client: { scope: 'remove', ws: 'id' } },
   wsSet: { who: 'from', agent: 'own', remote: 'answer' },
   wsSpend: { who: 'from', agent: 'own', remote: 'answer', read: true },

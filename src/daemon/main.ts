@@ -639,7 +639,7 @@ const api = {
   browserGateLog: () => gateLog(), // #8: Settings › Browsers' recent decisions
   timer: (p: In<typeof core.timer>) => core.timer(p),
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p),
-  wsRestore: p => core.wsRestore(p.id).then(core.wsOut),
+  wsRestore: async p => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
   wsFork: p => core.wsFork(p.id),
   tabNew: async ({ caller, from, run: _run, hops: _hops, cwd: _cwd, cwdOf, ...p }) => { // run, hops: a workflow run's (core.Cause), never an RPC's; cwd: only cwdOf's shell's
     const by = core.agentCaller(caller) ?? core.saidFrom(from) // as wsNew's (byCaller)
@@ -1615,6 +1615,7 @@ function boxNo(method: string, p: Params) {
   if (method === 'wsUpdate') no('update a branch through Laki (the merge and its git hooks run outside its sandbox)')
   if (method === 'projectAdd') no('add a project (a repo it made, its hooks and config run as you once a workspace starts there)')
   if (method === 'tabReopen') no('reopen a closed tab (a terminal, or an agent outside its sandbox)')
+  if (method === 'wsRestore') no('restore a workspace (its tabs start again as they were, terminals and their profiles too)')
   if (FILE_EDITS.has(method)) no('change files through Laki (the daemon writes them, not its sandbox)')
   if (method === 'wsRm' || method === 'projectRm' || method === 'scheduleRm') no(`remove a ${method === 'wsRm' ? 'workspace' : method === 'projectRm' ? 'project' : 'scheduled task'}`)
   if (method === 'send' || method === 'input') {
@@ -1951,6 +1952,17 @@ async function renameAsk(p: any) {
   if (!w?.named || !p.asked || !String(q.name ?? '').trim() || q.auto) return q // no --asked: core's refusal says how
   await rmAsk(p, `rename the workspace ${w.name ?? w.id} to ${String(q.name).trim().slice(0, 80)}`, 'You named it, so its name stays unless you say so.')
   return { ...q, asked: true }
+}
+// an agent's restore of an archived workspace: its tabs start again as they were (their profiles, terminals, its .env
+// copied back), so the user says yes first, unless it's a worker it started itself. Recording mode's hidden one is none
+async function restoreAsk(p: Params) {
+  const me = core.agentCaller(p.from)
+  if (!me) return
+  const ref = String(p.id ?? '')
+  const ws = core.findWs(ref)
+  hiddenNo(me, ws, ref)
+  if (ws.from === me || !ws.archived) return
+  await rmAsk(p, `restore the workspace ${ws.name ?? ws.id}`, 'Its tabs start again as they were archived: its agents in their own modes, its terminals too.')
 }
 async function wsRmAsk(p: Params) {
   const by = core.agentCaller(p.from)
