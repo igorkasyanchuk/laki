@@ -209,9 +209,11 @@ async function readResource(uri: unknown) {
 }
 
 // ---------- live: tools/list_changed as the extensions' tools change, notifications/resources/updated as a subscribed
-// workspace's plan or diff does. A look every WATCH_MS while a daemon runs (never one started for it): laki mcp has no
-// event socket (a tab's token reaches /rpc only), so the view and widgetTools, as laki_wait looks.
-// ponytail: a look every 5 s, not the daemon's events; a diff by its stat (lines, files, dirty, ahead): an edit that keeps
+// workspace's plan or diff does. Subscribed: the daemon's viewTick, long-polled (a number that moves as the view may have:
+// core.ts viewWait), then the view, 250 ms at least between looks; laki mcp has no event socket of its own (one would
+// count as a window's: asks, sleep and Done decide by them). The extensions' tools, and the resources on a daemon without
+// viewTick: a look every WATCH_MS while a daemon runs (never one started for it).
+// ponytail: the extensions' tools by a look every 5 s; a diff by its stat (lines, files, dirty, ahead): an edit that keeps
 // all of them gets no notice until the next one changes it
 const WATCH_MS = Number(process.env.LAKI_MCP_WATCH_MS) || 5000
 const subs = new Map<string, string | undefined>() // a subscribed uri → what it was at the last look
@@ -219,14 +221,17 @@ let extWas: string | undefined
 const extKey = async () => [...extNames(client ? [] : await extTools()).keys()].sort().join(' ')
 const markOf = (v: View, id: string, what: string) => (what === 'plan' ? planMd(v.tabs.filter(t => t.workspace === id)) : JSON.stringify((({ conflicts: _, ...s }) => s)(v.workspaces.find(w => w.id === id)?.stat ?? ({} as never))))
 let looking = false
-async function look(send: (o: object) => void) {
+let ticks: boolean | undefined // the daemon answers viewTick: true while follow() runs on it, false on one without it
+async function look(send: (o: object) => void, ext = true) {
   if (looking || !(await live())) return
   looking = true
   try {
-    const k = await extKey()
-    if (extWas !== undefined && k !== extWas) changed()
-    extWas = k
-    if (!subs.size) return
+    if (ext) {
+      const k = await extKey()
+      if (extWas !== undefined && k !== extWas) changed()
+      extWas = k
+    }
+    if (!subs.size || (ext && ticks)) return
     const v = await viewOf()
     for (const [uri, was] of subs) {
       const [, , id, what] = RES.exec(uri)!
@@ -239,6 +244,39 @@ async function look(send: (o: object) => void) {
     looking = false
   }
 }
+const nap = (ms: number) => new Promise(ok => setTimeout(ok, ms).unref())
+let following = false
+async function follow() {
+  if (following || ticks === false) return
+  following = true
+  let seq = -1 // none yet: the first answer is now's
+  try {
+    while (subs.size) {
+      let r: { seq: number }
+      try {
+        if (!(await live())) throw new Error('no daemon')
+        r = await own<{ seq: number }>('viewTick', { after: seq, wait: 20 }, 30000)
+        ticks = true
+      } catch (e) {
+        ticks = (e as Error).message === 'unknown method viewTick' ? false : undefined // an older daemon: the looks every WATCH_MS
+        if (ticks === false) return
+        seq = -1
+        await nap(WATCH_MS)
+        continue
+      }
+      if (r.seq === seq) continue
+      const first = seq === -1
+      seq = r.seq
+      if (first) continue
+      while (looking) await nap(50)
+      await look(out, false)
+      await nap(250) // 4 looks a second at most while agents work
+    }
+  } finally {
+    following = false
+    if (ticks) ticks = undefined
+  }
+}
 async function subscribe(uri: unknown, on: boolean) {
   const u = String(uri ?? '')
   const m = RES.exec(u)
@@ -248,6 +286,7 @@ async function subscribe(uri: unknown, on: boolean) {
   const v = (await live()) ? await viewOf() : undefined
   if (v && !v.workspaces.some(w => w.id === m[2])) throw new Error(`no workspace ${m[2]}`) // one it can't see either
   subs.set(u, v && markOf(v, m[2], m[3])) // as it is now: a change from here on
+  void follow()
 }
 
 async function answer(m: any): Promise<object | undefined> {
@@ -311,7 +350,7 @@ export function mcp(every = false) {
   const send = (o: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
   out = send
   changed = () => send({ method: 'notifications/tools/list_changed' })
-  if (!process.env.LAKI_PERM_EXT) setInterval(() => void look(send), WATCH_MS).unref() // watch: the extensions' tools, subscribed resources
+  if (!process.env.LAKI_PERM_EXT) setInterval(() => void look(send), WATCH_MS).unref() // watch: the extensions' tools, and subscribed resources without viewTick
   const busy = new Set<Promise<unknown>>()
   const going = new Map<unknown, AbortController>() // the requests being answered, by id
   const lines = createInterface({ input: process.stdin })

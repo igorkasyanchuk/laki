@@ -400,6 +400,7 @@ export const GATES: Record<string, Gate> = {
   usage: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   usageDays: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   view: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  viewTick: { who: 'open', agent: 'ok', remote: 'answer', read: true, client: { scope: 'read', ws: null } },
   voiceModels: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   voiceSuggest: { who: 'from', agent: { no: "read words from the user's prompts" }, remote: 'no' },
   voiceText: { who: 'from', agent: { no: "use the user's voice transcription" }, remote: 'answer', telegram: 'answer' }, // answer: the mic on the phone's prompt boxes (Reader's too), your words written down, nothing sent; telegram: a voice note heard

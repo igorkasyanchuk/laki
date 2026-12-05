@@ -1065,10 +1065,22 @@ export function hello(c: Conn) {
   c.sent = undefined
   c.send({ ev: 'state', view: view() })
 }
+// laki mcp's subscriptions (viewTick): a number that moves as the view may have, long-polled; no WebSocket client of its
+// own (one would count in clients: asks, sleep and Done decide by it)
+let viewSeq = 0
+const viewWaits = new Set<() => void>()
+export const viewWait = (after: number, ms: number) => new Promise<{ seq: number }>(ok => {
+  if (after !== viewSeq || !ms) return ok({ seq: viewSeq })
+  const f = () => (clearTimeout(t), viewWaits.delete(f), ok({ seq: viewSeq }))
+  const t = setTimeout(f, ms)
+  viewWaits.add(f)
+})
 export function changed() {
   if (pending) return
   pending = setTimeout(() => {
     pending = null
+    viewSeq++
+    for (const f of [...viewWaits]) f()
     const v = view()
     for (const t of v.tabs) rtOf(t.id).askKey = JSON.stringify(t.ask ?? null) // what the clients were given
     prune() // a pushed ask answered or gone: its Telegram message says so now

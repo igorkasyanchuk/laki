@@ -677,6 +677,11 @@ window: it can run the agent browser). Tabs on screen in a focused window get no
   An agent's tab (`from`) gets its own workspace's only; Recording mode leaves private workspaces' out; remote access
   can't (REMOTE_NO). The CLI loops on it (`--once`, `--timeout`: exit 3), never starting a daemon. Not the WebSocket:
   that one carries the whole view, and the CLI has no client for it.
+- `viewTick` (`{ after?, wait? }`): `{ seq }`, a number core.ts `changed()` moves each time the view may have (every
+  call of it, before its 30 ms debounce sends anything), long-polled (`viewWait`: `wait` seconds, 25 at most, while
+  `seq` is still `after`; an `after` that isn't now's, or none, answers at once). `laki mcp`'s subscribed resources wait
+  on it, then read `state` as they may; never a WebSocket client (one counts in `clients`: asks, sleep and Done decide
+  by them). A number only: open to agents, a trusted client and remote access (its reads).
 - `chatSearch` (`{ q, limit?, tools? }`, meters.ts; API 181, `chat.search`): Search chats. Every claude and codex
   transcript Laki knows (each workspace's agent tabs, an archived one's too, and `closed`'s with a `resumeId`; a host's
   left out), newest file first, read through `readline` a line at a time; a line without q's longest plain word isn't
@@ -719,9 +724,10 @@ hold (Recording mode's `hiddenNo`: `diff` is in `RECORDED` with `turnList` and `
 (Settings' and the caller's project's), `promptArgs` (prompt, then each `{{name}}` that isn't a date), `prompts/get` fills
 with `templated` as the new-workspace page does, one user message; read-only (`test/cli-more.test.ts`). Live (`watch`,
 `test/mcp.test.ts`): `capabilities.resources.subscribe`; `resources/subscribe` and `unsubscribe` take a workspace's diff
-or plan (memory refused); a look every `LAKI_MCP_WATCH_MS` (5 s) while a daemon runs (never starts one; `look`) sends
-`notifications/resources/updated` when one's mark changed (the plan's `planMd`, the diff's `stat` but conflicts: an edit
-that keeps its numbers waits for the next) and `notifications/tools/list_changed` when `extNames(extTools())` did (since
+or plan (memory refused); while one is subscribed, `follow` long-polls `viewTick` (never starts a daemon) and, as its
+`seq` moves, `look` reads the view (250 ms at least between looks; a daemon without `viewTick`: a look every
+`LAKI_MCP_WATCH_MS`, 5 s, as before) and sends `notifications/resources/updated` when one's mark changed (the plan's `planMd`, the diff's `stat` but conflicts: an edit
+that keeps its numbers waits for the next) and, a look every `LAKI_MCP_WATCH_MS`, `notifications/tools/list_changed` when `extNames(extTools())` did (since
 the client's last `tools/list`); `listChanged` advertised for every client but a trusted one (no extension tools). Each tool is
 one or two `rpc` calls (`shared/tools.ts` `tools(rpc)`: Laki AI passes the daemon's own); none deletes, archives or ships.
 `laki_wait` (A5) is `laki wait`'s `waitTabs` (`state` every 3 s until no named agent tab runs or has a queue), capped at
@@ -1081,8 +1087,12 @@ headers: never argv): `id` the server's command, args and env hashed, `key` an H
 Origin check: any Origin is refused (403), a key that isn't the tab's or a server this tab isn't given is 404, GET is
 405, DELETE 200. A POST's JSON-RPC message or batch: `initialize` answered from the daemon's own initialize of the
 server (once per process), `ping` here, `notifications/initialized` dropped, any other request passed on with an id of
-the daemon's and answered `application/json` (`mcp-session-id: laki-<tab>`), an agent's notification dropped (202: a cancel names the agent's own ids). The
-server's own requests are refused (-32601), its notifications dropped. `sandbox` (a shared one's, macOS): its process
+the daemon's and answered `application/json` (`mcp-session-id: laki-<tab>`), an agent's notification dropped (202: a cancel names the agent's own ids). A
+`tools/call` alone with `_meta.progressToken`, from an agent that accepts `text/event-stream`: answered as an SSE stream
+(`event: message`, one JSON-RPC message per `data:`), the server's `notifications/progress` for it (sent on with a token of
+the daemon's, `laki-<n>`, the agent's put back) and its `notifications/message` while it runs (to every such call running
+then), then the answer, and the stream ends (`test/mcp-share.test.ts`). The
+server's own requests are refused (-32601), its other notifications dropped (`tools/list_changed` logged). `sandbox` (a shared one's, macOS): its process
 under `sandbox-exec` with shared/wrap.ts' `mcpProfile` (no read of `SECRET_HOME`, other agents' settings or a file in
 the data folder, no unix socket there), so a wrapped agent can't reach those through it; switched, the process starts
 again at the same URL; off a Mac, or sandbox-exec gone, it doesn't start (502). Diagnostics' *Shared MCP servers* line

@@ -1,6 +1,7 @@
 // laki mcp, live (src/cli/mcp.ts watch): notifications/tools/list_changed as an extension's tools come or go, and
 // resources/subscribe: notifications/resources/updated as a subscribed workspace's plan changes, none after
-// unsubscribe; memory can't be subscribed to. Over stdio, a look every LAKI_MCP_WATCH_MS
+// unsubscribe; memory can't be subscribed to. Over stdio: the extensions' tools by a look every LAKI_MCP_WATCH_MS, the
+// resources by the daemon's viewTick (told within 500 ms with no looks at all)
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -71,4 +72,28 @@ test('laki mcp tells its client: tools/list_changed as an extension with a tool 
   await until(async () => (await agent())?.plan?.items.length === 4, 'the plan changed again')
   await sleep(700)
   assert.equal(c.said('notifications/resources/updated').length, n)
+})
+
+test('laki mcp: a subscribed plan is told as it changes, by the daemon (viewTick), not by a look every few seconds', async t => {
+  const rig = await fresh(t)
+  rig.env.LAKI_MCP_WATCH_MS = '600000' // no looks: only viewTick can tell it
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'todo Read;Fix;Test' })
+  const agent = async () => (await rig.rpc('state')).tabs.find((x: { workspace: string; kind: string }) => x.workspace === ws.id && x.kind === 'agent')
+  await until(async () => (await agent())?.plan?.items.length === 3, 'its plan')
+  assert.equal(typeof (await rig.rpc('viewTick', { after: -1, wait: 20 })).seq, 'number') // an after that isn't now's: answered at once
+  const c = client(rig, t)
+  c.send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } })
+  await c.answer(0)
+  const uri = `laki://ws/${ws.id}/plan`
+  c.send({ id: 1, method: 'resources/subscribe', params: { uri } })
+  await c.answer(1)
+  await sleep(500) // its first viewTick answered, the next one waiting
+  await rig.rpc('send', { target: (await agent()).id, text: 'todo! Read;Fix' })
+  await until(async () => (await agent())?.plan?.items.length === 2, 'the plan changed', 15000)
+  const at = Date.now()
+  await until(async () => c.said('notifications/resources/updated')[0], 'resources/updated', 5000)
+  assert.ok(Date.now() - at < 500, `told in ${Date.now() - at} ms`)
 })

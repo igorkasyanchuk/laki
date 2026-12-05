@@ -1075,6 +1075,9 @@ const api = {
     const ws = list(p?.ws)?.map(r => core.findWs(r).id)
     return eventsWait({ after: Number.isInteger(p?.after) ? p.after : undefined, ws, type: list(p?.type), wait: Math.max(0, Math.min(25, Number(p?.wait) || 0)) * 1000, ok: id => (own ? id === own : true) && !(veil && hid(id)) })
   },
+  // laki mcp's subscribed resources (core.ts viewWait): a number that moves as the view may have, long-polled (wait: 25 s
+  // at most); then it reads the view as it may (state)
+  viewTick: (p: { after?: number; wait?: number }) => core.viewWait(Number.isInteger(p?.after) ? p.after! : -1, Math.max(0, Math.min(25, Number(p?.wait) || 0)) * 1000),
   mcpAppCall: (p: In<typeof mcpAppCall>) => mcpAppCall(p), // an MCP App's own tool call, once you allowed it
   bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
   checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), // Done means checked: verify.ts

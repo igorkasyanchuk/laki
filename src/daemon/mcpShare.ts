@@ -7,9 +7,11 @@
 // codex's environment, OpenCode's inline config: never argv): it survives a daemon restart, as the tab does, and names
 // who calls. Its process gets the environment an agent's would: Hide secrets' filter when that's on. The server's process: started at the first call, again if it ended, stopped as the
 // daemon stops or its command changes. Its requests to the client (roots, sampling, elicitation) are refused; its
-// tools/list_changed is logged. ponytail: its other notifications (progress, logging) are dropped: an agent's POST is
-// answered as JSON and its GET stream is refused (405, as the spec allows), so there's no stream to pass them on (an
-// agent sees changed tools as its next chat lists them); one stdio pipe serves the calls in turn as the server answers
+// tools/list_changed is logged. A tools/call with a progressToken, from an agent that takes text/event-stream: answered
+// as a stream, its progress (by a token of Laki's, the agent's put back) and the server's log lines while it runs, then
+// the answer. ponytail: anything else is answered as JSON and an agent's GET stream is refused (405, as the spec allows),
+// so a log line with no such call running is dropped (an agent sees changed tools as its next chat lists them); a log
+// line goes to every such call running then, any agent's; one stdio pipe serves the calls in turn as the server answers
 // them; it counts once in Resources as the daemon's own child, not per tab. Its stderr: the last 200 lines per server,
 // secrets masked (shared/secrets.ts' shapes, as the diagnostics do: share.ts redact; its own env's values too), kept past its end; the last 5 in the error a
 // call gets when it ends, all of them in Settings' Logs (mcpShareLogs)
@@ -58,7 +60,7 @@ const isShared = (s: McpServer) => !!s.shared && !!s.command && !s.url
 // every server marked shared now: Settings' and each project's own
 const allShared = () => [...(state.settings?.mcp ?? []), ...state.projects.flatMap(p => p.config?.mcp ?? [])].filter(isShared)
 
-type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean }
+type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; streams: Map<string, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean }
 type Rpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string } }
 const kids = new Map<string, Child>() // by idOf
 
@@ -99,7 +101,7 @@ function child(s: McpServer): Child {
   if (was) was.p.kill(), kids.delete(id) // its Sandbox switched: started again
   const base = state.settings?.hideSecrets ? envSplit(process.env).pass : process.env // as an agent's environment has it
   const p = spawnOf(s, { ...base, ...(s.env ?? {}) })
-  const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox }
+  const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), streams: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox }
   p.stdout!.setEncoding('utf8')
   p.stdout!.on('data', (d: string) => {
     c.buf += d
@@ -116,6 +118,8 @@ function child(s: McpServer): Child {
       if (typeof m.id === 'number' && !m.method) (f => f && (c.waits.delete(m.id as number), f(m)))(c.waits.get(m.id))
       else if (m.method && m.id !== undefined) send(c, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Laki shares this server: it takes no requests from it' } }) // roots, sampling, elicitation
       else if (m.method === 'notifications/tools/list_changed') log(`mcp share ${s.name}: its tools changed (an agent's next chat lists them)`)
+      else if (m.method === 'notifications/progress') c.streams.get(String((m.params as { progressToken?: unknown } | undefined)?.progressToken))?.(m)
+      else if (m.method === 'notifications/message') for (const f of c.streams.values()) f(m)
     }
   })
   let err = '' // a line not ended yet
@@ -146,6 +150,7 @@ function child(s: McpServer): Child {
   log(`mcp share ${s.name}: started (pid ${p.pid}${c.boxed ? ', sandboxed' : ''})`)
   return c
 }
+let tokens = 0 // progress tokens of Laki's
 const send = (c: Child, m: Rpc) => void c.p.stdin!.write(`${JSON.stringify(m)}\n`)
 function ask(c: Child, method: string, params: unknown): Promise<Rpc> {
   const id = c.next++
@@ -194,8 +199,24 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
     const a = await ask(c, String(r.method ?? ''), r.params)
     return { jsonrpc: '2.0', id: r.id, ...(a.error ? { error: a.error } : { result: a.result }) }
   }
-  const answers = (await Promise.all((Array.isArray(msg) ? msg : [msg]).map(one))).filter(Boolean)
   const head = { 'mcp-session-id': `laki-${m[2]}` }
+  const p = !Array.isArray(msg) && msg.id != null && msg.method === 'tools/call' && /\btext\/event-stream\b/.test(String(req.headers.accept ?? '')) ? (msg.params as { _meta?: { progressToken?: unknown } } | undefined) : undefined
+  const tok = p?._meta?.progressToken
+  if (!Array.isArray(msg) && (typeof tok === 'string' || typeof tok === 'number')) {
+    const mine = `laki-${++tokens}` // an agent's own token may be another agent's too
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', ...head })
+    const ev = (o: Rpc) => void (!res.destroyed && res.write(`event: message\ndata: ${JSON.stringify(o)}\n\n`))
+    c.streams.set(mine, n => ev(n.method === 'notifications/progress' ? { ...n, params: { ...(n.params as object), progressToken: tok } } : n))
+    try {
+      const a = await ask(c, 'tools/call', { ...p, _meta: { ...p!._meta, progressToken: mine } })
+      ev({ jsonrpc: '2.0', id: msg.id, ...(a.error ? { error: a.error } : { result: a.result }) })
+    } finally {
+      c.streams.delete(mine)
+      res.end()
+    }
+    return
+  }
+  const answers = (await Promise.all((Array.isArray(msg) ? msg : [msg]).map(one))).filter(Boolean)
   if (!answers.length) return out(202, undefined, head)
   return out(200, Array.isArray(msg) ? answers : answers[0], head)
 }
