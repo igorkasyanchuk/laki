@@ -449,7 +449,7 @@ const sysBarFile = () => join(app.getPath('userData'), 'system-title-bar')
 const ownHead = () => !mac && !existsSync(sysBarFile())
 type WinAt = { x: number; y: number; width: number; height: number; max?: boolean; full?: boolean; float?: boolean }
 let float = false // the Frosted design (glass IPC), kept beside the bounds: the first frame needs it, before the renderer has the settings
-const lights = () => (float ? { x: 22, y: 20 } : { x: 14, y: 13 }) // Frosted: in the title row over its panels (8px in), else centered in the 40px sidebar header
+const lights = () => (float ? { x: 22, y: 20 } : { x: 14, y: 13 }) // Frosted: inside its sidebar panel's top, in the list's head row (8px in), else centered in the 40px sidebar header
 function winAt(): WinAt | null {
   try {
     const w: WinAt = JSON.parse(readFileSync(winFile(), 'utf8'))

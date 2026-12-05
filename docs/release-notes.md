@@ -16,6 +16,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Review on a phone: a bar at your thumb steps through the files, marks each viewed (then the next), comments, and once every file is viewed ships or opens the next workspace
 - MCP: a workspace's plan or diff an MCP client follows is told as it changes, not up to 5 s later; a shared MCP server's progress reaches the agent as its tool runs
 - ⌘K has no title bar: its search field is its top, with the workspace you're in (or where ⇥ went) as a pill and its keys as chips; ⇥'s actions on another workspace's tab no longer do nothing
+- Frosted: the rail and list are one glass panel the window's height with the traffic lights inside its top; a page's top blurs what scrolls under it; the Reader's box floats over the chat; the Reader switch and rail picks stretch as they slide; an away window dims its accents instead of fading; menus blur over an opaque window too
+- Swipes on a row rubber-band past their last action, and its word pops as an action arms. Contextual dialogs (New timer, Remind me, Send later, Add project, Workflows' Share and Import…) drop from the toolbar as sheets
 - My Desk is on for everyone, out of Labs. A new install's rail: Schedule, Workflows, My Desk, Notes and Terminal, with Board and Browser in ⋯ More
 
 ## 0.78.0 · Dec 5, 2026
