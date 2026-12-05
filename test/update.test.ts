@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseLink } from '../src/renderer/src/links.ts'
-import { appImageName, BACK_FREE, backOf, backRefused, feedName, feedOf, heldUntil, keepWhy, newer, newsSince, notesOf, outLine, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
+import { appImageName, BACK_FREE, backOf, backRefused, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
 
 test('newer: numbers by part, a pre-release before its release, a leading v', () => {
   assert.equal(newer('0.25.0', '0.24.0'), true)
@@ -195,4 +195,22 @@ test("outLine: a newer release's line in Settings › Updates; on Linux, replace
   const sums = `${'a'.repeat(64)}  Laki-0.70.0-arm64.dmg\n${'B'.repeat(64)} *Laki-0.70.0-x86_64.AppImage\n`
   assert.equal(sumOf(sums, 'Laki-0.70.0-x86_64.AppImage'), 'b'.repeat(64))
   assert.equal(sumOf(sums, 'Laki-0.70.0-arm64.AppImage'), undefined)
+})
+
+test("#G1's copy: an APFS clone first, ditto when it fails (its half copy removed between), none after a stop; the record swapped last", async () => {
+  assert.deepEqual(COPY_STEPS('/A.app', '/b/A.app'), [['/bin/cp', ['-c', '-R', '/A.app', '/b/A.app']], ['/usr/bin/ditto', ['/A.app', '/b/A.app']]])
+  const did: string[] = []
+  const run = (ok: string[]) => async (cmd: string) => (did.push(cmd), ok.includes(cmd))
+  const clean = () => void did.push('clean')
+  assert.equal(await copyApp('/A.app', '/b/A.app', run(['/bin/cp']), clean), true)
+  assert.deepEqual(did.splice(0), ['/bin/cp'], 'a clone: done')
+  assert.equal(await copyApp('/A.app', '/b/A.app', run(['/usr/bin/ditto']), clean), true)
+  assert.deepEqual(did.splice(0), ['/bin/cp', 'clean', '/usr/bin/ditto'], 'another volume: ditto')
+  assert.equal(await copyApp('/A.app', '/b/A.app', run([]), clean), false)
+  assert.deepEqual(did.splice(0), ['/bin/cp', 'clean', '/usr/bin/ditto', 'clean'])
+  assert.equal(await copyApp('/A.app', '/b/A.app', run([]), clean, () => true), false)
+  assert.deepEqual(did.splice(0), ['/bin/cp', 'clean'], 'stopped: no ditto after it')
+  const fs: string[] = []
+  keptSwap({ rm: p => void fs.push(`rm ${p}`), move: (a, b) => void fs.push(`mv ${a} ${b}`), write: (p, t) => void fs.push(`write ${p} ${t}`) }, { record: 'k.json', app: 'K.app', next: 'n/K.app' }, { version: '1.2.0', stateV: 2 })
+  assert.deepEqual(fs, ['rm k.json', 'rm K.app', 'mv n/K.app K.app', 'write k.json {"version":"1.2.0","stateV":2}'])
 })

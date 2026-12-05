@@ -724,10 +724,10 @@ ponytail: the trust limit is TLS plus a checksum from the same release, no signa
 `scripts/linux-matrix.sh` runs the built AppImages on Ubuntu 24.04 and 22.04, Debian 12 and Fedora 40 in Docker.
 
 Go back (#G1, `src/main/back.ts`; pure parts in `src/shared/update.ts`: `keepWhy`, `backRefused`, `backOf`, in
-`test/update.test.ts`): on `update-downloaded`, `keepNow` copies the running bundle with `ditto` to
+`test/update.test.ts`): on `update-downloaded`, `keepNow` copies the running bundle (a clone, else `ditto`) to
 `userData/previous.noindex/next/Laki.app`, then in place of `previous.noindex/Laki.app` (one kept; `.noindex`: Spotlight leaves it out, so no second Laki shows there to open by mistake), and writes `previous.json`
 (`{ version, stateV }`: `STATE_V`, moved to shared/update.ts, core re-exports it); none under `BACK_FREE` (1 GB) free or
-off the packaged Mac app. `install` waits for it 5 s at most (`keepWait`: a copy still going is killed, none kept). The
+off the packaged Mac app. `install` waits for it 20 s at most (`keepWait`: a copy still going is killed, none kept, a line in app.log). The copy is an APFS clone first (`cp -c -R`: copy-on-write, instant), else `ditto` (another volume; shared/update.ts `copyApp`), and goBack's copy beside the bundle the same. The
 first `update` state ask looks at it 10 s later (`lookBack`): `refused` (the Info.plist's
 `CFBundleShortVersionString` equals the record's version, older than this one, `codesign --verify --deep --strict`,
 `codesign -dv`'s Team ID for a Developer ID authority, the same as this bundle's) or the state's `back`

@@ -1,6 +1,7 @@
 // #G1: Go back (Settings › General › Updates): the version before an update, kept by keepNow as its download finishes
-// (ditto to userData/previous.noindex/Laki.app; one only, under 1 GB free none) and installing waits for it a few seconds at
-// most (keepWait: a copy not done by then is stopped, none kept). goBack checks it (shared/update.ts backRefused:
+// (an APFS clone, else ditto, to userData/previous.noindex/Laki.app: shared/update.ts copyApp; one only, under 1 GB free
+// none) and installing waits for it 20 seconds at most (keepWait: a copy not done by then is stopped, none kept, said in
+// app.log). goBack checks it (shared/update.ts backRefused:
 // its Info.plist's version, codesign --verify --deep --strict, the same Developer ID's Team ID as this copy), swaps it
 // in for this bundle and relaunches; the version it leaves is skipped (update.json's pass: Offer it again undoes it).
 // The packaged Mac app only. Checked by hand on a packaged app (scripts/pack-smoke.sh's build, docs/release.md)
@@ -8,7 +9,8 @@ import { app } from 'electron'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { backRefused, type Kept, keepWhy, STATE_V } from '../shared/update.ts'
+import { dataDir, logLine } from '../shared/conn.ts'
+import { backRefused, copyApp, type Kept, keepWhy, keptSwap, STATE_V } from '../shared/update.ts'
 
 const mac = process.platform === 'darwin'
 const bundle = () => join(app.getPath('exe'), '..', '..', '..') // Laki.app/Contents/MacOS/Laki
@@ -44,6 +46,8 @@ export async function refused(p = keptApp(), k = kept()): Promise<string | undef
 
 let copying: Promise<void> | undefined
 let child: ChildProcess | undefined
+let stopped = false
+const step = (cmd: string, args: string[]) => new Promise<boolean>(r => (child = execFile(cmd, args, { timeout: 600_000 }, e => ((child = undefined), r(!e)))))
 export function keepNow(): Promise<void> {
   if (copying) return copying
   let free = 0
@@ -54,33 +58,33 @@ export function keepNow(): Promise<void> {
   const why = keepWhy({ mac, packaged: app.isPackaged, free })
   if (why) return Promise.resolve()
   const next = join(folder(), 'next')
-  copying = new Promise<void>(ok => {
+  stopped = false
+  copying = (async () => {
     try {
       rmSync(next, { recursive: true, force: true })
       mkdirSync(next, { recursive: true })
     } catch {
-      return ok()
+      return
     }
-    child = execFile('/usr/bin/ditto', [bundle(), join(next, 'Laki.app')], e => {
-      child = undefined
-      try {
-        if (e) throw e
-        rmSync(keptFile(), { force: true }) // the record first: a half swap is never taken for the version it names
-        rmSync(keptApp(), { recursive: true, force: true })
-        renameSync(join(next, 'Laki.app'), keptApp())
-        writeFileSync(keptFile(), JSON.stringify({ version: app.getVersion(), stateV: STATE_V } satisfies Kept))
-      } catch {}
-      rmSync(next, { recursive: true, force: true })
-      ok()
-    })
-  })
+    const to = join(next, 'Laki.app')
+    try {
+      if (await copyApp(bundle(), to, step, () => rmSync(to, { recursive: true, force: true }), () => stopped))
+        keptSwap({ rm: f => rmSync(f, { recursive: true, force: true }), move: renameSync, write: (f, t) => writeFileSync(f, t) }, { record: keptFile(), app: keptApp(), next: to }, { version: app.getVersion(), stateV: STATE_V })
+    } catch {}
+    rmSync(next, { recursive: true, force: true })
+  })()
   return copying
 }
-// installing: the copy's end, ms at most; one still going is stopped (its half copy removed)
-export async function keepWait(ms = 5000) {
+// installing: the copy's end, ms at most; one still going is stopped (its half copy removed), said in app.log
+export async function keepWait(ms = 20_000) {
   if (!copying) return
-  await Promise.race([copying, new Promise(r => setTimeout(r, ms))])
-  child?.kill()
+  let late = false
+  await Promise.race([copying, new Promise(r => setTimeout(() => r((late = true)), ms))])
+  if (late && child) {
+    stopped = true
+    child.kill()
+    logLine(join(dataDir(), 'app.log'), `Go back: this version's copy wasn't done in ${ms / 1000} s; stopped, so none is kept for Go back`)
+  }
   await copying
 }
 
@@ -101,7 +105,7 @@ export async function goBack(skip: (version: string) => void): Promise<string | 
       renameSync(keptApp(), back)
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
-      if (!(await sh('/usr/bin/ditto', [keptApp(), back])).ok) throw (rmSync(back, { recursive: true, force: true }), new Error("couldn't copy it beside this one"))
+      if (!(await copyApp(keptApp(), back, async (cmd, args) => (await sh(cmd, args)).ok, () => rmSync(back, { recursive: true, force: true })))) throw new Error("couldn't copy it beside this one")
       copied = true
     }
   } catch (e) {
