@@ -139,8 +139,8 @@ test('Terminals and Browsers: a project each in the home folder, a workspace per
   assert.deepEqual(names.filter((x: string) => !x.startsWith('undefined')), ['browsers:Shells', 'shells:Terminals'])
 })
 
-test("a new shell beside a shell tab starts in that shell's folder", async t => {
-  const rig = await fresh(t)
+test("a new shell beside a shell tab starts in that shell's folder; its folder noted every minute (a crash's restart opens it there)", async t => {
+  const rig = await fresh(t, { env: { LAKI_SHELL_CWDS_MS: '300' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const w = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'sh' })
   const shell = await until(() => rig.tab(w.id, 'shell'), 'the shell tab')
@@ -155,6 +155,9 @@ test("a new shell beside a shell tab starts in that shell's folder", async t => 
   assert.equal(await at('in.txt'), realpathSync(join(sub, 'in.txt')))
   assert.equal(await at('deep/in.txt'), realpathSync(join(sub, 'in.txt')))
   assert.equal(await at('nope.txt'), undefined)
+  // core's shellCwds: the shell's folder in state.json as it moves (restoreNow's cwd after a crash)
+  const noted = () => (JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs as { id: string; again?: { cwd?: string } }[]).find(x => x.id === shell.id)?.again?.cwd
+  await until(() => noted()?.endsWith('/deep'), 'its folder noted')
   const t2 = await rig.rpc('tabNew', { ws: w.id, cwdOf: shell.id })
   await until(async () => (await rig.screen(t2.id)).includes('$'), 'the new prompt')
   await rig.rpc('input', { tab: t2.id, data: 'pwd\r' })

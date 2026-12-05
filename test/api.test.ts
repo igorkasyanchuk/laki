@@ -358,6 +358,14 @@ test('images: the kind kept, empty ones refused, month-old ones cleaned up', asy
   assert.deepEqual(readdirSync(images), ['_global']) // the old one went; a new one with no workspace: _global (core's keepIn)
   assert.equal(dirname(path), join(images, '_global'))
   await assert.rejects(rig.rpc('imageSave', { data: '' }), /an image up to 20 MB/)
+  // a workspace whose id starts with a number (its name's slug) is a folder, never taken for a dated one
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, name: '1234567890-fix' })
+  assert.match(ws.id, /^1234567890-/)
+  const its = await rig.rpc('imageSave', { data: Buffer.from('png!').toString('base64'), ws: ws.id })
+  assert.equal(dirname(its), join(images, ws.id))
+  await rig.rpc('imageSave', { data: Buffer.from('png!').toString('base64') }) // tidies
+  assert.ok(existsSync(its), 'kept')
 })
 
 test('files: any kind, its name kept (its last part, readable, never out of its folder), 25 MB at most, old ones cleaned up', async t => {

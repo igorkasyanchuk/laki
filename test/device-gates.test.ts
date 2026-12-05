@@ -49,6 +49,9 @@ test("device, sim: an agent's look at another app's window asks the user, none s
   assert.equal(app.events.filter(m => m.ev === 'toolAsk').length, n, 'not asked again')
   ;[ask, got] = await asked(rig.rpc('device', { op: 'shot', app: 'Laki', from }), 'deny')
   assert.equal(ask.to, 'Laki')
+  // a name that matches a title: the card names the window it would take, its app and title
+  ;[ask, got] = await asked(rig.rpc('device', { op: 'shot', app: 'groc', from }), 'deny')
+  if (mac) assert.deepEqual([ask.to, ask.target], ['Notes', `take a screenshot of Notes's window "groceries"`])
 
   // Recording mode: an agent's look refused (Always or not); yours shows Laki's own window without its title, no picture
   await rig.rpc('wsSet', { id: one.id, private: true })

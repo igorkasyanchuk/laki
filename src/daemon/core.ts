@@ -2192,7 +2192,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     const id = s.pty.id
     ptyKept[tab.id] = { id, hook: hookKey, token: tabToken }
     ptySave()
-    s.pty.onExit(() => ptyKept[tab.id]?.id === id && !ptyLost(id) && (delete ptyKept[tab.id], ptySave())) // told gone for a lost connection: kept, to take it back (ptyRetake)
+    s.pty.onExit(() => ptyKept[tab.id]?.id === id && !ptyLost(id) && (delete ptyKept[tab.id], ptySave())) // told gone for a lost connection: kept, to take it back (ptyBack)
   }
   wsLog(ws, () => `${tab.name}: ${[file, ...args].join(' ').slice(0, 600)} (in ${ws.host ? `${ws.host}:` : ''}${ws.path})`) // what it runs, as a shell line
   Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
@@ -2304,9 +2304,10 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
   }
 }
 // a terminal told gone for a lost connection whose tab is still here, its process still in the host (ptyHost.ts
-// orphans: never ended): taken back as a restart's is, unless its tab started another meanwhile
+// orphans: never ended): taken back as a restart's is; ended there when its tab started another meanwhile
 const ptyHeld = () => new Set(Object.entries(ptyKept).flatMap(([t, v]) => (state.tabs.some(x => x.id === t) ? [v.id] : [])))
-ptyHooks({ keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id) && !(s => s && !s.exited)(sessions.get(Object.entries(ptyKept).find(([, v]) => v.id === p.id)![0]))) await adoptPty(p, ptyKept, 'came back with its host') }).catch(e => log(`pty host: ${(e as Error).message}`)) })
+const ptyBack = async (p: { id: string; pid: number; cols: number; rows: number; exit?: number }) => ((s => s && !s.exited)(sessions.get(Object.entries(ptyKept).find(([, v]) => v.id === p.id)![0])) ? ptyForget(p.id) : adoptPty(p, ptyKept, 'came back with its host')) // its tab started another meanwhile (in Laki: the host was away): this one ends
+ptyHooks({ keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id)) await ptyBack(p) }).catch(e => log(`pty host: ${(e as Error).message}`)) })
 
 const RESUME_FAIL = 30000 // ms: a resume of a chat that isn't there fails at once
 // what claude --resume / codex resume print for a chat id they don't have.
@@ -4027,12 +4028,17 @@ export async function shellCwd(wsRef: string, tabId: unknown): Promise<string | 
   return run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', String(s.pty.pid)], { timeout: 2000 }).then(r => String(r.stdout).split('\n').find(l => l[0] === 'n')?.slice(1), () => undefined)
 }
 
-// keepShells' folder for a crash too (it keeps nothing on one): each local shell's, every minute (main.ts' ticks), saved
-// only when one moved; restoreNow starts it there
+// keepShells' folder for a crash too (it keeps nothing on one): each local shell's, every minute (main.ts' ticks; one
+// lsof for all, as keepShells'), saved only when one moved; restoreNow starts it there
 export async function shellCwds() {
+  const live = state.tabs.flatMap(t => (s => (t.kind === 'shell' && s && !s.exited && !state.workspaces.find(w => w.id === t.workspace)?.host ? [[t, s.pty.pid] as const] : []))(sessions.get(t.id)))
+  if (!live.length) return
+  const cwd = new Map<number, string>()
+  let at = 0
+  if (process.platform === 'linux') for (const [, p] of live) cwd.set(p, (() => { try { return readlinkSync(`/proc/${p}/cwd`) } catch { return '' } })())
+  else for (const l of String((await run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', live.map(([, p]) => p).join(',')], { timeout: 5000 }).catch(e => e)).stdout ?? '').split('\n')) l[0] === 'p' ? (at = +l.slice(1)) : l[0] === 'n' && cwd.set(at, l.slice(1)) // lsof exits 1 when one's gone: its stdout still has the rest
   let moved = false
-  for (const t of state.tabs.filter(x => x.kind === 'shell' && sessions.has(x.id)))
-    await shellCwd(t.workspace, t.id).then(c => c && c !== t.again?.cwd && ((t.again = { ...t.again, cwd: c }), (moved = true)), () => {})
+  for (const [t, p] of live) (c => c && c !== t.again?.cwd && ((t.again = { ...t.again, cwd: c }), (moved = true)))(cwd.get(p))
   if (moved) save()
 }
 

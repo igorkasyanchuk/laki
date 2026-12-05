@@ -268,7 +268,8 @@ else
   echo "Laki AI's evals: the release asks on $EVAL_MODEL, beside the tests"
   (nice -n 10 npm run eval:ai -- --release --model "$EVAL_MODEL" > "$BG/eval.log" 2>&1; echo $? > "$BG/eval.code") & bg+=($!)
 fi
-npm run test:release || { [ ${#bg[@]} = 0 ] || kill "${bg[@]}" 2> /dev/null; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
+bgStop() { for p in "${bg[@]}"; do pkill -TERM -P "$p" 2> /dev/null; kill "$p" 2> /dev/null; done; rm -rf "$BG"; } # each one's npm too (it ends its own child): the eval spends money
+npm run test:release || { [ ${#bg[@]} = 0 ] || bgStop; die "the tests failed: no release"; } # npm test, then a file that failed run once more alone (scripts/test-rerun.ts)
 [ ${#bg[@]} = 0 ] || wait "${bg[@]}" || true
 if [ -f "$BG/audit.code" ]; then
   say "The dependency audit"

@@ -106,6 +106,11 @@ const LAKI = /^(laki|electron)\b/i
 const hiding = () => !!state.settings?.recording && (state.workspaces.some(w => w.private) || state.projects.some(x => x.private))
 const veiled = (w: Win) => (hiding() && LAKI.test(w.app) ? { ...w, title: '' } : w)
 
+// an app's window by its name: that app's frontmost, else the first whose app or title has it in
+const windowMatch = (all: Win[], app: string) => all.find(x => x.app.toLowerCase() === app.toLowerCase()) ?? all.find(x => x.app.toLowerCase().includes(app.toLowerCase()) || x.title.toLowerCase().includes(app.toLowerCase()))
+// the window a shot of app would take now (main.ts windowAsk names it to the user); none: unknown (no list, no match)
+export const windowFor = (app: string) => windows().then(({ rec, wins }) => (rec ? windowMatch(wins.map(veiled), app) : undefined), () => undefined)
+
 export async function device(p: { op: string; app?: string; x?: unknown; y?: unknown; x2?: unknown; y2?: unknown; text?: string; ws?: string }) {
   const op = p.op as (typeof DEVICE_OPS)[number]
   if (!DEVICE_OPS.includes(op)) throw new Error(`screen: ${p.op}? one of ${DEVICE_OPS.join(', ')}`)
@@ -115,7 +120,7 @@ export async function device(p: { op: string; app?: string; x?: unknown; y?: unk
     const { rec, wins } = await windows()
     const all = wins.map(veiled) // a private workspace's name in Laki's title is never matched either
     if (!rec) throw new Error("Laki can't see other apps' windows: System Settings › Privacy & Security › Screen & System Audio Recording, turn Laki on, then quit and open Laki again")
-    const w = all.find(x => x.app.toLowerCase() === app.toLowerCase()) ?? all.find(x => x.app.toLowerCase().includes(app.toLowerCase()) || x.title.toLowerCase().includes(app.toLowerCase()))
+    const w = windowMatch(all, app)
     if (!w) throw new Error(`no window of ${app} on screen (laki screen windows lists them)`)
     if (hiding() && LAKI.test(w.app)) throw new Error("Laki's own window, while Recording mode hides private workspaces: no screenshot")
     const s = await shot('screencapture', f => ['-x', '-o', '-l', String(w.id), f], e => `screencapture: ${said(e)}. Laki needs Screen Recording: System Settings › Privacy & Security`, async () => w, p.ws)

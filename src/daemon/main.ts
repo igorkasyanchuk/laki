@@ -91,7 +91,7 @@ import { secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './
 import { flowAnswer, flowEvent, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, urlKeyOk, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
-import { device, sim, simSweep } from './device.ts'
+import { device, sim, simSweep, windowFor } from './device.ts'
 import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
 import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack } from './stack.ts'
@@ -2002,13 +2002,17 @@ async function windowAsk(p: Params) {
   const app = String(p.app ?? '').trim()
   if (!by || !(p.op === 'windows' || (p.op === 'shot' && app))) return
   if (core.state.settings?.recording) throw new Error("an agent can't see other apps' windows in Recording mode: it's the user's (ask them)")
-  const key = `${by}>${p.op === 'windows' ? '' : app.toLowerCase()}`
+  // the window it would take, named by its app and title (a name matches a title too: "e" is any window with an e in it)
+  // ponytail: the shot matches again as it's taken; a window opened in between can be the one
+  const w = p.op === 'shot' ? await windowFor(app) : undefined
+  const name = (w?.app ?? app).slice(0, 80)
+  const key = `${by}>${p.op === 'windows' ? '' : name.toLowerCase()}`
   if (windowOk.has(key)) return
   if (!core.clients.size) throw new Error("an agent sees other apps' windows once the user allows it in Laki's window, and it isn't open: ask them")
   const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
   const ws = core.state.workspaces.find(w => w.id === by)?.name ?? by
-  const target = p.op === 'windows' ? 'list the windows on your screen' : `take a screenshot of ${app.slice(0, 80)}'s window`
-  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'window', agent, from: ws, to: p.op === 'windows' ? '' : app.slice(0, 80), target, text: p.op === 'windows' ? "Each window's app and title." : `What it shows now, as a picture the agent reads.`, ws: by, tab: fromTab(p.from) })
+  const target = p.op === 'windows' ? 'list the windows on your screen' : `take a screenshot of ${name}'s window${w?.title ? ` "${w.title.slice(0, 80)}"` : ''}`
+  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'window', agent, from: ws, to: p.op === 'windows' ? '' : name, target, text: p.op === 'windows' ? "Each window's app and title." : `What it shows now, as a picture the agent reads.`, ws: by, tab: fromTab(p.from) })
   if (how === 'always') windowOk.add(key)
   else if (how !== 'once') throw new Error(`${target}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
 }
@@ -2758,7 +2762,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('unansweredTick', 2000, () => unansweredTick()) // questions an agent moved past, for Needs you › Unanswered (only projects with it on)
   ticks.register('hookTick', 30000, () => core.hookTick(), { idle: 'slow' }) // hooks not heard: a tab's strip says so
   ticks.register('shellTick', 2000, core.shellTick, { idle: 'pause' })
-  ticks.register('shellCwds', 60_000, core.shellCwds) // a crash's next start: each shell in its folder
+  ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, core.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
   ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick(), { idle: 'slow' })
   ticks.register('longTurnTick', 60000, () => longTurnTick())
   ticks.register('ticketTick', Number(process.env.LAKI_TICKET_TICK_MS || 30000), () => ticketTick(), { idle: 'slow' }) // linked tickets: each due workspace's script

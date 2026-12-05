@@ -29,8 +29,8 @@ export function imagesTidy() {
   }
   const tidy = (d: string, top: boolean) => {
     for (const f of ls(d))
-      if (DATED.test(f.name)) Number(f.name.split('-')[0]) < Date.now() - days * 86400e3 && !held.has(f.name) && rmSync(join(d, f.name), { force: true, recursive: true })
-      else if (top && f.isDirectory()) tidy(join(d, f.name), false) // a workspace's folder (never followed: a link isn't one)
+      if (top && f.isDirectory() && (f.name === '_global' || state.workspaces.some(w => w.id === f.name) || !DATED.test(f.name))) tidy(join(d, f.name), false) // a workspace's folder (never followed: a link isn't one; its id may start with a number, 1234567890-fix)
+      else if (DATED.test(f.name)) Number(f.name.split('-')[0]) < Date.now() - days * 86400e3 && !held.has(f.name) && rmSync(join(d, f.name), { force: true, recursive: true })
   }
   for (const sub of ['images', 'files']) tidy(join(dir, sub), true)
 }

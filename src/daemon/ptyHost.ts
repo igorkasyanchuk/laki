@@ -35,7 +35,7 @@ const alive = (pid: number) => {
 }
 // core's (no import of it here): keep, the pty ids a live tab still holds, never ended as orphans (a terminal told gone
 // for a lost connection, its process still in the host); regained, called once the host lists one of those: core takes
-// it back (core.ts ptyRetake). lostIds: the ones told gone for a lost connection, not their own exit
+// it back (core.ts ptyBack). lostIds: the ones told gone for a lost connection, not their own exit
 let hooks: { keep?: () => Set<string>; regained?: () => void } = {}
 export const ptyHooks = (h: typeof hooks) => void (hooks = h)
 const lostIds = new Set<string>()
@@ -89,7 +89,7 @@ export class HostPty {
   constructor(id: string, o?: PtySpawn) {
     this.id = id
     open.set(id, this)
-    lostIds.delete(id) // taken back (ptyRetake)
+    lostIds.delete(id) // taken back (ptyBack)
     if (o) post({ op: 'spawn', id, ...o })
   }
   onData(f: (d: string) => void) {

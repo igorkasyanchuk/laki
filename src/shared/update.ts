@@ -46,7 +46,6 @@ export function backRefused(c: { mac: boolean; packaged: boolean; version: strin
   if (c.team !== c.ownTeam) return 'The kept copy is signed by another developer'
   return undefined
 }
-// Settings' Go back: a kept version that passed backRefused; its data warning when this data is newer than it reads
 // #G1's copy of a bundle (main/back.ts): an APFS clone first (cp -c: copy-on-write, instant, no space taken), else ditto
 // (another volume, or a disk that isn't APFS), its half copy removed between. run: a step, true when it worked; stop:
 // asked to stop (keepWait's time up): no next step
@@ -67,6 +66,7 @@ export function keptSwap(f: { rm: (p: string) => void; move: (a: string, b: stri
   f.move(p.next, p.app)
   f.write(p.record, JSON.stringify(k))
 }
+// Settings' Go back: a kept version that passed backRefused; its data warning when this data is newer than it reads
 export const backOf = (kept: Kept, stateV = STATE_V): Back => ({ version: kept.version, ...((kept.stateV ?? 0) < stateV && { newerData: true }) })
 
 // R7: what the newest release is to this copy: none (not newer), passed (the one you skipped, exactly), a time it's
