@@ -9,7 +9,8 @@ import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { move as moveFile } from '../shared/conn.ts'
-import { STORAGE_DAYS, type Tab, type Workspace } from '../shared/types.ts'
+import { STORAGE_DAYS } from '../shared/types.ts'
+import type { Tab, Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { LINKS } from './artifacts.ts'
 import { firstLine, log, run, save, slug, state, tabsOf, tilde, wsLog } from './core.ts'
@@ -102,6 +103,7 @@ export function keepChats(ws: Workspace) {
       const to = keptChat(ws, t.id)
       if (!to) continue
       mkdirSync(dirname(to), { recursive: true, mode: 0o700 })
+      if (!lstatSync(dirname(to)).isDirectory()) throw new Error('its chats folder is a link') // an agent's, out of its storage folder: never followed
       rmSync(to, { force: true })
       const size = statSync(real).size
       if (size <= CHAT_KEEP)
@@ -113,12 +115,14 @@ export function keepChats(ws: Workspace) {
       else {
         const buf = Buffer.alloc(CHAT_KEEP)
         const fd = openSync(real, 'r')
+        let got = 0
         try {
-          readSync(fd, buf, 0, CHAT_KEEP, size - CHAT_KEEP)
+          got = readSync(fd, buf, 0, CHAT_KEEP, size - CHAT_KEEP)
         } finally {
           closeSync(fd)
         }
-        writeFileSync(to, buf.subarray(buf.indexOf(10) + 1), { mode: 0o600 }) // from a line's start
+        const read = buf.subarray(0, got) // a short read (the file shrank since): what came, no zeros after it
+        writeFileSync(to, read.subarray(read.indexOf(10) + 1), { mode: 0o600 }) // from a line's start
       }
       t.kept = t.resumeId
     } catch (e) {
@@ -166,18 +170,22 @@ export const keptRoot = () => join(storageRoot(), '.kept')
 export const KEPT_META = '.laki-kept.json'
 export function rmStorage(ws: Workspace, drop = false) {
   if (!ws.storage || !basename(ws.storage).includes(ws.id)) return
-  if (!drop && state.settings?.keepStorage !== false && storageFull(ws))
+  if (!drop && state.settings?.keepStorage !== false && storageFull(ws)) {
+    let moved = ''
     try {
       let to = join(keptRoot(), basename(ws.storage))
       if (existsSync(to)) to = `${to}-${Date.now()}` // deleted before (restored, deleted again)
       mkdirSync(keptRoot(), { recursive: true, mode: 0o700 })
       moveFile(ws.storage, to)
+      moved = to
       rmSync(join(to, 'chats'), { recursive: true, force: true })
       rmSync(join(to, SECRETS_DIR), { recursive: true, force: true }) // laki secret's tokens: never kept (secretsTidy doesn't look in .kept)
       writeFileSync(join(to, KEPT_META), JSON.stringify({ id: ws.id, name: ws.name ?? ws.id, project: ws.project, ...(ws.branch && { branch: ws.branch }), deleted: Date.now() }), { mode: 0o600 })
       return log(`${ws.id}: its artifacts kept in ${to}`)
     } catch (e) {
+      if (moved) return log(`${ws.id}: its artifacts kept in ${moved}, but not tidied (${(e as Error).message})`) // its chats, secrets or who it was
       log(`${ws.id}: its artifacts couldn't be kept (${(e as Error).message}): deleted`)
     }
+  }
   void rm(ws.storage, { recursive: true, force: true }).catch(e => log(`storage ${ws.storage}: ${e.message}`))
 }

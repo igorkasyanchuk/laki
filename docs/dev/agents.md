@@ -352,7 +352,7 @@ and `steer`, then drops it; `{ id, dismiss }`; `{ project, days }` (0 off) is th
 Kept chats (storage.ts `keepChats`, at `wsArchive`): each claude or codex tab's transcript (share.ts `transcriptOf`) as
 `<storage>/chats/<tab id>.jsonl`, a hard link where the volume allows (`linkSync`), else a copy; past 50 MB its newest
 part from a line's start; a transcript whose real path isn't inside the agent's folder (its own or the account's,
-`realpathSync`) isn't copied; `tab.kept` is the chat's id. `chatFile(tab)`: the agent's own file, else that copy (a
+`realpathSync`) isn't copied, nor into a `chats/` that is a link (`lstat`); `tab.kept` is the chat's id. `chatFile(tab)`: the agent's own file, else that copy (a
 plain file, `lstat`: not a link the agent's shell put there), `kept: true`; meters.ts `tailOf` (the Reader, the meters,
 shares: a file gone is looked for again at once) and `chatSearch` read through it, and a restored tab's old chat too
 (`keptOnly`). `chatRead`'s `kept`: the Reader's *Kept by Laki*. `wsRestore` starts a tab whose chat is only in the copy

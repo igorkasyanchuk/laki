@@ -425,6 +425,26 @@ test("an archived workspace's chats are kept: the agent's file deleted, chatRead
   await until(() => !existsSync(kept), 'the copy removed')
 })
 
+test("an archived workspace's chats folder that is a link (an agent's, out of its storage folder): nothing deleted or written there", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'chat-n.jsonl'), line({ type: 'user', message: { content: 'the transcript' } }))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-n' } })
+  await until(async () => (await rig.rpc('chatRead', { tab: tab.id })).said?.length === 1, 'its chat read')
+  const storage = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).storage
+  const elsewhere = join(rig.home, 'elsewhere')
+  mkdirSync(elsewhere)
+  writeFileSync(join(elsewhere, `${tab.id}.jsonl`), 'mine')
+  mkdirSync(storage, { recursive: true })
+  symlinkSync(elsewhere, join(storage, 'chats'))
+  await rig.rpc('wsArchive', { id: ws.id })
+  assert.equal(readFileSync(join(elsewhere, `${tab.id}.jsonl`), 'utf8'), 'mine', 'not deleted, not replaced by the transcript')
+})
+
 test('contextExcise (Context Surgery): its heavy tool outputs listed; picked ones cut from a fork resumed in a new tab, its chat as it was; an agent refused', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

@@ -1,6 +1,6 @@
 // Claude Code deletes a chat's transcript after its cleanupPeriodDays (30 by default); Laki's Reader, resume and search
 // read them. Its tabs' --settings file carries settings.chatKeepDays (CHAT_KEEP_DAYS unset); ~/.claude/settings.json
-// is never written. An archived workspace keeps its own copy (core.ts keepChats, test/agents.test.ts)
+// is never written. An archived workspace keeps its own copy (storage.ts keepChats, test/agents.test.ts)
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
