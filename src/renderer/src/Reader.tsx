@@ -91,17 +91,24 @@ export function flushDraft(id: string) {
 }
 export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: ReaderApi; active: boolean; look?: ReaderLook }) {
   const [big, setBig] = useState<{ src: string; alt: string } | null>(null) // a message's picture, large
-  // U2: the AI button (App's .ai-fab-wrap, by the main area's bottom right) goes up over this box, not onto its Send
+  // U2: the AI button (App's .ai-fab-wrap, by the main area's bottom right) goes up over this box, not onto its Send;
+  // --rd-dock, the box's room at the Reader's foot: Frosted floats it over the chat (looks/frosted.css)
   const fabOver = useCallback((b: HTMLFormElement | null) => {
     const m = b?.closest<HTMLElement>('.main')
-    if (!b || !m) return
-    const set = () => m.style.setProperty('--fab-over', `${Math.round(m.getBoundingClientRect().bottom - b.getBoundingClientRect().top + 10)}px`)
+    const r = b?.closest<HTMLElement>('.reader')
+    if (!b || !m || !r) return
+    const set = () => {
+      const top = b.getBoundingClientRect().top
+      m.style.setProperty('--fab-over', `${Math.round(m.getBoundingClientRect().bottom - top + 10)}px`)
+      r.style.setProperty('--rd-dock', `${Math.round(r.getBoundingClientRect().bottom - top)}px`)
+    }
     const ro = new ResizeObserver(set)
     ro.observe(b)
     ro.observe(m)
     return () => {
       ro.disconnect()
       m.style.removeProperty('--fab-over')
+      r.style.removeProperty('--rd-dock')
     }
   }, [])
   const [said, setSaid] = useState<Said[]>()
