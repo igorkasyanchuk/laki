@@ -22,7 +22,25 @@ const open = new Map<string, HostPty>()
 // a connection lost with terminals open (a bad frame, a refused one: the host likely still runs them): since when it's
 // dialed again, its terminals kept (regain); 0: up, or given up
 let down = 0
-const GRACE = 3000
+// dialed again for GRACE (15 s: a Mac waking from sleep), on past it while the host's process lives (capped at LONG: one
+// that lives but won't take this daemon back)
+const GRACE = Number(process.env.LAKI_PTY_GRACE_MS) || 15000
+const LONG = 5 * 60e3
+const alive = (pid: number) => {
+  try {
+    return pid > 0 && process.kill(pid, 0)
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+// core's (no import of it here): keep, the pty ids a live tab still holds, never ended as orphans (a terminal told gone
+// for a lost connection, its process still in the host); regained, called once the host lists one of those: core takes
+// it back (core.ts ptyRetake). lostIds: the ones told gone for a lost connection, not their own exit
+let hooks: { keep?: () => Set<string>; regained?: () => void } = {}
+export const ptyHooks = (h: typeof hooks) => void (hooks = h)
+const lostIds = new Set<string>()
+export const ptyLost = (id: string) => lostIds.has(id)
+const goneNow = (p: HostPty) => (lostIds.add(p.id), p.got({ ev: 'exit', code: 1, error: 'the pty host is gone' }))
 const HOLD_MAX = 64 << 10 // what's typed into one terminal meanwhile, held: past this dropped
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), 'pty host:', ...a)
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -55,7 +73,7 @@ export const ptyTakes = () => !!sock && hostVersion === PTY_PROTO
 export const ptyWhy = () => why
 export const ptyVersion = () => hostVersion
 export const ptyList = async () => (await ask<{ ptys: PtyInfo[] }>({ op: 'list' })).ptys
-export const ptyForget = (id: string) => (open.delete(id), post({ op: 'forget', id }))
+export const ptyForget = (id: string) => (open.delete(id), lostIds.delete(id), post({ op: 'forget', id }))
 export const ptyQuit = () => ((wanted = false), post({ op: 'quit' }))
 export const ptyClose = (again = false) => ((wanted = again), void sock?.destroy()) // tests': the connection dropped, the host left as it is; again: as one lost (it's dialed again)
 export const ptyPid = () => hostPid
@@ -71,6 +89,7 @@ export class HostPty {
   constructor(id: string, o?: PtySpawn) {
     this.id = id
     open.set(id, this)
+    lostIds.delete(id) // taken back (ptyRetake)
     if (o) post({ op: 'spawn', id, ...o })
   }
   onData(f: (d: string) => void) {
@@ -185,35 +204,42 @@ function wire(s: Socket) {
 function gone() {
   down = 0
   if (open.size) log(`gone, ${open.size} terminals with it`)
-  for (const p of [...open.values()]) p.got({ ev: 'exit', code: 1, error: 'the pty host is gone' })
+  for (const p of [...open.values()]) goneNow(p)
   if (wanted && !sock) (wanted = false), setTimeout(() => void ptyUp().then(orphans).catch(e => log((e as Error).message)), 1000).unref() // new terminals go to a new one; once: a host that turns this daemon away isn't asked every second
 }
 const lost = () => !!down || !!sock?.destroyed // typed meanwhile: held (HostPty.write)
-// a connection lost with terminals open: dialed again at 0.1, 0.4, 1.2, 2.2 s (GRACE, 3 s, at most), never a host
-// started. The same host (its pid): each terminal attached again from where its output got to (HostPty.again), so its
-// tab goes on with no gap; none there (refused, its socket gone), another, or none in time: as before (gone)
+// a connection lost with terminals open: dialed again at 0.1, 0.4, 1.2, 2.2 s, then every 2 s for GRACE, and on while
+// the host's process lives (LONG at most), never a host started. The same host (its pid): each terminal attached again
+// from where its output got to (HostPty.again), so its tab goes on with no gap; its process gone (refused, its socket
+// gone), another, or none in time: as before (gone)
 async function regain(pid: number) {
   down = Date.now()
   log(`connection lost: ${open.size} terminals kept while it's dialed again`)
-  for (const wait of [100, 300, 800, 1000]) {
-    await sleep(wait)
-    if (!down || Date.now() - down > GRACE) break
+  for (let i = 0; ; i++) {
+    await sleep([100, 300, 800, 1000][i] ?? 2000)
+    const past = Date.now() - down
+    if (!down || past > LONG || (past > GRACE && !alive(pid))) break
     const no = await up(true, 0, false).then(() => undefined, (e: NodeJS.ErrnoException) => e)
-    if (!sock && (no?.code === 'ENOENT' || no?.code === 'ECONNREFUSED')) break // no host there: it died, not one to wait for
+    if (!sock && (no?.code === 'ENOENT' || no?.code === 'ECONNREFUSED') && !alive(pid)) break // no host there: it died, not one to wait for
     if (!sock) continue
     if (hostPid !== pid) break
     down = 0
     log(`back: ${open.size} terminals attached again`)
-    for (const p of [...open.values()]) await p.again().catch(e => (log(`${p.id}: ${(e as Error).message}`), p.got({ ev: 'exit', code: 1, error: 'the pty host is gone' })))
+    for (const p of [...open.values()]) await p.again().catch(e => (log(`${p.id}: ${(e as Error).message}`), goneNow(p)))
     return void orphans().catch(() => {})
   }
   gone() // another host (connected now: not dialed again), or none
   if (sock) void orphans().catch(() => {})
 }
-// what the host runs that this daemon doesn't hold (told gone here, or closed meanwhile) is ended there: nothing runs unseen
+// what the host runs that this daemon doesn't hold (told gone here, or closed meanwhile) is ended there: nothing runs
+// unseen. One a live tab still holds (hooks.keep: told gone for a lost connection) is taken back instead (regained)
 const orphans = async () => {
-  for (const p of await ptyList()) if (!open.has(p.id)) post({ op: 'forget', id: p.id })
+  const keep = hooks.keep?.() ?? new Set<string>()
+  let back = 0
+  for (const p of await ptyList()) if (!open.has(p.id)) keep.has(p.id) && p.exit === undefined ? back++ : (lostIds.delete(p.id), post({ op: 'forget', id: p.id }))
+  if (back) hooks.regained?.()
 }
+export const ptyOrphans = orphans // tests'
 const dial = () =>
   new Promise<Socket>((res, rej) => {
     const s = connect(ptySock())

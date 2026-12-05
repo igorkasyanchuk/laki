@@ -57,7 +57,7 @@ import * as gitlab from './gitlab.ts'
 import { limitReset } from './limits.ts'
 import { procParent, procPeer, procSession, procTty } from './peer.ts'
 import { type Client, Session } from './session.ts'
-import { HostPty, ptyForget, ptyGone, ptyList, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWhy } from './ptyHost.ts'
+import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
 import { secretsDrop } from './secrets.ts'
 import { COPILOT, CURSOR } from '../shared/install.ts'
@@ -2192,7 +2192,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     const id = s.pty.id
     ptyKept[tab.id] = { id, hook: hookKey, token: tabToken }
     ptySave()
-    s.pty.onExit(() => ptyKept[tab.id]?.id === id && (delete ptyKept[tab.id], ptySave()))
+    s.pty.onExit(() => ptyKept[tab.id]?.id === id && !ptyLost(id) && (delete ptyKept[tab.id], ptySave())) // told gone for a lost connection: kept, to take it back (ptyRetake)
   }
   wsLog(ws, () => `${tab.name}: ${[file, ...args].join(' ').slice(0, 600)} (in ${ws.host ? `${ws.host}:` : ''}${ws.path})`) // what it runs, as a shell line
   Object.assign(s, { hookKey, tabToken, agent: tab.kind === 'agent' })
@@ -2275,27 +2275,7 @@ export async function ptyAdopt() {
   try {
     await ptyUp()
     const was = readJson<PtyKept>(ptyFile) ?? {}
-    for (const p of await ptyList()) {
-      const [tabId, k] = Object.entries(was).find(([, v]) => v.id === p.id) ?? []
-      const tab = state.tabs.find(t => t.id === tabId)
-      const ws = tab && state.workspaces.find(w => w.id === tab.workspace)
-      if (!tab || !k || !ws || ws.archived || p.exit !== undefined) {
-        ptyForget(p.id)
-        continue
-      }
-      try {
-        const hp = new HostPty(p.id)
-        const d = await hp.attach()
-        spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } }).replay(d, hp.cutOff)
-        hp.flow() // what it printed meanwhile: after its buffer
-        tab.again = undefined // keepShells' (a stop that kept it): it still runs, nothing to bring back at a later start
-        log(`${tab.id}: its terminal outlived the daemon (pid ${p.pid})`)
-      } catch (e) {
-        log(`${tab.id}: its terminal not taken back: ${(e as Error).message}`)
-        sessions.delete(tab.id)
-        ptyForget(p.id)
-      }
-    }
+    for (const p of await ptyList()) await adoptPty(p, was, 'outlived the daemon')
     for (const id of Object.keys(ptyKept)) if (!sessions.has(id)) delete ptyKept[id]
     ptySave()
     save()
@@ -2303,6 +2283,30 @@ export async function ptyAdopt() {
     log(`pty host: ${(e as Error).message}`) // none: terminals are this daemon's own, as before
   }
 }
+
+// a terminal the host runs, back to its tab (kept: whose each is), else ended there
+async function adoptPty(p: { id: string; pid: number; cols: number; rows: number; exit?: number }, kept: PtyKept, why: string) {
+  const [tabId, k] = Object.entries(kept).find(([, v]) => v.id === p.id) ?? []
+  const tab = state.tabs.find(t => t.id === tabId)
+  const ws = tab && state.workspaces.find(w => w.id === tab.workspace)
+  if (!tab || !k || !ws || ws.archived || p.exit !== undefined) return ptyForget(p.id)
+  try {
+    const hp = new HostPty(p.id)
+    const d = await hp.attach()
+    spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } }).replay(d, hp.cutOff)
+    hp.flow() // what it printed meanwhile: after its buffer
+    tab.again = undefined // keepShells' (a stop that kept it): it still runs, nothing to bring back at a later start
+    log(`${tab.id}: its terminal ${why} (pid ${p.pid})`)
+  } catch (e) {
+    log(`${tab.id}: its terminal not taken back: ${(e as Error).message}`)
+    sessions.delete(tab.id)
+    ptyForget(p.id)
+  }
+}
+// a terminal told gone for a lost connection whose tab is still here, its process still in the host (ptyHost.ts
+// orphans: never ended): taken back as a restart's is, unless its tab started another meanwhile
+const ptyHeld = () => new Set(Object.entries(ptyKept).flatMap(([t, v]) => (state.tabs.some(x => x.id === t) ? [v.id] : [])))
+ptyHooks({ keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id) && !(s => s && !s.exited)(sessions.get(Object.entries(ptyKept).find(([, v]) => v.id === p.id)![0]))) await adoptPty(p, ptyKept, 'came back with its host') }).catch(e => log(`pty host: ${(e as Error).message}`)) })
 
 const RESUME_FAIL = 30000 // ms: a resume of a chat that isn't there fails at once
 // what claude --resume / codex resume print for a chat id they don't have.

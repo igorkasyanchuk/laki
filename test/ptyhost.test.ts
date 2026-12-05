@@ -2,7 +2,7 @@
 // holds no live terminal, and a daemon killed mid-command that finds its terminals still running when it starts again
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -216,8 +216,31 @@ test('the pty host: with no terminal and no daemon it ends by itself; one of ano
   await until(() => echoed.includes('typed-in-the-gap'), 'what was typed meanwhile')
   assert.deepEqual([gone, back.pid, running(np), pty.ptyPid()], [undefined, np, true, hello.pid])
   assert.deepEqual((await pty.ptyList()).map(p => p.id).sort(), ['c1', 'g1', 'n1'])
-  for (const id of ['c1', 'g1', 'n1']) pty.ptyForget(id)
-  await until(async () => (await pty.ptyList()).length === 0 && !running(np), 'let go')
+  // one that can't be dialed for longer than the old 3 s (a Mac asleep; its socket moved away here) while the host
+  // lives: kept, dialed on, attached again once it answers; never a SIGHUP
+  const sockAt = join(home, 'pty.sock')
+  pty.ptyClose(true)
+  renameSync(sockAt, `${sockAt}.away`)
+  await sleep(4000)
+  assert.deepEqual([gone, running(np), pty.ptyOn()], [undefined, true, false], 'kept meanwhile')
+  renameSync(`${sockAt}.away`, sockAt)
+  await until(() => pty.ptyOn(), 'attached again', 15000)
+  cat.write('after-the-sleep\r')
+  await until(() => echoed.includes('after-the-sleep'), 'the same terminal answers')
+  // told gone (the connection closed for good) while a live tab still holds one (core's keep): never ended as an
+  // orphan, regained asked to take it back; the rest ended
+  pty.ptyClose()
+  await until(() => !pty.ptyOn(), 'the connection closed')
+  await pty.ptyUp()
+  let regained = 0
+  pty.ptyHooks({ keep: () => new Set(['c1']), regained: () => void regained++ })
+  assert.equal(pty.ptyLost('c1'), true)
+  await pty.ptyOrphans()
+  await until(async () => (await pty.ptyList()).map(p => p.id).join() === 'c1' && !running(np), 'the rest ended')
+  assert.equal(regained, 1)
+  pty.ptyHooks({})
+  pty.ptyForget('c1')
+  await until(async () => (await pty.ptyList()).length === 0, 'let go')
   // a HostPty as Session uses it: output, exit, and a host that goes takes its terminals with a line saying so
   const p = new pty.HostPty('t1', { file: '/bin/sh', args: ['-c', 'echo up; sleep 30'], cwd: home, env: {}, cols: 80, rows: 24 })
   let out = ''
