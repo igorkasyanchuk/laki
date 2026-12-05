@@ -788,7 +788,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           </button>
         ) : (
         <div className="fr-files">
-          <ScrollEdge />
+          <ScrollEdge glass />
           {walk && walkOk && (
             <div className="fr-walk-seg">
               <span className="seg">

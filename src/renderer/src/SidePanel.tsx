@@ -254,7 +254,7 @@ function Files({ api, ws, root, onRoot }: { api: PanelApi; ws: string; root: Fil
         </div>
       )}
       <div className="sp-body sp-tree">
-        <ScrollEdge />
+        <ScrollEdge glass />
         {err && <div className="warn small pad">{err}</div>}
         {!d && !err && <Ghosts className="pad" loading={4} />}
         {query
@@ -571,7 +571,7 @@ function CommitsTab({ api }: { api: PanelApi }) {
         <IconButton icon="refresh" title="Refresh" onClick={reload} />
       </div>
       <div className="sp-body sp-commits">
-        <ScrollEdge />
+        <ScrollEdge glass />
         {err && <div className="warn small pad">{err}</div>}
         {d && !list.length && <div className="muted small pad">{d.base ? `No commits over ${d.base} yet: Changes shows what isn't committed.` : 'Every commit here is on a remote.'}</div>}
         {list.map(c => (
