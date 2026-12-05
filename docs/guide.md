@@ -185,7 +185,8 @@ changing it: [AGENTS.md](../AGENTS.md).
   window forward for its confirm. It keeps its own tab and where you put it, opens again at the next start if it was
   open at quit, and closing it (or *Back in Laki*) puts the panel back.
 - **The iOS Simulator and app windows**: `laki screen shot` gives an agent a screenshot of the booted simulator or any
-  app's window, and with idb it taps, swipes and types in the simulator (`laki screen tap`), to check what it built.
+  app's window (asked in Laki first: once, or Always for that app; none in Recording mode), and with idb it taps, swipes
+  and types in the simulator (`laki screen tap`), to check what it built.
 - **A global hotkey**: ⌃⌥⌘L brings Laki forward from any app (Settings › General, and Settings › Keys).
 - **Screenshot to Laki AI** (on by default with Laki AI, Settings › General or Keys › Global hotkey): ⌃⌥⌘S from any app,
   or the menu bar's item (its keys beside it), picks a part of the screen; Laki AI's window opens with it attached and the mic listening. Say what

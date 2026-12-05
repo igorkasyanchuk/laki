@@ -129,7 +129,7 @@ export const GATES: Record<string, Gate> = {
   dataRestore: { who: 'from', agent: { no: "restore the user's data from a backup (the user does: laki restore, Settings › General)" }, remote: 'no' },
   dbRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
   detach: { who: 'open', agent: 'ok', remote: 'answer', read: true },
-  device: { who: 'open', agent: 'ok', remote: 'no' }, // remote no: an app's window
+  device: { who: 'from', agent: 'own', remote: 'no' }, // remote no: an app's window. An agent's look at other apps' windows: asked, none sandboxed or in Recording mode (main.ts windowAsk, boxNo)
   diagnostics: { who: 'from', agent: { no: 'read the diagnostics (they hold the logs)' }, remote: 'no' },
   diff: { who: 'from', agent: 'own', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: 'ws' } },
   diskTidy: { who: 'from', agent: { no: 'delete kept turns, storage folders or archives (the user does, in Settings › Resources)' }, remote: 'no' },
@@ -339,7 +339,7 @@ export const GATES: Record<string, Gate> = {
   sideNew: { who: 'from', agent: { no: "start the user's side chat over" }, remote: 'full' },
   sideState: { who: 'from', agent: { no: "read the user's side chat" }, remote: 'answer', read: true },
   signIn: { who: 'from', agent: { no: 'signing an agent in is yours' }, remote: 'full' },
-  sim: { who: 'open', agent: 'ok', remote: 'full' },
+  sim: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: simulators and emulators only, never a phone on USB (main.ts agentNo)
   skillOpen: { who: 'from', agent: { no: "open a file in the user's editor (the user does, from the context meter)" }, remote: 'no' },
   skillSet: { who: 'from', agent: { no: "turn Laki's agent skills on or off (the user does, in Settings › Agents & profiles)" }, remote: 'no' },
   skills: { who: 'open', agent: 'ok', remote: 'answer', read: true },

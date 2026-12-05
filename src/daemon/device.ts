@@ -100,16 +100,24 @@ async function idb(what: string, udid: string, ...args: string[]) {
   }
 }
 
+// Recording mode with something private: Laki's own windows show no title (a workspace's name) and no screenshot
+// (main.ts' windowAsk refuses an agent's look in Recording mode at all; this holds for every caller)
+const LAKI = /^(laki|electron)\b/i
+const hiding = () => !!state.settings?.recording && (state.workspaces.some(w => w.private) || state.projects.some(x => x.private))
+const veiled = (w: Win) => (hiding() && LAKI.test(w.app) ? { ...w, title: '' } : w)
+
 export async function device(p: { op: string; app?: string; x?: unknown; y?: unknown; x2?: unknown; y2?: unknown; text?: string }) {
   const op = p.op as (typeof DEVICE_OPS)[number]
   if (!DEVICE_OPS.includes(op)) throw new Error(`screen: ${p.op}? one of ${DEVICE_OPS.join(', ')}`)
   const app = p.app?.trim()
-  if (op === 'windows') return (await windows()).wins.map(({ id, app, title, width, height }) => ({ id, app, title, width, height }))
+  if (op === 'windows') return (await windows()).wins.map(veiled).map(({ id, app, title, width, height }) => ({ id, app, title, width, height }))
   if (op === 'shot' && app) {
-    const { rec, wins: all } = await windows()
+    const { rec, wins } = await windows()
+    const all = wins.map(veiled) // a private workspace's name in Laki's title is never matched either
     if (!rec) throw new Error("Laki can't see other apps' windows: System Settings › Privacy & Security › Screen & System Audio Recording, turn Laki on, then quit and open Laki again")
     const w = all.find(x => x.app.toLowerCase() === app.toLowerCase()) ?? all.find(x => x.app.toLowerCase().includes(app.toLowerCase()) || x.title.toLowerCase().includes(app.toLowerCase()))
     if (!w) throw new Error(`no window of ${app} on screen (laki screen windows lists them)`)
+    if (hiding() && LAKI.test(w.app)) throw new Error("Laki's own window, while Recording mode hides private workspaces: no screenshot")
     const s = await shot('screencapture', f => ['-x', '-o', '-l', String(w.id), f], e => `screencapture: ${said(e)}. Laki needs Screen Recording: System Settings › Privacy & Security`, async () => w)
     return { path: s.path, app: w.app, title: w.title, width: w.width, height: w.height }
   }

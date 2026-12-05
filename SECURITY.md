@@ -58,6 +58,15 @@ Out of scope:
   text you allowed (`<data>/flow-trust/`, 0600, in backups), so when the file changes its sheet shows what changed, the
   commands and agents' prompts marked, before you allow it again; agents can't read that copy.
 
+### Agents and your screen
+
+Screen Recording is Laki's, so an agent's `laki screen windows` or `laki screen shot <app>` (MCP's `laki_device`) would
+see past its own permission prompts. Each is asked in Laki's window first, the app named: Allow once, Always for that
+app (from that workspace, until Laki restarts) or Deny; with the window closed, refused. In Recording mode an agent gets
+none of it, and Laki's own windows show no title and give no screenshot to anyone while a workspace is private. A
+sandboxed agent never sees another app's window. The iOS Simulator and Android emulators stay an agent's to drive; a
+phone on USB (an `adb` serial that isn't `emulator-<n>`) is never an agent's.
+
 ### Workflows: text from outside in an agent's prompt
 
 A workflow's agent block or AI call that uses text from outside Laki (an issue's title or body from GitHub, a webhook's

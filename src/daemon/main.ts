@@ -865,7 +865,7 @@ const api = {
   prFiles: (p: { ws: string }) => prMod.prFiles(p.ws),
   prViewed: (p: In<typeof prMod.prViewed>) => prMod.prViewed(p),
   run: p => core.runDev(p.ws, p.script, core.callerAgent(p.caller)), // an agent's: its tab.new the agent's
-  device: (p: In<typeof device>) => device(p), // laki screen's: the iOS Simulator and apps' windows
+  device: async (p: In<typeof device>) => (await windowAsk(p), device(p)), // laki screen's: the iOS Simulator and apps' windows; an agent's look at a window asks you first
   sim: p => sim(p), // the side panel's Simulator: iOS Simulators and Android (adb) devices
   cloudflared: (o: { ws?: string }) => remoteMod.cloudflared(o),
   aiCredits: () => aiCredits(), // Usage's OpenRouter part: credits left, the key's spend
@@ -1611,6 +1611,7 @@ function boxNo(method: string, p: Params) {
   // workspace's only (agentNo's; hidden: none, first), and only into a sandbox
   if (method === 'wsFork') (ws => (hiddenNo(core.agentCaller(p.from), ws, String(p.id ?? '')), ws.id === core.agentCaller(p.from) && core.forkAgent(ws.id)?.sandbox !== true && no('fork a workspace into a terminal or an agent outside a sandbox')))(core.findWs(String(p.id ?? '')))
   if (method === 'run') no('start a Run ▾ action')
+  if (method === 'device' && (p.op === 'windows' || (p.op === 'shot' && String(p.app ?? '').trim()))) no("see other apps' windows (Laki's Screen Recording, not its sandbox's; the simulator is fine)")
   if (method === 'wsUpdate') no('update a branch through Laki (the merge and its git hooks run outside its sandbox)')
   if (method === 'projectAdd') no('add a project (a repo it made, its hooks and config run as you once a workspace starts there)')
   if (method === 'tabReopen') no('reopen a closed tab (a terminal, or an agent outside its sandbox)')
@@ -1840,6 +1841,7 @@ function agentNo(method: string, p: Params) {
   else if (method === 'tunnelStop' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can stop its own workspace's tunnels only")
   else if (method === 'widgetGrantRm' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can take back an extension's Always in its own workspace only")
   else if (method === 'openIn' && p.file && fileApp(p.app)) notAgent(p, `open a file ${p.app === 'default' ? 'with its default app' : 'in a browser'} (a page it wrote would run outside Laki; laki show opens it in the viewer)`) // S7: a browser too
+  else if (method === 'sim' && /^android:(?!emulator-\d+$)/.test(String(p.device ?? ''))) notAgent(p, 'drive a phone on USB (an emulator is fine)')
   else if (AGENT_NO[method]) notAgent(p, AGENT_NO[method])
 }
 // M5: an agent's send or screen into another workspace's tab: asked in the app first, as an extension's tool is (Always:
@@ -1977,6 +1979,26 @@ async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unk
   const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: kind, agent, from: name(by), to: name(to), target: what, text: said && said.length > 2000 ? `${said.slice(0, 2000)}\n… and ${said.length - 2000} more characters` : said, ws: by, tab: fromTab(p.from) })
   if (how === 'always') crossOk.add(`${kind}:${by}>${to}`)
   else if (how !== 'once') throw new Error(`${tab ? `${tab.name} is in ${name(to)}` : `${what} is for ${name(to)}`}, another workspace: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
+}
+
+// an agent's look at other apps' windows (laki screen windows, laki screen shot <app>: Laki's Screen Recording, past
+// the agent's own prompts): the user says yes in the app first, the app named (Always: that one, from that workspace,
+// until Laki restarts); none in Recording mode. A sandboxed one's is refused (boxNo); the simulator needs no ask
+const windowOk = new Set<string>()
+async function windowAsk(p: Params) {
+  const by = core.agentCaller(p.from)
+  const app = String(p.app ?? '').trim()
+  if (!by || !(p.op === 'windows' || (p.op === 'shot' && app))) return
+  if (core.state.settings?.recording) throw new Error("an agent can't see other apps' windows in Recording mode: it's the user's (ask them)")
+  const key = `${by}>${p.op === 'windows' ? '' : app.toLowerCase()}`
+  if (windowOk.has(key)) return
+  if (!core.clients.size) throw new Error("an agent sees other apps' windows once the user allows it in Laki's window, and it isn't open: ask them")
+  const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
+  const ws = core.state.workspaces.find(w => w.id === by)?.name ?? by
+  const target = p.op === 'windows' ? 'list the windows on your screen' : `take a screenshot of ${app.slice(0, 80)}'s window`
+  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'window', agent, from: ws, to: p.op === 'windows' ? '' : app.slice(0, 80), target, text: p.op === 'windows' ? "Each window's app and title." : `What it shows now, as a picture the agent reads.`, ws: by, tab: fromTab(p.from) })
+  if (how === 'always') windowOk.add(key)
+  else if (how !== 'once') throw new Error(`${target}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
 }
 
 // an agent's command in a new terminal tab (tabNew's cmd): it runs as you, past the agent's own permission prompts, so

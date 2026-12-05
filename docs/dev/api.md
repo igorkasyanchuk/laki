@@ -580,7 +580,11 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   (`osascript -l JavaScript`), `screencapture -x -o -l <id>`), scaled by `sips` to its size in points (an app window's
   bounds; the simulator's from `simPoints`, else at most `SHOT_MAX` across), saved by `imageSave`, its path
   back; windows; tap, swipe, type, describe through `idb ui … --udid <booted> --` (on PATH: the user's install, as
-  cloudflared; Settings › Agent skill says, `doctor`'s `idb`);
+  cloudflared; Settings › Agent skill says, `doctor`'s `idb`). FROM, AGENT_OWN: an agent's windows or app shot is asked
+  in the app first (main.ts `windowAsk`, `cross: 'window'`: once, Always for that app from that workspace until a restart,
+  Deny), refused in Recording mode and from a sandboxed agent (`boxNo`); with something private in Recording mode Laki's
+  own windows lose their title and give no shot to anyone (`hiding`, `veiled`). `sim`: FROM, AGENT_OWN, an agent's never
+  a phone on USB (`android:` not `emulator-<n>`: agentNo);
 - clean-up: `archivedTidy` (hourly and at start: archived workspaces past `settings.archivedDays` dropped as `wsRm`
   would, their branch kept; `archivedAt` set by `wsArchive`, one archived before it counts from the first look). R8:
   a day before it's due, `ws.soon { at, what }` and the view's `archivedSoon [{ id, name, what }]`, with a notice in the
