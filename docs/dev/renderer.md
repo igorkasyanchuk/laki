@@ -715,11 +715,15 @@ are tested in `test/units-more.test.ts`.
   which `will-navigate` would block): one renderer process, one row in Settings › Resources.
   `floater.css`: the circles' styles (`[data-fstyle]`: glow; gradient, the default; arc; bricks, box-shadow pixel bars stepped behind the initials; comet; wave, two turning rounded squares as a tide; still; idle and done dimmer; `[data-done='on']`: a done one filled green with a slow pulse, `floaterDone` unset or true: App keeps an unseen done one a bubble past `floaterRecent` and its hours),
   also Settings › Appearance's live previews.
+- **The island's wings** while the talk pill is open: its page sends its level and target (`talkWing`, 20 a second at
+  most) to main's `talk-wing`, which passes them to the bar as `island-wing` while `floaterAt` is `notch` (else, and as
+  the pill closes, `null`); floater.ts `wingRender`: the left wing a red dot and 5 bars, the right the target's name, the
+  pill's own `.isl` hidden meanwhile (`#bar.winged`); under reduced motion the dot alone. The talk pill itself is as it was.
 - **The island** (`settings.floaterAt` `notch`; unset `edge`, the drop above; its screen `settings.islandOn`, main's
   `islandScreen`: `islandDisplay`'s built-in one when unset, `main` the primary display, `pointer` the one under
   `getCursorScreenPoint` as it's placed): shared/island.ts (its pure parts:
   `hasNotch` by a built-in screen's menu bar over 24 points, `pillRect` (`NOTCH` 200, ponytail: Electron doesn't say the
-  notch's width), `cardRect`, `cardQueue` (asks first, then finished ones, newest first by the float's `at`, its
+  notch's width; Settings' *Notch width*, `settings.notchWidth`, `notchOf`: 160 to 240), `cardRect`, `cardQueue` (asks first, then finished ones, newest first by the float's `at`, its
   `needAt`), `lifeStep` (an ask folds only on Esc; a finished one `DONE_FOLD` 6 s after it showed unless the pointer is
   on it, and as it leaves after being on it), `fullScreen` (ponytail: a screen with no menu bar; main's `menuBarHides`, `_HIHideMenuBar`: never then), `coversScreen`
   (with `_HIHideMenuBar`: the front ordinary window on the island's screen covers it; floater.ts `fsCheck`, osascript's JXA

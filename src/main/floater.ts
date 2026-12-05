@@ -42,7 +42,7 @@ type FloatOpts = {
   cloudVoice?: boolean /* Settings › Voice › Engine: Cloud: Say it (#voice) records and has the daemon's voiceText write it down (talk-text), not macOS dictation */
   talkConvo?: boolean /* Q14: Settings › Voice › Talk key › Conversation, on (never in Quiet or Recording mode: the app window says) */
   hold?: boolean /* Q15: Settings › Voice › Talk key › Hold Right Option, on (a Mac's; never in Quiet or Recording mode: the app window says) */
-  speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */; speech?: string /* the talk key's on-device engine's locale (Settings › Voice: On this Mac) */; style: string; cards: boolean; add: boolean; menu: 'stack' | 'card'; voiceTo: 'pick' | 'new'; doneAlert: boolean; ai: boolean; at: 'edge' | 'notch'; talk?: Float[]; talkAi?: boolean; aiShow?: boolean; route?: RouteCfg; selection?: boolean /* Q11: the talk key carries the selected text */; islandOn?: IslandOn /* the island's screen (island.ts islandDisplay): unset, the built-in one */
+  speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */; speech?: string /* the talk key's on-device engine's locale (Settings › Voice: On this Mac) */; style: string; cards: boolean; add: boolean; menu: 'stack' | 'card'; voiceTo: 'pick' | 'new'; doneAlert: boolean; ai: boolean; at: 'edge' | 'notch'; talk?: Float[]; talkAi?: boolean; aiShow?: boolean; route?: RouteCfg; selection?: boolean /* Q11: the talk key carries the selected text */; islandOn?: IslandOn /* the island's screen (island.ts islandDisplay): unset, the built-in one */; notchWidth?: number /* Settings' Notch width (island.ts notchOf) */
 } // talk: the talk pill's agents, the bubbles' list even with the bubbles off (Q2); talkAi: the talk key goes to Laki AI (Q10, Settings › Voice); route: Q5's Route by first words, on (its projects, Laki AI's word, the word fixes)
 type RouteCfg = { projects: { id: string; name: string }[]; aiWord?: string; fixes?: string; note?: boolean; todo?: boolean }
 const BAR = 44 // the drop's window width; floater.html's too
@@ -257,6 +257,7 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.cloudVoice === true && { cloudVoice: true }),
     at: o.at === 'notch' ? 'notch' : 'edge',
     ...((o.islandOn === 'main' || o.islandOn === 'pointer') && { islandOn: o.islandOn }),
+    ...(typeof o.notchWidth === 'number' && Number.isFinite(o.notchWidth) && { notchWidth: o.notchWidth }),
     ...(Array.isArray(o.talk) && { talk: o.talk.slice(0, 12) }),
     ...(o.talkAi === true && { talkAi: true }),
     ...(o.selection === true && { selection: true }),
@@ -328,7 +329,7 @@ const islSeen = new Map<string, string>() // each float's status at the last lis
 const islandScreen = () => islandDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), floats.islandOn, floats.islandOn === 'pointer' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : undefined)
 function islandAt(d = islandScreen()) {
   if (!floater) return
-  pill = pillRect(d)
+  pill = pillRect(d, floats.notchWidth)
   flush = hasNotch(d)
   barAt = { x: pill.x, y: pill.y }
   setBarBounds(pill)
@@ -730,7 +731,7 @@ export function talk() {
   pin(w, url)
   guardFloat('talk', w)
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  w.on('closed', () => talkW === w && ((talkW = null), (talkUndo = null), (talkTakeBack = null), (talkSel = ''), listen?.kill(), (listen = null)))
+  w.on('closed', () => talkW === w && ((talkW = null), (talkUndo = null), (talkTakeBack = null), (talkSel = ''), listen?.kill(), (listen = null), wingOff()))
   w.webContents.on('did-finish-load', async () => {
     talkSel = await sel
     if (w.isDestroyed()) return
@@ -852,6 +853,16 @@ ipcMain.handle('talk-undo', async e => {
   )
 })
 ipcMain.on('talk-close', e => fromTalk(e) && talkW!.close())
+// the talk pill's level and who gets it, on the island's wings while it's open (floaterAt notch): the left wing a 5-bar
+// meter, the right the target's name; the pill itself stays as it is (and is all there is at the edge)
+let winged = false
+const wingOff = () => winged && ((winged = false), floater && !floater.isDestroyed() && floater.webContents.send('island-wing', null))
+ipcMain.on('talk-wing', (e, level: unknown, to: unknown) => {
+  if (!fromTalk(e)) return
+  if (floats.at !== 'notch' || !floater || floater.isDestroyed()) return void wingOff()
+  winged = true
+  floater.webContents.send('island-wing', { level: Math.max(0, Math.min(1, Number(level) || 0)), to: String(to ?? '').slice(0, 40) })
+})
 // Q14: an agent's finish or ask while a conversation is open (the app window's: shared/speak.ts convoNote, '' when it
 // isn't read out), to the pill with the agents as they are now (an ask that came since may be answered by voice)
 ipcMain.on('talk-note', (e, tab: unknown, kind: unknown, text: unknown) => {

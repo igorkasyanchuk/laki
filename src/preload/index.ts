@@ -170,6 +170,7 @@ contextBridge.exposeInMainWorld('laki', {
     onIsland: (cb: (c: object, colors: Record<string, string>, top: number) => void) => ipcRenderer.on('island', (_e, c, colors, top) => cb(c, colors, Number(top) || 0)),
     islandSize: (h: number) => ipcRenderer.send('island-size', h),
     islandEv: (ev: string) => ipcRenderer.send('island-ev', ev),
+    onWing: (cb: (w: { level: number; to: string } | null) => void) => ipcRenderer.on('island-wing', (_e, w) => cb(w)), // the talk pill's level and target on the pill's wings (none: it closed)
     // Q2: the talk pill (#talk): who it may go to and the mic's state in, the key's second press, the recording written
     // down, sent (no tab: a new task), taken back from a queue, closed
     onTalk: (cb: (c: object) => void) => ipcRenderer.on('talk', (_e, c) => cb(c)),
@@ -188,6 +189,7 @@ contextBridge.exposeInMainWorld('laki', {
     talkCard: (text: string): Promise<{ card?: string; pick?: string; refuse?: string; none?: boolean }> => ipcRenderer.invoke('talk-card', text), // Answer cards: its words to the newest ask card (cards.ts)
     talkCardStop: () => ipcRenderer.send('talk-card-stop'), // any key in the pill: that card's answer doesn't go
     talkClose: () => ipcRenderer.send('talk-close'),
+    talkWing: (level: number, to: string) => ipcRenderer.send('talk-wing', level, to), // its level and target, for the island's wings
     talkFlows: (): Promise<object[]> => ipcRenderer.invoke('talk-flows'), // Q5: the workflows "Run <name>." may start
     talkFlow: (key: string, how: 'start' | 'open', task?: string): Promise<{ id?: string; opened?: boolean; error?: string }> => ipcRenderer.invoke('talk-flow', key, how, task),
   },

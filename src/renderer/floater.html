@@ -165,6 +165,15 @@
       .isl-n { min-width: 14px; font-weight: 600; color: var(--done); text-align: right; }
       .isl-n.waiting { color: var(--waiting); }
       .isl-n:not(:empty)::before { content: '●'; margin-right: 5px; font-size: 9px; vertical-align: 1px; }
+      /* the talk pill open (floater.ts wingRender): the left wing the mic's level, 5 bars; the right who gets it. A still
+         dot instead of the bars under reduced motion */
+      #bar.winged > .isl { display: none; }
+      .isl-wing { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 3px; }
+      .isl-wing-l { left: 14px; }
+      .isl-wing-r { right: 14px; max-width: 56px; color: #e8eaf0; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .isl-wing-l > i { width: 3px; height: 14px; border-radius: 1.5px; background: var(--running); transform: scaleY(0.15); transform-origin: center; transition: transform 0.06s linear; will-change: transform; }
+      .isl-mic { width: 7px; height: 7px; border-radius: 50%; background: #ff453a; margin-right: 3px; }
+      @media (prefers-reduced-motion: reduce) { .isl-wing-l > i { display: none; } }
       #island { box-sizing: border-box; width: 400px; padding: 12px 14px; background: #000; color: #e8eaf0; border-radius: 0 0 18px 18px; display: flex; flex-direction: column; gap: 8px; user-select: text; -webkit-user-select: text; }
       body:not([data-mode='card']) #island, body[data-mode='card'] #island:empty { display: none; }
       /* with a notch the card grows out of the pill (main's cardRect flush): one deep black shape from the screen's top,

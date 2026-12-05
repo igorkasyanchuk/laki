@@ -87,6 +87,8 @@ type Bridge = {
     onIsland: (cb: (c: IslandCard, colors: Colors, top: number) => void) => void
     islandSize: (h: number) => void
     islandEv: (ev: string) => void
+    onWing?: (cb: (w: { level: number; to: string } | null) => void) => void
+    talkWing?: (level: number, to: string) => void
     onTalk: (cb: (c: Talk) => void) => void
     onTalkKey: (cb: () => void) => void
     onTalkSpeak?: (cb: (text: string) => void) => void
@@ -355,6 +357,7 @@ else {
   // hidden (Laki in front): the circle under the mouse then isn't under it as it comes back
   document.addEventListener('visibilitychange', () => document.hidden && (hovered = ''))
   const length = () => (across() ? bar.offsetWidth : bar.offsetHeight)
+  bridge?.onWing?.(wingRender) // the talk pill's level and target on the island's wings
   bridge?.onSide(side => {
     if (side === 'notch') return
     const turned = across() !== (side === 'top' || side === 'bottom')
@@ -532,6 +535,25 @@ function diffEl(diff: string) {
   const pre = el('pre', '', 'i-diff')
   pre.append(...lines.slice(0, 10).map(l => el('div', l || ' ', l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : l[0] === '…' ? 'm' : '')), ...(lines.length > 10 ? [el('div', '…the rest in its tab: Open tab', 'm')] : []))
   return pre
+}
+
+// the island's wings while the talk pill is open (main's island-wing): on the left the mic's level as 5 bars (a still dot
+// under reduced motion: floater.html), on the right who gets it; none, the pill as it was
+function wingRender(w: { level: number; to: string } | null) {
+  const on = !!w && document.body.dataset.at === 'notch'
+  bar.classList.toggle('winged', on)
+  let l = bar.querySelector<HTMLElement>('.isl-wing-l')
+  let r = bar.querySelector<HTMLElement>('.isl-wing-r')
+  if (!on) return void (l?.remove(), r?.remove())
+  if (!l || !r) {
+    l?.remove(), r?.remove()
+    l = el('div', '', 'isl-wing isl-wing-l')
+    l.append(el('b', '', 'isl-mic'), ...SHAPE.map(() => el('i', '')))
+    r = el('div', '', 'isl-wing isl-wing-r')
+    bar.append(l, r)
+  }
+  l.querySelectorAll('i').forEach((b, k) => (b.style.transform = `scaleY(${Math.max(0.15, Math.min(1, w!.level * 1.6 * SHAPE[k]))})`))
+  r.textContent = w!.to
 }
 
 // the island's pill at rest: a thin bar per agent in its color (waiting: pulsing; done: green) on the left, how many need
@@ -862,7 +884,12 @@ function talkPage() {
   const timeEl = box.querySelector<HTMLElement>('.t-time')!
   // the level: 5 bars (scaleY: GPU only), the mic's voice bands (bandsOf) or one level shaped (SHAPE: the middle tallest)
   const bars = [...box.querySelectorAll<HTMLElement>('.t-level > i')]
-  const setLevel = (l: number, bands?: number[]) => bars.forEach((b, k) => (b.style.transform = `scaleY(${Math.max(0.12, Math.min(1, bands ? bands[k] : l * SHAPE[k]))})`))
+  let wingAt = 0 // the island's wings (main's talk-wing): 20 a second at most
+  const setLevel = (l: number, bands?: number[]) => {
+    bars.forEach((b, k) => (b.style.transform = `scaleY(${Math.max(0.12, Math.min(1, bands ? bands[k] : l * SHAPE[k]))})`))
+    const now = Date.now()
+    if (now - wingAt >= 50) (wingAt = now), bridge?.talkWing?.(bands ? Math.max(...bands) : l, toEl.textContent ?? '')
+  }
   const note = box.querySelector<HTMLElement>('.t-note')!
   const undo = box.querySelector<HTMLButtonElement>('.t-undo')!
   const selEl = box.querySelector<HTMLElement>('.t-sel')!

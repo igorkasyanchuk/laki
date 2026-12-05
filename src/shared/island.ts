@@ -26,12 +26,16 @@ export function coversScreen(wins: Win[], d: Display, self: number) {
 // macOS's menu bar; pointer: the one the pointer is on as it shows (an external one you work on), else the main one
 export type IslandOn = 'main' | 'pointer'
 export const islandDisplay = <D extends Display>(all: D[], main: D, on?: IslandOn, pointer?: D) => (on === 'main' ? main : on === 'pointer' ? (pointer ?? main) : (all.find(d => d.internal) ?? main))
-// the pill: wings either side of the notch, as tall as the menu bar; no notch, under the menu bar, its own height
+// the pill: wings either side of the notch, as tall as the menu bar; no notch, under the menu bar, its own height.
+// notchWidth: Settings' Notch width (a 14" or 16" Mac, a scaled screen), NOTCH_MIN to NOTCH_MAX, else NOTCH
 export const WING = 76
-export function pillRect(d: Display): Rect {
+export const NOTCH_MIN = 160
+export const NOTCH_MAX = 240
+export const notchOf = (w?: number) => (typeof w === 'number' && Number.isFinite(w) ? Math.min(NOTCH_MAX, Math.max(NOTCH_MIN, Math.round(w))) : NOTCH)
+export function pillRect(d: Display, notchWidth?: number): Rect {
   const cx = d.bounds.x + d.bounds.width / 2
   if (hasNotch(d)) {
-    const width = NOTCH + 2 * WING
+    const width = notchOf(notchWidth) + 2 * WING
     return { x: Math.round(cx - width / 2), y: d.bounds.y, width, height: menuBarOf(d) }
   }
   const width = 2 * WING + 40

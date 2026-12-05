@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { cardQueue, cardRect, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
+import { cardQueue, cardRect, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -23,6 +23,14 @@ test('island: a notch from the menu bar, the pill in it or under the menu bar, t
   assert.equal(islandDisplay([external, macbook], external, 'pointer'), external, 'none known: the main one')
   const p = pillRect(macbook)
   assert.deepEqual(p, { x: Math.round(756 - (NOTCH + 2 * WING) / 2), y: 0, width: NOTCH + 2 * WING, height: 38 })
+  // Settings' Notch width: the wings either side of it, still centered; 160 to 240, else the default
+  for (const [w, want] of [[220, 220], [100, NOTCH_MIN], [999, NOTCH_MAX], [Number.NaN, NOTCH], [undefined, NOTCH], [181.6, 182]] as const) {
+    assert.equal(notchOf(w), want, String(w))
+    const r = pillRect(macbook, w)
+    assert.equal(r.width, want + 2 * WING)
+    assert.ok(Math.abs(r.x + r.width / 2 - 756) <= 0.5, `centered at ${w}`)
+  }
+  assert.deepEqual(pillRect(external, 230), pillRect(external), 'no notch: its width changes nothing')
   const q = pillRect(external)
   assert.equal(q.y, 24) // under the menu bar
   assert.equal(q.x + q.width / 2, 1512 + 1280) // centered

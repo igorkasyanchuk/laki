@@ -42,6 +42,7 @@ import { HeadlessSecrets, hookOf, type RemoteApi, RemoteSection, type SimApi, Si
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
 import { DENSITIES, designTraits, DESIGNS, FONT_SIZE, fontStack, PAGE_ZOOMS, RAIL_ITEMS, type RailHas, railSorted, ROW_MARKS, rowMarkOn, rowMarkSet, rowMarkUsed, SCROLL, termLook } from './settingsBase'
+import { NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf } from '../../shared/island'
 export * from './settingsBase'
 export * from './SettingsKit'
 export * from './SettingsAgents'
@@ -293,6 +294,7 @@ export type AppSettings = Paint & {
   floaterMenu?: 'stack' | 'card' // its actions: stacked in the drop, or a menu beside it (unset: stack)
   floaterAt?: 'edge' | 'notch' // where: the screen's edge (unset), or the island at the top
   islandOn?: 'main' | 'pointer' // the island's screen: the built-in one (unset)
+  notchWidth?: number // the island's notch: unset, 200 (shared/island.ts notchOf)
   dockIcon?: string // the Dock's icon while Laki runs (dock.ts DOCK_ICONS; unset: the app's own)
   labs?: boolean // Pages' Labs switch: LABS, all at once
   newWindow?: boolean // Labs: File › New Window (main's moreWin); off unless true
@@ -2910,6 +2912,14 @@ export function SettingsPage(p: {
                           </button>
                         ))}
                       </div>
+                    )}
+                    {s.floaterAt === 'notch' && (
+                      // the notch's width, for the wings to meet it on a 14" or 16" Mac or a scaled screen (island.ts notchOf)
+                      <label className="slider-row sub" data-tip="Where the island's wings meet the notch: wider or narrower until they line up">
+                        <span className="muted small">Notch width</span>
+                        <input type="range" className="range" min={NOTCH_MIN} max={NOTCH_MAX} step={2} value={notchOf(s.notchWidth)} style={{ '--p': ((notchOf(s.notchWidth) - NOTCH_MIN) / (NOTCH_MAX - NOTCH_MIN)) * 100 } as CSSProperties} onChange={e => set({ notchWidth: Number(e.target.value) === NOTCH ? undefined : Number(e.target.value) })} />
+                        <span className="slider-val">{notchOf(s.notchWidth)} pt</span>
+                      </label>
                     )}
                     <div className="switch-row sub fl-styles" role="radiogroup" aria-label="A working agent's bubble">
                       <span className="muted small">While working</span>
