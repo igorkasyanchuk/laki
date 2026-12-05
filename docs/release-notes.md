@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The island at the notch shows your voice as you talk (a level meter on the left, who gets it on the right), and Settings › Extras › Floating bubbles has a Notch width to line its wings up
 - Review on a phone: a bar at your thumb steps through the files, marks each viewed (then the next), comments, and once every file is viewed ships or opens the next workspace
 - MCP: a workspace's plan or diff an MCP client follows is told as it changes, not up to 5 s later; a shared MCP server's progress reaches the agent as its tool runs
+- ⌘K has no title bar: its search field is its top, with the workspace you're in (or where ⇥ went) as a pill and its keys as chips; ⇥'s actions on another workspace's tab no longer do nothing
 - My Desk is on for everyone, out of Labs. A new install's rail: Schedule, Workflows, My Desk, Notes and Terminal, with Board and Browser in ⋯ More
 
 ## 0.78.0 · Dec 5, 2026

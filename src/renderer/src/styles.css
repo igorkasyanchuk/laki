@@ -1284,6 +1284,12 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .ws.making .ws-name { font-style: italic; }
 @media (prefers-reduced-motion: reduce) { .nw-bar::after { animation: none; left: 0; width: 100%; opacity: 0.5; } .nw-making { animation: none; } }
 .palette-input { font-size: var(--fs-4); padding: var(--sp-4) var(--sp-4); }
+/* ⌘K's top (a chromeless Modal: no title bar): a search glyph, a pill (the workspace first, or where ⇥ went), the field
+   bare on the card over a hairline */
+.palette-bar { display: flex; align-items: center; gap: var(--sp-3); margin: calc(var(--sp-2) * -1) calc(var(--sp-5) * -1) 0; padding-inline: var(--sp-5); border-bottom: 1px solid var(--line); color: var(--muted); }
+.palette-bar > .palette-input { flex: 1; min-width: 0; padding-inline: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.palette-pill { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--sp-3); border-radius: var(--r-pill); background: var(--hover); font-size: var(--fs-2); line-height: 22px; }
+.palette-pill .ghost { padding: 0; }
 .palette-list { overflow-y: auto; margin-top: 8px; }
 .palette-item { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); margin-inline: var(--sp-1); border-radius: var(--r-in); cursor: var(--cur-act); }
 .palette-item:hover { background: var(--hover); }
@@ -1300,9 +1306,8 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .palette-group:first-child .palette-head { padding-top: var(--sp-1); }
 .palette-item.danger .pl { color: var(--error); }
 .palette-tab { flex: none; font: var(--fs-1) var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: var(--r-s); padding: 0 var(--sp-2); }
-.palette-crumb { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: 6px; font-size: var(--fs-2); color: var(--muted); }
-.palette-crumb .ghost { padding: var(--sp-1) var(--sp-2); }
-.palette-foot { margin-top: 6px; padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-1); text-align: right; }
+.palette-foot { display: flex; justify-content: flex-end; gap: var(--sp-5); margin-top: 6px; padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-1); }
+.palette-foot kbd { padding: 0 var(--sp-2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--r-xs); color: var(--fg); }
 .palette-item .ph { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
 /* ⌘K at 720px and wider (Palette.tsx): the list at 45%, the highlighted one's preview beside it (palettePreview.ts), in
    the same surface, its corner the modal's --r-in; narrower (a phone's) one column, no preview */

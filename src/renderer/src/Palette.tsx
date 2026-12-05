@@ -130,15 +130,17 @@ export function Palette({ items, onClose, forName, view }: { items: PaletteItem[
   }
   let n = 0
   return (
-    <Modal title="Go to" onClose={onClose} wide loose className="palette">
-      {step && (
-        <div className="palette-crumb">
+    <Modal title="Go to" onClose={onClose} wide loose chromeless className="palette">
+      <div className="palette-bar">
+      <Icon name="search" size={16} />
+      {step ? (
+        <span className="palette-pill">
           <button className="ghost" onClick={back} aria-label="Back">
             <Icon name="chevronLeft" size={12} />
           </button>
           {steps.map(s => s.title).join(' › ')}
-        </div>
-      )}
+        </span>
+      ) : forName && !q && <span className="palette-pill" title="The workspace you're in comes first">{forName}</span>}
       <input
         ref={box}
         className="palette-input"
@@ -162,6 +164,7 @@ export function Palette({ items, onClose, forName, view }: { items: PaletteItem[
           e.preventDefault()
         }}
       />
+      </div>
       <div className={`palette-body${wide && !step ? ' two' : ''}`}>
       <div className="palette-list" ref={ref} data-opening={opening ? '' : undefined}>
         {step
@@ -188,7 +191,13 @@ export function Palette({ items, onClose, forName, view }: { items: PaletteItem[
         </div>
       )}
       </div>
-      <div className="palette-foot muted">{step ? '⏎ run · ⇧⇥ or esc back' : '⏎ open · ⇥ actions · esc close'}</div>
+      <div className="palette-foot muted">
+        {(step ? [['⏎', 'run'], ['⇧⇥', 'back'], ['Esc', 'back']] : [['⏎', 'open'], ['⇥', 'actions'], ['Esc', 'close']]).map(([k, w]) => (
+          <span key={k}>
+            <kbd>{k}</kbd> {w}
+          </span>
+        ))}
+      </div>
     </Modal>
   )
 }
@@ -228,9 +237,10 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   if (ws) a({ label: 'Find files…', icon: 'search', hint: kh('files'), run: () => setDialog('files') })
   if (ws) a({ label: 'Search in files…', icon: 'search', tip: "The text of the workspace's files", hint: kh('searchText'), run: () => setDialog('search') })
   for (const w of order) items.push({ kind: 'ws', ws: w.id, acts: { changes: () => (setWsId(w.id), showPanel('changes')), ship: () => (setWsId(w.id), setDialog('ship')) }, more: () => wsMenu(w), label: wsName(w), hint: [(f => f.kind !== 'branch' && f.text)(rowFact(w, view!.tabs.filter(t => t.workspace === w.id))), w.branch || 'folder', prNum(w)].filter(Boolean).join(' · '), glyph: rollup(view!.tabs.filter(t => t.workspace === w.id)), mark: <ProjectMark p={projOf(w)} />, find: [w.pr?.url, w.prUrl, w.issue?.url, ...(w.related ?? [])].filter((u): u is string => !!u), run: () => setWsId(w.id) })
+  // ⇥'s actions only on the open workspace's tabs: tabMenu splits and moves in its layout (another's: no tab found)
   for (const t of view?.tabs ?? []) {
     const w = live.find(w => w.id === t.workspace)
-    if (w) items.push({ kind: 'tab', tab: t.id, acts: { changes: () => (selectTab(t.id), showPanel('changes')), ship: () => (selectTab(t.id), setDialog('ship')) }, more: () => tabMenu([t.id]), label: `${wsName(w)} / ${t.name}`, hint: t.last ? t.last.slice(0, 80) : 'tab', glyph: tabGlyph(t), mark: <ProjectMark p={projOf(w)} />, run: () => selectTab(t.id) })
+    if (w) items.push({ kind: 'tab', tab: t.id, acts: { changes: () => (selectTab(t.id), showPanel('changes')), ship: () => (selectTab(t.id), setDialog('ship')) }, more: t.workspace === ws?.id ? () => tabMenu([t.id]) : undefined, label: `${wsName(w)} / ${t.name}`, hint: t.last ? t.last.slice(0, 80) : 'tab', glyph: tabGlyph(t), mark: <ProjectMark p={projOf(w)} />, run: () => selectTab(t.id) })
   }
   a({ label: 'Next tab that needs you', icon: 'bell', hint: kh('next'), run: nextNeed })
   a({ label: 'Search chats', icon: 'search', hint: kh('chatSearch'), run: () => setDialog('chats') })
