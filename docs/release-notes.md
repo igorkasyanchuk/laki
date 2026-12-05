@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- With Glass on, the picked segment (a project's Notes, Scheduled tasks, Memory…) shows as picked again
 - Clicking Laki's Dock icon while another copy of Laki runs no longer greys the window and flashes the bubbles: the second start hands over at once
 - Plan limits: hover a row's time to read all of it, with the day and hour it resets
 - Remote access over a quick tunnel: a page waits for your Allow on the Mac, a six-digit code on both to compare, before it sees anything
