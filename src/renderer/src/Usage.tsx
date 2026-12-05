@@ -52,11 +52,12 @@ const hm = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', 
 const waitText = (r: AgentUsage, now: number) =>
   `${r.error}${r.windows.length ? `, so these are from ${hm(r.at)}` : ''}. ${r.next! > now ? `Checks again at ${hm(r.next!)}` : 'Checks again soon'}.`
 
+const dayTime = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 export function resetsIn(t: number, now: number) {
   const m = Math.max(1, Math.round((t - now) / 60_000))
   if (m < 60) return `in ${m}m`
   if (m < 24 * 60) return `in ${Math.floor(m / 60)}h ${m % 60}m`
-  return new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  return dayTime(t)
 }
 
 export function Ring({ p }: { p?: number }) {
@@ -135,6 +136,10 @@ const mostUsed = (r: AgentUsage, tabs: UsedTab[] = []) =>
 function windowRow(w: UsageWindow, now: number) {
   const p = live(w, now)
   const soon = w.left !== undefined && w.left < FORECAST_WARN
+  const when = w.note ?? (w.resets ? (w.resets <= now ? 'reset since' : `resets ${resetsIn(w.resets, now)}`) : '')
+  const at = !w.note && w.resets && w.resets > now ? dayTime(w.resets) : ''
+  // the whole line on hover (the popup's column cuts it), with the reset's day and time when it says "in 4h 30m"
+  const tip = [w.left !== undefined && `~${leftText(w.left)} left at the pace of its last readings`, at && !when.endsWith(at) ? `${when} (${at})` : when].filter(Boolean).join(' · ')
   return (
     <div key={w.label} className="usage-row">
       <span className="usage-label" data-tip={w.label.length > 28 ? w.label : undefined /* past 17em: cut, whole on hover */}>{w.label}</span>
@@ -142,9 +147,9 @@ function windowRow(w: UsageWindow, now: number) {
         <i style={{ width: `${Math.min(p, 100)}%` }} />
       </span>
       <span className="usage-pct">{p}%</span>
-      <span className="muted small usage-when">
-        {w.left !== undefined && <span className={soon ? 'usage-soon' : undefined} data-tip="At the pace of its last readings">~{leftText(w.left)} left · </span>}
-        {w.note ?? (w.resets ? (w.resets <= now ? 'reset since' : `resets ${resetsIn(w.resets, now)}`) : '')}
+      <span className="muted small usage-when" data-tip={tip || undefined}>
+        {w.left !== undefined && <span className={soon ? 'usage-soon' : undefined}>~{leftText(w.left)} left · </span>}
+        {when}
       </span>
     </div>
   )

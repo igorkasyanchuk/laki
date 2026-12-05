@@ -1,6 +1,7 @@
 // Electron main: one window, the daemon started (detached, as node) if it isn't running, and a few
 // native services for the renderer: daemon address, notifications, folder picker, external links, laki:// links,
 // the preview pane's webview (localhost only) and its screenshots.
+import './single.ts' // first: a second start ends there, before the rest of main loads
 import { app, autoUpdater, BrowserWindow, safeStorage, type BrowserWindowConstructorOptions, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, net, Notification, protocol, screen, session, ShareMenu, shell, systemPreferences, Tray, webContents } from 'electron'
 import { OSC52_MAX } from '../shared/osc52.ts'
 import { execFile, spawnSync } from 'node:child_process'
@@ -94,8 +95,9 @@ if (headless > 0) {
 // S1: Chromium's debugger switches would hand any program the window's JavaScript, the app's token with it (the fuses
 // cover node's --inspect only): a start with one ends here
 if (['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address'].some(k => app.commandLine.hasSwitch(k))) app.exit(1)
-if (!app.requestSingleInstanceLock()) app.quit()
-app.on('second-instance', () => show())
+// a second start (single.ts: the lock, and its end): the window forward, or the laki:// link it was started for (Linux's
+// xdg-open passes it as an argument; a Mac's comes as open-url)
+app.on('second-instance', (_e, argv) => (url => (url ? openLink(url) : show()))(argv.find(a => a.startsWith('laki:'))))
 // laki://… (Info.plist names the scheme): the renderer routes it; it only selects and opens pages, never creates
 export const openLink = (url: string) => {
   if (/^laki:\/\/quick\/?$/.test(url) && app.isReady()) return quickWin() // Q1: the quick bar, over the app you're in (it only opens: you type and send)

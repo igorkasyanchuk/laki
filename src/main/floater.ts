@@ -1053,6 +1053,9 @@ ipcMain.on('fn-watch', (e, on: unknown) => {
 })
 app.on('browser-window-focus', (_e, w) => (own(w) ? setFront(true) : fnWatch())) // the AI or new-workspace window: Fn's watch
 app.on('browser-window-blur', () => setTimeout(fnWatch, 100)) // after the next window's focus: off once none that asked has it
-app.on('did-become-active', () => setTimeout(() => setFront(own(BrowserWindow.getFocusedWindow())), 100)) // the focus comes after
-app.on('did-resign-active', () => setFront(false))
+// a short loss of the focus changes nothing: macOS fronts a second start of Laki (another copy's Dock icon, a launcher)
+// until it hands over and ends (single.ts, ~60 ms), and the bubbles and the window's away look flashed for ~300 ms
+let resigned: NodeJS.Timeout | undefined
+app.on('did-become-active', () => (clearTimeout(resigned), setTimeout(() => setFront(own(BrowserWindow.getFocusedWindow())), 100))) // the focus comes after
+app.on('did-resign-active', () => (clearTimeout(resigned), (resigned = setTimeout(() => setFront(false), 250))))
 if (!mac) app.on('browser-window-blur', () => setTimeout(() => setFront(own(BrowserWindow.getFocusedWindow())), 100)) // no did-resign-active there: none of Laki's windows has the focus

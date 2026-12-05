@@ -68,6 +68,10 @@ echo "--- screen:"; laki screen packed
 $X "$BIN" $NOSB --user-data-dir="$H/userdata" --laki-capture="$H/shot.png" --laki-notify-log="$H/notify.log" > "$H/app.out" 2>&1 &
 APP_PID=$!
 for i in $(seq 100); do [ -f "$H/shot.png" ] && break; sleep 0.1; done
+# a second start on its userData hands over and ends at once (single.ts), the first left running
+S=$(date +%s); $X "$BIN" $NOSB --user-data-dir="$H/userdata" > /dev/null 2>&1
+[ $(($(date +%s) - S)) -le 4 ] && kill -0 $APP_PID || { echo "a second start didn't hand over and end at once"; exit 1; }
+echo "a second start hands over"
 # an agent that asks in a workspace the window doesn't show: the app posts a notification (a finished turn doesn't on a
 # new install, as this one is: core's NEW_DEFAULTS)
 laki new repo --preset claude --name other --prompt "menu" > /dev/null
