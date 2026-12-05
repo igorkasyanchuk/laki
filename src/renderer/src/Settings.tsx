@@ -1117,7 +1117,7 @@ function OutputLine({ only }: { only: boolean }) {
 }
 
 // what Reset the interface keeps of this viewer's: what you made (timers, stopwatches, drafts). Get started shows again
-const UI_KEEP = ['laki.timers', 'laki.watches', 'laki.newDraft', 'laki.scheduleDraft', 'laki.aiDrafts']
+const UI_KEEP = ['laki.timers', 'laki.watches', 'laki.newDraft', 'laki.newDrafts', 'laki.scheduleDraft', 'laki.aiDrafts']
 
 // who reads what Laki AI sends (memory compaction's line): its backend's company, OpenRouter's model
 const aiWho = (ai?: AppSettings['ai'], endpoint?: AppSettings['aiEndpoint']) => (b => (b === 'claude' ? 'Anthropic (claude -p, your Claude Code sign-in)' : b === 'codex' ? 'OpenAI (codex exec, your Codex sign-in)' : b === 'endpoint' ? `your endpoint${endpoint?.url && URL.canParse(endpoint.url) ? ` (${new URL(endpoint.url).host})` : ''}` : `OpenRouter${ai?.models?.openrouter ? ` (${ai.models.openrouter})` : ''}`))(ai?.backend ?? 'openrouter')

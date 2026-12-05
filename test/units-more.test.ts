@@ -22,6 +22,7 @@ import { highlight } from '../src/renderer/src/highlight.ts'
 import { keep, move, resize, tabsOf, type Layout } from '../src/shared/layout.ts'
 import { parseLink, wsLink } from '../src/renderer/src/links.ts'
 import { inline, markdown } from '../src/shared/markdown.ts'
+import { draftNewest, draftPut, draftsOf, DRAFTS_MAX } from '../src/renderer/src/text.ts'
 import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
 import { type TabView, aiFromOf, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
@@ -1962,4 +1963,24 @@ test('Continue on phone: continueLink has the origin and the spot only; shortcut
   assert.deepEqual(shortcutOf('#ws=old', { locked: false, workspaces }), { to: 'none' })
   assert.deepEqual(shortcutOf('#ws=gone', { locked: false, workspaces }), { to: 'none' })
   assert.equal(shortcutOf('#k=abc', { locked: false, workspaces }), undefined)
+})
+
+test("New workspace's drafts, one per project: the one slot from before moved in, each kept apart, the 10 edited last (text.ts draftPut)", () => {
+  type D = { p: { project: string; prompt?: string } }
+  const old: D = { p: { project: 'a', prompt: 'fix the login' } }
+  let m = draftsOf<D>(null, old)
+  assert.equal(m.a.p.prompt, 'fix the login', "the old slot is its project's")
+  assert.equal(draftsOf<D>({ a: { p: { project: 'a', prompt: 'newer' }, at: 5 } }, old).a.p.prompt, 'newer', 'never over one already there')
+  m = draftPut(m, 'b', { p: { project: 'b', prompt: 'add CSV export' } }, 10)
+  assert.deepEqual([m.a.p.prompt, m.b.p.prompt], ['fix the login', 'add CSV export'], "b's draft leaves a's")
+  assert.equal(draftNewest(m)?.p.project, 'b')
+  m = draftPut(m, 'a', undefined, 11)
+  assert.deepEqual(Object.keys(m), ['b'], "a made: only a's goes")
+  for (let i = 0; i < 12; i++) m = draftPut(m, `p${i}`, { p: { project: `p${i}` } }, 20 + i)
+  assert.equal(Object.keys(m).length, DRAFTS_MAX)
+  assert.ok(!m.b && !m.p0 && !m.p1 && m.p11 && m.p2, 'the ones edited longest ago went')
+  m = draftPut(m, 'p2', { p: { project: 'p2', prompt: 'again' } }, 99)
+  m = draftPut(m, 'new', { p: { project: 'new' } }, 100)
+  assert.ok(m.p2 && !m.p3, 'an edit keeps it')
+  assert.deepEqual(draftsOf('not a map'), {}, 'a broken one: none')
 })

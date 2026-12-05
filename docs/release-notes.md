@@ -8,6 +8,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A picture opened big (Artifacts, the Reader, Laki AI, a terminal link) zooms: + − Fit at its corner, a pinch or ⌘-scroll, a double click; zoomed, drag or scroll to move it
 - Frosted: a new tab's highlight lands on it whole, no longer sticking out to its left
 - An agent's look at another app's window (laki screen) asks you first: once, or Always for that app; none in Recording mode, and a phone on USB is never an agent's
+- New workspace keeps a draft per project: starting one in another project leaves this one's prompt where it was
 - My Desk is on for everyone, out of Labs. A new install's rail: Schedule, Workflows, My Desk, Notes and Terminal, with Board and Browser in ⋯ More
 
 ## 0.78.0 · Dec 5, 2026

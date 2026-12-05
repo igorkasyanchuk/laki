@@ -26,6 +26,22 @@ export const groupNew = (s?: Sep, agent?: string): { local?: boolean; noSetup?: 
 export { fillTemplate, mergeActions, prRef, templated, templatesFor } // shared: laki mcp's (Laki AI's) templates and actions too
 
 // a workspace's name from what was typed, not the template around it (as the daemons do: its first words)
+// New workspace's drafts, one per project (panels.tsx): the DRAFTS_MAX edited last kept, each with when (at); the one
+// slot from before (laki.newDraft) becomes its project's
+export const DRAFTS_MAX = 10
+export type Drafts<D> = Record<string, D & { at: number }>
+export function draftsOf<D extends { p?: { project?: string } }>(raw: unknown, legacy?: D | null): Drafts<D> {
+  const m: Drafts<D> = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Drafts<D>) } : {}
+  const project = legacy?.p?.project
+  if (project && !m[project]) m[project] = { ...legacy, at: 0 }
+  return m
+}
+export function draftPut<D>(m: Drafts<D>, project: string, d: D | undefined, at = Date.now()): Drafts<D> {
+  const { [project]: _, ...rest } = m
+  const all: Drafts<D> = d ? { ...rest, [project]: { ...d, at } } : rest
+  return Object.fromEntries(Object.entries(all).sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0)).slice(0, DRAFTS_MAX))
+}
+export const draftNewest = <D>(m: Drafts<D>) => Object.values(m).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
 export const nameOf = (prompt: string) => taskTitle(prompt, 4) || undefined // its words, no links, paths or please
 
 // the prompt an agent gets: the text, then each pasted image's or attached file's path on a line of its own, in quotes

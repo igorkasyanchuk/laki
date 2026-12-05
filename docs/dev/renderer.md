@@ -275,8 +275,10 @@ are tested in `test/units-more.test.ts`.
     - `laki.aiDrafts`: Laki AI's composers' unsent text and images (paths, shown again through `aiImage`), by chat:
       PromptInput.tsx `useDraft` (the AI page, floating chat and AI window share `ai:<chat>`; an extension page's `widget:<id>`,
       `widget:` a new one; a brainstorm's chat; `desk:build`); kept by Reset the interface (`UI_KEEP`).
-    - `laki.newDraft`: the new-workspace page's draft (`Draft`: the form, images, race, template), saved as it changes
-      while something's typed, dropped as it's made (back if that fails) or *Clear*ed; `laki.scheduleDraft`: Scheduled
+    - `laki.newDrafts`: the new-workspace page's drafts, one per project (`Draft`: the form, images, race, template; text.ts
+      `draftPut`: the 10 edited last; `laki.newDraft`, the one slot from before, moved in as it's read), saved as it changes
+      while something's typed, dropped as it's made (back if that fails) or *Clear*ed; picking another project with
+      nothing typed brings its draft back, with something typed it goes along; `laki.scheduleDraft`: Scheduled
       tasks' open form (Cancel asks when it changed); `laki.settingsSec`: Settings' last section. Their forms don't
       submit on Enter (`onSubmit` prevents it; ⌘⏎ or the button), and `Page`'s and `Modal`'s Esc is `escapes` (not one
       a menu or field took, nor an IME's; a `Modal` takes the keyboard as it opens unless a field of its has it, and gives it

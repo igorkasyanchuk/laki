@@ -22,7 +22,7 @@ import { preview, THEMES } from './themes'
 import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
-import { clock, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
+import { clock, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
 import { AcctBadge, AGENT_COLORS, BigPic, closeTo, colorVar, copyImage, escapes, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 
@@ -635,8 +635,16 @@ export type LastNew = Partial<Pick<NewWsParams, 'project' | 'preset' | 'cmd' | '
 export const LAST_NEW = 'laki.newWs'
 // what the page held as it closed without making it (Esc, ✕, a click in the sidebar): back as it opens again, until it's
 // made or cleared
-const DRAFT = 'laki.newDraft'
 type Draft = { p: NewWsParams; images: Img[]; rivals: string[]; tpl: string; prev?: string } // prev: an earlier prompt a link's replaced
+// one per project (text.ts draftsOf: the 10 edited last); laki.newDraft, the one slot from before, moved in as it's read
+const DRAFTS = 'laki.newDrafts'
+const drafts = () => {
+  const old = load<Draft | null>('laki.newDraft', null)
+  const m = draftsOf<Draft>(load(DRAFTS, null), old)
+  if (old) (keep(DRAFTS, m), keep('laki.newDraft', undefined))
+  return m
+}
+const draftKeep = (project: string, d: Draft | undefined) => keep(DRAFTS, draftPut(drafts(), project, d))
 // the agent menu's choices after the presets: what each says, its icon
 const OTHER_AGENTS: [string, string, IconName, string][] = [
   ['shell', 'Shell', 'terminal', 'A terminal in the workspace’s folder'],
@@ -751,11 +759,12 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     window.addEventListener('focus', read)
     return () => window.removeEventListener('focus', read)
   }, [])
-  // opened for another project than the draft's (its + or a group's New workspace here, ⌘N on one of its workspaces): the
-  // draft goes, prompt and all, and the page starts empty there
+  // that project's draft (its + or a group's New workspace here, ⌘N on one of its workspaces), each project's kept apart;
+  // none named: the one edited last
   const draft = useMemo(() => {
-    const d = load<Draft | null>(DRAFT, null)
-    return d?.p && (!project || d.p.project === project) ? d : null // no p: not a draft this page wrote
+    const m = drafts()
+    const d = project ? m[project] : draftNewest(m)
+    return d?.p ? d : null // no p: not a draft this page wrote
   }, [])
   const [p, setP] = useState<NewWsParams>(() => {
     const names = [...view.presets.filter(x => !x.off).map(x => x.name), 'shell', 'custom', 'none']
@@ -941,14 +950,29 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
   const then = inCs ? 'then it shows in the sidebar while GitHub makes it (minutes): its tabs wait for it' : p.local || plain ? 'then its tabs start' : secs < 12 ? 'then the files git ignores (.env…) are copied and the agent starts' : 'still going: a big repo takes a while'
   // something typed or picked that a close shouldn't lose
   const dirty = !!(p.prompt?.trim() || p.name?.trim() || (p.preset === 'custom' && p.cmd?.trim()) || images.length || rivals.length || prev)
-  useEffect(() => void (busy || keep(DRAFT, dirty ? ({ p, images, rivals, tpl: tplName, prev } satisfies Draft) : undefined)), [p, images, rivals, tplName, prev]) // while it's made: submit dropped it
+  useEffect(() => void (busy || draftKeep(p.project, dirty ? ({ p, images, rivals, tpl: tplName, prev } satisfies Draft) : undefined)), [p, images, rivals, tplName, prev]) // while it's made: submit dropped it
+  // another project picked: nothing typed yet, its own draft comes back; something typed goes along (that draft moves there)
+  const toProject = (id: string, k: Partial<NewWsParams>) => {
+    const theirs = id !== p.project ? drafts()[id] : undefined
+    if (!dirty && theirs?.p) {
+      const ok = ['shell', 'custom', 'none'].includes(theirs.p.preset) || view.presets.some(y => y.name === theirs.p.preset && !y.off)
+      const picked = Object.fromEntries(Object.entries(k).filter(([key, v]) => v !== undefined && !(key === 'base' && v === ''))) // a group's picks win; its base is the draft's
+      setImages(theirs.images ?? [])
+      setRivals(theirs.rivals ?? [])
+      setPrev(theirs.prev)
+      setTplName(theirs.tpl ?? '')
+      return setP(x => ({ ...x, ...theirs.p, ...(!ok && { preset: x.preset, model: x.model, effort: x.effort, perm: x.perm, fast: x.fast, sandbox: x.sandbox }), project: id, noSetup: undefined, ...picked }))
+    }
+    if (dirty && id !== p.project) draftKeep(p.project, undefined)
+    set(k)
+  }
   const clear = () => (set({ prompt: '', name: '' }), setImages([]), setRivals([]), setPrev(undefined))
   const submit = async () => {
     if (busy || saving) return
     setBusy(true)
     keep(LAST_NEW, { project: p.project, preset: p.preset, cmd: p.cmd, local: p.local, model: p.model, effort: p.effort, perm: permSent === 'bypassPermissions' ? undefined : permSent /* never by itself: picked each time */, fast: fastSent, sandbox: boxSent, place: p.place, tpl: tplName, agent } satisfies LastNew)
-    const mine = load<Draft | null>(DRAFT, null)
-    keep(DRAFT, undefined) // made: the next page starts empty; failed: back below, unless another page has one by then
+    const mine = drafts()[p.project]
+    draftKeep(p.project, undefined) // made: that project's next page starts empty; failed: back below, unless another page has one by then
     try {
       const prompt = withImages(answers.length ? [filled.trimEnd(), `Answers:\n${answers.join('\n')}`].filter(Boolean).join('\n\n') : filled, images) || undefined // Ask me first's picks
       const own = (isAgent(starts) || acpPro) && !fan // a race's agents keep their own models
@@ -956,7 +980,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       await onCreate({ ...p, place, pr: undefined /* a PR's branch: laki new --pr; a prompt naming one links it */, prompt, name: p.name || (tpl && !prIn(p.prompt) ? nameOf(p.prompt ?? '') : undefined) /* a PR's: the daemon's, after its title */, named: p.name?.trim() ? true : undefined /* typed: no agent renames it */, local: p.local || plain, codespace: inCs ? p.codespace : undefined, preset: p.preset === 'custom' ? 'custom' : p.preset, cmd: p.preset === 'custom' ? p.cmd : undefined, model: own ? p.model?.trim() || undefined : undefined, effort: own && p.effort && efforts?.includes(p.effort) ? p.effort : undefined /* one its model takes */, perm: own ? permSent : undefined, fast: own ? fastSent : undefined, sandbox: own ? boxSent : undefined, fan, noSetup: canSkip && p.noSetup ? true : undefined, ...(tpl && { vars: true }), ...(start !== undefined && isAgent(starts) && !inCs && { startAt: start }) })
     } catch {
       setBusy(false)
-      if (mine && !localStorage.getItem(DRAFT)) keep(DRAFT, mine)
+      if (mine && !drafts()[p.project]) draftKeep(p.project, mine)
     }
   }
   const ag = isAgent(starts) ? starts : undefined // an agent's model and effort flags
@@ -989,8 +1013,8 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
       [
         ...(view.projects.length > 6 ? [{ filter: 'Type to filter…' } as MenuItem] : []),
         ...view.projects.flatMap(x => [
-        { label: x.name, mark: <ProjectMark p={x} or={x.git === false ? 'folder' : 'fork'} size={14} />, hint: x.id === p.project && !sep ? ON : undefined, run: () => set({ project: x.id, place: undefined, ...(x.id !== p.project && { base: '', on: undefined }) }) } as MenuItem,
-        ...(x.seps ?? []).map(s => ({ label: s.name || 'Unnamed group', icon: 'sep', indent: true, sub: s.preset && `starts ${s.preset}`, hint: x.id === p.project && sep?.id === s.id ? ON : undefined, run: () => set({ project: x.id, place: s.id, ...(x.id !== p.project && { base: '', on: undefined }), ...(s.preset && s.preset !== p.preset && view.presets.some(y => y.name === s.preset && !y.off) && { preset: s.preset, model: undefined, effort: undefined, perm: undefined, fast: undefined }), ...groupNew(s, view.presets.find(y => y.name === (s.preset && view.presets.some(z => z.name === s.preset && !z.off) ? s.preset : p.preset))?.agent) }) }) as MenuItem), // a group's agent and defaults come with it
+        { label: x.name, mark: <ProjectMark p={x} or={x.git === false ? 'folder' : 'fork'} size={14} />, hint: x.id === p.project && !sep ? ON : undefined, run: () => toProject(x.id, { project: x.id, place: undefined, ...(x.id !== p.project && { base: '', on: undefined }) }) } as MenuItem,
+        ...(x.seps ?? []).map(s => ({ label: s.name || 'Unnamed group', icon: 'sep', indent: true, sub: s.preset && `starts ${s.preset}`, hint: x.id === p.project && sep?.id === s.id ? ON : undefined, run: () => toProject(x.id, { project: x.id, place: s.id, ...(x.id !== p.project && { base: '', on: undefined }), ...(s.preset && s.preset !== p.preset && view.presets.some(y => y.name === s.preset && !y.off) && { preset: s.preset, model: undefined, effort: undefined, perm: undefined, fast: undefined }), ...groupNew(s, view.presets.find(y => y.name === (s.preset && view.presets.some(z => z.name === s.preset && !z.off) ? s.preset : p.preset))?.agent) }) }) as MenuItem), // a group's agent and defaults come with it
         ]),
       ],
     )
