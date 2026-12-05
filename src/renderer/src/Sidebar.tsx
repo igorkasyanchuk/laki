@@ -167,6 +167,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     permission: t => /permission/i.test(waits.current.get(t.id) ?? ''),
     review: t => (setDialog(null), setWsId(t.workspace), showPanel('changes'), narrow && setSideOpen(false)),
     seen: t => void call('seen', { tab: t.id }).catch(() => {}),
+    reply: (t, text) => call('send', { target: t.id, text, whenIdle: true }).then(() => (needsApi.seen(t), done(`Sent to ${t.name}`))), // after its turn if one started meanwhile; where you are stays
     menu: (e, items) => openMenu(e, items),
     // ✕ (until: none: till it asks something new) and Snooze (a time): out of Needs you and the counts, with Undo
     snooze: (t, until) => {

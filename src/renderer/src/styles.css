@@ -583,6 +583,8 @@ html[data-scrollbars='overlay'] :not(.xterm-viewport)::-webkit-scrollbar-thumb:i
 .need-boxed { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .need-boxed code { overflow-wrap: anywhere; }
 .need-acts button { text-align: center; }
+.need-reply { display: flex; flex-direction: column; gap: var(--sp-1); }
+.need-reply input { width: 100%; height: var(--h-m); }
 /* each card's chevron shows or hides its detail; Earlier folds the stale finishes (done a while ago), dimmed */
 .fold:not([data-folding]) { display: contents; } /* ui.tsx Fold, between folds: no box of its own */
 .page-title-l { display: none; } /* a page's large title: pagetitle.css shows it (Usage's loads it as it opens) */

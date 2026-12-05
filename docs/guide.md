@@ -405,7 +405,8 @@ selected workspace's PR is in the status bar.
   every agent waiting for you, the oldest first, then the ones done while you looked away, the newest first. A waiting
   one's card shows what it asks and its options as buttons (a permission prompt with no menu: *Allow* / *Deny*); a
   click answers it there. A done one's shows its answer's first line and diff size, *Changes* (the side panel's
-  Changes) and *Seen* (clears its ●); it's one line by default (its workspace, its last words, how long ago; *Changes* and
+  Changes), *Reply* (or R: a line in the card, ⏎ sends it a message and marks it seen, you stay where you are) and *Seen*
+  (clears its ●); it's one line by default (its workspace, its last words, how long ago; *Changes*, *Reply* and
   *Seen* on hover or focus), a click or Space opens it into its card, and a failed Done check, a plan limit, a sandbox's
   stop or an API error stay cards (Settings › Layout › Sidebar › *Finished turns as rows*; a phone always has rows). On a Mac, two fingers across a card or a workspace's row
   pull it: left *Snooze* (an hour), further left *Archive*, right *Seen* (a finished turn's); each is in its menu too

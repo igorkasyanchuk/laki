@@ -34,6 +34,7 @@ export type NeedsApi = {
   permission: (t: TabView) => boolean // its last wait said "permission" (the turn event's text)
   review: (t: TabView) => void
   seen: (t: TabView) => void
+  reply?: (t: TabView, text: string) => Promise<unknown> // a finished turn's Reply (R on its card): a message after its turn, as you stay where you are
   snooze?: (t: TabView, until?: number) => void // ✕ (none: till it asks something new) and Snooze (a time): core.ts tabSnooze
   menu?: (e: MouseEvent, items: MenuItem[]) => void // Snooze's times: the sidebar's own menu (a card's would sit under the terminal)
   seenAll: (ts: TabView[]) => void // Earlier's Seen all
@@ -295,6 +296,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
     if (o) e.preventDefault(), api.answer(t, o.n, o.label)
     else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && waiting && t.ask?.steps && api.keys) e.preventDefault(), api.keys(t, e.key === 'ArrowLeft' ? '\x1b[D' : '\x1b[C') // its other questions
     else if (e.key === 'Enter') e.preventDefault(), api.open(t, e.currentTarget as HTMLElement)
+    else if (e.key.toLowerCase() === 'r' && canReply) e.preventDefault(), reply()
   }
   const last = t.failed ?? t.last?.trim().split('\n').find(l => l.trim())?.trim()
   const stat = w.stat && (w.stat.add > 0 || w.stat.del > 0) ? w.stat : undefined
@@ -303,14 +305,17 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   // how long ago; Changes and Seen where the words were on hover or focus, the row's height kept. A failed Done check,
   // a plan limit, a sandbox's stop or an API error stay cards. A click or Space opens it into its card
   const id = `${t.id}:${t.needAt ?? ''}`
+  const [replying, setReplying] = useState(false) // its Reply box (a row's Reply opens the row into its card with it)
+  const reply = () => (setOpen(true), setReplying(true)) // a stale one's detail too
   const flip = `${t.id}@${t.needAt ?? 0}${stale ? ':old' : ''}` // its key in the list: Sidebar's useFlip
   const [, grow] = useState(0)
   const swipe = useSwipe(() => api.seenUndo?.(t))
   const plain = !waiting && !failedNeed({ t, w })
+  const canReply = !!api.reply && !waiting && !t.loop && !t.failed && t.kind === 'agent'
   if (plain && (api.phone ? !shown : api.rows && !opened.has(id))) {
     const expand = () => (api.phone ? show?.() : (opened.add(id), grow(n => n + 1)))
     return (
-      <div className="need need-done need-row" data-flip={flip} data-swipe-tab={t.id} data-key={next ? 'next' : undefined} tabIndex={0} role="button" aria-label={`${api.name(w)} · ${t.name}: done. ${api.phone ? 'Tap shows more, a swipe marks it seen' : 'Space shows more'}`} onClick={() => swipe.moved() || expand()} onKeyDown={e => (e.key === ' ' && e.target === e.currentTarget ? (e.preventDefault(), expand()) : key(e))} {...(api.phone && api.seenUndo && swipe.props)}>
+      <div className="need need-done need-row" data-flip={flip} data-swipe-tab={t.id} data-key={next ? 'next' : undefined} tabIndex={0} role="button" aria-label={`${api.name(w)} · ${t.name}: done. ${api.phone ? 'Tap shows more, a swipe marks it seen' : 'Space shows more'}`} onClick={() => swipe.moved() || expand()} onKeyDown={e => (e.key === ' ' && e.target === e.currentTarget ? (e.preventDefault(), expand()) : e.key.toLowerCase() === 'r' && canReply && e.target === e.currentTarget && !e.metaKey && !e.ctrlKey && !e.altKey ? (e.preventDefault(), reply(), expand()) : key(e))} {...(api.phone && api.seenUndo && swipe.props)}>
         <Glyph s="done" />
         <span className="need-row-line">
           <b className="need-ws">
@@ -320,6 +325,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
             <span className="need-row-last">{last ?? t.name}</span>
             <span className="need-row-acts" onClick={stop}>
               {!!w.branch && changed && <button type="button" onClick={() => api.review(t)}>Changes</button>}
+              {canReply && <button type="button" data-tip="A message to it, here (R)" onClick={() => (reply(), expand())}>Reply</button>}
               <button type="button" onClick={() => api.seen(t)}>Seen</button>
             </span>
           </span>
@@ -420,10 +426,27 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
             {!t.failed && !!w.branch && changed && <button onClick={() => api.review(t)}>Changes</button>}
             {t.failed && <button className="on" data-tip={t.failed} onClick={() => api.keep(t)}>Continue</button>}
             {t.failed && <button onClick={() => api.dismiss(t)}>Dismiss</button>}
+            {canReply && !replying && <button data-tip="A message to it, here: you stay where you are (R)" onClick={reply}>Reply</button>}
             {!t.failed && <button onClick={() => api.seen(t)}>Seen</button>}
           </div>
+          {replying && canReply && <QuickReply to={t.name} send={text => api.reply!(t, text)} close={() => setReplying(false)} />}
         </>
       )}
+    </div>
+  )
+}
+
+// a finished turn's Reply: one line, ⏎ sends it (after its turn, if another started meanwhile) and marks it seen, Esc
+// closes; its keys and clicks stay in it (the card would open the tab)
+function QuickReply({ to, send, close }: { to: string; send: (text: string) => Promise<unknown>; close: () => void }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const go = () => text.trim() && !busy && (setBusy(true), send(text.trim()).then(close, (e: Error) => (setErr(e.message), setBusy(false))))
+  return (
+    <div className="need-reply" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+      <input autoFocus value={text} disabled={busy} placeholder={`Reply to ${to}`} aria-label={`Reply to ${to}: ⏎ sends, Esc closes`} onChange={e => setText(e.target.value)} onKeyDown={e => (e.key === 'Escape' ? (e.preventDefault(), close()) : e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.preventDefault(), go()))} />
+      {err && <span className="need-err small">{err}</span>}
     </div>
   )
 }
