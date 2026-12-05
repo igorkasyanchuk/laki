@@ -2519,7 +2519,7 @@ picks one), and a workspace it's about if any. Words that repeat (*every weekday
 copy button opens a new one filled in with its words, time and workspace. Laki AI and agents add them too, when you ask
 (*remind me to check the release tomorrow at 10*; `laki remind "tomorrow at 10am" Check the release`, `laki remind
 "every weekday at 9:30" Standup`, MCP's
-`laki_reminder`). As one is due Laki notifies you (a toast too, *Open* goes to its workspace); one due while Laki was
+`laki_reminder`); `laki reminders` lists them (`laki reminders done <id>`, `laki reminders rm <id>`). As one is due Laki notifies you (a toast too, *Open* goes to its workspace); one due while Laki was
 closed rings as it opens. Tick it off when it's done; the rail's count is the ones that rang and aren't.
 
 ### My Desk
@@ -3602,6 +3602,7 @@ laki ai "what are my agents doing?"                     # ask Laki AI (Settings 
 laki ai --image prs.png "review each of these PRs"      # with a screenshot
 laki ai | ai log | ai new                               # the conversation | each call's tokens and cost | start over
 laki open                                               # the app
+laki version                                            # this CLI's version; with the daemon running, its version and API too
 laki mcp                                                # an MCP server on stdio (below); --all: every tool listed
 laki completion zsh                                     # tab completion: eval "$(laki completion zsh)" in ~/.zshrc
 laki stop [--keep]                                      # stop the daemon (agents resume when it starts again); --keep: terminals in the pty host go on

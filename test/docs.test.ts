@@ -31,6 +31,19 @@ test('docs/features.md: no bullet goes on in lowercase after a line that ends a 
   assert.deepEqual(bad, [], 'a continuation line in lowercase after a period (a sentence inserted mid-list?)')
 })
 
+// every laki command (src/cli/main.ts' top-level cases) in the CLI's usage (src/shared/usage.ts: its own line, or an
+// alternative on another's, laki daemon | stop) and in docs/guide.md; the plural or other spellings of one, and laki hook
+// (agents' hooks call it, never people), are not commands of their own
+const CLI_NOT_OWN = new Set(['hook', 'plans', 'presets', 'flows', 'workflow', 'widgets'])
+test('every laki command in its usage and docs/guide.md', () => {
+  const cmds = [...read('src/cli/main.ts').matchAll(/^ {4}case '([a-z-]+)':/gm)].map(m => m[1]).filter(c => !CLI_NOT_OWN.has(c))
+  assert.ok(cmds.length > 40, `${cmds.length} commands found: has main.ts' switch moved?`)
+  const [usage, guide] = [read('src/shared/usage.ts'), read('docs/guide.md')]
+  const missing = (text: string) => cmds.filter(c => !new RegExp(`(laki|\\|) ${c}\\b`).test(text))
+  assert.deepEqual(missing(usage), [], 'src/shared/usage.ts: a line for each (or an alternative on one: laki daemon | stop)')
+  assert.deepEqual(missing(guide), [], "docs/guide.md: each in the CLI's table or its section")
+})
+
 // every agent Laki runs is named where people look first: the README's line under its title and docs/features.md
 test('every agent (AGENT_NAMES) in the README and docs/features.md', () => {
   const [readme, features] = [read('README.md'), read('docs/features.md')]
@@ -45,13 +58,6 @@ test('every agent (AGENT_NAMES) in the README and docs/features.md', () => {
 // no line over 1,000 characters in the daemon's, main's or the renderer's source: a diff, a review or a blame can't
 // show one. Broken where it changes nothing: between items, or in a string with a line continuation (a backslash and a
 // newline, which its value hasn't). iconPacks.ts (generated) is shared's, outside these
-// a sentence put into the middle of a bullet's list breaks it: the list goes on, lowercase, on the line after the period
-test("docs/features.md: a bullet's next line goes on in lowercase only after a line that doesn't end a sentence", () => {
-  const lines = readFileSync(new URL('../docs/features.md', import.meta.url), 'utf8').split('\n')
-  const broken = lines.flatMap((l, i) => (i && /^ {2}[a-z]/.test(l) && /^(- | {2})/.test(lines[i - 1]) && /\.$/.test(lines[i - 1].trimEnd()) ? [`${i + 1}: ${l.slice(0, 60)}`] : []))
-  assert.deepEqual(broken, [], 'move the sentence before it to the end of its bullet')
-})
-
 test('no line over 1,000 characters in src/daemon, src/main or src/renderer/src', () => {
   const long: string[] = []
   const walk = (d: string) => {
