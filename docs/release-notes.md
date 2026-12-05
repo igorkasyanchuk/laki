@@ -11,6 +11,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - New workspace keeps a draft per project: starting one in another project leaves this one's prompt where it was
 - The / menu in a prompt box lists the agent's built-in commands and Claude Code's installed plugins' too
 - Needs you: Reply on a finished turn (or R) sends it a message right there, without leaving where you are
+- Review on a phone: a bar at your thumb steps through the files, marks each viewed (then the next), comments, and once every file is viewed ships or opens the next workspace
 - MCP: a workspace's plan or diff an MCP client follows is told as it changes, not up to 5 s later; a shared MCP server's progress reaches the agent as its tool runs
 - My Desk is on for everyone, out of Labs. A new install's rail: Schedule, Workflows, My Desk, Notes and Terminal, with Board and Browser in ⋯ More
 

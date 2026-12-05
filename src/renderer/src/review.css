@@ -118,3 +118,11 @@ html:is(.opaque, .glass-full) .fr-stuck { display: none; } /* a solid head and i
 @media (prefers-reduced-transparency: reduce) { .fr-stuck { display: none; } }
 html[data-motion='none'] .fr-stuck { transition: none; }
 .fr-counts { flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 7%, transparent); font-variant-numeric: tabular-nums; }
+/* a phone's thumb bar (FullReview, ≤640px): a frosted capsule at the review's foot, above the home indicator (the phone
+   bar's room has it when that's on: --pbar); gone while the keyboard is up (main.tsx' html[data-kb]) */
+.fr-thumb-bar { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) var(--sp-3) max(var(--sp-3), calc(var(--safe-b) - var(--pbar, 0px))); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-pill); background: var(--surface-bg); backdrop-filter: var(--surface-blur); border: 0.5px solid var(--surface-edge); box-shadow: var(--surface-lift); }
+.fr-thumb-bar > button { min-height: var(--h-l); }
+.fr-thumb-bar > .grow { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); border-radius: var(--r-pill); }
+.fr-thumb-bar > .grow.on { color: var(--add); }
+html[data-kb] .fr-thumb-bar { display: none; }
+@media (min-width: 641px) { .fr-thumb-bar { display: none; } }

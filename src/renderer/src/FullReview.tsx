@@ -13,7 +13,7 @@
 // click); the PR's own description is the comments column's PR tab. Read again as the workspace's stat moves.
 // Keys: j/k the next or last file, v Viewed, b blame, p pin, c a comment (the line under the mouse, else the file's
 // first change), ⌘⏎ sends to the agent.
-import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type HTMLAttributes, type MouseEvent } from 'react'
 import type { Blame, PR } from '../../shared/types'
 import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
@@ -27,6 +27,7 @@ import type { PanelApi, Thread } from './SidePanel'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
 import { fileTree, hunkNext, prName, prNo, reviewList } from './text'
 import './review.css'
+import { NARROW } from './AppParts'
 import { reviewFile } from './reviewFile'
 
 export type { ReviewNote } // sent ones carry when, to which tab, and what its turn did (shared/reviewNotes.ts)
@@ -656,6 +657,28 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     window.addEventListener('laki-review-next', f)
     return () => window.removeEventListener('laki-review-next', f)
   }, [])
+  // a phone's thumb bar (≤640px, App's NARROW): the last file, Viewed (n/total: the file in view, then the next not viewed),
+  // a comment on its first change, the next file; every file viewed, its middle is this one's Ship primary, else the next
+  // workspace. Hidden while the keyboard is up (review.css)
+  const narrow = useSyncExternalStore(NARROW.on, NARROW.now)
+  const thumbGo = (d: 1 | -1) => (i => listed[i + d] && go(listed[i + d].path))(listed.findIndex(f => f.path === hereNow()))
+  const thumbViewed = () => {
+    const p = hereNow()
+    if (!p) return
+    const on = !viewed(p)
+    mark([p], on, p)
+    if (!on || only) return // only the unviewed: mark goes to the next itself
+    const i = listed.findIndex(f => f.path === p)
+    const to = listed.slice(i + 1).find(f => !viewed(f.path)) ?? listed.slice(0, i).findLast(f => !viewed(f.path))
+    if (to) requestAnimationFrame(() => go(to.path))
+  }
+  const thumbComment = () => {
+    const p = hereNow()
+    const l = p && byFile.get(p)?.lines.find(changeLine)
+    if (!p || !l) return
+    setShown([p], true)
+    comment(p, l)
+  }
   // the keyboard as it opens: the terminal behind it keeps it otherwise (Term only focuses), and j or c would go to its agent
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => root.current?.focus({ preventScroll: true }), [])
@@ -1245,6 +1268,22 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
               Review it{nx.key && !fresh.length && <kbd>{nx.key}</kbd>}
             </button>
           )}
+        </div>
+      )}
+      {narrow && files.length > 0 && (
+        <div className="fr-thumb-bar" role="toolbar" aria-label="Review">
+          <IconButton icon="back" title="Previous file" onClick={() => thumbGo(-1)} disabled={listed[0]?.path === here} />
+          {nViewed === files.length && (prim || nx) ? (
+            <button type="button" className="primary grow" onClick={prim ? prim.run : nx!.go}>
+              {prim ? prim.label : 'Next workspace'}
+            </button>
+          ) : (
+            <button type="button" className={`grow${here && viewed(here) ? ' on' : ''}`} aria-pressed={!!here && viewed(here)} onClick={thumbViewed}>
+              <Icon name="check" /> Viewed ({nViewed}/{files.length})
+            </button>
+          )}
+          <IconButton icon="message" title="Comment" onClick={thumbComment} />
+          <IconButton icon="forward" title="Next file" onClick={() => thumbGo(1)} disabled={listed.at(-1)?.path === here} />
         </div>
       )}
       {menu}

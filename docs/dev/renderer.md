@@ -1412,6 +1412,12 @@ Fix (check, CI, conflicts, changes asked for), Merge (a PR open: waiting or read
 in Answer, Review or Fix (`test/next-step.test.ts`). An empty column is a 34px strip (`.board-col.empty`), wide under the
 pointer or a dragged to-do.
 
+A phone's review (≤640px, AppParts' `NARROW`): `.fr-thumb-bar`, a frosted capsule at its foot (review.css): Previous
+file, Viewed (n/total: the file in view, then the next not viewed, as `mark` does under Unviewed), Comment (the file's
+first change, as `c`), Next file; every file viewed, its middle is the Ship sheet's primary (`primary`), else Next
+workspace (`next`). Gone while the keyboard is up (`html[data-kb]`) and on anything wider; above the home indicator only
+when the phone bar's room (`--pbar`) doesn't hold it (test:ui `phone-review`).
+
 The Review tab's room (U6): FullReview watches its own width (a ResizeObserver on its root). The diff keeps `DIFF_MIN`
 (480px): short of it the comments fold to their strip (`autoOff`: not saved, `laki.reviewNotesOff` stays yours), then
 `onTight` has App hide the side panel while the Review tab shows (`reviewTight`, back as you leave the tab); under

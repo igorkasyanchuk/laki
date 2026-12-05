@@ -434,6 +434,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['phone-drawer-esc', key('Escape'), async () => !(await has('.sidebar')) && !(await js<boolean>("document.querySelector('main.main').inert"))],
     ['phone-more', click('.phone-bar .pb-item:last-child'), async () => (await hasText('.phone-sheet .ps-row', 'Settings')) && (await has('.phone-sheet .ps-quiet button'))],
     ['phone-more-esc', key('Escape'), async () => !(await has('.phone-sheet'))],
+    // the phone's review: its thumb bar (Previous, Viewed n/total, Comment, Next) whole on the screen, over the bottom bar
+    ['phone-review', async () => (await link(`laki://ws/${ws.co.id}`)(), await waitFor(() => has('.review-tab'), 'its Review tab'), await click('.review-tab')()), () => js<boolean>("(() => { const b = document.querySelector('.full-review .fr-thumb-bar'); if (!b) return false; const r = b.getBoundingClientRect(), p = document.querySelector('.phone-bar')?.getBoundingClientRect(); return b.querySelectorAll('button').length === 4 && /Viewed \\(\\d+\\/\\d+\\)|Ship|Merge|Next workspace|Open PR|Push/.test(b.textContent) && r.left >= 0 && r.right <= innerWidth && r.height > 0 && (!p || r.bottom <= p.top + 1) })()")],
     // T8: the phone's layout with a notched phone's insets (set as styles.css' --safe-*, as env() would): its bottom
     // bar's buttons end 34px over the bottom, clear of the home indicator; the tab bar's sidebar button starts at the left
     // inset (20px here), not past a Mac's traffic lights; then back to the desktop's
