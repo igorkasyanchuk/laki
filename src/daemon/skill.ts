@@ -9,6 +9,7 @@ import { groupRule } from '../shared/tools.ts'
 import { USAGE } from '../shared/usage.ts'
 import { cliArgv, cliEnv, findProject, LAKI_CLI, log, pluginFiles, q, STORAGE_NOTE } from './core.ts'
 import { dir } from './dir.ts'
+import { readJson } from '../shared/conn.ts'
 import { widgetFormat } from '../shared/widgetGuide.ts'
 import { STARTER_KINDS } from '../shared/widgetStarters.ts'
 
@@ -656,10 +657,22 @@ export function skillSet(o: { agent: SkillAgent; on: boolean; skill?: SkillName 
   return skills()
 }
 
+// each agent's own slash commands, the ones people reach for (after yours and the skills in the / menu). ponytail: a
+// curated few, by hand: a new agent version's new ones aren't here until added
+export const BUILTIN_COMMANDS: Record<string, [string, string][]> = {
+  claude: [['clear', 'Start a new conversation'], ['compact', 'Summarize the conversation to free context'], ['context', 'What fills the context window'], ['cost', "This session's cost and time"], ['init', 'Write a CLAUDE.md for the repo'], ['memory', 'Edit CLAUDE.md memory'], ['model', 'Pick the model'], ['mcp', 'MCP servers and their sign-ins'], ['permissions', 'Allowed and denied tools'], ['review', 'Review a pull request'], ['resume', 'Resume an earlier conversation'], ['rewind', 'Back to an earlier point'], ['agents', 'Subagents'], ['hooks', 'Hooks'], ['usage', 'Plan limits'], ['status', 'Version, model, account'], ['help', 'Help']],
+  codex: [['model', 'Pick the model and its effort'], ['approvals', 'What runs without asking'], ['review', 'Review the changes'], ['new', 'Start a new chat'], ['init', 'Write an AGENTS.md'], ['compact', 'Summarize the chat to free context'], ['diff', 'The git diff, untracked files too'], ['mention', 'Mention a file'], ['status', 'Session settings and token use'], ['mcp', 'MCP tools'], ['quit', 'Quit']],
+  pi: [['model', 'Pick the model'], ['settings', 'Settings'], ['new', 'Start a new session'], ['resume', 'Resume an earlier session'], ['compact', 'Summarize the session to free context'], ['session', 'This session: its file and tokens'], ['copy', 'Copy the last answer'], ['export', 'Export the session to HTML'], ['hotkeys', 'Keys'], ['login', 'Sign in']],
+  opencode: [['new', 'Start a new session'], ['sessions', 'Switch session'], ['models', 'Pick the model'], ['compact', 'Summarize the session'], ['undo', 'Undo the last message and its changes'], ['redo', 'Redo'], ['share', 'Share the session'], ['init', 'Write an AGENTS.md'], ['editor', 'Write in your editor'], ['export', 'Export to Markdown'], ['themes', 'Themes'], ['help', 'Help']],
+  gemini: [['clear', 'Clear the screen and context'], ['compress', 'Summarize the context'], ['chat', 'Save or resume a chat'], ['memory', 'GEMINI.md memory'], ['mcp', 'MCP servers'], ['tools', 'Its tools'], ['stats', 'Tokens and time'], ['restore', 'Back to before a tool ran'], ['settings', 'Settings'], ['copy', 'Copy the last answer'], ['help', 'Help']],
+}
+
 // the prompt boxes' / menu (PromptInput's commands): an agent's own commands and skills, each with its description.
-// claude: ~/.claude's and the project's .claude commands (a folder's as dir:name) and skills, and Laki's plugin's
-// /laki:…; codex: its prompts as /prompts:<name> and its skills as $<name>. ponytail: no other plugins', no built-ins
-export function agentCommands(o: { agent: string; project?: string }): { name: string; sub: string; skill?: boolean }[] {
+// claude: ~/.claude's and the project's .claude commands (a folder's as dir:name) and skills, then Laki's plugin's
+// /laki:… and the installed plugins' (/<plugin>:<name>); codex: its prompts as /prompts:<name> and its skills as $<name>;
+// then the agent's built-ins (BUILTIN_COMMANDS). Yours first, then skills and plugins, then built-ins; a name once
+export type AgentCommand = { name: string; sub: string; skill?: boolean; plugin?: string; builtin?: boolean }
+export function agentCommands(o: { agent: string; project?: string }): AgentCommand[] {
   const p = o.project ? findProject(o.project) : undefined
   const proj = p && !p.host && !p.kind ? p.path : undefined
   // its description: the frontmatter's (a block scalar's, | or >, its indented lines), else its first line; its first 4 KB only
@@ -681,8 +694,10 @@ export function agentCommands(o: { agent: string; project?: string }): { name: s
     const desc = d && (d[1] ? d[1].split('\n').map(l => l.trim()).filter(Boolean).join(' ') : d[2])
     return (desc || t.replace(/^---\n[\s\S]*?\n---\n?/, '').split('\n').find(l => l.trim())?.replace(/^#+\s*/, '') || '').slice(0, 90)
   }
-  const out = new Map<string, { name: string; sub: string; skill?: boolean }>()
-  const add = (name: string, file: string, skill?: boolean) => out.has(name) || out.set(name, { name, sub: said(file), skill })
+  const out = new Map<string, AgentCommand & { group: number }>() // group: yours 0, skills and plugins 1, built-ins 2
+  let group = 0
+  let plugin: string | undefined
+  const add = (name: string, file: string, skill?: boolean) => out.has(name) || out.set(name, { name, sub: said(file), ...(skill && { skill }), ...(plugin && { plugin }), group: skill || plugin ? Math.max(group, 1) : group })
   // commands: every .md under it, a folder's as its name and a colon (claude's namespacing)
   // S11: a link that leads out of the commands folder isn't read (a repo's .claude/commands/x.md -> ~/.ssh/id_rsa: its
   // first line would show in the / menu)
@@ -693,9 +708,10 @@ export function agentCommands(o: { agent: string; project?: string }): { name: s
       return false
     }
   }
-  // only the project's folders (the repo's, anyone's): a link in your own ~/.claude or ~/.codex is yours (dotfiles)
+  // only the project's folders (the repo's, anyone's) and a plugin's (fence: its folder, someone else's files, every
+  // file checked, a link or not): a link in your own ~/.claude or ~/.codex is yours (dotfiles)
   const repos = (at: string) => !!proj && at.startsWith(`${proj}${sep}`)
-  const commands = (at: string, prefix = '', ns = '', root?: string) => {
+  const commands = (at: string, prefix = '', ns = '', root?: string, fence?: string) => {
     let es: Dirent[] = []
     try {
       es = readdirSync(at, { withFileTypes: true })
@@ -703,25 +719,43 @@ export function agentCommands(o: { agent: string; project?: string }): { name: s
       return
     }
     for (const e of es.slice(0, 300))
-      if (e.isDirectory() && !ns) commands(join(at, e.name), prefix, `${e.name}:`, root ?? at)
-      else if ((e.isFile() || (e.isSymbolicLink() && (!repos(at) || within(root ?? at, join(at, e.name))))) && e.name.endsWith('.md')) add(`${prefix}${ns}${e.name.slice(0, -3)}`, join(at, e.name))
+      if (e.isDirectory() && !ns) commands(join(at, e.name), prefix, `${e.name}:`, root ?? at, fence)
+      else if ((e.isFile() || e.isSymbolicLink()) && e.name.endsWith('.md') && (fence ? within(fence, join(at, e.name)) : e.isFile() || !repos(at) || within(root ?? at, join(at, e.name)))) add(`${prefix}${ns}${e.name.slice(0, -3)}`, join(at, e.name))
   }
-  const skillsIn = (at: string, sign: string) => {
+  const skillsIn = (at: string, sign: string, fence?: string) => {
     try {
-      for (const e of readdirSync(at, { withFileTypes: true }).slice(0, 300)) if ((e.isDirectory() || e.isSymbolicLink()) && existsSync(join(at, e.name, 'SKILL.md')) && (!repos(at) || within(at, join(at, e.name, 'SKILL.md')))) add(`${sign}${e.name}`, join(at, e.name, 'SKILL.md'), true) // a repo's: its SKILL.md inside the folder, by its real path (a linked folder or file out of it isn't read)
+      for (const e of readdirSync(at, { withFileTypes: true }).slice(0, 300)) if ((e.isDirectory() || e.isSymbolicLink()) && existsSync(join(at, e.name, 'SKILL.md')) && (fence ? within(fence, join(at, e.name, 'SKILL.md')) : !repos(at) || within(at, join(at, e.name, 'SKILL.md')))) add(`${sign}${e.name}`, join(at, e.name, 'SKILL.md'), true)
     } catch {}
   }
   if (o.agent === 'claude') {
     const home = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
     if (proj && within(proj, join(proj, '.claude', 'commands'))) commands(join(proj, '.claude', 'commands')) // the folder itself (or .claude) linked out of the repo: not read
     commands(join(home, 'commands'))
-    commands(join(dir, 'claude-plugin', 'commands'), 'laki:')
+    group = 1
     if (proj && within(proj, join(proj, '.claude', 'skills'))) skillsIn(join(proj, '.claude', 'skills'), '')
     skillsIn(join(home, 'skills'), '')
+    commands(join(dir, 'claude-plugin', 'commands'), 'laki:')
+    // the plugins claude has installed (~/.claude/plugins/installed_plugins.json, read only): each one's commands and
+    // skills as /<plugin>:<name>, from its installPath inside the plugins folder; one turned off (settings.json's
+    // enabledPlugins false) or another project's left out
+    const plugins = join(home, 'plugins')
+    const installed = readJson<{ plugins?: Record<string, unknown> }>(join(plugins, 'installed_plugins.json'))?.plugins ?? {}
+    const enabled = readJson<{ enabledPlugins?: Record<string, unknown> }>(join(home, 'settings.json'))?.enabledPlugins ?? {}
+    for (const [key, v] of Object.entries(installed).slice(0, 100)) {
+      const name = key.split('@')[0]
+      const e = ([v].flat() as { installPath?: unknown; scope?: unknown; projectPath?: unknown }[]).find(x => x && (x.scope !== 'project' || (!!proj && x.projectPath === proj)))
+      const at = typeof e?.installPath === 'string' ? e.installPath : ''
+      if (enabled[key] === false || !/^[\w.-]+$/.test(name) || !at || !within(plugins, at)) continue
+      plugin = name
+      commands(join(at, 'commands'), `${name}:`, '', undefined, at)
+      skillsIn(join(at, 'skills'), `${name}:`, at)
+      plugin = undefined
+    }
   } else if (o.agent === 'codex') {
     const home = process.env.CODEX_HOME || join(homedir(), '.codex')
     commands(join(home, 'prompts'), 'prompts:')
     skillsIn(join(home, 'skills'), '$')
   }
-  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
+  for (const [name, sub] of BUILTIN_COMMANDS[o.agent] ?? []) out.has(name) || out.set(name, { name, sub, builtin: true, group: 2 })
+  return [...out.values()].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map(({ group: _, ...c }) => c)
 }

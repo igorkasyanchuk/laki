@@ -29,7 +29,7 @@ test('preview: audio and video as data URLs only when asked, a storage file open
   assert.deepEqual(opened, [`open ${join(dir, 'build.zip')}`, `open -a Cursor ${join(dir, 'build.zip')}`, `open -R ${join(dir, 'demo.mp4')}`])
 })
 
-test("the / menu: an agent's own commands and skills, its project's first; Laki's plugin's as /laki:…", async t => {
+test("the / menu: an agent's own commands and skills, its project's first; Laki's plugin's as /laki:…, installed plugins' as /<plugin>:…, then the agent's built-ins", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const put = (file: string, text: string) => (mkdirSync(join(file, '..'), { recursive: true }), writeFileSync(file, text))
@@ -46,23 +46,45 @@ test("the / menu: an agent's own commands and skills, its project's first; Laki'
   symlinkSync(join(rig.home, 'secret.txt'), join(rig.repo, '.claude/commands/leak.md'))
   mkdirSync(join(rig.repo, '.claude/skills/leak'), { recursive: true })
   symlinkSync(join(rig.home, 'secret.txt'), join(rig.repo, '.claude/skills/leak/SKILL.md'))
+  // an installed plugin (~/.claude/plugins/installed_plugins.json): its commands and skills as /<plugin>:<name>; a link
+  // out of its folder never read, a turned-off one or another project's left out, an installPath outside plugins/ too
+  const plug = join(rig.home, '.claude/plugins/cache/mkt/tidy/1.0.0')
+  put(join(plug, 'commands/sweep.md'), '---\ndescription: Sweep the repo\n---\n')
+  put(join(plug, 'skills/lint/SKILL.md'), '---\ndescription: Lint it\n---\n')
+  symlinkSync(join(rig.home, 'secret.txt'), join(plug, 'commands/leak.md'))
+  mkdirSync(join(plug, 'skills/leak'), { recursive: true })
+  symlinkSync(join(rig.home, 'secret.txt'), join(plug, 'skills/leak/SKILL.md'))
+  put(join(rig.home, '.claude/plugins/cache/mkt/off/1/commands/x.md'), 'Off\n')
+  put(join(rig.home, '.claude/plugins/cache/mkt/theirs/1/commands/x.md'), 'Another project\n')
+  put(join(rig.home, 'elsewhere/commands/x.md'), 'Outside plugins\n')
+  const at = (installPath: string, o = {}) => [{ scope: 'user', installPath, version: '1', ...o }]
+  put(join(rig.home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'tidy@mkt': at(plug), 'off@mkt': at(join(rig.home, '.claude/plugins/cache/mkt/off/1')), 'theirs@mkt': at(join(rig.home, '.claude/plugins/cache/mkt/theirs/1'), { scope: 'project', projectPath: '/elsewhere' }), 'out@mkt': at(join(rig.home, 'elsewhere')) } }))
+  put(join(rig.home, '.claude/settings.json'), JSON.stringify({ enabledPlugins: { 'off@mkt': false } }))
   const claude = await rig.rpc('agentCommands', { agent: 'claude', project: p.id })
   assert.deepEqual(claude.filter((c: { name: string }) => c.name.startsWith('laki:')).map((c: { name: string }) => c.name), ['laki:extension', 'laki:new', 'laki:orchestrate']) // the plugin the daemon writes
-  assert.deepEqual(claude.filter((c: { name: string }) => !c.name.startsWith('laki:')), [
+  // yours first (the repo's, ~/.claude's), then skills and plugins, then claude's own
+  assert.deepEqual(claude.filter((c: { name: string; builtin?: boolean }) => !c.name.startsWith('laki:') && !c.builtin), [
     { name: 'dot', sub: 'From dotfiles' },
     { name: 'front:test', sub: 'Run the frontend tests' },
-    { name: 'pdf', sub: 'Read and fill PDFs', skill: true },
     { name: 'ship-it', sub: 'The repo’s own ship' }, // the project's wins over yours of the same name
+    { name: 'pdf', sub: 'Read and fill PDFs', skill: true },
+    { name: 'tidy:lint', sub: 'Lint it', skill: true, plugin: 'tidy' },
+    { name: 'tidy:sweep', sub: 'Sweep the repo', plugin: 'tidy' },
   ])
-  assert.deepEqual(await rig.rpc('agentCommands', { agent: 'codex', project: p.id }), [
-    { name: '$sql', sub: 'Write SQL', skill: true },
+  const builtins = claude.filter((c: { builtin?: boolean }) => c.builtin)
+  assert.ok(builtins.some((c: { name: string }) => c.name === 'compact') && claude.indexOf(builtins[0]) > claude.findIndex((c: { name: string }) => c.name === 'tidy:sweep'), "claude's own, last")
+  const codex = await rig.rpc('agentCommands', { agent: 'codex', project: p.id })
+  assert.deepEqual(codex.filter((c: { builtin?: boolean }) => !c.builtin), [
     { name: 'prompts:review', sub: 'Review the diff' },
+    { name: '$sql', sub: 'Write SQL', skill: true },
   ])
-  assert.deepEqual(await rig.rpc('agentCommands', { agent: 'gemini' }), [])
+  assert.ok(codex.some((c: { name: string; builtin?: boolean }) => c.name === 'review' && c.builtin), "codex's /review: its own")
+  assert.deepEqual(await rig.rpc('agentCommands', { agent: 'shell' }), [], 'none of its own')
+  assert.ok((await rig.rpc('agentCommands', { agent: 'gemini' })).every((c: { builtin?: boolean }) => c.builtin))
   // the box: your templates first, then these; a pick types /name (a codex skill: $name)
-  const rows = completions({ ch: '/', q: '', from: 0 }, { templates: [{ name: 'spec', text: 'Write a spec' }], commands: [...claude.filter((c: { name: string }) => !c.name.startsWith('laki:')), { name: '$sql', sub: 'Write SQL', skill: true }] })
-  assert.deepEqual(rows.map(r => [r.label, r.value]), [['/spec', 'Write a spec'], ['/dot', '/dot'], ['/front:test', '/front:test'], ['/pdf', '/pdf'], ['/ship-it', '/ship-it'], ['$sql', '$sql']])
-  assert.equal(rows[3].sub, 'skill · Read and fill PDFs')
+  const rows = completions({ ch: '/', q: '', from: 0 }, { templates: [{ name: 'spec', text: 'Write a spec' }], commands: [...claude.filter((c: { name: string; plugin?: string }) => !c.name.startsWith('laki:') && c.plugin !== 'tidy').slice(0, 4), { name: '$sql', sub: 'Write SQL', skill: true }, { name: 'tidy:sweep', sub: 'Sweep', plugin: 'tidy' }, { name: 'compact', sub: 'Free context', builtin: true }] })
+  assert.deepEqual(rows.map(r => [r.label, r.value]), [['/spec', 'Write a spec'], ['/dot', '/dot'], ['/front:test', '/front:test'], ['/ship-it', '/ship-it'], ['/pdf', '/pdf'], ['$sql', '$sql'], ['/tidy:sweep', '/tidy:sweep'], ['/compact', '/compact']])
+  assert.deepEqual([rows[4].sub, rows[6].sub, rows[7].sub], ['skill · Read and fill PDFs', 'tidy plugin · Sweep', 'built-in · Free context'])
 })
 
 test('laki plan: list, read, new and write specs and brainstorms from a tab', async t => {

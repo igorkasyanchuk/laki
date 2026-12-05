@@ -192,7 +192,7 @@ export function useComplete(box: RefObject<HTMLTextAreaElement | null>, complete
 
 // what a box can complete from the view: a workspace's files (else, files: true, the project's own folder's), the
 // project's open PRs and issues (a git one), its prompt templates and the global ones. None outside a project
-// agent: whose own / commands and skills come after the templates (claude, codex)
+// agent: whose own / commands, skills, plugins' and built-ins come after the templates (daemon's skill.ts agentCommands)
 export function completeOf(view: View | null, o: { ws?: string; project?: string; files?: boolean; agent?: string }): Complete | undefined {
   const w = o.ws ? view?.workspaces.find(x => x.id === o.ws) : undefined
   const proj = view?.projects.find(x => x.id === (w?.project ?? o.project))
@@ -210,7 +210,7 @@ export function completeOf(view: View | null, o: { ws?: string; project?: string
             )
         : undefined,
     templates: () => templatesFor(view.settings?.templates, proj.config?.templates, proj.repoTemplates),
-    commands: o.agent === 'claude' || o.agent === 'codex' ? () => api.call<AgentCommand[]>('agentCommands', { agent: o.agent, project: proj.id }) : undefined,
+    commands: o.agent ? () => api.call<AgentCommand[]>('agentCommands', { agent: o.agent!, project: proj.id }) : undefined, // none of its own (a shell): []
   }
 }
 

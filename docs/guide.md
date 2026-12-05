@@ -1595,7 +1595,9 @@ workspace is never hidden: a folded project or group holding it, or the one you 
   open PR or issue of its repo (`#42 Fix cart total · PR`; an issue's row also says who is assigned and the PRs that
   close it, `issue · @ann · #45 draft`), by number or words, and puts its link in (a fork with `origin` and `upstream`:
   both repos' PRs and issues, each row starting with its `owner/repo`, which you can type too: `#upstream 42`); `/` at the start
-  of a line, a prompt template, its text in place with the cursor where its `{{prompt}}` was. ↑↓, ⏎ or ⇥ picks, Esc
+  of a line, a prompt template, its text in place with the cursor where its `{{prompt}}` was, then the agent's own:
+  your commands, its skills, Claude Code's installed plugins' (`/<plugin>:<name>`) and its built-in ones (`/compact`,
+  *built-in*). ↑↓, ⏎ or ⇥ picks, Esc
   closes it and keeps what you typed (so claude's own `/commands` still go as typed). Send later's box, the Board's to-dos
   and Laki AI's box (`#` and `/` only) have it too;
 - the mic starts macOS dictation (or press Fn twice). Its ⌄ says where the microphone and languages are picked
