@@ -97,7 +97,7 @@ import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack } from './stack.ts'
 import { wsFlowDraft } from './flowDraft.ts'
 import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy } from './wsTrash.ts'
-import { AGENT_NO, AGENT_OK, AGENT_OWN, AGENT_SETTINGS_OK, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, REMOTE_KEYS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
+import { AGENT_NO, AGENT_OK, AGENT_OWN, AGENT_SETTINGS_OK, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_KEYS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 clockSet(inRig()) // a test's daemon: LAKI_NOW, its clock (shared/clock.ts), before any tick reads it
 // settingsSet and projectSet in the order they came: one waiting on its secrets' wrap (envPreWrap, the app's window: 3 s
@@ -1172,45 +1172,7 @@ const remoteNo = (method: string, p: Params) =>
 // process's by then), is refused: it fails closed. S1: so is one in no tab with no terminal of its own (setsid and a
 // double fork out of its tab, launchctl submit): only the app's token (appToken), a terminal of yours or the daemon's
 // own children are you (core.tabOfPeer); an agent tab's token is that agent whatever its tree (S12: LAKI_TAB_TOKEN).
-// FROM: from is the caller ({ ws, tab }); CALLER: caller is
-const FROM = new Set(['wsFork', 'prFix', 'sourceGuess', 'wsPeek', 'wsStat', 'overlapCheck', 'prLog', 'fileWeb', 'speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'canvasRead', 'issueComment', 'issueView', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'branchCard', 'fileSearchAll', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'tabSnooze', 'artifactHosts', 'artifactAllow', 'flowTrustDiff', 'askExplain', 'promptBlame', 'reviewSteps', 'aiCredits', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'gitTidy',
-  'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave', 'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm',
-  'uninstall', 'skillOpen', 'secretKeep', 'secretForget', 'wsSpend', 'prCosts', 'wsRepair', 'folderMove', 'unanswered', 'tabBell', 'remoteKeep', 'clientLog', 'clientAdd', 'clientRotate', 'clientRm', 'clientList',
-  'clientAnswer', 'events', 'agentLog', 'agentCalls', 'ticketMint', 'diskUsage', 'diskTidy', 'chatSearch', 'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp',
-  'safeOff', 'reviewMark', 'reviewNotesGet', 'reviewNotesSet', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'screenLock', 'presence', 'remoteLog', 'diagnostics',
-  'agentContext', 'agentContextOpen', 'stateOwn', 'aiState', 'aiNew', 'aiStop', 'aiChats', 'aiOpen', 'aiChatRm', 'aiUnqueue', 'aiContinue', 'studioChatRm',
-  'voiceText', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'projectClone', 'projectNew', 'wsUpdate', 'stopAll', 'dndSet', 'longStop', 'limits', 'tabDraft', 'tabMode', 'accountRm', 'quotaSourceSet', 'quotaSourceRm', 'tabAccount', 'imageRead', 'tabReopen',
-  'hookAdd', 'hookRm', 'hookSecret', 'hookExpose', 'alertShow', 'noticeShow', 'alertAnswer', 'flowFirst', 'flowHold', 'wsSet', 'prompts', 'sideAsk', 'chatList',
-  'chatImport', 'turnUndo', 'turnRewind', 'turnFork', 'contextExcise', 'tabHandover', 'secretAsk', 'secretGive', 'elicitAnswer', 'wsTools', 'show', 'linkRm', 'tabSet', 'presetSave', 'wsArchive', 'prAct',
-  'prDraft', 'ship', 'shipDraft', 'send', 'screen', 'scheduleSet', 'scheduleRun', 'scheduleRelease', 'flowAnswer', 'widgetSet', 'widgetCheck', 'widgetRun',
-  'widgetAction', 'widgetStore', 'widgetDev', 'widgetEmit', 'widgetToolCall', 'widgetNew', 'widgetFromTerm', 'widgetTerm', 'widgetRestore', 'widgetToolAnswer',
-  'aiAnswer', 'answer', 'input', 'attach', 'widgetFileSave', 'remoteStart', 'settingsSet', 'memoryCompact', 'projectSet', 'projectTrust', 'memoryAdd',
-  'queueClear', 'queueSet', 'queueNow', 'queueResume', 'tunnelStart', 'prReview', 'prComment', 'prSay', 'prThreadReply', 'prThreadResolve', 'prThreads', 'prTalk', 'widgetWrite', 'widgetUndo',
-  'aiAsk', 'chatRead', 'shutdown', 'checkAgain', 'checkStop', 'proofShot', 'worktreeImport', 'bgSet', 'sideNew', 'uiReset', 'projectArchive', 'projectAdd',
-  'wsBase', 'bgOutput', 'mcpAppCall', 'agentUpdate', 'wsRm', 'projectRm', 'scheduleRm', 'shareStart', 'fileWrite', 'fileNew', 'fileUndo', 'hunkUndo', 'hunkRedo',
-  'tabClose', 'openIn', 'gateRestart', 'tabUnbox', 'projectNetAllow', 'aiKey', 'aiEndpointKey', 'aiEndpointTest', 'cliInstall', 'cliRemove', 'remoteStop',
-  'remotePair', 'remoteDeviceRm', 'remoteDeviceSet', 'webhookTest', 'telegramSet', 'telegramPair', 'telegramTest', 'telegramLog', 'resourceStop', 'flowTest', 'prAttach', 'prDetach', 'prLabel', 'portKill', 'quickNew',
-  'planRm', 'planFileRm', 'noteRm', 'widgetRm', 'noteList', 'noteGet', 'noteFile', 'noteNew', 'noteSave', 'noteRestore', 'noteUpload', 'todoListGet', 'todoListSave',
-  'hookTick', 'memoryTick', 'reminderTick', 'storageTidy', 'secretsTidy', 'phoneTick', 'aiTick', 'sleepTick', 'spareTick',
-  'archiveIdleTick', 'longTurnTick', 'watchLimits', 'scheduleTick', 'eventTick', 'pendingTick', 'remoteTick', 'archivedTidy', 'shareTick', 'tunnelTick',
-  'widgetTick', 'factsTick', 'widgetTrashTidy', 'flowTrashTidy', 'flowTick', 'prViewed', 'aiImage', 'sideState', 'studioChats', 'skillSet', 'accountAdd',
-  'accountLogin', 'accountSet', 'tabSleep', 'passkeyOptions', 'passkeyRegister', 'passkeyChallenge', 'passkeyUnlock', 'passkeyPin',
-  'shareStop', 'tunnelStop', 'flowStop', 'flowForget', 'widgetGrantRm', 'widgetLogClear', 'planSave', 'logs', 'scriptLogs'])
-const CALLER = new Set(['updateIdle', 'tabNew', 'wsNew', 'wsFan', 'run', 'flowSave', 'flowStart', 'flowEvent', 'flowTrust', 'flowPause', 'flowRevert', 'flowRm', 'flowRestore'])
-// S5: OPEN: what any caller may call, as it is (reads of the view and of a workspace's own facts, the ticks tests move,
-// a connection's own view and size, the hook: hookWho's). Every method of api is in FROM, CALLER or OPEN, checked as
-// the daemon loads (below api): a new one is classified, never open by default
-const OPEN = new Set(['load', 'keptList', 'agentVersions', 'clientWho', 'voiceModels', 'ping', 'state', 'agentModels', 'memoryRm', 'projectFile', 'branches',
-  'csMachines', 'doctor', 'hooksSeen', 'unread', 'seen', 'showDone', 'browse', 'timer', 'browseDone', 'wsRestore',
-  'layoutSet', 'layoutMove', 'tabFocus', 'todoAdd', 'todoRm', 'memoryCompactLog', 'cliState', 'reminderAdd', 'reminderSet', 'reminderRm', 'failDismiss',
-  'hookList', 'storageInfo', 'apps', 'termShells', 'reorder', 'uiDo', 'imageSave', 'bgGet', 'fileSave', 'progress',
-  'prList', 'prRefresh', 'meme', 'aiHelp', 'aiQuestion', 'aiPermission', 'hook', 'worktreeList', 'baseBranches',
-  'skills', 'agentCommands', 'issueList', 'usageDays', 'prLabels', 'ghCard',
-  'device', 'sim', 'cloudflared', 'usage', 'accounts', 'resources', 'tabWake', 'tunnelCheck',
-  'resize', 'view', 'detach', 'remoteCheck', 'widgetRender', 'widgetLogs', 'widgetLog', 'widgetWhat', 'widgetFull', 'widgetTrash',
-  'widgetRemix', 'widgetSlug', 'widgetReload', 'widgetFiles', 'widgetPush', 'widgetEvents', 'widgetTools', 'widgetRuns', 'widgetAnnotations',
-  'widgetMock', 'planList', 'planNew', 'planGet', 'planFile', 'planUpload', 'planWrite', 'planEdit', 'planUndo', 'flowList', 'flowTrash', 'flowHistory',
-  'flowGet'])
+// FROM, CALLER and OPEN (gates.ts GATES' who): from is the caller ({ ws, tab }), caller is; OPEN: anyone's, as it is
 const peers = new WeakMap<Socket, ReturnType<typeof core.peerWho>>() // per connection: a CLI call's, laki mcp's, the app's
 const trees = new WeakMap<Socket, Promise<void>>() // per connection: its tab's agent looked for (core.treeAgent)
 const local = new WeakMap<core.Conn, Socket>() // a WebSocket client but remote access's: its socket
@@ -1693,9 +1655,10 @@ for (const k of [...CLIENT_READ, ...Object.values(CLIENT_SCOPE).flat()]) if (!Ob
 // D7: remote access's answer level (a device's, else the session's: remote.ts levelOf), an allowlist as S5's for agents:
 // reading (the view, screens, diffs, chats, turns, files), answering (asks, Laki AI's questions, alerts, a workflow's
 // ask, a secret asked for), a message to an agent tab, Laki AI, a new agent (never a command, a mode that never asks or
-// no sandbox), a workspace's name, color and pins, timers and reminders. true: as it is; a function: why not, or ''.
-// Every method of api is in ANSWER or ANSWER_NO, checked as the daemon loads: a new one is classified, never allowed by
-// default. Laki AI's tools for a remote ask go through the same gates (aiAsk's rpc with its Conn)
+// no sandbox), a workspace's name, color and pins, timers and reminders: gates.ts GATES' remote 'answer'. ANSWER: true,
+// as it is; a function (ANSWER_SAYS): why not, or ''. Every method of api is in ANSWER or ANSWER_NO, checked as the
+// daemon loads: a new one is classified, never allowed by default. Laki AI's tools for a remote ask go through the same
+// gates (aiAsk's rpc with its Conn)
 // a new tab's or workspace's agent: its profile's, else what it names; none: wsNew's default agent, tabNew's a shell (tabSpec)
 const agentOf = (p: Params, tab: boolean) => (name => (name ? core.presetNamed(name)?.agent ?? name : ''))(typeof p?.preset === 'string' && p.preset ? p.preset : tab ? '' : core.state.settings?.agent || 'claude')
 const NEW_KEYS = new Set(['caller', 'from', 'fromTab', 'project', 'ws', 'preset', 'cmd', 'prompt', 'name', 'base', 'on', 'local', 'another', 'model', 'effort', 'perm', 'fast', 'sandbox', 'issue', 'pr', 'place', 'named', 'guessed', 'link', 'linked', 'vars', 'startAt', 'beside', 'edge', 'focus', 'agent', 'noSetup'])  // agent: who started it, as said (Laki AI's laki_new_workspace); noSetup: its setup script skipped
@@ -1723,29 +1686,8 @@ const sendOk = (p: Params) => {
   return /^\s*!/m.test(String(p?.text ?? '')) ? "a command (a line that starts with ! is the agent's shell)" : '' // any line: without bracketed paste each goes as its own
 }
 const WS_SET = new Set(['id', 'name', 'color', 'pinned', 'railPin', 'from', 'asked'])
-const ANSWER: Record<string, true | ((p: Params) => string)> = {
-  flowTrustDiff: true, // the trust sheet's diff: it reads
-  askExplain: true, // the ? on an ask's card, from the phone too: it reads, it answers nothing
-  promptBlame: true, // a diff hunk's Prompt?: it reads (its Revise & send fix is a send)
-  reviewSteps: true, // R13: Walk through, from the phone too: it reads the diff, it changes nothing
-  artifactHosts: true, // S18: the viewer's bar on the phone too
-  artifactAllow: true, // S18: Allow for this report, from the phone's viewer (Always is settingsSet's, gated as it is)
-  aiCredits: true, // Usage's OpenRouter part, from the phone too
-  keptList: true,
-  agentVersions: true,
-  reviewMark: true, // R11: a review sent from the phone marks it too
-  agentLog: true, // what its agents did, read from the phone too
-  agentCalls: true, // what agents call, read from the phone too
-  wsSpend: true, // where a workspace's tokens went, read from the phone too
-  prCosts: true, // Usage's cost per merged PR, from the phone too
-  secretKeep: true, // the phone's prompt box keeps a pasted secret in a file too
-  diskUsage: true, // Disk, read from the phone too
-  reviewNotesGet: true, // R10: the Review tab's comments, read and kept from the phone too
-  reviewNotesSet: true,
-  voiceText: true, // the mic on the phone's prompt boxes (Reader's too): your words written down, nothing sent; Telegram's Answer has it
-  ...Object.fromEntries('canvasRead issueView voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen tabSnooze showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList diff baseBranches files fileRead fileSearch fileSearchAll dbRead sourceGuess \
-artifactList skills agentCommands issueList usageDays commits commitDiff prLabels ghCard prThreads prTalk blame fileWeb prDiff prFile prFiles cloudflared usage limits accounts resources screen view resize detach widgetRender widgetLogs widgetFull widgetWhat studioChats widgetFiles widgetEvents widgetTools widgetRuns widgetAnnotations planList planGet planFile noteList noteGet noteFile todoListGet \
-chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookList passkeyOptions passkeyRegister passkeyChallenge passkeyUnlock passkeyPin imageSave failDismiss answer aiAnswer widgetToolAnswer flowAnswer secretGive elicitAnswer wsTools aiAsk aiNew aiStop aiUnqueue aiOpen aiContinue timer reminderAdd reminderSet reminderRm tabDraft'.split(' ').map(k => [k, true] as const)),
+// what some say, checked (the rest of gates.ts' ANSWER_OK as they are)
+const ANSWER_SAYS: Record<string, (p: Params) => string> = {
   send: sendOk,
   answer: p => (typeof p?.say === 'string' && p.say.trim() ? 'say why (a message to the agent)' : ''), // No, and say why: a full device's
   wsNew: newOk(false),
@@ -1755,29 +1697,9 @@ chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookL
   // Needs you › Unanswered: Dismiss, or one of its choices; your own words are a message to the agent, a project's days its setting
   unanswered: p => (p?.project !== undefined ? "a project's setting" : p?.dismiss === true || core.state.unanswered?.find(u => u.id === p?.id)?.options.some(o => o.replace(/\s+/g, ' ').trim() === String(p?.answer ?? '').replace(/\s+/g, ' ').trim()) ? '' : 'your own words (a message to the agent)'),
 }
-const ANSWER_NO = new Set(['speakSum', 'tabPath', 'canvasShot', 'canvasExport', 'canvasKeep', 'canvasMove', 'canvasRm', 'canvasPut', 'issueComment', 'baseSync', 'flowDraft', 'wsRestack', 'stackMove', 'saveBurst', 'wsTrashList', 'wsTrashRestore', 'wsTrashRm', 'wsTrashTidy', 'load', 'voiceWords', 'voiceSuggest', 'browserGateLog', 'branchCard', 'quotaSourceSet', 'quotaSourceRm', 'safeOff', 'kcWrapper', 'kcWrapped', 'mcpImport', 'mcpShareLogs', 'suggest', 'suggestAnswer', 'scheduleCopy', 'promptQuestions', 'promptImprove', 'secretForget', 'gitTidy', 'gitTidyTick', 'goalSet', 'goalClear', 'flowExport', 'flowImport', 'flowImportSave',
-  'flowWaitEnd', 'dataBackup', 'dataRestore', 'signIn', 'mcpSignIn', 'keptOpen', 'keptRm', 'uninstall', 'skillOpen', 'wsRepair', 'folderMove', 'tabBell', 'remoteKeep', 'clientLog',
-  'tabUnbox', 'projectNetAllow', 'clientAdd', 'clientRotate', 'clientRm', 'clientList', 'clientAnswer', 'clientWho', 'events', 'ticketMint', 'diskTidy',
-  'mergeQueueStart', 'mergeQueueStop', 'aiShot', 'aiOpenApp', 'aiHelp', 'archivedKeep', 'termAnswer', 'termList', 'termRevoke', 'diagnostics', 'agentContext',
-  'agentContextOpen', 'remoteDeviceSet', 'projectAdd', 'projectClone', 'projectNew', 'projectRm', 'projectArchive', 'updateIdle', 'projectSet',
-  'memoryAdd', 'memoryRm', 'projectTrust', 'quickNew', 'wsRm', 'wsArchive', 'hookTick', 'wsFan', 'show', 'browse', 'browseDone', 'wsRestore', 'wsFork',
-  'layoutSet', 'layoutMove', 'todoAdd', 'todoRm', 'memoryCompact', 'memoryTick', 'cliInstall', 'cliRemove', 'reminderTick', 'tabClose', 'tabReopen',
-  'gateRestart', 'tabMode', 'hookAdd', 'hookRm', 'hookSecret', 'hookExpose', 'tabSet', 'settingsSet', 'storageTidy', 'presetSave', 'openIn', 'reorder', 'bgSet',
-  'fileSave', 'prFix', 'wsUpdate', 'tabHandover', 'turnUndo', 'turnRewind', 'turnFork', 'contextExcise', 'sideAsk', 'sideNew', 'alertShow', 'noticeShow', 'secretAsk',
-  'secretsTidy', 'prAttach', 'prDetach', 'phoneTick', 'webhookTest', 'telegramSet', 'telegramPair', 'telegramTest', 'telegramLog', 'uiReset', 'portKill', 'aiQuestion', 'aiPermission', 'aiChatRm', 'aiTick', 'aiKey',
-  'aiEndpointKey', 'aiEndpointTest', 'chatImport', 'queueClear', 'queueSet', 'stopAll', 'queueResume', 'dndSet', 'queueNow', 'hook',
-  'worktreeImport', 'wsBase', 'fileNew', 'imageRead', 'linkRm', 'fileWrite', 'hunkUndo', 'fileUndo', 'hunkRedo', 'skillSet', 'prComment', 'prReview', 'prAct',
-  'prDraft', 'prLabel', 'prSay', 'prThreadReply', 'prThreadResolve', 'prViewed', 'run', 'device', 'sim', 'accountAdd', 'accountSet', 'accountRm', 'accountLogin', 'agentUpdate', 'tabAccount',
-  'shareStart', 'shareStop', 'resourceStop', 'sleepTick', 'spareTick', 'archiveIdleTick', 'longTurnTick', 'longStop', 'tabSleep', 'tabWake', 'tunnelStart',
-  'tunnelStop', 'tunnelCheck', 'ship', 'shipDraft', 'input', 'watchLimits', 'scheduleSet', 'scheduleRm', 'scheduleRun', 'scheduleTick', 'eventTick',
-  'scheduleRelease', 'pendingTick', 'remoteStart', 'stateOwn', 'remoteStop', 'remotePair', 'remoteDeviceRm', 'remoteTick', 'remoteCheck', 'screenLock', 'presence',
-  'remoteLog', 'archivedTidy', 'shareTick', 'tunnelTick', 'widgetSet', 'widgetLog', 'widgetLogClear', 'widgetRun', 'widgetRm', 'widgetRestore', 'widgetTrash',
-  'widgetUndo', 'widgetRemix', 'widgetSlug', 'studioChatRm', 'widgetAction', 'widgetStore', 'widgetReload', 'widgetFileSave', 'widgetWrite', 'widgetTick',
-  'factsTick', 'widgetTrashTidy', 'widgetPush', 'widgetEmit', 'widgetToolCall', 'widgetGrantRm', 'widgetMock', 'widgetDev', 'widgetNew', 'widgetFromTerm',
-  'widgetTerm', 'widgetCheck', 'noteNew', 'noteSave', 'noteRestore', 'noteRm', 'noteUpload', 'todoListSave', 'planNew', 'planSave', 'planUpload', 'planWrite', 'planEdit', 'planUndo',
-  'planRm', 'planFileRm', 'mcpAppCall', 'checkAgain', 'checkStop', 'proofShot', 'flowSave', 'flowTrust', 'flowPause', 'flowRm', 'flowRestore', 'flowTrash', 'flowTrashTidy',
-  'flowRevert', 'flowStart', 'flowEvent', 'flowStop', 'flowHold', 'flowFirst', 'flowTest', 'flowForget', 'flowTick', 'shutdown'])
-for (const k of Object.keys(api)) if (Object.hasOwn(ANSWER, k) === ANSWER_NO.has(k)) throw new Error(`api's ${k} is ${ANSWER_NO.has(k) ? 'in ANSWER and ANSWER_NO' : 'in neither ANSWER nor ANSWER_NO'}: classify it for remote access's answer level (D7)`)
+const ANSWER: Record<string, true | ((p: Params) => string)> = Object.fromEntries([...ANSWER_OK].map(k => [k, Object.hasOwn(ANSWER_SAYS, k) ? ANSWER_SAYS[k] : true]))
+for (const k of Object.keys(ANSWER_SAYS)) if (!ANSWER_OK.has(k)) throw new Error(`ANSWER_SAYS' ${k} isn't at the answer level (gates.ts GATES' remote): its check would never run`)
+for (const k of Object.keys(api)) if (Object.hasOwn(ANSWER, k) === ANSWER_NO.has(k)) throw new Error(`api's ${k} is ${ANSWER_NO.has(k) ? 'in ANSWER and ANSWER_NO' : 'in neither ANSWER nor ANSWER_NO'}: classify it for remote access's answer level (D7: src/daemon/gates.ts GATES' remote)`)
 for (const k of [...Object.keys(ANSWER), ...ANSWER_NO]) if (!Object.hasOwn(api, k)) throw new Error(`ANSWER's or ANSWER_NO's ${k} isn't a method of api`)
 // Telegram's (telegram.ts tgHooks.call): only TELEGRAM_OK's methods, at the level each needs, with ANSWER's checks of
 // what a call says (an agent tab's whole message, never a ! line; no say), then as the user's own call
@@ -1806,7 +1728,7 @@ const answerNo = (method: string, p: Params) => {
   if (why) throw new Error(`answer only from here (${why === method ? method : `${method}: ${why}`}): do that on the Mac itself, or give this device full access there (Settings › Remote access)`)
 }
 // S5: deny unless allowed: every method says who may call it (FROM, CALLER) or that anyone may (OPEN)
-for (const k of Object.keys(api)) if (!FROM.has(k) && !CALLER.has(k) && !OPEN.has(k)) throw new Error(`api's ${k} isn't in FROM, CALLER or OPEN: classify it (docs/dev/api.md)`)
+for (const k of Object.keys(api)) if (!FROM.has(k) && !CALLER.has(k) && !OPEN.has(k)) throw new Error(`api's ${k} isn't in FROM, CALLER or OPEN: classify it (src/daemon/gates.ts GATES' who)`)
 // Shift-Tab moves a tab to a mode that asks less (tabMode's key). As a terminal sends it: CSI Z with any parameters, or a
 // Tab by CSI u or modifyOtherKeys. keyTail: per tab, an agent's keys that end in the start of one, so \x1b then [Z in two
 // calls is refused too; a plain Esc goes through, only what would finish the key doesn't. Only input moves it: a send may
@@ -2100,13 +2022,10 @@ async function hookWho(sock: Socket, p: Params, known?: Tab, app = false) {
 // clock is the Mac's, else a date years ahead deletes every storage folder's files at once
 const TEST_CLOCK = inRig() && process.env.LAKI_TEST_CLOCK !== '0' // 0: a test's daemon that takes none (api.test's)
 
-// D9: remote access's activity log (remoteLog.ts): every remote call but these reads, after it went through. D7's
-// ANSWER table's reads (and the passkey's steps: remote.ts logs an unlock itself); what a full-level page does beyond
-// ANSWER is a change. A line names the workspace and tab and what was done: a message's or prompt's first 80
+// D9: remote access's activity log (remoteLog.ts): every remote call but READS' (gates.ts GATES' read), after it went
+// through: D7's answer level's reads (and the passkey's steps: remote.ts logs an unlock itself); what a full-level page
+// does beyond ANSWER is a change. A line names the workspace and tab and what was done: a message's or prompt's first 80
 // characters, never a secret's value; a terminal's keys once a minute per tab ('input')
-const READS = new Set('canvasRead issueView flowTrustDiff aiCredits wsSpend prCosts agentLog agentCalls diskUsage voiceModels ping state agentModels projectFile branches csMachines wsPeek overlapCheck wsStat doctor hooksSeen unread seen showDone tabFocus uiDo memoryCompactLog cliState storageInfo apps termShells bgGet prLog logs scriptLogs progress turnDiff turnList sideState prList prRefresh meme aiState aiChats aiImage worktreeList \
-diff baseBranches files fileRead fileSearch fileSearchAll dbRead sourceGuess artifactList skills agentCommands issueList usageDays commits commitDiff prLabels ghCard prThreads prTalk blame fileWeb prDiff prFile prFiles cloudflared usage limits accounts resources screen view resize detach widgetRender widgetLogs widgetFull widgetWhat studioChats widgetFiles widgetEvents widgetTools widgetRuns widgetAnnotations planList planGet \
-planFile noteList noteGet noteFile todoListGet chatRead chatSearch bgOutput flowList flowGet flowHistory prompts chatList hookList passkeyOptions passkeyRegister passkeyChallenge passkeyUnlock passkeyPin failDismiss'.split(' '))
 for (const k of READS) if (!Object.hasOwn(ANSWER, k)) throw new Error(`READS' ${k} isn't one of ANSWER's (D7): D9 logs what it doesn't call a read`)
 const tabWords = (id: unknown) => {
   try {

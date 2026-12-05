@@ -82,7 +82,7 @@ export function widgetFileSave(o: { id: string; path: string; text: string; was?
 // (<data>/widgets/<id>, never another folder's, the user's own there, nor through a link), files left out kept. A new
 // one is saved off: its fetch runs shell commands a model wrote, so the user turns it on in Settings › Extensions after
 // a look. One that's on stays on through an edit (the user's ask: Laki AI changing it on its page); agent: written from
-// an agent's tab (main.ts' FROM), which stays on only while what it runs is the same (its commands would run outside
+// an agent's tab (gates.ts' FROM), which stays on only while what it runs is the same (its commands would run outside
 // that agent's own sandbox)
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 const FILE = /^\w[\w.-]{0,59}$/

@@ -981,19 +981,30 @@ such an app with a capability of its own: a token that names it and says what it
 
 ### Every method is classified (S5)
 
-**A new method must be classified.** main.ts' `FROM` (the caller's tab goes in `from`: `agentNo` and the asks read it),
-`CALLER` (in `caller`), or `OPEN` (any caller, as it is: reads of the view and a workspace's facts, the ticks tests
-move, a connection's own `view`, `resize` and `detach`, `hook`, which `hookWho` checks); the daemon throws as it loads
-when a key of `api` is in none (and `test/agent-gates.test.ts` reads the source for it), so a method is never open by
-default. A method that's the user's alone also goes in `AGENT_NO` (in `FROM`: `notAgent` reads `from`).
+**A new method must be classified**, in one place: `src/daemon/gates.ts` `GATES` (data only), a row per method of `api`:
 
-The agent gate is classified too (`src/daemon/gates.ts`, data only): every method is in exactly one of `AGENT_OK` (an
-agent may call it; a handler's own checks still hold), `AGENT_NO` (the user's, with why) or `AGENT_OWN` (a branch of
-`agentNo`'s or `boxNo`'s decides: `input`, `tabSet`, `tabClose`, `openIn`, `wsUpdate`, the file edits…), and for remote
-access at Full in `REMOTE_OK` or `REMOTE_NO`. main.ts' `classed` throws as the daemon loads when one is in none, in two,
-or a listed name isn't a method. Placed then: the ticks and tidies (`archivedTidy`, `scheduleTick`…: a far-off `now` ran
-them all), `accountAdd`, `accountSet`, `accountLogin`, `skillSet`, `tabSleep`, `prViewed`, `sideState`, `studioChats`,
-`aiImage` and the passkey calls are `AGENT_NO` (moved from `OPEN` to `FROM`).
+| field | values | the gate |
+|---|---|---|
+| `who` (S5, M5) | `from`, `caller`, `open` | whose call: the daemon fills in `from` (the caller's tab: `agentNo` and the asks read it) or `caller` by the caller's process (`whoCalls`); `open`: anyone's, as it is (reads of the view and a workspace's facts, a connection's own `view`, `resize` and `detach`, `hook`, which `hookWho` checks) |
+| `agent` (M5, S5) | `ok`, `own`, `{ no: why }` | an agent's call: as it is (a handler's own checks still hold), decided by a branch of `agentNo`'s or `boxNo`'s (`input`, `tabSet`, `tabClose`, `openIn`, `wsUpdate`, the file edits…), or the user's alone, with why (`notAgent` reads `from`) |
+| `remote` (M4, D7) | `answer`, `full`, `no` | remote access: at the answer level too (main.ts' `ANSWER_SAYS` checks what `send`, `answer`, `wsNew`, `tabNew`, `wsSet`, `alertAnswer`, `unanswered` say), at Full only (`remoteNo` still refuses some by what they say), never |
+| `read` (D9) | `true` | changes nothing: left out of remote access's activity log and an agent's; answer level only |
+| `telegram` (P3) | `answer`, `control` | what the paired chat may do, at that level (main.ts' `TG_SAYS` checks some); none: refused |
+| `client` (T1) | `{ scope, ws }` | a trusted client's: `scope` `read` (always) or one of `CLIENT_SCOPES`; `ws` the parameter its handler reads for its workspace (`null`: none); none: never a client's |
+
+The ticks and tidies (`TICKS`: a far-off `now` ran them all) are one row each, made from `TICKS`. The sets each gate reads
+are made from it, by the names they had: `FROM`, `CALLER`, `OPEN`, `AGENT_OK`, `AGENT_OWN`, `AGENT_NO`, `REMOTE_OK`,
+`REMOTE_NO`, `ANSWER_OK` (main.ts' `ANSWER` with its checks), `ANSWER_NO`, `READS`, `TELEGRAM_OK`, `CLIENT_READ`,
+`CLIENT_SCOPE`, `CLIENT_WS`; `FROM` also holds `attach`, a WebSocket's message (no method of `api`). A value outside its
+field's lands in none of its gate's sets, and main.ts throws as the daemon loads when a key of `api` is in none of
+`FROM`/`CALLER`/`OPEN`, of the agent classes (`classed`), of the remote ones or of `ANSWER`/`ANSWER_NO`; when a listed
+name isn't a method; when an `AGENT_NO` or `AGENT_OWN` method isn't `FROM` or `CALLER` (an agent that left its `from`
+out would pass as you); when a `READS` one isn't `ANSWER`'s, or an `ANSWER_SAYS` one isn't. So a method is never open by
+default. `test/gates-snapshot.test.ts` holds every set, sorted, to `test/fixtures/gates-snapshot.json` (`UPDATE_SNAPSHOT=1`
+writes it again on purpose); `test/agent-gates.test.ts`, `test/api-remote.test.ts` and `test/client-gates.test.ts` read
+them against `api`'s names. `READ_METHODS` (what an MCP tool marked read may call) stays a list of its own. Placed
+when the agent gate came: the ticks and tidies, `accountAdd`, `accountSet`, `accountLogin`, `skillSet`, `tabSleep`,
+`prViewed`, `sideState`, `studioChats`, `aiImage` and the passkey calls are `AGENT_NO` (moved from `OPEN` to `FROM`).
 
 S16: what an agent reads of a workspace through the daemon is its own, or a worker's it started (`ws.from`: crossAsk's
 rule, so an orchestrator's `laki diff <worker>` still works): `files` (never a project's root), `fileSearch`,

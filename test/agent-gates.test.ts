@@ -1,4 +1,4 @@
-// What an agent's call may not do through the daemon (main.ts' FROM and agentNo), said by its from: removing things asks
+// What an agent's call may not do through the daemon (gates.ts' FROM, main.ts' agentNo), said by its from: removing things asks
 // the user, files and tabs are its own workspace's, a PR isn't merged as you, the settings and switches that are yours,
 // and Recording mode's private workspaces. test/caller.test.ts proves the from is its process's, whatever it says
 import assert from 'node:assert/strict'
@@ -7,7 +7,7 @@ import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, realpathS
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { AGENT_NO, AGENT_OK, AGENT_OWN } from '../src/daemon/gates.ts'
+import { AGENT_NO, AGENT_OK, AGENT_OWN, CALLER, FROM, OPEN } from '../src/daemon/gates.ts'
 import { isHiddenEvent, recorded, type View } from '../src/shared/types.ts'
 import { connect, fixtureWidgets, fresh, pty, seen, sleep, tokenOf, until } from './helpers.ts'
 
@@ -309,13 +309,12 @@ test("S1: a detached process with daemon.json's token is refused what's yours; t
   app.close()
 })
 
-// S5: deny unless allowed: every method of api is classified (main.ts checks it as it loads; this reads its source)
+// S5: deny unless allowed: every method of api is classified (main.ts checks it as it loads; this reads its api's names)
 test('S5: every api method is in FROM, CALLER or OPEN', () => {
   const s = readFileSync(fileURLToPath(new URL('../src/daemon/main.ts', import.meta.url)), 'utf8')
   const at = s.indexOf('const api = {') // T14: satisfies Record<string, Handler>
   const keys = [...s.slice(at, s.indexOf('\n} satisfies', at)).matchAll(/^ {2}(\w+): /gm)].map(m => m[1])
-  const set = (n: string) => new Set(JSON.parse(`[${new RegExp(`const ${n} = new Set\\(\\[([^\\]]*)\\]`).exec(s)![1].replace(/'/g, '"')}]`) as string[])
-  const [from, caller, open] = ['FROM', 'CALLER', 'OPEN'].map(set)
+  const [from, caller, open] = [FROM, CALLER, OPEN]
   assert.ok(keys.length > 250, 'the api table read')
   assert.deepEqual(keys.filter(k => !from.has(k) && !caller.has(k) && !open.has(k)), [])
   assert.deepEqual(keys.filter(k => open.has(k) && (from.has(k) || caller.has(k))), [], 'in one class each')

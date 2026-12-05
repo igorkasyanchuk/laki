@@ -7,7 +7,7 @@
 // archive, a link or a path out of it, is refused or dropped), refuses one from a newer state schema and, unless
 // forced, while agents work; it sets the data it replaces aside in <data>/backup-before-restore-<time>, then the daemon
 // restarts (main.ts shutdown calls apply as it stops: nothing else writes the folder by then). The user's alone:
-// gates.ts' AGENT_NO, REMOTE_NO and main.ts' ANSWER_NO
+// gates.ts' AGENT_NO, REMOTE_NO and ANSWER_NO
 import { spawn } from 'node:child_process'
 import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'

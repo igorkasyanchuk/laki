@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, REMOTE_KEYS } from '../src/daemon/gates.ts'
+import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS } from '../src/daemon/gates.ts'
 import { THEMES } from '../src/renderer/src/themes.ts'
 import { ACHIEVEMENTS } from '../src/shared/achievements.ts'
 import { AGENT_NAMES, API } from '../src/shared/types.ts'
@@ -190,8 +190,7 @@ const OPEN_NAMES: Record<string, string> = {
 }
 test("S5: OPEN handlers that name a workspace or a tab are justified (OPEN_NAMES) or in FROM or CALLER", () => {
   const src = read('src/daemon/main.ts')
-  const open = new Set([...(/^const OPEN = new Set\(\[([\s\S]*?)\]\)/m.exec(src)?.[1] ?? '').matchAll(/'(\w+)'/g)].map(m => m[1]))
-  assert.ok(open.size > 20, "main.ts' OPEN read")
+  const open = OPEN
   const api = src.slice(src.indexOf('\nconst api = {'), src.indexOf('\n} satisfies Record<string, Handler>'))
   const parts = api.split(/\n(?= {2}(?:async )?['"]?(\w+)['"]?\??\s*[:(])/)
   const named: string[] = []

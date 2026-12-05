@@ -5299,7 +5299,7 @@ export const causeEv = (agent: string | undefined, c: Cause) => ({ ...fromAgent(
 // neither (a setsid and a double fork out of its tab, a launchd job, an app's MCP server) throws WHO, as one with no
 // process at all does (it closed, or the port can't be read): main.ts refuses the call, never takes it for yours. The
 // app's own window and calls carry its token instead (main.ts' appToken). ponytail: an lsof and a ps per connection
-// asked about (main.ts' FROM and CALLER methods only); a process that gives itself a new terminal (script, expect, a
+// asked about (gates.ts' FROM and CALLER methods only); a process that gives itself a new terminal (script, expect, a
 // tmux server it starts) is asked about once in Laki's window before its calls are yours (Term, termOk: main.ts' termAsk);
 // a user per agent is the real fix
 export const WHO = "couldn't tell who's calling: try again"
