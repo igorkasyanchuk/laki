@@ -111,3 +111,11 @@ test("publish's sheetKeep: the release's pictures replace the baseline; none kep
   assert.match(none.stdout, /No contact sheet kept for v1\.2\.4: the baseline stays/)
   assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png'])
 })
+
+test("release.sh's Intel build gets node-pty's binary as pack:x64 does: scripts/x64-pty.ts (package-lock.json's tarball, its integrity checked), never npm i --force", () => {
+  const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
+  const x64 = release.indexOf('if want mac-x64; then')
+  assert.ok(x64 > 0 && release.indexOf('scripts/x64-pty.ts', x64) > x64 && release.indexOf('scripts/x64-pty.ts', x64) < release.indexOf('npm run build', x64), 'x64-pty.ts before the build')
+  assert.doesNotMatch(release, /npm i(nstall)? [^\n]*--no-save[^\n]*--force|npm i(nstall)? [^\n]*--force[^\n]*--no-save/)
+  assert.match(readFileSync(join(root, 'package.json'), 'utf8'), /"pack:x64": "node --experimental-strip-types --no-warnings scripts\/x64-pty\.ts/)
+})

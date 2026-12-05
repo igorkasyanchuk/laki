@@ -292,8 +292,8 @@ want mac-arm64 && MAC+=(--arm64)
 want mac-x64 && MAC+=(--x64)
 if [ ${#MAC[@]} -gt 0 ]; then
   say "macOS: ${MAC[*]}"
-  if want mac-x64; then # node-pty's Intel binary next to this Mac's (npm installs only the host's), as pack:x64 does
-    npm i --no-save --force --no-audit --no-fund "@lydell/node-pty-darwin-x64@$(node -p "require('./node_modules/@lydell/node-pty/package.json').version")"
+  if want mac-x64; then # node-pty's Intel binary next to this Mac's (npm installs only the host's), as pack:x64 does: the tarball package-lock.json pins, its integrity checked
+    node --experimental-strip-types --no-warnings scripts/x64-pty.ts || die "node-pty's Intel binary: not as package-lock.json pins it"
   fi
   npm run build
   # the real window walked page by page and through the risky flows (scripts/ui-smoke.ts), before anything is signed
