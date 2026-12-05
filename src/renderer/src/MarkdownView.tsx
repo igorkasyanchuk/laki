@@ -6,7 +6,7 @@ import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, 
 import { openExternal } from './api'
 import { highlight } from './highlight'
 import { BARE_PATH, canRun, pathAt, proposalOf, runText, sealed, wholePage } from './text'
-import { Icon, type MenuItem, useMenu, useNear } from './ui'
+import { Icon, type MenuItem, useMenu, useNear, ZoomPic } from './ui'
 import { type Block, ghRefs, type Inline, markdown, REF_HINT, type Table, tableAs, texOf } from '../../shared/markdown'
 import type { GhRef } from '../../shared/markdown'
 import { LinkPeek } from './LinkPeek'
@@ -310,57 +310,6 @@ function draw(k: string, text: string, dark: boolean, live: () => boolean): Prom
   turn = next.catch(() => {})
   return next
 }
-// a drawn chart's zoom: ⌘-scroll or a pinch (a trackpad's comes as a wheel with ctrlKey) about the pointer, 1× to 8×;
-// zoomed, a drag moves it; a double click fits it again. Its corner drags the box taller (CSS resize) to see more at
-// that scale. A plain scroll scrolls the page, as before. Its corner's + − Fit do the same about its center (on hover
-// or focus; always on a touch screen). ponytail: a phone's zoom is those buttons, no two-finger pinch
-function Zoom({ src, w, alt }: { src: string; w?: number; alt: string }) {
-  const box = useRef<HTMLDivElement>(null)
-  const pic = useRef<HTMLImageElement>(null)
-  const [v, setV] = useState({ z: 1, x: 0, y: 0 })
-  // by f about (x, y) in the box: that point stays where it is
-  const zoomAt = (x: number, y: number, f: number) => {
-    const qx = x - (pic.current?.offsetLeft ?? 0) // from the picture's own corner (its untransformed place)
-    const qy = y - (pic.current?.offsetTop ?? 0)
-    setV(o => (z => (z === 1 ? { z, x: 0, y: 0 } : { z, x: qx - ((qx - o.x) * z) / o.z, y: qy - ((qy - o.y) * z) / o.z }))(Math.min(8, Math.max(1, o.z * f))))
-  }
-  const fit = () => (setV({ z: 1, x: 0, y: 0 }), box.current?.style.removeProperty('height'))
-  const step = (f: number) => box.current && zoomAt(box.current.clientWidth / 2, box.current.clientHeight / 2, f)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return
-      e.preventDefault()
-      const r = el.getBoundingClientRect()
-      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-50, Math.min(50, e.deltaY)) / 100))
-    }
-    el.addEventListener('wheel', wheel, { passive: false }) // React's onWheel is passive: it couldn't stop the page's zoom
-    return () => el.removeEventListener('wheel', wheel)
-  }, [])
-  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (v.z === 1 || e.button) return
-    const el = e.currentTarget
-    let at = [e.clientX, e.clientY]
-    const move = (m: PointerEvent) => (setV(o => ({ ...o, x: o.x + m.clientX - at[0], y: o.y + m.clientY - at[1] })), (at = [m.clientX, m.clientY]))
-    const up = () => (el.removeEventListener('pointermove', move), el.removeEventListener('pointerup', up), el.removeEventListener('pointercancel', up))
-    el.setPointerCapture(e.pointerId)
-    el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', up)
-    el.addEventListener('pointercancel', up)
-    e.preventDefault() // no image drag
-  }
-  return (
-    <div ref={box} className={`mermaid ${v.z > 1 ? 'zoomed' : ''}`} data-tip="⌘-scroll or pinch: zoom · drag: move · double click: fit · its corner: taller" onPointerDown={drag} onDoubleClick={fit}>
-      <img ref={pic} src={src} width={w} alt={alt} draggable={false} style={v.z > 1 ? { transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` } : undefined} />
-      <div className="zoom-ctl" role="group" aria-label="Zoom" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-        <button type="button" className="icon small" aria-label="Zoom in" data-tip="Zoom in" disabled={v.z >= 8} onClick={() => step(1.5)}>+</button>
-        <button type="button" className="icon small" aria-label="Zoom out" data-tip="Zoom out" disabled={v.z <= 1} onClick={() => step(1 / 1.5)}>−</button>
-        <button type="button" className="icon small" aria-label="Fit" data-tip="Fit" onClick={fit}>Fit</button>
-      </div>
-    </div>
-  )
-}
 function Mermaid({ text }: { text: string }) {
   const dark = document.documentElement.style.colorScheme !== 'light' // the theme's (applyTheme sets it; styles.css' :root is dark), not getComputedStyle: a whole-window restyle at each chart's draw
   const k = `${dark ? 'd' : 'l'}${text}`
@@ -374,7 +323,8 @@ function Mermaid({ text }: { text: string }) {
     draw(k, text, dark, () => live).then(p => live && (setPic(p), setErr('')), e => live && e !== GONE && setErr(String(e?.message ?? e).split('\n')[0]))
     return () => void (live = false)
   }, [k, near])
-  if (shown) return <Zoom src={shown.src} w={shown.w} alt={`A ${text.trim().split(/\s/)[0]} diagram`} />
+  // ui.tsx ZoomPic; its corner drags the box taller (CSS resize) to see more at that scale
+  if (shown) return <ZoomPic src={shown.src} w={shown.w} alt={`A ${text.trim().split(/\s/)[0]} diagram`} className="mermaid" tip="⌘-scroll or pinch: zoom · drag: move · double click: zoom in, or fit · its corner: taller" />
   return (
     <div ref={at}>
       <pre>

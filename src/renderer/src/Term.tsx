@@ -16,7 +16,7 @@ import { Modal } from './panels'
 import { FONT_SIZE, fontStack, termLook } from './settingsBase'
 import { wordTrim } from './text'
 import { termTheme, transparent } from './themes'
-import { closeTo, Icon, type IconName, openFrom } from './ui'
+import { BigPic, closeTo, Icon, type IconName, openFrom } from './ui'
 import { still } from './motion'
 import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
@@ -497,7 +497,7 @@ export function Term({
       {big && (
         <Modal title={big.size ? `${big.name} · ${big.size}` : big.name} onClose={() => closeTo(() => setBig(null))} loose>
           <div className="art-big lp-big" data-zoom>
-            {big.kind === 'md' ? <div className="lp-big-md"><Markdown src={big.src.slice(0, 200_000)} /></div> : big.kind === 'text' ? <pre className="lp-big-text">{big.src.slice(0, 500_000)}</pre> : <img src={big.src} alt={big.name} />}
+            {big.kind === 'md' ? <div className="lp-big-md"><Markdown src={big.src.slice(0, 200_000)} /></div> : big.kind === 'text' ? <pre className="lp-big-text">{big.src.slice(0, 500_000)}</pre> : <BigPic src={big.src} alt={big.name} />}
           </div>
         </Modal>
       )}

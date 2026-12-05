@@ -23,7 +23,7 @@ import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
 import { clock, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
-import { AcctBadge, AGENT_COLORS, closeTo, colorVar, copyImage, escapes, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
+import { AcctBadge, AGENT_COLORS, BigPic, closeTo, colorVar, copyImage, escapes, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 
 // a click outside closes it, unless something was typed in it: then it nods instead (Esc or its buttons close it);
@@ -2556,7 +2556,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
     const c = seen[key(f)]
     if (!c) return full || f.size <= 2 << 20 ? <span className="muted small">Loading…</span> : <span className="art-ext">{f.path.includes('.') ? f.path.split('.').pop() : 'file'}</span>
     if ('error' in c) return <span className="warn small">{c.error}</span>
-    if (c.image) return <img src={c.image} alt={f.path} />
+    if (c.image) return full ? <BigPic key={f.path} src={c.image} alt={f.path} /> : <img src={c.image} alt={f.path} />
     if (full && HTML.test(f.path) && a.page?.(f.path)) return <iframe key={`${f.at}:${cm.on}`} ref={cm.frame} onLoad={cm.load} className="art-frame" title={f.path} sandbox="allow-scripts" src={cm.src ?? a.page(f.path)} />
     if (c.text !== undefined) return full && /\.(md|markdown)$/i.test(f.path) ? <div className="art-md"><Markdown src={c.text} html /></div> : <pre>{full ? c.text : c.text.split('\n').slice(0, 12).join('\n')}</pre>
     if (full)

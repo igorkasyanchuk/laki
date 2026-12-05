@@ -1029,9 +1029,10 @@ are tested in `test/units-more.test.ts`.
   the TeX as written, the error its tip); `MathBlock` is the card (`.md-math`, Copy LaTeX). ```` ```mermaid ```` blocks: `MarkdownView.tsx` `Mermaid`, the `mermaid` package imported on first use
   (`securityLevel: strict`), each chart an `<img>` of its SVG (inline, a brainstorm's 50 were 18k nodes that every
   next chart laid out again), in `FONT` (an image has no web fonts), drawn once ui.tsx' `useNear` says it nears the
-  screen, one at a time with a yield between (`turn`), kept by theme and text (`pics`, 200). Drawn, it's `Zoom`: ⌘-scroll
-  or a pinch (a wheel with ctrlKey, a non-passive listener) zooms 1× to 8× about the pointer (a `transform` on the
-  `<img>`), a drag pans once zoomed, a double click fits it and drops its height; CSS `resize: vertical` is its grip. `useNear` also holds back
+  screen, one at a time with a yield between (`turn`), kept by theme and text (`pics`, 200). Drawn, it's ui.tsx' `ZoomPic`: ⌘-scroll
+  or a pinch (a wheel with ctrlKey, a non-passive listener; a touch screen's two pointers) zooms 1× to 8× about the pointer (a `transform` on the
+  `<img>`), a drag pans once zoomed, a double click zooms 2× there or fits it and drops its height, its corner's + − Fit (`.zoom-ctl`); CSS `resize: vertical` is its grip.
+  A picture shown big (`BigPic`, `.zoom-pic`: the artifacts' big view, the Reader's, Laki AI's, a terminal link's card) is the same, a plain scroll panning it, + − Fit always shown. `useNear` also holds back
   diagram.tsx' `DiagramView` (a React Flow each) until scrolled to; a prototype's frame is `loading="lazy"`.
 - **`shared/markdown.ts`**: `markdown` (blocks) and `inline` (shared: a shared tab's page renders it too): a Markdown file as a tree (GitHub's common subset; `html`: GitHub's text and a repo's files, `fromHtml` reads its tags into the same tree, `<details>` a `details` block, unknown tags and code left as text; never for what people and agents say), which
   `MarkdownView.tsx`'s `Markdown` (and `Folded`: a few lines, Show more) renders as React nodes (a table as `MdTable`: its hover

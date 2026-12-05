@@ -11,7 +11,7 @@ import { linkWorkspaces, wsLink } from './links'
 import { Markdown } from './MarkdownView'
 import { Modal } from './panels'
 import { type Complete, type Inserts, PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, closeTo, escapes, Icon, IconButton, openFrom, Page, usePageSide } from './ui'
+import { ask as confirm, BigPic, closeTo, escapes, Icon, IconButton, openFrom, Page, usePageSide } from './ui'
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
@@ -578,7 +578,7 @@ export function Thumbs({ paths }: { paths: string[] }) {
       {big && (
         <Modal title="Image" onClose={() => closeTo(() => setBig(null))} wide loose>
           <div className="art-big" data-zoom>
-            <img src={big} alt="" />
+            <BigPic src={big} alt="" />
           </div>
           <div className="buttons">
             <button className="primary" onClick={() => closeTo(() => setBig(null))}>

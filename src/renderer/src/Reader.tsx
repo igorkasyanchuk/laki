@@ -9,7 +9,7 @@ import { AskDiff, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from '.
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
-import { ask, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu } from './ui'
+import { ask, BigPic, closeTo, Icon, type MenuItem, ON, openFrom, ScrollEdge, useMenu } from './ui'
 import { still } from './motion'
 import { Modal } from './panels'
 import { FileRefs, GhRepo, linkify, Markdown, RunCode, UiBlocks } from './MarkdownView'
@@ -580,7 +580,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
       {big && (
         <Modal title={big.alt || 'Image'} onClose={() => closeTo(() => setBig(null))} loose>
           <div className="art-big" data-zoom>
-            <img src={big.src} alt={big.alt} />
+            <BigPic src={big.src} alt={big.alt} />
           </div>
         </Modal>
       )}

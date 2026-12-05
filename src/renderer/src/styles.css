@@ -3098,16 +3098,19 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .csv-del { display: none; position: absolute; left: 2px; top: 50%; translate: 0 -50%; border: none; background: none; padding: 0 var(--sp-2); color: var(--muted); cursor: var(--cur-act); }
 .csv tr:hover .csv-del { display: inline-grid; place-items: center; }
 .csv-del:hover { color: var(--error); }
-/* a Markdown file's ```mermaid diagram (MarkdownView.tsx) */
-.md .mermaid { position: relative; margin: 0 0 12px; overflow: hidden; resize: vertical; text-align: center; } /* its corner: taller (Zoom) */
-.md .mermaid img { max-width: 100%; height: auto; transform-origin: 0 0; }
-.md .mermaid.zoomed { cursor: grab; }
-.md .mermaid.zoomed:active { cursor: grabbing; }
-.md .mermaid .zoom-ctl { position: absolute; top: var(--sp-1); right: var(--sp-1); display: flex; opacity: 0; border-radius: var(--r-s); background: var(--panel); border: 1px solid var(--line); cursor: auto; } /* + − Fit (MarkdownView Zoom): on hover or focus, always on a touch screen */
-.md .mermaid .zoom-ctl > button { min-height: var(--h-s); font-size: var(--fs-2); }
+/* a picture's zoom (ui.tsx ZoomPic): a Markdown file's ```mermaid diagram (MarkdownView.tsx), a picture shown big (.zoom-pic) */
+.md .mermaid { position: relative; margin: 0 0 12px; overflow: hidden; resize: vertical; text-align: center; } /* its corner: taller */
+.md .mermaid img { max-width: 100%; height: auto; }
+.zoom-pic { position: relative; flex: 1; align-self: stretch; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; } /* the viewer's whole box, the picture as large as fits (.art-big img) */
+:is(.md .mermaid, .zoom-pic) img { transform-origin: 0 0; }
+:is(.md .mermaid, .zoom-pic).zoomed { cursor: grab; }
+:is(.md .mermaid, .zoom-pic).zoomed:active { cursor: grabbing; }
+.zoom-ctl { position: absolute; right: var(--sp-2); bottom: var(--sp-2); display: flex; border-radius: var(--r-s); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift-1); cursor: auto; } /* + − Fit: always there on a picture shown big */
+.zoom-ctl > button { min-height: var(--h-s); font-size: var(--fs-2); }
+.md .mermaid .zoom-ctl { top: var(--sp-1); right: var(--sp-1); bottom: auto; opacity: 0; box-shadow: none; } /* a chart's: on hover or focus, always on a touch screen */
 .md .mermaid:hover .zoom-ctl, .md .mermaid .zoom-ctl:focus-within { opacity: 1; }
 @media (pointer: coarse) { .md .mermaid .zoom-ctl { opacity: 1; } }
-@media print { .md .mermaid .zoom-ctl { display: none; } }
+@media print { .zoom-ctl { display: none; } }
 /* an agent's estimate of its task (laki progress) on its tab: the number over a bar that fills */
 .tab:has(> .tab-ctx) { position: relative; }
 .tab > .usage-ring { flex: none; } /* contextMeter 'ring': the status bar's ring on its tab */

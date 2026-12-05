@@ -20,11 +20,25 @@ const MOVING_MS = 180
 const moving = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
 const PICKED = ':scope > :is(.on, .sel, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"])'
 
+// the pick's rect as it lands: one growing in (a new tab's v-tab, a scale from its left edge; a new row's v-row) or
+// popping (v-sel) is read with its CSS animations' scale and moves held off (an !important wins over an animation), else
+// the fill went to where it was mid-way and stayed there, a new tab's sticking out of its left by a fifth
+const MOVES = ['scale', 'translate', 'rotate', 'transform']
+function landed(t: HTMLElement) {
+  if (!t.getAnimations().some(x => x instanceof CSSAnimation)) return t.getBoundingClientRect()
+  const was = t.getAttribute('style')
+  for (const p of MOVES) t.style.setProperty(p, 'none', 'important')
+  const r = t.getBoundingClientRect()
+  if (was === null) t.removeAttribute('style')
+  else t.setAttribute('style', was)
+  return r
+}
+
 function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   if (!el) return g.classList.remove('slid')
   const t = ((g.matches('.rail-list') && el.querySelector<HTMLElement>(':scope > .rail-icon')) || el) as HTMLElement
   const a = g.getBoundingClientRect()
-  const b = t.getBoundingClientRect()
+  const b = landed(t)
   // rects are on screen, zoomed (Settings' zoom: its text size, Pages size, ⌘+), and the px set here are zoomed again
   // inside it: back to the group's own px, else the fill lands short of the pick by that much. Its size from layout
   // and its place from its center: a pressed button is scaled down (styles.css :active) as the click picks it

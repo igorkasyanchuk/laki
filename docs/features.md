@@ -217,7 +217,8 @@ time and AI money per run (`budget: 60 min, $5`).
   repo; its worktrees relinked, its workspaces and chats kept), *Check again* and *Remove project*; a worktree whose
   own folder moved gets *Choose folder*.
 - **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll, a pinch, or its corner's + −), pans
-  (a drag) and grows taller by its corner; a double click or *Fit* fits it again.
+  (a drag) and grows taller by its corner; a double click zooms in, or fits it again, as *Fit* does. A picture opened big
+  (Artifacts, the Reader, Laki AI, a terminal link) zooms the same way, a scroll moving it.
 - **Math**: LaTeX in answers, PR bodies and file previews typeset: `$$ … $$` as a formula card with *Copy LaTeX*,
   `$ … $` inside a sentence; "$5 and $10" stays text.
 - **Markdown files as they read**: the eye on a `.md` file in Changes and the Review tab shows the diff rendered:
