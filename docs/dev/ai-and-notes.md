@@ -56,7 +56,7 @@ Q14: several in one question, and more of the Mac.
   it (`SHOT_SAID` in `userSaid`: screen, display, desktop, monitor, capture) or Your instructions name it (`of`: screen,
   my screen, desktop…), an app's window only when they name that app or ask to look (`LOOK_SAID`: look, window, show
   me; else the model asks first, `laki_ask`), the simulator any time; never in an
-  agent's chat (its "user" is the agent); an agent's own call is its own chat's (main.ts, `FROM`); `REMOTE_NO`, as `device` is (apps' windows; `aiOpenApp` too). Kept in `images/`, said in the chat with the picture (`Message`
+  agent's chat (its "user" is the agent); an agent's own call is its own chat's (gates.ts' `FROM`); `REMOTE_NO`, as `device` is (apps' windows; `aiOpenApp` too). Kept in `images/`, said in the chat with the picture (`Message`
   draws an answer's `images`) by the app's name alone (its window's title, a page's own words, is only in the tool's
   result), and `openrouter` adds a user message with it after the round's tool results (`t.shots`); a round refused
   with it (a model that takes no pictures) goes once more with a line saying so in its place (`shot`).

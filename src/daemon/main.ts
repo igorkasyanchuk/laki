@@ -1633,10 +1633,10 @@ function boxNo(method: string, p: Params) {
 // kill the daemon by daemon.json's pid; per-tab tokens and a user of its own are the real fix
 // every refusal by name reads a from (or caller) the daemon filled in: one missing from FROM would be the caller's to say,
 // and an agent that leaves it out gets through. Checked as the daemon loads, so every test run fails on it
-for (const k of Object.keys(AGENT_NO)) if (!FROM.has(k) && !CALLER.has(k)) throw new Error(`AGENT_NO's ${k} isn't in FROM: an agent could leave its from out`)
+for (const k of Object.keys(AGENT_NO)) if (!FROM.has(k) && !CALLER.has(k)) throw new Error(`AGENT_NO's ${k} isn't in FROM or CALLER: an agent could leave its from out (src/daemon/gates.ts GATES' who)`)
 // and every one a branch decides by whose it is (AGENT_OWN: an agent's own workspace's, or a worker's): its caller filled
 // in too, never one the agent says (a read of another workspace with no from would pass as yours)
-for (const k of AGENT_OWN) if (!FROM.has(k) && !CALLER.has(k)) throw new Error(`AGENT_OWN's ${k} isn't in FROM or CALLER: an agent could leave its from out and pass as the user`)
+for (const k of AGENT_OWN) if (!FROM.has(k) && !CALLER.has(k)) throw new Error(`AGENT_OWN's ${k} isn't in FROM or CALLER: an agent could leave its from out and pass as the user (src/daemon/gates.ts GATES' who)`)
 // each method is an agent's to call (AGENT_OK), the user's (AGENT_NO) or decided by a branch of agentNo's or boxNo's
 // (AGENT_OWN), and remote access's at Full (REMOTE_OK) or not (REMOTE_NO): one class each, none left out (gates.ts)
 const classed = (what: string, sets: [string, Iterable<string>][]) => {

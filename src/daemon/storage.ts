@@ -4,7 +4,7 @@
 // core.ts as they were (test/docs.test.ts CORE_MAX); core re-exports them for the modules that import them from there.
 // In core's cycle: nothing here reads another module's binding as it loads (test/load-order.test.ts).
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
@@ -110,7 +110,7 @@ export function keepChats(ws: Workspace) {
         try {
           linkSync(real, to)
         } catch {
-          copyFileSync(real, to)
+          copyFileSync(real, to, constants.COPYFILE_EXCL) // never through a link put there since the rm
         }
       else {
         const buf = Buffer.alloc(CHAT_KEEP)
@@ -122,7 +122,7 @@ export function keepChats(ws: Workspace) {
           closeSync(fd)
         }
         const read = buf.subarray(0, got) // a short read (the file shrank since): what came, no zeros after it
-        writeFileSync(to, read.subarray(read.indexOf(10) + 1), { mode: 0o600 }) // from a line's start
+        writeFileSync(to, read.subarray(read.indexOf(10) + 1), { mode: 0o600, flag: 'wx' }) // from a line's start; wx: as the copy
       }
       t.kept = t.resumeId
     } catch (e) {
