@@ -402,7 +402,7 @@ const FREES: (FlowWait['kind'] | undefined)[] = ['hold', 'ask', 'confirm', 'stuc
 // but not a stalled or over-budget agent's ask while its turn still runs (that agent is at work: flowTick's next frees it
 // once the turn ends). ponytail: a confirm's yes acts at once, past at once for that one action
 const frees = (w?: FlowWait) => FREES.includes(w?.kind) && !(w && 'tab' in w && w.tab && tabStatus(w.tab) === 'running')
-const slotted = (r: FlowRun) => going(r) && !frees(r.wait) // what at once: counts
+const slotted = (r: FlowRun) => going(r) && !frees(r.wait) && !parAsks(r) // what at once: counts
 const ofRun = (r: FlowRun) => ({ id: r.workflow, source: r.source, project: r.project })
 const slotFree = (r: FlowRun) => runs().filter(x => x !== r && slotted(x) && runOf(x, ofRun(r))).length < (r.flow.runs ?? RUNS_AT_ONCE)
 const freed = () => void setImmediate(next) // a run's wait freed its slot: the next one may go
@@ -1294,10 +1294,12 @@ function counted(r: FlowRun) {
   say(r, `${blockName(b)}: its turn cost ${dollars(c)} at API prices (${dollars(r.cost)} so far)`)
 }
 // what it spent: its AI calls', decisions' and agents' ended turns', and the one under way
-const costNow = (r: FlowRun) => (r.cost ?? 0) + (turnCost(r) ?? 0)
+const costNow = (r: FlowRun) => (r.cost ?? 0) + (turnCost(r) ?? 0) + parCost(r) // a parallel's agents' turns under way too
 const budgetAsked = (w?: FlowWait) => w?.kind === 'stuck' && !!w.options[0]?.startsWith('Give it ')
 
 turnEnds.add((tab: Tab, o: { last?: string; limit?: number; failed: boolean }) => {
+  const par = parEnds.get(tab.id)
+  if (par) return void setTimeout(() => par(o), AFTER_TURN) // a parallel block's agent (agentSend), after core's deliver as below
   for (const r of runs()) {
     const w = r.wait // its turn: an agent's, one at a limit, a stalled one you're asked about (it answered after all)
     if (!live(r) || !w || !(w.kind === 'agent' || w.kind === 'agent-ask' || w.kind === 'limit' || w.kind === 'stuck') || !w.tab || w.tab !== tab.id) continue
@@ -1329,6 +1331,7 @@ turnEnds.add((tab: Tab, o: { last?: string; limit?: number; failed: boolean }) =
 // its agent asks (a permission prompt, a question with a menu): the run waits too, with the agent's choices as its
 // buttons and Stop the run last. Core posts the tab's notification: the run posts none of its own
 turnWaits.add((tab: Tab, o: { question: string; options: { n: number; label: string }[] }) => {
+  if (parEnds.has(tab.id)) return void setImmediate(freed) // a parallel's agent: its ask in its tab; every one asking frees the slot (parAsks)
   for (const r of runs()) {
     const w = r.wait
     if (!live(r) || !(w?.kind === 'agent' || (w?.kind === 'stuck' && w.tab)) || w.tab !== tab.id) continue // a stalled one too: it asks now
@@ -1438,16 +1441,17 @@ function onHost(r: FlowRun, ws: Workspace, cmd: string, vals: Record<string, str
 // its output's lines: colors and \r out (a host's PGID_LINE too), what Laki's env gave it masked (W3)
 const linesOf = (r: FlowRun, out: string) => scrub(r, out.replace(PGID_LINE, '$1').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '').trimEnd()).split('\n')
 
-// a parallel block: its children at once (but those done this visit: a restart's), each its own command or request
-// under the run's one stop (calls'), its own log lines and steps.<child>.*, what it costs the run's. join all: ok once
-// every one is, fail at the first that fails; any: ok at the first that is, fail when all failed. The rest are stopped
+// a parallel block: its children at once (but those done this visit: a restart's), each its own command, request or
+// agent's turn under the run's one stop (calls'), its own log lines and steps.<child>.*, what it costs the run's. join
+// all: ok once every one is, fail at the first that fails; any: ok at the first that is, fail when all failed. The rest
+// are stopped (an agent: Esc)
 async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
   const ws = wsOf(r)
   const kids = b.children ?? []
-  if (kids.some(c => c.kind === 'run')) {
+  if (kids.some(c => c.kind === 'run' || c.kind === 'agent')) {
     if (!ws || ws.archived) throw new Error('its workspace is gone')
     if (settingUp(ws)) return later(r, b, (r, b) => void parallel(r, b, varsOf(r)))
-    if (hostFirst(r, b, ws, () => void parallel(r, b, varsOf(r)))) return
+    if (kids.some(c => c.kind === 'run') && hostFirst(r, b, ws, () => void parallel(r, b, varsOf(r)))) return
   }
   kill0(r)
   const ctl = new AbortController()
@@ -1471,13 +1475,13 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
     void (async () => {
       const sp: Span = { block: c.id, parent: b.id, start: Date.now() } // its own time, beside the others'
       ;(r.spans ??= []).push(sp)
-      const min = c.timeout ?? (c.kind === 'run' ? RUN_TIMEOUT : CALL_TIMEOUT)
+      const min = c.timeout ?? (c.kind === 'run' ? RUN_TIMEOUT : c.kind === 'agent' ? AGENT_TIMEOUT : CALL_TIMEOUT)
       const signal = abortAfter(min * 60000, ctl.signal)
       const log = (line: string, detail?: string) => mine() && say(r, `  ${line}`, detail)
       let got: Got
       try {
         const hook = c.kind === 'webhook' ? hookSend(c, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r))) : undefined
-        const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
+        const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : c.kind === 'agent' ? agentSend(r, c, ws!, vars, min) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
         got = hook && r.dry ? { exit: 'ok', why: hook.dry, vars: {} } : await send(signal, log)
       } catch (e) {
         got = { exit: c.kind === 'run' ? 'fail' : 'error', why: why(e, min), vars: {} }
@@ -1494,6 +1498,60 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       if (any ? ok : !ok) return end(any ? 'ok' : 'fail', `${blockName(c)} ${ok ? 'first' : 'failed'}: ${clip(got.why, 80)}`)
       all()
     })()
+}
+// a parallel block's agent: a tab of its own in the run's workspace (session: always new), its prompt as an agent block's
+// (its text fenced as data where it's from outside, out: and json: asked), its turn's end its answer and out:, its chat's
+// cost the run's. Stopped (the run's stop or budget, its timeout, join: any's first): Esc. Its ask stays in its tab
+// (Needs you); while every agent of the block asks, the run frees its at once: slot (parAsks). ponytail: a restart
+// starts the ones not done again in new tabs; a usage limit ends its turn as an error, not a pause
+const parTabs = new Map<string, Set<string>>() // a parallel's agents at work, by run
+const parEnds = new Map<string, (o: { last?: string; limit?: number; failed: boolean }) => void>() // by tab
+const parAsks = (r: FlowRun) => (s => !!s?.size && [...s].every(t => tabStatus(t) === 'waiting'))(parTabs.get(r.id))
+const parCost = (r: FlowRun) => [...(parTabs.get(r.id) ?? [])].reduce((n, id) => n + ((t => (t && chatCost(t, false)) ?? 0)(tabOf(id))), 0)
+// Esc to a tab once it's drawn (a stop right as it started: its first keys would be lost), 10 s at most
+const escDrawn = (id: string, n = 0): void => void (drawing(id) && n < 40 ? setTimeout(() => escDrawn(id, n + 1), 250) : ['running', 'waiting'].includes(tabStatus(id) ?? '') && coreInput(id, '\x1b'))
+function agentSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, string>, min: number): Send {
+  return (signal, say) =>
+    new Promise(ok => {
+      if (signal.aborted) return ok({ exit: 'error', why: 'stopped', vars: {} })
+      if (r.turns >= (r.flow.turns ?? TURNS)) return ok({ exit: 'error', why: `${r.turns} agent turns in this run`, vars: {} })
+      const preset = b.agent || 'claude'
+      const ag = agentOf(preset)
+      if (ag === 'command') return ok({ exit: 'error', why: `${preset} is a command, not an agent: it doesn't say when it's done`, vars: {} })
+      const prompt = [dataFill(r, b.text ?? '', vars), b.out?.length ? outAsk(b.out) : b.json && jsonAsk].filter(Boolean).join('\n\n')
+      const perm = permOf(r.flow, b, ag)
+      const tab = addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast: b.fast || undefined, name: blockName(b), agent: r.by, ...cause(r) })
+      tab.flow = r.id
+      r.tabs[b.id] = tab.id
+      r.turns++
+      const mine = (parTabs.get(r.id) ?? parTabs.set(r.id, new Set()).get(r.id)!).add(tab.id)
+      const mode = permWords(perm ?? profileOf(preset)?.perm, b.fast || profileOf(preset)?.fast, ag)
+      say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}`, prompt)
+      const done = (g: Got) => {
+        signal.removeEventListener('abort', stop)
+        parEnds.delete(tab.id)
+        mine.delete(tab.id)
+        if (!mine.size) parTabs.delete(r.id)
+        const cost = (t => t && chatCost(t, true))(tabOf(tab.id))
+        ok({ ...g, ...(cost !== undefined && { cost }) })
+      }
+      const stop = () => {
+        escDrawn(tab.id)
+        done({ exit: 'error', why: (signal.reason as Error | undefined)?.name === 'TimeoutError' ? `no answer after ${min} min` : 'stopped', vars: {} })
+      }
+      signal.addEventListener('abort', stop, { once: true })
+      parEnds.set(tab.id, o => {
+        const j = b.json ? lastJson(String(o.last ?? '')) : undefined
+        const last = scrub(r, String(o.last ?? ''))
+        if (o.last) say(`${tab.name} answered`, String(o.last))
+        done({
+          exit: o.failed || o.limit ? 'error' : 'next',
+          why: o.limit ? `${tab.name} hit its usage limit` : o.failed ? `${tab.name} failed: ${clip(o.last ?? '')}` : o.last ? `${tab.name}: “${clip(o.last, 80)}”` : `${tab.name} is done`,
+          vars: { [`steps.${b.id}.answer`]: j !== undefined ? scrub(r, JSON.stringify(j)).slice(0, ANSWER_MAX) : last.slice(-ANSWER_MAX) },
+          text: last,
+        })
+      })
+    })
 }
 // a parallel block's command: a process of its own (its group stopped with the signal), its output and code as a run block's
 function cmdSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, string>, min: number): Send {
@@ -2279,7 +2337,7 @@ export function flowTick(now = Date.now()) {
     const ws = wsOf(r)
     // past its budget: it asks now when what it does can stop and run again (a command, a wait on checks, a retry's
     // wait); else (an agent's turn, an AI call, a webhook, ship, a turn just ended) the next block asks
-    const stops = r.wait?.kind === 'wait' || r.wait?.kind === 'retry' || (r.wait?.kind === 'run' && procs.has(r.id))
+    const stops = r.wait?.kind === 'wait' || r.wait?.kind === 'retry' || (r.wait?.kind === 'run' && (procs.has(r.id) || parTabs.has(r.id))) // a parallel's agents: stopped (Esc), its block asks
     const over = b && spend(r, now) // its working time sampled each tick, running or not
     if (b && over && r.status === 'running' && stops) {
       budgetAsk(r, b)
@@ -2298,6 +2356,7 @@ export function flowTick(now = Date.now()) {
       touch()
       continue
     }
+    for (const id of parTabs.get(r.id) ?? []) if (!alive(id)) parEnds.get(id)?.({ failed: true, last: `${tabOf(id)?.name ?? 'its tab'} stopped` }) // a parallel's agent closed
     if (r.ws && (!ws || ws.archived) && !(b?.kind === 'action' && b.action === 'archive')) {
       finish(r, 'failed', 'its workspace was archived or deleted')
       continue

@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { check, FLOW_ENDED, flowVars, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
+import { check, FLOW_ENDED, flowVars, hints, parse, toFile, waitEnd } from '../src/shared/workflow.ts'
 import { fresh, until } from './helpers.ts'
 
 // parallel: commands (and AI calls, webhooks) at once, join all or any
@@ -32,7 +32,7 @@ end: failed
 `
 const kid = (id: string, cmd: string) => `  ## ${id}\n  run: ${cmd}\n`
 
-test('workflow parallel: the file reads back; check refuses an agent, an ask or a parallel inside, one alone, a way out of its own', () => {
+test('workflow parallel: the file reads back; check takes agents, refuses an ask or a parallel inside, one alone, a way out of its own; two agents that may edit: a hint', () => {
   const { workflow, problems } = parse(PAR('any', kid('a', 'echo a') + '  ## b\n  name: Bee\n  run: echo b\n  timeout: 3\n  out: n\n'), 'par')
   assert.deepEqual([problems, check(workflow)], [[], []])
   const both = workflow.blocks.find(b => b.id === 'both')!
@@ -41,9 +41,14 @@ test('workflow parallel: the file reads back; check refuses an agent, an ask or 
   assert.equal(toFile(parse(toFile(workflow)).workflow), toFile(workflow))
   assert.ok(flowVars(workflow).some(v => v.name === 'steps.b.n'), 'a child’s outputs are variables too')
   const bad = (kids: string) => check(parse(PAR('all', kids)).workflow)
-  assert.deepEqual(bad(kid('a', 'echo a') + '  ## w\n  agent: claude\n  > hi\n'), ["w: an agent block can't run inside a parallel block (yet): commands, AI calls and webhooks can"])
-  assert.ok(bad(kid('a', 'echo a') + '  ## q\n  ask: Go?\n  - Yes → done\n  - No → bad\n').includes("q: an ask can't run inside a parallel block (yet): commands, AI calls and webhooks can"))
-  assert.ok(bad(kid('a', 'echo a') + '  ## in\n  parallel: all\n').includes("in: a parallel block can't run inside a parallel block (yet): commands, AI calls and webhooks can"))
+  assert.deepEqual(bad(kid('a', 'echo a') + '  ## w\n  agent: claude\n  > hi\n'), [])
+  assert.ok(bad(kid('a', 'echo a') + '  ## q\n  ask: Go?\n  - Yes → done\n  - No → bad\n').includes("q: an ask can't run inside a parallel block (yet): agents, commands, AI calls and webhooks can"))
+  assert.ok(bad(kid('a', 'echo a') + '  ## in\n  parallel: all\n').includes("in: a parallel block can't run inside a parallel block (yet): agents, commands, AI calls and webhooks can"))
+  // two agents in one worktree that may both edit it: a hint (it still runs); one of them read only, none
+  const ag = (id: string, perm = '') => `  ## ${id}\n  agent: claude\n${perm && `  perm: ${perm}\n`}  > look at {{steps.cmd.output}}\n`
+  assert.deepEqual(hints(parse(PAR('all', ag('x') + ag('y'))).workflow), ['both: x, y may all edit the same worktree at once: give all but one perm: plan (read only)'])
+  assert.deepEqual(hints(parse(PAR('all', ag('x') + ag('y', 'plan'))).workflow), [])
+  assert.deepEqual(hints(parse(PAR('all', kid('cmd', 'echo hi') + ag('x', 'auto') + ag('y', 'plan'))).workflow), ['x: {{steps.cmd.output}}: this text comes from outside: the agent is told it is data'], "a child's outside text is said too")
   assert.deepEqual(bad(kid('a', 'echo a')), ['both: 2 to 6 blocks run together (it has 1)'])
   assert.deepEqual(bad(kid('a', 'echo a') + '  ## b\n  run: echo b\n  ok: done\n'), ["b: a parallel block's blocks have no ways out of their own: its ok: and fail: go on"])
   assert.deepEqual(parse(PAR('all', kid('a', 'echo a') + kid('a', 'echo b'))).problems, ['line 14: two blocks are called a'])
@@ -86,6 +91,38 @@ test('workflow parallel runs: all ok together, a failure under all stops the res
   await rig.rpc('flowSave', { id: 'none', text: PAR('any', kid('x', 'exit 1') + kid('y', 'exit 2')) })
   r = await ended('none')
   assert.deepEqual([r.status, r.decisions[1].exit, r.decisions[1].why], ['failed', 'fail', 'every one failed'])
+})
+
+test('workflow parallel agents: each in a tab of its own, its answer its steps.<id>.answer; any goes on with the first, the rest stopped; Stop stops every one', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  const ended = async (wf: string) => {
+    const run = await rig.rpc('flowStart', { workflow: wf, project: p.id })
+    return until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await get(run.id)), `${wf} ends`, 30000)
+  }
+  const ag = (id: string, text: string) => `  ## ${id}\n  agent: claude\n  > ${text}\n`
+  const tabs = async () => (await rig.rpc('state')).tabs as { id: string; name: string; status: string; flow?: string }[]
+  await rig.rpc('flowSave', { id: 'all', text: PAR('all', ag('one', 'say one') + ag('two', 'say two')) })
+  let r = await ended('all')
+  assert.equal(r.status, 'done')
+  assert.deepEqual([r.vars['steps.one.answer'], r.vars['steps.two.answer']], ['answer: say one', 'answer: say two'])
+  assert.notEqual(r.tabs.one, r.tabs.two, 'a tab each')
+  assert.deepEqual((await tabs()).filter(x => x.flow === r.id).map(x => x.name).sort(), ['one', 'two'])
+  assert.equal(r.turns, 2)
+
+  await rig.rpc('flowSave', { id: 'any', text: PAR('any', ag('slow', 'slow down') + ag('quick', 'say quick')) })
+  r = await ended('any')
+  assert.deepEqual([r.status, r.decisions[1].exit, r.vars['steps.quick.answer'], r.vars['steps.slow.answer']], ['done', 'ok', 'answer: say quick', undefined])
+  await until(async () => (await tabs()).find(x => x.id === r.tabs.slow)?.status !== 'running', 'the slow one stopped (Esc)')
+
+  await rig.rpc('flowSave', { id: 'stop', text: PAR('all', ag('a', 'slow a') + ag('b', 'slow b')) })
+  const run = await rig.rpc('flowStart', { workflow: 'stop', project: p.id })
+  const both = await until(async () => (x => x.tabs.a && x.tabs.b && x)(await get(run.id)), 'both started')
+  await until(async () => (await tabs()).filter(x => [both.tabs.a, both.tabs.b].includes(x.id) && x.status === 'running').length === 2, 'both at work')
+  await rig.rpc('flowStop', { id: run.id }) // right as they start: each Esc waits for its tab to be drawn
+  await until(async () => (await tabs()).filter(x => [both.tabs.a, both.tabs.b].includes(x.id) && x.status === 'running').length === 0, 'both stopped (Esc)', 20000)
+  assert.equal((await get(run.id)).status, 'stopped')
 })
 
 test('workflow parallel: a restart mid-block runs only the children not done yet', async t => {

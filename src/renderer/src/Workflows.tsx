@@ -1280,7 +1280,7 @@ const KIND_SAYS: Record<BlockKind, string> = {
   wait: 'Until its PR’s checks pass or fail',
   save: 'Text, a file or a link, into the workspace’s Artifacts',
   extension: 'Fetch one of your extensions now: its data as variables',
-  parallel: 'Commands, AI calls or webhooks at once: every one ok, or the first',
+  parallel: 'Agents, commands, AI calls or webhooks at once: every one ok, or the first',
   each: 'Its blocks once per item of a list, in order',
   call: 'Another workflow, inside this run: its outputs back',
   end: 'Done, stopped or failed',
@@ -1507,7 +1507,7 @@ response is one). An agent block's \`use: <slug>\` sends one of Run ▾'s agent 
 
 \`> lines\` are its prompt (or text). Exits: \`next: id\`, \`ok:\`, \`fail:\`, \`error:\`, \`pass:\`; a choice's and an ask's options: \`- Label → id\`. \`max: 3 → id\` limits a block (every loop needs one, or an ask). \`retry: 2\` on an agent, run, llm, decide or extension block tries it again after a fail or an error (10 s, then 60 s), before it goes that way; a run block's \`retry on: 1, 75\`: only those exit codes. \`at: x,y\`: where it's drawn.
 
-\`parallel: all|any\` with 2 to 6 blocks indented under it (\`  ## lint\`, then \`  run: npm run lint\`): commands, AI calls or webhooks at once, each its own \`{{steps.<id>.*}}\`; all goes on once every one is ok, any with the first. \`each: {{steps.<id>.answer}}\` (\`as: file · max: 20 · continue: yes\`) runs the blocks indented under it once per item of a list (a JSON list, or a line each), in order, the item as \`{{item}}\` (fenced for agents: outside text); after it \`{{steps.<id>.count}}\` and each item's \`{{steps.<id>.items[0].output}}\`. \`workflow: <id or name>\` runs another of the same place inside this run, \`with task: …\` and \`with NAME: …\` lines its task and values; its blocks' \`out:\` names come back as \`{{steps.<id>.<name>}}\`, 3 deep at most.
+\`parallel: all|any\` with 2 to 6 blocks indented under it (\`  ## lint\`, then \`  run: npm run lint\`): agents (each in a tab of its own; \`perm: plan\` for all but one: they share the worktree), commands, AI calls or webhooks at once, each its own \`{{steps.<id>.*}}\`; all goes on once every one is ok, any with the first. \`each: {{steps.<id>.answer}}\` (\`as: file · max: 20 · continue: yes\`) runs the blocks indented under it once per item of a list (a JSON list, or a line each), in order, the item as \`{{item}}\` (fenced for agents: outside text); after it \`{{steps.<id>.count}}\` and each item's \`{{steps.<id>.items[0].output}}\`. \`workflow: <id or name>\` runs another of the same place inside this run, \`with task: …\` and \`with NAME: …\` lines its task and values; its blocks' \`out:\` names come back as \`{{steps.<id>.<name>}}\`, 3 deep at most.
 
 Variables: \`{{task}}\`, \`{{answer}}\` (your last), \`{{steps.<id>.answer}}\` (an agent's), \`{{steps.<id>.output}}\` (a command's last lines, a wait's failed checks, a webhook's response), \`{{steps.<id>.log}}\` (the end of a wait's failed GitHub Actions logs), \`{{steps.<id>.status}}\` (a webhook's HTTP status), \`{{steps.<id>.<name>}}\` (its \`out:\`), \`{{env.NAME}}\` (a webhook's only), \`{{pr.url}}\`, \`{{ws.branch}}\`, \`{{base}}\`, \`{{project}}\`.`
 
@@ -1825,6 +1825,15 @@ function Inspector({ wf, flows = [], onCall, id, presets, actions, exts, edit, o
                 {(c.kind === 'agent' || c.kind === 'llm') && <Typed area rows={2} value={c.text ?? ''} placeholder="Its prompt" aria-label="Its prompt" onText={v => set(x => void (x.children![i].text = v || undefined))} />}
                 {c.kind === 'run' && <Typed value={c.cmd ?? ''} placeholder="npm test" aria-label="Its command" onText={v => set(x => void (x.children![i].cmd = v))} />}
                 {c.kind === 'webhook' && <Typed value={c.url ?? ''} placeholder="https://example.com/hook" aria-label="Its URL" onText={v => set(x => void (x.children![i].url = v.trim()))} />}
+                {c.kind === 'agent' && (
+                  // a tab of its own in the run's workspace; read only: plan mode, so two never edit the worktree at once
+                  <>
+                    <Typed area rows={2} value={c.text ?? ''} placeholder="Its task" aria-label="Its task" onText={v => set(x => void (x.children![i].text = v || undefined))} />
+                    <Switch className="switch-row" on={c.perm === 'plan'} onChange={v => set(x => void (x.children![i].perm = v ? 'plan' : undefined))}>
+                      Read only (plan mode)
+                    </Switch>
+                  </>
+                )}
               </div>
             ))}
             {(b.children?.length ?? 0) < EACH_BODY && (

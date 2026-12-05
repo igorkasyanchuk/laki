@@ -140,14 +140,21 @@ run's own copy. Back from a wait that freed its slot (`enter`, past the Pause ch
 waits `{ kind: 'slot', block, again }` (status `waiting`, its block not entered: no visit counted); `next` serves those
 first, the longest waiting first, before any queued run (`flowStart` queues a new one while one waits so). `flowResume` leaves queued ones (one cut short before its workspace: queued again);
 `flowStop`/`flowForget` end one without a workspace; a schedule's run queues (core's skip while one is live stays).
-Parallel blocks (`parallel: all|any`, `children`: `PAR_MIN`-`PAR_MAX` of `PAR_KINDS`, run, llm and webhook, written
+Parallel blocks (`parallel: all|any`, `children`: `PAR_MIN`-`PAR_MAX` of `PAR_KINDS`, run, llm, webhook and agent, written
 indented under it as `  ## id` and its lines: `parse`'s `lineOf` takes a child's lines as a block's; `blockFile` writes
 them back; ids unique across the workflow, children's included; `check` refuses another kind, a way out of its own and
 `retry:`): `parallel()` is one step to the rest of the engine (one `cur`, one decision, one visit). It starts the children
 not in `r.par[<block>]` (their exits this visit, saved as each ends; cleared on a new visit, so a restart's `enter(…, true)`
 runs only the rest) under one controller in `calls` (`kill0`, a stop and shutdown abort it), each with its own signal and
 timeout: a command through `cmdSend` (`spawnIn`, a process group of its own, `linesOf`), an AI call through `llmSend` with
-`dataFill`, a webhook through `hookSend` (a dry run's said). Each child's lines go in the log indented, its variables
+`dataFill`, a webhook through `hookSend` (a dry run's said), an agent through `agentSend`: a new tab of its own in the
+run's workspace (`addTab`, `flow` the run, `r.tabs[<child>]`, a turn of `r.turns`; its prompt as an agent block's, with
+`dataFill`, `out:` and `json:` asked), its turn's end by `parEnds` (turnEnds, before the runs' own waits) as
+`steps.<child>.answer` and its `out:`, its chat's cost the run's (`parCost` counts the turns under way in `costNow`, so a
+$ budget past it stops them: `stops`, then the block asks); a stop, its timeout (`AGENT_TIMEOUT`) or a join's end: Esc
+once it's drawn (`escDrawn`); its tab closed: an error. Its ask stays in its tab; while every one asks (`parAsks`) the run
+frees its at once: slot (`slotted`). `hints` says two agents of one parallel that may both edit (perm not `plan`) and a
+child's outside text. Each child's lines go in the log indented, its variables
 (`steps.<child>.*`, its `out:`) through `scrub`, its cost into the run's. `all`: the first bad exit leaves `fail` and
 aborts the rest, else `ok` once every one is; `any`: the first ok leaves `ok`, all bad `fail`. Simulate takes it as one
 block (`simWhat`: each child's); the canvas draws its children in the node (`wf-kids`; a run's `r.par` colors them).
@@ -187,7 +194,8 @@ outside blocks and `before` too; `say` indents by depth. A called `end`, or a wa
 blocks' `out:` names as `steps.<call>.<name>`, the end's words as `steps.<call>.output`, then the call leaves `ok`
 (success) or `fail`. Simulate goes into a call (it isn't a simulated block): `answers` take `<call>/<id>`. The run page
 lights the call block while it's inside (`top`), names called blocks by `blockIn`; the canvas's call node links to the
-workflow (`CallLink`, the inspector's Open). ponytail: no agent, ask or nested parallel inside a parallel yet; a call's
+workflow (`CallLink`, the inspector's Open). ponytail: no ask or nested parallel inside a parallel yet; a parallel's agent is
+always a new tab (no `session:`), a restart starts the unfinished ones again in new tabs, and a usage limit is its error; a call's
 workflow is read as the run starts, so editing it moves no run.
 A run's time (`r.spans`, shared `Span`, `SPANS_MAX` 500, saved; `flowView` leaves them out): `enter`'s `spanOpen` starts
 one per block entered (a try again, a Try again: a new one, so retries are segments of their own; a restart's resume,

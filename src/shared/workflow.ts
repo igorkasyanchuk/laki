@@ -71,9 +71,9 @@ export const METHODS = ['POST', 'PUT', 'PATCH', 'GET', 'DELETE'] as const // a w
 export const OUT_NAME = /^[a-z][\w-]{0,40}$/i
 export const OUT_TAKEN = ['answer', 'output', 'code', 'status', 'head']
 export const OUT_KINDS: BlockKind[] = ['agent', 'llm', 'run', 'webhook']
-// parallel: its children run together (commands, AI calls, webhooks for now), join: all (every one ok) or any (the first
-// ok); each gives its own steps.<child>.*
-export const PAR_KINDS: BlockKind[] = ['run', 'llm', 'webhook']
+// parallel: its children run together (agents, each in a tab of its own; commands, AI calls, webhooks), join: all (every
+// one ok) or any (the first ok); each gives its own steps.<child>.*
+export const PAR_KINDS: BlockKind[] = ['run', 'llm', 'webhook', 'agent']
 export const PAR_MIN = 2
 export const PAR_MAX = 6
 export const JOINS = ['all', 'any'] as const
@@ -729,7 +729,7 @@ export function filesFinder(ids: () => string[], read: (id: string) => string | 
     return got
   }
 }
-const PAR_NO: Partial<Record<BlockKind, string>> = { agent: 'an agent block', ask: 'an ask', parallel: 'a parallel block' }
+const PAR_NO: Partial<Record<BlockKind, string>> = { ask: 'an ask', parallel: 'a parallel block' }
 // W9: a wait block's time, as check() sees it: exactly one of checks, for, until, hours; a length or a time that reads
 // (checked against now: until's words have a next time), within WAIT_DAYS
 function pauseProblem(b: Block): string | undefined {
@@ -764,7 +764,7 @@ export function check(wf: Workflow, calls?: Calls): string[] {
       // what others see, once per item: a trusted workflow's, asked each time
       if (b.kind === 'action' && OUTWARD.includes(b.action ?? '') && (!b.confirmEach || b.confirm === false || calls?.untrusted)) out.push(`${blockName(b)}: ${ACTIONS[b.action!]?.toLowerCase() ?? b.action} for every item needs confirm: each${b.confirm === false ? ' (not ask first: no)' : ''}${calls?.untrusted ? ', in a workflow you trust' : ''}`)
     } else if (host) {
-      if (!PAR_KINDS.includes(b.kind)) out.push(`${blockName(b)}: ${PAR_NO[b.kind] ?? `a ${BLOCK_NAMES[b.kind]} block`} can't run inside a parallel block (yet): commands, AI calls and webhooks can`)
+      if (!PAR_KINDS.includes(b.kind)) out.push(`${blockName(b)}: ${PAR_NO[b.kind] ?? `a ${BLOCK_NAMES[b.kind]} block`} can't run inside a parallel block (yet): agents, commands, AI calls and webhooks can`)
       if (Object.keys(b.to ?? {}).length || b.max || b.options?.length) out.push(`${blockName(b)}: a parallel block's blocks have no ways out of their own: its ok: and fail: go on`)
       if (b.retry !== undefined) out.push(`${blockName(b)}: retry: isn't for a parallel block's blocks`)
     } else {
@@ -1184,8 +1184,15 @@ export function hints(wf: Workflow, presets: (Pick<Preset, 'name' | 'perm'> & { 
   const out: string[] = []
   const blind = unmetered(wf, presets)
   if (wf.budget?.usd && blind.length) out.push(`budget: ${dollars(wf.budget.usd)} leaves out ${blind.join(', ')}'s turns: Laki can't read what ${blind.length > 1 ? 'they' : 'it'} cost`)
-  for (const b of wf.blocks.filter(x => x.kind === 'agent' && ['auto', 'acceptEdits', 'bypassPermissions'].includes(permOf(wf, x) ?? presets.find(p => p.name === (x.agent || 'claude'))?.perm ?? ''))) {
-    const used = [...new Set([...(b.text ?? '').matchAll(/\{\{\s*([\w.?[\]-]+)\s*\}\}/g)].map(m => m[1]).filter(k => outsideVar(k, wf.on, wf.blocks)))]
+  const permIn = (x: Block) => permOf(wf, x) ?? presets.find(p => p.name === (x.agent || 'claude'))?.perm
+  // a parallel's agents share the run's worktree: two that may edit it at once step on each other's changes
+  for (const p of wf.blocks.filter(x => x.kind === 'parallel')) {
+    const writers = (p.children ?? []).filter(x => x.kind === 'agent' && permIn(x) !== 'plan')
+    if (writers.length > 1) out.push(`${blockName(p)}: ${writers.map(blockName).join(', ')} may all edit the same worktree at once: give all but one perm: plan (read only)`)
+  }
+  const all = [...wf.blocks, ...wf.blocks.flatMap(x => (x.kind === 'parallel' ? (x.children ?? []) : []))] // a parallel's agents too
+  for (const b of all.filter(x => x.kind === 'agent' && ['auto', 'acceptEdits', 'bypassPermissions'].includes(permIn(x) ?? ''))) {
+    const used = [...new Set([...(b.text ?? '').matchAll(/\{\{\s*([\w.?[\]-]+)\s*\}\}/g)].map(m => m[1]).filter(k => outsideVar(k, wf.on, all)))]
     if (used.length) out.push(`${blockName(b)}: {{${used[0]}}}${used.length > 1 ? ` and ${used.length - 1} more` : ''}: this text comes from outside: the agent is told it is data`)
   }
   return out
