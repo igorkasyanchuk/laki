@@ -1455,7 +1455,7 @@ export function AddProject({ onClose, onAdd }: { onClose: () => void; onAdd: (pa
   const [path, setPath] = useState('')
   const [busy, setBusy] = useState(false)
   return (
-    <Modal title="Add project" onClose={onClose}>
+    <Modal title="Add project" onClose={onClose} sheet>
       <form
         className="form"
         onSubmit={e => {
@@ -1495,7 +1495,7 @@ export function ImportWorktrees({ name, load, onClose, onImport }: { name: strin
   const [on, setOn] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   return (
-    <Modal title={`Import worktrees · ${name}`} onClose={onClose}>
+    <Modal title={`Import worktrees · ${name}`} onClose={onClose} sheet>
       <form
         className="form"
         onSubmit={e => {
@@ -1549,7 +1549,7 @@ export function ImportChats({ name, wsName, load, onClose, onImport }: { name: s
   const [on, setOn] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   return (
-    <Modal title={`Import chats · ${name}`} onClose={onClose}>
+    <Modal title={`Import chats · ${name}`} onClose={onClose} sheet>
       <form
         className="form"
         onSubmit={e => {
@@ -1759,7 +1759,7 @@ export function TimerDialog({ where, important: first = false, onClose, onStart 
   const ms = parseDuration(len)
   const ok = !!ms && (!run || !!cmd.trim())
   return (
-    <Modal title="New timer" onClose={onClose}>
+    <Modal title="New timer" onClose={onClose} sheet>
       <form className="form" onSubmit={e => (e.preventDefault(), ok && onStart(ms!, run ? cmd.trim() : undefined, note.trim().slice(0, 120) || undefined, important))}>
         <input value={len} autoFocus placeholder="25 · 1h 30m · 90s" onChange={e => setLen(e.target.value)} />
         <div className="muted small">{len.trim() && !ms ? 'A length like 25, 1h 30m or 90s, up to 24 hours.' : 'Minutes, or with units (h, m, s); up to a day. It starts at once.'}</div>
@@ -1807,7 +1807,7 @@ export function RemindDialog({ name, onClose, onPick }: { name: string; onClose:
     ['Tomorrow at 9:00', tomorrow9()],
   ]
   return (
-    <Modal title={`Remind me about ${name}`} onClose={onClose}>
+    <Modal title={`Remind me about ${name}`} onClose={onClose} sheet>
       <form className="form" onSubmit={e => (e.preventDefault(), ms && onPick(ms))}>
         <div className="remind-quick">
           {quick.map(([label, q], i) => (
@@ -1853,7 +1853,7 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
   const ok = !!(to && text.trim() && ms)
   const time = (ms: number) => new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   return (
-    <Modal title={p.text ? 'Change the message for later' : 'Send a message later'} onClose={p.onClose}>
+    <Modal title={p.text ? 'Change the message for later' : 'Send a message later'} onClose={p.onClose} sheet>
       <form className="form" onSubmit={e => (e.preventDefault(), ok && p.onPick({ tab: to, text: text.trim(), ms: ms! }))}>
         <label>
           To
@@ -1948,7 +1948,7 @@ export function MessageManyDialog(p: { to: ManyTo[]; complete?: (tab: string) =>
   }
   const said = (x: ManyTo) => (!x.tab ? 'no agent' : x.status === 'running' ? 'working' : x.status === 'waiting' ? 'asks you' : x.status === 'exited' ? 'stopped' : 'idle')
   return (
-    <Modal title={`Message ${to.length === 1 ? to[0].name : `${to.length} workspaces`}`} onClose={p.onClose}>
+    <Modal title={`Message ${to.length === 1 ? to[0].name : `${to.length} workspaces`}`} onClose={p.onClose} sheet>
       <form className="form" onSubmit={e => (e.preventDefault(), void send())}>
         <div className="many-to" aria-label="To">
           <span className="muted">To</span>

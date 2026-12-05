@@ -289,7 +289,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
             </span>
           </header>
           {api.ai && making && (
-            <Modal title="New workflow with Laki AI" onClose={() => setMaking(false)}>
+            <Modal title="New workflow with Laki AI" onClose={() => setMaking(false)} sheet>
               <form className="wf-make" onSubmit={e => (e.preventDefault(), make())}>
                 <label className="wf-field">
                   <span>What should it do?</span>
@@ -868,7 +868,7 @@ function ShareSheet({ s, toast, onClose }: { s: { name: string; id: string; text
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
   return (
-    <Modal title={`Share · ${s.name}`} onClose={onClose}>
+    <Modal title={`Share · ${s.name}`} onClose={onClose} sheet>
       <div className="wf-make">
         {s.changes.length ? (
           <>
@@ -913,7 +913,7 @@ function ImportSheet({ api, projects, presets, onClose, onDone }: { api: Workflo
   const ready = !!look && look.inputs.every(i => vals[i.name]?.trim())
   const save = () => void api.call<WorkflowItem>('flowImportSave', { text, inputs: vals }).then(onDone, e => setErr((e as Error).message))
   return (
-    <Modal title="Import a workflow" onClose={onClose} wide>
+    <Modal title="Import a workflow" onClose={onClose} wide sheet>
       <div className="wf-make">
         {!look ? (
           <label className="wf-field">
@@ -1050,7 +1050,7 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
     if ((await choose(`Allow ${item.name}?`, say, [{ label: 'Not now' }, { label: 'Allow this workflow', primary: true }])) === 1) allow()
   }
   const trustSheet = sheet && (
-    <Modal title={`Allow ${item.name}?`} onClose={() => setSheet(null)} wide>
+    <Modal title={`Allow ${item.name}?`} onClose={() => setSheet(null)} wide sheet>
       {(t => (
         <div className="flow-trust">
           <p className="muted small">Events, schedules and agents start it only once you allow it as it is (an edit asks again). Its commands, webhooks and agents run on this Mac.</p>
