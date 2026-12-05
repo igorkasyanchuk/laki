@@ -12,3 +12,4 @@
 .sp-issue-box { width: 100%; resize: vertical; }
 .sp-issue-big { position: fixed; inset: 0; z-index: var(--z-page); display: grid; place-items: center; padding: var(--sp-6); background: color-mix(in srgb, #000 70%, transparent); cursor: zoom-out; }
 .sp-issue-big img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-m); box-shadow: var(--lift-3); }
+@supports (corner-shape: squircle) { .sp-issue-pic, .sp-issue-big img { corner-shape: squircle; } } /* V12's continuous corners: this page's, out of the first load */

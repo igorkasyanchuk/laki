@@ -221,8 +221,13 @@
 @media (prefers-reduced-transparency: no-preference) {
   [data-look='frosted'] .app[data-dz] .sidebar { border-color: transparent; background: linear-gradient(var(--side), var(--side)) padding-box, var(--lg-rim) border-box; }
   [data-look='frosted'] .app[data-dz] .main { border-color: transparent; background: linear-gradient(var(--app-bg, var(--bg)), var(--app-bg, var(--bg))) padding-box, var(--lg-rim) border-box; }
-  [data-look='frosted'] :is(.menu, .modal) { --lg-fill: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 22%)), transparent); border-color: transparent; background: linear-gradient(var(--lg-fill), var(--lg-fill)) padding-box, var(--lg-rim) border-box; }
-  [data-look='frosted'].glass :is(.menu, .modal) { --lg-fill: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 8%)), transparent); }
+  /* the rail (its panel's left part), the side panel, a Reader turn's card and a Needs you card (its left edge keeps its
+     status color: the rim on the other three) */
+  [data-look='frosted'] .app[data-dz] .rail { border-color: transparent; background: linear-gradient(var(--side), var(--side)) padding-box, var(--lg-rim) border-box; }
+  [data-look='frosted'] :is(.side-panel, .rd-turn) { border-color: transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, var(--lg-rim) border-box; }
+  [data-look='frosted'] .need { border-top-color: transparent; border-right-color: transparent; border-bottom-color: transparent; background: linear-gradient(color-mix(in srgb, var(--raised) 70%, var(--panel)), color-mix(in srgb, var(--raised) 70%, var(--panel))) padding-box, var(--lg-rim) border-box; }
+  [data-look='frosted'] :is(.menu, .modal, .toast) { --lg-fill: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 22%)), transparent); border-color: transparent; background: linear-gradient(var(--lg-fill), var(--lg-fill)) padding-box, var(--lg-rim) border-box; }
+  [data-look='frosted'].glass :is(.menu, .modal, .toast) { --lg-fill: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 8%)), transparent); }
   [data-look='frosted'] .capsule:not(.term-wrap .capsule, .sb-group) { --lg-fill: color-mix(in srgb, var(--ws) var(--ws-mix), color-mix(in srgb, var(--proj) var(--proj-mix), var(--cap-bg))); border-color: transparent; background: linear-gradient(var(--lg-fill), var(--lg-fill)) padding-box, var(--lg-rim) border-box; }
   [data-look='frosted'] button.primary { border: 1px solid transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)) padding-box, linear-gradient(135deg, rgb(255 255 255 / 0.55), transparent 35%, transparent 65%, rgb(255 255 255 / 0.25)) border-box; }
 }
