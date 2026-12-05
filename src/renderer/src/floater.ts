@@ -884,11 +884,13 @@ function talkPage() {
   const timeEl = box.querySelector<HTMLElement>('.t-time')!
   // the level: 5 bars (scaleY: GPU only), the mic's voice bands (bandsOf) or one level shaped (SHAPE: the middle tallest)
   const bars = [...box.querySelectorAll<HTMLElement>('.t-level > i')]
-  let wingAt = 0 // the island's wings (main's talk-wing): 20 a second at most
+  let wingAt = 0 // the island's wings (main's talk-wing): 20 a second at most, and a level's drop to 0 always (never frozen loud)
+  let wingWas = 0
   const setLevel = (l: number, bands?: number[]) => {
     bars.forEach((b, k) => (b.style.transform = `scaleY(${Math.max(0.12, Math.min(1, bands ? bands[k] : l * SHAPE[k]))})`))
     const now = Date.now()
-    if (now - wingAt >= 50 || (!l && !bands)) (wingAt = now), bridge?.talkWing?.(bands ? Math.max(...bands) : l, toEl.textContent ?? '') // a stop's 0 always: the wings never freeze loud
+    const lv = bands ? Math.max(...bands) : l
+    if (now - wingAt >= 50 || (!lv && wingWas)) (wingAt = now), (wingWas = lv), bridge?.talkWing?.(lv, toEl.textContent ?? '')
   }
   const note = box.querySelector<HTMLElement>('.t-note')!
   const undo = box.querySelector<HTMLButtonElement>('.t-undo')!

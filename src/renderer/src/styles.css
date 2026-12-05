@@ -1354,7 +1354,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
    whole: the picked fills a neutral (V9's --accent and --sel below: the picked row, tab, rail icon and segment, sliding
    indicators too), the muted words and the icons a little dimmer; the status dots (waiting, error) keep their color.
    More contrast: nothing dimmer */
-@media (prefers-contrast: no-preference) { html.away .app :is(.rail, .sidebar, .side-strip, .tabbar) { --muted: color-mix(in srgb, var(--muted) 82%, transparent); } html.away .app :is(.rail, .sidebar, .side-strip, .tabbar) .icon-svg { opacity: 0.8; } }
+@media (prefers-contrast: no-preference) { html.away { --muted-away: color-mix(in srgb, var(--muted) 82%, transparent); } html.away .app :is(.rail, .sidebar, .side-strip, .tabbar) { --muted: var(--muted-away); } /* the root's, not its own: --muted from --muted on one element is a cycle (invalid: full fg) */ html.away .app :is(.rail, .sidebar, .side-strip, .tabbar) .icon-svg { opacity: 0.8; } }
 :root[data-typing] :is(.side-handle, .sp-handle, .fr-edge):hover:not(:active) { background: none; }
 :root[data-typing] .bar:hover:not(:active)::after { background: var(--line); } /* the pointer hidden as you type (main.tsx): no lone line where it rests */
 
