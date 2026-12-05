@@ -12,6 +12,7 @@ import { oldName, sendAs } from '../../shared/caps'
 import { confirmOf } from '../../shared/confirm'
 import type { Preset } from '../../shared/types'
 import { baseKey, type Channel, channel, fromB64, keyGet, keyPut } from './e2e'
+import { confirmCode } from '../../shared/pins'
 import { backoffMs, onResume, PROBE_MS } from './reconnect'
 
 // a notification's button: a waiting agent's choice (n, and its words: refused if the menu changed), or a pick
@@ -207,9 +208,10 @@ class Api {
   connected = false
   answerOnly = false // D7: a phone at answer only (its view's remote.level): its terminals take no keys
   locked = false // D6: the page waits for its unlock (a passkey device's): its state, once it comes, opens it as a new socket would
+  code = '' // a quick tunnel's page: its connection's code (pins.ts confirmCode), the one the Mac's Allow card shows
   private caps: string[] = [] // the daemon's, from its last view
   private waits?: { id: string; status?: string; needAt?: number }[] // the last view's tabs: an outbox answer's ask (outbox.ts)
-  private touch?: { touchId: true; presets?: Preset[]; agent?: string; telegram?: string } // Touch ID on (the last view's settings.touchId): CONFIRM's calls ask main first
+  private touch?: { touchId: true; presets?: Preset[]; agent?: string; telegram?: string; allowHeadless?: string[] } // Touch ID on (the last view's settings.touchId): CONFIRM's calls ask main first
 
   private fails = 0 // connects in a row that never opened
   private retry: ReturnType<typeof setTimeout> | undefined // the backoff's next connect
@@ -259,6 +261,7 @@ class Api {
         both.set(salt)
         both.set(mine, 16)
         const ch = await channel(base, both)
+        this.code = confirmCode(new Uint8Array(await crypto.subtle.digest('SHA-256', both)))
         const auth = await ch.seal(JSON.stringify({ auth: to.token }))
         const first = new Uint8Array(16 + auth.length)
         first.set(mine)
@@ -278,7 +281,7 @@ class Api {
         }
         if (m.ev === 'e2e-device' && typeof m.key === 'string') return void baseKey(fromB64(m.key)).then(k => keyPut('device', k)) // D3: its next visits (no link) seal with it
         if (m.ev === 'pins') return void ((pinsLast = m), pinsTo?.(m)) // #P1: this page's files' hashes, sealed: to its service worker (pwa.tsx)
-        if (m.ev === 'locked') this.locked = true // D6: a passkey device's page, until its state comes
+        if (m.ev === 'locked' || m.ev === 'awaitingMacApproval') this.locked = true // D6: a passkey device's page, until its state comes; a quick tunnel's till the Mac allows it
         if (m.ev === undefined && m.id !== undefined) { // a reply; an event may carry an id of its own (a workflow run's)
           const w = this.waiting.get(m.id)
           this.waiting.delete(m.id)
@@ -286,7 +289,7 @@ class Api {
           if (m.error) w?.rej(new Error(/^unknown method /.test(m.error) ? `Laki's daemon is older than the app (no ${m.error.slice(15)}): close this page and restart it from the yellow bar at the top (agents resume)` : m.error))
           else w?.res(m.result)
         } else {
-          if (m.ev === 'state') (this.touch = m.view?.settings?.touchId ? { touchId: true, presets: m.view.presets, agent: m.view.settings.agent, telegram: m.view.telegram?.level } : undefined)
+          if (m.ev === 'state') (this.touch = m.view?.settings?.touchId ? { touchId: true, presets: m.view.presets, agent: m.view.settings.agent, telegram: m.view.telegram?.level, allowHeadless: m.view.settings.allowHeadless } : undefined)
           if (m.ev === 'state') (this.caps = m.view?.caps ?? []), (this.answerOnly = m.view?.remote?.level === 'answer'), (this.waits = m.view?.tabs) // the namespaces it takes (caps.ts): call() sends the rest by their old names; D7: this page's access
           const opens = m.ev === 'state' && this.locked
           if (opens) this.locked = false
@@ -304,6 +307,8 @@ class Api {
         for (const w of this.waiting.values()) w.rej(new Error('disconnected'))
         this.waiting.clear()
         this.emit({ ev: 'close' })
+        // a quick tunnel's page the Mac didn't allow (main.ts quickAsk): not again on its own, or it asks forever; a reload asks again
+        if (e.code === 4401 && e.reason === 'not allowed on the Mac') return void this.emit({ ev: 'problem', text: 'Not allowed on your Mac. Reload this page to ask again.' })
         if (!opened) this.fails++
         // the remote page waits longer each time (up to 10 s), not a retry a second, and asks why after a second miss
         // (meanwhile: an answer after a reconnect says nothing)
@@ -368,7 +373,7 @@ class Api {
     const params = p as Record<string, unknown>
     // Touch ID (shared/confirm.ts): main asks, the ticket it gets goes with the call; no ticket, no call
     const what = bridge?.confirm && this.touch ? confirmOf(oldName(method), params, this.touch) : undefined
-    if (what) return bridge!.confirm!(what).then(t => (t ? this.direct(method, { ...params, touchTicket: t }) : Promise.reject(new Error(`Not done: Touch ID didn't confirm it`))))
+    if (what) return bridge!.confirm!(what).then(t => (t ? this.direct(method, { ...params, touchTicket: t }) : Promise.reject(new Error(`Not done: Touch ID didn't confirm it`)))).then(r => (what === 'headlessAllow' && this.touch && Array.isArray(params.allowHeadless) && (this.touch.allowHeadless = params.allowHeadless.map(String)), r)) // confirmed: Settings' save of the same list right after doesn't ask again
     if (bridge || (method !== 'send' && method !== 'answer')) return this.direct(method, params)
     return outCall((k, q) => this.direct(k, q), method, params, this.waitingSince)
   }

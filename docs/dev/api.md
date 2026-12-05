@@ -895,7 +895,11 @@ such an app with a capability of its own: a token that names it and says what it
   by path and mtime). `bindCheck`: the first program binds it (`bound { path, team?, name }`), then path and team must
   match, else refused (`clientLine`: one line in its log) and one notice per program (`alertShow` with Revoke and Allow
   this program, the Mac's choices: `remoteNo` refuses them over remote access). No program found: refused. A rotate keeps
-  its program; `--bind` binds it anew.
+  its program; `--bind` binds it anew. A shared interpreter (`SHARED`: node, python…, bun, deno, ruby, sh, bash, zsh)
+  gets `script` too (`scriptFrom`: its first argument that isn't a flag, from `/proc/<pid>/cmdline` or `ps -o args=`;
+  inline code none), shown only, never compared: on the notice (with a warning that Allow binds the interpreter), the
+  rotate card and Settings (`bound.script`, `lastScript`: `clientSaw`, each bound call's; `sharedInterpreter` in the
+  list).
 - **Who mints.** `clientAdd` and `clientRotate` (`FROM`, `AGENT_NO`, `REMOTE_NO`, `ANSWER_NO`) refuse a `from` with a
   tab (whoCalls': any tab, a shell's too: an agent may type there), then `clientAsk`: the event `clientAsk { req, what,
   label, scopes, file }` to the app's windows only (as `termAsk`), held `TERM_WAIT`; `clientAnswer` (the app's token only,

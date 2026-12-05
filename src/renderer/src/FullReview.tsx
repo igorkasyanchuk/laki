@@ -19,7 +19,7 @@ import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
@@ -95,7 +95,7 @@ const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous fil
 // next: the workspace to review after this one (shared/nextStep.ts reviewQueue: App's), its bar once every file is viewed
 // (asked only then: the queue walks every workspace)
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
-export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone }: { phone?: () => void /* Continue on phone */; ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), on the bar once every file is viewed
+export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts }: { phone?: () => void /* Continue on phone */; conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), on the bar once every file is viewed
   const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty) // Diff.tsx: Branch, Uncommitted, PR #n
   const all = scope === 'pr'
   const unc = scope === 'uncommitted'
@@ -627,7 +627,12 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     if (e.metaKey) return void (e.key === 'Enter' && api.agents[0] && (e.preventDefault(), send(api.agents[0].id)))
     if (e.shiftKey) return
     const k = e.key.toLowerCase()
-    const here = 'jkvbpc'.includes(k) && k.length === 1 ? hereNow() : undefined // only the keys about the file in view look now
+    if (k.length === 1 && keyDo(k)) e.preventDefault()
+  }
+  // a key's action (REVIEW_KEYS), from the key or its row in the Keys menu: false when it did nothing
+  const keyDo = (k: string): boolean => {
+    if (k === '⌘⏎') return fresh.length ? !!api.agents[0] && (send(api.agents[0].id), true) : !!goNext.current && (goNext.current(), true) // comments wait: never past them (reviewNext's data-go)
+    const here = 'jkvbpc'.includes(k) ? hereNow() : undefined // only the keys about the file in view look now
     const i = listed.findIndex(f => f.path === here)
     if (k === 'j' || k === 'k') listed[i + (k === 'j' ? 1 : -1)] && go(listed[i + (k === 'j' ? 1 : -1)].path)
     else if (k === ']' || k === '[') hunk(k === ']' ? 1 : -1)
@@ -637,11 +642,11 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     else if (k === 'c' && here) {
       const h = hover.current
       const l = h?.path === here ? h.l : byFile.get(here)?.lines.find(changeLine)
-      if (!l) return
+      if (!l) return false
       setShown([here], true)
       comment(here, l)
-    } else return
-    e.preventDefault()
+    } else return false
+    return true
   }
   useEffect(() => {
     const f = (e: KeyboardEvent) => keys.current(e)
@@ -765,7 +770,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           )}
           {phone && <IconButton icon="phone" title="Continue on phone: a QR code that opens these changes there" onClick={phone} />}
           {/* U2: the keys in a popover, each with what it does: no bare legend */}
-          <button type="button" className="ghost fr-keys-btn" aria-haspopup="menu" onClick={e => openMenu(e, [{ head: 'Keys in the review' }, ...REVIEW_KEYS.map(([k, what]) => ({ label: what, hint: k, run: () => {} }))])}>
+          <button type="button" className="ghost fr-keys-btn" aria-haspopup="menu" onClick={e => openMenu(e, [{ head: 'Keys in the review' }, ...REVIEW_KEYS.map(([k, what]) => ({ label: what, hint: k, run: () => void keyDo(k) }))])}>
             Keys
           </button>
           {anyOpen ? (
@@ -958,14 +963,14 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
             const fold = () => setShown([f.path], !shown(f.path))
             const blaming = !all && blamed.has(f.path)
             return (
-              <section key={f.path} className={`sp-change fr-file ${viewed(f.path) ? 'viewed' : ''}`}>
+              <section key={f.path} className={`sp-change diff-file-card fr-file ${viewed(f.path) ? 'viewed' : ''}`}>
                 <div className="sp-row edge-blur" data-file={f.path} {...act(fold)} onContextMenu={e => fileMenu(e, f.path)}>
                   <span className="fr-stuck" aria-hidden />
                   <span className="sp-chev">
                     <Icon name={shown(f.path) ? 'chevron' : 'chevronRight'} />
                   </span>
                   <span className={`st st-${f.status[0] === '?' ? 'A' : f.status[0]}`}>{f.status[0] === '?' ? 'A' : f.status[0]}</span>
-                  <span className="sp-name">{f.path}</span>
+                  <span className="sp-name">{f.path.includes('/') && <span className="sp-dir">{f.path.slice(0, f.path.lastIndexOf('/') + 1)}</span>}{f.path.slice(f.path.lastIndexOf('/') + 1)}</span>
                   {blaming && blameWhy(f.path) && <span className="muted small fr-why">{blameWhy(f.path)}</span>}
                   {f.add !== undefined && !IMAGE.test(f.path) && (
                     <span className="mono small fr-counts">
@@ -995,8 +1000,9 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                     <input type="checkbox" checked={viewed(f.path)} onChange={e => mark([f.path], e.target.checked)} /> Viewed
                   </label>
                 </div>
-                {shown(f.path) && IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} />}
-                {shown(f.path) && (!IMAGE.test(f.path) || all) && (
+                <Fold open={shown(f.path)}>
+                {IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} />}
+                {(!IMAGE.test(f.path) || all) && (
                   <Near root={body} lines={fdx.lines.length} map={f.del ? (f.add ? 'both' : 'del') : 'add'} on={goneTo === f.path || found.has(f.path)} first={i < 3}>
                     {() => (
                   <div className={`sp-diff ${split ? 'split' : ''} ${blaming ? 'blamed' : ''}`}>
@@ -1037,6 +1043,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                     )}
                   </Near>
                 )}
+                </Fold>
               </section>
             )
           })}
@@ -1242,7 +1249,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           </>
         )}
       </div>
-      {(nx || prim) && (
+      {(nx || prim || (files.length > 0 && nViewed === files.length && (!!conflicts || !!pr?.conflict || fresh.length > 0))) && (
         // every file viewed (or none changed): this one's Ship primary (Open PR, Push to PR, Merge…), and the next one to
         // review, ⌘⏎ (keydown.ts reviewNext) unless comments wait to go
         <div className="fr-next" data-go={fresh.length || !nx ? undefined : ''} role="status">
@@ -1258,6 +1265,13 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
               'All files viewed'
             )}
           </span>
+          {/* readiness: what still stands between these changes and shipping */}
+          {conflicts ? <span className="tag tag-conflict">{conflicts} file{conflicts === 1 ? '' : 's'} in conflict</span> : pr?.conflict && <span className="tag tag-conflict">Conflicts with {pr.base}</span>}
+          {fresh.length > 0 && (
+            <span className="tag tag-warn" data-tip="⌘⏎ sends them to the agent">
+              {fresh.length} unsent comment{fresh.length === 1 ? '' : 's'}
+            </span>
+          )}
           {prim && (
             <button type="button" className="primary sm" onClick={prim.run} data-tip={fresh.length ? 'Your comments here stay: ⌘⏎ sends them to the agent' : undefined}>
               {prim.label}

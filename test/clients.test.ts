@@ -546,3 +546,22 @@ test("T13: a bound client's call through Laki's own CLI (laki mcp) is the progra
   // own's binary running something else (not cli.js): itself
   assert.equal((await progBehind(process.pid, own))?.path, own)
 })
+
+// a shared interpreter's script (clients.ts scriptFrom): shown beside node, python… on the binding card and in Settings,
+// never checked (binding is to the interpreter's executable)
+test("a shared interpreter's script: its first argument that isn't a flag; inline code and a native program: none", async () => {
+  const { scriptFrom } = await import('../src/daemon/clients.ts')
+  assert.equal(scriptFrom('/opt/homebrew/bin/node', ['node', '--experimental-strip-types', 'script.ts']), 'script.ts')
+  assert.equal(scriptFrom('/usr/local/bin/node', ['node', '--require', 'ts-node/register', '/srv/bot.js', '--port', '3']), '/srv/bot.js')
+  assert.equal(scriptFrom('/usr/local/bin/node', ['node', '-e', 'require("x")']), undefined)
+  assert.equal(scriptFrom('/usr/bin/python3.12', ['python3', '-u', 'agent.py']), 'agent.py')
+  assert.equal(scriptFrom('/usr/bin/python3', ['python3', '-m', 'mytool', 'go']), '-m mytool')
+  assert.equal(scriptFrom('/usr/bin/python3', ['python3', '-c', 'print(1)']), undefined)
+  assert.equal(scriptFrom('/bin/zsh', ['zsh', '-c', 'laki ls']), undefined)
+  assert.equal(scriptFrom('/bin/bash', ['bash', './run.sh']), './run.sh')
+  assert.equal(scriptFrom('/Users/me/.bun/bin/bun', ['bun', 'run', 'index.ts']), 'index.ts')
+  assert.equal(scriptFrom('/usr/local/bin/deno', ['deno', 'run', '--allow-net', 'main.ts']), 'main.ts')
+  assert.equal(scriptFrom('/usr/bin/node', ['node', '--', 'x.js']), 'x.js')
+  assert.equal(scriptFrom('/Applications/Grok.app/Contents/MacOS/Grok', ['Grok', 'whatever.js']), undefined, 'a native program')
+  assert.equal(scriptFrom('/usr/bin/node', ['node']), undefined, 'a REPL')
+})

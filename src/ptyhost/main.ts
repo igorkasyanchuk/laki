@@ -116,7 +116,7 @@ const ops: Record<string, (s: Socket, m: any) => void> = {
       ;(from += skip), (d = d.slice(skip))
     }
     p.subs.add(s)
-    send(s, { re: m.re, ev: 'attached', id: p.id, at: from, d, cut, ...(cut && { pre: RESET }), pid: p.pty.pid, cols: p.cols, rows: p.rows, exit: p.exit })
+    send(s, { re: m.re, ev: 'attached', id: p.id, at: from, d, cut, ...(cut && { pre: RESET }), trimmed: p.start > 0, pid: p.pty.pid, cols: p.cols, rows: p.rows, exit: p.exit }) // trimmed: its first output is gone (the daemon says so above the replay)
   },
   write(_, m) {
     const p = ptys.get(String(m.id))

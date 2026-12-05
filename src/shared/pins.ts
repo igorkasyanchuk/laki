@@ -26,3 +26,10 @@ export function pinPrint(b64: string | undefined): string | undefined {
   }
   return hex.length === 8 ? `${hex.slice(0, 4)} ${hex.slice(4)}` : undefined
 }
+// a quick tunnel's page (no worker pins it: its code comes through the tunnel each load) waits for an Allow on the Mac
+// (main.ts' quickAsk): a six-digit code from its connection's two salts, the daemon's then the page's (SHA-256: node's on
+// the Mac, WebCrypto's on the page), shown on both to compare by eye, so the page allowed is the one in your hand
+export function confirmCode(sha256: Uint8Array): string {
+  const n = ((sha256[0] << 16) | (sha256[1] << 8) | sha256[2]) % 1e6
+  return String(n).padStart(6, '0').replace(/^(\d{3})/, '$1 ')
+}

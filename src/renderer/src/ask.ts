@@ -124,6 +124,16 @@ function diffEl(diff: string) {
   pre.append(...diff.split('\n').map(l => el('div', l || ' ', l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : l[0] === '…' ? 'm' : '')))
   return pre
 }
+// a finished turn's files (the Inbox's Reply cards): its sum, a click shows the files; open ones stay open on a redraw
+const folds = new Set<string>()
+function filesEl(c: Card, diff: string) {
+  const [sum, ...rest] = diff.split('\n')
+  const d = el('details', '', 'files') as HTMLDetailsElement
+  d.open = folds.has(c.key)
+  d.ontoggle = () => (d.open ? folds.add(c.key) : folds.delete(c.key), bridge?.size(document.body.scrollHeight)) // an attribute: the MutationObserver below doesn't see it
+  d.append(el('summary', sum), ...(rest.length ? [diffEl(rest.join('\n'))] : []))
+  return d
+}
 
 // a standing permission's choice: its words, then the rule it grants on a line of its own, whole (scrolls past 4
 // lines), a broad one in the warning color with what it covers in words
@@ -175,7 +185,7 @@ function cardEl(c: Card, voice = false) {
   // next to its Allow must read as it runs (no * or backslash taken as formatting)
   if (c.body) box.append(c.key.startsWith('alert:') ? Object.assign(el('div', '', 'what md'), { innerHTML: imgsAsLinks(markdownHtml(lineBreaks(c.body))) }) : el('pre', c.body, 'what'))
   if (c.explain) box.append(explainEl(c))
-  if (c.diff) box.append(diffEl(c.diff))
+  if (c.diff) box.append(c.reply ? filesEl(c, c.diff) : diffEl(c.diff))
   // Answer cards: what the talk key heard for it: the choice it answers in 2 s (main's HEARD_MS; the pill's any key
   // stops it), or why it won't (click to answer)
   const h = c.heard

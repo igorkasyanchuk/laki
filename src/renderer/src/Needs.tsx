@@ -8,6 +8,7 @@
 // 1–9 answer and Enter opens.
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
+import type { PausedFlow } from '../../shared/workflow'
 import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/ask'
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
@@ -55,6 +56,8 @@ export type NeedsApi = {
   seenUndo?: (t: TabView) => void
   explain?: (t: TabView) => Promise<AskExplained> // a command ask's ? and E (Laki AI on): what it will do (Diff.tsx useExplain)
   unanswered?: (id: string, o: { answer: string } | { dismiss: true }) => Promise<unknown> // Unanswered's answer or Dismiss (unanswered.ts)
+  flowOn?: (f: PausedFlow) => Promise<unknown> // a paused workflow's Turn back on (flowPause on)
+  flowRun?: (f: PausedFlow) => void // its View last run: the run that paused it, in Workflows
 }
 
 // a phone's order and groups: asks (waiting), failures (a turn ended on an error, a limit, a sandbox's stop, a failed
@@ -102,17 +105,17 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, unanswered = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], paused = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; paused?: PausedFlow[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
   const [oldOpen, setOldOpen] = useState(false) // Probably done unfolded
   const [errs, setErrs] = useState<Map<string, string>>(new Map()) // a group's answer that failed for a tab (its id and wait): its own card, with why
   const [unOpen, setUnOpen] = useState(true) // Unanswered unfolded
-  if (!given.length && !unanswered.length) return null
+  if (!given.length && !unanswered.length && !paused.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
-  const counts = [g.asks.length && `${g.asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
+  const counts = [g.asks.length && `${g.asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, paused.length && `${paused.length} paused`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
   const allSeen = async () => (g.done.length <= 3 || (await ask(`Mark ${g.done.length} finished turns as seen?`, { text: 'They leave Needs you; each stays in its workspace.', ok: 'Mark as seen' }))) && api.seenAll(g.done.map(x => x.t))
   const now = Date.now()
   const old = items.filter(x => probablyDone(x.t, now)) // Probably done: finished a day ago, unopened; counted nowhere
@@ -137,7 +140,7 @@ export function NeedsList({ items: given, unanswered = [], shut, onFold, api, ne
   const card = (x: Need, old = false) => (k => <NeedCard key={`${k}${old ? ':old' : ''}`} {...x} err={errOf(x.t)} api={api} next={x.t.id === next} newest={x.t.id === newest} stale={old} {...(api.phone && { shown: one === k, show: () => setOne(o => (o === k ? '' : k)) })} />)(`${x.t.id}@${x.t.needAt ?? 0}`)
   return (
     <div className="project needs-list" role="group" aria-label="Needs you">
-      <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${items.length - old.length}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
+      <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${items.length - old.length + paused.length}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
         <span className="project-chev">
           <span className={`fold-chev${shut ? ' shut' : ''}`}><Icon name="chevron" size={12} /></span>
         </span>
@@ -145,7 +148,7 @@ export function NeedsList({ items: given, unanswered = [], shut, onFold, api, ne
           <Icon name="inbox" size={12} />
         </span>
         <span className="project-name">Needs you</span>
-        {api.phone ? <span className="needs-counts">{counts}</span> : <span className="project-count"><Num value={items.length - old.length} /></span>}
+        {api.phone ? <span className="needs-counts">{counts}</span> : <span className="project-count"><Num value={items.length - old.length + paused.length} /></span>}
         {many.length > 1 && api.bulk && (
           <span className="needs-bulk" onClick={e => e.stopPropagation()}>
             <button type="button" className="needs-allow-all" data-tip={`Allow the ${many.length} permission asks: it asks first, naming each${api.allowKey ? ` · ${api.allowKey} with a card focused` : ''}`} aria-label={`Allow all (${many.length})`} title={`Allow all (${many.length})`} onClick={() => api.bulk!(many, true)}>
@@ -161,6 +164,7 @@ export function NeedsList({ items: given, unanswered = [], shut, onFold, api, ne
       </div>
       <Fold open={!shut}>{shown => shown && (
         <div className="needs-cards">
+          {api.flowOn && paused.map(f => <PausedRow key={`${f.source}:${f.project ?? ''}:${f.id}`} f={f} api={api} />)}
           {fresh.map(x => (g => (!g ? card(x) : g.items[0] === x ? <NeedGroup key={g.id} items={g.items} choices={g.choices} api={api} onApart={() => setApart(s => new Set(s).add(g.id))} onFail={failed} /> : null))(grouped.get(x.t.id)))}
           {api.phone && g.done.length > 1 && (
             <button type="button" className="needs-all-seen" onClick={() => void allSeen()}>
@@ -202,6 +206,31 @@ export function NeedsList({ items: given, unanswered = [], shut, onFold, api, ne
           {unOpen && api.unanswered && unanswered.map(u => <UnansweredRow key={u.id} u={u} api={api} />)}
         </div>
       )}</Fold>
+    </div>
+  )
+}
+
+// a workflow its failed runs paused (shared/workflow.ts pausedFlows): why, the run that did it, on again (it leaves)
+function PausedRow({ f, api }: { f: PausedFlow; api: NeedsApi }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="need-unans" aria-busy={busy || undefined}>
+      <div className="need-unans-q">
+        <Icon name="flow" size={12} /> {f.name} is paused
+      </div>
+      <div className="muted small">
+        {f.why} · {ago(f.at)} · events and its schedules don't start it
+      </div>
+      <div className="need-unans-acts">
+        {api.flowRun && (
+          <button type="button" onClick={() => api.flowRun!(f)}>
+            View last run
+          </button>
+        )}
+        <button type="button" disabled={busy} onClick={() => (setBusy(true), void api.flowOn!(f).catch(() => {}).finally(() => setBusy(false)))}>
+          Turn back on
+        </button>
+      </div>
     </div>
   )
 }

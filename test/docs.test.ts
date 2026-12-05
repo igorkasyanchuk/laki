@@ -89,7 +89,7 @@ test('no more any in src than test/any-baseline.txt', () => {
 
 // T14: the api table's handlers whose params are typed ((p: In<typeof fn>), or a shape of their own): their calls get
 // params and results checked. Never fewer than this floor (raise it as more are typed; lower it only on purpose)
-const TYPED_MIN = 270
+const TYPED_MIN = 300
 test(`main.ts' api: ${TYPED_MIN} handlers with typed params at least`, () => {
   const table = read('src/daemon/main.ts').split('\nconst api = {')[1].split('\n} satisfies Record<string, Handler>')[0]
   // (p: In<typeof fn>), (p: { … }), ({ caller, ...p }: In<…> & { … }), (p: Parameters<…>[1]): a type after the params
@@ -106,6 +106,21 @@ test(`core.ts: ${CORE_MAX} lines at most`, () => {
   const n = readFileSync(new URL('../src/daemon/core.ts', import.meta.url), 'utf8').split('\n').length - 1
   assert.ok(n <= CORE_MAX, `core.ts has ${n} lines, CORE_MAX ${CORE_MAX}: put the new code in a topic module of its own (src/daemon/AGENTS.md), or move some out`)
 })
+
+// the other files that keep growing: past each one's MAX lines, put the new code in a module of its own (main.ts:
+// pwaServe.ts, remoteLine.ts and the like, src/daemon/AGENTS.md; Settings.tsx: a Settings*.tsx section; App.tsx: an
+// App*.tsx part or a hook; styles.css: a lazy page's own file). Lowering one is always fine, in the same commit
+const MAX_LINES: [string, number][] = [
+  ['src/daemon/main.ts', 2600], // MAIN_MAX
+  ['src/renderer/src/Settings.tsx', 3800], // SETTINGS_MAX
+  ['src/renderer/src/App.tsx', 2650], // APP_MAX
+  ['src/renderer/src/styles.css', 4600], // STYLES_MAX
+]
+for (const [f, max] of MAX_LINES)
+  test(`${f}: ${max} lines at most`, () => {
+    const n = read(f).split('\n').length - 1
+    assert.ok(n <= max, `${f} has ${n} lines, its max ${max}: put the new code in a module of its own, or move some out`)
+  })
 
 // the rig's clock: LAKI_NOW is read only by shared/clock.ts (clockSet: the rig's daemon alone), never a module of its own
 test('LAKI_NOW is read only through shared/clock.ts', () => {

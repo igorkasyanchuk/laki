@@ -1042,6 +1042,8 @@ test('workflow stats: runs tallied; 5 failed runs in a row that started by thems
   assert.deepEqual([st.runs, st.ok, st.fails, st.paused.why], [10, 0.1, 5, '5 failed runs in a row'])
   assert.equal(typeof st.ms, 'number')
   await until(() => c.events.some(e => e.ev === 'flow' && e.kind === 'paused' && e.name === 'Flaky' && e.wf.id === 'flaky'), 'told')
+  const card = (await rig.rpc('state')).pausedFlows // Needs you's card
+  assert.deepEqual(card?.map((f: any) => [f.id, f.source, f.name, f.why, typeof f.run]), [['flaky', 'yours', 'Flaky', '5 failed runs in a row', 'string']])
   // paused: an event and a scheduled run are refused, Run starts it
   await rig.rpc('widgetEmit', { name: 'f', data: {}, ws: ws.id })
   assert.deepEqual((await rig.rpc('widgetEvents'))[0].refused, ['flaky: paused: 5 failed runs in a row; turn it on again in Workflows'])
@@ -1053,6 +1055,7 @@ test('workflow stats: runs tallied; 5 failed runs in a row that started by thems
   assert.ok((await rig.cli('flow', 'ls')).out.includes('paused: 5 failed runs in a row'))
   assert.match((await rig.cli('flow', 'on', 'flaky')).out, /Flaky is on/)
   assert.deepEqual([(await stats()).paused, (await stats()).fails], [undefined, undefined])
+  assert.equal((await rig.rpc('state')).pausedFlows, undefined, 'on again: its card gone')
   assert.ok((await go({ task: 'ok', trigger: 'schedule s1' })).status === 'done')
   // the last 50 kept
   for (let i = 0; i < 45; i++) await go({ task: 'ok' })
@@ -1060,6 +1063,13 @@ test('workflow stats: runs tallied; 5 failed runs in a row that started by thems
   // deleted: its tally goes
   await rig.rpc('flowRm', { id: 'flaky' })
   await until(() => !JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).flowStats?.['yours::flaky'], 'its stats gone')
+  // paused, then its file gone behind Laki's back: Turn back on clears its card all the same
+  await rig.rpc('flowSave', { id: 'flaky', text: '# Flaky\nruns in: main · at once: 99\n\n## start\ninput: task\nnext: how\n\n## how\nchoice: task contains "ok"\n- yes → good\n- no → bad\n\n## good\nend: success\n\n## bad\nend: failed\n' })
+  for (let i = 0; i < 5; i++) await go({ task: 'no', trigger: 'schedule s1' })
+  assert.equal((await rig.rpc('state')).pausedFlows?.length, 1)
+  rmSync(join(rig.data, 'workflows', 'flaky.md'))
+  await rig.rpc('flowPause', { id: 'flaky', source: 'yours', on: true })
+  assert.equal((await rig.rpc('state')).pausedFlows, undefined, 'its card gone')
 })
 
 test('templates (workflows/): each checks; listed last, never untrusted; save, delete, history, start and schedule refuse them; an event they name starts nothing; Use this copies one that listens', async t => {

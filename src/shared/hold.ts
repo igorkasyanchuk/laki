@@ -8,15 +8,18 @@ export const OTHER_MASK = 0x160000 // ⇧ 0x20000, ⌃ 0x40000, ⌘ 0x100000: wi
 // a flagsChanged's modifierFlags as the watch says them: 1 Fn, 2 Right Option alone
 export const flagsOf = (mask: number) => (mask & FN_MASK ? 1 : 0) | (mask & R_ALT_MASK && !(mask & OTHER_MASK) ? 2 : 0)
 
-export type Hold = { downAt?: number; holding?: boolean } // holding: this hold opened the pill
-export type HoldEv = { down: boolean; now: number; pillOpen: boolean; ready: boolean; convo: boolean; timer?: boolean } // timer: HOLD_MS passed since down; ready: the pill's page has 'talk'
+export type Hold = { downAt?: number; holding?: boolean; chord?: boolean } // holding: this hold opened the pill; chord: another key went down with it
+export type HoldEv = { down: boolean; now: number; pillOpen: boolean; ready: boolean; convo: boolean; timer?: boolean; key?: boolean } // timer: HOLD_MS passed since down; ready: the pill's page has 'talk'; key: a key that isn't a modifier went down while it's held
 export type HoldDid = 'none' | 'arm' | 'open' | 'send' | 'close'
 // down: arm the timer; the timer: open the pill unless one is open already (left as it is); let go of a hold that opened
 // it: send what it heard (its page is ready), close it (not yet: nothing recorded, and the key would be lost), or nothing
-// in a conversation (its own turns go on). A tap (let go before the timer) does nothing
+// in a conversation (its own turns go on). A tap (let go before the timer) does nothing. A key with it (⌥←, an
+// accent): a shortcut's, not talk: the pill it opened closed, nothing sent (a conversation's left as it is), and the
+// rest of the hold does nothing
 export function holdStep(s: Hold, ev: HoldEv): { s: Hold; did: HoldDid } {
+  if (ev.key) return s.downAt === undefined ? { s, did: 'none' } : { s: { ...s, chord: true }, did: s.holding && ev.pillOpen && !ev.convo && !s.chord ? 'close' : 'none' }
   if (ev.down && !ev.timer) return { s: { downAt: ev.now, ...(s.holding && { holding: true }) }, did: 'arm' }
-  if (ev.down) return s.downAt === undefined || s.holding || ev.pillOpen ? { s, did: 'none' } : { s: { ...s, holding: true }, did: 'open' }
-  if (!s.holding || !ev.pillOpen || ev.convo) return { s: {}, did: 'none' }
+  if (ev.down) return s.downAt === undefined || s.holding || s.chord || ev.pillOpen ? { s, did: 'none' } : { s: { ...s, holding: true }, did: 'open' }
+  if (!s.holding || s.chord || !ev.pillOpen || ev.convo) return { s: {}, did: 'none' }
   return { s: {}, did: ev.ready ? 'send' : 'close' }
 }

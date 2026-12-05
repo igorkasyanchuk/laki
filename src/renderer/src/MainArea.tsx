@@ -103,6 +103,18 @@ export function mainOf(app: AppCtx) {
             </span>
           </div>
         )}
+        {connected && view.askFrosted && (
+          <div className="stale-bar soft" role="status">
+            <Icon name="brush" size={16} />
+            <span>
+              <b>Try Frosted?</b> The macOS look: glass panels and rounder corners. Settings › Appearance › Design switches back.
+            </span>
+            <button onClick={() => void api.call('settingsSet', { design: 'frosted', frostedAsked: true })}>Try Frosted</button>
+            <button className="ghost" onClick={() => void api.call('settingsSet', { frostedAsked: true })}>
+              Keep Classic
+            </button>
+          </div>
+        )}
         {connected && view.whenDone && (
           <div className="stale-bar soft" role="alert">
             <Icon name={view.whenDone.act === 'lock' ? 'lock' : view.whenDone.act === 'sleep' ? 'moon' : 'power'} size={16} />

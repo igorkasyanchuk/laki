@@ -2,7 +2,7 @@
 // median's fix (twice it, rounded up). test:fast: no daemon
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { budgetFix, PAST_RUNS, pastRuns } from '../src/shared/workflow.ts'
+import { budgetFix, PAST_RUNS, pastRuns, pausedFlows } from '../src/shared/workflow.ts'
 
 const M = 60_000
 const run = (ms: number, cost?: number, unknown?: true) => ({ at: 0, status: 'done' as const, ms, ...(cost !== undefined && { cost }), ...(unknown && { unknown }) })
@@ -28,4 +28,21 @@ test('budgetFix: a part under the median goes to twice it, rounded up; one that 
   assert.equal(budgetFix({ ms: 60 * M, usd: 5 }, past), undefined)
   assert.equal(budgetFix(undefined, past), undefined)
   assert.equal(budgetFix({ usd: 0.1 }, { n: 2, ms: M, msMax: M }), undefined, 'no cost known')
+})
+
+test("pausedFlows: Needs you's cards, the workflows their failed runs paused (newest first); not one you paused; gone once it's on", () => {
+  const st = (paused?: object) => ({ total: 5, recent: [], fails: 5, ...(paused && { paused }) }) as any
+  const stats = {
+    'yours::flaky': st({ at: 1, why: '5 failed runs in a row', auto: true, name: 'Flaky', run: 'r1' }),
+    'project:p1:ci': st({ at: 2, why: '5 failed runs in a row', auto: true, name: 'CI' }),
+    'yours::mine': st({ at: 3, why: 'you paused it' }),
+    'yours::fine': st(),
+  }
+  assert.deepEqual(pausedFlows(stats), [
+    { id: 'ci', source: 'project', project: 'p1', name: 'CI', why: '5 failed runs in a row', at: 2 },
+    { id: 'flaky', source: 'yours', name: 'Flaky', why: '5 failed runs in a row', at: 1, run: 'r1' },
+  ])
+  delete stats['yours::flaky'].paused // flowPause on
+  assert.deepEqual(pausedFlows(stats).map(f => f.id), ['ci'])
+  assert.deepEqual(pausedFlows(undefined), [])
 })

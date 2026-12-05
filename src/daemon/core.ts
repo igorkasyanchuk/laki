@@ -39,7 +39,7 @@ import { type Edge, groupsOf, type Layout, move, tabsOf as paneTabs } from '../s
 import { planDone, planFrom, type TabPlan } from '../shared/todos.ts'
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
-import { FLOW_ENDED, flowView } from '../shared/workflow.ts'
+import { FLOW_ENDED, flowView, pausedFlows } from '../shared/workflow.ts'
 import { DATA_SECRETS, dir, flowTrustDrop, inRig, walkFile } from './dir.ts'
 import { STARTER_DROPPED } from './starterEnv.ts'
 import { pictureIn } from './picture.ts'
@@ -220,7 +220,7 @@ export const turnStarts = new Set<(tab: Tab) => void>()
 export const turnEnds = new Set<(tab: Tab, o: { last?: string; limit?: number; failed: boolean }) => void>()
 // and each turn that stops to ask (a moment after its hook: the menu it draws, askOf's options; none read: none)
 export const turnWaits = new Set<(tab: Tab, o: { question: string; options: { n: number; label: string }[] }) => void>()
-export type Conn = Client & { patch?: boolean /* P2: it asked for patches (?patch=1) */; sent?: Sent /* P2: what it got last, the next patch's base */; remote?: boolean; device?: string /* D3: remote access's paired device, by its id */; locked?: boolean /* D6: a passkey device's page before its unlock: only UNLOCK's calls, nothing sent but LOCK_EVS */; at?: number /* D6: its last call */; asked?: Set<unknown> /* D6: the calls it made while locked, the only answers it gets */; ip?: string /* D6: the address its tunnel reported (a wrong PIN's log) */; view?: { tab: string | null; tabs?: string[]; focused: boolean; browse?: boolean; shown?: boolean; ws?: string | null } } // browse: the app's window, which has the agent browser; shown: its page is visible (a closed window is only hidden); ws: its selected workspace (null: a page over them, the Board's)
+export type Conn = Client & { patch?: boolean /* P2: it asked for patches (?patch=1) */; sent?: Sent /* P2: what it got last, the next patch's base */; remote?: boolean; device?: string /* D3: remote access's paired device, by its id */; locked?: boolean /* D6: a passkey device's page before its unlock: only UNLOCK's calls, nothing sent but LOCK_EVS */; held?: boolean /* a quick tunnel's page before the Mac allows it (main.ts' quickAsk): locked, and no call at all */; at?: number /* D6: its last call */; asked?: Set<unknown> /* D6: the calls it made while locked, the only answers it gets */; ip?: string /* D6: the address its tunnel reported (a wrong PIN's log) */; view?: { tab: string | null; tabs?: string[]; focused: boolean; browse?: boolean; shown?: boolean; ws?: string | null } } // browse: the app's window, which has the agent browser; shown: its page is visible (a closed window is only hidden); ws: its selected workspace (null: a page over them, the Board's)
 export const clients = new Set<Conn>()
 let lastSize = { cols: 120, rows: 32 } // the newest client size: new tabs start at it
 
@@ -241,6 +241,7 @@ const NEW_DEFAULTS = { syncBase: 'origin', rowMarks: { step: true }, memoryCompa
 // an install from before hideSecrets, not asked yet (load): main.ts' one notice
 export const askSecrets = { on: false }
 export const askPty = { on: false } // R9: an install from before the pty host's default, asked once (main.ts)
+export const askFrosted = { on: false } // a Mac's install from before Frosted, on Classic: the view's one banner (askFrosted)
 // R7: the state's schema number, stamped as it's saved. One a newer Laki wrote (a higher v) is copied aside as
 // state.json.v<N> before this one's first save, and the view says so (newerData): its fields this build doesn't know
 // may not survive
@@ -375,11 +376,15 @@ export function load() {
   // askSecrets). A test's daemon neither, but with LAKI_TEST_LEAN=1 (a new install) or LAKI_TEST_ASK_SECRETS=1
   if (!had && state.settings?.hideSecrets === undefined && (!inRig() || process.env.LAKI_TEST_LEAN === '1')) state.settings = { ...state.settings, hideSecrets: true, hideSecretsAsked: true }
   askSecrets.on = had && state.settings?.hideSecrets === undefined && !state.settings?.hideSecretsAsked && (!inRig() || process.env.LAKI_TEST_ASK_SECRETS === '1')
+  // a Mac's install from before Frosted, still on Classic: a banner asks once (the view's askFrosted, gone once answered
+  // or the design changed). A test's daemon only with LAKI_TEST_ASK_FROSTED=1
+  if (had && state.settings?.design === 'frosted' && !state.settings.frostedAsked) state.settings = { ...state.settings, frostedAsked: true } // it has tried it
+  askFrosted.on = had && process.platform === 'darwin' && !state.settings?.frostedAsked && (!inRig() || process.env.LAKI_TEST_ASK_FROSTED === '1')
   // a new install's default profiles start claude and codex in their sandbox (presets); one from before keeps none. A
   // test's daemon, as with Labs below, only with LAKI_TEST_LEAN=1: the rest of the tests are of agents without one
   if (!had && state.settings?.sandboxNew === undefined && (!inRig() || process.env.LAKI_TEST_LEAN === '1')) state.settings = { ...state.settings, sandboxNew: true }
   if (state.settings?.labs === undefined && (!inRig() || process.env.LAKI_TEST_LEAN === '1'))
-    state.settings = { ...state.settings, labs: had, ...(!had && { ...Object.fromEntries(LABS.map(k => [k, false])), achievements: { off: true }, theme: 'laki', themeAuto: true, themeLight: 'laki-light', themeDark: 'laki', ...(process.platform === 'darwin' && { design: 'frosted' }), ...NEW_DEFAULTS }) } // B2: Laki's own theme pair, light or dark as the system is, with its orange (macOS's accent color is a click away in Appearance), on a Mac the Frosted design
+    state.settings = { ...state.settings, labs: had, ...(!had && { ...Object.fromEntries(LABS.map(k => [k, false])), achievements: { off: true }, theme: 'laki', themeAuto: true, themeLight: 'laki-light', themeDark: 'laki', ...(process.platform === 'darwin' && { design: 'frosted', diffLook: 'quiet', frostedAsked: true }), ...NEW_DEFAULTS }) } // B2: Laki's own theme pair, light or dark as the system is, with its orange (macOS's accent color is a click away in Appearance), on a Mac the Frosted design and its Quiet diffs
   // pages out of Labs, now core: an install that saved them off (a new install's Labs off, or a switch) has them on once,
   // each step once; after that each switch is the user's
   const ran = state.coreOn === true ? 1 : state.coreOn || 0
@@ -1030,6 +1035,7 @@ export function view(): View {
     widgetHome: widgetHome(),
     imgKey: urlKey('img'), // main.ts' GET /img: an extension's https pictures for the app window (L7)
     ...(flowsOn(state.settings) && { flows: state.flows?.map(flowView), flowFiles: flowFiles.at, flowHeard: flowFiles.heard }),
+    ...(flowsOn(state.settings) && (p => p.length && { pausedFlows: p })(pausedFlows(state.flowStats))),
     api: API,
     ...(diskFullNow() && { diskFull: diskFullNow() }),
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
@@ -1049,6 +1055,7 @@ export function view(): View {
     ...(safeOn() && { safe: safeView() }), // safe mode after crashes (safe.ts): MainArea's banner
     ...(state.mergeQueues?.length && { mergeQueues: state.mergeQueues }), ...(state.unanswered && { unanswered: state.unanswered }), // unanswered.ts: Needs you › Unanswered
     ...(newerData && { newerData }),
+    ...(askFrosted.on && !state.settings?.frostedAsked && (state.settings?.design ?? 'classic') === 'classic' && { askFrosted: true }),
     ...(t => t && { telegram: t })(tgView()), // Settings › Telegram: no token, no code
     ...((m => m && { managed: m })(managedView())),
   }
@@ -1926,10 +1933,11 @@ function memoryFile(tab: Tab, note: string) {
   writeAtomic(f, note, 0o600)
   return f
 }
-// codex's memory: its developer_instructions go on argv (no file key in 0.171: core's agentCmd), so the user's memory
-// goes in memoryFile's 0600 file and the note on argv names it for the agent to read (the wrapper sandbox reads that one)
+// codex's memory: its developer_instructions go on argv (no file key in 0.171: core's agentCmd), so the user's own text
+// (the project's memory, the profile's system prompt) goes in memoryFile's 0600 file and the note on argv names it for
+// the agent to read (the wrapper sandbox reads that one)
 export const codexMemory = (tab: Tab, mem: string) =>
-  `The user's memory for this project (their own rules and what agents learned, newest last; follow them) is in ${memoryFile(tab, mem)}. Read that file before you start the task.`
+  `The user's own instructions for this chat (their memory for this project, newest last, and their profile's standing instructions; follow them) are in ${memoryFile(tab, mem)}. Read that file before you start the task.`
 // an agent's command line, and its values: a plain word goes in as it is, anything else in the tab's env (LAKI_ARG_n)
 // named as "$LAKI_ARG_n", which sh, bash, zsh and fish all expand whole and never read as code (fish reads \' inside
 // single quotes as an escape: q's quoting would let a prompt out). ponytail: the values are in the agent's environment
@@ -1946,9 +1954,13 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   // what it's told at the start: Laki (its preset's switch) and progress; a host has no laki CLI
   // and its profile's own system prompt (pr.system), on a host too: the user's own text, nothing of this Mac's
   const mem = h === localHooks && pr?.laki !== false ? (w => (p => memoryParts(p, p && memoryRoot(p, w)))(state.projects.find(p => p.id === w?.project)))(state.workspaces.find(w => w.id === tab.workspace)) : undefined
-  // codex takes its note on argv only (codexMemory): the user's memory goes in a 0600 file the note names
-  const memAt = mem?.mem && tab.preset === 'codex' ? codexMemory(tab, mem.mem) : mem?.mem
-  const told = [...(h === localHooks ? [pr?.laki !== false && LAKI_NOTE(), memAt, mem?.how, state.settings?.progress && PROGRESS_NOTE()] : []), pr?.system?.trim() && `The user's standing instructions for this profile (${pr.name}):\n${pr.system.trim()}`].filter(Boolean).join('\n\n')
+  const sys = pr?.system?.trim() && `The user's standing instructions for this profile (${pr.name}):\n${pr.system.trim()}`
+  // codex takes its note on argv only (codexMemory): the user's memory and system prompt go in a 0600 file the note names
+  // (a host's: its system prompt on argv, the host's ps)
+  const cxFile = tab.preset === 'codex' && h === localHooks
+  const mine = cxFile ? [mem?.mem, sys].filter(Boolean).join('\n\n') : mem?.mem
+  const memAt = mine && cxFile ? codexMemory(tab, mine) : mine
+  const told = [...(h === localHooks ? [pr?.laki !== false && LAKI_NOTE(), memAt, mem?.how, state.settings?.progress && PROGRESS_NOTE()] : []), !cxFile && sys].filter(Boolean).join('\n\n')
   // its permission mode and fast mode: the tab's (the new-workspace page's; '' and false: none over the profile's), else
   // its profile's; no mode when the profile's flags set one, or your shell's alias for it (this Mac's: ownArgs)
   const perm = permInArgs(tab.preset, h === localHooks ? ownArgs(tab.preset, pr?.args) : pr?.args) ? undefined : (tab.perm ?? pr?.perm)
@@ -1977,8 +1989,8 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
     argv = again ? ['codex', 'resume', again] : ['codex']
     // notify runs when a turn ends; a JSON string array is a TOML one too. ~/.codex stays untouched.
     argv.push('-c', 'notify=' + JSON.stringify([...h.argv, 'hook', 'done']))
-    // ponytail: Laki's note goes on argv, which ps shows to every account (SECURITY.md); the user's memory doesn't
-    // (codexMemory). codex 0.171 has no env var or per-run file for developer_instructions: -p reads
+    // ponytail: Laki's note goes on argv, which ps shows to every account (SECURITY.md); the user's memory and system
+    // prompt don't (codexMemory). codex 0.171 has no env var or per-run file for developer_instructions: -p reads
     // $CODEX_HOME/<name>.config.toml (~/.codex, never written), model_instructions_file replaces its own prompt. Move
     // the note too once codex takes a file of ours
     if (told && !pr?.args?.includes('developer_instructions') && !codexOwn()) argv.push('-c', 'developer_instructions=' + JSON.stringify(told)) // a JSON string is a TOML one

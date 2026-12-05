@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fillEvent } from '../src/shared/fence.ts'
-import { fresh, localNoon, until } from './helpers.ts'
+import { connect, fresh, localNoon, until } from './helpers.ts'
 
 type Rig = Awaited<ReturnType<typeof fresh>>
 const runsOf = async (rig: Rig, id: string) => ((await rig.rpc('state')).runs as any[]).filter(r => r.schedule === id)
@@ -376,4 +376,44 @@ test("T4 comment on a PR's diff lines (a review comment): read past 100 a tick b
   assert.equal(r.length, 2)
   assert.deepEqual([r[0].ws, r[0].held?.number, r[0].held?.pr, r[0].held?.path, r[0].held?.id], [undefined, 9, true, 'src/a.ts', `review:${id - 1}`])
   assert.match(r[0].what, /^held: \/laki on PR #9's diff by me, from a fork: it runs only when you start it/)
+})
+
+test('a task whose env secret is locked (wrapped, no window to unwrap it) waits: no tab; it starts by itself as a window unwraps it', async t => {
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1' } })
+  writeFileSync(join(rig.home, 'bin', 'security'), readFileSync(new URL('./fakes/keychain-security', import.meta.url), 'utf8'), { mode: 0o755 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const fake = (op: string, v: string) => (op === 'wrap' ? Buffer.from([...v].reverse().join('')).toString('base64') : [...Buffer.from(v, 'base64').toString()].reverse().join(''))
+  const wrapper = async () => {
+    const app = await connect(rig)
+    app.ws.on('message', raw => (m => m.ev === 'kcWrap' && void app.call('kcWrapped', { req: m.req, value: fake(m.op, m.value) }))(JSON.parse(String(raw))))
+    await app.call('kcWrapper', {})
+    await app.call('kcWrapper', { on: true })
+    return app
+  }
+  const secret = 'fake-locked-secret-1234567890'
+  const first = await wrapper()
+  await rig.rpc('settingsSet', { env: { GH_TOKEN: secret, NPM_TOKEN: 'npm_fakeLockedToken0987654321' } })
+  for (const n of ['GH_TOKEN', 'NPM_TOKEN']) await until(() => readFileSync(join(rig.home, 'keychain', `Laki AI__env:${n}`), 'utf8').startsWith('v10:'), `${n} wrapped`)
+  first.ws.close()
+  await rig.stop()
+  await rig.start() // no window: read wrapped, locked
+  await until(async () => (await rig.rpc('state')).secretsLocked?.length === 2, 'both locked')
+  const a = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', name: 'Nightly', prompt: 'nightly', when: 'every day at 2am' })
+  await rig.rpc('scheduleTick', { now: a.next })
+  let r = await runsOf(rig, a.id)
+  assert.deepEqual([r.length, r[0].ok, r[0].ws], [1, true, undefined])
+  assert.equal(r[0].what, 'waiting for locked secrets (open Laki or allow in Settings › Security › With Laki closed)')
+  assert.deepEqual((await taskOf(rig, a.id)).again, { at: 0, why: 'secret' })
+  await rig.rpc('scheduleTick', { now: a.next + 10 * 60e3 })
+  assert.equal((await runsOf(rig, a.id)).length, 1, 'the tick never starts it')
+  assert.equal((await rig.rpc('state')).tabs.length, 0, 'no tab')
+  // a window unwraps it: started then, with it
+  await wrapper()
+  await until(async () => (await runsOf(rig, a.id)).length === 2, 'started')
+  await until(async () => !(await rig.rpc('state')).secretsLocked, 'both unwrapped')
+  r = await runsOf(rig, a.id)
+  assert.equal(r.length, 2, 'started once, with both: never again for the first of the two')
+  assert.match(r[0].what, /^its secrets unlocked: started in a new workspace/)
+  assert.equal((await taskOf(rig, a.id)).again, undefined)
+  assert.ok(!rig.out.includes(secret), 'in no log: names only')
 })

@@ -251,7 +251,13 @@ activity log's). `/pin` with a valid cookie says `{ device: true }` before any k
 (`api.ts`: `pinNeed` first, even with no key; `DEVICE` kept as the tab's token). `remotePair` (Add a device): a new link
 key, `keyUntil` 10 minutes, a new PIN; refused for a quick tunnel. `remoteDeviceRm` (`id` or `all`) and `devicesTidy`
 (`remoteTick`: past `until`) call main.ts' `onGone`, which closes those devices' sockets (`devSocks`, 4401). Both RPCs
-are FROM, AGENT_NO and REMOTE_NO. A quick tunnel keeps one tab's token (`access`, its hash).
+are FROM, AGENT_NO and REMOTE_NO. A quick tunnel keeps one tab's token (`access`, its hash). Its page waits for an
+Allow on the Mac (`quickHeld`, main.ts' `quickAsk`): its socket opens as a locked `Conn` with `held`, sent only
+`{ ev: 'awaitingMacApproval' }`, its calls refused (`/rpc` 423); the app's windows get `remoteQuickAsk` (`req`, `code`:
+pins.ts `confirmCode` of SHA-256 of the daemon's salt then the page's, `from`: its user agent in two words), answered by
+`remoteQuickAnswer` (the app's token only), `remoteQuickDone` after; allowed: `unlocked` (its state), and that token's
+next sockets aren't held (`quickAllow`, in memory); denied or 60 s: closed (4401). A test's daemon only with
+`LAKI_TEST_QUICK_ASK=1`.
 
 PIN waits (D5, `settings.remoteWrong`: `wait`, unset too, or `stop`): the tries used (`left` 0), `lockUntil` is `LOCKS`
 (1, 5, 30 minutes) by `locks` this start, and `left` comes back when it passes (`remoteTick` or the next ask); during

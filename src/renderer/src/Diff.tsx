@@ -11,7 +11,9 @@ import { askScope, denyOf, diffCounts, explainWhat } from '../../shared/ask'
 import { isTestPath } from '../../shared/walk'
 import { ATTACH, attachments, forGitHub } from '../../shared/reviewNotes'
 import { keepFile } from './PromptInput'
-import { api as daemon } from './api'
+import { api as daemon, bridge } from './api'
+import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
+import { still } from './motion'
 import type { FileContent, PanelApi, PRFiles, Thread } from './SidePanel'
 import type { Annotation, Annotations, Ask, AskExplained } from '../../shared/types'
 import { HIDDEN } from '../../shared/types'
@@ -222,6 +224,26 @@ function hunkSpans(el: HTMLElement, top: (n: Element) => { top: number; h: numbe
 // start (the top files: no empty frame before the observer says)
 export const NEAR_MARGIN = '150% 0px'
 export const ROW_H = 17.4 // a diff row's px at the default size: the estimate's
+// Frosted: a file's diff opens and closes on the soft spring (looks/frosted.css .diff-fold: its rows from 0fr), kept
+// drawn while it closes; elsewhere, or with motion off (still()), at once: shut, it's gone (data-shut hides it meanwhile)
+const FOLD_MS = 400 // --t-spring-soft's 350, and a little
+export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
+  const [kept, setKept] = useState(open)
+  const [grow, setGrow] = useState(false) // opened by a click, not drawn open: only then it grows (a page of open files doesn't)
+  if (open && !kept) (setKept(true), setGrow(true))
+  useEffect(() => {
+    if (open) return
+    if (document.documentElement.dataset.look !== 'frosted' || still()) return void setKept(false)
+    const t = setTimeout(() => setKept(false), FOLD_MS)
+    return () => clearTimeout(t)
+  }, [open])
+  if (!open && !kept) return null
+  return (
+    <div className="diff-fold" data-shut={open ? undefined : ''} data-grow={grow ? '' : undefined}>
+      <div className="diff-fold-in">{children}</div>
+    </div>
+  )
+}
 export function Near({ root, lines, map, on, first, children }: { root: RefObject<HTMLElement | null>; lines: number; map?: MapKind | 'both'; on?: boolean; first?: boolean; children: () => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(!!first)
@@ -755,6 +777,25 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
   const [menu, openMenu] = useMenu()
   const toAgent = (tab = agent?.id) => go(() => api.toAgent(`About ${path}, line ${n}${line.new === undefined ? ' (removed)' : ''}: \`${line.text.slice(1).trim()}\`\n\n${text}`, true, tab))
   const add = () => text.trim() && onAdd!()
+  // the mic, as the Reader's: Voice's cloud records into the box (its words and vocabulary; a click starts, the next
+  // writes it down there), else macOS dictation in the app
+  const box = useRef<HTMLTextAreaElement>(null)
+  const voice = useVoice()
+  const cloud = cloudVoice()
+  const dictate = !cloud && bridge?.dictate ? () => (box.current?.focus(), setTimeout(() => bridge!.dictate!(), 150)) : undefined
+  const mic = (cloud || dictate) && (
+    <button
+      type="button"
+      className={`ib dl-mic${cloud && voice.phase !== 'idle' ? ` voice-${voice.phase}` : ''}`}
+      aria-label={cloud && voice.phase === 'listening' ? 'Stop and insert' : 'Dictate'}
+      data-tip={cloud ? (voice.phase === 'listening' ? 'Stop and insert; Esc drops it' : 'Dictate: tap, talk, then tap again') : 'Dictate (macOS dictation)'}
+      disabled={cloud && voice.phase === 'writing'}
+      onMouseDown={e => e.preventDefault() /* the box keeps the focus */}
+      onClick={cloud ? () => (voice.phase === 'listening' ? voiceStop() : (box.current?.focus(), void voiceStart())) : dictate}
+    >
+      <Icon name="mic" />
+    </button>
+  )
   const sendButton = (
     <span className="split">
       <button disabled={busy || !text.trim()} onClick={() => toAgent()} data-tip={agent ? `When its turn ends: ${agent.name}` : 'When its turn ends'}>
@@ -766,6 +807,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
   return (
     <div className="dl-comment" onClick={e => e.stopPropagation()} onMouseUp={e => e.stopPropagation()}>
       <textarea
+        ref={box}
         autoFocus
         rows={3}
         value={text}
@@ -816,6 +858,7 @@ export function CommentBox({ path, line, from, text, setText, pr, api, onAdd, on
           </>
         )}
         <span className="grow" />
+        {mic}
         <button className="link small" onClick={onClose}>
           Cancel
         </button>

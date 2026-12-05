@@ -2,13 +2,14 @@
 // restarts (D2). remote.ts; api.test.ts has the rest of remote access
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { channel, keyOf, PAGE } from '../src/daemon/e2e.ts'
+import { confirmCode } from '../src/shared/pins.ts'
 import { connect, fresh, until, tokenOf, farFetch, farKey, FarWs, sleep } from './helpers.ts'
 
 const kids = (data: string) => (f => (existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as { pid: number }[]) : []))(join(data, 'children.json'))
@@ -631,4 +632,52 @@ test("T10: the push's Keep, tapped, starts its clock over; after a restart, the 
   await app.call('alertAnswer', { id: notice.id, choice: 'Turn on again' })
   await until(async () => !!(await st()), 'on again')
   await rig.rpc('remoteStop')
+})
+
+// a quick tunnel's page (no worker pins its code: it comes through the tunnel each load) waits for an Allow in Laki's
+// window, the code on both the same: no state and no call till then; once per page token (a reconnect isn't asked
+// again); denied: closed. main.ts quickAsk, remote.ts quickHeld
+test("a quick tunnel's page: nothing of Laki's and no call till the Mac allows it, its code the same on both; denied: closed", async t => {
+  const rig = await fresh(t, { env: { LAKI_TEST_QUICK_ASK: '1' } })
+  const { port } = rig.info()
+  symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
+  const url = `https://fake-${port}.trycloudflare.com`
+  const page = async () => {
+    const on = await rig.rpc('remoteStart', { hours: 1, mail: 'me@x.dev' })
+    return (await fetch(`http://127.0.0.1:${port}/pin`, { method: 'POST', headers: { origin: url }, body: JSON.stringify({ token: tokenOf(on.link) }) }).then(r => r.json())).token as string
+  }
+  const app = await connect(rig)
+  t.after(() => app.close())
+  const tok = await page()
+  const phone = await connect(rig, url, tok, true)
+  t.after(() => phone.close())
+  await until(() => phone.events.some(e => e.ev === 'awaitingMacApproval'), 'the page told to wait')
+  const ask = await until(() => app.events.find(e => e.ev === 'remoteQuickAsk'), "the Mac's window asked")
+  assert.equal(ask.code, confirmCode(createHash('sha256').update((phone.ws as FarWs).salts!).digest()), "the page's own code")
+  assert.match(ask.code, /^\d{3} \d{3}$/)
+  await assert.rejects(phone.call('state'), /waiting for an Allow on your Mac/)
+  await assert.rejects(phone.call('ping'), /waiting for an Allow on your Mac/)
+  const rpc = () => farFetch(`http://127.0.0.1:${port}/rpc`, { method: 'POST', headers: { origin: url, authorization: `Bearer ${tok}` }, body: JSON.stringify({ method: 'state' }) })
+  assert.equal((await rpc()).status, 423, 'its /rpc too')
+  await sleep(200)
+  assert.deepEqual(phone.events.filter(e => e.ev !== 'awaitingMacApproval' && e.id === undefined), [], 'nothing of Laki\'s while it waits')
+  await app.call('remoteQuickAnswer', { req: ask.req, allow: true })
+  await until(() => phone.events.some(e => e.ev === 'state'), 'its state once allowed')
+  assert.equal(await phone.call('ping'), 'pong')
+  assert.ok(app.events.some(e => e.ev === 'remoteQuickDone' && e.req === ask.req))
+  assert.equal((await rpc()).status, 200)
+  // the same page again (a reconnect): not asked again
+  const again = await connect(rig, url, tok, true)
+  t.after(() => again.close())
+  await until(() => again.events.some(e => e.ev === 'state'), 'a reconnect in at once')
+  assert.equal(app.events.filter(e => e.ev === 'remoteQuickAsk').length, 1)
+  // a new start's page, denied: closed, nothing sent
+  await rig.rpc('remoteStop')
+  const tok2 = await page()
+  const other = await connect(rig, url, tok2, true)
+  const closed = new Promise<number>(r => other.ws.once('close', (code: number) => r(code)))
+  const ask2 = await until(() => app.events.find(e => e.ev === 'remoteQuickAsk' && e.req !== ask.req), 'asked about the new page')
+  await app.call('remoteQuickAnswer', { req: ask2.req, allow: false })
+  assert.equal(await closed, 4401)
+  assert.ok(!other.events.some(e => e.ev === 'state'))
 })

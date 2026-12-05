@@ -40,6 +40,8 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/daemon/toolDays.ts` | what agents call: each day's calls, refusals and errors per API method (main.ts call's `toolTally`), the last error redacted; `tool-days.json`, `agentCalls` |
 | `src/daemon/agentLog.ts` | what agents did through Laki's API, per workspace (main.ts call's `agentLine`): kept and capped, `agentLog` reads it |
 | `src/daemon/e2e.ts` | S14, remote access end to end: HKDF-SHA-256 keys, AES-256-GCM frames with per-direction counters (`channel`, `first`), a device key wrapped by its cookie (`wrap`, `unwrap`); the page's half is `src/renderer/src/e2e.ts` (WebCrypto, IndexedDB) |
+| `src/daemon/pwaServe.ts` | The daemon's static serving, out of main.ts: remote access's page (`page`, the built renderer), its PWA (`pwaPage`: manifest, `swJs`'s service worker; #P1's `pinsNow` hashes and `pinBad`), an extension's https picture (`imgPage`, `/img`), a workspace's Artifacts and worktree files for the viewer (`artifactPage`, S18's `artifactHosts`, `artifactAllow`) and `webhookOk` |
+| `src/daemon/remoteLine.ts` | D9: remote access's activity log line for a remote call (`remoteLine`: the workspace and tab, a message's first 80 characters, a terminal's keys once a minute) and a paired device's name (`deviceName`) |
 | `src/daemon/resources.ts` | listening ports, memory and CPU by tab, process groups, sleep and wake |
 | `src/daemon/artifacts.ts` | a storage folder's artifacts and the published links, kept in its `.laki-links.json` (`.url` files moved in) |
 | `src/daemon/baseSync.ts` | #5: Sync for commits only on the local base branch (branches' `stray`): moved to `<branch>-backup`, the base reset to origin's, and Undo |

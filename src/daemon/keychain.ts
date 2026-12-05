@@ -76,8 +76,8 @@ export const kcRm = (name: string) => (s => s === 0 || s === 44)(sec(['delete-ge
 export const WRAP = 'v10:'
 type Wrapper = (op: 'wrap' | 'unwrap', value: string) => Promise<string> // rejects: no window, 3 s, refused
 let wrapper: Wrapper | undefined
-let told = () => {}
-export const onKeys = (f: () => void) => void (told = f) // core: a wrapped value read now (envAgain)
+const told: (() => void)[] = []
+export const onKeys = (f: () => void) => void told.push(f) // a wrapped value read now: core (envAgain), schedule (a run that waited for it)
 const wrappedRaw = new Map<string, string>() // read wrapped, not unwrapped yet: by name
 const plain = new Set<string>() // read or written plain: wrapped once there's a wrapper
 export function setWrapper(w?: Wrapper) {
@@ -96,7 +96,7 @@ function unwrapNow(name: string, raw: string) {
       retry.delete(name)
       where.set(name, 'Keychain (wrapped)')
       if (headless.has(name)) toPlain(name, v)
-      told()
+      for (const f of told) f()
     },
     () => {}, // the app couldn't: still unread, asked again as it connects
   )

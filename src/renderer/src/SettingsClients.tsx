@@ -13,7 +13,7 @@ import { RECIPE_IDS, RECIPES } from '../../shared/clientRecipes'
 import { RISK_WORDS, whatsOpen } from '../../shared/whatsOpen'
 import type { OpenClient, OpenFrom, OpenRow } from '../../shared/whatsOpen'
 
-type Row = { bind?: true; bound?: { name: string; path: string; team?: string }; id: string; label: string; scopes: string[]; projects?: string[]; at: number; lastAt?: number; calls?: number; today?: number; daysLeft?: number; unused?: boolean; file: string }
+type Row = { bind?: true; bound?: { name: string; path: string; team?: string; script?: string }; sharedInterpreter?: true; lastScript?: string; id: string; label: string; scopes: string[]; projects?: string[]; at: number; lastAt?: number; calls?: number; today?: number; daysLeft?: number; unused?: boolean; file: string }
 type Did = { at: number; method: string; target?: string; ok: boolean; why?: string; n?: number }
 type Log = { lines: Did[]; unknown: { n: number; last?: number; by?: string } }
 type Term = { key: string; tty: string; cmd: string; chain: string[]; at: number; lastAt: number; start?: true }
@@ -65,7 +65,8 @@ export function TrustedClients({ showWorkspaces, copy }: { showWorkspaces: (labe
                   <button className="link" onClick={() => setOpen(open === c.id ? null : c.id)} aria-expanded={open === c.id}>
                     {c.label}
                   </button>
-                  {c.bound ? <span className="muted small" data-tip={`${c.bound.path}${c.bound.team ? ` · team ${c.bound.team}` : ''}: a call from any other program is refused`}> · Bound to {c.bound.name}</span> : c.bind && <span className="muted small"> · bound to the first program that uses it</span>}
+                  {c.bound ? <span className="muted small" data-tip={`${c.bound.path}${c.bound.team ? ` · team ${c.bound.team}` : ''}: a call from any other program is refused${c.sharedInterpreter ? `. ${c.bound.name} runs many programs: the binding is to ${c.bound.name} itself, so any script it runs may use the token` : ''}`}> · Bound to {c.bound.name}{c.bound.script && ` (${c.bound.script})`}</span> : c.bind && <span className="muted small"> · bound to the first program that uses it</span>}
+                  {c.lastScript && c.lastScript !== c.bound?.script && <span className="muted small"> · last ran {c.lastScript}</span>}
                   {c.unused && <span className="muted small"> · unused 30 days</span>}
                   {c.daysLeft !== undefined && c.daysLeft <= 7 && <span className="muted small"> · ends in {c.daysLeft} days</span>}
                 </td>

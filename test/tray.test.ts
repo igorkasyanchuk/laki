@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'
-import { bounceOf, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
+import { bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
 
 const tab = (o: object) => ({ id: Math.random().toString(36).slice(2), workspace: 'w1', kind: 'agent', status: 'idle', done: false, ...o }) as any
 const view = (tabs: any[], workspaces: any[] = [{ id: 'w1' }]) => ({ tabs, workspaces }) as any
@@ -182,6 +182,26 @@ test('inboxOf: then the finished ones (done, idle), the newest first, 3 at most:
   assert.deepEqual(l.map(i => `${i.tab}:${i.kind}`), ['w:ask', 'r:working', 'd4:done', 'd3:done', 'd2:done'])
   assert.equal(l.filter(i => i.kind === 'done').length, INBOX_DONE)
   assert.equal(l[2].body, 'Did 4')
+})
+
+test("inboxOf: a finished turn's files ride on its card (a sum, a line a file); none when it changed nothing", () => {
+  const files = Array.from({ length: 14 }, (_, i) => ({ path: `src/f${i}.ts`, add: i, del: 1, status: 'M' }))
+  const l = inboxOf(view([tab({ id: 'd', status: 'idle', done: true, needAt: 2, changes: { at: 1, add: 91, del: 14, n: 20, files } }), tab({ id: 'z', status: 'idle', done: true, needAt: 1, changes: { at: 1, add: 0, del: 0, n: 0, files: [] } })]))
+  const [d, z] = l
+  assert.equal(d.diff!.split('\n')[0], '20 files · +91 −14')
+  assert.equal(d.diff!.split('\n')[1], 'M src/f0.ts  +0 −1')
+  assert.equal(d.diff!.split('\n').at(-1), '… 8 more', '12 files shown of 20')
+  assert.equal(z.diff, undefined, 'no changes: no files box')
+  assert.equal(changesText({ at: 1, add: 1, del: 0, n: 1, files: [{ path: 'a', add: 1, del: 0, status: 'A' }] }), '1 file · +1 −0\nA a  +1 −0')
+})
+
+test('inboxCards: a finished one keeps its diff (cut at 4,000) and its Reply; a working one gets none', () => {
+  const [done, work] = inboxCards([{ tab: 't', kind: 'done', title: 'Done', body: 'ok', diff: 'x'.repeat(5000) }, { tab: 'w', kind: 'working', title: 'W', body: '', diff: 'y' }])
+  assert.equal(done.reply, true)
+  assert.equal(done.diff!.length, 4000)
+  assert.equal(done.tone, 'ok')
+  assert.equal(work.diff, undefined)
+  assert.equal(inboxCards([{ tab: 't', kind: 'done', title: 'D', body: '' }])[0].diff, undefined, 'no diff: no box')
 })
 
 test("inboxOf: an ask as the cards on screen have it: an Edit's diff, a command's ? (Laki AI on), each standing choice's scope", () => {

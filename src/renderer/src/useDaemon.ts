@@ -28,7 +28,7 @@ const QUIET = new Set(['turn', 'long', 'loop', 'check', 'reminder', 'started', '
 
 type St<T> = Dispatch<SetStateAction<T>>
 export type DaemonCtx = {
-  setLocked: St<{ pin: boolean } | null>
+  setLocked: St<{ pin: boolean; code?: string } | null>
   hid: RefObject<Set<string>>
   viewRef: RefObject<View | null>
   setView: St<View | null>
@@ -90,13 +90,14 @@ export function useDaemon(a: DaemonCtx) {
         if (viewRef.current?.settings.notify !== false && !document.hasFocus()) notify(w?.name ?? m.widget, m.notify, '', open, viewRef.current?.settings.notifySound) // looking at Laki: the toast is enough
         toast(`${w?.name ?? m.widget}: ${m.notify}`, open, 'Open')
       } else if (m.ev === 'widget-say') widgetSay.current?.(m.widget, { toast: m.toast, modal: m.modal, close: m.close }, m.ws)
-      else if (m.ev === 'toolAsk' || m.ev === 'termAsk' || m.ev === 'clientAsk') toolAsk.current ? toolAsk.current(m) : earlyAsks.current.push(m)
+      else if (m.ev === 'toolAsk' || m.ev === 'termAsk' || m.ev === 'clientAsk' || m.ev === 'remoteQuickAsk') toolAsk.current ? toolAsk.current(m) : earlyAsks.current.push(m)
       else if (m.ev === 'clientQuiet') toast(String(m.text))
       else if (m.ev === 'remoteIdle') toast(String(m.text), () => void api.call('remoteKeep').catch(() => {}), 'Keep') // T10 // T9, T11: a client's token ending soon, a limit it hit
-      else if (m.ev === 'toolDone' || m.ev === 'termDone' || m.ev === 'clientDone') (earlyAsks.current = earlyAsks.current.filter(x => x.req !== m.req)), toolLine.drop(m.req) && toolOn === m.req && unchoose(m.req) // answered elsewhere: out of line
+      else if (m.ev === 'toolDone' || m.ev === 'termDone' || m.ev === 'clientDone' || m.ev === 'remoteQuickDone') (earlyAsks.current = earlyAsks.current.filter(x => x.req !== m.req)), toolLine.drop(m.req) && toolOn === m.req && unchoose(m.req) // answered elsewhere: out of line
       else if (m.ev === 'problem') setProblem(m.text)
       else if (m.ev === 'pin') (setPinAsk({ left: m.left }), setProblem(undefined)) // asked: a miss before it (the link's key alone) says nothing
       else if (m.ev === 'locked') setLocked({ pin: !!m.pin })
+      else if (m.ev === 'awaitingMacApproval') setLocked({ pin: false, code: api.code || '…' }) // a quick tunnel's page: the Mac allows it
       else if (m.ev === 'passkey' && m.offer && passkeys()) (setKeyOffer(true), passkeyReady('passkeyOptions')) // its challenge before Set up's tap
       else if (m.ev === 'remote') {
         // remote access stopped by a wrong PIN on its page: said here, and as a notification

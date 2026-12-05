@@ -10,7 +10,7 @@
 // any other is refused (bindCheck; main.ts' clientBound), so a program that only read the token file can't use it
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { chmodSync, mkdirSync, readlinkSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, readlinkSync, rmSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { CLIENT_GONE, readJson, writeAtomic } from '../shared/conn.ts'
@@ -59,8 +59,8 @@ export function expiresOf(v: unknown): number | 'never' {
 }
 // expires: when its token stops (ms), 'never'; one from before T9 counts from its making. lastAt, calls: its last call and
 // how many (clientUsed, saved once a minute at most)
-export type Prog = { path: string; team?: string } // a calling program: its executable and Team ID (unsigned, Linux: none)
-export type Client = { bind?: true; bound?: Prog & { name: string }; id: string; label: string; scopes: Scope[]; hash: string; at: number; projects?: string[]; expires?: number | 'never'; limits?: Limits; lastAt?: number; calls?: number } // projects: only these (their ids); none: every one
+export type Prog = { path: string; team?: string; script?: string } // a calling program: its executable and Team ID (unsigned, Linux: none); script: a shared interpreter's (scriptFrom), shown only
+export type Client = { bind?: true; bound?: Prog & { name: string }; id: string; label: string; scopes: Scope[]; hash: string; at: number; projects?: string[]; expires?: number | 'never'; limits?: Limits; lastAt?: number; calls?: number; lastScript?: string } // lastScript: a bound one's last call's script (clientSaw) // projects: only these (their ids); none: every one
 export const expiryOf = (c: Client) => (c.expires === 'never' ? undefined : (c.expires ?? c.at + EXPIRE_DAYS * DAY))
 export const expired = (c: Client, now = Date.now()) => (e => e !== undefined && now >= e)(expiryOf(c))
 export const limitsFor = (c: Client): Limits => ({ ...LIMITS, ...c.limits })
@@ -73,7 +73,7 @@ const all = () => (list ??= (readJson<Client[]>(listFile()) ?? []).filter(c => c
 const save = () => writeAtomic(listFile(), JSON.stringify(all(), null, 2), 0o600)
 const sha = (t: string) => createHash('sha256').update(t).digest()
 // as listed: never its hash; days left, unused (no call in 30 days, or none since a month after its making)
-const shown = ({ hash: _, ...c }: Client, now = Date.now()) => (e => ({ ...c, limits: limitsFor(c as Client), file: tokenPath(c.id), ...(e !== undefined && { expiresAt: e, daysLeft: Math.max(0, Math.ceil((e - now) / DAY)) }), ...(now - (c.lastAt ?? c.at) > 30 * DAY && { unused: true }) }))(expiryOf(c as Client))
+const shown = ({ hash: _, ...c }: Client, now = Date.now()) => (e => ({ ...c, limits: limitsFor(c as Client), file: tokenPath(c.id), ...(e !== undefined && { expiresAt: e, daysLeft: Math.max(0, Math.ceil((e - now) / DAY)) }), ...(now - (c.lastAt ?? c.at) > 30 * DAY && { unused: true }), ...(c.bound && SHARED.test(basename(c.bound.path)) && { sharedInterpreter: true }) }))(expiryOf(c as Client)) // sharedInterpreter: bound to node, python…, not its script
 
 export const isClientToken = (t: unknown): t is string => typeof t === 'string' && t.startsWith(TOKEN_PREFIX)
 // the client a call's token is of: none for any other token, nor for one revoked or rotated away
@@ -164,16 +164,42 @@ export async function progOf(pid: number, proc = process.platform === 'linux' ? 
   const team = teams.get(key)
   return { path, ...(team && { team }) }
 }
+// a shared interpreter (node, python…): many programs are the same executable, so the script it runs is shown beside it
+// (the binding card, Settings › Trusted clients). Never checked: argv is the process's own to say, and binding is to the
+// interpreter's executable. The script: its first argument that isn't a flag (a flag's value skipped; bun's and deno's
+// run too); inline code (-e, -c…) none
+export const SHARED = /^(node|python[\d.]*|ruby|bun|deno|sh|bash|zsh)$/
+const INLINE = /^(-[ecp]|--eval|--print|--command)$/
+const VALUED = /^(-[rmWXI]|--require|--import|--loader|--experimental-loader|--env-file|--inspect-port|--title|--conditions|-C)$/
+export function scriptFrom(exe: string, argv: string[]): string | undefined {
+  if (!SHARED.test(basename(exe))) return undefined
+  for (let i = 1; i < argv.length; i++) {
+    const a = argv[i]
+    if (INLINE.test(a)) return undefined
+    if (a === '--') return argv[i + 1]
+    if (a === '-m' && /^python/.test(basename(exe))) return argv[i + 1] && `-m ${argv[i + 1]}` // a module, by name
+    if (VALUED.test(a) && !(a === '-I' && /^python/.test(basename(exe)))) i++ // python's -I (isolated) takes none, ruby's a folder
+    else if (!a.startsWith('-') && !(a === 'run' && /^(bun|deno)$/.test(basename(exe)))) return a
+  }
+}
+// its argv: /proc's on Linux (NUL apart), else ps' (spaces apart: a path with a space comes out cut; shown only)
+const argvOf = (pid: number, proc: string, args = '') => (proc ? (() => { try { return readFileSync(join(proc, String(pid), 'cmdline'), 'utf8').split('\0').filter(Boolean) } catch { return [] } })() : args.trim().split(/\s+/))
+const withScript = (p: Prog, pid: number, proc: string, args?: string): Prog => (s => (s ? { ...p, script: s.slice(0, 300) } : p))(SHARED.test(basename(p.path)) ? scriptFrom(p.path, argvOf(pid, proc, args)) : undefined)
+// a bound client's call: its script kept as lastScript (saved with its lastAt)
+export function clientSaw(id: string, prog: Prog) {
+  const c = all().find(x => x.id === id)
+  if (c) prog.script ? (c.lastScript = prog.script) : delete c.lastScript
+}
 // the program behind a call: one through Laki's own CLI (laki mcp, laki …: own, the daemon's executable, running its cli
 // script) is its starter's (an MCP host, a script), up to 4 steps; so a program that read the token and runs laki with
 // it is itself, not Laki's helper
-export async function progBehind(pid: number, own: string, proc?: string): Promise<Prog | undefined> {
+export async function progBehind(pid: number, own: string, proc = process.platform === 'linux' ? '/proc' : ''): Promise<Prog | undefined> {
   for (let i = 0; i < 4 && pid > 1; i++) {
     const p = await progOf(pid, proc)
     if (!p) return undefined
     const ps = (await run('/bin/ps', ['-o', 'ppid=,args=', '-p', String(pid)]).catch(() => ({ stdout: '' }))).stdout.trim()
     const m = /^(\d+)\s+([\s\S]*)$/.exec(ps)
-    if (!(p.path === own && m && /(^|\/)(cli\.js|cli\/main\.ts)(\s|$)/.test(m[2]))) return p
+    if (!(p.path === own && m && /(^|\/)(cli\.js|cli\/main\.ts)(\s|$)/.test(m[2]))) return withScript(p, pid, proc, m?.[2])
     pid = Number(m[1])
   }
   return undefined

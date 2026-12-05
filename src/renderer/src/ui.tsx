@@ -1094,6 +1094,8 @@ function growFrom(el: HTMLElement, from: HTMLElement, at: { left: number; top: n
   const end = { transformOrigin: origin, scale: '1 1', clipPath: `inset(-48px round ${cs.borderTopLeftRadius})` }
   el.dataset.grow = JSON.stringify([start, end]) // its frames: motion.ts' exits plays them backwards (its copy has no style to read)
   const ms = parseFloat(cs.getPropertyValue('--t-spring-soft')) || 350
+  el.dataset.growAt = String(performance.now()) // when it started and for how long: closed mid-way, it goes back from there (motion.ts growBack)
+  el.dataset.growMs = String(ms)
   el.animate([start, end], { duration: ms, easing: cs.getPropertyValue('--spring-soft').trim() || 'ease-out' })
   el.querySelector('.menu-list')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms / 2, delay: ms / 2, fill: 'backwards', easing: 'ease-out' })
 }

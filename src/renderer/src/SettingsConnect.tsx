@@ -6,7 +6,8 @@ import { secretLabel } from '../../shared/env'
 import { openExternal } from './api'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Group, Says } from './SettingsKit'
-import { Ghosts, Icon, IconButton, Switch } from './ui'
+import { ask, Ghosts, Icon, IconButton, Switch } from './ui'
+import { headlessToggle } from '../../shared/confirm'
 import { QR } from './Tunnel'
 
 // the webhook's formats (Settings › Phone pushes): id, name, an example URL
@@ -740,7 +741,7 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
         // a quick tunnel: no stable address, so no service worker pins the page's code (shared/pins.ts, SECURITY.md)
         <div className="pin-warn warn-soft small" role="note">
           <span className="tag pin-tag">Page not pinned</span> A quick tunnel's provider serves this page's code each time, so it could change it to read
-          what you type on it.{' '}
+          what you type on it. So the page waits until you allow it here, its code the same on both.{' '}
           <button type="button" className="link" onClick={() => set({ auth: 'tailscale' })}>
             Use Tailscale
           </button>
@@ -1235,14 +1236,14 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
 // Settings › Security › With Laki closed (keychain.ts setHeadless, settings.allowHeadless): the Keychain's secrets a
 // daemon with no window may read (an overnight schedule's, Telegram's), kept unlocked in the Keychain then. Names only
 // (the view's secretsHeld, secretsLocked); none while Laki keeps them in files (those never lock)
-export function HeadlessSecrets({ held, locked, allow, project, onAllow }: { held: string[]; locked: string[]; allow: string[]; project: (id: string) => string; onAllow: (names: string[]) => void }) {
+export function HeadlessSecrets({ held, locked, allow, project, onAllow, confirm }: { held: string[]; locked: string[]; allow: string[]; project: (id: string) => string; onAllow: (names: string[]) => void; confirm?: (names: string[]) => Promise<unknown> /* Touch ID on: the call, its prompt */ }) {
   const names = [...new Set([...held, ...locked, ...allow])].sort()
   if (!names.length) return null
   return (
-    <Group title="With Laki closed" hint="Laki's window locks the secrets it keeps in the Keychain, so a scheduled task or Telegram that runs while it's closed goes without them (Laki says so when you open it). Turn one on to keep it readable then.">
+    <Group title="With Laki closed" hint="Laki's window locks the secrets it keeps in the Keychain, so a scheduled task waits for them until you open it, and Telegram goes without them (Laki says so when you open it). Turn one on to keep it readable then.">
       <div className="setting-box">
         {names.map(n => (
-          <Switch key={n} className="switch-row" on={allow.includes(n)} onChange={v => onAllow(v ? [...allow, n] : allow.filter(x => x !== n))}>
+          <Switch key={n} className="switch-row" on={allow.includes(n)} onChange={v => void headlessToggle(n, v, allow, { confirm, set: onAllow, ask: () => ask(`Keep ${secretLabel(n, project)} readable with Laki closed?`, { text: "It stays unlocked in the Keychain while Laki's window is closed, where any program you run, an agent's command too, can read it.", ok: 'Keep it readable', danger: true }) })}>
             <Says title={secretLabel(n, project)} hint={locked.includes(n) ? "Locked now: Laki's window unlocks it" : undefined} />
           </Switch>
         ))}

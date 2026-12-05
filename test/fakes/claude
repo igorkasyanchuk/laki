@@ -54,7 +54,7 @@ if (args[0] === '-p' && args[args.indexOf('--input-format') + 1] === 'stream-jso
   return
 }
 if (args[0] === '-p' && args[args.indexOf('--output-format') + 1] === 'json') {
-  const prompt = args[args.length - 1]
+  const prompt = args.includes('--') ? args[args.length - 1] : fs.readFileSync(0, 'utf8') // no prompt after --: on stdin (a side chat's)
   const tools = args.includes('--allowedTools') ? args[args.indexOf('--allowedTools') + 1] : ''
   // its session: a fork's new one (a side chat's first ask), else the one resumed
   const resumed = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : undefined

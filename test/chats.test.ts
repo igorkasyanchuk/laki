@@ -48,6 +48,8 @@ test("Side chat: a Claude Code tab's chat forked once, then that fork goes on; i
   assert.equal(s.forks, true)
   const calls = rig.fakeLog().filter((l: any) => l.bin === 'claude' && l.args[0] === '-p')
   assert.equal(calls.filter((l: any) => l.args.includes('--fork-session')).length, 1)
+  // the question went on stdin (the fake answered it), never argv: ps shows argv to every account
+  assert.ok(calls.every((l: any) => !l.args.join('\n').includes('side:')), calls.map((l: any) => l.args.join(' ')).join('\n'))
   assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === tab.id).resumeId, tab.resumeId, 'the main chat stays its own')
   assert.deepEqual(await rig.rpc('sideNew', { tab: tab.id }), { said: [] })
 })

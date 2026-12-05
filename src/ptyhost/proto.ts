@@ -2,7 +2,8 @@
 // and that many bytes of JSON. The daemon's ops: hello, list, spawn, attach, write, resize, kill, forget, quit; the
 // host's events: hello, list, attached (replies, by `re`), spawned, data (`at`: its offset in the pty's output), exit.
 // PTY_PROTO changes only when an older host can't serve a newer daemon: ops are added, never changed. 2: the first frame
-// is hello with the host's secret (ptySecret), else the connection is closed before any op runs
+// is hello with the host's secret (ptySecret), else the connection is closed before any op runs. attached's trimmed
+// (its first output gone past the 2 MB ring): added later, optional (an older host's: its cut instead)
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,3 +61,6 @@ export function reader(on: (m: any) => void) {
     }
   }
 }
+// the host's attach reply: what it kept from an offset on (d, from at), cut: it began past what was dropped (pre: a
+// reset before it); trimmed: the ring dropped the terminal's first output (unset: an older host)
+export type Attached = { gone?: boolean; pid: number; d: string; at: number; cut?: boolean; pre?: string; trimmed?: boolean; exit?: number; cols?: number; rows?: number }

@@ -20,7 +20,7 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { diff, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
-import { aiOnce, hasKey } from './ai.ts'
+import { aiOnce, hasKey, sysArgs } from './ai.ts'
 import { accountEnv, accountFor, accountNamed, homeDir } from './accounts.ts'
 import { transcriptOf } from './share.ts'
 import { execGroup, own } from './resources.ts'
@@ -560,12 +560,14 @@ export async function sideAsk(p: { tab: string; text: string }) {
     if (forks(tab)) {
       const from = s.session ?? tab.resumeId
       if (!from) throw new Error(`${tab.name} has no chat yet: ask once it has started one`)
-      const args = ['-p', '--output-format', 'json', '--resume', from, ...(s.session ? [] : ['--fork-session']), '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--append-system-prompt', SIDE_NOTE, '--', q]
+      // the question on stdin, never argv (ps shows argv to every account); the note in a 0600 file when claude takes one
+      const sys = sysArgs(SIDE_NOTE)
+      const args = ['-p', '--output-format', 'json', '--resume', from, ...(s.session ? [] : ['--fork-session']), '--tools', 'Read,Grep,Glob', '--strict-mcp-config', ...sys.args]
       const env = { ...process.env, ...state.settings?.env, ...accountEnv(accountFor(tab, tab.profile)) }
       const out = await new Promise<string>((ok, no) => {
-        const c = execGroup('claude', args, { cwd: ws.path, env, maxBuffer: 16 << 20, timeout: 600_000 }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`claude: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so))) // aiOnce's words
+        const c = execGroup('claude', args, { cwd: ws.path, env, maxBuffer: 16 << 20, timeout: 600_000, stdin: q }, (e, so, se) => (e && !/"is_error"\s*:\s*true/.test(so) ? no(new Error(`claude: ${e.code === 'ENOENT' ? 'not installed (not on PATH)' : e.killed ? 'took too long' : se.trim().split('\n').pop() || e.message}`)) : ok(so))) // aiOnce's words
         own(c, `Side chat · ${tab.name}`)
-      })
+      }).finally(() => sys.file && rmSync(sys.file, { force: true }))
       const j = JSON.parse(out)
       if (j.is_error) throw new Error(j.result || j.subtype || 'claude failed')
       s.session = j.session_id ?? s.session

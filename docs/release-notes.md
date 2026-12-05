@@ -3,6 +3,23 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Remote access over a quick tunnel: a page waits for your Allow on the Mac, a six-digit code on both to compare, before it sees anything
+- The full review's Keys menu runs what you pick (next file, next change, viewed, blame, pin, comment, send); once every file is viewed, its bar says how many files conflict and how many comments wait to go
+- On a Mac, Laki on Classic offers Frosted once; a new install starts on Frosted with Quiet diffs
+- A terminal brought back after a restart says so when its start was trimmed (past 2 MB), above what's left
+- Trusted clients: one run by node, python and the like shows its script beside it, and says the binding is to the interpreter
+- Settings › Security › With Laki closed: turning a secret on asks first (Touch ID when it's on); off is one click
+- Codex: a profile's system prompt goes in the tab's private file with your memory, and a side chat's question on stdin, never on the command line
+- Needs you shows a workflow its failed runs paused, with why: View last run, or Turn back on
+- A scheduled task whose secrets are locked in the Keychain waits for them and starts once you open Laki, instead of running without them
+- Menu Bar Inbox: a finished turn's card lists the files it changed, a click away, above Reply
+- Workflows: each block of a run shows its time and cost under it; Run's sheet has Simulate, and `laki flow run --dry-run` simulates too
+- Comments in a diff take dictation: the mic beside Cancel
+- Push-to-talk on Right Option: a key pressed with it cancels it, so a shortcut doesn't start dictation
+- Frosted: each changed file is its own card, opening and closing with a spring; the terminal sits below the top bar's glass; a menu closed as it opens shrinks back from where it was
+
 ## 0.79.0 · Dec 5, 2026
 
 - A picture opened big (Artifacts, the Reader, Laki AI, a terminal link) zooms: + − Fit at its corner, a pinch or ⌘-scroll, a double click; zoomed, drag or scroll to move it

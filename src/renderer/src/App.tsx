@@ -109,7 +109,7 @@ export function App() {
   const [glow, setGlow] = useState<{ tab?: string; n: number } | null>(null) // Laki AI just looked (Settings › Experimental › Laki AI's glow)
   const [problem, setProblem] = useState<string | undefined>() // the remote page: why it can't connect
   const [pinAsk, setPinAsk] = useState<{ left?: number } | null>(null) // the remote page: Laki's PIN, asked for on the splash
-  const [locked, setLocked] = useState<{ pin: boolean } | null>(null) // D6: a passkey device's page, until it unlocks
+  const [locked, setLocked] = useState<{ pin: boolean; code?: string } | null>(null) // D6: a passkey device's page, until it unlocks; code: a quick tunnel's, till the Mac allows it
   const [keyOffer, setKeyOffer] = useState(false) // D6: just paired: set a passkey up?
   const [going, setGoing] = useState<Record<string, string>>({}) // workspaces being archived or deleted: a spinner on their rows
   const [picked, setPicked] = useState<string[]>([]) // the sidebar's ⌘-click and ⇧-click: workspaces to archive, mute, move or delete at once
@@ -2465,7 +2465,7 @@ export function App() {
   if (!view)
     return (
       <div className={`splash ${pinning || locked ? 'pinning' : ''}`}>
-        {pinning ? <PinForm left={pinAsk.left} /> : locked && connected ? <UnlockForm pin={locked.pin} /> : <Loading connected={connected} />}
+        {pinning ? <PinForm left={pinAsk.left} /> : locked && connected ? <UnlockForm pin={locked.pin} code={locked.code} /> : <Loading connected={connected} />}
         {problem && !connected && <div className="splash-problem">{problem}</div>}
       </div>
     )

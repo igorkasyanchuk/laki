@@ -17,6 +17,7 @@ import { tabAgent } from '../shared/install.ts'
 import { agentVars, eventOk, findAction, flowsOn, isAgent, type GateHeld, mergeActions, type RunAction, taskTitle, type Project, type Tab, type Workspace } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
+import { redact } from './share.ts'
 import { type Branch, queueOrder, settingsOnly, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -441,8 +442,9 @@ function say(r: FlowRun, line: string, detail?: string) {
 }
 // an entry's line without its detail
 const bare = (l: string) => (l.includes('\n') ? `${l.slice(0, l.indexOf('\n'))} …` : l)
-function decide(r: FlowRun, b: Block, exit: string, why: string, you = false) {
-  r.decisions.push({ at: Date.now(), block: b.id, exit, why, ms: Date.now() - (r.at ?? Date.now()), ...(you && { you }), ...(BAD_EXITS.includes(exit) && { bad: true }) })
+// usd: the cost of the visit it ends (leave's and retry's: the span they just closed), the run page's badge
+function decide(r: FlowRun, b: Block, exit: string, why: string, you = false, usd?: number) {
+  r.decisions.push({ at: Date.now(), block: b.id, exit, why, ms: Date.now() - (r.at ?? Date.now()), ...(usd && { usd }), ...(you && { you }), ...(BAD_EXITS.includes(exit) && { bad: true }) })
   if (r.decisions.length > 300) r.decisions.splice(0, r.decisions.length - 300)
 }
 const touch = () => (runs().forEach(trackWait), save(), changed())
@@ -508,7 +510,7 @@ function picked(ref: string, project?: string, self?: FlowRun): Workspace {
   return ws
 }
 
-type Start = { workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]> } } // simulate (W7): simStart's; evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
+type Start = { workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]> }; dryRun?: boolean } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
 
 // the tab you picked in Run: an agent tab of the run's workspace, alive (picked() refuses a workspace a live run has);
 // its agent's blocks that run in the run's session (session: run) go to it, as `run:<preset>` keys. Never an agent's
@@ -548,7 +550,7 @@ function rerun(o: Start, old: FlowRun): Start {
 
 export async function flowStart(o: Start) {
   on()
-  if (o.simulate) return simStart(o)
+  if (o.simulate || o.dryRun) return simStart({ ...o, simulate: o.simulate ?? {} })
   const old = o.again || o.from ? flowGet({ id: String(o.again ?? o.from?.run ?? '') }) : undefined
   if (old) o = rerun(o, old)
   const mine = o.tab ? tabOf(o.tab) : undefined // Run's Agent tab: a session of yours its agent's blocks go to
@@ -721,7 +723,7 @@ async function simWork(r: FlowRun, b: Block, vars: Record<string, string>) {
   const sim = r.sim!
   if ((sim.steps = (sim.steps ?? 0) + 1) > SIM_STEPS) return stuck(r, b, `${SIM_STEPS} blocks simulated: the answers go round a loop`)
   const n = (sim.n[b.id] = (sim.n[b.id] ?? 0) + 1)
-  const what = simWhat(r, b, vars).trim().slice(0, SIM_WHAT)
+  const what = redact(scrub(r, simWhat(r, b, vars).trim())).slice(0, SIM_WHAT) // filled in: the env's values and a secret's shape masked
   if (what) (sim.sent = [...sim.sent, { block: b.id, n, what }].slice(-SIM_SENT))
   say(r, `${blockName(b)}${what ? ' would be sent' : ''} (simulated)`, what)
   const ways = exitsOf(b).filter(e => !e.max).map(e => e.name)
@@ -815,9 +817,9 @@ function enter(r: FlowRun, b: Block, again = false, cut = false): void {
 function leave(r: FlowRun, b: Block, exit: string, why: string, you = false): void {
   if (r.meter?.block === b.id) counted(r) // its agent's turn, ended (or given up on): its cost, even when the run moved on
   if (!live(r) || r.cur !== b.id || r.wait?.kind === 'hold') return // a late event: the run moved on, ended, or is parked
-  spanClose(r, b.id)
-  if (!you && BAD_EXITS.includes(exit) && retry(r, b, why)) return
-  decide(r, b, exit, why, you)
+  const usd = spanClose(r, b.id)?.cost
+  if (!you && BAD_EXITS.includes(exit) && retry(r, b, why, usd)) return
+  decide(r, b, exit, why, you, usd)
   say(r, `${blockName(b)} → ${exit}: ${why}`)
   const host = hostOf(r, b.id)
   if (host) return eachStep(r, host, b, exit, why) // a for-each block's body: its next block, or the next item
@@ -846,7 +848,7 @@ function spanEnd(r: FlowRun, sp: Span, at: number, cost = costNow(r) - (sp.c0 ??
   if (cost > 0) sp.cost = +cost.toFixed(6)
   delete sp.c0
 }
-const spanClose = (r: FlowRun, id: string) => (sp => sp && spanEnd(r, sp, Date.now()))(r.spans?.findLast(x => x.block === id && x.end === undefined))
+const spanClose = (r: FlowRun, id: string) => (sp => sp && (spanEnd(r, sp, Date.now()), sp))(r.spans?.findLast(x => x.block === id && x.end === undefined)) // the span it closed (its cost: decide's)
 // on you: an ask, a confirm, a stuck one's, a simulation's, a model's or an agent's question; on CI: a wait block's
 const WAITS_YOU = ['ask', 'confirm', 'stuck', 'sim', 'decide', 'agent-ask']
 function trackWait(r: FlowRun) {
@@ -875,7 +877,7 @@ function park(r: FlowRun, b: Block | undefined, again: boolean, end?: string) {
 // retry: a bad exit with tries left enters the block again after a wait (RETRY_WAIT), not counted as a visit (an agent's
 // try is a turn, though); a run block's retry on: only those exit codes. The wait is r.wait's, so flowTick (and a
 // restart) takes it up too
-function retry(r: FlowRun, b: Block, why: string) {
+function retry(r: FlowRun, b: Block, why: string, usd?: number) {
   const n = r.tries?.[b.id] ?? 0
   if (r.sim || !b.retry || !RETRY_KINDS.includes(b.kind) || n >= b.retry) return false // a simulated way is the block's last (a run's recorded one came after its tries)
   if (b.kind === 'run' && b.retryOn?.length && !b.retryOn.includes(Number(r.vars[`steps.${b.id}.code`]))) return false
@@ -883,7 +885,7 @@ function retry(r: FlowRun, b: Block, why: string) {
   ;(r.tries ??= {})[b.id] = n + 1
   const until = Date.now() + secs * 1000
   Object.assign(r, { status: 'running' as FlowStatus, wait: { kind: 'retry', until } })
-  decide(r, b, 'retry', `${why}: tries again (${n + 2} of ${b.retry + 1})`)
+  decide(r, b, 'retry', `${why}: tries again (${n + 2} of ${b.retry + 1})`, false, usd)
   say(r, `${blockName(b)}: tries again (${n + 2} of ${b.retry + 1}) in ${secs} s: ${why}`)
   touch()
   setTimeout(() => again(r, b, until), secs * 1000)
@@ -1875,7 +1877,7 @@ const envOf = (ws?: Workspace) => ({ ...state.settings?.env, ...(ws && projectCo
 // of more than it at an offset not a multiple of 3 gets through as it is
 function scrub(r: FlowRun, text: string) {
   if (!text) return text
-  return valuesMasked(text, [...new Set([...Object.values(envOf(wsOf(r))), ...presets().flatMap(p => Object.values(p.env ?? {}))].map(String))])
+  return valuesMasked(text, [...new Set([...Object.values(envOf(wsOf(r) ?? ({ project: r.project } as Workspace))), ...presets().flatMap(p => Object.values(p.env ?? {}))].map(String))]) // no workspace (a simulation, a queued run): its project's env
 }
 // what leaves Laki (a model's prompt, a webhook, Ship's prompt): every variable scrubbed again, as kept ones were
 const outVars = (r: FlowRun, vars: Record<string, string>) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, scrub(r, v)]))
@@ -2170,7 +2172,7 @@ function tally(r: FlowRun) {
   if (r.status === 'done') st.fails = 0
   else if (r.status === 'failed') st.fails++
   if (r.status !== 'failed' || st.fails < PAUSE_AFTER || st.paused || !/^(event|schedule) /.test(r.trigger)) return
-  st.paused = { at: Date.now(), why: `${st.fails} failed runs in a row` }
+  st.paused = { at: Date.now(), why: `${st.fails} failed runs in a row`, auto: true, name: r.flow.name, run: r.id }
   say(r, `${r.flow.name} paused: ${st.paused.why} (events and its schedules don't start it until you turn it on again)`)
   broadcast({ ev: 'flow', kind: 'paused', name: r.flow.name, wf: { id: r.workflow, source: r.source, project: r.source === 'project' ? r.project : undefined }, text: st.paused.why })
   flowPhone(r.flow.name, undefined, 'is paused', `${st.paused.why}: events and its schedules don't start it until you turn it on again`)
@@ -2180,7 +2182,17 @@ function tally(r: FlowRun) {
 // paused (on: false) or on again (on: true, its failures in a row forgotten); the app's, the CLI's laki flow on
 export function flowPause(o: Ref & { on: boolean }, why = 'you paused it') {
   on()
-  const wf = flowFind(o)
+  let wf: WorkflowItem
+  try {
+    wf = flowFind(o)
+  } catch (e) {
+    // on again, one that's gone (its file deleted, its project's folder): its tally goes, and Needs you's card with it
+    const k = o.source && agentKey(o.source, o.id, o.source === 'project' ? o.project : undefined)
+    if (!o.on || !k || !state.flowStats?.[k]) throw e
+    delete state.flowStats[k]
+    touch()
+    return undefined
+  }
   if (wf.source === 'builtin') throw template(wf.name)
   const k = agentKey(wf.source, wf.id, wf.project)
   const st = ((state.flowStats ??= {})[k] ??= { total: 0, recent: [], fails: 0 })

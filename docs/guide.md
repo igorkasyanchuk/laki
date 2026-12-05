@@ -2229,7 +2229,7 @@ one: no next block, try again or archive starts, its working time stops, and a r
 (`laki flow resume <run>`) goes on from there, without running a finished block again; while it's still pausing,
 *Keep going* takes the pause back. *Stop run* ends it at once (its agents stay as they are, in their tabs).
 
-*Simulate* (next to *Run* in the editor, `laki flow run … --simulate`) walks a workflow's blocks with nothing run: no
+*Simulate* (next to *Run* in the editor and in Run's sheet, `laki flow run … --simulate` or `--dry-run`) walks a workflow's blocks with nothing run: no
 workspace, agent, command or request. Each block shows what it would be sent (the prompt, the command, the request) and
 takes a way: the only one it has, else the way a run of it went at that visit (*Its ways*, `--from <run>`), else yours to
 pick on the run's page (`--answer test=fail`, once for every visit, again for the next ones). Loops, a block's *at

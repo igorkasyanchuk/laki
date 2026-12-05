@@ -10,7 +10,7 @@ import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitl
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
-import { keysLocked, wrapping } from './keychain.ts'
+import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { addTab, branches, broadcast, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { fillEvent, plain } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
@@ -931,8 +931,17 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     }
     const pre = [o.late, o.event?.words].filter(Boolean).join(', ') // a catch-up's, a retry's; T4: the event that started it
     if (pre) r.what = `${pre}: `
-    // its env's secrets still locked (keychain.ts: wrapped, no window to unwrap them): it runs without them, and says so
-    if (!wrapping()) lockedNotice(`Scheduled task "${s.name || s.id}" ran without them`, keysLocked().filter(n => /^env:(?!project:)/.test(n) || n.startsWith(`env:project:${s.project}:`) || n === 'proxy:out'))
+    // its env's secrets still locked (keychain.ts: wrapped, no window to unwrap them): it waits for them (secretsBack
+    // starts it as a window unwraps them), and says so; Run now runs without them. Names only, never a value
+    const missing = lockedFor(s)
+    const cur = missing.length && !o.asked ? live(s) : undefined
+    if (cur) {
+      lockedNotice(`Scheduled task "${s.name || s.id}" is waiting`, missing)
+      cur.again = { at: 0, why: 'secret', ...(o.event && { event: o.event }) }
+      return logRun(Object.assign(r, { what: 'waiting for locked secrets (open Laki or allow in Settings › Security › With Laki closed)' }))
+    }
+    lockedNotice(`Scheduled task "${s.name || s.id}" ran without them`, missing)
+    if (live(s)?.again?.why === 'secret') delete live(s)!.again // this run starts: one still waiting for them is it
   } catch (e) {
     Object.assign(r, { ok: false, what: (e as Error).message })
     settle(s, r, o, now)
@@ -1120,7 +1129,7 @@ export async function scheduleTick(now = clock()) {
     }
   }
   // T6: a retry (5 minutes after a transient failure) or a start at a plan limit's reset, when due
-  for (const s of (state.schedules ?? []).filter(x => x.again && x.again.at <= now && going(x))) {
+  for (const s of (state.schedules ?? []).filter(x => x.again && x.again.why !== 'secret' && x.again.at <= now && going(x))) {
     const a = s.again!
     delete s.again
     save()
@@ -1128,6 +1137,23 @@ export async function scheduleTick(now = clock()) {
   }
   await catchTick(now)
 }
+
+// the Keychain secrets a task's run would get that are still locked (keychain.ts: wrapped, no window to unwrap them):
+// Settings' env, its project's, the outbound proxy's. Names only
+const needed = (s: Schedule) => keysLocked().filter(n => /^env:(?!project:)/.test(n) || n.startsWith(`env:project:${s.project}:`) || n === 'proxy:out')
+const lockedFor = (s: Schedule) => (wrapping() ? [] : needed(s)) // a window that wraps: it unwraps them (as it connects)
+// a run that waited for locked secrets (why secret): started once a window has unwrapped all it needs (each unwrap
+// tells: the first of several isn't enough), before its next time (past it, the tick's run of that time waits instead)
+export async function secretsBack(now = clock()) {
+  if (safeOn()) return
+  for (const s of (state.schedules ?? []).filter(x => x.again?.why === 'secret' && going(x) && deadline(x, now) > now && !needed(x).length)) {
+    const a = s.again!
+    delete s.again
+    save()
+    await runSchedule(s, now, { again: true, late: 'its secrets unlocked', ...(a.event && { event: a.event }) })
+  }
+}
+onKeys(() => void secretsBack().catch(e => log(`schedule: ${(e as Error).message}`)))
 
 // ---------- T8: a run's time limit and the runs going at once
 // its agent's working time (sample: only while its tab is running, never a wait for you; a step past STEP is the Mac

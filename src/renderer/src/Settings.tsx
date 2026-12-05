@@ -16,7 +16,7 @@ import { quietUntil } from '../../shared/tray'
 import { outLine, RELEASES_URL, SANDBOX_DOCS, STATE_V, UPDATE_DELAYS, type UpdateState } from '../../shared/update'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template, USAGE_AT } from './text'
-import { bridge, openExternal } from './api'
+import { api, bridge, openExternal } from './api'
 import { DOCK_ICONS } from './dock'
 import { applyTheme, BG, GLASS, GLASS_LEVELS, glassLevelOf, macApp, type Paint, paintKey, paintOf, paintTheme, preview, systemAccent, termTheme, themeFor, THEMES, transparent } from './themes'
 import './floater.css'
@@ -3211,7 +3211,7 @@ export function SettingsPage(p: {
               <TrustedClients showWorkspaces={p.clients.show} copy={p.clients.copy} />
               <Terminals />
               <BrowserGate mode={s.browserGate} allow={s.browserAllow} onMode={browserGate => set({ browserGate })} onAllow={browserAllow => set({ browserAllow })} />
-              <HeadlessSecrets held={p.secrets?.held ?? []} locked={p.secrets?.locked ?? []} allow={s.allowHeadless ?? []} project={id => p.projects?.find(x => x.id === id)?.name ?? id} onAllow={allowHeadless => set({ allowHeadless })} />
+              <HeadlessSecrets held={p.secrets?.held ?? []} locked={p.secrets?.locked ?? []} allow={s.allowHeadless ?? []} project={id => p.projects?.find(x => x.id === id)?.name ?? id} onAllow={allowHeadless => set({ allowHeadless })} confirm={s.touchId && bridge?.confirm ? allowHeadless => api.call('settingsSet', { allowHeadless }) : undefined} />
             </>
           )}
           {sec === 'tunnels' && p.tunnels && <TunnelsSection named={s.tunnel ?? {}} onNamed={tunnel => set({ tunnel })} check={p.tunnels} other={p.remote && (() => openSec('remote'))} />}
@@ -3392,7 +3392,7 @@ export function SettingsPage(p: {
                         <option value="off">Off</option>
                         <option value="rightOption">Hold Right Option</option>
                       </select>
-                      <Says title="Push to talk" hint="Hold Right Option in any app: the pill opens and records; let go and it sends. A quick tap does nothing. If you hold Right Option for accents or shortcuts (⌥← to jump a word), leave it off. Never in Quiet or Recording mode" />
+                      <Says title="Push to talk" hint="Hold Right Option in any app: the pill opens and records; let go and it sends. A quick tap does nothing. A key with it (⌥← to jump a word, an accent) cancels it in Laki, and in other apps once Accessibility allows Laki's key watch; otherwise, if you hold Right Option for those, leave it off. Never in Quiet or Recording mode" />
                     </label>
                   )}
                   <Switch className="switch-row" on={s.voice?.answers !== false} onChange={on => set({ voice: { ...s.voice, answers: on ? undefined : false } })}>

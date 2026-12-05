@@ -986,7 +986,9 @@ export const setFront = (on: boolean) => on !== front && ((front = on), on && (f
 const fnFocus = () => (wc => !!wc && fnWant.has(wc))(BrowserWindow.getFocusedWindow()?.webContents)
 const FN_JXA = `ObjC.import('Cocoa'); const a = $.NSApplication.sharedApplication; a.setActivationPolicy($.NSApplicationActivationPolicyProhibited)
 let was = 0; const say = f => { const n = (f & ${FN_MASK} ? 1 : 0) | (f & ${R_ALT_MASK} && !(f & ${OTHER_MASK}) ? 2 : 0); if (n !== was) { was = n; console.log(n) } }
-say(Number($.NSEvent.modifierFlags)); $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler($.NSEventMaskFlagsChanged, e => say(Number(e.modifierFlags))); a.run`
+say(Number($.NSEvent.modifierFlags)); $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler($.NSEventMaskFlagsChanged, e => say(Number(e.modifierFlags)))
+try { ObjC.import('ApplicationServices'); if ($.AXIsProcessTrusted()) $.NSEvent.addGlobalMonitorForEventsMatchingMaskHandler($.NSEventMaskKeyDown, () => was & 2 && console.log('k')) } catch (e) {}
+a.run`
 const fnWant = new Set<Electron.WebContents>()
 let fnProc: ChildProcess | null = null
 let fnFails = 0 // quick exits in a row: at 3 it waits until Laki is in front again (osascript refused, say)
@@ -1004,6 +1006,10 @@ function fnWatch() {
     const lines = buf.split('\n')
     buf = lines.pop() ?? ''
     for (const l of lines) {
+      if (l === 'k') {
+        holdFlag(true, undefined, true) // a key with Right Option held, in another app (holdKey)
+        continue
+      }
       if (!/^[0-3]$/.test(l)) continue // JXA's console.log is stderr
       const n = Number(l)
       const d = n ^ flags
@@ -1018,14 +1024,16 @@ function fnWatch() {
 }
 // Q15: hold Right Option to talk (Settings › Voice › Talk key, a Mac's): held HOLD_MS (a tap isn't), the talk pill
 // opens recording; let go, it stops and sends, as the key's second press would (a conversation's pill goes on: its own
-// turns). A pill already open stays as it is. ponytail: an accent or a shortcut (⌥←) with Right Option held past
-// HOLD_MS opens the pill too (flagsChanged sees no other key; a key monitor needs Input Monitoring): the hint says so
+// turns). A pill already open stays as it is. A key with it (⌥←, an accent) is a shortcut's: the hold does nothing,
+// its pill closed unsent (holdStep's key): Laki's own windows say so (holdKey, index.ts' before-input-event), another
+// app's only through the watch's key monitor, which macOS feeds only with Accessibility allowed. ponytail: without it,
+// a chord in another app held past HOLD_MS still opens the pill (flagsChanged sees no other key): the hint says so
 // (shared/hold.ts holdStep decides; this keeps its timer and does what it says)
 let holdT: NodeJS.Timeout | undefined
 let hold: Hold = {}
-function holdFlag(down: boolean, timer?: true) {
-  clearTimeout(holdT)
-  const r = holdStep(hold, { down, now: Date.now(), pillOpen: !!talkW && !talkW.isDestroyed(), ready: talkReady, convo: !!floats.talkConvo, ...(timer && { timer }) })
+function holdFlag(down: boolean, timer?: true, key?: true) {
+  if (!key) clearTimeout(holdT)
+  const r = holdStep(hold, { down, now: Date.now(), pillOpen: !!talkW && !talkW.isDestroyed(), ready: talkReady, convo: !!floats.talkConvo, ...(timer && { timer }), ...(key && { key }) })
   hold = r.s
   if (r.did === 'arm') holdT = setTimeout(() => holdFlag(true, true), HOLD_MS)
   else if (r.did === 'open') talk()
@@ -1033,6 +1041,9 @@ function holdFlag(down: boolean, timer?: true) {
   else if (r.did === 'send') talkW!.webContents.send('talk-key')
 }
 app.on('will-quit', () => fnProc?.kill()) // Hold Right Option keeps it on with no window: never left behind
+// a key in one of Laki's windows while Right Option is held for talk (armed: its flag down): not a modifier, so a chord
+const MODS = new Set(['Alt', 'AltGraph', 'Shift', 'Control', 'Meta', 'CapsLock', 'Fn', 'FnLock', 'Hyper', 'Super', 'OS'])
+export const holdKey = (i: Electron.Input) => void (i.type === 'keyDown' && hold.downAt !== undefined && !MODS.has(i.key) && holdFlag(true, undefined, true))
 ipcMain.on('fn-watch', (e, on: unknown) => {
   if (!from(e, 'new', 'ai')) return
   const wc = e.sender

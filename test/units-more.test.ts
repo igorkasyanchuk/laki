@@ -1984,3 +1984,47 @@ test("New workspace's drafts, one per project: the one slot from before moved in
   assert.ok(m.p2 && !m.p3, 'an edit keeps it')
   assert.deepEqual(draftsOf('not a map'), {}, 'a broken one: none')
 })
+
+// Settings › Security › With Laki closed: a secret turned on asks first (Touch ID: confirmOf's headlessAllow, the
+// call's; without it the window's ask), cancelled cleanly; off at once (shared/confirm.ts headlessToggle)
+test('a secret readable with Laki closed: turning one on asks (Touch ID, else a dialog), a no changes nothing; off at once', async () => {
+  const { confirmOf, headlessToggle } = await import('../src/shared/confirm.ts')
+  assert.equal(confirmOf('settingsSet', { allowHeadless: ['env:TOKEN'] }, { touchId: true, allowHeadless: [] }), 'headlessAllow')
+  assert.equal(confirmOf('settingsSet', { allowHeadless: ['env:TOKEN'] }, { touchId: true, allowHeadless: ['env:TOKEN', 'env:X'] }), undefined, 'fewer: none')
+  assert.equal(confirmOf('settingsSet', { theme: 'x' }, { touchId: true, allowHeadless: ['env:TOKEN'] }), undefined)
+  const run = async (name: string, on: boolean, allow: string[], touchId: boolean, yes: boolean) => {
+    let asked = 0
+    const set: string[][] = []
+    const sent: string[][] = []
+    const confirm = touchId ? async (n: string[]) => (sent.push(n), yes || Promise.reject(new Error('Not done: Touch ID'))) : undefined
+    await headlessToggle(name, on, allow, { confirm, ask: async () => (asked++, yes), set: n => void set.push(n) })
+    return { asked, set, sent }
+  }
+  assert.deepEqual(await run('env:A', true, ['env:B'], false, false), { asked: 1, set: [], sent: [] }, 'a no: nothing')
+  assert.deepEqual(await run('env:A', true, ['env:B'], false, true), { asked: 1, set: [['env:B', 'env:A']], sent: [] })
+  assert.deepEqual(await run('env:A', true, [], true, true), { asked: 0, set: [['env:A']], sent: [['env:A']] }, "Touch ID on: the call first (confirmOf's prompt), then the page's copy")
+  assert.deepEqual(await run('env:A', true, [], true, false), { asked: 0, set: [], sent: [['env:A']] }, 'Touch ID cancelled: the switch stays off')
+  assert.deepEqual(await run('env:B', false, ['env:A', 'env:B'], false, false), { asked: 0, set: [['env:A']], sent: [] }, 'off: at once')
+})
+
+// a menu closed while it still grows out of its control (motion.ts growBack, ui.tsx growFrom's growAt and growMs): back
+// from the size it got to, in that share of the 120 ms; grown, or a time it can't read: the whole way, as ever
+test('a menu closed mid-grow goes back from where it got to, in a shorter time; a grown one, the whole way', async () => {
+  const { growBack } = await import('../src/renderer/src/motion.ts')
+  const start = { transformOrigin: 'left top', scale: '0.2 0.5', clipPath: 'inset(0 round 4px / 2px)' }
+  const end = { transformOrigin: 'left top', scale: '1 1', clipPath: 'inset(-48px round 8px)' }
+  assert.deepEqual(growBack(start, end, 1000, 350, 1350), { frames: [end, start], duration: 120 }, 'grown')
+  assert.deepEqual(growBack(start, end, 1000, 350, 1344), { frames: [end, start], duration: 120 }, '98% and on: grown')
+  const early = growBack(start, end, 1000, 1000, 1300) // 30% of the way
+  assert.equal(early.frames[0].scale, '0.44 0.65', 'from 30% between its start and end, not from 1 1')
+  assert.equal(early.duration, 40, '36 ms: 40 at least')
+  assert.deepEqual(growBack(start, end, 1000, 350, 9999).frames[0], end, 'past its end: from its end')
+  const half = growBack(start, end, 1000, 350, 1175)
+  assert.deepEqual(half.frames[0], { ...end, scale: '0.6 0.75' }, 'its scale halfway between')
+  assert.equal(half.frames[1], start)
+  assert.equal(half.duration, 60)
+  assert.equal(growBack(start, end, 1000, 350, 1001).duration, 40, '40 ms at least')
+  assert.equal(growBack(start, end, 1000, 350, 1000).frames[0].scale, '0.2 0.5', 'not grown at all: from its start')
+  assert.deepEqual(growBack(start, end, NaN, 350, 1175), { frames: [end, start], duration: 120 }, 'no time: the whole way')
+  assert.equal(growBack({ ...start, scale: '0.5' }, end, 0, 100, 50).frames[0].scale, '0.75 0.75', 'one number: both')
+})

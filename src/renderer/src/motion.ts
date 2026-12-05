@@ -46,6 +46,17 @@ export function sweepNow(id: string, state: string | undefined): boolean {
 // in the layout (the side panel is in the flow: it only comes in)
 const LEAVES = '.menu-backdrop, .menu, .overlay, .tip, .toast'
 const OUT_MS = 120
+// a menu closed while it still grows (ui.tsx growFrom: its growAt, growMs): back from the size it got to (its scale that
+// far between the control's and its own), in that share of OUT_MS (40 ms at least), not a jump to full size first;
+// grown (98% and on), or a time it can't read: the whole way back, as ever
+type Frame = { transformOrigin?: string; scale?: string; clipPath?: string }
+export function growBack(start: Frame, end: Frame, at: number, ms: number, now = performance.now()): { frames: Frame[]; duration: number } {
+  const p = ms > 0 && Number.isFinite(at) ? Math.min(1, Math.max(0, (now - at) / ms)) : 1
+  if (p >= 0.98) return { frames: [end, start], duration: OUT_MS }
+  const [sx = 1, sy = sx] = String(start.scale ?? '1').split(' ').map(Number)
+  const mid = (a: number) => Math.round((a + (1 - a) * p) * 1000) / 1000
+  return { frames: [{ ...end, scale: `${mid(sx)} ${mid(sy)}` }, start], duration: Math.max(40, Math.round(OUT_MS * p)) }
+}
 export function exits(root: Node) {
   new MutationObserver(recs => {
     if (still()) return
@@ -61,8 +72,9 @@ export function exits(root: Node) {
         const grew = g.matches('.menu[data-grow]') ? g : g.querySelector<HTMLElement>('.menu[data-grow]')
         if (grew?.animate) {
           try {
-            const [start, end] = JSON.parse(grew.dataset.grow!) as Keyframe[]
-            grew.animate([end, start], { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' })
+            const [start, end] = JSON.parse(grew.dataset.grow!) as Frame[]
+            const back = growBack(start, end, Number(grew.dataset.growAt), Number(grew.dataset.growMs))
+            grew.animate(back.frames as Keyframe[], { duration: back.duration, easing: 'ease-in', fill: 'forwards' })
           } catch {} // a frame it can't read: the plain fade
         }
         g.inert = true

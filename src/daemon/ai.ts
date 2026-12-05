@@ -1316,7 +1316,7 @@ function secretFile(data: string, ext: string) {
 }
 // claude's instructions (Laki AI's, your memory in them): in a 0600 file of secretFile's when it takes
 // --append-system-prompt-file (agentCli's claudeNoteFile), else as text on argv
-function sysArgs(text: string): { args: string[]; file?: string } {
+export function sysArgs(text: string): { args: string[]; file?: string } {
   if (!claudeNoteFile()) return { args: ['--append-system-prompt', text] }
   const file = secretFile(text, 'md')
   return { args: ['--append-system-prompt-file', file], file }

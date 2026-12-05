@@ -405,6 +405,25 @@ test("R12: an agent that isn't installed ends its tab with 127 (the strip's sign
   await until(async () => (await rig.tab(ws.id)).status !== 'exited', 'it runs', 20000)
 })
 
+test("a Mac's install from before Frosted, on Classic: the view asks once (askFrosted); answered or another design, never again", async t => {
+  if (process.platform !== 'darwin') return t.skip('a Mac only')
+  const rig = await fresh(t, { env: { LAKI_TEST_ASK_FROSTED: '1' } })
+  assert.equal((await rig.rpc('state')).askFrosted, undefined, 'a new data folder: not asked')
+  await rig.stop()
+  await rig.start() // now an install from before, its design unset (Classic)
+  assert.equal((await rig.rpc('state')).askFrosted, true)
+  await rig.rpc('settingsSet', { design: 'cards' })
+  assert.equal((await rig.rpc('state')).askFrosted, undefined, 'another design: not asked while it is')
+  await rig.rpc('settingsSet', { design: 'classic' })
+  assert.equal((await rig.rpc('state')).askFrosted, true)
+  await rig.rpc('settingsSet', { frostedAsked: true }) // Keep Classic
+  assert.equal((await rig.rpc('state')).askFrosted, undefined)
+  await rig.stop()
+  await rig.start()
+  assert.equal((await rig.rpc('state')).askFrosted, undefined, 'asked once')
+  assert.equal((await rig.rpc('state')).settings.design, 'classic')
+})
+
 test('U1, U2: a new install starts small (Labs off, no achievements game); one from before keeps its pages', async t => {
   const rig = await fresh(t)
   assert.equal((await rig.rpc('state')).settings?.labs, undefined) // a test's daemon: left alone
@@ -424,7 +443,7 @@ test('U1, U2: a new install starts small (Labs off, no achievements game); one f
   assert.deepEqual([s.railHide, s.railColors], [['board', 'browsers'], { schedules: 'red', desk: 'lime', ai: 'pink' }]) // the rail: Board and Browser in More, three colors
   assert.deepEqual(s.achievements, { off: true })
   assert.deepEqual([s.theme, s.themeAuto, s.themeLight, s.themeDark], ['laki', true, 'laki-light', 'laki']) // B2: Laki's own pair, as the system is
-  assert.equal(s.design, process.platform === 'darwin' ? 'frosted' : undefined) // a Mac's window: the Frosted design
+  assert.deepEqual([s.design, s.diffLook, s.frostedAsked], process.platform === 'darwin' ? ['frosted', 'quiet', true] : [undefined, undefined, undefined]) // a Mac's window: the Frosted design, its Quiet diffs, never asked
   assert.equal(s.accent, undefined) // in Laki's orange: macOS's accent color only when picked
   // U10: the base from origin, the row's next-step chip, memory compaction off, no notification as a turn finishes
   assert.deepEqual([s.syncBase, s.rowMarks, s.memoryCompact, s.notifyOn], ['origin', { step: true }, { on: false }, { done: false }])

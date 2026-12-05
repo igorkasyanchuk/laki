@@ -851,6 +851,12 @@ export function same(a: string, b: string | undefined) {
 const DEVICE_COOKIE = '__Host-laki-device'
 const PAIR_MS = 10 * 60e3
 const stable = (r: RemoteRun) => !!(r.host || r.via)
+// a quick tunnel's page waits for an Allow on the Mac (main.ts' quickAsk) before anything of Laki's reaches it, once
+// per page token (the link opens once, into one tab): its reconnects aren't asked again, a restart's are. A test's
+// daemon only with LAKI_TEST_QUICK_ASK=1
+let quickOk = ''
+export const quickHeld = () => !!remote && !stable(remote) && !!remote.access && remote.access !== quickOk && (!inRig() || process.env.LAKI_TEST_QUICK_ASK === '1')
+export const quickAllow = () => void (remote && (quickOk = remote.access))
 const deviceDays = () => (n => (Number.isInteger(n) && n >= 1 && n <= 90 ? n : 30))(Number(state.settings?.remoteDeviceDays))
 export const remoteDevices = (): RemoteDevice[] | undefined => (state.remoteDevices?.length ? state.remoteDevices.map(({ hash: _, push, pk, regUntil: __, ek: ___, ...d }) => ({ ...d, ...(push && { notify: true }), ...(pk && { passkey: true }) })) : undefined) // never its hash, its push keys or its passkey
 let gone: (ids: string[]) => void = () => {}
@@ -864,7 +870,7 @@ const cookieOf = (header: string | undefined) => {
   }
 }
 // its user agent in two words: what it is, its browser (shown, never trusted)
-const deviceName = (ua = '') => {
+export const deviceName = (ua = '') => {
   const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh|Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux|CrOS/.test(ua) ? 'Linux' : 'A device'
   const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ''
   return browser ? `${os} · ${browser}` : os

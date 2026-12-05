@@ -98,7 +98,11 @@ cookie on that origin, keeps only its SHA-256 hash (with a name from the user ag
 until when: 30 days unless you pick 1 to 90), and lets in a socket or a call that brings it from that origin only (the
 Origin check as ever). A link opens once; *Add a device* makes another, good for 10 minutes. Revoke drops a device's
 connections at once; a stop keeps the devices (nothing connects while it's off), *Forget devices* clears them. A new
-device is told on the Mac. A quick tunnel's page keeps one tab's token instead (its address changes each start). The
+device is told on the Mac. A quick tunnel's page keeps one tab's token instead (its address changes each start), and
+since no worker pins its code (it comes through the tunnel each load) it waits for an Allow in Laki's window first: a
+six-digit code from its connection's two salts shows on the page and on the card (they must match), and until you
+allow it, nothing of Laki's goes to it and every call (its socket's and `/rpc`) is refused; denied or unanswered in a
+minute, it's closed. Once per page token: its reconnects aren't asked again, a daemon restart's are. The
 page's token and the device tokens are never in the view, a log or `state.json` in clear.
 
 Wrong PINs no longer stop remote access by default (*After wrong PINs* › *Wait*; *Stop* is as before, so anyone with
@@ -267,12 +271,14 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
 - Laki's note to Codex at its start (what Laki is, how to use its CLI) goes as `-c developer_instructions=…` on its
   command line, which `ps` shows to every account on the machine: Codex 0.171 has no config key that takes a file of
   instructions (`model_instructions_file` replaces Codex's own prompt) and Laki never writes `~/.codex`. Your global
-  and project memory don't go there: they're in a 0600 file of the tab's (`<data>/codex/notes/<tab>.md`, gone as the tab
-  closes) that the note names for Codex to read. Laki AI's Codex likewise: Laki's own instructions on argv, yours (Your
+  and project memory and a profile's own system prompt don't go there: they're in a 0600 file of the tab's
+  (`<data>/codex/notes/<tab>.md`, gone as the tab closes) that the note names for Codex to read (on an SSH host the
+  profile's system prompt goes on the host's command line). Laki AI's Codex likewise: Laki's own instructions on argv, yours (Your
   instructions, a spec's or extension's chat) in a 0600 file gone as each call ends, and a one-off ask's prompt (a
-  project's memory in some) on its stdin. A profile's own system prompt still goes on argv. Claude Code gets it in a 0600 file of the tab's (`--append-system-prompt-file`, gone as the tab
+  project's memory in some) on its stdin. Claude Code gets it in a 0600 file of the tab's (`--append-system-prompt-file`, gone as the tab
   closes) when its `--help` names that flag (read once per installed version), and Laki AI's claude the same, its file
-  gone as each call ends; an older claude gets it on its command line (`--append-system-prompt`). OpenCode and Pi get
+  gone as each call ends; an older claude gets it on its command line (`--append-system-prompt`). A side chat's question
+  goes to its `claude -p` on stdin, never its command line. OpenCode and Pi get
   it in a file too. A project on an SSH host gets none of it.
 - An agent can change only how Laki looks and is laid out: the theme, fonts, the accent, corners, density, glass,
   icons, the sidebar's rows, the rail, where the tabs are, the status bar, saved layouts and the Reader's switch

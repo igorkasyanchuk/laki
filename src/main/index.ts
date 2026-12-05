@@ -19,7 +19,7 @@ import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
 import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import './agentBrowser.ts' // its IPC (browse): registered as it loads
-import { guardFloat, pin, talk, voice } from './floater.ts'
+import { guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
 import { addCard, type Card, cards, cardWin, dropCards, sendCards } from './cards.ts'
 import { appMenu, badgeClear, keysNow, quietOn, tray, trayIcon, trayMenu, trayNow } from './menu.ts'
@@ -163,6 +163,7 @@ function googleSignIn(wc: Electron.WebContents) {
 }
 app.on('web-contents-created', (_e, wc) => {
   if (wc.session === session.fromPartition(BROWSER)) googleSignIn(wc)
+  wc.on('before-input-event', (_e, i) => holdKey(i)) // Q15: a key with Right Option held for talk is a chord, not talk
   wc.on('will-attach-webview', (e, prefs, params) => {
     delete prefs.preload
     Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, experimentalFeatures: false }) // whatever the tag's webpreferences said

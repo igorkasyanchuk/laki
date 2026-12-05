@@ -2,6 +2,7 @@
 // recorded run's, else you pick it; kept out of at once, stats and notifications. workflow.ts' simStart, simWork
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
 
@@ -146,4 +147,64 @@ test('W7: a recorded run replays to the same end; a simulation takes no place in
   await assert.rejects(rig.rpc('flowStart', { workflow: 'other', project: p.id, simulate: { from: real.id } }), new RegExp(`run ${real.id} is Replay's, not Other's`))
   // only the real run in the stats
   assert.equal((await rig.rpc('flowList', {})).find((w: any) => w.id === 'replay').stats.runs, 1)
+})
+
+test('dryRun: Simulate by another name: no workspace, command, request or action; what each would be sent, filled in and masked', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  let hits = 0
+  const srv = createServer((_q, res) => (hits++, res.end('{}'))).listen(0, '127.0.0.1')
+  t.after(() => srv.close())
+  await new Promise(ok => srv.once('listening', ok))
+  const at = `http://127.0.0.1:${(srv.address() as { port: number }).port}`
+  await rig.rpc('settingsSet', { workflows: true, env: { HOOK_KEY: 'fake-secret-9f8e7d6c5b' } })
+  const text = `# Ship it
+Builds, tells, ships.
+
+runs in: worktree
+
+## start
+input: task
+next: build
+
+## build
+run: touch built.txt && echo {{task}}
+ok: hook
+fail: bad
+
+## hook
+webhook: ${at}/hook
+> {"task": "{{task}}"}
+ok: ship
+error: bad
+
+## ship
+action: ship · ask first: no
+> {{task}}
+ok: done
+error: bad
+
+## done
+end: success
+
+## bad
+end: failed
+`
+  await rig.rpc('flowSave', { id: 'ship', text })
+  const before = (await rig.rpc('state')).workspaces.length
+  const sim = await rig.rpc('flowStart', { workflow: 'ship', project: p.id, task: 'cart API_TOKEN=fake-tok-1234567 fake-secret-9f8e7d6c5b', dryRun: true, simulate: { answers: { build: 'ok', hook: 'ok', ship: 'ok' } } }) // the ways it goes, as given
+  const r = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: sim.id })), 'it ends')
+  assert.equal(r.trigger, 'simulate')
+  const asks = await rig.rpc('flowStart', { workflow: 'ship', project: p.id, task: 'x', dryRun: true })
+  assert.equal((await until(async () => (x => x.status === 'waiting' && x)(await rig.rpc('flowGet', { id: asks.id })), 'none given: it asks')).wait.kind, 'sim')
+  assert.deepEqual(r.decisions.map((d: any) => `${d.block}:${d.exit}`), ['start:next', 'build:ok', 'hook:ok', 'ship:ok'])
+  const sent = Object.fromEntries(r.sim.sent.map((x: any) => [x.block, x.what]))
+  assert.match(sent.build, /^\$ touch built\.txt && echo cart API_TOKEN=••••/, 'filled in, the secret masked')
+  assert.match(sent.hook, new RegExp(`^POST ${at}/hook`))
+  const said = JSON.stringify([r.sim.sent, r.log.slice(1)]) // the first line is the task as you gave it
+  assert.ok(!said.includes('fake-tok-1234567') && !said.includes('fake-secret-9f8e7d6c5b'), `no secret in what it would send, or its log of it: ${said}`)
+  assert.equal((await rig.rpc('state')).workspaces.length, before, 'no worktree')
+  assert.equal(hits, 0, 'no request')
+  assert.ok(!existsSync(`${rig.repo}/built.txt`), 'no command')
+  assert.equal((await rig.rpc('state')).tabs.length, 0)
 })

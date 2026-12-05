@@ -63,6 +63,7 @@
 .wf-node .t { margin-top: 5px; font-weight: 600; font-size: var(--fs-3); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 26px; }
 .wf-node .s { margin-top: 3px; font: 10.5px/1.2 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wf-node .tries { position: absolute; top: 6px; right: 9px; font: 10px var(--mono); color: var(--muted); }
+.wf-node .wf-took { position: absolute; top: 100%; left: var(--sp-3); margin-top: var(--sp-1); font: var(--fs-1)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; pointer-events: none; } /* a run's: the block's time and cost */
 .wf-node .badge { position: absolute; top: -8px; right: -8px; width: 19px; height: 19px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; font: 700 10.5px/1 var(--ui-font); color: var(--bg); border: 2px solid var(--bg); }
 .wf-node[data-state='running'] { border-color: var(--running); }
 .wf-node[data-state='running']::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--running) 25%, transparent); opacity: 0; will-change: opacity; animation: wf-pulse 1.4s ease-in-out infinite; }

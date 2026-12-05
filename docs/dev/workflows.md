@@ -265,7 +265,8 @@ Stats (`state.flowStats`, by `agentKey`; `FlowStats` in shared/workflow.ts): `fi
 refusal isn't a run) counts `total`, keeps the last `STATS_RECENT` 50 (`at`, `status`, `ms`, `cost`: `r.cost`, what the
 run's AI calls, decisions and agents' turns cost, `Got.cost` from `llmSend`/`decideSend` added up in `sent()`, each
 turn's through `counted`) and `fails` in a row (done starts over, stopped leaves it); the `PAUSE_AFTER`th (5) failed one in a row whose
-trigger is `event ` or `schedule ` (not `try `) sets `paused` (`why`), broadcasts `flow` `kind: 'paused'` (`wf`, `text`;
+trigger is `event ` or `schedule ` (not `try `) sets `paused` (`why`; `auto`, `name`, `run`: the view's `pausedFlows`,
+shared `pausedFlows`, Needs you's card with *View last run* and *Turn back on*), broadcasts `flow` `kind: 'paused'` (`wf`, `text`;
 App: a notification, a toast with *Turn on again*), `flowPhone`s and bumps `flowFiles.at`. Paused: the listener refuses
 its events (after hops), `flowStart` an `event `/`schedule ` trigger (the schedule's failed run says so); Run, the CLI
 and MCP start it. `flowPause` (`on`: clears `paused` and `fails`; refused from an agent, `CALLER`; the CLI's `laki flow
@@ -370,7 +371,9 @@ run (`flowAnswer`: `leave` with `you`). `leave`, max, retries (at once: no wait)
 own. Out of: `going` (at once, the queue), `tally`, `spend`, `ask`'s broadcast and `flowAsk`, and `finish`'s
 `flow.ended`, broadcast, push, `scheduleFlowEnded` and `tidy`; core's `goingNow` (When done) too. The editor's
 *Simulate* (`StartRun` `sim`: the workflow's runs to replay, *Its ways*), RunView's *simulated* and *Would send* tab
-(by block and visit), the index row's *(simulated)*. The CLI's `--simulate [--from <run>] [--answer block=exit…]`
+(by block and visit), the index row's *(simulated)*; Run's sheet's *Simulate* too, and `flowStart`'s `dryRun` (the
+CLI's `--dry-run`) is `simulate: {}`. What each would be sent is `scrub`bed and `redact`ed. A decision's `usd` is its
+span's cost: RunView's badge under each block (its visits' time and cost; *simulated*). The CLI's `--simulate [--from <run>] [--answer block=exit…]`
 waits until it ends or asks, prints the path and what each would be sent; exit 0 at done. `test/workflow-simulate.test.ts`.
 An SSH host's workspace runs a run block there (`onHost`: ssh on the host's connection, `sh -s` with hosts.ts
 `hostScript` on its stdin: its folder, the project's env and the run's values exported, quoted as data; not this Mac's

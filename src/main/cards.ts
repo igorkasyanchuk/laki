@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process'
 import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { cardPick } from '../shared/talk.ts'
+import { inboxCards } from '../shared/tray.ts'
 import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { tray } from './menu.ts'
 
@@ -120,18 +121,6 @@ const inboxSender = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => 
 export const inboxHide = () => ((inboxShow = false), inboxWin?.isDestroyed() || inboxWin?.hide())
 export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, { ...inboxSum, ...(floats.cloudVoice === true && { voice: true }) }) // voice: as it is now (Settings › Voice changes no badge)
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
-// each item as a card; diff (an Edit's or Write's, cut), explain (a command's ?) and each choice's scope (the card warns on a
-// broad one) as the cards on screen have them. was: the list before, its explanations kept for the same ask
-export function inboxCards(items: unknown, was: Card[] = []): Card[] {
-  return (Array.isArray(items) ? items : []).slice(0, 15).flatMap((i): Card[] => {
-    if (!i || typeof i !== 'object' || typeof i.tab !== 'string') return []
-    const ask = i.kind === 'ask'
-    const actions = ask && Array.isArray(i.options) ? i.options.slice(0, 9).filter((o: { n?: unknown; label?: unknown }) => Number.isInteger(o?.n) && typeof o.label === 'string').map((o: { n: number; label: string; scope?: unknown }) => ({ text: o.label.slice(0, 80), n: o.n, label: o.label, ...(typeof o.scope === 'string' && o.scope && { scope: o.scope.slice(0, 600) }) })) : []
-    const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : i.kind === 'done' ? 'ok' : 'info', ...(i.kind === 'done' && { reply: true }), at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...(ask && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }) }
-    const old = c.explain && c.askAt ? was.find(x => x.key === c.key && x.askAt === c.askAt && x.said) : undefined // the same ask's, a ? under way too: its answer finds it (ask-explain)
-    return [old ? { ...c, said: old.said } : c]
-  })
-}
 export function inboxOpen() {
   if (inboxWin?.isVisible() || Date.now() - inboxHid < 300) return inboxHide() // its second click closes it
   inboxShow = true

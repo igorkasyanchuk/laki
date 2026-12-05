@@ -243,7 +243,17 @@ export type WorkflowItem = Workflow & { source: WorkflowSource; project?: string
 // (an event, a schedule), so events and schedules don't start it until you turn it on again (flowPause)
 export const PAUSE_AFTER = 5
 export const STATS_RECENT = 50
-export type FlowStats = { total: number; recent: { at: number; status: FlowStatus; ms: number; cost?: number; unknown?: true /* agents it couldn't price (uncounted): its cost isn't whole */ }[]; fails: number; paused?: { at: number; why: string } }
+export type FlowStats = { total: number; recent: { at: number; status: FlowStatus; ms: number; cost?: number; unknown?: true /* agents it couldn't price (uncounted): its cost isn't whole */ }[]; fails: number; paused?: { at: number; why: string; auto?: true /* its own failed runs paused it (tally): Needs you's card, its name and that run */; name?: string; run?: string } }
+// Needs you's cards: the workflows their failed runs paused (tally's auto; not one you paused or imported off), by
+// their stats' key (workflow.ts agentKey: source:project:id); gone once it's on again (flowPause drops paused)
+export type PausedFlow = { id: string; source: WorkflowSource; project?: string; name: string; why: string; at: number; run?: string }
+export const pausedFlows = (stats: Record<string, FlowStats> = {}): PausedFlow[] =>
+  Object.entries(stats).flatMap(([k, st]) => {
+    const p = st.paused
+    const m = /^([^:]+):([^:]*):(.+)$/.exec(k)
+    if (!p?.auto || !m) return []
+    return [{ id: m[3], source: m[1] as WorkflowSource, ...(m[2] && { project: m[2] }), name: p.name ?? m[3], why: p.why, at: p.at, ...(p.run && { run: p.run }) }]
+  }).sort((a, b) => b.at - a.at)
 // the list's: runs, ok (done of the last 30 days' ended ones, 0 to 1), ms (done ones' median), cost (the average a run
 // spent, when any did), fails (failed in a row), paused
 export type FlowStatsView = { runs: number; ok?: number; ms?: number; cost?: number; fails?: number; paused?: { at: number; why: string }; past?: Past }
@@ -1242,7 +1252,7 @@ export type FlowStatus = 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 
 export const FLOW_ENDED: FlowStatus[] = ['done', 'stopped', 'failed']
 // a run of this workflow: a project's only in that project (two repos may each have a review.md)
 export const runOf = (r: { workflow: string; source: WorkflowSource; project: string }, w: { id: string; source: WorkflowSource; project?: string }) => r.workflow === w.id && r.source === w.source && (w.source !== 'project' || r.project === w.project)
-export type Decision = { at: number; block: string; exit: string; why: string; ms?: number; you?: boolean; bad?: boolean }
+export type Decision = { at: number; block: string; exit: string; why: string; ms?: number; usd?: number /* its visit's cost (its span's) */; you?: boolean; bad?: boolean }
 // what a run waits on: an ask (yours, a confirm before an outward action, a stuck block), an agent's turn, a command,
 // a wait block, a usage limit, your Resume; sim: a simulated block's way, yours to pick (W7)
 export type FlowWait =

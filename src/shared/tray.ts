@@ -3,7 +3,8 @@
 // draws all four to PNGs. The renderer works out the state from its view (stateOf) and sends it with the badge.
 import { askScope, optLabel } from './ask.ts'
 import { counted, heard } from './nextStep.ts'
-import type { DigestRow, TabView, View } from './types.ts'
+import type { Card } from '../main/cards.ts'
+import type { DigestRow, TabView, TurnChanges, View } from './types.ts'
 
 export const TRAY_STATES = ['idle', 'working', 'waiting', 'blocked'] as const
 export type TrayState = (typeof TRAY_STATES)[number]
@@ -144,6 +145,27 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: str
     .filter(t => t.done && t.status !== 'running' && t.status !== 'waiting')
     .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
     .slice(0, INBOX_DONE)
-    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done' }))
+    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }) }))
   return [...asks, ...working, ...done]
+}
+
+// a finished turn's files for its Inbox card (above its Reply): a line in all, then one a file, the first 12
+// ponytail: names and counts only (the view has no hunks); a snippet would need the daemon's git diff per turn
+export const changesText = (c: TurnChanges) => {
+  const l = c.files.slice(0, 12)
+  return [`${c.n} file${c.n === 1 ? '' : 's'} · +${c.add} −${c.del}`, ...l.map(f => `${f.status} ${f.path}  +${f.add} −${f.del}`), ...(c.n > l.length ? [`… ${c.n - l.length} more`] : [])].join('\n').slice(0, 4000)
+}
+const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
+// the Inbox's items as main's cards (cards.ts), checked: each item as a card; diff (an Edit's or Write's, a finished
+// turn's files; cut), explain (a command's ?) and each choice's scope (the card warns on a
+// broad one) as the cards on screen have them. was: the list before, its explanations kept for the same ask
+export function inboxCards(items: unknown, was: Card[] = []): Card[] {
+  return (Array.isArray(items) ? items : []).slice(0, 15).flatMap((i): Card[] => {
+    if (!i || typeof i !== 'object' || typeof i.tab !== 'string') return []
+    const ask = i.kind === 'ask'
+    const actions = ask && Array.isArray(i.options) ? i.options.slice(0, 9).filter((o: { n?: unknown; label?: unknown }) => Number.isInteger(o?.n) && typeof o.label === 'string').map((o: { n: number; label: string; scope?: unknown }) => ({ text: o.label.slice(0, 80), n: o.n, label: o.label, ...(typeof o.scope === 'string' && o.scope && { scope: o.scope.slice(0, 600) }) })) : []
+    const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : i.kind === 'done' ? 'ok' : 'info', ...(i.kind === 'done' && { reply: true }), at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...((ask || i.kind === 'done') && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }) }
+    const old = c.explain && c.askAt ? was.find(x => x.key === c.key && x.askAt === c.askAt && x.said) : undefined // the same ask's, a ? under way too: its answer finds it (ask-explain)
+    return [old ? { ...c, said: old.said } : c]
+  })
 }

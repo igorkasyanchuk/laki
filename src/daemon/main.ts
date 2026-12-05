@@ -1,32 +1,27 @@
 // The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only:
 // POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws?token=<token>. The token lives in
 // <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
-import { ART_PICK } from '../shared/artPick.ts'
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { chmodSync, closeSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
+import { createServer, type IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
-import { dirname, extname, join, normalize, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
 import { aiHooks, aiResume, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
 import { planChat } from '../shared/plans.ts'
-import { readCapped, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
+import { readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
 import { aiTotals, API, HIDDEN, isAgent, isHiddenEvent, MASK, masked, maskSettings, neverAsks, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
-import { manifestOf } from '../shared/pwa.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
-import { getPublic } from './netAddr.ts'
 import { type Sent, viewDiff } from '../shared/viewPatch.ts'
-import { artBlocked, artCsp, artHostOk } from '../shared/artHosts.ts'
 import * as core from './core.ts'
 import { folderMove } from './folderMove.ts'
 import { outFetch, outProxyOk } from './outProxy.ts'
@@ -52,8 +47,10 @@ import * as prMod from './pr.ts'
 import * as filesMod from './files.ts'
 import * as remoteMod from './remote.ts'
 import * as e2e from './e2e.ts'
-import { pinDecide, type Pins, pinPrint } from '../shared/pins.ts'
-import { activity, activityList, clip80 } from './remoteLog.ts'
+import { confirmCode } from '../shared/pins.ts'
+import { activity, activityList } from './remoteLog.ts'
+import { deviceName, remoteLine } from './remoteLine.ts'
+import { artifactAllow, artifactHosts, artifactPage, imgPage, page, pinBad, pinsNow, PWA, pwaPage, webhookOk } from './pwaServe.ts'
 import { agentDid, agentLogOf } from './agentLog.ts'
 import { agentCalls, toolCount, toolDaysSave } from './toolDays.ts'
 import { CONFIRM, confirmKnown, confirmOf, type ConfirmWhat, TICKET_MS } from '../shared/confirm.ts'
@@ -89,7 +86,7 @@ import { gatedBrowse, gateLog } from './browserGate.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
 import { flowAnswer, flowEvent, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave } from './workflow.ts'
-import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, urlKeyOk, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
+import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep, windowFor } from './device.ts'
 import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
@@ -266,313 +263,6 @@ const ipOf = (req: IncomingMessage) => {
 const farWho = (req: IncomingMessage) => (String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() || String(req.headers['cf-connecting-ip'] ?? '').trim() || req.socket.remoteAddress || '?').slice(0, 80)
 const hostOk = (h: string | undefined) => h === `127.0.0.1:${port}` || h === `localhost:${port}` || (!!h && h === (o => o && new URL(o).host)(remoteMod.remoteOrigin()))
 
-// the app's page, for remote access: the built renderer (out/renderer, next to the built daemon; from source, after a
-// build; LAKI_PAGE: that folder instead, as tests do). Its files hold no secrets: the token comes in the link.
-const here = dirname(fileURLToPath(import.meta.url))
-const pageDir = process.env.LAKI_PAGE || [join(here, '../renderer'), join(here, '../../out/renderer')].find(d => existsSync(join(d, 'assets'))) // built: from source, ../renderer is the dev page
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' }
-function page(path: string, res: ServerResponse) {
-  let file = ''
-  let body: Buffer | undefined
-  try {
-    file = pageDir ? normalize(join(pageDir, path === '/' ? 'index.html' : decodeURIComponent(path))) : ''
-    if (file.startsWith(pageDir + sep)) body = readFileSync(file) // nothing outside it
-  } catch {}
-  if (!body) {
-    res.writeHead(404, { 'content-type': 'text/plain' })
-    return res.end(pageDir ? 'not found' : 'no app page here: build it (npm run build)')
-  }
-  // the page itself never from the cache (a tab brought back, Back): it goes through Cloudflare's sign-in again, and
-  // doesn't load without one, its every other request turned away. A build's file with its content's hash in its name
-  // (assets/index-B3x_k9aZ.js) never changes: kept a year, never asked again
-  const html = extname(file) === '.html'
-  const hashed = /^\/assets\/[^/]+-[\w-]{8,}\.[a-z0-9]+$/i.test(path)
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': html ? 'no-store' : hashed ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' })
-  res.end(body)
-}
-
-// M4: the remote page as an app (docs/dev/remote.md): its manifest and service worker at a stable address only
-// (remoteMod.pwaOn: an installed app keeps its origin), its icons while remote access runs; 404 otherwise. The Laki
-// theme's colors
-const PWA_ICONS = new Set(['/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'])
-export const PWA = new Set([...PWA_ICONS, '/manifest.webmanifest', '/sw.js'])
-const MANIFEST = JSON.stringify(manifestOf()) // shared/pwa.ts: with its shortcuts (#new, #needs, #last)
-// the service worker: the static shell only (/assets/, the icons: network first, the cache when it fails), never the
-// API, the socket, /pin, /push, /tap or the page itself (no-store: it goes through the sign-in); a navigation with no
-// network (or a tunnel's 5xx: the Mac unreachable) gets the offline page. A push sets the icon's badge (its badge: nextStep.ts badgeOf) as it shows; a notification's action posts its tap to /tap; a click elsewhere opens the app.
-// Versioned by the page's build, so an update's assets replace the old ones
-const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Laki: offline</title><style>html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#171412;color:#ece6df;font:16px -apple-system,system-ui,sans-serif;text-align:center}p{color:#a39a90;max-width:20em;margin:8px auto 20px}button{font:inherit;padding:10px 18px;border-radius:10px;border:0;background:#ff7a45;color:#1a0f08}</style><main><h1>Offline: your Mac is not reachable</h1><p>Laki runs on your Mac. Wake it, check its connection and that remote access is on, then try again.</p><button onclick="location.reload()">Try again</button></main>`
-// #P1: the page itself came changed on the way (pinned, its hash differs): this instead, nothing of it run
-const CHANGED = OFFLINE.replace(/<title>.*<\/title>/, '<title>Laki: changed on the way</title>').replace(/<main>.*<\/main>/, "<main><h1>Stop: this page was changed on the way</h1><p>It isn't what your Mac serves: something between them (the tunnel's provider) changed it. Close this page, and use remote access again only once you know why.</p></main>")
-const swJs = () => `const CACHE = 'laki-shell-${(() => { try { return statSync(join(pageDir ?? '', 'index.html')).mtimeMs } catch { return 0 } })()}'
-const SHELL = ['/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
-const OFFLINE = ${JSON.stringify(OFFLINE)}
-const CHANGED = ${JSON.stringify(CHANGED)}
-// #P1 (pins.ts in shared): the daemon's list of the page's files, given in its sealed socket; LIST holds it and the cache
-// that has its files (laki-pin-<n>), the one switch point of a swap
-const META = 'laki-pins'
-const LIST = '/.laki-pins'
-const decide = (${pinDecide.toString()})
-let pins
-const pinsRead = () => (pins !== undefined ? Promise.resolve(pins) : caches.open(META).then(c => c.match(LIST)).then(r => (r ? r.json() : null)).then(p => (pins = p), () => (pins = null)))
-const hashOf = buf => crypto.subtle.digest('SHA-256', buf).then(d => btoa(String.fromCharCode(...new Uint8Array(d))))
-const tell = m => self.clients.matchAll({ includeUncontrolled: true }).then(cs => cs.forEach(c => c.postMessage(m)))
-let taking = Promise.resolve() // one take at a time: two pages' at once would leave a cache behind
-const pinsTakeOne = next => (taking = taking.then(() => pinsTake(next), () => pinsTake(next)))
-async function pinsTake(next) {
-  const old = await pinsRead()
-  if (old && old.v === next.v) return { swap: true, bad: [], same: true }
-  const was = old ? await caches.open(old.cache) : undefined
-  const had = was ? (await was.keys()).map(r => new URL(r.url).pathname) : []
-  const want = {}
-  for (const p of new Set(['/', ...had])) if (next.files[p]) want[p] = next.files[p] // what it had (and the page): the rest checked as it's asked for
-  const got = {}
-  const bodies = {}
-  const paths = Object.keys(want)
-  for (let i = 0; i < paths.length; i += 6)
-    await Promise.all(paths.slice(i, i + 6).map(async p => {
-      let r = was && old.files[p] === want[p] ? await was.match(p) : undefined
-      if (!r) r = await fetch(p, { cache: 'no-store', credentials: 'same-origin', redirect: 'error' }).catch(() => undefined)
-      if (!r || !r.ok) return
-      const buf = await r.arrayBuffer()
-      got[p] = await hashOf(buf)
-      bodies[p] = new Response(buf, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream' } })
-    }))
-  const d = decide(want, got)
-  if (!d.swap) return d
-  const name = 'laki-pin-' + Date.now()
-  const c = await caches.open(name)
-  for (const p of paths) await c.put(p, bodies[p])
-  pins = { v: next.v, files: next.files, cache: name }
-  await (await caches.open(META)).put(LIST, new Response(JSON.stringify(pins), { headers: { 'content-type': 'application/json' } }))
-  if (old) await caches.delete(old.cache)
-  return { ...d, replaced: !!old }
-}
-// a pinned path: its cached copy; one not cached yet only once the network's matches (cached then); a mismatch told
-async function pinned(r, path) {
-  const p = await pinsRead()
-  if (!p || !p.files[path]) return undefined
-  const c = await caches.open(p.cache)
-  const hit = await c.match(path)
-  if (hit) return hit
-  const res = await fetch(r, path === '/' ? { cache: 'no-store' } : {}).catch(() => undefined)
-  if (!res) return Response.error() // a listed one is never served unchecked
-  if (!res.ok) return res
-  const buf = await res.clone().arrayBuffer()
-  if ((await hashOf(buf)) !== p.files[path]) return tell({ pinBad: [path] }), Response.error()
-  await c.put(path, res.clone())
-  return res
-}
-// the page (/ only): what the network answered checked against the list, then the kept copy in its place
-async function pinnedPage(res) {
-  const p = await pinsRead()
-  if (!p || !p.files['/']) return res
-  const c = await caches.open(p.cache)
-  let kept = await c.match('/')
-  if (!kept) {
-    const buf = await res.arrayBuffer()
-    if ((await hashOf(buf)) !== p.files['/']) return tell({ pinBad: ['/'] }), new Response(CHANGED, { status: 409, headers: { 'content-type': 'text/html; charset=utf-8' } })
-    kept = new Response(buf, { headers: { 'content-type': 'text/html; charset=utf-8' } })
-    await c.put('/', kept.clone())
-  }
-  return new Response(kept.body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
-}
-self.addEventListener('message', e => {
-  const next = e.data && e.data.pins
-  if (!next || typeof next.v !== 'string' || !next.files || typeof next.files !== 'object') return
-  const port = e.ports && e.ports[0]
-  e.waitUntil(pinsTakeOne(next).then(d => port && port.postMessage(d), x => port && port.postMessage({ swap: false, bad: [], error: String(x) })))
-})
-self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && !k.startsWith('laki-pin')).map(k => caches.delete(k)))).then(() => self.clients.claim())))
-self.addEventListener('fetch', e => {
-  const r = e.request
-  const u = new URL(r.url)
-  if (r.method !== 'GET' || u.origin !== location.origin) return
-  const off = () => new Response(OFFLINE, { headers: { 'content-type': 'text/html; charset=utf-8' } })
-  // a navigation: the network's answer first (a sign-in's redirect, the tunnel's 5xx: the Mac unreachable); the page
-  // itself (/), pinned: the kept index.html in place of what came. Any other address (an artifact's page) as it came
-  if (r.mode === 'navigate') return e.respondWith(fetch(r).then(res => (res.status >= 500 ? off() : u.pathname === '/' && res.ok && res.type === 'basic' ? pinnedPage(res) : res), off))
-  if (!u.pathname.startsWith('/assets/') && !SHELL.includes(u.pathname)) return
-  e.respondWith(pinned(r, u.pathname).then(x => x || fetch(r).then(res => {
-    if (res.ok && res.type === 'basic' && !res.redirected) { const c = res.clone(); caches.open(CACHE).then(x => x.put(r, c)) }
-    return res
-  }).catch(() => caches.match(r).then(x => x || Response.error()))))
-})
-self.addEventListener('push', e => {
-  let d = {}
-  try { d = e.data ? e.data.json() : {} } catch {}
-  const n = navigator.setAppBadge && typeof d.badge === 'number' ? (d.badge > 0 ? navigator.setAppBadge(d.badge) : navigator.clearAppBadge()).catch(() => {}) : undefined // the icon's count: what waits for you
-  e.waitUntil(Promise.all([self.registration.showNotification(d.title || 'Laki', { body: d.body || '', tag: d.tag, renotify: !!d.tag, icon: '/icon-192.png', data: d, actions: (d.actions || []).map(a => ({ action: a.tap, title: a.title })) }), n]))
-})
-self.addEventListener('notificationclick', e => {
-  e.notification.close()
-  if (e.action) return e.waitUntil(fetch('/tap', { method: 'POST', body: e.action, credentials: 'same-origin' }))
-  const u = e.notification.data && e.notification.data.url // D4: remote access's link
-  if (typeof u === 'string' && u.startsWith('https://')) return e.waitUntil(clients.openWindow(u))
-  e.waitUntil(clients.matchAll({ type: 'window' }).then(l => (l[0] ? l[0].focus() : clients.openWindow('/'))))
-})
-`
-// #P1: the remote page's files and their SHA-256 (shared/pins.ts): / (index.html), assets/, the icons, the manifest and
-// sw.js as served; again once the page's build changes (index.html's mtime: an update while this daemon runs)
-let pinsMemo: { at: number; pins: Pins } | undefined
-remoteMod.pagePrint.fn = () => pinPrint(pinsNow()?.files['/'])
-export function pinsNow(): Pins | undefined {
-  if (!pageDir) return undefined
-  let at = 0
-  try {
-    at = statSync(join(pageDir, 'index.html')).mtimeMs
-  } catch {
-    return undefined
-  }
-  if (pinsMemo?.at === at) return pinsMemo.pins
-  const h = (b: Buffer | string) => createHash('sha256').update(b).digest('base64')
-  const files: Record<string, string> = { '/': h(readFileSync(join(pageDir, 'index.html'))), '/sw.js': h(swJs()), '/manifest.webmanifest': h(MANIFEST) }
-  const walk = (d: string, rel: string) => {
-    for (const f of readdirSync(d, { withFileTypes: true })) f.isDirectory() ? walk(join(d, f.name), `${rel}${f.name}/`) : f.isFile() && (files[`${rel}${f.name}`] = h(readFileSync(join(d, f.name))))
-  }
-  if (existsSync(join(pageDir, 'assets'))) walk(join(pageDir, 'assets'), '/assets/')
-  for (const p of PWA_ICONS) if (existsSync(join(pageDir, p))) files[p] = h(readFileSync(join(pageDir, p)))
-  pinsMemo = { at, pins: { v: h(JSON.stringify(Object.entries(files).sort())), files } }
-  return pinsMemo.pins
-}
-// #P1: a device's worker found a page file that isn't the one this Mac serves (pinned, its hash differs): the tunnel
-// changed it on the way. A notice with Stop remote access, once an hour
-let pinBadAt = 0
-function pinBad(device: string, bad: unknown) {
-  const paths = (Array.isArray(bad) ? bad : []).filter((p): p is string => typeof p === 'string').map(p => p.slice(0, 120)).slice(0, 5)
-  log(`remote access: device ${device}'s page found ${paths.join(', ') || 'a file'} changed on the way`)
-  if (Date.now() - pinBadAt < 3_600_000) return
-  pinBadAt = Date.now()
-  void Promise.resolve(alertShow({ title: "Remote access: the page was changed on the way", text: `A paired device got ${paths.join(', ') || 'a page file'} different from what this Mac serves: the tunnel's provider (or something between) may be altering it. The device refused it.`, choices: ['Stop remote access', 'Keep it on'] }, 'notice', 'Laki', undefined, ['Stop remote access']))
-    .then(a => (a as { choice?: string }).choice === 'Stop remote access' && remoteMod.remoteStop())
-    .catch(() => {})
-}
-function pwaPage(path: string, res: ServerResponse) {
-  const no = () => (res.writeHead(404, { 'content-type': 'text/plain' }), res.end('not found'))
-  if (PWA_ICONS.has(path)) return remoteMod.remoteOn() ? page(path, res) : no()
-  if (!remoteMod.pwaOn()) return no()
-  res.writeHead(200, path === '/sw.js' ? { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' } : { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache' })
-  res.end(path === '/sw.js' ? swJs() : MANIFEST)
-}
-
-// GET /artifact/<key>/<ws>/<path>: a file of a workspace's Artifacts for the app's viewer (an HTML report, its CSS,
-// scripts and pictures beside it: the key is in the path, so its relative links carry it). Sandboxed, an origin of its
-// own: it reads nothing of the daemon's or other files. S18: scripts, styles and fonts from three CDNs (Chart.js and the
-// like), pictures and media only from its folder, any other host once the user allows it (shared/artHosts.ts artCsp: for
-// this report, artifactAllow, in memory; always, settings.artifactHosts), so an agent's page can't put what it knows in
-// a picture's or a script's URL to a host of its choosing; artifactHosts tells the viewer what it blocked. fetch and
-// XHR only to its own folder here (connect-src by path), so a report reads the JSON beside it, never the workspace's
-// other artifacts. ponytail: 50 MB a file
-const ART_TYPES: Record<string, string> = { ...TYPES, '.htm': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.pdf': 'application/pdf' }
-// L7: an extension's https picture for the app window, whose CSP takes none from elsewhere (GitHub's avatars aside):
-// fetched here, https all the way, an image's type only, 10 MB at most; the key the view gives (imgKey). An SVG is a
-// picture in an <img> (no scripts); opened on its own, its CSP runs none either
-const IMG = /^image\/(png|jpe?g|gif|webp|avif|svg\+xml|x-icon|vnd\.microsoft\.icon)\b/i
-// an https address on the internet, by its name: no IP literal of this Mac or a private network, no localhost (the
-// picture proxy then checks what the name resolves to: netAddr.ts)
-const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.local|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|169\.254\.|0\.|\[)/i
-const webOk = (u: string) => URL.canParse(u) && (x => x.protocol === 'https:' && !PRIVATE_HOST.test(x.hostname))(new URL(u))
-// S5: Send test's address: on the internet (webOk), or this Mac's own relay (webhookUrl's http exception); a Test never
-// reaches your network's (a router's page, a NAS) with Laki's request. A bad URL: webhookUrl's own words
-const webhookOk = (u: unknown) => {
-  if (typeof u !== 'string' || !URL.canParse(u.trim())) return
-  const x = new URL(u.trim())
-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(x.hostname) && x.protocol === 'https:' && PRIVATE_HOST.test(x.hostname)) throw new Error("the webhook's address must be on the internet (or this Mac's own relay)")
-}
-async function imgPage(q: URLSearchParams, res: ServerResponse) {
-  const no = (code: number, text: string) => (res.writeHead(code, { 'content-type': 'text/plain' }), res.end(text))
-  if (!urlKeyOk(q.get('k') ?? '', 'img')) return no(401, 'bad key')
-  const u = q.get('u') ?? ''
-  if (!webOk(u)) return no(400, 'an https picture only')
-  try {
-    // redirects one at a time, each https and not this Mac's or the LAN's, by name and by address, each fetched at the
-    // address checked (a picture's link can't make the daemon ask them, nor a name that resolves to one: netAddr.ts)
-    let r: IncomingMessage | undefined
-    const signal = AbortSignal.timeout(15000)
-    for (let at = u, n = 0; n < 5; n++) {
-      try {
-        r = await getPublic(at, signal, { accept: 'image/*' })
-      } catch (e) {
-        if (/isn't on the internet/.test(String((e as Error).message))) return no(400, 'an https picture on the internet only')
-        throw e
-      }
-      const code = r.statusCode ?? 0
-      const to = code >= 300 && code < 400 && r.headers.location
-      if (!to) break
-      r.resume()
-      at = new URL(to, at).href
-      if (!webOk(at)) return no(502, 'not a picture')
-      r = undefined
-    }
-    const type = r?.headers['content-type'] ?? ''
-    const code = r?.statusCode ?? 0
-    if (!r || code < 200 || code > 299 || !IMG.test(type)) return r?.resume(), no(502, 'not a picture')
-    if (Number(r.headers['content-length']) > 10 << 20) return r.resume(), no(413, 'over 10 MB')
-    const { buf: body, cut } = await readCapped({ body: r }, 10 << 20)
-    if (cut) return r.destroy(), no(413, 'over 10 MB')
-    res.writeHead(200, { 'content-type': type, 'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'", 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' })
-    res.end(body)
-  } catch {
-    no(502, 'not reached')
-  }
-}
-
-// GET /worktree/<key>/<ws>/<path>: the same for a file of the workspace's worktree (View as page: a changed HTML file,
-// its relative CSS, scripts and pictures), under a key of its own. No connect-src at all: a page at the worktree's root
-// would have the whole of it as "its own folder", so its scripts fetch nothing (what it loads by a tag still loads), and
-// no CORS for its JSON (a JSON module would read any of the worktree's). Only at this Mac's own address: never through
-// remote access's tunnel, where the key in the path is all that would guard the source
-const artAllowed = new Map<string, string[]>() // a report's hosts allowed for it (Allow for this report), by artKeyOf; ponytail: until the daemon restarts, 500 at most
-const artKeyOf = (wt: boolean, ws: string, path: string) => `${wt ? 'worktree' : 'artifact'}\0${ws}\0${path}`
-const artHostsFor = (key: string) => [...new Set([...(core.state.settings?.artifactHosts ?? []).filter(artHostOk), ...(artAllowed.get(key) ?? [])])]
-// what a report's page loads that its CSP blocks (the viewer's bar), and the hosts it has now
-function artifactHosts(p: { ws?: unknown; path?: unknown; wt?: unknown }) {
-  const [ws, path, wt] = [String(p?.ws ?? ''), String(p?.path ?? ''), p?.wt === true]
-  const allowed = artHostsFor(artKeyOf(wt, ws, path))
-  if (!/\.html?$/i.test(path)) return { blocked: [], allowed }
-  const file = wt ? filesMod.worktreeFile(ws, path) : filesMod.artifactFile(ws, path)
-  if (statSync(file).size > 50 << 20) return { blocked: [], allowed }
-  return { blocked: artBlocked(readFileSync(file, 'utf8'), allowed), allowed }
-}
-// Allow for this report: these hosts in its page's CSP from now on (the viewer loads it again)
-function artifactAllow(p: { ws?: unknown; path?: unknown; wt?: unknown; hosts?: unknown }) {
-  const hosts = Array.isArray(p?.hosts) ? p.hosts : []
-  if (!hosts.length || hosts.length > 50 || !hosts.every(artHostOk)) throw new Error('hosts: names on the internet (cdn.example.com), 50 at most')
-  const key = artKeyOf(p?.wt === true, String(p?.ws ?? ''), String(p?.path ?? ''))
-  if (!artAllowed.has(key) && artAllowed.size >= 500) artAllowed.delete(artAllowed.keys().next().value!)
-  artAllowed.set(key, [...new Set([...(artAllowed.get(key) ?? []), ...hosts.map(h => h.toLowerCase())])])
-  return { allowed: artHostsFor(key) }
-}
-// pick: the viewer's Comment mode (#3): an HTML page with the picker added (shared/artPick.ts)
-function artifactPage(path: string, origin: string | undefined, host: string | undefined, res: ServerResponse, pick = false) {
-  const no = (code: number, text: string) => (res.writeHead(code, { 'content-type': 'text/plain' }), res.end(text))
-  const m = /^\/(?:artifact|worktree)\/([0-9a-f]+)\/([\w.-]+)\/(.+)$/.exec(path)
-  const wt = path.startsWith('/worktree/')
-  if (wt && host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return no(404, 'not there')
-  if (!m || !urlKeyOk(m[1], `${wt ? 'worktree' : 'artifact'}:${m[2]}`)) return no(401, 'bad key') // that workspace's key only
-  let body: Buffer
-  let file: string
-  try {
-    file = wt ? filesMod.worktreeFile(m[2], decodeURIComponent(m[3])) : filesMod.artifactFile(m[2], decodeURIComponent(m[3]))
-    if (statSync(file).size > 50 << 20) return no(413, 'over 50 MB')
-    body = readFileSync(file)
-  } catch {
-    return no(404, 'not there')
-  }
-  res.writeHead(200, {
-    'content-type': ART_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
-    // fetch: its own folder and under it (hostOk checked the host; a raw ; or , in the path can't add a directive), not
-    // the rest of the storage folder
-    'content-security-policy': (csp => (host && !wt ? `${csp}; connect-src ${host}${path.slice(0, path.lastIndexOf('/') + 1).replace(/[;,\s]/g, encodeURIComponent)}` : csp))(artCsp(artHostsFor(artKeyOf(wt, m[2], decodeURIComponent(m[3]))))),
-    'cache-control': 'no-store',
-    'referrer-policy': 'no-referrer',
-    'x-content-type-options': 'nosniff',
-    ...(origin === 'null' && !(wt ? /^(text\/html|application\/json)/ : /^text\/html/).test(ART_TYPES[extname(file).toLowerCase()] ?? '') && { 'access-control-allow-origin': 'null' }), // its page's module scripts and fonts: CORS loads, from its opaque origin (sandboxed: Origin null)
-  })
-  res.end(pick && /^text\/html/.test(ART_TYPES[extname(file).toLowerCase()] ?? '') ? Buffer.concat([body, Buffer.from(ART_PICK)]) : body)
-}
-
 // ---------- the API: same methods over HTTP and WebSocket
 
 // a call's params as the request has them (JSON): each read narrowed where it's used
@@ -590,9 +280,9 @@ const api = {
   projectClone: p => core.projectClone(p.url, p.into), // U7: yours only (FROM, AGENT_NO)
   projectNew: p => core.projectNew(p.name, p.into), // #10: yours only, as projectClone
   projectRm: async p => (await rmAsk(p, `remove the project ${core.findProject(String(p.id ?? '')).name}`, 'Its workspaces list, notes and settings in Laki go; the folder stays.'), core.projectRm(p.id)),
-  projectArchive: p => core.projectArchive({ project: p.project, on: p.on !== false }),
-  updateIdle: p => core.updateWhenIdle({ on: p.on, caller: p.caller }),
-  agentModels: p => agentModels({ agent: p.agent, preset: p.preset }),
+  projectArchive: (p: { project: string; on?: boolean }) => core.projectArchive({ project: p.project, on: p.on !== false }),
+  updateIdle: (p: In<typeof core.updateWhenIdle>) => core.updateWhenIdle({ on: p.on, caller: p.caller }),
+  agentModels: (p: In<typeof agentModels>) => agentModels({ agent: p.agent, preset: p.preset }),
   projectSet: p => inTurn(async () => (p?.config && typeof p.id === 'string' && (await envPreWrap({ projects: [{ id: core.findProject(p.id).id, config: p.config }] })), core.projectSet(p.id, p))), // its secret env values wrapped before its save (envKeys.ts)
   memoryAdd: p => core.memoryAdd({ ...p, tab: p.from?.tab ?? p.tab }), // an agent's (auto-memory), or --mine (yours: agentNo); by: the tab found by its process
   memoryRm: (p: In<typeof core.memoryRm>) => core.memoryRm(p), // an agent's only
@@ -700,11 +390,11 @@ const api = {
   hookRm: (p: In<typeof hookRm>) => hookRm(p),
   hookSecret: (p: In<typeof hookSecret>) => hookSecret(p),
   hookExpose: (p: In<typeof hookExpose>) => hookExpose(p),
-  tabSet: ({ from: _, ...p }) => core.tabSet(p), // from: whoCalls' (an agent names its own tab only: agentNo)
+  tabSet: ({ from: _, ...p }: In<typeof core.tabSet>) => core.tabSet(p), // from: whoCalls' (an agent names its own tab only: agentNo)
   settingsSet: ({ from: _, ...p }) => inTurn(async () => ('allowHeadless' in p && (p.allowHeadless = setHeadless(p.allowHeadless)), await envPreWrap({ settings: p }), core.settingsSet(outProxyOk(p)))), // from: whoCalls', not a setting; its secret env values wrapped before its save (envKeys.ts); With Laki closed's names first (keychain.ts setHeadless)
   storageInfo: () => core.storageInfo(), // Settings › General › Storage: its folder and size
   storageTidy: p => core.storageTidy(p.now), // tests move the clock
-  presetSave: async p => (await presetAsk(p), core.presetSave(p)), // laki preset: one profile; an agent's asked in the app first
+  presetSave: async (p: In<typeof core.presetSave>) => (await presetAsk(p), core.presetSave(p)), // laki preset: one profile; an agent's asked in the app first
   openIn: ({ from: _, ...p }) => core.openIn(p as Parameters<typeof core.openIn>[0]), // from: whoCalls' (agentNo: no file of an agent's opened by its default app)
   apps: () => core.apps(),
   termShells: (p: In<typeof core.termShells>) => core.termShells(p), // Settings › Terminal › Shell: the shells to pick from, the login one; check: one path checked (settingsSet's own check)
@@ -721,9 +411,9 @@ const api = {
   scriptLogs: () => scriptLogs(), // development mode's setup and teardown runs, the last 30 workspaces' (yours: AGENT_NO)
   progress: (p: In<typeof core.progress>) => core.progress(p),
   tabHandover: (p: In<typeof tabHandover>) => tabHandover(p), // a tab's Continue in Codex / Claude Code
-  turnDiff: p => (turnsSeen(p), turnDiff(p)), // Changes' This turn
+  turnDiff: (p: In<typeof turnDiff>) => (turnsSeen(p), turnDiff(p)), // Changes' This turn
   turnUndo: async p => (r => (core.streakReset(core.state.tabs.find(x => x.id === p?.tab)?.workspace ?? '', 'a turn undone'), r))(await turnUndo(p)), // the Reader's card's Undo
-  turnList: p => (turnsSeen(p), turnList(p)), // F1: a workspace's kept turns (the strip under a tab, Changes' picker)
+  turnList: (p: In<typeof turnList>) => (turnsSeen(p), turnList(p)), // F1: a workspace's kept turns (the strip under a tab, Changes' picker)
   turnRewind: async p => (r => (core.streakReset(p?.ws ?? core.state.tabs.find(x => x.id === p?.tab)?.workspace ?? '', 'a rewind'), r))(await turnRewind(p)), // its files as before turn n
   turnFork: (p: In<typeof turnFork>) => turnFork(p), // a new workspace on turn n's files
   contextExcise: (p: In<typeof contextExcise>) => contextExcise(p), // a Claude chat's heavy tool outputs; ids: forked without them, in a new tab
@@ -746,7 +436,7 @@ const api = {
   prList: (p: In<typeof prMod.prList>) => prMod.prList(p), // Laki AI's laki_prs: a project's open PRs
   prRefresh: () => prMod.scanPRs(), // every PR again now (the status bar's Refresh): one scan at a time, so autoPR never sends twice
   webhookTest: ({ from: _, ...p }) => (webhookOk(p.url), phoneMod.webhookTest(p)), // S5: yours only (AGENT_NO), and not your network's
-  telegramSet: ({ from: _, ...p }) => tgMod.telegramSet(p), // Settings › Telegram: the bot's token (getMe), its level and switches, Unpair; yours only (AGENT_NO, REMOTE_NO, no client's)
+  telegramSet: ({ from: _, ...p }: In<typeof tgMod.telegramSet>) => tgMod.telegramSet(p), // Settings › Telegram: the bot's token (getMe), its level and switches, Unpair; yours only (AGENT_NO, REMOTE_NO, no client's)
   telegramPair: () => tgMod.telegramPair(), // a one-time code for 10 minutes: its t.me link, for your window's QR only
   telegramTest: () => tgMod.telegramTest(), // Send test, to the paired chat
   telegramLog: (p: In<typeof tgMod.telegramLog>) => tgMod.telegramLog(p), // what was done from Telegram, newest first (its own log, as remoteLog's)
@@ -798,19 +488,19 @@ const api = {
   chatList: (p: In<typeof chatList>) => chatList(p), // Import chats: Claude Code's and Codex's sessions in the project's folders, outside Laki
   chatImport: (p: In<typeof chatImport>) => chatImport(p),
   queueClear: async p => (await crossAsk(p, 'send', p.target, ''), core.clearQueue(p.target)),
-  queueSet: async p => (await crossAsk(p, 'send', p.tab, Array.isArray(p.queue) ? p.queue.join('\n\n') : ''), core.queueSet(p)), // the queue strip's edit, reorder, remove
+  queueSet: async (p: In<typeof core.queueSet>) => (await crossAsk(p, 'send', p.tab, Array.isArray(p.queue) ? p.queue.join('\n\n') : ''), core.queueSet(p)), // the queue strip's edit, reorder, remove
   stopAll: p => core.stopAll(typeof p?.tab === 'string' ? p.tab : undefined), // U8: every agent turn under way gets Esc; tab: that one's only (Q12's laki_stop); yours only (FROM, AGENT_NO)
   queueResume: async p => (await crossAsk(p, 'send', p.tab, ''), core.queueResume(p.tab)), // a queue Stop all held
   dndSet: p => core.dndSet(p), // U8: Do not disturb { minutes | until | off }; yours only
   queueNow: async p => (await crossAsk(p, 'send', p.tab, ''), core.queueNow(p.tab)), // its Send now: the turn stopped, the first one typed
-  hook: ({ key: _, ...p }) => core.hook(p), // hookWho's first
+  hook: ({ key: _, ...p }: In<typeof core.hook> & { key?: unknown }) => core.hook(p), // hookWho's first
   worktreeList: (p: { project: string }) => core.worktreeList(p.project),
   worktreeImport: (p: In<typeof core.worktreeImport>) => core.worktreeImport(p),
-  diff: p => (turnsSeen(p), p.since === true ? reviewDiff(p) : filesMod.diff(p.ws, p.uncommitted === true, typeof p.since === 'string' ? p.since : undefined)), // uncommitted: against HEAD (Changes' and Review's Uncommitted); since true: from your last review's mark (R11), a sha: only what changed after that commit of the branch (Changes' Since)
+  diff: (p: { ws: string; uncommitted?: boolean; since?: string | boolean; tab?: string }) => (turnsSeen(p), p.since === true ? reviewDiff(p) : filesMod.diff(p.ws, p.uncommitted === true, typeof p.since === 'string' ? p.since : undefined)), // uncommitted: against HEAD (Changes' and Review's Uncommitted); since true: from your last review's mark (R11), a sha: only what changed after that commit of the branch (Changes' Since)
   reviewMark: (p: In<typeof reviewMark>) => reviewMark(p), // R11: Since I reviewed's mark, the user's
   baseBranches: (p: { ws: string }) => filesMod.baseBranches(p.ws), // Changes' base menu
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
-  files: p => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }) }),
+  files: (p: { ws: string; project?: string; ignored?: boolean; under?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }) }),
   fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),
   fileSearch: (p: In<typeof filesMod.fileSearch>) => filesMod.fileSearch(p), // the finder's Text: git grep in the worktree
@@ -834,8 +524,8 @@ const api = {
   prReview: (p: In<typeof prMod.prReview>) => prMod.prReview(p),
   issueList: (p: In<typeof prMod.issueList>) => prMod.issueList(p),
   prAct: (p: In<typeof prMod.prAct>) => prMod.prAct({ ws: p.ws, act: p.act, method: p.method, deleteBranch: p.deleteBranch, head: p.head, force: p.force === true, from: p.from }),
-  mergeQueueStart: p => prMod.mergeQueueStart({ wss: p.wss }), // the user's only (gates.ts AGENT_NO): each PR's project allows merging, its merge gates apply
-  mergeQueueStop: p => prMod.mergeQueueStop({ project: p.project }),
+  mergeQueueStart: (p: In<typeof prMod.mergeQueueStart>) => prMod.mergeQueueStart({ wss: p.wss }), // the user's only (gates.ts AGENT_NO): each PR's project allows merging, its merge gates apply
+  mergeQueueStop: (p: In<typeof prMod.mergeQueueStop>) => prMod.mergeQueueStop({ project: p.project }),
   usageDays: async () => (usageScan(true), void hostScan(), (async u => ({ ...u, ai: await aiUsage(Date.now() - u.keep * 864e5) }))(metersMod.usageDays())), // the Usage page: tokens and $ by day, agent, model and workspace (every chat on this Mac: the machine scan, kept as it is now, a new one when due), and Laki AI's by what made each call
   commits: (p: { ws: string }) => filesMod.commits(p.ws), // the side panel's Commits: what the branch adds, each pushed or not
   commitDiff: (p: { ws: string; sha: string }) => filesMod.commitDiff(p.ws, p.sha),
@@ -864,7 +554,7 @@ const api = {
   prFile: (p: { ws: string; path: string }) => prMod.prFile(p.ws, p.path), // a file at the PR's head: the full review's expand arrows on PR #n
   prFiles: (p: { ws: string }) => prMod.prFiles(p.ws),
   prViewed: (p: In<typeof prMod.prViewed>) => prMod.prViewed(p),
-  run: p => core.runDev(p.ws, p.script, core.callerAgent(p.caller)), // an agent's: its tab.new the agent's
+  run: (p: { ws: string; script?: string; caller?: { ws?: unknown; tab?: unknown } }) => core.runDev(p.ws, p.script, core.callerAgent(p.caller)), // an agent's: its tab.new the agent's
   device: async (p: In<typeof device>) => (await windowAsk(p), device({ ...p, ws: core.agentCaller((p as Params).from) })), // ws: an agent's picture in its own workspace's images/ (wrapBox.ts) // laki screen's: the iOS Simulator and apps' windows; an agent's look at a window asks you first
   sim: p => sim(p), // the side panel's Simulator: iOS Simulators and Android (adb) devices
   cloudflared: (o: { ws?: string }) => remoteMod.cloudflared(o),
@@ -892,14 +582,14 @@ const api = {
   signIn: (p: In<typeof signIn>) => signIn({ tab: p.tab, act: p.act }),
   mcpSignIn: (p: In<typeof mcpSignIn>) => mcpSignIn({ tab: p.tab, name: p.name, act: p.act }), // an MCP server's band: Sign in (the agent's own login), Dismiss
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
-  dataBackup: p => backupMod.dataBackup(p).then(r => (backupMod.weeklyOffer(r.file), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
-  dataRestore: p => backupMod.dataRestore(p, () => shutdown()), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
-  uninstall: p => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
+  dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (backupMod.weeklyOffer(r.file), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
+  dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts
+  uninstall: (p: In<typeof uninstallMod.uninstall>) => uninstallMod.uninstall(p, () => shutdown()), // B3: Uninstall Laki's rows; run: removed (stop: the daemon too, now)
   skillOpen: (p: In<typeof metersMod.skillOpen>) => metersMod.skillOpen(p), // B7: a skill a tab's chat loaded, its SKILL.md in the editor // A9: each agent CLI's version, the newest, how it updates
   tabAccount: (p: In<typeof core.tabAccount>) => core.tabAccount(p),
   resources: () => resourcesMod.resources(),
   shareStart: (p: In<typeof remoteMod.shareStart>) => remoteMod.shareStart(p), // a tab's read-only page, for anyone with its link
-  shareStop: p => remoteMod.stopShares({ tab: core.resolveTarget(String(p.tab ?? '')).id }),
+  shareStop: (p: { tab: string }) => remoteMod.stopShares({ tab: core.resolveTarget(String(p.tab ?? '')).id }),
   // Resources' Stop for what the daemon runs (resources' others): Laki AI's ask, a tunnel, remote access, an extension's stream or agent
   resourceStop: p => {
     const k = String(p.key ?? '')
@@ -922,12 +612,12 @@ const api = {
   tabSleep: (p: { tab: string }) => resourcesMod.sleepNow(p.tab),
   load: () => resourcesMod.loadNow(), // #1: laki load: the Mac's memory pressure and load now, a level while either is up
   tabWake: (p: { tab: string }) => resourcesMod.wake(p.tab), // a pane already on it: a look doesn't attach again
-  tunnelStart: async p => (await exposeAsk(p), remoteMod.tunnelStart(p)), // S7: an agent's asks you, unless the project says who
+  tunnelStart: async (p: In<typeof remoteMod.tunnelStart>) => (await exposeAsk(p), remoteMod.tunnelStart(p)), // S7: an agent's asks you, unless the project says who
   tunnelStop: (p: In<typeof remoteMod.tunnelStop>) => remoteMod.tunnelStop(p),
   tunnelCheck: (p: In<typeof remoteMod.tunnelCheck>) => remoteMod.tunnelCheck(p), // Settings › Tunnels: is the named tunnel ready
   ship: p => shipMod.ship(p.ws, p.message, { force: p.force === true, from: p.from, ...((p.allowSecrets === true || Array.isArray(p.allowSecrets)) && { allowSecrets: p.allowSecrets === true || p.allowSecrets.map(String) }), ...(Array.isArray(p.files) && { files: p.files.map(String) }), ...(typeof p.title === 'string' && { title: p.title }), ...(typeof p.body === 'string' && { body: p.body }), draft: p.draft === true, ...(typeof p.base === 'string' && { base: p.base }), ...(Array.isArray(p.reviewers) && { reviewers: p.reviewers.map(String) }), ...(typeof p.mode === 'string' && { mode: p.mode }), ...(typeof p.proof === 'boolean' && { proof: p.proof }), ...(p.walk === true && { walk: true }) }),
   shipDraft: (p: { ws: string }) => shipMod.shipDraft(p.ws),
-  screen: async p => (await crossAsk(p, 'screen'), core.screen(p.target, p.lines, p.by, p.all === true)),
+  screen: async (p: { target: string; lines?: number; by?: string; all?: boolean; from?: unknown }) => (await crossAsk(p, 'screen'), core.screen(p.target, p.lines, p.by, p.all === true)),
   input: async (p, c) => (text(p.data, 'data'), await crossAsk(p, 'send', p.tab, p.data), unansweredHeard(p.tab), typed(p, String(p.tab), p.data), typeof p.data === 'string' && !p.data.includes('\x1b') && core.touched(p.tab, p.from), core.input(p.tab, p.data, c)),
   resize: (p, c) => core.resize(p.tab, p.cols, p.rows, c),
   view: (p, c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
@@ -947,8 +637,8 @@ const api = {
   remoteCheck: () => remoteMod.remoteCheck(), // D8: Settings' Check: its address reached from outside now (Tailscale: tailscale status)
   presence: (p: In<typeof phoneMod.presenceSet>) => phoneMod.presenceSet(p), // #1: the app's powerMonitor: idle seconds and the lock, for holding phone pushes at the Mac (phone.ts)
   screenLock: (p: In<typeof remoteMod.screenLock>) => remoteMod.screenLock(p), // D9: the app's powerMonitor: the Mac locked (true) or unlocked; remote access follows it (settings.remoteWhen)
-  remoteLog: p => activityList(Math.min(1000, Math.max(1, Number(p?.n) || 200))), // D9: what was done remotely, newest first
-  agentLog: p => agentLogOf(core.findWs(String(p?.ws ?? '')).id), // what its agents did through Laki, newest first (agentLog.ts)
+  remoteLog: (p: { n?: number }) => activityList(Math.min(1000, Math.max(1, Number(p?.n) || 200))), // D9: what was done remotely, newest first
+  agentLog: (p: { ws: string }) => agentLogOf(core.findWs(String(p?.ws ?? '')).id), // what its agents did through Laki, newest first (agentLog.ts)
   // safe mode's banner (safe.ts): without, a suspect turned off first (an extension, a workflow, a task); then all of
   // it starts again now: due tasks, later starts, extensions' fetches (workflows: flowTick's next)
   safeOff: (p: { without?: { kind?: unknown; id?: unknown; source?: unknown; project?: unknown }; now?: number }) => {
@@ -973,7 +663,7 @@ const api = {
   prCosts: (p: In<typeof metersMod.prCosts>) => metersMod.prCosts(p), // Usage's cost per merged PR, for days
   wsSpend: (p: In<typeof metersMod.wsSpend>) => metersMod.wsSpend(p), // where a workspace's tokens went (shared/spend.ts): the user's; an agent's for its own workspace (agentNo)
   diskUsage: p => resourcesMod.diskUsage({ again: p?.again === true }), // Settings › Resources › Disk, laki doctor --disk (kept 10 minutes)
-  diskTidy: p => resourcesMod.diskTidy(p ?? {}), // its three ways to make room; dry: what would go
+  diskTidy: (p: In<typeof resourcesMod.diskTidy>) => resourcesMod.diskTidy(p ?? {}), // its three ways to make room; dry: what would go
   gitTidy: ({ from, ...p }) => gitTidyMod.gitTidy({ project: p.project, asked: true }), // B8: Tidy now (the Disk page): the user's
   gitTidyTick: p => gitTidyMod.gitTidyTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // weekly per project; tests move the clock
   ticketMint: (p: In<typeof ticketMint>) => ticketMint(p), // Touch ID's (shared/confirm.ts): main's own process only, after the prompt (call())
@@ -999,12 +689,12 @@ const api = {
   widgetLog: (p: In<typeof widgetLog>) => widgetLog(p), // laki widget log, a JS page's laki.log: nothing while its log is off
   widgetLogClear: async (p: In<typeof widgetLogClear> & { from?: unknown }) => (await rmAsk(p, `clear the extension ${String(p.id ?? '').slice(0, 80)}'s log`, "Its log goes: it can't be brought back."), widgetLogClear(p)), // the Logs tab's Clear; an agent's asks you
   widgetFull: (p: In<typeof widgetFull>) => widgetFull(p), // S10: a file the turn-on sheet cut, whole (Turn on waits for it)
-  widgetWhat: p => widgetWhat(String(p.id)), // what turning one on runs, in words, and its files' hash (widgetSet's seen): laki widget what, the turn-on sheet
+  widgetWhat: (p: { id: string }) => widgetWhat(String(p.id)), // what turning one on runs, in words, and its files' hash (widgetSet's seen): laki widget what, the turn-on sheet
   widgetRun: p => widgetRun(p),
   widgetRm: async p => (await rmAsk(p, `delete the extension ${String(p.id ?? '').slice(0, 80)}`, 'It goes to the trash (laki widget trash): it can be restored from there.'), (r => (aiForget(`widget:${p.id}`), r))(await widgetRm(p))), // Settings' Delete: to the trash (Undo: widgetRestore); never MCP's nor Laki AI's; its studio chat with it, once it's gone
   widgetRestore: p => widgetRestore(p), // Undo of a delete, laki widget restore
   widgetTrash: () => widgetTrash(), // laki widget trash
-  widgetUndo: ({ from, ...p }) => widgetUndo({ ...p, agent: !!core.agentCaller(from) }), // the studio's Undo and Undo to here
+  widgetUndo: ({ from, ...p }: In<typeof widgetUndo>) => widgetUndo({ ...p, agent: !!core.agentCaller(from) }), // the studio's Undo and Undo to here
   widgetRemix: (p: In<typeof widgetRemix>) => widgetRemix(p), // Remix: a copy of any one, yours, Laki AI may change it
   widgetSlug: (p: In<typeof widgetSlug>) => widgetSlug(p), // the studio's first ask: a new one's id
   studioChats: () => studioChats(), // the studio's chats, newest first: the app shows where you left off
@@ -1020,7 +710,7 @@ const api = {
   widgetPush: (p: In<typeof widgetPush>) => widgetPush(p),
   widgetEmit: async p => (await crossAsk(p, 'emit'), widgetEmit(p)), // laki widget emit, MCP's laki_extension_emit: custom.<name>; an agent's into another workspace asks first (#3)
   widgetEvents: () => widgetEvents(), // laki widget events: the last 50, what each reached
-  widgetTools: p => widgetTools({ ws: p.ws }), // ws: the caller's workspace (a repo's only in its project's)
+  widgetTools: (p: { ws?: string }) => widgetTools({ ws: p.ws }), // ws: the caller's workspace (a repo's only in its project's)
   widgetToolCall: (p: In<typeof widgetToolCall>) => widgetToolCall(p),
   widgetToolAnswer: (p: In<typeof widgetToolAnswer>) => widgetToolAnswer(p),
   widgetGrantRm: (p: In<typeof widgetGrantRm>) => widgetGrantRm(p),
@@ -1082,7 +772,7 @@ const api = {
   bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
   checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), // Done means checked: verify.ts
   goalSet: ({ from, ...p }) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
-  goalClear: ({ from, ...p }) => goalClear(p),
+  goalClear: ({ from: _, ...p }: In<typeof goalClear>) => goalClear(p),
   proofShot: (p: In<typeof proofShot>) => proofShot(p), // the Proof card's screenshot: the app's Preview
   checkStop: (p: In<typeof checkStop>) => checkStop(p),
   flowList: (p: In<typeof flowList>) => flowList(p), // workflows: workflow.ts
@@ -1137,6 +827,7 @@ const api = {
   remoteKeep: p => remoteMod.remoteKeep(typeof p?.now === 'number' ? p.now : undefined), // T10: its idle clock starts over (the window's line, the push's Keep)
   clientLog: (p: { id?: string; refused?: boolean }) => ({ lines: p.id ? clientLogMod.clientLogOf(clientsMod.clientFind(p.id).id, p.refused === true).slice(0, 2000) : [], unknown: clientLogMod.unknownTokens() }), // T12: { id, refused? }: what it did, newest first; calls with a token nobody has today // T9, T11: last call, calls, days left, unused; its limits and what it uses of them now
   clientAnswer: (p: In<typeof clientAnswer>) => clientAnswer(p), // the window's Allow / Deny (call's check: the app's token only)
+  remoteQuickAnswer: (p: In<typeof remoteQuickAnswer>) => remoteQuickAnswer(p), // a quick tunnel's page: the window's Allow / Deny (quickAsk; the app's token only)
   kcWrapper: (p: { on?: boolean }, c) => (typeof p?.on === 'boolean' && wrapperSet(c, p.on), { on: wrapping(), keychain: keychainOn() }), // keychain.ts: this window wraps the Keychain's values (main's safeStorage), or no longer (the app's token only); none said: only whether this daemon keeps them there (the window asks main only then)
   kcWrapped: (p: { req?: string; value?: unknown; error?: unknown }) => void (w => w && (typeof p?.value === 'string' ? w.ok(p.value) : w.no(new Error(String(p?.error ?? 'refused')))))(wraps.get(String(p?.req))), // its answer to a kcWrap
   clientWho: (p: { byClient?: string }) => (p.byClient ? clientsMod.clientWho(p.byClient) : null), // laki mcp's: the calling client's scopes (call() sets byClient)
@@ -1154,7 +845,7 @@ const agentSettingsNo = (p: Record<string, unknown>) => changes(p, k => !AGENT_S
 // never ends, a project's scripts, a scheduled task. A shell tab stays (the phone's own terminal: it's the user, signed in)
 const SCRIPT_KEYS = ['setup', 'teardown', 'suspend', 'resume', 'run', 'test', 'lint', 'format', 'deploy', 'ticket', 'check', 'actions', 'env', 'mcp'] // mcp: a server is a command agents run
 // a projectSet's config replaces the whole: a key left out clears it, an env value sent back masked (S3) is the one kept
-const norm = (k: string, v: unknown, cur: any): unknown => {
+const norm = (k: string, v: unknown, cur: { env?: Record<string, unknown>; mcp?: unknown } | undefined): unknown => {
   const back = (env: object, was: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(env).map(([n, y]) => [n, y === MASK ? was?.[n] : y]))
   const x = typeof v === 'string' ? v.trim() || undefined : k === 'env' && v && typeof v === 'object' ? back(v, cur?.env) : k === 'mcp' && Array.isArray(v) ? v.map(s => (s?.env && typeof s.env === 'object' ? { ...s, env: back(s.env, (cur?.mcp as { name?: string; env?: Record<string, unknown> }[] | undefined)?.find(c => c?.name === s.name)?.env) } : s)) : (v ?? undefined)
   return x && typeof x === 'object' && !Object.keys(x).length ? undefined : x // none and empty alike
@@ -1250,13 +941,13 @@ async function termAsk(term: core.Term) {
   }
   if (!(await a.done)) throw new Error(`${NO_TERM}: Allow it in Laki's window (it asked there), then try again`)
 }
-const termAsksTo = (c: core.Conn) => apps.has(c) && (termAsks.forEach(a => c.send(a.msg)), clientAsks.forEach(a => c.send(a.msg)), clientExpiring(c)) // a window that opened meanwhile
+const termAsksTo = (c: core.Conn) => apps.has(c) && (termAsks.forEach(a => c.send(a.msg)), clientAsks.forEach(a => c.send(a.msg)), quickAsks.forEach(a => c.send(a.msg)), clientExpiring(c)) // a window that opened meanwhile
 
 // T1: a trusted client (clients.ts) made, or rotated with its scopes, only once you say yes in Laki's window: clientAsk to
 // the app's windows alone, answered by clientAnswer with the app's token (call() checks it, as termAnswer's), else no in
 // TERM_WAIT. Asked from your own terminal (S1's: allowed) or the app; never from a tab (an agent's is AGENT_NO, and a
 // shell tab's typing may be an agent's: #1), a client's token (not a scope: clientNo) or remote access (REMOTE_NO). No
-// window: refused at once. #TODO: Settings › Trusted clients lists them, with add, rotate and revoke (the app's own ask)
+// window: refused at once. Settings › Trusted clients lists them (SettingsClients.tsx), with rotate and revoke
 const clientAsks = new Map<string, { msg: { ev: 'clientAsk'; req: string }; answer: (allow: boolean, never?: boolean, bind?: boolean) => void }>()
 async function clientAsk(what: 'add' | 'rotate', p: { from?: { tab?: unknown }; id?: unknown; label?: unknown; scopes?: unknown; projects?: unknown; expires?: unknown; limits?: unknown; bind?: unknown }) {
   if (p.from?.tab) throw new Error("a trusted client is added from your own terminal, not from a Laki tab (an agent may be typing there)")
@@ -1273,7 +964,7 @@ async function clientAsk(what: 'add' | 'rotate', p: { from?: { tab?: unknown }; 
   const limits = clientsMod.limitsOf(p.limits, was ? clientsMod.limitsFor(was) : clientsMod.LIMITS)
   const windows = [...core.clients].filter(c => apps.has(c))
   if (!windows.length) throw new Error(`Laki's window isn't open to allow ${label}: open Laki, then try again`)
-  const msg = { ev: 'clientAsk' as const, req: randomBytes(8).toString('hex'), what, label, scopes: scopes.map(s => `${s}: ${clientsMod.SCOPES[s]}`), ...(projects && { projects: projects.map(id => core.state.projects.find(x => x.id === id)?.name ?? id) }), days: asked === 'never' ? clientsMod.EXPIRE_DAYS : asked, ...(asked === 'never' && { never: true }), limits: `${limits.wsPerHour} workspaces an hour, ${limits.agentsAtOnce} agents at once, ${limits.sendsPerMinute} messages a minute`, file: clientsMod.tokenPath(was?.id ?? clientsMod.clientIdFor(label)), ...(p.bind === true && { bind: true }) }
+  const msg = { ev: 'clientAsk' as const, req: randomBytes(8).toString('hex'), what, label, scopes: scopes.map(s => `${s}: ${clientsMod.SCOPES[s]}`), ...(projects && { projects: projects.map(id => core.state.projects.find(x => x.id === id)?.name ?? id) }), days: asked === 'never' ? clientsMod.EXPIRE_DAYS : asked, ...(asked === 'never' && { never: true }), limits: `${limits.wsPerHour} workspaces an hour, ${limits.agentsAtOnce} agents at once, ${limits.sendsPerMinute} messages a minute`, file: clientsMod.tokenPath(was?.id ?? clientsMod.clientIdFor(label)), ...(p.bind === true && { bind: true }), ...(was?.bound && { bound: was.bound.name, ...(was.bound.script && { script: was.bound.script }), ...(clientsMod.SHARED.test(basename(was.bound.path)) && { sharedInterpreter: true }) }), ...(was?.lastScript && { lastScript: was.lastScript }) } // a rotate: the program it's bound to, a shared interpreter's script (shown only)
   log(`trusted client ${label}: ${what} asked in the window (${scopes.join(', ') || 'reads only'})`)
   let never = false
   let bind = p.bind === true // T13: --bind, or the card's Allow, bound
@@ -1290,6 +981,31 @@ async function clientAsk(what: 'add' | 'rotate', p: { from?: { tab?: unknown }; 
   log(`trusted client ${label}: ${what === 'add' ? 'added' : 'rotated'} (${scopes.join(', ') || 'reads only'}${projects ? `; projects ${projects.join(', ')}` : ''})`)
   return made
 }
+// a quick tunnel's new page (remoteMod.quickHeld: no worker pins its code, which comes through the tunnel each load):
+// nothing of Laki's to it and its calls refused until a window of the app allows it, the code on both the same, in
+// QUICK_WAIT; denied or unanswered: closed (no window: a window that opens meanwhile gets the card, termAsksTo).
+// remoteQuickAnswer: the app's token only (call() checks it)
+const QUICK_WAIT = 60_000
+const QUICK_WAITS = 'waiting for an Allow on your Mac (Laki asks there)'
+const quickAsks = new Map<string, { msg: { ev: 'remoteQuickAsk'; req: string; code: string; from: string }; answer: (allow: boolean) => void }>()
+function quickAsk(c: core.Conn, ws: import('ws').WebSocket, code: string, from: string) {
+  const msg = { ev: 'remoteQuickAsk' as const, req: randomBytes(8).toString('hex'), code, from }
+  const done = (allow: boolean) => {
+    if (!quickAsks.delete(msg.req)) return
+    clearTimeout(timer)
+    for (const w of core.clients) if (apps.has(w)) w.send({ ev: 'remoteQuickDone', req: msg.req })
+    log(`remote access: a quick tunnel's page (${from}) ${allow && ws.readyState === ws.OPEN ? 'allowed' : 'not allowed'} on the Mac`)
+    if (!allow || ws.readyState !== ws.OPEN) return void ws.close(4401, 'not allowed on the Mac')
+    remoteMod.quickAllow()
+    c.held = false
+    unlocked(c)
+  }
+  const timer = setTimeout(() => done(false), QUICK_WAIT)
+  quickAsks.set(msg.req, { msg, answer: done })
+  ws.once('close', () => done(false))
+  for (const w of core.clients) if (apps.has(w)) w.send(msg)
+}
+const remoteQuickAnswer = (p: { req?: unknown; allow?: unknown }) => void quickAsks.get(String(p?.req))?.answer(p?.allow === true)
 const clientAnswer = (p: { req?: unknown; allow?: unknown; never?: unknown; bind?: unknown }) => void clientAsks.get(String(p?.req))?.answer(p?.allow === true, p?.never === true, p?.bind === true) // never: the card's Allow, never expires (only offered when --expires never asked)
 // T1: a trusted client's call: the tab its process runs in when it's in one (S12's rule: a token read out of a file
 // names its reader, not its owner), for what asks who; else the client, within its scopes (clientNo), as itself: what
@@ -1333,7 +1049,7 @@ async function clientBound(sock: Socket, method: string, p: unknown, c: clientsM
   if (!clientProgs.has(sock)) clientProgs.set(sock, core.peerPid(sock.remotePort ?? 0).then(pid => clientsMod.progBehind(pid, ownExe)).catch(() => undefined)) // through laki mcp: the program that started it
   const prog = await clientProgs.get(sock)!
   const why = prog ? clientsMod.bindCheck(c, prog) : `${c.label}'s token is bound to its program, and Laki can't tell which program this call came from: refused`
-  if (!why) return
+  if (!why) return void (prog && clientsMod.clientSaw(c.id, prog)) // its script (a shared interpreter's), shown in Settings: a call let through only
   clientLine(method, { ...(p && typeof p === 'object' ? p : {}), byClient: c.id }, new Error(why))
   if (prog) boundNotice(c, prog)
   throw new Error(why)
@@ -1343,7 +1059,8 @@ function boundNotice(c: clientsMod.Client, prog: clientsMod.Prog) {
   if (boundTold.has(k)) return
   boundTold.add(k)
   const name = clientsMod.progName(prog.path)
-  const text = `A call with ${c.label}'s token came from ${name} (${prog.path}${prog.team ? `, team ${prog.team}` : ''}), not ${c.bound?.name ?? 'its program'}: refused. Revoke its token if you didn't give it to ${name}.`
+  const shared = clientsMod.SHARED.test(basename(prog.path)) // node, python…: Allow binds the interpreter, not its script
+  const text = `A call with ${c.label}'s token came from ${name}${prog.script ? ` running ${prog.script}` : ''} (${prog.path}${prog.team ? `, team ${prog.team}` : ''}), not ${c.bound?.name ?? 'its program'}: refused. Revoke its token if you didn't give it to ${name}.${shared ? ` ${name} runs many programs: Allow this program lets any script ${name} runs use the token, not just this one.` : ''}`
   void Promise.resolve(alertShow({ title: `${c.label}: another program`, text, choices: BOUND_PICKS }, 'notice', 'Laki', undefined, BOUND_PICKS))
     .then(a => {
       boundTold.delete(k) // answered or gone: its next refusal tells again
@@ -2069,35 +1786,6 @@ const TEST_CLOCK = inRig() && process.env.LAKI_TEST_CLOCK !== '0' // 0: a test's
 // does beyond ANSWER is a change. A line names the workspace and tab and what was done: a message's or prompt's first 80
 // characters, never a secret's value; a terminal's keys once a minute per tab ('input')
 for (const k of READS) if (!Object.hasOwn(ANSWER, k)) throw new Error(`READS' ${k} isn't one of ANSWER's (D7): D9 logs what it doesn't call a read`)
-const tabWords = (id: unknown) => {
-  try {
-    const t = core.resolveTarget(String(id ?? ''))
-    const w = core.state.workspaces.find(x => x.id === t.workspace)
-    return `${w?.name ?? t.workspace} · ${t.name}`
-  } catch {
-    return String(id ?? '').slice(0, 60)
-  }
-}
-const keysSaid = new Map<string, number>() // 'input': the last line per tab
-function remoteLine(method: string, p: Params): string | undefined {
-  if (method === 'send') return `to ${tabWords(p.target)}: "${clip80(p.text)}"`
-  if (method === 'answer') return `answered ${tabWords(p.tab)}: ${clip80(p.label ?? p.pick ?? p.n ?? (p.text !== undefined ? 'its own words' : ''))}`
-  if (method === 'secretGive') return `gave ${tabWords(p.tab ?? p.id)} the secret it asked for`
-  if (method === 'elicitAnswer') return `answered ${tabWords(p.tab)}'s MCP server: ${p.action}`
-  if (method === 'wsNew') return `new workspace${p.project ? ` in ${p.project}` : ''}${p.prompt ? `: "${clip80(p.prompt)}"` : ''}`
-  if (method === 'tabNew') return `new tab in ${p.ws ?? '?'}${p.prompt ? `: "${clip80(p.prompt)}"` : ''}`
-  if (method === 'aiAsk') return `asked Laki AI: "${clip80(p.text)}"`
-  if (method === 'pushSub') return undefined // each page start sends it: devicePush says a change in the log
-  if (method === 'input') {
-    const tab = String(p.tab ?? '')
-    if (Date.now() - (keysSaid.get(tab) ?? 0) < 60_000) return undefined
-    keysSaid.set(tab, Date.now())
-    return `typed in ${tabWords(tab)}'s terminal`
-  }
-  const where = p?.ws ?? p?.tab ?? p?.target ?? p?.id
-  return `${method}${typeof where === 'string' && where ? ` (${where.slice(0, 60)})` : ''}`
-}
-const deviceName = (id?: string) => (id && core.state.remoteDevices?.find(d => d.id === id)?.name) || 'the link’s page'
 
 // Touch ID (shared/confirm.ts): main mints a ticket once the prompt passed (ticketMint: the app's token from main's own
 // process, appPeer; a test's daemon: the rig's), the renderer's call carries it as touchTicket. With settings.touchId on,
@@ -2117,7 +1805,7 @@ function ticketNo(method: string, params: unknown) {
   if (!params || typeof params !== 'object') return params
   const { touchTicket, ...p } = params as Record<string, unknown>
   if (!core.state.settings?.touchId) return 'touchTicket' in params ? p : params
-  const what = confirmOf(method, p, { touchId: true, presets: core.presets(), agent: core.state.settings?.agent, telegram: core.state.telegram?.level })
+  const what = confirmOf(method, p, { touchId: true, presets: core.presets(), agent: core.state.settings?.agent, telegram: core.state.telegram?.level, allowHeadless: core.state.settings?.allowHeadless })
   if (!what) return 'touchTicket' in params ? p : params
   const t = typeof touchTicket === 'string' ? tickets.get(touchTicket) : undefined
   if (typeof touchTicket === 'string') tickets.delete(touchTicket)
@@ -2222,6 +1910,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (remote && remoteMod.levelOf(c?.device) === 'answer') answerNo(method, params) // D7
   if ((method === 'termAnswer' || method === 'termList' || method === 'termRevoke') && !app) throw new Error("only Laki's window allows a terminal") // before whoCalls: an unapproved terminal's would ask about itself
   if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
+  if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)
@@ -2279,7 +1968,7 @@ const server = createServer(async (req, res) => {
     const w = /^\/widget\/([\w.-]+)$/.exec(u.pathname) // a JS widget's page: its own key, its own CSP
     const plan = u.pathname.startsWith('/plan/') // a brainstorm's prototype: the same
     if (u.pathname.startsWith('/mcp-app/')) return void mcpPage(u.pathname, u.searchParams).then(r => (res.writeHead(r.code, r.headers), res.end(r.body))) // an MCP App's page (mcpApps.ts): its own key, its own CSP
-    if (u.pathname.startsWith('/artifact/') || u.pathname.startsWith('/worktree/')) return artifactPage(u.pathname, req.headers.origin, req.headers.host, res, u.searchParams.get('pick') === '1') // an artifact in the app's viewer: the key in its path
+    if (u.pathname.startsWith('/artifact/') || u.pathname.startsWith('/worktree/')) return artifactPage(u.pathname, req.headers.origin, req.headers.host, res, u.searchParams.get('pick') === '1', req.headers.host === `127.0.0.1:${port}` || req.headers.host === `localhost:${port}`) // an artifact in the app's viewer: the key in its path
     if (u.pathname === '/img') return imgPage(u.searchParams, res) // an extension's picture for the app window: the view's key
     if (PWA.has(u.pathname)) return pwaPage(u.pathname, res) // M4: the page as an app, while remote access runs
     if (!w && !plan) return page(u.pathname, res) // no secrets: any origin
@@ -2346,6 +2035,7 @@ const server = createServer(async (req, res) => {
   const device = far && !tokenOk(bearer, req.headers.origin) ? remoteMod.deviceOf(req.headers.cookie) : undefined // D3: a paired device's cookie, from its origin only
   if (device && remoteMod.deviceLocks(device)) return reply(423, { error: 'this device unlocks on its page first (a passkey)' }) // D6: no call outside an unlocked page's socket
   if (!mine && !client && !device && !tokenOk(bearer, req.headers.origin)) return reply(401, { error: 'bad token' })
+  if (far && !device && remoteMod.quickHeld()) return reply(423, { error: QUICK_WAITS }) // a quick tunnel's page: its socket's Allow on the Mac first (quickAsk)
   const app = isApp(bearer, req.headers.origin)
   // S14: remote access's /rpc is sealed: a salt of the page's own in x-laki-e2e (never one seen in the last 10 minutes),
   // its body a frame (e2e.ts), the answer one too. A clear call: refused (426). An address whose sealed calls keep
@@ -2467,7 +2157,7 @@ function refusedWs(who: string) {
 const devSocks = new Map<import('ws').WebSocket, string>()
 // D6: what a locked page (a passkey device's, before its unlock) may call and be sent
 const UNLOCK = new Set(['ping', 'passkeyChallenge', 'passkeyUnlock', 'passkeyPin'])
-const LOCK_EVS = new Set(['locked', 'passkey'])
+const LOCK_EVS = new Set(['locked', 'passkey', 'awaitingMacApproval'])
 // a locked page gets how to unlock and the answers to the calls it made while locked (asked), not one made before
 const lockOk = (c: core.Conn, m: unknown) => typeof m === 'object' && m !== null && !Buffer.isBuffer(m) && (({ ev, id }) => LOCK_EVS.has(ev as string) || (ev === undefined && !!c.asked?.has(id)))(m as { ev?: unknown; id?: unknown })
 const devOf = (c?: core.Conn) => {
@@ -2556,14 +2246,14 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       try {
         said = f && JSON.parse(String(f.plain))?.auth
       } catch {}
-      if (f && typeof said === 'string' && tokenOk(said, req.headers.origin)) return opened(ws, undefined, f.ch)
+      if (f && typeof said === 'string' && tokenOk(said, req.headers.origin)) return opened(ws, undefined, f.ch, remoteMod.quickHeld() ? { code: confirmCode(createHash('sha256').update(salt).update(frame.subarray(0, 16)).digest()), from: remoteMod.deviceName(req.headers['user-agent']) } : undefined)
       const device = f && remoteMod.deviceOf(req.headers.cookie) // D3: a paired device: its cookie, with the Origin checked above
       if (device) return opened(ws, device, f.ch)
       refusedWs(`${req.socket.remoteAddress ?? '?'} ${req.headers.origin} (${f ? 'a bad auth message' : 'not sealed with its key'})`)
       ws.close(4401, f ? 'bad token' : 'bad key')
     })
   })
-  function opened(ws: import('ws').WebSocket, device?: string, ch?: e2e.Channel) {
+  function opened(ws: import('ws').WebSocket, device?: string, ch?: e2e.Channel, hold?: { code: string; from: string }) {
     if (device) devSocks.set(ws, device), ws.once('close', () => devSocks.delete(ws))
     if (far) farSocks.add(ws), ws.once('close', () => farSocks.delete(ws))
     const locked = !!device && remoteMod.deviceLocks(device) // D6: its page unlocks first (a passkey, or the PIN)
@@ -2580,7 +2270,8 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       ...(url.searchParams.get('patch') === '1' && { patch: true }), // P2: the renderer's (api.ts): states as patches
       remote: far,
       ...(device && { device, at: Date.now(), ip: ipOf(req) }),
-      ...(locked && { locked: true, asked: new Set() }),
+      ...((locked || hold) && { locked: true, asked: new Set() }),
+      ...(hold && { held: true }), // a quick tunnel's page: nothing but its wait until the Mac allows it (quickAsk)
       send: msg => {
         if (ws.readyState !== ws.OPEN) return
         if (c.locked && !lockOk(c, msg)) return // D6: locked, nothing of Laki's but how to unlock and its calls' answers
@@ -2617,7 +2308,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     core.clients.add(c)
     // the first state once it's known whose it is (S3: yours has the secrets, and it draws it once); remote's at once
     // a slow lookup (lsof under load): a masked one meanwhile, so the window isn't left with none
-    const first = () => ((known = true), core.clients.has(c) && (c.locked ? lockedSay(c) : (core.hello(c), offer(c))))
+    const first = () => ((known = true), core.clients.has(c) && (c.held ? c.send({ ev: 'awaitingMacApproval' }) : c.locked ? lockedSay(c) : (core.hello(c), offer(c))))
     if (who) {
       const late = setTimeout(first, 500)
       void who.then(() => (clearTimeout(late), first()))
@@ -2628,6 +2319,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     if (!c.remote) core.envAgain()
     if (!c.locked) widgetAsks(c), noticesTo(c), termAsksTo(c) // an extension's asks still waiting: this window shows them too; and the notices up (D6: a locked page's once it unlocks)
     if (core.clients.size === 1) widgetTick(undefined, 'open'), scheduleMod.reminderTick(), widgetEvent('app.open') // the app is back: what fell due meanwhile
+    if (hold) quickAsk(c, ws, hold.code, hold.from)
     ws.on('message', async (raw, binary) => {
       let m: { id?: number; method: string; params?: any }
       try {
@@ -2637,6 +2329,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
         if (ch) ws.close(4400, (e as Error).message.slice(0, 100))
         return
       }
+      if (c.held) return void (m.id !== undefined && (c.asked?.add(m.id), c.send({ id: m.id, error: QUICK_WAITS }))) // quickAsk: not one call till the Mac allows it
       if (m.method === 'pinBad') return void (c.device && ch && pinBad(c.device, m.params?.bad)) // #P1: its worker's report, a paired device's sealed socket only (no api method: nothing else may say it); a locked page's too (it can't unlock past the warning)
       // D6: a paired device's page: its last call kept; a passkey one's locked again after its idle minutes, and while
       // locked only the unlock calls (even with remote access stopped meanwhile); one whose lock is gone for good opens

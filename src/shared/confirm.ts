@@ -16,6 +16,7 @@ export const CONFIRM = {
   uiReset: 'reset the interface',
   touchIdOff: 'stop asking for Touch ID before risky actions',
   touchIdOn: 'ask for Touch ID before risky actions',
+  headlessAllow: 'keep a secret readable in the Keychain with Laki closed',
 } as const
 export type ConfirmWhat = keyof typeof CONFIRM
 export const confirmKnown = (w: unknown): w is ConfirmWhat => typeof w === 'string' && Object.hasOwn(CONFIRM, w)
@@ -25,7 +26,7 @@ export const TICKET_MS = 30_000
 // switched to Bypass (tabMode), a profile saved as one that never asks that wasn't one (presetSave, or Settings'
 // whole list), Touch ID turned off; undefined: none
 type P = Record<string, unknown> | undefined
-type Cur = { touchId?: boolean; presets?: Preset[]; agent?: string; telegram?: string } // agent: settings.agent, a new workspace's when it names none; telegram: Settings › Telegram's level now
+type Cur = { touchId?: boolean; presets?: Preset[]; agent?: string; telegram?: string; allowHeadless?: string[] } // agent: settings.agent, a new workspace's when it names none; telegram: Settings › Telegram's level now; allowHeadless: the secrets kept readable with Laki closed now
 const bypassed = (x: Partial<Preset>, was?: Preset) => neverAsks(x.agent, x.perm, x.args) && !(was && neverAsks(was.agent, was.perm, was.args))
 // a new tab's agent that never asks: its profile's, or the call's perm over it ('': the agent's own), as core's makeWs and tabSpec read them
 const startsBypassed = (preset: string, perm: unknown, cur: Cur) => {
@@ -60,6 +61,18 @@ export function confirmOf(method: string, p: P, cur: Cur = {}): ConfirmWhat | un
   }
   if (method === 'settingsSet') {
     if (p?.touchId === false && cur.touchId) return 'touchIdOff'
+    if (Array.isArray(p?.allowHeadless) && p.allowHeadless.some(n => !cur.allowHeadless?.includes(String(n)))) return 'headlessAllow' // one more readable with Laki closed (fewer: none)
     if (Array.isArray(p?.presets) && (p.presets as Partial<Preset>[]).some(x => x && typeof x === 'object' && bypassed(x, cur.presets?.find(y => y.name === x.name)))) return 'bypass'
   }
+}
+
+// Settings › Security › With Laki closed: a secret turned on asks first (with Touch ID on, confirm: the call itself,
+// confirmOf's headlessAllow its prompt; else ask, the window's dialog), the page's copy set only once it passed; off at
+// once (it's wrapped again: safer)
+export async function headlessToggle(name: string, on: boolean, allow: string[], o: { confirm?: (names: string[]) => Promise<unknown>; ask: () => Promise<boolean>; set: (names: string[]) => void }) {
+  if (!on) return o.set(allow.filter(x => x !== name))
+  if (allow.includes(name)) return
+  const next = [...allow, name]
+  if (o.confirm ? !(await o.confirm(next).then(() => true, () => false)) : !(await o.ask())) return
+  o.set(next)
 }

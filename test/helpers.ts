@@ -336,6 +336,7 @@ export async function farFetch(url: string, init: { method?: string; headers?: R
 export class FarWs extends EventEmitter {
   raw: WebSocket
   ch?: Channel
+  salts?: Buffer // the daemon's salt, then its own: a quick tunnel's code (pins.ts confirmCode)
   private queued: string[] = []
   constructor(port: number, origin: string, headers: Record<string, string>, auth: string, secret = farKeys.get(origin), query = '') {
     super()
@@ -347,7 +348,8 @@ export class FarWs extends EventEmitter {
         const j = JSON.parse(String(raw))
         if (j.e2e !== 1 || !secret) return
         const mine = randomBytes(16) // the page's salt too
-        this.ch = channel(keyOf(secret, Buffer.concat([Buffer.from(j.salt, 'base64'), mine])), PAGE)
+        this.salts = Buffer.concat([Buffer.from(j.salt, 'base64'), mine])
+        this.ch = channel(keyOf(secret, this.salts), PAGE)
         this.raw.send(Buffer.concat([mine, this.ch.seal(JSON.stringify({ auth }))]))
         this.queued.splice(0).forEach(t => this.raw.send(this.ch!.seal(t)))
         return void this.emit('open')

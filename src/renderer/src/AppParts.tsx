@@ -227,11 +227,30 @@ export function AiFloat({ children }: { children: ReactNode }) {
 const PIN_LEN = 6 // remote.ts' PIN
 // D6: a passkey device's page, locked (each page load, and after its idle minutes): Face ID or Touch ID, or the PIN
 // instead (pin: Settings allows it)
-export function UnlockForm({ pin }: { pin: boolean }) {
+export function UnlockForm({ pin, code }: { pin: boolean; code?: string }) {
   const [usePin, setUsePin] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => passkeyReady('passkeyChallenge'), []) // its challenge before the tap (api.ts: Safari's)
+  useEffect(() => void (!code && passkeyReady('passkeyChallenge')), [code]) // its challenge before the tap (api.ts: Safari's)
+  // a quick tunnel's page (main.ts' quickAsk): Allow on the Mac, its card showing this code
+  if (code)
+    return (
+      <div className="pin-card">
+        <div className="pin-brand">
+          <img src={icon} alt="" />
+          <b>Laki</b>
+          <span className="pin-tag">
+            <Icon name="globe" size={11} /> Remote access
+          </span>
+        </div>
+        <h1>Allow on your Mac</h1>
+        <p className="pin-say">Laki on your Mac asks whether to let this page in. Allow it there if its code is this one:</p>
+        <p className="pin-code" aria-label={`Code ${code}`}>
+          {code}
+        </p>
+        <p className="pin-say">Not answered in a minute: this page closes, and opening it again asks again.</p>
+      </div>
+    )
   if (usePin) return <PinForm unlock onPin={code => api.call('passkeyPin', { pin: code })} />
   const go = () => {
     if (busy) return
@@ -476,7 +495,17 @@ export function askTool(m: Msg, view: View | null, settings: Settings) {
     const title = m.what === 'rotate' ? `Give ${m.label} a new token?` : `Let ${m.label} drive Laki?`
     const picks: ToolAsk['picks'] = [{ label: m.what === 'rotate' ? 'New token' : 'Allow', allow: 'once' }, ...(m.bind ? [] : [{ label: 'Allow, bound to its program', allow: 'bind' as const }]), ...(m.never ? [{ label: 'Allow, never expires', allow: 'always' as const }] : []), { label: 'Deny', allow: 'deny' }] // T13: bound, the first program that uses its token is the only one that may
     notify(title, 'Open Laki to see what it may do', '', () => toolLine.front(m.req) && toolShow(), settings.notifySound, [])
-    toolLine.add({ req: m.req, title, text: `laki client ${m.what} asks for a token an app outside Laki uses to act as you, within:\n\n${(m.scopes ?? []).map((x: string) => `• ${x}`).join('\n') || '• reads only'}\n\n${m.projects ? `In ${m.projects.join(', ')} only.` : 'In every project.'}\n\nAt most ${m.limits}. Its token ends in ${m.days} days${m.never ? ' (or never, if you pick that)' : ''}; laki client rotate renews it.\n\nIt goes to ${m.file} (yours alone), until laki client revoke. ${m.bind ? '\n\nBound: the first program that uses its token is the only one that may.' : ''}\n\nAllow it only if you just ran laki client ${m.what} yourself.`, picks, answer: allow => void api.call('clientAnswer', { req: m.req, allow: allow !== 'deny', never: allow === 'always', bind: allow === 'bind' }).catch(() => {}) })
+    // a rotate's: the program it's bound to, a shared interpreter's script (shown only: binding is to the interpreter)
+    const bound = `${m.bound ? `\n\nBound to ${m.bound}${m.script ? ` (it ran ${m.script})` : ''}.${m.sharedInterpreter ? ` ${m.bound} runs many programs: the binding is to ${m.bound} itself, so any script it runs may use the token.` : ''}` : ''}${m.lastScript && m.lastScript !== m.script ? `\n\nIts last call ran ${m.lastScript}.` : ''}`
+    toolLine.add({ req: m.req, title, text: `laki client ${m.what} asks for a token an app outside Laki uses to act as you, within:\n\n${(m.scopes ?? []).map((x: string) => `• ${x}`).join('\n') || '• reads only'}\n\n${m.projects ? `In ${m.projects.join(', ')} only.` : 'In every project.'}\n\nAt most ${m.limits}. Its token ends in ${m.days} days${m.never ? ' (or never, if you pick that)' : ''}; laki client rotate renews it.\n\nIt goes to ${m.file} (yours alone), until laki client revoke. ${m.bind ? '\n\nBound: the first program that uses its token is the only one that may.' : ''}${bound}\n\nAllow it only if you just ran laki client ${m.what} yourself.`, picks, answer: allow => void api.call('clientAnswer', { req: m.req, allow: allow !== 'deny', never: allow === 'always', bind: allow === 'bind' }).catch(() => {}) })
+    return toolShow()
+  }
+  if (m.ev === 'remoteQuickAsk') {
+    // a quick tunnel's page waits (main.ts' quickAsk): its code on its screen and here should match
+    const title = 'Let a page in over remote access?'
+    const picks: Pick[] = [{ label: 'Codes match — Allow', allow: 'once' }, { label: 'Deny', allow: 'deny' }]
+    notify(title, `${m.from}, code ${m.code}`, '', () => toolLine.front(m.req) && toolShow(), settings.notifySound, [])
+    toolLine.add({ req: m.req, title, text: `A page (${m.from}) opened remote access's link and waits for you. Its code: ${m.code}\n\nAllow it only if the page in your hand shows the same code. A quick tunnel's page comes through Cloudflare each time it loads, so check before it sees anything. Unanswered in a minute: it's closed.`, picks, answer: allow => void api.call('remoteQuickAnswer', { req: m.req, allow: allow === 'once' }).catch(() => {}) })
     return toolShow()
   }
   if (typeof m.perm === 'string') {

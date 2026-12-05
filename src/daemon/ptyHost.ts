@@ -7,8 +7,13 @@ import { connect, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { frame, PTY_PROTO, ptySecret, ptySock, reader } from '../ptyhost/proto.ts'
+import type { Attached } from '../ptyhost/proto.ts'
 import { dir } from './dir.ts'
 
+// a terminal's buffer as the host kept it, for the mirror after a restart: a dimmed line first when its start is gone
+// (trimmed, else an older host's cut), so the tail isn't taken for the whole; pre: the host's reset (not in its offsets)
+export const TRIMMED = '\x1b[2m--- earlier output trimmed after restart (2 MB buffer) ---\x1b[0m\r\n'
+export const replayOf = (m: Pick<Attached, 'd' | 'pre' | 'cut' | 'trimmed'>) => ((m.trimmed ?? m.cut) ? TRIMMED : '') + (m.pre ?? '') + m.d
 export type PtyInfo = { id: string; pid: number; cols: number; rows: number; exit?: number; start: number; end: number; last: number }
 export type PtySpawn = { file: string; args: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number }
 type Exit = { exitCode: number; signal?: number }
@@ -125,19 +130,19 @@ export class HostPty {
   // before the caller has drawn the buffer) until flow(): then onData, in order after it
   async attach() {
     this.held = []
-    const m = await ask<{ gone?: boolean; pid: number; d: string; at: number; cut?: boolean; pre?: string }>({ op: 'attach', id: this.id, from: 0 })
+    const m = await ask<Attached>({ op: 'attach', id: this.id, from: 0 })
     if (m.gone) throw new Error('that terminal is gone')
     this.pid = m.pid
     this.end = this.offset = m.at + m.d.length
     this.cutOff = !!m.cut
-    return (m.pre ?? '') + m.d // pre: the host's reset before a cut buffer (not in its offsets)
+    return replayOf(m)
   }
   cutOff = false // attach's buffer began past what the host dropped: core has it draw again (session.ts redraw)
   // after a lost connection, on the same host: attached again from where its output got to here, what it printed
   // meanwhile drawn in order, then what was typed and the last size sent; one the host no longer has ends
   async again() {
     this.held = []
-    const m = await ask<{ gone?: boolean; pid: number; d: string; at: number; exit?: number; pre?: string }>({ op: 'attach', id: this.id, from: this.offset })
+    const m = await ask<Attached>({ op: 'attach', id: this.id, from: this.offset })
     if (m.gone) return (this.held = undefined), this.got({ ev: 'exit', code: 1, error: 'the pty host is gone' })
     if (m.at > this.offset) log(`${this.id}: ${m.at - this.offset} bytes of its output gone from the host's buffer meanwhile`)
     this.end = this.offset = m.at + m.d.length

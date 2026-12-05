@@ -407,7 +407,7 @@ test("10a: Web Push carries the remote page's icon count (badge), 0 too; none gi
   assert.equal(webPushPayload({ format: 'webpush' }, { ...p, badge: 3 }).badge, 3)
   assert.equal(webPushPayload({ format: 'webpush' }, { ...p, badge: 0 }).badge, 0, 'cleared')
   assert.ok(!('badge' in webPushPayload({ format: 'webpush' }, p)))
-  const main = readFileSync(new URL('../src/daemon/main.ts', import.meta.url), 'utf8')
+  const main = readFileSync(new URL('../src/daemon/pwaServe.ts', import.meta.url), 'utf8') // its service worker
   assert.match(main, /navigator\.setAppBadge\(d\.badge\) : navigator\.clearAppBadge\(\)/)
 })
 

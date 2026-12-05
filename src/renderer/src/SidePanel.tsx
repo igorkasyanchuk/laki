@@ -9,7 +9,7 @@ import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
-import { HideTests, OnlyTests, useHideTests, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
+import { HideTests, OnlyTests, useHideTests, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
@@ -405,14 +405,14 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const [dirsShut, setDirsShut] = useState<Set<string>>(new Set())
   const shutDir = (d: string) => setDirsShut(o => (o.has(d) ? (o.delete(d), new Set(o)) : new Set(o.add(d))))
   const fileEl = (f: (typeof files)[number], depth?: number) => (
-          <div key={f.path} className={`sp-change ${viewedOf(f.path) === 'VIEWED' ? 'viewed' : ''}`}>
+          <div key={f.path} className={`sp-change diff-file-card ${viewedOf(f.path) === 'VIEWED' ? 'viewed' : ''}`}>
             <div className="sp-row" style={depth === undefined ? undefined : { paddingLeft: 8 + depth * 12 }} {...act(() => toggle(f.path), f.status[0] !== 'D' && api.look && (() => api.look!(f.path)))} {...(f.status[0] !== 'D' && api.drag && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), api.drag!(f.path)) })} onContextMenu={e => fileMenu(e, f.path)} data-tip={all ? `${f.path} · right click: open it on remote` : `${f.path} · right click: Revert this file, open it on remote`}>
               <span className="sp-chev">
                 <Icon name={open.has(f.path) ? 'chevron' : 'chevronRight'} />
               </span>
               <span className={`st st-${f.status[0] === '?' ? 'A' : f.status[0]}`}>{f.status[0] === '?' ? 'A' : f.status[0]}</span>
               <span className="sp-name">
-                {f.path.slice(f.path.lastIndexOf('/') + 1)} {depth === undefined && <span className="muted">{parentOf(f.path)}</span>}
+                {f.path.slice(f.path.lastIndexOf('/') + 1)} {depth === undefined && <span className="muted sp-dir">{parentOf(f.path)}</span>}
               </span>
               {f.status[0] !== 'D' && canPage(api, f.path) && <IconButton icon="globe" title="View as page: the file as it is in the worktree now" onClick={e => (e.stopPropagation(), api.page!(f.path))} />}
               {!all && !inTurn && open.has(f.path) && <RenderedToggle path={f.path} r={rendered} />}
@@ -427,8 +427,9 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                 </label>
               )}
             </div>
-            {open.has(f.path) && IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} />}
-            {open.has(f.path) && (!IMAGE.test(f.path) || all) /* the PR's images: GitHub has them */ && (
+            <Fold open={open.has(f.path)}>
+            {IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} />}
+            {(!IMAGE.test(f.path) || all) /* the PR's images: GitHub has them */ && (
               <div className={`sp-diff ${split ? 'split' : ''}`}>
                 {(fd => {
                   const fdx = xp.expanded(f.path, fd)
@@ -472,6 +473,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                 )}
               </div>
             )}
+            </Fold>
           </div>
   )
   return (

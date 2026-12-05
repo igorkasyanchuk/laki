@@ -642,7 +642,7 @@ test("#6: Settings' MCP servers go to every project's agents (a project's of the
   await until(() => !readFileSync(join(rig.data, 'state.json'), 'utf8').includes('fake-pass'), 'a secret value kept out of state.json')
 })
 
-test("a profile's system prompt: told to claude by --append-system-prompt and to codex by developer_instructions, with Laki's note; a command's dropped", async t => {
+test("a profile's system prompt: told to claude by --append-system-prompt and to codex in the 0600 file its developer_instructions name, with Laki's note; a command's dropped", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('presetSave', { name: 'reviewer', add: true, set: { agent: 'claude', system: '  Review only: never edit files.  ' } })
@@ -656,7 +656,11 @@ test("a profile's system prompt: told to claude by --append-system-prompt and to
   assert.match(note, /standing instructions for this profile \(reviewer\):\nReview only: never edit files\.$/)
   await rig.rpc('wsNew', { project: p.id, preset: 'cx', prompt: 'hi' })
   const cx = await until(() => rig.fakeLog().find(l => l.bin === 'codex'), 'codex up')
-  assert.ok(cx.args.some((a: string) => a.startsWith('developer_instructions=') && a.includes('Be terse.')), cx.args.join(' '))
+  // codex: in the 0600 file its note names, never on argv (ps shows argv to every account)
+  assert.ok(!cx.args.join('\n').includes('Be terse.'), cx.args.join(' '))
+  assert.ok(cx.args.some((a: string) => a.startsWith('developer_instructions=') && a.includes(cx.noteFile?.path)), cx.args.join(' '))
+  assert.equal(cx.noteFile.mode, 0o600)
+  assert.match(cx.noteFile.text, /standing instructions for this profile \(cx\):\nBe terse\.$/)
   // laki off: the profile's own still goes
   await rig.rpc('presetSave', { name: 'reviewer', set: { laki: false } })
   await rig.rpc('wsNew', { project: p.id, preset: 'reviewer', prompt: 'again' })

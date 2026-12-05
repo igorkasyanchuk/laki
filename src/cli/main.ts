@@ -1144,6 +1144,7 @@ async function main() {
         const named = !ws || ((await rpc('state')) as View).projects.some(p => p.id === words[0] || p.name === words[0])
         const [project, ...task] = named ? words : [undefined, ...words]
         const inputs = Object.fromEntries(sets.map(x => (x.includes('=') ? [x.slice(0, x.indexOf('=')).trim(), x.slice(x.indexOf('=') + 1)] : [x.trim(), '']))) // --set: its Start's inputs
+        if ((flags.event || flags['event-json']) && flags['dry-run']) throw new Error("--dry-run is --simulate's: no --event (--dry tries its variables and only when: first)")
         if (flags.event || flags['event-json']) {
           // as if on an event: its name (else its on:), the payload from a file or stdin (else the last one heard, else a sample)
           if (!id) throw new Error('usage: laki flow run <workflow> [project] --event [<name>] [--event-json <file|->] [--ws <ws|.>] [--dry]')
@@ -1162,7 +1163,7 @@ async function main() {
           return out(r, `${r.run}  on ${r.name}`)
         }
         if (!id || (!project && !ws)) throw new Error('usage: laki flow run <workflow> [project] <task…> [--ws <ws|.>] [--dry] [--set name=value…] | --event [<name>] [--event-json <file|->] | --simulate [--from <run>] [--answer block=exit…]')
-        if (flags.simulate) {
+        if (flags.simulate || flags['dry-run']) {
           // W7: nothing runs: each block's way from --answer (once: every visit; again: one per visit, the last for the
           // rest), else --from's run, else it stops to ask. Exit 0 when it reaches a done end
           const ways: Record<string, string[]> = {}
@@ -1205,8 +1206,8 @@ async function main() {
       if (sub === 'on') {
         // a paused one (5 failed runs in a row that started by themselves): events and schedules start it again
         if (!id) throw new Error('usage: laki flow on <workflow> [project]')
-        const w: WorkflowItem = await rpc('flowPause', { id, project: words[0], on: true, caller: caller() })
-        return out(w, `${w.name} is on: events and its schedules start it again`)
+        const w: WorkflowItem | undefined = await rpc('flowPause', { id, project: words[0], on: true, caller: caller() })
+        return out(w, w ? `${w.name} is on: events and its schedules start it again` : `${id} is gone: its pause is cleared`)
       }
       if (sub === 'answer') return out(await rpc('flowAnswer', { id, n: Number(words[0]), text: words.slice(1).join(' ') }), 'answered')
       if (sub === 'stop') return out(await rpc('flowStop', { id }), `stopped ${id}`)

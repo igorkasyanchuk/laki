@@ -485,7 +485,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
         </div>
       )}
       {using && <UseTemplate item={using} projects={projects} list={list ?? []} api={api} onClose={() => setUsing(null)} onMade={w => (setUsing(null), refresh(), setAt({ kind: 'wf', sel: w }))} />}
-      {starting && <StartRun item={starting} sim={simming ? (view.flows ?? []).filter(x => runOf(x, starting) && !x.sim && x.decisions > 1) : undefined} projects={projects} presets={presets} workspaces={view.workspaces} tabs={view.tabs} fixed={startWs} api={api} onClose={() => startIn(null)} onStarted={id => (startIn(null), setAt({ kind: 'run', id }))} onSaved={refresh} />}
+      {starting && <StartRun item={starting} sim={simming ? (view.flows ?? []).filter(x => runOf(x, starting) && !x.sim && x.decisions > 1) : undefined} projects={projects} presets={presets} workspaces={view.workspaces} tabs={view.tabs} fixed={startWs} api={api} onSim={() => startIn(starting, startWs, true)} onClose={() => startIn(null)} onStarted={id => (startIn(null), setAt({ kind: 'run', id }))} onSaved={refresh} />}
       {menu}
     </Page>
   )
@@ -677,7 +677,7 @@ function subOf(b: Block, wf: Workflow) {
   }
 }
 
-type Lit = { state: Record<string, 'running' | 'waiting' | 'done' | 'failed'>; taken: Set<string>; visits: Record<string, number>; live?: string; kids?: Record<string, string> } // live: the arrow it just took, while it runs; kids: a parallel's children's exits
+type Lit = { state: Record<string, 'running' | 'waiting' | 'done' | 'failed'>; taken: Set<string>; visits: Record<string, number>; live?: string; kids?: Record<string, string>; took?: Record<string, string> } // live: the arrow it just took, while it runs; kids: a parallel's children's exits; took: each block's time and cost, under it
 // a call's own (onCall): the workflow it runs, by its name, and Open
 type CallLink = (ref: string) => { name: string; open: () => void } | undefined
 
@@ -847,6 +847,7 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
               )}
               {b.kind === 'call' && b.workflow && (l => (l ? <button type="button" className="link wf-call-open" onPointerDown={e => e.stopPropagation()} onClick={l.open}>{l.name} ›</button> : <div className="s">{b.workflow}?</div>))(onCall?.(b.workflow))}
               {(b.max || n > 1) && <span className="tries">{b.max ? `${n}/${b.max.n}` : `×${n}`}</span>}
+              {lit?.took?.[b.id] && <span className="wf-took">{lit.took[b.id]}</span>}
               {st && <span className="badge">{st === 'running' ? <span className="wf-gear"><Icon name="gear" size={16} /></span> : { waiting: '?', done: '✓', failed: '✕' }[st]}</span>}
             </div>
           )
@@ -2602,7 +2603,7 @@ function UseTemplate({ item, projects, list, api, onClose, onMade }: { item: Wor
 type Tried = { name: string; from: string; last?: { at: number; ws?: string }; vars: Record<string, string>; when: { test: string; ok: boolean }[]; start: boolean; why?: string; run?: string } // flowEvent's
 // fixed: the workspace it runs in (its ⋯ › Run workflow, ⌘K); runs in: here without one picks it here
 // sim (W7): Simulate's: its runs to replay; no workspace, agent tab, event, budget or dry run, the task optional
-function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, onClose, onStarted, onSaved }: { onSaved?: () => void; item: WorkflowItem; sim?: FlowView[]; projects: Project[]; presets: Preset[]; workspaces: WorkspaceView[]; tabs: RunTab[]; fixed?: string; api: WorkflowsApi; onClose: () => void; onStarted: (id: string) => void }) {
+function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, onClose, onStarted, onSaved, onSim }: { onSim?: () => void; onSaved?: () => void; item: WorkflowItem; sim?: FlowView[]; projects: Project[]; presets: Preset[]; workspaces: WorkspaceView[]; tabs: RunTab[]; fixed?: string; api: WorkflowsApi; onClose: () => void; onStarted: (id: string) => void }) {
   const [from, setFrom] = useState('')
   const fix = workspaces.find(w => w.id === fixed)
   const ok = projects.filter(p => !p.host && (item.source !== 'project' || p.id === item.project) && (item.where !== 'worktree' || p.git !== false || p.id === fix?.project))
@@ -2804,6 +2805,7 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
         {err && <span className="wf-err">{err}</span>}
         <div className="wf-start-foot">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          {!sim && !ev && onSim && <button type="button" className="btn" onClick={onSim} data-tip="Nothing runs: no workspace, agent, command or request. Each block shows what it would be sent">Simulate</button>}
           <button className="btn primary" disabled={busy || !project || (sim ? missing : !!badBudget || (ev ? !tried?.start || missing : (needsTask && !task.trim()) || missing || (item.where === 'here' && !fixed && !ws)))}>{busy ? 'Starting…' : sim ? 'Simulate ⌘⏎' : 'Run ⌘⏎'}</button>
         </div>
       </form>
@@ -2839,6 +2841,9 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
     if (next && next !== top(d.block)) lit.taken.add(`${top(d.block)}>${next}`)
     if (!d.block.includes('/')) lit.state[d.block] = d.bad ? 'failed' : 'done'
   })
+  const per: Record<string, { ms: number; usd: number }> = {} // each block's visits' time and cost, together
+  for (const d of r.decisions) if (!d.block.includes('/')) (p => ((p.ms += d.ms ?? 0), (p.usd += d.usd ?? 0)))((per[d.block] ??= { ms: 0, usd: 0 }))
+  lit.took = Object.fromEntries(Object.entries(per).flatMap(([k, v]) => (t => (t ? [[k, t]] : []))(r.sim ? 'simulated' : [v.ms >= 1000 && dur(v.ms), v.usd > 0 && dollars(v.usd)].filter(Boolean).join(' · '))))
   const parked = r.wait?.kind === 'hold' ? r.wait : undefined // Pause after this block: before cur (not entered yet), or before the end
   if (r.cur && !parked) lit.state[top(r.cur)!] = r.status === 'waiting' ? 'waiting' : r.status === 'running' || r.status === 'paused' ? 'running' : r.status === 'failed' ? 'failed' : 'done'
   const last = r.decisions.at(-1)
