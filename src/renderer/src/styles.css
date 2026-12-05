@@ -1345,8 +1345,11 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 /* its grab pill: a short glass capsule at its middle, faded in on hover and while dragged */
 .side-handle::after { content: ''; position: absolute; top: 50%; left: 50%; width: var(--sp-2); height: var(--h-l); translate: -50% -50%; border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent), var(--lift-1); opacity: 0; transition: opacity var(--t-fast) var(--ease-out); pointer-events: none; }
 .side-handle:is(:hover, :active)::after { opacity: 1; }
-/* the window not the key one (motion.ts away): its chrome dims as a Mac's does, the status bar left as it is */
-html.away .app :is(.rail, .sidebar, .side-strip, .tabbar) { opacity: 0.72; }
+/* the window not the key one (motion.ts away): its chrome goes graphite as a Mac's does, its labels and the glass's edges
+   whole: the picked fills a neutral (V9's --accent and --sel below: the picked row, tab, rail icon and segment, sliding
+   indicators too), the muted words and the icons a little dimmer; the status dots (waiting, error) keep their color.
+   More contrast: nothing dimmer */
+@media (prefers-contrast: no-preference) { html.away .app :is(.rail, .sidebar, .side-strip, .tabbar) { --muted: color-mix(in srgb, var(--muted) 82%, transparent); } html.away .app :is(.rail, .sidebar, .side-strip, .tabbar) .icon-svg { opacity: 0.8; } }
 :root[data-typing] :is(.side-handle, .sp-handle, .fr-edge):hover:not(:active) { background: none; }
 :root[data-typing] .bar:hover:not(:active)::after { background: var(--line); } /* the pointer hidden as you type (main.tsx): no lone line where it rests */
 

@@ -483,7 +483,7 @@ const winOpts = (own: boolean): Electron.BrowserWindowConstructorOptions => ({
     // the page that was over it, a translucent tint redrawn piled up to solid, and a view transition's fade took the
     // desktop behind the sidebar and the rail with it (seen only on the real screen: Chromium's own frames are right)
     ...(mac && { transparent: true }),
-    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: lights() } : { autoHideMenuBar: true, ...(own && { frame: false }) }), // Alt shows the menu (the system's bar)
+    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: lights(), tabbingIdentifier: 'laki-main' /* Window › Merge All Windows: its windows as tabs of one */ } : { autoHideMenuBar: true, ...(own && { frame: false }) }), // Alt shows the menu (the system's bar)
     show: false, // shown once ready: where it was left (winAt), else maximized
     webPreferences: {
       preload: fileURLToPath(new URL('../preload/index.cjs', import.meta.url)),

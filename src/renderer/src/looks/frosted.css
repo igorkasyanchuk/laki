@@ -106,11 +106,11 @@
   [data-look='frosted'] .app[data-dz] .term-wrap:has(> .panes) { box-shadow: inset 0 var(--sp-3) var(--sp-3) calc(-1 * var(--sp-3)) var(--f-drop); }
   [data-look='frosted'] .app[data-dz] .term { mask-image: linear-gradient(transparent, #000 3px, #000 calc(100% - 3px), transparent); }
 }
-/* the pointer's light on the rail and the list, as on the capsules (styles.css' --glass-light: none under Motion: None
+/* the pointer's light on the rail and the list, the side panel and a Needs you card, as on the capsules (styles.css' --glass-light: none under Motion: None
    and Reduce transparency; not with Reduce motion here either): the panel's own background image, no layer or blur of
    its own; ui.tsx' one pointermove sets the panel's --mx and --my */
 @media (prefers-reduced-transparency: no-preference) and (prefers-reduced-motion: no-preference) {
-  [data-look='frosted'].glass .app[data-dz] :is(.rail, .sidebar)[data-lit] { background-image: radial-gradient(circle 180px at var(--mx, 50%) var(--my, 0%), var(--glass-light), transparent 70%); }
+  [data-look='frosted'].glass .app[data-dz] :is(.rail, .sidebar, .side-panel, .need)[data-lit] { background-image: radial-gradient(circle 180px at var(--mx, 50%) var(--my, 0%), var(--glass-light), transparent 70%); }
 }
 @supports (corner-shape: squircle) {
   [data-look='frosted'] .app[data-dz] :is(.rail, .sidebar, .side-strip, .main, .main > .body, .side-panel, .term-wrap) { corner-shape: squircle; }
