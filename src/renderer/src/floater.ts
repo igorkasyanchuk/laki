@@ -888,7 +888,7 @@ function talkPage() {
   const setLevel = (l: number, bands?: number[]) => {
     bars.forEach((b, k) => (b.style.transform = `scaleY(${Math.max(0.12, Math.min(1, bands ? bands[k] : l * SHAPE[k]))})`))
     const now = Date.now()
-    if (now - wingAt >= 50) (wingAt = now), bridge?.talkWing?.(bands ? Math.max(...bands) : l, toEl.textContent ?? '')
+    if (now - wingAt >= 50 || (!l && !bands)) (wingAt = now), bridge?.talkWing?.(bands ? Math.max(...bands) : l, toEl.textContent ?? '') // a stop's 0 always: the wings never freeze loud
   }
   const note = box.querySelector<HTMLElement>('.t-note')!
   const undo = box.querySelector<HTMLButtonElement>('.t-undo')!

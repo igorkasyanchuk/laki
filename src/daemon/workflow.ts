@@ -1527,7 +1527,10 @@ function agentSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, str
       const mine = (parTabs.get(r.id) ?? parTabs.set(r.id, new Set()).get(r.id)!).add(tab.id)
       const mode = permWords(perm ?? profileOf(preset)?.perm, b.fast || profileOf(preset)?.fast, ag)
       say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}`, prompt)
+      let over = false // stopped as its turn ended: once
       const done = (g: Got) => {
+        if (over) return
+        over = true
         signal.removeEventListener('abort', stop)
         parEnds.delete(tab.id)
         mine.delete(tab.id)
@@ -1541,6 +1544,7 @@ function agentSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, str
       }
       signal.addEventListener('abort', stop, { once: true })
       parEnds.set(tab.id, o => {
+        if (over) return
         const j = b.json ? lastJson(String(o.last ?? '')) : undefined
         const last = scrub(r, String(o.last ?? ''))
         if (o.last) say(`${tab.name} answered`, String(o.last))

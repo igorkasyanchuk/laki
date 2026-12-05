@@ -1,6 +1,6 @@
 // ⌘K: the palette (Palette) and what App puts in it (paletteItems: built as it shows, from what appCtx.ts says it reads)
 import type { AppCtx } from './appCtx'
-import { type IconName, type MenuItem, Icon, keep, load, ON, ProjectMark, act, ScrollEdge } from './ui'
+import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, ScrollEdge } from './ui'
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
 import { type PalKind, paletteGroups, fuzzy, PAL_RECENT, needsSorted, prNo, rowFact } from './text'
@@ -164,6 +164,7 @@ export function Palette({ items, onClose, forName, view }: { items: PaletteItem[
           e.preventDefault()
         }}
       />
+      {!wide && <IconButton icon="x" title="Close (Esc)" onClick={onClose} /> /* a phone has no Esc */}
       </div>
       <div className={`palette-body${wide && !step ? ' two' : ''}`}>
       <div className="palette-list" ref={ref} data-opening={opening ? '' : undefined}>

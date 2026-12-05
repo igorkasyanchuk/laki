@@ -10,8 +10,8 @@
 // tools/list_changed is logged. A tools/call with a progressToken, from an agent that takes text/event-stream: answered
 // as a stream, its progress (by a token of Laki's, the agent's put back) and the server's log lines while it runs, then
 // the answer. ponytail: anything else is answered as JSON and an agent's GET stream is refused (405, as the spec allows),
-// so a log line with no such call running is dropped (an agent sees changed tools as its next chat lists them); a log
-// line goes to every such call running then, any agent's; one stdio pipe serves the calls in turn as the server answers
+// so a log line with no such call running is dropped (an agent sees changed tools as its next chat lists them), and one
+// while two or more run (it names no call: it could be another agent's); one stdio pipe serves the calls in turn as the server answers
 // them; it counts once in Resources as the daemon's own child, not per tab. Its stderr: the last 200 lines per server,
 // secrets masked (shared/secrets.ts' shapes, as the diagnostics do: share.ts redact; its own env's values too), kept past its end; the last 5 in the error a
 // call gets when it ends, all of them in Settings' Logs (mcpShareLogs)
@@ -119,7 +119,7 @@ function child(s: McpServer): Child {
       else if (m.method && m.id !== undefined) send(c, { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Laki shares this server: it takes no requests from it' } }) // roots, sampling, elicitation
       else if (m.method === 'notifications/tools/list_changed') log(`mcp share ${s.name}: its tools changed (an agent's next chat lists them)`)
       else if (m.method === 'notifications/progress') c.streams.get(String((m.params as { progressToken?: unknown } | undefined)?.progressToken))?.(m)
-      else if (m.method === 'notifications/message') for (const f of c.streams.values()) f(m)
+      else if (m.method === 'notifications/message' && c.streams.size === 1) for (const f of c.streams.values()) f(m) // a log line names no call: only when one is running, never another agent's
     }
   })
   let err = '' // a line not ended yet

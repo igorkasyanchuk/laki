@@ -1090,8 +1090,8 @@ server (once per process), `ping` here, `notifications/initialized` dropped, any
 the daemon's and answered `application/json` (`mcp-session-id: laki-<tab>`), an agent's notification dropped (202: a cancel names the agent's own ids). A
 `tools/call` alone with `_meta.progressToken`, from an agent that accepts `text/event-stream`: answered as an SSE stream
 (`event: message`, one JSON-RPC message per `data:`), the server's `notifications/progress` for it (sent on with a token of
-the daemon's, `laki-<n>`, the agent's put back) and its `notifications/message` while it runs (to every such call running
-then), then the answer, and the stream ends (`test/mcp-share.test.ts`). The
+the daemon's, `laki-<n>`, the agent's put back) and its `notifications/message` while it runs (only while it's the one such call running: a log line names
+no call, and could be another agent's), then the answer, and the stream ends (`test/mcp-share.test.ts`). The
 server's own requests are refused (-32601), its other notifications dropped (`tools/list_changed` logged). `sandbox` (a shared one's, macOS): its process
 under `sandbox-exec` with shared/wrap.ts' `mcpProfile` (no read of `SECRET_HOME`, other agents' settings or a file in
 the data folder, no unix socket there), so a wrapped agent can't reach those through it; switched, the process starts
