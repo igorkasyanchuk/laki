@@ -6,11 +6,12 @@ const TICKS = 'gitTidyTick hookTick memoryTick reminderTick storageTidy secretsT
 const TICK = "move Laki's clock (its timers and tidies run on their own)"
 
 // GATES: every method of api, one row each, and who may call it. main.ts throws as it loads on a method with no row, a
-// row that is no method, or a value outside its field's (it then lands in none of a gate's sets), so a new method is
-// placed on purpose, never allowed because nobody listed it. The sets each gate reads (FROM… CLIENT_WS) are made from it
+// row that is no method, or a who, agent or remote outside its field's (it then lands in none of that gate's sets), so a
+// new method is placed on purpose, never allowed because nobody listed it; a read, telegram or client outside its
+// field's is left out (a refusal), and the typecheck holds a client's ws. The sets each gate reads are made from it
 // - who (S5, M5): whose call it is. from: the daemon fills in its from ({ ws, tab }: main.ts whoCalls, by the caller's
 //   process), never one the caller typed; caller: the same, as caller; open: anyone's, as it is (reads of the view and
-//   of a workspace's own facts, the ticks tests move, a connection's own view and size, the hook: hookWho's)
+//   of a workspace's own facts, a connection's own view and size, the hook: hookWho's)
 // - agent (M5, S5): an agent's call. ok: as it is (reads, its own work; a handler's own checks still hold: an ask in the
 //   app, a cross-workspace ask, by: 'agent'); own: agentNo's and boxNo's own branches decide (its own tab, its own
 //   workspace, some params only); { no }: the user's alone, with why (main.ts agentNo: "an agent can't …: it's the
@@ -42,6 +43,7 @@ export type Gate = {
 }
 const TICK_GATE: Gate = { who: 'from', agent: { no: TICK }, remote: 'no' }
 export const GATES: Record<string, Gate> = {
+  ...Object.fromEntries(TICKS.map(k => [k, TICK_GATE])), // first: a row of its own below wins
   accountAdd: { who: 'from', agent: { no: "add or sign in to one of the user's accounts" }, remote: 'no' },
   accountLogin: { who: 'from', agent: { no: "add or sign in to one of the user's accounts" }, remote: 'no' },
   accountRm: { who: 'from', agent: { no: "remove one of the user's accounts (its sign-in goes with it)" }, remote: 'no' },
@@ -457,7 +459,6 @@ export const GATES: Record<string, Gate> = {
   wsTrashRestore: { who: 'from', agent: { no: 'bring back a deleted workspace (the user does, from Settings › Resources)' }, remote: 'full' },
   wsTrashRm: { who: 'from', agent: { no: "empty the deleted workspaces' trash (the user does, in Settings › Resources)" }, remote: 'no' },
   wsUpdate: { who: 'from', agent: 'own', remote: 'full' },
-  ...Object.fromEntries(TICKS.map(k => [k, TICK_GATE])),
 }
 // the sets each gate reads, made from GATES. A value outside its field's lands in none of its gate's sets (main.ts throws
 // as it loads); a missing telegram or client is a refusal

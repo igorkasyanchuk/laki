@@ -236,7 +236,7 @@ can't; `flowRm` keeps the mark in `trash.json` (`byAgent`), `flowRestore` puts i
 the repo's) is trusted by its text's sha256 (`state.flowTrust`, by `agentKey`; the text itself, 0600, in
 `<data>/flow-trust/<sha256 of the key>.md`, `dir.ts` `flowTrustFile`, in `BACKUP_KEEP` and `DATA_SECRETS`, dropped with
 the trust as the workflow is deleted or its project removed: `flowTrustDrop`), set by `flowSave` (not `by: 'agent'`,
-main.ts maps an agent's tab to it) and `flowTrust` (`text`: the file as the sheet showed it, else refused; never from `agentCaller`, main.ts' `CALLER`);
+main.ts maps an agent's tab to it) and `flowTrust` (`text`: the file as the sheet showed it, else refused; never from `agentCaller`, gates.ts' `CALLER`);
 `item`'s `untrusted` otherwise (`changed`: trusted once, another text now): `flowStart` refuses it for `by: 'agent'`, an `event` and a `schedule ` trigger, `eventHooks.flows`
 says so in `refused` (reading a project's file again at each event, not the 10 s list); the editor's banner (the `on:`
 event it starts on, or that it changed; *Allow…*: the trust sheet, below), the index's *not allowed* / *changed* tag,
