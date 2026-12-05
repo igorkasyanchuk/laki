@@ -30,6 +30,20 @@ export async function typed() {
   // @ts-expect-error: planRm needs its kind and slug
   await rpc('planRm', { project: 'p' })
   await rpc('flowStart', { again: 'run-1' }) // a run again: no workflow needed
+  // the files, turns, tabs and sign-in handlers typed too
+  // @ts-expect-error: commitDiff needs its commit's sha
+  await rpc('commitDiff', { ws: 'x' })
+  // @ts-expect-error: hunkUndo's lines are numbers
+  await rpc('hunkUndo', { ws: 'x', path: 'a', hunk: '@@', lines: ['1'] })
+  // @ts-expect-error: signIn's act is open, send or dismiss
+  await rpc('signIn', { tab: 't', act: 'go' })
+  // @ts-expect-error: tabSleep needs a tab's id, a string
+  await rpc('tabSleep', { tab: 1 })
+  // @ts-expect-error: imageSave's data is base64, a string
+  await rpc('imageSave', { data: new Uint8Array(1) })
+  await rpc('progress', { tab: 't', pct: '50' }) // laki progress's word as typed
+  const peek = await rpc('wsPeek', { id: 'w' }) // its result: what Delete would take
+  const ahead: number | undefined = peek.ahead
   const plans = await rpc('planList', { project: 'p' }) // its result: Plan[]
-  return [n, view, plans.length]
+  return [n, view, plans.length, ahead]
 }

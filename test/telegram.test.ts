@@ -303,10 +303,10 @@ test('P2: a photo or a file in a reply is saved through Laki and its path goes t
   await rig.rpc('send', { target: tab.id, text: 'hi' })
   const done = (await until(() => b.of('sendMessage').find(c => c.body.disable_notification), 'the done push'))!
   b.message('look', { reply: done.id, photo: [{ file_id: 'small', file_size: 10 }, { file_id: 'p1', file_size: 7 }] })
-  await until(async () => /answer: look .*images\/\d+-\w+\.jpg/s.test((await rig.screen(tab.id)).replace(/\n/g, ' ')), 'the picture\'s path sent')
+  await until(async () => /answer: look .*images\/[\w-]+\/\d+-\w+\.jpg/s.test((await rig.screen(tab.id)).replace(/\n/g, ' ')), 'the picture\'s path sent')
   assert.equal(b.of('getFile').at(-1)!.body.file_id, 'p1', 'the biggest size')
   b.message('', { reply: done.id, document: { file_id: 'doc', file_name: 'notes.txt', file_size: 8 } })
-  await until(async () => /files\/\d+-\w+\/notes\.txt/.test((await rig.screen(tab.id)).replace(/\n/g, '')), 'the file\'s path sent')
+  await until(async () => /files\/[\w-]+\/\d+-\w+\/notes\.txt/.test((await rig.screen(tab.id)).replace(/\n/g, '')), 'the file\'s path sent')
   b.message('', { reply: done.id, document: { file_id: 'huge', file_name: 'x.bin', file_size: 21 << 20 } })
   await until(() => b.of('sendMessage').some(c => /Not sent: over 20 MB/.test(c.body.text)), 'too big')
 })
@@ -607,7 +607,7 @@ test('buttons: /menu › a project › a workspace (⬆ ⬇ ⬅); Talk here; whe
   assert.equal(v.workspaces.length, before + 1)
   assert.equal(v.telegram.focus, v.workspaces.at(-1).id)
   const made = v.tabs.find((x: any) => x.workspace === v.workspaces.at(-1).id && x.kind === 'agent')
-  await until(async () => /build a login page like this .*images\/\d+-\w+\.jpg/s.test((await rig.screen(made.id)).replace(/\n/g, ' ')), "the task and its picture's path in the new agent's prompt")
+  await until(async () => /build a login page like this .*images\/[\w-]+\/\d+-\w+\.jpg/s.test((await rig.screen(made.id)).replace(/\n/g, ' ')), "the task and its picture's path in the new agent's prompt")
 })
 
 test('🤖 Laki AI from the chat: its tools only what the chat may do, its answer as HTML, a photo as its picture; not with a CLI backend or Titles only', async t => {

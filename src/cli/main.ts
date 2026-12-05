@@ -991,7 +991,7 @@ async function main() {
     case 'progress': {
       // laki progress <0-100> [what you're on]: an agent's estimate, on its tab (LAKI_TAB) until its turn ends
       if (!rest[0]) throw new Error('usage: laki progress <0-100> [what you are on]')
-      const r = await rpc('progress', { tab: flags.tab || process.env.LAKI_TAB, pct: String(rest[0]).replace(/%$/, ''), note: rest.slice(1).join(' ') || undefined })
+      const r = await rpc('progress', { tab: (typeof flags.tab === 'string' && flags.tab) || process.env.LAKI_TAB, pct: String(rest[0]).replace(/%$/, ''), note: rest.slice(1).join(' ') || undefined })
       return out(r, `${r.pct}%`) // as the tab shows it: 0 to 100, whole
     }
     case 'alert': {

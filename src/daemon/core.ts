@@ -4467,10 +4467,10 @@ const bgAgents = (tasks: unknown) =>
 
 // an agent's estimate of how far along its task is (laki progress, MCP's laki_progress; the skill asks for one every
 // 20-30 s while LAKI_PROGRESS is set): on its tab until the turn ends
-export function progress(o: { tab?: string; pct: number; note?: string }) {
+export function progress(o: { tab?: string; pct: number | string; note?: string }) { // pct: laki progress's word as typed (50%: 50)
   const tab = state.tabs.find(t => t.id === o.tab)
   if (!tab) throw new Error(o.tab ? `no tab ${o.tab}` : 'which tab? (run it in a Laki tab: $LAKI_TAB)')
-  const pct = typeof o.pct === 'number' ? o.pct : typeof o.pct === 'string' && (o.pct as string).trim() ? Number(o.pct) : NaN // JSON's NaN is null
+  const pct = typeof o.pct === 'number' ? o.pct : typeof o.pct === 'string' && o.pct.trim() ? Number(o.pct) : NaN // JSON's NaN is null
   if (!Number.isFinite(pct)) throw new Error('a percentage: 0 to 100')
   const note = typeof o.note === 'string' && o.note.trim() ? o.note.trim().replace(/\s+/g, ' ').slice(0, 120) : undefined
   rtOf(tab.id).progress = { pct: Math.min(100, Math.max(0, Math.round(pct))), ...(note && { note }) }

@@ -147,7 +147,7 @@ test('cli: browser ops through the app’s window, each one’s answer as text',
   assert.equal(r.out, 'Hello from the page\n', r.err)
   r = await rig.cli('browser', 'web', 'screenshot')
   const shot = r.out.trim()
-  assert.match(shot, new RegExp(`^${join(rig.data, 'images')}/\\d+-\\w+\\.png$`), r.err)
+  assert.match(shot, new RegExp(`^${join(rig.data, 'images')}/[\\w-]+/\\d+-\\w+\\.png$`), r.err)
   assert.deepEqual(readFileSync(shot), png)
   r = await rig.cli('browser', 'web', 'network', '--failed', '--keep')
   assert.equal(r.out, '#14  POST  /api/signup  500  212 ms\n', r.err)
