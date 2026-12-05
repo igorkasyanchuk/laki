@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.80.0 · Dec 6, 2026
 
 - 14 more terminal fonts built in, Omarchy's among them (iA Writer Mono, Cascadia Mono, Noto Sans Mono, DejaVu Sans Mono, Commit Mono, Monaspace Neon, Maple Mono…), and Nerd Fonts' icons draw in every font: a prompt's powerline arrows and file icons, with no Nerd Font to install
 - Search (⌥⌘F) looks everywhere at once: chats, specs, notes and every workspace's changes, with a pill for each kind
