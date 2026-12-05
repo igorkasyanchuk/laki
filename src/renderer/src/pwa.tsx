@@ -1,7 +1,7 @@
 // M4: remote access's page as an app on a phone (docs/dev/remote.md): only the page remote access serves (https, no app
 // bridge). The daemon answers its manifest only at a stable address (Tailscale, My domain): there it registers the
 // service worker and offers Add to Home Screen; at a quick tunnel's it says why not. Installed, Notifications turns on
-// Web Push for this device (POST /push: its cookie says which)
+// Web Push for this device (pushSub, over its sealed socket once unlocked: the daemon knows the device by it)
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { shareOf } from '../../shared/pwa'
 import { api, type Msg, onPins, unb64u } from './api'
@@ -82,12 +82,7 @@ function pinWarn(bad: string[]) {
   document.body.append(box)
 }
 
-const push = (o: object) =>
-  fetch('/push', { method: 'POST', body: JSON.stringify(o), credentials: 'same-origin' }).then(async r => {
-    const j = await r.json().catch(() => ({}))
-    if (!r.ok || j.error) throw new Error(j.error ?? `the Mac answered ${r.status}`)
-    return j as { key?: string }
-  })
+const push = (o: { sub?: object; off?: true }) => api.call<{ key?: string }>('pushSub', o)
 async function notifyOn() {
   if (!('PushManager' in window) || !('serviceWorker' in navigator)) throw new Error('this browser has no web notifications: add Laki to the Home Screen first')
   if ((await Notification.requestPermission()) !== 'granted') throw new Error("notifications are off for Laki in this phone's settings")
@@ -114,7 +109,13 @@ export function PwaBar() {
   const [said, setSaid] = useState('')
   const [, redraw] = useState(0)
   const [on, setOn] = useState(false)
-  useEffect(() => void (far && installed() && navigator.serviceWorker?.ready.then(r => r.pushManager.getSubscription()).then(s => s && told(s).then(() => setOn(true))).catch(() => {})), [])
+  // over its socket once open and unlocked, and again as it unlocks or opens anew (a locked page's call is refused)
+  useEffect(() => {
+    if (!far || !installed()) return
+    const again = () => void navigator.serviceWorker?.ready.then(r => r.pushManager.getSubscription()).then(s => s && told(s).then(() => setOn(true))).catch(() => {})
+    if (api.connected && !api.locked) again()
+    return api.on(m => m.ev === 'open' && again())
+  }, [])
   if (!far || stable === undefined) return null
   const kind = installed() ? (on || !('Notification' in window) ? '' : 'notify') : stable ? 'install' : 'unstable'
   if (!kind || hid(kind)) return null

@@ -987,6 +987,7 @@ const api = {
   passkeyChallenge: (_p, c) => remoteMod.passkeyChallenge(devOf(c)),
   passkeyUnlock: (p, c) => remoteMod.passkeyUnlock(devOf(c), p) && unlocked(c!),
   passkeyPin: (p, c) => remoteMod.passkeyPin(devOf(c), p?.pin, { ip: c?.ip }) && unlocked(c!), // ip: its wrong ones' address, as /pin's (D5)
+  pushSub: (p: { sub?: unknown; off?: unknown }, c) => pushSub(sockDevice(c), p ?? {}), // M4: this device's Web Push, sealed (pwa.tsx)
   remoteTick: p => remoteMod.remoteTick(p.now), // tests move the clock
   archivedTidy: p => archiveMod.archivedTidy(p.now), // tests move the clock
   archivedKeep: (p: In<typeof archiveMod.archivedKeep>) => archiveMod.archivedKeep(p), // R8: the notice's Keep: archivedDays again from now
@@ -2045,6 +2046,7 @@ function remoteLine(method: string, p: Params): string | undefined {
   if (method === 'wsNew') return `new workspace${p.project ? ` in ${p.project}` : ''}${p.prompt ? `: "${clip80(p.prompt)}"` : ''}`
   if (method === 'tabNew') return `new tab in ${p.ws ?? '?'}${p.prompt ? `: "${clip80(p.prompt)}"` : ''}`
   if (method === 'aiAsk') return `asked Laki AI: "${clip80(p.text)}"`
+  if (method === 'pushSub') return undefined // each page start sends it: devicePush says a change in the log
   if (method === 'input') {
     const tab = String(p.tab ?? '')
     if (Date.now() - (keysSaid.get(tab) ?? 0) < 60_000) return undefined
@@ -2262,13 +2264,16 @@ const server = createServer(async (req, res) => {
       return reply(200, { error: (e as Error).message })
     }
   }
-  // M4: a paired device's Web Push ({}: the key to subscribe with; { sub }: its subscription, a browser vendor's push
-  // service's; { off: true }) and its notification's taps (/tap: nonce:n:sig, as ntfy's): from the page's origin, with
-  // the device's cookie (remoteMod.deviceOf: a stable address, not expired)
+  // M4: a paired device's notification's taps (/tap: nonce:n:sig, as ntfy's), and its Web Push from a page before
+  // pushSub (/push: pushSub's params in clear): from the page's origin, with the device's cookie (remoteMod.deviceOf: a
+  // stable address, not expired). A tap works on a locked page's device (a notification's button on the phone's lock
+  // screen), only one that gets the pushes (its subscription kept); /push never on a locked one (D6, as /rpc)
   if (req.method === 'POST' && (req.url === '/push' || req.url === '/tap')) {
     if (!req.headers.origin || req.headers.origin !== remoteMod.remoteOrigin()) return reply(403, { error: 'origin not allowed' })
     const id = remoteMod.deviceOf(req.headers.cookie)
     if (!id) return reply(401, { error: 'not a paired device' })
+    if (req.url === '/push' && remoteMod.deviceLocks(id)) return reply(423, { error: 'this device unlocks on its page first (a passkey)' })
+    if (req.url === '/tap' && !remoteMod.devicePushes(id)) return reply(403, { error: 'this device gets no notifications' })
     let body = ''
     for await (const chunk of req) {
       body += chunk
@@ -2276,12 +2281,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.url === '/tap') return phoneMod.tapIn(body).then(() => reply(200, { ok: true }), e => reply(400, { error: (e as Error).message }))
     try {
-      const o = JSON.parse(body || '{}') ?? {}
-      if (o.off === true) return remoteMod.devicePush(id, undefined), reply(200, { ok: true })
-      if (o.sub === undefined) return reply(200, { key: phoneMod.vapid().pub })
-      if (!subOk(o.sub)) return reply(400, { error: "not a subscription from a browser's push service" })
-      remoteMod.devicePush(id, o.sub)
-      return reply(200, { ok: true })
+      return reply(200, pushSub(id, JSON.parse(body || '{}') ?? {}))
     } catch (e) {
       return reply(400, { error: (e as Error).message })
     }
@@ -2432,6 +2432,20 @@ const lockOk = (c: core.Conn, m: unknown) => typeof m === 'object' && m !== null
 const devOf = (c?: core.Conn) => {
   if (!c?.device) throw new Error("a paired device's page only")
   return c.device
+}
+// M4: a paired device's Web Push ({}: the key to subscribe with; { sub }: its subscription, a browser vendor's push
+// service's; { off: true }): pushSub, over its page's own sealed socket, unlocked (D6: a locked page's calls are refused
+// before here), never /rpc's; /push's for a page from before
+function pushSub(id: string, p: { sub?: unknown; off?: unknown }) {
+  if (p.off === true) return remoteMod.devicePush(id, undefined), { ok: true }
+  if (p.sub === undefined) return { key: phoneMod.vapid().pub }
+  if (!subOk(p.sub)) throw new Error("not a subscription from a browser's push service")
+  remoteMod.devicePush(id, p.sub)
+  return { ok: true }
+}
+const sockDevice = (c?: core.Conn) => {
+  if (!c || !core.clients.has(c) || c.locked) throw new Error("a paired device's page only, unlocked")
+  return devOf(c)
 }
 // locked: its page asks (pin: Use PIN instead is there); unlocked: the state and what waits, as a page that opened
 const lockedSay = (c: core.Conn) => c.send({ ev: 'locked', pin: remoteMod.pinFallback() })

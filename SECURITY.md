@@ -102,7 +102,9 @@ a start out of 10^6 PINs (1 in 50,000), and only the Mac starts it again (a new 
 A paired device can add a passkey (on by default; Settings › Remote access › *Unlock with a passkey*), offered only in
 the 10 minutes after it pairs. Then every page it opens is locked until Face ID, Touch ID or the device's code signs a
 fresh challenge (32 random bytes, used once, 60 seconds), and again after 15 idle minutes (or only on open): a locked
-page gets no state, no events and no calls but the unlock's, and its cookie alone is refused on `/rpc` (423). So a
+page gets no state, no events and no calls but the unlock's, and its cookie alone is refused on `/rpc` and `/push`
+(423). Its notifications are set only from its own unlocked, sealed socket (`pushSub`), and `/tap` (a notification's
+answer, signed by its own key) only from a device that gets them. So a
 stolen cookie, or a phone left unlocked with Laki open, no longer means access. The daemon checks the WebAuthn answer
 with node:crypto: ES256 only, user verification required, the challenge, the page's origin, the site's hash, a
 signature by the kept public key, and a sign counter that never goes back. Registration takes the public key the
@@ -123,7 +125,8 @@ back, and the daemon keeps wrapped with the device's cookie (state.json has neit
 stable address's link secret, kept so its page reconnects after a restart, is in the Keychain (or a 0600 file of its
 own, as secret variables are), never in state.json or its dated copies. A page from before this, or a call in clear,
 is refused with *open a new link*. The passkey unlock and Answer only apply to what's opened, as before. Still in clear
-through the tunnel: the page's files, `/pin` (the link's token and the PIN: neither seals anything) and `/push`.
+through the tunnel: the page's files, `/pin` (the link's token and the PIN: neither seals anything), `/push` (the
+service worker's own call, as the page starts: refused while the device is locked) and `/tap`.
 
 ### Remote access: answer only
 

@@ -284,6 +284,7 @@ export const GATES: Record<string, Gate> = {
   promptQuestions: { who: 'from', agent: { no: "ask Laki AI what a task leaves open (the New workspace page's Ask me first: it spends the user's AI money)" }, remote: 'full' },
   prompts: { who: 'from', agent: { no: "read the user's prompt history" }, remote: 'answer', read: true },
   proofShot: { who: 'from', agent: { no: "add to a turn's proof (Laki's Preview takes its picture)" }, remote: 'no' },
+  pushSub: { who: 'from', agent: { no: "turn a phone's notifications on or off (its page does)" }, remote: 'answer' }, // M4: a paired device's own sealed socket only (main.ts sockDevice)
   queueClear: { who: 'from', agent: 'ok', remote: 'full' },
   queueNow: { who: 'from', agent: 'own', remote: 'full' },
   queueResume: { who: 'from', agent: 'ok', remote: 'full' },

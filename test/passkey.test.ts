@@ -3,7 +3,7 @@
 // signature (or the PIN), a replayed challenge, a wrong origin and a counter going back refused
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto'
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { AT, authData, register, UP, UV, verifyGet } from '../src/daemon/passkey.ts'
@@ -186,4 +186,47 @@ test('D6: a paired device sets a passkey up, then each page is locked until its 
   const closed = new Promise<number>(res => z.ws.once('close', code => res(code)))
   await rig.rpc('remoteStop')
   assert.equal(await closed, 4401)
+})
+
+test("M4, D6: a passkey-locked device's Web Push: POST /push refused (423) and its subscription left as it was; pushSub only on its unlocked page's own socket; a tap only from a device that gets pushes", async t => {
+  const rig = await fresh(t)
+  await named(rig)
+  const origin = 'https://laki.example.dev'
+  const on = await rig.rpc('remoteStart', { hours: 0, host: 'laki' })
+  const { port } = rig.info()
+  const r = await fetch(`http://127.0.0.1:${port}/pin`, { method: 'POST', headers: { origin }, body: JSON.stringify({ token: tokenOf(on.link), pin: on.pin }) })
+  const cookie = r.headers.get('set-cookie')!.split(';')[0]
+  const post = (url: string, body: unknown) => fetch(`http://127.0.0.1:${port}${url}`, { method: 'POST', headers: { origin, cookie }, body: typeof body === 'string' ? body : JSON.stringify(body) }).then(async x => [x.status, await x.json()])
+  const kept = () => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).remoteDevices[0].push
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/mine', p256dh: `B${'a'.repeat(86)}`, auth: 'b'.repeat(22) }
+  const evil = { ...sub, endpoint: 'https://fcm.googleapis.com/fcm/send/theirs' }
+  // no passkey yet: its page subscribes over its socket; a tap needs a subscription
+  assert.equal((await post('/tap', '0123456789abcdef:1:0123456789abcdef'))[0], 403, 'no pushes: no taps')
+  const a = authenticator('laki.example.dev')
+  const first = await page(port, origin, cookie)
+  t.after(() => first.close())
+  await until(() => first.events.some(e => e.ev === 'state'), 'its page open')
+  assert.match((await first.call('pushSub', {})).key, /^[\w-]{87}$/)
+  assert.deepEqual(await first.call('pushSub', { sub }), { ok: true })
+  await until(() => kept()?.endpoint === sub.endpoint, 'kept')
+  assert.equal((await post('/tap', '0123456789abcdef:1:0123456789abcdef'))[0], 400, 'a device with pushes: its tap is checked (this signature never made)')
+  const o = await first.call('passkeyOptions')
+  assert.deepEqual(await first.call('passkeyRegister', a.create(o.challenge, origin)), { ok: true })
+  // locked: /push refused, the key and a new subscription alike; nothing changed. Its locked page's pushSub too
+  assert.deepEqual(await post('/push', {}), [423, { error: 'this device unlocks on its page first (a passkey)' }])
+  assert.equal((await post('/push', { sub: evil }))[0], 423)
+  assert.equal((await post('/push', { off: true }))[0], 423)
+  const p = await page(port, origin, cookie)
+  t.after(() => p.close())
+  await until(() => p.events.some(e => e.ev === 'locked'), 'locked')
+  await assert.rejects(p.call('pushSub', { sub: evil }), /locked/)
+  await sleep(100)
+  assert.equal(kept()?.endpoint, sub.endpoint, 'its subscription as it was')
+  // unlocked: its page's socket changes it
+  const ch = await p.call('passkeyChallenge')
+  assert.equal(await p.call('passkeyUnlock', a.get(ch.challenge, origin)), true)
+  assert.deepEqual(await p.call('pushSub', { sub: evil }), { ok: true })
+  await until(() => kept()?.endpoint === evil.endpoint, 'changed once unlocked')
+  // never from the app's own calls, nor an agent's
+  await assert.rejects(rig.rpc('pushSub', {}), /a paired device's page only/)
 })

@@ -961,6 +961,7 @@ export function remoteDeviceSet(p: { id?: unknown; level?: unknown }) {
   return remoteDevices()
 }
 // whether a device's pages lock: it has a passkey, passkeys are on, at a stable address
+export const devicePushes = (id: string) => !!deviceById(id)?.push // M4: it gets the pushes (main.ts /tap)
 export const deviceLocks = (id: string) => passkeyOn() && !!remote?.url && stable(remote) && !!deviceById(id)?.pk
 export const idleMs = () => (m => (Number.isFinite(m) && m >= 0 ? m : 15) * 60e3)(Number(state.settings?.remoteIdle ?? 15))
 export const pinFallback = () => state.settings?.remotePinFallback !== false && !!remote?.pin

@@ -1004,7 +1004,7 @@ default. `test/gates-snapshot.test.ts` holds every set, sorted, to `test/fixture
 writes it again on purpose); `test/agent-gates.test.ts`, `test/api-remote.test.ts` and `test/client-gates.test.ts` read
 them against `api`'s names. `READ_METHODS` (what an MCP tool marked read may call) stays a list of its own. Placed
 when the agent gate came: the ticks and tidies, `accountAdd`, `accountSet`, `accountLogin`, `skillSet`, `tabSleep`,
-`prViewed`, `sideState`, `studioChats`, `aiImage` and the passkey calls are `AGENT_NO` (moved from `OPEN` to `FROM`).
+`prViewed`, `sideState`, `studioChats`, `aiImage` and the passkey calls are `AGENT_NO` (moved from `OPEN` to `FROM`). `pushSub` (M4) too, and only from a paired device's own unlocked socket.
 
 S16: what an agent reads of a workspace through the daemon is its own, or a worker's it started (`ws.from`: crossAsk's
 rule, so an orchestrator's `laki diff <worker>` still works): `files` (never a project's root), `fileSearch`,

@@ -300,9 +300,11 @@ The icon's badge (10a): nextStep.ts `badgeOf(view)`, Needs you's count (Recordin
 `badge` (`pushTo` fills it from `webPush.badge`, phone.ts: `badgeOf(view())`), which `swJs`' push handler sets as it
 shows the notification, so the Home Screen icon counts what waits for you with the page closed.
 Web Push (push.ts, `format: 'webpush'`, Settings › Phone pushes › *This phone (Web Push)*, no URL): VAPID keys made on
-this Mac (`vapid.json`, 0600, P-256: `vapidNew`); `POST /push` from the page's origin with a paired device's cookie
-gives the public key (`{}`), keeps `{ sub }` on that device (`SavedDevice.push`: endpoint, p256dh, auth; the view says
-`notify` only) or drops it (`{ off: true }`); only a browser vendor's push service takes one (`PUSH_HOSTS`: FCM,
+this Mac (`vapid.json`, 0600, P-256: `vapidNew`); `pushSub` (M4: only from a paired device's own sealed socket,
+unlocked: main.ts `sockDevice`; its page calls it as it starts and as it unlocks) gives the public key (`{}`), keeps
+`{ sub }` on that device (`SavedDevice.push`: endpoint, p256dh, auth; the view says `notify` only) or drops it
+(`{ off: true }`); `POST /push` (the page's origin, a paired device's cookie) does the same for a page from before it,
+refused (423) while that device is passkey-locked; only a browser vendor's push service takes one (`PUSH_HOSTS`: FCM,
 Mozilla's, Apple's, Microsoft's; https). `pushTo` sends each paired, unexpired device's (`webPush.devices`, phone.ts)
 `webPushRequest`: the payload (title, body, tag, at most 2 actions: the first and last choice) encrypted per RFC 8291
 (`aes128gcm`: an ECDH P-256 key of its own, HKDF with the subscription's auth secret, AES-128-GCM, one record),
@@ -310,7 +312,7 @@ Mozilla's, Apple's, Microsoft's; https). `pushTo` sends each paired, unexpired d
 that subscription (`webPush.gone`). No relay of Laki's: the bytes go to the vendor's service and only the device can
 read them. Actions: each is the tap ntfy's buttons send, `nonce:n:<tapSig>` (phone.ts' `awaiting`, `tapKey`); the
 worker's `notificationclick` posts it to `POST /tap` (the page's origin, a paired device's cookie, the signature
-checked: `tapOf`), and phone.ts' `takeTap` answers it exactly as a polled ntfy or Telegram tap. Nothing to poll, so
+checked: `tapOf`; 403 from a device with no subscription: `devicePushes`), and phone.ts' `takeTap` answers it exactly as a polled ntfy or Telegram tap. Nothing to poll, so
 `listen` doesn't for webpush. A click elsewhere on the notification opens the app (its `url`, an https one: that page).
 
 The link to the phone (D4, `settings.remotePush`, off unless true; REMOTE_KEYS': not from a phone or an agent):
