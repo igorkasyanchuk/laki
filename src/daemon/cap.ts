@@ -278,7 +278,7 @@ export function wsCapRaise(p: { ws: string; usd: number; go?: boolean }) {
   const usd = Number(p.usd)
   if (!(usd >= 1 && usd <= 10000)) throw new Error('raise it by how much? dollars, 1 to 10000')
   const was = agents(w).filter(t => w.capOver && held.get(t.id) === w.capOver) // kept till a raise gets it under
-  if (dayOver()) dayRaise(usd)
+  if (w.capDay && dayOver()) dayRaise(usd) // today's cap only from a workspace it stopped; one over its own: its own
   if (w.capOver && !w.capDay) {
     const c = capOf(w)
     if (!c?.usd) throw new Error(`its spend cap is ${c ? capText(c) : 'gone'}: change it in its Spend cap…`)

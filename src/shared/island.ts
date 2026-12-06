@@ -119,15 +119,15 @@ export function pinWhat(what: string, n = PIN_LINES, max = 400) {
 }
 // the island's pill: the workflow runs going (running, waiting, paused: not queued, not ended) as a chip after its bars,
 // how many; asks: one waits for your answer (its question, a decision, its agent's ask). tip: each by its name and the
-// step it's on, five at most
-export type FlowLite = { name: string; status: string; steps?: number; wait?: { kind: string } }
+// block it's on (flowView's block), five at most
+export type FlowLite = { name: string; status: string; block?: string; wait?: { kind: string } }
 const FLOW_ASKS = ['ask', 'confirm', 'stuck', 'decide', 'agent-ask']
 export type FlowChip = { n: number; asks: boolean; tip: string }
 export function flowChip(runs: FlowLite[] | undefined): FlowChip | undefined {
   const live = (runs ?? []).filter(r => r.status === 'running' || r.status === 'waiting' || r.status === 'paused')
   if (!live.length) return
   const asks = (r: FlowLite) => !!r.wait && FLOW_ASKS.includes(r.wait.kind)
-  const line = (r: FlowLite) => `${r.name}: ${asks(r) ? 'asks you' : r.status === 'paused' ? 'paused' : r.steps ? `step ${r.steps}` : 'running'}`
+  const line = (r: FlowLite) => `${r.name}: ${asks(r) ? 'asks you' : r.status === 'paused' ? 'paused' : r.block ? `on ${r.block}` : 'running'}`
   return { n: live.length, asks: live.some(asks), tip: [...live.slice(0, 5).map(line), ...(live.length > 5 ? [`${live.length - 5} more`] : [])].join('\n') }
 }
 

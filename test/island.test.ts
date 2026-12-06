@@ -160,16 +160,16 @@ test('island over a full-screen app with the menu bar hiding on its own: the fro
   assert.equal(coversScreen([], macbook, self), false)
 })
 
-test("island: the pill's workflow chip: the runs going, amber when one asks you, each by name and step in its tip", () => {
+test("island: the pill's workflow chip: the runs going, amber when one asks you, each by name and the block it's on in its tip", () => {
   assert.equal(flowChip(undefined), undefined)
   assert.equal(flowChip([{ name: 'a', status: 'done' }, { name: 'b', status: 'queued' }]), undefined, 'none going: no chip')
   const c = flowChip([
-    { name: 'Deploy', status: 'running', steps: 4 },
+    { name: 'Deploy', status: 'running', block: 'Build' },
     { name: 'Nightly', status: 'waiting', wait: { kind: 'ask' } },
     { name: 'Fix', status: 'paused', wait: { kind: 'hold' } },
     { name: 'Old', status: 'failed' },
   ])
-  assert.deepEqual(c, { n: 3, asks: true, tip: 'Deploy: step 4\nNightly: asks you\nFix: paused' })
+  assert.deepEqual(c, { n: 3, asks: true, tip: 'Deploy: on Build\nNightly: asks you\nFix: paused' })
   assert.equal(flowChip([{ name: 'w', status: 'waiting', wait: { kind: 'timer' } }])?.asks, false, 'waiting for a time: not an ask')
   assert.equal(flowChip([{ name: 'x', status: 'waiting', wait: { kind: 'agent-ask' } }])?.asks, true, "its agent's ask is yours")
   const many = flowChip(Array.from({ length: 7 }, (_, i) => ({ name: `r${i}`, status: 'running' })))!

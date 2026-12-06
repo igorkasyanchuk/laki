@@ -560,9 +560,10 @@ export function askTool(m: Msg, view: View | null, settings: Settings) {
   if (m.cross === 'window') {
     // an agent's look at other apps' windows (main.ts' windowAsk: laki screen windows, laki screen shot <app>)
     const title = `${m.agent} in ${m.from} wants to ${m.target}`
-    const picks: Pick[] = [{ label: 'Allow once', allow: 'once' }, { label: m.to ? `Always for ${m.to}` : 'Always', allow: 'always' }, { label: 'Deny', allow: 'deny' }]
+    // once: matched by a window's title, not its app's name: asked each time, no Always (agentAsks.ts holds)
+    const picks: Pick[] = [{ label: 'Allow once', allow: 'once' }, ...(m.once ? [] : [{ label: m.to ? `Always for ${m.to}` : 'Always', allow: 'always' as const }]), { label: 'Deny', allow: 'deny' }]
     notify(title, String(m.text ?? ''), m.tab ?? '', () => toolLine.front(m.req) && toolShow(), settings.notifySound, picks.map(p => ({ text: p.label, tool: { req: m.req, allow: p.allow } })))
-    toolLine.add({ req: m.req, title, text: `${m.text ?? ''} Laki sees the screen for it (Screen Recording is Laki's).\n\nAlways: from ${m.from}, until Laki restarts.`, picks, answer })
+    toolLine.add({ req: m.req, title, text: `${m.text ?? ''} Laki sees the screen for it (Screen Recording is Laki's).${m.once ? '' : `\n\nAlways: from ${m.from}, until Laki restarts.`}`, picks, answer })
     return toolShow()
   }
   if (m.cross) {

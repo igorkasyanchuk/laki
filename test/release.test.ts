@@ -89,6 +89,7 @@ test("release.sh: the audit and Laki AI's evals beside the tests, judged after t
   assert.match(release, /LINUX_NAME=laki-release-\$a-\$\$ /)
   assert.match(readFileSync(join(root, 'scripts/linux.sh'), 'utf8'), /docker run --rm --name "\$\{LINUX_NAME:-laki-linux-\$ARCH-\$\$\}"/)
   assert.ok(release.indexOf('linuxStart\nlinuxWait\n') > release.indexOf('npm run mem ||'), 'no Mac build: Linux after the Mac part')
+  assert.match(release, /\[ -z "\$LSTARTED" \] \|\| return 0\n  LSTARTED=1/, "once: with a Mac build, the end's linuxStart doesn't build Linux again")
   // the first load's size, right after the build, as dmg.sh
   assert.ok(release.indexOf('npm run build\n') < release.indexOf('npm run size ||') && release.indexOf('npm run size ||') < release.indexOf('npm run test:ui ||'), 'size after the build')
   assert.match(readFileSync(join(root, 'scripts/linux.sh'), 'utf8'), /OUT=\$\{LINUX_OUT:-\$ROOT\/dist\/linux\}/)

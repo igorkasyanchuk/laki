@@ -297,8 +297,10 @@ undo() { # a run that didn't get to its commit puts the version and the notes ba
 LIN=()
 for a in arm64 x64; do want "linux-$a" && LIN+=("$a"); done
 lp=()
+LSTARTED= # once a release: started beside signing, the end's call does nothing
 linuxStart() {
-  [ ${#LIN[@]} -gt 0 ] && [ ${#lp[@]} = 0 ] || return 0
+  [ ${#LIN[@]} -gt 0 ] && [ -z "$LSTARTED" ] || return 0
+  LSTARTED=1
   say "Linux ${LIN[*]} (Docker, in the background: each AppImage and its smoke test, the tests on arm64: native here; logs in dist/linux-<arch>.log)"
   for a in "${LIN[@]}"; do
     rm -rf "dist/linux-$a" && mkdir -p "dist/linux-$a"

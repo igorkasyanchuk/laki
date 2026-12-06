@@ -92,7 +92,7 @@ export async function windowAsk(p: Params) {
   const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
   const ws = core.state.workspaces.find(w => w.id === by)?.name ?? by
   const target = p.op === 'windows' ? 'list the windows on your screen' : `take a screenshot of ${name}'s window${w?.title ? ` "${w.title.slice(0, 80)}"` : ''}`
-  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'window', agent, from: ws, to: p.op === 'windows' ? '' : name, target, text: p.op === 'windows' ? "Each window's app and title." : `What it shows now, as a picture the agent reads.`, ws: by, tab: fromTab(p.from) })
+  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'window', agent, from: ws, to: p.op === 'windows' ? '' : name, target, text: p.op === 'windows' ? "Each window's app and title." : `What it shows now, as a picture the agent reads.`, ws: by, tab: fromTab(p.from), ...(!holds && { once: true }) }) // once: a title's match, no Always offered
   if (how !== 'once' && how !== 'always') throw new Error(`${target}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
   if (how === 'always' && holds) windowOk.add(key)
   return w?.id
