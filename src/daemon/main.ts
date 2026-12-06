@@ -1,5 +1,5 @@
 // The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only:
-// POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws?token=<token>. The token lives in
+// POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws ({ auth: <token> } first, or ?token=). The token lives in
 // <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
@@ -13,11 +13,11 @@ import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
 import { aiHooks, aiResume, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
 import { planChat } from '../shared/plans.ts'
-import { readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
+import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import * as clientLogMod from './clientLog.ts'
 import { HostPty, ptyClose, ptyEarly, ptyGone, ptyOn, ptySent } from './ptyHost.ts'
-import { aiTotals, API, HIDDEN, isAgent, isHiddenEvent, MASK, masked, maskSettings, neverAsks, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
+import { aiTotals, API, isAgent, isHiddenEvent, MASK, masked, maskSettings, neverAsks, onlyProjects, type Project, recorded, type Settings, type Tab, type View, type Workspace, unmasked } from '../shared/types.ts'
 import { CAPS, oldName } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { meme } from './fun.ts'
@@ -61,7 +61,6 @@ import * as metersMod from './meters.ts'
 import { hostScan, usageScan, usageScanStop } from './usageScan.ts'
 import * as phoneMod from './phone.ts'
 import * as tgMod from './telegram.ts'
-import { subOk } from './push.ts'
 import { policy, policyTick } from './policy.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
@@ -88,7 +87,9 @@ import { secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './
 import { flowAnswer, flowEvent, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
-import { device, sim, simSweep, windowFor } from './device.ts'
+import { device, sim, simSweep } from './device.ts'
+import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, windowAsk, wsRmAsk } from './agentAsks.ts'
+import { devOf, devSocks, failsOf, FAILS_MAX, farSocks, idleLock, lock, lockedSay, lockOk, offer, OLD_PAGE, pushSub, refusedWs, saltKeep, saltOf, saltsBusy, SEALED_AGE, sealedFailed, sockDevice, UNLOCK, unlocked } from './wsGuard.ts'
 import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
 import { SAVE_MS, saveWrites } from './stateSave.ts'
 import { stackMove, stackNew, wsRestack } from './stack.ts'
@@ -268,10 +269,6 @@ const hostOk = (h: string | undefined) => h === `127.0.0.1:${port}` || h === `lo
 
 // ---------- the API: same methods over HTTP and WebSocket
 
-// a call's params as the request has them (JSON): each read narrowed where it's used
-type Params = Record<string, unknown>
-// a call's from (an agent's tab: { ws, tab }), as its request has it
-const fromTab = (f: unknown) => (f && typeof f === 'object' && 'tab' in f ? f.tab : undefined)
 type Handler = (p: any, c?: core.Conn) => unknown
 // a handler's params as its function takes them, and what the daemon adds to every call (an agent's from)
 type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters<F>[0]> & { from?: unknown }
@@ -1631,35 +1628,6 @@ const wsRef = (ref: string) => {
     return core.state.workspaces.find(w => w.name === ref)?.id
   }
 }
-// laki preset from an agent's tab: a profile's args and env run in every tab started on it (a mode that never asks too),
-// so the user says yes in the app first, the whole profile shown; once only (no Always)
-async function presetAsk(p: Params) {
-  const by = core.agentCaller(p.from)
-  if (!by) return
-  const name = String(p.name ?? '')
-  const what = p.rm ? 'remove' : p.add ? 'add' : 'change'
-  if (!core.clients.size) throw new Error(`to ${what} a profile the user says yes in Laki's window, and it isn't open: ask them to do it in Settings › Agents & profiles`)
-  const was = core.presets().find(x => x.name === name)
-  // the whole of it, never cut: a long value (a model's name) would push a mode that never asks out of sight
-  const set = p.set && typeof p.set === 'object' ? p.set : {}
-  const whole = JSON.stringify(p.rm ? (was ?? { name }) : { ...(was ?? { name, agent: 'claude' }), ...set }, null, 2)
-  const text = p.rm || !Object.keys(set).length ? whole : `What changes:\n${JSON.stringify(set, null, 2)}\n\nThe profile then:\n${whole}`
-  const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
-  const ws = core.state.workspaces.find(w => w.id === by)?.name ?? by
-  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'preset', agent, from: ws, to: '', target: `${what} the profile ${name}`, text, ws: by, tab: fromTab(p.from) })
-  if (how !== 'once') throw new Error(`${what} the profile ${name}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
-}
-// S2: an agent's laki rm (a workspace, a project, a scheduled task): the user says yes in the app first, what goes with
-// it shown; once only. A worker it started itself (laki new from its tab) it may delete unasked, as it may write to it
-async function rmAsk(p: Params, what: string, text: string, cross: 'remove' | 'expose' = 'remove') {
-  const by = core.agentCaller(p.from)
-  if (!by) return
-  if (!core.clients.size) throw new Error(`to ${what.replace(/\?$/, '')} the user says yes in Laki's window, and it isn't open: ask them to do it`)
-  const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
-  const ws = core.state.workspaces.find(w => w.id === by)?.name ?? by
-  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross, agent, from: ws, to: '', target: what, text, ws: by, tab: fromTab(p.from) })
-  if (how !== 'once') throw new Error(`${what}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
-}
 // an agent's stop or delete of a workflow run: its own workspace's (or a worker's it started) as it is; any other (another
 // workspace's, one queued with none yet) asks you, as a removal does. A hidden workspace's run is none (flowGet's words)
 async function runAsk(p: Params, what: 'stop' | 'delete') {
@@ -1674,27 +1642,6 @@ async function runAsk(p: Params, what: 'stop' | 'delete') {
   }
   await rmAsk(p, `${what} the workflow run ${r.id} (${String(r.flow.name ?? r.workflow).slice(0, 80)})`, what === 'stop' ? 'Its agents stay as they are, in their tabs.' : 'It goes off the list; its workspace and tabs stay.')
 }
-// S7: an agent's Expose to the world: the project's `expose` (who gets in) is the rule when it has one (remote.ts holds
-// every caller to it); without one, the user says yes in the app first, who and how long shown; once only
-async function exposeAsk(p: Params) {
-  const by = core.agentCaller(p.from)
-  if (!by) return
-  const ws = core.findWs(String(p.ws ?? ''))
-  if (core.projectConfig(ws).expose?.trim()) return
-  const port = Number(p.port)
-  const mails = Array.isArray(p.mails) ? p.mails.map(String).filter((m: string) => m.trim()) : []
-  const hours = Number(p.hours ?? 8)
-  await rmAsk(p, `Expose localhost:${port} to the world?`, `${mails.length ? `Only ${mails.join(', ')} (Cloudflare emails each a code)` : 'Anyone with the link'}, ${hours ? `for ${hours} hour${hours === 1 ? '' : 's'}` : 'until you stop it'}: ${ws.name ?? ws.id}'s :${port} at a public address.`, 'expose')
-}
-// S11: --asked is the agent's own word. Its rename of a workspace you named asks you; said yes, it's asked
-async function renameAsk(p: any) {
-  if (!core.agentCaller(p.from)) return p
-  const { asked: _, ...q } = p
-  const w = q.name === undefined ? undefined : core.findWs(String(q.id ?? ''))
-  if (!w?.named || !p.asked || !String(q.name ?? '').trim() || q.auto) return q // no --asked: core's refusal says how
-  await rmAsk(p, `rename the workspace ${w.name ?? w.id} to ${String(q.name).trim().slice(0, 80)}`, 'You named it, so its name stays unless you say so.')
-  return { ...q, asked: true }
-}
 // an agent's restore of an archived workspace: its tabs start again as they were (their profiles, terminals, its .env
 // copied back), so the user says yes first, unless it's a worker it started itself. Recording mode's hidden one is none
 async function restoreAsk(p: Params) {
@@ -1705,15 +1652,6 @@ async function restoreAsk(p: Params) {
   hiddenNo(me, ws, ref)
   if (ws.from === me || !ws.archived) return
   await rmAsk(p, `restore the workspace ${ws.name ?? ws.id}`, 'Its tabs start again as they were archived: its agents in their own modes, its terminals too.')
-}
-async function wsRmAsk(p: Params) {
-  const by = core.agentCaller(p.from)
-  if (!by) return
-  const ws = core.findWs(String(p.id ?? ''))
-  const n = (await core.wsPeek(ws.id).catch(() => ({}))) as { dirty?: number; ahead?: number; unpushed?: number }
-  if (ws.from === by && ws.id !== by && !n.dirty && !n.unpushed) return // R1: its own worker, with nothing only there
-  const lost = [n.dirty ? `${n.dirty} uncommitted file${n.dirty === 1 ? '' : 's'}` : '', n.unpushed ? `${n.unpushed} commit${n.unpushed === 1 ? '' : 's'} on no remote` : ''].filter(Boolean).join(', ')
-  await rmAsk(p, `delete the workspace ${ws.name ?? ws.id}`, `Its folder and its tabs go${ws.id === by ? ' (its own: the agent ends with it)' : ''}.${lost ? ` With it: ${lost}.` : ''}`)
 }
 async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unknown = p.target, text: unknown = p.text) {
   const by = core.agentCaller(p.from)
@@ -1733,52 +1671,6 @@ async function crossAsk(p: Params, kind: 'send' | 'screen' | 'emit', target: unk
   const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: kind, agent, from: name(by), to: name(to), target: what, text: said && said.length > 2000 ? `${said.slice(0, 2000)}\n… and ${said.length - 2000} more characters` : said, ws: by, tab: fromTab(p.from) })
   if (how === 'always') crossOk.add(`${kind}:${by}>${to}`)
   else if (how !== 'once') throw new Error(`${tab ? `${tab.name} is in ${name(to)}` : `${what} is for ${name(to)}`}, another workspace: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
-}
-
-// an agent's look at other apps' windows (laki screen windows, laki screen shot <app>: Laki's Screen Recording, past
-// the agent's own prompts): the user says yes in the app first, the app named (Always: that one, from that workspace,
-// until Laki restarts); none in Recording mode. A sandboxed one's is refused (boxNo); the simulator needs no ask
-const windowOk = new Set<string>()
-async function windowAsk(p: Params) {
-  const by = core.agentCaller(p.from)
-  const app = String(p.app ?? '').trim()
-  if (!by || !(p.op === 'windows' || (p.op === 'shot' && app))) return
-  if (core.state.settings?.recording) throw new Error("an agent can't see other apps' windows in Recording mode: it's the user's (ask them)")
-  // the window it would take, named by its app and title (a name matches a title too: "e" is any window with an e in it);
-  // the shot takes that one by its id (device.ts windowFor). Always holds for an app matched by its name, not a title
-  const w = p.op === 'shot' ? await windowFor(app) : undefined
-  const name = (w?.app ?? app).slice(0, 80)
-  const key = `${by}>${p.op === 'windows' ? '' : name.toLowerCase()}`
-  const holds = p.op === 'windows' || !!w?.named
-  if (holds && windowOk.has(key)) return w?.id
-  if (!core.clients.size) throw new Error("an agent sees other apps' windows once the user allows it in Laki's window, and it isn't open: ask them")
-  const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
-  const ws = core.state.workspaces.find(w => w.id === by)?.name ?? by
-  const target = p.op === 'windows' ? 'list the windows on your screen' : `take a screenshot of ${name}'s window${w?.title ? ` "${w.title.slice(0, 80)}"` : ''}`
-  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'window', agent, from: ws, to: p.op === 'windows' ? '' : name, target, text: p.op === 'windows' ? "Each window's app and title." : `What it shows now, as a picture the agent reads.`, ws: by, tab: fromTab(p.from) })
-  if (how !== 'once' && how !== 'always') throw new Error(`${target}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
-  if (how === 'always' && holds) windowOk.add(key)
-  return w?.id
-}
-
-// an agent's command in a new terminal tab (tabNew's cmd): it runs as you, past the agent's own permission prompts, so
-// you allow it in the app each time (no Always); no window, no answer or a no: refused
-const CMD_ASK = 2000
-// and padding that would push its end out of the dialog's sight (macOS hides its scrollbar): a blank line, or more rows
-// than it shows (each line's, wrapped at about 50 characters: spaces between words count)
-const BLANK = /\n[ \t]*\n/
-const CMD_ROWS = 20
-const rowsOf = (cmd: string) => cmd.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 50)), 0)
-async function cmdAsk(from: Params, by: string, ws: string, cmd: string) {
-  const name = (id: string) => core.state.workspaces.find(w => w.id === id)?.name ?? id
-  const to = ws
-  if (HIDDEN.test(cmd)) throw new Error("the command has characters the user couldn't see (a control, direction or zero-width one): ask them to run it, or put it in a script") // you allow what you read
-  if (cmd.length > CMD_ASK) throw new Error(`the command is longer than ${CMD_ASK} characters, too long to show the user whole: ask them to run it, or put it in a script`) // you allow what you read, all of it
-  if (BLANK.test(cmd) || rowsOf(cmd) > CMD_ROWS) throw new Error(`the command has blank lines, or more than the ${CMD_ROWS} rows the ask shows, too much to show the user whole: ask them to run it, or put it in a script`)
-  if (!core.clients.size) throw new Error("an agent's command runs once the user allows it in Laki's window, and it isn't open: ask the user to run it")
-  const agent = core.state.tabs.find(t => t.id === from?.tab)?.name ?? 'An agent'
-  const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'cmd', agent, from: name(by), to: name(to), target: 'a command', text: cmd, ws: by, tab: from?.tab })
-  if (how !== 'once') throw new Error(`${how === 'deny' ? 'the user said no to' : 'no answer from the user for'} the command: ask them to run it themselves`)
 }
 
 // a tab's state (laki hook) comes from that tab's agent: with its start's key (LAKI_HOOK, core's spawnTab), else from a
@@ -2100,160 +1992,35 @@ const server = createServer(async (req, res) => {
     reply2(200, { error: (e as Error).message })
   }
 })
-// S14: a sealed /rpc's salt (16 bytes, base64), once: one seen in the last 10 minutes is a replay; its body's at (when the
-// page sealed it) within 5 minutes of now, so one older than the salts kept is refused too. A salt is kept only once its
-// call opened with the page's key and its at passed (saltKeep): the tunnel sees the bearer and this header, and junk
-// from it never fills the map. While its body streams it's reserved (saltsBusy): two copies in flight can't both pass.
-// None younger than 2 × SEALED_AGE is dropped: full, a call is refused (503). A restart forgets none: they're kept in
-// <data>/e2e-salts.json (0600). Not "refuse an at before this daemon's start": a phone whose clock is a minute behind
-// would be refused for a minute after every start
-const SEALED_AGE = 300e3
-const SALTS_MAX = 20000
-const SALTS_FILE = join(dir, 'e2e-salts.json')
-const saltsSeen = new Map<string, number>(
-  Object.entries((readJson<Record<string, number>>(SALTS_FILE) ?? {}) as Record<string, unknown>)
-    .filter((e): e is [string, number] => typeof e[1] === 'number' && Date.now() - e[1] <= 2 * SEALED_AGE)
-    .sort((a, b) => a[1] - b[1]), // oldest first, as saltKeep drops them
-)
-const saltsBusy = new Set<string>()
-let saltsUnkept = false // the last write failed: said once in daemon.log
-// kept by its bytes' own spelling: the 22nd character's low 4 bits aren't the salt's, so 16 spellings decode to one salt
-function saltOf(s: unknown): { h: string; b: Buffer } | undefined {
-  if (typeof s !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(s)) return undefined
-  const b = Buffer.from(s, 'base64')
-  const h = b.toString('base64')
-  if (saltsSeen.has(h) || saltsBusy.has(h)) return undefined
-  saltsBusy.add(h)
-  return { h, b }
-}
-// its call opened and is recent: kept, on disk too before the call runs; '' then, else why it's refused (503): full of
-// live salts, or the file couldn't be written (fails closed: run without it, a restart would forget the salt and a
-// replay of the call would run again)
-function saltKeep(h: string): string {
-  const now = Date.now()
-  for (const [k, at] of saltsSeen) if (now - at > 2 * SEALED_AGE) saltsSeen.delete(k)
-  else break // oldest first: the rest are newer
-  if (saltsSeen.size >= SALTS_MAX) return 'too many sealed calls in the last 10 minutes: try again in a few'
-  saltsSeen.set(h, now)
-  saltsBusy.delete(h)
-  try {
-    writeAtomic(SALTS_FILE, JSON.stringify(Object.fromEntries(saltsSeen)), 0o600)
-    saltsUnkept = false
-  } catch (e) {
-    saltsSeen.delete(h) // not kept: the same call may come again once the file can be written
-    if (!saltsUnkept) log(`e2e salts not kept: ${(e as Error).message}: sealed calls refused till a write works`) // once till then
-    saltsUnkept = true
-    return "this Mac couldn't save the call's replay guard (e2e-salts.json): try again in a moment"
-  }
-  return ''
-}
-// a failed sealed call (a salt again, not its key, too old), by the address the tunnel says (ipOf; one that lies dodges
-// it: saltKeep is what holds against a flood): FAILS_MAX in a minute and that address is refused till the minute's out.
-// ponytail: FAILS_KEPT addresses at most, the oldest forgotten
-const FAILS_MAX = 20
-const FAILS_KEPT = 1000
-const fails = new Map<string, { n: number; at: number }>()
-const failsOf = (who: string) => (f => (f && Date.now() - f.at < 60e3 ? f : undefined))(fails.get(who))
-function sealedFailed(who: string) {
-  const f = failsOf(who) ?? { n: 0, at: Date.now() }
-  f.n++
-  fails.delete(who)
-  fails.set(who, f)
-  if (fails.size > FAILS_KEPT) fails.delete(fails.keys().next().value!)
-}
-const OLD_PAGE = 'Laki was updated: remote access is end to end now. Open a new link from Laki on your Mac (Settings › Remote access).'
-
-// L15: a refused WebSocket logged once per address and Origin, then how many more once a minute: a page that retries
-// for good doesn't fill daemon.log (it rotates past 10 MB as it runs too: logTick)
-const refused = new Map<string, number>() // the ones since the last minute's line
-let refusedStop: (() => void) | undefined
-function refusedWs(who: string) {
-  const n = refused.get(who)
-  if (n === undefined) log('refused websocket', who)
-  refused.set(who, (n ?? -1) + 1)
-  refusedStop ??= ticks.register('refusedWs', 60000, () => {
-    for (const [k, more] of refused) more ? (log(`refused websocket ${k}: ${more} more in the last minute`), refused.set(k, 0)) : refused.delete(k)
-    if (!refused.size) refusedStop?.(), (refusedStop = undefined)
-  }, { unref: true })
-}
-
-// D3: a paired device's sockets, by its id: closed the moment it's revoked or expires
-const devSocks = new Map<import('ws').WebSocket, string>()
-// D6: what a locked page (a passkey device's, before its unlock) may call and be sent
-const UNLOCK = new Set(['ping', 'passkeyChallenge', 'passkeyUnlock', 'passkeyPin'])
-const LOCK_EVS = new Set(['locked', 'passkey', 'awaitingMacApproval'])
-// a locked page gets how to unlock and the answers to the calls it made while locked (asked), not one made before
-const lockOk = (c: core.Conn, m: unknown) => typeof m === 'object' && m !== null && !Buffer.isBuffer(m) && (({ ev, id }) => LOCK_EVS.has(ev as string) || (ev === undefined && !!c.asked?.has(id)))(m as { ev?: unknown; id?: unknown })
-const devOf = (c?: core.Conn) => {
-  if (!c?.device) throw new Error("a paired device's page only")
-  return c.device
-}
-// M4: a paired device's Web Push ({}: the key to subscribe with; { sub }: its subscription, a browser vendor's push
-// service's; { off: true }): pushSub, over its page's own sealed socket, unlocked (D6: a locked page's calls are refused
-// before here), never /rpc's; /push's for a page from before
-function pushSub(id: string, p: { sub?: unknown; off?: unknown }) {
-  if (p.off === true) return remoteMod.devicePush(id, undefined), { ok: true }
-  if (p.sub === undefined) return { key: phoneMod.vapid().pub }
-  if (!subOk(p.sub)) throw new Error("not a subscription from a browser's push service")
-  remoteMod.devicePush(id, p.sub)
-  return { ok: true }
-}
-const sockDevice = (c?: core.Conn) => {
-  if (!c || !core.clients.has(c) || c.locked) throw new Error("a paired device's page only, unlocked")
-  return devOf(c)
-}
-// locked: its page asks (pin: Use PIN instead is there); unlocked: the state and what waits, as a page that opened
-const lockedSay = (c: core.Conn) => c.send({ ev: 'locked', pin: remoteMod.pinFallback() })
-// locked again (its idle minutes): off its terminals too, so none waits on it as their responder (its page attaches
-// again as it unlocks: api.ts' open)
-function lock(c: core.Conn) {
-  c.locked = true
-  c.asked = new Set()
-  for (const s of core.sessions.values()) s.detach(c)
-  lockedSay(c)
-}
-function unlocked(c: core.Conn) {
-  if (!c.locked) return true
-  c.locked = false
-  c.asked = undefined
-  c.at = Date.now()
-  core.hello(c)
-  widgetAsks(c)
-  noticesTo(c)
-  return true
-}
-// D6: a passkey device's page with no call for its idle minutes locks (its next call would too): told at once
-// and a locked one whose lock is gone for good (passkeys turned off, its passkey gone: lockGone) opens
-function idleLock(now = Date.now()) {
-  const idle = remoteMod.idleMs()
-  for (const c of core.clients)
-    if (c.device && c.locked && remoteMod.lockGone(c.device)) unlocked(c)
-    else if (c.device && idle > 0 && !c.locked && remoteMod.deviceLocks(c.device) && now - (c.at ?? now) > idle) lock(c)
-}
-// just paired: its page offers to set a passkey up
-const offer = (c: core.Conn) => c.device && remoteMod.passkeyOffer(c.device) && c.send({ ev: 'passkey', offer: true })
-remoteMod.onGone(ids => {
-  for (const [ws, id] of devSocks) if (ids.includes(id)) ws.close(4401, 'revoked')
-})
-// remote access's sockets (a page token's and the paired devices'): closed as it stops
-const farSocks = new Set<import('ws').WebSocket>()
-remoteMod.onStopped(() => {
-  for (const ws of farSocks) ws.close(4401, 'remote access stopped')
-})
 const wss = new WebSocketServer({ noServer: true, maxPayload: 34 << 20 }) // an attached 25 MB file (fileSave), in base64. ponytail: /rpc stays at 16 MB: the app's own go over the socket
 let clientSeq = 0
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
   const url = new URL(req.url ?? '', 'http://x')
   // S11: remote access's page sends its token in its first message, never in the URL (a proxy's or Cloudflare's log
-  // would keep it); the app and the CLI may keep ?token=
+  // would keep it); so does the app's window (API 263: { auth } first, within 5 s), a node client may send Authorization:
+  // Bearer, and an older one ?token=
   const far = !!req.headers.origin && req.headers.origin === remoteMod.remoteOrigin()
-  if (url.pathname !== '/ws' || !hostOk(req.headers.host) || !originOk(req.headers.origin) || (!far && !tokenOk(url.searchParams.get('token'), req.headers.origin))) {
+  let tok = url.searchParams.get('token') ?? /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1]
+  if (url.pathname !== '/ws' || !hostOk(req.headers.host) || !originOk(req.headers.origin) || (!far && tok !== undefined && !tokenOk(tok, req.headers.origin))) {
     refusedWs(`${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'}`)
     socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
     return
   }
   wss.handleUpgrade(req, socket, head, ws => {
-    if (!far) return opened(ws)
+    if (!far && tok !== undefined) return opened(ws)
+    if (!far) {
+      const late = setTimeout(() => ws.close(4401, 'no auth'), 5000)
+      return void ws.once('message', (raw, binary) => {
+        clearTimeout(late)
+        let said: unknown
+        try {
+          said = !binary && JSON.parse(String(raw))?.auth
+        } catch {}
+        if (typeof said === 'string' && tokenOk(said, req.headers.origin)) return (tok = said), opened(ws)
+        refusedWs(`${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'} (a bad auth message)`)
+        ws.close(4401, 'bad token')
+      })
+    }
     // S14: its salt in clear, then its first message within 5 s, sealed (e2e.ts): { auth: <its token> }; a clear one
     // (a page from before S14) or one no secret opens closes it, nothing else sent
     const salt = e2e.salt()
@@ -2281,7 +2048,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     // S1, S12: a local socket that isn't the app's window: whose process first, nothing sent or kept until it's known (its
     // early calls held, then run). Not found (setsid, a double fork, a launchd job: no tab, no terminal): closed 4401, as
     // /rpc fails closed; an agent tab's: closed 4403 (its CLI and hooks use /rpc, never the window's stream)
-    if (!far && !peer && !isApp(url.searchParams.get('token'), req.headers.origin)) {
+    if (!far && !peer && !isApp(tok, req.headers.origin)) {
       const early: [import('ws').RawData, boolean][] = []
       const keep = (raw: import('ws').RawData, binary: boolean) => void early.push([raw, binary])
       ws.on('message', keep)
@@ -2300,7 +2067,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     if (device) devSocks.set(ws, device), ws.once('close', () => devSocks.delete(ws))
     if (far) farSocks.add(ws), ws.once('close', () => farSocks.delete(ws))
     const locked = !!device && remoteMod.deviceLocks(device) // D6: its page unlocks first (a passkey, or the PIN)
-    const app = isApp(url.searchParams.get('token'), req.headers.origin) // S1: the app's window: yours, never looked up
+    const app = isApp(tok, req.headers.origin) // S1: the app's window: yours, never looked up
     // S7: its process is in an agent's tab, couldn't be found, or it's remote access's page (a phone is on camera too): in
     // Recording mode its state has no private workspace. Until its process is known, in that mode: as an agent's
     let agent = !app && (far || !!core.state.settings?.recording)

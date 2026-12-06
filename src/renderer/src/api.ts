@@ -159,10 +159,14 @@ function pageToken() {
   return kept
 }
 
+// API 263: the app's token in its first message too, none in the URL; a socket that never opened may be a daemon from
+// before (it outlives updates): ?token= until a view says it's newer
+let wsLegacy = false
 async function wsURL() {
   const { port, token } = bridge ? await bridge.conn() : (h => ({ port: h.get('port'), token: h.get('token') ?? pageToken() }))(new URLSearchParams(location.hash.slice(1)))
   const at = port ? `ws://127.0.0.1:${port}` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}` // no port: the page's own daemon
-  return { url: port ? `${at}/ws?token=${encodeURIComponent(token)}&patch=1` : `${at}/ws?patch=1`, token, remote: !port } // S11: remote's in its first message; P2: states as patches (an older daemon sends whole ones)
+  const legacy = !!port && wsLegacy
+  return { url: legacy ? `${at}/ws?token=${encodeURIComponent(token)}&patch=1` : `${at}/ws?patch=1`, token, remote: !port, legacy } // S11: remote's in its first message; P2: states as patches (an older daemon sends whole ones)
 }
 
 // the daemon's address for a frame (a JS widget's page): its port here, or none: the page's own daemon (remote access)
@@ -234,7 +238,7 @@ class Api {
       this.ch = undefined
       ws.binaryType = 'arraybuffer'
       const up = () => ((this.connected = true), (this.fails = 0), this.emit({ ev: 'open' }))
-      ws.onopen = () => !to.remote && up() // S14: remote access's opens once it's sealed (its salt first)
+      ws.onopen = () => !to.remote && (to.legacy || ws.send(JSON.stringify({ auth: to.token })), up()) // S14: remote access's opens once it's sealed (its salt first)
       let inQ: Promise<unknown> = Promise.resolve()
       let salted = false
       ws.onmessage = e => {
@@ -272,6 +276,7 @@ class Api {
         up()
       }
       const handle = (m: any) => {
+        if (to.legacy && m.ev === 'state' && m.view?.api >= 263) wsLegacy = false // a newer daemon: the next socket authenticates in its first message
         if (m.ev === 'state') {
           // P2: a patch onto the last whole view (a socket's first state is whole); every listener reads a whole one,
           // patched: true says what didn't come kept its objects
@@ -310,6 +315,7 @@ class Api {
         // a quick tunnel's page the Mac didn't allow (main.ts quickAsk): not again on its own, or it asks forever; a reload asks again
         if (e.code === 4401 && e.reason === 'not allowed on the Mac') return void this.emit({ ev: 'problem', text: 'Not allowed on your Mac. Reload this page to ask again.' })
         if (!opened) this.fails++
+        if (!opened && !to.remote && !to.legacy && e.code === 1006) wsLegacy = true // refused at the upgrade: maybe a daemon from before API 263
         // the remote page waits longer each time (up to 10 s), not a retry a second, and asks why after a second miss
         // (meanwhile: an answer after a reconnect says nothing)
         clearTimeout(this.retry)

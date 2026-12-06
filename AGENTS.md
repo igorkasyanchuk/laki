@@ -78,7 +78,7 @@ npm run dev                       # Electron + renderer dev server on :5199
 Laki.app (Electron)                          daemon (Electron's node, detached; or plain node)
   main: single instance, starts daemon  ──▶   127.0.0.1:<random>
         notifications, folder picker          POST /rpc    Authorization: Bearer <token>
-  preload: conn/notify/pick/openExternal      GET  /ws?token=<token>   (WebSocket)
+  preload: conn/notify/pick/openExternal      GET  /ws, {auth} first  (WebSocket)
   renderer: React + xterm.js (WebGL)  ◀─WS─▶  token in <data>/daemon.json (0600); Origin must be
                                               app://laki (the app) or absent (CLI); dev origins only via
 laki CLI / hooks (node) ─────── /rpc ──────▶   LAKI_DEV_ORIGIN
@@ -95,7 +95,7 @@ for the part you change, and keep it up to date with the change.
 
 - [docs/dev/api.md](docs/dev/api.md): the daemon's API (`src/daemon/main.ts` `api`): each method over `/rpc` and the
   WebSocket, its events and the view; `laki mcp`, the MCP server.
-- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 262. Bump `API` (`src/shared/types.ts`)
+- [docs/api-history.md](docs/api-history.md): what each `API` number added, 1 to 263. Bump `API` (`src/shared/types.ts`)
   when the renderer starts relying on a new method or daemon behavior (a setting needs no bump); the next one goes at its end.
 - [docs/dev/agents.md](docs/dev/agents.md): profiles and accounts, layouts, agent variables, turns, asks, sessions, sleep,
   terminal queries, agents and their hooks, projects and their trust, presets, interrupts, resume after a restart.

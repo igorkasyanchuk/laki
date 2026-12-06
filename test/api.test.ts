@@ -7,6 +7,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join } from 'node:path'
 import { test } from 'node:test'
+import WebSocket from 'ws'
 import { connect, daemonCmd, fresh, until, sleep } from './helpers.ts'
 test('errors name what is wrong: methods, lookups, the WebSocket', async t => {
   const rig = await fresh(t)
@@ -38,6 +39,33 @@ test('errors name what is wrong: methods, lookups, the WebSocket', async t => {
   assert.equal((await second).cols, 80)
   assert.equal(await c.call('ping'), 'pong')
   c.close()
+})
+
+test('API 263: a local socket says its token in its first message ({ auth }) or Authorization: Bearer, none in the URL; a wrong or missing one closed 4401; the app\'s token so is the app', async t => {
+  const rig = await fresh(t)
+  const { port, token } = rig.info()
+  await rig.rpc('settingsSet', { env: { GH_TOKEN: 'fake-secret-ws' } })
+  // the app's window as api.ts connects: its view's secrets as they are (S3: the app's, never looked up)
+  const app = await connect(rig, undefined, undefined, true, true)
+  const st = await until(() => app.events.find(e => e.ev === 'state' && e.view), 'its state')
+  assert.equal(st.view.settings.env.GH_TOKEN, 'fake-secret-ws', "the app's token in its first message: the app")
+  assert.equal(await app.call('ping'), 'pong')
+  app.close()
+  const sock = (headers: Record<string, string> = {}) => new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers })
+  const first = (ws: WebSocket) => new Promise<string>((res, rej) => (ws.once('message', m => res(String(m))), ws.once('close', (c, r) => rej(new Error(`${c} ${r}`)))))
+  const closed = (ws: WebSocket) => new Promise<string>(res => ws.once('close', (c, r) => res(`${c} ${r}`)))
+  const bearer = sock({ authorization: `Bearer ${rig.app || token}` })
+  assert.match(await first(bearer), /"ev":"state"/, 'Authorization: Bearer')
+  bearer.close()
+  for (const said of [{ auth: 'nope' }, {}, 'not json']) {
+    const w = sock()
+    await new Promise(res => w.once('open', res))
+    const end = closed(w)
+    w.send(typeof said === 'string' ? said : JSON.stringify(said))
+    assert.equal(await end, '4401 bad token', JSON.stringify(said))
+  }
+  assert.equal(await new Promise(res => sock({ authorization: 'Bearer nope' }).once('unexpected-response', (_q, r) => res(r.statusCode))), 401, 'a wrong Bearer: refused at the upgrade')
+  assert.ok(!rig.out.includes('fake-secret-ws'))
 })
 
 test("tabs: named by their task: a prompt's words, the first prompt typed, a command's words; never over a name you gave", async t => {

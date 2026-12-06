@@ -415,7 +415,7 @@ export async function connect(rig: { info(): { port: number; token: string }; ap
     ws.once('open', res)
     ws.once('error', rej)
   })
-  if (auth && !(ws instanceof FarWs)) ws.send(JSON.stringify({ auth: token }))
+  if (auth && !(ws instanceof FarWs)) ws.send(JSON.stringify({ auth: token ?? (origin ? '' : rig.app || tk) })) // a local one's: the app's, as api.ts sends it (API 263)
   return {
     ws,
     events,
