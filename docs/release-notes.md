@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.81.0 · Dec 6, 2026
 
 - A second copy of Laki opened over another's daemon shows *Restart Laki's daemon* on its splash, instead of waiting there
 - The app is 1.2 MB smaller: the Nerd Font icons ship as WOFF2
