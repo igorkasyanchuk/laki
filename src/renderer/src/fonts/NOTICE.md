@@ -3,7 +3,8 @@
 Inter and JetBrains Mono: Latin, Latin Extended and Cyrillic subsets; the other terminal fonts and the interface fonts
 (Geist, IBM Plex Sans, Roboto, Source Sans 3, Fira Sans, Manrope): Latin only (woff2, from Google Fonts; Iosevka and
 the fonts added with Omarchy's from Fontsource; Hack from its own webfonts, cut to the same Latin set). Symbols Nerd Font
-Mono whole, as Nerd Fonts releases it (TrueType). Used by `fonts.css`.
+Mono whole (every glyph and code point Nerd Fonts releases, none cut), its TrueType tables brotli-packed as WOFF2
+(glyf and loca untransformed). Used by `fonts.css`.
 
 - **Inter**: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
 - **JetBrains Mono**: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono).

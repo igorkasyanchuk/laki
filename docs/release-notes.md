@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The app is 1.2 MB smaller: the Nerd Font icons ship as WOFF2
+- Frosted: Settings' search fields, subgroups and theme cards are glass too
 - Frosted: the tab bar's buttons, the bottom Terminals strip and ⌘K's rows match the tab capsules
 - Frosted: Settings' theme search turns to glass once the themes scroll under it
 - Frosted reaches extensions, starters, Watch, a project's page and the schedule's stats; a tab's own window is glass on a Mac
