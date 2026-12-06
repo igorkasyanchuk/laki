@@ -156,3 +156,26 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .disk-tidy { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .remote-log { display: flex; flex-direction: column; gap: var(--sp-2); max-height: 360px; overflow-y: auto; padding: var(--sp-4) var(--sp-5); } /* D9: Settings › Remote access › Activity */
 .remote-log-row { display: flex; gap: var(--sp-4); align-items: baseline; } .remote-log-row > :last-child { min-width: 0; overflow-wrap: anywhere; }
+/* Settings › Appearance › Layout: the rail's buttons (drag to order); Settings › Agents & profiles: an agent's accounts
+   (a circle picks the default), a profile's picks. Moved from styles.css: only this lazy page draws them */
+.rail-items { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; }
+.rail-item { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); background: var(--bg); }
+.rail-item:first-child { border-top: none; }
+.rail-item.dragging { opacity: 0.45; }
+.rail-items .rail-check { display: flex; flex-direction: row; align-items: center; gap: var(--sp-4); flex: 1; cursor: var(--cur-act); color: var(--fg); font-size: var(--fs-3); } /* over .form label's column */
+.rail-check input { width: auto; flex: none; margin: 0; }
+.account-row { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--bg); }
+.account-row.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.acct-edit { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); }
+.acct-edit input.acct-badge { width: 4ch; border: 0; text-align: center; text-transform: uppercase; font-size: var(--fs-2); }
+.account-fb { flex: none; width: 22px; height: var(--h-s); padding: 0; border-radius: 50%; font-size: var(--fs-1); color: var(--muted); }
+.account-fb.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.account-pick { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1.5px solid var(--muted); background: none; cursor: var(--cur-act); }
+.account-row.on .account-pick { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 8px var(--accent); }
+.account-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.account-who input { padding: var(--sp-1) var(--sp-3); font-weight: 600; width: 100%; max-width: 260px; }
+.account-who .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account-row > button { flex: none; }
+.profile-picks { gap: var(--sp-3); flex-wrap: wrap; }
+.profile-picks > input { flex: 1 1 140px; min-width: 0; }
+.preset .row.profile-picks > select { flex: 0 1 auto; width: auto; max-width: 100%; }

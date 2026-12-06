@@ -12,6 +12,7 @@ const fake = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.en
 
 export type Meme = { title: string; link: string; image: string; by?: string; sub?: string }
 type Post = { title: string; link: string; url: string; by?: string; sub: string }
+type Raw = { title?: unknown; url?: unknown; author?: string; permalink?: string; postLink?: string; over_18?: boolean; nsfw?: boolean; spoiler?: boolean; stickied?: boolean } // a post as the site sends it
 
 const SUBS = ['memes', 'ProgrammerHumor', 'wholesomememes']
 const KEEP = 15 * 60000
@@ -34,16 +35,16 @@ const picture = (u: unknown): u is string => typeof u === 'string' && /\.(png|jp
 async function fromReddit(sub: string): Promise<Post[]> {
   const d = await json(`${fake() || 'https://www.reddit.com'}/r/${sub}/hot.json?limit=100&raw_json=1`)
   return (d?.data?.children ?? [])
-    .map((c: any) => c?.data)
-    .filter((p: any) => p && !p.over_18 && !p.spoiler && !p.stickied && picture(p.url))
-    .map((p: any) => ({ title: String(p.title ?? ''), link: `https://www.reddit.com${p.permalink ?? ''}`, url: p.url, by: p.author, sub }))
+    .map((c?: { data?: Raw }) => c?.data)
+    .filter((p?: Raw): p is Raw & { url: string } => !!p && !p.over_18 && !p.spoiler && !p.stickied && picture(p.url))
+    .map((p: Raw & { url: string }) => ({ title: String(p.title ?? ''), link: `https://www.reddit.com${p.permalink ?? ''}`, url: p.url, by: p.author, sub }))
 }
 
 async function fromMirror(sub: string): Promise<Post[]> {
   const d = await json(`${fake() || 'https://meme-api.com'}/gimme/${sub}/50`)
   return (Array.isArray(d?.memes) ? d.memes : [])
-    .filter((p: any) => p && !p.nsfw && !p.spoiler && picture(p.url))
-    .map((p: any) => ({ title: String(p.title ?? ''), link: /^https:\/\//.test(p.postLink) ? p.postLink : `https://www.reddit.com/r/${sub}`, url: p.url, by: p.author, sub })) // a link it gives: only https
+    .filter((p?: Raw): p is Raw & { url: string } => !!p && !p.nsfw && !p.spoiler && picture(p.url))
+    .map((p: Raw & { url: string }) => ({ title: String(p.title ?? ''), link: p.postLink && /^https:\/\//.test(p.postLink) ? p.postLink : `https://www.reddit.com/r/${sub}`, url: p.url, by: p.author, sub })) // a link it gives: only https
 }
 
 // a subreddit's pictures: the kept ones, fetched again once 15 minutes old or all shown

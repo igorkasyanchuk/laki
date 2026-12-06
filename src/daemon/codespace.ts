@@ -29,7 +29,8 @@ async function gh(args: string[], timeout = 30000, cwd?: string) {
   ghCount(args)
   try {
     return (await run('gh', args, { cwd, timeout, maxBuffer: 16 << 20 })).stdout.trim()
-  } catch (e: any) {
+  } catch (x) {
+    const e = x as { stderr?: unknown; message?: string; code?: unknown }
     const err = String(e.stderr || e.message)
     if (e.code === 'ENOENT') throw new Error(`gh isn't installed: ${process.platform === 'darwin' ? 'brew' : 'sudo apt'} install gh, then gh auth login`)
     if (/codespace"? scope|-s codespace/i.test(err)) throw new Error(SCOPE)

@@ -6,6 +6,7 @@
 // ponytail: ⌘ keys don't reach the app while the page has the focus (the guest gets them), as in the preview; only
 // ⌘W and ⌘T do (main's before-input-event sends them as browser-key: App's keys, as if typed there). The camera: what's
 // in sight or the whole page (main's page-shot), copied or saved in Downloads.
+import type { WebviewTag } from 'electron'
 import { useEffect, useRef, useState } from 'react'
 import { bridge } from './api'
 import { browserUrl } from './text'
@@ -48,41 +49,41 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
   const [err, setErr] = useState('')
   const [google, setGoogle] = useState(false) // Google turned down its sign-in here: main opened it in your browser
   const host = useRef<HTMLDivElement>(null)
-  const view = useRef<any>(null) // the webview element
+  const view = useRef<WebviewTag | null>(null) // the webview element
   const input = useRef<HTMLInputElement>(null)
   const page = useRef(onPage)
   page.current = onPage
   const guest = useRef(onGuest)
   guest.current = onGuest
   // its methods throw until it's attached and ready
-  const on = (f: (v: any) => unknown) => {
+  const on = <T,>(f: (v: WebviewTag) => T): T | undefined => {
     try {
-      return view.current && f(view.current)
+      return view.current ? f(view.current) : undefined
     } catch {}
   }
   useEffect(() => {
     if (!bridge || !host.current) return
-    const v = document.createElement('webview') as any
+    const v = document.createElement('webview') as WebviewTag
     v.setAttribute('src', url || 'about:blank')
     v.setAttribute('partition', 'persist:browser')
     v.setAttribute('allowpopups', '') // main opens a popup's page here
     v.className = 'web-view'
     let title = ''
-    const at = (e: any) => {
+    const at = (e: { url: string }) => {
       setErr('')
       setGoogle(/^https:\/\/accounts\.google\.com\/(v\d\/)?signin\/rejected/.test(e.url))
       setAddr(shown(e.url))
       if (/^https?:\/\//.test(e.url)) setBlank(false), page.current(e.url, title)
     }
     v.addEventListener('dom-ready', () => on(x => guest.current?.(x.getWebContentsId()))) // the memory budget's handle on it
-    v.addEventListener('did-navigate', (e: any) => ((title = ''), at(e))) // a new page: its title comes after (page-title-updated)
-    v.addEventListener('did-navigate-in-page', (e: any) => e.isMainFrame && at(e))
-    v.addEventListener('page-title-updated', (e: any) => {
+    v.addEventListener('did-navigate', e => ((title = ''), at(e))) // a new page: its title comes after (page-title-updated)
+    v.addEventListener('did-navigate-in-page', e => e.isMainFrame && at(e))
+    v.addEventListener('page-title-updated', e => {
       title = e.title
       const u = on(x => x.getURL()) as string | undefined
       if (u && /^https?:\/\//.test(u)) page.current(u, title)
     })
-    v.addEventListener('did-fail-load', (e: any) => e.isMainFrame && e.errorCode !== -3 && setErr(e.errorDescription || 'It didn’t load'))
+    v.addEventListener('did-fail-load', e => e.isMainFrame && e.errorCode !== -3 && setErr(e.errorDescription || 'It didn’t load'))
     host.current.appendChild(v)
     view.current = v
     if (!url || url === 'about:blank') setTimeout(() => input.current?.focus(), 50) // a new one: type where to

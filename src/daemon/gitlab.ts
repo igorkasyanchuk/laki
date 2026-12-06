@@ -44,7 +44,7 @@ export function githubOnly(pr: PR | undefined, what: string) {
 }
 
 // glab's failure as a line you can act on, as core's ghSays
-export function glabSays(e: any, what: string) {
+export function glabSays(x: unknown, what: string, e = x as { stderr?: unknown; message?: unknown; code?: unknown } | null | undefined) {
   const err = String(e?.stderr || e?.message || e)
   if (e?.code === 'ENOENT' || /glab: (command )?not found|command not found: glab/.test(err)) return "glab isn't installed: brew install glab, then glab auth login"
   if (/glab auth login|not logged in|401 Unauthorized|no token/i.test(err)) return "glab isn't signed in: run glab auth login"

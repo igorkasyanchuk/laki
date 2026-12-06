@@ -5,10 +5,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSy
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { completionWords } from '../src/shared/usage.ts'
-import { fresh, until, sleep } from './helpers.ts'
+import { fresh, shared, until, sleep } from './helpers.ts'
+
+const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
 
 test('laki mcp: initialize, tools, a call, errors', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const proj = JSON.parse((await rig.cli('project', 'add', rig.repo, '--json')).out)
   const msgs = [
     { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
@@ -68,7 +70,7 @@ test('cli: flow check reads workflow files with no daemon: ✓ a good one, ✗ a
 // A4: an option the command doesn't have is refused before any daemon call, with the nearest it has; a free-text
 // command's options go before its text, and after -- every word is text
 test("A4: an unknown option fails with a hint before any daemon call; after -- it's text", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   let r = await rig.cli('new', p.id, '--promt', 'fix it')
   assert.equal(r.code, 1)
@@ -92,7 +94,7 @@ test("A4: an unknown option fails with a hint before any daemon call; after -- i
 
 // A5: laki wait returns as the turn ends (0, a line each), says what one asks (2), and gives up at --timeout (3)
 test('A5: laki wait: idle when the turn ends, waiting when it asks, 3 on timeout', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one', prompt: 'hello there' })
   let r = await rig.cli('wait', ws.id, '--timeout', '60s')
@@ -118,7 +120,7 @@ test('A5: laki wait: idle when the turn ends, waiting when it asks, 3 on timeout
 // R6: laki doctor --bundle: versions, the doctor, counts and the logs' ends, with no home path, token, key, env value,
 // remote password or prompt; --out a 0600 file
 test('R6: laki doctor --bundle', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   await rig.cli('project', 'add', rig.repo)
   const secrets = ['sk-ant-api03-abcdefghijklmnopqrstuvwxyz', 'ghp_abcdefghijklmnopqrstuvwxyz0123', 'hunter2pass', 'e'.repeat(64), 'my-env-value', 'the secret plan']
@@ -192,7 +194,7 @@ test('laki completion: words from USAGE, a script per shell; laki _complete name
 // laki events: Laki's events as extensions get them, long-polled from the daemon; --type, --once, --timeout (exit 3);
 // an agent's tab hears only its own workspace's
 test('laki events: a turn done as a JSON line, --once exits after it; --type keeps others out (--timeout: exit 3); an agent hears only its workspace', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'aa' })
   const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'bb' })
@@ -235,7 +237,7 @@ test('laki events: a turn done as a JSON line, --once exits after it; --type kee
 
 test('laki skills audit: every agent\'s skills read only (size, ~tokens), large ones and ones only one agent has; a linked SKILL.md skipped; a project\'s too', async t => {
   const { symlinkSync } = await import('node:fs')
-  const rig = await fresh(t)
+  const rig = await world(t)
   const skill = (dir: string, name: string, body: string) => (mkdirSync(join(dir, name), { recursive: true }), writeFileSync(join(dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: x\n---\n${body}`))
   const claude = join(rig.home, '.claude', 'skills')
   const codex = join(rig.home, '.codex', 'skills')

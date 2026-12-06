@@ -54,8 +54,8 @@ export function apps() {
 // macOS's for the file
 // log: an extension's log file (its Logs tab's Show in Finder); storage: the file is the workspace's storage folder's
 // (an artifact the viewer can't show: its card's Open in editor), never on a host
-const openFail = (e: any): never => {
-  throw new Error(String(e.stderr || e.message).trim().split('\n')[0])
+const openFail = (e: unknown): never => {
+  throw new Error(String((e as { stderr?: unknown; message?: string }).stderr || (e as Error).message).trim().split('\n')[0])
 }
 const LAUNCH = /\.(app|command|tool|terminal|workflow|pkg|mpkg|scpt|scptd|applescript|jar|fileloc|inetloc|webloc|afploc|ftploc|mailloc|newsloc|vncloc|atloc|prefpane|saver|mobileconfig)\/?$/i // fileloc and its kin open their target (a script there would run); a pane, saver or profile installs
 export async function openIn(o: { ws?: string; project?: string; widget?: string; log?: boolean; app: string; file?: string; storage?: boolean }) {

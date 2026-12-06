@@ -131,7 +131,7 @@ export function widgetsOf(r: WidgetsIn) {
     settings: (id, key) => setDialog(id ? { extension: id, back: dialog, ...(key && { edit: key }) } : { section: 'widgets' }),
     menu: (w, e) => openMenu(e, [{ head: w.name }, ...((e.currentTarget as Element).closest?.('.rail') ? [{ colors: TAB_COLORS, value: railColors[`widget:${w.id}`], pick: (c: string) => railColor(`widget:${w.id}`, c) }, null] : []), ...widgetApi.items!(w)]), // on the rail: its color too
     items: w => [
-      ...(w.every !== undefined && w.on && w.here !== null ? [{ label: 'Fetch now', icon: 'refresh' as const, run: () => void call('widgetRun', { id: w.id, ws: w.here }) }] : []),
+      ...(w.every !== undefined && w.on && w.here !== null ? [{ label: 'Fetch now', icon: 'refresh' as const, run: () => void call('widgetRun', { id: w.id, ws: w.here ?? undefined }) }] : []),
       { label: 'Inspect', icon: 'search' as const, sub: 'its data, runs, env and files', run: () => setDialog({ extension: w.id, back: dialog, tab: 'data' }) },
       { label: 'Logs', icon: 'file' as const, sub: w.log ? 'what it did, its runs and stderr' : 'off: Keep a log turns it on', run: () => setDialog({ extension: w.id, back: dialog, tab: 'logs' }) },
       { label: 'Edit', icon: 'settings' as const, sub: 'its place, settings and Laki AI', run: () => setDialog({ extension: w.id, back: dialog }) },

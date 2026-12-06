@@ -2760,7 +2760,7 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
   ;(w => w && hostTabGone(w, t))(state.workspaces.find(w => w.id === t.workspace)) // #2: its session on the host too
   if (ws) {
     const c: ClosedTab = { name: t.name, kind: t.kind as ClosedTab['kind'], at: Date.now(), ...(spent && { spent }) }
-    for (const k of ['preset', 'profile', 'resumeId', 'model', 'effort', 'perm', 'fast', 'sandbox', 'account', 'cmd'] as const) if (t[k] !== undefined) (c as any)[k] = t[k]
+    for (const k of ['preset', 'profile', 'resumeId', 'model', 'effort', 'perm', 'fast', 'sandbox', 'account', 'cmd'] as const) if (t[k] !== undefined) Object.assign(c, { [k]: t[k] })
     if (keep?.cwd) c.cwd = keep.cwd
     if (t.draft) c.draft = t.draft
     ws.closed = [c, ...(ws.closed ?? [])].slice(0, CLOSED_MAX)
@@ -2977,7 +2977,7 @@ export type NewWs = { caller?: { ws?: string; tab?: string }; project: string; b
 // (byCaller's, a run an agent started: workflow.ts'), whose: its workspace.new and its tabs' tab.new are that agent's
 
 // gh's failure as a line you can act on: not installed, not signed in, not found
-export function ghSays(e: any, what: string) {
+export function ghSays(x: unknown, what: string, e = (x ?? {}) as { stderr?: unknown; message?: string; code?: unknown }) {
   const err = String(e.stderr || e.message)
   if (e.code === 'ENOENT') return `gh isn't installed: ${process.platform === 'darwin' ? 'brew' : 'sudo apt'} install gh, then gh auth login`
   if (/exec: gh: not found|gh: command not found|command not found: gh/.test(err)) return "gh isn't installed on the SSH host: install it there, then gh auth login" // exec's
@@ -3914,8 +3914,8 @@ export function keepShells() {
     const out = (cmd: string, args: string[]) => {
       try {
         return execFileSync(cmd, args, { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })
-      } catch (e: any) {
-        return String(e?.stdout ?? '') // ps exits 1 when one's gone
+      } catch (e) {
+        return String((e as { stdout?: unknown })?.stdout ?? '') // ps exits 1 when one's gone
       }
     }
     const fg = psRows(out('ps', ['-o', 'pid=,tpgid=', '-p', shells.map(([, p]) => p).join(',')]))
@@ -5318,7 +5318,7 @@ export async function browse(p: BrowseIn) {
   return { url: r.result.url, path: imageSave({ data: r.result.png, ext: 'png', ws: ws.id }), ...(r.result.viewport && { viewport: r.result.viewport }) }
 }
 // the app's answer to a browse or a timer event, by its req
-export function browseDone(p: { id: string; ok: boolean; result?: any; error?: string }) {
+export function browseDone(p: { id: string; ok: boolean; result?: unknown; error?: string }) {
   browsing.get(p.id)?.done(p)
 }
 
@@ -5337,7 +5337,7 @@ export async function timer(p: { act: string; minutes?: number; note?: string; w
   const host = [...clients].reverse().find(c => c.view?.browse)
   if (!host) throw new Error("timers live in Laki's window: open the app on this Mac")
   const id = randomUUID()
-  const r = await new Promise<{ ok: boolean; result?: any; error?: string }>(done => {
+  const r = await new Promise<{ ok: boolean; result?: unknown; error?: string }>(done => {
     const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: "Laki's window didn't answer" })), 10000)
     browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
     host.send({ ev: 'timer', req: id, act: p.act, ms, note: typeof p.note === 'string' ? p.note.trim().slice(0, 120) || undefined : undefined, ws, ...(tab && { ws: tab.workspace, tab: tab.id, text }), ...(p.important === true && { important: true }), which: p.id }) // which, not id: an event with an id is taken for a reply

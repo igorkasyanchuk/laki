@@ -50,10 +50,11 @@ export const othersWho = (): Who[] =>
   ].flatMap(agent => (agent ? [{ agent, account: HOME_ACCOUNT, name: 'Default', default: true }] : []))
 
 const pct = (n: number) => Math.max(0, Math.round(n))
-const failed = (e: any) =>
-  e?.name === 'TimeoutError' ? 'No answer in 10 seconds' : e?.message === 'fetch failed' ? 'Can’t reach the server: offline?' : String(e?.message ?? e)
+type Failure = { name?: string; message?: string; slow?: boolean; busy?: number } | null | undefined // what a request threw
+const failed = (e: unknown) =>
+  (x => (x?.name === 'TimeoutError' ? 'No answer in 10 seconds' : x?.message === 'fetch failed' ? 'Can’t reach the server: offline?' : String(x?.message ?? e)))(e as Failure)
 // a request that failed: why, and whether to ask again sooner (not when told to slow down or the token was turned away)
-const fail = (e: any, plan?: string): Got => ({ plan, windows: [], error: failed(e), again: !e?.slow, busy: e?.busy })
+const fail = (e: unknown, plan?: string): Got => (x => ({ plan, windows: [], error: failed(e), again: !x?.slow, busy: x?.busy }))(e as Failure)
 const slow = (message: string, busy?: number) => Object.assign(new Error(message), { slow: true, busy })
 const when = (s: unknown) => (typeof s === 'string' && Date.parse(s)) || undefined
 

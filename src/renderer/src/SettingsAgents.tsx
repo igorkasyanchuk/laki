@@ -786,7 +786,7 @@ export function SkillSection({ api }: { api: SkillApi }) {
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState('')
   const [doc, setDoc] = useState<Doctor | null>(null)
-  const fail = (e: any) => setErr(String(e?.message ?? e))
+  const fail = (e: unknown) => setErr(String((e as Error)?.message ?? e))
   useEffect(() => void api.load().then(setRows, fail), [])
   useEffect(() => void api.doctor?.().then(setDoc, () => {}), [])
   const set = (agent: string, on: boolean, skill?: string) => {

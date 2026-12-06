@@ -1,6 +1,7 @@
 // The right panel (⌥⌘B): the workspace's files, its changes against the base branch, and its PR's
 // checks and review comments; a phone's screen (Simulator); a file's preview, the file finder (⌘P) and the header's Run button. App.tsx
 // passes in how the daemon lists, reads and makes files, opens one in the editor, diffs and reads reviews.
+import type { WebviewTag } from 'electron'
 import type { CanvasApi } from './Canvas'
 import type { IssueView } from './Issue'
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -1072,7 +1073,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
   const [box, setBox] = useState({ w: 0, h: 0 }) // the room the page has
   const stage = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
-  const view = useRef<any>(null) // the webview element
+  const view = useRef<WebviewTag | null>(null) // the webview element
   const [parked, setParked] = useState(false) // stopped in Settings › Resources (laki-stop): its page unloaded until Load
   useEffect(() => {
     const f = (e: Event) => (e as CustomEvent).detail === 'preview' && setParked(true)
@@ -1096,9 +1097,9 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
   }, [])
   const k = size && box.w ? Math.max(0.05, Math.min(1, (box.w - 16) / size.w, (box.h - 16) / size.h)) : 1 // 8px around it
   // its methods throw until it's attached and ready
-  const on = (f: (v: any) => unknown) => {
+  const on = <T,>(f: (v: WebviewTag) => T): T | undefined => {
     try {
-      return view.current && f(view.current)
+      return view.current ? f(view.current) : undefined
     } catch {}
   }
   const load = (u: string) => {
@@ -1112,20 +1113,20 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
   const go = () => load(previewUrl(addr, port))
   useEffect(() => {
     if (!bridge || !host.current || parked) return
-    const v = document.createElement('webview') as any
+    const v = document.createElement('webview') as WebviewTag
     v.setAttribute('src', url)
     v.setAttribute('partition', 'persist:preview') // its own cookies, kept: a dev app's sign-in stays
     v.className = 'web-view'
-    const at = (e: any) => {
+    const at = (e: { url: string }) => {
       setUrl(e.url)
       setErr('')
       setAddr(previewAddr(e.url))
       if (LOCAL.test(e.url)) setPort(Number(new URL(e.url).port) || 80)
     }
     v.addEventListener('did-navigate', at)
-    v.addEventListener('did-start-navigation', (e: any) => e.isMainFrame && !e.isInPlace && setPicking(0)) // the page's picker goes with it
-    v.addEventListener('did-navigate-in-page', (e: any) => e.isMainFrame && at(e))
-    v.addEventListener('did-fail-load', (e: any) => e.isMainFrame && e.errorCode !== -3 && setErr(e.errorCode === -102 ? `Nothing listens on ${new URL(e.validatedURL).host} yet: ▷ Run starts the dev server. Or type another address above.` : e.errorDescription || 'It didn’t load'))
+    v.addEventListener('did-start-navigation', e => e.isMainFrame && !e.isInPlace && setPicking(0)) // the page's picker goes with it
+    v.addEventListener('did-navigate-in-page', e => e.isMainFrame && at(e))
+    v.addEventListener('did-fail-load', e => e.isMainFrame && e.errorCode !== -3 && setErr(e.errorCode === -102 ? `Nothing listens on ${new URL(e.validatedURL).host} yet: ▷ Run starts the dev server. Or type another address above.` : e.errorDescription || 'It didn’t load'))
     host.current.appendChild(v)
     view.current = v
     return () => {
@@ -1268,8 +1269,8 @@ function PickBox({ p, shot, api, at, onClose }: { p: Picked; shot: string; api: 
       const path = shot ? await api.saveImage(shot) : ''
       await api.toAgent(pickPrompt(text, p, path, files), false, to.id)
       onClose()
-    } catch (e: any) {
-      setErr(String(e?.message ?? e))
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e))
       setBusy(false)
     }
   }
@@ -1325,7 +1326,7 @@ async function crop(png: string, p: Picked) {
 // unique one; frames and shadow roots aren't entered
 function pickElement(): Promise<Picked | null> {
   return new Promise(done => {
-    const w = window as any
+    const w = window as Window & { __lakiPick?: (v: Picked | null) => void }
     w.__lakiPick?.(null)
     const box = document.createElement('div')
     const label = document.createElement('div')

@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { describe, describeHours, inHours, minutesOn, nextRun, parseAfter, parseCron, parseHours, parseWhen, type Rule, stamp, wsTitle } from '../src/shared/when.ts'
-import { fresh, sleep, until } from './helpers.ts'
+import { fresh, shared, sleep, until } from './helpers.ts'
+
+const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
 
 const SUN = new Date(2026, 9, 4, 10, 0).getTime() // Sunday 4 October 2026, 10:00
 const rule = (t: string) => {
@@ -125,7 +127,7 @@ test('when: several times in one line, a part each; a time two parts share runs 
 })
 
 test('scheduled tasks: a new workspace each run, or the workspace’s agent; once, missed, the log', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { scheduleAtOnce: 0 }) // T8's cap: schedule-runs.test
   const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'nightly deps', when: 'every day at 2am', ...o })
@@ -246,7 +248,7 @@ test('scheduled tasks: a new workspace each run, or the workspace’s agent; onc
 })
 
 test('scheduled tasks: Start fresh keeps its last keepTabs tabs, closing older ones it opened, never one you typed in', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await assert.rejects(rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', fresh: true, keepTabs: -1, prompt: 'x', when: 'every day at 2am' }), /keep how many of its tabs/)
   const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', fresh: true, keepTabs: 2, prompt: 'nightly', when: 'every day at 2am' })
@@ -274,7 +276,7 @@ test('scheduled tasks: Start fresh keeps its last keepTabs tabs, closing older o
 })
 
 test('scheduled tasks: the same workspace each run (its first run makes it), Continue or Start fresh', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'same', name: 'Nightly', prompt: 'nightly', when: 'every day at 2am' })
   await assert.rejects(rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', fresh: true, prompt: 'x', when: 'every day at 2am' }), /start fresh is for runs that share a workspace/)
@@ -307,7 +309,7 @@ test('scheduled tasks: the same workspace each run (its first run makes it), Con
 })
 
 test("scheduled tasks: a new workspace each run off the branch picked; that branch gone, the run fails and says so", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const git = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env })
   git('checkout', '-qb', 'release/2.0')
   writeFileSync(join(rig.repo, 'rel.txt'), 'rel\n')
@@ -354,7 +356,7 @@ test("scheduled tasks: a new workspace each run off the branch picked; that bran
 })
 
 test('scheduled tasks: an extension fetched, or one of its actions run; only one that is on', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const d = join(rig.data, 'widgets', 'disk')
   mkdirSync(d, { recursive: true })
@@ -408,7 +410,7 @@ test("scheduled tasks: a new workspace each run without the project's setup scri
 })
 
 test('scheduled tasks: Archive takes one off the list and its runs, Restore brings it back as it was, the CLI too', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const s = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'nightly deps', when: 'every day at 2am' })
   await assert.rejects(rig.rpc('scheduleSet', { project: p.id, archived: true }), /archive which task/)
@@ -432,7 +434,7 @@ test('scheduled tasks: Archive takes one off the list and its runs, Restore brin
 })
 
 test('T5: keep 2 of 6 runs: the older ones archived (oldest first), a dirty and a pinned one kept and counted; an empty run archived as it ends', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   mkdirSync(rig.env.FAKE_GH, { recursive: true })
   writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // the fake's PR for every branch: none (an open one is kept)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -631,7 +633,7 @@ test('T9: after another task: B runs as A ends done, not when A fails; any runs 
 })
 
 test('T9: in the same workspace as its run: B goes on in A\'s worktree, its agent; the runs a day at most still hold', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { scheduleAtOnce: 0 })
   const runsOf = async (id: string) => ((await rig.rpc('state')).runs as any[]).filter(r => r.schedule === id)

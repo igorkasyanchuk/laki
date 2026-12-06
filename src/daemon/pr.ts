@@ -165,7 +165,9 @@ export function prSoon(ws: string) {
 
 // one check of statusCheckRollup: a CheckRun (name, status, conclusion) or a StatusContext (context, state). ACTION_REQUIRED:
 // GitHub holds it for a maintainer's approval (a fork's PR): waiting, not failed (the PR's held, Approve and run)
-function checkOf(c: any): Check {
+// a statusCheckRollup item as gh sends it
+type Rollup = { conclusion?: string; state?: string; status?: string; name?: string; context?: string; workflowName?: string; detailsUrl?: string; targetUrl?: string; startedAt?: string; completedAt?: string }
+function checkOf(c: Rollup): Check {
   const s = String(c.conclusion || c.state || '').toUpperCase()
   const state: Check['state'] = s === 'CANCELLED'
     ? 'cancelled'
@@ -188,9 +190,9 @@ const checkTime = (t: unknown) => (typeof t === 'string' && !t.startsWith('0001'
 // fixed check would read as failing; one not finished and not started yet (no time, or Go's zero time) is the newest. A
 // finished one goes by when it really ran (its start, else its end, else the oldest): cancelled before it started, it
 // never beats the run that replaced it
-function newest(rollup: any[]): any[] {
-  const at = (c: any) => (c.status === 'COMPLETED' ? checkTime(c.startedAt) || checkTime(c.completedAt) || 0 : checkTime(c.startedAt) || Infinity)
-  const by = new Map<string, any>()
+function newest(rollup: Rollup[]): Rollup[] {
+  const at = (c: Rollup) => (c.status === 'COMPLETED' ? checkTime(c.startedAt) || checkTime(c.completedAt) || 0 : checkTime(c.startedAt) || Infinity)
+  const by = new Map<string, Rollup>()
   for (const c of rollup) {
     const k = `${c.workflowName ?? ''}/${c.name || c.context || ''}`
     const had = by.get(k)

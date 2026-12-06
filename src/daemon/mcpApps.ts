@@ -25,10 +25,11 @@ const TIMEOUT = 20_000
 type Conn = { req: (method: string, params?: object) => Promise<any>; notify: (method: string, params?: object) => void; close: () => void }
 type Server = { command?: string; args?: string[]; env?: Record<string, string>; type?: string; url?: string; headers?: Record<string, string> }
 
+type Msg = { id?: number; method?: string; result?: unknown; error?: { message?: unknown } } // a JSON-RPC message, as it came
 // a JSON-RPC exchange over a server's stdin and stdout, a message a line
 function stdio(s: Server, cwd: string, end: () => void): Conn {
   const c = spawn(s.command!, Array.isArray(s.args) ? s.args.map(String) : [], { cwd, env: { ...process.env, ...state.settings?.env, ...s.env }, stdio: ['pipe', 'pipe', 'ignore'] })
-  const waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>()
+  const waiting = new Map<number, { ok: (v: unknown) => void; no: (e: Error) => void }>()
   let n = 0
   let buf = ''
   let gone = false
@@ -43,7 +44,7 @@ function stdio(s: Server, cwd: string, end: () => void): Conn {
     for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
       const line = buf.slice(0, i)
       buf = buf.slice(i + 1)
-      let m: any
+      let m: Msg | undefined
       try {
         m = JSON.parse(line)
       } catch {
@@ -54,8 +55,8 @@ function stdio(s: Server, cwd: string, end: () => void): Conn {
         continue // its ask or notice, never an answer to ours (its ids are its own)
       }
       const w = m?.id !== undefined && waiting.get(m.id)
-      if (!w) continue
-      waiting.delete(m.id)
+      if (!w || !m) continue
+      waiting.delete(m.id!)
       m.error ? w.no(new Error(String(m.error.message ?? 'error'))) : w.ok(m.result)
     }
   })
@@ -91,7 +92,7 @@ function http(s: Server): Conn {
       const text = await r.text()
       const msgs = /event-stream/.test(r.headers.get('content-type') ?? '') ? text.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5)) : [text]
       for (const x of msgs) {
-        let m: any
+        let m: Msg | undefined
         try {
           m = JSON.parse(x)
         } catch {
@@ -171,7 +172,7 @@ register('mcpAppSweep', 60_000, () => {
   for (const [k, l] of live) if (Date.now() - l.used > IDLE) (live.delete(k), void l.conn.then(c => c.close(), () => {}))
 }, { unref: true })
 
-const uriOf = (t: any) => (x => (typeof x === 'string' && x.startsWith('ui://') ? x : undefined))(t?._meta?.ui?.resourceUri ?? t?._meta?.['ui/resourceUri'])
+const uriOf = (t?: { _meta?: { ui?: { resourceUri?: unknown }; 'ui/resourceUri'?: unknown } }) => (x => (typeof x === 'string' && x.startsWith('ui://') ? x : undefined))(t?._meta?.ui?.resourceUri ?? t?._meta?.['ui/resourceUri'])
 function appsOf(key: string, l: Live) {
   l.apps ??= l.conn
     .then(c => c.req('tools/list'))

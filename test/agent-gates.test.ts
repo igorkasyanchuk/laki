@@ -9,10 +9,12 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, CALLER, FROM, OPEN } from '../src/daemon/gates.ts'
 import { isHiddenEvent, recorded, type View } from '../src/shared/types.ts'
-import { connect, fixtureWidgets, fresh, pty, seen, sleep, tokenOf, until } from './helpers.ts'
+import { connect, fixtureWidgets, fresh, shared, pty, seen, sleep, tokenOf, until } from './helpers.ts'
+
+const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
 
 test("S2: an agent's rm asks the user; files and tabs are its own workspace's; no share, no file opened by its app; a sandboxed one: none of it", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two' })
@@ -63,7 +65,7 @@ test("S2: an agent's rm asks the user; files and tabs are its own workspace's; n
 })
 
 test("S3, S6, S11: an agent merges no PR, flips no PR switch, changes no voice, AI, key, answer key or limit setting, nor another's tab", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const tab = (await until(() => rig.tab(one.id))).id
@@ -134,7 +136,7 @@ test('S7: Recording mode: an agent gets no private workspace, its tabs or a priv
   const pf = (id: string, project?: string) => ({ id, source: 'project', ...(project && { project }), name: id, why: 'x', at: 0 })
   assert.deepEqual(recorded({ ...v, pausedFlows: [pf('w1', 'p'), pf('w2', 'q'), pf('w3')] } as View).pausedFlows?.map(f => f.id), ['w1', 'w3'], "Needs you's paused workflows: a private project's too")
 
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const two = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'secret-client' })
@@ -193,7 +195,7 @@ test("S7: Recording mode: a private workspace's events (its turns, its output) r
 })
 
 test('U7: Clone a repository: a local repo or a URL into a folder, added as a project; no program-running transport; not an agent. New project too', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const bare = join(rig.home, 'shop.git')
   execFileSync('git', ['clone', '-q', '--bare', rig.repo, bare])
   const app = await connect(rig)
@@ -231,7 +233,7 @@ test('U7: Clone a repository: a local repo or a URL into a folder, added as a pr
 })
 
 test("S3: the view's secrets are your window's alone: the CLI's and an agent's state, and remote access's link, are masked; masks sent back change nothing", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { env: { API_KEY: 'fake-secret' }, webhook: { url: 'https://api.telegram.example/botfake-secret/sendMessage', format: 'json' }, presets: [{ name: 'mine', agent: 'claude', env: { TOKEN: 'fake-secret' } }] })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
@@ -268,7 +270,7 @@ test("S3: the view's secrets are your window's alone: the CLI's and an agent's s
 // S1: daemon.json's token says nothing of who calls: a process in no tab is you only with a terminal of its own (yours),
 // else (an agent's setsid and double fork out of its tab) it's refused; the app's own token is you, from anywhere
 test("S1: a detached process with daemon.json's token is refused what's yours; the CLI from a terminal and the app's window aren't", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, kind: 'local', name: 'one' })
   const tab = (await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })).id
@@ -314,7 +316,7 @@ test("S1: a detached process with daemon.json's token is refused what's yours; t
 // S1, S12: the window's stream (/ws) with daemon.json's token: a process in no tab and no terminal (setsid) is closed
 // 4401 and an agent tab's 4403, neither sent a state or an event; the app's window and a terminal of yours connect
 test("S1: /ws with daemon.json's token: a detached process 4401, an agent tab's 4403, nothing sent; the app's window and your terminal connect", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const tab = await until(() => rig.tab(ws.id), 'its agent')
@@ -578,7 +580,7 @@ test("F15: an always-ask glob beats a rule; five allows suggest one rule; a deny
 })
 
 test("a project's MCP servers are the user's: an agent can't add one; the view shows their env masked", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const from = { ws: one.id, tab: (await until(() => rig.tab(one.id))).id }
@@ -595,7 +597,7 @@ test("a project's MCP servers are the user's: an agent can't add one; the view s
 // a window of another Laki than the daemon's (a build opened over the installed one's daemon): its refusal says so and
 // what to do, still with "who's calling" (App's Restart reads it), and daemon.log has it once
 test("another Laki's window: refused with which Laki is which, said once in the log", { skip: process.platform !== 'darwin' && 'macOS bundles' }, async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const { port, token } = rig.info()
   const other = join(rig.home, 'Other', 'Laki.app')
   mkdirSync(join(other, 'Contents', 'MacOS'), { recursive: true })

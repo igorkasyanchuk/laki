@@ -9,6 +9,7 @@ export type TabPlan = { items: PlanItem[]; stale?: boolean }
 const STATE: Record<string, PlanItem['state']> = { pending: 'todo', in_progress: 'now', completed: 'done' }
 const words = (s: unknown) => (typeof s === 'string' ? s.trim().replace(/\s+/g, ' ').slice(0, 200) : '')
 const MAX = 50
+type Todo = { content?: unknown; activeForm?: unknown; step?: unknown; status?: string } // an item of a list tool's input
 
 // what a tool call makes of the list (undefined: not a list tool, or nothing to change); claude's TaskCreate gets its id
 // from its result, so it counts after it ran (PostToolUse), the others before (PreToolUse: the list as it goes)
@@ -16,12 +17,12 @@ export function planFrom(was: TabPlan | undefined, o: { tool: string; input?: an
   const inp = o.input && typeof o.input === 'object' ? o.input : {}
   const fresh = !was || was.stale ? [] : was.items
   if (o.tool === 'TodoWrite' && !o.post && Array.isArray(inp.todos))
-    return { items: inp.todos.slice(0, MAX).map((t: any) => ({ text: words(t?.content) || words(t?.activeForm), state: STATE[t?.status] ?? 'todo' })).filter((t: PlanItem) => t.text) }
+    return { items: inp.todos.slice(0, MAX).map((t?: Todo) => ({ text: words(t?.content) || words(t?.activeForm), state: STATE[String(t?.status)] ?? 'todo' })).filter((t: PlanItem) => t.text) }
   if (o.tool === 'update_plan' && Array.isArray(inp.plan))
-    return { items: inp.plan.slice(0, MAX).map((t: any) => ({ text: words(t?.step), state: STATE[t?.status] ?? 'todo' })).filter((t: PlanItem) => t.text) }
+    return { items: inp.plan.slice(0, MAX).map((t?: Todo) => ({ text: words(t?.step), state: STATE[String(t?.status)] ?? 'todo' })).filter((t: PlanItem) => t.text) }
   if (o.tool === 'TaskCreate' && o.post && words(inp.subject)) {
     const r = typeof o.result === 'string' ? o.result : JSON.stringify(o.result ?? '')
-    const id = String((o.result as any)?.task?.id ?? (o.result as any)?.id ?? /#(\d+)|"id"\s*:\s*"?(\w+)/.exec(r)?.slice(1).find(Boolean) ?? fresh.length + 1)
+    const id = String((o.result as { task?: { id?: unknown }; id?: unknown } | undefined)?.task?.id ?? (o.result as { id?: unknown } | undefined)?.id ?? /#(\d+)|"id"\s*:\s*"?(\w+)/.exec(r)?.slice(1).find(Boolean) ?? fresh.length + 1)
     return { items: [...fresh.filter(t => t.id !== id), { id, text: words(inp.subject), state: 'todo' as const }].slice(-MAX) }
   }
   if (o.tool === 'TaskUpdate' && !o.post && inp.taskId !== undefined && was) {

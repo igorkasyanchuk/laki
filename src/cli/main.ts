@@ -915,12 +915,12 @@ async function main() {
       if (/^on$/i.test(arg)) return (r => out(r, 'quiet until you turn it off (laki quiet off)'))(await rpc('dndSet', { on: true, from: caller() })) // macOS Focus's Shortcuts automation
       if (/^(off|end|stop)$/i.test(arg)) {
         const r = await rpc('dndSet', { off: true, from: caller() })
-        return out(r, !r.ended ? 'not quiet' : r.lines.length ? `quiet ended:\n${r.lines.join('\n')}` : 'quiet ended: nothing happened meanwhile')
+        return out(r, !('ended' in r && r.ended) ? 'not quiet' : r.lines?.length ? `quiet ended:\n${r.lines.join('\n')}` : 'quiet ended: nothing happened meanwhile')
       }
       const m = /^(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hrs?|hours?)?$/i.exec(arg)
       if (arg && !(m && Number(m[1]) > 0)) throw new Error('usage: laki quiet [30m|1h|on|off] (a length over 0; on: until off)')
       const r = await rpc('dndSet', { ...(m && { minutes: Number(m[1]) * (/^h/i.test(m[2] ?? '') ? 60 : 1) }), from: caller() })
-      return out(r, `quiet until ${hhmm(r.until)}`)
+      return out(r, `quiet until ${hhmm((r as { until: number }).until)}`)
     }
     case 'name': {
       // laki name <name> [--tab id]: an agent's @name (its own tab, $LAKI_TAB), for other agents' laki send and ask; '' none
@@ -1009,7 +1009,7 @@ async function main() {
       // laki alert <text…> [--title t] [--choice A]…: an important card on the user's screen (bottom right, over every app,
       // until closed); with choices it waits for the pick and prints it (exit 1: closed or no answer in ALERT_WAIT)
       if (!rest.length) throw new Error('usage: laki alert <text> [--title t] [--choice A --choice B], e.g. laki alert "Tests pass: ship it?" --choice Ship --choice Wait')
-      const r = await rpc('alertShow', { text: rest.join(' '), title: flags.title, choices, from: caller() }, ALERT_WAIT + 30_000)
+      const r: { shown?: boolean; choice?: string; closed?: boolean } = await rpc('alertShow', { text: rest.join(' '), title: flags.title, choices, from: caller() }, ALERT_WAIT + 30_000)
       if (r.shown) return out(r, 'shown')
       if (r.choice) return out(r, r.choice)
       throw new Error(r.closed ? 'the user closed it without a choice' : `no answer in ${ALERT_WAIT / 60_000} minutes`)
@@ -1018,7 +1018,7 @@ async function main() {
       // laki notice <text…> [--title t] [--choice A]… [--to <workspace[/tab]|@name>]: a card in Laki's window (bottom
       // right, on any page, until closed), Open going to --to's tab (else the caller's); choices: as laki alert
       if (!rest.length) throw new Error('usage: laki notice <text> [--title t] [--choice A --choice B] [--to <workspace[/tab]|@name>], e.g. laki notice "fix-login is ready for review" --to fix-login')
-      const r = await rpc('noticeShow', { text: rest.join(' '), title: flags.title, choices, to: flags.to || undefined, from: caller() }, ALERT_WAIT + 30_000)
+      const r: { shown?: boolean; choice?: string; closed?: boolean } = await rpc('noticeShow', { text: rest.join(' '), title: flags.title, choices, to: flags.to || undefined, from: caller() }, ALERT_WAIT + 30_000)
       if (r.shown) return out(r, 'shown')
       if (r.choice) return out(r, r.choice)
       throw new Error(r.closed ? 'the user closed it without a choice' : `no answer in ${ALERT_WAIT / 60_000} minutes`)
@@ -1028,7 +1028,7 @@ async function main() {
       // path comes back (secrets.ts); with fields, one card for all of them and a file each: {"email": path, …}
       if (!rest.length) throw new Error('usage: laki secret <what it is> [--field name[:plain]]…, e.g. laki secret "Stripe test key", or laki secret "Staging sign-in" --field email:plain --field password')
       const r = await rpc('secretAsk', { label: rest.join(' '), ...(fieldArgs.length && { fields: fieldArgs }), from: caller() }, SECRET_WAIT + 30_000)
-      return out(r, r.paths ? JSON.stringify(r.paths) : r.path)
+      return out(r, 'paths' in r ? JSON.stringify(r.paths) : r.path)
     }
     case 'screen': {
       // laki screen shot [app] | windows | tap <x> <y> | swipe <x1> <y1> <x2> <y2> | type <text> | describe: the iOS
