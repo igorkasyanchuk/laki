@@ -606,6 +606,17 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
             onChange={e => onChange({ ...ai, models: { ...ai.models, [backend]: e.target.value.trim() || undefined } })}
           />
         </label>}
+        {backend !== 'endpoint' && <label>
+          Fast model
+          <input
+            className="mono"
+            value={ai.fastModels?.[backend] ?? ''}
+            placeholder="as Model"
+            spellCheck={false}
+            onChange={e => onChange({ ...ai, fastModels: { ...ai.fastModels, [backend]: e.target.value.trim() || undefined } })}
+          />
+          <Says title="Fast model" hint="For the quick helpers: Explain, Improve prompt, Read out and Prompt blame. Empty: Model" />
+        </label>}
         {(backend === 'claude' || backend === 'codex') && (
           <label>
             Effort

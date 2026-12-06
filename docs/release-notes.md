@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki AI: Stop ends a read tool's git and network calls at once; Settings › AI › Fast model picks a cheaper model for Explain, Improve prompt, Read out and Prompt blame
 - Safe mode turns on while Laki runs too, after an extension, workflow or task crashes it three times in five minutes; quitting gives agents a moment longer to end cleanly
 - An agent's screenshot of another app's window takes the very window you allowed, never one opened since; Always holds for an app named by its name, not a window found by its title
 

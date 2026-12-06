@@ -20,7 +20,6 @@ import type { GateMode } from '../shared/browserRisk.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY } from '../shared/ask.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
 import { logTail, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
 import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, keyEvent, MASK, type TurnMark, type DigestRow, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
@@ -105,10 +104,11 @@ import { gitGuard, gitTampered, gitWrites } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
 import { imageSave } from './pasted.ts'
+import { run } from './toolStop.ts'
 export { fileSave, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
 export { chatFile, KEPT_META, keptChat, keptOnly, keptRoot, rmStorage, storageFull, storageInfo, storageOf, storageRoot, storageTidy } from './storage.ts' // a workspace's storage folder (storage.ts), as other modules import them from here
 
-export const run = promisify(execFile)
+export { run, stopOf, toolStop } from './toolStop.ts' // a command here (execFile), ended by a Laki AI read tool's Stop
 
 export const statePath = join(dir, 'state.json')
 export const runDir = join(dir, 'run')

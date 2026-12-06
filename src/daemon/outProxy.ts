@@ -10,6 +10,7 @@
 import net from 'node:net'
 import tls from 'node:tls'
 import { log, state } from './core.ts'
+import { stopOf } from './toolStop.ts'
 import { outProxyUnread } from './envKeys.ts'
 import { outVia, type ProxyVia } from './netAddr.ts'
 
@@ -96,6 +97,8 @@ export function outFetch() {
     () => {},
   )
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const stop = stopOf(init?.signal) // a Laki AI read tool's Stop ends it too (core.ts toolStop)
+    if (stop) init = { ...init, signal: stop }
     let host = ''
     try {
       host = new URL(input instanceof Request ? input.url : String(input)).hostname
