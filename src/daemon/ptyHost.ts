@@ -8,7 +8,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { frame, PTY_PROTO, ptySecret, ptySock, reader } from '../ptyhost/proto.ts'
 import type { Attached } from '../ptyhost/proto.ts'
-import { dir } from './dir.ts'
 
 // a terminal's buffer as the host kept it, for the mirror after a restart: a dimmed line first when its start is gone
 // (trimmed, else an older host's cut), so the tail isn't taken for the whole; pre: the host's reset (not in its offsets)
@@ -270,7 +269,7 @@ async function up(again = true, tries = 0, start = true): Promise<void> {
   if (!s) {
     let out: number
     try {
-      out = openSync(join(dir, 'ptyhost.log'), 'a')
+      out = openSync(join(dirname(ptySecret()), 'ptyhost.log'), 'a') // beside the host's socket and secret: the data folder as it is now (a test sets LAKI_HOME after this module loads)
     } catch (e) {
       throw new Error(`the pty host didn't start (${(e as Error).message})`)
     }

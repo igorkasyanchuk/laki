@@ -153,7 +153,7 @@ test("the pty host: a daemon that stops reading is dropped past LAKI_PTY_SEND_MA
 
 test('the pty host: with no terminal and no daemon it ends by itself; one of another version is started again only when it holds no live terminal', async t => {
   const home = mkdtempSync(join(tmpdir(), 'laki-pty-'))
-  process.env.LAKI_HOME = home // ptyHost.ts' data folder, read as it loads
+  process.env.LAKI_HOME = home // the pty host's data folder (proto.ts reads it at each call; ptyHost.ts may be loaded already, by the buffer test)
   t.after(() => rmSync(home, { recursive: true, force: true }))
   const idle = host(home, { LAKI_PTY_IDLE_MS: '300' })
   const c = await client(home)
@@ -187,6 +187,7 @@ test('the pty host: with no terminal and no daemon it ends by itself; one of ano
   raw2.s.destroy()
   await until(() => pty.ptyUp().then(() => pty.ptyPid() !== old.pid, () => false), 'none live now: quit, and one of this version started')
   await until(() => !running(old.pid!), 'the old host gone')
+  assert.ok(existsSync(join(home, 'ptyhost.log')), "the new host's log in this data folder, never the default one")
   assert.deepEqual(await pty.ptyList(), [])
   const hello = { pid: pty.ptyPid() }
   t.after(() => void (running(hello.pid) && process.kill(hello.pid, 'SIGKILL')))
