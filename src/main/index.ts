@@ -10,7 +10,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
+import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
 import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
 import { keyFor } from '../shared/keys.ts'
@@ -774,7 +774,8 @@ ipcMain.handle('conn', async e => {
   if (!fromTokenPage(sender(e), devOrigin)) throw new Error('not the app') // the token: index.html's pages only (S9: not a card's, the bubbles' or the editor's)
   if (quitting) throw new Error('quitting') // after Quit Completely: no new daemon
   const { port, token } = await daemon()
-  return { port, token: appToken() ?? token } // S1: the app's; daemon.json's only when it couldn't be had (its calls that ask who are refused)
+  const why = appToken() ? '' : pairRefused() // another Laki's daemon: it refuses this window, so the splash offers its Restart
+  return { port, token: appToken() ?? token, ...(/another Laki/.test(why) && { refused: why }) } // S1: the app's; daemon.json's only when it couldn't be had (its calls that ask who are refused)
 })
 
 // a page's title for its own window only (the one its webContents is in), cleaned again here (shared/title.ts); the

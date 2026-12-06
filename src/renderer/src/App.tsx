@@ -51,7 +51,7 @@ import { type ShownPop, type ShownWin, useNotices } from './Shown'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
-import { ask, AskHost, askText, choose, copyImage, useKept, type Fact, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag, type Verdict } from './ui'
+import { ask, AskHost, askText, choose, copyImage, useKept, type Fact, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag, type Verdict } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
 import { type Action, type AppBase, type AppCtx, appIcon, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, SCRIPT_ICONS, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
@@ -2489,7 +2489,7 @@ export function App() {
     return (
       <div className={`splash ${pinning || locked ? 'pinning' : ''}`}>
         {pinning ? <PinForm left={pinAsk.left} /> : locked && connected ? <UnlockForm pin={locked.pin} code={locked.code} /> : <Loading connected={connected} />}
-        {problem && !connected && <div className="splash-problem">{problem}</div>}
+        {problem && !connected && (bridge?.restartDaemon && /another Laki/.test(problem) ? <StaleDaemon why={problem} restart={() => bridge!.restartDaemon!().then(ok => ok || Promise.reject(new Error("it didn't stop")))} /> : <div className="splash-problem">{problem}</div>)}
       </div>
     )
 

@@ -22,7 +22,7 @@ type Bridge = {
   kcWrapOk?: () => Promise<boolean> // keychain.ts: main wraps the Keychain's values (safeStorage, a Developer ID build)
   kcWrap?: (op: 'wrap' | 'unwrap', value: string) => Promise<string | null>
   menuPopup?(model: unknown, x: number, y: number): Promise<string | undefined> // Menus: macOS (main's menu-popup): the picked item's id
-  conn(): Promise<{ port: number; token: string }>
+  conn(): Promise<{ port: number; token: string; refused?: string }> // refused: another Laki's daemon won't take this window (why)
   restartDaemon?(hung?: boolean): Promise<boolean> // main stops the daemon by its pid and starts one from this bundle (one that refused this app's shutdown; hung: one that doesn't answer)
   onDaemonHung?(cb: (hung: boolean) => void): void // main's pings: the daemon hasn't answered 3 in a row (true), or answered again
   notify(title: string, body: string, tab: string, sound?: string, actions?: NotifyAction[], card?: Card, speak?: string): void
@@ -164,10 +164,10 @@ function pageToken() {
 // before (it outlives updates): ?token= until a view says it's newer
 let wsLegacy = false
 async function wsURL() {
-  const { port, token } = bridge ? await bridge.conn() : (h => ({ port: h.get('port'), token: h.get('token') ?? pageToken() }))(new URLSearchParams(location.hash.slice(1)))
+  const { port, token, refused } = bridge ? await bridge.conn() : (h => ({ port: h.get('port'), token: h.get('token') ?? pageToken(), refused: undefined }))(new URLSearchParams(location.hash.slice(1)))
   const at = port ? `ws://127.0.0.1:${port}` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}` // no port: the page's own daemon
   const legacy = !!port && wsLegacy
-  return { url: legacy ? `${at}/ws?token=${encodeURIComponent(token)}&patch=1` : `${at}/ws?patch=1`, token, remote: !port, legacy } // S11: remote's in its first message; P2: states as patches (an older daemon sends whole ones)
+  return { url: legacy ? `${at}/ws?token=${encodeURIComponent(token)}&patch=1` : `${at}/ws?patch=1`, token, remote: !port, legacy, refused } // S11: remote's in its first message; P2: states as patches (an older daemon sends whole ones)
 }
 
 // the daemon's address for a frame (a JS widget's page): its port here, or none: the page's own daemon (remote access)
@@ -234,6 +234,9 @@ class Api {
         else if (!to.token) return this.emit({ ev: 'problem', text: "Signed in. Now open the link from Laki on your Mac again: the sign-in doesn't keep its key." })
         this.pinned = !!p
       }
+      // another Laki's daemon refused this app (main's pairing): no socket it would only close, the splash says why with
+      // its Restart; asked again in a while (restarted there, or by that Restart)
+      if (to.refused) return this.emit({ ev: 'problem', text: to.refused }), clearTimeout(this.retry), void (this.retry = setTimeout(() => this.connect(), 3000))
       const ws = new WebSocket(to.url)
       this.ws = ws
       this.ch = undefined

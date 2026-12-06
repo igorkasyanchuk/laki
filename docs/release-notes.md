@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A second copy of Laki opened over another's daemon shows *Restart Laki's daemon* on its splash, instead of waiting there
 - The app is 1.2 MB smaller: the Nerd Font icons ship as WOFF2
 - Frosted: Settings' search fields, subgroups and theme cards are glass too
 - Frosted: the tab bar's buttons, the bottom Terminals strip and ⌘K's rows match the tab capsules
