@@ -30,20 +30,22 @@
 [data-look='frosted'] .app[data-dz].rail-on .sidebar { border-radius: 0 var(--f-r) var(--f-r) 0; } /* its left edge kept: a hairline between the rail and the list, one panel still */
 /* that hairline from the panels' top down (styles.css' .electron .rail) */
 [data-look='frosted'] .app[data-dz].electron .rail::before { display: none; }
-/* the Mac app: the rail a card of its own under the traffic lights' row (main/index.ts lights(), --lights-h), as the
-   Cards designs' top row, so no edge or corner meets the window's buttons; the list, Terminals' strip or a page beside
-   it starts past them (--f-clear: 80px from the window's edge, the lights end at 74px), each its own rounded panel, its
-   head row level with the lights */
+/* the Mac app: as the Cards designs, the traffic lights' row (main/index.ts lights(), --lights-h) on the window, the
+   rail, the list and Terminals' strip cards under it, a gap apart, so no edge or corner meets the window's buttons: the
+   list's head row (its button, its tools) up in that row past the lights (80px from the window's edge, they end at
+   74px), out of its card. A page beside the rail is a card from the top, its head level with the lights, so it starts
+   past them (--f-clear) */
 [data-look='frosted'] .app[data-dz].electron { --f-clear: max(var(--f-gap), calc(80px - var(--f-gap) - var(--rail-w, 68px))); }
-[data-look='frosted'] .app[data-dz].electron .rail { margin-top: calc(var(--lights-h) - var(--f-gap)); padding-top: var(--sp-4); border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
-[data-look='frosted'] .app[data-dz].electron.rail-on .side-head { margin-bottom: var(--sp-2); padding-left: var(--sp-3); }
-[data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left { padding-top: calc(var(--lights-h) - var(--f-gap) + var(--sp-4)); } /* its first button level with the rail's */
+[data-look='frosted'] .app[data-dz].electron .rail { margin-top: var(--lights-h); padding-top: var(--sp-4); border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
+[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .sidebar { margin-top: var(--lights-h); }
+[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .side-head { margin: calc(-1px - var(--lights-h)) 0 var(--sp-2); padding-left: max(var(--sp-3), calc(80px - 2 * var(--f-gap) - var(--rail-w, 68px))); }
+[data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left { margin-top: var(--lights-h); padding-top: var(--sp-4); } /* its first button level with the rail's */
 [data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left .strip-drag { height: var(--sp-1); margin-bottom: 0; }
 /* every page's first row on that line too (the Board's columns, the Calendar's bar, My Desk's tabs), as the AI page's
    and Notes' (no padding of their own): 3px of room for a focus ring there (the page scrolls, so it clips), the body
    that much higher */
 [data-look='frosted'] .app[data-dz].electron.list-off .page-body { margin-top: -3px; padding-top: 3px; }
-[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .sidebar, [data-look='frosted'] .app[data-dz].electron.rail-on.strip-left .side-strip { margin-left: var(--f-clear); border-radius: var(--f-r); }
+[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .sidebar, [data-look='frosted'] .app[data-dz].electron.rail-on.strip-left .side-strip { margin-left: var(--f-gap); border-radius: var(--f-r); }
 [data-look='frosted'] .app[data-dz].electron.rail-on.list-off:not(.strip-left) .main { margin-left: var(--f-clear); }
 [data-look='frosted'] .app[data-dz]:is(.list-off, .strip-right) .rail { border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
 [data-look='frosted'] .app[data-dz] .side-strip { border: 1px solid var(--f-edge); background: var(--side); box-shadow: inset 0 1px 0 var(--f-hi); } /* Terminals' and Browsers' strip: the rail's panel goes on (left), or a panel of its own (right) */
