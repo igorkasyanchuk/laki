@@ -60,6 +60,8 @@ const same = (a: Sel | null | undefined, w: { id: string; source: WorkflowSource
 const ended = (r: { status: FlowRun['status'] }) => FLOW_ENDED.includes(r.status)
 // unsaved edits, by workflow: kept while Laki runs, whatever closes the editor (the rail, another page, a notification)
 const drafts = new Map<string, string>()
+const breaks = new Map<string, string[]>() // each workflow's breakpoints (keyOf): the canvas's dots, its next Start's
+type Brk = { on: string[]; toggle: (id: string) => void } // the canvas's breakpoint dots
 const keyOf = (w: { id: string; source: WorkflowSource; project?: string }) => `${w.source}/${w.project ?? ''}/${w.id}`
 const navOf = (a: At) => (a.kind === 'index' ? '' : a.kind === 'draft' ? 'draft' : a.kind === 'run' ? `run:${a.id}` : `wf:${JSON.stringify({ id: a.sel.id, source: a.sel.source, project: a.sel.project })}`)
 const atOf = (nav: string): At => (nav === 'draft' ? { kind: 'draft' } : nav.startsWith('run:') ? { kind: 'run', id: nav.slice(4) } : nav.startsWith('wf:') ? { kind: 'wf', sel: JSON.parse(nav.slice(3)) as Sel } : { kind: 'index' })
@@ -683,7 +685,7 @@ type CallLink = (ref: string) => { name: string; open: () => void } | undefined
 
 // many (the editor's): the blocks picked together (⇧ or ⌘-click, a box dragged on the canvas), moved and deleted as one;
 // onKey: a key while the canvas has the keyboard (Delete, ⌘A, Esc)
-function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, onKey, doomed, lit, onCall }: { onCall?: CallLink; wf: Workflow; sel?: string | null; many?: string[]; onPick?: (id: string | null) => void; onMany?: (ids: string[]) => void; onMove?: (moves: [string, [number, number]][]) => void; onMenu?: (e: React.MouseEvent, id: string) => void; onDrop?: (kind: BlockKind, more: Partial<Block> | undefined, at: [number, number]) => void; onKey?: (e: React.KeyboardEvent) => void; doomed?: string | null; lit?: Lit }) {
+function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, onKey, doomed, lit, onCall, brk }: { brk?: Brk; onCall?: CallLink; wf: Workflow; sel?: string | null; many?: string[]; onPick?: (id: string | null) => void; onMany?: (ids: string[]) => void; onMove?: (moves: [string, [number, number]][]) => void; onMenu?: (e: React.MouseEvent, id: string) => void; onDrop?: (kind: BlockKind, more: Partial<Block> | undefined, at: [number, number]) => void; onKey?: (e: React.KeyboardEvent) => void; doomed?: string | null; lit?: Lit }) {
   const pos = placed(wf.blocks)
   // from: where each block it moves was (the picked ones, when it's one of them)
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; x: number; y: number; moved: boolean; from: [string, [number, number]][] } | null>(null)
@@ -848,6 +850,9 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
               {b.kind === 'call' && b.workflow && (l => (l ? <button type="button" className="link wf-call-open" onPointerDown={e => e.stopPropagation()} onClick={l.open}>{l.name} ›</button> : <div className="s">{b.workflow}?</div>))(onCall?.(b.workflow))}
               {(b.max || n > 1) && <span className="tries">{b.max ? `${n}/${b.max.n}` : `×${n}`}</span>}
               {lit?.took?.[b.id] && <span className="wf-took">{lit.took[b.id]}</span>}
+              {brk && b.kind !== 'start' && (
+                <button type="button" className={`wf-brk ${brk.on.includes(b.id) ? 'on' : ''}`} aria-pressed={brk.on.includes(b.id)} aria-label={`Breakpoint before ${blockName(b)}`} data-tip={brk.on.includes(b.id) ? 'Breakpoint: the run pauses before this block. A click takes it off' : 'A breakpoint: the run pauses before this block'} onPointerDown={e => e.stopPropagation()} onClick={e => (e.stopPropagation(), brk.toggle(b.id))} />
+              )}
               {st && <span className="badge">{st === 'running' ? <span className="wf-gear"><Icon name="gear" size={16} /></span> : { waiting: '?', done: '✓', failed: '✕' }[st]}</span>}
             </div>
           )
@@ -984,6 +989,8 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
   const [many, setMany] = useState<string[]>([]) // blocks picked together (Canvas)
   const [menu, openMenu] = useMenu()
   const [hist, setHist] = useState(false) // History…
+  const [bp, setBp] = useState(() => breaks.get(keyOf(item)) ?? []) // its breakpoints: the next Start's
+  const brk: Brk = { on: bp, toggle: id => setBp(l => (n => (breaks.set(keyOf(item), n), n))(l.includes(id) ? l.filter(x => x !== id) : [...l, id])) }
   const parsed = useMemo(() => parse(text, item.id), [text])
   const wf = parsed.workflow
   // its call blocks' workflows: the same source's (yours, or its project's), this one as it is here
@@ -1230,7 +1237,7 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
       {mode === 'canvas' ? (
         <div className="wf-split">
           {!ro && <Palette wf={wf} actions={actions} presets={presets} full={wf.blocks.length >= MAX_BLOCKS} pick={pick} onAdd={(k, more) => addBlock(k, more)} toast={api.toast} edit={edit} api={api} />}
-          <Canvas wf={wf} onCall={callLink} sel={pick} many={many} onPick={setPick} onMany={setMany} onKey={onKey} onMove={moves => edit(w => moves.forEach(([id, at]) => (b => b && (b.at = at))(w.blocks.find(b => b.id === id))))} onMenu={(e, id) => openMenu(e, blockActions(id))} onDrop={(k, more, at) => addBlock(k, more, pick, at)} doomed={doomed} />
+          <Canvas wf={wf} brk={ro ? undefined : brk} onCall={callLink} sel={pick} many={many} onPick={setPick} onMany={setMany} onKey={onKey} onMove={moves => edit(w => moves.forEach(([id, at]) => (b => b && (b.at = at))(w.blocks.find(b => b.id === id))))} onMenu={(e, id) => openMenu(e, blockActions(id))} onDrop={(k, more, at) => addBlock(k, more, pick, at)} doomed={doomed} />
           {many.length > 1 ? (
             <div className="wf-insp">
               <div className="wf-insp-head">
@@ -2663,7 +2670,7 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
         r => onStarted(r.id),
         e => (setBusy(false), setErr((e as Error).message)),
       )
-    api.call<FlowRun>('flowStart', { workflow: item.id, source: item.source, project, editor: true, budget, ...(runWs && { ws: runWs }), ...(inTab && { tab: inTab }), task, dry, ...(inputs.length && { inputs: vals }) }).then(
+    api.call<FlowRun>('flowStart', { workflow: item.id, source: item.source, project, editor: true, ...((bp => bp?.length && { breakpoints: bp })(breaks.get(keyOf(item)))), budget, ...(runWs && { ws: runWs }), ...(inTab && { tab: inTab }), task, dry, ...(inputs.length && { inputs: vals }) }).then(
       r => onStarted(r.id),
       e => (setBusy(false), setErr((e as Error).message)),
     )
@@ -2857,6 +2864,9 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
   const first = () => api.call('flowFirst', { id }).then(setR, e => api.toast((e as Error).message))
   const stop = async () => (await ask('Stop this run?', { text: 'Its agents stay as they are, in their tabs.', ok: 'Stop', danger: true })) && api.call('flowStop', { id }).then(setR, e => api.toast((e as Error).message))
   const hold = (on: boolean) => api.call<FlowRun>('flowHold', { id, on }).then(setR, e => api.toast((e as Error).message)) // Pause after this block, Resume
+  const step = () => api.call<FlowRun>('flowStep', { id }).then(setR, e => api.toast((e as Error).message)) // one block, then parked again
+  const setVar = (key: string, value: string) => api.call<FlowRun>('flowVarSet', { id, key, value }).then(setR, e => api.toast((e as Error).message))
+  const brk: Brk | undefined = over || r.sim ? undefined : { on: r.breakpoints ?? [], toggle: b => void api.call<FlowRun>('flowBreak', { id, block: b, on: !r.breakpoints?.includes(b) }).then(setR, e => api.toast((e as Error).message)) }
   const picked = pick ? r.flow.blocks.find(b => b.id === pick) : undefined
   const vars = Object.entries(r.vars).filter(([k]) => !pick || k === 'task' || k === 'answer' || k.startsWith(`steps.${pick}.`))
   const decisions = [...r.decisions].reverse().filter(d => !pick || d.block === pick)
@@ -2890,7 +2900,10 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
           </button>
         )}
         {!over && r.status !== 'queued' && (parked || r.hold ? (
-          <button className="btn primary" onClick={() => hold(false)} data-tip={parked ? 'Goes on from there: the next block starts' : 'Takes the pause back: it goes on after this block'}><Icon name="run" size={11} /> {parked ? 'Resume' : 'Keep going'}</button>
+          <>
+            {parked && parked.end === undefined && <button className="btn" onClick={step} data-tip="Runs the next block, then pauses again"><Icon name="arrowRight" size={11} /> Step</button>}
+            <button className="btn primary" onClick={() => hold(false)} data-tip={parked ? 'Goes on from there, to the next breakpoint' : 'Takes the pause back: it goes on after this block'}><Icon name="run" size={11} /> {parked?.brk ? 'Continue' : parked ? 'Resume' : 'Keep going'}</button>
+          </>
         ) : (
           <button className="btn" onClick={() => hold(true)} data-tip="The block it's on finishes; no next block, retry or archive starts until Resume"><Icon name="pause" size={11} /> Pause after this block</button>
         ))}
@@ -2969,7 +2982,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
       {menu}
       {r.status === 'queued' && <div className="wf-note">Queued: {ahead ? `${ahead} ${ahead === 1 ? 'run' : 'runs'} of ${r.flow.name} ahead of it` : 'next in line'}. It starts {r.pick ? 'in the workspace you picked' : r.where === 'main' ? 'in the project’s folder' : 'in a worktree of its own'} once a run of it ends (at once: {r.flow.runs ?? RUNS_AT_ONCE}).</div>}
       {r.hold && !parked && <div className="wf-note">Pausing: {r.cur ? `${blockName(blockIn(r, r.cur) ?? { id: r.cur, kind: 'agent' })} is finishing. ` : ''}No next block will start.</div>}
-      {parked && <div className="wf-note">Paused before {parked.end !== undefined ? 'the end' : blockName(blockIn(r, r.cur) ?? { id: r.cur ?? '', kind: 'agent' })}{parked.again ? ' (its try again)' : ''}: Resume goes on from there.</div>}
+      {parked && <div className="wf-note">{parked.brk === 'breakpoint' ? 'At a breakpoint: paused' : 'Paused'} before {parked.end !== undefined ? 'the end' : blockName(blockIn(r, r.cur) ?? { id: r.cur ?? '', kind: 'agent' })}{parked.again ? ' (its try again)' : ''}: {parked.brk ? 'Step runs it, Continue goes on' : 'Resume goes on from there'}. Its variables can change now (State).</div>}
       {r.status === 'paused' && r.wait?.kind === 'limit' && <div className="wf-note">Paused at a usage limit: it goes on when the limit resets{r.wait.until ? `, at ${new Date(r.wait.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</div>}
       {mode === 'log' ? (
         <RunLog log={r.log} />
@@ -2977,7 +2990,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
         <RunTime r={r} onPick={id => (setMode('blocks'), setPick(id))} />
       ) : (
       <div className="wf-split">
-        <Canvas wf={r.flow} sel={pick} onPick={setPick} lit={lit} onMenu={over && !r.sim ? (e, b) => openMenu(e, [{ label: 'Run from here', sub: 'A new run in its workspace, its state kept: the blocks before it don’t run again', icon: 'run', run: () => onAgain(r.id, b) }]) : undefined} />
+        <Canvas wf={r.flow} brk={brk} sel={pick} onPick={setPick} lit={lit} onMenu={over && !r.sim ? (e, b) => openMenu(e, [{ label: 'Run from here', sub: 'A new run in its workspace, its state kept: the blocks before it don’t run again', icon: 'run', run: () => onAgain(r.id, b) }]) : undefined} />
         <div className="wf-insp wf-runside">
           <div className="seg">
             {(r.sim ? (['decisions', 'sent', 'state'] as const) : (['decisions', 'state'] as const)).map(t => (
@@ -3048,7 +3061,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
                   <summary>
                     <code className="var">{`{{${k}}}`}</code> <span className="wf-hint">{v.split('\n')[0].slice(0, 60)}</span>
                   </summary>
-                  <pre>{v}</pre>
+                  {parked ? <textarea className="wf-var-edit" defaultValue={v} aria-label={`{{${k}}}`} data-tip="Paused: change it, then click away; the next block reads it" onBlur={e => e.target.value !== v && void setVar(k, e.target.value)} /> : <pre>{v}</pre>}
                 </details>
               ))}
             </div>

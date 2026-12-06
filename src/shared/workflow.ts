@@ -1264,7 +1264,7 @@ export type FlowWait =
   | { kind: 'timer'; until: number; from?: number } // from: when it began to wait; W9: a wait block's time: it goes on at until (absolute: a restart keeps it), holding nothing meanwhile
   | { kind: 'limit'; tab: string; until?: number }
   | { kind: 'slot'; block: string; again?: boolean } // back from a wait that freed its at once: slot (FREES), none free yet: it enters block when one is, ahead of the queued runs
-  | { kind: 'hold'; again?: boolean; end?: string } // Pause after this block: parked before cur (again: its retry, not a new visit), or before the run's end (end: finish's words)
+  | { kind: 'hold'; again?: boolean; end?: string; brk?: 'breakpoint' | 'step' } // Pause after this block: parked before cur (again: its retry, not a new visit), or before the run's end (end: finish's words); brk: a breakpoint's or Step's
   | { kind: 'agent-ask'; tab: string; question: string; options: string[]; ns: number[]; used?: number } // its agent asks (a permission prompt): options its menu's choices (ns: their numbers), then Stop the run
 export type FlowRun = {
   id: string
@@ -1298,6 +1298,9 @@ export type FlowRun = {
   at?: number // since when
   wait?: FlowWait
   hold?: number // Pause after this block: when you asked; the block on finishes, then the run parks (wait hold) before the next
+  breakpoints?: string[] // the canvas's dots (the user's: flowStart's, flowBreak's): it parks before each of these blocks as it comes to it
+  stepMode?: boolean // Step: it parks before the next block it comes to; Resume (Continue) ends it
+  past?: string // the block a Resume let it into: no breakpoint there again until it's entered
   visits: Record<string, number>
   tries?: Record<string, number> // each block's tries again since it was entered (retry:)
   vars: Record<string, string>

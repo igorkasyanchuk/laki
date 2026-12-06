@@ -140,3 +140,71 @@ test('workflow pause after this block: parks before the next, Resume once; a res
   assert.ok(r.log.some((l: string) => /done: one's ok leads nowhere: the end$/.test(l)))
   await until(async () => (await wsOf()).archived, 'archived once done')
 })
+
+const BRK = `# Brk
+Three commands.
+
+runs in: worktree · session: new · when done: keep
+
+## start
+input: task
+next: one
+
+## one
+run: echo one >> ran.txt
+ok: two
+fail: bad
+
+## two
+run: echo "{{greet}}" >> ran.txt
+ok: three
+fail: bad
+
+## three
+run: echo three >> ran.txt
+ok: done
+fail: bad
+
+## done
+end: success
+
+## bad
+end: failed
+`
+
+test("workflow breakpoints: parked before the block, a variable changed there reaches it, Step runs one block, Continue the rest; an agent can't", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  await rig.rpc('flowSave', { id: 'brk', text: BRK })
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  const ran = async (id: string) => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join((await rig.rpc('state')).workspaces.find((w: any) => w.id === id).path, 'ran.txt'))
+  const parked = (id: string, at: string) => until(async () => (x => x.wait?.kind === 'hold' && x.cur === at && x)(await get(id)), `parked before ${at}`, 15000)
+  const r = await rig.rpc('flowStart', { workflow: 'brk', project: p.id, task: 'go', breakpoints: ['two'] })
+  assert.deepEqual(r.breakpoints, ['two'])
+  let x = await parked(r.id, 'two')
+  assert.deepEqual([x.status, x.wait.brk, x.visits.two], ['paused', 'breakpoint', undefined])
+  assert.equal(await ran(x.ws), 'one\n')
+  // an agent: no Step, no variable, no breakpoint, no Continue
+  const aw = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const from = { ws: aw.id, tab: (await until(() => rig.tab(aw.id))).id }
+  await assert.rejects(rig.rpc('flowStep', { id: r.id, from }), /an agent can't step a paused workflow run on/)
+  await assert.rejects(rig.rpc('flowVarSet', { id: r.id, key: 'greet', value: 'x', from }), /an agent can't change a workflow run's variables/)
+  await assert.rejects(rig.rpc('flowBreak', { id: r.id, block: 'three', on: false, from }), /an agent can't set a workflow run's breakpoints/)
+  await assert.rejects(rig.rpc('flowHold', { id: r.id, on: false, from }), /resume a workflow run the user paused/)
+  // yours: a variable, then Step: two runs with it, parked before three
+  await assert.rejects(rig.rpc('flowVarSet', { id: r.id, key: '1 bad', value: 'x' }), /which variable\?/)
+  await rig.rpc('flowVarSet', { id: r.id, key: 'greet', value: 'hello' })
+  assert.match((await get(r.id)).log.join('\n'), /you set \{\{greet\}\} to hello/)
+  await rig.rpc('flowStep', { id: r.id })
+  x = await parked(r.id, 'three')
+  assert.deepEqual([x.wait.brk, x.stepMode], ['step', true])
+  assert.equal(await ran(x.ws), 'one\nhello\n')
+  // Continue: the rest, no step any more
+  await rig.rpc('flowHold', { id: r.id, on: false })
+  x = await until(async () => (y => y.status === 'done' && y)(await get(r.id)), 'done', 15000)
+  assert.equal(x.stepMode, undefined)
+  assert.equal(await ran(x.ws), 'one\nhello\nthree\n')
+  await assert.rejects(rig.rpc('flowBreak', { id: r.id, block: 'two', on: true }), /that run is done already/)
+  await assert.rejects(rig.rpc('flowStep', { id: r.id }), /that run isn't paused/)
+})

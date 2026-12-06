@@ -42,6 +42,12 @@ const CALL_TIMEOUT = 2 // an AI call's or a webhook's
 const BODY_MAX = 10 << 20 // a webhook's file
 const WAIT_TIMEOUT = 60 // a wait block's
 const ANSWER_MAX = 20000 // an agent's answer kept in a variable
+const BREAKS_MAX = 100 // a run's breakpoints
+// flowStart's breakpoints and step (the canvas's dots, the user's; never an agent's start): block ids; step: parked first
+const breaksOf = (o: { breakpoints?: unknown; step?: unknown }) => ({
+  ...(Array.isArray(o.breakpoints) && o.breakpoints.length && { breakpoints: [...new Set(o.breakpoints.filter((x): x is string => typeof x === 'string' && x.length <= 200))].slice(0, BREAKS_MAX) }),
+  ...(o.step === true && { stepMode: true }),
+})
 const OUTPUT_LINES = 80 // a command's last lines kept
 const LOG_LINES = 1000 // a run's log entries kept
 const LOG_DETAIL = 4000 // an entry's detail (a prompt, an answer, a command's output) in the log
@@ -510,7 +516,7 @@ function picked(ref: string, project?: string, self?: FlowRun): Workspace {
   return ws
 }
 
-type Start = { workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]> }; dryRun?: boolean } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
+type Start = { workflow?: string /* none: again's or from's run says it */; source?: WorkflowSource; project?: string; ws?: string; task?: string; dry?: boolean; trigger?: string; by?: 'agent'; agent?: string; editor?: boolean; inputs?: Record<string, string>; event?: Record<string, unknown>; evWs?: string; hops?: number; again?: string; from?: { run: string; block: string }; budget?: string; tab?: string; simulate?: { from?: string; answers?: Record<string, string | string[]> }; dryRun?: boolean; breakpoints?: unknown; step?: unknown } // simulate (W7): simStart's (dryRun: the same, nothing runs; dry: only outward actions said); evWs, hops: an event's (its workspace, its hops); budget: this run's ('' none), over the file's
 
 // the tab you picked in Run: an agent tab of the run's workspace, alive (picked() refuses a workspace a live run has);
 // its agent's blocks that run in the run's session (session: run) go to it, as `run:<preset>` keys. Never an agent's
@@ -607,6 +613,7 @@ export async function flowStart(o: Start) {
   const { source, project, path, text, problems, byAgent: _, untrusted: _u, changed: _c, skipped: _s, stats: _t, events: _e, ...flow } = wf
   const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, ...(pick && { pick: pick.id }), where: wf.where, session: wf.session, ...(o.dry && { dry: true }), task, trigger: o.trigger || 'you', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), ...(o.evWs && { evWs: o.evWs }), ...(o.hops && { hops: o.hops }), status: queue ? 'queued' : 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
   if (old) r.of = old.id
+  if (o.by !== 'agent') Object.assign(r, breaksOf(o))
   if (lined.inner.length) Object.assign(r, { inner: lined.inner, calls: lined.calls })
   for (const k of yours) r.tabs[k] = mine!.id
   if (budget) (r.budget = { ...budget }), (r.flow.budget = { ...budget }) // the run's copy: Give it more raises it by half of this
@@ -789,12 +796,14 @@ function next() {
 function enter(r: FlowRun, b: Block, again = false, cut = false): void {
   if (!live(r)) return
   if (r.hold && !cut) return park(r, b, again) // Pause after this block: the one before is done, this one waits for Resume
+  if (!cut && r.past !== b.id && (r.stepMode || r.breakpoints?.includes(b.id))) return park(r, b, again, undefined, r.stepMode ? 'step' : 'breakpoint')
   // back from a wait that freed its slot and the workflow's at once is full now: it waits for one, ahead of the queue
   if (!r.sim && !slotFree(r)) {
     Object.assign(r, { status: 'waiting' as FlowStatus, at: Date.now(), wait: { kind: 'slot', block: b.id, ...(again && { again }) } })
     say(r, `waits for a slot (at once: ${r.flow.runs ?? RUNS_AT_ONCE}) before ${blockName(b)}`)
     return touch()
   }
+  r.past = undefined // in: its breakpoint holds again next time
   if (!again) {
     const n = (r.visits[b.id] ?? 0) + 1
     if (b.max && n > b.max.n) {
@@ -865,11 +874,11 @@ function trackWait(r: FlowRun) {
 
 // Pause after this block (flowHold): parked before b (cur, not entered: no visit counted, nothing of it runs), or
 // before the run's end (b none: end, finish's words). Its working time stops (sample: running only); Resume enters it
-function park(r: FlowRun, b: Block | undefined, again: boolean, end?: string) {
+function park(r: FlowRun, b: Block | undefined, again: boolean, end?: string, brk?: 'breakpoint' | 'step') {
   sample(r) // its working time up to now
   delete r.hold
-  Object.assign(r, { status: 'paused' as FlowStatus, at: Date.now(), wait: b ? { kind: 'hold', ...(again && { again }) } : { kind: 'hold', end }, ...(b && { cur: b.id }) })
-  say(r, `paused before ${b ? blockName(b) : 'the end'}: Resume goes on from there`)
+  Object.assign(r, { status: 'paused' as FlowStatus, at: Date.now(), wait: b ? { kind: 'hold', ...(again && { again }), ...(brk && { brk }) } : { kind: 'hold', end }, ...(b && { cur: b.id }) })
+  say(r, `${brk === 'breakpoint' ? 'at a breakpoint: ' : brk === 'step' ? 'stepped: ' : ''}paused before ${b ? blockName(b) : 'the end'}: Resume goes on from there`)
   touch()
   freed()
 }
@@ -2284,7 +2293,7 @@ const tidying = new Set<string>()
 // Pause after this block (on: true): the block it's on finishes, then the run parks before the next (park); Resume (on:
 // false) enters it then, once: the wait is gone before it does. On a run still pausing, Resume only takes the pause back.
 // A parked run frees its at once: slot (FREES), as a run waiting for you does; Resume takes one again, or waits for it
-export function flowHold(o: { id: string; on: boolean }) {
+export function flowHold(o: { id: string; on: boolean }, step = false) {
   const r = flowGet(o)
   if (typeof o.on !== 'boolean') throw new Error('on: true pauses, false resumes')
   if (!live(r)) throw new Error(`that run is ${r.status} already`)
@@ -2302,11 +2311,47 @@ export function flowHold(o: { id: string; on: boolean }) {
     touch()
     return r
   }
-  Object.assign(r, { status: 'running' as FlowStatus, wait: undefined, clock: Date.now() })
-  say(r, 'Resume')
+  Object.assign(r, { status: 'running' as FlowStatus, wait: undefined, clock: Date.now(), stepMode: step || undefined })
+  say(r, step ? 'Step: one block, then paused again' : 'Resume')
   const b = blockOf(r, r.cur)
+  if (b) r.past = b.id // its breakpoint, the one it was parked at, lets it in
   if (w.end !== undefined || !b) finish(r, 'done', w.end || 'the end')
   else enter(r, b, !!w.again)
+  return r
+}
+
+// Step (the user's alone: gates.ts): a parked run enters the block it's parked before, then parks before the next one
+// it comes to (stepMode; a for-each's or a call's blocks are each one); Resume (Continue) runs on from there
+export function flowStep(o: { id: string }) {
+  const r = flowGet(o)
+  if (r.wait?.kind !== 'hold') throw new Error("that run isn't paused: Pause after this block first")
+  return flowHold({ id: r.id, on: false }, true)
+}
+
+// a breakpoint on a live run (the canvas's dot; the user's alone): it parks before that block each time it comes to it
+export function flowBreak(o: { id: string; block: string; on: boolean }) {
+  const r = flowGet(o)
+  if (!live(r)) throw new Error(`that run is ${r.status} already`)
+  if (typeof o.block !== 'string' || !blockOf(r, o.block)) throw new Error('which block? one of its run')
+  const s = new Set(r.breakpoints)
+  if (o.on) s.add(o.block)
+  else s.delete(o.block)
+  r.breakpoints = s.size ? [...s].slice(0, BREAKS_MAX) : undefined
+  touch()
+  return r
+}
+
+// a paused run's variable, changed before it goes on (the user's alone: gates.ts): the next block reads it; its log
+// says so, the value masked as every log line is (scrub: the env's values; redact: a secret's shape)
+export function flowVarSet(o: { id: string; key: string; value: string }) {
+  const r = flowGet(o)
+  if (r.wait?.kind !== 'hold') throw new Error("that run isn't paused: a variable changes only while it's paused")
+  const key = String(o.key ?? '').trim()
+  if (!/^[A-Za-z_][\w.-]{0,79}$/.test(key)) throw new Error('which variable? its name: letters, digits, _ . and -')
+  if (typeof o.value !== 'string' || o.value.length > ANSWER_MAX) throw new Error(`its value: text, at most ${ANSWER_MAX} characters`)
+  r.vars[key] = o.value
+  say(r, `you set {{${key}}} to ${redact(o.value.split('\n')[0]).slice(0, 80)}${o.value.includes('\n') ? '…' : ''}`)
+  touch()
   return r
 }
 

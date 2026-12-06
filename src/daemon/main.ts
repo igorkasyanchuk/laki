@@ -84,7 +84,7 @@ import { wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
-import { flowAnswer, flowEvent, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave } from './workflow.ts'
+import { flowAnswer, flowEvent, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
@@ -837,6 +837,9 @@ const api = {
   flowImport: (p: In<typeof flowImport>) => flowImport(p), // W10: read one: its inputs, what it would do; nothing saved or run
   flowImportSave: (p: In<typeof flowImportSave>) => flowImportSave(p), // W10: saved as yours with its inputs, turned off
   flowWaitEnd: (p: In<typeof flowWaitEnd>) => flowWaitEnd(p), // W9: a run waiting for a time: Continue now, or Cancel (stops it); the user's
+  flowStep: (p: In<typeof flowStep>) => flowStep(p), // a parked run's Step: one block, then parked again; the user's
+  flowBreak: (p: In<typeof flowBreak>) => flowBreak(p), // a live run's breakpoint on or off (the canvas's dot); the user's
+  flowVarSet: (p: In<typeof flowVarSet>) => flowVarSet(p), // a parked run's variable, changed before it goes on; the user's
   termAnswer: (p: In<typeof termAnswer>) => termAnswer(p), // S1: Allow this terminal / Deny, from the app's window only (call's check)
   termList: () => core.termList(), // S1: the terminals allowed (Settings › Security › Terminals), the app's window only
   termRevoke: (p: { key?: string }) => (r => (log(`a terminal revoked: ${String(p?.key).split(':')[0]}`), r))(core.termRevoke(p?.key)), // its next call asks again

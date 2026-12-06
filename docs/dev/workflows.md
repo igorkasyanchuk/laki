@@ -217,6 +217,15 @@ false`) clears the wait and sets `clock` before it `enter`s (or `finish`es done)
 a run still pausing it only takes `hold` back. `flowResume` (a restart) leaves a parked run waiting and re-enters a
 pausing one's cut-short block with `cut` (`enter`'s 4th argument): it finishes first, then parks. A parked run keeps
 its slot. Stop stays Stop: its agents stay in their tabs.
+Breakpoints (API 265; the canvas's corner dot on a block, in the editor kept per workflow for its next Start, on a live
+run `flowBreak { id, block, on }`): `FlowRun.breakpoints` (from `flowStart`'s `breakpoints`, never an agent's start:
+`breaksOf`) and `stepMode`. `enter` parks before such a block as Pause after this block does (`wait.brk`: `breakpoint`
+or `step`), not on a restart's `cut`; a Resume sets `r.past` to the block it lets in, so its breakpoint (or a slot wait
+after it) doesn't park it again, cleared as it's entered. `flowStep` is a Resume that sets `stepMode` (parked again
+before the next block it comes to); Resume clears it (the page's Continue). `flowVarSet { id, key, value }` sets one of
+a parked run's `vars` (the next block reads it), logged through `say` with the value `redact`ed (and `scrub`bed, as
+every line). All three are the user's alone (gates.ts agent no); an agent's Resume was already refused (main.ts
+`flowHold`).
 A Start's `inputs` (`FlowInput`: `inputsOf` reads the line, `name[?][:kind][=default]`, `inputText` writes it; `kind` as
 written, `INPUT_KINDS` checked by `check`, with duplicates, a choice's default and every `{{inputs.x}}` or `of`/label
 `inputs.x` not declared): `flowStart` `inputs` through `inputVals` (defaults, a needed one, a number, a choice; a name it

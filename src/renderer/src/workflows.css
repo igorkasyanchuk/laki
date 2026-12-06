@@ -53,6 +53,10 @@
 .wf-node:hover { border-color: color-mix(in srgb, var(--kc) 55%, var(--line)); }
 .wf-node.dragging { cursor: grabbing; z-index: 3; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
 .wf-node.pill { border-radius: var(--r-pill); padding-left: 16px; }
+.wf-brk { position: absolute; top: -5px; left: -5px; width: 12px; height: 12px; padding: 0; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); cursor: pointer; opacity: 0; }
+.wf-node:hover .wf-brk, .wf-brk:focus-visible { opacity: 1; }
+.wf-brk.on { opacity: 1; background: var(--error); border-color: var(--error); }
+.wf-var-edit { width: 100%; min-height: 48px; box-sizing: border-box; font: inherit; font-family: var(--mono); font-size: var(--fs-1); }
 .wf-node.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); z-index: 2; }
 .wf-node.doomed { border-color: var(--error); box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 30%, transparent); } /* its trash is under the pointer */
 .wf-doom { display: contents; }
