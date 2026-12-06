@@ -735,7 +735,7 @@ are tested in `test/units-more.test.ts`.
   clickable and focusable: `island-ev` `focus` as the pointer presses on it (a pass leaves the keyboard where it was), its keys 1-9, ←→, Esc), `islandEv` the
   pointer's `enter`/`leave`/`esc`/`next`/`prev` and the 500 ms tick; a hover on the pill (`pill`) the session list,
   folded once the pointer is on neither. floater.ts' `pillRender` (bars, `.isl-*`; the workflow runs going as a chip,
-  `.isl-flow`: App's opts `flow`, shared/island.ts `flowChip`, amber when one asks you) and `islandPage` (`#island`: an
+  `.isl-flow`: App's opts `flow`, shared/island.ts `flowChip`, amber when one asks you) and `islandPage` (`#island`: a
   command ask's ? and E (`explainEl`, main's `island-explain`), an
   ask's options through `floater-answer` with n and label, a permission's `permVerb` and command, a finished one's
   `plainLines`, `tookText`, `replyBox` (`voice-send` from the card window), *Review changes*: `floater-open` with
