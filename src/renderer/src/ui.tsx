@@ -1254,13 +1254,14 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
       const name = `--menu-${++anchorN}`
       opener.style.setProperty('anchor-name', name)
       el.style.setProperty('position-anchor', name)
-      for (const k of ['top', 'left', 'right', 'bottom'] as const) el.style[k] = ''
+      el.style.top = el.style.left = el.style.right = '' // no place of its own (the render gives none either): CSS's
       el.classList.add('anchored')
-      const r = el.getBoundingClientRect()
-      if (r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight && (Math.abs(r.top - anchor.bottom) < 8 || Math.abs(r.bottom - anchor.top) < 8)) {
-        el.style.setProperty('--ox', px((anchor.left + anchor.right) / 2 - r.left))
-        el.style.setProperty('--oy', px((anchor.top + anchor.bottom) / 2 - r.top))
-        if (from && grown.current !== from) (grown.current = from), growFrom(el, from, { left: r.left, top: r.top, w: r.width, h: r.height })
+      // its box untransformed (offsets: the open's scale, @starting-style's 0.96, would move a measured rect's edges)
+      const [left, top, w, h] = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].map(v => v * z)
+      if (left >= 0 && top >= 0 && left + w <= window.innerWidth && top + h <= window.innerHeight && (Math.abs(top - anchor.bottom) < 8 || Math.abs(top + h - anchor.top) < 8)) {
+        el.style.setProperty('--ox', px((anchor.left + anchor.right) / 2 - left))
+        el.style.setProperty('--oy', px((anchor.top + anchor.bottom) / 2 - top))
+        if (from && grown.current !== from) (grown.current = from), growFrom(el, from, { left, top, w, h })
         return
       }
       el.classList.remove('anchored')
@@ -1314,7 +1315,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   }, [from])
   const pos = align === 'left' ? { left: anchor.left } : { right: window.innerWidth - anchor.right }
   const menu = (
-      <div className={`menu ${filter || all.some(it => isAct(it) && it.sub) ? 'rich' : ''}`} role="menu" data-align={align} ref={el => ((box.current = el), onBox?.(el))} style={{ top: anchor.bottom + 4, ...pos }} onPointerEnter={onEnter} onPointerMoveCapture={track}>
+      <div className={`menu ${filter || all.some(it => isAct(it) && it.sub) ? 'rich' : ''}`} role="menu" data-align={align} ref={el => ((box.current = el), onBox?.(el))} style={opener && !beside && ANCHORS ? undefined : { top: anchor.bottom + 4, ...pos }} onPointerEnter={onEnter} onPointerMoveCapture={track}>
         {filter && <input className="menu-filter" value={q} placeholder={filter.filter} aria-label="Filter" spellCheck={false} autoFocus={!matchMedia('(pointer: coarse)').matches /* no keyboard popping up on a phone */} onChange={e => (setQ(e.target.value), setSel(-2))} />}
         <div className="menu-list">
           {items.map((it, i) =>
