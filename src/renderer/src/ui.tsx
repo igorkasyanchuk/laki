@@ -1127,7 +1127,10 @@ function growFrom(el: HTMLElement, from: HTMLElement, at: { left: number; top: n
   el.animate([start, end], { duration: ms, easing: cs.getPropertyValue('--spring-soft').trim() || 'ease-out' })
   el.querySelector('.menu-list')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms / 2, delay: ms / 2, fill: 'backwards', easing: 'ease-out' })
 }
-function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose, onBox, from }: { from?: HTMLElement; onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
+// a button's menu held to the button by CSS anchor positioning (components.css .menu.anchored), where the engine has it
+const ANCHORS = typeof CSS !== 'undefined' && CSS.supports('position-try-fallbacks', 'flip-block')
+let anchorN = 0
+function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose, onBox, from, opener }: { from?: HTMLElement; opener?: HTMLElement; onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
   const grown = useRef<HTMLElement>(undefined) // the opener it grew out of: once per opener (another opener reuses this menu)
   const box = useRef<HTMLDivElement>(null)
   const filter = all.find(it => !!it && 'filter' in it) as Extract<MenuItem, { filter: string }> | undefined
@@ -1245,6 +1248,25 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     el.removeAttribute('data-tight')
     const list = el.querySelector<HTMLElement>('.menu-list')
     if (list && list.scrollHeight > list.clientHeight + 1) el.setAttribute('data-tight', '')
+    // a button's menu: its place is CSS's (components.css .menu.anchored: under the button, flipped above or across with
+    // no room, following it as it moves); one it can't take inside the window, or an anchor CSS can't reach: by hand below
+    if (opener && !beside && ANCHORS) {
+      const name = `--menu-${++anchorN}`
+      opener.style.setProperty('anchor-name', name)
+      el.style.setProperty('position-anchor', name)
+      for (const k of ['top', 'left', 'right', 'bottom'] as const) el.style[k] = ''
+      el.classList.add('anchored')
+      const r = el.getBoundingClientRect()
+      if (r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight && (Math.abs(r.top - anchor.bottom) < 8 || Math.abs(r.bottom - anchor.top) < 8)) {
+        el.style.setProperty('--ox', px((anchor.left + anchor.right) / 2 - r.left))
+        el.style.setProperty('--oy', px((anchor.top + anchor.bottom) / 2 - r.top))
+        if (from && grown.current !== from) (grown.current = from), growFrom(el, from, { left: r.left, top: r.top, w: r.width, h: r.height })
+        return
+      }
+      el.classList.remove('anchored')
+      el.style.removeProperty('position-anchor')
+      el.style.top = px(anchor.bottom + 4)
+    }
     if (align === 'left') (el.style.right = ''), (el.style.left = px(anchor.left)) // a flip before held it by the other edge
     else (el.style.left = ''), (el.style.right = px(window.innerWidth - anchor.right))
     const r = el.getBoundingClientRect()
@@ -1282,6 +1304,8 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     el.style.setProperty('--oy', px(y - top))
     if (from && grown.current !== from) (grown.current = from), growFrom(el, from, { left, top, w, h })
   }, [anchor])
+  // the button's anchor name goes once the menu's leaving copy has (motion.ts exits: 120 ms), unless another took it
+  useEffect(() => () => void (opener && (n => n && setTimeout(() => opener.style.getPropertyValue('anchor-name') === n && opener.style.removeProperty('anchor-name'), 200))(opener.style.getPropertyValue('anchor-name'))), [opener])
   // its opener dims while it's open: the two read as one object
   useEffect(() => {
     if (!from) return
@@ -1290,7 +1314,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
   }, [from])
   const pos = align === 'left' ? { left: anchor.left } : { right: window.innerWidth - anchor.right }
   const menu = (
-      <div className={`menu ${filter || all.some(it => isAct(it) && it.sub) ? 'rich' : ''}`} role="menu" ref={el => ((box.current = el), onBox?.(el))} style={{ top: anchor.bottom + 4, ...pos }} onPointerEnter={onEnter} onPointerMoveCapture={track}>
+      <div className={`menu ${filter || all.some(it => isAct(it) && it.sub) ? 'rich' : ''}`} role="menu" data-align={align} ref={el => ((box.current = el), onBox?.(el))} style={{ top: anchor.bottom + 4, ...pos }} onPointerEnter={onEnter} onPointerMoveCapture={track}>
         {filter && <input className="menu-filter" value={q} placeholder={filter.filter} aria-label="Filter" spellCheck={false} autoFocus={!matchMedia('(pointer: coarse)').matches /* no keyboard popping up on a phone */} onChange={e => (setQ(e.target.value), setSel(-2))} />}
         <div className="menu-list">
           {items.map((it, i) =>
@@ -1407,7 +1431,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
 // a click opens it at its button; a rect: there (a menu whose items came after an await, the click's target gone)
 // The open menu is the slot's state, not the caller's: opening or closing one draws the menu alone, not App (10 ms a
 // time with 40 workspaces). The slot is one element for good, so the caller's renders pass it by.
-type Opened = { anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; from?: HTMLElement }
+type Opened = { anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; from?: HTMLElement; opener?: HTMLElement }
 function MenuSlot({ to }: { to: { current: (m: Opened | null) => void } }) {
   const [m, setM] = useState<Opened | null>(null)
   to.current = setM
@@ -1423,7 +1447,7 @@ export function useMenu(): [ReactNode, (e: MouseEvent | DOMRect, items: MenuItem
     e.preventDefault()
     const anchor = e.type === 'contextmenu' ? new DOMRect(e.clientX, e.clientY - 4, 0, 0) : (e.currentTarget as HTMLElement).getBoundingClientRect()
     const from = e.type === 'contextmenu' ? undefined : ((e.currentTarget as HTMLElement).closest<HTMLElement>('[data-grow-menu], .grow-menu') ?? undefined) // it grows out of it (growFrom)
-    setM({ anchor, items, align: e.type === 'contextmenu' ? 'left' : align, first: e.detail === 0 && e.type === 'click', ...(from && { from }) }) // a key's click (⌘⇧N, Space): the first is picked
+    setM({ anchor, items, align: e.type === 'contextmenu' ? 'left' : align, first: e.detail === 0 && e.type === 'click', ...(from && { from }), ...(e.type !== 'contextmenu' && { opener: e.currentTarget as HTMLElement }) }) // a key's click (⌘⇧N, Space): the first is picked
   }
   return [slot, open]
 }

@@ -158,3 +158,8 @@ html.glass { --glass-edge: color-mix(in srgb, var(--fg) 13%, transparent); --gla
 .sees-list > li > button { margin-left: auto; }
 .sees-cmd { flex-basis: 100%; color: var(--muted); overflow-wrap: anywhere; }
 .status .remote-badge.unreachable { color: var(--waiting); } /* D8: its self-check failed: the why in its tip */
+/* a button's menu held to it (ui.tsx Menu: CSS anchor positioning on the button's anchor-name): under it by its left
+   edge (data-align right: by its right), flipped above or across by itself when there's no room; a right click's menu,
+   a submenu and one with no place inside the window are placed by hand */
+.menu.anchored { inset: auto; margin: 4px 0 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+.menu.anchored[data-align='right'] { position-area: block-end span-inline-start; }
