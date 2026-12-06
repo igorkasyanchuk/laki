@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: the tab bar's buttons, the bottom Terminals strip and ⌘K's rows match the tab capsules
 - Frosted: Settings' theme search turns to glass once the themes scroll under it
 - Frosted reaches extensions, starters, Watch, a project's page and the schedule's stats; a tab's own window is glass on a Mac
 - Frosted: the rail sits under the window's buttons and the list is a card of its own, so no edge runs through them
