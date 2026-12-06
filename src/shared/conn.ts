@@ -205,7 +205,7 @@ export function logLine(path: string, ...a: unknown[]) {
 // ensureDaemon starts the daemon detached (it outlives the caller) unless one answers already, on the bundle's helper
 // when it has one (the app's binary doesn't run as node: docs/dev/helper.md). app (the app's main, the
 // demo world): the app's token too (S1), on fd 3 from the one it starts, else asked for
-// the app's pairing refused: why (another Laki's daemon: who's calling), for the window's splash and its Restart
+// the app's pairing refused: why (another Laki's daemon: "only Laki's app gets its token"), for the window's splash
 let pairWhy = ''
 export const pairRefused = () => pairWhy
 export async function ensureDaemon(env: Record<string, string> = {}, asApp = false): Promise<DaemonInfo> {

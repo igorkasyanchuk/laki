@@ -2489,7 +2489,7 @@ export function App() {
     return (
       <div className={`splash ${pinning || locked ? 'pinning' : ''}`}>
         {pinning ? <PinForm left={pinAsk.left} /> : locked && connected ? <UnlockForm pin={locked.pin} code={locked.code} /> : <Loading connected={connected} />}
-        {problem && !connected && (bridge?.restartDaemon && /another Laki/.test(problem) ? <StaleDaemon why={problem} restart={() => bridge!.restartDaemon!().then(ok => ok || Promise.reject(new Error("it didn't stop")))} /> : <div className="splash-problem">{problem}</div>)}
+        {problem && !connected && (bridge?.restartDaemon && /another copy of Laki/.test(problem) ? <StaleDaemon why={problem} restart={() => bridge!.restartDaemon!().then(ok => ok || Promise.reject(new Error("it didn't stop")))} /> : <div className="splash-problem">{problem}</div>)}
       </div>
     )
 

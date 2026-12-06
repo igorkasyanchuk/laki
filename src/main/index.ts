@@ -774,8 +774,9 @@ ipcMain.handle('conn', async e => {
   if (!fromTokenPage(sender(e), devOrigin)) throw new Error('not the app') // the token: index.html's pages only (S9: not a card's, the bubbles' or the editor's)
   if (quitting) throw new Error('quitting') // after Quit Completely: no new daemon
   const { port, token } = await daemon()
-  const why = appToken() ? '' : pairRefused() // another Laki's daemon: it refuses this window, so the splash offers its Restart
-  return { port, token: appToken() ?? token, ...(/another Laki/.test(why) && { refused: why }) } // S1: the app's; daemon.json's only when it couldn't be had (its calls that ask who are refused)
+  // another Laki's daemon (appPair: its token only to its own app's binary) won't take this window: the splash's Restart
+  const refused = !appToken() && /only Laki's app gets its token/.test(pairRefused()) ? 'it was started by another copy of Laki' : undefined
+  return { port, token: appToken() ?? token, ...(refused && { refused }) } // S1: the app's; daemon.json's only when it couldn't be had (its calls that ask who are refused)
 })
 
 // a page's title for its own window only (the one its webContents is in), cleaned again here (shared/title.ts); the
