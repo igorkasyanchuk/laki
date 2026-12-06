@@ -1129,7 +1129,6 @@ function growFrom(el: HTMLElement, from: HTMLElement, at: { left: number; top: n
 }
 // a button's menu held to the button by CSS anchor positioning (components.css .menu.anchored), where the engine has it
 const ANCHORS = typeof CSS !== 'undefined' && CSS.supports('position-try-fallbacks', 'flip-block')
-let anchorN = 0
 function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose, onBox, from, opener }: { from?: HTMLElement; opener?: HTMLElement; onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
   const grown = useRef<HTMLElement>(undefined) // the opener it grew out of: once per opener (another opener reuses this menu)
   const box = useRef<HTMLDivElement>(null)
@@ -1249,23 +1248,30 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     const list = el.querySelector<HTMLElement>('.menu-list')
     if (list && list.scrollHeight > list.clientHeight + 1) el.setAttribute('data-tight', '')
     // a button's menu: its place is CSS's (components.css .menu.anchored: under the button, flipped above or across with
-    // no room, following it as it moves); one it can't take inside the window, or an anchor CSS can't reach: by hand below
+    // no room), then pinned there by the edges nearest the button (a filter that shrinks it keeps it by the button), the
+    // anchor let go at once: a button shown only on its row's hover is gone as the backdrop takes the pointer, and a
+    // menu still held to it would jump. One it can't take inside the window, or an anchor CSS can't reach: by hand below
     if (opener && !beside && ANCHORS) {
-      const name = `--menu-${++anchorN}`
-      opener.style.setProperty('anchor-name', name)
-      el.style.setProperty('position-anchor', name)
+      opener.style.setProperty('anchor-name', '--menu-at')
+      el.style.setProperty('position-anchor', '--menu-at')
       el.style.top = el.style.left = el.style.right = '' // no place of its own (the render gives none either): CSS's
       el.classList.add('anchored')
       // its box untransformed (offsets: the open's scale, @starting-style's 0.96, would move a measured rect's edges)
       const [left, top, w, h] = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].map(v => v * z)
-      if (left >= 0 && top >= 0 && left + w <= window.innerWidth && top + h <= window.innerHeight && (Math.abs(top - anchor.bottom) < 8 || Math.abs(top + h - anchor.top) < 8)) {
+      el.classList.remove('anchored')
+      el.style.removeProperty('position-anchor')
+      opener.style.removeProperty('anchor-name')
+      const above = Math.abs(top + h - anchor.top) < 8
+      if (left >= 0 && top >= 0 && left + w <= window.innerWidth && top + h <= window.innerHeight && (above || Math.abs(top - anchor.bottom) < 8)) {
+        if (Math.abs(left + w - anchor.right) < 1) el.style.right = px(window.innerWidth - left - w)
+        else el.style.left = px(left)
+        if (above) (el.style.top = 'auto'), (el.style.bottom = px(window.innerHeight - top - h))
+        else el.style.top = px(top)
         el.style.setProperty('--ox', px((anchor.left + anchor.right) / 2 - left))
         el.style.setProperty('--oy', px((anchor.top + anchor.bottom) / 2 - top))
         if (from && grown.current !== from) (grown.current = from), growFrom(el, from, { left, top, w, h })
         return
       }
-      el.classList.remove('anchored')
-      el.style.removeProperty('position-anchor')
       el.style.top = px(anchor.bottom + 4)
     }
     if (align === 'left') (el.style.right = ''), (el.style.left = px(anchor.left)) // a flip before held it by the other edge
@@ -1305,8 +1311,6 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
     el.style.setProperty('--oy', px(y - top))
     if (from && grown.current !== from) (grown.current = from), growFrom(el, from, { left, top, w, h })
   }, [anchor])
-  // the button's anchor name goes once the menu's leaving copy has (motion.ts exits: 120 ms), unless another took it
-  useEffect(() => () => void (opener && (n => n && setTimeout(() => opener.style.getPropertyValue('anchor-name') === n && opener.style.removeProperty('anchor-name'), 200))(opener.style.getPropertyValue('anchor-name'))), [opener])
   // its opener dims while it's open: the two read as one object
   useEffect(() => {
     if (!from) return

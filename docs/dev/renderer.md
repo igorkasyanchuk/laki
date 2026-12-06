@@ -1121,10 +1121,11 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   older daemon's or Info's unknown, or conflicts).
 - **`ui.tsx`**: line icons (`Icon`, `IconButton`), `Switch` (every on/off: the auto toggles, Settings' rows as
   `switch-row`), popup and right-click menus (`useMenu`: the open one is `MenuSlot`'s state, one element for good, so opening or closing
-  draws the menu alone, never its caller (App); a button's menu is held to the button by CSS anchor positioning (its
-  `anchor-name`, `.menu.anchored`: `position-area`, `position-try-fallbacks: flip-block, flip-inline`), placed by hand
-  when it can't fit or the engine lacks it, as a right click's and a submenu always are; not the top layer: the menu's
-  tooltips and submenus are siblings that must draw over it; color swatches;
+  draws the menu alone, never its caller (App); a button's menu is placed by CSS anchor positioning (the button's
+  `anchor-name` for a moment, `.menu.anchored`: `position-area`, `position-try-fallbacks: flip-block, flip-inline`), then
+  pinned there by the edges nearest the button and the anchor let go (a button shown on its row's hover hides as the
+  backdrop takes the pointer); placed by hand when it can't fit or the engine lacks it, as a right click's and a submenu
+  always are; not the top layer: the menu's tooltips and submenus are siblings that must draw over it; color swatches;
   each item has a key: its own `key` or a free initial, `menuKeys`; `sub`: a line under the label, `pill`/`tone`: a tag at
   its end, `mono`, `foot`: under a line at the bottom, its icon at the end; `tip`: its tooltip (Run ▾'s actions: their text); `items`: a submenu beside it (a hover, a click, → or ⏎; ← or Esc back), as the ⋯ menus' *Open in*; a picked item (`hint` `ON`) is in the accent
   with a check; `{ filter }`: a box on top, letters go to it, ⏎ runs the first label match (else the picked one), Esc
