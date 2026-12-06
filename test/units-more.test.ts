@@ -13,7 +13,7 @@ import { pickTests } from '../scripts/test-changed.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
 import { DATA_SECRETS } from '../src/daemon/dir.ts'
 import { fillTemplate as fillPrTemplate } from '../src/shared/prTemplate.ts'
-import { bgDoneOf, foldersOf, fuzzyFiles, hunkNext, shipPrimary, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
+import { bgDoneOf, findHits, foldersOf, fuzzyFiles, hunkNext, shipPrimary, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
 import { FIND, findKey, freshOf } from '../src/shared/settingsMap.ts'
 import { sendIs, setSendKey } from '../src/shared/keys.ts'
 import { repoOf } from '../src/daemon/codespace.ts'
@@ -1570,6 +1570,19 @@ test("tipParts: a card tip's title, Label: value rows, section heads and the foo
   assert.deepEqual(tipParts(`${'x'.repeat(40)}: y`).lines, [`${'x'.repeat(40)}: y`])
   // a name with ': ' in it (a tab called fix: login) stays the title
   assert.equal(tipParts(`${tipName('fix: login')}\nModel: opus\nhints`).title, 'fix:\u00a0login')
+})
+
+test("the full review's ⌘F: each file's count of the word in its changes, the hunk heads and +/- not counted", () => {
+  const files = [
+    { path: 'a.ts', hunks: ['@@ -1,3 +1,3 @@ fooBar\n context foo\n-old FOO foo\n+new food'] },
+    { path: 'b.ts', hunks: ['@@ -1 +1 @@\n-x\n+y'] },
+    { path: 'c.ts', hunks: ['@@ -1 +1 @@\n+foofoo', '@@ -9 +9 @@\n-foo'] },
+    { path: 'd.ts' }, // no text diff
+  ]
+  assert.deepEqual([...findHits(files, 'foo')], [['a.ts', 4], ['c.ts', 3]], 'case-insensitive, not the @@ line, a file with none left out')
+  assert.equal(findHits(files, '').size, 0, 'no word: none')
+  assert.equal(findHits([{ path: 'e.ts', hunks: ['@@ -1 +1 @@\n+aaaa'] }], 'aa').get('e.ts'), 2, 'not overlapping, as the bar')
+  assert.equal(findHits([{ path: 'f.ts', hunks: ['@@ -1 +1 @@\n++x', '@@ -1 +1 @@\n-+x'] }], '+').get('f.ts'), 2, 'the + or - in front is not the text')
 })
 
 test("the Review tab's Unviewed: the files not viewed yet, one just marked kept a frame; ] and [ go to the change after or before the top", () => {

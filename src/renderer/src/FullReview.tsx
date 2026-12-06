@@ -26,7 +26,7 @@ import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
 import type { PanelApi, Thread } from './SidePanel'
 import { Ghosts, Edge, Icon, IconButton, keep as store, load, type MenuItem, Num, useMenu, act, ScrollEdge } from './ui'
-import { fileTree, hunkNext, prName, prNo, reviewList } from './text'
+import { fileTree, findHits, hunkNext, prName, prNo, reviewList } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
 import { reviewFile } from './reviewFile'
@@ -135,13 +135,19 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   const [care, setCare] = useState(false)
   const careOn = care && nCare > 0
   const ht = useHideTests(project, files) // Hide tests: kept for the project, Changes' too
-  const narrowed = !!query || careOn || ht.hides
+  // find's word (DiffFind's onWord; '': the bar closed): each file's count of it, a number on its row; Matching files
+  // only narrows the list to those, as the filter does (per window, not kept; the bar closed: every file again)
+  const [findWord, setFindWord] = useState('')
+  const hits = useMemo(() => findHits(files.map(f => ({ path: f.path, hunks: byFile.get(f.path)?.hunks })), findWord), [findWord, files, byFile])
+  const [findOnly, setFindOnly] = useState(false)
+  const findOn = findOnly && !!findWord
+  const narrowed = !!query || careOn || ht.hides || findOn
   const matched = useMemo(() => {
-    const ls = files.filter(f => matches(f.path) && (!careOn || risks.has(f.path)) && ht.keep(f))
+    const ls = files.filter(f => matches(f.path) && (!careOn || risks.has(f.path)) && (!findOn || hits.has(f.path)) && ht.keep(f))
     const at = (p: string) => pins.indexOf(p)
     const rest = ls.filter(f => at(f.path) < 0)
     return [...ls.filter(f => at(f.path) >= 0).sort((a, b) => at(a.path) - at(b.path)), ...(tree ? fileTree(rest).flatMap(r => ('file' in r ? [r.file] : [])) : rest)]
-  }, [files, matches, pins, tree, careOn, risks, ht.hides])
+  }, [files, matches, pins, tree, careOn, risks, ht.hides, findOn, hits])
   const [dirsShut, setDirsShut] = useState<Set<string>>(new Set())
   const shutDir = (d: string) => setDirsShut(o => (o.has(d) ? (o.delete(d), new Set(o)) : new Set(o.add(d))))
 
@@ -468,9 +474,8 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   const body = useRef<HTMLDivElement>(null)
   const [cur, setCur] = useState('')
   const [goneTo, setGoneTo] = useState('') // a line gone to: its file drawn (Near)
-  // find's files: drawn, so it sees their words, the diff read again too ('': the bar closed). ponytail: the first 40
-  const [findWord, setFindWord] = useState('')
-  const found = useMemo(() => new Set(findWord ? files.filter(f => byFile.get(f.path)?.hunks.some(h => h.toLowerCase().includes(findWord))).slice(0, 40).map(f => f.path) : []), [findWord, files, byFile])
+  // find's files: drawn, so it sees their words, the diff read again too. ponytail: the first 40
+  const found = useMemo(() => new Set([...hits.keys()].slice(0, 40)), [hits])
   // R14: once the scroll rests (120 ms): a new file in view draws the whole page again, so not at every file passed
   const spyAt = useRef<ReturnType<typeof setTimeout>>(undefined)
   const spy = () => {
@@ -740,6 +745,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
               </span>
               {risks.has(f.path) && <RiskMark risk={risks.get(f.path)!} cls="fr-risk" />}
               {(notes.some(n => n.path === f.path) || live.some(t => t.path === f.path)) && <Icon name="message" size={11} />}
+              {!!hits.get(f.path) && <span className="fr-hits" data-tip={`“${findWord}” ${hits.get(f.path)} ${hits.get(f.path) === 1 ? 'time' : 'times'} in its changes`}>{hits.get(f.path)}</span>}
               <button type="button" className={`fr-pin ${pins.includes(f.path) ? 'on' : ''}`} aria-label={pins.includes(f.path) ? 'Unpin' : 'Pin to the top'} data-tip={pins.includes(f.path) ? 'Pinned: first in both lists · click: unpin' : 'Pin to the top (p)'} onClick={e => (e.stopPropagation(), pinGo(f.path))}>
                 <Icon name="pin" size={11} />
               </button>
@@ -879,6 +885,15 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
             )}
             <IconButton icon="chevronsLeft" title="Hide the files" onClick={() => hideFiles(true)} />
           </div>
+          {!!findWord && (
+            <div className="fr-care fr-found">
+              <span className="seg fr-only">
+                <button type="button" className={findOn ? 'on' : ''} aria-pressed={findOn} onClick={() => setFindOnly(!findOnly)} data-tip={findOn ? `Only the files with “${findWord}” in their changes · click: every file` : `Show only the files with “${findWord}” in their changes`}>
+                  <Icon name="search" size={12} /> Matching files only ({hits.size})
+                </button>
+              </span>
+            </div>
+          )}
           {nCare > 0 && (
             <div className="fr-care">
               <span className="seg fr-only">

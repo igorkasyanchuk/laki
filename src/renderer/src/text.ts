@@ -330,6 +330,21 @@ export const browserUrl = (s: string) => {
 }
 
 // the Review tab's files with Unviewed on (only): those not viewed yet, and one just marked (leaving) until the next frame
+// ⌘F in the full review: each file's count of the word (lowercase) in its diff's lines (added, removed, the context in
+// its hunks; not a hunk's @@ line, nor the + or - in front), case-insensitive and not overlapping as the bar finds it in
+// the drawn lines. Only files with one. ponytail: context the expand draws isn't in the hunks, so isn't counted
+export function findHits(files: { path: string; hunks?: string[] }[], word: string): Map<string, number> {
+  const out = new Map<string, number>()
+  if (!word) return out
+  for (const f of files) {
+    let n = 0
+    for (const h of f.hunks ?? [])
+      for (const l of h.toLowerCase().split('\n')) if (!l.startsWith('@@')) for (let j = l.indexOf(word, 1); j >= 0; j = l.indexOf(word, j + word.length)) n++
+    if (n) out.set(f.path, n)
+  }
+  return out
+}
+
 export const reviewList = <T extends { path: string }>(files: T[], viewed: (p: string) => boolean, only: boolean, leaving: ReadonlySet<string> = new Set()) => (only ? files.filter(f => !viewed(f.path) || leaving.has(f.path)) : files)
 // ] and [ in the Review tab: the change (a hunk's @@ head) after or before the one at the top, by each head's top in
 // the scroll box less its file's sticky head (0: at the top), in order; -1: none that way

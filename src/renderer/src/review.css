@@ -73,6 +73,8 @@ html[data-glide] .fr-cols { transition: grid-template-columns var(--t-spring-sof
 .fr-care { display: flex; padding: var(--sp-3) var(--sp-4) 0; } /* Read with care (n): the files riskOf marks, a chip over the list */
 .fr-care .seg button { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .fr-care .seg button:not(.on) .icon-svg { color: var(--waiting); }
+.fr-found .seg button:not(.on) .icon-svg { color: var(--accent-ink); } /* ⌘F's Matching files only (n) */
+.fr-hits { flex: none; padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); line-height: 16px; font-variant-numeric: tabular-nums; color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 16%, transparent); } /* a file's count of the word ⌘F finds */
 .fr-step-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); color: var(--muted); }
 /* a sent comment (shared/reviewNotes.ts): its chip by what the agent's turn did, What changed and Accept, Done's fold */
 .fr-state[data-state='changed'] { color: var(--done); border-color: color-mix(in srgb, var(--done) 40%, transparent); }

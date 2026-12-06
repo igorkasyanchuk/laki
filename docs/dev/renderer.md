@@ -1618,7 +1618,8 @@ Big diffs (R14): the Review tab's files and a commit's (Diff.tsx `Near`) draw th
 screens) of the scroller's view, by an IntersectionObserver; off it, a box as tall as the rows were (before they're first
 drawn, `ROW_H` a line) with `data-map` (its file's kind) for the change map. `on` draws one wherever it is: a line gone to
 (`goLine`'s `goneTo`, looked for until drawn) and find's files (`DiffFind`'s `onWord`: the first 40 with the words, let
-go as the bar closes);
+go as the bar closes). The word's count per file (text.ts `findHits`: the hunks' lines, not the @@ line or the +/-) is a
+number on each file's row, and the files column's Matching files only (n) narrows the list to those as the filter does;
 `first` the top three, with no empty frame. FullReview's `spy` sets the file in view once the scroll rests (120 ms): a new
 one draws the whole page again. On 231 files and 19,427 lines (dev build): open 11.9 s, then 0.7 s; 110,000 nodes, then
 12,000; a 36,000 px scroll 20 s of the main thread, then 0.45 s.
