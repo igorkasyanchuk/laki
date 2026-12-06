@@ -4,12 +4,14 @@
 // Restart to update; on Linux an AppImage Laki may replace by its own download and swap (appimage.ts: the release's
 // SHA256SUMS.txt checks it, no updater package); anywhere else Download is the release's page. The daemon outlives it:
 // its yellow bar, as before. ponytail: no beta channel
-import { app, autoUpdater, net, type Session, session } from 'electron'
+import { app, autoUpdater, net, session } from 'electron'
+import type { Session } from 'electron'
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
 import { join } from 'node:path'
-import { backOf, feedName, proxyOf, proxyWhy, RELEASES, type Release, releaseOf, UPDATE_EVERY, type UpdateProxy, type UpdateState, verdict } from '../shared/update.ts'
+import { backOf, feedName, proxyOf, proxyWhy, RELEASES, type Release, releaseOf, UPDATE_EVERY, type UpdateState, verdict } from '../shared/update.ts'
+import type { UpdateProxy } from '../shared/update.ts'
 import { localFeed } from './updateFeed.ts'
 import { appImageBack, appImageGet, appImageOf, appImageSwap, appImageTidy, backWhy, keptOf } from './appimage.ts'
 import { goBack, keepNow, keepWait, kept as keptBack, refused } from './back.ts'
@@ -49,15 +51,23 @@ function authed(ses: Session, url: string, o: RequestInit | undefined, p: Update
     if (sig?.aborted) return no(sig.reason)
     const req = net.request({ url, session: ses, method: o?.method ?? 'GET', redirect: 'follow' })
     new Headers(o?.headers).forEach((v, k) => req.setHeader(k, v))
-    sig?.addEventListener('abort', () => (req.abort(), no(sig.reason)), { once: true })
+    let ctl: ReadableStreamDefaultController<Uint8Array> | undefined // its stream ends with an abort too: a reader never waits on for good
+    const end = (e: unknown) => {
+      try {
+        ctl?.error(e)
+      } catch {}
+    }
+    sig?.addEventListener('abort', () => (req.abort(), end(sig.reason), no(sig.reason)), { once: true })
     let asked = false
     req.on('login', (a, cb) => (a.isProxy && !asked && a.host === p.host && a.port === p.port ? ((asked = true), cb(p.user, p.pass)) : cb()))
     req.on('response', res => {
       const body = new ReadableStream<Uint8Array>({
         start: c => {
+          ctl = c
           res.on('data', d => c.enqueue(new Uint8Array(d)))
           res.on('end', () => c.close())
-          res.on('error', e => c.error(e))
+          res.on('error', e => end(e))
+          res.on('aborted', () => end(new Error('the download was cut short')))
         },
       })
       const h = new Headers()

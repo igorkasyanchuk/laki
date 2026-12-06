@@ -2018,7 +2018,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
         clearTimeout(late)
         let said: unknown
         try {
-          said = !binary && JSON.parse(String(raw))?.auth
+          said = !binary && (t => t.length <= 4096 && JSON.parse(t)?.auth)(String(raw)) // { auth } only: a big one isn't parsed
         } catch {}
         if (typeof said === 'string' && tokenOk(said, req.headers.origin)) return (tok = said), opened(ws)
         refusedWs(`${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'} (a bad auth message)`)

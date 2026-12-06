@@ -315,7 +315,9 @@ class Api {
         // a quick tunnel's page the Mac didn't allow (main.ts quickAsk): not again on its own, or it asks forever; a reload asks again
         if (e.code === 4401 && e.reason === 'not allowed on the Mac') return void this.emit({ ev: 'problem', text: 'Not allowed on your Mac. Reload this page to ask again.' })
         if (!opened) this.fails++
-        if (!opened && !to.remote && !to.legacy && e.code === 1006) wsLegacy = true // refused at the upgrade: maybe a daemon from before API 263
+        // refused at the upgrade by a daemon that's up (it answers HTTP; one down or starting refuses the probe too): one from
+        // before API 263, which wants ?token=
+        if (!opened && !to.remote && !to.legacy && e.code === 1006) void fetch(to.url.replace(/^ws/, 'http').replace(/\/ws\?.*$/, '/'), { mode: 'no-cors' }).then(() => (wsLegacy = true), () => {})
         // the remote page waits longer each time (up to 10 s), not a retry a second, and asks why after a second miss
         // (meanwhile: an answer after a reconnect says nothing)
         clearTimeout(this.retry)

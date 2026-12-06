@@ -241,31 +241,35 @@ function dayTick() {
       .catch(e => log(`the daily cap's notice: ${(e as Error).message}`))
   }
   if (!d.over) return
+  if (usd < at) return (d.over = undefined), dayEnd(), save(), changed() // Settings' daily cap raised past today's spend
   for (const w of state.workspaces)
     if (!w.archived && !w.capOver && agents(w).some(t => rtOf(t.id).status === 'running')) (w.capOver = d.over), (w.capDay = true), save(), changed()
   for (const w of state.workspaces) if (w.capDay && w.capOver) stopTurns(w)
 }
 function dayLift() {
   state.capDay = undefined
-  for (const w of state.workspaces) if (w.capDay) lift(w)
+  dayEnd()
   save()
   changed()
 }
 function dayRaise(usd: number) {
   const d = (state.capDay ??= { day: today() })
   d.add = Math.round(((d.add ?? 0) + usd) * 100) / 100
-  if ((todayView()?.cost ?? 0) < (state.settings?.dayCap ?? 0) + d.add) {
-    d.over = undefined
-    for (const w of state.workspaces) if (w.capDay) lift(w)
-  }
+  if ((todayView()?.cost ?? 0) < (state.settings?.dayCap ?? 0) + d.add) (d.over = undefined), dayEnd()
   save()
   changed()
 }
-function lift(w: Workspace) {
-  w.capOver = undefined
-  w.capDay = undefined
-  for (const t of agents(w)) stopped.delete(t.id)
-  for (const t of agents(w)) if (t.queue?.length) queueResume(t.id)
+// under today's cap again (dayOver false first): each workspace it marked lifted, and every queue it held goes, any
+// workspace's (capOver held them all) but one over its own cap; a queue you held (queueHeld: Stop all) stays held
+function dayEnd() {
+  for (const w of state.workspaces) {
+    if (w.capDay) {
+      w.capOver = undefined
+      w.capDay = undefined
+      for (const t of agents(w)) stopped.delete(t.id)
+    }
+    if (!w.capOver) for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
+  }
 }
 // Needs you's Raise +$n and Continue (the user's alone: gates.ts): today's cap when it's that one, else the workspace's
 // own in dollars; go: Continue to each agent its cap stopped, once it's under
@@ -273,15 +277,14 @@ export function wsCapRaise(p: { ws: string; usd: number; go?: boolean }) {
   const w = findWs(String(p.ws ?? ''))
   const usd = Number(p.usd)
   if (!(usd >= 1 && usd <= 10000)) throw new Error('raise it by how much? dollars, 1 to 10000')
-  const was = agents(w).filter(t => w.capOver && held.get(t.id) === w.capOver)
-  for (const t of agents(w)) held.delete(t.id)
+  const was = agents(w).filter(t => w.capOver && held.get(t.id) === w.capOver) // kept till a raise gets it under
   if (dayOver()) dayRaise(usd)
   if (w.capOver && !w.capDay) {
     const c = capOf(w)
     if (!c?.usd) throw new Error(`its spend cap is ${c ? capText(c) : 'gone'}: change it in its Spend cap…`)
     capSet(w, { ...c, usd: Math.round((c.usd + usd) * 100) / 100 })
   }
-  if (p.go && !capOver(w.id)) for (const t of was) send({ target: t.id, text: 'Continue' })
+  if (p.go && !capOver(w.id)) for (const t of was) held.delete(t.id), send({ target: t.id, text: 'Continue' })
   const v = capView(w)
   return { over: capOver(w.id), ...(v && { spend: v }) }
 }

@@ -723,6 +723,8 @@ test("cap: the default cap and the daily one: today's spend past it stops each r
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const idle = await rig.rpc('wsNew', { project: p.id, preset: 'claude' }) // no turn when it goes over: its sends wait too
+  const idleTab = await until(() => rig.tab(idle.id))
   const w = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)
   const from = { ws: ws.id, tab: tab.id }
   await assert.rejects(rig.rpc('settingsSet', { dayCap: 500, from }), /change that setting/)
@@ -743,6 +745,7 @@ test("cap: the default cap and the daily one: today's spend past it stops each r
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle')
   const q = await rig.rpc('send', { target: tab.id, text: 'one more' })
   assert.deepEqual([q.queued, q.over], [1, true])
+  assert.equal((await rig.rpc('send', { target: idleTab.id, text: 'later' })).over, true, 'every workspace while today is over')
   await assert.rejects(rig.rpc('wsCapRaise', { ws: ws.id, usd: 5, go: true, from }), /an agent can't raise a spend cap/)
   await assert.rejects(rig.rpc('wsCapRaise', { ws: ws.id, usd: 0 }), /dollars, 1 to 10000/)
   assert.ok((await w()).capOver, 'still over')
@@ -751,6 +754,7 @@ test("cap: the default cap and the daily one: today's spend past it stops each r
   assert.equal(r.over, false)
   assert.deepEqual([(await w()).capOver, (await w()).capDay], [undefined, undefined])
   await until(async () => /Continue/.test(await rig.rpc('screen', { target: tab.id })), 'Continue sent')
+  await until(async () => !(await rig.tab(idle.id)).queue?.length, "the other workspace's send went too")
 })
 
 test("cap: a closed tab's cost stays in its workspace's spend; reopened, its chat counts it again, not twice", async t => {

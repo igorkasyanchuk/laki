@@ -37,7 +37,7 @@ export async function localFeed(o: { fetch: Fetch; feed: string; ttl?: number })
       })
       .catch(() => (res.destroy(), close()))
   })
-  const timer = setTimeout(() => close(), o.ttl ?? TTL)
+  const timer = setTimeout(() => (sent ? server.close() : close()), o.ttl ?? TTL) // a zip on its way finishes: no new ones
   timer.unref?.()
   function close() {
     clearTimeout(timer)

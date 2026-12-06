@@ -52,7 +52,7 @@ export function safeStart(now = Date.now()) {
 }
 // shutdown's wait for what it ended (main.ts): a terminal's or agent's exit (agy prints its resume id as it ends) up to
 // LAKI_SHUTDOWN_MS (1.5 s; a test's rig shorter), else only the host's frames and the last log lines, 300 ms at most
-export const stopGrace = (exits: number) => (exits ? Number(process.env.LAKI_SHUTDOWN_MS) || 1500 : 300)
+export const stopGrace = (exits: number) => (exits ? (ms => (process.env.LAKI_SHUTDOWN_MS && ms >= 0 ? ms : 1500))(Number(process.env.LAKI_SHUTDOWN_MS)) : 300)
 // shutdown's: a clean stop is no crash
 export function safeStop() {
   if (me) (me.clean = true), write()

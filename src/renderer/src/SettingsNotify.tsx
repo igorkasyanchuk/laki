@@ -153,9 +153,9 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
           [
             <span className="nt-when">
               Spend cap for a workspace with none
-              <input style={{ width: 96 }} aria-label="Spend cap for a workspace with none" placeholder="none" data-tip="Past it, Laki stops its agents and asks. Dollars ($5) or tokens (2M tokens). A workspace, profile or project can set its own" defaultValue={s.cap && typeof s.cap === 'object' && capText(s.cap) !== 'none' ? capText(s.cap) : ''} onBlur={e => set({ cap: e.target.value.trim() || null })} />
+              <input style={{ width: 96 }} aria-label="Spend cap for a workspace with none" placeholder="none" data-tip="Past it, Laki stops its agents and asks. Dollars ($5) or tokens (2M tokens). A workspace, profile or project can set its own" defaultValue={s.cap && typeof s.cap === 'object' && capText(s.cap) !== 'none' ? capText(s.cap) : ''} onBlur={e => e.target.value.trim() !== e.target.defaultValue && set({ cap: e.target.value.trim() || null })} />
               , every agent's spend today $
-              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Daily spend cap" placeholder="none" data-tip="Past it, Laki stops every agent's turn and holds what you send till tomorrow, or till you raise it (Needs you)" defaultValue={s.dayCap ?? ''} onBlur={e => set({ dayCap: Number(e.target.value) || null })} />
+              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Daily spend cap" placeholder="none" data-tip="Past it, Laki stops every agent's turn and holds what you send till tomorrow, or till you raise it (Needs you)" defaultValue={s.dayCap ?? ''} onBlur={e => e.target.value !== e.target.defaultValue && set({ dayCap: Number(e.target.value) || null })} />
             </span>,
           ],
           [
