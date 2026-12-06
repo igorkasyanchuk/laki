@@ -697,9 +697,16 @@ while `latest` is there (*Update to x.y*, *Downloading…*, *Restart to update*:
 the same again (a window's reload) keeps the timer. Else *Download* is the release's page. The
 daemon outlives it: the stale bar, as before. IPC `update` (state, check, download, install; `from(e)`), `update-auto`,
 the `update` event; preload's `update`, `updateAuto` (on, delay, Settings' Outbound proxy), `onUpdate` (returns its unsubscribe).
-With an outbound proxy the check and an AppImage's download go through `session.fromPartition('laki-update')`'s
-`setProxy` (fixed servers, `<local>` bypassed; the windows' session untouched), its host only: no proxy password (net.fetch
-raises no login event), and Squirrel.Mac's download goes the system's way. The app menu's *Check for
+With an outbound proxy the check and every download go through `session.fromPartition('laki-update')`'s `setProxy`
+(fixed servers, no direct fallback, `<local>` bypassed; the windows' session untouched; `proxyOf`: its rules never
+hold the name or password). A proxy address with a name and password: those requests go through `net.request` (`authed`:
+net.fetch raises no login), its `login` answered for that proxy's host and port only, once a request, from memory only,
+never logged. Errors through it are said as the proxy's (`proxyWhy`: didn't answer, wants a name and password; its
+address only). Squirrel.Mac ignores the session's proxy, so with one set `download` never gives it GitHub's address:
+`updateFeed.ts` `localFeed` fetches the feed through the proxy first (down: the download fails there, nothing
+listens), then serves it with its zip's URL rewritten to a one-shot server on 127.0.0.1 under a random 32-hex path,
+the zip fetched through the proxy as Squirrel asks (once; closed after it, on Squirrel's downloaded or error, or after
+15 minutes). Squirrel still checks the downloaded app's signature. None set: the system's, Squirrel's own way. The app menu's *Check for
 Updates…* is `laki://settings/general?spot=Updates` (links.ts' settings `spot`) and a check. `scripts/release.sh`
 `upload` writes each Mac zip's `update-mac-<arch>.json` (`feedOf` through `node -e`) before the checksums, only for a
 Developer ID one (its `Laki.app/Contents/MacOS/Laki` through `codesign -dv`: Squirrel.Mac turns an ad-hoc one down). The

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseLink } from '../src/renderer/src/links.ts'
-import { appImageName, BACK_FREE, backOf, backRefused, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
+import { localFeed } from '../src/main/updateFeed.ts'
+import { appImageName, BACK_FREE, backOf, backRefused, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, proxyOf, proxyWhy, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
 
 test('newer: numbers by part, a pre-release before its release, a leading v', () => {
   assert.equal(newer('0.25.0', '0.24.0'), true)
@@ -213,4 +214,53 @@ test("#G1's copy: an APFS clone first, ditto when it fails (its half copy remove
   const fs: string[] = []
   keptSwap({ rm: p => void fs.push(`rm ${p}`), move: (a, b) => void fs.push(`mv ${a} ${b}`), write: (p, t) => void fs.push(`write ${p} ${t}`) }, { record: 'k.json', app: 'K.app', next: 'n/K.app' }, { version: '1.2.0', stateV: 2 })
   assert.deepEqual(fs, ['rm k.json', 'rm K.app', 'mv n/K.app K.app', 'write k.json {"version":"1.2.0","stateV":2}'])
+})
+
+test("proxyOf: the updater's session rules without the name or password; those decoded, for an asking proxy only", () => {
+  assert.equal(proxyOf(''), undefined)
+  assert.equal(proxyOf('socks5://h:1080'), undefined)
+  assert.deepEqual(proxyOf('http://proxy.lan:3128'), { rules: 'http://proxy.lan:3128', host: 'proxy.lan', port: 3128 })
+  const p = proxyOf(' http://me%40work:p%3Ass@proxy.lan:3128 ')!
+  assert.deepEqual(p, { rules: 'http://proxy.lan:3128', host: 'proxy.lan', port: 3128, user: 'me@work', pass: 'p:ss' })
+  assert.deepEqual(proxyOf('https://[::1]'), { rules: 'https://[::1]', host: '::1', port: 443 })
+  assert.equal(proxyOf('http://50%off:x@h')!.user, '50%off', 'a lone % kept')
+})
+
+test('proxyWhy: a dead or asking proxy said as the proxy, by its address only; anything else as it was', () => {
+  const p = proxyOf('http://me:secret@proxy.lan:3128')!
+  const dead = proxyWhy(new Error('net::ERR_PROXY_CONNECTION_FAILED'), p)
+  assert.match(dead, /^your Outbound proxy \(proxy\.lan:3128\) didn't answer \(net::ERR_PROXY_CONNECTION_FAILED\): nothing went around it$/)
+  assert.match(proxyWhy(new Error('407'), p), /wants a name and password/)
+  assert.match(proxyWhy(new Error('net::ERR_TUNNEL_CONNECTION_FAILED'), p), /didn't answer/)
+  assert.equal(proxyWhy(new Error('GitHub answered 500'), p), 'GitHub answered 500')
+  for (const m of [dead, proxyWhy(new Error('407'), p)]) assert.doesNotMatch(m, /secret/)
+})
+
+test("localFeed: Squirrel's feed and zip through the proxy's fetch, from 127.0.0.1 under a random path, once; the proxy down: nothing listens, nothing else fetched", async () => {
+  const zip = 'https://github.com/x/y/releases/download/v1.2.0/Laki-1.2.0-arm64.zip'
+  const asked: string[] = []
+  const fetch = async (u: string) => {
+    asked.push(u)
+    if (u.endsWith('.json')) return new Response(JSON.stringify({ currentRelease: '1.2.0', releases: [{ version: '1.2.0', updateTo: { version: '1.2.0', url: zip } }] }))
+    return new Response('PK-zip-bytes', { headers: { 'content-length': '12' } })
+  }
+  const f = await localFeed({ fetch, feed: 'https://github.com/x/y/releases/download/v1.2.0/feed.json' })
+  const m = /^http:\/\/127\.0\.0\.1:(\d+)\/([0-9a-f]{32})\/feed\.json$/.exec(f.url)
+  assert.ok(m, f.url)
+  const base = f.url.replace(/feed\.json$/, '')
+  assert.equal((await globalThis.fetch(`http://127.0.0.1:${m[1]}/feed.json`)).status, 404, 'no token: nothing')
+  assert.equal((await globalThis.fetch(`http://127.0.0.1:${m[1]}/${'0'.repeat(32)}/update.zip`)).status, 404, 'another token')
+  const feed = await (await globalThis.fetch(f.url)).json()
+  assert.equal(feed.releases[0].updateTo.url, `${base}update.zip`, 'the zip from here')
+  assert.equal(await (await globalThis.fetch(`${base}update.zip`)).text(), 'PK-zip-bytes')
+  assert.deepEqual(asked, ['https://github.com/x/y/releases/download/v1.2.0/feed.json', zip])
+  await assert.rejects(globalThis.fetch(`${base}update.zip`), 'sent once: closed')
+  f.close()
+  // the proxy down (the fetch's own error, proxyWhy's words): it throws before any server, and asks for nothing more
+  asked.length = 0
+  const dead = async (u: string) => (asked.push(u), Promise.reject(new Error("your Outbound proxy (proxy.lan:3128) didn't answer (net::ERR_PROXY_CONNECTION_FAILED): nothing went around it")))
+  await assert.rejects(localFeed({ fetch: dead, feed: 'https://github.com/x/y/feed.json' }), /didn't answer/)
+  assert.equal(asked.length, 1)
+  // a feed whose download isn't GitHub's: refused
+  await assert.rejects(localFeed({ fetch: async () => new Response(JSON.stringify({ currentRelease: '1', releases: [{ version: '1', updateTo: { url: 'http://evil.example/x.zip' } }] })), feed: 'https://github.com/x/y/feed.json' }), /names no download/)
 })

@@ -185,3 +185,31 @@ export function newsSince(md: string, seen: string | undefined, current: string,
   for (const s of range) if (s.lines[0] && !lines.includes(s.lines[0]) && lines.length < max) lines.push(s.lines[0])
   return { lines, more: all - lines.length, versions: range.map(s => s.v) }
 }
+
+// Settings › General › Outbound proxy for the app's updates (main's update.ts): the session's rules (never its name or
+// password), and the name and password an asking proxy gets (in memory only, answered for that proxy only); none: no
+// proxy set ('') or an address that's no http(s) proxy (settingsSet refuses those: outProxy.ts proxyUrl)
+export type UpdateProxy = { rules: string; host: string; port: number; user?: string; pass?: string }
+const dec = (s: string) => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+export function proxyOf(url: string): UpdateProxy | undefined {
+  const u = URL.canParse(url.trim()) ? new URL(url.trim()) : undefined
+  if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname) return undefined
+  const host = u.hostname.replace(/^\[|\]$/g, '')
+  const port = Number(u.port) || (u.protocol === 'https:' ? 443 : 80)
+  return { rules: `${u.protocol}//${u.host}`, host, port, ...((u.username || u.password) && { user: dec(u.username), pass: dec(u.password) }) }
+}
+// an error through the proxy, said as the proxy's (Chromium's net::ERR_PROXY_…, a tunnel refused, 407); its address
+// only, never its name or password
+export function proxyWhy(e: unknown, p: Pick<UpdateProxy, 'host' | 'port'>): string {
+  const m = e instanceof Error ? e.message : String(e)
+  const at = `${p.host.includes(':') ? `[${p.host}]` : p.host}:${p.port}`
+  if (/ERR_PROXY_AUTH|\b407\b/.test(m)) return `your Outbound proxy (${at}) wants a name and password: put them in its address (http://name:password@host:port), or check them`
+  if (/ERR_PROXY|ERR_TUNNEL_CONNECTION_FAILED|ERR_SOCKS/.test(m)) return `your Outbound proxy (${at}) didn't answer (${m.replace(/^.*(net::ERR_\w+).*$/s, '$1')}): nothing went around it`
+  return m
+}

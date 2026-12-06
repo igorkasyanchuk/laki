@@ -4,12 +4,13 @@
 // Restart to update; on Linux an AppImage Laki may replace by its own download and swap (appimage.ts: the release's
 // SHA256SUMS.txt checks it, no updater package); anywhere else Download is the release's page. The daemon outlives it:
 // its yellow bar, as before. ponytail: no beta channel
-import { app, autoUpdater, net, session } from 'electron'
+import { app, autoUpdater, net, type Session, session } from 'electron'
 import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
 import { join } from 'node:path'
-import { backOf, feedName, RELEASES, type Release, releaseOf, UPDATE_EVERY, type UpdateState, verdict } from '../shared/update.ts'
+import { backOf, feedName, proxyOf, proxyWhy, RELEASES, type Release, releaseOf, UPDATE_EVERY, type UpdateProxy, type UpdateState, verdict } from '../shared/update.ts'
+import { localFeed } from './updateFeed.ts'
 import { appImageBack, appImageGet, appImageOf, appImageSwap, appImageTidy, backWhy, keptOf } from './appimage.ts'
 import { goBack, keepNow, keepWait, kept as keptBack, refused } from './back.ts'
 
@@ -39,6 +40,35 @@ export const signed = (): Promise<boolean> =>
     ? Promise.resolve(false)
     : new Promise(r => execFile('/usr/bin/codesign', ['-dv', '--verbose=2', bundle()], (_e, _out, err) => r(/Authority=Developer ID Application:/.test(String(err)))))
 
+// a proxy that asks for a name and password (Outbound proxy's http://name:password@host:port): net.fetch raises no
+// login, so these go through net.request, whose login is answered here, for that proxy only (isProxy, its host and
+// port), once a request; never logged, never kept but in memory
+function authed(ses: Session, url: string, o: RequestInit | undefined, p: UpdateProxy): Promise<Response> {
+  return new Promise((ok, no) => {
+    const sig = o?.signal
+    if (sig?.aborted) return no(sig.reason)
+    const req = net.request({ url, session: ses, method: o?.method ?? 'GET', redirect: 'follow' })
+    new Headers(o?.headers).forEach((v, k) => req.setHeader(k, v))
+    sig?.addEventListener('abort', () => (req.abort(), no(sig.reason)), { once: true })
+    let asked = false
+    req.on('login', (a, cb) => (a.isProxy && !asked && a.host === p.host && a.port === p.port ? ((asked = true), cb(p.user, p.pass)) : cb()))
+    req.on('response', res => {
+      const body = new ReadableStream<Uint8Array>({
+        start: c => {
+          res.on('data', d => c.enqueue(new Uint8Array(d)))
+          res.on('end', () => c.close())
+          res.on('error', e => c.error(e))
+        },
+      })
+      const h = new Headers()
+      for (const [k, v] of Object.entries(res.headers)) for (const x of [v].flat()) h.append(k, x)
+      ok(new Response([101, 204, 205, 304].includes(res.statusCode) ? null : body, { status: res.statusCode, headers: h }))
+    })
+    req.on('error', no)
+    req.end()
+  })
+}
+
 export function updater(send: (s: UpdateState) => void) {
   let s: UpdateState = { version: app.getVersion(), status: 'idle', install: false, ...(linux && app.commandLine.hasSwitch('no-sandbox') && { sandboxOff: true }) }
   const set = (next: Partial<UpdateState>) => send((s = { ...s, found: undefined, ...next }))
@@ -52,22 +82,23 @@ export function updater(send: (s: UpdateState) => void) {
   let wired = false
   let delay = 0 // Settings' Update delay, days
   let fetched: Release | null | undefined // the last check's newest release (null: none published; undefined: no check yet)
-  // Settings › General › Outbound proxy: the check and an AppImage's download through it, in a session of their own (the
-  // windows' untouched); none set: the system's. ponytail: no proxy password (net.fetch raises no login event for it):
-  // one that asks fails the check and says so; Squirrel.Mac's download goes the system's way
+  // Settings › General › Outbound proxy: the check and every download through it, in a session of its own (the windows'
+  // untouched), never around it (fixed_servers: no direct fallback; its errors said as the proxy's: proxyWhy); one that
+  // asks for a password gets the address's (authed). Squirrel.Mac's download too: from a server on 127.0.0.1 fed through
+  // it (updateFeed.ts). None set: the system's, Squirrel's own way
   let proxied = ''
   let ready: Promise<unknown> = Promise.resolve()
   let via = (u: string, o?: RequestInit) => net.fetch(u, o)
   function proxy(url: string) {
     if (url === proxied) return
     proxied = url
-    const u = URL.canParse(url) ? new URL(url) : undefined
-    const rules = u && (u.protocol === 'http:' || u.protocol === 'https:') ? `${u.protocol}//${u.host}` : ''
-    if (!rules) return void (via = (x, o) => net.fetch(x, o))
+    const p = proxyOf(url)
+    if (!p) return void (via = (x, o) => (url.trim() ? Promise.reject(new Error("your Outbound proxy's address isn't one Laki can use: nothing went around it")) : net.fetch(x, o)))
     const ses = session.fromPartition('laki-update')
-    ready = ses.setProxy({ mode: 'fixed_servers', proxyRules: rules, proxyBypassRules: '<local>' }).catch(() => {})
-    via = (x, o) => ses.fetch(x, o)
+    ready = ses.setProxy({ mode: 'fixed_servers', proxyRules: p.rules, proxyBypassRules: '<local>' }).catch(() => {})
+    via = (x, o) => (p.user !== undefined ? authed(ses, x, o, p) : ses.fetch(x, o)).then(r => (r.status === 407 ? Promise.reject(new Error('407')) : r)).catch(e => Promise.reject(new Error(proxyWhy(e, p))))
   }
+  let feedStop: (() => void) | undefined // the 127.0.0.1 feed of the download under way (a proxy's)
 
   // auto: a scheduled check, the only kind that announces a version, and only one no check saw before (update.json)
   async function check(auto = false) {
@@ -135,17 +166,31 @@ export function updater(send: (s: UpdateState) => void) {
     }
     if (!wired) {
       wired = true
-      autoUpdater.on('update-downloaded', () => (set({ status: 'ready' }), void keepNow().then(() => set({ back: undefined })))) // #G1: this version kept for Go back (the one kept before: gone)
-      autoUpdater.on('update-not-available', () => set({ status: 'error', error: `The release has no update for this Mac` }))
-      autoUpdater.on('error', e => set({ status: 'error', error: `The download failed: ${e.message}` }))
+      const done = () => (feedStop?.(), (feedStop = undefined))
+      autoUpdater.on('update-downloaded', () => (done(), set({ status: 'ready' }), void keepNow().then(() => set({ back: undefined })))) // #G1: this version kept for Go back (the one kept before: gone)
+      autoUpdater.on('update-not-available', () => (done(), set({ status: 'error', error: `The release has no update for this Mac` })))
+      autoUpdater.on('error', e => (done(), set({ status: 'error', error: `The download failed: ${e.message}` })))
     }
-    try {
-      autoUpdater.setFeedURL({ url: `https://github.com/${RELEASES}/releases/download/v${s.latest.version}/${feedName(process.arch)}`, serverType: 'json' })
-      set({ status: 'downloading', error: undefined })
-      autoUpdater.checkForUpdates() // Squirrel downloads what the feed names, then update-downloaded
-    } catch (e) {
-      set({ status: 'error', error: `The download failed: ${(e as Error).message}` }) // Squirrel refused it at once
+    const feed = `https://github.com/${RELEASES}/releases/download/v${s.latest.version}/${feedName(process.arch)}`
+    const go = (url: string) => {
+      try {
+        autoUpdater.setFeedURL({ url, serverType: 'json' })
+        autoUpdater.checkForUpdates() // Squirrel downloads what the feed names, then update-downloaded
+      } catch (e) {
+        feedStop?.()
+        set({ status: 'error', error: `The download failed: ${(e as Error).message}` }) // Squirrel refused it at once
+      }
     }
+    set({ status: 'downloading', error: undefined })
+    if (!proxied.trim()) return go(feed), s
+    // a proxy set: the feed and zip through it, Squirrel from 127.0.0.1; it can't be reached, the download fails here
+    feedStop?.()
+    void ready
+      .then(() => localFeed({ fetch: via, feed }))
+      .then(
+        f => ((feedStop = f.close), go(f.url)),
+        e => set({ status: 'error', error: `The download failed: ${(e as Error).message}` }),
+      )
     return s
   }
 

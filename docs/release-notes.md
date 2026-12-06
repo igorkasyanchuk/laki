@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Updates go through your Outbound proxy, the download on a Mac too, with a proxy's name and password; a proxy that's down fails the update and says so
 - Workflows: breakpoints (a block's corner dot), Step one block at a time, and change a paused run's variables before it goes on
 - Spend caps: a default for every workspace and a daily cap across all agents (Settings › Notifications); a card over its cap has Raise $5 and continue
 - Laki AI: Stop ends a read tool's git and network calls at once; Settings › AI › Fast model picks a cheaper model for Explain, Improve prompt, Read out and Prompt blame

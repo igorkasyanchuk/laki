@@ -17,4 +17,5 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/main/guards.ts` | main's checks, pure (no electron: `test/main-guards.test.ts`): who sent an IPC message (`fromApp`, `pageIs`), and the URLs it lets through (`local`, `web`, `webviewOk`, `externalOf`), the partitions' names; `titleOf` (shared/title.ts: a window's title, cleaned, for `win-title`) |
 | `src/main/back.ts` | #G1: Go back: the version before an update kept (an APFS clone, else ditto, to userData/previous.noindex: out of Spotlight), checked (codesign, Team ID) and swapped in, then a relaunch |
 | `src/main/update.ts` | the app's updates: GitHub's latest release, Squirrel.Mac's download and install, an AppImage's own (Updates: `docs/dev/scans.md`) |
+| `src/main/updateFeed.ts` | Squirrel.Mac behind an Outbound proxy, no electron: the release's feed and zip through the updater's proxied fetch, served from a one-shot server on 127.0.0.1 under a random path (`localFeed`) |
 | `src/main/appimage.ts` | Linux self-update, no electron: the release's AppImage beside `$APPIMAGE`, checked against its SHA256SUMS.txt, swapped in by rename (one `.previous` kept for Go back) |
