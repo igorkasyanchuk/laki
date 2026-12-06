@@ -102,3 +102,10 @@
 .ext-log-line b { font-weight: 600; text-transform: uppercase; font-size: var(--fs-1); letter-spacing: 0.04em; }
 .ext-log-line.lv-debug { color: var(--muted); }
 .ext-log-line.lv-error { color: var(--error); }
+/* Frosted (looks/frosted.css' tokens): the cards a lit top edge and squircle corners, the full view lifted, the state
+   a glass pill; see-through rows only without Reduce transparency or Increase contrast */
+[data-look='frosted'] :is(.ext-full, .ext-row, .ext-button) { border-color: var(--f-edge); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] .ext-full { box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
+[data-look='frosted'] .ext-state { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi); }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted'] :is(.ext-row, .ext-button) { background: color-mix(in srgb, var(--side) 72%, transparent); } }
+@supports (corner-shape: squircle) { [data-look='frosted'] :is(.ext-full, .ext-row, .ext-button) { corner-shape: squircle; } }

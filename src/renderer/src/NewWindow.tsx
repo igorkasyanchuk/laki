@@ -45,7 +45,7 @@ if (which === 'new' || which === 'ai' || which === 'tab' || which === 'sim' || w
   if (which === 'quick') document.documentElement.classList.add('quick-window') // the quick bar's: .quick-* rules
   // main gives these macOS's popover material (panelWin; the side panel's: the sidebar's, T16) but under Reduce
   // transparency: a tint over it
-  if ((which === 'quick' || which === 'new' || which === 'ai' || which === 'panel') && macApp() && !matchMedia(LESS_CLEAR).matches) document.documentElement.classList.add('panel-glass')
+  if ((which === 'quick' || which === 'new' || which === 'ai' || which === 'tab' || which === 'panel') && macApp() && !matchMedia(LESS_CLEAR).matches) document.documentElement.classList.add('panel-glass')
 }
 
 // the state, and the theme as it changes; an extension's or Laki AI's https pictures through the daemon's /img, as the

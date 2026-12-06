@@ -32,3 +32,8 @@
 .kit-json button { position: absolute; top: 6px; right: 6px; }
 .kit-edit { display: flex; flex-direction: column; gap: var(--sp-2); } .kit-edit button { position: static; }
 .kit-edit-acts { display: flex; flex-wrap: wrap; gap: var(--sp-3); } .kit-problems { margin: var(--sp-3) 0 0; padding-left: var(--sp-6); }
+/* Frosted: the starters' cards glass (a lit top edge, squircle corners), see-through only without Reduce transparency */
+[data-look='frosted'] :is(.starter-card, .starter-btn) { border-color: var(--f-edge); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] :is(.starter-card, .starter-btn):hover { box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
+@media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) { [data-look='frosted'] :is(.starter-card, .starter-btn) { background: color-mix(in srgb, var(--panel) 72%, transparent); } }
+@supports (corner-shape: squircle) { [data-look='frosted'] :is(.starter-card, .starter-btn, .kit-icon-grid) { corner-shape: squircle; } }

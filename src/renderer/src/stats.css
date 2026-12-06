@@ -12,3 +12,6 @@
 .sched-stats > .bad b { color: var(--error); }
 .sched-stats.ai-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* Settings › AI: today, this month */
 .narrow .sched-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Frosted: each stat a glass card (a lit top edge, a soft lift, squircle corners); its tint and bar stay */
+[data-look='frosted'] .sched-stats > div { box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
+@supports (corner-shape: squircle) { [data-look='frosted'] .sched-stats > div { corner-shape: squircle; } }

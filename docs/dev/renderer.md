@@ -1630,8 +1630,8 @@ one draws the whole page again. On 231 files and 19,427 lines (dev build): open 
 
 Main's `quickWin` (its global hotkey `quick`: `bindKey`, Settings' `quickOn` and `quickKey`, off until turned on,
 `QUICK_KEY` ⌥Space suggested, `quick-hotkey` IPC; the menu bar's *New Task…*; the bubbles' New task; `laki://quick`,
-which main opens itself): `panelWin({ window: 'quick' }, …, down 0.16)` (it and the new-workspace window get macOS's
-`popover` vibrancy, `visualEffectState: 'active'` and rounded corners unless Reduce transparency; NewWindow.tsx sets
+which main opens itself): `panelWin({ window: 'quick' }, …, down 0.16)` (it, the new-workspace window and a tab's own window get macOS's
+`popover` vibrancy (a tab's: its head tinted, its terminal solid on it, `.tab-win-body`), `visualEffectState: 'active'` and rounded corners unless Reduce transparency; NewWindow.tsx sets
 `html.panel-glass`: the page a 62% tint of `--panel` with a lit top edge; the talk pill's window too, floater.ts' `talk`,
 its page `body[data-os='mac'] #talk` a 62% tint of `--bg` with the window's 12px corners under
 `prefers-reduced-transparency: no-preference`), a `type: 'panel'` near the top of the screen
