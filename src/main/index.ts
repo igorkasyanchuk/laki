@@ -10,7 +10,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pidRunning, pingStep, rpc, stopDaemon } from '../shared/conn.ts'
+import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
 import { DROP_IMG, DROP_NO, DROP_TEXT_MAX, type DropFile, dropPayload, plainText } from '../shared/talk.ts'
 import { keyFor } from '../shared/keys.ts'
@@ -475,7 +475,7 @@ const saveWin = () => {
   clearTimeout(winSave)
   if (!win || win.isDestroyed() || win.isMinimized()) return
   try {
-    writeFileSync(winFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized(), full: focusFull ?? win.isFullScreen(), float, light: lightTheme }))
+    writeAtomic(winFile(), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized(), full: focusFull ?? win.isFullScreen(), float, light: lightTheme }), 0o600)
   } catch {}
 }
 const keepWin = () => (clearTimeout(winSave), (winSave = setTimeout(saveWin, 500))) // a drag's moves: once it rests
@@ -1141,7 +1141,7 @@ const panelAt = (): Partial<WinAt> & { open?: boolean } => {
 }
 const panelSave = (open: boolean) => {
   try {
-    writeFileSync(panelFile(), JSON.stringify({ ...(panelW && !panelW.isDestroyed() ? panelW.getNormalBounds() : panelAt()), open }))
+    writeAtomic(panelFile(), JSON.stringify({ ...(panelW && !panelW.isDestroyed() ? panelW.getNormalBounds() : panelAt()), open }), 0o600)
   } catch {}
 }
 const panelFloating = () => win && !win.isDestroyed() && win.webContents.send('panel-floating', !!panelW)

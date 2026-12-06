@@ -9,8 +9,9 @@
 // Publishing a release that installs takes the key in the releasing Mac's Keychain, not only GitHub (docs/trust.md).
 // No electron here (test/appimage.test.ts runs it on node): update.ts passes Electron's net.fetch
 import { createHash, createPublicKey, verify } from 'node:crypto'
-import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
+import { accessSync, chmodSync, closeSync, constants, existsSync, openSync, readFileSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { writeAtomic } from '../shared/conn.ts'
 import { appImageName, type Kept, newer, STATE_V, SUMS_KEY, sumOf } from '../shared/update.ts'
 
 // the AppImage this copy started from, when it's one Laki may replace
@@ -104,7 +105,7 @@ export function appImageSwap(f: string, part: string, version: string, keptFile:
     renameSync(previousOf(f), f) // as it was
     throw e
   }
-  writeFileSync(keptFile, JSON.stringify({ version, stateV: STATE_V } satisfies Kept)) // this copy's: the data it reads (backOf)
+  writeAtomic(keptFile, JSON.stringify({ version, stateV: STATE_V } satisfies Kept), 0o600) // this copy's: the data it reads (backOf)
 }
 // Go back: the kept one in again, this one (version) kept instead; the caller starts it
 export function appImageBack(f: string, version: string, keptFile: string) {
@@ -114,6 +115,6 @@ export function appImageBack(f: string, version: string, keptFile: string) {
   renameSync(f, tmp)
   renameSync(previousOf(f), f)
   renameSync(tmp, previousOf(f))
-  writeFileSync(keptFile, JSON.stringify({ version, stateV: STATE_V } satisfies Kept))
+  writeAtomic(keptFile, JSON.stringify({ version, stateV: STATE_V } satisfies Kept), 0o600)
   return undefined
 }

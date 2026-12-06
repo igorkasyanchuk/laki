@@ -10,9 +10,9 @@ import { type CardEvent, type CardLife, cardQueue, cardRect, coversScreen, fullS
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { dirname, join } from 'node:path'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { rpc } from '../shared/conn.ts'
+import { rpc, writeAtomic } from '../shared/conn.ts'
 import { speakable } from '../shared/speak.ts'
 import { speechLine } from '../shared/speech.ts'
 import { FN_MASK, type Hold, HOLD_MS, holdStep, OTHER_MASK, R_ALT_MASK } from '../shared/hold.ts'
@@ -931,7 +931,7 @@ ipcMain.on('floater-drag', (e, phase: string, dx: number, dy: number) => {
     snap(true, barLen(), screen.getCursorScreenPoint()) // the edge nearest where it's let go
     home = { ...barAt!, side }
     try {
-      writeFileSync(floaterFile(), JSON.stringify(home))
+      writeAtomic(floaterFile(), JSON.stringify(home), 0o600)
     } catch {} // ponytail: not kept, it comes back at the default spot
   }
 })
