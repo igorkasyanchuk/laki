@@ -342,7 +342,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const [, grow] = useState(0)
   const swipe = useSwipe(() => api.seenUndo?.(t))
   const plain = !waiting && !failedNeed({ t, w })
-  const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || !!w.spend?.cap.usd) // a token cap: its Spend cap… menu
+  const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || (!!w.spend?.cap.usd && !(w.spend.cap.tokens && (w.spend.tokens ?? 0) >= w.spend.cap.tokens))) // over on tokens: its Spend cap… menu (dollars raised would lift nothing)
   const canReply = !!api.reply && !waiting && !t.loop && !t.failed && t.kind === 'agent'
   if (plain && (api.phone ? !shown : api.rows && !opened.has(id))) {
     const expand = () => (api.phone ? show?.() : (opened.add(id), grow(n => n + 1)))

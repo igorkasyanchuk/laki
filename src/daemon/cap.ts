@@ -291,7 +291,7 @@ export function wsCapRaise(p: { ws: string; usd: number; go?: boolean }) {
 // the settings' own: a cost warning's dollars, the default cap, the daily one (settingsSet's, before it saves)
 export function capSettings<T extends { costWarn?: unknown; cap?: unknown; dayCap?: unknown }>(o: T): T {
   if ('costWarn' in o) o = { ...o, costWarn: costWarnParse(o.costWarn) } // #3: dollars, or refused
-  if ('cap' in o) o = { ...o, cap: (c => (some(c) ? c : undefined))(capParse(o.cap)) }
+  if ('cap' in o) o = { ...o, cap: o.cap == null || (typeof o.cap === 'string' && /^(none)?$/i.test(o.cap.trim())) ? undefined : (c => (some(c) ? c : undefined))(capParse(o.cap)) } // null, '' or none: no default cap (Settings' field cleared)
   if (!('dayCap' in o)) return o
   if (o.dayCap == null || o.dayCap === '' || o.dayCap === 0) return { ...o, dayCap: undefined }
   const n = Number(o.dayCap)

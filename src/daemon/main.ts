@@ -2013,12 +2013,12 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
   wss.handleUpgrade(req, socket, head, ws => {
     if (!far && tok !== undefined) return opened(ws)
     if (!far) {
-      const late = setTimeout(() => ws.close(4401, 'no auth'), 5000)
+      const late = setTimeout(() => (refusedWs(`${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'} (no auth message)`), ws.close(4401, 'no auth')), 5000)
       return void ws.once('message', (raw, binary) => {
         clearTimeout(late)
         let said: unknown
         try {
-          said = !binary && (t => t.length <= 4096 && JSON.parse(t)?.auth)(String(raw)) // { auth } only: a big one isn't parsed
+          said = !binary && Buffer.isBuffer(raw) && raw.length <= 4096 && JSON.parse(String(raw))?.auth // { auth } only: a big one isn't decoded or parsed
         } catch {}
         if (typeof said === 'string' && tokenOk(said, req.headers.origin)) return (tok = said), opened(ws)
         refusedWs(`${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'} (a bad auth message)`)

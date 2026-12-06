@@ -72,7 +72,11 @@ function authed(ses: Session, url: string, o: RequestInit | undefined, p: Update
       })
       const h = new Headers()
       for (const [k, v] of Object.entries(res.headers)) for (const x of [v].flat()) h.append(k, x)
-      ok(new Response([101, 204, 205, 304].includes(res.statusCode) ? null : body, { status: res.statusCode, headers: h }))
+      try {
+        ok(new Response([204, 205, 304].includes(res.statusCode) ? null : body, { status: res.statusCode, headers: h }))
+      } catch (e) {
+        no(e) // a status a Response can't hold (outside 200 to 599)
+      }
     })
     req.on('error', no)
     req.end()

@@ -719,6 +719,12 @@ test("cap: a workspace's spend cap: 80% one notice; 100% stops its turn and asks
 test("cap: the default cap and the daily one: today's spend past it stops each running turn; an agent can't raise it; Raise $5 and continue does", async t => {
   const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
   await assert.rejects(rig.rpc('settingsSet', { dayCap: -2 }), /a daily cap\? dollars, 1 to 100000/)
+  await rig.rpc('settingsSet', { cap: '$3' })
+  for (const none of [null, '', 'none']) {
+    await rig.rpc('settingsSet', { cap: '$3' })
+    await rig.rpc('settingsSet', { cap: none }) // Settings' field cleared
+    assert.equal((await rig.rpc('state')).settings?.cap, undefined, `cap ${JSON.stringify(none)}: no default cap`)
+  }
   await rig.rpc('settingsSet', { cap: '$40', dayCap: 1 })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
