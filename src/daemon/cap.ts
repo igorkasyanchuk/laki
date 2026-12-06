@@ -299,7 +299,8 @@ export function capSettings<T extends { costWarn?: unknown; cap?: unknown; dayCa
   return { ...o, dayCap: Math.round(n * 100) / 100 }
 }
 
-// a cap set (wsSet's, the notice's choices): its 80% told again; one it's under now lets its turns and queues go on
+// a cap set (wsSet's, the notice's choices, Needs you's Raise): its 80% told again; one it's under now lets its turns and
+// queues go on, but a queue you held (queueHeld: Stop all) stays held
 export function capSet(w: Workspace, c: Cap) {
   w.cap = { ...(c.usd && { usd: c.usd }), ...(c.tokens && { tokens: c.tokens }) }
   delete w.capTold
@@ -308,7 +309,7 @@ export function capSet(w: Workspace, c: Cap) {
     delete w.capOver
     for (const t of agents(w)) stopped.delete(t.id)
     save()
-    for (const t of agents(w)) if (t.queue?.length) queueResume(t.id)
+    for (const t of agents(w)) if (t.queue?.length && !t.queueHeld) queueResume(t.id)
   }
   save()
   changed()

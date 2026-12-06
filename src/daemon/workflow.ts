@@ -2347,7 +2347,7 @@ export function flowVarSet(o: { id: string; key: string; value: string }) {
   const r = flowGet(o)
   if (r.wait?.kind !== 'hold') throw new Error("that run isn't paused: a variable changes only while it's paused")
   const key = String(o.key ?? '').trim()
-  if (!/^[A-Za-z_][\w.-]{0,79}$/.test(key)) throw new Error('which variable? its name: letters, digits, _ . and -')
+  if (!/^[A-Za-z_][\w.-]{0,79}$/.test(key) || key === '__proto__') throw new Error('which variable? its name: letters, digits, _ . and -') // __proto__: set, it would change nothing
   if (typeof o.value !== 'string' || o.value.length > ANSWER_MAX) throw new Error(`its value: text, at most ${ANSWER_MAX} characters`)
   r.vars[key] = o.value
   say(r, `you set {{${key}}} to ${redact(o.value.split('\n')[0]).slice(0, 80)}${o.value.includes('\n') ? '…' : ''}`)

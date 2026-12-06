@@ -20,6 +20,7 @@ export async function localFeed(o: { fetch: Fetch; feed: string; ttl?: number })
   if (typeof zip !== 'string' || !zip.startsWith('https://github.com/')) throw new Error("the release's feed names no download")
   const token = randomBytes(16).toString('hex')
   let sent = false
+  const ac = new AbortController() // the zip's fetch: it ends with the server (close()), Squirrel gone mid-download too
   const server = createServer((req, res) => {
     if (req.method !== 'GET') return void res.writeHead(405).end()
     if (req.url === `/${token}/feed.json`) {
@@ -28,7 +29,8 @@ export async function localFeed(o: { fetch: Fetch; feed: string; ttl?: number })
     }
     if (req.url !== `/${token}/update.zip` || sent) return void res.writeHead(404).end()
     sent = true // one-shot: a second ask is refused
-    o.fetch(zip)
+    res.on('close', close)
+    o.fetch(zip, { signal: ac.signal })
       .then(z => {
         if (!z.ok || !z.body) throw new Error(`GitHub answered ${z.status}`)
         const n = z.headers.get('content-length')
@@ -41,6 +43,7 @@ export async function localFeed(o: { fetch: Fetch; feed: string; ttl?: number })
   timer.unref?.()
   function close() {
     clearTimeout(timer)
+    ac.abort()
     server.close()
     server.closeAllConnections?.()
   }

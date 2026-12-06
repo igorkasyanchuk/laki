@@ -105,8 +105,10 @@ export function updater(send: (s: UpdateState) => void) {
     const p = proxyOf(url)
     if (!p) return void (via = (x, o) => (url.trim() ? Promise.reject(new Error("your Outbound proxy's address isn't one Laki can use: nothing went around it")) : net.fetch(x, o)))
     const ses = session.fromPartition('laki-update')
-    ready = ses.setProxy({ mode: 'fixed_servers', proxyRules: p.rules, proxyBypassRules: '<local>' }).catch(() => {})
-    via = (x, o) => (p.user !== undefined ? authed(ses, x, o, p) : ses.fetch(x, o)).then(r => (r.status === 407 ? Promise.reject(new Error('407')) : r)).catch(e => Promise.reject(new Error(proxyWhy(e, p))))
+    const set = ses.setProxy({ mode: 'fixed_servers', proxyRules: p.rules, proxyBypassRules: '<local>' })
+    ready = set.catch(() => {})
+    // not set: nothing goes (the session would go direct, around it)
+    via = (x, o) => set.then(() => (p.user !== undefined ? authed(ses, x, o, p) : ses.fetch(x, o))).then(r => (r.status === 407 ? Promise.reject(new Error('407')) : r)).catch(e => Promise.reject(new Error(proxyWhy(e, p))))
   }
   let feedStop: (() => void) | undefined // the 127.0.0.1 feed of the download under way (a proxy's)
 

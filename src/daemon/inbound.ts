@@ -17,7 +17,7 @@ import { dir } from './dir.ts'
 import { ghLogin, quotaLow } from './pr.ts'
 import { scheduleHook } from './schedule.ts'
 import { hookPublish } from './remote.ts'
-import { keyRead, keySave, keyWrite } from './keychain.ts'
+import { keyRead, keySave, keysLocked, keyWrite } from './keychain.ts'
 import { register } from './ticks.ts'
 import { listened, widgetEvent } from './widgetEvents.ts'
 
@@ -221,6 +221,11 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
     if (size > BODY_MAX) return
     const raw = Buffer.concat(chunks)
     const secret = secretOf(name)
+    // wrapped in the Keychain and Laki's window closed: not a bad signature, said as what it is
+    if (!secret && keysLocked().includes(hookKey(name))) {
+      if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request: its secret is locked in the Keychain while Laki's window is closed (Settings › Security › With Laki closed)`)
+      return answer(res, 503, { error: 'locked' })
+    }
     if (!secret || !signed(hook.kind, secret, raw, req.headers)) {
       if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request that failed its ${hook.kind === 'key' ? 'X-Laki-Key' : `${hook.kind} signature`} check`)
       return answer(res, 401, { error: 'signature' })
@@ -247,6 +252,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
 }
 export function hookServe() {
   if (server || !hooks().length) return
+  for (const h of hooks()) secretOf(h.name) // read now: a wrapped one unwraps as the window connects, not on its first request
   server = createServer(onRequest)
   server.on('error', e => log('webhook server', e))
   server.listen(0, '127.0.0.1', () => {
