@@ -92,7 +92,7 @@ type At = { path: string; line: DiffLine; from?: number; text: string } // the b
 type Blamed = { key: string; old?: Blame | string; new?: Blame | string } // key: the diff it was read for; a string: why there's none
 
 // U2: the review's keys, as its Keys popover lists them (the handler: onKey)
-const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous file'], [']', 'Next change'], ['[', 'Previous change'], ['v', 'Mark the file viewed'], ['b', 'Blame'], ['p', 'Pin the file to the top'], ['c', 'Comment on the line under the mouse'], ['⌘⏎', 'Send the comments to the agent; none, every file viewed: review the next workspace']]
+const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous file'], [']', 'Next change'], ['[', 'Previous change'], ['v', 'Mark the file viewed'], ['b', 'Blame'], ['p', 'Pin the file to the top'], ['c', 'Comment on the line under the mouse'], ['Space', "Quick Look the file (on its row too)"], ['⌘⏎', 'Send the comments to the agent; none, every file viewed: review the next workspace']]
 // next: the workspace to review after this one (shared/nextStep.ts reviewQueue: App's), its bar once every file is viewed
 // (asked only then: the queue walks every workspace)
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
@@ -637,6 +637,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   }
   // a key's action (REVIEW_KEYS), from the key or its row in the Keys menu: false when it did nothing
   const keyDo = (k: string): boolean => {
+    if (k === 'Space') return (p => !!p && !!api.look && files.find(f => f.path === p)?.status[0] !== 'D' && (api.look(p), true))(hereNow()) // the Keys menu's: the file in view
     if (k === '⌘⏎') return fresh.length ? !!api.agents[0] && (send(api.agents[0].id), true) : !!goNext.current && (goNext.current(), true) // comments wait: never past them (reviewNext's data-go)
     const here = 'jkvbpc'.includes(k) ? hereNow() : undefined // only the keys about the file in view look now
     const i = listed.findIndex(f => f.path === here)
@@ -777,7 +778,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           )}
           {phone && <IconButton icon="phone" title="Continue on phone: a QR code that opens these changes there" onClick={phone} />}
           {/* U2: the keys in a popover, each with what it does: no bare legend */}
-          <button type="button" className="ghost fr-keys-btn" aria-haspopup="menu" onClick={e => openMenu(e, [{ head: 'Keys in the review' }, ...REVIEW_KEYS.map(([k, what]) => ({ label: what, hint: k, run: () => void keyDo(k) }))])}>
+          <button type="button" className="ghost fr-keys-btn" aria-haspopup="menu" onClick={e => openMenu(e, [{ head: 'Keys in the review' }, ...REVIEW_KEYS.filter(([k]) => k !== 'Space' || api.look).map(([k, what]) => ({ label: what, hint: k, run: () => void keyDo(k) }))])}>
             Keys
           </button>
           {anyOpen ? (

@@ -512,6 +512,8 @@ function pageOnly(w: BrowserWindow) {
   })
   w.webContents.on('will-navigate', e => e.preventDefault())
   spellMenu(w.webContents)
+  // a trackpad's swipe (macOS: Swipe between pages, three fingers): left is back, right forward, as ⌘[ and ⌘] (App's)
+  if (process.platform === 'darwin') w.on('swipe', (_e, dir: string) => (dir === 'left' || dir === 'right') && w.webContents.send('swipe', dir))
 }
 // Labs' New Window (settings.newWindow, File › New Window, ⌥⌘N: the newWin IPC from App): another app window, the same
 // page, options and preload, its own selection (App's state); closing it only closes it (never hides or quits), and

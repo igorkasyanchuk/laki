@@ -36,6 +36,7 @@ type Bridge = {
   onFocusTab(cb: (tab: string, panel?: string) => void): void
   onEarn?(cb: (id: string) => void): void
   onBrowserTab?(cb: (url: string, front: boolean) => void): void // a Browsers page's link to a new tab: front, or in the background
+  onSwipe?(cb: (dir: 'left' | 'right') => void): void // macOS: a trackpad's swipe between pages: left back, right forward
   onBrowserKey?(cb: (key: string) => void): void // a Browsers page's new or close tab (the page gets keys, not the app) or a menu bar item: a shared/keys.ts id, else a ⌘ key
   pickFolder(): Promise<string | null>
   touchId?(): Promise<boolean> // macOS: this Mac can ask for Touch ID (Settings › General's switch shows)

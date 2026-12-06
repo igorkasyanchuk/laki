@@ -2676,7 +2676,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌘⇧F | filter the sidebar: its box gets the keys (again in the box: closed) |
 | ⌥⌘F | search chats: what you and your agents said, in every workspace |
 | ⌥⌘↑ / ⌥⌘↓ | in the Reader: your previous / next prompt (also its faint ▲▼ at the right, once you've sent two) |
-| ⌘[ / ⌘] | back / forward through the pages and workspaces you were on, the last 25 |
+| ⌘[ / ⌘] | back / forward through the pages and workspaces you were on, the last 25; on a Mac, a three-finger swipe left or right too (System Settings › Trackpad › Swipe between pages), not over a terminal or a box that scrolls sideways |
 | ⌘L | send a message later: to an agent of the workspace or Laki AI |
 | ↑ in an empty prompt box, ⌥↑ | search your earlier prompts (Settings › Keys › *Prompt history*) |
 | ⌘⇧A | show / hide the workspace's artifacts over the status bar |

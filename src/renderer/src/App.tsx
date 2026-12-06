@@ -2405,6 +2405,14 @@ export function App() {
   useEffect(() => {
     const f = (e: KeyboardEvent) => keys.current(e)
     bridge?.onBrowserKey?.(key => keys.current(new KeyboardEvent('keydown', { key, metaKey: true }), isKeyId(key) ? key : undefined, !isKeyId(key))) // a menu bar item's (an id, or a fixed key) or a Browsers page's, as if here
+    // a trackpad's swipe: back or forward, as ⌘[ and ⌘], unless what's under the pointer takes it (a terminal, a page, a
+    // box that scrolls sideways)
+    bridge?.onSwipe?.(dir => {
+      const { hist, historyOn, travel } = cur.current
+      const el = [...document.querySelectorAll(':hover')].at(-1) ?? null
+      const sideways = (e: Element | null): boolean => !!e && ((e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) || sideways(e.parentElement))
+      if (historyOn && !el?.closest('.xterm, webview') && !sideways(el)) travel(hist.current.i + (dir === 'left' ? -1 : 1))
+    })
     window.addEventListener('keydown', f, true)
     return () => window.removeEventListener('keydown', f, true)
   }, [])

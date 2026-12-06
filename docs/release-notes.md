@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A three-finger swipe on the trackpad goes back and forward, as ⌘[ and ⌘]; the full review's Keys menu lists Space, Quick Look
 - The full review's ⌘F counts the word in each file's row, and Matching files only narrows the list to those files
 - Updates go through your Outbound proxy, the download on a Mac too, with a proxy's name and password; a proxy that's down fails the update and says so
 - Workflows: breakpoints (a block's corner dot), Step one block at a time, and change a paused run's variables before it goes on

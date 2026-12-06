@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('laki', {
   onBrowserTab: (cb: (url: string, front: boolean) => void) => ipcRenderer.on('browser-tab', (_e, url: string, front: boolean) => cb(url, front)), // a Browsers page's link to a new tab
   onPageAsk: (cb: (ask: object) => void, end: (id: number) => void) => (ipcRenderer.on('page-ask', (_e, a: object) => cb(a)), ipcRenderer.on('page-ask-end', (_e, id: number) => end(id))), // #3: a page's sign-in or prompt(), and its end
   pageAnswer: (id: number, v: unknown): Promise<boolean> => ipcRenderer.invoke('page-answer', id, v),
+  onSwipe: (cb: (dir: 'left' | 'right') => void) => ipcRenderer.on('swipe', (_e, dir: unknown) => (dir === 'left' || dir === 'right') && cb(dir)), // macOS: a trackpad's swipe between pages (main's swipe)
   onBrowserKey: (cb: (key: string) => void) => ipcRenderer.on('browser-key', (_e, key: string) => cb(key)), // a Browsers page's ⌘T or ⌘W (Settings › Keys': a shared/keys.ts id), or a menu bar item's id or key
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('pick-folder'),
   menuPopup: (model: unknown, x: number, y: number): Promise<string | undefined> => ipcRenderer.invoke('menu-popup', model, x, y), // Menus: macOS
