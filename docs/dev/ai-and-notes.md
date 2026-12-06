@@ -317,7 +317,8 @@ and the quote. Only on a click; the user's alone (AGENT_NO; REMOTE_OK, ANSWER: a
 
 Explain an ask (`askExplain { tab }`, ai.ts): the ? on a command ask and E on its card (Diff.tsx `useExplain`: the ask
 bar's `AskWrap`, the Reader's card, Needs you's; the cards on screen through main's `ask-explain`, a card `explain` when
-App's notify says so). Which asks: shared/ask.ts `explainWhat`, the window's guard too: claude's Bash; another agent's
+App's notify says so; the island's card through main's `island-explain` (floater.ts: its window only, the ask it shows,
+a command's, the bubbles' opts `explain`: Laki AI on and the daemon's `ask.explain`). Never on its own: a click or E). Which asks: shared/ask.ts `explainWhat`, the window's guard too: claude's Bash; another agent's
 menu with no tool named (codex's, agy's, grok's: the screen's last 16 lines as the data, *The agent's screen as it asks*);
 an Edit's, Write's or MultiEdit's change of `EXPLAIN_LINES` (6) changed lines or more (its diff, with the file, under
 *The change as a diff (data)*; a smaller one is refused: its diff shows it). What's sent is share.ts' `redact`ed first. The command is core's `permCmd` (the PermissionRequest's whole command, 2,000

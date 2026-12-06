@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { cardQueue, cardRect, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
+import { cardQueue, cardRect, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -158,4 +158,21 @@ test('island over a full-screen app with the menu bar hiding on its own: the fro
   assert.equal(coversScreen([[self, 0, 1, 0, 0, 1512, 982], small], macbook, self), false) // Laki's own window doesn't count
   assert.equal(coversScreen([[5, 25, 1, 0, 0, 1512, 982], [6, 0, 0, 0, 0, 1512, 982], small], macbook, self), false) // the menu bar's layer, an unseen window: skipped
   assert.equal(coversScreen([], macbook, self), false)
+})
+
+test("island: the pill's workflow chip: the runs going, amber when one asks you, each by name and step in its tip", () => {
+  assert.equal(flowChip(undefined), undefined)
+  assert.equal(flowChip([{ name: 'a', status: 'done' }, { name: 'b', status: 'queued' }]), undefined, 'none going: no chip')
+  const c = flowChip([
+    { name: 'Deploy', status: 'running', steps: 4 },
+    { name: 'Nightly', status: 'waiting', wait: { kind: 'ask' } },
+    { name: 'Fix', status: 'paused', wait: { kind: 'hold' } },
+    { name: 'Old', status: 'failed' },
+  ])
+  assert.deepEqual(c, { n: 3, asks: true, tip: 'Deploy: step 4\nNightly: asks you\nFix: paused' })
+  assert.equal(flowChip([{ name: 'w', status: 'waiting', wait: { kind: 'timer' } }])?.asks, false, 'waiting for a time: not an ask')
+  assert.equal(flowChip([{ name: 'x', status: 'waiting', wait: { kind: 'agent-ask' } }])?.asks, true, "its agent's ask is yours")
+  const many = flowChip(Array.from({ length: 7 }, (_, i) => ({ name: `r${i}`, status: 'running' })))!
+  assert.equal(many.n, 7)
+  assert.match(many.tip, /r4: running\n2 more$/)
 })

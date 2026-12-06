@@ -117,6 +117,20 @@ export function pinWhat(what: string, n = PIN_LINES, max = 400) {
   const shown = lines.slice(0, n).join('\n')
   return { shown: shown.length > max ? `${shown.slice(0, max - 1)}…` : shown, cut: lines.length > n || shown.length > max }
 }
+// the island's pill: the workflow runs going (running, waiting, paused: not queued, not ended) as a chip after its bars,
+// how many; asks: one waits for your answer (its question, a decision, its agent's ask). tip: each by its name and the
+// step it's on, five at most
+export type FlowLite = { name: string; status: string; steps?: number; wait?: { kind: string } }
+const FLOW_ASKS = ['ask', 'confirm', 'stuck', 'decide', 'agent-ask']
+export type FlowChip = { n: number; asks: boolean; tip: string }
+export function flowChip(runs: FlowLite[] | undefined): FlowChip | undefined {
+  const live = (runs ?? []).filter(r => r.status === 'running' || r.status === 'waiting' || r.status === 'paused')
+  if (!live.length) return
+  const asks = (r: FlowLite) => !!r.wait && FLOW_ASKS.includes(r.wait.kind)
+  const line = (r: FlowLite) => `${r.name}: ${asks(r) ? 'asks you' : r.status === 'paused' ? 'paused' : r.steps ? `step ${r.steps}` : 'running'}`
+  return { n: live.length, asks: live.some(asks), tip: [...live.slice(0, 5).map(line), ...(live.length > 5 ? [`${live.length - 5} more`] : [])].join('\n') }
+}
+
 // a working bubble's ring (floater.ts) and its words: how much of its usual turn has gone (0 to 1), past 2 × usual and
 // 5 minutes as the tab's timer says it (long: the waiting color), and what its card says
 export function turnRing(started: number | undefined, usual: number | undefined, now: number): { p: number; long: boolean; words: string } | undefined {

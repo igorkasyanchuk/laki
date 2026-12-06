@@ -6,7 +6,7 @@ import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, talkDefault, type Talk
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
-import { type CardEvent, type CardLife, cardQueue, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
+import { type CardEvent, type CardLife, cardQueue, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { dirname, join } from 'node:path'
@@ -42,6 +42,8 @@ type FloatOpts = {
   cloudVoice?: boolean /* Settings › Voice › Engine: Cloud: Say it (#voice) records and has the daemon's voiceText write it down (talk-text), not macOS dictation */
   talkConvo?: boolean /* Q14: Settings › Voice › Talk key › Conversation, on (never in Quiet or Recording mode: the app window says) */
   hold?: boolean /* Q15: Settings › Voice › Talk key › Hold Right Option, on (a Mac's; never in Quiet or Recording mode: the app window says) */
+  explain?: boolean /* Laki AI on: a command ask's ? on the island's card (askExplain) */
+  flow?: FlowChip /* the workflow runs going: the island pill's chip (shared/island.ts flowChip) */
   speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */; speech?: string /* the talk key's on-device engine's locale (Settings › Voice: On this Mac) */; style: string; cards: boolean; add: boolean; menu: 'stack' | 'card'; voiceTo: 'pick' | 'new'; doneAlert: boolean; ai: boolean; at: 'edge' | 'notch'; talk?: Float[]; talkAi?: boolean; aiShow?: boolean; route?: RouteCfg; selection?: boolean /* Q11: the talk key carries the selected text */; islandOn?: IslandOn /* the island's screen (island.ts islandDisplay): unset, the built-in one */; notchWidth?: number /* Settings' Notch width (island.ts notchOf) */
 } // talk: the talk pill's agents, the bubbles' list even with the bubbles off (Q2); talkAi: the talk key goes to Laki AI (Q10, Settings › Voice); route: Q5's Route by first words, on (its projects, Laki AI's word, the word fixes)
 type RouteCfg = { projects: { id: string; name: string }[]; aiWord?: string; fixes?: string; note?: boolean; todo?: boolean }
@@ -269,6 +271,8 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.speak === true && { speak: true }),
     ...(o.hide === true && { hide: true }),
     ...(o.aiShow === true && { aiShow: true }),
+    ...(o.explain === true && { explain: true }),
+    ...(o.flow && typeof o.flow === 'object' && Number.isInteger(o.flow.n) && o.flow.n > 0 && { flow: { n: Math.min(99, o.flow.n), asks: o.flow.asks === true, tip: String(o.flow.tip ?? '').slice(0, 400) } }),
     ...(o.route && typeof o.route === 'object' && Array.isArray(o.route.projects) && { route: { projects: o.route.projects.slice(0, 200), aiWord: typeof o.route.aiWord === 'string' ? o.route.aiWord.slice(0, 40) : undefined, fixes: typeof o.route.fixes === 'string' ? o.route.fixes.slice(0, 20000) : undefined, note: o.route.note !== false, todo: o.route.todo !== false } }),
   }
   if (holdWas !== !!floats.hold) fnWatch() // Q15: its watch on or off
@@ -353,7 +357,7 @@ function island(tab: string, list = false) {
   const kind = f?.status === 'waiting' ? 'ask' : 'done'
   const same = isl && isl.tab === tab && !!isl.list === list
   isl = { tab, list, i: Math.max(0, q.findIndex(x => x.tab === tab)), life: same ? isl!.life : { kind, shownAt: Date.now(), over: false, touched: false } }
-  const msg = list ? { list: floats.items } : { f, i: isl.i, n: q.length }
+  const msg = list ? { list: floats.items } : { f, i: isl.i, n: q.length, ...(floats.explain && f?.status === 'waiting' && f.ask?.tool === 'Bash' && { explain: true }) }
   if (same && JSON.stringify(msg) === islSent) return
   islSent = JSON.stringify(msg)
   clearInterval(islTick)
@@ -413,6 +417,19 @@ ipcMain.on('island-ev', (e, ev: unknown) => {
   if (ev === 'pill') return void (isl || (floats.items.length && island('', true))) // a hover on the pill: the list, unless a card shows
   if (ev === 'enter' || ev === 'leave' || ev === 'esc' || ev === 'next' || ev === 'prev') islandEv(ev)
   if (ev === 'leave' && isl?.list) setTimeout(() => isl?.list && islandEv('tick'), 300) // across the gap from the pill to it
+})
+// the island card's ? (or E) on a command ask: Laki AI's words for it (the daemon's askExplain, kept per command), as
+// the ask card's (cards.ts ask-explain). Only the card's window, for the ask it shows, a command's, with Laki AI on; it
+// answers nothing
+ipcMain.handle('island-explain', async (e, tab: unknown) => {
+  const f = floats.items.find(x => x.tab === tab)
+  if (!card || e.sender !== card.webContents || !isl || isl.list || isl.tab !== tab || !floats.explain || f?.status !== 'waiting' || f.ask?.tool !== 'Bash') return { err: 'not a command ask' }
+  try {
+    const r = (await rpc('askExplain', { tab })) as { does?: unknown; outside?: unknown; undo?: unknown; cut?: unknown }
+    return typeof r?.does === 'string' ? { does: r.does.slice(0, 200), outside: r.outside === true, undo: String(r.undo), cut: r.cut === true } : { err: 'no answer' }
+  } catch (err) {
+    return { err: (err as Error).message }
+  }
 })
 // a card's or the reply window's choice of an agent's menu: its n and label (refused once the menu changed)
 ipcMain.handle('floater-answer', async (e, tab: unknown, n: unknown, label: unknown) => {

@@ -10,6 +10,7 @@
 import './floater.css'
 import { askScope, optLabel, permVerb } from '../../shared/ask'
 import { dotsText, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
+import type { FlowChip } from '../../shared/island'
 import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
@@ -40,8 +41,9 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
 export type Float = { started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
-type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch' }
-type IslandCard = { f?: Float; i?: number; n?: number; list?: Float[] }
+type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
+type IslandCard = { f?: Float; i?: number; n?: number; list?: Float[]; explain?: boolean } // explain: a command ask's ?
+type Said = { does: string; outside?: boolean; undo?: string; cut?: boolean } | { err: string }
 // the +'s actions, the menu bar's too: what, its name, what it does; Ask Laki AI while it's on (Settings › AI), last:
 // the others keep their keys
 const ACTS = [
@@ -87,6 +89,7 @@ type Bridge = {
     onIsland: (cb: (c: IslandCard, colors: Colors, top: number) => void) => void
     islandSize: (h: number) => void
     islandEv: (ev: string) => void
+    islandExplain?: (tab: string) => Promise<Said>
     onWing?: (cb: (w: { level: number; to: string } | null) => void) => void
     talkWing?: (level: number, to: string) => void
     onTalk: (cb: (c: Talk) => void) => void
@@ -386,7 +389,7 @@ else {
     const { items, colors, style, add, doneAlert, still: calm } = cur
     paint(colors)
     document.body.dataset.at = cur.at ?? 'edge'
-    if (cur.at === 'notch') return pillRender(items)
+    if (cur.at === 'notch') return pillRender(items, cur.flow)
     bar.querySelectorAll('.isl').forEach(x => x.remove())
     document.body.dataset.fstyle = style || 'glow'
     document.body.toggleAttribute('data-still', !!calm) // Motion: None: no pulse
@@ -558,7 +561,7 @@ function wingRender(w: { level: number; to: string } | null) {
 
 // the island's pill at rest: a thin bar per agent in its color (waiting: pulsing; done: green) on the left, how many need
 // you on the right (main sizes and places it; nothing to drag)
-function pillRender(items: Float[]) {
+function pillRender(items: Float[], flow?: FlowChip) {
   bar.querySelectorAll('.fl-dot, .fl-btns, .isl').forEach(d => d.remove())
   const bars = el('div', '', 'isl isl-bars')
   for (const f of items.slice(0, 8)) {
@@ -568,7 +571,9 @@ function pillRender(items: Float[]) {
   }
   const need = items.filter(f => f.status === 'waiting' || f.status === 'done').length
   const count = el('div', need ? String(need) : '', `isl isl-n${items.some(f => f.status === 'waiting') ? ' waiting' : ''}`)
-  bar.append(bars, el('div', '', 'isl isl-gap'), count)
+  // the workflow runs going: how many, amber when one asks you; its tip each one's name and step
+  const chip = flow ? [Object.assign(el('div', `⟳${flow.n}`, `isl isl-flow${flow.asks ? ' waiting' : ''}`), { title: flow.tip })] : []
+  bar.append(bars, el('div', '', 'isl isl-gap'), ...chip, count)
 }
 
 // the island's card window: an agent's ask (its menu as buttons, 1-9; a permission's tool and command), a finished one
@@ -589,6 +594,7 @@ function islandPage() {
     else if (e.key === 'ArrowRight') bridge?.islandEv('next')
     else if (e.key === 'ArrowLeft') bridge?.islandEv('prev')
     else if (/^[1-9]$/.test(e.key) && shown.f?.ask) box.querySelector<HTMLButtonElement>(`[data-n="${e.key}"]`)?.click()
+    else if ((e.key === 'e' || e.key === 'E') && shown.explain) box.querySelector<HTMLButtonElement>('.i-explain .q')?.click() // never on its own: your click or E
   })
   const head = (f: Float, right: string) => {
     const h = el('div', '', 'i-head')
@@ -633,7 +639,7 @@ function islandPage() {
     if (f.status === 'waiting') {
       parts.push(head(f, 'asks'))
       const a = f.ask
-      if (a?.tool) parts.push(el('div', permVerb(a.tool), 'i-q'), a.args ? argsEl(a, () => fit()) : el('pre', a.what ?? '', 'i-what'), ...(a.diff ? [diffEl(a.diff)] : []), el('div', `${a.tool} · ${f.project} / ${f.name}`, 'i-sub'))
+      if (a?.tool) parts.push(el('div', permVerb(a.tool), 'i-q'), a.args ? argsEl(a, () => fit()) : el('pre', a.what ?? '', 'i-what'), ...(a.diff ? [diffEl(a.diff)] : []), ...(c.explain ? [explainEl(f, a.what ?? '', fit)] : []), el('div', `${a.tool} · ${f.project} / ${f.name}`, 'i-sub'))
       else if (a?.question || f.last) parts.push(el('div', a?.question ?? f.last ?? '', 'i-q'))
       const opts = el('div', '', 'i-opts')
       for (const o of whole(a) ? (a?.options ?? []) : []) {
@@ -658,6 +664,42 @@ function islandPage() {
     box.replaceChildren(...parts, note, foot)
     fit()
   })
+}
+// a command ask's ? (E): Laki AI's words for what it will do (main's island-explain: the daemon's askExplain), under the
+// command, as the ask card's (ask.ts explainEl); kept for that command while its card shows again. It answers nothing
+const saids = new Map<string, Said | 'loading'>()
+function explainEl(f: Float, what: string, fit: () => void) {
+  const key = `${f.tab}\n${what}`
+  const row = el('div', '', 'i-explain')
+  const draw = () => {
+    const s = saids.get(key)
+    row.replaceChildren()
+    if (!s || (typeof s === 'object' && 'err' in s)) {
+      const b = el('button', '?', 'q') as HTMLButtonElement
+      b.title = 'What will this do? Laki AI says it in a line (E)'
+      b.setAttribute('aria-label', 'What will this do?')
+      b.onclick = async () => {
+        saids.set(key, 'loading')
+        draw()
+        saids.set(key, (await bridge?.islandExplain?.(f.tab).catch((e: Error) => ({ err: e.message }))) ?? { err: 'no answer' })
+        if (saids.size > 50) saids.delete(saids.keys().next().value!)
+        if (row.isConnected) draw()
+      }
+      row.append(b)
+    }
+    if (s === 'loading') row.append(el('span', 'Laki AI is reading the command…', 'said loading'))
+    else if (s && 'err' in s) row.append(el('span', s.err, 'said err'))
+    else if (s) {
+      const t = el('span', s.does, 'said')
+      if (s.undo === 'no') t.append(el('span', " Can't be undone.", 'danger'))
+      if (s.outside) t.append(el('span', ' Reaches outside this workspace.', 'warn'))
+      if (s.cut) t.append(el('span', ' Not the whole command was read.', 'danger'))
+      row.append(t)
+    }
+    if (row.isConnected) fit()
+  }
+  draw()
+  return row
 }
 // a reply box: ⏎ sends to the agent (send, queued while it works), ⇧⏎ a new line; a menu it shows: its options only
 function replyBox(f: Float, note: HTMLElement, fit: () => void, draft = '') {
