@@ -358,10 +358,10 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
 @supports (container-type: scroll-state) {
   [data-look='frosted'] .theme-find-bar { container-type: scroll-state; }
   @container scroll-state(stuck: top) {
-    [data-look='frosted'] .theme-find { background: var(--panel); box-shadow: inset 0 1px 0 var(--f-hi), 0 var(--sp-3) var(--sp-5) calc(-1 * var(--sp-2)) var(--f-drop); }
+    [data-look='frosted'] .theme-find-bar > .theme-find { background: var(--panel); box-shadow: inset 0 1px 0 var(--f-hi), 0 var(--sp-3) var(--sp-5) calc(-1 * var(--sp-2)) var(--f-drop); }
   }
   @media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
-    @container scroll-state(stuck: top) { [data-look='frosted'] .theme-find { background: color-mix(in srgb, var(--panel) 68%, transparent); backdrop-filter: blur(var(--glass-blur)) saturate(1.6); } }
+    @container scroll-state(stuck: top) { [data-look='frosted'] .theme-find-bar > .theme-find { background: color-mix(in srgb, var(--panel) 68%, transparent); backdrop-filter: blur(var(--glass-blur)) saturate(1.6); } }
   }
   @media (prefers-reduced-motion: no-preference) { [data-look='frosted'] .theme-find { transition: background-color 0.2s, box-shadow 0.2s; } }
 }
