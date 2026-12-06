@@ -9,7 +9,7 @@
 // Keychain failed): moved in once it reads back the same, then removed. Read once, then kept in memory (a read the
 // Keychain didn't answer: asked again after a minute). A name or value with a line break or a NUL never goes in: on
 // security -i's stdin it would end the command there and run the rest as more commands (kcSet false: its file keeps
-// it). Widget secrets are kept here too (widgets.ts, one item: their JSON).
+// it). Widget secrets are kept here too (widgets.ts, one item: their JSON), and webhooks' (inbound.ts, hook:<name>).
 // Wrapped (WRAP): with the app's window open, a value goes into the Keychain as "v10:" and Electron's safeStorage of it
 // (main's kc-wrap, a Developer ID build only: its key is the app's own Keychain item, which another program reading it
 // is asked about), so a plain `security find-generic-password` from an agent's tab gets that and not the secret. The

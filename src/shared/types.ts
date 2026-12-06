@@ -1038,7 +1038,7 @@ export type Settings = {
   browserBudget?: number // MB hidden Browsers pages may hold before the oldest is unloaded (unset, 0: never): Settings › Resources
   sleepAfter?: number // minutes an idle claude or codex nobody looks at keeps its process (unset: SLEEP_AFTER; 0: always)
   webhook?: Webhook // pushes to your phone
-  inHooks?: InHook[] // Settings › Webhooks: the hooks a POST from outside starts workflows by (inbound.ts; their secrets in <data>/hooks)
+  inHooks?: InHook[] // Settings › Webhooks: the hooks a POST from outside starts workflows by (inbound.ts; their secrets by keychain.ts, else in <data>/hooks)
   allowHeadless?: string[] // Settings › Security › With Laki closed: the key-store names a daemon with no window may read, kept plain in the Keychain (keychain.ts setHeadless)
   outProxy?: string // Settings › General › Outbound proxy: Laki's own requests through it, http(s)://[user:password@]host:port (outProxy.ts; unset, '': the launch environment's)
   bgHold?: boolean // Settings › Notifications › Wait for background work: a turn that ends with background tasks still running is told done as they end (bgHold.ts; unset: off)

@@ -2,9 +2,10 @@
 // events, and webhook, a POST to a small server of its own. Both carry outsiders' text (an issue's body, a request's):
 // it reaches a prompt only through a workflow's {{event.*}}, and a run they start is refused what an agent's event is
 // (workflow.ts fromEvent's agent: commands, webhooks, bypass permissions). No core state of its own but each project's
-// issueMark and settings.inHooks; the secrets in <data>/hooks, 0600.
+// issueMark and settings.inHooks; the secrets by keychain.ts (`hook:<name>`: the Keychain where it's on, else
+// <data>/hooks/<name>, 0600; a file there from before is moved in as it's read).
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +17,7 @@ import { dir } from './dir.ts'
 import { ghLogin, quotaLow } from './pr.ts'
 import { scheduleHook } from './schedule.ts'
 import { hookPublish } from './remote.ts'
+import { keyRead, keySave, keyWrite } from './keychain.ts'
 import { register } from './ticks.ts'
 import { listened, widgetEvent } from './widgetEvents.ts'
 
@@ -140,12 +142,9 @@ const BODY_MAX = 1 << 20
 const RATE = 60
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
 const secretsDir = () => join(dir, 'hooks')
-const secretOf = (name: string) => {
-  if (!NAME.test(name)) return // a hook's name only: never a path out of <data>/hooks
-  try {
-    return readFileSync(join(secretsDir(), name), 'utf8').trim()
-  } catch {}
-}
+export const hookKey = (name: string) => `hook:${name}` // its Keychain item (kcWarm's too: main.ts)
+// a hook's name only: never a path out of <data>/hooks
+const secretOf = (name: string) => (NAME.test(name) ? keyRead(hookKey(name), join(secretsDir(), name)) : undefined)
 const hooks = (): InHook[] => (Array.isArray(state.settings?.inHooks) ? state.settings!.inHooks! : [])
 let server: Server | undefined
 let port = 0
@@ -277,9 +276,8 @@ export function hookAdd(o: { name: string; kind?: string; project?: string }) {
   const kind = o.kind === 'github' || o.kind === 'linear' ? o.kind : 'key'
   if (o.project) findProject(o.project)
   const secret = randomBytes(24).toString('hex')
-  mkdirSync(secretsDir(), { recursive: true, mode: 0o700 })
-  writeFileSync(join(secretsDir(), name), secret, { mode: 0o600 })
-  chmodSync(join(secretsDir(), name), 0o600)
+  mkdirSync(secretsDir(), { recursive: true, mode: 0o700 }) // its file when the Keychain is off or fails
+  keySave(hookKey(name), join(secretsDir(), name), secret) // read back at once (keyRead), wrapped first where it can be
   state.settings = { ...state.settings, inHooks: [...hooks(), { name, kind, ...(o.project && { project: o.project }) }] }
   save()
   hookServe()
@@ -290,7 +288,7 @@ export const hookSecret = (o: { name: string }) => ({ secret: secretOf(String(o.
 export function hookRm(o: { name: string }) {
   const name = String(o.name ?? '').trim().toLowerCase() // as hookAdd keeps it
   state.settings = { ...state.settings, inHooks: hooks().filter(h => h.name !== name) }
-  if (existsSync(join(secretsDir(), name)) && NAME.test(name)) rmSync(join(secretsDir(), name), { force: true })
+  if (NAME.test(name)) keyWrite(hookKey(name), join(secretsDir(), name), '') // the Keychain's item and the file
   if (!hooks().length) hookStop()
   save()
   changed()
