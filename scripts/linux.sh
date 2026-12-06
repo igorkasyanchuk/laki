@@ -2,7 +2,7 @@
 # The Linux build, in Docker (npm ci there gets node-pty's Linux binary): an AppImage in dist/linux, then the tests and
 # scripts/pack-smoke.sh against it under Xvfb (the window's screenshot: dist/linux/shot.png). ARCH=x64 for Intel/AMD
 # (emulated on Apple silicon: slow); TESTS=0 skips the tests; LINUX_OUT: another folder than dist/linux (release.sh's
-# two arches at once, each its own)
+# two arches at once, each its own); LINUX_NAME: its container's name (release.sh's, to stop it)
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ARCH=${ARCH:-$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')}
@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git jq lsof pro
 EOF
 OUT=${LINUX_OUT:-$ROOT/dist/linux}
 mkdir -p "$OUT"
-docker run --rm --platform "$PLAT" -e TESTS -v "$ROOT":/src:ro -v "$OUT":/out -v "laki-npm-$ARCH":/root/.npm \
+docker run --rm --name "${LINUX_NAME:-laki-linux-$ARCH-$$}" --platform "$PLAT" -e TESTS -v "$ROOT":/src:ro -v "$OUT":/out -v "laki-npm-$ARCH":/root/.npm \
   -v "laki-cache-$ARCH":/root/.cache "laki-linux-$ARCH" bash -c '
 set -e
 mkdir /w && cd /src && tar --exclude=./node_modules --exclude=./out --exclude=./dist --exclude=./.git -cf - . | tar xf - -C /w

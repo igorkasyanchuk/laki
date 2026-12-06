@@ -290,7 +290,39 @@ undo() { # a run that didn't get to its commit puts the version and the notes ba
   git checkout -- package.json package-lock.json docs/release-notes.md
   echo "Version and release notes put back."
 }
-trap undo EXIT
+# both Linux arches at once, each in its own Docker run, container and folder (dist/linux-<arch>: its AppImage, its feed,
+# its log), in the background: started as macOS signing begins (after the window's tests, whose timing Docker's load
+# would throw off), so Apple's notarization and Docker overlap; waited for before npm run mem. A failure on the way
+# (die) stops them: linuxStop, from the EXIT trap
+LIN=()
+for a in arm64 x64; do want "linux-$a" && LIN+=("$a"); done
+lp=()
+linuxStart() {
+  [ ${#LIN[@]} -gt 0 ] && [ ${#lp[@]} = 0 ] || return 0
+  say "Linux ${LIN[*]} (Docker, in the background: each AppImage and its smoke test, the tests on arm64: native here; logs in dist/linux-<arch>.log)"
+  for a in "${LIN[@]}"; do
+    rm -rf "dist/linux-$a" && mkdir -p "dist/linux-$a"
+    (LINUX_NAME=laki-release-$a-$$ ARCH=$a TESTS=$([ $a = arm64 ] && echo 1 || echo 0) LINUX_OUT=$ROOT/dist/linux-$a bash scripts/linux.sh > "dist/linux-$a.log" 2>&1) & lp+=($!)
+  done
+}
+linuxWait() {
+  [ ${#lp[@]} -gt 0 ] || return 0
+  say "Linux ${LIN[*]}: waiting for Docker"
+  local failed= i a
+  for i in "${!LIN[@]}"; do wait "${lp[$i]}" || failed+=" ${LIN[$i]}"; done
+  lp=()
+  for a in "${LIN[@]}"; do echo "--- Linux $a"; tail -15 "dist/linux-$a.log"; done
+  [ -z "$failed" ] || die "the Linux build failed:$failed (dist/linux-<arch>.log): no release"
+  for a in "${LIN[@]}"; do cp "dist/linux-$a/Laki-$V-$([ $a = x64 ] && echo x86_64 || echo arm64).AppImage" "dist/linux-$a/"*-linux*.yml "$OUT/"; done
+}
+linuxStop() { # each background build: its subshell and script, and its container by name (killing the docker client may leave it)
+  local p a
+  for p in "${lp[@]}"; do pkill -TERM -P "$p" 2> /dev/null || true; kill "$p" 2> /dev/null || true; done # set -e holds in the trap: undo still runs
+  [ ${#lp[@]} = 0 ] || for a in "${LIN[@]}"; do docker kill "laki-release-$a-$$" > /dev/null 2>&1 || true; done
+  lp=()
+  return 0
+}
+trap 'linuxStop; undo' EXIT
 npm version "$BUMP" --no-git-tag-version > /dev/null
 BUMPED=1
 node --experimental-strip-types --no-warnings scripts/notes.ts
@@ -313,6 +345,8 @@ if [ ${#MAC[@]} -gt 0 ]; then
     node --experimental-strip-types --no-warnings scripts/x64-pty.ts || die "node-pty's Intel binary: not as package-lock.json pins it"
   fi
   npm run build
+  # the window's first load against package.json's lakiSize (scripts/size.ts, 3% allowed), as dmg.sh checks it
+  npm run size || die "over the first load's size budget: no release. Smaller, or raised on purpose: npm run size -- --write"
   # the real window walked page by page and through the risky flows (scripts/ui-smoke.ts), before anything is signed
   if [ "${LAKI_SKIP_UI:-}" = 1 ]; then
     printf '\n\033[1;31m!!! LAKI_SKIP_UI=1: the window is NOT smoke-tested (npm run test:ui)\033[0m\n\n'
@@ -339,6 +373,7 @@ if [ ${#MAC[@]} -gt 0 ]; then
     fi
     rm -f "$SHEET_LOG"
   fi
+  linuxStart # Docker beside the signing and Apple's notarization
   npx electron-builder --mac dmg zip "${MAC[@]}" "${SIGN[@]}" --publish never "-c.directories.output=$OUT"
   for app in "$OUT"/mac*/Laki.app; do
     codesign --verify --deep --strict "$app"
@@ -352,6 +387,7 @@ if [ ${#MAC[@]} -gt 0 ]; then
   if want mac-x64; then say "Smoke test: macOS x64"; APP=$ROOT/$OUT/mac/Laki.app bash scripts/pack-smoke.sh "$T/laki-smoke-x64"; fi
   # the memory budget (scripts/mem.ts: package.json's lakiMem, 10% allowed) on this Mac's own build, in a demo world
   HOSTMAC=$([ "$(uname -m)" = arm64 ] && echo mac-arm64 || echo mac)
+  linuxWait # Docker done first: its load would weigh on the memory samples
   if [ "${LAKI_SKIP_MEM:-}" = 1 ]; then
     printf '\n\033[1;31m!!! LAKI_SKIP_MEM=1: the memory budget is NOT checked (npm run mem)\033[0m\n\n'
   elif [ -d "$ROOT/$OUT/$HOSTMAC/Laki.app" ]; then
@@ -360,22 +396,9 @@ if [ ${#MAC[@]} -gt 0 ]; then
   fi
 fi
 
-# both Linux arches at once, each in its own Docker run and folder (dist/linux-<arch>: its AppImage, its feed, its log)
-LIN=()
-for a in arm64 x64; do want "linux-$a" && LIN+=("$a"); done
-if [ ${#LIN[@]} -gt 0 ]; then
-  say "Linux ${LIN[*]} (Docker, at once: each AppImage and its smoke test, the tests on arm64: native here; logs in dist/linux-<arch>.log)"
-  lp=()
-  for a in "${LIN[@]}"; do
-    rm -rf "dist/linux-$a" && mkdir -p "dist/linux-$a"
-    (ARCH=$a TESTS=$([ $a = arm64 ] && echo 1 || echo 0) LINUX_OUT=$ROOT/dist/linux-$a bash scripts/linux.sh > "dist/linux-$a.log" 2>&1) & lp+=($!)
-  done
-  failed=
-  for i in "${!LIN[@]}"; do wait "${lp[$i]}" || failed+=" ${LIN[$i]}"; done
-  for a in "${LIN[@]}"; do echo "--- Linux $a"; tail -15 "dist/linux-$a.log"; done
-  [ -z "$failed" ] || die "the Linux build failed:$failed (dist/linux-<arch>.log): no release"
-  for a in "${LIN[@]}"; do cp "dist/linux-$a/Laki-$V-$([ $a = x64 ] && echo x86_64 || echo arm64).AppImage" "dist/linux-$a/"*-linux*.yml "$OUT/"; done
-fi
+# no Mac build: Linux now; with one, it started as signing did
+linuxStart
+linuxWait
 
 say "Release files"
 (cd "$OUT" && ls -lh $(files "$V"))

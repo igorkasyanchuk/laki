@@ -79,6 +79,18 @@ test("release.sh: the audit and Laki AI's evals beside the tests, judged after t
   }
   assert.ok(release.indexOf('[ ${#bg[@]} = 0 ] || wait') > tests && release.indexOf('[ ${#bg[@]} = 0 ] || wait') < release.indexOf('say "Version"'), 'waited for before the version moves')
   assert.match(release, /LINUX_OUT=\$ROOT\/dist\/linux-\$a bash scripts\/linux\.sh > "dist\/linux-\$a\.log" 2>&1\) & lp\+=\(\$!\)/)
+  // Linux in the background as macOS signing begins (after test:ui and the sheet), waited for before npm run mem; a
+  // failure on the way stops it (the EXIT trap), its containers by name
+  const sign = release.indexOf('npx electron-builder --mac dmg zip')
+  assert.ok(release.indexOf('npm run test:sheet') < release.indexOf('  linuxStart #') && release.indexOf('  linuxStart #') < sign, 'started after the sheet, before signing')
+  assert.ok(sign < release.indexOf('  linuxWait #') && release.indexOf('  linuxWait #') < release.indexOf('npm run mem ||'), 'waited for before mem')
+  assert.match(release, /trap 'linuxStop; undo' EXIT/)
+  assert.match(release, /docker kill "laki-release-\$a-\$\$"/)
+  assert.match(release, /LINUX_NAME=laki-release-\$a-\$\$ /)
+  assert.match(readFileSync(join(root, 'scripts/linux.sh'), 'utf8'), /docker run --rm --name "\$\{LINUX_NAME:-laki-linux-\$ARCH-\$\$\}"/)
+  assert.ok(release.indexOf('linuxStart\nlinuxWait\n') > release.indexOf('npm run mem ||'), 'no Mac build: Linux after the Mac part')
+  // the first load's size, right after the build, as dmg.sh
+  assert.ok(release.indexOf('npm run build\n') < release.indexOf('npm run size ||') && release.indexOf('npm run size ||') < release.indexOf('npm run test:ui ||'), 'size after the build')
   assert.match(readFileSync(join(root, 'scripts/linux.sh'), 'utf8'), /OUT=\$\{LINUX_OUT:-\$ROOT\/dist\/linux\}/)
 })
 
