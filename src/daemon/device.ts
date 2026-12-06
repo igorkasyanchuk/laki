@@ -108,20 +108,26 @@ const veiled = (w: Win) => (hiding() && LAKI.test(w.app) ? { ...w, title: '' } :
 
 // an app's window by its name: that app's frontmost, else the first whose app or title has it in
 const windowMatch = (all: Win[], app: string) => all.find(x => x.app.toLowerCase() === app.toLowerCase()) ?? all.find(x => x.app.toLowerCase().includes(app.toLowerCase()) || x.title.toLowerCase().includes(app.toLowerCase()))
-// the window a shot of app would take now (main.ts windowAsk names it to the user); none: unknown (no list, no match)
-export const windowFor = (app: string) => windows().then(({ rec, wins }) => (rec ? windowMatch(wins.map(veiled), app) : undefined), () => undefined)
+const NO_REC = "Laki can't see other apps' windows: System Settings › Privacy & Security › Screen & System Audio Recording, turn Laki on, then quit and open Laki again"
+// the window a shot of app takes: by its id when main.ts windowAsk asked about that one (win: the daemon's, never the
+// caller's), gone since then an error, never another; else matched now. named: by its app's name (windowMatch's first
+// branch), which Always may hold for; a title's match is asked about every time
+export async function windowFor(app: string, win?: number) {
+  const { rec, wins } = await windows()
+  if (!rec) throw new Error(NO_REC)
+  const all = wins.map(veiled) // a private workspace's name in Laki's title is never matched either
+  const w = win === undefined ? windowMatch(all, app) : all.find(x => x.id === win)
+  if (!w) throw new Error(win === undefined ? `no window of ${app} on screen (laki screen windows lists them)` : `the window of ${app} you were asked about closed: nothing taken`)
+  return { ...w, named: w.app.toLowerCase() === app.toLowerCase() }
+}
 
-export async function device(p: { op: string; app?: string; x?: unknown; y?: unknown; x2?: unknown; y2?: unknown; text?: string; ws?: string }) {
+export async function device(p: { op: string; app?: string; x?: unknown; y?: unknown; x2?: unknown; y2?: unknown; text?: string; ws?: string; win?: number }) {
   const op = p.op as (typeof DEVICE_OPS)[number]
   if (!DEVICE_OPS.includes(op)) throw new Error(`screen: ${p.op}? one of ${DEVICE_OPS.join(', ')}`)
   const app = p.app?.trim()
   if (op === 'windows') return (await windows()).wins.map(veiled).map(({ id, app, title, width, height }) => ({ id, app, title, width, height }))
   if (op === 'shot' && app) {
-    const { rec, wins } = await windows()
-    const all = wins.map(veiled) // a private workspace's name in Laki's title is never matched either
-    if (!rec) throw new Error("Laki can't see other apps' windows: System Settings › Privacy & Security › Screen & System Audio Recording, turn Laki on, then quit and open Laki again")
-    const w = windowMatch(all, app)
-    if (!w) throw new Error(`no window of ${app} on screen (laki screen windows lists them)`)
+    const w = await windowFor(app, p.win)
     if (hiding() && LAKI.test(w.app)) throw new Error("Laki's own window, while Recording mode hides private workspaces: no screenshot")
     const s = await shot('screencapture', f => ['-x', '-o', '-l', String(w.id), f], e => `screencapture: ${said(e)}. Laki needs Screen Recording: System Settings › Privacy & Security`, async () => w, p.ws)
     return { path: s.path, app: w.app, title: w.title, width: w.width, height: w.height }

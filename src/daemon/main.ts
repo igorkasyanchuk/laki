@@ -559,7 +559,7 @@ const api = {
   prFiles: (p: { ws: string }) => prMod.prFiles(p.ws),
   prViewed: (p: In<typeof prMod.prViewed>) => prMod.prViewed(p),
   run: (p: { ws: string; script?: string; caller?: { ws?: unknown; tab?: unknown } }) => core.runDev(p.ws, p.script, core.callerAgent(p.caller)), // an agent's: its tab.new the agent's
-  device: async (p: In<typeof device>) => (await windowAsk(p), device({ ...p, ws: core.agentCaller((p as Params).from) })), // ws: an agent's picture in its own workspace's images/ (wrapBox.ts) // laki screen's: the iOS Simulator and apps' windows; an agent's look at a window asks you first
+  device: async (p: In<typeof device>) => device({ ...p, win: await windowAsk(p), ws: core.agentCaller((p as Params).from) }), // win: the window asked about, set here only; ws: an agent's picture in its own workspace's images/ (wrapBox.ts) // laki screen's: the iOS Simulator and apps' windows; an agent's look at a window asks you first
   sim: p => sim(p), // the side panel's Simulator: iOS Simulators and Android (adb) devices
   cloudflared: (p: { ws?: string }) => remoteMod.cloudflared(p),
   aiCredits: () => aiCredits(), // Usage's OpenRouter part: credits left, the key's spend
@@ -1744,19 +1744,21 @@ async function windowAsk(p: Params) {
   const app = String(p.app ?? '').trim()
   if (!by || !(p.op === 'windows' || (p.op === 'shot' && app))) return
   if (core.state.settings?.recording) throw new Error("an agent can't see other apps' windows in Recording mode: it's the user's (ask them)")
-  // the window it would take, named by its app and title (a name matches a title too: "e" is any window with an e in it)
-  // ponytail: the shot matches again as it's taken; a window opened in between can be the one
+  // the window it would take, named by its app and title (a name matches a title too: "e" is any window with an e in it);
+  // the shot takes that one by its id (device.ts windowFor). Always holds for an app matched by its name, not a title
   const w = p.op === 'shot' ? await windowFor(app) : undefined
   const name = (w?.app ?? app).slice(0, 80)
   const key = `${by}>${p.op === 'windows' ? '' : name.toLowerCase()}`
-  if (windowOk.has(key)) return
+  const holds = p.op === 'windows' || !!w?.named
+  if (holds && windowOk.has(key)) return w?.id
   if (!core.clients.size) throw new Error("an agent sees other apps' windows once the user allows it in Laki's window, and it isn't open: ask them")
   const agent = core.state.tabs.find(t => t.id === fromTab(p.from))?.name ?? 'An agent'
   const ws = core.state.workspaces.find(w => w.id === by)?.name ?? by
   const target = p.op === 'windows' ? 'list the windows on your screen' : `take a screenshot of ${name}'s window${w?.title ? ` "${w.title.slice(0, 80)}"` : ''}`
   const how = await answered({ ev: 'toolAsk', req: randomBytes(8).toString('hex'), cross: 'window', agent, from: ws, to: p.op === 'windows' ? '' : name, target, text: p.op === 'windows' ? "Each window's app and title." : `What it shows now, as a picture the agent reads.`, ws: by, tab: fromTab(p.from) })
-  if (how === 'always') windowOk.add(key)
-  else if (how !== 'once') throw new Error(`${target}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
+  if (how !== 'once' && how !== 'always') throw new Error(`${target}: ${how === 'deny' ? 'the user said no' : 'no answer from the user'}`)
+  if (how === 'always' && holds) windowOk.add(key)
+  return w?.id
 }
 
 // an agent's command in a new terminal tab (tabNew's cmd): it runs as you, past the agent's own permission prompts, so

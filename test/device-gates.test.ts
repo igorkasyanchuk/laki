@@ -3,7 +3,7 @@
 // from a sandboxed agent (boxNo); a phone on USB is never an agent's (an emulator is). Recording mode hides Laki's own
 // window's title and screenshot from everyone (device.ts). The screen's windows come from a fake osascript: never the Mac's
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, until } from './helpers.ts'
@@ -35,10 +35,13 @@ test("device, sim: an agent's look at another app's window asks the user, none s
     await rig.rpc('widgetToolAnswer', { req: ask.req, allow })
     return [ask, await going.then(r => r, e => new Error(String(e.message)))] as const
   }
-  let [ask, got] = await asked(rig.rpc('device', { op: 'shot', app: 'Notes', from }), 'deny')
-  assert.match(ask.target, /screenshot of Notes's window/)
-  assert.equal(ask.to, 'Notes')
-  assert.match(String((got as Error).message), /the user said no/)
+  let [ask, got]: readonly [{ target: string; to: string }, unknown] = [{ target: '', to: '' }, undefined]
+  if (mac) {
+    ;[ask, got] = await asked(rig.rpc('device', { op: 'shot', app: 'Notes', from }), 'deny')
+    assert.match(ask.target, /screenshot of Notes's window/)
+    assert.equal(ask.to, 'Notes')
+    assert.match(String((got as Error).message), /the user said no/)
+  } else await assert.rejects(rig.rpc('device', { op: 'shot', app: 'Notes', from }), /macOS only/, 'no window to name: never asked')
   ;[ask, got] = await asked(rig.rpc('device', { op: 'windows', from }), 'always')
   assert.match(ask.target, /list the windows on your screen/)
   if (mac) assert.deepEqual((got as { app: string }[]).map(w => w.app), ['Notes', 'Laki'])
@@ -47,11 +50,13 @@ test("device, sim: an agent's look at another app's window asks the user, none s
   if (mac) assert.equal((await rig.rpc('device', { op: 'windows', from })).length, 2)
   else await rig.rpc('device', { op: 'windows', from }).catch(() => {})
   assert.equal(app.events.filter(m => m.ev === 'toolAsk').length, n, 'not asked again')
-  ;[ask, got] = await asked(rig.rpc('device', { op: 'shot', app: 'Laki', from }), 'deny')
-  assert.equal(ask.to, 'Laki')
-  // a name that matches a title: the card names the window it would take, its app and title
-  ;[ask, got] = await asked(rig.rpc('device', { op: 'shot', app: 'groc', from }), 'deny')
-  if (mac) assert.deepEqual([ask.to, ask.target], ['Notes', `take a screenshot of Notes's window "groceries"`])
+  if (mac) {
+    ;[ask, got] = await asked(rig.rpc('device', { op: 'shot', app: 'Laki', from }), 'deny')
+    assert.equal(ask.to, 'Laki')
+    // a name that matches a title: the card names the window it would take, its app and title
+    ;[ask, got] = await asked(rig.rpc('device', { op: 'shot', app: 'groc', from }), 'deny')
+    assert.deepEqual([ask.to, ask.target], ['Notes', `take a screenshot of Notes's window "groceries"`])
+  }
 
   // Recording mode: an agent's look refused (Always or not); yours shows Laki's own window without its title, no picture
   await rig.rpc('wsSet', { id: one.id, private: true })
@@ -76,4 +81,56 @@ test("device, sim: an agent's look at another app's window asks the user, none s
     () => {},
     e => assert.doesNotMatch(String(e.message), /phone on USB/, 'yours: any'),
   )
+})
+
+test("an agent's shot takes the window it was asked about: one opened or closed in between changes nothing; Always holds for an app's name, not a title", { skip: process.platform !== 'darwin' && 'windows(): macOS only' }, async t => {
+  const rig = await fresh(t)
+  const bin = join(rig.home, 'bin')
+  mkdirSync(bin, { recursive: true })
+  const wins = (w: object[]) => writeFileSync(join(rig.home, 'wins.json'), JSON.stringify({ rec: true, wins: w }))
+  const win = (id: number, app: string, title = '') => ({ id, app, title, width: 10, height: 10 })
+  wins([win(1, 'Notes', 'groceries')])
+  writeFileSync(join(bin, 'osascript'), '#!/bin/sh\ncat "$HOME/wins.json"\n', { mode: 0o755 })
+  writeFileSync(join(bin, 'screencapture'), '#!/bin/sh\necho "$@" >> "$HOME/shots"\nfor a; do f="$a"; done\nprintf png > "$f"\n', { mode: 0o755 })
+  const shots = () => readFileSync(join(rig.home, 'shots'), 'utf8').trim().split('\n')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const from = { ws: one.id, tab: (await until(() => rig.tab(one.id))).id }
+  const app = await connect(rig)
+  t.after(() => app.ws.close())
+  const asks = () => app.events.filter(m => m.ev === 'toolAsk' && m.cross === 'window')
+  const shot = async (word: string, allow: string, meanwhile?: () => void) => {
+    const going = rig.rpc('device', { op: 'shot', app: word, from }).then(r => r, e => new Error(String(e.message)))
+    const ask = await until(() => asks().find(m => !m.seen), 'asked', 30000)
+    ask.seen = true
+    meanwhile?.()
+    await rig.rpc('widgetToolAnswer', { req: ask.req, allow })
+    return going
+  }
+  // a title's match (groc: Notes' "groceries"); an app called Groc opens before the yes, which a match now would take
+  const r = await shot('groc', 'always', () => wins([win(3, 'Groc'), win(1, 'Notes', 'groceries')]))
+  assert.equal(r.app, 'Notes')
+  assert.match(shots().at(-1)!, /-l 1 /, 'the window asked about, by its id')
+  // Always on a title's match holds for nothing: asked again
+  wins([win(1, 'Notes', 'groceries')])
+  const n = asks().length
+  await shot('groc', 'once')
+  assert.equal(asks().length, n + 1, 'asked again')
+  // the window closes before the yes and another of that app opens: an error, nothing taken
+  const before = shots().length
+  const gone = await shot('Notes', 'once', () => wins([win(4, 'Notes', 'other')]))
+  assert.match(String((gone as Error).message), /the window of Notes you were asked about closed/)
+  assert.equal(shots().length, before, 'no picture of another window')
+  // by the app's name, Always: not asked again; the shot takes that app's window as it is then
+  wins([win(1, 'Notes', 'groceries')])
+  await shot('Notes', 'always')
+  const m = asks().length
+  wins([win(5, 'Notes', 'new')])
+  assert.equal((await rig.rpc('device', { op: 'shot', app: 'Notes', from })).title, 'new')
+  assert.equal(asks().length, m, 'not asked again')
+  assert.match(shots().at(-1)!, /-l 5 /)
+  // a caller's own win is never taken: the daemon sets it
+  wins([win(1, 'Notes', 'groceries'), win(6, 'Secret', 'x')])
+  assert.equal((await rig.rpc('device', { op: 'shot', app: 'Notes', win: 6, from })).app, 'Notes')
+  assert.equal((await rig.rpc('device', { op: 'shot', app: 'Notes', win: 6 })).app, 'Notes', "the user's own too")
 })

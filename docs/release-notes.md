@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- An agent's screenshot of another app's window takes the very window you allowed, never one opened since; Always holds for an app named by its name, not a window found by its title
+
 ## 0.80.0 · Dec 6, 2026
 
 - 14 more terminal fonts built in, Omarchy's among them (iA Writer Mono, Cascadia Mono, Noto Sans Mono, DejaVu Sans Mono, Commit Mono, Monaspace Neon, Maple Mono…), and Nerd Fonts' icons draw in every font: a prompt's powerline arrows and file icons, with no Nerd Font to install

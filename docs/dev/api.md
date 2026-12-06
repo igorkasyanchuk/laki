@@ -582,7 +582,8 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   back; windows; tap, swipe, type, describe through `idb ui … --udid <booted> --` (on PATH: the user's install, as
   cloudflared; Settings › Agent skill says, `doctor`'s `idb`). FROM, AGENT_OWN: an agent's windows or app shot is asked
   in the app first (main.ts `windowAsk`, `cross: 'window'`: once, Always for that app from that workspace until a restart,
-  Deny), refused in Recording mode and from a sandboxed agent (`boxNo`); with something private in Recording mode Laki's
+  Deny; Always only for a word that is the app's name, a title's match asks every time); the shot then takes the window
+  asked about by its id (`windowFor(app, win)`: `win` set by main.ts after the ask, never the caller's; closed: an error), refused in Recording mode and from a sandboxed agent (`boxNo`); with something private in Recording mode Laki's
   own windows lose their title and give no shot to anyone (`hiding`, `veiled`). `sim`: FROM, AGENT_OWN, an agent's never
   a phone on USB (`android:` not `emulator-<n>`: agentNo);
 - clean-up: `archivedTidy` (hourly and at start: archived workspaces past `settings.archivedDays` dropped as `wsRm`
