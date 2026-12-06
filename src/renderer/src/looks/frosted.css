@@ -30,23 +30,21 @@
 [data-look='frosted'] .app[data-dz].rail-on .sidebar { border-radius: 0 var(--f-r) var(--f-r) 0; } /* its left edge kept: a hairline between the rail and the list, one panel still */
 /* that hairline from the panels' top down (styles.css' .electron .rail) */
 [data-look='frosted'] .app[data-dz].electron .rail::before { display: none; }
-/* macOS 26's sidebar: the rail and the list one glass panel the window's height, the traffic lights inside its top
-   (main/index.ts lights()), in the list's head row (the sidebar button, its tools: 40px), the rail's first icon under
-   them; alone (a page over the list, the list hidden, Terminals' strip on the right) its own panel. Terminals' strip
-   on the left too, its first button at the rail's */
-[data-look='frosted'] .app[data-dz].electron .rail { padding-top: calc(41px + var(--sp-3)); }
-[data-look='frosted'] .app[data-dz].electron.rail-on .side-head { margin-bottom: var(--sp-2); }
-[data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left { padding-top: 41px; }
+/* the Mac app: the rail a card of its own under the traffic lights' row (main/index.ts lights(), --lights-h), as the
+   Cards designs' top row, so no edge or corner meets the window's buttons; the list, Terminals' strip or a page beside
+   it starts past them (--f-clear: 80px from the window's edge, the lights end at 74px), each its own rounded panel, its
+   head row level with the lights */
+[data-look='frosted'] .app[data-dz].electron { --f-clear: max(var(--f-gap), calc(80px - var(--f-gap) - var(--rail-w, 68px))); }
+[data-look='frosted'] .app[data-dz].electron .rail { margin-top: calc(var(--lights-h) - var(--f-gap)); padding-top: var(--sp-4); border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
+[data-look='frosted'] .app[data-dz].electron.rail-on .side-head { margin-bottom: var(--sp-2); padding-left: var(--sp-3); }
+[data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left { padding-top: calc(var(--lights-h) - var(--f-gap) + var(--sp-4)); } /* its first button level with the rail's */
 [data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left .strip-drag { height: var(--sp-1); margin-bottom: 0; }
 /* every page's first row on that line too (the Board's columns, the Calendar's bar, My Desk's tabs), as the AI page's
    and Notes' (no padding of their own): 3px of room for a focus ring there (the page scrolls, so it clips), the body
    that much higher */
 [data-look='frosted'] .app[data-dz].electron.list-off .page-body { margin-top: -3px; padding-top: 3px; }
-[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right) .sidebar { border-left-color: transparent; }
-/* Terminals' and Browsers' strip beside the rail: the same, its left edge a line (a background: the strip scrolls, a
-   pseudo-element would go with it) */
-[data-look='frosted'] .app[data-dz].electron.rail-on.strip-left .side-strip { border-left-color: transparent; background: linear-gradient(var(--f-edge), var(--f-edge)) 0 41px / 1px 100% no-repeat border-box, var(--side); }
-[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right) .sidebar::before { content: ''; position: absolute; top: 40px; left: -1px; bottom: 0; width: 1px; background: var(--f-edge); pointer-events: none; }
+[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .sidebar, [data-look='frosted'] .app[data-dz].electron.rail-on.strip-left .side-strip { margin-left: var(--f-clear); border-radius: var(--f-r); }
+[data-look='frosted'] .app[data-dz].electron.rail-on.list-off:not(.strip-left) .main { margin-left: var(--f-clear); }
 [data-look='frosted'] .app[data-dz]:is(.list-off, .strip-right) .rail { border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
 [data-look='frosted'] .app[data-dz] .side-strip { border: 1px solid var(--f-edge); background: var(--side); box-shadow: inset 0 1px 0 var(--f-hi); } /* Terminals' and Browsers' strip: the rail's panel goes on (left), or a panel of its own (right) */
 [data-look='frosted'] .app[data-dz].strip-left .side-strip { border-radius: 0 var(--f-r) var(--f-r) 0; } /* its left edge kept, as the sidebar's */
@@ -108,6 +106,7 @@
   [data-look='frosted'].glass .app[data-dz] :is(.rail, .sidebar, .side-strip) { --f-r: var(--rs, calc(var(--r-window) - var(--sp-2))); box-shadow: inset 0 1px 0 var(--f-hi), var(--lift-2); }
   [data-look='frosted'].glass .app[data-dz].rail-on:not(.list-off, .strip-right) .rail { clip-path: inset(-48px 0 -48px -48px); }
   [data-look='frosted'].glass .app[data-dz].rail-on :is(.sidebar, .side-strip.left) { clip-path: inset(-48px -48px -48px 0); }
+  [data-look='frosted'].glass .app[data-dz].electron.rail-on:not(.list-off, .strip-right) :is(.rail, .sidebar, .side-strip.left) { clip-path: none; } /* the Mac app's: cards apart */
   [data-look='frosted'].glass:not(.vibrant) .app[data-dz] :is(.rail, .sidebar, .side-strip) { backdrop-filter: blur(var(--sp-6)) saturate(1.6); }
     /* a page's head (Scheduled tasks, Settings…) on that see-through main area: no band of its own (glass' edge-blur is a
        solid panel, styles.css), only its words: nothing scrolls under it */

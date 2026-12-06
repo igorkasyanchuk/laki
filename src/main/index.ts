@@ -452,7 +452,7 @@ const sysBarFile = () => join(app.getPath('userData'), 'system-title-bar')
 const ownHead = () => !mac && !existsSync(sysBarFile())
 type WinAt = { x: number; y: number; width: number; height: number; max?: boolean; full?: boolean; float?: boolean; light?: boolean }
 let float = false // the Frosted design (glass IPC), kept beside the bounds: the first frame needs it, before the renderer has the settings
-// T18: Frosted's traffic lights centered in its sidebar panel's top row (LIGHTS_H tall: looks/frosted.css --lights-h,
+// T18: Frosted's traffic lights centered in the title row over the rail's card (LIGHTS_H tall: looks/frosted.css --lights-h,
 // whose corner radius follows from it), the panel 8 in from the window's edge; else centered in the 40px sidebar header
 const LIGHTS_H = 40
 const lights = () => (float ? { x: 8 + 14, y: 8 + LIGHTS_H / 2 - 8 } : { x: 14, y: 13 }) // the buttons 16 tall: y 20

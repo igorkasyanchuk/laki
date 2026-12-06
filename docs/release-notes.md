@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: the rail sits under the window's buttons and the list is a card of its own, so no edge runs through them
 - The island's card has Explain (?) on a command ask, and its pill shows the workflows running, amber when one asks you
 - A three-finger swipe on the trackpad goes back and forward, as ⌘[ and ⌘]; the full review's Keys menu lists Space, Quick Look
 - The full review's ⌘F counts the word in each file's row, and Matching files only narrows the list to those files
