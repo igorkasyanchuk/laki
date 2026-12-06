@@ -58,7 +58,9 @@ agents call* (SettingsAgents.tsx `AgentCalls`). Tested in `test/tool-days.test.t
   death), `suspects` at an uncaught error (`safeCrash`: what `safeSeen` saw in the 10 s before: an extension's fetch
   (widgetRun) or handler (widgetEvents' handle), a running workflow run (flowTick), a task's run (runSchedule)). The
   last 3 all neither alive nor clean: `safe { since, suspects }`, kept in the file until the user leaves it (a restart
-  doesn't end it), in the view as `safe`. While safe, these return at once: `widgetRun`, `widgetTick`, `factsTick`,
+  doesn't end it), in the view as `safe`. A daemon that lives on: the `CRASH_N`th (3) uncaught error with a suspect
+  within 5 minutes turns it on then (`safeCrash` true: main.ts logs it and sends the view); leaving starts the count over.
+  An uncaught error no longer saves the state at once (it may be half changed): its next save writes it. While safe, these return at once: `widgetRun`, `widgetTick`, `factsTick`,
   `widgetEvent`'s handlers and workflow starts (the event is still logged), `scheduleTick`, `eventTick`, `pendingTick`,
   `scheduleHook` (a webhook's tasks), `afterEnded` (a task after another's run),
   `flowTick` and `flowResume` (`resumeLater`: flowTick resumes once it's off), `scanPorts` (after `syncBranches` and
@@ -179,7 +181,8 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   when it names `LAKI_HOME=<this data folder>` (else kept: another build's). The worktrees (each worktree workspace's
   folder, then `git worktree prune` in its repo) and the data folder (but its `worktrees/` unless picked; Laki AI's
   Keychain items) go in main.ts' `shutdown` (`wipe`), after the sessions end (each killed terminal's exit, the pty host's
-  frames written out and the last log lines: 300 ms at most). The user's only, never remote;
+  frames written out and the last log lines: `stopGrace`, 1.5 s at most while terminals or agents end (agy prints its
+  resume id as it goes; `LAKI_SHUTDOWN_MS`, the rig's 300), else 300 ms). The user's only, never remote;
   `test/uninstall.test.ts`;
 - W10, a workflow shared as a clean file (shared/workflow.ts `flowPortable`, `portableInputs`, `portableFill`, `flowSummary`): `flowExport` (a workflow's ref: `{ name, id, text, changes, inputs }`: a header comment with the Laki, `PORTABLE_V` and the inputs; secrets by shared/secrets.ts' shapes (and any URL token) as `{{secret_n}}`, paths under the project's folder or home `{{root}}`-relative (no project's: the home folder's, `{{home}}`), a project's id or name `{{project}}`, a profile of Settings' in an `agent:` line `{{profile}}` with its agent kind; no name the file uses already), `flowImport` (`text`: its `name`, `inputs`, `summary`, `problems`; a parse problem throws `not a workflow Laki reads: …`; nothing saved or run), `flowImportSave` (`text`, `inputs`: each filled (a project's id: its name; a profile of that agent; a root and home a full path; one line each), parsed, saved as yours by its name's slug, then `flowPause` off: `imported: …`). The user's (AGENT_NO); a phone may export and read, not save (REMOTE_NO); the page's ⋯ › *Share…* and New › *Import…*, `laki flow export|import`;
 - `flowWaitEnd` (`id`, `act`: `continue` or `cancel`): a workflow run waiting for a time (W9, a wait block's `timer`) goes on now by pass, or stops; the user's and a phone's, never an agent's (AGENT_NO) nor an answer-level page's;

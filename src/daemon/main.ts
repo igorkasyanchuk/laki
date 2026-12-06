@@ -40,7 +40,7 @@ import * as shipMod from './ship.ts'
 import * as archiveMod from './archive.ts'
 import { dir, inRig } from './dir.ts'
 import { clockSet } from '../shared/clock.ts'
-import { safeCrash, safeLeave, safeOn, safeStart, safeStop } from './safe.ts'
+import { CRASH_N, safeCrash, safeLeave, safeOn, safeStart, safeStop, stopGrace } from './safe.ts'
 import * as scheduleMod from './schedule.ts'
 import * as hostsMod from './hosts.ts'
 import * as prMod from './pr.ts'
@@ -2338,8 +2338,9 @@ function shutdown(keep: unknown = false) {
   } catch (e) {
     log('keeping screens', e)
   }
-  const ends: Promise<unknown>[] = [] // what the exit waits for, 300 ms at most: the terminals' ends, the host's frames written out, the last log lines
+  const ends: Promise<unknown>[] = [] // what the exit waits for (stopGrace): the terminals' ends, the host's frames written out, the last log lines
   for (const s of core.sessions.values()) if (!kept || !(s.pty instanceof HostPty)) (s.exited || ends.push(new Promise(r => s.pty.onExit(r))), s.kill())
+  const grace = stopGrace(ends.length)
   ends.push(kept ? ptySent() : ptyGone().catch(() => {})) // a stop ends the terminals, the host's too: one still being connected to as well (dialed, told to quit)
   core.sessions.clear() // their exits aren't ones to act on (onExit)
   try {
@@ -2352,7 +2353,7 @@ function shutdown(keep: unknown = false) {
   if (!restoring && lockNow()?.pid === process.pid) rmSync(lockPath, { force: true }) // ours only: another daemon's (one that took it) stays
   server.close()
   for (const o of [process.stdout, process.stderr]) ends.push(new Promise(r => o.write('', r)))
-  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, 300))]).then(() => (uninstallMod.wipe(), backupMod.apply(), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
+  void Promise.race([Promise.all(ends), new Promise(r => setTimeout(r, grace))]).then(() => (uninstallMod.wipe(), backupMod.apply(), restoring && rmSync(lockPath, { force: true }), process.exit(0))) // B3: the data folder too, when Uninstall Laki said so; a restore's data moved in
 }
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
@@ -2360,5 +2361,7 @@ if (inRig()) process.on('SIGUSR2', () => ptyClose(true)) // a test's daemon only
 // a stdout or stderr whose reader is gone (a test's rig ended, laki serve | head): its lines dropped. Unheard, the EPIPE is an
 // uncaught error whose log line fails again: a loop at 100% CPU that never lets the daemon end
 for (const s of [process.stdout, process.stderr]) s.on('error', () => {})
-process.on('uncaughtException', e => (log('uncaught', e), flushSave(), core.troubled(e), safeCrash())) // R6: counted, in the view's trouble: the app's bar
-process.on('unhandledRejection', e => (log('unhandled', e), core.troubled(e), safeCrash()))
+// R6: counted, in the view's trouble: the app's bar. Not saved at once: the state may be half changed (its next save writes it)
+const crashed = () => safeCrash() && (log(`safe mode on: ${CRASH_N} uncaught errors in 5 minutes`), core.changed())
+process.on('uncaughtException', e => (log('uncaught', e), core.troubled(e), crashed()))
+process.on('unhandledRejection', e => (log('unhandled', e), core.troubled(e), crashed()))

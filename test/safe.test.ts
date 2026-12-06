@@ -1,7 +1,8 @@
 // Safe mode (daemon/safe.ts): three starts in a row that died young turn it on: the view says so with the suspects, a
 // due scheduled task doesn't run, Turn everything on runs it; two don't; a clean stop is no death; only you leave it
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, sleep, until } from './helpers.ts'
@@ -59,4 +60,28 @@ test("safe mode: two young deaths don't turn it on; Turn on without turns the su
   assert.equal(v.safe, undefined)
   assert.equal(v.schedules.find((s: any) => s.id === a.id).on, false, 'the suspect off')
   assert.equal((await runs(rig, a.id)).length, 0, 'so it never ran')
+})
+
+test('safe mode on a daemon that lives on: the third uncaught error with a suspect within 5 minutes turns it on; spread out or with none, not; the stop waits longer for exits only', async () => {
+  process.env.LAKI_HOME = mkdtempSync(join(tmpdir(), 'laki-safe-')) // this process's own: safe.ts reads its folder as it loads
+  const safe = await import('../src/daemon/safe.ts')
+  safe.safeStart(Date.now() - 3600e3) // an hour alive: past the young deaths' minute
+  assert.equal(safe.safeCrash(), false, 'no suspect: counts toward none')
+  safe.safeSeen({ kind: 'extension', id: 'bad', name: 'Bad' })
+  const now = Date.now()
+  assert.equal(safe.safeCrash(now - 6 * 60e3), false)
+  assert.equal(safe.safeCrash(now - 1000), false, 'the first fell out of the 5 minutes')
+  assert.equal(safe.safeCrash(now - 500), false)
+  assert.equal(safe.safeOn(), false)
+  assert.equal(safe.safeCrash(now), true, 'three within 5 minutes')
+  assert.deepEqual(safe.safeView()?.suspects, [{ kind: 'extension', id: 'bad', name: 'Bad' }])
+  assert.ok(JSON.parse(readFileSync(join(process.env.LAKI_HOME, 'starts.json'), 'utf8')).safe, 'kept for the next start')
+  assert.equal(safe.safeCrash(now), false, 'on already')
+  assert.equal(safe.safeLeave(), true)
+  assert.equal(safe.safeCrash(now), false, 'left: the count starts over')
+  delete process.env.LAKI_SHUTDOWN_MS
+  assert.equal(safe.stopGrace(0), 300, 'nothing ended: only the host and the log')
+  assert.equal(safe.stopGrace(2), 1500, "terminals' and agents' exits: 1.5 s")
+  process.env.LAKI_SHUTDOWN_MS = '50'
+  assert.equal(safe.stopGrace(1), 50)
 })

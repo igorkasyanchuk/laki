@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Safe mode turns on while Laki runs too, after an extension, workflow or task crashes it three times in five minutes; quitting gives agents a moment longer to end cleanly
 - An agent's screenshot of another app's window takes the very window you allowed, never one opened since; Always holds for an app named by its name, not a window found by its title
 
 ## 0.80.0 · Dec 6, 2026

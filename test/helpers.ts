@@ -183,6 +183,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     LAKI_PR_SCAN_MS: '500',
     LAKI_STAT_SCAN_MS: '300',
     LAKI_RESTORE_GAP: '0', // a restart's tabs all at once (restart.test.ts tries the queue)
+    LAKI_SHUTDOWN_MS: '300', // a stop's wait for its terminals' ends: the 300 ms tests had, not the app's 1.5 s
     NODE_COMPILE_CACHE: compileCache(),
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 't',
