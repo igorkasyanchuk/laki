@@ -2011,7 +2011,9 @@ export function SettingsPage(p: {
                     </label>
                   ))}
               </div>
+              <div className="theme-find-bar">{/* sticky: a scroll-state container (looks/frosted.css: glass once stuck) */}
               <input type="search" className="theme-find" value={themeQ} placeholder={`Find a theme by name, game or film (${THEMES.length})`} spellCheck={false} onChange={e => setThemeQ(e.target.value)} />
+              </div>
               {!shownThemes.length && <div className="muted small">No theme called “{themeQ.trim()}”.</div>}
               {(
                 [

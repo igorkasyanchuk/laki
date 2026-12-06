@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: Settings' theme search turns to glass once the themes scroll under it
 - Frosted reaches extensions, starters, Watch, a project's page and the schedule's stats; a tab's own window is glass on a Mac
 - Frosted: the rail sits under the window's buttons and the list is a card of its own, so no edge runs through them
 - The island's card has Explain (?) on a command ask, and its pill shows the workflows running, amber when one asks you
