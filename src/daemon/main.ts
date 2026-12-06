@@ -75,7 +75,7 @@ import { checkAgain, checkStop, checkTidy, goalClear, goalSet, proofShot } from 
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
 import { alertAnswer, alertMacOnly, alertShow, alertsLoad, alertsSeen, noticesTo } from './alerts.ts'
-import { capRaises, capTick } from './cap.ts'
+import { capRaises, capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, setHeadless, setWrapper, wrapping } from './keychain.ts'
 import { envNames, envPreWrap } from './envKeys.ts'
@@ -501,6 +501,7 @@ const api = {
   reviewMark: (p: In<typeof reviewMark>) => reviewMark(p), // R11: Since I reviewed's mark, the user's
   baseBranches: (p: { ws: string }) => filesMod.baseBranches(p.ws), // Changes' base menu
   wsBase: (p: In<typeof filesMod.wsBase>) => filesMod.wsBase(p),
+  wsCapRaise: (p: In<typeof wsCapRaise>) => wsCapRaise(p), // Needs you's Raise +$n and Continue on a workspace over its cap or today's (cap.ts)
   files: (p: { ws: string; project?: string; ignored?: boolean; under?: string }) => filesMod.files(p.ws, p.project, { ignored: p.ignored === true, ...(typeof p.under === 'string' && { under: p.under }) }),
   fileNew: (p: In<typeof filesMod.fileNew>) => filesMod.fileNew(p),
   fileRead: (p: In<typeof filesMod.fileRead>) => filesMod.fileRead(p),

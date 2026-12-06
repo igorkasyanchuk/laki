@@ -1025,7 +1025,7 @@ count (Grok's and OpenCode's price; agy's no cost: no price); `{ tokens, cost }`
 prompts, the fixtures' models all priced (`test/fixtures/transcripts`), a re-price of a kept day (`PRICE_OWN` changed), a
 subagent and a spawned codex thread (`test/fixtures/transcripts`), a fork's copy once over a restart.
 A workspace's spend cap (`daemon/cap.ts`; `Workspace.cap` as `Cap` `{ usd?, tokens? }`, `{}` none; unset: its first agent
-tab's profile's `cap`, else its project's: `capOf`; `capParse`: a number or `$5`, `2M tokens`; `wsNew`'s and `laki new`'s
+tab's profile's `cap`, else its project's, else `Settings.cap`, the default (Settings › Notifications): `capOf`; `capParse`: a number or `$5`, `2M tokens`; `wsNew`'s and `laki new`'s
 `cap`, `wsSet`'s, `projectSet`'s, `presetSave`'s): `capView` sums its agent tabs' `meterView` usage (their subagents' and spawned threads' too), dollars of a priced
 chat and tokens of an unpriced one, `unpriced` the models with no price (the tip's *no price for …*: `capSpent`) (the view's `spend`: `share`, the larger part spent; `measured` false when nothing it
 has counts against it: *not measured*). `capTick` after each `meterTick`: at 80% one notice (`capTold`, reset as the cap
@@ -1034,7 +1034,15 @@ stopped*, *Remove the cap* (`alertShow`'s `mac`: those two refused to remote acc
 `alertAnswer`); each running agent turn gets Stop's Esc once as its tool call ends (claude's PostToolUse, `Runtime.inTool`
 from its PreToolUse, `capToolEnd`; another agent's, or a call past 60 s, at the tick). While over, `send` queues what it's
 given (`over: true`) and `deliver` holds the queue; `capSet` under the cap lets them go (`queueResume`). An agent may set a
-lower cap only (`capRaises`, main.ts' `agentNo`), never a project's or profile's; remote access at Answer only can't set
+lower cap only (`capRaises`, main.ts' `agentNo`), never a project's or profile's, nor `cap` or `dayCap` in settings
+(`AGENT_SETTINGS_NO`). The daily cap (`Settings.dayCap`, dollars; `capSettings` checks both as `settingsSet` saves):
+`dayTick` in `capTick` sums today's spend of every agent (meters.ts `todayView`); past it (plus `State.capDay.add`) it
+marks `State.capDay.over`, a notice with *Add $<cap> today* and a push, and each workspace with a turn running gets
+`capOver` with `capDay` and its turns stopped; `capOver()` is true for every workspace while it lasts, so sends queue.
+A new day, the cap gone or raised past today's spend lifts it (`dayLift`, `dayRaise`). `wsCapRaise { ws, usd, go? }`
+(API 264): Needs you's *Raise $5 and continue* on an agent card of a workspace over a dollar cap, the user's alone
+(gates.ts: agent no, remote Full): adds to today's when that's over, else to the workspace's own (`capSet`), then with
+`go`, once under, sends Continue to each tab that cap stopped (`held`, by the `capOver` it was for); remote access at Answer only can't set
 one (`WS_SET`, `NEW_KEYS`). A workflow's budget holds in its runs too: whichever ends first stops it. A closed
 tab's cost stays in the sum and the cost warning's: `Workspace.spentClosed`, added in core.ts `closeTab` (the daemon's,
 no call sets it), its `ClosedTab.spent` taken off again when ⇧⌘T resumes its chat (its meter counts it then); an

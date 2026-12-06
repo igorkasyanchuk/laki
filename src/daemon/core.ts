@@ -74,7 +74,7 @@ import { bgHold, bgHoldScan } from './bgHold.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
-import { capOver, capParse, capSet, capToolEnd, capView, costWarnParse, wsCost } from './cap.ts'
+import { capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, wsCost } from './cap.ts'
 import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, startPending } from './schedule.ts'
 import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
@@ -2644,7 +2644,7 @@ export function settingsSet(o: Settings, own = false) {
   if (o.aiEndpoint) o = { ...o, aiEndpoint: String(o.aiEndpoint.url ?? '').trim() ? { url: endpointOk(o.aiEndpoint.url), model: String(o.aiEndpoint.model ?? '').trim().slice(0, 200) } : undefined } // https, or http on this Mac; no credentials. No URL: none
   if ('termShell' in o && o.termShell !== state.settings?.termShell) o = { ...o, termShell: termShellOk(o.termShell) } // checked only as it changes: Settings sends every setting back, a shell gone since too
   if ('artifactHosts' in o) o = { ...o, artifactHosts: Array.isArray(o.artifactHosts) ? [...new Set(o.artifactHosts.filter(artHostOk).map(h => h.toLowerCase()))].slice(0, 200) : undefined } // S18: names on the internet only
-  if ('costWarn' in o) o = { ...o, costWarn: costWarnParse(o.costWarn) } // #3: dollars, or refused
+  o = capSettings(o) // #3: a cost warning's dollars; the default spend cap and the daily one (cap.ts), or refused
   if (o.pushAtMac !== undefined && o.pushAtMac !== 'hold' && o.pushAtMac !== 'push') throw new Error(`When I'm at the Mac: hold or push, not ${JSON.stringify(o.pushAtMac)}`)
   for (const [k, lo, hi] of [['pushAfter', 10, 3600], ['pushIdle', 30, 3600]] as const) if (o[k] !== undefined && !(Number.isInteger(o[k]) && o[k]! >= lo && o[k]! <= hi)) throw new Error(`${k}: whole seconds, ${lo} to ${hi}`)
   if ('backupEvery' in o && o.backupEvery !== undefined && o.backupEvery !== 'off' && o.backupEvery !== 'weekly') throw new Error(`Back up: weekly or off, not ${JSON.stringify(o.backupEvery)}`)

@@ -6,11 +6,17 @@
 // access at Answer only can't change it (wsSet's keys) nor pick a choice that raises it (alerts.ts' mac). A workflow's
 // own budget holds in its runs too: whichever ends first stops it. core.ts imports it; capTick runs after meterTick.
 // A closed tab's cost stays in the sum (Workspace.spentClosed, core.ts closeTab; tokens of an unpriced one don't).
+// Settings.cap: the cap of a workspace with none of its own, its profile's or its project's. Settings.dayCap: today's
+// spend of every agent (meters.ts todayView) past it marks each workspace with a turn running over (capDay) and holds
+// every send, until tomorrow or you add to today's (wsCapRaise, the notice's choice). wsCapRaise: Needs you's Raise and
+// Continue, the user's alone (gates.ts)
 // ponytail: a host's tabs aren't metered
 import { type Cap, type CapView, capSpent, capText, COST_WARN, type CostLevel, type CostWarn, type Project, type Tab, type TabView, type Workspace } from '../shared/types.ts'
 import { alertShow } from './alerts.ts'
-import { changed, findWs, input, log, presetOf, queueResume, rtOf, save, sessions, state, wsLog } from './core.ts'
-import { meterView } from './meters.ts'
+import { now as clock } from '../shared/clock.ts'
+import { changed, findWs, input, log, presetOf, queueResume, rtOf, save, send, sessions, state, wsLog } from './core.ts'
+import { meterView, todayView } from './meters.ts'
+import { dayOf } from './share.ts'
 import { flowPhone } from './phone.ts'
 
 const WARN = 0.8
@@ -48,7 +54,7 @@ export function capParse(v: unknown): Cap {
 // the cap that holds: its own ({}: none), its first agent's profile's, its project's
 export function capOf(w: Workspace, tabs?: readonly (Tab | TabView)[], proj?: Project): Cap | undefined {
   const list = tabs ? tabs.filter(t => t.kind === 'agent') : agents(w)
-  const c = w.cap ?? list.map(t => presetOf(t)?.cap).find(some) ?? (proj ?? state.projects.find(p => p.id === w.project))?.cap
+  const c = w.cap ?? list.map(t => presetOf(t)?.cap).find(some) ?? (proj ?? state.projects.find(p => p.id === w.project))?.cap ?? state.settings?.cap
   return some(c) ? c : undefined
 }
 // what its agents spent against it; share: the larger part of it spent (none: nothing measured against it)
@@ -69,7 +75,9 @@ export function capView(w: Workspace, tabs?: readonly TabView[], proj?: Project)
   const parts = [cap.usd && priced ? usd / cap.usd : undefined, cap.tokens && counted ? tokens / cap.tokens : undefined].filter((x): x is number => x !== undefined)
   return { cap, ...(priced && { usd: Math.round(usd * 100) / 100 }), ...(counted && { tokens }), measured: parts.length > 0, ...(parts.length && { share: Math.max(...parts) }), ...(none.size && { unpriced: [...none] }) }
 }
-export const capOver = (ws?: string) => !!ws && !!state.workspaces.find(w => w.id === ws)?.capOver
+export const capOver = (ws?: string) => !!ws && (!!state.workspaces.find(w => w.id === ws)?.capOver || dayOver())
+const today = () => dayOf(clock())
+export const dayOver = () => !!state.capDay?.over && state.capDay.day === today()
 
 const nameOf = (w: Workspace) => w.name || w.id
 // Laki's own notice in its window (alerts.ts; Recording mode hiding the workspace refuses it: logged)
@@ -158,6 +166,7 @@ export function capTick() {
     }
     if (w.capOver) stopTurns(w)
   }
+  dayTick()
   costRead = state.settings?.contextMeter !== false || state.settings?.costs !== false // both off: meterTick read nothing, so turning one on later is a first read too
 }
 
@@ -171,8 +180,11 @@ function stopTurns(w: Workspace, now = Date.now()) {
     stop(t, w)
   }
 }
+// the tabs a cap stopped, by the over it was (Workspace.capOver): wsCapRaise's go sends Continue to this over's only
+const held = new Map<string, number>()
 function stop(t: Tab, w: Workspace) {
   stopped.set(t.id, w.capOver!)
+  held.set(t.id, w.capOver!)
   input(t.id, '\x1b')
   wsLog(w, `${t.name} stopped: over its spend cap`)
 }
@@ -204,6 +216,84 @@ function over(w: Workspace, v: CapView) {
       else if (a.choice === REMOVE) capSet(cur, {})
     })
     .catch(e => log(`ws ${w.id}: its cap's notice: ${(e as Error).message}`))
+}
+
+// Settings.dayCap against today's spend: over, each workspace with a turn running is marked (capDay) and stopped, a notice
+// with a choice and a push; a new day, a raise past it or the cap gone lifts it
+function dayTick() {
+  const day = today()
+  const cap = state.settings?.dayCap
+  if (state.capDay && (state.capDay.day !== day || !cap)) return dayLift()
+  if (!cap) return
+  const d = (state.capDay ??= { day })
+  const usd = todayView()?.cost ?? 0
+  const at = cap + (d.add ?? 0)
+  if (!d.over && usd >= at) {
+    d.over = Date.now()
+    save()
+    changed()
+    log(`today's spend $${usd.toFixed(2)}: over the daily cap ($${at})`)
+    const add = `Add $${cap} today`
+    const text = `Agents spent $${usd.toFixed(2)} today, your daily cap of $${at}: their turns are stopped, and what you send waits.`
+    flowPhone('Laki', undefined, 'is over its daily cap', text, 'Workspace')
+    void Promise.resolve(alertShow({ text, choices: [add, LEAVE] }, 'notice', 'Laki', undefined, [add]))
+      .then(a => a && 'choice' in a && a.choice === add && dayOver() && dayRaise(cap))
+      .catch(e => log(`the daily cap's notice: ${(e as Error).message}`))
+  }
+  if (!d.over) return
+  for (const w of state.workspaces)
+    if (!w.archived && !w.capOver && agents(w).some(t => rtOf(t.id).status === 'running')) (w.capOver = d.over), (w.capDay = true), save(), changed()
+  for (const w of state.workspaces) if (w.capDay && w.capOver) stopTurns(w)
+}
+function dayLift() {
+  state.capDay = undefined
+  for (const w of state.workspaces) if (w.capDay) lift(w)
+  save()
+  changed()
+}
+function dayRaise(usd: number) {
+  const d = (state.capDay ??= { day: today() })
+  d.add = Math.round(((d.add ?? 0) + usd) * 100) / 100
+  if ((todayView()?.cost ?? 0) < (state.settings?.dayCap ?? 0) + d.add) {
+    d.over = undefined
+    for (const w of state.workspaces) if (w.capDay) lift(w)
+  }
+  save()
+  changed()
+}
+function lift(w: Workspace) {
+  w.capOver = undefined
+  w.capDay = undefined
+  for (const t of agents(w)) stopped.delete(t.id)
+  for (const t of agents(w)) if (t.queue?.length) queueResume(t.id)
+}
+// Needs you's Raise +$n and Continue (the user's alone: gates.ts): today's cap when it's that one, else the workspace's
+// own in dollars; go: Continue to each agent its cap stopped, once it's under
+export function wsCapRaise(p: { ws: string; usd: number; go?: boolean }) {
+  const w = findWs(String(p.ws ?? ''))
+  const usd = Number(p.usd)
+  if (!(usd >= 1 && usd <= 10000)) throw new Error('raise it by how much? dollars, 1 to 10000')
+  const was = agents(w).filter(t => w.capOver && held.get(t.id) === w.capOver)
+  for (const t of agents(w)) held.delete(t.id)
+  if (dayOver()) dayRaise(usd)
+  if (w.capOver && !w.capDay) {
+    const c = capOf(w)
+    if (!c?.usd) throw new Error(`its spend cap is ${c ? capText(c) : 'gone'}: change it in its Spend cap…`)
+    capSet(w, { ...c, usd: Math.round((c.usd + usd) * 100) / 100 })
+  }
+  if (p.go && !capOver(w.id)) for (const t of was) send({ target: t.id, text: 'Continue' })
+  const v = capView(w)
+  return { over: capOver(w.id), ...(v && { spend: v }) }
+}
+// the settings' own: a cost warning's dollars, the default cap, the daily one (settingsSet's, before it saves)
+export function capSettings<T extends { costWarn?: unknown; cap?: unknown; dayCap?: unknown }>(o: T): T {
+  if ('costWarn' in o) o = { ...o, costWarn: costWarnParse(o.costWarn) } // #3: dollars, or refused
+  if ('cap' in o) o = { ...o, cap: (c => (some(c) ? c : undefined))(capParse(o.cap)) }
+  if (!('dayCap' in o)) return o
+  if (o.dayCap == null || o.dayCap === '' || o.dayCap === 0) return { ...o, dayCap: undefined }
+  const n = Number(o.dayCap)
+  if (!(n >= 1 && n <= 100000)) throw new Error('a daily cap? dollars, 1 to 100000')
+  return { ...o, dayCap: Math.round(n * 100) / 100 }
 }
 
 // a cap set (wsSet's, the notice's choices): its 80% told again; one it's under now lets its turns and queues go on

@@ -8,6 +8,7 @@
 // 1–9 answer and Enter opens.
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
+import { capSpent, capText } from '../../shared/types'
 import type { PausedFlow } from '../../shared/workflow'
 import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/ask'
 import { api } from './api'
@@ -25,6 +26,7 @@ import { ask, askText, Elapsed, Fold, Icon, type MenuItem, MidText, Num } from '
 export type Need = { t: TabView; w: WorkspaceView }
 export type NeedsApi = {
   keep: (t: TabView) => void // a turn that ended on an API error: goes on
+  capRaise?: (w: WorkspaceView) => void // over its spend cap or today's: Raise $5 and continue (wsCapRaise)
   dismiss: (t: TabView) => void // a failed turn's Dismiss; a loop's Let it work (core's failDismiss: no mark again this turn)
   nudge?: (t: TabView) => void // a loop's Nudge: a message to it, yours to change first
   stop?: (t: TabView) => void // a loop's Stop: its interrupt (stopAll's tab)
@@ -340,6 +342,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const [, grow] = useState(0)
   const swipe = useSwipe(() => api.seenUndo?.(t))
   const plain = !waiting && !failedNeed({ t, w })
+  const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || !!w.spend?.cap.usd) // a token cap: its Spend cap… menu
   const canReply = !!api.reply && !waiting && !t.loop && !t.failed && t.kind === 'agent'
   if (plain && (api.phone ? !shown : api.rows && !opened.has(id))) {
     const expand = () => (api.phone ? show?.() : (opened.add(id), grow(n => n + 1)))
@@ -445,6 +448,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {w.proof?.tab === t.id && api.openProof && <ProofList p={w.proof} open={path => api.openProof!(t, path)} spend={api.spend && (() => api.spend!(t))} image={api.proofImage && (path => api.proofImage!(t, path))} />}
           {api.turnChips?.(t)}
           {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} />}
+          {raise && <div className="need-q">{w.capDay ? "Over today's spend cap" : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}`}: its turns are stopped</div>}
           <div className="need-acts" onClick={stop}>
             {stat && (
               <span className="ws-stat">
@@ -452,6 +456,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
               </span>
             )}
             <span className="spacer" />
+            {raise && <button className="on" data-tip={w.capDay ? "Adds $5 to today's cap, then tells its stopped agents to continue" : 'Raises its cap by $5, then tells its stopped agents to continue'} onClick={() => api.capRaise!(w)}>Raise $5 and continue</button>}
             {!t.failed && !!w.branch && changed && <button onClick={() => api.review(t)}>Changes</button>}
             {t.failed && <button className="on" data-tip={t.failed} onClick={() => api.keep(t)}>Continue</button>}
             {t.failed && <button onClick={() => api.dismiss(t)}>Dismiss</button>}

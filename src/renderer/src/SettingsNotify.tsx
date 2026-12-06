@@ -2,7 +2,7 @@
 // sounds, the per-event table (macOS, card, phone, sound), the window's edge glow and the Dock's bounce
 import { type ReactNode, useEffect, useState } from 'react'
 import { quietUntil } from '../../shared/tray'
-import { COST_WARN, type NotifyKind } from '../../shared/types'
+import { capText, COST_WARN, type NotifyKind } from '../../shared/types'
 import { bridge, openExternal } from './api'
 import type { AppSettings, CliApi, CliState } from './Settings'
 import { Group, Says } from './SettingsKit'
@@ -148,6 +148,14 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
                   <input type="number" min={0.01} step={1} style={{ width: 64 }} aria-label={`Cost warning: ${k}`} disabled={s.costWarn?.on !== true} defaultValue={s.costWarn?.[k] ?? COST_WARN[k]} onChange={e => Number(e.target.value) > 0 && set({ costWarn: { ...COST_WARN, ...s.costWarn, [k]: Number(e.target.value) } })} />
                 </span>
               ))}
+            </span>,
+          ],
+          [
+            <span className="nt-when">
+              Spend cap for a workspace with none
+              <input style={{ width: 96 }} aria-label="Spend cap for a workspace with none" placeholder="none" data-tip="Past it, Laki stops its agents and asks. Dollars ($5) or tokens (2M tokens). A workspace, profile or project can set its own" defaultValue={s.cap && typeof s.cap === 'object' && capText(s.cap) !== 'none' ? capText(s.cap) : ''} onBlur={e => set({ cap: e.target.value.trim() || null })} />
+              , every agent's spend today $
+              <input type="number" min={1} step={1} style={{ width: 64 }} aria-label="Daily spend cap" placeholder="none" data-tip="Past it, Laki stops every agent's turn and holds what you send till tomorrow, or till you raise it (Needs you)" defaultValue={s.dayCap ?? ''} onBlur={e => set({ dayCap: Number(e.target.value) || null })} />
             </span>,
           ],
           [

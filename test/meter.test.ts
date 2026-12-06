@@ -716,6 +716,43 @@ test("cap: a workspace's spend cap: 80% one notice; 100% stops its turn and asks
   await until(async () => !(await rig.tab(ws.id)).queue?.length, 'its queue sent')
 })
 
+test("cap: the default cap and the daily one: today's spend past it stops each running turn; an agent can't raise it; Raise $5 and continue does", async t => {
+  const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
+  await assert.rejects(rig.rpc('settingsSet', { dayCap: -2 }), /a daily cap\? dollars, 1 to 100000/)
+  await rig.rpc('settingsSet', { cap: '$40', dayCap: 1 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
+  const w = async () => (await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)
+  const from = { ws: ws.id, tab: tab.id }
+  await assert.rejects(rig.rpc('settingsSet', { dayCap: 500, from }), /change that setting/)
+  const dir = join(rig.home, '.claude/projects/-tmp-repo')
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, 'chat-9.jsonl')
+  // opus 4.6: $25 a million output tokens; 30k: $0.75, then 12k more: $1.05 today
+  const answer = (id: string, output: number) => line({ type: 'assistant', timestamp: new Date().toISOString(), message: { id, model: 'claude-opus-4-6', usage: { input_tokens: 0, output_tokens: output } } })
+  writeFileSync(file, answer('a', 30000))
+  await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-9' } })
+  await until(async () => (await w()).spend?.usd === 0.75, 'its chat priced')
+  assert.deepEqual((await w()).spend.cap, { usd: 40 }, "Settings' cap: one with none of its own")
+  await rig.rpc('send', { target: tab.id, text: 'slow work' })
+  await until(async () => /esc to interrupt/.test(await rig.rpc('screen', { target: tab.id })), 'its turn')
+  appendFileSync(file, answer('b', 12000))
+  await until(async () => (x => x.capOver && x.capDay)(await w()), "over today's cap")
+  await until(async () => /Interrupted/.test(await rig.rpc('screen', { target: tab.id })), 'its Esc')
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'idle')
+  const q = await rig.rpc('send', { target: tab.id, text: 'one more' })
+  assert.deepEqual([q.queued, q.over], [1, true])
+  await assert.rejects(rig.rpc('wsCapRaise', { ws: ws.id, usd: 5, go: true, from }), /an agent can't raise a spend cap/)
+  await assert.rejects(rig.rpc('wsCapRaise', { ws: ws.id, usd: 0 }), /dollars, 1 to 10000/)
+  assert.ok((await w()).capOver, 'still over')
+  // yours: $5 more today, under again: its queue goes, then Continue to the turn it stopped
+  const r = await rig.rpc('wsCapRaise', { ws: ws.id, usd: 5, go: true })
+  assert.equal(r.over, false)
+  assert.deepEqual([(await w()).capOver, (await w()).capDay], [undefined, undefined])
+  await until(async () => /Continue/.test(await rig.rpc('screen', { target: tab.id })), 'Continue sent')
+})
+
 test("cap: a closed tab's cost stays in its workspace's spend; reopened, its chat counts it again, not twice", async t => {
   const rig = await fresh(t, { env: { LAKI_METER_MS: '200' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
