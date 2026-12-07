@@ -1,0 +1,22 @@
+## The menu bar's Inbox
+
+Settings › General › Menu bar click (`settings.menuBarClick`: `'inbox'`, unset the menu; macOS): App sends
+`shared/tray.ts` `inboxOf(view, said, explain)` with the badge (the view as drawn: Recording mode's private workspaces already
+out): the agents waiting on you, the oldest first, each with its question (else its last waiting turn's words) and its
+menu's choices (9 at most; a standing one's `scope`, its words whole: the card draws its rule, broad in the warning
+color), its Edit's or Write's `diff`, `explain` for a command with Laki AI on and the `ask.explain` cap (main's
+`inboxCards` cuts the diff to 4,000 characters and keeps an explanation over the list's updates while its ask is the
+same; `ask-explain` takes the Inbox's sender as the cards'), then 3 at work, then 3 finished (`kind: 'done'`: done and
+idle, the newest `needAt` first; main's card: tone `ok`, `reply`); muted and archived workspaces aside. The badge's `sum`:
+`today` (costs on, not in Recording mode) and `quiet` (the view's `dnd`); main adds `voice` (`floats.cloudVoice`). Main (`barInbox`) then sets no context
+menu on the tray: its `click` opens `inboxOpen`, its `right-click` pops the menu (`trayBuilt`). The panel is the cards'
+page, `ask.html?window=inbox` (`&solid` with Reduce transparency: a solid window, else the `popover` vibrancy), a
+non-activating panel under `tray.getBounds()`, hidden on blur and on Esc (a click on the icon that blurred it doesn't open
+it again: `inboxHid`). ask.ts in that mode: no ×, no Close all, "Nothing waits on you", then New task… (`inbox-new`: the
+quick bar with the words). Over the cards a Quiet row (`inbox-quiet`: the daemon's `dndSet`, 30 or 60 minutes, 0 `{ off }`;
+on: until when, End). A finished card's Reply opens a one-line box (`inbox-reply`: the card must be `reply`, the text 20,000
+characters at most, the daemon's `send` to its tab: Laki's window isn't shown or focused), with a mic when `voice`
+(voiceRec.ts `recordMic`, then `inbox-voice`: the daemon's `voiceText`, only with Cloud on; the mic is let go on blur).
+What's typed survives the list being drawn again; a ResizeObserver keeps `ask-size` on the page's height. Its IPC is
+ask.html's (`ask-act`, `ask-open`, `ask-size`, `ask-close`) and these, each checked by
+`inboxSender` (its window, and `from(e, 'inbox')`: guards.ts `pageIs`); a choice goes through `answer`, as a card's.

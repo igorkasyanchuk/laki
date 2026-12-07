@@ -228,7 +228,7 @@ test('AGENTS.md: the root at most 20,000 bytes; every .ts in src/daemon, src/mai
   const root = new URL('..', import.meta.url).pathname
   assert.ok(statSync(join(root, 'AGENTS.md')).size <= 20_000, `AGENTS.md is ${statSync(join(root, 'AGENTS.md')).size} bytes: move a folder's details to its own AGENTS.md`)
   const walk = (d: string): string[] => readdirSync(join(root, d), { withFileTypes: true }).flatMap(e => (e.name === 'node_modules' || e.name.startsWith('.') || ['dist', 'out'].includes(e.name) ? [] : e.isDirectory() ? walk(join(d, e.name)) : e.name === 'AGENTS.md' ? [join(d, e.name)] : []))
-  const docs = [...walk('.'), ...readdirSync(join(root, 'docs/dev')).filter(f => f.endsWith('.md')).map(f => `docs/dev/${f}`)].map(read).join('\n')
+  const docs = [...walk('.'), ...(readdirSync(join(root, 'docs/dev'), { recursive: true }) as string[]).filter(f => f.endsWith('.md')).map(f => `docs/dev/${f}`)].map(read).join('\n') // its pages and their topics' files
   const missing = ['src/daemon', 'src/main', 'src/shared'].flatMap(d => readdirSync(join(root, d)).filter(f => f.endsWith('.ts')).filter(f => !docs.includes(`${d.slice(4)}/${f}`) && !new RegExp(`[\`(]${f.replace('.', '\\.')}\\b`).test(docs)).map(f => `${d}/${f}`))
   assert.deepEqual(missing, [], 'name each in its folder\'s AGENTS.md (a row of its table) or the docs/dev page of its part')
 })

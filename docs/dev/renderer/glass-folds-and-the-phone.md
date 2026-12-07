@@ -1,0 +1,54 @@
+## Glass, folds and the phone (Dec 2026, second batch)
+
+- **The pick slides in the tab bar and a project's rows** (slide.ts): `.tab-list` and `.project-ws` are groups too,
+  their pick `.sel`; a project's rows in the default look and Frosted (`LISTS_IN`: every other look styles `.ws.sel` its
+  own way), not with the sidebar's cards; the tab bar's in Frosted only (the default's open tab is an underline in the
+  tab's own color, no fill to slide). The fill is the group's `::before` (styles.css; Frosted's capsule in
+  looks/frosted.css, with the stretch as it travels), its corners the pick's own (`--ind-r`). A tab or row come, gone or
+  moved (a drag, another workspace's tabs) puts it back without moving, once rows gliding there (useFlip's animate())
+  have landed, so it never flies across lists.
+- **Liquid thumb** (Frosted, looks/frosted.css `f-drip`): mid-move (slide.ts' `data-moving`, 180 ms) the segmented
+  control's and Settings' sections' thumb leaves a drop of the accent where it was (a box-shadow at `--ind-dx`/`--ind-dy`,
+  slide.ts' old place less the new, on the same spring as the move, so it stays put while it shrinks); main.tsx'
+  `#laki-goo` (the thumb's alpha blurred 3px and cut back to a hard edge, the accent through it, the thumb over it) on the
+  `::before` alone, never the labels over it, joins the two within a few px and they snap apart. At rest there's no
+  filter: test:sheet's frosted stills are as before (the same 7 of 37 differ by under 0.2% between two runs of one
+  build). Off with Motion: None, Reduce motion, the window away, Reduce transparency and Increase contrast. Not the tab
+  bar's capsule (ponytail: a see-through fill, alpha ~0.15, under the threshold; its own gain once measured with 12 tabs).
+- **Edge to edge** (Frosted, glass, a frame that isn't tiles or inset): `main[data-edge]` (App: one pane, a Reader in it,
+  no Review) lets the Reader go on up under the tab bar, which turns to blurred glass over it; the body's clip opens
+  40px up (clip-path) and only the Reader moves (`top: -40px`), so the terminal under it keeps its size and the agent's
+  rows never change with the switch. `.reader-scroll` and `.page-body` fade at an edge once there's more past it
+  (scroll-driven `--fade-t` / `--fade-b`, `@property`). Reduce transparency: none of it. Review has its own head under
+  the bar, so it stays as it was.
+- **The specular rim** (looks/frosted.css `--lg-rim`, 135°, `light-dark()`): the sidebar and main panels, menus,
+  dialogs, capsules (not a terminal's or the status bar's, which have fills of their own) and primary buttons draw it
+  as a second background on the border box under the fill's padding box. Kept with glass-full; Reduce transparency:
+  the flat edge.
+- **Folds** (ui.tsx `Fold`): Needs you and a project's workspaces open and shut on `--spring-soft` (a grid row 0fr to
+  1fr: 260 ms open, 180 ms shut), their rows kept while it shuts; between folds `display: contents`, nothing clipped. A
+  Reader tool run is a `<details>`: `::details-content` with `interpolate-size`. The side panel slides out in 160 ms
+  before it's gone (App's `useKept`, `data-leaving`, inert meanwhile). Motion: None and Reduce motion: at once.
+- **Sheet scale**: toasts and tips render beside main, menus and popups in `.app` (ui.tsx Backdrop), so the 0.992 scale
+  behind a sheet never moves them.
+- **Resize edges**: the sidebar settles on 240, 280 and 340px and its default, the side panel on 380, 480 and 600px, its
+  default and thirds, within 6px (⌥: none); a double-click resets; a glass grab pill on hover. The window not the key
+  one (`html.away`): the rail, sidebar, side strip and tab bar at 0.72, as a Mac dims its chrome; the status bar as it is.
+- **Type**: `font-optical-sizing: auto` on the body; large titles at -0.025em; the agent's prose in the Reader at 1.55
+  in full ink, its tool runs' pills muted with tabular numbers.
+- **The bubbles' windows** (floater.html): Motion: None reaches the card, menu and voice windows through the bar's
+  `data-still` (floater.ts `calmAsBar`, its `window.opener`) and ends every animation as styles.css' catch-all does; the
+  idle wobble is a `scale`, the compositor's (a border-radius one repainted every frame); a card, the menu and the voice
+  window grow on `--spring-soft` (a card once per tab), with a 135° rim; the island too.
+- **Cloud Say it**: voiceRec.ts holds the recorder (the mic, the WAV, the level) for voice.ts and floater.ts. With
+  Settings › Voice › Engine: Cloud (App's floats `cloudVoice`), the bubbles' Say it records in its window, main's
+  `talk-text` (the voice window allowed beside the talk pill) has the daemon's voiceText write it down, and it goes in
+  at the cursor; its mic's ring follows the level. Device: macOS dictation as before.
+- **A phone's Reader**: quick replies over the empty box (≤640px; shared/nextStep.ts `quickReplies`: by how the turn
+  ended, Laki AI's guess first, none while it works or asks, never a `!` command), and the remote page's outbox inline at
+  the end of the chat, *Sending…* or *Queued offline* with Cancel (outbox.ts `sending`); the strip (OutboxStrip.tsx)
+  leaves those out while that Reader shows.
+- **Haptics: not shipped.** Electron has no haptic binding, and NSHapticFeedbackManager plays only for the frontmost
+  app's own process: osascript or a helper as laki-speech can't, a native addon would (a new dependency). The swipe's
+  detent (swipe.ts `swipeDetent`: once per crossing) shows instead: the strip's word gives a little as an action arms.
+- **Continue on phone** (pwa.ts `continueLink`, `spotOf`): docs/dev/remote.md.

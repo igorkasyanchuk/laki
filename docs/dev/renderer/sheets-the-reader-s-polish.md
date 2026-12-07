@@ -1,0 +1,27 @@
+### Sheets, the Reader's polish
+
+The running answer grows softly (`.rd-growing`: the last message while its tab runs, no other): each block added (p, li,
+pre, table, blockquote, a heading) fades up 4px over 200 ms by `@starting-style`, the ones there stay put (Markdown keys
+its blocks by place); a finished chat has no `.rd-growing`, so a scroll or a load never animates. At the bottom, the
+stick-to-bottom glides while it runs (`glide`: a requestAnimationFrame ease-out over `--t-spring-soft`), at once
+otherwise or a page or more away; its own scrolls keep it pinned (`glide.at`), one of yours ends it. None under Motion:
+None or Reduce motion.
+
+#4 Your prompts in a long chat: `Reader.tsx` `promptJump` (⌥⌘↑ / ⌥⌘↓, Settings › Keys' `prevPrompt`, `nextPrompt`; the
+faint ▲▼ `.rd-jump` once you've sent two): up goes to the `.rd-you` cut off at the top or the one before, down to the next
+below the top. Which Reader: the one with the focus, else the first in sight; none, the keys go on. #8's Tools… is
+`WsTools.tsx`, #1's card `Elicit.tsx`.
+
+- **A sheet's push-back**: `panels.tsx` `Modal` counts the open ones in `sheets` and sets `html[data-sheet]` (not for a
+  Modal inside `.app > aside` or `main`: it would sink with them); styles.css scales `.app > aside` (toward its right
+  edge) and `.app > main` (toward its left) to 0.992 with `brightness(0.92)` on `--spring-soft`, inside the
+  no-preference media and off with Motion none. The side panel's and the sidebar's entrances take `--spring-soft` too.
+- **The Reader**: a folded run of tool calls is `.rd-tool-pill` (`text.ts` `toolSummary`: each tool once, a count or
+  its file's name, three at most); open, a search step's results (a line's `found`, share.ts `foundOf`: claude's
+  WebSearch pages, Grep's and Glob's files) are `FoundList` rows under it: a page opens in the browser, a file in the
+  side panel at its first match (`openAt`); `ai-shimmer` on the last row while the tab runs; a chat's code block
+  (`MarkdownView.tsx` `Code` with `InChat`) has `.md-code-head` (its language, lines, ▷ Run, Copy with a check; a whole
+  HTML page, Code | Preview: `.md-code-page`, `sandbox=""`, `text.ts` `sealed`); its paths (`pathAt`, `BARE_PATH`; none
+  in a link's words) are `.md-file` links where `FileRefs` knows the files (the Reader's `ReaderApi.files`, read again
+  every 15 s at most as it says more), a click opens the Preview at the line (`openAt`), ⌘-click the editor; a new
+  `.rd-agent` or `.rd-you` comes in by `@starting-style` (180 ms); prose keeps 68ch (`.rd-agent .md` p, li…).
