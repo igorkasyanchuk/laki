@@ -66,7 +66,7 @@ import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skills, skillSet } from './skill.ts'
-import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaSourceRm, quotaSourceSet, quotaToken, usageWho } from './accounts.ts'
+import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
@@ -573,6 +573,8 @@ const api = {
     const ws = core.state.workspaces.find(w => w.id === core.agentCaller(p?.from))
     return core.state.settings?.recording && (!ws || phoneMod.hidden(ws)) ? list.map(u => ({ ...u, name: undefined, account: undefined })) : list
   },
+  // #1 Use reset: one of an account's plan-limit resets (Codex's), on Laki's own card first whoever asks (accounts.ts)
+  usageReset: (p: In<typeof usageReset>) => (only => (only && !only.includes(String(p?.agent)) ? Promise.reject(new Error(`your organization's policy doesn't allow ${String(p?.agent)}`)) : usageReset(p)))(policy()?.agents),
   accounts: () => accountViews(),
   accountAdd: (p: In<typeof accountAdd>) => accountAdd(p),
   accountSet: (p: In<typeof accountSet>) => accountSet(p),
@@ -1440,7 +1442,7 @@ const ANSWER_SAYS: Record<string, (p: Params) => string> = {
   wsNew: newOk(false),
   tabNew: newOk(true),
   wsSet: p => Object.keys(p ?? {}).find(k => !WS_SET.has(k)) ?? '',
-  alertAnswer: p => (alertMacOnly(p) ? 'raise or remove a spend cap' : ''), // cap.ts' choices that raise it: the Mac's
+  alertAnswer: p => (alertMacOnly(p) ? 'raise a spend cap or use a plan-limit reset' : ''), // the Mac's choices: cap.ts' that raise it, accounts.ts usageReset's Use reset
   // Needs you › Unanswered: Dismiss, or one of its choices; your own words are a message to the agent, a project's days its setting
   unanswered: p => (p?.project !== undefined ? "a project's setting" : p?.dismiss === true || core.state.unanswered?.find(u => u.id === p?.id)?.options.some(o => o.replace(/\s+/g, ' ').trim() === String(p?.answer ?? '').replace(/\s+/g, ' ').trim()) ? '' : 'your own words (a message to the agent)'),
 }

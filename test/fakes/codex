@@ -12,12 +12,20 @@ fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ tokenFil
 // app-server (agentModels): model/list after initialize, one hidden; FAKE_MODELS: none (empty), or it fails (fail).
 // account/rateLimits/read (usage.ts): a 5-hour and a week, and a model's own limit; FAKE_CODEX_LIMITS=unknown: an
 // older codex's error for a method it lacks, slow: no answer, fail: an error of its own
+// FAKE_CODEX_RESETS=n: n plan-limit resets with it; account/rateLimitResetCredit/consume: its params logged (reset:),
+// FAKE_CODEX_CONSUME its outcome (default reset)
 if (args[0] === 'app-server') {
   if (process.env.FAKE_MODELS === 'fail') return process.exit(1)
   let buf = ''
   return process.stdin.on('data', d => {
     buf += d
     if (buf.includes('"model/list"') && process.env.FAKE_MODELS === 'empty') return void ((buf = ''), process.stdout.write(JSON.stringify({ id: 2, result: { data: [] } }) + '\n'))
+    if (buf.includes('"account/rateLimitResetCredit/consume"')) {
+      const m = buf.split('\n').map(l => { try { return JSON.parse(l) } catch { return {} } }).find(x => x.id === 2)
+      buf = ''
+      fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'codex', reset: m?.params, env: { CODEX_HOME: process.env.CODEX_HOME } }) + '\n')
+      return void process.stdout.write(JSON.stringify({ id: 2, result: { outcome: process.env.FAKE_CODEX_CONSUME || 'reset' } }) + '\n')
+    }
     if (buf.includes('"account/rateLimits/read"')) {
       buf = ''
       const at = Math.floor(Date.now() / 1000)
@@ -26,7 +34,7 @@ if (args[0] === 'app-server') {
       if (lim === 'unknown') return void process.stdout.write(JSON.stringify({ id: 2, error: { code: -32600, message: 'Invalid request: unknown variant `account/rateLimits/read`' } }) + '\n')
       if (lim === 'fail') return void process.stdout.write(JSON.stringify({ id: 2, error: { code: -32603, message: 'not signed in' } }) + '\n')
       const main = { limitId: 'codex', primary: { usedPercent: 21, windowDurationMins: 300, resetsAt: at + 3600 }, secondary: { usedPercent: 8, windowDurationMins: 10080, resetsAt: at + 5 * 86400 }, planType: 'plus' }
-      return void process.stdout.write(JSON.stringify({ id: 2, result: { rateLimits: main, rateLimitsByLimitId: { codex: main, gpt_x: { limitId: 'gpt_x', limitName: 'GPT-X', primary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: at + 86400 }, secondary: null } } } }) + '\n')
+      return void process.stdout.write(JSON.stringify({ id: 2, result: { rateLimits: main, rateLimitsByLimitId: { codex: main, gpt_x: { limitId: 'gpt_x', limitName: 'GPT-X', primary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: at + 86400 }, secondary: null } }, ...(process.env.FAKE_CODEX_RESETS && { rateLimitResetCredits: { availableCount: +process.env.FAKE_CODEX_RESETS, credits: [{ id: 'credit-late', resetType: 'full', status: 'available', grantedAt: at, expiresAt: at + 30 * 86400, title: null, description: null }, { id: 'credit-soon', resetType: 'full', status: 'available', grantedAt: at, expiresAt: at + 7 * 86400, title: 'Limit reset', description: null }] } }) } }) + '\n')
     }
     if (buf.includes('"model/list"')) process.stdout.write(JSON.stringify({ id: 2, result: { data: [{ model: 'gpt-x', displayName: 'GPT-X', isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'medium' }, { reasoningEffort: 'ultra' }] }, { model: 'hidden-1', hidden: true }] } }) + '\n')
   })

@@ -405,6 +405,7 @@ export const GATES: Record<string, Gate> = {
   unread: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   updateIdle: { who: 'caller', agent: 'own', remote: 'full' },
   usage: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  usageReset: { who: 'from', agent: 'ok', remote: 'no' }, // #1: it asks on Laki's own card, which only you answer, on this Mac
   usageDays: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   view: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   viewTick: { who: 'open', agent: 'ok', remote: 'answer', read: true, client: { scope: 'read', ws: null } },

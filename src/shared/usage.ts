@@ -10,6 +10,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki open                                   open the app
   laki ls [--json]                            projects, workspaces, tabs and their status
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets
+  laki limits --use-reset [account]           spend one of a Codex account's plan-limit resets, after your yes on Laki's card
   laki usage [--from <day>] [--to <day>] [--json]   tokens and ≈ API price by agent and model for those days (YYYY-MM-DD; the last 30 unless said)
   laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   Laki's events as they happen, a line each (never starts Laki)
   laki watch [ws] [--json] [--events turn,ask,pr,ship]   a workspace's (or every one's) turns, asks and PRs as they happen, a line each (--json: NDJSON) until Ctrl-C
@@ -92,6 +93,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               run: the run script (a dev server), or that script in a tab of its own
   laki browser [<ws>] open [url|/path] | screenshot | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>
+  laki browser [<ws>] upload <css> <file>…    files from the workspace (or its artifacts) on an <input type=file>
   laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h>
   laki browser [<ws>] console [--keep] | network [--failed] [--id <n>] [--keep]
                                               the page's console (every level) and requests; --id: one whole
@@ -377,7 +379,7 @@ Laki. In an agent's tab, only its own workspace's events.
   laki events --ws fix-login --type turn.done --once --timeout 600 && say "fix-login is done"`,
   spend: `Where a workspace's tokens went, from its claude and codex tabs' transcripts: input by what entered the context (file reads by path and how often, command output by command, searches, MCP results, the conversation carried into each turn, the system prompt and rules) and output by kind (edits, messages, thinking). Every number is an estimate: the transcript's usage gives the totals, spread by content size. Up to three hints, each with its number (a file read again and again, a command that prints too much, a conversation to compact). An agent may read its own workspace's only.\n\nExample:\n  laki spend fix-cart --json`,
   usage: `What Laki's Usage page counts, for any days: every agent chat's tokens and their ≈ cost at the API's list prices (and Laki AI's calls), by agent and model. --from and --to are days (YYYY-MM-DD, this Mac's), both counted; no --from: 30 days before --to (or today). Read only.\n\nExamples:\n  laki usage --from 2026-11-01 --to 2026-11-30\n  laki usage --json | jq '.total.cost'`,
-  limits: `Prints each signed-in account of Claude and Codex, and Grok's and Antigravity's own sign-in: its 5-hour, weekly or per-model use and when each resets. Read only, from the numbers Laki keeps for the status bar (no extra requests). An agent whose numbers can't be read says why on its own line; the others still come back. With an OpenRouter key (Laki AI), a line more: the account's credits left and the key's spend today, this week and this month, asked of openrouter.ai at most every 5 minutes (not with --agent or --json). Look before a long task: pick the account or agent with room left, or wait for a reset.\n\nExample:\n  laki limits --agent codex --json`,
+  limits: `Prints each signed-in account of Claude and Codex, and Grok's and Antigravity's own sign-in: its 5-hour, weekly or per-model use and when each resets. Read only, from the numbers Laki keeps for the status bar (no extra requests). An agent whose numbers can't be read says why on its own line; the others still come back. With an OpenRouter key (Laki AI), a line more: the account's credits left and the key's spend today, this week and this month, asked of openrouter.ai at most every 5 minutes (not with --agent or --json). Look before a long task: pick the account or agent with room left, or wait for a reset.\n\nA Codex account with plan-limit resets to use says how many on its line. --use-reset [account] spends one (the account by id or name, else the default): Laki asks the user first, on a card on the Mac that names the account, and spends nothing without their yes (no answer in 90 s: none). Once one takes, that account's tabs at their limit go on. Claude Code has no way for Laki to use one.\n\nExample:\n  laki limits --agent codex --json\n  laki limits --use-reset Work`,
   client: `Trusted clients: an app outside Laki (a desktop app's MCP server, a script, a launchd job) that drives it with
 a token of its own, where a call from no tab and no terminal is refused ("couldn't tell who's calling"). From your own
 terminal, never an agent's tab: add and rotate wait for Allow in Laki's window, then print the token's file (0600). The
@@ -457,7 +459,9 @@ another repo (a PR of the workspace's own branch shows by itself once pushed). R
 starts the dev server) or a localhost URL; screenshot prints a PNG's path; text prints the page's text. On an element
 by its CSS selector: click; fill types into a field; hover moves the mouse over it (a menu that opens on hover);
 select picks a <select>'s option by its text; check ticks a checkbox, radio or switch (--off unticks); drag drags it
-onto a second one (a board's card to a column); scroll scrolls it, or the page with no selector (--by 600, negative
+onto a second one (a board's card to a column); upload puts files on an <input type=file> as picking them would (a drop
+zone has one inside: select that), up to 20, each in the workspace or its artifacts folder and 25 MB at most (a path:
+from where you are), and says the names it holds; scroll scrolls it, or the page with no selector (--by 600, negative
 goes up, else a screen; --to top or bottom). press presses a key in the focused element: Enter, Escape, Tab,
 ArrowDown, a letter, with Meta+, Control+, Alt+ or Shift+ (Meta+K). hover, press and drag are real input (the page
 can't tell them from yours). back, forward and reload move in its history; tabs lists its tabs (* the one the ops go
@@ -484,6 +488,7 @@ what it caused; the first that fails stops it, saying its step and why (exit 1).
   laki browser press Meta+K
   laki browser select "#country" "Ukraine"
   laki browser drag ".card:first-child" "#done"
+  laki browser upload "input[name=avatar]" test/fixtures/avatar.png
   laki browser scroll --to bottom
   laki browser tabs new /admin
   laki browser viewport phone

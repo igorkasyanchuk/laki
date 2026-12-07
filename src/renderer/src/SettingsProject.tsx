@@ -4,7 +4,7 @@ import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { api, bridge } from './api'
 import { ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
 import { MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
-import { actionSlug, type Agent, AGENT_NAMES, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, type SecretKept } from '../../shared/types'
+import { actionSlug, type Agent, AGENT_NAMES, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
 import { Group, Says, Scope } from './SettingsKit'
 import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
@@ -105,7 +105,7 @@ export function EnvField({ value, onChange, placeholder = 'KEY=value, one per li
   )
 }
 
-export type ProjectConfig = Scripts & { expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[]; worktrees?: string; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; check?: DoneCheck; workflows?: boolean } // workflows: Applicable for Workflows (its menus' Run workflow ›, off unless true); check: Done means checked; expose: emails, *@domains; worktrees: where new ones go; pr: what the app may do to its PRs; simulator: the Simulator tab here (unset: Settings')
+export type ProjectConfig = Scripts & { expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[]; worktrees?: string; branchPrefix?: string; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; check?: DoneCheck; workflows?: boolean } // workflows: Applicable for Workflows (its menus' Run workflow ›, off unless true); check: Done means checked; expose: emails, *@domains; worktrees: where new ones go; branchPrefix: its new worktrees' branches (unset: a trusted .laki.json's, else Settings'); pr: what the app may do to its PRs; simulator: the Simulator tab here (unset: Settings')
 
 const PR_PERMS: [keyof PRAllow, string, string][] = [
   ['merge', 'Merge', 'Merge ▾ in the PR panel and the status bar\'s PR menu: squash, merge commit or rebase'],
@@ -558,7 +558,7 @@ export function ProjectSection(p: {
   file?: (id: string) => Promise<ProjectConfig>
   rename?: boolean
   script?: keyof Scripts
-  global?: { actions?: RunAction[]; templates?: Template[]; simulator?: boolean; flows?: boolean; profiles?: { name: string; agent: string }[] } // Settings' own, which go with this project's (profiles: for MCP servers' switches) (simulator: its switch, which this project's may override; flows: Workflows on)
+  global?: { actions?: RunAction[]; templates?: Template[]; simulator?: boolean; flows?: boolean; branchPrefix?: string; profiles?: { name: string; agent: string }[] } // Settings' own, which go with this project's (profiles: for MCP servers' switches) (simulator: its switch, which this project's may override; flows: Workflows on)
   taken?: (string | undefined)[] // the other projects' action slugs (an action's slug is unique everywhere)
   onGlobal?: (sec: 'actions' | 'templates') => void
   onMemory?: () => void // Settings' Memory row: the project page's Memory
@@ -662,6 +662,12 @@ export function ProjectSection(p: {
       {p.project.git && !p.project.host && (
         <Group title="Worktrees" hint="Where this project's new worktrees go (a path relative to the repo, ~, or a full one); empty: Settings › General's folder. Ones made already stay">
           <FolderField value={c.worktrees} label="This project's worktrees" placeholder={`<the worktrees folder>/${p.project.id}`} onChange={v => setC(y => ({ ...y, worktrees: v }))} />
+        </Group>
+      )}
+      {p.project.git && (
+        <Group title="Branch prefix" hint="What this project's new worktrees' branches start with (feature/, me/); empty: the repo's .laki.json's, else Settings › Git & worktrees'. Ones made already stay">
+          <input className="mono" value={c.branchPrefix ?? ''} aria-label="Branch prefix" placeholder={prefixOk(file.branchPrefix) || prefixOk(p.global?.branchPrefix) || 'laki/'} onChange={e => setC(y => ({ ...y, branchPrefix: e.target.value }))} />
+          {!!c.branchPrefix?.trim() && !prefixOk(c.branchPrefix) && <span className="field-err">Not a start git takes for a branch (no spaces, .., //, ~^:?*[\ or a leading - / .): the one above it is used</span>}
         </Group>
       )}
       {p.project.git && (

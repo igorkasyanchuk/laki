@@ -240,7 +240,7 @@ export type AppBase = {
   markUnread: (id: string) => Promise<unknown>
   moveWs: (d: number) => void | undefined
   narrow: boolean
-  needAfter: () => TabView
+  needAfter: (from?: string) => TabView
   needing: TabView[]
   needsYou: (t: TabView) => boolean
   newFor: string | undefined
@@ -251,7 +251,7 @@ export type AppBase = {
   newTabActions: Action[]
   newWord: (p: Project) => "New browser" | "New terminal" | "New workspace"
   newWs: (projectId?: string, init?: Partial<NewWsParams>) => void
-  nextNeed: () => void
+  nextNeed: (sent?: string) => void
   notesOn: boolean
   onboard: { done: string[]; seen?: boolean | undefined; off?: boolean | undefined }
   onboardDone: Set<string>
@@ -446,7 +446,7 @@ export type AppBase = {
   problem: string | undefined
   readerApi: ReaderApi
   setBranchFull: Dispatch<SetStateAction<boolean>>
-  shortBranch: (b: string, pre?: string) => string
+  shortBranch: (b: string, project?: string) => string
   toAi: () => void
   tracked: string[]
   tunnelApi: (w: WorkspaceView) => TunnelApi

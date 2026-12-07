@@ -63,7 +63,7 @@ function LoadPill({ load, onSleep, openMenu }: { load?: MachineLoad; onSleep: (t
 }
 
 export function statusBarOf(app: AppCtx) {
-  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, settings, shortBranch, tab, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws } = app
+  const { reviewGo, achAll, achKept, achMore, achN, AI_TIP, aiDock, aiFab, aiFloat, attachable, behindMenu, branchFull, call, cfgSheet, connected, costsOn, ctxOn, dialog, dock, fail, flowsOn, fly, footButtons, gallery, git, infoOf, kt, labels, limits, noBar, openMenu, openPort, ownWidgets, pageBar, ports, portStop, portUp, prMenu, stuckItems, problem, project, rail, readerApi, setAiFloat, setAuto, setBranchFull, setDialog, settings, shortBranch, tab, toast, toAi, toggleArtifacts, toSettings, tracked, tunnelApi, turnApi, upd, view, wideBar, widgetApi, ws } = app
   // #C1: the files merging its base in conflicts in, each opening in its Review tab; a lock file: regenerate it
   const conflictItems = (w: WorkspaceView): MenuItem[] => [
     { head: `Conflicts with ${w.base}` },
@@ -117,7 +117,7 @@ export function statusBarOf(app: AppCtx) {
                   onClick={() => setBranchFull(f => !f)}
                 >
                   <Icon name="fork" size={11} />
-                  {branchFull ? ws.branch : <MidText text={shortBranch(ws.branch)} />}
+                  {branchFull ? ws.branch : <MidText text={shortBranch(ws.branch, ws.project)} />}
                   {branchFull && ws.kind === 'worktree' && <span className="muted"> ← {ws.base}</span>}
                 </button>
               )}
@@ -210,7 +210,9 @@ export function statusBarOf(app: AppCtx) {
               ))}
             </>
           )}
-          {tracked.length > 0 && ws?.browser === undefined && <UsageButton key={tracked.join()} tabs={view.tabs.map(t => ({ ...t, preset: tabAgent(t, view.presets) }))} accounts={settings.accounts} asks={settings.usage} onAsk={agent => call('settingsSet', { usage: { ...settings.usage, [agent]: true } })} load={() => api.call<AgentUsage[]>('usage').then(limits)} credits={hasCap(view, 'ai.credits') ? () => api.call<AiCredits | null>('aiCredits') : undefined} onDays={() => setDialog('usage')} onUse={(agent, id) => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: id } }).catch(() => {})} today={costsOn && view.today ? { ...view.today, ws: view.today.ws.map(w => ({ ...w, ...(x => (x ? { name: wsName(x) } : { name: w.name || 'a removed workspace', gone: true }))(view.workspaces.find(x => x.id === w.ws)) })) } : undefined} /> /* remounts as agents are turned on or off */}
+          {tracked.length > 0 && ws?.browser === undefined && <UsageButton key={tracked.join()} tabs={view.tabs.map(t => ({ ...t, preset: tabAgent(t, view.presets) }))} accounts={settings.accounts} asks={settings.usage} onAsk={agent => call('settingsSet', { usage: { ...settings.usage, [agent]: true } })}
+            onReset={(agent, account) => call<{ said: string }>('usageReset', { agent, account }).then(r => toast(r.said, undefined, undefined, true), () => {}) /* call says a failure */}
+            load={() => api.call<AgentUsage[]>('usage').then(limits)} credits={hasCap(view, 'ai.credits') ? () => api.call<AiCredits | null>('aiCredits') : undefined} onDays={() => setDialog('usage')} onUse={(agent, id) => call('settingsSet', { accountUse: { ...settings.accountUse, [agent]: id } }).catch(() => {})} today={costsOn && view.today ? { ...view.today, ws: view.today.ws.map(w => ({ ...w, ...(x => (x ? { name: wsName(x) } : { name: w.name || 'a removed workspace', gone: true }))(view.workspaces.find(x => x.id === w.ws)) })) } : undefined} /> /* remounts as agents are turned on or off */}
           {settings.loadPill === true && <LoadPill load={view.load} openMenu={openMenu} onSleep={tab => void call('tabSleep', { tab }).catch(fail)} />}
           {view.dnd && ( // U8: Quiet: until when; a click ends it now (its digest shows)
             <button className="sb-rec" data-tip="Quiet: no notifications, sounds, cards or phone pushes, but an important workspace's ask and laki alert's · click: end now, and see what happened meanwhile" onClick={() => void call('dndSet', { off: true }).catch(() => {})}>

@@ -5,7 +5,7 @@ import { ToolGroup } from './TabBar'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
-import { aiOn, capSpent, capText, costWords, FOLD_AFTER, GOAL_SAYS } from '../../shared/types'
+import { aiOn, capSpent, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName } from './appCtx'
 import { clock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject } from './text'
@@ -177,6 +177,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     explain: aiOn(view.settings) && hasCap(view, 'ask.explain') ? t => call('askExplain', { tab: t.id }) : undefined, // a command ask's ?: Laki AI's words for it
     keep: t => void call('send', { target: t.id, text: 'continue' }).catch(() => {}),
     dismiss: t => void call('failDismiss', { tab: t.id }).catch(() => {}),
+    useReset: t => void call<{ said: string }>('usageReset', { agent: t.preset, account: t.account ?? HOME_ACCOUNT }).then(r => done(r.said), () => {}), // call says a failure
     capRaise: w => void call('wsCapRaise', { ws: w.id, usd: 5, go: true }).then(r => done(r.over ? `${wsName(w)}: raised by $5, still over` : `${wsName(w)}: raised by $5, its agents continue`), e => toast((e as Error).message)),
     // a loop's Nudge: its message in a box first (yours to change), then into the running turn (steer: claude reads it as it works)
     nudge: t => void askText(`Nudge ${t.name}`, { value: `You've run ${t.loop?.cmd ?? 'that command'} ${t.loop?.n ?? 'several'} times with the same error. Stop and say what you think is wrong.`, multi: true, ok: 'Send' }).then(async text => text?.trim() && call('send', { target: t.id, text, steer: true })).catch(() => {}),

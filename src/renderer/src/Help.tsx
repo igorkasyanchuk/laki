@@ -33,6 +33,7 @@ const keysOf = (m: KeyMap, g: GlobalKeys): [string, string][] => {
     ['⌘1…⌘9', 'go to a tab'],
     ['⌘↑ / ⌘↓', 'previous / next workspace'],
     [k('next'), 'the next tab that needs you, in any workspace'],
+    [k('sendNext'), "send and go on: the Reader's box sends (or an agent's terminal gets its ⏎), then the next tab that needs you; the Reader's Send ▾ has it too"],
     [k('allowAll'), 'in Needs you, a card focused: Allow all, its permission asks listed first (Deny all is beside it)'],
     [k('askFirst'), "on the New workspace page: Ask me first, Laki AI's questions on the task (your picks go with it)"],
     [`${k('back')} / ${k('forward')}`, 'back / forward through the pages and workspaces you were on, the last 25 (Settings › Layout › Rail turns it off)'],

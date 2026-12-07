@@ -4242,6 +4242,7 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .rd-box.capsule textarea:focus-visible { box-shadow: none; }
 .rd-box.capsule:focus-within { border-color: var(--accent); box-shadow: inset 0 1px 0 var(--cap-spec), 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .rd-box.capsule button[type='submit'] { border-radius: var(--r-pill); }
+.rd-box .ib.caret { width: 16px; margin-left: calc(-1 * var(--sp-3)); } /* Send's ▾: Send and next */
 /* the status bar: no strip of its own, its two groups capsules over the window (no outer shadow: the bar clips it) */
 .status { background: transparent; border-top-color: transparent; gap: var(--sp-3); padding: 0 var(--sp-2); }
 .status .sb-group { display: inline-flex; align-items: center; gap: var(--sp-4); flex: 0 1 auto; min-width: 0; height: var(--h-s); padding: 0 var(--sp-4); overflow: hidden; box-shadow: inset 0 1px 0 var(--cap-spec), inset 0 -1px 0 var(--glass-lo), inset 0 0 0 0.5px var(--glass-rim); }

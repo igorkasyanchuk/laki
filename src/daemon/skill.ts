@@ -338,7 +338,8 @@ browser of the app's; then \`screenshot\` (a PNG's path: read it), \`click "<css
 instead of asking them to check: \`hover "<css>"\` (a menu that opens on hover), \`press Enter\` (or \`Escape\`,
 \`Tab\`, \`Meta+K\`: in the focused element), \`scroll [<css>] --by 600\` or \`--to bottom\`, \`select "<css>" "<option>"\`,
 \`check "<css>" [--off]\`, \`drag "<css>" "<css>"\` (a card onto a column), \`back\`, \`forward\`, \`reload\`, and
-\`tabs\` (\`new /admin\`, \`select 2\`, \`close 2\`). Hover, press and drag are real input. Each op prints what it
+\`tabs\` (\`new /admin\`, \`select 2\`, \`close 2\`), and \`upload "<css>" <file>…\` (files from the workspace or its
+artifacts folder into an \`input[type=file]\`, a drop zone's hidden one too). Hover, press and drag are real input. Each op prints what it
 caused: \`→ <url>\` when the page moved, \`blocked:\` (a popup or a link off localhost), \`console error:\` lines,
 and the page's text lines added (\`+\`) and gone (\`-\`), or \`(no changes)\`: read that before taking a screenshot.
 Add \`--expect-url /login\` (a path or a localhost URL) to an op meant for one page: on any other it's refused and
@@ -519,6 +520,7 @@ own the plan, the order and what counts as done. ${run} Below, \`laki\` stands f
     laki send <ws>[/<tab>] '…'                            # a follow-up, queued until its turn ends (--steer: into the turn; --interrupt: stop it, then send)
     laki diff <ws> [--uncommitted]                        # what it changed
     laki limits [--agent claude] [--json]                 # how much of each plan is used and when it resets: before long work, pick the agent or account with room left
+    laki limits --use-reset [account]                     # a Codex account's plan-limit reset spent: the user says yes on Laki's card first; only when they asked for it
     laki load [--json]                                    # the Mac's memory pressure and load: before a heavy build or test run; when it says to hold off, wait or run less at once
 
 Models: claude and codex take their own names (\`--model opus\`, \`--model gpt-5.5\`); opencode takes \`provider/model\`

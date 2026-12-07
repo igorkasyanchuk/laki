@@ -75,7 +75,7 @@ export function Ring({ p }: { p?: number }) {
 // asks: Settings' usage, the agents whose endpoint is asked; onAsk: turn an agent's on (its own numbers too old); credits: Laki AI's OpenRouter credits and spend (low:
 // said in the ring's tip and the popup's tag, no mark on the ring: it's the plans' meter)
 // tabs: the view's agent tabs, the popup's Most used under a window that runs out soon
-export function UsageButton({ load, credits, onUse, onDays, today, asks, onAsk, accounts, tabs }: { tabs?: UsedTab[]; accounts?: Account[]; load: () => Promise<AgentUsage[]>; credits?: () => Promise<AiCredits | null>; onUse?: (agent: string, account: string) => void; onDays?: () => void; today?: Spent; asks?: Record<string, boolean>; onAsk?: (agent: string) => Promise<unknown> }) {
+export function UsageButton({ load, credits, onUse, onDays, today, asks, onAsk, onReset, accounts, tabs }: { onReset?: (agent: string, account: string) => Promise<unknown> /* #1 Use reset: the daemon's card asks first */; tabs?: UsedTab[]; accounts?: Account[]; load: () => Promise<AgentUsage[]>; credits?: () => Promise<AiCredits | null>; onUse?: (agent: string, account: string) => void; onDays?: () => void; today?: Spent; asks?: Record<string, boolean>; onAsk?: (agent: string) => Promise<unknown> }) {
   const [rows, setRows] = useState<AgentUsage[] | null>(null)
   const [at, setAt] = useState<DOMRect | null>(null)
   const [or, setOr] = useState<AiCredits | null>(null)
@@ -109,7 +109,7 @@ export function UsageButton({ load, credits, onUse, onDays, today, asks, onAsk, 
         <Ring p={top} />
         {soon < FORECAST_WARN && <span className="usage-soon">~{leftText(soon)} left</span>}
       </button>
-      {at && <UsagePop anchor={at} rows={rows} tabs={tabs} accounts={accounts} top={top} today={today} or={or} asks={asks} onAsk={onAsk && (a => onAsk(a).then(() => again.current(), () => {}))} onDays={onDays} onUse={onUse && ((a, id) => (onUse(a, id), setRows(r => r?.map(x => (x.agent === a ? { ...x, default: (x.account ?? HOME_ACCOUNT) === id } : x)) ?? r)))} onClose={() => setAt(null)} />}
+      {at && <UsagePop anchor={at} rows={rows} tabs={tabs} accounts={accounts} top={top} today={today} or={or} asks={asks} onReset={onReset && ((a, id) => onReset(a, id).finally(() => again.current()))} onAsk={onAsk && (a => onAsk(a).then(() => again.current(), () => {}))} onDays={onDays} onUse={onUse && ((a, id) => (onUse(a, id), setRows(r => r?.map(x => (x.agent === a ? { ...x, default: (x.account ?? HOME_ACCOUNT) === id } : x)) ?? r)))} onClose={() => setAt(null)} />}
     </>
   )
 }
@@ -199,8 +199,9 @@ function creditsPart(c: AiCredits) {
   )
 }
 
-function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, onUse, onDays, onClose }: { anchor: DOMRect; rows: AgentUsage[]; tabs?: UsedTab[]; accounts?: Account[]; top?: number; today?: Spent; or?: AiCredits | null; asks?: Record<string, boolean>; onAsk?: (agent: string) => void; onUse?: (agent: string, account: string) => void; onDays?: () => void; onClose: () => void }) {
+function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, onReset, onUse, onDays, onClose }: { onReset?: (agent: string, account: string) => Promise<unknown>; anchor: DOMRect; rows: AgentUsage[]; tabs?: UsedTab[]; accounts?: Account[]; top?: number; today?: Spent; or?: AiCredits | null; asks?: Record<string, boolean>; onAsk?: (agent: string) => void; onUse?: (agent: string, account: string) => void; onDays?: () => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null)
+  const [resetting, setResetting] = useState(false) // Use reset's card is up (the daemon waits on it)
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), onClose())
     window.addEventListener('keydown', f, true) // before the terminal under it
@@ -247,6 +248,19 @@ function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, o
                 ))}
             </div>
             {r.windows.map(w => windowRow(w, now))}
+            {r.resets && (
+              // #1: a reset its account may use (Codex's), the one that expires first
+              <p className="usage-resets small">
+                <span className="grow">
+                  {r.resets.n} reset{r.resets.n === 1 ? '' : 's'} available{r.resets.expires ? ` · expires ${new Date(r.resets.expires).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}` : ''}
+                </span>
+                {onReset && (
+                  <button type="button" className="link small" disabled={resetting} data-tip="Its limits start over now. Laki asks you first, on a card that names the account" onClick={() => (setResetting(true), void onReset(r.agent, r.account ?? HOME_ACCOUNT).finally(() => setResetting(false)))}>
+                    {resetting ? 'Asking…' : 'Use reset'}
+                  </button>
+                )}
+              </p>
+            )}
             {r.windows.some(w => w.left !== undefined && w.left < FORECAST_WARN) && (m => !!m.length && <p className="muted small">Using the most: {m.join(', ')}</p>)(mostUsed(r, tabs))}
             {r.error && (
               <p className="muted small">

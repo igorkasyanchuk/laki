@@ -27,6 +27,7 @@ export type Need = { t: TabView; w: WorkspaceView }
 export type NeedsApi = {
   keep: (t: TabView) => void // a turn that ended on an API error: goes on
   capRaise?: (w: WorkspaceView) => void // over its spend cap or today's: Raise $5 and continue (wsCapRaise)
+  useReset?: (t: TabView) => void // #1: at its plan limit with a reset its account may use (t.resets): Use reset (usageReset, a card first)
   dismiss: (t: TabView) => void // a failed turn's Dismiss; a loop's Let it work (core's failDismiss: no mark again this turn)
   nudge?: (t: TabView) => void // a loop's Nudge: a message to it, yours to change first
   stop?: (t: TabView) => void // a loop's Stop: its interrupt (stopAll's tab)
@@ -375,7 +376,8 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
   const swipe = useSwipe(() => api.seenUndo?.(t))
   const plain = !waiting && !failedNeed({ t, w })
   const raise = !!w.capOver && !!api.capRaise && t.kind === 'agent' && (!!w.capDay || (!!w.spend?.cap.usd && !(w.spend.cap.tokens && (w.spend.tokens ?? 0) >= w.spend.cap.tokens))) // over on tokens: its Spend cap… menu (dollars raised would lift nothing)
-  const canReply = !!api.reply && !waiting && !t.loop && !t.failed && t.kind === 'agent'
+  const useReset = !!t.limit && !!t.resets && !!api.useReset // #1: its account has a plan-limit reset: Use reset (Reply then waits for room: off)
+  const canReply = !!api.reply && !waiting && !t.loop && !t.failed && t.kind === 'agent' && !useReset
   if (plain && (api.phone ? !shown : api.rows && !opened.has(id))) {
     const expand = () => (api.phone ? show?.() : (opened.add(id), grow(n => n + 1)))
     return (
@@ -480,6 +482,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {w.proof?.tab === t.id && api.openProof && <ProofList p={w.proof} open={path => api.openProof!(t, path)} spend={api.spend && (() => api.spend!(t))} image={api.proofImage && (path => api.proofImage!(t, path))} />}
           {api.turnChips?.(t)}
           {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} />}
+          {useReset && <div className="need-q">At its plan limit{t.limit! > 1 ? ` until ${new Date(t.limit!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}: its account has {t.resets} reset{t.resets === 1 ? '' : 's'}</div>}
           {raise && <div className="need-q">{w.capDay ? "Over today's spend cap" : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}`}: its turns are stopped</div>}
           <div className="need-acts" onClick={stop}>
             {stat && (
@@ -488,6 +491,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
               </span>
             )}
             <span className="spacer" />
+            {useReset && <button className="on" data-tip={`Its account has ${t.resets} plan-limit reset${t.resets === 1 ? '' : 's'}: one used, its limits start over and it goes on. Laki asks you first`} onClick={() => api.useReset!(t)}>Use reset</button>}
             {raise && <button className="on" data-tip={w.capDay ? "Adds $5 to today's cap, then tells its stopped agents to continue" : 'Raises its cap by $5, then tells its stopped agents to continue'} onClick={() => api.capRaise!(w)}>Raise $5 and continue</button>}
             {!t.failed && !!w.branch && changed && <button onClick={() => api.review(t)}>Changes</button>}
             {t.failed && <button className="on" data-tip={t.failed} onClick={() => api.keep(t)}>Continue</button>}

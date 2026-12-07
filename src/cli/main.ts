@@ -84,6 +84,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
+  else if (!textOnly && args[0] === 'limits' && a === '--use-reset') flags['use-reset'] = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : true // its account, else the default
   else if (!textOnly && args[0] === 'watch' && a === '--events') flags.events = argv[++i] ?? '' // laki watch's kinds
   else if (!textOnly && args[0] === 'events' && ['--ws', '--type', '--once'].includes(a)) a === '--ws' ? wsRefs.push(argv[++i] ?? '') : a === '--once' ? (flags.once = true) : (flags.type = argv[++i] ?? '') // laki events' only
   else if (!textOnly && args[0] === 'rename' && a === '--asked') flags.asked = true // laki rename's only: elsewhere it's a word
@@ -494,12 +495,17 @@ async function main() {
       return out(r, text)
     }
     case 'limits': {
+      // --use-reset [account]: one of its resets spent (Codex's), after your yes on Laki's card
+      if (flags['use-reset']) {
+        const r = await rpc<{ said: string; left?: number }>('usageReset', { agent: typeof flags.agent === 'string' ? flags.agent : 'codex', account: typeof flags['use-reset'] === 'string' ? flags['use-reset'] : undefined, from: caller() }, 150000)
+        return out(r, `${r.said}${r.left !== undefined ? ` · ${r.left} reset${r.left === 1 ? '' : 's'} left` : ''}`)
+      }
       const list: AgentUsage[] = await rpc('limits', { agent: typeof flags.agent === 'string' ? flags.agent : undefined, from: caller() }, 30000)
       const when = (at: number) => {
         const d = new Date(at)
         return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : d.toLocaleDateString([], { weekday: 'short' })
       }
-      const rows = list.map(u => [u.agent, u.name ?? '-', u.error ? `error: ${u.error}` : ''].concat(u.windows.map(w => `${w.label} ${w.used}% used${w.resets ? ` · resets ${when(w.resets)}` : ''}${w.note ? ` (${w.note})` : ''}`)))
+      const rows = list.map(u => [u.agent, u.name ?? '-', u.error ? `error: ${u.error}` : ''].concat(u.windows.map(w => `${w.label} ${w.used}% used${w.resets ? ` · resets ${when(w.resets)}` : ''}${w.note ? ` (${w.note})` : ''}`), u.resets ? [`${u.resets.n} reset${u.resets.n === 1 ? '' : 's'} to use${u.resets.expires ? ` (one expires ${when(u.resets.expires)})` : ''}: laki limits --use-reset${u.default ? '' : ` ${u.account}`}`] : []))
       // Laki AI's OpenRouter credits and spend, a line of its own (not in --json's list; an agent's or an older daemon's: none)
       const or: AiCredits | null = flags.agent || json ? null : await rpc('aiCredits', { from: caller() }).catch(() => null)
       const usd = (n: number) => `$${n.toFixed(2)}`
@@ -607,7 +613,7 @@ async function main() {
     case 'browser': {
       // laki browser [ws] <op> …: open, screenshot, click, fill, text, hover, press, scroll, select, check, drag, back,
       // forward, reload, tabs; in a tab, its workspace
-      const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network']
+      const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload']
       const [ws, op, ...more] = [...ops, 'batch'].includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
       if (!ws || ![...ops, 'batch'].includes(op)) throw new Error(`usage: laki browser [ws] ${ops.join(' | ')} | batch … [--expect-url <url|/path>] (laki help browser)`)
       // an op's words and flags as browse takes them (a line of batch's has its own)
@@ -621,6 +627,7 @@ async function main() {
           : op === 'press' ? { key: more.join(' ') }
           : op === 'viewport' ? { text: more.join(' ') }
           : op === 'drag' ? { selector: more[0], to: more[1] }
+          : op === 'upload' ? { selector: more[0], files: more.slice(1).map(f => resolve(f)) } // from where you are (the daemon checks they're the workspace's)
           : op === 'scroll' ? { selector: more.join(' ') || undefined, px: by, edge: typeof f.to === 'string' ? f.to : undefined }
           : op === 'console' || op === 'network' ? { keep: f.keep === true || undefined, ...(op === 'network' && { failed: f.failed === true || undefined, n: f.id === undefined ? undefined : Number(String(f.id).replace(/^#/, '')) }) }
           : op === 'tabs' ? { act: more[0] ?? 'list', ...(more[0] === 'new' ? { url: more[1] } : more[1] !== undefined && { n: Number(more[1]) }) }

@@ -3,9 +3,9 @@
 // test writes into its own $HOME/bin (first on PATH) answer for ps, lsof, gh and cloudflared where the fakes can't.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type ServerResponse } from 'node:http'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fresh, localNoon, type Rig, sleep, until, viewed } from './helpers.ts'
@@ -655,6 +655,21 @@ test('the agent browser: ops and urls checked, an answer, a screenshot, failures
   await rig.rpc('browse', { ws: ws.id, op: 'console' })
   assert.deepEqual([asked.at(-1).op, asked.at(-1).keep, asked.at(-1).failed], ['console', undefined, undefined])
   await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'network', n: 0 }), /a request’s number/)
+  // upload: the workspace's files (or its artifacts'), as real paths, a relative one the workspace's; anything else refused
+  writeFileSync(join(ws.path, 'avatar.png'), 'png!')
+  reply = m => ({ ok: true, result: { url: 'http://localhost:1/', title: '', uploaded: m.files.map((f: string) => f.split('/').pop()), changed: [] } })
+  const up = await rig.rpc('browse', { ws: ws.id, op: 'upload', selector: 'input[type=file]', files: ['avatar.png'] })
+  // the page gets a copy in Laki's data folder: the file swapped for a link after (to one a sandbox won't read) changes nothing
+  const copy = asked.at(-1).files[0]
+  assert.deepEqual([asked.at(-1).op, copy.startsWith(realpathSync(join(rig.data, 'uploads')) + '/') || copy.startsWith(join(rig.data, 'uploads') + '/'), copy.endsWith('/avatar.png'), readFileSync(copy, 'utf8'), up.uploaded], ['upload', true, true, 'png!', ['avatar.png']])
+  await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'upload', files: ['avatar.png'] }), /onto which <input type=file>/)
+  await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'upload', selector: '#f', files: [] }), /which files\? 1 to 20/)
+  await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'upload', selector: '#f', files: ['nope.png'] }), /nope\.png: no such file/)
+  await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'upload', selector: '#f', files: ['.'] }), /isn't a file/)
+  const out = join(rig.home, 'secret.txt')
+  writeFileSync(out, 'x')
+  symlinkSync(out, join(ws.path, 'link.txt'))
+  for (const f of [out, 'link.txt', relative(ws.path, out)]) await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'upload', selector: '#f', files: [f] }), /isn't in the workspace or its artifacts folder/, f)
 })
 
 test('scheduled tasks: the default agent, empty prompts and times, edits that keep the rule, a custom tab passed over, one deleted mid-tick', async t => {

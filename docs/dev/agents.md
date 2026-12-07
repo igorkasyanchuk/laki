@@ -564,7 +564,10 @@ no branches, diff, PRs or ship). New worktrees go to `worktreesOf` (the folders 
 else `settings.worktrees` (`~` is home) with a folder per project, else `<data>/worktrees/<project>`; a host's stay in
 `~/.laki-host`. Made ones keep their path. `config` (setup, run, teardown, expose), set in the app, wins field by field over
 the repo's `.laki.json` (`projectConfig`: the project's own folder only, never a worktree's, so a branch, a PR's checkout
-or a fork can't swap in its own setup, teardown, run, env, copy or ports). Its trust: a project's `trusted` (`cfgHash`,
+or a fork can't swap in its own setup, teardown, run, env, copy or ports). Its branch prefix (#5, core.ts `branchPrefix`):
+the project's own `config.branchPrefix`, else a trusted file's, else `settings.branchPrefix`, else `laki/`, each
+through shared/types.ts `prefixOk` (one git won't take is skipped, not an error); the view's project `branchPrefix`
+(`ownPrefix`) is what WsActions' `shortBranch` cuts. Its trust: a project's `trusted` (`cfgHash`,
 sha256 of its JSON); a file that isn't that gives its `ports` only (`cfgWait`, the view's project `cfgWait`: App's
 status bar *.laki.json waits for you* and `cfgSheet`, also after the new-workspace page makes one); `projectTrust` (no
 `hash`: its text and hash; with the shown one: trusted, then each `setupWait` workspace (made meanwhile) gets

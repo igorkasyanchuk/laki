@@ -114,6 +114,13 @@ emulated, as a hidden window has none): `Input.dispatchMouseEvent` to the elemen
 (`dispatchDragEvent` enter, over, drop) while a pointer-events list just follows the mouse. back, forward:
 `navigationHistory`. ponytail: main's code, no test drives it (Electron); `pageChanges`, `browseSays` and `keyEvent`
 are tested in `test/units-more.test.ts`.
+upload (#2): files.ts `uploadFiles` first (no SSH host or codespace, no home-folder project; 1 to 20 paths, each resolved
+against the worktree, then `realpath`: inside the worktree's or its storage's real path, a file, `FILE_MAX` at most, so
+a symlink out is refused), then a copy of each (opened `O_NOFOLLOW`) in `<data>/uploads`, kept a day, to main: Chromium
+reads a picked file only when the page does, outside any sandbox, so the path itself, swapped later for a link to a file
+the agent's sandbox won't read, would hand that over. Main checks the selector is an `input[type=file]`, enabled,
+`multiple` for more than one, then `DOM.setFileInputFiles` on it (by `objectId`, through `cdp`), and answers the names
+the input then holds (`BrowseDid.uploaded`). The page sees real `input` and `change` events.
 
 ### The memory budget for hidden Browsers pages
 
@@ -366,6 +373,10 @@ are tested in `test/units-more.test.ts`.
   - A PR's author's picture (`Avatar`, Info.tsx: `avatars.githubusercontent.com/<login>`; the CSP's `img-src` allows `*.githubusercontent.com` and `github.com`, for these and the Issue tab's pictures) before
     the row's PR mark and in the PR section, unless it's `mine`; `settings.avatars === false` (Settings › Appearance's
     *GitHub pictures*, `showAvatars`): none loaded.
+  - ⌥⌘⏎ Send and next (keydown.ts `sendNext`): in the Reader's box (`textarea[data-send-next]`) a cancelable
+    `laki-send-next` event (Reader.tsx sends and lets it through, or `preventDefault`s when nothing went: hint's guard,
+    an empty box); in an agent's terminal (`.term[data-tab]`) a `\r` to it; then `nextNeed(sent)`, which skips the tab
+    just answered and says *That was the last one* when it was the only one. The Reader's Send ▾ (`api.next`) has it.
   - ⌘J (`nextNeed`): the next tab of `needsYou` (the Dock count's rule) in text.ts `needsSorted`'s order, as Needs you
     lists them: waiting ones, the oldest first; then done ones, the newest first, fresh before stale (`isStale`: done
     `settings.staleAfter` minutes ago by its `needAt`; unset `STALE_AFTER` 30, 0 never; waiting never). Needs.tsx folds

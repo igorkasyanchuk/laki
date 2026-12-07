@@ -344,7 +344,7 @@ export async function cloudNew(proj: Project, o: NewWs, base: string, step: (tex
   const words = o.name || (o.prompt ?? '').split(/\s+/).slice(0, 4).join(' ')
   const id = await uniqueWsId(slug(words), proj)
   base = base.replace(/^origin\//, '')
-  const ws: Workspace = { id, project: proj.id, path: `${cs.CS_ROOT}/${repo.split('/')[1]}`, host: `laki-cs-${id}`, branch: `${branchPrefix()}${id}`, base, kind: 'worktree', port: allocPort(), created: Date.now(), codespace: '', csState: 'Creating' }
+  const ws: Workspace = { id, project: proj.id, path: `${cs.CS_ROOT}/${repo.split('/')[1]}`, host: `laki-cs-${id}`, branch: `${branchPrefix(proj)}${id}`, base, kind: 'worktree', port: allocPort(), created: Date.now(), codespace: '', csState: 'Creating' }
   if (nonLatin(words)) (n => n && (ws.name = n))(o.name?.trim() ? Array.from(o.name.trim()).slice(0, 60).join('') : taskTitle(o.prompt ?? '')) // as makeWs: shown as written, its id in Latin
   step(`gh codespace create -R ${repo} -b ${base} -m ${machine}: in the background`)
   cs.sshConfig() // its tabs' ssh lines take -F from now

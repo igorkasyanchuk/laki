@@ -140,7 +140,9 @@ changing it: [AGENTS.md](../AGENTS.md).
 - **Agent browser**: `laki browser` (and MCP's `laki_browser`) lets an agent open its dev server in a hidden
   browser of the app's, take screenshots, read the page, and do what a person does: click, fill in fields, hover a
   menu open, press a key (Enter, Escape, ⌘K as `Meta+K`), scroll a list, pick from a dropdown, tick a box, drag a
-  card onto a column, go back, forward or reload, and open a second tab (`tabs new /admin`, `tabs select 2`). Hover,
+  card onto a column, go back, forward or reload, open a second tab (`tabs new /admin`, `tabs select 2`), and put
+  files in a file input (`upload "input[type=file]" shot.png`: up to 20, each in its workspace or its artifacts folder,
+  25 MB at most; a drop zone's hidden input too). Hover,
   keys and drags are real input, which the page can't tell from yours. Each op says what it caused: the page it moved
   to, popups and links off localhost it refused, the page's console errors, and the lines of text that came and went
   (or *(no changes)*), so the agent needs fewer screenshots. `--expect-url /login` (MCP's `expect_url`) on any op but
@@ -1266,6 +1268,13 @@ minutes). It never refreshes a token: an expired one says so
 until the agent's next run renews it. As a
 limit reaches 90% (Settings › General › *Plan limit at*: 75, 90 or 95), Laki tells you once per reset: a message, and
 a notification when you're in another app (*Plan limit nearly used* turns it off). Only while Laki is open.
+
+**Limit resets**: a Codex account that has plan-limit resets to use (Codex's own app server lists them) says how many
+under its row, and when the first expires, with *Use reset*. Laki then asks on a card that names the account and what
+the reset does; only *Use reset* on that card, on the Mac, spends one (no answer in 90 seconds: none). Once it takes,
+the account's limits start over and its tabs stopped at their limit go on. A Codex tab at its limit shows *Use reset*
+on its Needs you card too, and `laki limits --use-reset [account]` (an agent's too) asks the same card. A retry after a
+timeout never spends a second one. Claude Code has no way for Laki to use one: use it in Claude Code itself.
 until the agent's next run renews it. Under the
 agents, *Today*: the tokens your Claude Code and Codex chats used today (their subagents' and spawned threads' too) and
 ≈ what they'd cost at the API's list prices (*≈ API price*: your plan bills its own way; a model Laki has no price for:
@@ -2671,6 +2680,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | Esc | close a dialog or menu |
 | ⌘↑ / ⌘↓ | previous / next workspace |
 | ⌘J | the next tab that needs you (waiting first, then done unseen), across workspaces |
+| ⌥⌘⏎ | Send and next: in the Reader's box it sends, in an agent's terminal it presses ⏎ for you; then the next tab that needs you, never the one you just answered (none left: "That was the last one"). The Reader's Send ▾ has it too |
 | ↑ ↓ ← → Home End (the sidebar's list focused) | move between projects, groups and workspaces; → opens a folded one, ← folds it or goes up; Enter opens, Space picks, ⇧F10 or the Menu key its menu (one Tab stop: the selected row) |
 | ⇧A (a Needs you card focused) | Allow all (it lists each first) |
 | ⌘G | the workspace's next step (first in its ⋯) |
@@ -2754,7 +2764,7 @@ title large at the top and small in the glass head once you scroll.
   tunnels' emails and workflows' variables (set those again there; Import keeps the other Mac's); Import on the other
   Mac reads it back (projects and their own settings don't move). A file from another version comes in too: a setting
   this one keeps in another shape is left out (Import names it), the rest applies.
-- *Git & worktrees*: the branch prefix for new worktrees (default `laki/`), *Sync the base branch* (off; *Origin's*,
+- *Git & worktrees*: the branch prefix for new worktrees (default `laki/`; a project's own wins), *Sync the base branch* (off; *Origin's*,
   recommended: git fetch, then the worktree starts off `origin/<base>`; *Fast-forward mine*: your base branch moves up to
   origin's first, when it can; a failed fetch never stops a workspace), *Folder for worktrees* (a folder per project
   inside it; empty: `~/.laki/worktrees`; a project's settings can pick its own; ones made already stay), *Copy ignored
@@ -3466,6 +3476,8 @@ tab). Saved as you type:
   it here (e.g. its own *Migrate*). Saved in the app only, not in `.laki.json`.
 - *Worktrees* (a git repository here): the folder this project's new worktrees go in, `<folder>/<id>`: a path
   relative to the repo, `~/…`, or a whole one. Empty: Settings › General's. Saved in the app only.
+- *Branch prefix* (a git repository): its new workspaces' branches, e.g. `feature/`, over Settings › Git & worktrees'
+  (default `laki/`); `.laki.json` takes it as `branchPrefix`. A prefix git won't take (a space, `..`, `~`) is ignored.
 - *Pull requests* (a git repository): what Laki may do to its PRs: *Merge*, *Merge when green*, *Approve*, *Close*, *Revert*
   (above, in *PRs*). Saved in the app only.
 
@@ -3541,6 +3553,7 @@ laki new app --after-limit --prompt "…"                 # its agent once the p
 laki new . --preset codex --prompt "…"                  # in a Laki tab: . is its own project (an agent's /laki:new)
 laki ls [--json]
 laki limits [--agent claude] [--json]      # each plan's use and when it resets (agents: laki_limits over MCP)
+laki limits --use-reset [account]          # spend one of a Codex account's plan-limit resets, after your yes on Laki's card
 laki load [--json]                         # the Mac's memory pressure and load: agents ask before a heavy build or test run
 laki spend <ws> [--json]                   # where a workspace's tokens went: file reads, command output, the carried chat; hints
 laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   # Laki's events as they happen, a line each (extensions' events; never starts Laki; exit 3: --timeout passed)
@@ -3578,6 +3591,7 @@ laki browser fix-the-login fill "#email" a@b.c | click "button[type=submit]" | t
 laki browser fix-the-login click "#save" --expect-url /settings   # refused, nothing done, on any other page
 laki browser fix-the-login hover "nav .menu" | press Meta+K | scroll --to bottom | select "#plan" Pro | check "#terms"
 laki browser fix-the-login drag ".card" "#done" | back | forward | reload | tabs [list | new /admin | select 2 | close 2]
+laki browser fix-the-login upload "input[name=avatar]" test/fixtures/avatar.png   # files from the workspace into a file input
 laki browser fix-the-login batch < steps.txt              # those ops in order, a line each; stops at the first that fails
 laki browser fix-the-login console [--keep] | network [--failed] [--id 14] [--keep]   # the page's console, its requests
 laki canvas put signup-1 signup.html [--size phone|tablet|laptop|desktop|390x844] [--title t] [--at x,y]   # a frame on the Canvas (stdin too)

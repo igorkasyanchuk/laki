@@ -843,7 +843,24 @@ answer (one with no `app-server`) or none installed:
 `wham/usage` only when `usage.codex` is true, else *This Codex doesn't say its limits* (the popup's *Ask chatgpt.com*
 sets it); one saying 429: the back-off. Measured on an M-series MacBook Air (codex 0.171.0): 0.65 s to its answer and
 0.15 s of CPU, 3.6 s and 0.3 s the first time in a while (its network). The fake: `test/fakes/codex`'s app-server
-(`FAKE_CODEX_LIMITS`: `unknown`, `slow`, `fail`). Each agent's answer is kept 5 minutes
+(`FAKE_CODEX_LIMITS`: `unknown`, `slow`, `fail`).
+
+#1 limit resets: the same answer's `rateLimitResetCredits` (`codexResets`: `availableCount`, and of the `available`
+credits the one whose `expiresAt` comes first: `AgentUsage.resets { n, id, expires, title, about }`; the own branch
+carries the endpoint's). `usageReset` (accounts.ts; gates: from, an agent's ok, remote no) is Codex's only (Claude Code
+2.1.337 has no control request for it; its own reset goes through claude.ai with its OAuth token, which Laki never
+reads): the account by id or name (else the default), `usageFresh` (the cache expired, its back-off kept) to see one is
+still there (a failed read: refused, the last one's would be stale), then always an `alertShow` card, Laki's own or, an
+agent's `laki limits --use-reset`, from its tab (`Use reset` a Mac-only pick: main.ts ANSWER_SAYS refuses it at the
+answer level; `RESET_WAIT` 90 s, `LAKI_RESET_WAIT_MS`, inside the CLI's 150 s), then `account/rateLimitResetCredit/consume` (`codexUseReset`) with
+the credit's id and an `idempotencyKey` kept per account in `resetKeys` until an answer (a timeout's retry reuses it:
+never two spent). `reset`: `limitLift` sets that account's limited tabs' `limit` to 1 and runs `watchLimits`
+(continue, then their queues); the others (`nothingToReset`, `noCredit`, `alreadyRedeemed`) said. A limited Codex tab's
+view has `resets` (`resetsSeen`: the last read's count of its account, `accountFor`'s; none on a host or codespace,
+which signs in there): Needs.tsx' *Use reset*. The fake: `FAKE_CODEX_RESETS=n`, its
+consume logged as `reset` (`FAKE_CODEX_CONSUME`: the outcome).
+
+Each agent's answer is kept 5 minutes
 (`USAGE_TTL`; Claude's 7.5, `TTL`: Anthropic turns away faster pollers; a turned-away token too), one that asked no server or failed on the way 1
 (`AGAIN`); a 429 (`busy`) its `Retry-After` (`waitOf`), else `BACK_OFF` (10, 20, 40, then 60 minutes, `slows` in a row), the last
 answer with numbers (`last`) given meanwhile with the error and `next` (Usage.tsx' `waitText`: from when, checked again when); the RPC's `now` (tests'). The renderer asks every minute (and notifies near a limit: Notifications). Tests set `LAKI_USAGE_API`

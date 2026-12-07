@@ -3,7 +3,7 @@
 // App's render (r: App's values this render), as they were in App
 import { ago, AUTO_LABEL, AUTO_SAYS, type AutoKey, type Check, ciText, type FixWhat, type LabelApi, MERGE_WORDS, type PRAct, REVIEW, type WsInfo } from './Info'
 import { ask, askText, choose, type Fact, type MenuItem, moveIds, type Verdict } from './ui'
-import { creatorOf, FOLD_AFTER, type Gate, jobOf, type MergeMethod, newGroupRows, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRLabel, rowsOf, type Settings, type View, type WorkspaceView } from '../../shared/types'
+import { creatorOf, FOLD_AFTER, type Gate, jobOf, type MergeMethod, newGroupRows, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, prefixOk, type PRLabel, rowsOf, type Settings, type View, type WorkspaceView } from '../../shared/types'
 import type { WorkflowItem } from '../../shared/workflow'
 import { type Worker, workerOf } from './workers'
 import { bridge, openExternal } from './api'
@@ -95,8 +95,8 @@ export function wsActionsOf(r: WsActionsIn) {
   const runFlow = (f: WorkflowItem, ws?: string) => setDialog({ workflows: '', start: { id: f.id, source: f.source, project: f.project, ws, at: Date.now() } })
   // a git workspace on a branch with no PR found: one can be attached by hand (prAttach)
   const attachable = (w: WorkspaceView) => !w.pr && !!w.branch && !w.term && view?.projects.find(p => p.id === w.project)?.git !== false
-  // the status bar's branch, short: Laki's prefix (Settings › Git & worktrees) off
-  const shortBranch = (b: string, pre = settings.branchPrefix?.trim() || 'laki/') => (b.startsWith(pre) ? b.slice(pre.length) : b)
+  // the status bar's branch, short: Laki's prefix off (its project's own, else Settings › Git & worktrees')
+  const shortBranch = (b: string, project?: string) => (pre => (b.startsWith(pre) ? b.slice(pre.length) : b))(view?.projects.find(p => p.id === project)?.branchPrefix || prefixOk(settings.branchPrefix) || 'laki/')
   // a workspace for the info panel and the status bar's PR
   const cfgOf = (w: WorkspaceView) => view?.projects.find(p => p.id === w.project)?.config
   const allows = (w: WorkspaceView, k: 'approve' | 'close' | 'merge' | 'land' | 'revert') => prAllows(cfgOf(w), k)

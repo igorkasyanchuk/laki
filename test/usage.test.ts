@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { agyRead, base, claudeWindows, codexAppWindows, codexWindows, grokCred, grokWindows, waitOf } from '../src/daemon/usage.ts'
+import { agyRead, base, claudeWindows, codexAppWindows, codexResets, codexWindows, grokCred, grokWindows, waitOf } from '../src/daemon/usage.ts'
 import { tools } from '../src/shared/tools.ts'
 import { fresh, until } from './helpers.ts'
 
@@ -474,4 +474,49 @@ test('usage: a quota source in T3 Code’s format: each account a row, another v
   assert.equal((await rig.rpc('state')).settings.quotaSources.length, 2, 'settingsSet leaves them as they are')
   await rig.rpc('quotaSourceRm', { id: s.id })
   assert.deepEqual((await rig.rpc('state')).settings.quotaSources.map((x: any) => x.name), ['Other'])
+})
+
+test('#1 plan-limit resets: Codex’s, the one that expires first; none available: none', () => {
+  const c = (id: string, expiresAt: number | null, status = 'available', title: string | null = null) => ({ id, resetType: 'full', status, grantedAt: 1, expiresAt, title, description: null })
+  assert.deepEqual(codexResets({ availableCount: 2, credits: [c('late', 900), c('used', 100, 'redeemed'), c('soon', 500, 'available', 'Limit reset'), c('never', null)] }), { n: 2, id: 'soon', expires: 500_000, title: 'Limit reset' })
+  assert.deepEqual(codexResets({ availableCount: 1, credits: null }), { n: 1 }) // the server picks one
+  for (const x of [undefined, null, { availableCount: 0, credits: [c('a', 5)] }, { credits: [c('a', 5)] }, 'x']) assert.equal(codexResets(x), undefined, JSON.stringify(x))
+})
+
+test('#1 laki limits --use-reset: spent only on your pick on Laki’s card (No: none), with the attempt’s key and the credit that expires first; its tabs at their limit go on; Claude refused', async t => {
+  const rig = await fresh(t, { env: { LAKI_CODEX_APP_MS: '3000', FAKE_CODEX_RESETS: '2' } })
+  const app = await rig.connect()
+  t.after(() => app.close())
+  const u = (await rig.rpc('usage')).find((x: any) => x.agent === 'codex')
+  assert.deepEqual([u.resets.n, u.resets.id, u.resets.title], [2, 'credit-soon', 'Limit reset'])
+  assert.ok(u.resets.expires > Date.now() + 6 * 86400e3)
+  await assert.rejects(rig.rpc('usageReset', { agent: 'claude' }), /Claude Code has no way for Laki to use a reset/)
+  await assert.rejects(rig.rpc('usageReset', { agent: 'codex', account: 'Nope' }), /no Codex account Nope/)
+  // a codex tab at its limit: its view counts its account's resets (its card's Use reset)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'codex' })
+  await until(async () => (await rig.screen(ws.id)).includes('fake codex'), 'codex up')
+  await rig.rpc('send', { target: ws.id, text: 'hit the limit' })
+  const tv = await until(async () => (x => x.limit && x)(await rig.tab(ws.id)), 'its limit')
+  assert.equal(tv.resets, 2)
+  const cards = () => app.events.filter((e: any) => e.ev === 'alert' && e.title === 'Use a plan-limit reset?')
+  const spent = () => rig.fakeLog().filter((l: any) => l.reset)
+  // Cancel: none spent
+  const no = rig.rpc('usageReset', { agent: 'codex' })
+  const one = await until(() => cards()[0], 'the card')
+  assert.deepEqual(one.choices, ['Cancel', 'Use reset'])
+  assert.match(one.text, /^Limit reset for Codex \(Default\): its limits start over now\. 2 available, this one expires /)
+  await rig.rpc('alertAnswer', { id: one.id, choice: 'Cancel' })
+  await assert.rejects(no, /you said no: no reset used/)
+  assert.equal(spent().length, 0)
+  // through the CLI, as an agent asks: your Use reset spends the one that expires first
+  const cli = rig.cli('limits', '--use-reset')
+  const two = await until(() => cards()[1], 'the second card')
+  await rig.rpc('alertAnswer', { id: two.id, choice: 'Use reset' })
+  const r = await cli
+  assert.equal(r.code, 0, r.err)
+  assert.match(r.out, /reset: Codex \(Default\)'s limits start over/)
+  assert.deepEqual(spent().map((l: any) => [l.reset.creditId, /^[0-9a-f-]{36}$/.test(l.reset.idempotencyKey)]), [['credit-soon', true]])
+  await until(async () => !(await rig.tab(ws.id)).limit, 'its limit lifted')
+  await until(async () => (await rig.screen(ws.id)).includes('answer: continue'), 'it goes on')
 })

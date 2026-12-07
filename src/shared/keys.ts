@@ -27,6 +27,7 @@ export const KEYS = [
   { id: 'prevPrompt', label: 'Reader: your previous prompt', key: '⌥⌘ArrowUp' }, // Reader.tsx promptJump
   { id: 'nextPrompt', label: 'Reader: your next prompt', key: '⌥⌘ArrowDown' },
   { id: 'next', label: 'Next tab that needs you', key: '⌘J' },
+  { id: 'sendNext', label: "Send, then the next tab that needs you (the Reader's box, an agent's terminal)", key: '⌥⌘Enter' }, // ⌃⏎ is the terminal's (keyClash)
   { id: 'step', label: "Do the workspace's next step", key: '⌘G' },
   { id: 'later', label: 'Send a message later', key: '⌘L' },
   { id: 'history', label: 'Prompt history (in a prompt box; ↑ in an empty one too)', key: '⌥ArrowUp' },

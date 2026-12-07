@@ -5,11 +5,15 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Plan limits: a Codex account with limit resets to use says how many, and *Use reset* spends one after your yes on a card that names the account; a tab stopped at its limit gets *Use reset* on its Needs you card and goes on (`laki limits --use-reset`)
+- Send and next (⌥⌘⏎): sends what you typed in the Reader's box or an agent's terminal, then opens the next tab that needs you; also in the Reader's send menu
 - Webhooks: an *Anything else* hook takes a signed request (`X-Laki-Signature`, an HMAC of the timestamp and the body), so its secret never travels; *Signed only* refuses the plain key
 - Frosted: a select's list opens as a glass menu, and the Board's columns, a spec's head and the Schedules and Workflows sections keep their heads in glass at the top as you scroll
 - A Board card grows into its workspace as it opens
 - A floated simulator's window is glass on a Mac, as the other small windows are
 - Tooltips show over Settings' help cards and a diagram's full view
+- A project can set its own branch prefix for new workspaces (Project settings, or `branchPrefix` in its `.laki.json`), over the one in Settings
+- `laki browser upload <css> <file>…` puts files from the workspace into a page's file input, for an agent testing an upload form
 
 ## 0.82.0 · Dec 7, 2026
 

@@ -1851,6 +1851,8 @@ export function App() {
     ) : null
   const onePane = !group || tabsOf(group).length < 2
   const readerApi: ReaderApi = {
+    next: sent => nextNeed(sent), // Send and next (nextNeed is made further down)
+    nextKey: kh('sendNext'),
     repo: ws => projOf(view?.workspaces.find(w => w.id === ws))?.ghRepo, // #10: an answer's #812 links to it
     dismiss: tab => call('failDismiss', { tab }),
     draft: (tab, text) => api.call('tabDraft', { tab, text: text && maskSecrets(text) }), // a pasted secret kept masked (secretHint)
@@ -2115,11 +2117,12 @@ export function App() {
   const newTabActions = newTabIn(ws)
   // ⌘J and the Needs you list walk the same list (needsSorted): waiting first, the oldest first; then done, the newest
   // first, the stale ones last; the one after the tab in front (needNext: the card and row it's marked on)
-  const needAfter = () => (need => need[(need.findIndex(t => t.id === tab?.id) + 1) % need.length])(needsSorted(needing.filter(t => order.some(w => w.id === t.workspace)), staleMin))
-  const nextNeed = () => {
+  const needAfter = (from = tab?.id) => (need => need[(need.findIndex(t => t.id === from) + 1) % need.length])(needsSorted(needing.filter(t => order.some(w => w.id === t.workspace)), staleMin))
+  // sent: Send and next's, the tab just answered (the view hasn't seen it working yet): never back to it
+  const nextNeed = (sent?: string) => {
     earn('jump')
-    const t = needAfter()
-    if (!t) return toast('Nothing needs you')
+    const t = needAfter(sent ?? tab?.id)
+    if (!t || t.id === sent) return toast(sent ? 'That was the last one' : 'Nothing needs you')
     setDialog(null)
     selectTab(t)
   }

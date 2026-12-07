@@ -1,9 +1,9 @@
-// a worktree's files: the diff against its base and its size, Changes' revert and redo, and the side panel's tree,
-// reads and writes. core.ts imports it, and its users import it directly.
+// a worktree's files: the diff against its base and its size, Changes' revert and redo, the side panel's tree,
+// reads and writes, and the agent browser's uploads (uploadFiles). core.ts imports it, and its users import it directly.
 
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { closeSync, copyFileSync, type Dirent, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, copyFileSync, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
@@ -13,6 +13,7 @@ import { writeAtomic } from '../shared/conn.ts'
 import { type Collision, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
+import { FILE_MAX } from '../shared/types.ts'
 import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, q, run, save, shellCwd, state, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
 import { away, broken, hostUp, live, sshIn } from './hosts.ts'
@@ -1202,3 +1203,39 @@ export async function archivePatch(repo: string, ws: string) {
 }
 export const reviewDrop = (repo: string, ws: string) => void (/^[\w.-]+$/.test(ws) && existsSync(repo) && execFile('git', ['-C', repo, 'update-ref', '-d', `refs/laki/reviewed/${ws}`], () => {})) // R11: Since I reviewed's mark, gone with its workspace
 export const archiveDrop = (repo: string, ws: string) => void (/^[\w.-]+$/.test(ws) && existsSync(repo) && execFile('git', ['-C', repo, 'update-ref', '-d', archivedRef(ws)], () => {}))
+
+// browser upload's files: each a file in the workspace or its artifacts folder (links followed: a link out is refused),
+// FILE_MAX at most, as their real paths; a relative one is the workspace's. Never a terminal's workspace (your home folder)
+export function uploadFiles(ws: Workspace, files: unknown, selector?: string): string[] {
+  if (!selector?.trim()) throw new Error('browser upload: onto which <input type=file>? a CSS selector, then the files')
+  if (ws.host || ws.codespace !== undefined) throw new Error("browser upload: the workspace's files are on another machine, the agent browser on this Mac")
+  if (findProject(ws.project).kind) throw new Error("browser upload: a terminal's or a browser's workspace is your home folder: upload from a project's workspace")
+  if (!Array.isArray(files) || !files.length || files.length > 20 || files.some(f => typeof f !== 'string' || !f.trim())) throw new Error('browser upload: which files? 1 to 20 paths in the workspace')
+  const roots = [ws.path, ws.storage].flatMap(d => (d && existsSync(d) ? [realpathSync(d)] : []))
+  return (files as string[]).map(f => {
+    const real = (a => (existsSync(a) ? realpathSync(a) : ''))(resolve(ws.path, f.trim()))
+    if (!real) throw new Error(`browser upload: ${f}: no such file`)
+    if (!roots.some(r => within(r, real))) throw new Error(`browser upload: ${f} isn't in the workspace or its artifacts folder: only those go to a page`)
+    // a copy is what the page gets: Chromium reads a picked file when the page does, later, outside any sandbox, so the
+    // path itself (swapped for a link to a file the agent's sandbox won't read) would let it through. ponytail: a
+    // folder of the path swapped between realpath and open isn't caught; openat per part if it matters
+    const fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK) // NONBLOCK: a fifo never hangs it
+    try {
+      const st = fstatSync(fd)
+      if (!st.isFile()) throw new Error(`browser upload: ${f} isn't a file`)
+      if (st.size > FILE_MAX) throw new Error(`browser upload: ${f} is over 25 MB`)
+      const to = join(mkdtempSync(join(upDir(), 'u-')), basename(real))
+      writeFileSync(to, readFileSync(fd), { mode: 0o600 })
+      return to
+    } finally {
+      closeSync(fd)
+    }
+  })
+}
+// uploads' copies, a day each (a page reads its file when it sends it)
+const UPLOADS = join(dir, 'uploads')
+function upDir() {
+  mkdirSync(UPLOADS, { recursive: true, mode: 0o700 })
+  for (const d of readdirSync(UPLOADS)) (at => at < Date.now() - 86_400_000 && rmSync(join(UPLOADS, d), { recursive: true, force: true }))(statSync(join(UPLOADS, d), { throwIfNoEntry: false })?.mtimeMs ?? 0)
+  return UPLOADS
+}

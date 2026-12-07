@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
+import { prefixOk } from '../src/shared/types.ts'
 
 test('rejects a wrong token and a foreign Origin', async t => {
   const rig = await fresh(t)
@@ -290,6 +291,18 @@ test('settings: branch prefix, tab name and color, open in a custom editor', asy
   await rig.rpc('openIn', { ws: ws.id, app: 'editor' })
   assert.equal(readFileSync(out, 'utf8').trim(), ws.path)
   assert.deepEqual((await rig.rpc('state')).settings.branchPrefix, 'me/')
+  // a project's own: a trusted .laki.json's, then its settings' over it; one git wouldn't take falls through
+  writeFileSync(join(rig.repo, '.laki.json'), JSON.stringify({ branchPrefix: 'team/' }))
+  const made = async () => (await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'x' })).branch
+  assert.match(await made(), /^me\//, 'untrusted: Settings\'')
+  await rig.trust(p.id)
+  assert.match(await made(), /^team\//)
+  await rig.rpc('projectSet', { id: p.id, config: { branchPrefix: ' feature/ ' } })
+  assert.match(await made(), /^feature\/x-/, 'its settings win; a taken id gets a tail')
+  assert.equal((await rig.rpc('state')).projects.find((x: any) => x.id === p.id).branchPrefix, 'feature/')
+  await rig.rpc('projectSet', { id: p.id, config: { branchPrefix: 'bad one/' } })
+  assert.match(await made(), /^team\//)
+  assert.deepEqual(['x.lock/', 'a/.b/', '-x/', 'me/', 'feature/v1.lockless/'].map(prefixOk), ['', '', '', 'me/', 'feature/v1.lockless/'], 'none git refuses')
 })
 
 test('PR: failing CI and new review comments go to the agent once; global env; images; workspace name; a silent turn ends', async t => {

@@ -430,6 +430,7 @@ export function Term({
       <div
         className="term"
         ref={box}
+        data-tab={readOnly ? undefined : tab} // App's Send and next key: an agent's ⏎, then the next tab
         // files dropped on it: their paths, typed in (quoted for a shell), as Finder's drop does in Terminal; the window's
         // own drop (a folder becomes a project) then leaves it
         onDragOver={e => bridge?.pathOf && e.dataTransfer.types.includes('Files') && e.preventDefault()}

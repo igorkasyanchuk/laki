@@ -1613,7 +1613,7 @@ export function SettingsPage(p: {
               file={p.projectFile}
               rename={p.renameProjects}
               script={p.script}
-              global={{ actions: s.actions, templates: s.templates, simulator: s.simulator === true, flows: flowsOn(s) }}
+              global={{ actions: s.actions, templates: s.templates, simulator: s.simulator === true, flows: flowsOn(s), branchPrefix: s.branchPrefix }}
               taken={p.projects?.filter(x => x.id !== project.id).flatMap(x => x.config?.actions?.map(a => a.slug) ?? [])}
               onGlobal={openSec}
               kept={p.call && p.kept && { list: p.kept.filter(k => k.scope === project.id), forget: k => p.call!('secretForget', { scope: k.scope, label: k.label }) }}
@@ -1630,7 +1630,7 @@ export function SettingsPage(p: {
               <Group title="New worktrees" hint="Each new workspace is a git worktree on a branch of its own, off the base branch the new-workspace page picks (the repo's main one unless you pick another)">
               <label>
                 <span>
-                  Branch prefix <span className="muted">· for new worktrees' branches</span>
+                  Branch prefix <span className="muted">· for new worktrees' branches; a project's own (its settings, or its .laki.json) wins</span>
                 </span>
                 <input className="mono" value={s.branchPrefix ?? ''} placeholder="laki/" onChange={e => set({ branchPrefix: e.target.value })} />
               </label>

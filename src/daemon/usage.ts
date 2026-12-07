@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { type AgentUsage, HOME_ACCOUNT, QUOTA_MAX, type QuotaSource, type UsageWindow } from '../shared/types.ts'
+import { type AgentUsage, HOME_ACCOUNT, QUOTA_MAX, type QuotaSource, type Resets, type UsageWindow } from '../shared/types.ts'
 import { forecast, keep, type Reading } from '../shared/forecast.ts'
 import { getFollow, localUrl } from './netAddr.ts'
 import type { Get } from './netAddr.ts'
@@ -277,13 +277,33 @@ export function codexWindows(u: any, now = Date.now()): UsageWindow[] {
 // docs/dev/scans.md). A codex that doesn't know the method (or isn't installed): chatgpt.com, only when asked for
 const APP_MS = Number(process.env.LAKI_CODEX_APP_MS) || 15_000 // the env: tests'
 const UNKNOWN = /unknown (variant|method)|method not found|not supported|unrecognized/i
+// codex app-server, the account's: initialize, initialized, then one request (id 2), its answer (or initialize's error)
+const appAsk = <T>(d: string | undefined, method: string, params: object | undefined, what: string) =>
+  asked<{ error?: { code?: unknown; message?: unknown }; result?: T }>('codex', ['app-server'], { ...process.env, ...(d && { CODEX_HOME: d }) }, [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'laki', title: 'Laki', version: '1' } } },
+    { jsonrpc: '2.0', method: 'initialized' },
+    { jsonrpc: '2.0', id: 2, method, ...(params && { params }) },
+  ], (x: { id?: unknown; error?: unknown }) => (x?.id === 2 || (x?.id === 1 && x.error) ? (x as { error?: { code?: unknown; message?: unknown }; result?: T }) : undefined), what, APP_MS)
+// its rateLimitResetCredits: how many it may use, and the available one that expires first (none: undefined)
+export function codexResets(s: unknown): Resets | undefined {
+  const x = obj(s)
+  const n = num(x.availableCount) ?? 0
+  if (n < 1) return
+  const c = list(x.credits).map(obj).filter(c => c.status === 'available' && typeof c.id === 'string').sort((a, b) => (num(a.expiresAt) ?? Infinity) - (num(b.expiresAt) ?? Infinity))[0]
+  return { n, ...(c && { id: c.id as string, ...(num(c.expiresAt) && { expires: num(c.expiresAt)! * 1000 }), ...(str(c.title) && { title: str(c.title)!.slice(0, 80) }), ...(str(c.description) && { about: str(c.description)!.slice(0, 200) }) }) }
+}
+// spend one: account/rateLimitResetCredit/consume, the one given (else the server's pick); key: this attempt's, the same
+// on a retry of it, so a retry spends none more. Its outcome: reset, nothingToReset, noCredit or alreadyRedeemed
+export async function codexUseReset(d: string | undefined, key: string, credit?: string): Promise<string> {
+  const m = await appAsk<{ outcome?: unknown }>(d, 'account/rateLimitResetCredit/consume', { idempotencyKey: key, ...(credit && { creditId: credit }) }, 'what became of the reset')
+  if (m.error) throw new Error(`Codex: ${String(m.error.message ?? m.error.code ?? 'an error').slice(0, 160)}`)
+  return str(m.result?.outcome) ?? 'unknown'
+}
 async function codex(d?: string, on: Record<string, boolean> = {}): Promise<Got> {
-  const env = { ...process.env, ...(d && { CODEX_HOME: d }) }
   const older = () => (on.codex === true ? codexWham(d) : { windows: [], error: 'This Codex doesn’t say its limits: update it, or ask chatgpt.com with your sign-in' })
-  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'laki', title: 'Laki', version: '1' } } }
-  let m: { error?: { code?: unknown; message?: unknown }; result?: AppLimits & { rateLimits?: AppLimit } }
+  let m: { error?: { code?: unknown; message?: unknown }; result?: AppLimits & { rateLimits?: AppLimit; rateLimitResetCredits?: unknown } }
   try {
-    m = await asked('codex', ['app-server'], env, [init, { jsonrpc: '2.0', method: 'initialized' }, { jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read' }], (x: { id?: unknown; error?: unknown }) => (x?.id === 2 || (x?.id === 1 && x.error) ? (x as typeof m) : undefined), 'its limits', APP_MS)
+    m = await appAsk(d, 'account/rateLimits/read', undefined, 'its limits')
   } catch (e) {
     const x = e as { code?: string; timeout?: boolean }
     if (x.code === 'ENOENT') return on.codex === true ? codexWham(d) : { windows: [], error: 'Codex isn’t installed', again: true }
@@ -298,7 +318,8 @@ async function codex(d?: string, on: Record<string, boolean> = {}): Promise<Got>
     return { windows: [], error: `Codex: ${why.slice(0, 160)}`, again: true }
   }
   const windows = codexAppWindows(m.result)
-  return { plan: str(m.result?.rateLimits?.planType), windows, error: windows.length ? undefined : 'This plan shows no limits' }
+  const resets = codexResets(m.result?.rateLimitResetCredits)
+  return { plan: str(m.result?.rateLimits?.planType), windows, ...(resets && { resets }), error: windows.length ? undefined : 'This plan shows no limits' }
 }
 async function codexWham(d?: string): Promise<Got> {
   let auth: any
@@ -580,12 +601,16 @@ export function usage(on: Record<string, boolean> = {}, who: Who[] = [], now = D
       const wait: Promise<unknown> = got && !last.has(key) ? got : Promise.resolve()
       return wait.then(() => {
         const had = asks ? last.get(key) : undefined
-        return mine({ agent: w.agent, plan: had?.plan, windows: [...said.windows, ...(had?.windows ?? []).filter(x => !said.windows.some(y => y.label === x.label))], at: said.at, source: 'own' })
+        return mine({ agent: w.agent, plan: had?.plan, windows: [...said.windows, ...(had?.windows ?? []).filter(x => !said.windows.some(y => y.label === x.label))], at: said.at, source: 'own', ...(had?.resets && { resets: had.resets }) })
       })
     }),
   )
 }
 
+// the resets an account had at its last read (a limited tab's card offers Use reset: core.ts' tab view)
+export const resetsSeen = (agent: string, dir?: string) => last.get(`${agent}:${dir ?? ''}`)?.resets?.n
+// one account's limits asked anew (a reset just used: what it has now), not the cached
+export const usageFresh = (w: Who, on: Record<string, boolean> = {}) => (k => ((c => c && (c.at = 0))(cache.get(k)), ask(w, k, Date.now(), on)))(`${w.agent}:${w.dir ?? ''}`) // expired, its back-off kept
 function ask(w: Who, key: string, now: number, on: Record<string, boolean>): Promise<AgentUsage> {
   const c = cache.get(key)
   if (c?.p && now - c.at < c.ttl) return c.p

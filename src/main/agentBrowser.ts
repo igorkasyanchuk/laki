@@ -14,7 +14,7 @@ import { win } from './index.ts'
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean } // expect: --expect-url's; size: viewport's; failed, keep: network's and console's
+type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[] } // expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
@@ -182,7 +182,29 @@ async function browseOp(entry: AgentWin, r: Browse) {
     if (risk) throw new Error(`${RISKY}${JSON.stringify({ ...risk, site: new URL(page.url).host })}`)
   }
   const was = await lines()
-  if (r.op === 'back' || r.op === 'forward' || r.op === 'reload') {
+  let uploaded: string[] | undefined
+  if (r.op === 'upload') {
+    // files on an <input type=file>, as a picked file is: the DevTools protocol's DOM.setFileInputFiles (Chromium fires
+    // input and change, as for a pick); the names it holds after, to say
+    const send = await cdp(wc)
+    const fileInput = String((sel: string, n: number) => {
+      const el = document.querySelector(sel)
+      if (!(el instanceof HTMLInputElement) || el.type !== 'file') return el ? `${sel} isn't an <input type=file> (a drop zone has one inside: its selector)` : `no element matches ${sel}`
+      if (el.disabled) return `${sel} is disabled`
+      if (n > 1 && !el.multiple) return `${sel} takes one file (no multiple attribute): send one`
+      el.scrollIntoView({ block: 'center' })
+      return el
+    })
+    const got = (await send('Runtime.evaluate', { expression: pageJs(fileInput, r.selector ?? '', r.files?.length ?? 0) })) as { result: { value?: unknown; objectId?: string }; exceptionDetails?: { text?: string } }
+    if (typeof got.result.value === 'string') throw new Error(got.result.value)
+    if (!got.result.objectId) throw new Error(`browser upload: ${got.exceptionDetails?.text ?? 'the page answered nothing'}`)
+    try {
+      await send('DOM.setFileInputFiles', { files: r.files ?? [], objectId: got.result.objectId })
+      uploaded = ((await send('Runtime.callFunctionOn', { objectId: got.result.objectId, functionDeclaration: 'function () { return [...this.files].map(f => f.name) }', returnByValue: true })) as { result: { value?: string[] } }).result.value ?? []
+    } finally {
+      await send('Runtime.releaseObject', { objectId: got.result.objectId }).catch(() => {})
+    }
+  } else if (r.op === 'back' || r.op === 'forward' || r.op === 'reload') {
     const h = wc.navigationHistory
     if (r.op === 'back' ? !h.canGoBack() : r.op === 'forward' && !h.canGoForward()) throw new Error(`no page ${r.op === 'back' ? 'before' : 'after'} this one`)
     r.op === 'back' ? h.goBack() : r.op === 'forward' ? h.goForward() : wc.reload()
@@ -291,7 +313,7 @@ async function browseOp(entry: AgentWin, r: Browse) {
     now = { url: wc.getURL(), title: wc.getTitle() }
     changed = pageChanges(was, await lines())
   }
-  return { ...now, ...(now.url !== page.url && { nav: now }), ...caused(), changed } satisfies BrowseDid
+  return { ...now, ...(now.url !== page.url && { nav: now }), ...caused(), ...(uploaded && { uploaded }), changed } satisfies BrowseDid
 }
 // #4: the tab's console lines or its requests, this page's (keep: since the tab opened, LOG_MAX at most, more: how many
 // went); network's failed: 4xx, 5xx and failed loads; n: one request whole, its bodies read now and redacted

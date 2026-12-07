@@ -52,6 +52,9 @@
 .usage-row.usage-spent > .usage-label { grid-column: span 2; } /* no bar: the name takes its room, the amount stays in the numbers' column */
 .usage-foot { padding-top: var(--sp-4); border-top: 1px solid var(--line); line-height: 1.5; }
 .usage-agent.old .usage-row { opacity: .55; } /* an agent's own numbers, too old to trust: Ask <host> beside them */
+/* a plan-limit reset the account may use (Codex's): the count, then Use reset */
+.usage-resets { display: flex; align-items: center; gap: var(--sp-3); margin: 0; }
+.usage-resets > .grow { flex: 1; }
 /* Settings: switches as rows, glass's sliders */
 .switch-row.toggle { background: none; } /* not button.on's */
 .switch-row { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 4px 0; text-align: left; color: var(--fg); font-size: var(--fs-3); }

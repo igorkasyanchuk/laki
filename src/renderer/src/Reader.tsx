@@ -49,7 +49,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string }>;
-  openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void } // drag (C10): a turn's file dragged out to Finder or any app // turnChips
+  openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string } // drag (C10): a turn's file dragged out to Finder or any app // turnChips
   // (P5): a turn's chips from turn place extensions; review, undo: its last turn's changes (the card); mentions: @'s workspaces and projects; run: F6, a shell
   // block's command typed into the workspace's terminal
 
@@ -243,6 +243,19 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     if (look.scroll !== false) pinned.current = true // off: you stay where you were reading
     void api.send(tab.id, withMentions(t, api.mentions?.(tab) ?? [])).catch(() => setText(t)) // a line for each @ it names
   }
+  // Send and next: sent now, or false (nothing to send, a pasted secret's line shown first); App's key asks by
+  // laki-send-next on the box (canceled: stay), the Send menu by api.next
+  const sendNext = () => {
+    let sent = false
+    if (text.trim()) hint.guard(() => ((sent = true), send()))
+    return sent
+  }
+  useEffect(() => {
+    const el = box.current
+    const on = (e: Event) => void (sendNext() || e.preventDefault())
+    el?.addEventListener('laki-send-next', on)
+    return () => el?.removeEventListener('laki-send-next', on)
+  })
   const now = tab.plan && !tab.plan.stale ? planNow(tab.plan) : undefined
   // the chips over the box: Subagents · n, Background · n; a click lists them, each with Show output and Stop
   const [menu, openMenu] = useMenu()
@@ -549,6 +562,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
             placeholder={ghost ?? (tab.status === 'running' ? `Message ${tab.name}: it reads it when this turn ends` : `Message ${tab.name}`)}
             data-tip={ghost ? 'Laki AI\'s guess at your next message · Tab takes it, Esc hides it' : undefined}
             data-history
+            data-send-next={tab.id} // App's Send and next key: laki-send-next
             onChange={e => (setText(e.target.value), at.look())}
             onSelect={at.look}
             onBlur={at.blur} {...at.aria}
@@ -579,6 +593,11 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           <button type="submit" className="primary" disabled={!text.trim()}>
             Send
           </button>
+          {api.next && (
+            <button type="button" className="ib caret" aria-label="More ways to send" aria-haspopup="menu" data-tip="Send and next" onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => openMenu(e, [{ label: 'Send and next', icon: 'send', hint: api.nextKey, sub: 'then the next tab that needs you', off: !text.trim(), run: () => void (sendNext() && api.next!(tab.id)) }])}>
+              <Icon name="chevron" size={11} />
+            </button>
+          )}
           {histMenu}
           {at.menu}
         </form>

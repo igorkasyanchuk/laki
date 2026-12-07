@@ -4,7 +4,7 @@
 // agent's own sign-in is HOME_ACCOUNT: no env at all (CLAUDE_CONFIG_DIR set to ~/.claude would read another Keychain
 // item).
 import { execFile } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readJson } from '../shared/conn.ts'
 import { homedir } from 'node:os'
@@ -12,10 +12,11 @@ import { join, resolve, sep } from 'node:path'
 import { type Account, ACCOUNT_AGENTS, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
 import { keyRead, keySave, keyWrite } from './keychain.ts'
 import { localUrl } from './netAddr.ts'
-import { changed, presetNamed, q, save, state } from './core.ts'
+import { changed, log, presetNamed, presetOf, q, rt, save, state, watchLimits } from './core.ts'
 import { dir } from './dir.ts'
 import { isLive } from './resources.ts'
-import { asked, claudeCred, keychainService, othersWho, quotaForget, type Who } from './usage.ts'
+import { asked, claudeCred, codexUseReset, keychainService, othersWho, quotaForget, usageFresh, type Who } from './usage.ts'
+import { alertShow } from './alerts.ts'
 import { older, tooOld } from './limits.ts'
 import { ACP_VERSION, acpModels } from './acp.ts'
 
@@ -158,6 +159,44 @@ export async function accountView(agent: AccountAgent, id: string): Promise<Acco
 }
 // whose limits the usage ring reads: every account, the agent's own first; then grok's and agy's own sign-in
 export const usageWho = (): Who[] => [...ACCOUNT_AGENTS.flatMap(agent => accountIds(agent).map(id => ({ agent, account: id, name: accountNamed(id)?.name ?? 'Default', dir: accountNamed(id)?.dir, default: accountUsed(agent) === id }))), ...othersWho()]
+
+// a reset used (accounts.ts usageReset): that account's tabs of the agent waiting at their limit go on now, as at the reset
+export function limitLift(agent: string, account: string) {
+  for (const t of state.tabs) (r => r?.limit && t.preset === agent && !state.workspaces.find(w => w.id === t.workspace)?.host && accountFor(t, presetOf(t)?.account) === account && (r.limit = 1))(rt.get(t.id))
+  watchLimits()
+}
+// #1 Use reset: one of an account's plan-limit resets spent (Codex's own app server lists and spends them; codex signs in
+// itself, Laki holds no token). Always on Laki's card first, the app's button and an agent's laki limits --use-reset
+// alike (an agent's says it's that tab's): only your pick on this Mac spends one. key: the attempt's, kept till an answer says what became of it, so a
+// retry after a timeout never spends two. A reset that took: that account's tabs at their limit go on (limitLift)
+const resetKeys = new Map<string, string>()
+const RESET_WAIT = Number(process.env.LAKI_RESET_WAIT_MS) || 90_000 // the card's: inside laki limits --use-reset's 150 s, with the reads and the spend
+const OUTCOME: Record<string, string> = { nothingToReset: 'nothing to reset: its limits weren’t used up, so no reset was spent', noCredit: 'no reset left to use', alreadyRedeemed: 'that reset was already used' }
+export async function usageReset(p: { agent?: unknown; account?: unknown; from?: { tab?: string; ws?: string } }) {
+  const agent = String(p.agent ?? '')
+  if (agent !== 'codex') throw new Error(agent === 'claude' ? "Claude Code has no way for Laki to use a reset: use it in Claude Code itself" : `use a reset of which agent? codex`)
+  const want = typeof p.account === 'string' && p.account.trim() ? p.account.trim() : undefined
+  const w = usageWho().find(x => x.agent === agent && (want ? x.account === want || x.name.toLowerCase() === want.toLowerCase() : x.default))
+  if (!w) throw new Error(`no ${AGENT_NAMES[agent]} account ${want ?? ''}`.trim())
+  const u = await usageFresh(w, state.settings?.usage)
+  if (u.error) throw new Error(`${AGENT_NAMES[agent]} (${w.name}): couldn't read its resets now (${u.error})`) // the last read's would be stale
+  if (!u.resets?.n) throw new Error(`${AGENT_NAMES[agent]} (${w.name}): no reset to use`)
+  const r = u.resets
+  const full = u.windows.filter(x => x.used >= 100).map(x => x.label)
+  const text = `${r.title ?? 'A limit reset'} for ${AGENT_NAMES[agent]} (${w.name}): ${r.about ?? `its limits start over now${full.length ? ` (${full.join(', ')} at 100%)` : ''}`}. ${r.n} available${r.expires ? `, this one expires ${new Date(r.expires).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.`
+  const a = (await alertShow({ title: 'Use a plan-limit reset?', text, choices: ['Cancel', 'Use reset'], gone: new Promise(ok => setTimeout(ok, RESET_WAIT).unref()), from: p.from }, 'alert', p.from?.tab ? undefined : 'Laki', p.from?.tab ?? 'usageReset', ['Use reset'])) as { choice?: string }
+  if (a.choice !== 'Use reset') throw new Error(a.choice ? 'you said no: no reset used' : `no answer on the card in ${RESET_WAIT / 1000} s: no reset used`)
+  const k = `${agent}:${w.account}`
+  const key = resetKeys.get(k) ?? (resetKeys.set(k, randomUUID()), resetKeys.get(k)!)
+  const outcome = await codexUseReset(w.dir, key, r.id) // throws (a timeout, an error): the key stays for the next try
+  resetKeys.delete(k)
+  log(`reset ${agent} ${w.account}: ${outcome}`)
+  if (outcome === 'reset') limitLift(agent, w.account)
+  const now = await usageFresh(w, state.settings?.usage).catch(() => undefined)
+  changed()
+  return { outcome, account: w.account, name: w.name, said: outcome === 'reset' ? `reset: ${AGENT_NAMES[agent]} (${w.name})'s limits start over` : OUTCOME[outcome] ?? outcome, ...(now && { left: now.resets?.n ?? 0, windows: now.windows }) }
+}
+
 export const accountViews = () => Promise.all(ACCOUNT_AGENTS.flatMap(agent => accountIds(agent).map(id => accountView(agent, id))))
 
 // every account of claude and codex, the agent's own first

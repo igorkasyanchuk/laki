@@ -16,20 +16,19 @@ import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
-import type { GateMode } from '../shared/browserRisk.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY } from '../shared/ask.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { logTail, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
-import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, keyEvent, MASK, type TurnMark, type DigestRow, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
+import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, type DigestRow, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, agentVars, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, GOAL_SAYS, type GoalState, fillVars, type Card, type ClosedTab, flowsOn, type Gate,
   type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permInArgs,
-  PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, type Preset,
+  PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
-  type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, VIEWPORTS, viewportOf, type TabStuck } from '../shared/types.ts'
+  type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck } from '../shared/types.ts'
 import { CAPS } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { emojiOf, isIconName, lookOf, setIconLook } from '../shared/icons.ts'
@@ -74,6 +73,7 @@ import { bgHold, bgHoldScan } from './bgHold.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
+import { resetsSeen } from './usage.ts'
 import { capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, startPending } from './schedule.ts'
@@ -103,7 +103,7 @@ export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf
 import { gitGuard, gitTampered, gitWrites } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
-import { imageSave } from './pasted.ts'
+import { peek } from './browse.ts'
 import { run } from './toolStop.ts'
 export { fileSave, imageSave, imagesTidy, keepIn } from './pasted.ts' // pasted pictures and files (pasted.ts), as other modules import them from here
 export { chatFile, KEPT_META, keptChat, keptOnly, keptRoot, rmStorage, storageFull, storageInfo, storageOf, storageRoot, storageTidy } from './storage.ts' // a workspace's storage folder (storage.ts), as other modules import them from here
@@ -859,6 +859,7 @@ function tabView(t: Tab, status: Status): TabView {
     code: s?.exited && !sleeping ? s.exitCode : undefined,
     done: r.done,
     limit: r.limit,
+    ...(r.limit && !!t.preset && RESET_AGENTS.includes(t.preset) && !state.workspaces.find(w => w.id === t.workspace)?.host && (n => n && { resets: n })(resetsSeen(t.preset, accountNamed(accountFor(t, presetOf(t)?.account))?.dir))), // this Mac's account: a host's tab signs in there
     last: r.last,
     runAt: r.runAt,
     ...(needAt && { needAt }),
@@ -940,6 +941,7 @@ function projectView(p: Project, cfg?: ProjectConfig) {
     ...(pic && { picture: pic }),
     ...(h && { cfgWait: h }),
     ...(c.setup && { hasSetup: true }),
+    ...((b => b && { branchPrefix: b })(ownPrefix(p))),
     ...(c.prompts?.length && { repoTemplates: c.prompts }),
     ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !existsSync(p.path) && { gone: true }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
     ...(inRepo(p) && { memory: memoryOf(p), notes: notesOf(p) }),
@@ -1312,7 +1314,7 @@ export async function uniqueWsId(want: string, proj?: Project) {
     state.workspaces.some(w => w.id === id) ||
     (!!proj &&
       ((await hasDir(proj, id)) ||
-        (await git(proj, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchPrefix()}${id}`).then(
+        (await git(proj, 'rev-parse', '--verify', '--quiet', `refs/heads/${branchPrefix(proj)}${id}`).then(
           () => true,
           () => false,
         ))))
@@ -1541,6 +1543,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       env: Object.keys(env).length ? env : undefined,
       mcp: (m => (setTimeout(() => mcpShareStop(), 0), m))(mcpOk(o.config.mcp, p.config?.mcp, MASK, ENV_KEY)), // its MCP servers (shared/mcp.ts): main.ts refuses them to agents and remote access; #5: a shared one changed: its process stops
       worktrees: typeof o.config.worktrees === 'string' && o.config.worktrees.trim() ? o.config.worktrees.trim().slice(0, 1000) : undefined,
+      branchPrefix: typeof o.config.branchPrefix === 'string' && o.config.branchPrefix.trim() ? o.config.branchPrefix.trim().slice(0, 60) : undefined, // as typed; one git wouldn't take: Settings' (branchPrefix)
       pr: prAllowOk(o.config.pr),
       check: checkOk(o.config.check),
       simulator: typeof o.config.simulator === 'boolean' ? o.config.simulator : undefined,
@@ -2683,7 +2686,9 @@ export function uiReset() {
   return state.settings
 }
 
-export const branchPrefix = () => state.settings?.branchPrefix?.trim() || 'laki/'
+// a new worktree's branch prefix: its project's own (settings, else a trusted .laki.json's), Settings', laki/ (prefixOk: else the next)
+export const ownPrefix = (p: Project) => prefixOk(p.config?.branchPrefix) || (({ c, h }) => (h === p.trusted ? prefixOk(c.branchPrefix) : ''))(cfgRead(p))
+export const branchPrefix = (p?: Project) => (p && ownPrefix(p)) || prefixOk(state.settings?.branchPrefix) || 'laki/'
 
 // a terminal (a project's, or the rail's Terminals) goes with its last tab, closed or exited: no empty row left in the
 // sidebar. true: it went
@@ -3127,7 +3132,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     const path = proj.host ? `${(await hostUp(proj.host)).dir}/worktrees/${proj.id}/${id}` : join(worktreesOf(proj), id)
     const at: At = { path, host: proj.host }
     let base = o.base || current
-    let branch = `${branchPrefix()}${id}`
+    let branch = `${branchPrefix(proj)}${id}`
     if (!proj.host) mkdirSync(dirname(path), { recursive: true, mode: 0o700 }) // only the folders it makes (yours stay as they are); git makes a host's
     if (!pr) base = await synced(proj, base, step)
     const has = (ref: string) => hasRef(proj, ref)
@@ -5219,77 +5224,8 @@ export async function accountLogin(p: { id: string; agent: string }) {
 
 // ---------- the agent browser, timers, the first-run checks, dev server, ship
 
-// the agent browser (laki browser, MCP's laki_browser): a hidden window of the app's per workspace (main's), asked
-// through the newest connected app window; a page on this Mac only (main checks too). screenshot: a PNG in images/
-export const BROWSE_OPS = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network'] // console, network: #4's page log (main's agentBrowser.ts)
-const browsing = new Map<string, { done: (r: { ok: boolean; result?: any; error?: string }) => void }>()
-// Laki AI looked at a tab, or used the agent browser (no tab: a window of its own): the app's glow over that tab's pane,
-// else its window, with Settings › General › Experimental › Laki AI's glow on (the renderer's)
-const peek = (ws: string, tab?: string) => broadcast({ ev: 'peek', ws, tab })
-export type BrowseIn = { gate?: GateMode; allow?: boolean; ws: string; op: string; url?: string; selector?: string; text?: string; expect?: string; by?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; failed?: boolean; keep?: boolean }
-export async function browse(p: BrowseIn) {
-  const ws = findWs(p.ws)
-  if (p.by === 'ai') peek(ws.id)
-  if (!BROWSE_OPS.includes(p.op)) throw new Error(`browser: ${p.op}? one of ${BROWSE_OPS.join(', ')}`)
-  if (['click', 'fill', 'hover', 'select', 'check', 'drag'].includes(p.op) && !p.selector?.trim()) throw new Error(`browser ${p.op}: which element? a CSS selector`)
-  if (p.op === 'drag' && !p.to?.trim()) throw new Error('browser drag: onto which element? a second CSS selector')
-  if (p.op === 'press' && !p.key?.trim()) throw new Error('browser press: which key? Enter, Escape, Meta+K…')
-  if (p.op === 'press') keyEvent(p.key!) // a key it doesn't know: said here, before the app
-  if (p.op === 'select' && !p.text?.trim()) throw new Error('browser select: which option? its text')
-  if (p.op === 'scroll' && p.px !== undefined && !(typeof p.px === 'number' && Number.isFinite(p.px))) throw new Error('browser scroll --by: a number of pixels (negative goes up)')
-  if (p.op === 'scroll' && p.edge !== undefined && !['top', 'bottom'].includes(p.edge)) throw new Error('browser scroll --to: top or bottom')
-  const size = p.op === 'viewport' ? viewportOf(p.text ?? '') : undefined // #2: its tabs laid out at that size
-  if (p.op === 'viewport' && !size) throw new Error(`browser viewport: ${Object.keys(VIEWPORTS).join(', ')}, or a width×height (390x844)`)
-  const act = p.op === 'tabs' ? (p.act ?? 'list') : undefined
-  if (act && !['list', 'new', 'select', 'close'].includes(act)) throw new Error(`browser tabs ${act}? list, new <url>, select <n> or close <n>`)
-  if ((act === 'select' || act === 'close' || (p.op === 'network' && p.n !== undefined)) && !(Number.isInteger(p.n) && p.n! >= 1)) throw new Error(act ? `browser tabs ${act}: which tab? its number (tabs list)` : 'browser network --id: a request’s number (#14 is 14)')
-  // a path is on the workspace's $PORT, localhost:3000 gets its http://
-  const full = (u?: string) => (!u ? undefined : u.startsWith('/') ? `http://localhost:${ws.port}${u}` : /^https?:\/\//.test(u) ? u : `http://${u}`)
-  const url = full(p.url?.trim())
-  if (url && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(url)) throw new Error(`the agent browser opens this Mac's localhost only, not ${url}`)
-  // --expect-url: the page the op is meant for; main refuses it, nothing done, when the browser is elsewhere
-  const expect = full(p.expect?.trim())
-  if (expect && p.op === 'open') throw new Error('browser open: --expect-url is for the ops on a page already open (click, fill, text, screenshot…)')
-  const host = [...clients].reverse().find(c => c.view?.browse)
-  if (!host) throw new Error("the agent browser needs Laki's window: open the app on this Mac")
-  const id = randomUUID()
-  const r = await new Promise<{ ok: boolean; result?: any; error?: string }>(done => {
-    const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: "the agent browser didn't answer in 30 s" })), 30000)
-    browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
-    host.send({ ev: 'browse', req: id, ws: ws.id, home: `http://localhost:${ws.port}/`, op: p.op, url, selector: p.selector, text: p.text, expect, to: p.to, key: p.key, px: p.px, edge: p.edge, off: p.off === true || undefined, act, n: p.n, failed: p.failed === true || undefined, keep: p.keep === true || undefined, ...(size && { size: { w: size[0], h: size[1] } }), gate: p.gate, allow: p.allow })
-  })
-  if (!r.ok) throw new Error(r.error || 'the agent browser failed')
-  if (p.op !== 'screenshot') return r.result
-  return { url: r.result.url, path: imageSave({ data: r.result.png, ext: 'png', ws: ws.id }), ...(r.result.viewport && { viewport: r.result.viewport }) }
-}
-// the app's answer to a browse or a timer event, by its req
-export function browseDone(p: { id: string; ok: boolean; result?: unknown; error?: string }) {
-  browsing.get(p.id)?.done(p)
-}
-
-// the sidebar's timers and stopwatches (Laki AI's laki_timer): they live in the app's window (its localStorage), so the
-// newest client that is the app (view.browse, as the agent browser) does it and answers with browseDone
-export const TIMER_ACTS = ['timer', 'remind', 'send', 'stopwatch', 'list', 'stop'] as const
-export async function timer(p: { act: string; minutes?: number; note?: string; ws?: string; tab?: string; text?: string; id?: string; important?: boolean }) {
-  if (!(TIMER_ACTS as readonly string[]).includes(p.act)) throw new Error(`timer: ${p.act}? one of ${TIMER_ACTS.join(', ')}`)
-  const ms = Math.round(Number(p.minutes) * 60000)
-  if (['timer', 'remind', 'send'].includes(p.act) && !(ms >= 1000 && ms <= 7 * 86400000)) throw new Error('for how long? minutes, more than 0, a week at most')
-  const ws = p.act === 'remind' ? findWs(p.ws ?? '').id : undefined
-  const tab = p.act === 'send' ? state.tabs.find(t => t.id === p.tab) : undefined
-  const text = typeof p.text === 'string' ? p.text.trim() : ''
-  if (p.act === 'send' && (!tab || tab.kind !== 'agent' || !text)) throw new Error("send: an agent tab's id (laki_state) and the text")
-  if (p.act === 'stop' && !p.id) throw new Error('stop: which one? its id (list them first)')
-  const host = [...clients].reverse().find(c => c.view?.browse)
-  if (!host) throw new Error("timers live in Laki's window: open the app on this Mac")
-  const id = randomUUID()
-  const r = await new Promise<{ ok: boolean; result?: unknown; error?: string }>(done => {
-    const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: "Laki's window didn't answer" })), 10000)
-    browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
-    host.send({ ev: 'timer', req: id, act: p.act, ms, note: typeof p.note === 'string' ? p.note.trim().slice(0, 120) || undefined : undefined, ws, ...(tab && { ws: tab.workspace, tab: tab.id, text }), ...(p.important === true && { important: true }), which: p.id }) // which, not id: an event with an id is taken for a reply
-  })
-  if (!r.ok) throw new Error(r.error || 'the timer failed')
-  return r.result
-}
+// the agent browser and the sidebar's timers (browse.ts), as other modules import them from here
+export { BROWSE_OPS, browse, type BrowseIn, browseDone, TIMER_ACTS, timer } from './browse.ts'
 
 // the first-run screen's checks
 export async function doctor(): Promise<Doctor> {

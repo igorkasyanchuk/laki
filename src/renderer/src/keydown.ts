@@ -8,9 +8,10 @@ import { cmdFor, cmdLive, keyFor, type KeyId } from '../../shared/keys'
 import { paletteItems } from './Palette'
 import { pressOf } from '../../shared/widgetSchema'
 import { promptJump } from './Reader'
+import { api } from './api'
 
 export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: boolean) {
-  const { canLater, closePage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, ws, zoom } = app
+  const { canLater, closePage, closePreview, closeTabs, reopenTab, stopAllAsk, dialog, doStep, editor, extOn, extRun, findIn, git, groups, hereCtx, hist, historyOn, kb, layoutMenu, moveWs, newTab, newWs, nextNeed, openIn, openMenu, openProject, openReview, pickKey, previewed, quickNew, reviewTab, selectGroup, sendLater, setDialog, setFind, setFinds, setPicking, setSideOpen, settings, showInfo, stepOf, stepsOn, tab, toggleArtifacts, toggleFull, togglePanel, toSettings, travel, view, ws, zoom } = app
   if (keyRec.on) return // a hotkey being recorded in Settings
   // development mode's element picker, over anything (a dialog, a page): its hotkey (Settings › General › Development)
   if (!force && settings.devMode === true && pickKey && !e.repeat && keyLabel(e) === pickKey) return void (e.preventDefault(), e.stopPropagation(), setPicking(p => !p))
@@ -36,7 +37,15 @@ export function onKey(app: AppCtx, e: KeyboardEvent, force?: KeyId, fixed?: bool
     chatSearch: () => setDialog(d => (d === 'chats' ? null : 'chats')),
     prevPrompt: !dialog && !!document.querySelector('.reader-scroll') && (() => (j => j && j())(promptJump(-1))), // a Reader open, else the keys go on (which one: only as pressed)
     nextPrompt: !dialog && !!document.querySelector('.reader-scroll') && (() => (j => j && j())(promptJump(1))),
-    next: nextNeed,
+    next: () => nextNeed(),
+    // Send and next: the Reader's box sends (laki-send-next; canceled: nothing went), an agent's terminal gets its ⏎;
+    // then ⌘J's jump, past the tab just answered
+    sendNext: (el => {
+      const box = el?.closest<HTMLElement>('textarea[data-send-next]')
+      const term = !box && view.tabs.find(t => t.kind === 'agent' && t.status !== 'exited' && t.id === el?.closest<HTMLElement>('.term[data-tab]')?.dataset.tab)
+      if (box) return () => box.dispatchEvent(new CustomEvent('laki-send-next', { cancelable: true })) && nextNeed(box.dataset.sendNext)
+      return !!term && (() => (api.send('input', { tab: term.id, data: '\r' }), nextNeed(term.id)))
+    })(document.activeElement),
     step: stepsOn && !!ws && !dialog && (() => (st => st && doStep(ws, st))(stepOf(ws))),
     later: canLater && !dialog && (() => sendLater(tab?.kind === 'agent' ? tab.id : undefined)),
     history: (box => !!box && (() => box.dispatchEvent(new CustomEvent('laki-history'))))(document.activeElement?.closest('textarea[data-history]')), // a prompt box's search of your prompts (usePromptHistory)
