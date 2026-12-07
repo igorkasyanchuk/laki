@@ -64,7 +64,7 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    `npm run release` also compares the contact sheet with the last published release's (`npm run test:sheet` with
    `LAKI_SHEET_BASE=~/.laki-release/sheet/base`: the default look and Frosted, dark and light) after `test:ui`, and asks
    *Looked at the sheet?* when pages changed or failed (`LAKI_SHEET_YES=1`, `LAKI_SKIP_SHEET=1`); `npm run dmg` doesn't.
-   It holds the first load to `lakiSize` right after its build (`npm run size`, as dmg does), and starts both Linux
+   It holds the first load and the main window to `lakiSize` right after its build (`npm run size`, as dmg does), and starts both Linux
    builds in Docker in the background as the macOS signing and notarization begin (after `test:ui` and the sheet, whose
    timing Docker's load would throw off), waiting for them before `npm run mem`; a failure on the way stops them and
    their containers (`linuxStop`, from its EXIT trap). With no Mac build (`--skip=mac-arm64,mac-x64`), Linux runs alone.

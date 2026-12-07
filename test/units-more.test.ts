@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_KEY_ENV, envAllowOf, envSplit, secretLooking } from '../src/shared/env.ts'
 import { abortAfter, copyTree, logLine, logTail, pingStep, readJson, rotateLog, writeAtomic } from '../src/shared/conn.ts'
-import { firstLoad } from '../scripts/size.ts'
+import { firstLoad, windowLoad } from '../scripts/size.ts'
 import { pickTests } from '../scripts/test-changed.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
 import { DATA_SECRETS } from '../src/daemon/dir.ts'
@@ -711,6 +711,30 @@ test('firstLoad: static imports followed, a dynamic import() and an unlinked chu
   }
   const html = '<script type="module" crossorigin src="./assets/index.js"></script><link rel="modulepreload" href="./assets/ui.js"><link rel="stylesheet" href="./assets/index.css"><link rel="icon" href="./assets/icon.svg">'
   assert.deepEqual(firstLoad(html, files), { js: ['assets/index.js', 'assets/ui.js', 'assets/react.js', 'assets/side.js', 'assets/b.js'], css: ['assets/index.css'] })
+})
+
+// the main window: the App chunk the first load imports dynamically, its static imports and the stylesheets preloaded
+// with it (__vite__mapDeps' indexes into m.f), less what the first load counted; another dynamic import isn't it
+test('windowLoad: the App chunk, its static imports and its preloaded stylesheets, past the first load', () => {
+  const files = {
+    'assets/index.js': 'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./page.css","./App-x1.css","./shared.js","./App-x1.js"])))=>i.map(i=>d[i]);\nimport { u } from "./ui.js";\nconst P = () => I(() => import(`./page.js`), __vite__mapDeps([0]));\nconst A = I(() => import(`./App-x1.js`).then(e => e.t), __vite__mapDeps([1,2,3]))',
+    'assets/ui.js': '',
+    'assets/page.js': '',
+    'assets/App-x1.js': 'import { u } from "./ui.js";\nimport { s } from "./shared.js";\nimport "./info.js";\nconst L = () => import("./lazy.js")',
+    'assets/shared.js': 'import { u } from "./ui.js"',
+    'assets/info.js': '',
+    'assets/lazy.js': '',
+    'assets/index.css': '',
+    'assets/page.css': '',
+    'assets/App-x1.css': '',
+  }
+  const first = firstLoad('<script type="module" src="./assets/index.js"></script><link rel="stylesheet" href="./assets/index.css">', files)
+  assert.deepEqual(first, { js: ['assets/index.js', 'assets/ui.js'], css: ['assets/index.css'] })
+  assert.deepEqual(windowLoad(files, first), { chunk: 'assets/App-x1.js', js: ['assets/App-x1.js', 'assets/shared.js', 'assets/info.js'], css: ['assets/App-x1.css'] })
+  // a name the bundler didn't keep: the chunk whose sources hold App.tsx
+  const renamed = { ...files, 'assets/index.js': files['assets/index.js'].replaceAll('App-x1.js', 'c9.js'), 'assets/c9.js': files['assets/App-x1.js'] }
+  assert.equal(windowLoad(renamed, first, p => (p === 'assets/c9.js' ? ['src/renderer/src/App.tsx'] : [])).chunk, 'assets/c9.js')
+  assert.deepEqual(windowLoad({ 'assets/index.js': '' }, { js: ['assets/index.js'], css: [] }), { js: [], css: [] }, 'none: nothing')
 })
 
 // scripts/test-changed.ts: the tests for what changed, and why each

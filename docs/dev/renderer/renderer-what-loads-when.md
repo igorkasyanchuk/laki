@@ -18,6 +18,11 @@
   specificity after it styles the same element (Glass's `:is(input, select, textarea)` beat `.kit-edit textarea` only
   by coming later; `.ai-shimmer`'s reduced-motion override follows it): those stay in styles.css. `test/css.test.ts`
   (`PAGES`) holds the page files to styles.css' checks.
+  The main window past the first load is held too (`lakiSize.window`, KB): scripts/size.ts `windowLoad` finds the
+  chunk the entry imports dynamically as `App-*.js` (else the one whose source map holds App.tsx), walks its static
+  imports, adds the stylesheets `__vite__mapDeps` preloads with it (indexes into `m.f`), and leaves out what the first
+  load counted; over budget, it names the five largest chunks of that measure. 1,998 KB on 7 Dec 2026 (App 588, the
+  chunk it shares with floated windows 1,259, Info 113).
 - **Cost of a redraw** (E7, 2026-11, 60 workspaces, 140 tabs): a state event from the daemon to React's commit, built
   app: 3–5 ms (dev React: 25–35 ms; App and the sidebar's rows, every one, each time; a hover card two of those;
   typing in the Reader box only the box). Under a frame, so no memo work: memo on `Icon` and `Glyph` measured no gain

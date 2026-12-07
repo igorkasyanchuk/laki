@@ -163,7 +163,8 @@
   },
   "lakiSize": {
     "js": 540,
-    "css": 371
+    "css": 371,
+    "window": 1998
   },
   "lakiMem": {
     "daemon": 114,
