@@ -21,7 +21,7 @@ const GOOD = 128 // px: enough for a badge at any scale
 // a new Rails app's public/icon.svg and icon.png: a plain red circle in every one, never the repo's own (its favicon is)
 const PLACEHOLDERS = new Set(['ba7398f28422ebe3abbaf1f677afae671c5a65e7', '52f3bfec2798e4cb7ef3e4814ad6e5adb1e71269'])
 
-type Found = { b: Buffer; ext: string; rank: number[] }
+type Found = { b: Buffer; ext: string; rank: number[]; file: string }
 
 // width and height from the file's own header (0 when it doesn't say)
 export function sizeOf(b: Buffer, ext: string): [number, number] {
@@ -71,14 +71,15 @@ function bestIn(root: string, subs: string[]): Found | undefined {
         if (PLACEHOLDERS.has(createHash('sha1').update(b).digest('hex'))) continue // a framework's stand-in, not the repo's
         const ext = f.slice(f.lastIndexOf('.') + 1).toLowerCase()
         const rank = rankOf(f, ext, ...sizeOf(b, ext))
-        if (!best || better(rank, best.rank)) best = { b, ext, rank }
+        if (!best || better(rank, best.rank)) best = { b, ext, rank, file: join(root, s, f) }
       } catch {}
   }
   return best
 }
 
-// the folder's picture as a data URL, '' for none
-export function pictureIn(root: string): string {
+// the folder's picture as a data URL, '' for none; at: the file it came from (core.ts pictureOf reads it again when that
+// file's mtime changes)
+export function pictureIn(root: string, at?: { file?: string }): string {
   let got = bestIn(root, SUBS)
   if (!got) {
     let kids: string[] = []
@@ -90,5 +91,6 @@ export function pictureIn(root: string): string {
       if (f && (!got || better(f.rank, got.rank))) got = f
     }
   }
+  if (at) at.file = got?.file
   return got ? `data:image/${got.ext === 'svg' ? 'svg+xml' : got.ext === 'ico' ? 'x-icon' : 'png'};base64,${got.b.toString('base64')}` : ''
 }

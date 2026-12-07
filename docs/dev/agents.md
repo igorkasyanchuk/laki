@@ -518,7 +518,9 @@ ping` (hook.ts exits 0 before any RPC) and `hookFiles` reads `hookFiles(localHoo
 in `test/hook-health.test.ts` (the fake claude runs no hook with `disableAllHooks` in `$HOME/.claude/settings.json`).
 
 The other agents (`AGENTS` in `shared/types.ts`: the command is the id, `agentBin`, but gemini's `agy`; `presets()` defaults to claude,
-codex and those on PATH):
+codex and those on PATH, looked for again once the last look is 10 s old, `FOUND_MS`, and something asks: one installed
+while the daemon runs shows without a restart, `changed()` telling open windows; a project's picture, core.ts
+`pictureOf`, is read again when its file's mtime changes):
 - **Antigravity** (the `gemini` agent, Gemini CLI's successor; the id stays for saved profiles and tabs): `agy -i
   <prompt>` (`-p` answers and exits), `--conversation=<id>` after: the id it prints as it exits (*Resume with -c …: agy
   --conversation=<id>*, `agyResume` on the last 12 lines as the session ends), else `agy -c` (its folder's latest: the

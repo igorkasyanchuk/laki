@@ -176,12 +176,21 @@ export const logs = (o: { key: string }) => events.get(String(o.key)) ?? []
 export const wsLog = (ws: { id: string }, text: string | (() => string)) => devLog(`ws:${ws.id}`, text)
 export const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message || e).trim().split('\n')[0].slice(0, 300)
 
-// the agents to start: Settings' presets, or each agent as it is: claude and codex, and the others found on PATH
-// ponytail: looked for once; one installed later shows after a daemon restart, or added in Settings
-let found: Preset[] | undefined
+// the agents to start: Settings' presets, or each agent as it is: claude and codex, and the others found on PATH,
+// looked for again when the last look is FOUND_MS old and something asks (the view, a picker): one installed while the
+// daemon runs shows within that, and open windows get it (changed). ponytail: by age, not by a picker opening
+let found: { list: Preset[]; at: number } | undefined
+const FOUND_MS = () => Number(process.env.LAKI_FOUND_MS) || 10_000
 export const onPath = (cmd: string) => (process.env.PATH ?? '').split(':').some(d => d && existsSync(join(d, cmd)))
+function foundNow() {
+  if (found && Date.now() - found.at < FOUND_MS()) return found.list
+  const list = [...AGENTS.filter(a => a === 'claude' || a === 'codex' || onPath(agentBin(a))).map(a => ({ name: a, agent: a }) as Preset), ...(onPath('cursor-agent') ? [{ ...CURSOR }] : []), ...(onPath('copilot') ? [{ ...COPILOT }] : [])]
+  if (found && JSON.stringify(found.list) !== JSON.stringify(list)) setImmediate(() => changed()) // after the view being built now
+  found = { list, at: Date.now() }
+  return list
+}
 // a new install's (settings.sandboxNew) start claude and codex in their sandbox, claude's network to its list (netList)
-export const presets = (): Preset[] => state.settings?.presets ?? (found ??= [...AGENTS.filter(a => a === 'claude' || a === 'codex' || onPath(agentBin(a))).map(a => ({ name: a, agent: a }) as Preset), ...(onPath('cursor-agent') ? [{ ...CURSOR }] : []), ...(onPath('copilot') ? [{ ...COPILOT }] : [])]).map(p => (state.settings?.sandboxNew && SANDBOX[p.agent as Agent] ? { ...p, sandbox: true, ...(NET_OK[p.agent as Agent]?.includes('list') && { net: 'list' as const }) } : p))
+export const presets = (): Preset[] => state.settings?.presets ?? foundNow().map(p => (state.settings?.sandboxNew && SANDBOX[p.agent as Agent] ? { ...p, sandbox: true, ...(NET_OK[p.agent as Agent]?.includes('list') && { net: 'list' as const }) } : p))
 export const presetNamed = (name?: string) => (name ? presets().find(p => p.name === name) : undefined)
 export const presetOf = (t: Tab) => presetNamed(t.profile ?? t.preset)
 
@@ -952,13 +961,19 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
 // a project as the view has it: a Terminals or Browsers one as it is; else what it waits on, its setup script, GitHub,
 // and (B6) the memory and notes in its checkout
 // #5: a project's picture for its badge (picture.ts' pictureIn: the best logo, icon or favicon in its folder), a plain
-// folder's too. ponytail: read once per project and daemon start (a logo added later shows after a restart)
-const pictures = new Map<string, string>()
+// folder's too, read again when its file's mtime changes (none found: the folder's own, a file added at its root).
+// ponytail: a logo added in public/ to a project that had none shows after a restart
+const pictures = new Map<string, { url: string; file: string; mtime: number }>()
+const mtimeOf = (f: string) => statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0
 export function pictureOf(p: Project) {
   if (p.host || p.kind) return ''
-  let got = pictures.get(p.path) // by its folder: an id is given again to the next project of that name
-  if (got === undefined) pictures.set(p.path, (got = pictureIn(p.path)))
-  return got
+  const had = pictures.get(p.path) // by its folder: an id is given again to the next project of that name
+  if (had && mtimeOf(had.file) === had.mtime) return had.url
+  const at: { file?: string } = {}
+  const url = pictureIn(p.path, at)
+  const file = at.file ?? p.path
+  pictures.set(p.path, { url, file, mtime: mtimeOf(file) })
+  return url
 }
 function projectView(p: Project, cfg?: ProjectConfig) {
   if (p.kind) return p

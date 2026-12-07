@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { sandboxStop } from '../src/shared/types.ts'
-import { fresh, sleep, until } from './helpers.ts'
+import { connect as connectApp, fresh, sleep, until } from './helpers.ts'
 
 // a prompt that would break out of POSIX quoting under fish (\' is an escape there) reaches the agent as typed
 const SLY = "fix it \\';echo pwned >> \"$HOME/pwned\";#"
@@ -856,4 +856,28 @@ test("wrapper sandbox: pasted pictures and files, its own workspace's only (and 
   await rig.rpc('imageSave', { data: png, ext: 'png' })
   assert.ok(!existsSync(old), 'an old one in a folder of its workspace')
   assert.ok(existsSync(theirs), 'a new one stays')
+})
+
+test('an agent installed while the daemon runs is among the presets within FOUND_MS, no restart; open windows told; a project logo changed shows', async t => {
+  const bin = mkdtempSync(join(tmpdir(), 'laki-path-'))
+  t.after(() => rmSync(bin, { recursive: true, force: true }))
+  const fakes = join(import.meta.dirname, 'fakes')
+  for (const f of ['claude', 'codex', 'gh', 'open', 'caffeinate', 'ssh']) execFileSync('ln', ['-s', join(fakes, f), join(bin, f)])
+  const rig = await fresh(t, { env: { PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, LAKI_FOUND_MS: '500' } })
+  const names = async () => ((await rig.rpc('state')).presets as { name: string }[]).map(p => p.name)
+  assert.ok(!(await names()).includes('grok'), 'not on PATH yet')
+  const app = await connectApp(rig)
+  t.after(() => app.close())
+  execFileSync('ln', ['-s', join(fakes, 'grok'), join(bin, 'grok')])
+  await until(async () => (await names()).includes('grok'), 'grok among the presets')
+  await until(() => app.events.some(e => e.ev === 'state' && e.view?.presets?.some((p: { name: string }) => p.name === 'grok')), 'an open window told')
+  // the project's logo: read again when its file changes
+  writeFileSync(join(rig.repo, 'logo.svg'), '<svg viewBox="0 0 1 1"></svg>')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const pic = async () => (await rig.rpc('state')).projects.find((x: { id: string }) => x.id === p.id).picture
+  const first = await pic()
+  assert.match(first, /^data:image\/svg/)
+  writeFileSync(join(rig.repo, 'logo.svg'), '<svg viewBox="0 0 2 2"><rect/></svg>')
+  execFileSync('touch', ['-m', '-t', '203001010000', join(rig.repo, 'logo.svg')]) // a later mtime whatever the clock's grain
+  assert.notEqual(await pic(), first, 'the new logo')
 })
