@@ -174,6 +174,8 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     flowRun: f => setDialog({ workflows: '', ...(f.run ? { run: f.run } : { wf: { id: f.id, source: f.source, ...(f.project && { project: f.project }) } }) }),
     taskRun: s => call('scheduleRun', { id: s.id }).catch(e => toast((e as Error).message)), // R6: a task waiting for locked secrets, run without them
     secretsOpen: () => openExternal(`laki://settings/security?spot=${encodeURIComponent('With Laki closed')}`),
+    csKeep: w => call('csKeep', { ws: w.id }).then(() => done(`${wsName(w)}'s codespace kept`), e => toast((e as Error).message)),
+    csDelete: async w => (await choose(`Delete ${wsName(w)}?`, 'Its codespace goes now, with its uncommitted and unpushed work. The branch stays.', [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }])) === 1 && call('wsRm', { id: w.id }).then(() => done(`Deleted ${wsName(w)}`), e => toast((e as Error).message)),
     explain: aiOn(view.settings) && hasCap(view, 'ask.explain') ? t => call('askExplain', { tab: t.id }) : undefined, // a command ask's ?: Laki AI's words for it
     keep: t => void call('send', { target: t.id, text: 'continue' }).catch(() => {}),
     dismiss: t => void call('failDismiss', { tab: t.id }).catch(() => {}),
@@ -852,7 +854,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} waiting={secretWaits(view)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {pins.length > 0 && (
           <div className="project pinned">

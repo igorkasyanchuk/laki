@@ -10,6 +10,7 @@ import type { Workspace } from '../shared/types.ts'
 import { changed, dropWs, findWs, log, rmStorage, save, state, storageFull } from './core.ts'
 import { dir } from './dir.ts'
 import { archiveHas, archivePatch } from './files.ts'
+import * as cs from './codespace.ts'
 
 // archived workspaces past settings.archivedDays (hourly, and as the daemon starts) are deleted, their branch kept:
 // their worktree went as they were archived. One archived before archivedAt counts from now. R8: nothing that can't be
@@ -18,6 +19,7 @@ import { archiveHas, archivePatch } from './files.ts'
 // waits until a day after that notice, then those go to the trash (trashSaved), not away
 export const soonSay: { fn?: (ws: Workspace) => void } = {} // main.ts': the notice
 const DAY = 86400e3
+const CS_SOON = 7 * DAY
 const TRASH_DAYS = 30 // Linux's trash folder (Laki's own): what's in it this long goes, as workflows' trash
 const trashRoot = () => (process.platform === 'darwin' ? join(homedir(), '.Trash') : join(dir, 'trash'))
 // C5: lost when the workspace is deleted: settings.keepStorage false (unset: its storage goes to the kept artifacts)
@@ -61,6 +63,15 @@ async function tidyNow(now: number, over?: number) {
   const set = Number(state.settings?.archivedDays)
   let n = 0
   let dated = false
+  // an archived cloud workspace's stopped codespace: GitHub deletes it at csGoneAt (one archived before: 30 days from
+  // then), its unpushed work with it; a week before, it's in Needs you (csSoon) until restored, kept (csKeep) or deleted
+  for (const ws of state.workspaces) {
+    const soon = !!(ws.archived && ws.codespace && now >= (ws.csGoneAt ?? (ws.archivedAt ?? now) + cs.KEEP_MS) - CS_SOON)
+    if (soon === !!ws.csSoon) continue
+    if (soon) (ws.csSoon = true), log(`${ws.id}: its codespace ${ws.codespace} is deleted by GitHub within a week`)
+    else delete ws.csSoon
+    dated = true
+  }
   for (const ws of state.workspaces.filter(w => w.archived)) {
     const days = over ?? ws.soon?.days ?? set
     if (!(days >= 0) || (over === undefined && ws.soon?.days === undefined && !(set > 0))) continue // archivedDays unset: only Disk's Tidy's
@@ -95,6 +106,19 @@ async function tidyNow(now: number, over?: number) {
   }
   if (dated || n) save()
   if (dated || n) changed()
+}
+// Needs you's Start and stop: a stopped codespace started and stopped again, so GitHub's retention starts over
+export async function csKeep(o: { ws?: unknown }) {
+  const ws = findWs(String(o?.ws ?? ''))
+  if (!ws.archived || !ws.codespace) throw new Error(`${ws.name ?? ws.id} isn't an archived cloud workspace`)
+  await cs.start(ws.codespace)
+  await cs.stop(ws.codespace)
+  ws.csState = 'Shutdown'
+  ws.csGoneAt = Date.now() + (await cs.keepMs(ws.codespace))
+  delete ws.csSoon
+  save()
+  changed()
+  return { ok: true }
 }
 // R8: Keep on the notice: a full archivedDays again from now
 export function archivedKeep(o: { ws?: unknown }) {

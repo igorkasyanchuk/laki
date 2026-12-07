@@ -68,6 +68,13 @@ export async function until(name: string, ms = 10 * 60e3) {
 
 // gh has no start: its API's (not again for one Starting), then until it's up
 export const start = async (name: string, st = '') => (st === 'Starting' || (await gh(['api', '-X', 'POST', `user/codespaces/${name}/start`])), await until(name))
+// how long GitHub keeps it once stopped (its retention period, the account's setting): 30 days when gh can't say
+export const KEEP_MS = 30 * 86400e3
+export const keepMs = (name: string) =>
+  gh(['api', `user/codespaces/${name}`]).then(
+    o => (m => (typeof m === 'number' && m >= 0 ? m * 60e3 : KEEP_MS))(JSON.parse(o).retention_period_minutes),
+    () => KEEP_MS,
+  )
 // one stopped already (its idle timeout) is as good
 export const stop = (name: string) => gh(['codespace', 'stop', '-c', name], 120000).catch(e => (/not running/i.test(e.message) ? '' : Promise.reject(e)))
 // one gone already (deleted on github.com) is as good

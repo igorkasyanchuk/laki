@@ -3667,9 +3667,10 @@ export async function wsArchive(ref: string, o: { ifClean?: boolean } & GateOpts
   }
   const h = await gated('archive', ws, o)
   if (h) return h
-  // stopped, its files kept for Restore. ponytail: GitHub deletes a stopped one after its retention period (30 days by
-  // default), its uncommitted and unpushed work with it: the app's archive ask says so (text.ts rmVerdict's cs), it isn't held
-  if (ws.codespace) await cs.stop(ws.codespace).then(() => (ws.csState = 'Shutdown'))
+  // stopped, its files kept for Restore. GitHub deletes a stopped one after its retention period (30 days by default),
+  // its uncommitted and unpushed work with it: the app's archive ask says so (text.ts rmVerdict's cs), and a week before
+  // (csGoneAt, archive.ts' hourly check) Needs you does
+  if (ws.codespace) await cs.stop(ws.codespace).then(async () => ((ws.csState = 'Shutdown'), (ws.csGoneAt = Date.now() + (await cs.keepMs(ws.codespace!)))))
   await archiveKeep(ws) // R2: its uncommitted files, for Restore
   keepChats(ws) // its agents' chats, in case an agent deletes its own old ones
   if (prs.get(ws.id)?.state === 'MERGED' || ws.autoArchived) ws.merged = true // Disk's Tidy: an archive whose PR merged
@@ -3743,19 +3744,22 @@ export async function wsRestore(ref: string) {
     await worktreeAdd(proj, ws.path, ws.branch).catch(e => {
       throw new Error(`git worktree add failed: ${String(e.stderr || e.message).trim()}`)
     })
+  if (ws.codespace) await hostUp(ws.host!, true).catch(() => {}) // started again (connect's csUp): hostUp refuses an archived one's otherwise
   if (ws.host) await readHostCfgs(ws)
   else await copyIncludes(proj, ws) // archiving took them with the worktree
   await archiveBack(ws).catch(e => wsLog(ws, `restore: its uncommitted files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${ws.id}`))
   ws.archived = false
   ws.archivedAt = undefined
   delete ws.soon
+  delete ws.csGoneAt
+  delete ws.csSoon
   void excludeWs(ws, proj) // its folder is new: out of Time Machine again (excludable: not archived any more)
   ws.touchedAt = Date.now() // archive when idle: a full period from here, so an Undo stays undone
   if (ws.railPin && railTaken() > RAIL_PINS) ws.railPin = undefined // the rail filled up meanwhile
   ws.port = allocPort()
   save()
   forward(ws)
-  if (ws.codespace) void hostUp(ws.host!).catch(() => {}) // started again (connect's csUp), its tabs or none
+  if (ws.codespace) void hostUp(ws.host!).catch(() => {}) // a failed start above: tried again, its tabs or none
   // a chat the agent deleted meanwhile can't be resumed: a new one, Laki's copy of the old shown above it (keptOnly)
   for (const t of tabsOf(ws.id)) if (t.kept && t.kept === t.resumeId && chatFile(t)?.kept) (delete t.resumeId), wsLog(ws, `restore: ${t.name}'s chat is gone from ${t.preset}'s folder: a new session, the old one shown from Laki's copy`)
   save()

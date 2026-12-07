@@ -69,9 +69,12 @@ function sshSays(host: string, err: string) {
 
 // the host's connection, made once (a failure stands 10 s: the tabs that asked at once get one answer, and a host
 // that's down isn't tried at every scan)
-export function hostUp(host: string): Promise<HostRun> {
+// wake: Restore's. An archived cloud workspace's codespace stays stopped: a turn's last snapshot (files.ts treeOf) or a
+// read after the archive would start it again, billed, until its idle timeout
+export function hostUp(host: string, wake = false): Promise<HostRun> {
   let p = hosts.get(host)
   if (!p) {
+    if (!wake && state.workspaces.some(w => w.host === host && w.codespace && w.archived)) return Promise.reject(new Error(`ssh ${host}: its workspace is archived (its codespace stays stopped)`))
     hosts.set(host, (p = connect(host)))
     p.catch(() => setTimeout(() => hosts.get(host) === p && hosts.delete(host), 10_000))
   }

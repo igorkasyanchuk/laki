@@ -490,6 +490,8 @@ export type Workspace = {
   flow?: string // the workflow run that made it (its mark in the sidebar)
   codespace?: string // a cloud workspace's GitHub Codespace (settings.cloud): its name, '' while gh makes it; host: Laki's ssh name for it, path: the repo there
   csState?: string // its state as gh says it (Available, Shutdown, Starting…), Creating while it's made, Failed when that failed
+  csGoneAt?: number // archived: when GitHub deletes its stopped codespace (its retention from the stop, read at archive; else 30 days)
+  csSoon?: boolean // within a week of csGoneAt (archive.ts, hourly): Needs you says so, with Start and stop (csKeep) or Delete
   csError?: string // why making or starting it failed
   pending?: Pending // its agent starts later
   closed?: ClosedTab[] // the tabs you closed here, newest first, CLOSED_MAX (core.ts) at most: ⇧⌘T, the + menu

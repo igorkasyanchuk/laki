@@ -42,6 +42,7 @@ case "$1 $2" in
   "api repos/"*"/codespaces/machines") # $FAKE_GH/cs-noscope: gh's words for a token without the codespace scope
     [ -f "$FAKE_GH/cs-noscope" ] && { echo 'gh: This API operation needs the "codespace" scope. To request it, run:  gh auth refresh -h github.com -s codespace' >&2; exit 1; }
     echo '{"total_count":2,"machines":[{"name":"basicLinux32gb","display_name":"2 cores, 8 GB RAM, 32 GB storage","cpus":2,"memory_in_bytes":8589934592,"storage_in_bytes":34359738368},{"name":"standardLinux32gb","display_name":"4 cores, 16 GB RAM, 32 GB storage","cpus":4,"memory_in_bytes":17179869184,"storage_in_bytes":34359738368}]}' ;;
+  "api user/codespaces/"*) f cs-retention || exit 1 ;; # a codespace's own record: $FAKE_GH/cs-retention (its retention_period_minutes); none: gh fails
   "pr list") # the widgets' (widgets/): $FAKE_GH/prlist.json (--repo o/r: prlist-o_r.json first), --jq applied with the real jq
     j=; au=; rp=; p=; for a in "$@"; do [ "$p" = --jq ] && j=$a; [ "$p" = --author ] && au=$a; [ "$p" = --repo ] && rp=$a; p=$a; done
     out=$( { [ -n "$rp" ] && f "prlist-$(printf %s "$rp" | tr / _).json"; } || f prlist.json || echo '[]')

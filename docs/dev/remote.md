@@ -56,7 +56,13 @@ A project with `host` (`projectAdd` `host:path`, `REMOTE` in `shared/types.ts`: 
   `gh api -X POST user/codespaces/<name>/start`, then `until`), so its tabs wait in `hostTab` and print why it failed.
   `away` (made, stopped or not connected: `live`) keeps scans off it (PRs, `stat`, `wsPeek`): none wakes it.
   `csRefresh` (`gh codespace list`, with each `scanPRs` and as its master exits) keeps `csState` current. Archive:
-  `gh codespace stop` (no `ifClean`: its files stay; no teardown script), Restore: `hostUp` (starts it), Delete:
+  `gh codespace stop` (no `ifClean`: its files stay; no teardown script) and `csGoneAt`, when GitHub deletes it
+  (`keepMs`: `gh api user/codespaces/<name>`'s `retention_period_minutes` from now, else `KEEP_MS`, 30 days). While
+  archived, `hostUp` refuses its host (a turn's last snapshot, files.ts `treeOf`, would start it again, billed); Restore:
+  `hostUp(host, true)` (starts it). archive.ts' hourly `archivedTidy` sets `csSoon` a week before `csGoneAt` (one
+  archived before it: `archivedAt` + 30 days): Needs you's row (Needs.tsx `GoneRow`): *Start and stop* (`csKeep { ws }`:
+  `start`, `stop`, `csGoneAt` read again; the user's: `AGENT_NO`) or *Delete now* (`wsRm`, after a confirm); Restore
+  clears both. Delete:
   `gh codespace delete --force` first (a failure keeps the workspace), `dropWs`' `csGone` for the rest
   (`archivedTidy`, a project removed); `load` marks one left `Creating` `Failed`. `SCOPE`: gh without the codespace
   scope says `gh auth refresh -s codespace`. Tested with `test/fakes/gh`'s `codespace` (its create clones the

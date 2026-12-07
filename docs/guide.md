@@ -2649,7 +2649,8 @@ workspaces* turns it off.
   `$PORT` reaches the same port there.
 - *Archive* stops the codespace (its files stay: *Restore* starts it again, and the agents resume); *Delete* deletes
   it on GitHub, with whatever wasn't pushed. GitHub bills it while it runs, and deletes a stopped one after its
-  retention period (30 days unless you set another). A codespace its idle timeout stopped stays stopped until you use
+  retention period (30 days unless you set another): a week before, Needs you says so, with *Start and stop* (GitHub
+  keeps it as long again) and *Delete now*. A codespace its idle timeout stopped stays stopped until you use
   it (a tab's Enter, the Changes panel); restarting Laki starts the ones with tabs again.
 - The files `.worktreeinclude` names (an `.env`) are copied in before setup, as for a worktree (each up to 1 MB).
 - Not yet: prebuilds, another machine type once it's made, ports other than `$PORT`.

@@ -82,6 +82,7 @@ export const GATES: Record<string, Gate> = {
   answer: { who: 'from', agent: { no: "answer an agent's question" }, remote: 'answer', telegram: 'answer' },
   apps: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   archivedKeep: { who: 'from', agent: { no: "keep an archived workspace from being deleted (the user does, on Laki's notice)" }, remote: 'full' },
+  csKeep: { who: 'from', agent: { no: "keep an archived codespace from being deleted (the user does, from Needs you)" }, remote: 'full' },
   artifactAllow: { who: 'from', agent: { no: "let a report's page load from another host (the user does, in the viewer)" }, remote: 'answer' }, // S18, answer: Allow for this report, from the phone's viewer (Always is settingsSet's, gated as it is)
   artifactHosts: { who: 'from', agent: { no: "read what a report's page loads (the user's viewer asks)" }, remote: 'answer' }, // S18, answer: the viewer's bar on the phone too
   artifactList: { who: 'from', agent: 'own', remote: 'answer', read: true },

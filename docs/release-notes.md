@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Cloud workspaces: a week before GitHub deletes an archived one's codespace, Needs you says so, with *Start and stop* to keep it and *Delete now*; an archived codespace is no longer started again by a turn that ends after the archive
 - Pull requests: when GitHub doesn't answer three checks in a row, the PR's mark dims and says when it was last read; the merge queue waits for it
 - Plan limits: a Codex account with limit resets to use says how many, and *Use reset* spends one after your yes on a card that names the account; a tab stopped at its limit gets *Use reset* on its Needs you card and goes on (`laki limits --use-reset`)
 - Send and next (⌥⌘⏎): sends what you typed in the Reader's box or an agent's terminal, then opens the next tab that needs you; also in the Reader's send menu

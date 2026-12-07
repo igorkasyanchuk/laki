@@ -687,6 +687,7 @@ const api = {
   remoteTick: (p: { now?: number }) => remoteMod.remoteTick(p.now), // tests move the clock
   archivedTidy: (p: { now?: number }) => archiveMod.archivedTidy(p.now), // tests move the clock
   archivedKeep: (p: In<typeof archiveMod.archivedKeep>) => archiveMod.archivedKeep(p), // R8: the notice's Keep: archivedDays again from now
+  csKeep: (p: In<typeof archiveMod.csKeep>) => archiveMod.csKeep(p), // Needs you: an archived codespace started and stopped, GitHub's retention over again
   shareTick: (p: { now?: number }) => remoteMod.shareTick(p.now),
   tunnelTick: (p: { now?: number }) => remoteMod.tunnelTick(p.now), // tests move the clock
   widgetRender: (p: In<typeof widgetRender>) => widgetRender(p),
