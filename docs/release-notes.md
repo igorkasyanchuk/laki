@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.82.0 · Dec 7, 2026
 
 - Over a spend cap (a workspace's or today's), a new workspace, a scheduled task or a workflow block no longer starts a paid turn: its first prompt waits in its tab's queue until the cap is raised or the day ends
 - A scheduled task waiting for locked secrets shows in Needs you, with the runs it missed and *Run without them*; a task can be set to never wait (*runs without locked secrets*, `--no-secrets`)
