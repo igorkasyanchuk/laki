@@ -170,8 +170,8 @@ export function signed(kind: InHook['kind'], secret: string, raw: Buffer, h: Inc
   return eq(String(h['x-laki-key'] ?? ''), secret)
 }
 
-// S11: a signed request sent again (one captured on its way) runs nothing: GitHub's X-GitHub-Delivery and Linear's
-// signature are remembered REPLAY_MS, and Linear's webhookTimestamp must be within it; on disk too, so a restart forgets
+// S11: a signed request sent again (one captured on its way) runs nothing: GitHub's X-GitHub-Delivery (required) and
+// its X-Hub-Signature-256 (a copy with a new delivery id of its own is the same body), and Linear's signature are remembered REPLAY_MS, and Linear's webhookTimestamp must be within it; on disk too, so a restart forgets
 // none (<data>/hook-deliveries.json, 0600, as main.ts' e2e-salts.json). An X-Laki-Key hook's sender may say both too:
 // X-Laki-Timestamp (Unix ms, or seconds) within REPLAY_MS, X-Laki-Id once within it. ponytail: optional, and not signed (the key
 // itself goes in clear): a sender that sends neither has no copy told apart. One with X-Laki-Signature: its timestamp
@@ -182,7 +182,12 @@ const deliveries = new Map<string, number>(Object.entries((readJson<Record<strin
 export function replayed(name: string, kind: InHook['kind'], h: IncomingMessage['headers'], body: unknown, now = Date.now()) {
   for (const [k, at] of deliveries) if (now - at > REPLAY_MS) deliveries.delete(k)
   let id = ''
-  if (kind === 'github') id = String(h['x-github-delivery'] ?? '')
+  let also = '' // GitHub's: its body's signature too, so a copy with a fresh X-GitHub-Delivery of its own is still a copy
+  if (kind === 'github') {
+    id = String(h['x-github-delivery'] ?? '').trim().slice(0, 200)
+    if (!id) return 'no X-GitHub-Delivery: GitHub sends one with every delivery'
+    also = `sig:${String(h['x-hub-signature-256'] ?? '').slice(0, 200)}`
+  }
   if (kind === 'linear') {
     const at = Number((body as { webhookTimestamp?: unknown } | null)?.webhookTimestamp)
     if (!Number.isFinite(at) || Math.abs(now - at) > REPLAY_MS) return 'too old: webhookTimestamp past 10 minutes'
@@ -200,9 +205,9 @@ export function replayed(name: string, kind: InHook['kind'], h: IncomingMessage[
     id = sig !== undefined ? `sig:${String(sig).slice(0, 200)}` : String(h['x-laki-id'] ?? '').slice(0, 200)
   }
   if (!id) return
-  const key = `${name}\0${id}`
-  if (deliveries.has(key)) return 'replayed: that delivery came already'
-  deliveries.set(key, now)
+  const keys = [id, also].filter(Boolean).map(x => `${name}\0${x}`)
+  if (keys.some(k => deliveries.has(k))) return 'replayed: that delivery came already'
+  for (const k of keys) deliveries.set(k, now)
   try {
     writeAtomic(DELIVERIES, JSON.stringify(Object.fromEntries(deliveries)), 0o600) // before it runs: a crash then can't let its copy in
   } catch (e) {

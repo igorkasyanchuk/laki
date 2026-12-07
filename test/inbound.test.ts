@@ -133,7 +133,8 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   const post = (path: string, body: string | Buffer, headers: Record<string, string> = {}) => fetch(`http://127.0.0.1:${st.port}${path}`, { method: 'POST', body: typeof body === 'string' ? body : new Uint8Array(body), headers }).then(r => r.status, () => 'reset')
   const body = JSON.stringify({ action: 'labeled', issue: { number: 7 } })
   const sig = (secret: string, b: string) => `sha256=${createHmac('sha256', secret).update(b).digest('hex')}`
-  assert.equal(await post('/hook/gh', body, { 'x-hub-signature-256': sig(g.secret, body), 'x-github-event': 'issues' }), 202)
+  assert.equal(await post('/hook/gh', body, { 'x-hub-signature-256': sig(g.secret, body), 'x-github-event': 'issues' }), 409, 'no X-GitHub-Delivery')
+  assert.equal(await post('/hook/gh', body, { 'x-hub-signature-256': sig(g.secret, body), 'x-github-event': 'issues', 'x-github-delivery': 'd-0' }), 202)
   const ev = await until(async () => (await rig.rpc('widgetEvents')).find((e: any) => e.event === 'webhook'), 'its event')
   assert.ok(ev)
   assert.equal(await post('/hook/gh', body, { 'x-hub-signature-256': sig('wrong', body) }), 401)
@@ -147,11 +148,16 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   assert.equal(await fetch(`http://127.0.0.1:${st.port}/`).then(r => r.status), 404)
   assert.ok([413, 'reset'].includes(await post('/hook/any', Buffer.alloc((1 << 20) + 10), { 'x-laki-key': k.secret })), 'over 1 MB')
   assert.equal((await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'webhook').length, 3)
-  // S11: a delivery sent again (captured on its way) runs nothing; Linear's past its 10 minutes neither
-  const once = { 'x-hub-signature-256': sig(g.secret, body), 'x-github-event': 'issues', 'x-github-delivery': 'd-1' }
-  assert.equal(await post('/hook/gh', body, once), 202)
-  assert.equal(await post('/hook/gh', body, once), 409)
-  assert.equal(await post('/hook/gh', body, { ...once, 'x-github-delivery': 'd-2' }), 202)
+  // S11: a delivery sent again (captured on its way) runs nothing, with a new X-GitHub-Delivery of its own neither;
+  // Linear's past its 10 minutes neither
+  const b1 = JSON.stringify({ action: 'labeled', issue: { number: 8 } })
+  const once = { 'x-hub-signature-256': sig(g.secret, b1), 'x-github-event': 'issues', 'x-github-delivery': 'd-1' }
+  assert.equal(await post('/hook/gh', b1, once), 202)
+  assert.equal(await post('/hook/gh', b1, once), 409)
+  assert.equal(await post('/hook/gh', b1, { ...once, 'x-github-delivery': 'd-2' }), 409, 'the same body under a fresh delivery id')
+  assert.equal(await post('/hook/gh', b1, { ...once, 'x-github-delivery': '' }), 409, 'an empty one')
+  const b2 = JSON.stringify({ action: 'labeled', issue: { number: 9 } })
+  assert.equal(await post('/hook/gh', b2, { ...once, 'x-hub-signature-256': sig(g.secret, b2), 'x-github-delivery': 'd-2' }), 202, 'a new delivery')
   const l = await rig.rpc('hookAdd', { name: 'lin', kind: 'linear' })
   const lin = (at: number) => (b => [b, { 'linear-signature': createHmac('sha256', l.secret).update(b).digest('hex') }] as const)(JSON.stringify({ type: 'Issue', webhookTimestamp: at }))
   const [fresh1, h1] = lin(Date.now())
@@ -200,7 +206,9 @@ test('S11: a webhook delivery sent again after a restart is still refused: the r
   await rig.start()
   assert.equal(await post('/hook/gh', body, gh('d-1')), 409, 'a GitHub delivery replayed after a restart')
   assert.equal(await post('/hook/lin', lin, linH), 409, 'a Linear one too')
-  assert.equal(await post('/hook/gh', body, gh('d-2')), 202, 'a new one goes')
+  assert.equal(await post('/hook/gh', body, gh('d-2')), 409, 'the same body under a new delivery id: its signature remembered too')
+  const body2 = JSON.stringify({ action: 'labeled', issue: { number: 8 } })
+  assert.equal(await post('/hook/gh', body2, { ...gh('d-3'), 'x-hub-signature-256': `sha256=${createHmac('sha256', g.secret).update(body2).digest('hex')}` }), 202, 'a new one goes')
   // an X-Laki-Key hook's own: X-Laki-Id once, X-Laki-Timestamp within 10 minutes (ms or seconds); neither: as before
   assert.equal(await post('/hook/k', body, key('k-1')), 409, 'its X-Laki-Id again')
   assert.equal(await post('/hook/k', body, key('k-2', Date.now() - 11 * 60e3)), 409, 'too old')
@@ -288,10 +296,10 @@ test('webhook secrets with the Keychain on: kept there, not in <data>/hooks; one
   assert.equal((await rig.rpc('hookSecret', { name: 'gh' })).secret, g.secret)
   const port = async () => (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
   const body = '{"action":"opened"}'
-  const sig = (s: string) => `sha256=${createHmac('sha256', s).update(body).digest('hex')}`
-  const post = async (name: string, h: Record<string, string>) => fetch(`http://127.0.0.1:${await port()}/hook/${name}`, { method: 'POST', body, headers: h }).then(r => r.status)
-  assert.equal(await post('gh', { 'x-hub-signature-256': sig(g.secret) }), 202)
-  assert.equal(await post('gh', { 'x-hub-signature-256': sig('wrong') }), 401)
+  const sig = (s: string, b = body) => `sha256=${createHmac('sha256', s).update(b).digest('hex')}`
+  const post = async (name: string, h: Record<string, string>, b = body) => fetch(`http://127.0.0.1:${await port()}/hook/${name}`, { method: 'POST', body: b, headers: h }).then(r => r.status)
+  assert.equal(await post('gh', { 'x-hub-signature-256': sig(g.secret), 'x-github-delivery': 'd-1' }), 202)
+  assert.equal(await post('gh', { 'x-hub-signature-256': sig('wrong'), 'x-github-delivery': 'd-2' }), 401)
   // a hook from before the Keychain: its plain file, read and moved in after a restart
   await rig.stop()
   const st = JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8'))
@@ -302,7 +310,8 @@ test('webhook secrets with the Keychain on: kept there, not in <data>/hooks; one
   assert.equal(await post('old', { 'x-laki-key': 'fake-old-secret' }), 202, 'its old secret still works')
   assert.equal(readFileSync(item('old'), 'utf8'), 'fake-old-secret', 'moved in')
   assert.ok(!existsSync(join(rig.data, 'hooks', 'old')), 'its file gone')
-  assert.equal(await post('gh', { 'x-hub-signature-256': sig(g.secret) }), 202, 'read back after the restart')
+  const later = '{"action":"closed"}'
+  assert.equal(await post('gh', { 'x-hub-signature-256': sig(g.secret, later), 'x-github-delivery': 'd-3' }, later), 202, 'read back after the restart')
   await rig.rpc('hookRm', { name: 'gh' })
   assert.ok(!existsSync(item('gh')), 'hookRm took the item')
   assert.ok(!rig.out.includes(g.secret) && !rig.out.includes('fake-old-secret'), 'in no log')

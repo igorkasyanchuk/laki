@@ -132,7 +132,8 @@ never the daemon's; only `POST /hook/<name>` (404 else, `/rpc` too), `BODY_MAX` 
 (`sha256=` + HMAC-SHA256 of the raw body), `linear` `Linear-Signature` (its hex), `key` `X-Laki-Signature` (`sha256=` +
 HMAC-SHA256 of `<X-Laki-Timestamp>.<raw body>`, the timestamp as sent) when sent, else `X-Laki-Key`; a `key` hook with
 `signed` (InHook; `hookAdd`'s `signed: true`, or Settings › Webhooks' *Signed only* through `inHooks`) refuses the key
-alone. A failure 401, logged once a minute per hook (`told`), never the secret or a signature. A copy runs nothing (`replayed`, 409): GitHub's `X-GitHub-Delivery` and
+alone. A failure 401, logged once a minute per hook (`told`), never the secret or a signature. A copy runs nothing (`replayed`, 409): GitHub's `X-GitHub-Delivery` (required: none or empty, 409) and its
+`X-Hub-Signature-256` (a captured body sent under a fresh delivery id is still a copy) and
 Linear's signature once each within `REPLAY_MS` (10 minutes), Linear's `webhookTimestamp` within it, a `key` hook's
 optional `X-Laki-Timestamp` (Unix ms or seconds) within it and `X-Laki-Id` once within it (with no timestamp, a copy after that runs);
 a signed one's timestamp required and its signature once within it (a copy with another `X-Laki-Id` is still refused); `<data>/hook-deliveries.json` (0600)
@@ -205,7 +206,7 @@ setting (`remote*`, `webhook`, `widgetDirs`, `widgetDev`, `presets`, `env`, `tun
 them all) (M4); S11: also `tunnelStart`, `scheduleSet`, `shareStart` with `hours` 0 (its default) and `projectSet` changing a
 script (`SCRIPT_KEYS`: setup, teardown, run, test, lint, format, deploy, ticket, check, actions, env; a config replaces the
 whole, so one left out counts as changed). A shell tab still opens from the phone: it's the user, signed in.
-Webhooks (inbound.ts, S11): a signed delivery sent again runs nothing (409): GitHub's `X-GitHub-Delivery` and Linear's
+Webhooks (inbound.ts, S11): a signed delivery sent again runs nothing (409): GitHub's `X-GitHub-Delivery` (required) and signature, and Linear's
 signature remembered 10 minutes (`replayed`), on disk too (`<data>/hook-deliveries.json`, 0600, written before the
 delivery runs: a restart forgets none), Linear's `webhookTimestamp` within them. `pin` (Settings' *Sign in with* › PIN, `settings.remoteAuth`): no
 `--allowed-mail`; a 6-digit `pin` (`randomInt`, shown in Settings): the link's token (`POST /pin`, `remotePin`, main.ts:
