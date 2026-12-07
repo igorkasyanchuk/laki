@@ -741,6 +741,10 @@ async function autoPR(ws: Workspace, pr: PR) {
     const t = await reviewThreads(ws, pr.number).catch(e => (wsLog(ws, `review: ${e.message}`), null))
     const ids = new Set(f.mine)
     const mine = (c: Comment) => !!c.id && (ids.has(c.id) || (!!c.createdAt && agentSaid(ws.id, c.createdAt) && !!ids.add(c.id)))
+    // an older Laki's f.review (threads only): the review summaries and comments there now count as sent, else an
+    // update would send each PR's old ones
+    if (t && f.review !== undefined && !f.notes) f.review = reviewSeed(f.review, t.notes)
+    if (t) f.notes = true
     const k = t && reviewKey(t.threads, t.me, mine, t.notes)
     if (ids.size) f.mine = [...ids].slice(-200)
     // a review summary or comment goes once (its id in f.review); the threads again only when one of them is new
@@ -753,7 +757,8 @@ async function autoPR(ws: Workspace, pr: PR) {
       })
     if (t && k !== null && newReview(k, f.review))
       try {
-        tellAgent(ws, reviewMessage(pr, newReview(reviewKey(t.threads, t.me, mine), f.review) ? t.threads : [], notes))
+        const msg = reviewMessage(pr, newReview(reviewKey(t.threads, t.me, mine), f.review) ? t.threads : [], notes)
+        if (msg) tellAgent(ws, msg)
         f.review = k
       } catch (e) {
         log(`fix review ${ws.id}: ${(e as Error).message}`)
@@ -1015,6 +1020,9 @@ export const reviewKey = (threads: Thread[], me: string, mine: (c: Comment) => b
       .map(([t, n]) => `${t.id}:${n}`),
     ...notes.filter(n => n.id && (n.author?.login !== me || !mine(n))).map(n => `${n.id}:1`),
   ].join(' ')
+
+// an older Laki's key (threads only) with the review summaries and comments there now, as sent
+export const reviewSeed = (review: string, notes: { id?: string }[]) => [review, ...notes.filter(n => n.id).map(n => `${n.id}:1`)].filter(Boolean).join(' ')
 
 // the open inline threads, then review summaries and plain PR comments, each its own section, their words fenced as data
 function reviewMessage(pr: PR, threads: Thread[], notes: Note[] = []) {

@@ -4,7 +4,7 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, constants, copyFileSync, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -445,14 +445,15 @@ export async function hunkRedo(o: { ws: string; id: string }) {
 }
 
 // a new (untracked) file's text, for the sidebar's +/- (statOf) and Search everywhere (omni.ts): undefined when it's over
-// 1 MB, binary (a 0 byte in its first 8,000) or gone. ponytail: read async (the loop streams terminals), the first
+// 1 MB, binary (a 0 byte in its first 8,000), gone, or not a plain file (a symlink, a FIFO: never followed or read). ponytail: read async (the loop streams terminals), the first
 // NEW_FILES of a workspace's; a host's never (its new files count, not their lines)
 export const NEW_FILES = 100
 export async function newText(w: Workspace, f: string): Promise<string | undefined> {
   if (w.host) return undefined
   try {
     const p = join(w.path, f)
-    if ((await stat(p)).size > 1 << 20) return undefined
+    const s = await lstat(p)
+    if (!s.isFile() || s.size > 1 << 20) return undefined
     const b = await readFile(p)
     return b.subarray(0, 8000).includes(0) ? undefined : b.toString('utf8')
   } catch {

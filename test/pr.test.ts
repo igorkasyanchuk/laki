@@ -1139,6 +1139,21 @@ test("a review thread's Reply, Resolve and Unresolve: gh's GraphQL mutations by 
   await assert.rejects(rig.rpc('prThreadResolve', { ws: ws.id, thread: 'PRRT_kw1' }), /gh couldn't resolve the thread: GraphQL: Resource not accessible/)
 })
 
+// an older Laki's f.review (threads only): an update counts the notes there as sent, a new one after it isn't
+test('reviewSeed: the notes on a PR as an update finds it count as sent; a thread or note after that is new', async () => {
+  const { reviewKey, reviewSeed } = await import('../src/daemon/pr.ts')
+  const { newReview } = await import('../src/shared/types.ts')
+  const thread = (id: string, n: number) => ({ id, isResolved: false, isOutdated: false, path: 'a.ts', line: 1, comments: { nodes: Array.from({ length: n }, () => ({ author: { login: 'bob' }, body: 'x' })) } })
+  const note = (id: string) => ({ id, kind: 'comment' as const, author: { login: 'cy' }, body: 'old' })
+  const old = 'T1:1' // what the older Laki kept
+  const seeded = reviewSeed(old, [note('c1'), note('c2')])
+  assert.equal(seeded, 'T1:1 c1:1 c2:1')
+  assert.equal(newReview(reviewKey([thread('T1', 1)], 'me', () => false, [note('c1'), note('c2')]), seeded), false, 'nothing to send')
+  assert.equal(newReview(reviewKey([thread('T1', 1)], 'me', () => false, [note('c1'), note('c2'), note('c3')]), seeded), true, 'a new comment')
+  assert.equal(newReview(reviewKey([thread('T1', 2)], 'me', () => false, [note('c1')]), seeded), true, 'a new reply on a thread')
+  assert.equal(reviewSeed('', [note('c1')]), 'c1:1')
+})
+
 test('autoReview: a review summary and a plain PR comment go once, each its own section; an untrusted one, an approval and the agent’s own as you never', async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

@@ -2,7 +2,7 @@
 // each kind alone; Recording mode leaves a private workspace's out; an agent can't call it (gates.ts)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { diffHits } from '../src/daemon/omni.ts'
@@ -59,15 +59,21 @@ test("omniSearch: a worktree's diff and a note at once, one kind by its pill; Re
   assert.deepEqual([long.hits.map((h: any) => h.ws).sort(), long.late, long.diffs], [[ws.id, slow.id].sort(), undefined, undefined])
 })
 
-test("omniSearch: a new (untracked) file's lines are found at their line; a binary one's and one over 1 MB aren't read", async t => {
+test("omniSearch: a new (untracked) file's lines are found at their line; a binary one's, one over 1 MB, a link's and a FIFO's aren't read", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'fresh' })
   writeFileSync(join(ws.path, 'notes.txt'), 'first\nthe quokkaline lives here\n')
   writeFileSync(join(ws.path, 'blob.bin'), Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(' quokkaline ')]))
   writeFileSync(join(ws.path, 'big.txt'), `${'x'.repeat(1 << 20)}\nquokkaline\n`)
+  // a link (to a file outside, to a device) and a FIFO: never followed or read (a FIFO would hang the search)
+  writeFileSync(join(rig.home, 'outside.txt'), 'quokkaline outside\n')
+  symlinkSync(join(rig.home, 'outside.txt'), join(ws.path, 'out.txt'))
+  symlinkSync('/dev/zero', join(ws.path, 'zero.txt'))
+  execFileSync('mkfifo', [join(ws.path, 'pipe.txt')])
+  writeFileSync(join(ws.path, 'odd "name".txt'), 'a quokkaline in an odd name\n')
   const r = await until(async () => (x => x.hits.length && x)(await rig.rpc('omniSearch', { q: 'quokkaline', kinds: ['diff'] })), 'its hit')
-  assert.deepEqual(r.hits.map((h: any) => [h.path, h.line, h.text]), [['notes.txt', 2, 'the quokkaline lives here']])
+  assert.deepEqual(r.hits.map((h: any) => [h.path, h.line, h.text]).sort(), [['notes.txt', 2, 'the quokkaline lives here'], ['odd "name".txt', 1, 'a quokkaline in an odd name']])
   // a path still matches, binary or not
   assert.deepEqual((await rig.rpc('omniSearch', { q: 'blob.bin', kinds: ['diff'] })).hits.map((h: any) => h.path), ['blob.bin'])
 })

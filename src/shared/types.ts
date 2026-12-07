@@ -500,7 +500,7 @@ export type Workspace = {
 
 // for one PR: the commit whose failing CI was sent, how many times in a row, the review threads sent; the commit whose
 // merge conflicts were sent, how many times in a row
-export type PRFix = { pr: number; ci?: string; tries?: number; review?: string; mine?: string[]; merge?: string; merges?: number; land?: string; held?: string } // mine: the agent's comments (it comments as you); land: the head commit merge when green tried; held: its gates' extensions as they were when they held it (widgetEvents.ts gatesKey): changed, it's tried again
+export type PRFix = { pr: number; ci?: string; tries?: number; review?: string; notes?: boolean /* f.review has review summaries' and comments' ids too (pr.ts) */; mine?: string[]; merge?: string; merges?: number; land?: string; held?: string } // mine: the agent's comments (it comments as you); land: the head commit merge when green tried; held: its gates' extensions as they were when they held it (widgetEvents.ts gatesKey): changed, it's tried again
 export type FixWhat = 'ci' | 'review' | 'conflict'
 
 // what fix CI, review and fix conflicts (and the info panel's send buttons) tell the agent; settings.prPrompts

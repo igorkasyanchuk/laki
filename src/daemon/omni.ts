@@ -63,7 +63,7 @@ function diffText(w: Workspace, now = Date.now()): Promise<string> {
   if (k && now - k.at < DIFF_KEEP_MS) return k.text
   const text = Promise.all([
     git(w, 'merge-base', w.base, 'HEAD').then(base => git(w, 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base)),
-    git(w, '--no-optional-locks', '-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard').then(l => newAsDiff(w, l)),
+    git(w, '--no-optional-locks', 'ls-files', '-z', '--others', '--exclude-standard').then(l => newAsDiff(w, l)),
   ]).then(([d, n]) => d + n)
   diffKept.delete(w.id)
   diffKept.set(w.id, { at: now, text })
@@ -74,13 +74,15 @@ function diffText(w: Workspace, now = Date.now()): Promise<string> {
   return text
 }
 
-// new files as git diff would show them added: a header each (its path matches), a text one's lines after it
+// new files as git diff would show them added: a header each (its path matches), a text one's lines after it, while
+// their text fits DIFF_KEEP_MAX (past it: the header only, so a search never reads more than that of a worktree's)
 async function newAsDiff(w: Workspace, list: string) {
   let out = ''
-  for (const f of list.split('\n').filter(Boolean).slice(0, NEW_FILES)) {
-    const t = await newText(w, f)
+  let left = DIFF_KEEP_MAX
+  for (const f of list.split('\0').filter(Boolean).slice(0, NEW_FILES)) {
+    const t = left > 0 ? await newText(w, f) : undefined
     out += `diff --git a/${f} b/${f}\n--- /dev/null\n+++ b/${f}\n`
-    if (t) out += `@@ -0,0 +1 @@\n${t.replace(/\n$/, '').split('\n').map(l => `+${l}`).join('\n')}\n`
+    if (t && t.length <= left) (left -= t.length), (out += `@@ -0,0 +1 @@\n${t.replace(/\n$/, '').split('\n').map(l => `+${l}`).join('\n')}\n`)
   }
   return out
 }

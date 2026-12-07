@@ -13,7 +13,8 @@ import { BG_MS } from './stuck.ts'
 
 type Stop = { tab: string; state: string; payload?: { background_tasks?: unknown; [k: string]: unknown }; at?: number }
 const ENDED = /^(completed?|done|failed|killed|stopped|cancell?ed|error)$/i
-const mates = (tasks: unknown) => (Array.isArray(tasks) ? tasks.filter(t => /teammate/.test(String(t?.type ?? '')) && !ENDED.test(String(t?.status ?? ''))).length : 0)
+const mate = (t: { type?: unknown } | null) => /teammate/.test(String(t?.type ?? ''))
+const mates = (tasks: unknown) => (Array.isArray(tasks) ? tasks.filter(t => mate(t) && !ENDED.test(String(t?.status ?? ''))).length : 0)
 
 // turn's, at a Stop: held (true) while a teammate works
 export function teamHold(tab: Tab, p: Stop) {
@@ -53,6 +54,8 @@ function teamEnd(tab: Tab, why: string) {
   const p = r.teamStop
   r.team = r.teamStop = undefined
   wsLog({ id: tab.workspace }, `${tab.name}: its turn ends: ${why}`)
-  if (p) turn({ ...p, at: undefined, payload: { ...p.payload, background_tasks: [] } })
+  // its teammates out of the list; a subagent or shell still running holds it, as on every Stop (bgAgents, bgHold)
+  const tasks = p?.payload?.background_tasks
+  if (p) turn({ ...p, at: undefined, payload: { ...p.payload, background_tasks: Array.isArray(tasks) ? tasks.filter(t => !mate(t)) : [] } })
   else changed()
 }

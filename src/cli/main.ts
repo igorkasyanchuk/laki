@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { StringDecoder } from 'node:string_decoder'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
@@ -109,6 +110,9 @@ const json = !!flags.json
 const stdinText = () => new Promise<string>(r => { const b: Buffer[] = []; process.stdin.on('data', d => b.push(Buffer.from(d))).on('end', () => r(Buffer.concat(b).toString('utf8'))).on('error', () => r(Buffer.concat(b).toString('utf8'))) })
 const out = (v: unknown, text?: string) => console.log(json || text === undefined ? JSON.stringify(v, null, 2) : text)
 
+// a new workspace's wait: the daemon's submodule checkout's limit (LAKI_SUBS_MS, 10 minutes) and its clone and copies
+const MAKE_MS = 12 * 60_000
+
 // laki logs: the end of <data>/daemon.log (--app: app.log, the app's own), each line redacted as Copy diagnostics is
 // (shared/secrets.ts diagRedact); -n lines (100), --grep a word in them (any case), -f follows it (fs.watch on its folder
 // and its size every second: a rotation starts it again from 0). Read from the file: no daemon needed, none started.
@@ -130,16 +134,18 @@ async function logs() {
   let ino = st()?.ino
   let at = st()?.size ?? 0
   let part = ''
+  let dec = new StringDecoder('utf8') // a character cut between two reads: whole in the second
   const read = () => {
     const s = st()
     if (!s) return
-    if (s.ino !== ino || s.size < at) (ino = s.ino), (at = 0), (part = '') // rotated or cut: its new start
+    if (s.ino !== ino || s.size < at) (ino = s.ino), (at = 0), (part = ''), (dec = new StringDecoder('utf8')) // rotated or cut: its new start
     if (s.size === at) return
     const fd = openSync(file, 'r')
     try {
       const buf = Buffer.alloc(Math.min(s.size - at, 4 << 20))
-      at += readSync(fd, buf, 0, buf.length, at)
-      const ls = (part + buf.toString('utf8')).split('\n')
+      const n = readSync(fd, buf, 0, buf.length, at)
+      at += n
+      const ls = (part + dec.write(buf.subarray(0, n))).split('\n')
       part = ls.pop() ?? ''
       const out = shown(ls)
       if (out.length) console.log(out.join('\n'))
@@ -680,7 +686,7 @@ async function main() {
       if (flags.fan) {
         if (tabs.length) throw new Error('--tab: one workspace at a time, not with --fan')
         const presets = String(flags.fan).split(',').map(p => p.trim()).filter(Boolean)
-        const made: Workspace[] = await rpc('wsFan', { ...o, model: str('model'), effort: str('effort'), perm: str('perm'), presets }, 120000 * Math.max(1, presets.length)) // the group's model, effort and mode are its agent's: each one's own here
+        const made: Workspace[] = await rpc('wsFan', { ...o, model: str('model'), effort: str('effort'), perm: str('perm'), presets }, MAKE_MS * Math.max(1, presets.length)) // the group's model, effort and mode are its agent's: each one's own here
         return out(made, made.map(line).join('\n'))
       }
       // --tab: an agent or profile (agent:model) starts there with no prompt (laki send gives it one), anything else
@@ -689,7 +695,7 @@ async function main() {
       const specs = tabs.map(t => t.trim()).filter(Boolean)
       // a profile's whole name first (it may have spaces), then <agent or profile>:<model>
       const tabOf = (t: string) => (who => (known.has(t) ? { preset: t } : known.has(who) ? { preset: who, model: t.slice(who.length + 1) || undefined } : { cmd: t }))(t.split(':')[0])
-      const ws: Workspace = await rpc('wsNew', o, 120000)
+      const ws: Workspace = await rpc('wsNew', o, MAKE_MS) // its submodules' checkout may take minutes (submodules.ts)
       const more: { name: string; id: string }[] = []
       const bad: string[] = []
       for (const t of specs) await rpc('tabNew', { ws: ws.id, ...tabOf(t), caller: o.caller }, 150000).then(x => more.push(x), e => bad.push(`--tab ${t}: ${(e as Error).message}`))
