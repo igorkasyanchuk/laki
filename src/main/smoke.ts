@@ -21,7 +21,10 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const mark = () => void w.webContents.executeJavaScript("document.documentElement.dataset.smoke = ''").catch(() => {})
   w.webContents.on('dom-ready', mark)
   mark()
-  w.webContents.on('console-message', (_e, level, message) => void (level >= 3 && !/^Loading the image 'https:\/\/pics\.invalid\/.*Content Security Policy/.test(message) && errors.push(message))) // S18: view-as-page's outside picture, blocked on purpose
+  // S18: view-as-page's outside picture, blocked on purpose; Chromium's ResizeObserver loop note: the observers' rest go
+  // the next frame, nothing lost (a modal and a frame opening at once, once in a while)
+  const benign = /^Loading the image 'https:\/\/pics\.invalid\/.*Content Security Policy|^ResizeObserver loop completed with undelivered notifications/
+  w.webContents.on('console-message', (_e, level, message) => void (level >= 3 && !benign.test(message) && errors.push(message)))
   const js = <T>(code: string) => w.webContents.executeJavaScript(code, true) as Promise<T>
   const has = (sel: string) => js<boolean>(`!!document.querySelector(${JSON.stringify(sel)})`)
   const click = (sel: string) => () => js(`document.querySelector(${JSON.stringify(sel)})?.click()`)
