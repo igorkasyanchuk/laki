@@ -18,7 +18,7 @@ import { agentVars, eventOk, findAction, flowsOn, isAgent, type GateHeld, mergeA
 import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact } from './share.ts'
-import { type Branch, queueOrder, settingsOnly, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { type Branch, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -27,7 +27,7 @@ import { flowFiles, flowHooks, scheduleFlowEnded } from './schedule.ts'
 import { ciLogs, prAct, scanPRs } from './pr.ts'
 import { isLive, killGroup } from './resources.ts'
 import { linkAdd } from './artifacts.ts'
-import { flowAsk, flowPhone } from './phone.ts'
+import { flowAsk, flowBreakPush, flowPhone } from './phone.ts'
 import { aiComplete, aiDecide } from './ai.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
 import { abortAfter, copyTree, move, readCapped, readJson, writeAtomic } from '../shared/conn.ts'
@@ -883,6 +883,7 @@ function park(r: FlowRun, b: Block | undefined, again: boolean, end?: string, br
   say(r, `${brk === 'breakpoint' ? 'at a breakpoint: ' : brk === 'step' ? 'stepped: ' : ''}paused before ${b ? blockName(b) : 'the end'}: Resume goes on from there`)
   touch()
   freed()
+  if (brk && !r.sim) flowBreakPush({ id: r.id, name: r.flow.name, ws: r.ws, project: r.project }, b ? blockName(b) : 'the end', redact(scrub(r, varsPeek(r.vars)))) // its tap: flowHooks.hold
 }
 
 // retry: a bad exit with tries left enters the block again after a wait (RETRY_WAIT), not counted as a visit (an agent's
@@ -2756,3 +2757,6 @@ flowHooks.find = o => flowFind(o)
 // earlier question with the same choices never answers this one), and a tap's answer
 flowHooks.waitKey = id => (r => (r?.status === 'waiting' && r.wait && 'options' in r.wait && r.wait.kind !== 'agent-ask' ? JSON.stringify({ at: r.cur, q: r.wait.question, options: r.wait.options }) : undefined))(runs().find(x => x.id === id))
 flowHooks.answer = o => flowAnswer(o)
+// a parked run's push (flowBreakPush): parked as it was then (its block and since when), and a tap's Continue, Step, Stop
+flowHooks.holdKey = id => (r => (r?.status === 'paused' && r.wait?.kind === 'hold' && r.wait.brk ? JSON.stringify({ at: r.cur, since: r.at }) : undefined))(runs().find(x => x.id === id))
+flowHooks.hold = o => (o.n === 1 ? flowHold({ id: o.id, on: false }) : o.n === 2 ? flowStep(o) : flowStop(o))

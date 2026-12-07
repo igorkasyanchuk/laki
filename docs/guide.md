@@ -2258,6 +2258,11 @@ again* or *Stop*. Runs go on only while Laki's daemon runs (the Mac awake). *Pau
 one: no next block, try again or archive starts, its working time stops, and a restart keeps it parked. *Resume*
 (`laki flow resume <run>`) goes on from there, without running a finished block again; while it's still pausing,
 *Keep going* takes the pause back. *Stop run* ends it at once (its agents stay as they are, in their tabs).
+A breakpoint (the dot beside a block on the canvas) parks a run before that block each time it comes to it, and *Step*
+runs one block, then parks again. Parked at one with Settings › Phone pushes on, it pushes once: what it's parked before
+and a few of its variables (a secret's shape masked), with *Continue*, *Step* and *Stop* as buttons where *Answer from
+the phone* is on (Telegram says it as text). Not in Quiet, for a muted workspace, or in Recording mode for a private
+one.
 
 *Simulate* (next to *Run* in the editor and in Run's sheet, `laki flow run … --simulate` or `--dry-run`) walks a workflow's blocks with nothing run: no
 workspace, agent, command or request. Each block shows what it would be sent (the prompt, the command, the request) and

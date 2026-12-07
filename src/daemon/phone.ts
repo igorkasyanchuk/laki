@@ -54,7 +54,7 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
-function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'keep' | 'key'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push> } = {}) {
+function send(t: To, p: Push, ask?: Pick<Awaits, 'tab' | 'flow' | 'brk' | 'keep' | 'key'>, o: { ms?: number; what?: string; tgTaps?: boolean; tg?: Partial<Push> } = {}) {
   const hook = !!t.hook && hookAnswers(t.hook)
   const tg = t.tg && tgAnswers() && o.tgTaps !== false
   const nonce = ask && p.options?.length && (hook || tg) ? randomBytes(8).toString('hex') : undefined
@@ -135,7 +135,7 @@ function tapKey() {
 // asks something else, or a day goes by. While a webhook's is here, phoneTick asks ntfy for taps every 5 s; none: it
 // stops (Telegram's come with its long poll). hook: the webhook's taps answer it; tg: Telegram's (its push had buttons);
 // msg: its Telegram message (push: what it said), edited as it goes (gone)
-type Awaits = { tab?: string; flow?: string; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push }
+type Awaits = { tab?: string; flow?: string; brk?: boolean /* flow: a breakpoint's Continue, Step, Stop */; keep?: boolean; key: string; until: number; hook?: boolean; tg?: boolean; msg?: number; push?: Push }
 const awaiting = new Map<string, Awaits>()
 // an ask's nonce done with (said: the pick's words, else it moved on): its Telegram message edited, buttons gone
 const gone = (k: string, said = 'Answered on the Mac, or it moved on') => {
@@ -154,8 +154,8 @@ export const pickedFor = (tab: string, said: string) => awaiting.forEach((a, k) 
 const hookAnswers = (w: Webhook) => !!w.answer && answerOk(w) && !w.detail && (w.format === 'webpush' || ((w.format ?? 'ntfy') === 'ntfy' && !!w.replyTopic))
 // still asking what it pushed: a tab's menu on screen, a run's wait (workflow.ts' waitKey); remote access's Keep until
 // its until (15 minutes)
-const stillAsks = (a: { tab?: string; flow?: string; keep?: boolean; key: string }) =>
-  !!a.keep || (a.flow ? flowHooks.waitKey?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
+const stillAsks = (a: { tab?: string; flow?: string; brk?: boolean; keep?: boolean; key: string }) =>
+  !!a.keep || (a.flow ? (a.brk ? flowHooks.holdKey : flowHooks.waitKey)?.(a.flow) === a.key : !!a.tab && state.tabs.some(t => t.id === a.tab) && rtOf(a.tab).status === 'waiting')
 let tapCursor = '' // replies()'s: ntfy's last message (a unix time at first)
 let tapStop: (() => void) | undefined // ticks.ts' phoneTick, while any ask waits for a tap
 let tapping = false
@@ -204,6 +204,19 @@ export async function takeTap(tap: Tap, tg = false): Promise<string | undefined>
   // its message says what became of it (said: what was picked; none: it moved on, or failed), its buttons gone
   const done = <S extends string | undefined>(said: S) => (awaiting.set(tap.nonce, a), gone(tap.nonce, said), said)
   if (a.keep) return (remoteKeepHook.fn?.(), log('remote access kept on from the phone'), done('Kept on'))
+  if (a.flow && a.brk) {
+    // a run parked at a breakpoint or a step, as pushed: Continue, Step or Stop (flowHold, flowStep, flowStop)
+    const label = BRK[tap.n - 1]
+    if (flowHooks.holdKey?.(a.flow) !== a.key || !flowHooks.hold) return done(undefined)
+    if (!label) return
+    try {
+      flowHooks.hold({ id: a.flow, n: tap.n })
+      log(`run ${a.flow} from the phone: ${label}`)
+      return done(label === 'Stop' ? 'Stopped' : label === 'Step' ? 'Stepped one block' : 'Went on')
+    } catch (e) {
+      return void (log(`${label} from the phone, run ${a.flow}: ${(e as Error).message}`), done(undefined))
+    }
+  }
   if (a.flow) {
     // a run's choice: its wait as pushed (0-based in flowAnswer)
     if (flowHooks.waitKey?.(a.flow) !== a.key || !flowHooks.answer) return done(undefined)
@@ -247,6 +260,19 @@ export function flowAsk(run: { id: string; name: string; ws?: string }, question
   const key = flowHooks.waitKey?.(run.id) // its block, question and choices, as phoneTick checks them
   const where = ws ? ws.name || ws.id : undefined
   send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} asks you`, question: [question, show].filter(Boolean).join('\n').slice(0, 500), options: options.map((label, i) => ({ n: i + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, key } : undefined, { what: run.name, tgTaps: false, tg: { url: undefined } }) // Telegram: its choices as text (a workflow's answer isn't Telegram's)
+}
+// a run parked at a breakpoint or a step (workflow.ts park): a waiting push, what it's parked before and a few of its
+// variables (masked: the caller's), Continue, Step and Stop as the webhook's taps; Telegram says it as text (a run's
+// controls aren't Telegram's: gates.ts). Quiet, a muted workspace and Recording mode's private ones: none
+const BRK = ['Continue', 'Step', 'Stop']
+export function flowBreakPush(run: { id: string; name: string; ws?: string; project?: string }, before: string, vars: string) {
+  const ws = run.ws ? state.workspaces.find(x => x.id === run.ws) : undefined
+  const t = to('waiting')
+  const veiled = hidden(ws) || (!!state.settings?.recording && !!state.projects.find(p => p.id === run.project)?.private)
+  if ((!t.hook && !t.tg) || mutedWs(ws) || veiled || quiet(ws, true)) return
+  const key = flowHooks.holdKey?.(run.id)
+  const where = ws ? ws.name || ws.id : undefined
+  send(t, { event: 'waiting', workspace: where ?? 'Laki', tab: '', agent: `Workflow ${run.name}`, title: `Workflow ${run.name}${where ? ` in ${where}` : ''} paused before ${before}`, question: vars.slice(0, 500), options: BRK.map((label, n) => ({ n: n + 1, label })), ...((u => u && { url: u })(remotePage.fn?.())) }, key ? { flow: run.id, brk: true, key } : undefined, { what: run.name, tgTaps: false, tg: { url: undefined } })
 }
 // D4: remote access's link to your phone (settings.remotePush, off unless set): as it starts, moves to a new address,
 // stops on its own (why) or pairs a new device. Never with *anyone with the link* (open): the webhook's host sees the

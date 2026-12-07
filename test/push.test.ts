@@ -523,3 +523,55 @@ test("#1: at the Mac a turn's end isn't pushed and an ask only if it still waits
   await until(() => got.length === 5, 'Push anyway')
   await assert.rejects(rig.rpc('settingsSet', { pushAfter: 1 }), /whole seconds, 10 to 3600/)
 })
+
+test("a workflow run parked at a breakpoint or a step: one push each time, its variables masked, Continue, Step and Stop as taps; none in Recording mode for a private project", async t => {
+  const posts: any[] = []
+  const queue: string[] = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', d => (body += d))
+    req.on('end', () => {
+      if (req.method === 'GET' && req.url?.startsWith('/topic-r1/json?poll=1')) return void res.writeHead(200).end(queue.splice(0).join('\n'))
+      posts.push({ url: req.url, body })
+      res.writeHead(200).end()
+    })
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  t.after(() => void server.close())
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/topic`
+  const rig = await fresh(t)
+  const proj = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { webhook: { url, format: 'ntfy', answer: true, replyTopic: 'r1' } })
+  await rig.rpc('flowSave', { id: 'brk', text: '# Brk\nruns in: main\n\n## start\ninput: task\nnext: a\n\n## a\nrun: echo hi\nok: b\nfail: done\n\n## b\nrun: echo there\nok: done\nfail: done\n\n## done\nend: success\n' })
+  const pushes = () => posts.filter(x => x.url === '/').map(x => JSON.parse(x.body))
+  const tap = async (p: any, n: number, id: string) => (queue.push(JSON.stringify({ event: 'message', id, message: p.actions[n].body })), await rig.rpc('phoneTick'))
+  const run = await rig.rpc('flowStart', { workflow: 'brk', project: proj.id, task: 'ghp_' + 'a'.repeat(36), step: true })
+  const p1 = await until(() => pushes()[0], 'parked before its first block: a push')
+  assert.match(p1.title, /^Workflow Brk in repo paused before /)
+  assert.deepEqual(p1.actions.map((a: any) => a.label), ['1. Continue', '2. Step', '3. Stop'])
+  assert.match(p1.message, /^task = /)
+  assert.doesNotMatch(p1.message, /a{36}/, 'a secret-shaped value masked')
+  await tap(p1, 1, 'm1') // Step: one block, parked again, a second push
+  const p2 = await until(() => pushes()[1], 'stepped: parked again, pushed again')
+  assert.notEqual(p2.title, p1.title)
+  await sleep(300)
+  assert.equal(pushes().length, 2, 'once a park')
+  await tap(p1, 0, 'm2') // the first push's Continue: stale, nothing
+  await sleep(300)
+  assert.equal((await rig.rpc('flowGet', { id: run.id })).status, 'paused')
+  await tap(p2, 2, 'm3') // Stop
+  await until(async () => (await rig.rpc('flowGet', { id: run.id })).status === 'stopped', 'its Stop stopped it')
+
+  // Continue: runs on to the end
+  const two = await rig.rpc('flowStart', { workflow: 'brk', project: proj.id, task: 'two', step: true })
+  await tap(await until(() => pushes()[2], 'its push'), 0, 'm4')
+  await until(async () => (await rig.rpc('flowGet', { id: two.id })).status === 'done', 'Continue ran it on')
+
+  // Recording mode, the project private: no push
+  await rig.rpc('projectSet', { id: proj.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  const three = await rig.rpc('flowStart', { workflow: 'brk', project: proj.id, task: 'three', step: true })
+  await until(async () => (await rig.rpc('flowGet', { id: three.id })).status === 'paused', 'parked')
+  await sleep(300)
+  assert.equal(pushes().length, 3, 'none for a private project in Recording mode')
+})

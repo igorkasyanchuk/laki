@@ -1534,6 +1534,13 @@ export function flowSummary(wf: Workflow): string[] {
 // its numbers, a changed one in a command (run:), an agent's prompt (its > lines) or a perm:, budget: or turns: risky;
 // how many command blocks, agents' prompts and blocks' limits (the workflow's own line: '') changed. No was (never
 // allowed, or before its text was kept): every line new. Pure: test/workflow.test.ts
+// a parked run's push (daemon/phone.ts flowBreakPush): a few of its variables, not its blocks' steps.*, a line each,
+// clipped, the rest counted; the caller masks them. Pure: test/workflow-runs.test.ts
+export function varsPeek(vars: Record<string, string>, n = 4): string {
+  const ks = Object.keys(vars).filter(k => !k.startsWith('steps.'))
+  const line = (v: string) => (s => (s.length > 60 ? `${s.slice(0, 59)}…` : s))(String(v).replace(/\s+/g, ' ').trim())
+  return [...ks.slice(0, n).map(k => `${k} = ${line(vars[k])}`), ...(ks.length > n ? [`+${ks.length - n} more`] : [])].join('\n')
+}
 export type TrustLine = { text: string; old?: number; new?: number; risky?: boolean }
 export function trustLines(was: string | undefined, now: string): { lines: TrustLine[]; cmds: number; prompts: number; limits: number } {
   // each line's block (its ## heading's id) and whether it's a command's or an agent's prompt's

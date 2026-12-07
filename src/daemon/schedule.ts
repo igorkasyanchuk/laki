@@ -177,7 +177,7 @@ const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
 // workflows (workflow.ts, which imports this file, fills it in): a scheduled task's run of one
-export const flowHooks: { start?: (o: { workflow: string; source?: 'yours' | 'project'; project: string; task: string; trigger: string }) => Promise<{ id: string; ws?: string; status: string }>; find?: (o: { id: string; source?: 'yours' | 'project'; project: string }) => { name: string; source: 'yours' | 'project' | 'builtin'; where: string; blocks: FlowBlock[] }; waitKey?: (id: string) => string | undefined; answer?: (o: { id: string; n: number }) => Promise<unknown> } = {} // what a client sets: the daemon works out the rest
+export const flowHooks: { start?: (o: { workflow: string; source?: 'yours' | 'project'; project: string; task: string; trigger: string }) => Promise<{ id: string; ws?: string; status: string }>; find?: (o: { id: string; source?: 'yours' | 'project'; project: string }) => { name: string; source: 'yours' | 'project' | 'builtin'; where: string; blocks: FlowBlock[] }; waitKey?: (id: string) => string | undefined; answer?: (o: { id: string; n: number }) => Promise<unknown>; holdKey?: (id: string) => string | undefined /* a run parked at a breakpoint or a step: where and since when */; hold?: (o: { id: string; n: number }) => unknown /* its push's tap: 1 Continue, 2 Step, 3 Stop */ } = {} // what a client sets: the daemon works out the rest
 
 // a task's group (the page's collapsible heads): a name, 60 characters at most; '' or none: no group
 const groupSet = (s: Schedule, g: unknown) => {
