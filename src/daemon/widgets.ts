@@ -600,12 +600,23 @@ function untrust(e: Entry, names?: string[]) {
 }
 // each project's .laki watched (recursive; while it's missing, the project's folder, flat), a second after a change
 // under extensions/ read again (scanWidgets: a changed one goes off, a branch without it drops them, one back reads
-// them). Not .laki/extensions itself: macOS's watch of a folder git removes says nothing, nor when it comes back
-const repoWatchers = new Map<string, { w: FSWatcher; at: string }>()
+// them). Not .laki/extensions itself: macOS's watch of a folder git removes says nothing, nor when it comes back.
+// Linux's inotify watches the folder, not its path: one deleted and made again before a scan (a test's fresh copy, a
+// quick checkout away and back) leaves the watch on the old one, so which folder it is is kept too (its inode and
+// birth time: a freed inode is often given out again at once)
+const repoWatchers = new Map<string, { w: FSWatcher; at: string; ino: string }>()
 const repoSpot = (r: string) => [dirname(r), dirname(dirname(r))].find(d => existsSync(d))
+const inoOf = (p: string) => {
+  try {
+    const s = statSync(p)
+    return `${s.ino}:${s.birthtimeMs}`
+  } catch {
+    return ''
+  }
+}
 function watchRepos() {
   const roots = repoRoots().map(r => r.root)
-  for (const [r, x] of repoWatchers) if (!roots.includes(r) || x.at !== repoSpot(r)) (x.w.close(), repoWatchers.delete(r)) // gone, or .laki came or went: watched again where it is now
+  for (const [r, x] of repoWatchers) if (!roots.includes(r) || x.at !== repoSpot(r) || x.ino !== inoOf(x.at)) (x.w.close(), repoWatchers.delete(r)) // gone, .laki came or went, or made again: watched again where it is now
   for (const r of roots) {
     const at = repoSpot(r)
     if (repoWatchers.has(r) || !at) continue
@@ -619,7 +630,7 @@ function watchRepos() {
         timer = setTimeout(() => repoWatchers.get(r)?.w === w && scanWidgets(), Number(process.env.LAKI_REPO_WATCH_MS) || 1000) // tests' shorter
       })
       w.on('error', () => (w.close(), repoWatchers.get(r)?.w === w && repoWatchers.delete(r)))
-      repoWatchers.set(r, { w, at })
+      repoWatchers.set(r, { w, at, ino: inoOf(at) })
     } catch {}
   }
 }
