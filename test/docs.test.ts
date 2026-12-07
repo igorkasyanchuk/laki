@@ -258,3 +258,13 @@ test("docs: the theme and look counts features.md and the guide state are themes
   assert.match(guide, new RegExp(`\\b${total} themes\\b`), 'docs/guide.md')
 })
 
+
+// docs/dev: what an agent reads before changing a part, a page per part, each split by topic into a folder of its own
+// (docs/dev/<part>/): no file over 40 KB, and every topic's file linked from its part's page, the index
+test('docs/dev: no file over 40 KB; every topic file linked from its index', () => {
+  const dev = new URL('../docs/dev/', import.meta.url).pathname
+  const all = (readdirSync(dev, { recursive: true }) as string[]).filter(f => f.endsWith('.md'))
+  assert.deepEqual(all.filter(f => statSync(join(dev, f)).size > 40 * 1024), [], 'split it by its headings or bold leads (docs/dev/<part>/<topic>.md)')
+  const unlinked = all.filter(f => f.includes('/')).filter(f => !(i => existsSync(i) && readFileSync(i, 'utf8').includes(`](${f})`))(join(dev, `${f.split('/')[0]}.md`)))
+  assert.deepEqual(unlinked, [], 'a line for each in its part\'s index: - [Topic](<part>/<topic>.md): what is in it')
+})
