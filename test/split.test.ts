@@ -53,4 +53,7 @@ test('split: a circle of imports stays together; small layers join a neighbour; 
   assert.equal(plan.reduce((n, l) => n + l.lines, 0), chain.reduce((n, x) => n + x.add, 0))
   assert.deepEqual(splitPlan([f('src/a.ts', 5), f('test/a.test.ts', 4, ['src/a.ts'])]).map(l => [l.files.length, l.lines]), [[2, 9]], 'under SPLIT_MIN in all: one layer')
   assert.deepEqual(splitPlan([]), [])
+  // a test helper a script imports is planned as code: before its user, not with the tests
+  const helper = splitPlan([f('test/helpers.ts', 60), f('scripts/smoke.ts', 70, ['test/helpers.ts']), f('test/a.test.ts', 50, ['test/helpers.ts'])])
+  assert.deepEqual(helper.map(l => [l.files.map(x => x.path), l.needs]), [[['test/helpers.ts'], []], [['scripts/smoke.ts'], [1]], [['test/a.test.ts'], [1]]])
 })

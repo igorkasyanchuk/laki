@@ -41,9 +41,9 @@ export function importPath(from: string, spec: string, all: Set<string>): string
 const linesOf = (f: SplitFile[]) => f.reduce((n, x) => n + x.add + x.del, 0)
 const TITLE: Record<Kind, string> = { docs: 'Docs and config', code: 'Code', tests: 'Tests' }
 // a group's title: its kinds, and the folders its code is in (three at most)
-function titleOf(files: SplitFile[]) {
-  const kinds = (['docs', 'code', 'tests'] as Kind[]).filter(k => files.some(f => splitKind(f.path) === k))
-  const dirs = [...new Set(files.filter(f => splitKind(f.path) === 'code').map(f => f.path.split('/').slice(0, -1).slice(0, 2).join('/') || '.'))]
+function titleOf(files: SplitFile[], kindOf: (path: string) => Kind) {
+  const kinds = (['docs', 'code', 'tests'] as Kind[]).filter(k => files.some(f => kindOf(f.path) === k))
+  const dirs = [...new Set(files.filter(f => kindOf(f.path) === 'code').map(f => f.path.split('/').slice(0, -1).slice(0, 2).join('/') || '.'))]
   const where = dirs.length ? `: ${dirs.slice(0, 3).join(', ')}${dirs.length > 3 ? ` and ${dirs.length - 3} more` : ''}` : ''
   return kinds.map((k, i) => (i ? TITLE[k].toLowerCase() : TITLE[k])).join(', ') + (kinds.includes('code') ? where : '')
 }
@@ -51,7 +51,14 @@ function titleOf(files: SplitFile[]) {
 export function splitPlan(files: SplitFile[]): SplitLayer[] {
   if (!files.length) return []
   const by = new Map(files.map(f => [f.path, f]))
-  const code = files.filter(f => splitKind(f.path) === 'code')
+  // what each is planned as: a tests file that code imports (a helper a script uses) is code, so it lands before its user
+  const kinds = new Map(files.map(f => [f.path, splitKind(f.path)]))
+  for (let moved = true; moved; ) {
+    moved = false
+    for (const f of files) if (kinds.get(f.path) === 'code') for (const p of f.imports ?? []) if (kinds.get(p) === 'tests') kinds.set(p, 'code'), (moved = true)
+  }
+  const kindOf = (path: string) => kinds.get(path)!
+  const code = files.filter(f => kindOf(f.path) === 'code')
   const inCode = new Set(code.map(f => f.path))
   const deps = (f: SplitFile) => (f.imports ?? []).filter(p => p !== f.path && inCode.has(p))
   // Tarjan: the files that import each other in a circle are one group; a group's depth is one past its deepest import's
@@ -76,7 +83,7 @@ export function splitPlan(files: SplitFile[]): SplitLayer[] {
   groups.forEach((g, i) => (depth[i] = Math.max(-1, ...g.flatMap(v => deps(by.get(v)!).map(w => group.get(w)!)).filter(j => j !== i).map(j => depth[j])) + 1))
   const byDepth: SplitFile[][] = []
   for (const f of code) (byDepth[depth[group.get(f.path)!]] ??= []).push(f)
-  let layers = [files.filter(f => splitKind(f.path) === 'docs'), ...byDepth, files.filter(f => splitKind(f.path) === 'tests')].filter(l => l?.length)
+  let layers = [files.filter(f => kindOf(f.path) === 'docs'), ...byDepth, files.filter(f => kindOf(f.path) === 'tests')].filter(l => l?.length)
   // neighbours merged (the order holds): first what's under SPLIT_MIN lines, then the smallest pairs past SPLIT_MAX
   const merge = (i: number) => layers.splice(i, 2, [...layers[i], ...layers[i + 1]])
   const pair = (i: number) => linesOf(layers[i]) + linesOf(layers[i + 1])
@@ -89,7 +96,7 @@ export function splitPlan(files: SplitFile[]): SplitLayer[] {
   const at = new Map(layers.flatMap((l, i) => l.map(f => [f.path, i] as const)))
   return layers.map((l, i) => ({
     n: i + 1,
-    title: titleOf(l),
+    title: titleOf(l, kindOf),
     files: l,
     lines: linesOf(l),
     needs: [...new Set(l.flatMap(f => (f.imports ?? []).map(p => at.get(p)).filter((j): j is number => j !== undefined && j < i)))].sort((a, b) => a - b).map(j => j + 1),

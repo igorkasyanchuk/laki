@@ -1527,7 +1527,13 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
 // as the limit resets (watchLimits), that turn's end is its answer, and its timeout starts over from the reset
 const parTabs = new Map<string, Set<string>>() // a parallel's agents at work, by run
 const parEnds = new Map<string, (o: { last?: string; limit?: number; failed: boolean }) => void>() // by tab
-const parAsks = (r: FlowRun) => (s => !!s?.size && [...s].every(t => tabStatus(t) === 'waiting'))(parTabs.get(r.id))
+const parLimit = new Set<string>() // its agents waiting out a usage limit, by tab (until its tab runs again)
+const parLimited = (t: string) => parLimit.has(t) && tabStatus(t) !== 'running'
+// every agent of it at work asks or waits out its limit: the run's at once: slot is free (slotted); all at a limit: its
+// working time stands still too (sample), as a run paused at an agent block's limit. ponytail: a command or an AI call of
+// the same block still at work isn't counted meanwhile
+const parAsks = (r: FlowRun) => (s => !!s?.size && [...s].every(t => tabStatus(t) === 'waiting' || parLimited(t)))(parTabs.get(r.id))
+const parLimits = (r: FlowRun) => (s => !!s?.size && [...s].every(parLimited))(parTabs.get(r.id))
 const parCost = (r: FlowRun) => [...(parTabs.get(r.id) ?? [])].reduce((n, id) => n + ((t => (t && chatCost(t, false)) ?? 0)(tabOf(id))), 0)
 let closing = false // the daemon stops: its agents' tabs are left as they are, for the restart (flowStopAll)
 // Esc to a tab once it's drawn (a stop right as it started: its first keys would be lost), 10 s at most
@@ -1561,6 +1567,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         clearTimeout(clock)
         signal.removeEventListener('abort', stop)
         parEnds.delete(tab.id)
+        parLimit.delete(tab.id)
         mine.delete(tab.id)
         if (!mine.size) parTabs.delete(r.id)
         if (at[b.id] === tab.id) delete at[b.id]
@@ -1596,15 +1603,20 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         if (capOver(ws.id) && tab.queue?.includes(prompt)) queued = prompt // R8: not promptTyped's own moment in the queue
         say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${queued ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
       }
+      let ending = false // its end taken: done once core's deliver is past
       parEnds.set(tab.id, o => {
-        if (over) return
+        if (over || ending) return
         const t = alive(tab.id)
         if (t && (!sent || (queued !== undefined && t.queue?.includes(queued)))) return // a turn before ours (yours, a resumed chat's recap)
         queued = undefined
         if (o.limit && t) {
           say(`${tab.name} hit its usage limit: it waits in its tab until ${new Date(o.limit).toTimeString().slice(0, 5)}, then goes on`)
+          parLimit.add(tab.id)
+          freed() // every one waiting: the run's slot is free
           return wind(Math.max(0, o.limit - Date.now()) + min * 60000) // its wait isn't its working time
         }
+        parLimit.delete(tab.id)
+        ending = true
         const j = b.json ? lastJson(String(o.last ?? '')) : undefined
         const last = scrub(r, String(o.last ?? ''))
         if (o.last) say(`${tab.name} answered`, String(o.last))
@@ -1711,6 +1723,7 @@ function callIn(r: FlowRun, b: Block, vars: Record<string, string>) {
   for (const k of Object.keys(r.visits)) if (k.startsWith(`${b.id}/`)) delete r.visits[k]
   for (const k of Object.keys(r.vars)) if (k.startsWith(`steps.${b.id}/`) || k.startsWith(`steps.${b.id}.`)) delete r.vars[k]
   for (const k of Object.keys(r.par ?? {})) if (k.startsWith(`${b.id}/`)) delete r.par![k]
+  for (const k of Object.keys(r.parAt ?? {})) if (k.startsWith(`${b.id}/`)) delete r.parAt![k]
   const w = Object.fromEntries(Object.entries(b.with ?? {}).map(([k, v]) => [k, dataFill(r, v, vars).trim()]))
   const isInput = (k: string) => !!c.inputs?.some(i => i.name === k)
   const inputs = inputVals(c.inputs, Object.fromEntries(Object.entries(w).filter(([k]) => isInput(k))))
@@ -2154,7 +2167,7 @@ export async function flowAnswer(o: { id: string; n: number; text?: string }) {
 // status between two looks counts as the later one's (a few seconds); the Mac asleep mid-run counts
 function sample(r: FlowRun, now = Date.now()) {
   const from = r.clock ?? now
-  if (r.status === 'running' && now > from) r.spent = (r.spent ?? 0) + (now - from)
+  if (r.status === 'running' && !parLimits(r) && now > from) r.spent = (r.spent ?? 0) + (now - from)
   r.clock = Math.max(now, from)
 }
 // past its budget (spent, or cost: its AI calls', decisions' and agents' turns', the one under way too): what's used up;

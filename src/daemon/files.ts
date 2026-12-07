@@ -426,7 +426,7 @@ async function statOf(w: Workspace): Promise<Stat> {
     git(w, '--no-optional-locks', 'diff', '--numstat', '--summary', '-M', from), // --summary: create and delete mode lines
     git(w, '--no-optional-locks', 'ls-files', '--others', '--exclude-standard'),
     git(w, '--no-optional-locks', 'status', '--porcelain'),
-    git(w, '--no-optional-locks', 'diff', '--raw', '--abbrev=40', from).catch(() => ''), // A4: each changed file's blobs
+    git(w, '--no-optional-locks', '-c', 'core.quotePath=false', 'diff', '--raw', '--abbrev=40', from).catch(() => ''), // A4: each changed file's blobs (its name as it is)
   ])
   const st: Stat = { add: 0, del: 0, files: 0, dirty: status.split('\n').filter(Boolean).length, made: 0, gone: 0 }
   for (const l of numstat.split('\n').filter(Boolean)) {
@@ -597,11 +597,12 @@ export async function splitPlan(o: { ws: string }) {
   const fresh = new Set(untracked.split('\n').filter(Boolean))
   for (const path of fresh) files.push({ path, add: 0, del: 0 })
   const all = new Set(files.map(f => f.path))
+  const top = w.host ? '' : realpathSync(w.path) + '/'
   for (const f of w.host ? [] : files.slice(0, SPLIT_FILES)) {
     if (!fresh.has(f.path) && splitKind(f.path) !== 'code') continue
     try {
       const p = join(w.path, f.path)
-      if (!realpathSync(p).startsWith(realpathSync(w.path) + '/') || (await stat(p)).size > 1 << 20) continue // a link out of the worktree isn't its file
+      if (!realpathSync(p).startsWith(top) || (await stat(p)).size > 1 << 20) continue // a link out of the worktree isn't its file
       const b = await readFile(p)
       if (b.subarray(0, 8000).includes(0)) continue // binary
       const text = b.toString('utf8')

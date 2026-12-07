@@ -1055,7 +1055,9 @@ async function main() {
     case 'split': {
       // X9: only the plan is built: its diff as a stack of layers, each on the ones before it
       if (!flags.dry) throw new Error('laki split <workspace> --dry shows the plan; the split itself is not built yet')
-      const p = await rpc('splitPlan', { ws: rest[0] })
+      const ws = rest[0] ?? process.env.LAKI_WORKSPACE // in a Laki tab: its own
+      if (!ws) throw new Error('laki split <workspace> --dry')
+      const p = await rpc('splitPlan', { ws })
       return out(p, splitText(p))
     }
     case 'run': {

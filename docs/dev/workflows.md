@@ -159,7 +159,9 @@ it be (`closing`: `flowStopAll` ends commands and requests only), so a restart g
 (`RESUMED`, no new turn), a new chat in that tab gets the prompt again, only a tab that's gone is made anew. A turn's end
 before ours is typed (the tab still drawing, ours in its queue: a busy tab, a spend cap) isn't its answer. At its usage
 limit it waits in its tab (said in the log; the block and its other children go on): core types continue as the limit
-resets (`watchLimits`), that turn's end is its answer, and its timeout starts over from the reset
+resets (`watchLimits`), that turn's end is its answer, and its timeout starts over from the reset; while every agent
+at work in the block waits so (`parLimit`, until its tab runs again) the run's working time stands still (`sample`:
+`parLimits`) and its at once: slot is free (`parAsks`), as a run paused at an agent block's limit
 (`test/workflow-blocks.test.ts`). Its ask stays in its tab; while every one asks (`parAsks`) the run
 frees its at once: slot (`slotted`). `hints` says two agents of one parallel that may both edit (perm not `plan`) and a
 child's outside text. Each child's lines go in the log indented, its variables

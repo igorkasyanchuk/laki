@@ -56,6 +56,12 @@ time and AI money per run (`budget: 60 min, $5`).
   mlx_whisper on this Mac, no key and nothing sent; the hold-Fn bar, the talk key and the phone's mic work as with *Cloud*.
 - **Search everywhere** (⌥⌘F): chats, specs and brainstorms, notes and every live workspace's changes at once, or one kind by
   its pill; a diff hit opens its Review at that file.
+- **A scheduled task waiting for locked secrets** (Laki closed, the Keychain's values not readable): in Needs you with
+  the runs it missed and *Run without them*; a task can be set to never wait (*Run without locked secrets*).
+- **Split plan** (`laki split <workspace> --dry`): a big diff as a stack of up to 5 small ones, layers by imports (each
+  builds on the ones before), docs and config first, tests last; a plan only, nothing is changed.
+- **Who may call what** (`laki can agent`, `phone`, `telegram`, `client`): what that caller may call of Laki's API and
+  why not, read from the table the daemon checks.
 - **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
   attaches again after a Wi-Fi blip or a closed lid.
 - **Agents & profiles, accounts**: each agent's profiles (model, effort, account, flags, env, a system prompt of its own), and more than one Claude
