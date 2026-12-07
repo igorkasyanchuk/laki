@@ -17,6 +17,7 @@ import type { ElicitView } from '../shared/elicit.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
 import { subsInit } from './submodules.ts'
+import { teamHold, teamHook, teamSweep } from './team.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY } from '../shared/ask.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -206,7 +207,7 @@ export type Runtime = { stuck?: TabStuck /* #3: why this worker can't go on (stu
   project rule answered */; failed?: string; autoContinued?: boolean; contSent?: boolean; mode?: string; modeUnknown?: boolean; hookAt?: number; perm?: Perm;
   permCmd?: string; permCut?: boolean; progress?: { pct: number; note?: string }; plan?: TabPlan; planAsk?: string; status: Status; done: boolean; limit?: number;
   last?: string; seen?: number; escAt?: number; since?: number; hooked?: boolean; noteDue?: string /* agy's: Laki's note, in front of the first message typed into a new chat (memoryFirst) */; runAt?: number; idleAt?: number; waitAt?: number; askKey?: string;
-  published?: Published[]; later?: NodeJS.Timeout; bg?: number; compacting?: number; asked?: string; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
+  published?: Published[]; later?: NodeJS.Timeout; bg?: number; team?: { n: number; m: number }; teamIdle?: string[]; teamStop?: { tab: string; state: string; payload?: Record<string, unknown> } /* team.ts */; compacting?: number; asked?: string; suggest?: string; secret?: { id: string; label: string; fields?: { name: string; plain?: boolean }[]; saved?: 'project' | 'all' }; elicit?: { view: ElicitView; done: (out?: object) => void } /* #1: an MCP server's form or link its hook holds (elicitWait) */;
   changes?: TurnChanges } // perm: the permission it asks for (claude's PermissionRequest: the ask's tool, what, rule), until its next hook that isn't a wait;
   // permCmd: a Bash ask's whole command (2,000 characters at most; perm's what is a line of 300), with it, for askExplain; permCut: it was longer than that;
   // changes: what its last turn changed (turns.ts); secret: what it asks you for (secrets.ts, laki secret); asked: its last prompt (claude's UserPromptSubmit,
@@ -490,6 +491,7 @@ export function hookFiles(h: Hooks): Record<string, string> {
       // script sends nothing back)
       ...(local && { Elicitation: [{ hooks: [{ type: 'command', command: h.cmd('elicit'), timeout: ELICIT_HOOK_S }] }] }),
       Stop: c('idle'),
+      TeammateIdle: c('team', undefined, local), TaskCreated: c('team', undefined, local), // an agent team's teammates idle or at work (team.ts)
       StopFailure: c('failed'),
       PreCompact: c('compacting'), // a long chat summed up (auto or /compact): the tab says so until the next hook
     },
@@ -910,7 +912,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(sleeping && { asleep: true }),
     ...(queued.has(t.id) && !dormant.has(t.id) && { queued: true }),
     ...(r.progress && { progress: r.progress }),
-    ...(r.compacting && status === 'running' && { compacting: true }),
+    ...(r.compacting && status === 'running' && { compacting: true }), ...(r.team && status === 'running' && { team: r.team }),
     ...(r.suggest && idle && { suggest: r.suggest }),
     // what it left: a secret asked for, its changes, its marks, its plan
     ...(r.secret && { secret: r.secret }),
@@ -3994,6 +3996,7 @@ export function hook(p: { tab: string; state: string; payload?: any; at?: number
   const tab = state.tabs.find(t => t.id === p.tab)
   if (tab) rtOf(p.tab).hooked = true
   if (tab && p.state === 'elicit') return elicitWait(tab, p)
+  if (tab && p.state === 'team') return teamHook(tab, p.payload ?? {}) // an agent team's teammate idle or at work (team.ts)
   if (tab && /^(idle|failed|start)$/.test(p.state)) elicitDrop(tab.id) // #1: a card its turn outlived
   if (tab) (s => (heard.set(tab.preset ?? '', Date.now()), s && (heardIn.add(s), deaf.delete(s))))(sessions.get(tab.id)) // heard after all: its strip goes (turn's view)
   const gate = tab && preTool(tab, p.payload)
@@ -4113,13 +4116,14 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
   // claude's Stop while subagents it started in the background still work: paused, not done (they report back as a new turn, then its real
   // Stop). Its ● and the done notice wait for that; sweepRunning leaves it running meanwhile. ponytail: agents only (subagent, workflow); a
   // background shell or monitor may run for good, and a teammate is "running" as long as its team lives, idle or not (bgAgents). #2: codex's too, while its subagents work (kidsAtWork)
+  if (p.state === 'idle' && pl.hook_event_name === 'Stop' && !late && teamHold(tab, p)) return changed() // its team at work (team.ts)
   if ((p.state === 'idle' && pl.hook_event_name === 'Stop' && bgAgents(pl.background_tasks)) || (p.state === 'done' && tab.preset === 'codex' && kidsAtWork(tab))) {
     r.status = 'running'
     r.bg ??= Date.now()
     return changed()
   }
   if (!late) {
-    if (p.state !== 'start') r.bg = undefined
+    if (p.state !== 'start') r.bg = r.team = r.teamStop = undefined
     r.compacting = undefined // any hook after PreCompact's (claude's SessionStart, source compact, as it's done)
     if (p.state !== 'waiting') r.perm = r.held = r.permCmd = r.permCut = undefined // answered (its tool runs), refused or over
   }
@@ -4321,10 +4325,7 @@ export function goalTick() {
 }
 
 // a Stop's background_tasks (claude's): any agent's still going. Not a teammate's (an agent team's): claude keeps its
-// status "running" from its start to its shutdown, idle or working (its idle flag isn't in the hook's list), so a team
-// held the tab running long after the last turn. ponytail: a teammate still working shows the turn done (and a laki wait
-// or a workflow's block goes on); its report to the lead starts the next turn. Upgrade: claude's TeammateIdle hook, each
-// teammate's own state
+// status "running" from its start to its shutdown, idle or working; team.ts holds the turn by TeammateIdle instead
 const bgAgents = (tasks: unknown) =>
   Array.isArray(tasks) && tasks.some(t => /^(subagent|workflow)$/.test(t?.type) && !/^(completed?|done|failed|killed|stopped|cancell?ed|error)$/i.test(String(t?.status ?? '')))
 
@@ -4788,6 +4789,7 @@ export function sweepRunning(now = Date.now()) {
       else if (!asks && r.status === 'waiting') turn({ tab: t.id, state: 'running' }) // answered
     }
     if (!s || s.exited || r?.status !== 'running' || !tracked(t) || t.preset === 'acp' || now - s.lastOutput < QUIET) continue // an ACP agent's turn ends with its prompt's answer
+    if (r.team && teamSweep(t, now)) continue // its team at work, BG_MS at most (team.ts)
     if (r.bg && now - r.bg < BG_MAX && (t.preset !== 'codex' || kidsAtWork(t))) continue // its subagents work (turn): its next turn says when it's done (#2: codex's, while they're at work)
     if (r.compacting && now - r.compacting < COMPACT_MAX) continue // summing up a long chat may print nothing for a while
     if (!native && BUSY[t.preset!]?.test(`${s.title}\n${s.screenText(15)}`)) continue // its report outranks what's left on screen

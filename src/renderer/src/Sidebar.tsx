@@ -484,7 +484,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         {more && (
           <div className="ws-sub">
             {(w.branch || w.kind !== 'worktree') && <span className="ws-branch">{w.branch || 'folder'}</span>}
-            <span className={`ws-state g-${state}`}>{w.setup ? 'setting up' : wt.some(t => t.compacting) ? 'compacting…' : (STATE_WORDS[state] ?? state)}</span>
+            <span className={`ws-state g-${state}`}>{w.setup ? 'setting up' : wt.some(t => t.compacting) ? 'compacting…' : (tm => (tm ? `team ${tm.n}/${tm.m} working` : (STATE_WORDS[state] ?? state)))(wt.find(t => t.team)?.team)}</span>
             {wt.map(t => t.progress && <span key={t.id}>{t.progress.pct}%</span>)}
             {w.pr && <span className="ws-sub-pr">#{w.pr.number} {w.pr.title}</span>}
             {w.stat && (w.stat.add > 0 || w.stat.del > 0) && (

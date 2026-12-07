@@ -216,6 +216,12 @@ const turn = text => {
     busy = false
     const said = script ? script.summary || 'Done.' : `answer: ${text}`
     process.stdout.write(script ? `⏺ ${said}\r\n\r\n> ` : `answer: ${text}\r\n> `)
+    // "team…": an agent team's lead, its turn over with a teammate at work (background_tasks), that one idle
+    // FAKE_TEAM_MS on (TeammateIdle, as claude 2.1.337 sends it)
+    if (text.startsWith('team')) {
+      hook('Stop', { hook_event_name: 'Stop', last_assistant_message: said, background_tasks: [{ type: 'in_process_teammate', status: 'running', description: 'reviewer' }] })
+      return void setTimeout(() => hook('TeammateIdle', { hook_event_name: 'TeammateIdle', teammate_name: 'reviewer', team_name: 'review' }), Number(process.env.FAKE_TEAM_MS || 1500))
+    }
     hook('Stop', { last_assistant_message: said })
     // a report through the terminal (OSC 7501), after Stop is heard: its compare, 2 s on, finds the tab idle however busy the Mac
     if (text.startsWith('osc ')) process.stdout.write(text.slice(4).replaceAll('\\e', '\x1b').replaceAll('\\a', '\x07'))

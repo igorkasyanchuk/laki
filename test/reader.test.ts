@@ -163,7 +163,7 @@ test('Wait for background work: a done held while a background shell runs, told 
   const out = join(rig.home, 'bx7.output')
   const turn = async (say: string, o: { bg?: boolean; failed?: boolean } = {}) => {
     await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: say } })
-    await rig.rpc('hook', { tab: tab.id, state: o.failed ? 'failed' : 'idle', payload: { hook_event_name: o.failed ? 'StopFailure' : 'Stop', last_assistant_message: say, ...(o.bg && { background_tasks: [{ type: 'shell', status: 'running' }, { type: 'teammate', status: 'running' }] }) } })
+    await rig.rpc('hook', { tab: tab.id, state: o.failed ? 'failed' : 'idle', payload: { hook_event_name: o.failed ? 'StopFailure' : 'Stop', last_assistant_message: say, ...(o.bg && { background_tasks: [{ type: 'shell', status: 'running' }] }) } })
   }
   // off (as it is unless set): told at once, the shell running or not
   add({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_s', name: 'Bash', input: { command: 'npm test', description: 'tests', run_in_background: true } }] } }, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_s', content: `Command running in background with ID: bx7. Output is being written to: ${out}.` }] }, toolUseResult: { backgroundTaskId: 'bx7' } })

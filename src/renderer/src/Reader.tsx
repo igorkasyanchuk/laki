@@ -486,7 +486,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           ))}
           {tab.status === 'running' && (
             <div className="rd-working muted">
-              <Glyph s="running" /> {now ?? 'Working'}…
+              <Glyph s="running" /> {tab.team ? `Team ${tab.team.n}/${tab.team.m} working` : (now ?? 'Working')}…
             </div>
           )}
           {retrying(tab) && <RetryNote retry={tab.retry!} />}

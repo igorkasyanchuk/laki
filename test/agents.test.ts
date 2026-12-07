@@ -80,12 +80,34 @@ test("claude's Stop while its background subagents work: still running, no ●, 
   tv = await until(async () => (x => x.status === 'idle' && x)(await rig.tab(ws.id)), 'its real Stop')
   assert.deepEqual([tv.done, tv.last], [true, 'All reviewed.'])
   assert.ok(watcher.events.some(e => e.ev === 'turn' && e.kind === 'done' && e.text === 'All reviewed.'))
-  // an agent team's teammates are "running" until their team shuts down, idle or not: they don't hold it
+  // an agent team's teammates are "running" until their team shuts down, idle or not: once each said it's idle
+  // (TeammateIdle), they don't hold it
   await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'open the report' } })
+  for (const n of ['a', 'b']) await rig.rpc('hook', { tab: tab.id, state: 'team', payload: { hook_event_name: 'TeammateIdle', teammate_name: n, team_name: 't' } })
   await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop', last_assistant_message: 'Opened it.', background_tasks: [{ type: 'teammate', status: 'running' }, { type: 'teammate', status: 'running' }] } })
   tv = await until(async () => (x => x.status === 'idle' && x)(await rig.tab(ws.id)), 'idle with its teammates idle')
   assert.equal(tv.last, 'Opened it.')
   watcher.close()
+})
+
+// an agent team (team.ts): the lead's Stop with a teammate at work keeps it running, team 1/1 on its row, laki wait
+// waiting, until that one's TeammateIdle
+test("claude's agent team: its Stop with a teammate at work holds the turn until the teammate's idle", async t => {
+  const rig = await fresh(t, { env: { FAKE_TEAM_MS: '4000' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'first task' })
+  const tab = await rig.tab(ws.id)
+  await until(async () => (await rig.tab(ws.id)).last === 'answer: first task', 'its first turn')
+  await rig.rpc('send', { target: tab.id, text: 'team review' })
+  const held = await until(async () => (x => x.team && x)(await rig.tab(ws.id)), 'held by its team')
+  assert.deepEqual([held.status, held.team], ['running', { n: 1, m: 1 }])
+  const t0 = Date.now()
+  const r = await rig.cli('wait', ws.id, '--timeout', '60s')
+  assert.equal(r.code, 0, r.err)
+  assert.match(r.out, /idle: answer: team review/)
+  assert.ok(Date.now() - t0 > 1000, 'wait returned only once the teammate was idle')
+  const tv = await rig.tab(ws.id)
+  assert.deepEqual([tv.status, tv.team, tv.last], ['idle', undefined, 'answer: team review'])
 })
 
 test('codex: notify ends a turn and records the thread id', async t => {

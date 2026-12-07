@@ -1734,6 +1734,10 @@ the next step: its plan limit (`laki send <ws> "continue"` after the reset, or a
 and why, and `laki wait` on it ends with a *stuck* line (exit 2), so the lead doesn't wait for nothing. A Stop you
 pressed, a clean end or a tab you closed never counts; a restart doesn't say it again.
 
+A Claude Code agent team's lead whose turn ends while its teammates still work stays working, *team 2/3 working* on
+its row and in Reader, until the last teammate is idle (or 20 minutes): `laki wait`, a workflow's step and the done
+notice wait for the whole team.
+
 With *Progress on tabs* on (Settings › Terminal), Claude and Codex tabs started from then on are told to report how
 far along their task is every 20–30 seconds (`laki progress 40 "writing tests"`; Claude may run it without asking):
 the tab shows `40%` over a bar, its tooltip what they're on, until the turn ends. *Show progress* puts it on the tab,
