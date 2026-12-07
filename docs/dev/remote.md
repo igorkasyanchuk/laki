@@ -371,10 +371,10 @@ after REMOTE_NO, at answer `answerNo` lets only `ANSWER`'s methods through, an a
 (the view, `screen`, diffs, files, turns, chats, PRs, extensions' and workflows' reads), answering (`answer`,
 `aiAnswer`, `alertAnswer`, `widgetToolAnswer`, `flowAnswer`, `secretGive`), `voiceText` (the mic: words written down,
 nothing sent, as Telegram's Answer), `send` to an agent tab only (`sendOk`:
-`resolveTarget` as `send` does, `tracked`, never `enter: false`, never a text that starts with `!`: the agents' shell
-mode) and its draft (`tabDraft`),
+`resolveTarget` as `send` does, `tracked`, never `enter: false`, never a tab that `tabNeverAsks`, never a line that starts with `!`: the agents' shell
+mode, nor one that would once `typeInto` strips its controls: `bangLine`, `bangNo` and `noKeys`) and its draft (`tabDraft`),
 Laki AI (`aiAsk` and its chat's own), `wsNew` and `tabNew` with an agent profile (`agentPreset`: no `cmd`, no `kind`,
-no key outside `NEW_KEYS`, no mode that `neverAsks`, no `sandbox: false`; `agentOf`: tabNew with no profile is a shell), `wsSet`'s `name`, `color`, `pinned` and
+no key outside `NEW_KEYS`, no mode that `neverAsks` nor a profile that does (`startsAskless`, as `clientNo`), no `sandbox: false` nor a profile with it, a prompt as `sendOk`'s text; `agentOf`: tabNew with no profile is a shell), `wsSet`'s `name`, `color`, `pinned` and
 `railPin`, `timer`, the reminders; the rest refused (*answer only from here …: do that on the Mac itself, or give this
 device full access there*). Every api method is in `ANSWER` or `ANSWER_NO`, checked as the daemon loads, so a new one is
 classified before any test runs. The HTTP `/rpc` of a remote page calls with a Conn of its own (`remote`, its `device`),

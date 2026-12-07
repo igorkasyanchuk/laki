@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Tooltips show over Settings' help cards and a diagram's full view
 - A project can set its own branch prefix for new workspaces (Project settings, or `branchPrefix` in its `.laki.json`), over the one in Settings
 - `laki browser upload <css> <file>…` puts files from the workspace into a page's file input, for an agent testing an upload form
+- Remote access at Answer and Telegram refuse a ! line hidden behind control keys, a message to a tab that never asks, and a new agent from a profile that never asks or runs outside its sandbox
 
 ## 0.82.0 · Dec 7, 2026
 

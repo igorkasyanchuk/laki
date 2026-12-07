@@ -1415,12 +1415,16 @@ const newOk = (tab: boolean) => (p: Params) => {
   const extra = Object.keys(p ?? {}).find(k => !NEW_KEYS.has(k))
   if (extra) return extra
   if (typeof p?.cmd === 'string' && p.cmd.trim()) return 'a command'
-  if (typeof p?.prompt === 'string' && /^\s*!/m.test(p.prompt)) return "a command (a line that starts with ! is the agent's shell)" // as sendOk's
+  if (typeof p?.prompt === 'string' && bangLine(p.prompt)) return "a command (a line that starts with ! is the agent's shell)" // as sendOk's
   const agent = agentOf(p, tab)
   if (!isAgent(agent)) return agent ? `${agent}: not an agent` : 'a shell'
-  if (p?.perm !== undefined && neverAsks(agent, String(p.perm))) return 'a mode that never asks'
-  return p?.sandbox === false ? 'no sandbox' : ''
+  // clientNo's rule: its pick, else its profile's mode or flags; a profile that runs outside its sandbox
+  const preset = typeof p?.preset === 'string' && p.preset ? p.preset : undefined
+  if ((p?.perm !== undefined && neverAsks(agent, String(p.perm))) || core.startsAskless({ preset, perm: typeof p?.perm === 'string' ? p.perm : undefined })) return 'a mode that never asks'
+  return p?.sandbox === false || core.presetNamed(preset)?.sandbox === false ? 'no sandbox' : ''
 }
+// a ! line, or one once its controls are gone (core.typeInto strips them: \x01!id, \x1b[A!id land as !id): bangNo's
+const bangLine = (text: string) => !!bangNo(text, '') || /(?:^|[\r\n])[ \t]*!/.test(core.noKeys(text))
 // a message to an agent: whole (no keys without Enter, which could build one in pieces), and not its shell mode (a line
 // that starts with ! runs as a command in claude, codex and agy, with no ask)
 const sendOk = (p: Params) => {
@@ -1432,7 +1436,8 @@ const sendOk = (p: Params) => {
   }
   if (!core.tracked(t)) return "a shell's (only an agent's)"
   if (p?.enter === false) return 'keys without Enter'
-  return /^\s*!/m.test(String(p?.text ?? '')) ? "a command (a line that starts with ! is the agent's shell)" : '' // any line: without bracketed paste each goes as its own
+  if (core.tabNeverAsks(t)) return `${t.name} runs in a mode that never asks` // clientNo's without yolo
+  return bangLine(String(p?.text ?? '')) ? "a command (a line that starts with ! is the agent's shell)" : '' // any line: without bracketed paste each goes as its own
 }
 const WS_SET = new Set(['id', 'name', 'color', 'pinned', 'railPin', 'from', 'asked'])
 // what some say, checked (the rest of gates.ts' ANSWER_OK as they are)

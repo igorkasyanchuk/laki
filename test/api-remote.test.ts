@@ -429,6 +429,9 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
   const ws = await rig.rpc('wsNew', { project: pr.id, kind: 'local', name: 'far' })
   const shell = (await rig.rpc('tabNew', { ws: ws.id, kind: 'shell' })).id
   const agent = (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).id
+  // saved profiles that never ask or run outside their sandbox: refused by name too, as a trusted client's are
+  await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'yolo', agent: 'claude', perm: 'bypassPermissions' }, { name: 'nobox', agent: 'claude', sandbox: false }] })
+  const askless = (await rig.rpc('tabNew', { ws: ws.id, preset: 'yolo' })).id
   await rig.rpc('settingsSet', { remoteMail: 'me@x.dev', remoteLevel: 'answer' })
   const on = await rig.rpc('remoteStart', { hours: 1 })
   const url = `https://fake-${port}.trycloudflare.com`
@@ -454,6 +457,12 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
     ['tabNew', { ws: ws.id }], // no profile: tabNew's default is a shell
     ['send', { target: agent, text: '!rm -rf ~' }], // the agent's shell mode
     ['send', { target: agent, text: '!', enter: false }], // keys without Enter: a command in pieces
+    ['send', { target: agent, text: '\x01!id' }], // controls typeInto strips: a ! line once typed
+    ['send', { target: agent, text: 'hi\n\x1b[A!id' }],
+    ['send', { target: askless, text: 'hi' }], // a tab that never asks: a message is as strong as a command
+    ['wsNew', { project: pr.id, preset: 'claude', prompt: '\x1b[A!id' }],
+    ['wsNew', { project: pr.id, preset: 'yolo' }],
+    ['tabNew', { ws: ws.id, preset: 'nobox' }],
     ['tabNew', { ws: ws.id, preset: 'custom', cmd: 'touch pwned' }],
     ['wsNew', { project: pr.id, cmd: 'touch pwned' }],
     ['wsNew', { project: pr.id, preset: 'claude', perm: 'bypassPermissions' }],

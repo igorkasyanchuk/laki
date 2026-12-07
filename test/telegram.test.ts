@@ -298,6 +298,19 @@ test('P2: a reply to a push goes to its tab (a waiting ask: a choice by its numb
   await until(() => b.of('sendMessage').some(c => /Not sent: .*a line that starts with !/.test(c.body.text)), 'a ! line refused')
   b.message('look at this\n!rm -rf /', { reply: done.id })
   await until(() => b.of('sendMessage').filter(c => /Not sent: .*a line that starts with !/.test(c.body.text)).length === 2, 'a later ! line too')
+  b.message('\x01!id', { reply: done.id }) // controls typeInto strips: a ! line once typed
+  b.message('hi\n\x1b[A!id', { reply: done.id })
+  await until(() => b.of('sendMessage').filter(c => /Not sent: .*a line that starts with !/.test(c.body.text)).length === 4, 'a ! line behind controls too')
+  assert.doesNotMatch(await rig.screen(tab.id), /answer: .*!id/)
+  // a tab whose saved profile never asks: a reply to its push is refused, a message there as strong as a command
+  await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'yolo', agent: 'claude', perm: 'bypassPermissions' }] })
+  const yolo = await rig.rpc('tabNew', { ws: ws.id, preset: 'yolo' })
+  await until(async () => /> $/m.test(await rig.screen(yolo.id)), 'the askless claude up')
+  const pushes = b.of('sendMessage').filter(c => c.body.disable_notification).length
+  await rig.rpc('send', { target: yolo.id, text: 'yo' })
+  const yoDone = (await until(() => b.of('sendMessage').filter(c => c.body.disable_notification)[pushes], "the askless tab's push"))!
+  b.message('more please', { reply: yoDone.id })
+  await until(() => b.of('sendMessage').some(c => /Not sent: .*never asks/.test(c.body.text)), 'refused: it never asks')
   b.message('hello') // not a reply, no Talk here: where should it go? an agent's button each
   const where = (await until(() => b.of('sendMessage').find(c => /Where should this go/.test(c.body.text)), 'where to'))!
   assert.ok(where.body.reply_markup.inline_keyboard.some((r: any) => r[0].text.startsWith('💬 ')))
