@@ -6,6 +6,7 @@ import { sendKeyName, sendTip } from '../../shared/keys'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { AI_FROM, AI_MODEL, aiFromOf, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
 import { api, bridge, openExternal } from './api'
+import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
 import { linkWorkspaces, wsLink } from './links'
 import { Markdown } from './MarkdownView'
@@ -16,7 +17,7 @@ import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
 
-type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
+type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
 
 // what it can do, as you'd say it: a click puts it in the box
 const EXAMPLES = [
@@ -94,7 +95,15 @@ export function AiPage({
   // the answers' links: made again only as the workspaces' names change (the app's view comes every few ms meanwhile)
   const names = workspaces.map(w => `${w.id}\n${w.name}`).join('\n')
   const link = useMemo(() => linkWorkspaces(workspaces), [names])
-  const load = () => api.call<AiData>('aiState').then(setD, e => setErr(e.message))
+  // A7: the streaming answer's text rebuilt from the daemon's deltas (aiPartial.ts); a gap asks aiState for the whole
+  const part = useRef<Part>(PART0)
+  const feed = (e: PartEv) => {
+    const { s, ask } = partNext(part.current, e)
+    part.current = s
+    setPartial(s.text)
+    if (ask) load()
+  }
+  const load = () => api.call<AiData>('aiState').then(x => (setD(x), x.partial && feed(x.partial)), e => setErr(e.message))
   // the earlier chats (the page's sidebar; an older daemon: none)
   const [past, setPast] = useState<AiPast[]>([])
   const loadPast = () => !compact && void api.call<AiPast[]>('aiChats').then(setPast, () => {})
@@ -102,9 +111,10 @@ export function AiPage({
     load()
     loadPast()
     return api.on(m => {
-      if (m.ev === 'open') return void (load(), loadPast()) // a daemon started again: its conversation, not the busy one we had
+      if (m.ev === 'open') return void ((part.current = PART0), setPartial(''), load(), loadPast()) // a daemon started again: its conversation, not the busy one we had; its seq from 0
       if (m.ev !== 'ai' || m.of) return // another chat's (a spec's, an extension's)
-      if (m.partial !== undefined) return void setPartial(m.partial)
+      if (m.partial !== undefined || m.add !== undefined) return void feed({ seq: m.seq, partial: m.partial, add: m.add })
+      part.current = partClear(part.current)
       setPartial('')
       setD(x => x && { ...x, chat: m.chat, busy: m.busy, queue: m.queue, seenFrom: m.seenFrom })
       if (!m.chat.length) loadPast() // New chat (here, the AI window, laki ai new): the one it ended is in the list

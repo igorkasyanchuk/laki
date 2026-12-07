@@ -77,8 +77,13 @@ Q14: several in one question, and more of the Mac.
   round streams (A7, `stream: true`; `roundOf`): its SSE lines (keep-alive comments skipped) build the message as it
   comes, the text, the tool calls by `index` (their `arguments` in pieces), `reasoning` and `reasoning_details` (pieces
   of one joined), the model and the usage (the last chunk's); the text so far goes to the page as `ev: 'ai'`
-  `{ of, partial }` (10 a second at most; no `chat`: the other `ai` listeners skip it), drawn under the chat until the
-  message comes. A JSON reply (an error, one that doesn't stream) is read whole. The 2 minutes are a quiet limit, reset
+  `{ of, seq, partial }` (the whole text: an answer's first event, every 50th, the first after its chat changed) or
+  `{ of, seq, add }` (what was added; `partOut`; 10 a second at most, `LAKI_AI_PARTIAL_MS`: tests'; no `chat`: the other
+  `ai` listeners skip it), drawn under the chat until the message comes. seq goes up per chat for the daemon's life;
+  the window rebuilds the text with `src/shared/aiPartial.ts` `partNext` (pure), and on a gap asks `aiState` once (its
+  `partial`, `{ seq, partial }` while it answers), holding the deltas that come meanwhile; a window opened mid-answer
+  starts from the same. An older daemon's `{ partial }` (no seq): the whole text each time. The phone's page and
+  Telegram never read the partial (the answer at its end). A JSON reply (an error, one that doesn't stream) is read whole. The 2 minutes are a quiet limit, reset
   by each chunk (`QUIET_MS`, `LAKI_AI_QUIET_MS`: tests'), not a total; `aiStop` aborts the stream; the
   earlier asks and answers go with each ask (`history`, A8: `earlier`'s whole turns, newest first, while they fit
   `HISTORY_CHARS`, 60 KB, the newest always), never the tools' calls or results; the turns left out go as one more

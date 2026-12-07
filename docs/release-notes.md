@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki AI's long answers stream as they're written with a small part of the traffic to each window
 - A Claude Code agent team's lead stays working (*team 2/3 working*) until its teammates are done, so `laki wait`, workflows and the done notice wait for the whole team
 - Sending review comments to the agent now includes a reviewer's summary of their review and plain comments on the PR, each once
 - `laki path <ws>` prints a workspace's folder (`--storage`: its storage folder), `laki search <words>` searches everywhere from a terminal, and `laki logs` shows the end of Laki's log, redacted (`-f` follows it)

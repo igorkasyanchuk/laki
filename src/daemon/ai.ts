@@ -424,8 +424,24 @@ function changed(t: Thread) {
   try {
     writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued?.length && { queued }) }), 0o600) // R7: whole or not at all
   } catch {}
+  const p = parts.get(t.id)
+  if (p) p.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
   broadcast({ ev: 'ai', of: t.id, chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t) })
 }
+// A7: a streaming answer's text to the windows: its first event, every 50th and the first after its chat changed the
+// whole ({ seq, partial }), the rest what was added ({ seq, add }); seq goes up per chat for the daemon's life, so a
+// window that missed one asks aiState (its partial) and goes on (src/shared/aiPartial.ts)
+const parts = new Map<string, { seq: number; n: number; sent?: string }>()
+function partOut(id: string, text: string) {
+  const p = parts.get(id) ?? { seq: 0, n: 0 }
+  parts.set(id, p)
+  const whole = p.sent === undefined || p.n % 50 === 0 || !text.startsWith(p.sent) // a new round's text: whole
+  p.seq++
+  p.n++
+  broadcast(whole ? { ev: 'ai', of: id, seq: p.seq, partial: text } : { ev: 'ai', of: id, seq: p.seq, add: text.slice(p.sent!.length) })
+  p.sent = text
+}
+const partOf = (t: Thread) => (p => (busy.has(t.id) && p?.sent !== undefined ? { seq: p.seq, partial: p.sent } : undefined))(parts.get(t.id))
 const queueOf = (t: Thread) => t.queue?.map(q => q.text || `(${q.images.length} image${q.images.length === 1 ? '' : 's'})`) ?? []
 const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[]) => (t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }) }), changed(t))
 const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
@@ -566,13 +582,14 @@ export function aiTick(now = Date.now()) {
 export function aiForget(id: string) {
   busy.get(id)?.()
   threads.delete(id)
+  parts.delete(id)
 }
 
 // the page's: the conversation, whether it works, the key's there, the last calls and totals
 export function aiState(p: { chat?: string } = {}) {
   const t = thread(p.chat)
   const calls = readCalls()
-  return { chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.slice(-100).reverse(), totals: aiTotals(calls) }
+  return { chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t), partial: partOf(t), key: hasKey(), endpointKey: !!readEndpointKey(), calls: calls.slice(-100).reverse(), totals: aiTotals(calls) }
 }
 
 // ---------- asking
@@ -861,10 +878,13 @@ async function openrouter(o: Opts) {
   ]
   const r = o.r
   r.cost = at.or ? 0 : undefined // Your endpoint's: not priced
-  // the text so far to the page (its partial, under the chat until the message comes), 10 a second at most. ponytail:
-  // the whole text each time (a 40 KB answer: ~8 MB to each window); deltas with a sequence if long answers drag
+  // the text so far to the page (its partial, under the chat until the message comes), 10 a second at most (partOut:
+  // what was added; LAKI_AI_PARTIAL_MS: tests' every chunk)
   let shown = 0
-  const partial = (text: string) => Date.now() - shown >= 100 && ((shown = Date.now()), broadcast({ ev: 'ai', of: o.t.id, partial: text }))
+  const every = Number(process.env.LAKI_AI_PARTIAL_MS ?? 100)
+  const part = parts.get(o.t.id)
+  if (part) Object.assign(part, { n: 0, sent: undefined }) // a new answer: its first whole
+  const partial = (text: string) => Date.now() - shown >= every && ((shown = Date.now()), partOut(o.t.id, text))
   let shot: object | undefined // the message with laki_screenshot's pictures, until a round has taken it
   const stopped = new Promise<never>((_, no) => o.signal.addEventListener('abort', () => no(new Error('stopped')), { once: true }))
   stopped.catch(() => {}) // a Stop with no tool under way: nothing waits on it

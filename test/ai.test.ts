@@ -6,6 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { aiRpc, findSessions, type Rpc, skillTools, tools } from '../src/shared/tools.ts'
 import { aiTotals } from '../src/shared/types.ts'
+import { PART0, partClear, partNext, type Part } from '../src/shared/aiPartial.ts'
 import { connect, fixtureWidgets, fresh, openrouter, reply, seen, sleep, tokenOf, until } from './helpers.ts'
 
 
@@ -1293,10 +1294,11 @@ test('A7: OpenRouter streams: its text as it comes (partial), tool calls in piec
   assert.deepEqual(back.at(-2).tool_calls, [{ id: 'c1', type: 'function', function: { name: 'laki_state', arguments: '{}' } }])
   assert.equal(back.at(-1).role, 'tool')
   assert.equal(JSON.parse(back.at(-1).content).projects.length, 0)
-  const parts = ws.events.filter(e => e.ev === 'ai' && e.partial !== undefined).map(e => e.partial)
+  let s = PART0
+  const parts = ws.events.filter(e => e.ev === 'ai' && (e.partial !== undefined || e.add !== undefined)).map(e => (s = partNext(s, e).s).text)
   assert.ok(parts.includes('One project'), `the first piece as it came: ${JSON.stringify(parts)}`)
   assert.ok(parts.every(p => 'One project, no workspaces.'.startsWith(p)), 'each the text so far')
-  assert.ok(!ws.events.some(e => e.ev === 'ai' && e.partial !== undefined && e.chat), 'a partial carries no chat')
+  assert.ok(!ws.events.some(e => e.ev === 'ai' && (e.partial !== undefined || e.add !== undefined) && e.chat), 'a partial carries no chat')
   const whole = await rig.rpc('aiAsk', { text: 'what is going on?' })
   assert.deepEqual(streamed, whole, 'the same answer as a whole reply')
   const a = await rig.rpc('aiState')
@@ -1306,6 +1308,52 @@ test('A7: OpenRouter streams: its text as it comes (partial), tool calls in piec
   // the limit is a quiet one: a second of chunks 250 ms apart goes through; nothing for 600 ms ends it
   assert.deepEqual(await rig.rpc('aiAsk', { text: 'slowly' }), { text: 'abcd' })
   await assert.rejects(rig.rpc('aiAsk', { text: 'and?' }), /OpenRouter sent nothing for 1 s/)
+})
+
+// A7: a long answer's partial as deltas ({ seq, add }), the whole ({ seq, partial }) first and every 50th; a window
+// rebuilds it exactly, and after a missed event asks aiState (its partial) once and goes on
+test('A7: a streaming answer goes as deltas: rebuilt exactly, and after one missed, from aiState plus what came meanwhile', async t => {
+  const M = 'anthropic/claude-sonnet-5.5'
+  const words = Array.from({ length: 200 }, (_, i) => `w${i} `)
+  const or = await openrouter(t, [{ sse: [...words.map(w => ({ model: M, choices: [{ delta: { content: w } }] })), { model: M, choices: [{ delta: {} }], usage: { prompt_tokens: 1, completion_tokens: 1 } }], gap: 4 }])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_AI_PARTIAL_MS: '0' } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-abc123' })
+  const ws = await rig.connect()
+  t.after(() => ws.close())
+  const asked = rig.rpc('aiAsk', { text: 'say 200 words' })
+  // mid-answer: aiState has the whole text so far, at its seq
+  const mid = await until(async () => (x => x.partial?.seq > 20 && x.partial)(await rig.rpc('aiState')), 'mid-answer')
+  assert.ok(words.join('').startsWith(mid.partial))
+  assert.deepEqual(await asked, { text: words.join('') })
+  const evs = ws.events.filter(e => e.ev === 'ai' && (e.partial !== undefined || e.add !== undefined))
+  assert.ok(evs.length >= 100, `${evs.length} events`)
+  assert.deepEqual(evs.map(e => e.seq), evs.map((_, i) => i + 1), 'seq one by one')
+  assert.deepEqual(evs.flatMap((e, i) => (e.partial !== undefined ? [i] : [])), evs.flatMap((_, i) => (i % 50 === 0 ? [i] : [])), 'the whole first and every 50th')
+  assert.ok(JSON.stringify(evs).length < words.join('').length * 30, 'not the whole text each time')
+  // the window's reducer: exactly the text
+  const all = (list: typeof evs) => list.reduce((s: Part, e) => partNext(s, e).s, PART0)
+  assert.equal(all(evs).text, words.join(''))
+  // one missed (the 10th): the next asks once; what comes meanwhile is held; aiState's answer (as of the 13th) and
+  // the held ones after it: exactly the text again
+  const right = (n: number) => all(evs.slice(0, n)) // a window that missed nothing, after n events
+  let s = all(evs.slice(0, 9))
+  const asks: number[] = []
+  evs.forEach((e, i) => {
+    if (i < 10) return
+    const r = partNext(s, e)
+    if (r.ask) asks.push(i)
+    s = r.s
+    if (i === 14) s = partNext(s, { seq: right(13).seq, partial: right(13).text }).s // its answer, late
+  })
+  assert.deepEqual(asks, [10], 'asked once')
+  assert.equal(s.text, words.join(''))
+  assert.equal(s.held, undefined)
+  // an older daemon: the whole text each time, no seq
+  assert.deepEqual(partNext(partNext(PART0, { partial: 'ab' }).s, { partial: 'abc' }).s, { seq: 0, text: 'abc' })
+  // a late answer from before the chat changed doesn't bring the old text back
+  const cleared = partClear({ seq: 30, text: 'old' })
+  assert.deepEqual(partNext(cleared, { seq: 25, partial: 'old' }), { s: cleared })
+  assert.equal(partNext(cleared, { seq: 31, partial: 'new' }).s.text, 'new')
 })
 
 test("A8: a long chat's history goes by size: whole turns, newest first, under the budget; the page learns where the model's view starts", async t => {
