@@ -1069,6 +1069,7 @@ async function main() {
     case 'doctor': {
       // R6: --bundle: the diagnostics to paste in a bug report (versions, the doctor, counts, Labs, the logs' ends;
       // redacted by the daemon), printed or --out a file (0600)
+      if (flags.fix && (flags.bundle || flags.disk)) throw new Error('laki doctor --fix goes alone (or with --json): not with --bundle or --disk')
       if (flags.bundle) {
         const text: string = await rpc('diagnostics', {}, 60000)
         if (typeof flags.out === 'string' && flags.out) return (writeFileSync(flags.out, text, { mode: 0o600 }), chmodSync(flags.out, 0o600), console.log(`diagnostics in ${flags.out}: read it before you paste it anywhere`))

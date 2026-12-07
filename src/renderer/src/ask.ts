@@ -35,15 +35,18 @@ const bridge = (window as unknown as { laki?: Bridge }).laki?.ask
 const el = (tag: string, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls })
 let shown: Card[] = []
 // #30: the card the keys go to (↑ ↓ pick it; 1–9, E, R, ⏎ and Esc act on it), by its key so a redraw keeps it; gone or
-// none: the top one. Ringed in the accent while there are two or more
+// none: the top one. Ringed in the accent while there are two or more and the keys come here (the window in front)
 let at = ''
 let voiceOn = false
 const picked = () => shown.find(c => c.key === at) ?? shown[0]
 const boxOf = (key: string) => document.querySelector<HTMLElement>(`.card[data-key="${CSS.escape(key)}"]`)
 function mark() {
   const k = picked()?.key
-  for (const b of document.querySelectorAll<HTMLElement>('.card')) b.classList.toggle('sel', shown.length > 1 && b.dataset.key === k)
+  const keys = shown.length > 1 && document.hasFocus()
+  for (const b of document.querySelectorAll<HTMLElement>('.card')) b.classList.toggle('sel', keys && b.dataset.key === k)
 }
+addEventListener('focus', mark)
+addEventListener('blur', mark)
 const params = new URLSearchParams(location.search)
 const inbox = params.get('window') === 'inbox'
 if (inbox) document.documentElement.classList.add('inbox', ...(params.has('solid') ? ['solid'] : []))
@@ -277,7 +280,7 @@ addEventListener('keydown', e => {
     return boxOf(at)?.scrollIntoView({ block: 'nearest' })
   }
   if (e.key === 'Escape') return bridge.close(top.key)
-  if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) return bridge.open(top.key) // a focused button's ⏎ is its own click
+  if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('a, button, select, textarea'))) return bridge.open(top.key) // a focused button's or link's ⏎ is its own
   if ((e.key === 'e' || e.key === 'E') && top.explain) return void bridge.explain(top.key)
   if ((e.key === 'r' || e.key === 'R') && inbox && top.reply) return void (e.preventDefault(), replyTo(top)) // its R not typed in the field
   const i = Number(e.key) - 1

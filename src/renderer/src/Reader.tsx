@@ -839,7 +839,6 @@ function You({ i, text, stopped, onEdit, width }: { i: number; text: string; sto
   )
 }
 
-// claude waiting out an API error (a rate limit…): its try, the wait left (a second's tick), why
 // #23: a running turn with no new line in its chat for SILENT_S: how long it's been quiet (0: not yet, or not running).
 // No call of its own: the chat's reads (said) and the tab's status reset it; a 1 s tick only while it runs in a tab on
 // screen with the window in front (hidden or away: it pauses, and counts on from the last line when you're back)
@@ -855,6 +854,7 @@ function useSilent(tab: TabView, said: Said[] | undefined, active: boolean) {
   return tab.status === 'running' && active ? s : 0
 }
 
+// claude waiting out an API error (a rate limit…): its try, the wait left (a second's tick), why
 function RetryNote({ retry }: { retry: NonNullable<TabView['retry']> }) {
   const [, tick] = useState(0)
   useEffect(() => {

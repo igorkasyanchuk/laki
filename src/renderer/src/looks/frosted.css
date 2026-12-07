@@ -184,14 +184,14 @@
 [data-look='frosted'] .project-ws.slid > .ws.sel:not(.ws-picked) { background-color: transparent; box-shadow: none; }
 @supports (corner-shape: squircle) { [data-look='frosted'] :is(.tab-list, .project-ws).slid::before { corner-shape: squircle; } }
 /* controls: filled, borderless, a lit top; the accent's blue where it's on */
-:where([data-look='frosted']) button { border-color: transparent; background: linear-gradient(var(--f-hi) 0 1px, transparent 1px) var(--f-fill); /* the lit top in the background: a button drawn without one has none */ transition: background-color 0.12s, filter 0.12s; }
-:where([data-look='frosted']) button:where(:not(.link)):hover { background: linear-gradient(var(--f-hi) 0 1px, transparent 1px) var(--f-fill-up); }
+:where([data-look='frosted']) button { border-color: transparent; background: linear-gradient(var(--f-hi) 0 1px, transparent 1px) var(--f-well); /* the lit top in the background: a button drawn without one has none */ transition: background-color 0.12s, filter 0.12s; }
+:where([data-look='frosted']) button:where(:not(.link)):hover { background: linear-gradient(var(--f-hi) 0 1px, transparent 1px) var(--f-well-up); } /* a plain button grey in both modes: a white one on a white group has no edge (--f-up is the raised ones') */
 [data-look='frosted'] button.primary { border-color: transparent; background: linear-gradient(180deg, color-mix(in oklch, var(--accent) 88%, #fff), var(--accent)); color: var(--accent-fg); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 3px color-mix(in oklch, var(--accent) 45%, transparent); }
 [data-look='frosted'] button.primary:hover { filter: brightness(1.08); }
 [data-look='frosted'] button.primary:active { filter: brightness(0.92); }
 [data-look='frosted'] .run-btn { border-color: transparent; border-radius: var(--rs, 8px); box-shadow: inset 0 1px 0 var(--f-hi); }
-[data-look='frosted'] .run-btn button { background: var(--f-fill); }
-[data-look='frosted'] .run-btn button:hover { background: var(--f-fill-up); }
+[data-look='frosted'] .run-btn button { background: var(--f-well); }
+[data-look='frosted'] .run-btn button:hover { background: var(--f-well-up); }
 [data-look='frosted'] .run-btn .run-more { border-left-color: var(--f-edge); }
 [data-look='frosted'] .ib { border-radius: var(--rs, 7px); }
 [data-look='frosted'] :is(.toggle-track, .switch-row .toggle-track) { border-radius: 999px; background: var(--f-well-up); box-shadow: inset 0 0 0 0.5px var(--f-edge); }
@@ -211,6 +211,7 @@
 /* a select is a Mac pop-up button, as the font picker (.pick-btn) beside it: filled and raised; only what you type in is recessed */
 [data-look='frosted'] select:not([multiple], [size]) { border-color: transparent; background-color: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 [data-look='frosted'] select:not([multiple], [size]):hover { background-color: var(--f-fill-up); }
+[data-look='frosted'] select:not([multiple], [size]):focus-visible { box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); } /* its ring (its border is clear, its shadow the look's) */
 /* its list a Mac pop-up menu too (a customizable select: Chromium 135+, else the system's list): the menus' glass, corners,
    lift and accent choice, in the top layer; the field keeps styles.css' chevron (no ::picker-icon). Near solid under
    Reduce transparency or Increase contrast (an edge in the text's color there), no fade under Reduce motion */

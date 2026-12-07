@@ -94,8 +94,9 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
       // its detent, seen: the strip's word pops as an action arms (no haptic: swipeDetent's note)
       const now = swipeAct(s!, acts)
       // and the row's kick (detentKick, a rubber band's give over --swipe: translate, not its transform), the word's pill
-      Object.assign(word.style, now ? { padding: '2px 10px', borderRadius: '999px', background: `color-mix(in srgb, ${COLOR[side]} 40%, transparent)` } : { padding: '', borderRadius: '', background: '' })
+      // (set as it crosses: the strip and its word are new each swipe)
       if (swipeDetent(armedWas, now)) {
+        Object.assign(word.style, now ? { padding: '2px 10px', borderRadius: '999px', background: `color-mix(in srgb, ${COLOR[side]} 40%, transparent)` } : { padding: '', borderRadius: '', background: '' })
         const kick = detentKick(armedWas, now, s!.dx)
         armedWas = now
         if (!still()) {
