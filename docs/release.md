@@ -35,6 +35,8 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    a model gone) and commit it. A model LiteLLM lacks or gets wrong goes in `src/shared/types.ts` `PRICE_OWN`, which wins;
    `test/meter.test.ts` fails while a model the test fixtures name has no price. The app never fetches prices; `npm run
    dmg` prints a warning when the file is over 30 days old.
+   It does the same for the README's stills when no commit has touched `docs/img` in 30 days (retake them with
+   `LAKI_DEMO_RICH=1 npm run test:ui`).
 4. Build:
    ```bash
    npm run pack       # this Mac's architecture: dist/mac-arm64/Laki.app (Intel: dist/mac)
