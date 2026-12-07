@@ -3,6 +3,8 @@
 Every feature, a line or a few each. [The guide](guide.md) says how each one works; [the README](../README.md) is the
 short version.
 
+## Workspaces and their agents at work
+
 - **Workspaces**: a worktree, branch and `$PORT` per task, with setup and teardown scripts (a repo's `.laki.json` once you trust it) and your `.env` copied in;
   worktrees in a folder you pick, for all projects or one, and a branch prefix per project (`feature/`) over the global one. Start one from a prompt, a GitHub issue or a PR (a fork's: from origin's or upstream's), with the
   agent's model, effort, permission mode (auto, accept edits, plan, bypass), fast mode and sandbox picked under the prompt (a model the installed Claude Code is too old for leaves the menus, with a warning on one you typed). Commits only on your local main (a new worktree would carry them) are counted on New workspace, with *Sync* (to `main-backup`, main to origin's) and *Undo*; the menu's starred models sit at the top under *Favorites*. Plain folders work too; worktrees made outside Laki come in from a project's ⋯ › *Import worktrees…*. On a Mac, worktrees stay out of Time Machine and Spotlight.
@@ -18,6 +20,34 @@ short version.
 - **Looping**: a Claude Code agent failing the same command with the same error (3 times in a row, or 5 in a turn)
   shows *looping ×n* on its row, in Needs you and on the Board, with *Nudge*, *Stop* and *Let it work*, and a phone push
   (Settings › Notifications › *An agent loops*).
+- **One next step**: first in a workspace's ⋯ menus (⌘G does it) and, if you like, a chip on each row: what it needs
+  from you now: answer, fix CI, resolve conflicts, merge, review its changes, ship, archive.
+- **The agent's plan, live**: an agent's own to-do list under its tab, ticking off as it goes, and *2/5* on its row; a
+  plan it asks you to approve is a card you can edit, your version sent back.
+- **Done check**: as an agent's turn ends having changed files, the project's lint, test and format scripts you tick run
+  in its worktree, then a second agent (Claude Code or Codex) reviews the diff; a failure goes back to the agent (3
+  times, then over to you), and you're told *done and checked*.
+- **Hook health**: when an agent's hooks don't reach Laki, its tab says so (asks and finishes then come from its screen
+  only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
+  each agent's last hook.
+- **Tidy on its own**: worktrees nobody touched for 3 to 30 days archived with Undo (off by default), never one with unsaved work or anything running. A deleted worktree with uncommitted files or unpushed commits keeps them 30 days: *Undo* on the delete, *Restore* in Settings › Resources › Deleted workspaces.
+- **Race**: one prompt to several agents, a worktree each; compare them side by side and keep the best.
+- **Message several workspaces**: pick rows in the sidebar (⌘-click, ⇧-click), then *Message them*: one follow-up to
+  each one's agent, each with its status and an ✕; the ones that fail stay with why. `laki send --to ws1,ws2 "…"` too.
+- **Suggested tasks**: an agent that notices work outside its task (a flaky test, a bug next door) suggests it
+  (`laki suggest`) instead of starting it: a card under its tab with the why and the prompt, *Start*, *Edit first* or
+  *Dismiss*, and a bulb on its row. Nothing starts without you.
+- **Orchestrate**: a workspace an agent started says *Created by @lead* (a click goes to that tab), and the tab that started it has a workers dock: each worker's state, progress and question (answered there), failed ones until cleared, what they spent, and Allow N safe, Archive N done and Stop all, each asking first. The orchestrator skill (`/laki:orchestrate` in Claude Code, `/laki-orchestrate` in OpenCode) has one agent split work across several,
+  a workspace each, follow them up and bring their reports together. Agents also talk by name: `laki name backend`
+  makes one `@backend` for the rest, `laki ask @backend "…"` asks it and prints its reply. A worker started without `--perm` starts in its lead's mode (never one that never asks). A worker that can't go on (its plan limit, a failed turn, its process gone mid-turn, silent or retrying for 10 minutes, a background task 20 minutes past its turn) tells its lead once, in the lead's chat, with the next step; `laki wait` says *stuck* and the workers dock shows why.
+- **Branch changed**: a card above an agent's prompt when its workspace's branch moved since its first turn ended
+  (its agent's `git checkout`, or yours), with *Switch back* and *Keep*.
+- **Paused rebase or merge**: when git stops in the middle of a rebase, merge, cherry-pick or revert in a workspace
+  (an agent's or yours), its row and a card over its agents' prompts say so (*Rebasing feature/x: 2 conflicted files*)
+  with one next step: *Resolve* (the agent fixes the conflicts) or *Continue* once none are left; *Abort* is in its ⋯.
+
+## Projects, specs and workflows
+
 - **Projects**: a page each (a click on its name): notes, scheduled tasks, memory (yours and what agents learned, 50 each, given to Claude and Codex at every start) and its
   settings. Each has a badge in the sidebar, ⌘K, the rail and pickers: its repo's logo, icon or favicon (the sharpest found at its root, in public/, static/ or assets/, else one folder down: an SVG first), else two letters of its own on its color (a click changes the letters, icon, picture or color; Settings › Layout › *Project badges* turns them off). *New project…* (Welcome, ⌘K) makes a folder with git and a first commit and adds it.
 - **Specs & Brainstorms**: write what to build like a Notion page (checklists, images, diagrams: flowcharts, sequences, architecture, ER, class, mind maps, roadmaps, a priority matrix, wireframes), from
@@ -36,42 +66,60 @@ worktree archived when it's done, each agent block's permission mode, a deleted 
 `laki flow on` turns it on again). Eight templates to start from (fix CI, review a PR, feature to PR, an issue labelled, review requested…); PR events from GitHub (labelled, your review asked, new commits) and `except: @bots`; events from outside too: a GitHub issue labelled, or a webhook (Settings › Tunnels › *Webhooks*, signatures checked), and a try as if
 on an event, the last one or a sample (`laki flow run --event`), questions answered from the phone, and a budget of
 time and AI money per run (`budget: 60 min, $5`).
+- **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
+- **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
+  answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes
+  to that agent as a message, queued while it works; ✕ dismisses it.
+- **Import chats**: Claude Code and Codex chats you ran in a project from a plain terminal open as tabs that resume them.
+- **A project's folder moved**: a project whose folder was moved or renamed says so, with *Change folder* (only the same
+  repo; its worktrees relinked, its workspaces and chats kept), *Check again* and *Remove project*; a worktree whose
+  own folder moved gets *Choose folder*.
+
+## Asks and what agents may do
+
 - **Your answer, not the terminal's**: an MCP server's question mid-call (a form, or a link to sign in) is a card
   under the tab and in Needs you, with real fields, *Accept*, *Decline*, *Cancel*.
 - **MCP tool asks**: when an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments a
   row each (`channel: #eng`), a long one folded till *Show all*, one with characters you wouldn't see marked.
 - **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
   take their lead's. *Share my skills between agents* gives one agent's skills to Claude Code and Pi tabs too.
-- **Sleeping workspaces stop their services**: a project's *Suspend* and *Resume* scripts run as a worktree's agents
-  all sleep and as one wakes (`docker compose stop` / `start`).
 - **Risky browser steps ask first**: an agent's `laki browser` click that would pay, send, delete or change an account
   waits for *Allow once*, *Always on this site* or *Deny*, with a log in Settings › Security.
-- **The page's console and requests, for agents**: `laki browser console` prints the agent browser's console, every
-  level; `laki browser network --failed` its 4xx, 5xx and failed requests, `--id 14` one request's headers and bodies,
-  so an agent reads why a form's POST failed. Cookies, Authorization headers and a body's passwords, tokens and keys
-  show as *[redacted]*.
-- **Your words for talking**: a vocabulary for dictation (`term = heard as`), suggestions from your projects and
-  prompts, and an optional Laki AI fix of the heard text.
-- **Local Whisper**: Settings › Voice › Engine › *On this Mac: Whisper (local)*: your words written down by whisper.cpp or
-  mlx_whisper on this Mac, no key and nothing sent; the hold-Fn bar, the talk key and the phone's mic work as with *Cloud*.
-- **Search everywhere** (⌥⌘F): chats, specs and brainstorms, notes and every live workspace's changes at once, or one kind by
-  its pill; a diff hit opens its Review at that file.
 - **A scheduled task waiting for locked secrets** (Laki closed, the Keychain's values not readable): in Needs you with
   the runs it missed and *Run without them*; a task can be set to never wait (*Run without locked secrets*).
-- **Split plan** (`laki split <workspace> --dry`): a big diff as a stack of up to 5 small ones, layers by imports (each
-  builds on the ones before), docs and config first, tests last; a plan only, nothing is changed.
 - **Who may call what** (`laki can agent`, `phone`, `telegram`, `client`): what that caller may call of Laki's API and
   why not, read from the table the daemon checks.
-- **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
-  attaches again after a Wi-Fi blip or a closed lid.
+- **Safe mode**: after the daemon stops three times in a row in its first minute, Laki starts nothing on its own
+  (extensions, scheduled tasks, workflows, the PR and port scans) until you pick on its banner: *Turn on without* what
+  ran before the crash, or *Turn everything on*. Terminals and agents work meanwhile.
+- **MCP tool hints**: each of `laki mcp`'s tools says whether it only reads, deletes or overwrites, or reaches outside
+  Laki, so an agent's app can run the read ones without asking.
+
+## Agents and usage
+
 - **Agents & profiles, accounts**: each agent's profiles (model, effort, account, flags, env, a system prompt of its own), and more than one Claude
   Code or Codex sign-in: a default for new sessions, each account's plan limits (`laki limits` for agents too), a tab restarted on another account
   with its chat, and *Auto fallback*: accounts in an order, a tab at its plan limit going on on the next one by itself. A Codex account's plan-limit resets: how many under its limits, *Use reset* (and on a limited tab's Needs you card, `laki limits --use-reset`) spends one only after your yes on Laki's card, and its stopped tabs go on. Each added account's two letters in its own color on its tabs (yours, or picked so no two look alike). A `/goal` (Claude Code, Codex): a band with its state and *Pause*, *Resume*, *Clear*, the tab running until the goal stops and one *Goal reached* then. An MCP server that needs a sign-in: a band with *Sign in* too (Codex's `codex mcp login`, Claude Code's `/mcp`). Signed out mid-turn: a band with *Sign in* (the agent's own login, for that tab's account), and the message goes once you're in, wherever you signed in. Cursor as a ready-made profile (`cursor-agent acp`): its models and effort in the new-workspace menus, its chats resumed after a restart. *Versions*: each agent CLI's version and the newest, *Update* (or several at once) in a terminal tab you can watch, a dot on Settings when one is out. *What agents call*: their calls to Laki over the last 7 days, per method, the failing ones first, with the tools none called. On a Mac, a wrapper sandbox (`sandbox-exec`) for an agent with none of its own on: it writes only in its worktree and can't read your keys. Actions, templates and scheduled prompts take `{{branch}}`, `{{path}}`, `{{pr}}` and more.
 - **Pi** (`pi`, Mario Zechner's pi-coding-agent): its model (`provider/id`) and thinking level, its turns, last answer and context from Laki's own extension (loaded by a flag; `~/.pi` is never written), its cost from its session files, its chat resumed after sleep or a restart, Laki's skills by `--skill`. No permission prompts and no MCP: Pi has neither.
 - **Antigravity** (Google's `agy`, Gemini CLI's successor) as the gemini agent: its model, effort and permission modes (`--mode`), its status from what it tells the terminal (OSC 7501), its chat resumed by the id it prints as it exits.
-- **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
-- **Uninstall Laki**: Settings › General › Developer or `laki uninstall` removes the `laki` command, the agent skills and the daemon in one go (the worktrees and your data only when ticked), each a row; then the app to the Trash.
 - **Skills loaded**: a click on the status bar's context meter lists the skills a Claude Code or Codex chat loaded, in order; one opens its SKILL.md.
+- **Claude's own numbers**: Claude Code tabs pass Laki their status line, so the context meter knows the chat's real
+  window and the plan limits come from Claude itself; your own status line still shows. Codex's plan limits come from
+  Codex's own app server; each window shows its newest reading across an account's tabs. Costs count a chat's
+  subagents and spawned threads, 1-hour cache writes, long prompts and fast mode, and a copied answer once; a model with
+  no price says so. OpenCode tabs count too, at OpenCode's own price. Numbers older than 20 minutes
+  are dimmed and say how old, with *Ask api.anthropic.com* beside them for the current ones.
+- **Usage**: tokens and ≈ cost a day by agent and model (7, 30 or 90 days, or any first and last day: `laki usage --from --to`) from every Claude Code, Codex, Grok, OpenCode
+  and Antigravity chat on this Mac, Laki's tabs or not, each answer counted once (In Laki, Outside Laki, All; *Set price*
+  for a model with none; `npm run usage:check` recounts it), beside each plan's limits (Claude's from Claude Code itself;
+  any other provider's from a quota source) and Laki AI's OpenRouter credits and spend (*running low* when low). *Cost per merged PR*: what a merged PR cost and took, by agent, and what the unmerged ones cost. *Where it went*: a workspace's tokens by file read, command output and the carried chat, with hints (`laki spend`); *Trim and fork* cuts a Claude chat's biggest tool outputs from a copy of it, resumed in a new tab.
+- **MCP servers**: one list for every project's agents (Settings › Agents & profiles), a project's own on top; *Import*
+  copies what Claude Code, Codex, Antigravity and OpenCode already have, never changing their configs. Claude Code,
+  Codex and OpenCode get them as they start (Pi has no MCP). *One process for every agent* on a server: Laki starts it once and every
+  agent talks to it, instead of ten agents starting ten copies (a browser, a database connection).
+
+## The Reader and prompts
+
 - **Reader view**: a Claude Code, Codex or Pi tab as its chat (your messages, its answers, its steps folded), with a box to
   write in (`@` names another workspace or project for the agent; a long message of yours folds to 10 lines, *Show more*); a switch per tab, phones open in it. Under a turn that changed files, a card: what it changed, *Review*
   (only that turn's diff) and *Undo*. Optionally a guess at your next message, greyed out in the box (Tab takes it).
@@ -86,16 +134,6 @@ time and AI money per run (`budget: 60 min, $5`).
   and the status bar's *n running* lists the workspace's, finished ones too;
   an MCP tool's app (MCP Apps) shows under its call, and a `laki-ui` block in an answer is drawn with Laki's own
   controls (a table, stats, choices you click to answer). A file path in an answer (in backticks, a link, or bare: `src/app.ts:42`) that is in the workspace opens there at its line (⌘-click: your editor); a whole HTML page in a code block has *Preview*, drawn right there with no scripts and nothing loaded.
-- **Claude's own numbers**: Claude Code tabs pass Laki their status line, so the context meter knows the chat's real
-  window and the plan limits come from Claude itself; your own status line still shows. Codex's plan limits come from
-  Codex's own app server; each window shows its newest reading across an account's tabs. Costs count a chat's
-  subagents and spawned threads, 1-hour cache writes, long prompts and fast mode, and a copied answer once; a model with
-  no price says so. OpenCode tabs count too, at OpenCode's own price. Numbers older than 20 minutes
-  are dimmed and say how old, with *Ask api.anthropic.com* beside them for the current ones.
-- **Usage**: tokens and ≈ cost a day by agent and model (7, 30 or 90 days, or any first and last day: `laki usage --from --to`) from every Claude Code, Codex, Grok, OpenCode
-  and Antigravity chat on this Mac, Laki's tabs or not, each answer counted once (In Laki, Outside Laki, All; *Set price*
-  for a model with none; `npm run usage:check` recounts it), beside each plan's limits (Claude's from Claude Code itself;
-  any other provider's from a quota source) and Laki AI's OpenRouter credits and spend (*running low* when low). *Cost per merged PR*: what a merged PR cost and took, by agent, and what the unmerged ones cost. *Where it went*: a workspace's tokens by file read, command output and the carried chat, with hints (`laki spend`); *Trim and fork* cuts a Claude chat's biggest tool outputs from a copy of it, resumed in a new tab.
 - **Prompt templates**: yours, a project's, and a repo's own in `.laki/prompts/` (Markdown files, reviewed in PRs, trusted
   with its `.laki.json`, tagged *repo*); `/` in a prompt box lists them.
 - **Improve my prompt**: ✨ in a prompt box has Laki AI rewrite your draft with what the chat knows; it stays in the box
@@ -103,6 +141,19 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Prompt history**: ↑ in an empty prompt box (or ⌥↑) searches every prompt you've sent; a pick fills the box.
 - **Long pastes as files**: a big log or stack trace pasted into a prompt box becomes a chip (*pasted-text.txt · 312
   lines*) the agent gets as a file; a click reads or edits it, ⇧⌘V pastes it as text.
+- **Reader's box**: text you haven't sent stays, tab by tab, through ⇧⌘T, a restart or an archive; a chip changes a running Claude Code tab's permission mode, mid-turn too; a turn that ended on an API error offers *Continue* (or does it once by itself). *Send and next* (⌥⌘⏎, or Send ▾): sends, then opens the next tab that needs you; in an agent's terminal it presses ⏎ and moves on.
+- **PR and issue links in answers**: in Reader, #812, owner/repo#12, *PR 812* and *PRs 812 and 815* in an agent's answer
+  link to the project's PRs and issues on GitHub, with the hover card (state, checks, author).
+- **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll, a pinch, or its corner's + −), pans
+  (a drag) and grows taller by its corner; a double click zooms in, or fits it again, as *Fit* does. A picture opened big
+  (Artifacts, the Reader, Laki AI, a terminal link) zooms the same way, a scroll moving it.
+- **Math**: LaTeX in answers, PR bodies and file previews typeset: `$$ … $$` as a formula card with *Copy LaTeX*,
+  `$ … $` inside a sentence; "$5 and $10" stays text.
+- **Markdown files as they read**: the eye on a `.md` file in Changes and the Review tab shows the diff rendered:
+  blocks added green, removed red and struck, changed ones with their words marked; a click on one comments on it.
+
+## Notifications
+
 - **Notifications** (Settings › Notifications, after General): Quiet, macOS notifications and their sound (and one of its own for an ask, *Needs you sound*), then a table
   of what tells you where: a row per event (an agent waits, a turn finished, CI failing, a plan limit, a long turn, a
   workspace's cost past your amounts, a timer), a column per place (macOS, a card on screen, the phone, the sound), the edge glow and the Dock's bounce. Phone pushes wait while you're at the Mac (unlocked, used in the last 2 minutes): a finished turn shows here only, an ask reaches the phone if nobody answers it here in 90 s (Settings › Phone pushes). *What a push says*: everything, only which workspace, or nothing but "An agent needs you" (no repo, branch, command or answer leaves the Mac).
@@ -114,31 +165,15 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Wait for background work** (Settings › Notifications, off by default): a Claude Code turn that ends while its
   background shells or tasks still run says *Working in the background*; its done (notification, sound, phone push,
   Needs you, the Dock count) comes once they end, or 20 minutes on. A failed turn or a limit tells you at once.
-- **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
-  answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes
-  to that agent as a message, queued while it works; ✕ dismisses it.
-- **Import chats**: Claude Code and Codex chats you ran in a project from a plain terminal open as tabs that resume them.
-- **One next step**: first in a workspace's ⋯ menus (⌘G does it) and, if you like, a chip on each row: what it needs
-  from you now: answer, fix CI, resolve conflicts, merge, review its changes, ship, archive.
-- **The agent's plan, live**: an agent's own to-do list under its tab, ticking off as it goes, and *2/5* on its row; a
-  plan it asks you to approve is a card you can edit, your version sent back.
-- **Done check**: as an agent's turn ends having changed files, the project's lint, test and format scripts you tick run
-  in its worktree, then a second agent (Claude Code or Codex) reviews the diff; a failure goes back to the agent (3
-  times, then over to you), and you're told *done and checked*.
-- **Hook health**: when an agent's hooks don't reach Laki, its tab says so (asks and finishes then come from its screen
-  only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
-  each agent's last hook.
-- **Reader's box**: text you haven't sent stays, tab by tab, through ⇧⌘T, a restart or an archive; a chip changes a running Claude Code tab's permission mode, mid-turn too; a turn that ended on an API error offers *Continue* (or does it once by itself). *Send and next* (⌥⌘⏎, or Send ▾): sends, then opens the next tab that needs you; in an agent's terminal it presses ⏎ and moves on.
-- **Tidy on its own**: worktrees nobody touched for 3 to 30 days archived with Undo (off by default), never one with unsaved work or anything running. A deleted worktree with uncommitted files or unpushed commits keeps them 30 days: *Undo* on the delete, *Restore* in Settings › Resources › Deleted workspaces.
-- **Race**: one prompt to several agents, a worktree each; compare them side by side and keep the best.
-- **Message several workspaces**: pick rows in the sidebar (⌘-click, ⇧-click), then *Message them*: one follow-up to
-  each one's agent, each with its status and an ✕; the ones that fail stay with why. `laki send --to ws1,ws2 "…"` too.
-- **Suggested tasks**: an agent that notices work outside its task (a flaky test, a bug next door) suggests it
-  (`laki suggest`) instead of starting it: a card under its tab with the why and the prompt, *Start*, *Edit first* or
-  *Dismiss*, and a bulb on its row. Nothing starts without you.
-- **Orchestrate**: a workspace an agent started says *Created by @lead* (a click goes to that tab), and the tab that started it has a workers dock: each worker's state, progress and question (answered there), failed ones until cleared, what they spent, and Allow N safe, Archive N done and Stop all, each asking first. The orchestrator skill (`/laki:orchestrate` in Claude Code, `/laki-orchestrate` in OpenCode) has one agent split work across several,
-  a workspace each, follow them up and bring their reports together. Agents also talk by name: `laki name backend`
-  makes one `@backend` for the rest, `laki ask @backend "…"` asks it and prints its reply. A worker started without `--perm` starts in its lead's mode (never one that never asks). A worker that can't go on (its plan limit, a failed turn, its process gone mid-turn, silent or retrying for 10 minutes, a background task 20 minutes past its turn) tells its lead once, in the lead's chat, with the next step; `laki wait` says *stuck* and the workers dock shows why.
+
+## Terminals, hosts and browsers
+
+- **The page's console and requests, for agents**: `laki browser console` prints the agent browser's console, every
+  level; `laki browser network --failed` its 4xx, 5xx and failed requests, `--id 14` one request's headers and bodies,
+  so an agent reads why a form's POST failed. Cookies, Authorization headers and a body's passwords, tokens and keys
+  show as *[redacted]*.
+- **SSH tabs that survive a dropped link**: a host project's *Keep tabs running* runs each tab in tmux there and
+  attaches again after a Wi-Fi blip or a closed lid.
 - **Terminals**: tabs and tmux-style splits, kept alive by a daemon; ⇧⌘T reopens a tab you closed, its chat resumed (the + menu lists the last 10); their dev servers' ports in the status bar (not
   what an agent listens on itself, like its browser bridge or a browser it tests in); a spinner while a shell runs a command (an agent
   started there shows its own status); an agent you quit keeps its tab, ⏎ resumes it. After a daemon restart or an
@@ -158,6 +193,17 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Cloud workspaces**: a GitHub project's workspace in a GitHub Codespace of its own (*In a codespace* on the
   new-workspace page), its machine type picked with what it costs an hour, your `.worktreeinclude` files copied in;
   archive stops it, restore starts it again.
+- **Expose to the world**: a dev server's port as a public link (Cloudflare), for anyone or only some emails; it
+  comes back if cloudflared drops, and with your own Cloudflare domain keeps an address like `shop.example.com`.
+- **Dev servers on a new page**: a new, empty Browsers page lists the dev servers running in your workspaces, by project,
+  each with its workspace, port, name and process; a click opens it there.
+- **Hidden browser pages**: an optional memory budget unloads the oldest Browsers page you aren't on; it never touches one playing,
+  downloading, being inspected, or with typing or form edits. A page that plays sound shows a speaker on its row: a click mutes just it. A site behind a password asks in a card over the page (the Preview too), and a page's `prompt()` in the same kind of card.
+
+## PRs and review
+
+- **Split plan** (`laki split <workspace> --dry`): a big diff as a stack of up to 5 small ones, layers by imports (each
+  builds on the ones before), docs and config first, tests last; a plan only, nothing is changed.
 - **PRs**: CI and reviews in the status bar (who approved, who asked for changes) and at a glance in the sidebar
   (<img src="icons/pr-open.svg" width="13" alt="GitHub's mark"> its state,
   <img src="icons/approved.svg" width="13" alt="✓"> approved, <img src="icons/approved-you.svg" width="13" alt="✓✓"> by you
@@ -179,12 +225,15 @@ time and AI money per run (`budget: 60 min, $5`).
   every app; an emulator it starts has no window but Laki's. A *Review* tab puts every changed file's diff in one page, with comments gathered and
   posted as one PR review; its *Walk through* (Laki AI) puts the changes in 3 to 7 steps to read in order, marking
   what to read with care. Diffs come *Filled* or *Quiet* (the code's own colors on a light tint; Settings › Appearance). One-click layouts put the agent beside the preview, the diff or a shell. Files' *Show ignored files* (the eye, ⌘K) lists what git ignores, dimmed; a folder like `node_modules` lists its files as you open it. In a window of its own too (its head's window button, ⌘K): it follows Laki's workspace, its comments go to that agent, and closing it puts it back.
-- **Expose to the world**: a dev server's port as a public link (Cloudflare), for anyone or only some emails; it
-  comes back if cloudflared drops, and with your own Cloudflare domain keeps an address like `shop.example.com`.
 - **Artifacts**: a folder per workspace, outside the repo, for what its agents make for you (screenshots, reports; in
   folders of their own, which you open and back out of) and links to what they publish (Claude artifacts, sites, gists:
   kept on their own as an agent publishes them; a page an agent made elsewhere on this Mac too, as a `file:///` link): counted in the status bar, a gallery of previews (links first,
   opened in the browser) a click away, each big in a click, copied with a right click (the file itself, a picture as a picture), in Finder or the side panel's Files too, the links in the side panel's Info. Deleting a workspace keeps them (Settings › Resources › *Artifacts of deleted workspaces*: open, start a workspace with one, delete) unless you tick *Also delete its artifacts*. An HTML one has *Comment*: click parts of the page, write a note on each, and *Send to the agent* puts them all in its prompt with where each one is. A picture or a screen recording has it too: a click marks a spot, a drag a box (a video pauses, each note keeps its time, a dot on the seek bar), and each frame goes with the notes, the marks drawn on.
+- **Listen to a Walk through**: ▶ *Play* in the Review tab reads each step aloud (its title, why, the files by their
+  names' words, what to read with care) and shows its changes as it goes; ⏸, ⏮ ⏭ and ⏹.
+
+## Boards, the phone and remote access
+
 - **Watch**: a calm board for the whole window, to read from across the room: a large tile per workspace whose agent asks, failed, works or just finished, asks first, with the ask's whole text (⌘K, View › Watch).
 - **Board, schedules, calendar**: every workspace by where it is, to-dos, or as a star map or a village (*Map*, *Village*: a planet or house per workspace that grows with its change, moves while it works, rings when it needs you, with *Needs you* in the corner to answer), prompts that run at times written in English (a new workspace each run, the same one each run, or one you pick; *Continue* or *Start fresh*; in groups, like workflows: drag, fold, turn several on or off at once; *Archive* and restore, *Duplicate*; or on a GitHub event: CI failing, a PR, an issue, a push; old run workspaces tidied, a failing task retried, then turned off with *Fix*),
   and reminders, once or again and again (*every weekday at 9:30*), on a calendar of all of it.
@@ -203,44 +252,30 @@ time and AI money per run (`budget: 60 min, $5`).
   release's checksums, with Go back; on Ubuntu 23.10 and later, one AppArmor profile keeps Chromium's sandbox on.
 - **Headless**: on a server with no screen, `./Laki.AppImage --headless --tailscale`, and Laki in your browser
   ([headless.md](headless.md)).
+- **On a phone**: a bottom bar (Projects, your pages, More), the workspaces as a drawer you swipe in, and Needs you with
+  asks first and finished turns as rows a swipe marks seen.
+
+## The app around them
+
+- **Sleeping workspaces stop their services**: a project's *Suspend* and *Resume* scripts run as a worktree's agents
+  all sleep and as one wakes (`docker compose stop` / `start`).
+- **Your words for talking**: a vocabulary for dictation (`term = heard as`), suggestions from your projects and
+  prompts, and an optional Laki AI fix of the heard text.
+- **Local Whisper**: Settings › Voice › Engine › *On this Mac: Whisper (local)*: your words written down by whisper.cpp or
+  mlx_whisper on this Mac, no key and nothing sent; the hold-Fn bar, the talk key and the phone's mic work as with *Cloud*.
+- **Search everywhere** (⌥⌘F): chats, specs and brainstorms, notes and every live workspace's changes at once, or one kind by
+  its pill; a diff hit opens its Review at that file.
+- **Uninstall Laki**: Settings › General › Developer or `laki uninstall` removes the `laki` command, the agent skills and the daemon in one go (the worktrees and your data only when ticked), each a row; then the app to the Trash.
 - **Resources**: memory and CPU for Laki and each agent, a graph of the last minutes; put an idle agent to sleep (now, or after a while) and it wakes as you
   look; the video, extensions, the preview or the floating bubbles stop with a click. A notice before the disk fills up
   (a worktree's disk under 5 GB free, or what you set), *Make room…* opening what each workspace takes, biggest first.
 - **Short on memory**: agents ask `laki load` before a heavy build or test run. With Settings › Layout › *Memory
   warning* on (off by default), a pill in the status bar names the agents holding the most memory while the Mac's memory
   pressure or its load per core is up, each a click from sleep (*Hide*: till it clears, an hour, today).
-- **Safe mode**: after the daemon stops three times in a row in its first minute, Laki starts nothing on its own
-  (extensions, scheduled tasks, workflows, the PR and port scans) until you pick on its banner: *Turn on without* what
-  ran before the crash, or *Turn everything on*. Terminals and agents work meanwhile.
 - **Outbound proxy** (Settings › General): Laki's own requests (Laki AI, plan limits, prices, phone pushes, Telegram,
   pictures in pages, quota sources, the update check) through `http://[user:password@]host:port`, from the next request on; terminals and agents keep
   their own environment. A proxy that's down makes them fail and say so, never go around it. The app's update check and
   download go through it too, its name and password included.
-- **PR and issue links in answers**: in Reader, #812, owner/repo#12, *PR 812* and *PRs 812 and 815* in an agent's answer
-  link to the project's PRs and issues on GitHub, with the hover card (state, checks, author).
-- **Dev servers on a new page**: a new, empty Browsers page lists the dev servers running in your workspaces, by project,
-  each with its workspace, port, name and process; a click opens it there.
-- **Hidden browser pages**: an optional memory budget unloads the oldest Browsers page you aren't on; it never touches one playing,
-  downloading, being inspected, or with typing or form edits. A page that plays sound shows a speaker on its row: a click mutes just it. A site behind a password asks in a card over the page (the Preview too), and a page's `prompt()` in the same kind of card.
-- **Branch changed**: a card above an agent's prompt when its workspace's branch moved since its first turn ended
-  (its agent's `git checkout`, or yours), with *Switch back* and *Keep*.
-- **Paused rebase or merge**: when git stops in the middle of a rebase, merge, cherry-pick or revert in a workspace
-  (an agent's or yours), its row and a card over its agents' prompts say so (*Rebasing feature/x: 2 conflicted files*)
-  with one next step: *Resolve* (the agent fixes the conflicts) or *Continue* once none are left; *Abort* is in its ⋯.
-- **A project's folder moved**: a project whose folder was moved or renamed says so, with *Change folder* (only the same
-  repo; its worktrees relinked, its workspaces and chats kept), *Check again* and *Remove project*; a worktree whose
-  own folder moved gets *Choose folder*.
-- **Diagrams**: a Mermaid diagram in an answer, a spec or a note zooms (⌘-scroll, a pinch, or its corner's + −), pans
-  (a drag) and grows taller by its corner; a double click zooms in, or fits it again, as *Fit* does. A picture opened big
-  (Artifacts, the Reader, Laki AI, a terminal link) zooms the same way, a scroll moving it.
-- **Math**: LaTeX in answers, PR bodies and file previews typeset: `$$ … $$` as a formula card with *Copy LaTeX*,
-  `$ … $` inside a sentence; "$5 and $10" stays text.
-- **Markdown files as they read**: the eye on a `.md` file in Changes and the Review tab shows the diff rendered:
-  blocks added green, removed red and struck, changed ones with their words marked; a click on one comments on it.
-- **Listen to a Walk through**: ▶ *Play* in the Review tab reads each step aloud (its title, why, the files by their
-  names' words, what to read with care) and shows its changes as it goes; ⏸, ⏮ ⏭ and ⏹.
-- **MCP tool hints**: each of `laki mcp`'s tools says whether it only reads, deletes or overwrites, or reaches outside
-  Laki, so an agent's app can run the read ones without asking.
 - **Get started**: the first steps in a window that ticks them as you go, what's left at the sidebar's bottom.
 - **Rail**: like Slack's (Projects, Board, Schedule, Terminal, Browser, with what needs you on each) beside a list of
   the one you pick, and up to 5 pins: workspaces in their color, specs and brainstorms.
@@ -256,8 +291,6 @@ time and AI money per run (`budget: 60 min, $5`).
   a count, a click that runs something), each fed by a command on a schedule (within working hours, if
   you like), with a full view a click away; their buttons answer with toasts and dialogs; a JS one reaches the web only if you allow it.
   Drawn with the UI kit (60 JSON elements: stats, lists, tables, charts, boards, calendars, chats, PRs, logs, diffs, pipelines, switches, forms; Settings › Extensions › *UI kit*, with its typography, colors and 330+ icons); edit an extension's files right in Laki; its data from a fetch, a file, a URL or an agent with your MCP servers (*sum up Slack since yesterday*, every hour); `laki widget new` starts one from a starter, `laki widget dev` reloads yours as you save, `laki widget check` says what's wrong; one can be per workspace (its branch, its server, its PR), answer events (a turn done, a PR's checks failing), run in the background with no look (a notification, a dialog or a card on your screen when it has something; the UI kit's *What it can do* tries each), stream, take `laki widget push`, or give your agents tools (asked first). With Laki AI, its page makes one from a sentence, on sample data beside its settings, with Undo and *Try it live*. The SDK: [extensions.md](extensions.md).
-- **On a phone**: a bottom bar (Projects, your pages, More), the workspaces as a drawer you swipe in, and Needs you with
-  asks first and finished turns as rows a swipe marks seen.
 - **Drop on the menu bar icon**: text, files or pictures dropped on Laki's mark open the quick bar with them, quoted,
   as paths or as pictures; nothing goes until ⏎.
 - **Screenshots to agents**: from the menu bar, drawn on (crop, arrows, text, boxes) with a note, straight to a new
@@ -278,8 +311,4 @@ time and AI money per run (`budget: 60 min, $5`).
   it tells you where a setting is, with a link that opens it;
   on OpenRouter, claude -p / codex exec or your own OpenAI-compatible endpoint (a local server too), every ask's cost logged (shown or hidden).
 - **Keyboard and CLI**: ⌃⌥⌘L brings Laki forward from any app, ⌘K for everything (a preview of the highlighted item beside the list), ⌘⇧⏎ a tab full screen, ⌘+ / ⌘− one tab's text size, ⌘L send later; `laki` (also an MCP server: its core tools, more a group at a time; a workspace's diff and plan and a project's memory as resources, your templates as prompts) drives it all, agents included, with tab completion (`laki completion zsh|bash|fish`). Menus can be macOS's own (Settings › Layout).
-- **MCP servers**: one list for every project's agents (Settings › Agents & profiles), a project's own on top; *Import*
-  copies what Claude Code, Codex, Antigravity and OpenCode already have, never changing their configs. Claude Code,
-  Codex and OpenCode get them as they start (Pi has no MCP). *One process for every agent* on a server: Laki starts it once and every
-  agent talks to it, instead of ten agents starting ten copies (a browser, a database connection).
 - **Trusted clients**: an app outside Laki (a desktop app's MCP server, a script) drives it with a token of its own (`laki client add "Grok Bot"`, allowed in Laki's window): a name on what it starts, scopes (new workspaces and messages to agents unless you add more), revoked at once. Ready-made setups (`--for mcp`, `raycast`, `launchd`, `shortcuts`, `script`): the narrowest scopes and the config to paste, naming the token's file.
