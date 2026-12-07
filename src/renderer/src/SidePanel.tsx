@@ -718,14 +718,16 @@ export function SidePanel(p: {
   useLayoutEffect(() => {
     const el = strip.current
     if (!el) return
-    const fit = () => {
+    // past its inner edge: its last item's (not scrollWidth, which counts the underline still where the pick was)
+    const over = () => (el.lastElementChild?.getBoundingClientRect().right ?? 0) > el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight) + 0.5
+    const fit = (slide: boolean) => {
       const was = el.dataset.fit
       el.dataset.fit = ''
-      for (const f of ['others', 'all']) if (el.scrollWidth > el.clientWidth) el.dataset.fit = f
-      if (el.dataset.fit !== was) slideAgain(el) // the pick moved with the group's size the same
+      for (const f of ['others', 'all']) if (over()) el.dataset.fit = f
+      if (slide && el.dataset.fit !== was) slideAgain(el) // a resize: the pick moved with the group's size the same
     }
-    fit()
-    const ro = new ResizeObserver(fit)
+    fit(false) // a tab or item changed: slide.ts' own observers place the underline, sliding
+    const ro = new ResizeObserver(() => fit(true))
     ro.observe(el)
     return () => ro.disconnect()
   }, [`${tabs.map(t => t.id)}|${tab}|${p.ext?.map(x => x.label)}`])
