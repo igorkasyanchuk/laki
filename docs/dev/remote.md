@@ -128,7 +128,9 @@ Tested in `test/share.test.ts`.
 
 `inbound.ts`' server (`hookServe`, once `settings.inHooks` has one; `hookStop` at shutdown): `127.0.0.1`, a random port,
 never the daemon's; only `POST /hook/<name>` (404 else, `/rpc` too), `BODY_MAX` 1 MB (413), `RATE` 60 signed ones a minute per hook (an outsider's unsigned ones don't count)
-(429 with Retry-After). Each request's check (`signed`, `timingSafeEqual`): `github` `X-Hub-Signature-256`
+(429 with Retry-After). `FAILS_MAX` 30 failed checks in a minute (`fails`, `LAKI_HOOK_MINUTE_MS` in tests) close the hook
+till that minute ends: every request 429 with Retry-After before its body is read or hashed (`req.destroy()`), a signed
+one too; logged once a minute with the count refused. Each request's check (`signed`, `timingSafeEqual`): `github` `X-Hub-Signature-256`
 (`sha256=` + HMAC-SHA256 of the raw body), `linear` `Linear-Signature` (its hex), `key` `X-Laki-Signature` (`sha256=` +
 HMAC-SHA256 of `<X-Laki-Timestamp>.<raw body>`, the timestamp as sent) when sent, else `X-Laki-Key`; a `key` hook with
 `signed` (InHook; `hookAdd`'s `signed: true`, or Settings › Webhooks' *Signed only* through `inHooks`) refuses the key

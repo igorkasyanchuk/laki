@@ -134,7 +134,7 @@ function quietOut(now: number) {
 }
 
 // ---------- webhook: a server of its own on 127.0.0.1 and a random port, never the daemon's. Only POST /hook/<name>,
-// a body up to 1 MB, RATE signed ones a minute per hook; nothing else (no /rpc, no pages). Each request is checked against its
+// a body up to 1 MB, RATE signed ones a minute per hook, none once FAILS_MAX failed its check that minute; nothing else (no /rpc, no pages). Each request is checked against its
 // hook's secret: GitHub's X-Hub-Signature-256 (HMAC-SHA256 of the raw body), Linear's Linear-Signature (the same, in
 // hex), else X-Laki-Signature (sha256= HMAC-SHA256 of `<X-Laki-Timestamp>.<raw body>`) or, unless the hook is signed,
 // X-Laki-Key. A failed check is a 401, logged once a minute per hook (never the secret or a signature). Then webhook { name, event (X-GitHub-
@@ -153,6 +153,12 @@ type Pub = { via: 'cloudflared' | 'tailscale'; url?: string; down?: string; stop
 let pub: Pub | undefined
 const seen = new Map<string, { at: number; n: number }>() // a hook's requests this minute
 const told = new Map<string, number>() // a hook's last 401 logged
+// a hook's failed checks this minute: past FAILS_MAX, every request to it is 429 until the minute ends, its body never
+// read nor hashed (an outsider who knows the address can't make it read and HMAC 1 MB bodies without end). ponytail: a
+// signed one too in that minute: the window is one minute, kept simple
+const fails = new Map<string, { at: number; n: number; refused: number }>()
+const FAILS_MAX = 30
+const MINUTE = () => Number(process.env.LAKI_HOOK_MINUTE_MS) || 60_000 // tests' knob
 
 const eq = (a: string, b: string) => {
   const x = Buffer.from(a)
@@ -223,6 +229,13 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
   const hook = hooks().find(h => h.name === name)
   if (req.method !== 'POST' || !hook) return void (answer(res, 404, { error: 'not found' }), req.resume())
   const now = Date.now()
+  const f = fails.get(name)
+  if (f && now - f.at < MINUTE() && f.n >= FAILS_MAX) {
+    f.refused++
+    if (now - (told.get(`${name}:429`) ?? 0) > 60000) told.set(`${name}:429`, now), log(`webhook ${name}: ${f.n} failed checks this minute: refusing it until the minute ends (${f.refused} refused so far)`)
+    res.setHeader('retry-after', String(Math.ceil((f.at + MINUTE() - now) / 1000)))
+    return void (answer(res, 429, { error: 'too many failed checks' }), req.destroy())
+  }
   const chunks: Buffer[] = []
   let size = 0
   req.on('data', (c: Buffer) => {
@@ -243,6 +256,8 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
     if (!secret || !signed(hook.kind, secret, raw, req.headers, only)) {
       const what = hook.kind !== 'key' ? `${hook.kind} signature` : only || req.headers['x-laki-signature'] !== undefined ? 'X-Laki-Signature' : 'X-Laki-Key'
       if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request that failed its ${what} check`)
+      const g = fails.get(name)
+      fails.set(name, g && now - g.at < MINUTE() ? { ...g, n: g.n + 1 } : { at: now, n: 1, refused: 0 })
       return answer(res, 401, { error: 'signature' })
     }
     let body: unknown = raw.toString('utf8')
@@ -312,6 +327,7 @@ export function hookRm(o: { name: string }) {
   const name = String(o.name ?? '').trim().toLowerCase() // as hookAdd keeps it
   state.settings = { ...state.settings, inHooks: hooks().filter(h => h.name !== name) }
   if (NAME.test(name)) keyWrite(hookKey(name), join(secretsDir(), name), '') // the Keychain's item and the file
+  fails.delete(name)
   if (!hooks().length) hookStop()
   save()
   changed()

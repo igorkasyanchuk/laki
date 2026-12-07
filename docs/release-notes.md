@@ -17,6 +17,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Remote access at Answer and Telegram refuse a ! line hidden behind control keys, a message to a tab that never asks, and a new agent from a profile that never asks or runs outside its sandbox
 - A terminal you haven't allowed gets nothing from Laki's live stream until you allow it, and loses it when you revoke it
 - GitHub webhooks: a delivery with no X-GitHub-Delivery, or a captured one sent again under a new id, is refused
+- Webhooks: after 30 failed checks in a minute a hook refuses every request till the minute ends, without reading it
 
 ## 0.82.0 · Dec 7, 2026
 

@@ -1,6 +1,7 @@
 // Events from outside: issue.labeled (GitHub's issue events, read with an ETag) and webhook (a server of its own).
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { request } from 'node:http'
 import { createHmac } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -141,7 +142,7 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   assert.equal(await post('/hook/gh', body), 401)
   assert.equal(await post('/hook/any', body, { 'x-laki-key': k.secret }), 202)
   assert.equal(await post('/hook/any', body, { 'x-laki-key': 'nope' }), 401)
-  for (let i = 0; i < 61; i++) await post('/hook/any', body) // an outsider's unsigned ones don't use up its minute
+  for (let i = 0; i < 28; i++) await post('/hook/any', body) // an outsider's unsigned ones don't use up its minute (30 failed checks would close it: below)
   assert.equal(await post('/hook/any', body, { 'x-laki-key': k.secret }), 202)
   assert.equal(await post('/hook/nope', body), 404)
   assert.equal(await post('/rpc', JSON.stringify({ method: 'state' })), 404)
@@ -184,6 +185,28 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   await rig.rpc('hookRm', { name: ' GH' }) // as hookAdd keeps names
   assert.ok(!existsSync(secretFile))
   assert.equal(await post('/hook/gh', body, { 'x-hub-signature-256': sig(g.secret, body) }), 404)
+})
+
+test('webhook: 30 failed checks in a minute, then every request 429 with its body never read, logged once; after the minute a signed one passes', async t => {
+  const rig = await fresh(t, { env: { LAKI_HOOK_MINUTE_MS: '4000' } })
+  const k = await rig.rpc('hookAdd', { name: 'any', kind: 'key' })
+  const { port } = await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')
+  const post = (headers: Record<string, string> = {}) => fetch(`http://127.0.0.1:${port}/hook/any`, { method: 'POST', body: '{}', headers }).then(r => r.status, () => 'reset')
+  for (let i = 0; i < 30; i++) assert.equal(await post({ 'x-laki-key': 'nope' }), 401, `bad ${i + 1}`)
+  // the 31st: a body promised and never sent; refused at once, so its answer comes without it
+  const r = await new Promise<{ status?: number; retry?: string }>((ok, no) => {
+    const q = request({ host: '127.0.0.1', port, path: '/hook/any', method: 'POST', headers: { 'content-length': '1000000', 'x-laki-key': k.secret } }, res => (ok({ status: res.statusCode, retry: String(res.headers['retry-after']) }), res.resume()))
+    q.on('error', no)
+    q.flushHeaders()
+    setTimeout(() => no(new Error('no answer: its body was waited for')), 3000)
+  })
+  assert.equal(r.status, 429)
+  assert.ok(Number(r.retry) >= 1 && Number(r.retry) <= 4, `retry-after ${r.retry}`)
+  assert.equal(await post({ 'x-laki-key': k.secret }), 429, 'a signed one too, within the minute')
+  await until(() => /webhook any: 30 failed checks this minute/.test(rig.out), 'logged')
+  assert.equal(rig.out.match(/30 failed checks this minute/g)?.length, 1, 'once a minute')
+  assert.ok(!rig.out.includes(k.secret), 'no secret in the log')
+  await until(async () => (await post({ 'x-laki-key': k.secret })) === 202, 'after the minute a signed one passes')
 })
 
 test('S11: a webhook delivery sent again after a restart is still refused: the replay cache is on disk (hook-deliveries.json, 0600)', async t => {
