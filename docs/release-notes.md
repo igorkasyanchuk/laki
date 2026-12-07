@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: glass starts with the sidebar see-through and the main card opaque, so menus, ⌘K and dialogs keep their blur; *Window* past 0 makes the window see-through, its floats tinted glass with a lit rim
+- Frosted: every card's corner follows the window's, the sidebar and rail as round as the main card
 - The Review tab's next step (Open PR, Push, Merge…) is in its head from the start, with how many files you viewed, and ⇧⏎ opens it
 - `laki split <ws> --apply` and Ship's *Split into stack…* turn a big diff into stacked workspaces, a layer each, each one commit on the one below and the last the same as yours
 - The empty window of a new install shows only the welcome: no tab bar over it

@@ -15,7 +15,7 @@ import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
 import { api, bridge, openExternal } from './api'
 import { DOCK_ICONS } from './dock'
-import { applyTheme, BG, GLASS, GLASS_LEVELS, glassLevelOf, macApp, type Paint, paintKey, paintOf, paintTheme, preview, systemAccent, termTheme, themeFor, THEMES, transparent } from './themes'
+import { applyTheme, BG, GLASS_LEVELS, glassDef, glassWin, glassLevelOf, macApp, type Paint, paintKey, paintOf, paintTheme, preview, systemAccent, termTheme, themeFor, THEMES, transparent } from './themes'
 import './floater.css'
 import './settings.css'
 import './pagetitle.css'
@@ -2332,8 +2332,8 @@ export function SettingsPage(p: {
                     <div className="sliders">
                       <span className="muted small">
                         How see-through{' '}
-                        {(['glassWindow', 'glassSide', 'glassTerm'] as const).some(k => (s[k] ?? GLASS[k]) !== GLASS[k]) && (
-                          <button type="button" className="link" onClick={() => paint({ ...GLASS })}>
+                        {(['glassWindow', 'glassSide', 'glassTerm'] as const).some(k => (s[k] ?? glassDef(s)[k]) !== glassDef(s)[k]) && (
+                          <button type="button" className="link" onClick={() => paint({ ...glassDef(s) })}>
                             Reset
                           </button>
                         )}
@@ -2345,7 +2345,7 @@ export function SettingsPage(p: {
                           ['glassTerm', 'Terminals'],
                         ] as const
                       ).map(([k, label]) => {
-                        const v = s[k] ?? GLASS[k]
+                        const v = s[k] ?? glassDef(s)[k]
                         return (
                           <label key={k} className="slider-row">
                             <span>{label}</span>
@@ -2372,7 +2372,7 @@ export function SettingsPage(p: {
                     </Switch>
                   </>
                 )}
-                {!(glassy && (s.glassWindow ?? GLASS.glassWindow) > 0) && (
+                {!(glassy && glassWin(s) > 0) && (
                   // V17: where menus blur: not in full glass (the main area see-through: its floats are solid), styles.css html.lens
                   <Switch className="switch-row" on={s.refraction !== false} onChange={v => paint({ refraction: v })}>
                     <Says title="Refraction" hint={`Menus bend what's under their edges, as thick glass does. Not in a flat look, with Reduce transparency or Motion: None${glassy ? ', or with the main area see-through (Window over 0)' : ''}.`} />

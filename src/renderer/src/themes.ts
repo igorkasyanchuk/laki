@@ -1128,6 +1128,10 @@ const PAINT = ['theme', 'design', 'uiFont', 'uiSize', 'accent', 'radius', 'glass
 export const paintOf = (s?: Paint): Paint => ({ ...Object.fromEntries(PAINT.map(k => [k, s?.[k]])), ...(s?.design === 'frosted' && { glass: true }) }) // Design's Frosted is always glass
 export const paintKey = (p: Paint) => JSON.stringify(PAINT.map(k => p[k] ?? null))
 export const GLASS = { glassWindow: 45, glassSide: 60, glassTerm: 100 } // the sliders' defaults
+// a design's: Frosted's Window at 0 unless you move it (macOS 26's split: the sidebar material behind the floating
+// sidebar and rail, the main card opaque, so the floats keep their blur; full glass, html.glass-full, takes it away)
+export const glassDef = (o: { design?: string }) => ({ ...GLASS, ...(o.design === 'frosted' && { glassWindow: 0 }) })
+export const glassWin = (o: { design?: string; glassWindow?: number }) => o.glassWindow ?? glassDef(o).glassWindow
 // Glass › Strength (glassLevel, as macOS 26's Clear, Regular and Tinted): the floating surfaces' strength (--surface-a)
 // to start from; a theme whose text needs more gets more (surfaceAlpha, glassInk). Anything else: regular
 export const GLASS_LEVELS = { clear: 56, regular: 72, tinted: 88 } as const
@@ -1414,7 +1418,7 @@ export function applyTheme(p: string | Paint = '', solid = false) {
   root.classList.toggle('vibrant', !!o.glass && app && /Mac/.test(navigator.userAgent)) // Frosted's wallpaper only where there's no desktop behind (looks/frosted.css)
   // full glass: the main area see-through over the window's native blur too (Window over 0), where a backdrop-filter
   // flickers (styles.css, components.css turn theirs off); Window at 0: the sidebar alone, the main area opaque, blurs kept
-  root.classList.toggle('glass-full', !!o.glass && app && (o.glassWindow ?? GLASS.glassWindow) > 0)
+  root.classList.toggle('glass-full', !!o.glass && app && glassWin(o) > 0)
   // a background picture (glass shows the desktop instead): behind everything, the surfaces over it see-through
   const bg = !o.glass && !!o.background?.file && bgImage ? o.background : undefined
   root.classList.toggle('has-bg', !!bg)
@@ -1464,7 +1468,7 @@ export function applyTheme(p: string | Paint = '', solid = false) {
     const solid = (k: keyof typeof GLASS) => 100 - Math.min(100, Math.max(0, o[k] ?? GLASS[k])) // the slider says how see-through
     // readable whatever the desktop shows (glassOf: a white one under a dark theme, a black one under a light one): the
     // sidebar, the rail and the window's tint at least that strong, the hints toward the text; the floats' strength too
-    const gl = glassOf({ panel: v('panel', '--panel'), side: v('side', '--side'), bg: v('bg', '--bg'), fg: v('fg', '--fg'), muted: v('muted', '--muted') }, !!t.light, { ...o, glassLevel: root.dataset.glassLevel })
+    const gl = glassOf({ panel: v('panel', '--panel'), side: v('side', '--side'), bg: v('bg', '--bg'), fg: v('fg', '--fg'), muted: v('muted', '--muted') }, !!t.light, { ...o, glassWindow: glassWin(o), glassLevel: root.dataset.glassLevel })
     const sa = parseFloat(st.getPropertyValue('--surface-a')) || SURFACE
     if (gl.surface > sa) st.setProperty('--surface-a', `${gl.surface}%`)
     if (/^#[\da-f]{6}$/i.test(gl.muted)) st.setProperty('--muted', gl.muted)
