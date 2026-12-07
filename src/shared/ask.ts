@@ -91,7 +91,7 @@ export function permDiff(tool: string, i: Record<string, unknown>, prior?: strin
   const s = (v: unknown) => (typeof v === 'string' ? v : '')
   const lines =
     tool === 'Edit' ? lineDiff(s(i.old_string), s(i.new_string))
-    : tool === 'MultiEdit' && Array.isArray(i.edits) ? i.edits.flatMap((e: any, k: number) => [...(k ? ['…'] : []), ...lineDiff(s(e?.old_string), s(e?.new_string))])
+    : tool === 'MultiEdit' && Array.isArray(i.edits) ? i.edits.flatMap((e: { old_string?: unknown; new_string?: unknown } | null, k: number) => [...(k ? ['…'] : []), ...lineDiff(s(e?.old_string), s(e?.new_string))])
     : tool === 'Write' && typeof i.content === 'string' && typeof prior === 'string' ? lineDiff(prior, i.content)
     : undefined
   if (!lines?.some(l => l[0] === '-' || l[0] === '+')) return

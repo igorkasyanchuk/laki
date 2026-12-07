@@ -820,7 +820,7 @@ export function statusOf(t: Tab): Line | undefined {
   const cw = j?.context_window
   const u = cw?.current_usage // null before its first answer
   const rl = j?.rate_limits // none before it, and with an API key
-  const w = (x: any) => num(x?.used_percentage) !== undefined && { utilization: x.used_percentage, resets_at: num(x.resets_at) && new Date(x.resets_at * 1000).toISOString() } // seconds
+  const w = (x?: { used_percentage?: unknown; resets_at?: unknown }) => (p => p !== undefined && { utilization: p, resets_at: (r => r && new Date(r * 1000).toISOString())(num(x?.resets_at)) })(num(x?.used_percentage)) // seconds
   const line: Line = {
     mtime,
     session: typeof j?.session_id === 'string' ? j.session_id : undefined,

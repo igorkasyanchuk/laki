@@ -176,6 +176,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 | `--skip=mac-x64,linux-x64` | leave platforms out (`mac-arm64`, `mac-x64`, `linux-arm64`, `linux-x64`) |
 | `--adhoc` | no Developer ID: ad-hoc signed, not notarized |
 | `--any-branch` | release from a branch other than `main` |
+| `--fresh-install` | `npm ci` even when package-lock.json and node are as at the last release (it skips it then) |
 | `scripts/release.sh upload <v>` | upload `dist/release/<v>` to its draft again (`--clobber`), e.g. after a failed upload |
 | `scripts/release.sh publish <v>` | push the tag `v<v>`; the draft goes live and, unless it's a pre-release, *latest* and the tap's cask; its contact sheet becomes the baseline |
 | `LAKI_SKIP_EVAL=1` | no Laki AI evals against a model (said loudly); without `OPENROUTER_API_KEY` they're skipped with a warning too |

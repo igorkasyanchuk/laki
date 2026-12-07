@@ -1530,10 +1530,11 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
     if (policy()?.allowRules === false) throw new Error('auto-answer rules are turned off by your organization')
     if (!Array.isArray(o.allow) || o.allow.length > 100) throw new Error('allow: a list of up to 100 rules')
     const ok = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0
-    const rules = o.allow.map((x: any) => {
+    const rules = o.allow.map((x: { tool?: unknown; pattern?: unknown; addedAt?: unknown; hits?: unknown } | null) => {
       const pattern = rulePattern(String(x?.tool ?? ''), x?.pattern)
       if (!pattern) throw new Error(`${String(x?.tool ?? '?')} ${String(x?.pattern ?? '')}: not a rule Laki takes (a Bash command or a path in the worktree; never a risky or chained command, a bare *, or a path outside)`)
-      return { tool: String(x.tool), pattern, addedAt: ok(x.addedAt) && x.addedAt > 0 ? x.addedAt : Date.now(), ...(ok(x.hits) && x.hits > 0 && { hits: Math.floor(x.hits) }) }
+      const n = (v: unknown) => (ok(v) ? (v as number) : 0)
+      return { tool: String(x!.tool), pattern, addedAt: n(x!.addedAt) > 0 ? n(x!.addedAt) : Date.now(), ...(n(x!.hits) > 0 && { hits: Math.floor(n(x!.hits)) }) }
     })
     p.allow = rules.length ? rules : undefined
     log(`auto-answer rules of ${p.id}: ${rules.map(r => `${r.tool} ${r.pattern}`).join(', ') || 'none'}`)

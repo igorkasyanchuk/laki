@@ -159,14 +159,15 @@ export async function handoverPics(tab: Tab, ws: Workspace, text: string, to: st
   const found: ({ data: Buffer; ext: string } | { path: string })[] = []
   const agent = tab.preset === 'claude' || tab.preset === 'codex' ? tab.preset : undefined
   const file = agent && tab.resumeId ? transcriptOf(agent, accountNamed(tab.account ?? '')?.dir ?? homeDir(agent), tab.resumeId) : undefined
-  const walk = (v: any, key = ''): void => {
+  const walk = (v: unknown, key = ''): void => {
     if (typeof v === 'string') {
       const m = /^data:image\/(png|jpe?g|gif|webp);base64,(.+)$/s.exec(v)
       if (m) found.push({ data: Buffer.from(m[2], 'base64'), ext: m[1].replace('jpeg', 'jpg') })
       else if (key === 'local_images' && v.startsWith('/')) found.push({ path: v })
     } else if (Array.isArray(v)) v.forEach(x => walk(x, key))
     else if (v && typeof v === 'object') {
-      if (v.type === 'image' && v.source?.type === 'base64' && typeof v.source.data === 'string') found.push({ data: Buffer.from(v.source.data, 'base64'), ext: /(png|jpe?g|gif|webp)/.exec(String(v.source.media_type))?.[1]?.replace('jpeg', 'jpg') ?? 'png' })
+      const o = v as { type?: unknown; source?: { type?: unknown; data?: unknown; media_type?: unknown } } // an image part: claude's
+      if (o.type === 'image' && o.source?.type === 'base64' && typeof o.source.data === 'string') found.push({ data: Buffer.from(o.source.data, 'base64'), ext: /(png|jpe?g|gif|webp)/.exec(String(o.source.media_type))?.[1]?.replace('jpeg', 'jpg') ?? 'png' })
       else for (const [k, x] of Object.entries(v)) walk(x, k === 'local_images' ? k : key)
     }
   }

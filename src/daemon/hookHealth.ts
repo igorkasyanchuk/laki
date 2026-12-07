@@ -18,7 +18,7 @@ const said = (p: string, cwd?: string) => (cwd && p.startsWith(cwd + '/') ? p.sl
 export function hookCause(o: { agent: string; cwd?: string; files?: string[]; args?: string; env?: { where: string; dir: string }; argv: string[] }): HookWhy {
   for (const f of o.files ?? []) {
     let text = ''
-    let j: any
+    let j: { disableAllHooks?: unknown; allowManagedHooksOnly?: unknown } | null = null
     try {
       text = readFileSync(f, 'utf8')
       j = JSON.parse(text)

@@ -1866,7 +1866,7 @@ function unsure(r: FlowRun, b: Block, names: string[]) {
   const [key, ...rest] = names
   const q = b.qs?.find(x => x.name === key)
   if (!q) return leave(r, b, routeOf(r, b), 'decided')
-  let a: any = {}
+  let a: { noul?: unknown; probabilities?: Record<string, unknown> } = {}
   try {
     a = JSON.parse(r.vars[`steps.${b.id}.answers`] ?? '{}')[key] ?? {}
   } catch {}
@@ -2602,7 +2602,7 @@ function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unkno
     if (!o.tried && !onIt(wf.on, name)) return null
   }
   const no = (why: string, untrusted?: boolean): Heard => ({ wf, why, ...(untrusted && { untrusted }) })
-  const pj = ws?.project ?? (typeof (payload.project as any)?.id === 'string' ? (payload.project as any).id : undefined) // issue.labeled, webhook: a project, no workspace
+  const pj = ws?.project ?? (id => (typeof id === 'string' ? id : undefined))((payload.project as { id?: unknown } | undefined)?.id) // issue.labeled, webhook: a project, no workspace
   if (!pj) return no(`the event has no workspace, so no project${o.tried ? ': pick one' : ''}`)
   if (wf.source === 'project' && wf.project !== pj) return no(`${ws ? (ws.name ?? ws.id) : 'its project'} isn't in its project`)
   if (wf.problems.length) return no(wf.problems[0])

@@ -123,7 +123,7 @@ type Bridge = {
   onNewPrompt?(cb: (prompt: string, project?: string, add?: boolean) => void): void // the new-workspace window's: a voice prompt while it's open
   fitNew?(height: number): void // the new-workspace window's: its height, as tall as the page
 }
-export const bridge: Bridge | undefined = (window as any).laki
+export const bridge: Bridge | undefined = (window as unknown as { laki?: Bridge }).laki
 
 // #3: what a Browsers page or the Preview asks of you (main's pageAsk): HTTP auth's sign-in (again: the last one was
 // wrong) or a prompt() (its message and default text); guest: its page's webContents id, origin: where it is now

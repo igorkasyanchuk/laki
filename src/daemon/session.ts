@@ -33,14 +33,20 @@ const PROGRAM_SETTLE = 2000 // a report has stood this long before it's compared
 // the furthest one read moves the link on. ponytail: the addon's private _serializeBufferByRange and xterm's cell
 // internals (extended.urlId, the link service); test/snapshot.test.ts fails when either moves
 const CLOSE = '\x1b]8;;\x1b\\'
-function keepLinks(ser: any, core: any) {
+// xterm's internals read here (in no .d.ts): a cell, a row, a buffer, the terminal's core, the serialize addon's writer
+type XCell = { getWidth(): number; getChars(): string; hasExtendedAttrs(): number | boolean; extended?: { urlId?: number } }
+type XLine = { getCell(x: number, c?: unknown): XCell | undefined }
+type XBuf = { getLine(y: number): XLine | undefined }
+type XCore = { _oscLinkService?: { getLinkData(id: number): { id?: string; uri?: string } | undefined }; coreMouseService?: { activeEncoding?: string }; coreService?: { isCursorHidden?: boolean; decPrivateModes?: { cursorStyle?: string; cursorBlink?: boolean } }; buffer?: { scrollTop: number; scrollBottom: number; x: number; y: number } }
+const coreOf = (t: unknown) => (t as { _core?: XCore })._core
+function keepLinks(ser: { _serializeBufferByRange?: unknown }, core: XCore | undefined) {
   const byRange = ser._serializeBufferByRange
   if (typeof byRange !== 'function') return
-  ser._serializeBufferByRange = (term: unknown, buf: any, range: unknown, excl: unknown) => {
+  ser._serializeBufferByRange = (term: unknown, buf: XBuf, range: unknown, excl: unknown) => {
     let open = 0 // the link the text written so far is in
     let at = -1 // the furthest cell read (row * 65536 + column), and what its text starts with
     let seq = ''
-    const mark = (cell: any, y: number, x: number) => {
+    const mark = (cell: XCell | undefined, y: number, x: number) => {
       const pos = y * 65536 + x
       if (pos > at) {
         at = pos
@@ -49,24 +55,24 @@ function keepLinks(ser: any, core: any) {
           // blanks are cursor moves: no text to carry it
           const id = cell.hasExtendedAttrs() ? cell.extended?.urlId || 0 : 0
           if (id !== open) {
-            const data = id ? core._oscLinkService?.getLinkData(id) : undefined
+            const data = id ? core?._oscLinkService?.getLinkData(id) : undefined
             seq = (open ? CLOSE : '') + (data?.uri ? `\x1b]8;${data.id ? `id=${data.id}` : ''};${data.uri}\x1b\\` : '')
             open = data?.uri ? id : 0
           }
         }
       }
       if (pos < at || !seq) return cell
-      const chars = seq + cell.getChars()
-      return Object.create(cell, { getChars: { value: () => chars } }) // the cell as it is, its text with the link's
+      const chars = seq + cell!.getChars()
+      return Object.create(cell!, { getChars: { value: () => chars } }) as XCell // the cell as it is, its text with the link's
     }
-    let last: { y: number; line: any } | undefined // the writer asks for a row again at each style change
+    let last: { y: number; line: XLine | undefined } | undefined // the writer asks for a row again at each style change
     const getLine = (y: number) => {
       if (last?.y === y) return last.line
       const line = buf.getLine(y)
       last = { y, line: line && Object.create(line, { getCell: { value: (x: number, c?: unknown) => mark(line.getCell(x, c), y, x) } }) }
       return last.line
     }
-    return byRange.call(ser, term, Object.create(buf, { getLine: { value: getLine } }), range, excl) + (open ? CLOSE : '')
+    return (byRange as (...a: unknown[]) => string).call(ser, term, Object.create(buf, { getLine: { value: getLine } }), range, excl) + (open ? CLOSE : '')
   }
 }
 
@@ -134,8 +140,8 @@ export class Session {
     const cols = opts.cols || 120
     const rows = opts.rows || 32
     this.term = new headless.Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true })
-    this.term.loadAddon(this.ser as any)
-    keepLinks(this.ser, (this.term as any)._core)
+    this.term.loadAddon(this.ser as unknown as Parameters<headless.Terminal['loadAddon']>[0]) // the serialize addon's types are xterm's, not headless'
+    keepLinks(this.ser as unknown as { _serializeBufferByRange?: unknown }, coreOf(this.term))
     this.term.onTitleChange(t => (this.title = t))
     this.term.parser.registerOscHandler(7717, d => (this.muted || this.onHook(d), true))
     this.term.parser.registerOscHandler(7501, d => (this.programReport(d), true))
@@ -282,7 +288,7 @@ export class Session {
   // mouse encoding, scroll region.
   snapshot(): string {
     let s = this.ser.serialize({ scrollback: SCROLLBACK })
-    const core = (this.term as any)._core
+    const core = coreOf(this.term)
     const enc = core?.coreMouseService?.activeEncoding
     if (enc === 'SGR') s += '\x1b[?1006h'
     else if (enc === 'SGR_PIXELS') s += '\x1b[?1016h'
@@ -314,7 +320,7 @@ export class Session {
 
   // the line the cursor is on, counted as screenText(lines) counts them; none while it's hidden
   cursorLine(lines = 20): number | undefined {
-    if ((this.term as any)._core?.coreService?.isCursorHidden) return
+    if (coreOf(this.term)?.coreService?.isCursorHidden) return
     const b = this.term.buffer.active
     let end = b.length
     while (end > 0 && !b.getLine(end - 1)?.translateToString(true).trim()) end--

@@ -362,7 +362,7 @@ export function Term({
     peers.set(again, readOnly)
     if (api.connected) attach()
     setXt({ term, search, fit })
-    ;(window as any).__term = term // for inspection in dev tools
+    Object.assign(window, { __term: term }) // for inspection in dev tools
     xterms.set(tab, term)
     return () => {
       alive = false

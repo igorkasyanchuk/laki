@@ -80,15 +80,15 @@ const sameUrl = (u: string) => u.replace(/#.*$/, '').replace(/\/+$/, '').toLower
 const hostOf = (u: string) => u.replace(/^https?:\/\//, '').split(/[/?#]/)[0]
 // a PostToolUse payload's published link: claude's Artifact tool publishing a page (not reading, listing, or an asset),
 // or a tool named for publishing; the first https link its answer gives, named after what it published
-export function publishedBy(pl: { tool_name?: string; tool_input?: any; tool_response?: unknown }): Published | undefined {
+export function publishedBy(pl: { tool_name?: string; tool_input?: unknown; tool_response?: unknown }): Published | undefined {
   const name = String(pl.tool_name ?? '')
-  const inp = pl.tool_input && typeof pl.tool_input === 'object' ? pl.tool_input : {}
+  const inp = (pl.tool_input && typeof pl.tool_input === 'object' ? pl.tool_input : {}) as Record<string, unknown>
   const artifact = name === 'Artifact' && (!inp.action || inp.action === 'publish') && !inp.asset
   if (!artifact && !(name.startsWith('mcp__') && PUBLISH_TOOL.test(name.split('__').pop()!))) return
   const said = (typeof pl.tool_response === 'string' ? pl.tool_response : JSON.stringify(pl.tool_response ?? '')).slice(0, 20000)
   const url = (artifact ? said.match(PUBLISHED) : said.match(/https:\/\/[^\s"'\\<>]+/g))?.[0]?.replace(URL_END, '')
   if (!url) return
-  const from = [inp.title, inp.name].find(x => typeof x === 'string' && x.trim()) ?? (typeof inp.file_path === 'string' ? basename(inp.file_path).replace(/\.[^.]+$/, '') : '')
+  const from = [inp.title, inp.name].find((x): x is string => typeof x === 'string' && !!x.trim()) ?? (typeof inp.file_path === 'string' ? basename(inp.file_path).replace(/\.[^.]+$/, '') : '')
   return { url, title: from || hostOf(url) }
 }
 // the links of a last answer: its words for each ([title](url), else what precedes it on its line, less "I published")

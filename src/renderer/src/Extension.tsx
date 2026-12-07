@@ -422,7 +422,7 @@ const same = (t: string) => t
 // what will run, from its files: the fetch (or its script's text, or the one file), each action's command
 type Runs = { fetch?: string; script?: [string, string]; actions: [string, string][]; stream?: boolean }
 function runsOf(files: Record<string, string>): Runs {
-  let m: any = {}
+  let m: { actions?: unknown; fetch?: unknown; script?: string; stream?: unknown } = {}
   try {
     m = JSON.parse(files['widget.json'] ?? '{}')
   } catch {}

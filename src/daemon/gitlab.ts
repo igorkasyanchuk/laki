@@ -55,7 +55,8 @@ const glab = (at: At, args: string[], timeout = 30000) => exec(at, 'glab', args,
 // a pipeline job's status as a check's: success passes; failed fails; running, pending, created (and the waits) are
 // pending; skipped and manual are skipped; canceled is cancelled (never a pass: Merge when green needs one)
 const JOB: Record<string, Check['state']> = { success: 'pass', failed: 'fail', running: 'pending', pending: 'pending', created: 'pending', preparing: 'pending', waiting_for_resource: 'pending', scheduled: 'pending', skipped: 'skip', manual: 'skip', canceled: 'cancelled' }
-export const jobsOf = (jobs: any[]): Check[] => (Array.isArray(jobs) ? jobs : []).map(j => ({ name: String(j?.name ?? '?'), state: JOB[String(j?.status)] ?? 'pending', ...(typeof j?.web_url === 'string' && { url: j.web_url }), ...(typeof j?.duration === 'number' && { took: Math.round(j.duration) }) }))
+type GlabJob = { name?: unknown; status?: unknown; web_url?: unknown; duration?: unknown } | null
+export const jobsOf = (jobs: unknown): Check[] => (Array.isArray(jobs) ? (jobs as GlabJob[]) : []).map(j => ({ name: String(j?.name ?? '?'), state: JOB[String(j?.status)] ?? 'pending', ...(typeof j?.web_url === 'string' && { url: j.web_url }), ...(typeof j?.duration === 'number' && { took: Math.round(j.duration) }) }))
 const STATE: Record<string, string> = { opened: 'OPEN', merged: 'MERGED', closed: 'CLOSED', locked: 'CLOSED' }
 
 // the workspace's MR (by its branch, or the linked one's !n) as a PR; checks from its head pipeline's jobs (100: GitLab's
@@ -120,7 +121,7 @@ export async function glabIssue(at: At, n: string) {
 // the # list's: open issues, with who is assigned (no MRs that close them: GitHub's only)
 export async function glabIssues(at: At) {
   const list = JSON.parse((await glab(at, ['issue', 'list', '--output', 'json'], 30000).catch(e => Promise.reject(new Error(glabSays(e, 'the repo'))))) || '[]')
-  return (Array.isArray(list) ? list : []).map((x: any) => ({ number: Number(x.iid), title: String(x.title ?? ''), url: String(x.web_url ?? ''), assignees: (Array.isArray(x.assignees) ? x.assignees : []).map((a: any) => String(a?.username ?? '')), prs: [] as { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[] }))
+  return (Array.isArray(list) ? (list as { iid?: unknown; title?: unknown; web_url?: unknown; assignees?: unknown }[]) : []).map(x => ({ number: Number(x.iid), title: String(x.title ?? ''), url: String(x.web_url ?? ''), assignees: (Array.isArray(x.assignees) ? (x.assignees as ({ username?: unknown } | null)[]) : []).map(a => String(a?.username ?? '')), prs: [] as { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[] }))
 }
 // Ship's last line: the branch's MR, else a new one filled from its commits
 // into the workspace's base (or the Ship sheet's); its title and description, draft and reviewers when the sheet gave them

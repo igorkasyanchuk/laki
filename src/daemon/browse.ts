@@ -11,7 +11,7 @@ import { uploadFiles } from './files.ts'
 // the agent browser (laki browser, MCP's laki_browser): a hidden window of the app's per workspace (main's), asked
 // through the newest connected app window; a page on this Mac only (main checks too). screenshot: a PNG in images/
 export const BROWSE_OPS = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload'] // console, network: #4's page log (main's agentBrowser.ts); upload: files on an <input type=file>
-const browsing = new Map<string, { done: (r: { ok: boolean; result?: any; error?: string }) => void }>()
+const browsing = new Map<string, { done: (r: { ok: boolean; result?: unknown; error?: string }) => void }>()
 // Laki AI looked at a tab, or used the agent browser (no tab: a window of its own): the app's glow over that tab's pane,
 // else its window, with Settings › General › Experimental › Laki AI's glow on (the renderer's)
 export const peek = (ws: string, tab?: string) => broadcast({ ev: 'peek', ws, tab })

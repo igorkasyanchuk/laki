@@ -176,7 +176,7 @@ const uriOf = (t?: { _meta?: { ui?: { resourceUri?: unknown }; 'ui/resourceUri'?
 function appsOf(key: string, l: Live) {
   l.apps ??= l.conn
     .then(c => c.req('tools/list'))
-    .then(r => new Map<string, string>((Array.isArray(r?.tools) ? r.tools : []).flatMap((t: any) => (uriOf(t) && typeof t.name === 'string' ? [[t.name, uriOf(t)!]] : []))))
+    .then(r => new Map<string, string>((Array.isArray(r?.tools) ? r.tools : []).flatMap((t: Parameters<typeof uriOf>[0] & { name?: unknown }) => (uriOf(t) && typeof t?.name === 'string' ? [[t.name, uriOf(t)!]] : []))))
   l.apps.catch(e => (failed.set(key, Date.now()), live.get(key) === l && live.delete(key), log(`mcp app: ${key.split('|').at(-1)}: ${(e as Error).message}`)))
   return l.apps
 }

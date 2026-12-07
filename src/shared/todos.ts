@@ -13,8 +13,8 @@ type Todo = { content?: unknown; activeForm?: unknown; step?: unknown; status?: 
 
 // what a tool call makes of the list (undefined: not a list tool, or nothing to change); claude's TaskCreate gets its id
 // from its result, so it counts after it ran (PostToolUse), the others before (PreToolUse: the list as it goes)
-export function planFrom(was: TabPlan | undefined, o: { tool: string; input?: any; result?: unknown; post: boolean }): TabPlan | undefined {
-  const inp = o.input && typeof o.input === 'object' ? o.input : {}
+export function planFrom(was: TabPlan | undefined, o: { tool: string; input?: unknown; result?: unknown; post: boolean }): TabPlan | undefined {
+  const inp = (o.input && typeof o.input === 'object' ? o.input : {}) as { todos?: unknown; plan?: unknown; subject?: unknown; taskId?: unknown; status?: unknown }
   const fresh = !was || was.stale ? [] : was.items
   if (o.tool === 'TodoWrite' && !o.post && Array.isArray(inp.todos))
     return { items: inp.todos.slice(0, MAX).map((t?: Todo) => ({ text: words(t?.content) || words(t?.activeForm), state: STATE[String(t?.status)] ?? 'todo' })).filter((t: PlanItem) => t.text) }
@@ -29,7 +29,7 @@ export function planFrom(was: TabPlan | undefined, o: { tool: string; input?: an
     const id = String(inp.taskId)
     if (!was.items.some(t => t.id === id)) return
     if (inp.status === 'deleted') return { items: was.items.filter(t => t.id !== id) }
-    return { items: was.items.map(t => (t.id === id ? { ...t, ...(STATE[inp.status] && { state: STATE[inp.status] }), ...(words(inp.subject) && { text: words(inp.subject) }) } : t)) }
+    return { items: was.items.map(t => (t.id === id ? { ...t, ...(STATE[String(inp.status)] && { state: STATE[String(inp.status)] }), ...(words(inp.subject) && { text: words(inp.subject) }) } : t)) }
   }
 }
 

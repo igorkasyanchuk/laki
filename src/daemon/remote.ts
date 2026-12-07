@@ -985,10 +985,10 @@ function challengeFor(device: string, kind: 'create' | 'get') {
   return c
 }
 // the challenge the browser signed (its clientDataJSON's), taken: used once, whatever the check says next
-function taken(r: any, device: string, kind: 'create' | 'get') {
+function taken(r: unknown, device: string, kind: 'create' | 'get') {
   let c: unknown
   try {
-    c = JSON.parse(Buffer.from(String(r?.clientDataJSON ?? ''), 'base64url').toString('utf8'))?.challenge
+    c = JSON.parse(Buffer.from(String((r as { clientDataJSON?: unknown } | null)?.clientDataJSON ?? ''), 'base64url').toString('utf8'))?.challenge
   } catch {}
   const x = typeof c === 'string' ? challenges.get(c) : undefined
   if (typeof c === 'string') challenges.delete(c)

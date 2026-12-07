@@ -14,7 +14,7 @@ export type AchGroup = (typeof ACH_GROUPS)[number]
 export type Achievement = { id: string; group: AchGroup; title: string; how: string; icon: IconName; go?: string; rpc?: string; ok?: (p: any) => boolean; page?: string; up?: (v: View) => number | string }
 
 const count = (v: View, f: (p: View['projects'][number]) => number) => v.projects.reduce((n, p) => n + f(p), 0)
-const splits = (l: unknown): number => (l && typeof l === 'object' && 'dir' in l ? 1 + splits((l as any).a) + splits((l as any).b) : 0)
+const splits = (l: unknown): number => (l && typeof l === 'object' && 'dir' in l ? (s => 1 + splits(s.a) + splits(s.b))(l as { a?: unknown; b?: unknown }) : 0)
 
 // U3: Getting started's first five are Get started's loop (panels.tsx STEPS), the same ids: App ticks one in both
 export const ACHIEVEMENTS: Achievement[] = [

@@ -3,7 +3,7 @@
 # (signed and notarized with the Developer ID in the Keychain), Linux arm64 and x64 AppImages (Docker), each one
 # smoke-tested (and the window walked first: npm run test:ui, LAKI_SKIP_UI=1 skips it, loudly; then the contact sheet against the last release's, LAKI_SKIP_SHEET=1; the memory budget after: npm run mem, LAKI_SKIP_MEM=1), then a draft release on the public releases repo (package.json's build.publish). Nothing goes live
 # until `publish`.
-#   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--skip=mac-x64,linux-x64,…] [--any-branch]
+#   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--skip=mac-x64,linux-x64,…] [--any-branch] [--fresh-install]
 #   scripts/release.sh upload <x.y.z>     upload dist/release/<x.y.z> to its draft (again, after a failed upload)
 #   scripts/release.sh publish <x.y.z>    push the tag, and the draft goes live, then the Homebrew tap follows it
 #   scripts/release.sh tap <x.y.z>        the tap's cask to a published release (again, after a failed bump)
@@ -177,12 +177,13 @@ case $1 in
   cask) [ -f "$3" ] || die "usage: scripts/release.sh cask <version> <SHA256SUMS.txt>"; cask "${2#v}" "$3" || die "no Laki-${2#v}-arm64.dmg in $3"; exit ;;
 esac
 
-BUMP=minor UPLOAD=1 ADHOC=0 SKIP= ANY=0
+BUMP=minor UPLOAD=1 ADHOC=0 SKIP= ANY=0 FRESH=0
 for a in "$@"; do
   case $a in
     --no-upload) UPLOAD=0 ;;
     --adhoc) ADHOC=1 ;;
     --any-branch) ANY=1 ;;
+    --fresh-install) FRESH=1 ;;
     --skip=*) SKIP=${a#--skip=} ;;
     -h | --help) sed -n '2,8p' "$0"; exit ;;
     -*) die "unknown option $a (--help)" ;;
@@ -248,7 +249,15 @@ fi
 echo "Releases: $REPO$([ $UPLOAD = 1 ] || echo ' (not this time: --no-upload)')"
 
 say "Checks"
-npm ci --no-audit --no-fund
+# npm ci only when package-lock.json or node changed since the last one here (node_modules/.laki-lock-sha), or
+# --fresh-install: a release after another on the same dependencies skips the reinstall
+LOCK_SHA="$(shasum -a 256 package-lock.json | cut -d' ' -f1) $(node -v)"
+if [ $FRESH = 1 ] || [ "$(cat node_modules/.laki-lock-sha 2>/dev/null)" != "$LOCK_SHA" ]; then
+  npm ci --no-audit --no-fund
+  echo "$LOCK_SHA" > node_modules/.laki-lock-sha
+else
+  echo "npm ci: skipped, package-lock.json and node as at the last one (--fresh-install runs it)"
+fi
 npm run typecheck
 # the dependency audit and Laki AI's evals run beside the tests (the registry and a model: mostly waiting), each into
 # a log of its own, read out and judged once the tests are done. bg: their pids, stopped if the tests fail
