@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { connect, fresh, pty, seen, until } from './helpers.ts'
+import { connect, fresh, pty, seen, sleep, until } from './helpers.ts'
 
 test('S1: an allowed terminal is listed with its tty, what started it and its last call; Revoke asks it again; only the window lists or revokes', async t => {
   const rig = await fresh(t)
@@ -50,5 +50,38 @@ test('S1: an allowed terminal is listed with its tty, what started it and its la
   await ended
   assert.match(out, /isn't allowed to act as you yet/)
   assert.equal(await name(), 'first')
+  app.close()
+})
+
+test("S1: a terminal not allowed yet gets nothing over /ws (no view, no event) until you allow it; Deny closes it, so does Revoke", async t => {
+  const rig = await fresh(t)
+  const app = await connect(rig)
+  const { port, token } = rig.info()
+  const cli = join(rig.home, 'ws.mjs') // a WebSocket client in a terminal of its own, with daemon.json's token
+  writeFileSync(cli, "const w = new WebSocket(process.argv[2]); w.onopen = () => console.log('open'); w.onmessage = e => console.log('ev', JSON.parse(e.data).ev); w.onclose = e => (console.log('closed', e.code), process.exit(0))")
+  const run = () => {
+    const sh = pty([process.execPath, cli, `ws://127.0.0.1:${port}/ws?token=${token}`], rig.env)
+    const c = spawn(sh.file, sh.args, { env: sh.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const o = { out: '' }
+    c.stdout.on('data', d => (o.out += d))
+    t.after(() => c.kill())
+    return o
+  }
+  const one = run()
+  let ask: any = await seen(app, (e: any) => e.ev === 'termAsk', 'it asks')
+  await until(() => /open/.test(one.out), 'its socket open')
+  await sleep(300) // nothing more comes while it waits
+  assert.doesNotMatch(one.out, /ev /, 'no view or event before you allow it')
+  await app.call('termAnswer', { req: ask.req, allow: false })
+  await until(() => /closed 4403/.test(one.out), 'denied: closed')
+  assert.doesNotMatch(one.out, /ev /)
+  const at = app.events.length
+  const two = run()
+  ask = await until(() => app.events.slice(at).find((e: any) => e.ev === 'termAsk'), 'a new terminal asks')
+  await app.call('termAnswer', { req: ask.req, allow: true })
+  await until(() => /ev state/.test(two.out), 'its view once allowed')
+  const row = ((await app.call('termList')) as any[]).find(x => x.tty === ask.tty && !x.start)
+  await app.call('termRevoke', { key: row.key })
+  await until(() => /closed 4403/.test(two.out), 'revoked: closed at once')
   app.close()
 })

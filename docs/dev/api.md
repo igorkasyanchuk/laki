@@ -912,8 +912,10 @@ you (`if (!tab) return p`). Now only two kinds of caller in no tab are you.
   `termAnswer { req, allow }` is the app's token's alone (checked in `call` before anyone is looked up; `AGENT_NO`,
   `REMOTE_NO`, `ANSWER_NO`), then `termDone { req }`. The window's card is the tool ask's (`toolLine`: *Allow this
   terminal* / *Deny*). The CLI (conn.ts `post`, a tty outside a tab) asks `termHeld` over `/rpc` a second in and prints
-  *Approve this terminal in Laki's window…*, waiting 70 s then. A WebSocket from a terminal not allowed yet gets the
-  masked view. ponytail: you can allow the wrong terminal; a native addon in Electron run as node could pass `appPeer`.
+  *Approve this terminal in Laki's window…*, waiting 70 s then. A WebSocket from a terminal not allowed yet gets nothing
+  (no view, no event, its messages held) while `termAsk` waits: Deny or no window closes it 4403. Allowed, then past
+  `TERM_IDLE`: the masked view, and in Recording mode an agent's filter (`recorded`, `isHiddenEvent`); `termRevoke`
+  closes its sockets at once (`termSocks`). ponytail: you can allow the wrong terminal; a native addon in Electron run as node could pass `appPeer`.
 - **Tests.** `test/agent-gates.test.ts` (S1): a detached child with daemon.json's token is refused `tabNew` with `cmd`,
   `settingsSet`, `answer`, `prAct` merge, `wsSet` and `appPair`; the CLI under `script` (a terminal) and the app's
   WebSocket aren't. The rig's `rpc` and `connect` use the app's token, `rig.cli` passes it as `LAKI_APP_TOKEN`.

@@ -845,7 +845,7 @@ const api = {
   flowVarSet: (p: In<typeof flowVarSet>) => flowVarSet(p), // a parked run's variable, changed before it goes on; the user's
   termAnswer: (p: In<typeof termAnswer>) => termAnswer(p), // S1: Allow this terminal / Deny, from the app's window only (call's check)
   termList: () => core.termList(), // S1: the terminals allowed (Settings › Security › Terminals), the app's window only
-  termRevoke: (p: { key?: string }) => (r => (log(`a terminal revoked: ${String(p?.key).split(':')[0]}`), r))(core.termRevoke(p?.key)), // its next call asks again
+  termRevoke: (p: { key?: string }) => (r => (log(`a terminal revoked: ${String(p?.key).split(':')[0]}`), termSocks.get(String(p?.key))?.forEach(w => w.close(4403, 'this terminal was revoked')), r))(core.termRevoke(p?.key)), // its next call asks again; its WebSockets closed
   clientAdd: (p: Parameters<typeof clientAsk>[1]) => clientAsk('add', p), // T1: a trusted client, once you say yes in Laki's window
   clientRotate: (p: Parameters<typeof clientAsk>[1]) => clientAsk('rotate', p), // a new token (its scopes too), asked the same way
   clientRm: (p: { id: string; from?: unknown }) => (c => (log(`trusted client ${c.label}: revoked`), clientLogMod.clientLogDrop(c.id), c))(clientsMod.clientRm(p.id)), // at once: no ask, it only takes away
@@ -942,6 +942,7 @@ const callerOf = async (sock: Socket, known?: Tab) => {
 // once per terminal (core.termOk: its tty and its session's leader). Calls made together share the one ask; the app's
 // windows alone see it and answer (termAnswer, the app's token). No window: refused at once, saying why
 const TERM_WAIT = () => Number(process.env.LAKI_TERM_WAIT) || 60_000
+const termSocks = new Map<string, Set<{ close: (code: number, why: string) => void }>>() // a terminal's WebSockets, by its key: closed as it's revoked
 const termAsks = new Map<string, { msg: { ev: 'termAsk'; req: string }; done: Promise<boolean>; answer: (allow: boolean) => void }>() // by the terminal's key
 const NO_TERM = "this terminal isn't allowed to act as you yet"
 async function termAsk(term: core.Term) {
@@ -2067,11 +2068,17 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       const at = `${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'}`
       return void peerOf(req.socket).then(
         p => {
-          ws.off('message', keep)
-          if (ws.readyState !== ws.OPEN) return
-          if (p.tab && core.agentCaller({ ws: p.tab.workspace, tab: p.tab.id })) return refusedWs(`${at} (an agent's tab)`), ws.close(4403, "an agent's tab: call /rpc")
-          opened(ws, device, ch, hold, p)
-          for (const [raw, binary] of early) ws.emit('message', raw, binary)
+          if (ws.readyState !== ws.OPEN) return ws.off('message', keep)
+          if (p.tab && core.agentCaller({ ws: p.tab.workspace, tab: p.tab.id })) return ws.off('message', keep), refusedWs(`${at} (an agent's tab)`), ws.close(4403, "an agent's tab: call /rpc")
+          const go = () => {
+            ws.off('message', keep)
+            if (ws.readyState !== ws.OPEN) return
+            opened(ws, device, ch, hold, p)
+            for (const [raw, binary] of early) ws.emit('message', raw, binary)
+          }
+          // S1: a terminal of its own gets nothing (no view, no events) until you allow it, as its /rpc calls wait
+          if (!p.tab && p.term && !core.termOk(p.term)) return void termAsk(p.term).then(go, (e: Error) => (ws.off('message', keep), refusedWs(`${at} (a terminal not allowed)`), ws.close(4403, e.message.slice(0, 120))))
+          go()
         },
         () => (ws.off('message', keep), refusedWs(`${at} (${core.WHO})`), ws.close(4401, core.WHO)),
       )
@@ -2087,6 +2094,8 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     let mine = app // S3: its process is known and in no agent's tab (your window, your own listener): the view's secrets go to it
     let wsTerm: core.Term | undefined // S1: a terminal of its own: the secrets only while it's allowed (Revoke, 12 hours idle: masked from the next state on)
     const mineNow = () => mine && (!wsTerm || core.termOk(wsTerm))
+    // S7 for a terminal no longer allowed (12 hours idle): Recording mode's filter as an agent's. Asked only in that mode
+    const asAgent = () => agent || (!!wsTerm && !core.termOk(wsTerm))
     const c: core.Conn = {
       id: ++clientSeq,
       ...(url.searchParams.get('patch') === '1' && { patch: true }), // P2: the renderer's (api.ts): states as patches
@@ -2102,14 +2111,15 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
         if (ws.bufferedAmount > 32 << 20) return ws.terminate()
         const isState = typeof msg === 'string' ? msg.startsWith('{"ev":"state"') : (msg as { ev?: unknown })?.ev === 'state'
         // S7: in Recording mode a private workspace's events (its turns, asks, notices, output) as its state: none
-        if (!isState && agent && core.state.settings?.recording && isHiddenEvent(typeof msg === 'string' ? JSON.parse(msg) : msg, core.state)) return
+        if (!isState && core.state.settings?.recording && asAgent() && isHiddenEvent(typeof msg === 'string' ? JSON.parse(msg) : msg, core.state)) return
         if (isState && !known) return
         if (isState) {
           const m = (typeof msg === 'string' ? JSON.parse(msg) : msg) as { ev: 'state'; view: View; snap?: Sent; json?: string }
           const yours = mineNow() // a state only: termOk per message would run on every byte of a screen
-          const needsMask = !yours || (agent && !!core.state.settings?.recording)
+          const hide = agent || (!!wsTerm && !yours) // a terminal not allowed (any more): Recording mode's view as an agent's
+          const needsMask = !yours || (hide && !!core.state.settings?.recording)
           const view = needsMask
-            ? (v => (far && v.remote ? { ...v, remote: { ...v.remote, level: remoteMod.levelOf(c.device) } } : v))((v => (yours ? v : masked(v)))(agent ? recorded(m.view) : m.view))
+            ? (v => (far && v.remote ? { ...v, remote: { ...v.remote, level: remoteMod.levelOf(c.device) } } : v))((v => (yours ? v : masked(v)))(hide ? recorded(m.view) : m.view))
             : m.view
           if (c.patch) {
             // P2: what changed since its last, as this client sees it (masked or not); the whole view first (hello)
@@ -2127,6 +2137,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
     if (app) apps.add(c)
     if (!c.remote) local.set(c, req.socket)
     if (peer) (agent = false), (mine = true), (wsTerm = peer.term), (known = true) // S1: known before it's kept (above); a terminal not allowed yet: no secrets
+    if (wsTerm) (k => (termSocks.set(k, (termSocks.get(k) ?? new Set()).add(ws)), ws.once('close', () => termSocks.get(k)?.delete(ws))))(wsTerm.key) // termRevoke closes it
     own.set(c, () => mineNow())
     core.clients.add(c)
     // the first state: whose it is is known by now (S3: yours has the secrets, and it draws it once)
