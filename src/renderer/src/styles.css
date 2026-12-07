@@ -3353,7 +3353,8 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .reader-col { max-width: 760px; margin: 0 auto; padding: 44px 20px var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
 .reader-empty { text-align: center; padding: 40px 0; }
 .rd-you { align-self: flex-end; max-width: 80%; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-xl) var(--r-xl) var(--r-s) var(--r-xl); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); white-space: pre-wrap; overflow-wrap: anywhere; }
-.rd-fold { max-height: 10lh; overflow: hidden; mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* Reader's long message, folded */
+.rd-fold { max-height: 10lh; overflow: hidden; } /* Reader's long message, folded (Reader.tsx You: measured) */
+.rd-fold[data-over] { mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* the fade only when it overflows */
 .rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }
 .rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-steps { font-variant-numeric: tabular-nums; } .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
 .rd-tool { font-size: var(--fs-2); color: var(--muted); }
@@ -4398,7 +4399,7 @@ html[data-motion='none'] .num-roll .num-out { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion='none']) { interpolate-size: allow-keywords; }
   html:not([data-motion='none']) .fold-chev { transition: rotate 250ms var(--spring); }
-  html:not([data-motion='none']) .rd-you > div { max-height: max-content; transition: max-height 250ms var(--spring); }
+  html:not([data-motion='none']) .rd-you > div:not(.rd-fold) { max-height: max-content; transition: max-height 250ms var(--spring); }
   html[data-unfold]:not([data-motion='none']) :is(.side-scroll .ws, .needs-cards, .needs-cards > .need, .help-card:popover-open) {
     transition: height 250ms var(--spring), opacity 200ms ease-out;
     overflow: clip;

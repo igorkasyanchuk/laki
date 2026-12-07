@@ -93,11 +93,13 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   const [big, setBig] = useState<{ src: string; alt: string } | null>(null) // a message's picture, large
   // U2: the AI button (App's .ai-fab-wrap, by the main area's bottom right) goes up over this box, not onto its Send;
   // --rd-dock, the box's room at the Reader's foot: Frosted floats it over the chat (looks/frosted.css)
+  const [paneW, setPaneW] = useState(0)
   const fabOver = useCallback((b: HTMLFormElement | null) => {
     const m = b?.closest<HTMLElement>('.main')
     const r = b?.closest<HTMLElement>('.reader')
     if (!b || !m || !r) return
     const set = () => {
+      setPaneW(m.clientWidth) // your long messages measure again as it changes (You); the same width: no render
       const top = b.getBoundingClientRect().top
       m.style.setProperty('--fab-over', `${Math.round(m.getBoundingClientRect().bottom - top + 10)}px`)
       r.style.setProperty('--rd-dock', `${Math.round(r.getBoundingClientRect().bottom - top)}px`)
@@ -364,7 +366,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   }, [known, tab.id])
   const line = (x: Said, i: number) => [
     x.who === 'you' ? (
-      <You key={i} i={i} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && i === said!.length - 1 ? () => (setText(x.text), box.current?.focus()) : undefined} />
+      <You key={i} i={i} width={paneW} text={x.text} stopped={x.stopped} onEdit={x.stopped && !running && i === said!.length - 1 ? () => (setText(x.text), box.current?.focus()) : undefined} />
     ) : x.who === 'new' ? (
       <div key={i} className="rd-new muted small" data-tip="The chat started over here (/clear): the agent doesn't see what's above">
         New session
@@ -782,16 +784,24 @@ export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => v
   }
 }
 
-// your message: a long one (a pasted log) folds to 10 lines under a fade, Show more opens it
-// ponytail: long by lines or length, not by measuring the wrapped text; a 1,000-character line folds even if it fits
-const longSaid = (s: string) => s.split('\n').length > 12 || s.length > 1000
+// your message: a long one (a pasted log) folds to 10 lines under a fade, Show more opens it. Long by measuring: drawn
+// with the fold's max-height, it overflows (scrollHeight past clientHeight) as wrapped at the Reader's width, measured
+// once per message and width (width: the Reader's ResizeObserver's); under 200 characters and 10 lines never measured
+const mayFold = (s: string) => s.length >= 200 || s.split('\n').length > 10
 // stopped: you stopped its turn there; onEdit: it never answered it, so Edit and resend puts it back in the box
-function You({ i, text, stopped, onEdit }: { i: number; text: string; stopped?: boolean; onEdit?: () => void }) {
+function You({ i, text, stopped, onEdit, width }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; width: number }) {
   const [open, setOpen] = useState(false)
-  const long = longSaid(text)
+  const [long, setLong] = useState(false)
+  const el = useRef<HTMLDivElement>(null)
+  const may = mayFold(text)
+  useLayoutEffect(() => {
+    const d = el.current
+    if (!may) setLong(false)
+    else if (!open && d) setLong(d.scrollHeight > d.clientHeight + 1)
+  }, [text, width, open])
   return (
     <div className="rd-you" data-i={i}>
-      <div className={long && !open ? 'rd-fold' : undefined}>{linkify(text)}</div>
+      <div ref={el} className={may && !open ? 'rd-fold' : undefined} data-over={long && !open ? '' : undefined}>{linkify(text)}</div>
       {long && (
         <button type="button" className="link rd-more" onClick={() => setOpen(o => !o)}>
           {open ? 'Show less' : 'Show more'}
