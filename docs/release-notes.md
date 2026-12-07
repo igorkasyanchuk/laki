@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.83.0 · Dec 7, 2026
 
 - Calendar: a reminder's words in a week's narrow day wrap whole, under its time when they don't fit beside it
 - Usage: a chat's answers stay its own when a fork of it is read at the same time, so they no longer show as outside Laki
