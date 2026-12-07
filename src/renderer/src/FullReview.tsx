@@ -92,7 +92,7 @@ type At = { path: string; line: DiffLine; from?: number; text: string } // the b
 type Blamed = { key: string; old?: Blame | string; new?: Blame | string } // key: the diff it was read for; a string: why there's none
 
 // U2: the review's keys, as its Keys popover lists them (the handler: onKey)
-const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous file'], [']', 'Next change'], ['[', 'Previous change'], ['v', 'Mark the file viewed'], ['b', 'Blame'], ['p', 'Pin the file to the top'], ['c', 'Comment on the line under the mouse'], ['Space', "Quick Look the file (on its row too)"], ['⌘⏎', 'Send the comments to the agent; none, every file viewed: review the next workspace']]
+const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous file'], [']', 'Next change'], ['[', 'Previous change'], ['v', 'Mark the file viewed'], ['b', 'Blame'], ['p', 'Pin the file to the top'], ['c', 'Comment on the line under the mouse'], ['Space', "Quick Look the file (on its row too)"], ['⌘⏎', 'Send the comments to the agent; none, every file viewed: review the next workspace'], ['⇧⏎', "This workspace's next step (Open PR, Push, Merge…): its Ship sheet, to look before it goes"]]
 // next: the workspace to review after this one (shared/nextStep.ts reviewQueue: App's), its bar once every file is viewed
 // (asked only then: the queue walks every workspace)
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
@@ -631,13 +631,14 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     const t = e.target as HTMLElement | null
     if (e.defaultPrevented || e.altKey || e.ctrlKey || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || document.querySelector('.overlay, .ask-overlay, .menu, .settings-page')) return
     if (e.metaKey) return void (e.key === 'Enter' && api.agents[0] && (e.preventDefault(), send(api.agents[0].id)))
-    if (e.shiftKey) return
+    if (e.shiftKey) return void (e.key === 'Enter' && keyDo('⇧⏎') && e.preventDefault())
     const k = e.key.toLowerCase()
     if (k.length === 1 && keyDo(k)) e.preventDefault()
   }
   // a key's action (REVIEW_KEYS), from the key or its row in the Keys menu: false when it did nothing
   const keyDo = (k: string): boolean => {
     if (k === 'Space') return (p => !!p && !!api.look && files.find(f => f.path === p)?.status[0] !== 'D' && (api.look(p), true))(hereNow()) // the Keys menu's: the file in view
+    if (k === '⇧⏎') return !!prim && (prim.run(), true) // the Ship sheet only: it asks before anything goes
     if (k === '⌘⏎') return fresh.length ? !!api.agents[0] && (send(api.agents[0].id), true) : !!goNext.current && (goNext.current(), true) // comments wait: never past them (reviewNext's data-go)
     const here = 'jkvbpc'.includes(k) ? hereNow() : undefined // only the keys about the file in view look now
     const i = listed.findIndex(f => f.path === here)
@@ -661,7 +662,9 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
     return () => window.removeEventListener('keydown', f)
   }, [])
   const nx = d && nViewed === files.length ? next?.() : undefined
-  const prim = d && files.length && nViewed === files.length ? primary?.() : undefined // every file viewed: what's next for this one
+  const allViewed = files.length > 0 && nViewed === files.length
+  // what's next for this one (Open PR, Push, Merge…: its Ship sheet), in the head always; the bar under it once all are viewed
+  const prim = d && files.length ? primary?.() : undefined
   const goNext = useRef(nx?.go)
   goNext.current = nx?.go
   useEffect(() => {
@@ -787,6 +790,12 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
             <IconButton icon="expand" title={unread.length && unread.length < listed.length ? 'Expand all but the viewed ones' : 'Expand all'} onClick={() => setShown(unread.length ? unread : listed.map(f => f.path), true)} />
           )}
           <SplitToggle s={sp} />
+          {prim && ( // reachable before every file is viewed: plain with how far you got, the primary once all are
+            <button type="button" className={`${allViewed ? 'primary ' : ''}sm fr-prim`} onClick={prim.run} data-tip={`${allViewed ? 'Every file viewed' : `${files.length - nViewed} not viewed yet`}: its Ship sheet (⇧⏎)`}>
+              {prim.label}
+              {!allViewed && <span className="fr-prim-n">{nViewed}/{files.length}</span>}
+            </button>
+          )}
           {pr && <IconButton icon="github" title="Files changed, on GitHub" onClick={() => onOpen(`${pr.url}/files`)} />}
           <IconButton icon="refresh" title="Refresh" onClick={reload} />
         </div>
@@ -1271,7 +1280,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           </>
         )}
       </div>
-      {(nx || prim || (files.length > 0 && nViewed === files.length && (!!conflicts || !!pr?.conflict || fresh.length > 0))) && (
+      {allViewed && (nx || prim || !!conflicts || !!pr?.conflict || fresh.length > 0) && (
         // every file viewed (or none changed): this one's Ship primary (Open PR, Push to PR, Merge…), and the next one to
         // review, ⌘⏎ (keydown.ts reviewNext) unless comments wait to go
         <div className="fr-next" data-go={fresh.length || !nx ? undefined : ''} role="status">

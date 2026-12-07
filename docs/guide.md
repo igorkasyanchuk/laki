@@ -2693,6 +2693,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⇧A (a Needs you card focused) | Allow all (it lists each first) |
 | ⌘G | the workspace's next step (first in its ⋯) |
 | ⌘⏎ | in the Review tab with every file viewed: the next workspace to review (its bar at the bottom; with comments waiting, ⌘⏎ sends them first) |
+| ⇧⏎ | in the Review tab: this workspace's next step (Open PR, Push, Merge…), its Ship sheet; also the head's button, with how many files you viewed until all are |
 | ⌘⇧F | filter the sidebar: its box gets the keys (again in the box: closed) |
 | ⌥⌘F | search chats: what you and your agents said, in every workspace |
 | ⌥⌘↑ / ⌥⌘↓ | in the Reader: your previous / next prompt (also its faint ▲▼ at the right, once you've sent two) |

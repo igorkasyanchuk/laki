@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The Review tab's next step (Open PR, Push, Merge…) is in its head from the start, with how many files you viewed, and ⇧⏎ opens it
 - `laki split <ws> --apply` and Ship's *Split into stack…* turn a big diff into stacked workspaces, a layer each, each one commit on the one below and the last the same as yours
 - The empty window of a new install shows only the welcome: no tab bar over it
 - A deleted workspace restored from the trash brings its agents back as they were: model, effort, mode, sandbox, fast, the Reader draft, and their queue, held until *Resume queue*; the Delete dialog says a submodule's changes aren't kept
