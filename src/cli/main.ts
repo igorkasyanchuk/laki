@@ -1,12 +1,13 @@
 // laki: the command line for the daemon. `laki hook <state>` is hook.ts: it never fails or blocks the agent for more
 // than a second.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, watch, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { alive, daemonScript, ensureDaemon, inTab, NO_START, rpc, rpcAny } from '../shared/conn.ts'
-import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
+import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
+import { diagRedact } from '../shared/secrets.ts'
+import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -97,6 +98,9 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'show' && (a === '--open' || a === '--title')) a === '--open' ? opens.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki show's only
   else if (!textOnly && ['preset', 'presets'].includes(args[0]) && ['--agent', '--args', '--account', '--env', '--system'].includes(a)) a === '--env' ? envs.push(argv[++i] ?? '') : (flags[k] = argv[++i] ?? '') // laki preset's only
   else if (!textOnly && ['widget', 'widgets'].includes(args[0]) && args[1] === 'logs' && (a === '-n' || a === '-f')) flags[k] = a === '-n' ? (argv[++i] ?? '') : true // laki widget logs' only: elsewhere they're words
+  else if (!textOnly && args[0] === 'logs' && ['-n', '-f', '--app', '--grep'].includes(a)) flags[k] = a === '-n' || a === '--grep' ? (argv[++i] ?? '') : true // laki logs' only
+  else if (!textOnly && args[0] === 'path' && a === '--storage') flags.storage = true // laki path's only
+  else if (!textOnly && args[0] === 'search' && a === '--in') flags.in = argv[++i] ?? '' // laki search's kinds
   else if (!textOnly && args[0] !== 'hook' && a.startsWith('-') && (VALUED.has(k) || BOOL.has(k))) flags[k] = VALUED.has(k) ? (argv[++i] ?? '') : true
   else args.push(!args.length && (a === 'ext' || a === 'exts') ? 'widget' : a) // U9: laki ext is laki widget
 }
@@ -104,6 +108,86 @@ const json = !!flags.json
 // all of stdin as text (decoded whole: a character split across chunks stays one)
 const stdinText = () => new Promise<string>(r => { const b: Buffer[] = []; process.stdin.on('data', d => b.push(Buffer.from(d))).on('end', () => r(Buffer.concat(b).toString('utf8'))).on('error', () => r(Buffer.concat(b).toString('utf8'))) })
 const out = (v: unknown, text?: string) => console.log(json || text === undefined ? JSON.stringify(v, null, 2) : text)
+
+// laki logs: the end of <data>/daemon.log (--app: app.log, the app's own), each line redacted as Copy diagnostics is
+// (shared/secrets.ts diagRedact); -n lines (100), --grep a word in them (any case), -f follows it (fs.watch on its folder
+// and its size every second: a rotation starts it again from 0). Read from the file: no daemon needed, none started.
+// Yours: an agent has no business in the daemon's log
+async function logs() {
+  if (inTab()) throw new Error("laki logs: the daemon's log is the user's, not from an agent's tab")
+  const name = flags.app ? 'app.log' : 'daemon.log'
+  const file = join(dataDir(), name)
+  const n = Math.max(1, Math.min(10_000, Math.floor(Number(flags.n)) || 100))
+  const word = typeof flags.grep === 'string' ? flags.grep.toLowerCase() : ''
+  const homes = [...new Set([homedir(), (() => { try { return realpathSync(homedir()) } catch { return homedir() } })()])]
+  const shown = (ls: string[]) => ls.filter(l => !word || l.toLowerCase().includes(word)).map(l => diagRedact(l, homes))
+  const end = logTail(file, word ? 100_000 : n)
+  if (/^\((none)\)$/.test(end) && !flags.f) throw new Error(`no ${name} yet in ${dataDir()}`)
+  const first = /^\((none|empty)\)$/.test(end) ? [] : shown(end.split('\n')).slice(-n)
+  if (first.length) console.log(first.join('\n'))
+  if (!flags.f) return
+  const st = () => statSync(file, { throwIfNoEntry: false })
+  let ino = st()?.ino
+  let at = st()?.size ?? 0
+  let part = ''
+  const read = () => {
+    const s = st()
+    if (!s) return
+    if (s.ino !== ino || s.size < at) (ino = s.ino), (at = 0), (part = '') // rotated or cut: its new start
+    if (s.size === at) return
+    const fd = openSync(file, 'r')
+    try {
+      const buf = Buffer.alloc(Math.min(s.size - at, 4 << 20))
+      at += readSync(fd, buf, 0, buf.length, at)
+      const ls = (part + buf.toString('utf8')).split('\n')
+      part = ls.pop() ?? ''
+      const out = shown(ls)
+      if (out.length) console.log(out.join('\n'))
+    } finally {
+      closeSync(fd)
+    }
+  }
+  try {
+    watch(dataDir(), (_, f) => f === name && read())
+  } catch {}
+  setInterval(read, 1000)
+  await new Promise(() => {}) // until Ctrl-C
+}
+
+// laki search <words> [--in chats,notes,specs,diffs]: Search everywhere (the daemon's omniSearch), a line a hit: its
+// kind, where, when or file:line, a few of its words, and a laki:// link where one opens it (a chat's tab, a diff's
+// workspace). A kind cut by time is asked once more with the longer wait, as the window does. The user's: from an
+// agent's tab the daemon refuses it (gates.ts), and that's said
+async function search(q: string) {
+  if (!q.trim()) throw new Error('usage: laki search <words> [--in chats,notes,specs,diffs] [--json]')
+  const KINDS: Record<string, OmniKind> = { chats: 'chat', chat: 'chat', notes: 'note', note: 'note', specs: 'spec', spec: 'spec', diffs: 'diff', diff: 'diff' }
+  const asked = list(flags.in)
+  const bad = asked.filter(k => !KINDS[k])
+  if (bad.length) throw new Error(`--in ${bad.join(',')}? chats, notes, specs or diffs`)
+  const kinds = asked.length ? [...new Set(asked.map(k => KINDS[k]))] : undefined
+  let r = await rpc('omniSearch', { q, ...(kinds && { kinds }), from: caller() })
+  if (r.late?.length) {
+    const late = r.late
+    const again = await rpc('omniSearch', { q, kinds: late, wait: 3000, from: caller() })
+    r = { ...again, hits: [...r.hits.filter(h => !late.includes(h.kind)), ...again.hits], more: [...new Set([...(r.more ?? []), ...(again.more ?? [])])] }
+  }
+  if (json) return out(r)
+  const v: View = await rpc('state')
+  const wsName = (id: string) => (w => w?.name ?? w?.id ?? id)(v.workspaces.find(w => w.id === id))
+  const day = (at?: number) => (at ? new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '')
+  const line = (h: OmniHit) =>
+    h.kind === 'chat'
+      ? [`chat  ${wsName(h.chat.ws)} › ${h.chat.name}  ${day(h.chat.at)}  ${h.chat.who}: ${h.chat.text}`, `laki://ws/${encodeURIComponent(h.chat.ws)}${h.chat.tab ? `?tab=${encodeURIComponent(h.chat.tab)}` : ''}`]
+      : h.kind === 'note'
+        ? [`note  ${h.title}  ${day(h.at)}  ${h.text}`]
+        : h.kind === 'spec'
+          ? [`spec  ${v.projects.find(p => p.id === h.project)?.name ?? h.project} › ${h.title}  ${day(h.at)}  ${h.text}`]
+          : [`diff  ${wsName(h.ws)}  ${h.path}${h.line ? `:${h.line}` : ''}${h.gone ? ' (taken out)' : ''}  ${h.text}`, `laki://ws/${encodeURIComponent(h.ws)}`]
+  if (!r.hits.length) return console.log(`nothing found for ${q}`)
+  console.log(r.hits.map(h => line(h).map((x, i) => (i ? `  ${x}` : x.trimEnd())).join('\n')).join('\n'))
+  if (r.more?.length) console.log(`more ${r.more.join(', ')} hits than shown: in the app, ⌥⌘F`)
+  if (r.late?.length) console.log(`${r.late.join(', ')}: not all searched in time${r.diffs ? ` (${r.diffs.searched} of ${r.diffs.of} worktrees)` : ''}`)
+}
 
 // laki flow check [file.md… | folder]: each workflow file read and checked as Laki does (parse, then check), with no
 // daemon, so a repo's hook or CI can run it; none given: ./.laki/workflows, a folder its *.md. Exit 1 on any problem.
@@ -398,6 +482,8 @@ async function main() {
     }
     case 'mcp':
       return mcp(rest.includes('--all')) // starts the daemon at its first tool call: stdout is the protocol's; --all: every tool listed
+    case 'logs':
+      return logs()
     case 'version': {
       // A9: this CLI's (no daemon started); a running daemon's too, and a note when it isn't this one
       const d = (await alive()) ? await rpc<{ version?: string; api?: number }>('ping', { caps: true }).catch(() => undefined) : undefined
@@ -1060,6 +1146,25 @@ async function main() {
       const d = await rpc('diff', { ws: rest[0], uncommitted: !!flags.uncommitted }) // --uncommitted: against HEAD
       return out(d, d.diff)
     }
+    case 'path': {
+      // a workspace's folder (--storage: its storage folder), a line and nothing else, for cd "$(laki path fix-login)";
+      // by its id or the start of one (as laki diff), . a Laki tab's own. A host's or a codespace's: --json only (host:path)
+      const ref = !rest[0] || rest[0] === '.' ? process.env.LAKI_WORKSPACE : rest[0]
+      if (!ref) throw new Error(rest[0] === '.' ? 'laki path .: only in a Laki tab ($LAKI_WORKSPACE): name the workspace' : 'usage: laki path <ws|.> [--storage]')
+      const v: View = await rpc('state')
+      const some = v.workspaces.filter(w => w.id.startsWith(ref))
+      const w = v.workspaces.find(x => x.id === ref) ?? (some.length > 1 ? undefined : some[0])
+      if (!w) throw new Error(some.length > 1 ? `${ref} matches ${some.length} workspaces` : `no workspace ${ref}`)
+      const at = flags.storage ? w.storage : w.path
+      if (!at) throw new Error(`${w.id} has no storage folder yet (its first tab makes it)`)
+      if (w.host) {
+        if (json) return out({ ws: w.id, host: w.host, path: `${w.host}:${at}` })
+        throw new Error(`${w.id} is on ${w.host}, not this Mac: laki path ${rest[0] ?? '.'}${flags.storage ? ' --storage' : ''} --json says host:path`)
+      }
+      return out({ ws: w.id, path: at }, at)
+    }
+    case 'search':
+      return search(rest.join(' '))
     case 'split': {
       // X9: only the plan is built: its diff as a stack of layers, each on the ones before it
       if (!flags.dry) throw new Error('laki split <workspace> --dry shows the plan; the split itself is not built yet')

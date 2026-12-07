@@ -45,6 +45,7 @@ import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { redact, transcriptOf } from './share.ts'
+import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { envRestore, envRetry, envScrub, envUnread } from './envKeys.ts'
 import { keysHeld, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
@@ -5335,21 +5336,9 @@ async function ptyState() {
   return `${on ? 'on' : 'off'}; running, pid ${ptyPid()}, protocol ${ptyVersion()} (this Laki's ${PTY_PROTO}), ${kept} terminals kept${ptyWhy() ? `; ${ptyWhy()}` : ''}`
 }
 // a file's last n lines (of its last 512 KB: a log rotates at 10 MB)
-// R6: never in the diagnostics: your home folder (~), a token or key (share.ts' shapes), an env value (NAME=value), the
-// password or token before a remote URL's @, a prompt (JSON's prompt/text/message, --prompt's, an alert's words).
-// ponytail: shapes, as share.ts' redact: a prompt logged some other way stays
-export function diagRedact(t: string) {
-  let s = t
-  for (const h of new Set([homedir(), (() => { try { return realpathSync(homedir()) } catch { return homedir() } })()])) if (h.length > 1) s = s.split(h).join('~')
-  s = redact(s)
-  s = s.replace(/\b[0-9a-f]{48,}\b/gi, '••••') // Laki's own tokens (32 bytes in hex): longer than a commit's 40
-  s = s.replace(/\b([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/@'"<>]{1,256}@/gi, '$1••••@')
-  s = s.replace(/\b([A-Z][A-Z0-9_]{1,63})=(?:"[^"\n]*"|'[^'\n]*'|[^\s"',}]+)/g, '$1=••••')
-  s = s.replace(/("(?:prompt|text|ask|message|note|said|input|data)"\s*:\s*)"(?:[^"\\\n]|\\.)*"/g, '$1"••••"')
-  s = s.replace(/(--prompt[= ])(?:"[^"\n]*"|\S+)/g, '$1••••')
-  s = s.replace(/^(\S+ (?:alert|notice) [^\n:]*: ).+$/gm, '$1••••')
-  return s
-}
+// R6: the diagnostics redacted (shared/secrets.ts diagRedact), your home folder as ~ (its real path too)
+const homes = () => [...new Set([homedir(), (() => { try { return realpathSync(homedir()) } catch { return homedir() } })()])]
+export const diagRedact = (t: string) => redactDiag(t, homes())
 // R6: the daemon's uncaught errors (main.ts' process handlers): counted, the last one's first line, in the view's trouble
 let trouble: View['trouble']
 // ponytail: a view pushed only if the error before was 5 s ago or more: one thrown by changed()'s own view() would otherwise

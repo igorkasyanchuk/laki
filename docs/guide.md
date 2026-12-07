@@ -3585,6 +3585,9 @@ laki notice "fix-login is ready" --to fix-login         # a card in Laki's windo
 laki screen fix-the-login/claude
 laki split [fix-the-login] --dry   # (in a Laki tab: its own workspace) a plan to split its diff into a stack of small ones: up to 5 layers by imports (each builds on the ones before), docs and config first, tests last, none under 40 changed lines; nothing is changed (the split itself isn't built yet)
 laki diff fix-the-login [--uncommitted] | run fix-the-login | ship fix-the-login -m "Fix redirect"
+cd "$(laki path fix-the-login)"                         # its folder, one line (--storage: its storage folder; . a Laki tab's own)
+laki search rounding error --in chats,diffs             # Search everywhere: a line a hit and its laki:// link (yours: not from an agent's tab)
+laki logs -n 50 -f --grep webhook                       # the daemon's log (--app: the app's), redacted; no daemon needed
 laki run fix-the-login test                             # the project's test script (lint, format, deploy, setup) in its tab
 laki screen shot                                        # the booted iOS Simulator's screen: a PNG's path
 laki screen shot Safari | windows                       # an app's frontmost window | the windows open

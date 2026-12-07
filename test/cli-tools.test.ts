@@ -132,7 +132,7 @@ test('R6: laki doctor --bundle', async t => {
   assert.match(r.out, /node \d+\.\d+/)
   assert.match(r.out, /^claude 2\.1\.200$/m, "each agent's version")
   assert.match(r.out, /^1 projects, 0 workspaces/m)
-  assert.match(r.out, /^## Doctor\n✓ git$/m)
+  assert.match(r.out, /^## Doctor\n✓ PATH from .*\n✓ git$/m) // where its PATH came from, first
   assert.match(r.out, /opened ~\/code\/app/, 'the home folder as ~')
   assert.match(r.out, /at ~\/x\.js/, "app.log's too")
   for (const x of [rig.home, realpathSync(rig.home), ...secrets]) assert.ok(!r.out.includes(x), `no ${x} in:\n${r.out}`)
@@ -264,4 +264,42 @@ test('laki skills audit: every agent\'s skills read only (size, ~tokens), large 
   const text = await rig.cli('skills', 'audit')
   assert.match(text.out, /claude\s+huge\s+[\d.]+ KB\s+~\s*\d+ tokens .*\(large, only Claude Code\)/)
   assert.equal((await rig.cli('skills')).code, 1, 'skills alone: its usage')
+})
+
+test("laki path, search and logs: a worktree's folder, a note found (refused from an agent's tab), the log's end redacted", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'paths' })
+  const tab = await until(async () => rig.tab(ws.id), 'its agent')
+  let r = await rig.cli('path', ws.id)
+  assert.deepEqual([r.code, r.out], [0, `${ws.path}\n`])
+  assert.equal((await rig.cli('path', 'pat')).out, `${ws.path}\n`, 'the start of its id')
+  const storage = await until(async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)?.storage, 'its storage folder')
+  assert.equal((await rig.cli('path', ws.id, '--storage')).out, `${storage}\n`)
+  r = await rig.cli('path', 'nope')
+  assert.deepEqual([r.code, r.err], [1, 'laki: no workspace nope\n'])
+  // search: a note's words, then its kind alone as JSON; an unknown kind
+  const note = await rig.rpc('noteNew', { title: 'Wombatique plan' })
+  await rig.rpc('noteSave', { id: note.id, md: 'the wombatique fix' })
+  r = await rig.cli('search', 'wombatique')
+  assert.match(r.out, /^note {2}Wombatique plan {2}\d/m) // when
+  assert.deepEqual(JSON.parse((await rig.cli('search', 'WOMBATIQUE', '--in', 'notes', '--json')).out).hits.map((h: { kind: string }) => h.kind), ['note'])
+  assert.match((await rig.cli('search', 'x', '--in', 'nope')).err, /--in nope\? chats, notes, specs or diffs/)
+  // the log: a line written to daemon.log, Laki's token shape in it masked; --grep, any case
+  appendFileSync(join(rig.env.LAKI_HOME!, 'daemon.log'), `a zorblax line with ${'0123456789abcdef'.repeat(4)} in it\n`)
+  r = await rig.cli('logs', '-n', '5')
+  assert.equal(r.code, 0)
+  assert.ok(r.out.trimEnd().split('\n').length <= 5, r.out)
+  assert.match(r.out, /a zorblax line with •••• in it/)
+  assert.doesNotMatch(r.out, /0123456789abcdef/)
+  assert.equal((await rig.cli('logs', '--grep', 'ZORBLAX')).out, 'a zorblax line with •••• in it\n')
+  // from an agent's tab: both refused
+  const was = { ...rig.env }
+  t.after(() => Object.assign(rig.env, { LAKI_WORKSPACE: was.LAKI_WORKSPACE, LAKI_TAB: was.LAKI_TAB }))
+  Object.assign(rig.env, { LAKI_WORKSPACE: ws.id, LAKI_TAB: tab.id })
+  r = await rig.cli('search', 'wombatique')
+  assert.equal(r.code, 1)
+  assert.match(r.err, /search the user's chats, notes, specs/)
+  r = await rig.cli('logs')
+  assert.deepEqual([r.code, r.err], [1, "laki: laki logs: the daemon's log is the user's, not from an agent's tab\n"])
 })

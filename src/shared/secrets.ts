@@ -81,3 +81,19 @@ function maskOf(vals: string[]) {
   return masks.re
 }
 export const valuesMasked = (text: string, vals: string[]) => (re => (re && text ? text.replace(re, '••••') : text))(maskOf(vals))
+// R6: never in the diagnostics (core.ts' bundle, laki logs): a home folder (~; homes: its path and real path), a token or
+// key (SECRETS' shapes), an env value (NAME=value), the password or token before a remote URL's @, a prompt (JSON's
+// prompt/text/message, --prompt's, an alert's words). ponytail: shapes, as share.ts' redact: a prompt logged some other
+// way stays
+export function diagRedact(t: string, homes: string[] = []) {
+  let s = t
+  for (const h of homes) if (h.length > 1) s = s.split(h).join('~')
+  s = SECRETS.reduce((x, [re, to]) => x.replace(re, to), s)
+  s = s.replace(/\b[0-9a-f]{48,}\b/gi, '••••') // Laki's own tokens (32 bytes in hex): longer than a commit's 40
+  s = s.replace(/\b([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/@'"<>]{1,256}@/gi, '$1••••@')
+  s = s.replace(/\b([A-Z][A-Z0-9_]{1,63})=(?:"[^"\n]*"|'[^'\n]*'|[^\s"',}]+)/g, '$1=••••')
+  s = s.replace(/("(?:prompt|text|ask|message|note|said|input|data)"\s*:\s*)"(?:[^"\\\n]|\\.)*"/g, '$1"••••"')
+  s = s.replace(/(--prompt[= ])(?:"[^"\n]*"|\S+)/g, '$1••••')
+  s = s.replace(/^(\S+ (?:alert|notice) [^\n:]*: ).+$/gm, '$1••••')
+  return s
+}

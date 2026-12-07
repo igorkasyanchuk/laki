@@ -91,6 +91,9 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki diff <ws> [--uncommitted] | run <ws> [test|lint|format|deploy|setup] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--reviewer a,org/team] [--files a,b] [--force] [--allow-secrets] [--proof|--no-proof] [--walk]
                                               diff: against its base (--uncommitted: only what isn't committed);
                                               run: the run script (a dev server), or that script in a tab of its own
+  laki path <ws|.> [--storage] [--json]       the workspace's folder (--storage: its storage folder), one line: cd "$(laki path fix-login)"
+  laki search <words> [--in chats,notes,specs,diffs] [--json]   Search everywhere: a line a hit (where, when or file:line, its words) and its laki:// link
+  laki logs [-n 100] [-f] [--app] [--grep <word>]   the end of the daemon's log (--app: the app's), redacted; -f follows it (no daemon needed; yours only)
   laki browser [<ws>] open [url|/path] | screenshot | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>
   laki browser [<ws>] upload <css> <file>…    files from the workspace (or its artifacts) on an <input type=file>
@@ -548,6 +551,28 @@ the daemon (an open app quits). Your repos stay. Then move Laki to the Trash (a 
   laki uninstall
   laki uninstall --yes --data`,
   diff: `Prints the workspace's changes against its base (what ship would put in a PR).`,
+  path: `Prints the workspace's folder (its worktree, or a local one's own folder), one line and nothing else; --storage:
+its storage folder ($LAKI_STORAGE_FOLDER: the files its agents keep for you). The workspace by its id or the start of
+one, as laki diff takes it; . is a Laki tab's own. One on an SSH host or in a codespace isn't on this Mac: it exits 1,
+and --json says host:path.
+
+  cd "$(laki path fix-login)"
+  open "$(laki path . --storage)"`,
+  search: `Search everywhere (⌥⌘F in the app): your agents' chats, Notes, Specs & Brainstorms and each live worktree's
+changes (new files too), every word found, any case. A line a hit: its kind, where (workspace › tab, a note's or spec's
+title), when or file:line, a few of its words; then its laki:// link where one opens it (a chat's tab, a diff's
+workspace: ⌘-click it in a terminal). --in: only those kinds. A kind not all searched in time is asked once more with
+a longer wait, as the app does. Recording mode leaves Private projects out. Yours only: refused from an agent's tab.
+
+  laki search rounding error
+  laki search "flaky test" --in chats,diffs --json | jq '.hits[] | .kind'`,
+  logs: `Prints the end of Laki's daemon log (--app: the app's own, app.log), each line redacted as Help › Copy
+diagnostics is: your home folder as ~, tokens and keys, env values, prompts. -n: how many lines (100); --grep: only
+lines with that word, any case; -f: then follows it until Ctrl-C (a rotation starts it again from the top). Read from
+the file in Laki's data folder: no daemon needed, none started. Yours only: refused from an agent's tab.
+
+  laki logs -n 30
+  laki logs -f --grep webhook`,
   archive: `Archives the workspace: its worktree goes, its branch stays (laki restore brings it back). With uncommitted work it stops and exits 1: commit first (--force archives anyway, the uncommitted files kept for restore; local projects). An extension's gate may hold it: the reasons are printed and it exits 1; --force does it anyway (the user only: refused in an agent's tab).
 
   laki archive a1b2`,
