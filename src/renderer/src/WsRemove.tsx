@@ -59,8 +59,9 @@ export function wsRemoveOf(r: WsRemoveIn) {
   // and what git status doesn't count (the daemon's `unsaved`): uncommitted work inside a submodule, ignored files your
   // checkout hasn't got the same. Archive's second question (wsArchive's { dirty }) lists them too
   const few = (a: string[]) => `${a.slice(0, 3).join(', ')}${a.length > 3 ? ` and ${a.length - 3} more` : ''}`
-  const peekFacts = (pk: Peek, kept = false): Fact[] => [
-    ...(pk.subs ? [{ label: 'Submodules', icon: 'gitBranch', tone: kept ? 'warn' : 'bad', value: `${few(pk.subs)}: uncommitted work, ${kept ? 'kept in the stopped codespace' : 'lost'}` } as Fact] : []),
+  // trashed: Keep deleted workspaces is on for it, which keeps the worktree's files, never a submodule's own changes
+  const peekFacts = (pk: Peek, kept = false, trashed = false): Fact[] => [
+    ...(pk.subs ? [{ label: 'Submodules', icon: 'gitBranch', tone: kept ? 'warn' : 'bad', value: `${few(pk.subs)}: uncommitted work, ${kept ? 'kept in the stopped codespace' : trashed ? "lost: Deleted workspaces doesn't keep a submodule's changes" : 'lost'}` } as Fact] : []),
     ...(pk.ignored ? [{ label: 'Ignored files', icon: 'files', tone: kept ? 'warn' : 'bad', value: `${few(pk.ignored)}: not in your checkout, ${kept ? 'kept in the stopped codespace' : 'lost'}` } as Fact] : []),
   ]
   const peekWs = async (w: WorkspaceView): Promise<Peek> => (hasCap(view, 'ws.peek') ? await Promise.race([api.call<Peek>('wsPeek', { id: w.id }).catch(() => ({})), new Promise<Peek>(r => setTimeout(() => r({}), 1500))]) : {})
@@ -87,7 +88,7 @@ export function wsRemoveOf(r: WsRemoveIn) {
     const kept = trash && !away ? `kept ${trash} days: Undo, or Settings › Resources › Deleted workspaces` : ''
     if (pk.dirty !== undefined) facts.push({ label: 'Changes', icon: 'changes', tone: pk.dirty ? (stops || kept ? 'warn' : 'bad') : 'ok', value: pk.dirty ? `${n(pk.dirty, 'uncommitted file')}${pk.files?.length ? ` (${few(pk.files)})` : ''}: ${stops ? 'kept in the stopped codespace' : kept || 'lost'}` : 'none uncommitted' })
     if (trash && away && (pk.dirty || pk.unpushed)) facts.push({ label: 'Not kept', icon: 'trash', tone: 'warn', value: `${w.host ? `on ${w.host}` : 'in a codespace'}: nothing goes to Deleted workspaces, there's no Undo` })
-    facts.push(...peekFacts(pk, stops))
+    facts.push(...peekFacts(pk, stops, !!kept))
     if (pk.ahead) facts.push({ label: 'Commits', icon: 'gitCommit', tone: pk.unpushed ? 'warn' : 'ok', value: `${n(pk.ahead, 'commit')} not in ${w.base}${pk.unpushed ? `, ${pk.unpushed} not pushed` : ', all pushed'} (on the branch)` })
     if (pr) facts.push({ label: pr.forge === 'gitlab' ? 'MR' : 'PR', icon: merged ? 'gitMerge' : 'pr', pr: prState(pr), chip: merged ? 'Merged' : pr.draft && open ? 'Draft' : open ? 'Open' : 'Closed', value: `${prNo(pr)}${pr.title ? ` · ${pr.title}` : ''} (stays on ${forgeName(pr)})` })
     if (pr?.author) facts.push({ label: 'Author', icon: 'user', value: `${pr.author}${pr.mine ? ' (you)' : ''}` })

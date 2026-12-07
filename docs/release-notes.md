@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The empty window of a new install shows only the welcome: no tab bar over it
+- A deleted workspace restored from the trash brings its agents back as they were: model, effort, mode, sandbox, fast, the Reader draft, and their queue, held until *Resume queue*; the Delete dialog says a submodule's changes aren't kept
 - Linux: a project's own extensions still go and come back as you switch to a branch without them and back, when its `.laki` folder was deleted and made again
 
 ## 0.83.0 · Dec 7, 2026

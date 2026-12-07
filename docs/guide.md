@@ -3124,7 +3124,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   General › Storage: 7 to 90 days, 30 by default, or Off): the delete's toast has *Undo*, and Settings › Resources ›
   *Deleted workspaces* lists them with *Restore* (the worktree again on its branch, the files back; the branch made again
   if it was deleted since), *Delete* and *Delete all*. Kept in the project's repo (`refs/laki/trash/<id>`), not on SSH
-  hosts or codespaces (the Delete dialog says so). Its tabs don't come back: start an agent in it.
+  hosts or codespaces (the Delete dialog says so), and not a submodule's own changes (the Delete dialog says so too).
+  Its agent tabs come back asleep, with their chat, model, effort, mode, sandbox and fast as they were, their Reader draft,
+  and their queue held: nothing is sent until you press *Resume queue*.
   An HTML or Markdown file opens in a viewer over the app (*Open HTML and Markdown artifacts*: *In Laki*, the default, or
   *In the browser*): HTML sandboxed, its scripts run and the CSS and pictures beside it load, it can’t read Laki or your files; Markdown
   rendered. It loads scripts, styles and fonts from cdnjs, jsDelivr and unpkg (Chart.js and the like work), and nothing

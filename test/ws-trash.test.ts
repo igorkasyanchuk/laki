@@ -115,3 +115,27 @@ test("trash: git can't keep a dirty worktree's files (its ref can't be written):
   assert.equal((await rig.rpc('wsRm', { id: ws.id, allowLose: true }))?.trashed, undefined)
   assert.ok(!existsSync(ws.path), 'its folder went')
 })
+
+test("trash: Restore keeps a tab's model, mode, queue and draft; its queue comes back held, nothing sent as it wakes", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'ctx', model: 'opus', perm: 'plan' })
+  const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat id')
+  await rig.rpc('queueSet', { tab: tab.id, queue: ['next one', 'then this'], was: [] })
+  await rig.rpc('tabDraft', { tab: tab.id, text: 'half typed' })
+  writeFileSync(join(ws.path, 'wip.txt'), 'wip\n')
+  assert.equal((await rig.rpc('wsRm', { id: ws.id })).trashed, true)
+  const kept = (await rig.rpc('wsTrashList')).find((r: any) => r.id === ws.id).tabs[0]
+  assert.deepEqual([kept.model, kept.perm, kept.queue, kept.draft], ['opus', 'plan', ['next one', 'then this'], 'half typed'])
+  const back = await rig.rpc('wsTrashRestore', { id: ws.id })
+  const t2 = (await rig.rpc('state')).tabs.find((x: any) => x.workspace === back.id)
+  assert.deepEqual([t2.model, t2.perm, t2.queue, t2.queueHeld], ['opus', 'plan', ['next one', 'then this'], true])
+  assert.equal((await rig.rpc('tabDraft', { tab: t2.id })).text, 'half typed')
+  const runs = () => rig.fakeLog().filter(l => l.bin === 'claude')
+  const before = runs().length
+  await rig.rpc('tabWake', { tab: t2.id })
+  const run = await until(() => runs().at(before), 'woken') // its chat file never written here: a new chat, its model kept
+  assert.equal(run.args[run.args.indexOf('--model') + 1], 'opus')
+  await new Promise(r => setTimeout(r, 500))
+  assert.deepEqual((await rig.rpc('state')).tabs.find((x: any) => x.id === t2.id).queue, ['next one', 'then this'], 'held: not sent as it woke')
+})

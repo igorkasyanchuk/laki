@@ -1492,7 +1492,9 @@ export type WsGone = { id: string; name?: string; project: string; created: numb
 // of its tokens have no price; part: made before the ledger's first day (USAGE_KEEP), its first days not in it
 export type PrCost = { ws: string; name: string; agent: string; cost?: number; priced: boolean; part?: true; took?: number; how?: 'archived' | 'deleted'; at: number }
 export type WsTrashed = { id: string; name?: string; project: string; branch: string; base: string; path: string; deletedAt: number; dirty?: number; unpushed?: number; tabs?: TrashedTab[] /* its agent tabs, made again asleep on Restore */ }
-export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number }
+// its model, effort, mode (perm), sandbox and fast as the tab had them; its queue held (queueHeld) when it comes back, so
+// nothing sends on its own as it wakes; its Reader draft
+export type TrashedTab = { kind: 'agent'; name: string; preset?: string; profile?: string; account?: string; resumeId?: string; usedAt?: number; model?: string; effort?: string; perm?: string; sandbox?: boolean; fast?: boolean; queue?: string[]; draft?: string }
 // Needs you › Unanswered (daemon/unanswered.ts): a question an agent moved past before you answered, kept for a late answer
 export const UNANSWERED_DAYS = 14 // its project card's default
 export type Unanswered = { id: string; project: string; ws: string; tab: string; question: string; options: string[]; at: number }
