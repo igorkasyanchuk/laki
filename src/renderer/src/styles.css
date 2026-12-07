@@ -1393,7 +1393,7 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .plan-head:hover { color: var(--fg); }
 .plan-list .p-done .queue-text { color: var(--muted); text-decoration: line-through; } .plan-list .p-done .check-mark { color: var(--done); }
 .plan-list .p-now .queue-text { color: var(--fg); font-weight: 600; } .plan-list .p-now .check-mark { color: var(--accent-ink); }
-.plan-strip.stale .plan-list, .plan-strip.stale .plan-head { opacity: 0.6; }
+.plan-strip.stale .plan-list, .plan-strip.stale .plan-head, .pr-status.stale > .pr, .ws-pr.stale { opacity: 0.6; } /* old numbers: a plan, a PR GitHub isn't answering for (pr.asOf) */
 /* F1: a tab's kept turns, a dot each (hollow: a rewind) */
 .turn-strip { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--pane-r) var(--sp-2) var(--pane-x); border-top: 1px solid var(--line); overflow: hidden; }
 .turn-dot { width: 9px; height: 9px; min-width: 9px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: var(--muted); opacity: 0.55; cursor: var(--cur-act); }

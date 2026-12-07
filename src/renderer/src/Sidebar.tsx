@@ -15,7 +15,7 @@ import { api, openExternal } from './api'
 import { rollup, Glyph } from './Glyph'
 import { type Collision, spanText } from '../../shared/overlap'
 import { type CSSProperties, type DragEvent, type KeyboardEvent as ReactKey, useEffect, useLayoutEffect, useRef } from 'react'
-import { short, prState, Avatar, PrCard, stuckTip } from './Info'
+import { short, prStale, prState, Avatar, PrCard, stuckTip } from './Info'
 import { RowMarks, rowMarks, TurnChips, WidgetGrid, type WidgetApi } from './Widgets'
 import { planCount } from '../../shared/todos'
 import { phVars, sideVars, sideAttrs } from './SettingsLook'
@@ -470,7 +470,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
         )}
         {marksAt === 'end' && yes}
         {!words && w.pr && mark('pr') && (
-          <span className={`ws-pr ${prState(w.pr)}`} role="img" aria-label={`PR #${w.pr.number}: ${prState(w.pr)}`} /* failing checks: their own mark, before it; red here is a closed PR. U11: its shape says the state too: merged a merge, closed an ×, a draft dashed */>
+          <span className={`ws-pr ${prState(w.pr)}${w.pr.asOf ? ' stale' : ''}`} role="img" aria-label={`PR #${w.pr.number}: ${prState(w.pr)}${w.pr.asOf ? `, ${prStale(w.pr)}` : ''}`} data-tip={prStale(w.pr) || undefined} /* failing checks: their own mark, before it; red here is a closed PR. U11: its shape says the state too: merged a merge, closed an ×, a draft dashed */>
             {mark('author') && (!w.pr.mine || settings.ownAvatar !== false) && <Avatar login={w.pr.author} size={16} />}
             <Icon name={w.pr.state === 'MERGED' ? 'gitMerge' : w.pr.state === 'CLOSED' ? 'xCircle' : 'github'} size={11} />
           </span>

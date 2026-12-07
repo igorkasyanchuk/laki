@@ -5,6 +5,7 @@ import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef,
 import { type AgentDid, jobOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
 import { Folded } from './MarkdownView'
 import { prName, prNo, shortPath } from './text'
+import { hhmm } from '../../shared/tray'
 import { type Tunnel } from './Tunnel'
 import { SpendSection, type SpendView, type TrimApi } from './Spend'
 import { Icon, IconButton, type IconName, type MenuItem, Switch, useMenu } from './ui'
@@ -36,6 +37,7 @@ export type PRInfo = {
   body?: string
   updated?: string
   labels?: PRLabel[] // an older daemon: none
+  asOf?: number // GitHub didn't answer three scans in a row: what this says is as of then (dimmed)
 }
 export type WsInfo = {
   id: string
@@ -117,6 +119,7 @@ function unpictured(img: HTMLImageElement) {
   if (n < 5) setTimeout(() => img.isConnected && ((img.dataset.tries = String(n + 1)), (img.src = img.src)), 60_000)
 }
 
+export const prStale = (pr: { asOf?: number }) => (pr.asOf ? `as of ${hhmm(pr.asOf)}, GitHub isn't answering` : '')
 export const prState = (pr: PRInfo) => (pr.draft && pr.state === 'OPEN' ? 'draft' : pr.state.toLowerCase())
 export const REVIEW: Record<string, string> = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes requested', REVIEW_REQUIRED: 'review required' }
 
@@ -212,6 +215,7 @@ export function PrCard({ pr, linked, face = true, onOpen }: { pr: PRInfo; linked
         </span>
       </a>
       <div className="wp-pr-meta">
+        {pr.asOf && <span className="warn-soft">{prStale(pr)}</span>}
         {pr.author && !pr.mine && <span>by {pr.author}</span>}
         {pr.list?.length || pr.checks ? <span className={`ci-${pr.checks}`}><CiMark pr={pr} /></span> : null}
         {pr.review && REVIEW[pr.review] && <span>{REVIEW[pr.review]}</span>}
@@ -248,7 +252,7 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
   const keys: AutoKey[] = pr.forge === 'gitlab' ? LAB_FIXES : w.allow?.land ? [...FIXES, 'autoLand'] : FIXES
   const n = pr.state === 'OPEN' && !w.prLinked ? keys.filter(k => w[k]).length : -1 // -1: no switches
   return (
-    <span className="pr-status" onContextMenu={onMenu}>
+    <span className={`pr-status${pr.asOf ? ' stale' : ''}`} onContextMenu={onMenu}>
       <button className={`pr pr-${pr.checks || 'none'} pr-${pr.state.toLowerCase()}`} aria-label={`${prName(pr)}: ${pr.title ?? ''}`} onPointerEnter={e => e.pointerType === 'mouse' && rest(e.currentTarget)} onPointerLeave={() => rest()} onPointerDown={() => (clearTimeout(timer.current), setCard(null))} onClick={() => onOpen(pr.url)}>
         {prNo(pr)}
       </button>
@@ -260,7 +264,7 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
       )}
       {pr.state === 'OPEN' && (
         <>
-          <button className={`pr pr-${pr.checks || 'none'}`} data-tip="Checks on GitHub · right click to refresh" onClick={() => onOpen(`${pr.url}/checks`)}>
+          <button className={`pr pr-${pr.checks || 'none'}`} data-tip={`Checks on GitHub${pr.asOf ? ` · ${prStale(pr)}` : ''} · right click to refresh`} onClick={() => onOpen(`${pr.url}/checks`)}>
             <CiMark pr={pr} />
           </button>
           {pr.conflict && (

@@ -154,6 +154,34 @@ test("gh failing (a rate limit, the network) keeps the PR shown; only gh's none 
   assert.equal(await prOf(), undefined)
 })
 
+test("gh fails three scans in a row: the PR is as of the last good one and no switch acts; a good scan clears it", async t => {
+  const rig = await world(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const good = JSON.stringify({ number: 5, state: 'OPEN', url: 'https://example.invalid/pr/5', headRefOid: 'h1', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }] })
+  writeFileSync(join(gh, 'pr.json'), good)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const wsOf = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
+  await until(async () => (await wsOf()).pr, 'PR scanned')
+  const before = Date.now()
+  writeFileSync(join(gh, 'pr.json'), 'HTTP 502: Bad Gateway (https://api.github.com/graphql)')
+  for (let i = 0; i < 2; i++) await rig.rpc('prRefresh')
+  assert.equal((await wsOf()).pr.asOf, undefined, 'two failures: not yet')
+  await rig.rpc('prRefresh')
+  const pr = (await wsOf()).pr
+  assert.ok(pr.asOf && pr.asOf <= before, 'as of the last good scan')
+  assert.equal(pr.number, 5)
+  await rig.rpc('wsSet', { id: ws.id, autoFix: true })
+  await rig.rpc('prRefresh')
+  assert.equal((await wsOf()).fix, undefined, 'no switch acts')
+  writeFileSync(join(gh, 'pr.json'), good)
+  await rig.rpc('prRefresh')
+  const w = await wsOf()
+  assert.equal(w.pr.asOf, undefined, 'a good scan clears it')
+  assert.equal(w.fix?.pr, 5, 'and the switch acts')
+})
+
 test('autoFix and autoReview: they wait for an agent; CI goes over to you after 3 fixes in a row; a pass starts over', async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

@@ -477,6 +477,10 @@ const ghIssues = (p: At, repo?: string) =>
     )
     .catch(e => Promise.reject(new Error(ghSays(e, repo ?? 'the repo')))) // gh's failure or an answer that isn't JSON
 
+// each workspace's PR scans failed in a row (gh not answering) and the last good one's time, in memory: STALE_AFTER
+// failures mark its PR asOf that time; a good scan clears both
+const scanFails = new Map<string, { n: number; okAt?: number }>()
+const STALE_AFTER = 3
 async function scanPR(ws: Workspace) {
   if (ws.host) await hostSync(ws)
   // a worktree's primary PR guessed (prSaid: its prompt or its agent named it; not one you attached or asked for) gives
@@ -537,9 +541,18 @@ async function scanPR(ws: Workspace) {
   } catch (e) {
     wsLog(ws, `PR: ${lab ? 'glab mr' : 'gh pr'} view ${ws.prUrl ?? ws.branch}: ${lab ? glabSays(e, 'the MR') : firstLine(e)}`)
     const said = String((e as { stderr?: string }).stderr || (e as Error).message)
-    // gh failed (a rate limit, the network, a timeout, an answer that isn't JSON): the last PR stays as it was. ponytail:
-    // not marked stale
-    if (!(lab ? noMR(said) : /no pull requests found/i.test(said))) return void (/rate limit/i.test(said) && (limitedAt = Date.now()))
+    // gh failed (a rate limit, the network, a timeout, an answer that isn't JSON): the last PR stays, and from the
+    // third failure in a row it's marked as of the last good scan (asOf): its chip dimmed. No switch acts (autoPR runs
+    // after a good scan only); the merge queue and Telegram's Merge wait on it
+    if (!(lab ? noMR(said) : /no pull requests found/i.test(said))) {
+      if (/rate limit/i.test(said)) limitedAt = Date.now()
+      const f = scanFails.get(ws.id) ?? { n: 0 }
+      scanFails.set(ws.id, { ...f, n: f.n + 1 })
+      const had = prs.get(ws.id)
+      if (f.n + 1 >= STALE_AFTER && had && !had.asOf && f.okAt) prs.set(ws.id, { ...had, asOf: f.okAt }), wsLog(ws, `PR: ${f.n + 1} scans failed in a row: marked as of the last good one`), changed()
+      return
+    }
+    scanFails.delete(ws.id)
     prSeen.set(ws.id, null) // none: the next one found is pr.opened
     noneAt.set(ws.id, Date.now())
     if (prs.delete(ws.id)) changed()
@@ -547,6 +560,7 @@ async function scanPR(ws: Workspace) {
     return
   }
   noneAt.delete(ws.id)
+  scanFails.set(ws.id, { n: 0, okAt: Date.now() }) // a new pr: no asOf
   if (!ws.prUrl && ws.prOff && sameRef(pr.url, ws.prOff)) return void (prs.delete(ws.id) && changed()) // detached (prDetach): not followed
   const same = JSON.stringify(prs.get(ws.id)) === JSON.stringify(pr)
   if (same && (pr.state !== 'OPEN' || (pr.checks !== 'pending' && pr.conflict !== undefined))) quietAt.set(ws.id, Date.now())
@@ -1346,6 +1360,7 @@ async function queueStep(project: string) {
         queueSay(q, `Stopped at PR #${item.pr}: ${why}. ${q.items.filter(i => i.status === 'waiting').length ? 'The rest are left as they are.' : ''}`.trim(), ws?.id)
       }
       if (!ws || !pr || pr.number !== item.pr) return stop('its workspace or PR is gone')
+      if (pr.asOf) return set('checking', "GitHub isn't answering") // its checks may be old: the next good scan says
       if (pr.state === 'MERGED') {
         set('merged')
         continue

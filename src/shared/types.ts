@@ -1504,6 +1504,7 @@ export type PRLabel = { name: string; color?: string; description?: string }
 export type GhCard = { kind: 'pr' | 'issue'; repo: string; url: string; number: number; title: string; state: string; draft?: boolean; author?: string; at?: string; labels?: PRLabel[]; add?: number; del?: number; files?: number; review?: string; comments?: number; checks?: string /* a PR's, in one word: pass, fail, pending, cancelled */ }
 // checks: all of them in one word; list: each one. head: the commit the checks ran on.
 export type PR = {
+  asOf?: number // pr.ts: three scans in a row failed (GitHub isn't answering): what it says is as of then, the time of the last good one
   number: number
   state: string
   url: string

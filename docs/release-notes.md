@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Pull requests: when GitHub doesn't answer three checks in a row, the PR's mark dims and says when it was last read; the merge queue waits for it
 - Plan limits: a Codex account with limit resets to use says how many, and *Use reset* spends one after your yes on a card that names the account; a tab stopped at its limit gets *Use reset* on its Needs you card and goes on (`laki limits --use-reset`)
 - Send and next (⌥⌘⏎): sends what you typed in the Reader's box or an agent's terminal, then opens the next tab that needs you; also in the Reader's send menu
 - Webhooks: an *Anything else* hook takes a signed request (`X-Laki-Signature`, an HMAC of the timestamp and the body), so its secret never travels; *Signed only* refuses the plain key

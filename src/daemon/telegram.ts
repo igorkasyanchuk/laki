@@ -991,7 +991,7 @@ async function stopIn(ws: string, one?: Tab) {
 }
 // a workspace's PR that may be merged from the chat (Control): open, not a draft, its checks passed, GitHub would merge
 // it now, GitHub's (not a GitLab MR), not a fork's
-const greenPr = (ws: string) => (p => (p && p.state === 'OPEN' && !p.draft && p.checks === 'pass' && p.ready === true && !p.conflict && !p.forge && !p.cross ? p : undefined))(prs.get(ws))
+const greenPr = (ws: string) => (p => (p && !p.asOf && p.state === 'OPEN' && !p.draft && p.checks === 'pass' && p.ready === true && !p.conflict && !p.forge && !p.cross ? p : undefined))(prs.get(ws))
 // /screen's and a card's 📺: its last 40 lines
 async function screenOf(t: Tab) {
   const text = await act<string>('screen', { target: t.id, lines: 40 })

@@ -199,7 +199,11 @@
   `reviewersOf`'s (each author's last approval or ask for changes) `approved`, `changes` (the PR section's *Approved by*, the hover card, the status bar's tip); `yoursOn`'s `approvedByMe` and `commentedByMe` (someone else's PR: your approval, your comments or reviews with them; `comments` in `PR_FIELDS`), the sidebar's ✓, ✓✓ and 👀 (`settings.prMarks`: `approved`, `mine`, `commented`, unset on; `at`: start, name or end); `mine`: the author is `ghLogin`'s,
   `gh api user` once per host: no avatar, no Approve), every `settings.prScan` minutes
   (`PR_SCAN`, 1; `prTick`, each minute; `LAKI_PR_SCAN_MS`: tests' pace instead); one scan at a time (`scanPRs`), so `autoPR` never sends twice.
-  A gh failure but *no pull requests found* (a rate limit, the network, a timeout) keeps the last PR; the timer's scans
+  A gh failure but *no pull requests found* (a rate limit, the network, a timeout) keeps the last PR; from the third
+  in a row (`scanFails`, `STALE_AFTER`, in memory) it's marked `asOf` the last good scan's time: the status bar's and
+  the sidebar's PR mark dimmed (`.stale`, the plan's old numbers' rule), *as of HH:MM, GitHub isn't answering* in its
+  tip and card (Info `prStale`); the merge queue holds its item at *checking* and Telegram's Merge isn't offered. No
+  switch acts on it anyway: `autoPR` runs after a good scan only, and a good scan clears both. The timer's scans
   (`scanPRs(true)`) skip a branch gh found none for within `NONE_EVERY` (5 minutes), all of them for `LIMITED` (5
   minutes) after gh says rate limit, a quiet PR (`quietAt`: the last scan found it as it was, with no pending check and
   its mergeability known, or not open) within `settings.prQuiet` minutes (`quietMs`, `PR_QUIET`: 5; Settings › Pull requests › *Check a quiet PR every*, Info's tips with it, never under `prScan`'s; merged or closed: `SHUT`, 30), and all of them while
