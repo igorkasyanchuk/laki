@@ -1,0 +1,25 @@
+## #5: shared MCP servers (`POST /mcp/<id>/<tab>`)
+
+`daemon/mcpShare.ts`: an MCP server marked `shared` (a command's) runs once; each agent's config names
+`http://127.0.0.1:<port>/mcp/<id>/<tab>` instead of its command (`sharedFor` in agentCmd), with `Authorization: Bearer
+<key>` (claude's 0600 file's headers, codex's `bearer_token_env_var` from its environment, OpenCode's inline config's
+headers: never argv): `id` the server's command, args and env hashed, `key` an HMAC of the tab's id
+(`<data>/mcp-share.key`, 0600). Its process gets an agent's environment (Hide secrets' filter when on). Before the GET pages and the
+Origin check: any Origin is refused (403), a key that isn't the tab's or a server this tab isn't given is 404, GET is
+405, DELETE 200. A POST's JSON-RPC message or batch: `initialize` answered from the daemon's own initialize of the
+server (once per process), `ping` here, `notifications/initialized` dropped, any other request passed on with an id of
+the daemon's and answered `application/json` (`mcp-session-id: laki-<tab>`), an agent's notification dropped (202: a cancel names the agent's own ids). A
+`tools/call` alone with `_meta.progressToken`, from an agent that accepts `text/event-stream`: answered as an SSE stream
+(`event: message`, one JSON-RPC message per `data:`), the server's `notifications/progress` for it (sent on with a token of
+the daemon's, `laki-<n>`, the agent's put back) and its `notifications/message` while it runs (only while it's the one such call running: a log line names
+no call, and could be another agent's), then the answer, and the stream ends (`test/mcp-share.test.ts`). The
+server's own requests are refused (-32601), its other notifications dropped (`tools/list_changed` logged). `sandbox` (a shared one's, macOS): its process
+under `sandbox-exec` with shared/wrap.ts' `mcpProfile` (no read of `SECRET_HOME`, other agents' settings or a file in
+the data folder, no unix socket there), so a wrapped agent can't reach those through it; the profile, its paths
+written in, goes in `<data>/run/mcp-<hex>.sb` (0600) and `sandbox-exec -f` reads it, never `-p`/`-D` in argv (which
+`ps` shows every process); removed as the process ends, and by `restoreAll`'s sweep of `run/` at the start; switched, the process starts
+again at the same URL; off a Mac, or sandbox-exec gone, it doesn't start (502). Diagnostics' *Shared MCP servers* line
+says each running one and whether it's sandboxed. Its stderr: the last 200 lines per server (by `id`), masked as the
+diagnostics are (share.ts `redact`) and its own env's values too, kept past its end; a call waiting as it ends gets the
+last 5 in its error; `mcpShareLogs { name, project? }` (the user's: AGENT_NO, REMOTE_NO) gives them and whether it runs,
+for Settings' *Logs* on a shared row.
