@@ -293,7 +293,7 @@ export function Video({ src, min, onMin, onChange, onClose }: { src: string; min
 
 // a running timer, a bar over the sidebar's foot like the minimized video: the time left, ticking, and what it was set
 // for; its menu changes it (more time, a new length, what happens as it ends)
-export function TimerBar({ end, left, label, tip, onMenu, onPause, onStop }: { end: number; left?: number; label: string; tip?: string; onMenu: (e: MouseEvent<HTMLElement>) => void; onPause?: () => void; onStop: () => void }) {
+export function TimerBar({ end, left, label, tip, failed, onMenu, onPause, onStop }: { end: number; left?: number; label: string; tip?: string; failed?: string; onMenu: (e: MouseEvent<HTMLElement>) => void; onPause?: () => void; onStop: () => void }) {
   const [, tick] = useState(0)
   useEffect(() => {
     if (left !== undefined) return // paused: nothing moves
@@ -303,8 +303,8 @@ export function TimerBar({ end, left, label, tip, onMenu, onPause, onStop }: { e
   return (
     <div className={`timer-bar ${left !== undefined ? 'paused' : ''}`} onContextMenu={onMenu} data-tip={tip}>
       <Icon name="timer" size={13} />
-      <span className="timer-left">{clock(left ?? end - Date.now())}</span>
-      <span className="muted small timer-what">{left !== undefined ? `${label}, paused` : label}</span>
+      <span className={`timer-left${failed ? ' warn-soft' : ''}`}>{failed ? 'Not sent' : clock(left ?? end - Date.now())}</span>
+      <span className="muted small timer-what">{failed ? `${label}: ${failed}` : left !== undefined ? `${label}, paused` : label}</span>
       <span className="spacer" />
       {onPause && <IconButton icon={left !== undefined ? 'run' : 'pause'} title={left !== undefined ? 'Go on' : 'Pause'} onClick={onPause} />}
       <IconButton icon="pencil" title="Change it: more time, a new length, what happens as it ends" onClick={onMenu} />
@@ -3471,7 +3471,7 @@ export function PlanStrip({ tab, onAnswer, onSend }: { tab: TabView; onAnswer: (
 
 // Send later's messages for a tab (App's timers with then 'send'), at its foot like the queue: each one's time left
 // and text; Send now, Edit, Cancel as its timer bar's menu has them
-export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabView; later: { id: string; end: number; left?: number; text?: string }[]; onNow: (id: string) => void; onEdit: (id: string) => void; onCancel: (id: string) => void }) {
+export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabView; later: { id: string; end: number; left?: number; text?: string; failed?: string }[]; onNow: (id: string) => void; onEdit: (id: string) => void; onCancel: (id: string) => void }) {
   const [, tick] = useState(0)
   const any = later.length > 0
   useEffect(() => {
@@ -3492,13 +3492,13 @@ export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabVi
       <ol className="queue-list">
         {[...later].sort((a, b) => a.end - b.end).map(t => (
           <li key={t.id}>
-            <span className="queue-n later-left" data-tip={t.left !== undefined ? 'Paused' : `At ${at(t.end)}`}>
-              {clock(t.left ?? t.end - Date.now())}
+            <span className={`queue-n later-left${t.failed ? ' warn-soft' : ''}`} data-tip={t.failed ? `Not sent: ${t.failed}` : t.left !== undefined ? 'Paused' : `At ${at(t.end)}`}>
+              {t.failed ? 'Not sent' : clock(t.left ?? t.end - Date.now())}
             </span>
             <span className="queue-text" data-tip={(t.text ?? '').slice(0, 2000)} onDoubleClick={() => onEdit(t.id)}>
               {(t.text ?? '').split('\n')[0]}
             </span>
-            <IconButton icon="arrowRight" title="Send now" onClick={() => onNow(t.id)} />
+            <IconButton icon="arrowRight" title={t.failed ? 'Try again now' : 'Send now'} onClick={() => onNow(t.id)} />
             <IconButton icon="pencil" title="Edit: the text, when" onClick={() => onEdit(t.id)} />
             <IconButton icon="x" title="Cancel it" onClick={() => onCancel(t.id)} />
           </li>

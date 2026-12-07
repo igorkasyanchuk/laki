@@ -1044,6 +1044,7 @@ export function view(): View {
     ...(updateIdle && { updateIdle }),
     ...(trouble && { trouble }),
     ...(safeOn() && { safe: safeView() }), // safe mode after crashes (safe.ts): MainArea's banner
+    ...(state.laters?.length && { laters: state.laters }),
     ...(state.mergeQueues?.length && { mergeQueues: state.mergeQueues }), ...(state.unanswered && { unanswered: state.unanswered }), // unanswered.ts: Needs you › Unanswered
     ...(newerData && { newerData }),
     ...(askFrosted.on && !state.settings?.frostedAsked && (state.settings?.design ?? 'classic') === 'classic' && { askFrosted: true }),

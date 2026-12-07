@@ -38,6 +38,7 @@ import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
 import { mcpShareHttp, mcpShareLogs, mcpShareStop } from './mcpShare.ts'
 import * as shipMod from './ship.ts'
 import * as archiveMod from './archive.ts'
+import * as laterMod from './later.ts'
 import { dir, inRig } from './dir.ts'
 import { clockSet } from '../shared/clock.ts'
 import { CRASH_N, safeCrash, safeLeave, safeOn, safeStart, safeStop, stopGrace } from './safe.ts'
@@ -687,6 +688,9 @@ const api = {
   remoteTick: (p: { now?: number }) => remoteMod.remoteTick(p.now), // tests move the clock
   archivedTidy: (p: { now?: number }) => archiveMod.archivedTidy(p.now), // tests move the clock
   archivedKeep: (p: In<typeof archiveMod.archivedKeep>) => archiveMod.archivedKeep(p), // R8: the notice's Keep: archivedDays again from now
+  laterAdd: (p: In<typeof laterMod.laterAdd>) => laterMod.laterAdd(p), // Send later (⌘L): kept here, sent by laterTick
+  laterSet: (p: In<typeof laterMod.laterSet>) => laterMod.laterSet(p),
+  laterRm: (p: In<typeof laterMod.laterRm>) => laterMod.laterRm(p),
   csKeep: (p: In<typeof archiveMod.csKeep>) => archiveMod.csKeep(p), // Needs you: an archived codespace started and stopped, GitHub's retention over again
   shareTick: (p: { now?: number }) => remoteMod.shareTick(p.now),
   tunnelTick: (p: { now?: number }) => remoteMod.tunnelTick(p.now), // tests move the clock
@@ -1445,6 +1449,8 @@ const WS_SET = new Set(['id', 'name', 'color', 'pinned', 'railPin', 'from', 'ask
 // what some say, checked (the rest of gates.ts' ANSWER_OK as they are)
 const ANSWER_SAYS: Record<string, (p: Params) => string> = {
   send: sendOk,
+  laterAdd: p => sendOk({ target: p?.tab, text: p?.text }), // a send's, later
+  laterSet: p => (l => (l ? sendOk({ target: p?.tab ?? l.tab, text: p?.text ?? l.text }) : ''))(core.state.laters?.find(x => x.id === p?.id)),
   answer: p => (typeof p?.say === 'string' && p.say.trim() ? 'say why (a message to the agent)' : ''), // No, and say why: a full device's
   wsNew: newOk(false),
   tabNew: newOk(true),
@@ -2271,6 +2277,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   // Not in the rig, where tests call with no window: LAKI_IDLE=1 tests it
   if (!inRig() || process.env.LAKI_IDLE === '1') ticks.setIdle(() => !core.clients.size || (![...core.clients].some(c => c.view?.shown !== false) && !core.state.tabs.some(t => core.rt.get(t.id)?.status === 'running')))
   ticks.register('snoozeTick', 60000, () => core.snoozeTick(), { idle: 'keep' }) // Needs you's snoozes, back on time
+  ticks.register('laterTick', Number(process.env.LAKI_LATER_MS) || 30_000, () => laterMod.laterTick(), { idle: 'keep' }) // Send later's due messages (later.ts)
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })
   const prMs = Number(process.env.LAKI_PR_SCAN_MS) // tests' pace; else each minute, scanning every settings.prScan minutes
   ticks.register('prTick', prMs || 60000, () => (prMs ? prMod.scanPRs(process.env.LAKI_PR_BG === '1') : prMod.prTick()), { idle: 'slow' }) // LAKI_PR_BG: tests of the timer's own (bg) scans

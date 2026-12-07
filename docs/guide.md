@@ -581,7 +581,9 @@ selected workspace's PR is in the status bar.
   at the foot of the tab it goes to (*Send later to claude*: each one's time left and text); its menu and the strip's
   buttons: *Send now*, *Edit…* (the message, who gets it, the time), *Cancel it*. As it's due the message goes in, or waits in
   the agent's queue while it's busy (Laki AI: asked once it's free), and a notification says so (Laki AI's: once it
-  answers). Laki must be running: one due while it was closed isn't sent, and a message says so as it opens.
+  answers). One for an agent goes with Laki's window closed too, and after a restart (within half a minute of its
+  time); its tab closed by then, it stays with *Not sent* and why, for *Try again now* or *Cancel it*. One for Laki AI
+  needs the window: due while it was closed, it isn't sent, and a message says so as it opens.
 - The funnel at the top filters the workspaces: words in a name, branch, PR title, author or the PR's number (`14466`
   or `#14466`; ⌘K finds a workspace by it too), and *Needs
   you*, *Working* or *With a PR*; the projects with none hide, groups too. Under them a chip per project: a click keeps

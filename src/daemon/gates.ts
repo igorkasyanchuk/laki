@@ -81,6 +81,9 @@ export const GATES: Record<string, Gate> = {
   alertShow: { who: 'from', agent: 'ok', remote: 'full' },
   answer: { who: 'from', agent: { no: "answer an agent's question" }, remote: 'answer', telegram: 'answer' },
   apps: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  laterAdd: { who: 'from', agent: { no: "send a message later (the user does, with ⌘L)" }, remote: 'answer' }, // later.ts; a phone's as a send's (main.ts ANSWER_SAYS)
+  laterSet: { who: 'from', agent: { no: "change a message for later (the user's)" }, remote: 'answer' },
+  laterRm: { who: 'from', agent: { no: "remove a message for later (the user's)" }, remote: 'answer' },
   archivedKeep: { who: 'from', agent: { no: "keep an archived workspace from being deleted (the user does, on Laki's notice)" }, remote: 'full' },
   csKeep: { who: 'from', agent: { no: "keep an archived codespace from being deleted (the user does, from Needs you)" }, remote: 'full' },
   artifactAllow: { who: 'from', agent: { no: "let a report's page load from another host (the user does, in the viewer)" }, remote: 'answer' }, // S18, answer: Allow for this report, from the phone's viewer (Always is settingsSet's, gated as it is)

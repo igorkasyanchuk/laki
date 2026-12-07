@@ -80,7 +80,7 @@ export const TIMER_THEN = [
 ] as const
 export type Then = (typeof TIMER_THEN)[number][0]
 export type Watch = { id: string; ms: number; from?: number } // a stopwatch
-export type Timer = { id: string; end: number; ms: number; then: Then | 'remind' | 'send'; cmd?: string; ws?: string; tab?: string; text?: string; left?: number; note?: string; important?: boolean } // important: its end a card on screen (main's addCard), not the dialog; cmd: then's command, run in ws; remind: a notification about ws; send: text to the agent tab (Send later); left: paused, the ms it has left (end means nothing then); note: what it's for (Go out), on its bar and as it ends
+export type Timer = { id: string; end: number; ms: number; then: Then | 'remind' | 'send'; cmd?: string; ws?: string; tab?: string; text?: string; left?: number; note?: string; important?: boolean; kept?: true; failed?: string } // kept: the daemon's (Send later to an agent tab: view.laters), failed: why it wasn't sent; important: its end a card on screen (main's addCard), not the dialog; cmd: then's command, run in ws; remind: a notification about ws; send: text to the agent tab (Send later); left: paused, the ms it has left (end means nothing then); note: what it's for (Go out), on its bar and as it ends
 
 // an action the ⋯ menus and the palette both show
 export type Action = { label: string; icon: IconName; hint?: string; key?: string; danger?: boolean; sub?: string; tip?: string; run: () => void; cmd?: () => void }

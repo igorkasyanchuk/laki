@@ -535,14 +535,17 @@ export function App() {
   useEffect(() => void localStorage.setItem('laki.video', JSON.stringify(video?.src ?? null)), [video?.src])
   // the sidebar's timers, each a bar over its foot: when it ends, how long it was set for, and what happens then (ones
   // that ended while Laki was closed are dropped; a reminder's comes at once)
-  const missed = useRef<Timer[]>([]) // messages for later due while Laki was closed: not sent, said so once it's up
-  const [timers, setTimers] = useState<Timer[]>(() => {
+  const missed = useRef<Timer[]>([]) // messages for later this window kept (from before the daemon kept them; Laki AI's) due while Laki was closed: not sent, said so once it's up
+  const moving = useRef<Timer[]>([]) // ones it kept for an agent tab, still due: to the daemon once it's connected (later.ts), once
+  const [ownTimers, setTimers] = useState<Timer[]>(() => {
     const kept = load<unknown>('laki.timers', [])
     return (Array.isArray(kept) ? kept : []).flatMap((t: Partial<Timer>): Timer[] => {
       if (t?.then === 'send') {
         const ok = typeof t.id === 'string' && typeof t.end === 'number' && typeof t.ms === 'number' && typeof t.tab === 'string' && typeof t.text === 'string' && typeof t.ws === 'string'
         if (ok && t.end! <= Date.now() && !missed.current.some(x => x.id === t.id)) missed.current.push(t as Timer)
-        return ok && t.end! > Date.now() ? [{ id: t.id!, end: t.end!, ms: t.ms!, then: 'send' as const, ws: t.ws, tab: t.tab, text: t.text }] : []
+        const due = ok && t.end! > Date.now() ? [{ id: t.id!, end: t.end!, ms: t.ms!, then: 'send' as const, ws: t.ws, tab: t.tab, text: t.text }] : []
+        if (due.length && t.tab !== 'ai' && !moving.current.some(x => x.id === t.id)) moving.current.push(...due)
+        return t.tab === 'ai' ? due : []
       }
       const remind = t?.then === 'remind' && typeof t.ws === 'string'
       const left = !remind && typeof t?.left === 'number' && t.left > 0 ? t.left : undefined // paused: kept however long it was closed
@@ -551,7 +554,16 @@ export function App() {
         : []
     })
   })
-  useEffect(() => void localStorage.setItem('laki.timers', JSON.stringify(timers)), [timers])
+  useEffect(() => void localStorage.setItem('laki.timers', JSON.stringify(ownTimers)), [ownTimers])
+  // Send later's for agent tabs: the daemon's (view.laters, later.ts), drawn and listed as timers; kept: theirs
+  const timers = useMemo(() => [...ownTimers, ...(view?.laters ?? []).map((l): Timer => ({ id: l.id, end: l.at, ms: l.ms ?? 0, then: 'send', ws: l.ws, tab: l.tab, text: l.text, kept: true, ...(l.failed && { failed: l.failed }) }))], [ownTimers, view?.laters])
+  const viewIn = !!view
+  useEffect(() => {
+    if (!viewIn || !moving.current.length) return
+    const go = moving.current
+    moving.current = []
+    for (const t of go) void api.call('laterAdd', { tab: t.tab!, text: t.text!, at: t.end, ms: t.ms }).catch(e => toast(`A message for later wasn't kept: ${(e as Error).message} (${clip(t.text!, 40)})`))
+  }, [viewIn])
   // stopwatches (the timer button's Stopwatch): ms counted before, from: running since; kept across a reload
   const [watches, setWatches] = useState<Watch[]>(() => (l => (Array.isArray(l) ? l.filter((w: Watch) => typeof w?.id === 'string' && typeof w.ms === 'number' && (w.from === undefined || typeof w.from === 'number')) : []))(load<unknown>('laki.watches', [])))
   useEffect(() => void localStorage.setItem('laki.watches', JSON.stringify(watches)), [watches])
@@ -574,15 +586,22 @@ export function App() {
       if (watchesRef.current.some(w => w.id === m.which)) return (setWatch(m.which!, () => null), { stopped: m.which })
       throw new Error(`no timer or stopwatch ${m.which}`)
     }
+    if (m.act === 'send' && m.tab !== 'ai') return api.call('laterAdd', { tab: m.tab ?? '', text: m.text ?? '', at: Date.now() + m.ms, ms: m.ms }).then(l => ({ id: l.id, rings: new Date(l.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }))
     const then: Partial<Timer> = m.act === 'remind' ? { then: 'remind', ws: m.ws } : m.act === 'send' ? { then: 'send', ws: m.ws, tab: m.tab, text: m.text } : {}
     setTimers(l => [...l, { id, end: Date.now() + m.ms, ms: m.ms, then: 'notify', ...then, ...(m.note && { note: m.note }), ...(m.important === true && m.act === 'timer' && { important: true }) }])
     return { id, rings: new Date(Date.now() + m.ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }
   }
   const addTimer = (ms: number, more: Partial<Timer> = {}) => {
     if (more.then !== 'remind') earn(more.then === 'send' ? 'later' : 'timer')
+    if (more.then === 'send' && more.tab !== 'ai') return void call('laterAdd', { tab: more.tab ?? '', text: more.text ?? '', at: Date.now() + ms, ms }).catch(() => {}) // the daemon's: sent with no window too
     setTimers(l => [...l, { id: Math.random().toString(36).slice(2, 10), end: Date.now() + ms, ms, then: 'notify', ...more }])
   }
-  const setTimer = (id: string, f: (t: Timer) => Timer | null) => setTimers(l => l.map(t => (t.id === id ? f(t) : t)).filter((t): t is Timer => !!t)) // null: gone
+  const setTimer = (id: string, f: (t: Timer) => Timer | null) => {
+    const kept = timersRef.current.find(t => t.id === id && t.kept) // the daemon's: changed or removed there
+    if (!kept) return setTimers(l => l.map(t => (t.id === id ? f(t) : t)).filter((t): t is Timer => !!t)) // null: gone
+    const n = f(kept)
+    void (n ? call('laterSet', { id, tab: n.tab, text: n.text, at: n.end, ms: n.ms }) : call('laterRm', { id })).catch(() => {})
+  }
   const restart = (id: string, ms: number) => setTimer(id, x => ({ ...x, end: Date.now() + ms, ms, left: undefined })) // a new length, running
   // one ends: what was picked, then a notification (it's what you asked for: muting doesn't apply) and a message
   const timersRef = useRef(timers)
@@ -590,6 +609,7 @@ export function App() {
   const ring = (id: string) => {
     const t = timersRef.current.find(x => x.id === id)
     if (!t) return
+    if (t.kept) return void call('laterSet', { id, at: Date.now() }).catch(() => {}) // Send now (a failed one: again), the daemon's later.ts
     if ((t.then === 'send' || t.then === 'remind') && !viewRef.current) return void setTimeout(() => ring(id), 1000) // due as Laki opens: once the tabs are in
     if (t.then === 'send' && t.tab === 'ai') return void (setTimer(id, () => null), askLater(stamp(t.text!, Date.now())))
     if (t.then === 'send') {
@@ -645,9 +665,9 @@ export function App() {
     if (n) toast(n > 1 ? `${n} messages for later weren't sent: Laki was closed when they were due` : `A message for later wasn't sent: Laki was closed at ${new Date(missed.current[0].end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} (${clip(missed.current[0].text!, 40)})`)
     missed.current = []
   }, [])
-  const ends = timers.map(t => `${t.id}:${t.end}:${t.left}`).join()
+  const ends = ownTimers.map(t => `${t.id}:${t.end}:${t.left}`).join() // the daemon's go from there
   useEffect(() => {
-    const ts = timersRef.current.filter(t => t.left === undefined).map(t => setTimeout(() => ring(t.id), t.end - Date.now()))
+    const ts = timersRef.current.filter(t => t.left === undefined && !t.kept).map(t => setTimeout(() => ring(t.id), t.end - Date.now()))
     return () => ts.forEach(clearTimeout)
   }, [ends])
   // the Dock's count: agents waiting for you or done while you looked away, muted ones and archived workspaces aside

@@ -180,6 +180,14 @@ export function useDaemon(a: DaemonCtx) {
         const s = viewRef.current?.settings
         const w = viewRef.current?.workspaces.find(w => w.id === m.ws)
         if (w && !w.muted && s?.notify !== false && s?.notifyOn?.prStuck !== false) notify(`${wsName(w)} · PR stuck`, noteCut(String(m.text)), '', () => (setDialog(null), setWsId(w.id)), s?.notifySound)
+      } else if (m.ev === 'later') {
+        // Send later's message went, or didn't (the daemon's later.ts): a notification and a toast, as you asked for it (no mute)
+        const t = viewRef.current?.tabs.find(x => x.id === m.tab)
+        const name = t?.name ?? 'its agent'
+        const what = noteCut(String(m.text ?? ''))
+        const text = m.failed ? `Not sent to ${name}: ${m.failed} (${what})` : `${m.queued ? `Queued for ${name}, busy now` : `Sent to ${name}`}: ${what}`
+        notify('Message for later', text, m.failed ? '' : String(m.tab), () => t && selectTab(t.id), viewRef.current?.settings.notifySound)
+        toast(text.slice(0, 160), undefined, undefined, !m.failed)
       } else if (m.ev === 'scheduled') {
         // T1: a scheduled run waits for you, failed, or (Tell me: always) is done: a notification and a toast to it
         const s = viewRef.current?.settings

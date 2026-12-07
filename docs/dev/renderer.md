@@ -261,8 +261,12 @@ the input then holds (`BrowseDid.uploaded`). The page sees real `input` and `cha
       app was closed are dropped.
       Send later (⌘L, the toolbar's clock and ⋯, a tab's right click, ⌘K, the AI page's clock (`onLater`, dialog `back`);
       `SendLaterDialog` in panels.tsx, `text.ts` `parseLater`: a length or a time of day; `picks`: Run ▾'s agent actions,
-      `mergeActions`) is one with `then: 'send'`, `ws`, `tab`, `text`: `send` `whenIdle` as it rings (Send now, Edit,
-      Cancel in its menu, and in its tab's pane foot: panels.tsx `LaterStrip`, beside the `QueueStrip`); `tab: 'ai'` is Laki AI (`askLater`: `aiAsk` with the text stamped, tried every 15 s for an hour
+      `mergeActions`) to an agent tab is the daemon's (API 270, daemon/later.ts: `laterAdd`, `laterSet`, `laterRm`; the
+      view's `laters`), drawn as a timer with `then: 'send'`, `kept`, `failed` (App's `timers` adds them to `ownTimers`):
+      Send now is `laterSet` at now, Edit `laterSet`, Cancel `laterRm` (`setTimer`), in its menu and its tab's pane foot
+      (panels.tsx `LaterStrip`, beside the `QueueStrip`); the `later` event's notification and toast say it went or why
+      not (useDaemon). One kept here from before (`then: 'send'` to an agent tab, still due) goes to the daemon once
+      (`moving`). `tab: 'ai'` stays here: Laki AI (`askLater`: `aiAsk` with the text stamped, tried every 15 s for an hour
       while it's busy, a notification as it answers); one due while the app was closed is dropped with a toast (`missed`).
     - `laki.watches`: the stopwatches (the timer menu's *Stopwatch*, `StopwatchBar` in panels.tsx): `ms` counted before,
       `from` running since.
