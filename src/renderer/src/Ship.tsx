@@ -150,7 +150,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const warn = c === 'failed' || c === 'over' || !!ws.overlaps?.length || !!ws.stat?.behind
   return (
     <Modal title={title} onClose={onClose} wide sheet className={`ship-sheet ship-${det}`}>
-      <div className="ship" onKeyDown={e => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), !primaryOff && primary()) : e.altKey && /^Arrow(Up|Down)$/.test(e.key) && (e.target as HTMLElement).tagName !== 'TEXTAREA' && (e.preventDefault(), stepDet(e.key === 'ArrowUp' ? 1 : -1)))}>
+      <div className="ship" onKeyDown={e => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), !primaryOff && primary()) : e.altKey && /^Arrow(Up|Down)$/.test(e.key) && !(e.target as HTMLElement).closest('textarea, input') && (e.preventDefault(), stepDet(e.key === 'ArrowUp' ? 1 : -1)))}>
         <div className="seg ship-det" role="group" aria-label="Sheet size (⌥↑ ⌥↓)">
           {DETENTS.map(x => (
             <button key={x} type="button" className={det === x ? 'on' : ''} aria-pressed={det === x} onClick={() => setDet(x)}>

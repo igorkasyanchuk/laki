@@ -1,7 +1,7 @@
 // The agent skill: SKILL.md and a launcher for the CLI in each agent's skills folder (~/.claude/skills/laki,
 // ~/.codex/…, ~/.gemini/config/… (agy's), ~/.grok/…, ~/.config/opencode/…), so their sessions know laki and can drive it. Written
 // when the user asks (Settings), and again as a daemon starts when a Laki update changed one installed for it
-import { chmodSync, closeSync, type Dirent, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, type Dirent, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, sep } from 'node:path'
 import { BRAINSTORM_METHOD, BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from '../shared/plans.ts'
@@ -612,7 +612,15 @@ export function refreshSkills() {
   piSkills()
   const ours = q(`LAKI_HOME=${dir}`)
   const launcher = (at: string) => (existsSync(join(at, 'laki')) ? readFileSync(join(at, 'laki'), 'utf8') : '')
-  for (const r of skills()) if (r.state === 'outdated' && launcher(r.path).includes(` ${ours} `)) skillSet({ agent: r.agent, on: true, skill: r.skill }), did.push(`updated the ${r.skill} skill for ${r.name}`)
+  for (const r of skills())
+    if (r.state === 'outdated' && launcher(r.path).includes(` ${ours} `))
+      try {
+        skillSet({ agent: r.agent, on: true, skill: r.skill })
+        did.push(`updated the ${r.skill} skill for ${r.name}`)
+      } catch (e) {
+        log(`skills: ${r.skill} for ${r.name} not updated: ${(e as Error).message}`) // one can't: the rest still go
+        did.push(`couldn't update the ${r.skill} skill for ${r.name}: ${(e as Error).message}`)
+      }
   // the gemini agent is agy now: ours in Gemini CLI's ~/.gemini/skills go to agy's ~/.gemini/config/skills, only our files
   for (const k of SKILLS) {
     const old = join(homedir(), '.gemini', 'skills', k)
@@ -785,6 +793,7 @@ export function skillAudit(): SkillAuditView {
             if (!had.agents.includes(agent)) had.agents.push(agent)
             continue
           }
+          if (!statSync(path).isFile()) continue // a pipe or device would block the open
           const fd = openSync(path, 'r')
           const buf = Buffer.alloc(256 * 1024)
           const n = (() => {

@@ -21,6 +21,7 @@ export function OpinionButton({ ws, ask, send, to, open, small }: { ws: string; 
   const run = useSyncExternalStore(on, () => runs.get(ws))
   const [shown, setShown] = useState(false)
   const [off, setOff] = useState<Set<number>>(new Set()) // the unticked ones
+  const [giveErr, setGiveErr] = useState('') // a failed Send or Copy's, in the sheet
   const go = () => {
     setOff(new Set())
     setShown(true)
@@ -34,11 +35,12 @@ export function OpinionButton({ ws, ask, send, to, open, small }: { ws: string; 
   const picked = res?.findings.filter((_, i) => !off.has(i)) ?? []
   const give = (how: 'send' | 'copy') => {
     const text = findingsText(WHO[res!.agent], picked)
-    void (how === 'send' ? send!(text) : navigator.clipboard.writeText(text)).then(() => setShown(false), () => {})
+    setGiveErr('')
+    void (how === 'send' ? send!(text) : navigator.clipboard.writeText(text)).then(() => setShown(false), (e: Error) => setGiveErr(e.message || `Couldn't ${how}`))
   }
   return (
     <>
-      <button type="button" className={`${small ? '' : 'ghost '}opinion-btn${run?.busy ? ' ai-shimmer' : ''}`} onClick={() => (run ? setShown(true) : go())} data-tip={run?.busy ? 'Another agent reads the diff' : res ? 'Its findings' : "Another agent (not this workspace's) reads the diff, read-only, and lists problems: you send the ones you pick"}>
+      <button type="button" className={`${small ? '' : 'ghost '}opinion-btn${run?.busy ? ' ai-shimmer' : ''}`} onClick={() => (setGiveErr(''), run ? setShown(true) : go())} data-tip={run?.busy ? 'Another agent reads the diff' : res ? 'Its findings' : "Another agent (not this workspace's) reads the diff, read-only, and lists problems: you send the ones you pick"}>
         <Icon name="users" size={12} /> {run?.busy ? 'Asking…' : res && !res.lgtm ? `Second opinion · ${res.findings.length}` : 'Second opinion'}
       </button>
       {shown && run && (
@@ -70,6 +72,7 @@ export function OpinionButton({ ws, ask, send, to, open, small }: { ws: string; 
               ))}
             </div>
           )}
+          {giveErr && <p className="field-err">{giveErr}</p>}
           <div className="row opinion-acts">
             {!run.busy && (
               <button type="button" onClick={go}>
