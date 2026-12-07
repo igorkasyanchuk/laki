@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: glass edges catch the light at two corners, the far one a faint cool and warm; tabs, segments and Send give a little as you click and spring back
 - Frosted: glass starts with the sidebar see-through and the main card opaque, so menus, ⌘K and dialogs keep their blur; *Window* past 0 makes the window see-through, its floats tinted glass with a lit rim
 - Frosted: every card's corner follows the window's, the sidebar and rail as round as the main card
 - The Review tab's next step (Open PR, Push, Merge…) is in its head from the start, with how many files you viewed, and ⇧⏎ opens it
