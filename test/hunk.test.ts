@@ -1,10 +1,10 @@
 // Changes' Revert: a hunk, picked lines of one, a whole file back to the base, and each one's Undo (hunkRedo)
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { shared, type Rig } from './helpers.ts'
+import { fresh, shared, type Rig } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -49,6 +49,28 @@ test('a whole hunk reverts, the others stay, and Undo puts it back', async t => 
   assert.equal(read(ws, 'a.txt'), now)
   await assert.rejects(rig.rpc('hunkRedo', { ws: ws.id, id }), /nothing to undo/)
   assert.equal(gitIn(rig, ws, 'diff', '--cached', '--name-only'), '', 'nothing staged')
+})
+
+test("a revert's Undo survives a daemon restart (<data>/undos, 0600); gone with its workspace", async t => {
+  const rig = await fresh(t) // stops and starts its daemon: not the shared one
+  const ws = await setup(rig, { 'a.txt': lines(30) })
+  const now = lines(30, i => (i === 3 ? 'three!' : `line ${i}`))
+  writeFileSync(join(ws.path, 'a.txt'), now)
+  const [h] = await hunks(rig, ws, 'a.txt')
+  const { id } = await rig.rpc('hunkUndo', { ws: ws.id, path: 'a.txt', hunk: h })
+  assert.equal(read(ws, 'a.txt'), lines(30))
+  const file = join(rig.data, 'undos', `${ws.id}.json`)
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.equal(statSync(join(rig.data, 'undos')).mode & 0o777, 0o700)
+  await rig.stop()
+  await rig.start()
+  await rig.rpc('hunkRedo', { ws: ws.id, id })
+  assert.equal(read(ws, 'a.txt'), now, 'Undo after the restart')
+  assert.ok(!existsSync(file), 'used: none left to keep')
+  await rig.rpc('hunkUndo', { ws: ws.id, path: 'a.txt', hunk: h })
+  assert.ok(existsSync(file))
+  await rig.rpc('wsRm', { id: ws.id, force: true })
+  assert.ok(!existsSync(file), 'gone with its workspace')
 })
 
 test('picked lines revert alone; a hunk with no context lines (a count of 0)', async t => {

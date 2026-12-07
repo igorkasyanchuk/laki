@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
-import { writeAtomic } from '../shared/conn.ts'
+import { readJson, writeAtomic } from '../shared/conn.ts'
 import { type Collision, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
@@ -268,11 +268,40 @@ export async function fileWeb(o: { ws: string; path: string; at?: 'base' | 'bran
 
 // a patch to take back (git apply -R), or files as they were (a blob's id, none: there was no file)
 type Undo = { id: string; at: number; patch?: string; files?: { path: string; blob?: string }[] }
-const undos = new Map<string, Undo[]>() // ponytail: in memory, a daemon restart loses them
+// kept on disk too, so a restart (every update) keeps them: <data>/undos/<ws>.json (the folder 0700, each file 0600,
+// writeAtomic), read the first time a workspace's are asked for, written as one is kept or used, gone with the
+// workspace (dropWs: undoDrop). A record whose patch is over UNDO_DISK stays in memory only, as before. Not in the
+// backup (dir.ts BACKUP_KEEP): undo history stays on this Mac
+const undos = new Map<string, Undo[]>()
 const UNDOS = 20 // per workspace
+const UNDO_DISK = 2 << 20
+const undoFile = (ws: string) => (/^[\w.-]+$/.test(ws) ? join(dir, 'undos', `${ws}.json`) : undefined)
+function undosOf(ws: string) {
+  let l = undos.get(ws)
+  if (!l) {
+    const f = undoFile(ws)
+    const read = f ? readJson<Undo[]>(f) : undefined
+    undos.set(ws, (l = Array.isArray(read) ? read.filter(u => typeof u?.id === 'string') : []))
+  }
+  return l
+}
+function undosSet(ws: string, l: Undo[]) {
+  undos.set(ws, l)
+  const f = undoFile(ws)
+  if (!f) return
+  try {
+    const disk = l.filter(u => Buffer.byteLength(u.patch ?? '') <= UNDO_DISK)
+    if (!disk.length) return void rmSync(f, { force: true })
+    mkdirSync(dirname(f), { recursive: true, mode: 0o700 })
+    writeAtomic(f, JSON.stringify(disk), 0o600)
+  } catch (e) {
+    log(`undo records of ${ws} not kept on disk: ${(e as Error).message}`)
+  }
+}
+export const undoDrop = (ws: string) => void (undos.delete(ws), (f => f && rmSync(f, { force: true }))(undoFile(ws)))
 function keepUndo(ws: Workspace, u: Omit<Undo, 'id' | 'at'>) {
   const id = randomBytes(6).toString('hex')
-  undos.set(ws.id, [...(undos.get(ws.id) ?? []), { ...u, id, at: Date.now() }].slice(-UNDOS))
+  undosSet(ws.id, [...undosOf(ws.id), { ...u, id, at: Date.now() }].slice(-UNDOS))
   return { id }
 }
 const gitWs = (ref: string) => {
@@ -402,7 +431,7 @@ export async function fileUndo(o: { ws: string; path: string; uncommitted?: bool
 // removed); then it's gone
 export async function hunkRedo(o: { ws: string; id: string }) {
   const ws = gitWs(o.ws)
-  const list = undos.get(ws.id) ?? []
+  const list = undosOf(ws.id)
   const u = list.find(x => x.id === o.id)
   if (!u) throw new Error('nothing to undo')
   if (u.patch) await apply(ws, u.patch, true)
@@ -411,7 +440,7 @@ export async function hunkRedo(o: { ws: string; id: string }) {
     if (!f.blob) await rmFile(ws, f.path)
     else await exec(ws, 'sh', ['-c', 'mkdir -p "$(dirname "$2")" && git cat-file blob "$1" > "$2"', 'sh', f.blob, f.path])
   }
-  undos.set(ws.id, list.filter(x => x !== u))
+  undosSet(ws.id, list.filter(x => x !== u))
   return {}
 }
 

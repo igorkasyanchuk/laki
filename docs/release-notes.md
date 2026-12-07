@@ -23,6 +23,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - An Android emulator gets a typed %s as written, not as a space
 - A slow or failing login shell no longer leaves Laki with a bare PATH: it uses the one read last time, and the doctor and first-run screen say so
 - An agent installed while Laki runs shows in the pickers within seconds, and a project's changed logo shows without a restart
+- Changes: Undo of a revert still works after Laki restarts or updates
 
 ## 0.82.0 · Dec 7, 2026
 

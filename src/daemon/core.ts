@@ -75,7 +75,7 @@ import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, met
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
 import { capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
-import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
+import { reviewDrop, undoDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, startPending } from './schedule.ts'
 import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
@@ -3560,6 +3560,7 @@ export function dropWs(ws: Workspace) {
   if (/^[\w.-]+$/.test(ws.id)) rmSync(notesFile(ws.id), { force: true }) // R10: its unsent review comments
   const walks = walkFile(ws.id)
   if (walks) rmSync(walks, { force: true }) // R13: its Walk throughs
+  undoDrop(ws.id) // the Changes tab's undo records
   agentLogDrop(ws.id) // what its agents did (agentLog.ts)
 }
 
