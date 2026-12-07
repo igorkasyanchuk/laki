@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Calendar: a reminder's words in a week's narrow day wrap whole, under its time when they don't fit beside it
 - Usage: a chat's answers stay its own when a fork of it is read at the same time, so they no longer show as outside Laki
 - A message sent to a sleeping agent whose project has a Resume script no longer stays queued once the agent is back up
 - Your long message in the Reader folds only when it doesn't fit in 10 lines as wrapped, so a long line that fits stays open

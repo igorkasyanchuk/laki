@@ -3552,7 +3552,7 @@ html.picking, html.picking * { cursor: crosshair !important; }
 .narrow .cal-grid.week .cal-day { min-height: 0; }
 .cal-grid.week .cal-item { align-items: flex-start; }
 .cal-grid.week .cal-item > :is(.icon-svg, .cal-tick, .cal-time) { margin-top: 2px; }
-.cal-grid.week .cal-text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.cal-grid.week .cal-text { flex-basis: 8em; white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; } /* under 8em beside the time and its buttons: a line of its own */
 .cal-grid.week .cal-item { flex-wrap: wrap; } /* a narrow column: the time over the text */
 
 /* Desk (experimental, Desk.tsx): extensions as tiles in a 12-column grid (DESK_COLS, rows DESK_ROW px, GAP 10px), each
