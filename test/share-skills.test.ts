@@ -1,6 +1,6 @@
 // #5: Share my skills between agents: another agent's skills given to a Claude Code or Pi tab for its session only
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
@@ -27,4 +27,26 @@ test('#5 shared skills: off, nothing; on, codex\'s skills reach claude by a plug
   assert.deepEqual(['deploy', 'pgvector', 'review', 'laki'].map(n => existsSync(join(shared, 'skills', n))), [true, true, false, false])
   assert.equal(readlinkSync(join(shared, 'skills', 'deploy')), join(rig.home, '.codex/skills/deploy'))
   assert.ok(!existsSync(join(rig.home, '.claude/skills/deploy')), "claude's folder untouched")
+})
+
+test("skillAudit: every skill in the agents' folders once (a link or a shared folder adds its agents), the same name twice flagged, read only", async t => {
+  const rig = await fresh(t)
+  const skill = (home: string, name: string, text: string) => (mkdirSync(join(rig.home, home, name), { recursive: true }), writeFileSync(join(rig.home, home, name, 'SKILL.md'), text))
+  skill('.claude/skills', 'deploy', '---\nname: deploy\ndescription: Ship the app to fly.io\n---\nRun fly deploy.\n')
+  skill('.codex/skills', 'deploy', '---\nname: deploy\ndescription: >\n  Deploy it\n  somewhere\n---\n')
+  skill('.agents/skills', 'notes', 'no front matter here')
+  skill('.codex/skills', 'laki', '---\nname: laki\ndescription: Laki\n---\n') // Laki's own: left out
+  mkdirSync(join(rig.home, '.grok/skills'), { recursive: true })
+  symlinkSync(join(rig.home, '.agents/skills/notes'), join(rig.home, '.grok/skills/notes')) // grok's link to the same one
+  const a = await rig.rpc('skillAudit')
+  assert.deepEqual(
+    a.skills.map((s: { name: string; agents: string[]; desc: string; flags: string[]; loads: number }) => [s.name, s.agents.sort(), s.desc, s.flags, s.loads]),
+    [
+      ['deploy', ['claude', 'opencode'], 'Ship the app to fly.io', ['duplicate', 'unused'], 0], // opencode reads ~/.claude/skills too
+      ['deploy', ['codex'], 'Deploy it somewhere', ['duplicate', 'unused'], 0],
+      ['notes', ['codex', 'grok', 'pi'], '', ['no-front-matter', 'unused'], 0],
+    ],
+  )
+  assert.equal(a.tokens, a.skills.reduce((n: number, s: { tokens: number }) => n + s.tokens, 0))
+  assert.ok(a.meta > 0 && a.meta < a.tokens)
 })

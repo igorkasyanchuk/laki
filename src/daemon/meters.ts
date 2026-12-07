@@ -262,6 +262,13 @@ type Sub = { pos?: number; m: Meter }
 type Sum = Pick<Meter, 'tokens' | 'by' | 'days'>
 type MeterRun = Tail & { m: Meter; big?: boolean; bg: BgRead; subs: Map<string, Sub>; sum?: Sum; keyFile: Map<string, string>; kids?: { at: number; files: string[] } } // big: claude's own settings run it on a 1M window
 const meters = new Map<string, MeterRun>()
+// the skills audit's (skill.ts skillAudit): how many tabs' chats loaded each skill, by its name (a plugin's as its own
+// name too). ponytail: the tabs this daemon has read since it started, not a kept history
+export function skillLoads(): Record<string, number> {
+  const n: Record<string, number> = {}
+  for (const r of meters.values()) for (const s of new Set((r.m.skills ?? []).flatMap(x => [x.name, x.name.split(':').pop()!]))) n[s] = (n[s] ?? 0) + 1
+  return n
+}
 const todayPath = join(dir, 'usage-today.json')
 // name: its workspace's as it was, so one removed since is still named in Today; models: today's rows, the ledger's (the
 // old one under '': a chat kept before parts, its tokens and cost, until the chat's read again)

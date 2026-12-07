@@ -66,7 +66,7 @@ import { policy, policyTick } from './policy.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
 import { ticketTick } from './tickets.ts'
-import { agentCommands, refreshSkills, skills, skillSet } from './skill.ts'
+import { agentCommands, refreshSkills, skillAudit, skills, skillSet } from './skill.ts'
 import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
 import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
@@ -523,6 +523,7 @@ const api = {
   fileUndo: async (p: In<typeof filesMod.fileUndo>) => (r => (core.streakReset(p?.ws, 'a revert'), r))(await filesMod.fileUndo(p)),
   hunkRedo: (p: In<typeof filesMod.hunkRedo>) => filesMod.hunkRedo(p),
   skills: () => skills(),
+  skillAudit: () => skillAudit(), // Settings' skills audit: read only
   agentCommands: (p: In<typeof agentCommands>) => agentCommands(p), // the prompt boxes' / menu
   skillSet: (p: In<typeof skillSet>) => skillSet(p),
   prComment: (p: In<typeof prMod.prComment>) => prMod.prComment(p),

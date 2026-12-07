@@ -3466,7 +3466,12 @@ tab). Saved as you type:
   --mcp a,b --no-mcp c --no-skill d`; workers an agent starts take its workspace's choice). Settings › Agent skill ›
   *Share my skills between agents*: the skills you wrote for one agent (`~/.claude/skills`, `~/.codex/skills`,
   `~/.agents/skills`…) work in Claude Code and Pi tabs too, for that session only, nothing copied into their folders
-  (Codex, Antigravity, Grok, Cursor and Copilot load only their own). Claude Code and Codex get them by flags as a tab starts, OpenCode in its inline
+  (Codex, Antigravity, Grok, Cursor and Copilot load only their own; OpenCode reads Claude Code's). Below it, the
+  skills' audit lists every skill in those folders (Laki's own aside): the agents that see it, what it costs at every
+  start (its name and description, about a token per 4 characters) and whole, how many tabs loaded it since Laki
+  started, and a mark on one to look at: *Same name* (two folders have it: an agent seeing both loads one), *No front
+  matter*, *No description*, *Long description* (past 1,024 characters), *Name ≠ folder*; a click opens its SKILL.md.
+  Read only. Claude Code and Codex get them by flags as a tab starts, OpenCode in its inline
   config, never in their own config files; Antigravity and Grok not yet. Their env shows as •••• once saved; agents
   can't add or change one. *Import from your agents…* (Settings' list) shows the servers Claude Code, Codex, Antigravity
   and OpenCode have in their own configs: the ones you tick are copied in, theirs left as they are; a secret's value is

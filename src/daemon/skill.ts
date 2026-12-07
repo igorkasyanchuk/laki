@@ -11,6 +11,9 @@ import { cliArgv, cliEnv, findProject, LAKI_CLI, log, pluginFiles, q, STORAGE_NO
 import { dir } from './dir.ts'
 import { readJson } from '../shared/conn.ts'
 import { widgetFormat } from '../shared/widgetGuide.ts'
+import { auditSkills, type SkillAuditView, type SkillFile } from '../shared/skillAudit.ts'
+import { homes, LAKI_OWN, skillsIn } from './shareSkills.ts'
+import { skillLoads } from './meters.ts'
 import { STARTER_KINDS } from '../shared/widgetStarters.ts'
 
 // home: the agent's folder in ~ (its skills/ is where it looks; agy's: its global customization root); add: its `mcp add`
@@ -760,4 +763,35 @@ export function agentCommands(o: { agent: string; project?: string }): AgentComm
   }
   for (const [name, sub] of BUILTIN_COMMANDS[o.agent] ?? []) out.has(name) || out.set(name, { name, sub, builtin: true, group: 2 })
   return [...out.values()].sort((a, b) => a.group - b.group || a.name.localeCompare(b.name)).map(({ group: _, ...c }) => c)
+}
+
+// Settings › Agent skill › Your skills' audit (shared/skillAudit.ts): every skill in the agents' own folders (Laki's
+// own left out: Settings lists them above), one row per SKILL.md however many agents' folders reach it (a link, or
+// OpenCode reading Claude's), read only. A SKILL.md over 256 KB is read as its first 256 KB
+export function skillAudit(): SkillAuditView {
+  const by = new Map<string, SkillFile>()
+  for (const [agent, roots] of Object.entries(homes()))
+    for (const root of roots)
+      for (const folder of skillsIn(root)) {
+        if (LAKI_OWN.has(folder)) continue
+        try {
+          const path = realpathSync(join(root, folder, 'SKILL.md'))
+          const had = by.get(path)
+          if (had) {
+            if (!had.agents.includes(agent)) had.agents.push(agent)
+            continue
+          }
+          const fd = openSync(path, 'r')
+          const buf = Buffer.alloc(256 * 1024)
+          const n = (() => {
+            try {
+              return readSync(fd, buf, 0, buf.length, 0)
+            } finally {
+              closeSync(fd)
+            }
+          })()
+          by.set(path, { folder, path, agents: [agent], text: buf.subarray(0, n).toString('utf8') })
+        } catch {} // gone or unreadable meanwhile: not listed
+      }
+  return auditSkills([...by.values()], skillLoads())
 }

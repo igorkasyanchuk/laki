@@ -84,7 +84,8 @@ time and AI money per run (`budget: 60 min, $5`).
 - **MCP tool asks**: when an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments a
   row each (`channel: #eng`), a long one folded till *Show all*, one with characters you wouldn't see marked.
 - **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
-  take their lead's. *Share my skills between agents* gives one agent's skills to Claude Code and Pi tabs too.
+  take their lead's. *Share my skills between agents* gives one agent's skills to Claude Code and Pi tabs too; the
+  skills' audit under it shows each skill's token cost, the agents that see it, its loads and a name two folders share.
 - **Risky browser steps ask first**: an agent's `laki browser` click that would pay, send, delete or change an account
   waits for *Allow once*, *Always on this site* or *Deny*, with a log in Settings › Security.
 - **A scheduled task waiting for locked secrets** (Laki closed, the Keychain's values not readable): in Needs you with

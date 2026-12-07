@@ -354,6 +354,7 @@ export const GATES: Record<string, Gate> = {
   skillOpen: { who: 'from', agent: { no: "open a file in the user's editor (the user does, from the context meter)" }, remote: 'no' },
   skillSet: { who: 'from', agent: { no: "turn Laki's agent skills on or off (the user does, in Settings › Agents & profiles)" }, remote: 'no' },
   skills: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  skillAudit: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   sourceGuess: { who: 'from', agent: 'own', remote: 'answer', read: true },
   speakSum: { who: 'from', agent: { no: "have Laki AI sum up an answer to read out (the talk pill's conversation: it spends the user's AI money)" }, remote: 'no' },
   splitPlan: { who: 'from', agent: 'own', remote: 'answer', read: true },

@@ -12,6 +12,7 @@ import { mostRoom } from './Usage'
 import { clock, shortPath } from './text'
 import { LevelBars } from './PromptInput'
 import './stats.css'
+import type { AuditedSkill, SkillAuditView, SkillFlag } from '../../shared/skillAudit'
 
 // Settings › AI: Laki's own AI (daemon/ai.ts, the AI page): on, how it runs, the OpenRouter key (a file only you can
 // read: sent once, never shown again), each backend's model, the steps an ask may take, and what it cost
@@ -770,7 +771,7 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
 }
 
 // how an app reads and writes its skill; app: its name, for the text
-export type SkillApi = { app: string; load: () => Promise<SkillInfo[]>; set: (agent: string, on: boolean, skill?: string) => Promise<SkillInfo[]>; doctor?: () => Promise<Doctor> }
+export type SkillApi = { app: string; load: () => Promise<SkillInfo[]>; set: (agent: string, on: boolean, skill?: string) => Promise<SkillInfo[]>; doctor?: () => Promise<Doctor>; audit?: () => Promise<SkillAuditView> /* none: an older daemon */ }
 // the skills Settings offers, in its order: what each teaches
 const SKILL_KINDS: [string, string, string][] = [
   ['laki', 'Laki', 'list projects and workspaces, start a workspace with an agent and a prompt, message agents and read their screens, all through the command line'],
@@ -780,6 +781,64 @@ const SKILL_KINDS: [string, string, string][] = [
 ]
 
 // the skill that teaches the agents about the app, in each one's folder in the user's home
+// Your skills' audit (skill.ts skillAudit): each skill in the agents' own folders, what it costs at every start (its
+// name and description) and whole, the agents that see it, how many tabs loaded it, and what's wrong with it; a click
+// on one opens its SKILL.md. Read only
+const FLAG_SAYS: Partial<Record<SkillFlag, [string, string]>> = {
+  duplicate: ['Same name', 'Another folder has a skill of this name: an agent that sees both loads one of them'],
+  'no-front-matter': ['No front matter', "Its SKILL.md doesn't start with --- name and description ---: agents may not list it"],
+  'no-description': ['No description', "An agent can't tell when to load it"],
+  'long-description': ['Long description', 'Over 1,024 characters: agents cut it, and every start reads it'],
+  'name-differs': ['Name ≠ folder', "Its name: isn't its folder's: some agents go by one, some by the other"],
+}
+const tok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`)
+export function SkillAudit({ load }: { load: () => Promise<SkillAuditView> }) {
+  const [a, setA] = useState<SkillAuditView | null>(null)
+  const [err, setErr] = useState('')
+  const again = () => void load().then(setA, e => setErr((e as Error).message))
+  useEffect(again, [])
+  if (err) return <p className="field-err">{err}</p>
+  if (!a) return <p className="muted small">Reading your skills…</p>
+  if (!a.skills.length) return <p className="muted small">None in your agents' skills folders (~/.claude/skills, ~/.codex/skills, ~/.agents/skills…) besides Laki's own.</p>
+  const flagged = a.skills.filter(s => s.flags.some(f => f !== 'unused')).length
+  const row = (s: AuditedSkill) => (
+    <tr key={s.path}>
+      <td>
+        <button type="button" className="link skill-audit-name" data-tip={`${s.path}${s.desc ? `\n\n${s.desc.slice(0, 300)}` : ''}`} onClick={() => void bridge?.openPath?.(s.path)}>
+          {s.name}
+        </button>
+        {s.flags.map(f => FLAG_SAYS[f] && <span key={f} className="tag warn" data-tip={f === 'duplicate' && s.also ? `${FLAG_SAYS[f]![1]}: ${s.also.join(', ')}` : FLAG_SAYS[f]![1]}>{FLAG_SAYS[f]![0]}</span>)}
+      </td>
+      <td className="muted small">{s.agents.map(x => AGENT_NAMES[x as Agent] ?? x).join(', ')}</td>
+      <td className="num">{tok(s.meta)}</td>
+      <td className="num muted">{tok(s.tokens)}</td>
+      <td className={`num${s.loads ? '' : ' muted'}`}>{s.loads || '—'}</td>
+    </tr>
+  )
+  return (
+    <div className="skill-audit">
+      <div className="row">
+        <span className="muted small grow">
+          {a.skills.length} skill{a.skills.length === 1 ? '' : 's'} · ~{tok(a.meta)} tokens at every start (names and descriptions) · ~{tok(a.tokens)} if every one loads{flagged ? ` · ${flagged} to look at` : ''}
+        </span>
+        <IconButton icon="refresh" title="Read them again" onClick={again} />
+      </div>
+      <table className="skill-audit-table">
+        <thead>
+          <tr>
+            <th>Skill</th>
+            <th>Agents</th>
+            <th className="num" data-tip="Its name and description: what an agent reads of it at every start (characters / 4)">Start</th>
+            <th className="num" data-tip="Its whole SKILL.md, once an agent loads it">Whole</th>
+            <th className="num" data-tip="Tabs whose chats loaded it since Laki started">Loads</th>
+          </tr>
+        </thead>
+        <tbody>{a.skills.map(row)}</tbody>
+      </table>
+    </div>
+  )
+}
+
 export function SkillSection({ api }: { api: SkillApi }) {
   const [rows, setRows] = useState<SkillInfo[] | null>(null)
   const [err, setErr] = useState('')

@@ -10,10 +10,10 @@ import { dir } from './dir.ts'
 import { log, state } from './core.ts'
 import { piDir } from './share.ts'
 
-const LAKI_OWN = new Set(['laki', 'laki-widget', 'laki-orchestrate', 'laki-specs']) // skill.ts' SKILLS: every agent has them already
+export const LAKI_OWN = new Set(['laki', 'laki-widget', 'laki-orchestrate', 'laki-specs']) // skill.ts' SKILLS: every agent has them already
 const SHARE_MAX = 100
-// each agent's own skills folders (OpenCode's ~/.claude/skills too: it reads Claude's)
-const homes = (): Record<string, string[]> => {
+// each agent's own skills folders (OpenCode's ~/.claude/skills too: it reads Claude's); skill.ts skillAudit's too
+export const homes = (): Record<string, string[]> => {
   const h = homedir()
   return {
     claude: [join(h, '.claude', 'skills')],
@@ -26,7 +26,7 @@ const homes = (): Record<string, string[]> => {
     pi: [join(piDir({ ...process.env, ...state.settings?.env }), 'skills'), join(h, '.agents', 'skills')],
   }
 }
-const skillsIn = (d: string) => {
+export const skillsIn = (d: string) => {
   try {
     return readdirSync(d).filter(n => /^[\w.-]{1,80}$/.test(n) && !n.startsWith('.') && existsSync(join(d, n, 'SKILL.md')))
   } catch {

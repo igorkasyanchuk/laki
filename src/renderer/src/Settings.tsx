@@ -34,7 +34,7 @@ import { CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from '.
 import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
 import { ActionsField, ARGS_EG, ENV_VARS, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField, VarChips } from './SettingsProject'
-import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
+import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
 import { HeadlessSecrets, hookOf, type RemoteApi, RemoteSection, type SimApi, SimSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
@@ -3018,6 +3018,7 @@ export function SettingsPage(p: {
                   <Says title="Share my skills between agents" hint="A skill you wrote for one agent (~/.claude/skills, ~/.codex/skills, ~/.agents/skills…) also works in Claude Code and Pi tabs, for that session only: nothing is copied into their folders. Codex, Antigravity, Grok, Cursor and Copilot only load their own folders, so they share theirs but get none. From each tab's next start" />
                 </Switch>
               </div>
+              {p.skill?.audit && <SkillAudit load={p.skill.audit} />}
             </Group>
           )}
           {sec === 'widgets' && p.widgets && <WidgetsSection api={p.widgets} dirs={s.widgetDirs ?? []} onDirs={widgetDirs => set({ widgetDirs })} hours={s.widgetHours ?? ''} onHours={widgetHours => set({ widgetHours })} onAgent={widgetAgent => set({ widgetAgent })} onLogs={widgetLogs => set({ widgetLogs })} />}
