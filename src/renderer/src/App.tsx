@@ -72,6 +72,7 @@ import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 import { releaseNotes } from './releaseNotes'
 import { clockPrefs } from './clock'
+import { type ClosedPage, closedPop, closedPush } from './closedPages'
 
 // E8: loaded as it first shows (the floating AI chat): not in the window's first load
 const AiPage = lazy(() => import('./Ai').then(m => ({ default: m.AiPage })))
@@ -270,8 +271,8 @@ export function App() {
   const narrowNow = useRef(narrow)
   narrowNow.current = narrow
   useEffect(() => bridge?.sidebarState?.(sideOpen || bare), [sideOpen, bare]) // View's Hide Sidebar or Show Sidebar (bare: nothing to toggle)
-  useEffect(() => bridge?.newWindowOn?.(view?.settings.newWindow === true), [view?.settings.newWindow]) // Labs' File › New Window (main's moreWin)
   clockPrefs({ pref: view?.settings.clock }) // Settings › Appearance › Time, before this render's times (clock.ts: the same value is a no-op)
+  useEffect(() => bridge?.newWindowOn?.(view?.settings.newWindow === true), [view?.settings.newWindow]) // Labs' File › New Window (main's moreWin)
   const setSideOpen = (v: boolean | ((o: boolean) => boolean)) => bareNow.current || (narrowNow.current ? setDrawer(v) : setSideOpens(m => (k => ({ ...m, [k]: typeof v === 'function' ? v(m[k] ?? m.projects ?? true) : v }))(keyNow.current)))
   useDrawerSwipe(narrow, sideOpen, setSideOpen)
   useEffect(() => {
@@ -1292,15 +1293,36 @@ export function App() {
     return () => window.removeEventListener('keydown', f, true)
   }, [picked.length > 0, !!dialog])
   useEffect(() => setPicked(p => (p.some(id => !live.some(w => w.id === id)) ? p.filter(id => live.some(w => w.id === id)) : p)), [live]) // archived or deleted meanwhile
-  // a Browsers page closes (⌘W) as a browser's tab does: no question, the next one of its project selected, Undo opens it again
+  // a Browsers page closes (⌘W) as a browser's tab does: no question, the next one of its project selected; Undo (or
+  // ⇧⌘T on a Browsers page: reopenPage) opens it again, its name, color, group and pin too (closedPages.ts, the last 10)
+  const closed = useRef<ClosedPage[]>([])
   const closePage = async (w: WorkspaceView) => {
     if (going[w.id]) return // a held ⌘W: it's on its way
     const i = order.findIndex(x => x.id === w.id)
     const next = order.slice(i + 1).find(x => x.project === w.project) ?? order.slice(0, Math.max(0, i)).reverse().find(x => x.project === w.project)
+    const p = view?.projects.find(x => x.id === w.project)
+    const ids = p && view ? rowsOf(p, view.workspaces).map(x => x.id) : []
+    const group = ids.slice(0, ids.indexOf(w.id)).reverse().find(x => !!p?.seps?.some(s => s.id === x))
+    const kept: ClosedPage = { project: w.project, ...(w.browser && { url: w.browser }), ...(w.named && w.name && { name: w.name }), ...(w.color && { color: w.color }), ...(group && { group }), ...(w.pinned && { pinned: true }) }
     if (!(await busyWith([w.id], 'closing', () => call('wsRm', { id: w.id }).then(() => true, () => false)))) return
+    closed.current = closedPush(closed.current, kept)
     if (next) setReveal(r => [...r, next.id]), setWsId(next.id) // in a folded group: it opens
-    // ponytail: Undo opens its address again, not its pin, color, group or name (wsRm forgets them)
-    done(`Closed ${wsName(w)}`, () => quickNew('browsers', w.browser || undefined))
+    done(`Closed ${wsName(w)}`, () => void reopenPage(kept))
+  }
+  // that closed page (an Undo's), else the newest: made again, then its name, color and pin (wsSet) and its group (reorder)
+  const reopenPage = async (which?: ClosedPage) => {
+    const [c, rest] = closedPop(closed.current, which)
+    closed.current = rest
+    if (!c) return
+    const w = await call<WorkspaceView>('quickNew', { kind: 'browsers', ...(c.url && { url: c.url }), project: c.project }).catch(() => null) // the toast says why
+    if (!w) return
+    showNew(w.id)
+    if (c.name || c.color || c.pinned) await call('wsSet', { id: w.id, ...(c.name && { name: c.name }), ...(c.color && { color: c.color }), ...(c.pinned && { pinned: true }) }).catch(() => {})
+    const v = viewRef.current
+    const p = v?.projects.find(x => x.id === w.project)
+    if (!c.group || !p?.seps?.some(s => s.id === c.group)) return // its group gone meanwhile: under its project
+    const ids = (l => (l.includes(w.id) ? l : [...l, w.id]))(rowsOf(p, v!.workspaces).map(x => x.id))
+    void call('reorder', { workspaces: moveIds(ids, [w.id], { kind: 'ws', id: w.id, target: c.group, after: true, into: true }) }).catch(() => {})
   }
   const markUnread = (id: string) => call('unread', { tab: id }).catch(() => {})
   // claude's and codex's accounts by name (Settings › Agents & profiles): the agent's own sign-in first
@@ -2233,7 +2255,7 @@ export function App() {
   const appBase: AppBase = {
     budgetSaid, accountsOf, achAll, achHidden, achKept, achN, achRef, achSet, addTimer, aiDock, aiNames, allows, anchor, apps,
     archive, artMenu, artPage, artView, asFile, attachable, bgUrl, busyWith, byId, call, calOn, canLater, cfgSheet,
-    checking, closePage, closePreview, closeTabs, reopenTab, stopAllAsk, copy, copyTab, costsOn, ctxLook, ctxOn, deskOn, devRunning, devTab,
+    checking, closePage, reopenPage, closePreview, closeTabs, reopenTab, stopAllAsk, copy, copyTab, costsOn, ctxLook, ctxOn, deskOn, devRunning, devTab,
     dialog, dock, done, doStep, dropAgent, dropOn, dropProps, earn, editLayout, editor, editorName, editScripts, extCfg,
     extInserts, extItems, extMenus, extModal, extOn, extRun, extWs, fail, find, findIn, fitFoot, floated, floatTab,
     flowItems, flowMenu, flowsHere, flowsOn, fold, folded, fontSize, footButtons, forkWs, full, gallery, gated, git,

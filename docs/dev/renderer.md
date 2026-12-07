@@ -81,7 +81,7 @@ foreground-tab: target=_blank, selected) goes to the app as `browser-tab` (prelo
 with its `url`: a Browsers workspace of its own (a page that plays sound: main's `audio-state-changed` as `browser-audio`,
 App's `sound` by workspace, a speaker on its sidebar row, `.ws-sound`, that mutes it through `browser-mute`; muted, it
 keeps the speaker till unmuted), named by its host until its title (⌘T or the tab bar's + there: an
-empty one; ⌘W: App's `closePage`, `wsRm` at once, the next one of the project selected, Undo a `quickNew` of its URL;
+empty one; ⌘W: App's `closePage`, `wsRm` at once, the next one of the project selected; Undo or ⇧⌘T on a Browsers page (`reopenPage`, `closedPages.ts`: the last 10) a `quickNew` of its URL, then its name (one you gave it), color and pin (`wsSet`) and its group (`reorder`);
 from inside the page, main's `before-input-event` takes ⌘W and ⌘T from it and sends `browser-key`, preload's
 `onBrowserKey`, App's keys as if typed there); a right click is main's `pageMenu` (link, image, selection or field, back, forward, reload, Inspect Element: `inspectElement`; the toolbar's `</>`: the webview's `openDevTools`), its session gets `PREVIEW_OK` permissions only and Chrome's user
 agent without Laki's and Electron's names; on accounts.google.com (main's `googleSignIn`, every webContents of the session: the page and a sign-in popup) Firefox's (`FIREFOX`, the request's header too, no `sec-ch-ua*`), which Google lets sign in; its rejected page opens the sign-in in your browser (`shell.openExternal`, its `continue`), a popup closed, and `BrowserPane` says so. `text.ts` `browserUrl` reads the address bar (a URL, a site, else a

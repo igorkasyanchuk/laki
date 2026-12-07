@@ -152,6 +152,7 @@ export type AppBase = {
   cfgSheet: (p: Project) => Promise<void>
   checking: string | undefined
   closePage: (w: WorkspaceView) => Promise<void>
+  reopenPage: () => Promise<void> // ⇧⌘T on a Browsers page: the newest closed one again (closedPages.ts)
   closePreview: () => Promise<undefined>
   closeTabs: (ts: TabView[]) => Promise<void>
   reopenTab: (w?: WorkspaceView | null, index?: number) => Promise<unknown>

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A Browsers page you close comes back with its name, color, group and pin, from Undo or ⇧⌘T on a Browsers page (the last 10)
 - Settings › Appearance › Time: 12- or 24-hour times everywhere, by default as your Mac's 24-hour switch; the Calendar's weeks start on your Mac's first day of the week
 - Settings opens with less to load: the release notes load only when you open them
 - Laki AI's long answers stream as they're written with a small part of the traffic to each window

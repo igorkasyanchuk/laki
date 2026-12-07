@@ -2682,7 +2682,7 @@ rest in a strip at the bottom (any other key, a click or letting go hides it). S
 | ⌥⌘N | File › New Window (Settings › General › Pages › *New Window*, Labs, off until turned on): another window on the same projects, its own selection; a notification's tab or a link opens in the window showing it, else the one you used last; the Dock's count and the menu bar stay the first window's |
 | ⇧⌘V | in a prompt box: paste a long text as text (a plain paste over 40 lines or 4,000 characters becomes a file chip) |
 | ⌘T / ⌘W | new shell tab / close tab (or the file in front in the preview, when one is open); in a browser: a new page / close it |
-| ⇧⌘T | reopen the tab you closed last in this workspace: an agent's chat resumed (a chat that's gone starts a new one), a shell in its folder; the tab bar's + menu lists the last 10 (File › Reopen Closed Tab) |
+| ⇧⌘T | reopen the tab you closed last in this workspace: an agent's chat resumed (a chat that's gone starts a new one), a shell in its folder; the tab bar's + menu lists the last 10 (File › Reopen Closed Tab). On a Browsers page: the page you closed last, with its name, color, group and pin (the last 10) |
 | ⌘⇧N | the tab bar's ＋ menu: shell, an agent preset or a command, picked with ↑↓ and ⏎ (or the item's letter) |
 | ⌘1…⌘9 | tabs |
 | Esc | close a dialog or menu |
