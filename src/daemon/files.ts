@@ -1188,7 +1188,7 @@ export async function archiveBack(ws: Workspace, ref = archivedRef(ws.id)) {
   // the branch moved while it was archived: its changes on top of what's there now (conflicts as markers, the ref kept),
   // not the older tree over the newer commits
   if (was && head && was !== head) await g(ws, ['cherry-pick', '-n', ref]).finally(() => g(ws, ['reset', '-q']).catch(() => {}))
-  else await g(ws, ['restore', `--source=${ref}`, '--worktree', '--', '.'])
+  else await g(ws, ['restore', `--source=${ref}`, '--worktree', '--', '.']) // no-overlay (restore's default): a tracked file the ref lacks (deleted before the archive) is removed, as cherry-pick's delete is above
   await g(ws, ['update-ref', '-d', ref]).catch(() => {})
   wsLog(ws, 'restored with its uncommitted files as they were')
 }

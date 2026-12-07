@@ -929,15 +929,19 @@ test('R1, R2: archive stops on uncommitted work outside the app (the CLI, an age
   const tab = (await until(() => rig.tab(ws.id))).id
   const sh = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' })
   assert.equal(sh(ws.path, 'status', '--porcelain'), '') // the agent's start leaves nothing in it
+  writeFileSync(join(ws.path, 'gone.txt'), 'tracked\n') // a tracked file deleted before the archive stays deleted after Restore
+  sh(ws.path, 'add', 'gone.txt')
+  sh(ws.path, '-c', 'user.name=t', '-c', 'user.email=t@t.dev', 'commit', '-qm', 'gone.txt')
+  rmSync(join(ws.path, 'gone.txt'))
   writeFileSync(join(ws.path, 'README.md'), 'changed\n')
   writeFileSync(join(ws.path, 'new.txt'), 'mine\n')
   const archived = async () => !!(await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)?.archived
   // the CLI: said, not done
   const no = await rig.cli('archive', 'work')
   assert.equal(no.code, 1)
-  assert.match(no.out + no.err, /Not archived: 2 uncommitted paths/)
+  assert.match(no.out + no.err, /Not archived: 3 uncommitted paths/)
   // an agent: never with uncommitted work, whatever it passes
-  assert.deepEqual(await rig.rpc('wsArchive', { id: ws.id, force: true, from: { ws: ws.id, tab } }), { dirty: 2 })
+  assert.deepEqual(await rig.rpc('wsArchive', { id: ws.id, force: true, from: { ws: ws.id, tab } }), { dirty: 3 })
   assert.equal(await archived(), false)
   // yours, forced: archived, the files kept in the repo
   assert.equal((await rig.cli('archive', 'work', '--force')).code, 0)
@@ -948,12 +952,13 @@ test('R1, R2: archive stops on uncommitted work outside the app (the CLI, an age
   await rig.rpc('wsRestore', { id: ws.id })
   assert.equal(readFileSync(join(ws.path, 'README.md'), 'utf8'), 'changed\n')
   assert.equal(readFileSync(join(ws.path, 'new.txt'), 'utf8'), 'mine\n')
-  assert.equal(sh(ws.path, 'status', '--porcelain'), ' M README.md\n?? new.txt\n')
+  assert.ok(!existsSync(join(ws.path, 'gone.txt')), 'the deleted file stays deleted')
+  assert.equal(sh(ws.path, 'status', '--porcelain'), ' M README.md\n D gone.txt\n?? new.txt\n')
   assert.throws(() => sh(rig.repo, 'rev-parse', '--verify', '-q', ref), 'the kept files are back: their ref is gone')
   // rm: the CLI says what would go with it
   const rm = await rig.cli('rm', 'work')
   assert.equal(rm.code, 1)
-  assert.match(rm.out + rm.err, /Not deleted: 2 uncommitted paths/)
+  assert.match(rm.out + rm.err, /Not deleted: 3 uncommitted paths/)
   assert.equal((await rig.cli('rm', 'work', '--force')).code, 0)
   assert.ok(!(await rig.rpc('state')).workspaces.some((w: any) => w.id === ws.id))
 })
