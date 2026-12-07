@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { builtinModules } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS } from '../src/daemon/gates.ts'
+import { AGENT_SETTINGS_NO, AGENT_SETTINGS_OK, OPEN, REMOTE_KEYS, TELEGRAM_OK } from '../src/daemon/gates.ts'
 import { THEMES } from '../src/renderer/src/themes.ts'
 import { ACHIEVEMENTS } from '../src/shared/achievements.ts'
 import { AGENT_NAMES, API } from '../src/shared/types.ts'
@@ -267,4 +267,21 @@ test('docs/dev: no file over 40 KB; every topic file linked from its index', () 
   assert.deepEqual(all.filter(f => statSync(join(dev, f)).size > 40 * 1024), [], 'split it by its headings or bold leads (docs/dev/<part>/<topic>.md)')
   const unlinked = all.filter(f => f.includes('/')).filter(f => !(i => existsSync(i) && readFileSync(i, 'utf8').includes(`](${f})`))(join(dev, `${f.split('/')[0]}.md`)))
   assert.deepEqual(unlinked, [], 'a line for each in its part\'s index: - [Topic](<part>/<topic>.md): what is in it')
+})
+
+// SECURITY.md's Telegram levels against gates.ts' TELEGRAM_OK: each method the chat may call has the words people say for
+// it, and none of them is in the list of what's never Telegram's (a new method there: give it its words here)
+const TG_WORDS: Record<string, RegExp> = {
+  aiQuestion: /\bLaki AI\b/i, answer: /\banswers? asks\b/i, chatRead: /\breply\b/i, chatSearch: /\bsearch\b/i, diff: /\bdiff\b/i, dndSet: /\bDo not disturb\b/i,
+  prAct: /\bmerge/i, screen: /\bscreen\b/i, send: /\bmessages?\b/i, state: /\bstate\b/i, stopAll: /\bstop/i, voiceText: /\bvoice\b/i, wsNew: /\bworkspace\b/i,
+}
+test("SECURITY.md: no method TELEGRAM_OK allows is called never Telegram's", () => {
+  const sec = read('SECURITY.md').replace(/\s+/g, ' ')
+  const never = /\. ([^.]*) are never Telegram's/.exec(sec)?.[1]
+  assert.ok(never, "SECURITY.md's Telegram section: its \"… are never Telegram's\" sentence")
+  for (const m of Object.keys(TELEGRAM_OK)) {
+    assert.ok(TG_WORDS[m], `TELEGRAM_OK's ${m}: give it its words in test/docs.test.ts TG_WORDS and say what it does in SECURITY.md's Telegram section`)
+    const said: string | undefined = never.split(/,| and /).map(x => x.trim()).find(x => TG_WORDS[m].test(x) && !/\b(any other|other)\b/i.test(x))
+    assert.equal(said, undefined, `SECURITY.md says "${said}" is never Telegram's, but TELEGRAM_OK allows ${m} (${TELEGRAM_OK[m]})`)
+  }
 })
