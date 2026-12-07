@@ -17,7 +17,7 @@
 // call gets when it ends, all of them in Settings' Logs (mcpShareLogs)
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -26,7 +26,7 @@ import type { McpServer } from '../shared/mcp.ts'
 import { envSplit } from '../shared/env.ts'
 import { mcpProfile } from '../shared/wrap.ts'
 import { ptySock } from '../ptyhost/proto.ts'
-import { log, mcpOf, realOf, sandboxBin, state } from './core.ts'
+import { log, mcpOf, realOf, runDir, sandboxBin, state } from './core.ts'
 import { dir } from './dir.ts'
 import { redact } from './share.ts'
 import { daemonPort } from './remote.ts'
@@ -66,12 +66,26 @@ const kids = new Map<string, Child>() // by idOf
 
 // its process: under sandbox-exec when it says so, on a Mac (wrap.ts mcpProfile: the same URL either way, so a switch
 // of it starts the process again, not the agents); off a Mac, or sandbox-exec gone: refused, never run unboxed
+// The profile goes in a file of its own (<data>/run/mcp-*.sb, 0600: the data folder it denies, so the server can't read
+// it either), its paths written in, never in argv where ps shows every process its text and your secrets' paths;
+// removed as the process ends, and at the daemon's start (restoreAll's sweep of run/)
 function spawnOf(s: McpServer, env: NodeJS.ProcessEnv): ChildProcess {
   if (!s.sandbox) return spawn(s.command!, s.args ?? [], { env, stdio: ['pipe', 'pipe', 'pipe'] })
   const bin = process.platform === 'darwin' ? sandboxBin() : undefined
   if (!bin) throw new Error("its sandbox is macOS's sandbox-exec, not on this machine: turn its Sandbox off to run it")
   const { text, params } = mcpProfile({ home: realOf(homedir()), data: realOf(dir), ptySock: realOf(ptySock()) }) // the pty host's socket too (its own, out of the data folder when that's long)
-  return spawn(bin, ['-p', text, ...params, s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+  const vals = new Map<string, string>()
+  for (let i = 0; i + 1 < params.length; i += 2) (([k, ...v]) => vals.set(k, v.join('=')))(params[i + 1].split('='))
+  const file = join(runDir, `mcp-${randomBytes(8).toString('hex')}.sb`)
+  writeAtomic(file, text.replace(/\(param "(P\d+)"\)/g, (_, k: string) => JSON.stringify(vals.get(k) ?? '')), 0o600) // SBPL's strings escape as JSON's do: \" and \\
+  try {
+    const p = spawn(bin, ['-f', file, s.command!, ...(s.args ?? [])], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+    p.once('exit', () => rmSync(file, { force: true })).once('error', () => rmSync(file, { force: true }))
+    return p
+  } catch (e) {
+    rmSync(file, { force: true })
+    throw e
+  }
 }
 // each server's stderr, by idOf: its last LOG_LINES lines, masked, kept past its end (that's when they matter)
 const LOG_LINES = 200

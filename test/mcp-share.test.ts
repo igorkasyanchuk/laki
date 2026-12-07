@@ -1,6 +1,6 @@
 // #5: an MCP server marked One process for every agent: one process, every agent's config naming its URL on the daemon
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { until, shared } from './helpers.ts'
@@ -103,6 +103,9 @@ test("#5: a shared MCP server's Sandbox (macOS): it reads no file in Laki's data
   mkdirSync(join(rig.home, '.ssh'), { recursive: true })
   writeFileSync(join(rig.home, '.ssh', 'id_fake'), 'fake-ssh-key')
   const mcp = (sandbox: boolean) => rig.rpc('settingsSet', { mcp: [{ name: 'reader', command: process.execPath, args: [server], shared: true, ...(sandbox && { sandbox }) }] })
+  // sandbox-exec as it's called (first on PATH): its argv kept, then the real one
+  mkdirSync(join(rig.home, 'bin'), { recursive: true })
+  writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), `#!/bin/sh\nfor a in "$@"; do printf '%s\\0' "$a"; done > "$HOME/sb-argv"\nexec /usr/bin/sandbox-exec "$@"\n`, { mode: 0o755 })
   await mcp(true)
   assert.equal((await rig.rpc('state')).settings.mcp[0].sandbox, true)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -114,10 +117,19 @@ test("#5: a shared MCP server's Sandbox (macOS): it reads no file in Laki's data
   assert.equal(await read(join(rig.home, '.ssh', 'id_fake')), 'refused: EPERM', '~/.ssh: refused')
   assert.match(await read(join(rig.repo, 'README.md')), /\S/, 'a project file: read')
   assert.match(await rig.rpc('diagnostics'), /Shared MCP servers: reader \(pid \d+, sandboxed\)/)
+  // its profile in a 0600 file under <data>/run, never in argv (ps shows argv to every process): no text, no -D paths
+  const argv = readFileSync(join(rig.home, 'sb-argv'), 'utf8').split('\0').slice(0, -1)
+  const sb = readdirSync(join(rig.data, 'run')).filter(f => f.endsWith('.sb'))
+  assert.equal(sb.length, 1)
+  assert.deepEqual([argv[0], ...argv.slice(2)], ['-f', process.execPath, server], argv.join(' '))
+  assert.equal(realpathSync(argv[1]), realpathSync(join(rig.data, 'run', sb[0])))
+  assert.equal(statSync(join(rig.data, 'run', sb[0])).mode & 0o777, 0o600)
+  assert.match(readFileSync(join(rig.data, 'run', sb[0]), 'utf8'), /\(version 1\)[^]*\(subpath "[^"]+\.ssh"\)/, 'its paths written in')
   // off: started again, unboxed, at the same URL
   await mcp(false)
   await until(async () => (await read(secret).catch(() => '')) === 'fake-secret-value', 'read once it is off')
   assert.doesNotMatch(await rig.rpc('diagnostics'), /sandboxed/)
+  await until(() => !readdirSync(join(rig.data, 'run')).some(f => f.endsWith('.sb')), 'its profile file removed as it ended')
 })
 
 // a stdio MCP server that answers initialize, then on a call says a lot on stderr (a secret in it, its last line not

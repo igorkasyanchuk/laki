@@ -3740,7 +3740,7 @@ const RESTORE_GAP = Number(process.env.LAKI_RESTORE_GAP ?? 2500)
 export const queued = new Set<string>()
 export const dormant = new Set<string>() // queued ones nextRestore skips (wsTrash.ts' restored tabs too)
 export function restoreAll() {
-  for (const f of readdirSync(runDir)) if (/\.(setup|go|err)$/.test(f)) rmSync(join(runDir, f), { force: true }) // hostTab's too
+  for (const f of readdirSync(runDir)) if (/\.(setup|go|err|sb)$/.test(f)) rmSync(join(runDir, f), { force: true }) // hostTab's too; mcpShare's profiles
   state.tabs = state.tabs.filter(t => t.kind === 'agent' || t.kind === 'shell' || (t.kind === 'dev' && t.again) || sessions.has(t.id)) // sessions: ptyAdopt's, still running
   const after = (Number(state.settings?.sleepAfter ?? SLEEP_AFTER) || 0) * 60_000
   for (const ws of state.workspaces)

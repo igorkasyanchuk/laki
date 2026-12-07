@@ -1139,7 +1139,9 @@ the daemon's, `laki-<n>`, the agent's put back) and its `notifications/message` 
 no call, and could be another agent's), then the answer, and the stream ends (`test/mcp-share.test.ts`). The
 server's own requests are refused (-32601), its other notifications dropped (`tools/list_changed` logged). `sandbox` (a shared one's, macOS): its process
 under `sandbox-exec` with shared/wrap.ts' `mcpProfile` (no read of `SECRET_HOME`, other agents' settings or a file in
-the data folder, no unix socket there), so a wrapped agent can't reach those through it; switched, the process starts
+the data folder, no unix socket there), so a wrapped agent can't reach those through it; the profile, its paths
+written in, goes in `<data>/run/mcp-<hex>.sb` (0600) and `sandbox-exec -f` reads it, never `-p`/`-D` in argv (which
+`ps` shows every process); removed as the process ends, and by `restoreAll`'s sweep of `run/` at the start; switched, the process starts
 again at the same URL; off a Mac, or sandbox-exec gone, it doesn't start (502). Diagnostics' *Shared MCP servers* line
 says each running one and whether it's sandboxed. Its stderr: the last 200 lines per server (by `id`), masked as the
 diagnostics are (share.ts `redact`) and its own env's values too, kept past its end; a call waiting as it ends gets the
