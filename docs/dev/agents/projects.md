@@ -1,0 +1,49 @@
+### Projects
+
+A project is a git repository (its top level) or any other folder (`git: false`: local workspaces only,
+no branches, diff, PRs or ship). New worktrees go to `worktreesOf` (the folders it makes 0700, a folder you had as it is): the project's `config.worktrees` (the app's only; relative: to the repo),
+else `settings.worktrees` (`~` is home) with a folder per project, else `<data>/worktrees/<project>`; a host's stay in
+`~/.laki-host`. Made ones keep their path. `config` (setup, run, teardown, expose), set in the app, wins field by field over
+the repo's `.laki.json` (`projectConfig`: the project's own folder only, never a worktree's, so a branch, a PR's checkout
+or a fork can't swap in its own setup, teardown, run, env, copy or ports). Its branch prefix (#5, core.ts `branchPrefix`):
+the project's own `config.branchPrefix`, else a trusted file's, else `settings.branchPrefix`, else `laki/`, each
+through shared/types.ts `prefixOk` (one git won't take is skipped, not an error); the view's project `branchPrefix`
+(`ownPrefix`) is what WsActions' `shortBranch` cuts. Its trust: a project's `trusted` (`cfgHash`,
+sha256 of its JSON); a file that isn't that gives its `ports` only (`cfgWait`, the view's project `cfgWait`: App's
+status bar *.laki.json waits for you* and `cfgSheet`, also after the new-workspace page makes one); `projectTrust` (no
+`hash`: its text and hash; with the shown one: trusted, then each `setupWait` workspace (made meanwhile) gets
+`copyIncludes` and its setup, a `noSetup` one's copy only). `ENV_BAD` (`ZDOTDIR`, `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `PATH`, `DYLD_*`, `LD_*`,
+`*_BASE_URL`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) never comes from the file, trusted or not, each said once in
+daemon.log. `load` trusts projects from before (no `state.cfgTrust`) as their file is (a host's `as-read`: at its first
+read). Tests: the rig's `projectAdd` trusts (`rig.trust`) unless `untrusted: true`.
+
+Settings' MCP servers (#6, `settings.mcp`: every project's; `mcpAll` puts a project's after them, the same name the
+project's; `settingsSet` keeps them through `mcpOk` too, `maskSettings` masks their env, `envKeys.ts` keeps a secret's
+value out of state.json, and an agent or remote access can't change them: `AGENT_SETTINGS_NO`, `REMOTE_KEYS`). OpenCode
+gets them in `OPENCODE_CONFIG_CONTENT`'s `mcp` (`openCodeMcp`; env as `environment`, in its environment, never argv).
+`mcpImport` (sees.ts, the user's: AGENT_NO, REMOTE_NO) lists the agents' own (claude's `~/.claude.json` user servers,
+codex's `config.toml`, agy's `~/.gemini/settings.json`, opencode's `opencode.json`; `mcpFrom` in Laki's shape) masked,
+then copies the picked ones (`pick`: `agent:name`) whole, daemon side; theirs are never written. A claude profile's
+`mcpOnly`: `--strict-mcp-config`, Laki's own server (`lakiMcp`) in a file of its own unless one is named `laki`.
+
+A project's MCP servers (`config.mcp`, `shared/mcp.ts`; Settings › the project › *MCP servers*): each a name
+(`MCP_NAME`), a command with its args and env or an http(s) URL, and the profiles it's on for (`presets`: none is all).
+`projectSet` keeps them through `mcpOk` (a masked env value back is the same-named server's; refused whole otherwise);
+agents can't send `config` and remote access's page can't change `mcp` (main.ts `SCRIPT_KEYS`). `agentCmd` passes the
+ones on for the tab's profile (`mcpFor`) as it starts, this Mac's tabs only: claude one more `--mcp-config` of a 0600
+`<data>/mcp/<tab>.json` (`mcpFile`, gone with the tab), codex `-c mcp_servers.<name>.command|args|url` (`codexMcpArgs`:
+TOML strings quoted by `tomlString`); an env's values never on argv: `codexMcpArgs` gives them back as `env`,
+`LAKI_MCP_<i>_<NAME>` (the server's index), which `agentCmd` puts in codex's environment, with `env_vars` naming them
+(codex 0.171: names forwarded from its environment, not renamed, so the server's command is `/bin/sh -c 'export
+NAME="$LAKI_MCP_<i>_<NAME>"; unset …; exec "$0" "$@"' <command> <args…>`, names only). Laki's note
+(`developer_instructions`, the user's memory out of it in a file: `codexMemory`) stays on argv: codex reads it from config only (checked on 0.171: no env var or per-run file;
+`-p` reads `$CODEX_HOME/<name>.config.toml`, in `~/.codex`, never written; `model_instructions_file` replaces its own
+prompt instead); SECURITY.md says so; gemini, grok and opencode none yet (the page says so). What it sees lists them as
+`scope: 'laki'`, *from Laki*.
+
+#6 A workspace's tools (`daemon/wsTools.ts`): `ws.mcp` (a server's name → on or off over the default: `mcpFor`'s
+third argument, in `mcpOf`) and `ws.skillsOff` (`skillsOffArgs`: claude's `--disallowedTools Skill(<name>)`, codex's
+`-c skills.config=[{name=…,enabled=false}]`), set by Tools… (`wsTools`) or `laki new --mcp/--no-mcp/--no-skill`; a
+workspace an agent makes takes its own workspace's (`toolsNew`, by `from`). #5 Share my skills (`shareSkills.ts`): the
+other agents' skills a Claude Code tab lacks are links in `<data>/shared-skills/skills` (a plugin, `--plugin-dir`),
+rebuilt at each start; a Pi tab gets `--skill` each. Codex and the rest can't take one for a session.

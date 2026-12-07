@@ -1,0 +1,18 @@
+### Stacked workspaces (`daemon/stack.ts`)
+
+`wsNew`'s `on` (`laki new --on <ws>`, the new-workspace page's base menu *On top of …*, `ws.stack` cap): a worktree cut
+from that workspace's branch (`stackNew`: its base the parent's branch, `parent`, `parentBase` the parent's base then,
+`parentTip` its branch's commit then; refused for another project's, an archived one or a `base` that isn't the
+parent's branch). Ship (ship.ts) opens its PR against the parent's branch while the parent's PR is open, else the
+parent's base (`stackBase`). The PR scan, seeing the parent's PR merged, sets the children's `parentMerged`
+(`stackMerged`): nextStep's `restack`, *Move onto <base>* (a click: `wsRestack`, AGENT_NO, not while its agent works):
+`git rebase --onto <the parent's base> <where the two branches part, else parentTip>`, or `git merge <base>` where the
+project merges with merge commits (`config.mergeMethod`); conflicts put back and over to its agent (as `wsUpdate`); then
+its base is that one, the stacking fields go, and with an open PR its branch is pushed with `--force-with-lease` and
+`gh pr edit <n> --base <base>`. The sidebar draws a child right under its parent, indented (App's `underParent`,
+`.ws-child`); deleting or archiving a parent with children says so in its question (App's `rmFacts`, `rmVerdict`'s
+`kids`). A child with children of its own reads *Move stack (n)* (nextStep's `above`, shared `stackAbove`; its ⋯ keeps
+*Move onto <base> only*), `stackMove` (`laki restack <ws> --all`): breadth-first from it, each whose parent's PR merged
+moved as above, and each whose parent this call just moved followed (`wsRestack`'s `was`: `git rebase --onto <the
+parent's branch> <where the two parted before it moved>`, no fetch, its parent and `parentTip` kept, its PR's base
+`stackBase`); the first conflict (to that one's agent) or refusal stops it, the ones above as they were.

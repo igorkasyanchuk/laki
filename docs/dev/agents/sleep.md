@@ -1,0 +1,19 @@
+### Sleep
+
+`resources.ts` `sleepTick`: an idle agent tab whose chat its next start resumes (`resumable`: claude, codex, grok, opencode, pi and an ACP one by their id, agy by its id or as its workspace's only agy tab, `agy -c`; `sleepy`: `cantSleep` says nothing, no attached client, idle
+`settings.sleepAfter` minutes (unset: `SLEEP_AFTER`, 480; 0: never) by `idleAt` (set in `view` like `runAt`; not the last output: a TUI may redraw); not on a host, not in a workspace with a PR switch on, none of the workspace's
+listening ports (`procs`) in its tree) is put to sleep: `asleep` (in memory) and `Session.end`, which SIGHUPs the job
+(SIGKILL 5 s later if it's still there) but keeps the screen, the clients and a note instead of the exit line; `onExit`
+leaves it be. Its view is `idle`, `asleep: true` (the tab bar dims it, its tooltip says so); `onExit` ignores a session no longer in `sessions` (replaced or dropped). `wake` (an attach in `main.ts`, any `input` but xterm's own focus and mouse reports (`REPORTS`; the key is
+dropped), `send`, `tabWake`) is `spawnTab` `resume`, status running (so `send` queues; `sweepRunning` ends it once
+quiet and delivers), the ● kept. Enter's restart of an ended agent with a queue sets running too, for the same delivery. `agentOf` and scheduled
+runs count an asleep tab as live. A replaced session's `kill` sends its clients `exit` with code -1, which `Term.tsx`
+takes as "attach again" (a wake, Enter on an ended agent).
+
+#7 Suspend and Resume (`resources.ts` `suspendSync`): once every agent of a worktree workspace is asleep, its project's
+`suspend` script runs there (`wsScript`: its env, two minutes at most, development mode's log); `ws.suspended` is saved,
+and `resume` runs as one is up again (a wake, or a restart's tab started by a look: sleepTick checks). One at a time per
+workspace (`wsQ`). Not on SSH hosts or codespaces. A woken agent of a suspended workspace with a Resume script waits for
+it (`wake`: `waking` counts it up for `suspendSync`, which queues Resume; a gray line says so in its pane; `waitResume`, then
+`spawnTab`): its services are up before it runs a command. A Resume that fails or passes its two minutes is logged and the
+agent starts all the same; a message sent meanwhile is queued (core's `send`) and goes once it's up.

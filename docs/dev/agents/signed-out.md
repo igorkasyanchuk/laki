@@ -1,0 +1,15 @@
+### Signed out (A2, C6: `daemon/signin.ts`)
+
+A claude or codex turn that ends signed out (`signedOutIn`: *Not logged in · Please run /login*, an expired or revoked
+token, `authentication_error`, codex's *re-run codex login*, a rejected refresh token; on a failed turn's error and
+answer, a short claude answer, a codex end with no answer with its screen's last 6 lines: an answer may talk of tokens and logins) isn't an API error (`r.failed` stays
+unset, no auto continue, no Done check, its queue waits; an SSH host's tab: an API error as before): `turnSignedOut` first tries Auto fallback (the next account in `limitFallback` not left signed out in the last 10 minutes takes the tab,
+`tabAccount`, and its message), else sets `r.signedOut` with the message (`r.asked`) and the account's credentials'
+fingerprint (`credOf`: claude's Keychain item or file, codex's `auth.json`). The turn event's kind is `signedout` (the
+notification: *Signed out: sign in to …*; a fallback's end is `done`, told as *Signed out on …: it goes on on …*). A tab signed out already that fails again keeps its newest message. `signIn` (the band's buttons, the user's only): `open` runs the agent's own
+login for that account (`loginCmd`: `claude auth login` with its `CLAUDE_CONFIG_DIR`, `codex login` with `CODEX_HOME`;
+Cursor's `cursor-agent login`) as a script tab in the *sign in* Terminals workspace; `send` restarts as if in; `dismiss`.
+`signTick` (every 5 s while a tab waits; `LAKI_SIGNIN_MS`, tests'): the login tab ended with 0, or the account's
+credentials changed from the fingerprint (a login elsewhere), and every tab waiting on that agent and account restarts
+(`resume`) and gets its message (`whenPrompt`; an ACP tab's waits in its pty for the session). The view's `signedOut`
+(`SignedOutView`: out, opened, in; `in` for 8 s then gone) draws panels.tsx `SignInStrip` in the tab's foot.

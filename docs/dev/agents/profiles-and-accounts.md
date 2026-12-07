@@ -1,0 +1,57 @@
+### Profiles and accounts
+
+Settings › *Agents & profiles* (the code's word stays *preset*): each preset can carry `model` and `effort` (`agentCmd`:
+the tab's own, from the new-workspace page, wins), for claude and codex `perm` and `fast` (likewise; below; a worker an
+agent starts with no `perm` takes its lead's mode now, core.ts `leadMode` (#6): the footer's, else its own, where the
+worker's agent has it, never one that never asks or that leaves a sandbox its profile keeps; `permFrom` names the lead,
+kept in `pending` for a later start; TabBar's tip says it started in that mode, a ⇧⇥ since being the footer's), and
+`account`. `daemon/accounts.ts`: an
+`Account` (`letters` and `color`: its badge on tabs and in Settings, shared/types.ts `accountMark`: yours through
+`accountSet`, else its name's initials and a color none of that agent's others has, kept as `accountAdd` makes it; the agent's own sign-in has none)
+(`settings.accounts`, only through `accountAdd`/`accountSet`/`accountRm`: `settingsSet` drops `accounts`, so an
+import never brings folders) is a folder `<data>/accounts/<agent>-<id>` given as `CLAUDE_CONFIG_DIR` / `CODEX_HOME`
+(`accountEnv`, in `lakiEnv`, not on a host); `HOME_ACCOUNT` (`home`) is the agent's own sign-in, no env at all (that
+variable set to `~/.claude` would read another Keychain item). `linkShared` links `SHARED` (claude: projects, file-history,
+todos, plans, skills, plugins, commands, agents, hooks, output-styles, settings.json, CLAUDE.md, keybindings.json; codex: sessions, archived_sessions,
+skills, prompts, config.toml, AGENTS.md) from the agent's own folder, at its making and each start, so a chat resumes on
+any account (claude's missing folders made in `~/.claude` first; `~/.codex` is never written: only what's there). `spawnTab` keeps `tab.account` (`accountFor`: its own, else its profile's, else `settings.accountUse`, else
+home; a removed one: home); `tabAccount` (a tab's right click › *Restart on another account*) sets it and resumes.
+An agent can't call `tabAccount` or `accountRm`, nor set `accountUse`, `limitFallback` or `mcpApps` (gates.ts
+`AGENT_NO`, `AGENT_SETTINGS_NO`): they'd move work onto an account you never picked.
+Auto fallback (`settings.limitFallback`, each agent's account ids in order, SettingsAgents' `.account-fb`): core's
+`checkLimit` calls `fallback` a second after a new limit (new by tab and account, `limitSent`; the turn's end told
+first: a workflow pauses on it), which
+notes the account's reset (`accountAt`), picks the next in the order after this one that isn't at its own, and does
+`tabAccount`, clears `limit` and types `continue` once the prompt is up (`whenPrompt`); none left: it waits, and a
+timer tries again as the first of the others resets.
+A model the installed claude is too old for: a failed claude turn's error with `claude_code_version_too_old`
+(limits.ts `tooOld`: the highest version it names is needed, the next the one it has; the tab's model, else the one
+it names) is kept in `state.modelNeeds` (`modelRefused`, the turn's `last` in words); `claudeHas` (`claude --version`,
+every 10 minutes) drops what an update can run; `agentModels` leaves those out, the view's `modelNeeds` and `claudeHas`
+warn on the new-workspace page (panels.tsx `.nw-warn`, its *Update Claude Code*: agentCli.ts' `agentUpdate`, below;
+agent-refused, not remote). Tested in `test/fallback.test.ts`.
+
+**The agents' CLIs** (A9, `src/daemon/agentCli.ts`, Settings › Agents & profiles › *Versions*: SettingsAgents.tsx
+`AgentVersions`, behind the `agent.versions` cap). `CLIS`: claude, codex, gemini, grok, opencode, pi and cursor
+(`cursor-agent`), each with its npm package and its own updater. `agentVersions` finds each on the daemon's PATH, runs
+`--version` (8 s), and reads how it was installed off its real path (`howOf`): a global `node_modules` (npm, bun or pnpm:
+the package and `npm install -g <pkg>@<the newest shown>`, `@latest` while none is known…), Homebrew's `Cellar` or `Caskroom` (`brew upgrade [--cask] <name>`),
+else its installer (`claude update`, `opencode upgrade`, `cursor-agent update`; none known: no Update). The newest:
+npm's registry (the package's document `<pkg>`: `dist-tags.latest` and its `time`, one request, its package or the CLI's
+known one), kept 6 hours (`fresh` looks now; offline keeps the last); `LAKI_NPM_REGISTRY` is tests' fake, and the rig
+without it asks nothing. Settings' `updateDelay` (days) applies to an npm, bun or pnpm install: a newest younger than
+that is listed with `newestAt` and `offerAt` (when it's offered; `-1`: the registry gave no date, held back) and not
+counted; one with its own updater or Homebrew's gets `noDelay` (it installs what that gives). `outdated` (a CLI with a
+newer version out and offered, not updating) is the view's `agentUpdates`: the rail's Settings says which in its tooltip, and has a dot with `settings.updateDot` (off unless set: Agents & profiles › Versions). `agentVersionsTick`
+(6 h, and a minute after start). `agentUpdate` runs the command as a `script` tab (it stays when it ends, with its exit
+code: a shell's would close) named `update <name>` in the Terminals workspace `update agents` (made once); one at a time
+per CLI. The row says running, done (and, with tabs of it running, that they keep their version until restarted) or
+failed with the exit code and Retry; *Show* opens the tab (Settings' `openTab`). `test/agent-cli.test.ts`.
+`accountLogin` opens a Terminals workspace `sign in: <name>` and types the agent's login there once its prompt is up
+(`whenPrompt`, `loginCmd`). `accountView`: claude's email from the folder's `.claude.json` (home: `~/.claude.json`),
+signed in when `usage.ts` `claudeCred(dir)` finds a token: the Keychain item `Claude Code-credentials-<sha256(dir)[:8]>`
+(`keychainService`, the folder as given) or the folder's `.credentials.json`; codex's from `auth.json`'s id_token.
+`usage` takes `usageWho()` (each agent's accounts, `default` marked), cached per folder; the ring shows the defaults,
+the popup each (Usage.tsx `mostRoom`: 20 points ahead). `accountRm` (refused while a live tab is on it) removes the folder (one under `<data>/accounts`; the
+links, not their targets) and claude's Keychain item. Laki AI's claude/codex backends take the preset's account, else
+the default. Tested in `test/accounts.test.ts` (the fake `security` keeps an account's item in `$HOME/keychain-<name>`).

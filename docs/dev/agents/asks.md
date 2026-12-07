@@ -1,0 +1,43 @@
+### Asks
+
+A waiting tab's view has `ask` (`shared/ask.ts` `askOf`, over the bottom 16 lines of its screen): numbered options
+(`1.`, `2)`…), consecutive, at least two, one of them marked (❯ › > ▶ ● →), box borders stripped; the last such menu
+wins (tested in `test/ask.test.ts`). `answer` reads it again, then sends ↑/↓ one at a time, 40 ms apart (a TUI reads
+a burst as one key; `Session.appCursor` picks `ESC O` or `ESC [`), then ⏎. The renderer's ask bar (App.tsx) shows
+them as buttons for the tab with the keyboard (not in Reader view: the Reader's card has them, with the tool, what and rule (shared/ask.ts `optLabel`), and answers with
+the label too; the bar comes back while the full review or a phone's panel covers the Reader); a permission prompt's notification gets *Allow* / *Deny* (main's
+`Notification` `actions`; main calls `answer` itself, `pick` first / last, so a closed window doesn't matter). `answer`
+needs the tab waiting and takes one at a time (a second after its Enter too). A waiting tab's output has its menu read
+again 300 ms later (`spawnTab`'s `onOutput`), and a view goes out when it isn't the ask the last pushed view gave (`askKey`, set in `changed`).
+A choice that grants a standing permission (`askScope(choice, agent)`: claude's *don't ask again for: npm init \**,
+*always allow access to src/*, *allow all edits*; codex's and gemini's equivalents) is drawn with its rule on its own
+line, whole, in the mono font (Diff.tsx `Choice`, `choiceProps`; ask.ts' and floater.ts' `scoped`): in Needs you, the
+Reader, the ask bar (never cut there), the cards on screen and the island; `broad` (a wildcard, a folder, a whole tool)
+in the warning color with `plain`'s words where they're safe. claude's hook's rule (`permOf`'s `rule`) keeps its
+wildcard (`npm init *`, not `npm init`). An MCP tool's ask carries `args` too (`argsOf`: a row per argument, a string
+as it is, else its JSON, a value cut at 2,000; none past 20 arguments or 12,000 characters, `what` alone then; `what`
+stays, rules and auto-answers match it): Needs you (Diff.tsx `AskArgs`) and the island (floater.ts `argsEl`) draw them
+a row each, two lines till *Show all*, one with a HIDDEN character marked *hidden characters* (and no buttons on the
+island, `whole`); a notification's body is `server: tool` then a line each (text.ts `argsBody`), under `noteWhole`'s rule. A notification's action stays *Allow always* (`NotifyAction.scope` carries the
+choice to the card); its body names the rule, and the body must fit whole for any action to show. `standing` marks
+such a choice (agy's too: *… in this conversation*, *always grant*, *always deny … (Persist to …)*, *Use Auto mode until
+you exit*, read from its binary's strings): `bulkPick` (Allow all, Deny all, the global hotkeys) never sends one, Deny
+all and `denyOf` take the last plain no (`plainNo`), and `yesNo` refuses a menu whose first choice is one or that has no
+plain no.
+
+#1 MCP forms and links: claude's `Elicitation` hook (this Mac's only, timeout 11 minutes) runs `laki hook elicit`, which
+waits up to `ELICIT_WAIT` (10 minutes) for the daemon's answer (`daemon/elicit.ts` `elicitWait`: the tab waiting, its
+`elicit` in the view: `shared/elicit.ts` reads the form's flat fields; a nested one, or a link that isn't http(s), goes to
+claude's own dialog). The card (`Elicit.tsx`, under the tab and in Needs you) answers with `elicitAnswer`: accept with
+values checked as their fields say, decline, cancel, or terminal (nothing printed: claude's own dialog). A newer one
+drops the older; the user's alone (AGENT_NO), remote access's page may answer.
+
+Needs you › Unanswered (`daemon/unanswered.ts`, API 257): `unansweredTick` (ticks, 2 s; only projects with
+`Project.unanswered`, the days kept) notes a waiting tab's question on screen (`s.ask()`'s `question` over its menu; a
+PermissionRequest only for claude's `AskUserQuestion`; never a plan, a secret or another tool's permission prompt); when
+the tab stops waiting with no `input` or `answer` meanwhile (`unansweredHeard`, main.ts) and is still alive, it goes into
+`state.unanswered` (the view's as is, at most 200; the same question in that workspace replaces the older, asked again
+drops it; an archived or gone workspace, a project's setting off or past its days: tidied away). `unanswered { id,
+answer }` sends *Earlier you asked: "…" My answer: …* to the tab (gone: its workspace's agent) as `send` with `whenIdle`
+and `steer`, then drops it; `{ id, dismiss }`; `{ project, days }` (0 off) is the project's setting. The user's alone
+(AGENT_NO); remote access's answer level takes Dismiss and one of its choices (main.ts' ANSWER), not your own words.

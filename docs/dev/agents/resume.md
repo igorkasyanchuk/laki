@@ -1,0 +1,57 @@
+### Resume
+
+Settings › Terminal › *Shell* (`settings.termShell`, core.ts `termShell`, `termShellOk`): a local shell tab starts that
+shell with `-l` and `$SHELL` set to it; every other tab (agents, setup, dev, script, ship), the editor command, Done
+check's and workflows' commands and teardown stay on the login shell (`shell`). Only shells whose quoting Laki knows
+(`shared/shells.ts` `SHELL_KINDS`: the POSIX family, fish, nu), an absolute path that is an executable file; checked in
+`settingsSet` only as it changes (Settings sends every setting back, one gone since too). Gone at a tab's start: the login
+shell, daemon.log's line and once a run a notice. `termShells`: `/etc/shells` and `SHELL_DIRS`' shells that run, the
+login one, or `check` one path (Settings' picker checks before it sets, so a bad one never holds back the rest). The
+user's alone: AGENT_SETTINGS_NO, REMOTE_KEYS.
+
+`state.json` keeps projects, workspaces, tabs and resume ids (stateSave.ts. `save` marks it changed and writes once `SAVE_MS`, 80 ms, later (one unref'd timer: a burst of hooks or a scan is one write); `saveNow` writes at once: main.ts' `call()` flushes after every RPC but `SAVE_LATER`'s busy ones (hook, input, resize, seen…), so an answer means it's on disk; `saveStop` at shutdown, before a restore's state.json moves in, and a crash's flush; a write over 20 ms counted, logged once a minute with the worst; `saveBurst` is a test's (inRig). `saveNow`: `v` stamped (`STATE_V`), fsync, rename, the folder
+fsynced; `load` copies one that reads as today's `state.json.bak-YYYY-MM-DD` (R7: one a day, the 7 newest kept), and
+moves one that doesn't to `state.json.broken-<ms>`, then loads the newest backup that reads (then 0.47's `.bak`): never
+empty over it). One with a higher `v` than this build's (a newer Laki's) is copied to `state.json.v<N>` before the first
+save, and the view's `newerData` puts a bar over the main area. The other stores (R7, conn.ts): `writeAtomic` writes a
+temp file of its own (pid and random), fsyncs it, renames it over (a link followed, the mode there kept) and fsyncs the
+folder: AI chats, prompt history, workflow files, extension files and the editor's saves go through it. `readJson` sets
+aside one of Laki's own stores that won't parse (`OWN`: the data folder's JSON files, `notes/`, `ai-chats/`,
+`widget-data/`, `turns/`) as `<name>.broken-<ms>`, logged once; any other file (an account's `.claude.json`, a repo's
+`.laki.json`) is only read. `ai-calls.jsonl` and `memory-compact.jsonl` rotate as `daemon.log` does (`rotateLog`). `daemon.log` goes to `daemon.log.1` past 10 MB when a daemon starts and every 30 minutes while it runs (conn.ts `rotateLog`, main.ts' `logTick`: copied and cut there, since the daemon's stdout holds it open). A full disk (R4): core.ts `save` catches `ENOSPC`/`EDQUOT`, keeps the state in memory, sets the view's `diskFull` (`{ free }`: App's bar over the main area, to Settings › Resources) and tries again at each save and every 30 s (`diskTick`); `worktreeAdd` refuses under 500 MB free (`roomFor`, `statfs`). The app's main process has its own `app.log` beside it (`logLine`: uncaught errors, a renderer or helper process gone, a window that stopped responding; after 10 s of that a dialog offers Wait or Reload). Starting the daemon brings every tab back:
+`claude --resume <id>`, `codex resume <id>`, a few at a time (`restoreAll`: each in `queued`, as `asleep` meanwhile, the
+oldest first; a tracked agent whose `usedAt` (a tab's: made, or `turn()`'s every state but start and a wake, through `used`: on disk at most
+`USED_SAVE` (a minute) behind, so a crash or a dead battery finds the agents used lately; `keepShells` saves it at shutdown) is older than `sleepAfter` is `dormant`: queued, never started by `nextRestore`, only by `restoreNow`, its view
+`asleep` without `queued`; `RESTORE_GAP` 2.5 s apart, a shell's a tenth; the view's `queued`, the tab's tooltip; `restoreNow` for one a look, a key or a message wakes,
+and every one of a workspace a window shows, `setView` (a workspace restored from the trash, wsTrash.ts, gets its agent
+tabs back the same way, dormant); `LAKI_RESTORE_GAP` 0: all at once, tests'; shutdown clears it). Shells come back with what ran in them: `keepShells`, in `main.ts`'s
+`shutdown` before the sessions are killed, gives each local shell tab `again` (state.json): its front program's
+folder (`lsof -d cwd`) and `rerun`'s command; a crash keeps none of that, so `shellCwds` (a tick, every minute) notes each local shell's own folder in `again` too, saved only when one moved. An agent resumes and runs: claude by `~/.claude/sessions/<pid>.json`'s
+`sessionId` (read only), else `--continue`; codex `resume --last` (its newest chat in that folder). Anything else is
+typed, no Enter; a node shim's line is its name again (`node /…/bin/npm run dev` is `npm run dev`). A live Run tab
+gets `again` `{ run: true }`, and `restoreAll` keeps it. `restoreAll` starts the shell in that folder, then `bringBack`
+types it once the prompt is up (it printed, then 500 ms quiet; 10 s at most) under a dim note. A crash keeps nothing,
+and neither does a host. A shell tab's screen (#S1, `screens.ts`): `screensSave` every `LAKI_SCREEN_SAVE_MS` (5 min) for a
+shell whose `lastOutput` moved since its last save, and with `all` in `shutdown`, writes `Session.saved()` (the serialize
+addon's text, colors and scrollback, no modes; none while the alternate screen is up) to `<data>/screens/<tab>.txt`,
+0600 (the folder 0700, in `DATA_SECRETS`), its last `SCREEN_MAX` (200 KB) bytes, from the first line after the cut
+(`screenTail`; no line break: its first whole character, past a cut escape sequence), its replay starting with a reset (`\x1b[0m`); a Private workspace's or project's
+isn't written (one made Private since: removed), `closeTab` removes a tab's (`screenForget`), and each save prunes the
+files of tabs gone. `restoreNow` of a shell with no terminal behind it (not ptyAdopt's) writes `screenBack` into its
+mirror first (`Session.prelude`, muted: its old queries unanswered): the text dimmed (each SGR followed by `\x1b[2m`),
+then `──── before the restart, <time> ────`, then the new shell's output.
+
+A claude chat whose background commands (Bash `run_in_background`: a dev server, a watcher) or background subagents
+were running as Laki ended its process (a restart: an update, Update when idle, a crash; or sleep) is told so once
+it's back: `bgTell`, from `restoreNow` and resources.ts `wake`, reads its transcript as it resumes (meters.ts `bgLeft`:
+share.ts `bgOf` over the last 8 MB, `BG_READ`; what's still open there was killed, nothing saved at shutdown, so a
+crash too; a read that fails says nothing and never stops the resume), then `whenPrompt` → `bgGone`: one `send` (when
+idle) naming each command (`BgTask.cmd`) and each background subagent (not one in the turn, a `toolu_` id: the turn
+ended with it), `bgGoneText` (a restart's words or sleep's). `tab.bgTold` keeps the ids named (their ends never come):
+never twice; the view leaves it out. A dormant tab gets it as it wakes (restoreNow then). ponytail: claude only; Update when idle doesn't wait for them (a dev
+server never ends).
+
+A resume of a chat claude or codex don't have (`CHAT_GONE`, their words on the screen as it exits) drops the tab's
+`resumeId` (Enter starts a new chat) only when it exits within `RESUME_FAIL` (30 s) of starting: later, a chat's own
+words ("session not found") don't. In development mode `spawnTab`'s exit logs each agent's end to its workspace's log:
+the code, the seconds it ran, its last lines.

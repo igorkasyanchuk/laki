@@ -1,0 +1,131 @@
+### Turns
+
+**Goals (A1).** A claude or codex chat's `/goal` comes from its transcript (`share.ts` `goalIn`, in `meterOf`): claude's
+`goal_status` attachments (a `sentinel` as it's set, `met: true` with it as it's cleared; `met` or `failed` at each
+check), codex's `thread_goal_updated` events (`goal.status`: active, paused, budget_limited, usage_limited, blocked,
+complete; `goal: null` cleared), kept as `Meter.goal` and given as the view's `tab.goal` (`Goal`, `GOAL_SAYS`). A turn
+end while it's `working` (`goalOf` reads the transcript on at once) is held (core's `goalHold`): the tab stays running,
+no `turn` event, phone push, `turnEnds` (Done check, workflows) or next step; `goalTick` (every 2 s, `LAKI_GOAL_MS`)
+lets the newest held end go once the goal stops, its words `Goal reached: …` (`r.goalEnd`). An Esc or a failure ends
+the hold; your next prompt (`UserPromptSubmit`) drops it and a reached or failed goal (`goalSeen`). The band
+(panels.tsx `GoalStrip`) types `/goal pause`, `/goal resume` (codex) and `/goal clear` through `send`. ponytail: read
+with the meters (off when both the context meter and costs are off); Grok's goals aren't read.
+
+**Laki's own goals (A1b).** An agent with no `/goal` (agy, opencode, grok, an ACP agent) gets one from Laki
+(verify.ts `goalSet`, the tab's menu › *Set goal › Until test passes…*): `tab.goalRun` (`TabGoal`, kept in state.json)
+holds its words, the project's script that says it's met (`check`: format, lint or test), `maxTurns` (unset
+`GOAL_TURNS`, 12), `maxUsd`, its turns so far and the chat's cost as it was set (`cost0`). It's sent as a prompt
+starting `Goal (Laki): ` (`GOAL_MARK`). Each turn end (`turnEnds`, not a limit or a failure: those stop it, `limit` and
+`blocked`) runs the script as the Done check runs one (`step`, not counted as the Done check's own: `own` false), once
+per end (`goalBusy`): exit 0 is `reached`; else, under `maxTurns`, `maxUsd` (the meter's cost, an agent Laki prices) and
+the same output (its sha-256, `outHash`) `SAME_MAX` (3) turns in a row, the goal and the output (fenced, untrusted)
+go back through `send` whenIdle; past one, `failed` or `budget` with `why`. The Done check skips a tab whose goal works
+(`wants`), and `checkHooks.will` holds the turn's notification: the goal's end is a `check` event (passed, over), with
+its bell and phone push. A prompt the agent takes (core's prompt hook, `checkHooks.prompt`) that doesn't start with
+the mark pauses it (`paused`, *you sent it a prompt*); `goalSet` `resume` sends it again. `goalOf` (meters.ts) and
+`meterView` give it as `tab.goal` (`ownGoal`: `own`, `turns`, `maxTurns`, `spent`), so the band (panels.tsx
+`OwnGoal`: turn n of m, its spend, Resume, Clear) and the tab's target mark draw it; core's `goalHold` never holds
+for it. ponytail: maxUsd needs an agent whose chat Laki can price (claude's and codex's meters); gemini's spend isn't
+read yet.
+
+`daemon/turns.ts` (main.ts imports it; core's `turnStarts`, claude's UserPromptSubmit, and `turnEnds`), core keeping
+what the view shows on the tab's runtime:
+- each turn's changes (`settings.turnChanges`, on unless false): the worktree as a tree through an index of its own,
+  `<data>/turns/<ws>.index` (`treeOf`: first a copy of the worktree's own index, for git's stat cache; `git add -A`,
+  `write-tree`, one at a time per workspace; the worktree's own index never touched; Done check's tree too; Ship's, a
+  host's worktree included, there; `turnsTidy`,
+  hourly: gone workspaces' indexes, closed tabs' turns), as a claude turn starts (the last turn's card and Undo go then) and as any claude or codex turn ends (codex: the
+  last end, or Undo's tree, is its start); a tab's
+  `changes` (`TurnChanges`: `n`, `add`, `del`, the first `TURN_FILES` files, git's A/M/D, no renames). The Reader's
+  `TurnCard` (Review: Changes' *This turn*, `Scope` `turn`, the `laki-scope` event, `turnDiff`, read only; Undo:
+  `turnUndo`, after `ask`: refused while it runs or once one of its files changed since (`git diff --name-only` in
+  chunks of argv: `gEach`), then `git restore --source=<before> --worktree --pathspec-from-file=- --pathspec-file-nul`,
+  the paths on its stdin (`restore`; a host's in chunks: thousands of paths never past E2BIG; `turnRewind` the same)
+  and its added files removed, `inside`). ponytail: the card is the last turn per tab,
+  in memory; this Mac's git workspaces only;
+- every turn kept (F1, `settings.turnsKept`: 50 unset, 0 none, 500 at most; `KEEP_DAYS` 14): `turnEnded` hands each
+  turn that changed files to `turnKeep`: `<data>/turns/<ws>.json` (`{ repo, next, turns: TurnKept[] }`: n, tab, name,
+  the prompt's first line (`rt.asked`) and started (both read as `turnEnded` begins, before its snapshots: a queued
+  prompt starts the next turn meanwhile, and its start once marked sent comments by this turn's diff), ended, the trees, counts, the first `TURN_FILES` files, claude's cost
+  from `chatRead`), one change at a time per workspace (`inLine`). The trees stay alive as commits (`commit-tree` on
+  the HEAD of then, Laki as author, never signed) under `refs/laki/turns/<ws>/<n>/before` and `/after`: outside
+  refs/heads and refs/tags, and every push in the code names its refs (a `git push --mirror` of the user's takes
+  them, `git log --all` lists them). A turn past the count or the days loses its
+  refs; `turnsTidy` (hourly, and after `wsRm`) drops a gone workspace's list and refs (`turnsGone`; archived ones
+  stay). `turnList { ws | tab }`; `turnDiff { n }` (none in memory: the newest kept); `turnRewind { ws, n }`: refused
+  while a tab of the workspace runs, `treeOf` now, kept as a turn (`rewind: n`, name You), then `git restore
+  --source=<before>` and the files added since removed, every tab's card cleared: rewinding that turn undoes it;
+  `turnFork { ws, n }`: `wsNew` with the `after` commit as base, the branch put back to its parent (`reset`: the
+  files stay, uncommitted; no commit of Laki's in the branch), then the source's base. Rewind and fork are the user's
+  (`AGENT_NO`). `TurnStrip.tsx` (with `turnChanges` on): `TurnButton`, the status bar's
+  *Turns* for the focused agent tab (keyed by the tab; its count, the last turn's `turnWords` as its tip, a click: App's
+  menu, the newest 30 newest first, each a submenu of the three actions); with the status bar off or in full screen,
+  `TurnStrip` in App's pane `foot` instead (a dot
+  per kept turn, `turnWords` as its tip and its menu's head); both through `useTurns`, the three actions (`turnApi`: `turnNext.n` and the
+  `laki-turn` event open Changes on it); Changes' *This turn* has a `<select>` of the workspace's turns (`PanelApi.turns`,
+  `turnChanges(n)`). Tests: `test/turn-history.test.ts`. ponytail: files only, nothing git ignores, no hosts; a turn
+  that changed nothing isn't kept; a rewind names every path on one command line;
+- the next prompt (`settings.nextPrompt`, off unless true; Settings › AI's *Guess my next prompt*): at a claude or codex
+  turn's end with an answer (yours: not a workflow's, nothing queued; Laki AI on, with a key for OpenRouter), `aiOnce`
+  with your last message (`Runtime.asked`: UserPromptSubmit's, codex's `input-messages`) and the answer's end; a line
+  but NONE is the tab's `suggest` while it's idle; the Reader's box shows it as its placeholder, Tab takes it, Esc hides it;
+- `tabHandover` (`tab`, `to`: the other of claude and codex; the tab menu's *Continue in Codex / Claude Code*, refused
+  from an agent): a handover in the storage folder (`handover-<from>-to-<to>-<stamp>.md`: `chatRead`'s your messages and
+  its answers since its last `new` line (`sinceNew`: a `/clear`'s earlier chat stays out, the side chat's too), the newest `HANDOVER_MAX`, and `diff`'s files), then `addTab` of the other agent's first profile told to
+  read it (a host's: in the prompt). Its pictures and files (`handoverPics`): Claude's base64 image blocks and Codex's
+  `data:` URLs and `local_images` from the tab's transcript (`transcriptOf`), and paths the chat names in `<data>/images`,
+  `<data>/files`, the storage folder or the temp folder, copied to `handover-<stamp>/` beside it (0700, files 0600), each
+  path in the text rewritten to its copy, listed under *Pictures and files* and named in the prompt; never one inside
+  the worktree, a secret's name (`.env`, `*.pem`, `id_*`, `*key*`), over 10 MB, or past the newest 20. ponytail: a host's
+  workspace (no storage folder) carries none. Tested in `test/worktrees.test.ts`, `test/ai.test.ts`, `test/reader.test.ts`.
+
+`daemon/secrets.ts`: `laki secret <what>` (MCP's `laki_secret`; `SECRET_WAIT`, the CLI's rpc waits as long):
+`secretAsk` (`from`'s tab; its storage folder, none on a host) puts `secret` (`{ id, label }`; with `fields`, #7: 2 to 8 `name[:plain]`, `fieldsOf`, one card for a sign-in, none
+kept offered, `secretGive`'s `values` a file each, `{ paths }` back) on the tab (waiting while
+its command runs: Needs you, a notification, a phone push), panels.tsx `SecretStrip` at the pane's foot, a password
+field; `secretGive` (`id`, `value` or `refuse`; refused from an agent) writes `<storage>/.laki-secrets/<slug>-<hex>`, 0600
+(hidden: no artifact) and the agent gets its path (S10: only into a real folder of the storage folder, `ownDir`: a
+`.laki-secrets` link is refused and never tidied through; the file opened `O_EXCL | O_NOFOLLOW`); `secretsTidy` (hourly) removes those past 24 hours. ponytail: in
+memory (a restart drops an ask). Tested in `test/cli-agents.test.ts`.
+A kept one (`state.secretsKept`: `{ scope, label, at }`, its value by keychain.ts) also has `given` (each give's
+`at`, workspace id and its name as shown then, the newest `GIVEN_MAX`, 20) and `count`, set as `secretGive` gives it (or
+keeps it with its first give); never a value or a path. The card (`cardOf`, again on each change: `resaved`) carries
+`last` (the newest give's `at` and name) and `first` (none of its gives went to this workspace): the window draws
+*Last given … to …* and *First time this workspace asks for it*. `masked` drops `last` with `secretsKept`: an agent,
+remote access, a trusted client and Telegram see neither. `test/secrets-kept.test.ts`.
+
+A secret pasted into a prompt box (renderer's `secretHint.tsx`, in `PromptInput` (New workspace, the quick bar, Laki
+AI's, the Board's) and the Reader's box, the phone's too): `shared/secrets.ts` `secretsIn` (the share mask's `SECRETS`
+plus `PAIR`, the generic `password=` pairs with an entropy check; a UUID, a 40-hex hash, a base64 picture never match)
+runs in the window as the text changes; a line under the box names the kind, the value `maskSecret`ed (first 4, last
+3), *Send as it is* (that exact text, a `Set` in memory) and *Pass as a secret*: `secretKeep` (`value`, `label`, `ws`;
+refused from an agent; a phone's) writes it with `secretGive`'s `writeSecret` into the workspace's `.laki-secrets`
+(no `ws`, a new workspace's prompt: `storageRoot()`'s own, tidied with the rest) and `secretLine` replaces the value
+with its path. ⏎ with the line showing arms it (`guard`), ⏎ again sends: never blocked. Drafts are kept
+`maskSecrets`ed (`useDraft`'s localStorage, `tabDraft`). `fileRead` with `storage` refuses a `.laki-secrets` path:
+nobody reads one through Laki. Off: `settings.secretHint === false` (Settings › Agents & profiles; never an agent's).
+Tested in `test/cli-agents.test.ts` and `test/units-more.test.ts`.
+
+`daemon/alerts.ts`: `laki alert <text> [--title t] [--choice A]…` (MCP's `laki_alert`; `ALERT_WAIT`, 30 minutes, the
+CLI's rpc waits as long): `alertShow` (refused with no app connected, from a workspace Recording mode hides: phone.ts
+`hidden`, or past `RATE`, 5 a minute from each tab or from outside one; its words without `HIDDEN`'s characters) broadcasts `alert` (`id`, `title`: yours or the
+caller's workspace · tab, a Markdown link's words only, `text`, `choices` up to 6, `tab`, and S10's `origin`: the
+daemon's *message from agent · project › workspace › tab* (a terminal's, a script's in no tab, Laki AI's), never the
+caller's); App makes it a card on screen (`notify`'s `card.alert`, a button per choice): main's `alert` tone, not an
+ask's (ask.ts: its origin the first line, no *Waiting for you*, no choice styled as the main one). Without choices it returns `{ shown }`; with them it waits for `alertAnswer` (`id`, a `choice` of
+its own, or none: the card's ×, Close all; refused from an agent), else `timedOut`, then broadcasts `alertDone` (the card
+goes: main's `card-gone`). The CLI prints the pick, exit 1 when closed or timed out. Tested in `test/alerts.test.ts`.
+`laki notice <text> [--title t] [--choice A]… [--to <ref>]` (MCP's `laki_notice`) is `alertShow(p, 'notice')`
+(`noticeShow`): the same checks and `RATE` (shared), but no app needed and the `notice` event; the daemon keeps it in
+`notices` until it's answered or closed (past `NOTICES`, 20, the oldest without a wait go; one that waits stays, its
+caller would hear a close you never made), and `noticesTo` sends them to a window as it connects, none from or about a
+workspace Recording mode hides then. `to` (`about`: `resolveTarget`, else a workspace without an agent; Recording mode
+hiding it refuses it too) rides as `to: { ws, tab?, name }`. Each window keeps its own (Shown.tsx `useNotices`: a
+connection that opens starts over, then the daemon's replay): App's `NoticeCard`s at the top of `ShownPops`' corner
+stack, × or a choice calls `alertAnswer`, *Open* leaves any page for `to`'s tab or workspace (else the sender's tab) and
+closes one without choices; floated windows (a tab's, Laki AI's, the simulator's: main.tsx' `FloatNotices`) show the
+same cards without Open; `alertDone` drops it in every window. Kept across a restart in `<data>/alerts.json` (0600,
+`keep` a moment after each change, `alertsLoad` as the daemon starts): the notices up (`KEPT_DAYS`, 7, at most), and
+each alert or notice that waited (but Laki's own: their caller asks again) as a notice without choices that says Laki
+restarted while it waited, `to` its tab; none from or about a workspace Recording mode hides as it's written. A caller
+that goes while it waits (main.ts' `call`: its socket's `close`, as `gone`) closes its card.
