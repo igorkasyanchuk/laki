@@ -555,7 +555,8 @@ export function App() {
     })
   })
   useEffect(() => void localStorage.setItem('laki.timers', JSON.stringify(ownTimers)), [ownTimers])
-  // Send later's for agent tabs: the daemon's (view.laters, later.ts), drawn and listed as timers; kept: theirs
+  // Send later's for agent tabs: the daemon's (view.laters, later.ts), drawn and listed as timers; kept: theirs.
+  // ponytail: Laki AI's (tab 'ai') stay in this window (askLater's retries); move them once aiAsk can queue an ask
   const timers = useMemo(() => [...ownTimers, ...(view?.laters ?? []).map((l): Timer => ({ id: l.id, end: l.at, ms: l.ms ?? 0, then: 'send', ws: l.ws, tab: l.tab, text: l.text, kept: true, ...(l.failed && { failed: l.failed }) }))], [ownTimers, view?.laters])
   const viewIn = !!view
   useEffect(() => {
