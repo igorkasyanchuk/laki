@@ -639,7 +639,11 @@ Your shell's aliases (core.ts `aliasOf`, `ownArgs`): agents run in `$SHELL -lic`
 expands and its flags go in beside Laki's. As the daemon starts, `adoptLoginPath` (the app's PATH probe, now always run)
 lists `alias` in that shell; `types.ts` `aliasFlags` keeps, by agent, the flags an alias adds after the agent's own
 command (`alias codex='codex --dangerously-bypass-approvals-and-sandbox'`, or its short form `--yolo`, which clap's error
-names by the long one; an alias to another command or with none: none).
+names by the long one; an alias to another command or with none: none). Its PATH (the app's daemon, `LAKI_FROM_APP`):
+kept in `<data>/login-path` (0600) after each good read; a shell that fails or passes its 5 s (`LAKI_LOGIN_MS`, tests'
+under `inRig`) is logged with why and how long, and the kept PATH used (none: the daemon's own); a read over 1 s is
+logged too. `pathFrom` is the doctor's `path` row (`shell` and its ms, `kept`, `bare`, `start`: a daemon started
+elsewhere), with a fix line for `kept` and `bare` in `laki doctor` and on the first-run screen.
 `ownArgs(agent, pr.args)` (the profile's args and those) is what `permInArgs`, `neverAsks`, `sandboxOff` and the policy
 see: an alias that sets how freely it acts takes the place of Laki's mode (codex refuses `--approve-for-me` beside
 `--dangerously-bypass-approvals-and-sandbox`), and counts for the never-asks gates. An agent that exits at once

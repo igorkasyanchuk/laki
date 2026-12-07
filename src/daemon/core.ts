@@ -715,14 +715,41 @@ export default function (pi) {
 // XDG_CONFIG_HOME too, unless one is set (where OpenCode, run from that shell, reads its skills: skill.ts homeOf). And
 // always the agents' aliases there (aliasOf), as the daemon starts
 const ARGS_REFUSED = /cannot be used with|cannot be used multiple times|unexpected argument|unknown option|unrecognized (option|argument)|error: unknown/i
+// where PATH came from (the doctor's row): your login shell (ms), the one kept from its last good read (it failed or
+// was too slow this time: why), the bare one (it failed and none was kept), or the environment the daemon was started in
+export let pathFrom: NonNullable<Doctor['path']> = { from: 'start' }
+const keptPath = () => join(dir, 'login-path') // 0600: the last PATH read from the login shell (state.json loads later)
+const LOGIN_MS = () => (inRig() && Number(process.env.LAKI_LOGIN_MS)) || 5000 // tests' knob
 export function adoptLoginPath(path = true) {
+  const t0 = Date.now()
   try {
-    const out = execFileSync(shell, ['-lic', 'printf "__LAKI__%s__LAKI__%s__LAKI__\\n" "$PATH" "$XDG_CONFIG_HOME"; alias'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })
+    const out = execFileSync(shell, ['-lic', 'printf "__LAKI__%s__LAKI__%s__LAKI__\\n" "$PATH" "$XDG_CONFIG_HOME"; alias'], { encoding: 'utf8', timeout: LOGIN_MS(), stdio: ['ignore', 'pipe', 'ignore'] })
+    const ms = Date.now() - t0
+    if (ms > 1000) log(`login shell ${shell}: read in ${(ms / 1000).toFixed(1)} s (PATH, aliases)`)
     const m = out.match(/__LAKI__(.*)__LAKI__(.*)__LAKI__/)
-    if (path && m?.[1]) process.env.PATH = m[1]
+    if (path && m?.[1]) {
+      process.env.PATH = m[1]
+      pathFrom = { from: 'shell', ms }
+      let had = ''
+      try {
+        had = readFileSync(keptPath(), 'utf8')
+      } catch {}
+      if (had !== m[1]) writeAtomic(keptPath(), m[1], 0o600)
+    }
     if (path && m?.[2] && isAbsolute(m[2]) && !process.env.XDG_CONFIG_HOME) process.env.XDG_CONFIG_HOME = m[2]
     Object.assign(aliasOf, aliasFlags(m ? out.slice(out.indexOf(m[0]) + m[0].length) : ''))
-  } catch {}
+  } catch (e) {
+    const ms = Date.now() - t0
+    const x = e as { code?: string; status?: number | null; signal?: string | null }
+    const why = x.code === 'ETIMEDOUT' ? `timed out after ${(ms / 1000).toFixed(1)} s` : `failed after ${ms} ms${x.status != null ? ` (exit ${x.status})` : x.code ? ` (${x.code})` : ''}`
+    let kept = ''
+    try {
+      kept = path ? readFileSync(keptPath(), 'utf8').trim() : ''
+    } catch {}
+    if (kept) (process.env.PATH = kept), (pathFrom = { from: 'kept', why })
+    else if (path) pathFrom = { from: 'bare', why }
+    log(`login shell ${shell} ${why}${!path ? '' : kept ? ': using the PATH kept from its last good read' : ": PATH is the daemon's own (none kept yet)"}`)
+  }
 }
 // the flags your shell's alias for an agent's command adds (adoptLoginPath, types.ts aliasFlags): agents run in an
 // interactive login shell, so an alias's flags go in beside Laki's. Ones that set how freely it acts count as the
@@ -5240,7 +5267,7 @@ export async function doctor(): Promise<Doctor> {
     }),
   )
   const loose = (await Promise.all(state.projects.map(async p => ({ project: p.name, loose: (await gitTidyMod.loose?.(p)) ?? 0 })))).filter(x => x.loose > 0) // B8: over gitTidy.ts' LOOSE_MANY; count-objects only (no du)
-  return { ...(loose.length && { loose }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
+  return { ...(loose.length && { loose }), git: onPath('git'), gh, ...(gh === 'in' && { ghCodespace: /Token scopes:.*\bcodespace\b/.test(String(said)) }), cloudflared: onPath('cloudflared'), idb: onPath('idb'), agents, path: pathFrom, hooks: await hooksRun(), hookFiles: hookFilesOk(), secrets: { on: !!state.settings?.hideSecrets, held: envSplit(plainEnv(), envAllowOf('claude', presetNamed('claude')?.envAllow)).held.length }, ...(STARTER_DROPPED.length && { starterEnv: STARTER_DROPPED }), backup: { tm: !!state.settings?.tmExclude, spotlight: !!state.settings?.spotlightExclude, ...(spotWhy.size && { skipped: [...spotWhy.values()] }) } }
 }
 // R6: what a bug report needs, as text (laki doctor --bundle, Copy diagnostics): versions, the doctor, each agent's
 // version, counts, the Labs on, the logs' last lines; redacted (diagRedact)

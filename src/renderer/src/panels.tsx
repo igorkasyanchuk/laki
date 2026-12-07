@@ -2280,6 +2280,7 @@ export function Welcome({ onOpen, onSsh, onClone, onNew, check, onRun }: { onOpe
               </span>
             </div>
           )}
+          {(d.path?.from === 'kept' || d.path?.from === 'bare') && row('PATH', `${d.path.from === 'kept' ? 'kept from an earlier start' : 'the bare one'}: your login shell ${d.path.why ?? 'failed'}. Make its startup quicker, then restart the daemon`)}
           {!d.git && row('git', `needed for worktrees: ${mac ? 'xcode-select --install' : 'sudo apt install git'}`, fix('Install', mac ? 'xcode-select --install' : 'sudo apt install git'))}
           {d.gh === 'out' && row('gh', 'not signed in: PRs, checks and Ship need it', fix('Sign in', 'gh auth login'))}
           {d.gh === 'missing' && row('gh', 'not found: PRs, checks and Ship need it', fix('Install', mac ? 'brew install gh' : 'sudo apt install gh'))}

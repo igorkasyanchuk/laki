@@ -21,6 +21,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings › Webhooks: each hook says what its last request got, or why it was refused
 - Go back stops Laki's daemon before swapping versions (agents' terminals go on), and removes the old copy only once nothing runs from it
 - An Android emulator gets a typed %s as written, not as a space
+- A slow or failing login shell no longer leaves Laki with a bare PATH: it uses the one read last time, and the doctor and first-run screen say so
 
 ## 0.82.0 · Dec 7, 2026
 
