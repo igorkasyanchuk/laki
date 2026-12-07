@@ -333,13 +333,15 @@ test("S1: /ws with daemon.json's token: a detached process 4401, an agent tab's 
   const inTab = join(rig.home, 'in-tab.json')
   await rig.rpc('send', { target: `${ws.id}/${tab.id}`, text: `run ${process.execPath} ${js} ${inTab}` })
   assert.deepEqual(await said(inTab), { code: 4403, n: 0 })
-  // a terminal of yours (script gives it one), not allowed yet: kept, its states masked (S1)
+  // a terminal of yours (script gives it one), not allowed yet: held, nothing sent, until you allow it; no window to
+  // ask: refused, else asked (another test's window in this shared world: still held as the script ends) (S1; an
+  // allowed one: test/terms-allow.test.ts)
   const term = join(rig.home, 'term.json')
   const sh = pty([process.execPath, js, term], rig.env)
   spawn(sh.file, sh.args, { env: sh.env, stdio: 'ignore' })
   const mine = await said(term)
-  assert.equal(mine.code, 0, 'still open')
-  assert.ok(mine.n > 0, 'its states')
+  assert.equal(mine.n, 0, 'nothing sent')
+  assert.ok([4403, 0].includes(mine.code), `refused or held: ${mine.code}`)
   const app = await connect(rig)
   await seen(app, (e: any) => e.ev === 'state', "the window's state")
   app.close()
