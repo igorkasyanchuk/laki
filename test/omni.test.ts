@@ -58,3 +58,16 @@ test("omniSearch: a worktree's diff and a note at once, one kind by its pill; Re
   const long = await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['diff'], wait: 60_000 }) // clamped to OMNI_WAIT
   assert.deepEqual([long.hits.map((h: any) => h.ws).sort(), long.late, long.diffs], [[ws.id, slow.id].sort(), undefined, undefined])
 })
+
+test("omniSearch: a new (untracked) file's lines are found at their line; a binary one's and one over 1 MB aren't read", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'fresh' })
+  writeFileSync(join(ws.path, 'notes.txt'), 'first\nthe quokkaline lives here\n')
+  writeFileSync(join(ws.path, 'blob.bin'), Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(' quokkaline ')]))
+  writeFileSync(join(ws.path, 'big.txt'), `${'x'.repeat(1 << 20)}\nquokkaline\n`)
+  const r = await until(async () => (x => x.hits.length && x)(await rig.rpc('omniSearch', { q: 'quokkaline', kinds: ['diff'] })), 'its hit')
+  assert.deepEqual(r.hits.map((h: any) => [h.path, h.line, h.text]), [['notes.txt', 2, 'the quokkaline lives here']])
+  // a path still matches, binary or not
+  assert.deepEqual((await rig.rpc('omniSearch', { q: 'blob.bin', kinds: ['diff'] })).hits.map((h: any) => h.path), ['blob.bin'])
+})

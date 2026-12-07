@@ -444,6 +444,22 @@ export async function hunkRedo(o: { ws: string; id: string }) {
   return {}
 }
 
+// a new (untracked) file's text, for the sidebar's +/- (statOf) and Search everywhere (omni.ts): undefined when it's over
+// 1 MB, binary (a 0 byte in its first 8,000) or gone. ponytail: read async (the loop streams terminals), the first
+// NEW_FILES of a workspace's; a host's never (its new files count, not their lines)
+export const NEW_FILES = 100
+export async function newText(w: Workspace, f: string): Promise<string | undefined> {
+  if (w.host) return undefined
+  try {
+    const p = join(w.path, f)
+    if ((await stat(p)).size > 1 << 20) return undefined
+    const b = await readFile(p)
+    return b.subarray(0, 8000).includes(0) ? undefined : b.toString('utf8')
+  } catch {
+    return undefined
+  }
+}
+
 // the sidebar's +/-: diff's numbers without its text, for each live git workspace; one scan at a time
 export const stats = new Map<string, Stat>()
 const FP_FILES = 500
@@ -470,18 +486,13 @@ async function statOf(w: Workspace): Promise<Stat> {
     st.del += Number(d) || 0
     st.files++
   }
-  // ponytail: new files' lines read here (async: the loop streams terminals), the first 100 up to 1 MB each; a text
-  // file's newlines, a binary's none
+  // new files' lines (newText): a text file's newlines, a binary's none
   const fresh = untracked.split('\n').filter(Boolean)
   st.files += fresh.length
   st.made! += fresh.length
-  for (const f of w.host ? [] : fresh.slice(0, 100)) { // ponytail: a host's new files count, not their lines
-    try {
-      const p = join(w.path, f)
-      if ((await stat(p)).size > 1 << 20) continue
-      const b = await readFile(p)
-      if (!b.subarray(0, 8000).includes(0)) st.add += b.length && b.toString('utf8').split('\n').length - (b[b.length - 1] === 10 ? 1 : 0)
-    } catch {}
+  for (const f of fresh.slice(0, NEW_FILES)) {
+    const t = await newText(w, f)
+    if (t) st.add += t.split('\n').length - (t.endsWith('\n') ? 1 : 0)
   }
   // A4: a mark of the diff's content, so a watcher (laki mcp's subscribers) sees an edit that keeps every number above: the
   // blobs git names, the status, and for what git hasn't hashed (the worktree's own edits: a zero id; new files) each

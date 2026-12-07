@@ -5,13 +5,15 @@
 // back, diffs: how many of how many; the window asks those kinds once more with the longer wait). A worktree's diff
 // text is kept DIFF_KEEP_MS (diffKept: the second word typed runs no git; one still on its way is waited for, not begun
 // again). Recording mode: no Private project's or workspace's anything (chatSearch's own rule). The user's alone (gates.ts)
-// ponytail: a diff's untracked files aren't searched (git diff leaves them out); Changes shows them
+// git diff leaves new (untracked) files out: they go in as added files (the first NEW_FILES, each up to 1 MB, a binary's
+// path only: files.ts newText, as the sidebar's +/- reads them), kept with the diff. Hosts' worktrees aren't searched
 // ponytail: a kept diff is up to DIFF_KEEP_MS old (an edit since isn't found until then); by its HEAD and a content
 // fingerprint if that ever matters
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type OmniHit, type OmniKind, specsOn, type Workspace } from '../shared/types.ts'
 import { git, state } from './core.ts'
+import { NEW_FILES, newText } from './files.ts'
 import { chatSearch } from './meters.ts'
 import { noteList } from './notes.ts'
 import { planList } from './plans.ts'
@@ -59,7 +61,10 @@ const diffKept = new Map<string, { at: number; text: Promise<string> }>()
 function diffText(w: Workspace, now = Date.now()): Promise<string> {
   const k = diffKept.get(w.id)
   if (k && now - k.at < DIFF_KEEP_MS) return k.text
-  const text = git(w, 'merge-base', w.base, 'HEAD').then(base => git(w, 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base))
+  const text = Promise.all([
+    git(w, 'merge-base', w.base, 'HEAD').then(base => git(w, 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base)),
+    git(w, '--no-optional-locks', '-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard').then(l => newAsDiff(w, l)),
+  ]).then(([d, n]) => d + n)
   diffKept.delete(w.id)
   diffKept.set(w.id, { at: now, text })
   while (diffKept.size > DIFF_WS) diffKept.delete(diffKept.keys().next().value!)
@@ -67,6 +72,17 @@ function diffText(w: Workspace, now = Date.now()): Promise<string> {
   text.then(d => d.length > DIFF_KEEP_MAX && drop(), drop) // a failed one, a huge one: asked again next time
   setTimeout(drop, DIFF_KEEP_MS).unref() // and none stays in memory past its time (a workspace gone since, too)
   return text
+}
+
+// new files as git diff would show them added: a header each (its path matches), a text one's lines after it
+async function newAsDiff(w: Workspace, list: string) {
+  let out = ''
+  for (const f of list.split('\n').filter(Boolean).slice(0, NEW_FILES)) {
+    const t = await newText(w, f)
+    out += `diff --git a/${f} b/${f}\n--- /dev/null\n+++ b/${f}\n`
+    if (t) out += `@@ -0,0 +1 @@\n${t.replace(/\n$/, '').split('\n').map(l => `+${l}`).join('\n')}\n`
+  }
+  return out
 }
 
 export async function omniSearch(p: { q?: unknown; kinds?: unknown; wait?: unknown }): Promise<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }> {

@@ -746,7 +746,9 @@ window: it can run the agent browser). Tabs on screen in a focused window get no
   and each live worktree's diff against its base (a path, or a line it adds or takes out; `diffHits`), `OMNI_EACH` (20) of
   each at most (`more`: a kind with more), the whole within `OMNI_MS` (200 ms) or the `wait` asked for, up to `OMNI_WAIT`
   (3 s): a kind cut by time comes back `late`, with what it had by then (the window asks those once more, longer). Recording mode:
-  nothing of a Private project or workspace. The user's alone (gates.ts). ponytail: untracked files aren't searched.
+  nothing of a Private project or workspace. The user's alone (gates.ts). A worktree's new (untracked) files go in as
+  added ones (`newAsDiff`: the first 100, each up to 1 MB, a binary's path only; files.ts `newText`, as the sidebar's
+  +/- reads them), kept with its diff (`diffKept`).
 
 ### MCP
 

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Search everywhere finds words in the files an agent just made, not only in what changed in tracked ones
 - Send later: a message for an agent goes with Laki's window closed and after a restart; one whose tab closed stays with why, to try again
 - Cloud workspaces: a week before GitHub deletes an archived one's codespace, Needs you says so, with *Start and stop* to keep it and *Delete now*; an archived codespace is no longer started again by a turn that ends after the archive
 - Pull requests: when GitHub doesn't answer three checks in a row, the PR's mark dims and says when it was last read; the merge queue waits for it
