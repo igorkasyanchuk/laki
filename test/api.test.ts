@@ -8,7 +8,9 @@ import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join } from 'node:path'
 import { test } from 'node:test'
 import WebSocket from 'ws'
-import { connect, daemonCmd, fresh, until, sleep } from './helpers.ts'
+import { connect, daemonCmd, fresh, shared, until, sleep } from './helpers.ts'
+
+const world = shared() // one daemon for this file's plain tests (helpers.ts shared); the ones with an env or a restart take fresh
 test('errors name what is wrong: methods, lookups, the WebSocket', async t => {
   const rig = await fresh(t)
   await assert.rejects(rig.rpc('frob'), /unknown method frob/)
@@ -69,7 +71,7 @@ test('API 263: a local socket says its token in its first message ({ auth }) or 
 })
 
 test("tabs: named by their task: a prompt's words, the first prompt typed, a command's words; never over a name you gave", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'Please fix the cart total rounding' })
   const first = await rig.tab(ws.id)
@@ -111,7 +113,7 @@ test("tabs: named by their task: a prompt's words, the first prompt typed, a com
 })
 
 test("Local sessions: named after their prompt, or their agent's first prompt; never the folder's name, never over yours", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const wsOf = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id)
   const say = async (ws: string, prompt: string) => rig.rpc('hook', { tab: (await rig.tab(ws)).id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt } })
@@ -142,7 +144,7 @@ test("Local sessions: named after their prompt, or their agent's first prompt; n
 })
 
 test('tabs: a command preset, numbered names, close, resize, detach, queue, codex Enter, interrupt, a gone folder', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { presets: [{ name: 'tests', agent: 'command', cmd: 'echo preset-ran; exec cat' }, { name: 'claude', agent: 'claude' }, { name: 'codex', agent: 'codex' }] })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'tests' })
@@ -241,7 +243,7 @@ test('tabs: a command preset, numbered names, close, resize, detach, queue, code
 })
 
 test("laki send --to: the same text to each workspace's agent, a line each; one with no agent says why, exit 1", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const idle = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'fix login' })
   const busy = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow work', name: 'api cache' })
@@ -262,7 +264,7 @@ test("laki send --to: the same text to each workspace's agent, a line each; one 
 })
 
 test('claude StopFailure on a usage limit: ◷ until it resets; a time gone by is tomorrow\'s', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const tab = await until(async () => {
@@ -283,7 +285,7 @@ test('claude StopFailure on a usage limit: ◷ until it resets; a time gone by i
 })
 
 test('claude PreCompact: the tab says compacting (and runs) until its next hook', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const tab = await until(async () => {
@@ -304,7 +306,7 @@ test('claude PreCompact: the tab says compacting (and runs) until its next hook'
 })
 
 test('apps and open in: Finder, an app, a file, the editor; errors', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   assert.ok((await rig.rpc('apps')).some((a: any) => a.id === 'finder' && a.name === 'Finder'))
@@ -337,7 +339,7 @@ test('apps and open in: Finder, an app, a file, the editor; errors', async t => 
 })
 
 test('files: a plain folder\'s (no dependencies), git\'s renamed, deleted and added; not a file', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const plain = join(rig.home, 'notes')
   mkdirSync(join(plain, 'node_modules/x'), { recursive: true })
   mkdirSync(join(plain, 'docs'))
@@ -377,7 +379,7 @@ test('files: a plain folder\'s (no dependencies), git\'s renamed, deleted and ad
 })
 
 test('images: the kind kept, empty ones refused, month-old ones cleaned up', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const images = join(rig.data, 'images')
   mkdirSync(images)
   writeFileSync(join(images, `${Date.now() - 31 * 86400e3}-old.png`), 'x')
@@ -397,7 +399,7 @@ test('images: the kind kept, empty ones refused, month-old ones cleaned up', asy
 })
 
 test('files: any kind, its name kept (its last part, readable, never out of its folder), 25 MB at most, old ones cleaned up', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const files = join(rig.data, 'files')
   const old = join(files, `${Date.now() - 31 * 86400e3}-old`)
   mkdirSync(old, { recursive: true })
@@ -535,7 +537,7 @@ test('daemon start: a stale lock is taken over; from the app, the login shell\'s
 })
 
 test('the view goes out only when it changed: tool calls that keep a tab running send none', async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t) // counts view sends: a shared daemon's scans from earlier tests send some
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const tab = await rig.tab(ws.id)
@@ -557,7 +559,7 @@ test('the view goes out only when it changed: tool calls that keep a tab running
 })
 
 test("Laki AI's timers: checked here, done by the app's window, its answer back", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   await assert.rejects(rig.rpc('timer', { act: 'nap' }), /one of timer, remind/)
@@ -579,7 +581,7 @@ test("Laki AI's timers: checked here, done by the app's window, its answer back"
 })
 
 test('an image as it was where the changes start (Changes before and after), and as it is now', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const png = (n: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, n])
   writeFileSync(join(rig.repo, 'logo.png'), png(1))
   writeFileSync(join(rig.repo, 'notes.txt'), 'x\n')
@@ -630,7 +632,7 @@ test("an extension's https picture comes through the daemon's /img, behind its o
 })
 
 test("#5: a project's badge: its repo's logo as a picture (or none), letters of yours", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   writeFileSync(join(rig.repo, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const view = async () => (await rig.rpc('state')).projects.find((x: { id: string }) => x.id === p.id)
@@ -669,7 +671,7 @@ test("#5: a project's badge: its repo's logo as a picture (or none), letters of 
 })
 
 test("fileSearch: the text of a workspace's files by git grep, untracked too, ignored out; case, whole word, regex; capped", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   writeFileSync(join(ws.path, 'server.ts'), 'const port = Number(process.env.PORT)\nconst PORTS = [1]\nreport()\n')
@@ -703,7 +705,7 @@ test("fileSearch: the text of a workspace's files by git grep, untracked too, ig
 })
 
 test('fileSearchAll: every workspace of the project, its matches under it; a file that differs from its base says so', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'alpha' })
   const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'beta' })

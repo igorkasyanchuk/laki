@@ -7,7 +7,9 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { sandboxStop } from '../src/shared/types.ts'
-import { connect as connectApp, fresh, sleep, until } from './helpers.ts'
+import { connect as connectApp, fresh, shared, sleep, until } from './helpers.ts'
+
+const world = shared() // one daemon for this file's plain tests (helpers.ts shared); the ones with an env or a restart take fresh
 
 // a prompt that would break out of POSIX quoting under fish (\' is an escape there) reaches the agent as typed
 const SLY = "fix it \\';echo pwned >> \"$HOME/pwned\";#"
@@ -37,7 +39,7 @@ test('the same through real fish (skipped without it)', async t => {
 })
 
 test('agent variables: {{branch}}, {{tab}}… filled where asked (vars: a template, an action, a schedule), a message as typed', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'on {{ branch }} at {{port}}', vars: true })
   await until(async () => (await rig.tab(ws.id)).last === `answer: on ${ws.branch} at ${ws.port}`, 'first prompt filled')
@@ -137,7 +139,7 @@ test('presets: args and env on top of the project env; Esc ends a turn; reorder;
 })
 
 test('an unknown preset or a custom one without a command is refused before a worktree is made', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'c', preset: 'aider' }), /unknown preset aider/)
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'c', preset: 'custom' }), /command missing/)
@@ -149,7 +151,7 @@ test('an unknown preset or a custom one without a command is refused before a wo
 })
 
 test('a command without a preset runs as the custom preset, for a new workspace too', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, name: 'cmd', cmd: 'echo from-new; sleep 5' })
   const tab = (await rig.rpc('state')).tabs.find((x: { workspace: string }) => x.workspace === ws.id)
@@ -158,7 +160,7 @@ test('a command without a preset runs as the custom preset, for a new workspace 
 })
 
 test('a model and effort go into the agent\'s flags (a wrong one makes nothing); a turn\'s start; the board\'s to-dos', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'm', preset: 'claude', model: 'opus; rm -rf ~' }), /model opus; rm -rf ~\?/)
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'm', preset: 'claude', effort: 'huge' }), /effort huge\? low, medium, high, xhigh, max/)
@@ -240,7 +242,7 @@ test('a model and effort go into the agent\'s flags (a wrong one makes nothing);
 })
 
 test("a permission mode and fast mode go into the agent's flags, kept for restarts and forks", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'm', preset: 'claude', perm: 'yolo' }), /permission mode yolo\? auto, acceptEdits, plan, bypassPermissions/)
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'm', preset: 'grok', perm: 'auto' }), /grok has no permission modes/)
@@ -293,7 +295,7 @@ test("a permission mode and fast mode go into the agent's flags, kept for restar
 })
 
 test("the Sandbox switch: claude's sandbox settings with the repo's git folder added, codex's workspace-write with its files writable (never commondir) and its network on; never with bypass permissions", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const git = realpathSync(join(rig.repo, '.git'))
   const argsOf = async (ws: any) => {
@@ -398,7 +400,7 @@ test("a new install starts claude and codex in their sandbox, one from before ke
   assert.equal((await rig.rpc('state')).settings.sandboxNew, undefined)
 })
 test("a sandboxed profile's network: claude's list in a settings file of its own (net: list), none for all; codex's off by its flag; the list is the user's", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   writeFileSync(join(rig.repo, 'package.json'), '{}') // a project on npm: its registry is on the list
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('presetSave', { name: 'listed', add: true, set: { agent: 'claude', sandbox: true, net: 'list' } })
@@ -482,7 +484,7 @@ test("an agent's models: none said, or a failure, asked again after a while; a l
 // the macOS wrapper sandbox (shared/wrap.ts): a fake sandbox-exec first on PATH, recording its arguments, then running
 // what it was given
 test('wrapper sandbox: a wrapped agy starts through sandbox-exec; a missing one stops the tab and says why; an agent cannot turn it off', { skip: process.platform !== 'darwin' }, async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const args = join(rig.home, 'sandbox-exec.args')
   writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), `#!/bin/sh\nprintf '%s\\0' "$@" > '${args}'\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n`, { mode: 0o755 })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -512,7 +514,7 @@ test('wrapper sandbox: a wrapped agy starts through sandbox-exec; a missing one 
 // its network on a list: sandbox-exec's profile denies all but this Mac, the agent's HTTPS_PROXY is Laki's proxy for its
 // tab, a host off the list gets the card (Allow this domain in this project), allowed at once once you do
 test("wrapper sandbox's network: listed hosts through Laki's proxy, another refused with a card, allowed by you only", { skip: process.platform !== 'darwin' }, async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const args = join(rig.home, 'sandbox-exec.args')
   writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), `#!/bin/sh\nprintf '%s\\0' "$@" > '${args}'\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n`, { mode: 0o755 })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -552,7 +554,7 @@ test('wrapper sandbox: no sandbox-exec on this Mac: the tab does not start, and 
 })
 
 test("a project's MCP servers go in by flags: claude one more --mcp-config (a 0600 file), codex -c overrides with an env's values in its environment, never argv; a profile not picked gets none", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await assert.rejects(rig.rpc('projectSet', { id: p.id, config: { mcp: [{ name: 'a b', command: 'x' }] } }), /a name of letters, digits, _ and -/)
   await assert.rejects(rig.rpc('projectSet', { id: p.id, config: { mcp: [{ name: 'x', command: 'y', url: 'https://x.test' }] } }), /a command or a URL/)
@@ -584,7 +586,7 @@ test("a project's MCP servers go in by flags: claude one more --mcp-config (a 06
 // the wrapper sandbox keeps the data folder from the agent: a wrapped claude's own --mcp-config is read back out of it
 // (its file only); a workspace deleted takes its tabs' MCP files with it
 test("a wrapped claude reads its own MCP file, no other; a deleted workspace's tabs' MCP files go", { skip: process.platform !== 'darwin' }, async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t) // what claude takes is probed once per daemon (its --help): a world of its own
   const args = join(rig.home, 'sandbox-exec.args')
   writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), `#!/bin/sh\nprintf '%s\\0' "$@" > '${args}'\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n`, { mode: 0o755 })
   writeFileSync(join(rig.home, 'claude-help'), '  --append-system-prompt[-file] <prompt>  Append to the system prompt\n') // its note in a file: read back too
@@ -605,7 +607,7 @@ test("a wrapped claude reads its own MCP file, no other; a deleted workspace's t
 })
 
 test("#6: Settings' MCP servers go to every project's agents (a project's of the same name wins), opencode's too; Import copies the agents' own, never theirs changed; Only Laki's", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await assert.rejects(rig.rpc('settingsSet', { mcp: [{ name: 'a b', command: 'x' }] }), /a name of letters, digits, _ and -/)
   await rig.rpc('settingsSet', { mcp: [{ name: 'docs', command: 'all-docs' }, { name: 'search', command: 'npx', args: ['search-mcp'], env: { SEARCH_TOKEN: 'fake-secret' } }] })
@@ -643,7 +645,7 @@ test("#6: Settings' MCP servers go to every project's agents (a project's of the
 })
 
 test("a profile's system prompt: told to claude by --append-system-prompt and to codex in the 0600 file its developer_instructions name, with Laki's note; a command's dropped", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('presetSave', { name: 'reviewer', add: true, set: { agent: 'claude', system: '  Review only: never edit files.  ' } })
   await rig.rpc('presetSave', { name: 'cx', add: true, set: { agent: 'codex', system: 'Be terse.' } })
@@ -716,7 +718,7 @@ test("a group's agent, model, effort and permission mode: laki new --group start
   assert.deepEqual(groupDefaults({}, g), { local: false, noSetup: true, base: 'dev', perm: '', model: 'gpt-x', effort: 'high' })
   assert.deepEqual(groupDefaults({ preset: 'claude', local: true, model: 'opus' }, g), { preset: 'claude', local: true, model: 'opus', base: 'dev' }, 'another agent: only where it goes')
   assert.deepEqual(groupDefaults({ effort: 'low' }, undefined), { effort: 'low' })
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('presetSave', { name: 'cx', add: true, set: { agent: 'codex' } })
   await rig.rpc('projectSet', { id: p.id, seps: [{ id: 'sep-a', name: 'Astra', preset: 'cx', model: 'gpt-x', effort: 'high', perm: 'acceptEdits', where: 'bare' }, { id: 'sep-b', name: 'Odd', preset: 'cx', effort: 'max' }] })
@@ -735,7 +737,7 @@ test("a group's agent, model, effort and permission mode: laki new --group start
 // the tab's, not on argv (ps shows argv to every account); the file goes as the tab closes. Laki AI's claude -p likewise,
 // its file gone as the call ends. One that doesn't: the text, as before (every other test here)
 test("Laki's note to claude: in a 0600 file when claude takes --append-system-prompt-file, gone with the tab; Laki AI's too", async t => {
-  const rig = await fresh(t)
+  const rig = await fresh(t) // what claude takes is probed once per daemon (its --help): a world of its own
   writeFileSync(join(rig.home, 'claude-help'), 'Usage: claude [options]\n  --bare  Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file]\n')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
@@ -762,7 +764,7 @@ test("Laki's note to claude: in a 0600 file when claude takes --append-system-pr
 // Laki's own note stays on argv and the user's memory goes in a 0600 file it names (core's codexMemory), gone with the
 // tab; Laki AI's codex: the user's instructions likewise (gone as the call ends), and aiOnce's prompt on stdin
 test("codex: the user's memory in a 0600 file its note names, never on argv; Laki AI's codex likewise", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const MARK = 'zebra-memory-marker-7731'
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('memoryAdd', { project: p.id, text: `${MARK} mine`, auto: false })
@@ -797,7 +799,7 @@ test("codex: the user's memory in a 0600 file its note names, never on argv; Lak
 // grok takes its rules on argv only (--rules): Laki's own note there, the user's memory and the profile's system prompt in
 // a 0600 file it names (agentCmd.ts codexMemory), gone with the tab
 test("grok: the user's memory in a 0600 file its --rules names, never on argv", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const MARK = 'okapi-memory-marker-4417'
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('memoryAdd', { project: p.id, text: `${MARK} mine`, auto: false })
@@ -815,7 +817,7 @@ test("grok: the user's memory in a 0600 file its --rules names, never on argv", 
 
 // settings.promptTyped: a new chat's first prompt typed in once claude is ready (its queue), never on its argv (ps)
 test("promptTyped: claude's first prompt typed in once it's ready, not on its command line", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const PROMPT = 'tapir private task 9182'
   await rig.rpc('settingsSet', { promptTyped: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -828,7 +830,7 @@ test("promptTyped: claude's first prompt typed in once it's ready, not on its co
 // pasted pictures and files kept per workspace (core's keepIn): a wrapped agent reads its own workspace's folders and
 // the _global ones its first prompt names, never another workspace's nor the whole images/ or files/; tidied one level down
 test("wrapper sandbox: pasted pictures and files, its own workspace's only (and the _global ones its prompt names); old ones tidied in each folder", { skip: process.platform !== 'darwin' }, async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const args = join(rig.home, 'sandbox-exec.args')
   writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), `#!/bin/sh\nprintf '%s\\0' "$@" > '${args}'\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n`, { mode: 0o755 })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
