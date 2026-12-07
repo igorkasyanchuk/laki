@@ -283,6 +283,9 @@ export function TabBar({ app }: { app: AppCtx }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  // the Welcome (no project of yours yet, none picked): no bar over it, only the window's drag room and the sidebar's button
+  if (!ws && app.railKind === 'projects' && !view.projects.some(p => !p.kind))
+    return <div className="bare-bar drag" ref={bar}>{!sideOpen && <IconButton icon="sidebar" title={kt('Show sidebar', 'sidebar')} keyId="sidebar" className="nodrag side-show" onClick={() => setSideOpen(true)} />}</div>
   const here = toolbarHere(app)
   const { shown } = toolbarOf(settings.toolbar, [...TOOLBAR_ITEMS, ...here.filter(x => x.group === 'ext')], settings.toolbarSeen)
   const on = shown.filter(id => here.some(x => x.id === id))
