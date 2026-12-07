@@ -9,6 +9,7 @@ import { Group, Says } from './SettingsKit'
 import { ask, Ghosts, Icon, IconButton, Switch } from './ui'
 import { headlessToggle } from '../../shared/confirm'
 import { QR } from './Tunnel'
+import { ago } from './Info'
 
 // the webhook's formats (Settings › Phone pushes): id, name, an example URL
 const FORMATS: [NonNullable<Webhook['format']>, string, string][] = [
@@ -1157,7 +1158,7 @@ function RemoteActivity({ load }: { load: NonNullable<RemoteApi['log']> }) {
 
 // Settings › Tunnels › Webhooks (inbound.ts): hooks a POST from outside (GitHub, Linear, a CI job) starts workflows and
 // extensions by (on: webhook), each with its secret; Expose puts the server, and only it, on the internet
-type HookRow = InHook & { local?: string; url?: string }
+type HookRow = InHook & { local?: string; url?: string; last?: { at: number; code: number }; refused?: { at: number; code: number; why: string } } // last, refused: since the daemon started
 type HookState = { port: number; via?: string; url?: string; down?: string; hooks: HookRow[] }
 const HOOK_KINDS: [InHook['kind'], string][] = [['github', 'GitHub (X-Hub-Signature-256)'], ['linear', 'Linear (Linear-Signature)'], ['key', 'Anything else (X-Laki-Key or X-Laki-Signature)']]
 export function WebhooksSection({ call, projects }: { call: Call; projects: { id: string; name: string }[] }) {
@@ -1188,6 +1189,7 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
           <div key={h.name} className="switch-row in-order">
             <Says title={`${h.name} · ${HOOK_KINDS.find(k => k[0] === h.kind)?.[1] ?? h.kind}`} hint={h.url ?? h.local ?? 'starting…'} />
             <span className="grow" />
+            {h.last && (r => <span className={`small${r ? ' warn-soft' : ''}`} title={r ? 'Its last request was refused' : 'Its last request'}>{`${h.last!.code}${r ? ` ${r.why}` : ''} · ${ago(h.last!.at)}`}</span>)(h.refused?.at === h.last.at ? h.refused : undefined)}
             {h.kind === 'key' && (
               <label className="small" title="Refuse X-Laki-Key alone: each request needs X-Laki-Timestamp and X-Laki-Signature (sha256= HMAC-SHA256 of the timestamp, a dot and the body)">
                 <input type="checkbox" checked={!!h.signed} disabled={busy} onChange={e => signOnly(h.name, e.target.checked)} /> Signed only

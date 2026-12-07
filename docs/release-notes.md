@@ -18,6 +18,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A terminal you haven't allowed gets nothing from Laki's live stream until you allow it, and loses it when you revoke it
 - GitHub webhooks: a delivery with no X-GitHub-Delivery, or a captured one sent again under a new id, is refused
 - Webhooks: after 30 failed checks in a minute a hook refuses every request till the minute ends, without reading it
+- Settings › Webhooks: each hook says what its last request got, or why it was refused
 
 ## 0.82.0 · Dec 7, 2026
 

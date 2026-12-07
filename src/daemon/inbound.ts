@@ -220,6 +220,11 @@ export function replayed(name: string, kind: InHook['kind'], h: IncomingMessage[
     log(`webhooks: deliveries not kept on disk (${(e as Error).message}): a restart forgets them`)
   }
 }
+// Settings › Webhooks' row: each hook's last answer and last refusal since the daemon started, in memory only (never a
+// body, a header or a signature)
+type Refusal = { at: number; code: number; why: 'signature' | 'replayed' | 'too many' | 'locked' | 'over 1 MB' }
+const lastOf = new Map<string, { at: number; code: number }>()
+const refusedOf = new Map<string, Refusal>()
 function answer(res: ServerResponse, code: number, body: object) {
   res.writeHead(code, { 'content-type': 'application/json' })
   res.end(JSON.stringify(body))
@@ -229,18 +234,23 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
   const hook = hooks().find(h => h.name === name)
   if (req.method !== 'POST' || !hook) return void (answer(res, 404, { error: 'not found' }), req.resume())
   const now = Date.now()
+  const reply = (code: number, body: object, why?: Refusal['why']) => {
+    lastOf.set(name, { at: now, code })
+    if (why) refusedOf.set(name, { at: now, code, why })
+    answer(res, code, body)
+  }
   const f = fails.get(name)
   if (f && now - f.at < MINUTE() && f.n >= FAILS_MAX) {
     f.refused++
     if (now - (told.get(`${name}:429`) ?? 0) > 60000) told.set(`${name}:429`, now), log(`webhook ${name}: ${f.n} failed checks this minute: refusing it until the minute ends (${f.refused} refused so far)`)
     res.setHeader('retry-after', String(Math.ceil((f.at + MINUTE() - now) / 1000)))
-    return void (answer(res, 429, { error: 'too many failed checks' }), req.destroy())
+    return void (reply(429, { error: 'too many failed checks' }, 'too many'), req.destroy())
   }
   const chunks: Buffer[] = []
   let size = 0
   req.on('data', (c: Buffer) => {
     size += c.length
-    if (size > BODY_MAX) return void (answer(res, 413, { error: 'over 1 MB' }), req.destroy())
+    if (size > BODY_MAX) return void (reply(413, { error: 'over 1 MB' }, 'over 1 MB'), req.destroy())
     chunks.push(c)
   })
   req.on('end', () => {
@@ -250,7 +260,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
     // wrapped in the Keychain and Laki's window closed: not a bad signature, said as what it is
     if (!secret && keysLocked().includes(hookKey(name))) {
       if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request: its secret is locked in the Keychain while Laki's window is closed (Settings › Security › With Laki closed)`)
-      return answer(res, 503, { error: 'locked' })
+      return reply(503, { error: 'locked' }, 'locked')
     }
     const only = hook.kind === 'key' && hook.signed === true
     if (!secret || !signed(hook.kind, secret, raw, req.headers, only)) {
@@ -258,7 +268,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
       if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request that failed its ${what} check`)
       const g = fails.get(name)
       fails.set(name, g && now - g.at < MINUTE() ? { ...g, n: g.n + 1 } : { at: now, n: 1, refused: 0 })
-      return answer(res, 401, { error: 'signature' })
+      return reply(401, { error: 'signature' }, 'signature')
     }
     let body: unknown = raw.toString('utf8')
     try {
@@ -267,17 +277,17 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
       body = String(body).slice(0, BODY_CUT)
     }
     const again = replayed(name, hook.kind, req.headers, body, now)
-    if (again) return answer(res, 409, { error: again })
+    if (again) return reply(409, { error: again }, 'replayed')
     // RATE a minute, of the signed ones only: an outsider's unsigned requests can't use up a hook's minute
     const s = seen.get(name)
     const slot = s && now - s.at < 60000 ? s : { at: now, n: 0 }
     seen.set(name, slot)
-    if (++slot.n > RATE) return void (res.setHeader('retry-after', String(Math.ceil((slot.at + 60000 - now) / 1000))), answer(res, 429, { error: 'too many: 60 a minute' }))
+    if (++slot.n > RATE) return void (res.setHeader('retry-after', String(Math.ceil((slot.at + 60000 - now) / 1000))), reply(429, { error: 'too many: 60 a minute' }, 'too many'))
     const event = String(req.headers['x-github-event'] ?? (body && typeof body === 'object' ? ((body as { type?: unknown; action?: unknown }).type ?? (body as { action?: unknown }).action ?? '') : ''))
     const p = hook.project ? state.projects.find(x => x.id === hook.project) : undefined
     widgetEvent('webhook', { name, event, body, ...(p && { project: { id: p.id, name: p.name } }) }, undefined, undefined, { from: { agent: 'webhook' } })
     scheduleHook(name, event, body, p?.id, now) // scheduled tasks on this webhook: its body fenced in their prompt
-    answer(res, 202, { ok: true })
+    reply(202, { ok: true })
   })
 }
 export function hookServe() {
@@ -302,7 +312,7 @@ export function hookStop() {
 
 // Settings › Webhooks
 export function hookList() {
-  return { port, ...(pub && { via: pub.via, url: pub.url, down: pub.down }), hooks: hooks().map(h => ({ ...h, local: port ? `http://127.0.0.1:${port}/hook/${h.name}` : undefined, ...(pub?.url && { url: `${pub.url}/hook/${h.name}` }) })) }
+  return { port, ...(pub && { via: pub.via, url: pub.url, down: pub.down }), hooks: hooks().map(h => ({ ...h, local: port ? `http://127.0.0.1:${port}/hook/${h.name}` : undefined, ...(pub?.url && { url: `${pub.url}/hook/${h.name}` }), ...(lastOf.has(h.name) && { last: lastOf.get(h.name) }), ...(refusedOf.has(h.name) && { refused: refusedOf.get(h.name) }) })) }
 }
 // a new hook and its secret (shown once here; hookSecret again)
 // signed: X-Laki-Signature only (an 'Anything else' hook's; Settings › Webhooks turns it on or off later, through inHooks)
@@ -327,7 +337,7 @@ export function hookRm(o: { name: string }) {
   const name = String(o.name ?? '').trim().toLowerCase() // as hookAdd keeps it
   state.settings = { ...state.settings, inHooks: hooks().filter(h => h.name !== name) }
   if (NAME.test(name)) keyWrite(hookKey(name), join(secretsDir(), name), '') // the Keychain's item and the file
-  fails.delete(name)
+  fails.delete(name), lastOf.delete(name), refusedOf.delete(name)
   if (!hooks().length) hookStop()
   save()
   changed()

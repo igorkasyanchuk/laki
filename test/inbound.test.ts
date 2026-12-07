@@ -142,13 +142,23 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   assert.equal(await post('/hook/gh', body), 401)
   assert.equal(await post('/hook/any', body, { 'x-laki-key': k.secret }), 202)
   assert.equal(await post('/hook/any', body, { 'x-laki-key': 'nope' }), 401)
+  // Settings › Webhooks' row: the last answer and the last refusal, never a body, header or secret
+  const row = (await rig.rpc('hookList')).hooks.find((h: any) => h.name === 'any')
+  assert.equal(row.last.code, 401)
+  assert.deepEqual({ code: row.refused.code, why: row.refused.why }, { code: 401, why: 'signature' })
+  assert.ok(row.refused.at >= row.last.at - 1 && !JSON.stringify(row).includes(k.secret))
+  assert.equal(await post('/hook/any', body, { 'x-laki-key': k.secret }), 202)
+  const row2 = (await rig.rpc('hookList')).hooks.find((h: any) => h.name === 'any')
+  assert.equal(row2.last.code, 202, 'a good one after it')
+  assert.equal(row2.refused.why, 'signature', 'the refusal kept')
+  assert.equal((await rig.rpc('hookList')).hooks.find((h: any) => h.name === 'gh').refused?.why, 'signature')
   for (let i = 0; i < 28; i++) await post('/hook/any', body) // an outsider's unsigned ones don't use up its minute (30 failed checks would close it: below)
   assert.equal(await post('/hook/any', body, { 'x-laki-key': k.secret }), 202)
   assert.equal(await post('/hook/nope', body), 404)
   assert.equal(await post('/rpc', JSON.stringify({ method: 'state' })), 404)
   assert.equal(await fetch(`http://127.0.0.1:${st.port}/`).then(r => r.status), 404)
   assert.ok([413, 'reset'].includes(await post('/hook/any', Buffer.alloc((1 << 20) + 10), { 'x-laki-key': k.secret })), 'over 1 MB')
-  assert.equal((await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'webhook').length, 3)
+  assert.equal((await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'webhook').length, 4)
   // S11: a delivery sent again (captured on its way) runs nothing, with a new X-GitHub-Delivery of its own neither;
   // Linear's past its 10 minutes neither
   const b1 = JSON.stringify({ action: 'labeled', issue: { number: 8 } })
@@ -165,7 +175,7 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   assert.equal(await post('/hook/lin', fresh1, h1), 202)
   assert.equal(await post('/hook/lin', fresh1, h1), 409)
   assert.equal(await post('/hook/lin', ...lin(Date.now() - 11 * 60e3)), 409)
-  assert.equal((await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'webhook').length, 6)
+  assert.equal((await rig.rpc('widgetEvents')).filter((e: any) => e.event === 'webhook').length, 7)
   // Expose: a quick tunnel to its port only; one that never came up isn't shown as exposed
   await assert.rejects(rig.rpc('hookExpose', { on: true }))
   assert.equal((await rig.rpc('hookList')).via, undefined)
