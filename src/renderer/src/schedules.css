@@ -63,3 +63,4 @@
   }
   @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .schedules > section > .sched-head::before { transition: opacity 0.2s; } }
 }
+.sched-near { color: var(--waiting); }

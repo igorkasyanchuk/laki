@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { describe, describeHours, inHours, minutesOn, nextRun, parseAfter, parseCron, parseHours, parseWhen, type Rule, stamp, wsTitle } from '../src/shared/when.ts'
+import { describe, describeHours, inHours, nearTimes, minutesOn, nextRun, parseAfter, parseCron, parseHours, parseWhen, type Rule, stamp, wsTitle } from '../src/shared/when.ts'
 import { fresh, shared, sleep, until } from './helpers.ts'
 
 const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
@@ -656,4 +656,42 @@ test('T9: in the same workspace as its run: B goes on in A\'s worktree, its agen
   const [skip] = await runsOf(b.id)
   assert.equal(skip.skipped, true)
   assert.match(skip.what, /^skipped: after Fix \(done\), 1 today already \(its most\)/)
+})
+
+test("nearTimes: a project's tasks on whose next times are 5 minutes apart or less; another project's, an off one's and an archived one's aside", () => {
+  const t0 = Date.UTC(2026, 11, 8, 2)
+  const tasks = [
+    { id: 'a', project: 'p', on: true, next: t0 },
+    { id: 'b', project: 'p', on: true, next: t0 + 3 * 60e3 },
+    { id: 'c', project: 'p', on: true, next: t0 + 9 * 60e3 },
+    { id: 'd', project: 'q', on: true, next: t0 },
+    { id: 'e', project: 'p', on: false, next: t0 },
+    { id: 'f', project: 'p', on: true, next: t0 + 60e3, archived: 1 },
+  ]
+  const near = nearTimes(tasks)
+  assert.deepEqual([...near.keys()], ['a', 'b'])
+  assert.deepEqual(near.get('a')!.map(x => x.id), ['b'])
+  assert.equal(near.has('c'), false)
+})
+
+test("T8 stagger: a project's tasks due together go scheduleStagger minutes apart, in line until then, in order", async t => {
+  const rig = await world(t)
+  await rig.rpc('settingsSet', { scheduleStagger: 2, scheduleAtOnce: 0 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const task = (prompt: string) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt, when: 'every day at 2am' })
+  const [a, b, c] = [await task('one'), await task('two'), await task('three')]
+  const runs = async () => ((await rig.rpc('state')).runs as any[]).filter(r => [a.id, b.id, c.id].includes(r.schedule)).map(r => [a.id, b.id, c.id].indexOf(r.schedule)).sort()
+  const now = a.next
+  await rig.rpc('scheduleTick', { now })
+  assert.deepEqual(await runs(), [0], 'the first at once')
+  const st = (await rig.rpc('state')).schedules
+  assert.deepEqual([b, c].map(s => st.find((x: any) => x.id === s.id).notBefore), [now + 2 * 60e3, now + 4 * 60e3])
+  await rig.rpc('scheduleTick', { now: now + 60e3 })
+  assert.deepEqual(await runs(), [0], 'not yet')
+  await rig.rpc('scheduleTick', { now: now + 2 * 60e3 })
+  assert.deepEqual(await runs(), [0, 1], 'the second at 2 minutes')
+  await rig.rpc('scheduleTick', { now: now + 4 * 60e3 })
+  assert.deepEqual(await runs(), [0, 1, 2], 'the third at 4')
+  assert.equal((await rig.rpc('state')).schedules.find((x: any) => x.id === c.id).notBefore, undefined)
+  await rig.rpc('settingsSet', { scheduleStagger: 0, scheduleAtOnce: null })
 })

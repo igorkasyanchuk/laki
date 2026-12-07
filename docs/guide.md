@@ -1216,7 +1216,10 @@ run fails, saying so.
 - A run stops after 60 minutes of its agent's working time (waiting for you isn't counted), as Stop would: its chat
   stays, the log says *time limit 60 min*, and it tells you. At most 2 runs go at once; one due past that waits its turn
   and starts as one ends (*waited its turn*), or is skipped if it still waits at its next time. The *stops after* chip
-  sets a task's limit, and below it every task's and how many at once. Run now never waits.
+  sets a task's limit, and below it every task's, how many at once and *A project's tasks due together*: *All at once*
+  (the default) or 2, 3 or 5 minutes apart, the first at once and the next in line until its time. A row waiting says
+  *queued behind …* (the one before it in line, or the run going); a task due within 5 minutes of another of its
+  project's says *near …*. Run now never waits.
 - Groups: a task's right click › *Move to group* › *New group…* names one; drag a task onto a group's head to move it
   there, a click on the head folds it, its ⋯ turns all of them on or off, renames or ungroups it. ⌘-click picks tasks
   (⇧-click a run of them): the bar under the list turns them on or off or moves them. The Workflows page has the same.

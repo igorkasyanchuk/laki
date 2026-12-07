@@ -7,7 +7,7 @@ import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskEvent, Tas
 import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import { ago } from '../../shared/widget'
-import { describe, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle } from '../../shared/when'
+import { describe, nearTimes, nextRun, parseAfter, parseWhen, partsOf, type Rule, stamp, wsTitle } from '../../shared/when'
 import { runIcon, runLine } from './runs'
 import { ask, askText, cardOpen, escapes, Icon, IconButton, type IconName, keep, load, type MenuItem, ON, Page, Switch, useMenu, act } from './ui'
 import './stats.css'
@@ -26,7 +26,7 @@ export type SchedulesApi = {
   branches(project: string): Promise<{ branches: string[]; main: string; current: string }> // a new workspace's base: the new-workspace page's list
   release?(run: string): Promise<unknown> // T4: a fork's held run, started (Run it)
   copy?(id: string): Promise<Schedule> // Duplicate: off, … (copy), no runs; the daemon's scheduleCopy (schedule.copy)
-  settings?(s: Pick<Settings, 'scheduleMaxMinutes' | 'scheduleAtOnce'>): Promise<unknown> // T8: every task's time limit, runs at once
+  settings?(s: Pick<Settings, 'scheduleMaxMinutes' | 'scheduleAtOnce' | 'scheduleStagger'>): Promise<unknown> // T8: every task's time limit, runs at once
 }
 
 const EXAMPLES = ['every day at 2am except weekends', 'weekdays at 9:00', 'mon, wed and fri at 18:30', 'weekdays at 9am; fri at 4pm', 'every 2 hours from 9am to 6pm', 'tomorrow at 7am']
@@ -44,6 +44,7 @@ export const triggerWords = (t: TaskTrigger) => t.event === 'comment' ? `when so
 const KEEPS = [1, 2, 3, 5, 10, 0] // T5: a task's run workspaces kept (0: all)
 const LIMITS = [15, 30, 45, 60, 120, 240, 0] // T8: a run's time limit, minutes of its agent's working time (0: none)
 const AT_ONCE = [1, 2, 3, 5, 0] // T8: runs going at once (0: no cap)
+const STAGGER = [0, 2, 3, 5] // T8: minutes between a project's tasks due together (0: at once)
 const mins = (m: number) => (m ? (m % 60 ? `${m} min` : `${m / 60} h`) : 'no time limit')
 const NOTIFY: [TaskNotify, string, string][] = [['needs', 'Tell me when it needs me or fails', 'The default'], ['always', 'Tell me always', 'When it waits, fails or is done'], ['never', 'Never tell me', 'Its log says how it went']]
 // where a run goes: its words, its icon
@@ -336,6 +337,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
   // T8: its runs' time limit (its agent's working time: a wait for you isn't counted), and every task's
   const allMax = view.settings.scheduleMaxMinutes ?? 60
   const atOnce = view.settings.scheduleAtOnce ?? 2
+  const stagger = view.settings.scheduleStagger ?? 0
   const limitMenu = (e: React.MouseEvent) =>
     openMenu(e, [
       { head: "Stop a run after (its agent's working time)" },
@@ -348,6 +350,9 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
             ...LIMITS.map(n => ({ label: n ? `Stop after ${mins(n)}` : 'No time limit', sub: n === 60 ? 'The default' : undefined, icon: 'clock', hint: allMax === n ? ON : undefined, run: () => void api.settings!({ scheduleMaxMinutes: n }).catch(fail) }) as MenuItem),
             null,
             ...AT_ONCE.map(n => ({ label: n ? `${n} at once` : 'Any number at once', sub: n === 2 ? 'The default: the rest wait their turn' : undefined, icon: 'layers', hint: atOnce === n ? ON : undefined, run: () => void api.settings!({ scheduleAtOnce: n }).catch(fail) }) as MenuItem),
+            null,
+            { head: "A project's tasks due together" },
+            ...STAGGER.map(n => ({ label: n ? `${n} minutes apart` : 'All at once', sub: n ? 'The first at once, the next in line' : 'The default', icon: 'timer', hint: stagger === n ? ON : undefined, run: () => void api.settings!({ scheduleStagger: n }).catch(fail) }) as MenuItem),
           ]
         : []),
     ])
@@ -460,6 +465,12 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
   const shown = allRuns ? logged : logged.slice(0, RUNS)
   const valid = !!rule && !('error' in rule)
 
+  // T8: the ones waiting their turn, in order (behind the one before, the first behind a run going); tasks due within 5
+  // minutes of another of their project's
+  const line = schedules.filter(x => x.queued !== undefined).sort((a, b) => a.queued! - b.queued!)
+  const going = runs.find(r => r.state === 'running')
+  const behind = (s: Schedule) => (b => (b ? titleOf(b) : going?.name))(line[line.indexOf(s) - 1])
+  const near = nearTimes(schedules)
   // a task's row: the list's, and the empty list's samples (B6)
   const row = (s: Schedule, seen: string[] = []): React.ReactNode => (
     <>
@@ -486,6 +497,8 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
                       )}
                     </span>
                     <span className="sched-tags">
+                      {s.queued !== undefined && <span className="tag warn" data-tip={s.notBefore ? `Staggered: starts ${soon(s.notBefore)}, after its project's first` : 'Every run going at once is taken: it starts as one ends'}>{(b => (b ? `queued behind ${b}` : 'queued'))(behind(s))}</span>}
+                      {near.has(s.id) && s.on && <span className="tag sched-near" data-tip={`Due within 5 minutes of ${near.get(s.id)!.map(titleOf).join(', ')}: their agents start together`}>near {titleOf(near.get(s.id)![0])}{near.get(s.id)!.length > 1 ? ` +${near.get(s.id)!.length - 1}` : ''}</span>}
                       <span className="tag">{nameOf(s.project)}</span>
                       {s.workflow ? (
                         <span className="tag">workflow: {flowName(s.workflow)}</span>

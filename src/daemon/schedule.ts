@@ -199,7 +199,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   const given = Object.fromEntries(SCHEDULE_IN.filter(k => o[k] !== undefined).map(k => [k, o[k]]))
   if (old && Object.keys(given).every(k => k === 'group' || (k === 'on' && given.on === false))) {
     // off, a group and archive take no checks: a task whose workspace or preset is gone can still be stopped or moved
-    if (given.on === false) Object.assign(old, { on: false, next: undefined }), delete old.again, delete old.queued // off: no retry, later start or place in line either
+    if (given.on === false) Object.assign(old, { on: false, next: undefined }), delete old.again, delete old.queued, delete old.notBefore // off: no retry, later start or place in line either
     if (given.group !== undefined) groupSet(old, given.group)
     if (o.archived !== undefined) archiveSet(old, o.archived)
     save()
@@ -308,7 +308,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (s.maxMinutes == null || s.workflow || s.widget) delete s.maxMinutes
   if (s.keepTabs != null && (!Number.isInteger(s.keepTabs) || s.keepTabs < 0 || s.keepTabs > 100)) throw new Error('keep how many of its tabs? 0 (all) to 100')
   if (s.keepTabs == null || !s.fresh) delete s.keepTabs // Start fresh's only
-  if (!s.on || o.archived) delete s.queued
+  if (!s.on || o.archived) delete s.queued, delete s.notBefore
   // T6: edited (on again, a field fixed): its failures start over
   if (s.on) delete s.fails, delete s.pausedWhy, delete s.pausedField
   delete s.again
@@ -407,7 +407,7 @@ function orphans(s: Schedule, how: 'deleted' | 'archived', ok?: unknown) {
   if (live.length && ok !== 'off') throw new Error(`${live.map(titleOf).join(', ')} ${live.length > 1 ? 'wait' : 'waits'} on it: ${how === 'deleted' ? 'deleting' : 'archiving'} it turns ${live.length > 1 ? 'them' : 'it'} off (dependents: 'off', the CLI's --force)`)
   for (const x of all) {
     Object.assign(x, { on: false, next: undefined, pausedWhy: `it runs after ${titleOf(s)}, which was ${how}`, pausedField: 'after' })
-    delete x.queued, delete x.again
+    delete x.queued, delete x.notBefore, delete x.again
     log(`scheduled task ${x.id}: off, ${x.pausedWhy}`)
   }
 }
@@ -1132,13 +1132,18 @@ export async function scheduleTick(now = clock()) {
   if (due.length) save(), changed()
   timeTick(now) // T8: a run past its time limit stopped, its place given to one waiting
   await lineTick(now)
+  const gap = Math.max(0, state.settings?.scheduleStagger ?? 0) * 60e3 // T8: a project's tasks due together, this far apart
+  const per = new Map<string, number>() // a project's due ones this tick so far
   for (const { s, at } of due) {
     if (!state.schedules?.some(x => x.id === s.id)) continue // deleted while an earlier one started
     if (now - at > MISSED_AFTER) missed(s, at, now)
     else if (s.widget) void runSchedule(s, now) // a fetch may take minutes (an AI source's): the rest don't wait for it
     else {
       if (s.queued !== undefined) lineSkip(s) // its last one still waits at this one's time: skipped, this one waits instead
-      if (full(now)) inLine(s, at)
+      const k = per.get(s.project) ?? 0
+      per.set(s.project, k + 1)
+      if (gap && k) inLine(s, at, now + k * gap)
+      else if (full(now)) inLine(s, at)
       else await starting(() => runSchedule(s, now))
     }
   }
@@ -1202,7 +1207,8 @@ function timeTick(now: number) {
   }
   if (stopped) save(), changed()
 }
-// at most settings.scheduleAtOnce (unset: 2; 0: no cap) runs going at once: an agent's while its run is running (one
+// settings.scheduleStagger (minutes; unset: 0): a project's tasks due in one tick go that far apart, in line until
+// then (notBefore), the first at once. At most settings.scheduleAtOnce (unset: 2; 0: no cap) runs going at once: an agent's while its run is running (one
 // waiting for you, or whose agent was seen working and is idle now, a hand's Esc: not), a workflow's until it ends. A due
 // one past it waits its turn (queued: its due time), the oldest first, as one ends (lineTick: a run's end, each tick);
 // one still waiting at its task's next time is skipped. Run now, a retry and a catch-up don't wait; an extension's fetch
@@ -1224,15 +1230,17 @@ function full(now: number) {
   const cap = capOf()
   return cap > 0 && (state.runs ?? []).filter(r => holds(r, now)).length + begun >= cap
 }
-function inLine(s: Schedule, at: number) {
+function inLine(s: Schedule, at: number, notBefore?: number) {
   s.queued = at
-  log(`scheduled task ${s.id}: waits its turn (${capOf()} going at once)`)
+  if (notBefore) s.notBefore = notBefore
+  else delete s.notBefore
+  log(`scheduled task ${s.id}: waits its turn (${notBefore ? `staggered, until ${hhmm(notBefore)}` : `${capOf()} going at once`})`)
   save()
   changed()
 }
 function lineSkip(s: Schedule) {
   logRun({ id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, s.queued!), at: s.queued!, ok: true, skipped: true, what: `skipped: queue (${capOf()} were going until its next time)` })
-  delete s.queued
+  delete s.queued, delete s.notBefore
 }
 let lineBusy = false
 async function lineTick(now = clock()) {
@@ -1241,13 +1249,14 @@ async function lineTick(now = clock()) {
   try {
     for (const s of (state.schedules ?? []).filter(x => x.queued !== undefined).sort((a, b) => a.queued! - b.queued!)) {
       if (!going(s)) {
-        delete s.queued
+        delete s.queued, delete s.notBefore
         save()
         continue
       }
+      if (s.notBefore && now < s.notBefore) continue // staggered: its project's first one goes first
       if (full(now)) break
       const at = s.queued!
-      delete s.queued
+      delete s.queued, delete s.notBefore
       save()
       await starting(() => runSchedule(s, now, { late: `waited its turn (due ${hhmm(at)})` }))
     }

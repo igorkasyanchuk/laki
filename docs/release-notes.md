@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Scheduled tasks: a project's tasks due together can go 2, 3 or 5 minutes apart; a waiting row says what it's queued behind, and tasks due within 5 minutes of each other are marked *near*
 - Workflows: *History…* shows what putting a version back would change, its commands, agent prompts, permissions and budgets marked
 - Scheduled tasks: *On a low battery too*, for a run the Mac slept through that shouldn't wait for power
 - Bubbles and the island: each card shows a chip of its diff and what its agents cost so far (`+12 −3 · $0.42`); *Follow active display* moves the edge's bubbles to the screen you're on
