@@ -2500,6 +2500,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
   const [files, setFiles] = useState<Artifact[] | null>(null)
   const [err, setErr] = useState('')
   const [big, setBig] = useState<string | null>(null) // the file shown big, by path: a reload (a new one first) keeps it
+  const [gallery, setGallery] = useState(false) // Larger: every one here big, with its details; the big view over it, back to it as that closes
   const [dir, setDir] = useState('') // the folder shown, '' the storage folder itself
   const [seen, setSeen] = useState<Record<string, Seen>>({}) // each file's content, by path and time: read once
   const asked = useRef(new Set<string>())
@@ -2616,6 +2617,22 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
       )
     return <span className="art-ext">{f.path.includes('.') ? f.path.split('.').pop() : 'file'}</span>
   }
+  // Larger's previews: a page live (scaled down, no clicks: the newest 24, as they scroll in), more of a text's lines
+  const wideLook = (f: Artifact, k: number) => {
+    const page = !linkOf(f.path) && HTML.test(f.path) && k < 24 ? a.page?.(f.path) : undefined
+    if (page) return <iframe className="art-gframe" title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />
+    const c = seen[key(f)]
+    return c && !('error' in c) && c.text !== undefined && !linkOf(f.path) ? <pre>{c.text.split('\n').slice(0, 40).join('\n')}</pre> : look(f)
+  }
+  const details = (f: Artifact) => {
+    const l = linkOf(f.path)
+    if (l) return `Link · ${host(l.url)} · kept ${ago(l.at)}`
+    const c = seen[key(f)]
+    const n = c && !('error' in c) && c.text !== undefined ? c.text.split('\n').length - (c.text.endsWith('\n') ? 1 : 0) : -1
+    const lines = n < 0 ? '' : `${n} line${n === 1 ? '' : 's'}`
+    return [f.path.includes('.') ? f.path.split('.').pop()!.toUpperCase() : 'File', sizeOf(f.size), lines, ago(f.at)].filter(Boolean).join(' · ')
+  }
+  const openOne = (f: Artifact) => (l => (l ? go(l.url) : setBig(f.path)))(linkOf(f.path))
   return (
     <div className="artifacts">
       <div className="art-head">
@@ -2640,6 +2657,7 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
         )}{' '}
         <span className="muted">{files ? files.filter(under).length + (dir ? 0 : links.length) : ''}</span>
         <span className="grow" />
+        {!!(here?.length || folders.length) && <IconButton icon="expand" title="Larger: every artifact here big, with its details" onClick={() => setGallery(true)} />}
         {(a.reveal || a.files) && (
           <IconButton
             icon="more"
@@ -2691,6 +2709,34 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
           </button>
         ))}
       </div>
+      {gallery && !at && here && (
+        <Modal title={`Artifacts${dir ? ` / ${dir}` : ''} · ${here.length + folders.length}`} onClose={() => setGallery(false)} wide loose>
+          <div className="art-gallery">
+            {dir && (
+              <button type="button" className="art-gcard dir" onClick={() => setDir(dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '')}>
+                <span className="art-thumb"><span className="art-link"><Icon name="back" size={28} /></span></span>
+                <span className="art-gname">Back</span>
+                <span className="art-gmeta">the folder above</span>
+              </button>
+            )}
+            {folders.map(([name, x]) => (
+              <button key={`dir:${name}`} type="button" className="art-gcard dir" data-tip={new Date(x.at).toLocaleString()} onClick={() => into(name)}>
+                <span className="art-thumb"><span className="art-link"><Icon name="folder" size={36} /></span></span>
+                <span className="art-gname">{name}</span>
+                <span className="art-gmeta">Folder · {x.n} {x.n === 1 ? 'file' : 'files'} · {ago(x.at)}</span>
+              </button>
+            ))}
+            {here.map((f, k) => (
+              // a div: a page's preview is an iframe, which a button can't hold
+              <div key={f.path} role="button" tabIndex={0} className="art-gcard" data-tip={linkOf(f.path) ? linkOf(f.path)!.url : `${f.path} · ${new Date(f.at).toLocaleString()}`} onClick={() => openOne(f)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openOne(f))} onContextMenu={e => rightClick(e, f)}>
+                <span className="art-thumb">{wideLook(f, k)}</span>
+                <span className="art-gname">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
+                <span className="art-gmeta">{details(f)}</span>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
       {at && here && (
         <Modal title={`${linkOf(at.path)?.title ?? at.path} · ${i + 1} of ${here.length}`} onClose={() => closeTo(() => setBig(null))} wide loose>
           {mc ? (

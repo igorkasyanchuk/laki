@@ -1584,39 +1584,6 @@ kbd { font-family: var(--mono); }
 .pr-rv > .icon-svg { width: calc(12px * var(--icon-k, 1)); height: calc(12px * var(--icon-k, 1)); }
 .pr-rv-approved > .icon-svg { color: var(--done); }
 .pr-rv-changes > .icon-svg { color: var(--error); }
-/* the status bar's Artifacts in the app (panels.tsx ArtifactsBar): a strip of previews over the status bar, a big one in a dialog */
-.artifacts { flex: none; border-top: 1px solid var(--line); background: var(--side); }
-.art-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3) 0 var(--sp-4); font-size: var(--fs-2); color: var(--fg); }
-.art-strip { display: flex; gap: var(--sp-4); overflow-x: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
-.art-card { flex: none; width: 128px; display: flex; flex-direction: column; gap: var(--sp-2); padding: 0; background: none; border: none; color: var(--fg); text-align: left; cursor: var(--cur-act); }
-.art-thumb { height: 84px; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); }
-.art-card:hover .art-thumb { border-color: var(--accent); }
-.art-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.art-thumb pre { align-self: stretch; width: 100%; margin: 0; padding: var(--sp-2) var(--sp-3); font: var(--fs-1)/1.3 var(--mono); color: var(--muted); white-space: pre; overflow: hidden; }
-.art-ext { font: 600 var(--fs-3) var(--mono); color: var(--muted); text-transform: uppercase; }
-.art-link { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-3); color: var(--accent-ink); text-align: center; }
-.art-host { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--muted); }
-.art-big .art-link { padding: 30px 0; gap: var(--sp-5); }
-.art-hosts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-m); background: color-mix(in srgb, var(--waiting) 12%, transparent); } /* S18: what its CSP blocked, and the allows */
-.art-hosts .grow { min-width: 0; overflow-wrap: anywhere; }
-.art-big .art-host { max-width: none; font-size: var(--fs-3); }
-.art-name { font-size: var(--fs-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* a folder of the storage folder: its card (its files' count), and the head's path back out */
-.art-card.dir .art-thumb { background: var(--side); }
-.art-crumbs { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; }
-.art-crumb { min-height: 0; padding: 0 var(--sp-1); background: none; border: none; font: inherit; color: var(--muted); cursor: var(--cur-act); }
-.art-crumb:hover:not(:disabled) { background: none; color: var(--fg); text-decoration: underline; }
-.art-crumb:disabled { opacity: 1; color: var(--fg); cursor: default; }
-.art-big:has(> .art-frame) { align-items: stretch; }
-.art-frame { flex: 1; width: 100%; border: 1px solid var(--line); border-radius: var(--r-l); background: #fff; }
-.art-big { flex: 1; min-height: 120px; overflow: auto; display: flex; align-items: flex-start; justify-content: center; margin-bottom: 8px; }
-/* the big view: most of the window, a picture as large as fits */
-.modal:has(> .art-big) { width: min(1400px, calc(100vw - 48px)); height: 88vh; max-height: 88vh; }
-.art-big:has(> img) { align-items: center; }
-.art-big img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.art-big pre { align-self: stretch; width: 100%; margin: 0; font: var(--fs-2)/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.art-big .art-md { align-self: stretch; width: 100%; }
-.art-big .art-ext { padding: 40px 0; font-size: var(--fs-5); }
 .file-card { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); padding: 36px var(--sp-6); text-align: center; color: var(--fg); }
 .file-card > .icon-svg { color: var(--muted); }
 .file-card-name { font-weight: 600; word-break: break-all; }

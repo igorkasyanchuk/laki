@@ -3098,7 +3098,10 @@ title large at the top and small in the glass head once you scroll.
   or exports there; *Info*'s *Storage* opens it, and the status bar's *Artifacts: n* (the files in it, hidden
   ones not counted; none at 0) shows them here (⌘⇧A shows or hides them): a strip of previews over the status bar, newest
   first; click one for a big view (images, text, Markdown rendered, an HTML page in a frame), ← and → for the others. Its folders come first:
-  click one to go in, the path at the top (or ←) to go back out. A right click on one (in the strip,
+  click one to go in, the path at the top (or ←) to go back out. *Larger* (the strip's ⤢) shows them all big in a
+  window of their own: a grid of cards, an HTML page live (scaled down), a picture, a text's first 40 lines, each with
+  its kind, size, lines and age under it (its path and time on hover); click one for its big view, which goes back to
+  the grid as it closes. A right click on one (in the strip,
 the big view or Files) copies the file itself (a picture as a picture, to paste into a chat or a document), its text
 or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   Finder* and *Open in Files*: the side panel's Files with its *Artifacts* tab (beside *Workspace*), a tree of them to

@@ -8,6 +8,7 @@ import { clockPrefs, weekdayOfApple } from './clock'
 import './styles.css'
 import './reader.css' // the Reader's and the Usage page's, out of styles.css (first load, in its order)
 import './usage.css'
+import './artifacts.css' // the Artifacts strip, its big view and Larger (ArtifactsBar), out of styles.css too
 import './fonts.css'
 import './components.css'
 import './looks-base.css' // a look's own rules: looks/<look>.css, as it's set (themes.ts lookCss)
