@@ -741,11 +741,15 @@ first `update` state ask looks at it 10 s later (`lookBack`): `refused` (the Inf
 `codesign -dv`'s Team ID for a Developer ID authority, the same as this bundle's) or the state's `back`
 (`{ version, newerData }`: the record's `stateV` below this one's). IPC `update-back` (guards.ts `backAsk`: `fromApp`
 and the main window's own webContents; `test/main-guards.test.ts`) runs `goBack`: checks, moves the copy beside the bundle
-(`Laki.app.back`; `ditto` across disks), checks it again there, renames this bundle to `Laki.app.gone` and the copy into
-its place (any failure puts both back), sets update.json's `pass` to this version, removes `.gone` in a detached `rm`,
-`app.relaunch()`, `app.exit(0)`. The daemon keeps running from the later build: the earlier app's `newerDaemon`
-(AppParts.tsx: its `built` later than this build's, on `app:` only) shows the stale bar with its own words, whose Restart
-starts the earlier daemon (an older `STATE_V` then keeps state.json aside, R7's `newerData`). The swap is checked by
+(`Laki.app.back`; `ditto` across disks), checks it again there, stops the daemon (shared/update.ts `backSteps`: `shutdown { keep: true }`, the
+pty host's terminals go on, else conn.ts `stopDaemon`; one that won't stop: the copy put back, nothing swapped), renames
+this bundle to `Laki.app.gone` and the copy into its place (any failure puts both back), sets update.json's `pass` to
+this version, notes `.gone` in userData's `back-gone.json`, `app.relaunch()`, `app.exit(0)`. The relaunched app starts
+its own daemon, then `backTidy` (its `conn`) removes `.gone` once no process runs from it (`goneFree` over `ps -axo
+command`: a pty host kept through the restart leaves it for the next launch), never a timer's `rm -rf` under a live
+daemon. A daemon that outlived that (the earlier app's `newerDaemon`, AppParts.tsx: its `built` later than this build's,
+on `app:` only) shows the stale bar with its own words, whose Restart starts the earlier daemon (an older `STATE_V` then
+keeps state.json aside, R7's `newerData`). The swap is checked by
 hand on a packaged, signed app (scripts/pack-smoke.sh's build), not in tests.
 
 What's new (U13): settings' `seenVersion` is the version whose card was closed (core's `load`: a new install's own

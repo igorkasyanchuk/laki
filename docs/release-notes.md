@@ -19,6 +19,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - GitHub webhooks: a delivery with no X-GitHub-Delivery, or a captured one sent again under a new id, is refused
 - Webhooks: after 30 failed checks in a minute a hook refuses every request till the minute ends, without reading it
 - Settings › Webhooks: each hook says what its last request got, or why it was refused
+- Go back stops Laki's daemon before swapping versions (agents' terminals go on), and removes the old copy only once nothing runs from it
 
 ## 0.82.0 · Dec 7, 2026
 

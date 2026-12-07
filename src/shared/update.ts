@@ -66,6 +66,20 @@ export function keptSwap(f: { rm: (p: string) => void; move: (a: string, b: stri
   f.move(p.next, p.app)
   f.write(p.record, JSON.stringify(k))
 }
+// Go back's last steps (main/back.ts goBack), in this order: Laki's daemon stopped first (keep: its agents' terminals go
+// on in the pty host), so nothing of it runs from the bundle as it's swapped; a daemon that won't stop: nothing swapped
+// (undo puts the kept copy back). Then the swap (its own rollback on a failure), the old bundle's path noted for the app
+// it relaunches to remove once nothing runs from it (backTidy), never a timer's rm -rf under a live process
+export async function backSteps(s: { stop: () => Promise<boolean>; undo: () => void; swap: () => string | undefined; note: () => void; relaunch: () => void }): Promise<string | undefined> {
+  if (!(await s.stop().catch(() => false))) return s.undo(), "Couldn't go back: Laki's daemon didn't stop. Quit Laki completely, open it and try again"
+  const why = s.swap()
+  if (why) return why
+  s.note()
+  s.relaunch()
+}
+// the old bundle Go back left (<app>.gone): removed once no process runs from it (ps's commands); one still does (a pty
+// host kept through the restart): left for the next launch
+export const goneFree = (gone: string, commands: string) => !commands.split('\n').some(l => l.includes(`${gone}/`))
 // Settings' Go back: a kept version that passed backRefused; its data warning when this data is newer than it reads
 export const backOf = (kept: Kept, stateV = STATE_V): Back => ({ version: kept.version, ...((kept.stateV ?? 0) < stateV && { newerData: true }) })
 

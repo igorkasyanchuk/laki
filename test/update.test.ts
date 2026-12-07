@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseLink } from '../src/renderer/src/links.ts'
 import { ALLOW, localFeed, zipOf } from '../src/main/updateFeed.ts'
-import { appImageName, BACK_FREE, backOf, backRefused, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, proxyOf, proxyWhy, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
+import { appImageName, BACK_FREE, backOf, backRefused, backSteps, goneFree, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, proxyOf, proxyWhy, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
 
 test('newer: numbers by part, a pre-release before its release, a leading v', () => {
   assert.equal(newer('0.25.0', '0.24.0'), true)
@@ -284,4 +284,27 @@ test("localFeed: a zip from another GitHub repo, or one that climbs out of the r
   }
   assert.equal(zipOf(`${ALLOW}v1/Laki-1-arm64.zip`), `${ALLOW}v1/Laki-1-arm64.zip`)
   assert.equal(zipOf('https://github.com/x/y/releases/download/v1/a.zip', 'https://github.com/x/y/releases/download/'), 'https://github.com/x/y/releases/download/v1/a.zip', 'allow: another repo on purpose')
+})
+
+test("Go back's order: the daemon stopped before the swap, the old bundle left for the relaunched app; a daemon that won't stop: nothing swapped", async () => {
+  const did: string[] = []
+  const steps = (stop: boolean | Error, swap?: string) => ({
+    stop: async () => (did.push('stop'), stop instanceof Error ? Promise.reject(stop) : stop),
+    undo: () => void did.push('undo'),
+    swap: () => (did.push('swap'), swap),
+    note: () => void did.push('note'),
+    relaunch: () => void did.push('relaunch'),
+  })
+  assert.equal(await backSteps(steps(true)), undefined)
+  assert.deepEqual(did.splice(0), ['stop', 'swap', 'note', 'relaunch'])
+  assert.match((await backSteps(steps(false))) ?? '', /daemon didn't stop/)
+  assert.deepEqual(did.splice(0), ['stop', 'undo'], 'refused: the kept copy put back, nothing swapped')
+  assert.match((await backSteps(steps(new Error('ECONNREFUSED')))) ?? '', /daemon didn't stop/)
+  assert.deepEqual(did.splice(0), ['stop', 'undo'])
+  assert.equal(await backSteps(steps(true, "Couldn't go back: EPERM")), "Couldn't go back: EPERM")
+  assert.deepEqual(did.splice(0), ['stop', 'swap'], 'a failed swap: no note, no relaunch')
+  // the old bundle goes only once nothing runs from it
+  const gone = '/Applications/Laki.app.gone'
+  assert.equal(goneFree(gone, '/sbin/launchd\n/Applications/Laki.app/Contents/MacOS/Laki\n'), true)
+  assert.equal(goneFree(gone, '/Applications/Laki.app.gone/Contents/Frameworks/Laki Node.app/Contents/MacOS/Laki Node pty.js\n'), false)
 })

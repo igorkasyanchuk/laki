@@ -3,14 +3,15 @@
 // none) and installing waits for it 20 seconds at most (keepWait: a copy not done by then is stopped, none kept, said in
 // app.log). goBack checks it (shared/update.ts backRefused:
 // its Info.plist's version, codesign --verify --deep --strict, the same Developer ID's Team ID as this copy), swaps it
-// in for this bundle and relaunches; the version it leaves is skipped (update.json's pass: Offer it again undoes it).
+// in for this bundle (Laki's daemon stopped first, keep: its terminals go on) and relaunches; the old bundle goes once
+// nothing runs from it (backTidy); the version it leaves is skipped (update.json's pass: Offer it again undoes it).
 // The packaged Mac app only. Checked by hand on a packaged app (scripts/pack-smoke.sh's build, docs/release.md)
 import { app } from 'electron'
-import { type ChildProcess, execFile, spawn } from 'node:child_process'
+import { type ChildProcess, execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { dataDir, logLine } from '../shared/conn.ts'
-import { backRefused, copyApp, type Kept, keepWhy, keptSwap, STATE_V } from '../shared/update.ts'
+import { daemonInfo, dataDir, logLine, pidRunning, rpc, stopDaemon } from '../shared/conn.ts'
+import { backRefused, backSteps, copyApp, goneFree, type Kept, keepWhy, keptSwap, STATE_V } from '../shared/update.ts'
 
 const mac = process.platform === 'darwin'
 const bundle = () => join(app.getPath('exe'), '..', '..', '..') // Laki.app/Contents/MacOS/Laki
@@ -114,19 +115,49 @@ export async function goBack(skip: (version: string) => void): Promise<string | 
   const put = () => (copied ? rmSync(back, { recursive: true, force: true }) : existsSync(back) && !existsSync(keptApp()) && renameSync(back, keptApp())) // as it was
   const again = await refused(back, k) // where it runs from: nothing swapped it meanwhile
   if (again) return (put(), again)
+  return backSteps({
+    stop: stopForBack,
+    undo: put,
+    swap: () => {
+      try {
+        renameSync(b, gone)
+        renameSync(back, b)
+      } catch (e) {
+        if (!existsSync(b) && existsSync(gone)) renameSync(gone, b)
+        put()
+        return `Couldn't go back: ${(e as Error).message}`
+      }
+      rmSync(keptFile(), { force: true })
+      if (copied) rmSync(keptApp(), { recursive: true, force: true }) // in use now: no copy of it kept
+      skip(app.getVersion())
+    },
+    note: () => writeFileSync(goneFile(), JSON.stringify({ gone })),
+    relaunch: () => (app.relaunch(), app.exit(0)),
+  })
+}
+// the daemon stopped as an update's restart stops it (keep: the pty host's terminals go on), else as the Restart button
+// does (SIGTERM); true once its pid is gone (none running: true)
+async function stopForBack() {
+  const pid = daemonInfo()?.pid
+  if (!pid || !pidRunning(pid)) return true
+  const asked = await rpc('shutdown', { keep: true }, 10000).then(() => true, () => false)
+  for (let i = 0; asked && i < 40 && pidRunning(pid); i++) await new Promise(r => setTimeout(r, 250))
+  if (pidRunning(pid)) await stopDaemon(pid)
+  return !pidRunning(pid)
+}
+// the relaunched app, once its own daemon runs (index.ts): the bundle Go back left, removed when nothing runs from it
+const goneFile = () => join(app.getPath('userData'), 'back-gone.json')
+export function backTidy() {
+  let gone: unknown
   try {
-    renameSync(b, gone)
-    renameSync(back, b)
-  } catch (e) {
-    if (!existsSync(b) && existsSync(gone)) renameSync(gone, b)
-    put()
-    return `Couldn't go back: ${(e as Error).message}`
+    gone = JSON.parse(readFileSync(goneFile(), 'utf8'))?.gone
+  } catch {
+    return
   }
-  rmSync(keptFile(), { force: true })
-  if (copied) rmSync(keptApp(), { recursive: true, force: true }) // in use now: no copy of it kept
-  skip(app.getVersion())
-  spawn('/bin/sh', ['-c', 'sleep 10; rm -rf "$0"', gone], { detached: true, stdio: 'ignore' }).unref() // once this app (and its helpers, still running from it) are gone
-  app.relaunch()
-  app.exit(0)
-  return undefined
+  if (typeof gone !== 'string' || gone !== `${bundle()}.gone`) return void rmSync(goneFile(), { force: true }) // only this bundle's own
+  execFile('/bin/ps', ['-axo', 'command='], { maxBuffer: 16 << 20 }, (e, out) => {
+    if (e || !goneFree(gone, String(out))) return // a process still runs from it: the next launch
+    rmSync(gone, { recursive: true, force: true })
+    rmSync(goneFile(), { force: true })
+  })
 }

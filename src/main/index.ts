@@ -19,6 +19,7 @@ import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
 import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
+import { backTidy } from './back.ts'
 import './agentBrowser.ts' // its IPC (browse): registered as it loads
 import { guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
@@ -774,6 +775,7 @@ ipcMain.handle('conn', async e => {
   if (!fromTokenPage(sender(e), devOrigin)) throw new Error('not the app') // the token: index.html's pages only (S9: not a card's, the bubbles' or the editor's)
   if (quitting) throw new Error('quitting') // after Quit Completely: no new daemon
   const { port, token } = await daemon()
+  backTidy() // Go back's old bundle, now that this one's daemon runs (back.ts)
   // another Laki's daemon (appPair: its token only to its own app's binary) won't take this window: the splash's Restart
   const refused = !appToken() && /only Laki's app gets its token/.test(pairRefused()) ? 'it was started by another copy of Laki' : undefined
   return { port, token: appToken() ?? token, ...(refused && { refused }) } // S1: the app's; daemon.json's only when it couldn't be had (its calls that ask who are refused)
