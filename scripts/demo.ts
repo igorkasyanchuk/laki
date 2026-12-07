@@ -46,6 +46,10 @@ writeFileSync(
     '*': script('Done.'),
   }),
 )
+// a chat's token use over the last days, outside Laki (the Usage page's rows: its scan reads every agent chat here)
+const used = (d: number, id: string, i: number, o: number) => `${JSON.stringify({ type: 'assistant', timestamp: new Date(Date.now() - d * 864e5).toISOString(), cwd: '/Users/demo/code/shop', requestId: `r_${id}`, message: { id, model: 'claude-opus-5-5', usage: { input_tokens: i, output_tokens: o } } })}\n`
+mkdirSync(join(home, '.claude/projects/-Users-demo-code-shop'), { recursive: true })
+writeFileSync(join(home, '.claude/projects/-Users-demo-code-shop/demo-usage.jsonl'), used(3, 'u1', 42000, 3100) + used(1, 'u2', 18000, 2400) + used(0, 'u3', 26000, 1900))
 const { appToken, ensureDaemon, rpc } = await import('../src/shared/conn.ts')
 
 const git = (...a: string[]) => execFileSync('git', a, { cwd: repo })

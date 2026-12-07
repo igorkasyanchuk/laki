@@ -20,3 +20,10 @@ test('Projects and the Reader forbid the Review tab, left open by the page befor
   assert.match(sheetSel('projects', true)!.not, /\.board\b/) // the phone's walk ends on the Board
   assert.equal(sheetSel('nope'), undefined)
 })
+
+test('Needs you, the Calendar and Usage on the sheet; Needs you (in the drawer) and New workspace on the phone too', () => {
+  for (const p of ['needs-you', 'calendar', 'usage']) assert.ok((SHEET_PAGES as readonly string[]).includes(p), p)
+  for (const p of ['needs-you', 'new-workspace']) assert.ok((SHEET_PHONE as readonly string[]).includes(p), p)
+  assert.match(sheetSel('needs-you', true)!.want, /\.app\.narrow \.sidebar /) // the phone's sidebar is a drawer it opens
+  assert.match(sheetSel('calendar')!.not, /\.palette-input/) // ⌘K opened it
+})

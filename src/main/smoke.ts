@@ -55,17 +55,20 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let clipDone = false
   let swiped = '' // row-swipe's tab
   let designWas: View['settings']['design'] = 'classic' // schedule-title's: the design before it
+  let calWas: boolean | undefined // calendar's: the Calendar page's switch before it, put back by usage
   const cart = () => readFileSync(join(ws.cart.path, 'src/cart.js'), 'utf8')
   const checkout = () => join(ws.co.path, 'src/checkout.js')
   const steps: [string, (() => Promise<unknown>) | null, string | (() => Promise<boolean>)][] = [
     // a row's words all or nothing: none visible shows under 8 characters before its ellipsis (styles.css .need-row-line)
     ['projects', null, async () => (await has('.sidebar .ws')) && js<boolean>("[...document.querySelectorAll('.need-row-last')].every(e => { const box = e.closest('.need-row-line')?.getBoundingClientRect(); const r = e.getBoundingClientRect(); return !box || !r.width || r.top >= box.bottom - 1 || e.scrollWidth <= e.clientWidth || e.clientWidth / (e.scrollWidth / e.textContent.length) >= 8 })")],
+    // Needs you: the sidebar's cards from its head (the demo's checkout-flow waits on you); on a phone, in the drawer
+    ['needs-you', async () => ((await has('.app.narrow')) && !(await has('.sidebar')) && (await click('.phone-bar .pb-item')()), await js("document.querySelector('.side-scroll')?.scrollTo(0, 0)")), '.needs-cards > .need'],
     ['switch-apart', null, () => apart('.reader-switch', '.pane.active .xterm-screen')], // U2: Terminal | Reader off the terminal's lines
     // Settings › Terminal › Smooth cursor (termCursor.ts): on, the focused terminal still takes keys and its cursor element
     // sits inside the screen at the prompt; off again for the rest
     ['term-cursor', async () => (await rpc('settingsSet', { termCursorGlide: true }), await js("document.querySelector('.pane.active .xterm-helper-textarea')?.focus()")), () => js<boolean>("(() => { const c = document.querySelector('.pane.active .term-cursor'); const s = document.querySelector('.pane.active .xterm-screen'); if (!c || c.hidden || !s) return false; const r = c.getBoundingClientRect(), b = s.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && document.activeElement?.classList.contains('xterm-helper-textarea') })()")],
     ['term-cursor-off', () => rpc('settingsSet', { termCursorGlide: false }), () => js<boolean>("!document.querySelector('.term-cursor')")],
-    ['reader', click('.reader-switch button:last-child'), '.reader'],
+    ['reader', async () => ((await has('.app.narrow .sidebar')) && (await key('Escape')()), await click('.reader-switch button:last-child')()), '.reader'], // a phone's drawer (Needs you's) shut first
     // the AI button: in the status bar by default; floated again from its right click, it's off the Reader's Send (U2);
     // its – puts it back
     ['fab-apart', () => pick('.sb-ai', 'Float the button again'), () => apart('.ai-fab', '.rd-box button.primary')],
@@ -125,6 +128,20 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelector('.settings-page > .page-body')?.scrollTo(0, 200)")
     }, () => js<boolean>("(p => !!p?.hasAttribute('data-scrolled') && getComputedStyle(p.querySelector('.settings-head > .page-title-s')).opacity === '1' && getComputedStyle(p.querySelector('.page-title-l')).opacity === '0')(document.querySelector('.settings-page'))")],
     ['schedule-title-off', () => rpc('settingsSet', { design: designWas }), async () => (await rpc<View>('state')).settings.design === designWas],
+    // the Calendar (⌘K's item; the rail's More): this week with a reminder in it (made once, 10 minutes ahead)
+    ['calendar', async () => {
+      await key('Escape')()
+      calWas = (await rpc<View>('state')).settings.calendar
+      if (calWas === false) await rpc('settingsSet', { calendar: true }) // a new install's Labs page: on for its picture
+      if (!(await rpc<View>('state')).reminders?.some(r => !r.fired)) await rpc('reminderAdd', { at: Date.now() + 10 * 60_000, text: 'Check the release build' })
+      await key('k', true)()
+      await waitFor(() => has('.palette-input'), 'the palette')
+      await typeIn('.palette-input', 'Calendar')
+      await waitFor(() => hasText('.palette-item', 'Calendar'), 'Calendar in ⌘K')
+      await clickText('.palette-item', 'Calendar')
+    }, '.cal-main'],
+    // Usage: the demo's chat outside Laki (scripts/demo.ts) by model, its scan asked first
+    ['usage', async () => (await key('Escape')(), calWas === false && (await rpc('settingsSet', { calendar: false })), await rpc('usageDays'), await link('laki://usage')()), '.usage-table'],
     ['ai', link('laki://ai'), '.ai-page'],
     ['workflows', click('[data-rail="workflows"]'), '.wf-page, .sched-empty'],
     // place more: an extension's item in the foot's ⋯ menu, with Video, Meme and Timer (ui-smoke.ts' Docs)
