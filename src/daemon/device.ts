@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { homedir, tmpdir, totalmem } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import { DEVICE_OPS, SIM_OPS, type SimCheck, type SimDev } from '../shared/types.ts'
+import { DEVICE_OPS, droidTexts, SIM_OPS, type SimCheck, type SimDev } from '../shared/types.ts'
 import { changed, imageSave, log, onPath, state } from './core.ts'
 import { memLevel } from './resources.ts'
 
@@ -424,9 +424,6 @@ const frac = (v: unknown, what: string) => {
   if (v === undefined || v === '' || !Number.isFinite(n) || n < 0 || n > 1) throw new Error(`${what}: a fraction of the picture, 0 to 1`)
   return n
 }
-// adb shell's words go through the device's sh: the text single-quoted, its spaces input text's %s
-// ponytail: a literal %s in the text arrives as a space (input text's own escape)
-const droidText = (t: string) => `'${t.replace(/'/g, "'\\''").replace(/ /g, '%s')}'`
 const DROID_KEYS: Record<string, string> = { home: 'KEYCODE_HOME', back: 'KEYCODE_BACK', apps: 'KEYCODE_APP_SWITCH', lock: 'KEYCODE_POWER', enter: 'KEYCODE_ENTER', delete: 'KEYCODE_DEL', left: 'KEYCODE_DPAD_LEFT', right: 'KEYCODE_DPAD_RIGHT', up: 'KEYCODE_DPAD_UP', down: 'KEYCODE_DPAD_DOWN' }
 // HID codes: Return, Backspace, the arrows
 const IOS_KEYS: Record<string, string[]> = { home: ['button', 'HOME'], lock: ['button', 'LOCK'], enter: ['key', '40'], delete: ['key', '42'], right: ['key', '79'], left: ['key', '80'], down: ['key', '81'], up: ['key', '82'] }
@@ -493,7 +490,7 @@ export async function sim(p: { op: string; device?: string; x?: unknown; y?: unk
     return { ok: true }
   }
   if (op === 'type') {
-    if (p.text) await adb(d.id, ['shell', 'input', 'text', droidText(p.text)])
+    for (const words of p.text ? droidTexts(p.text) : []) await adb(d.id, ['shell', 'input', 'text', words]) // shared/types.ts: a literal %s in calls of its own
     return { ok: true }
   }
   if (op === 'key') {

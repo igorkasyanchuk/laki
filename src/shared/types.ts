@@ -672,6 +672,10 @@ export const DEVICE_OPS = ['shot', 'windows', 'tap', 'swipe', 'type', 'describe'
 // check: what this Mac has of what each needs (Settings › Simulators); devices: every iOS Simulator and Android virtual
 // device, running or not, which start and stop boot and shut down (Settings › Simulators' Devices)
 export const SIM_OPS = ['list', 'frame', 'shot', 'tap', 'swipe', 'type', 'key', 'check', 'devices', 'start', 'stop'] as const
+// an emulator's text as adb shell input text's words (device.ts): each single-quoted for the device's sh, its spaces
+// input text's %s. A literal %s would arrive as a space, so the text is cut there and each cut sent as its own call,
+// the % ending one and the s starting the next (%s is read within one call only); one call when it has none
+export const droidTexts = (t: string) => t.split('%s').map((part, i, all) => `${i ? 's' : ''}${part}${i < all.length - 1 ? '%' : ''}`).filter(Boolean).map(x => `'${x.replace(/'/g, "'\\''").replace(/ /g, '%s')}'`)
 // one of sim devices': ios:<udid> or avd:<name>; runtime: an iOS one's (iOS 27.0)
 export type SimDev = { id: string; name: string; os: 'ios' | 'android'; runtime?: string; on: boolean; asleep?: true /* #6: Laki put it to sleep (device.ts simSweep): it wakes as you look */ }
 // one thing a simulator needs: ok, else fix (a command to run, or where to click); warn: it works without it, in part
