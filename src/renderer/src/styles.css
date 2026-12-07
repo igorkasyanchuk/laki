@@ -1124,6 +1124,9 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 :is(.reader-switch, .sp-tabs, .rail-list, .tab-list, .project-ws).slid::before { content: ''; position: absolute; left: 0; top: 0; width: var(--ind-w); height: var(--ind-h); translate: var(--ind-x) var(--ind-y); pointer-events: none; transition: translate var(--t-spring) var(--spring), width var(--t-spring) var(--spring), height var(--t-spring) var(--spring); }
 :is(.reader-switch, .sp-tabs, .rail-list, .tab-list, .project-ws)[data-still]::before, html.away :is(.rail-list, .tab-list, .project-ws).slid::before { transition: none; } /* placed at once; the window away: no slide nobody sees */
 .sp-tabs.slid::before { z-index: 2; box-shadow: inset 0 -2px 0 var(--neutral-strong); }
+/* that ::before is also .edge-blur's strong blur: once it slides, the underline's alone (no blur over the open tab's word,
+   and one still drawn where the blur is off: Reduce transparency, opaque); the light blur (::after) stays */
+.sp-tabs.edge-blur.slid::before { display: block; background: none; backdrop-filter: none; mask-image: none; opacity: 1; }
 .sp-tabs.slid > button.on { box-shadow: none; }
 .reader-switch.slid::before { z-index: 0; border-radius: var(--r-in); background: color-mix(in srgb, var(--fg) 20%, transparent); }
 .reader-switch.slid > button { position: relative; z-index: 1; }
@@ -1678,8 +1681,9 @@ button.fold-more { padding: 0; min-height: 20px; font-size: var(--fs-2); }
 .sp-tabs > button:not(.ib):hover { color: var(--fg); background: var(--hover); }
 .sp-tabs > button.on { color: var(--fg); box-shadow: inset 0 -2px 0 var(--neutral-strong); } /* V1: underlined, as the tabs */
 .sp-tabs > .ib { align-self: center; margin-bottom: 4px; }
-.sp-tabs { container-type: inline-size; } /* not the panel: containment would anchor its fixed menus to it */
-@container (max-width: 420px) { .sp-tabs > button:not(.on, .ib) .sp-tab-label { display: none; } } /* a narrow panel: the other tabs as icons */
+/* words that don't fit (SidePanel.tsx' fit): the other tabs as icons, then the open one too; a word never wraps */
+.sp-tabs > button:not(.ib) { white-space: nowrap; }
+.sp-tabs[data-fit='others'] > button:not(.on, .ib) .sp-tab-label, .sp-tabs[data-fit='all'] > button:not(.ib) .sp-tab-label { display: none; }
 /* Files: the workspace's, or its Artifacts (SidePanel's Files root) */
 .sp-roots { flex: none; align-self: flex-start; margin: 8px 10px 2px; }
 .sp-tools { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); color: var(--muted); }

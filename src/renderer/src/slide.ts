@@ -83,24 +83,26 @@ function filled(g: HTMLElement, pick: Element | null) {
   return !p.none && (!plain || bg(plain).key !== p.key) // a fill of its own, not the one every button has
 }
 
+// a group's size changed (an item came or went, Density, the zoom), or only its items' (SidePanel's tabs losing their
+// words): its fill put back under the pick, without moving
+export const slideAgain = (g: HTMLElement): void => {
+  if (!g.isConnected || !g.classList.contains('slid')) return
+  // rows gliding to their new place (useFlip's animate(), not a look's CSS animation): placed once they've landed
+  const gliding = g.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.effect?.getComputedTiming().iterations !== Infinity)
+  if (gliding.length) return void Promise.allSettled(gliding.map(a => a.finished)).then(() => slideAgain(g))
+  place(g, g.querySelector(PICKED), true)
+}
+
 export function slideStart() {
-  // a group's size changed (an item came or went, Density, the zoom): its fill put back under the pick, without moving
-  const again = (g: HTMLElement): void => {
-    if (!g.isConnected || !g.classList.contains('slid')) return
-    // rows gliding to their new place (useFlip's animate(), not a look's CSS animation): placed once they've landed
-    const gliding = g.getAnimations({ subtree: true }).filter(a => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.effect?.getComputedTiming().iterations !== Infinity)
-    if (gliding.length) return void Promise.allSettled(gliding.map(a => a.finished)).then(() => again(g))
-    place(g, g.querySelector(PICKED), true)
-  }
   const sizes = new WeakMap<Element, string>() // its first report is its size as observed: not a change (the first slide plays)
   const ro = new ResizeObserver(es =>
     es.forEach(e => {
       const was = sizes.get(e.target)
       sizes.set(e.target, `${e.contentRect.width}x${e.contentRect.height}`)
-      if (was !== undefined && was !== sizes.get(e.target)) again(e.target as HTMLElement)
+      if (was !== undefined && was !== sizes.get(e.target)) slideAgain(e.target as HTMLElement)
     }),
   )
-  const items = new MutationObserver(ms => new Set(ms.map(m => m.target as HTMLElement)).forEach(again)) // an item came or went: the others moved
+  const items = new MutationObserver(ms => new Set(ms.map(m => m.target as HTMLElement)).forEach(slideAgain)) // an item came or went: the others moved
   new MutationObserver(ms => {
     const seen = new Set<HTMLElement>()
     for (const m of ms) {
@@ -124,7 +126,7 @@ export function slideStart() {
     }
   }).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'aria-checked', 'aria-pressed', 'aria-selected'] })
   let resizeRaf = 0
-  addEventListener('resize', () => (resizeRaf ||= requestAnimationFrame(() => ((resizeRaf = 0), document.querySelectorAll<HTMLElement>('.slid').forEach(again))))) // an item's width with the group's the same, batched to one frame
+  addEventListener('resize', () => (resizeRaf ||= requestAnimationFrame(() => ((resizeRaf = 0), document.querySelectorAll<HTMLElement>('.slid').forEach(slideAgain))))) // an item's width with the group's the same, batched to one frame
   // another look: the tab bar's and the rows' fill back to the look's own where it draws one (filled)
   new MutationObserver(() => document.querySelectorAll<HTMLElement>('.tab-list.slid, .project-ws.slid').forEach(g => filled(g, null) && g.classList.remove('slid'))).observe(document.documentElement, { attributes: true, attributeFilter: ['data-look'] })
 }

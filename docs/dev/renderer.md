@@ -1250,7 +1250,7 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   *Apply all n in <file>* (each open thread's newest, those still as seen): App's `PanelApi.apply`, `fileRead`, then
   `applySuggestions` (bottom-up; refused as "changed since the review" unless each range is what was seen, overlaps
   refused; the replaced lines' endings, the file's last newline as it was), `fileWrite` with `was`, a toast whose Undo
-  writes it back the same way; no commit, push or resolve. Tested in `test/suggest.test.ts`), Preview (above; a narrow panel shows the other tabs as icons, a container query); `FilePreview` (a click in Files, or a thread's line; App keeps several, `openFiles`, a tab each over it, `.pv-tabs`,
+  writes it back the same way; no commit, push or resolve. Tested in `test/suggest.test.ts`), Preview (above; the tabs' words that don't fit go, measured (SidePanel's `fit`: `data-fit` others, then all; how many fit depends on how many tabs there are, so no one width), and `slideAgain` puts the pick's underline back); `FilePreview` (a click in Files, or a thread's line; App keeps several, `openFiles`, a tab each over it, `.pv-tabs`,
   by `fileKey`, each with its own `edit`; `shownFile`: each workspace's in front; ⌘W or a middle click closes one, an
   edit asked first; its left edge is a `PanelHandle`, `previewW`), `FileFinder` (⌘P, `findFiles`: a
   basename match first; ⇧⌘P's Text with `searchAll`: *This workspace* / *All in the project*, `laki.searchAll`, the
@@ -1811,7 +1811,7 @@ theme. Both are `@property`, so a project switch cross-fades at `--t-slow` (Moti
 `.edge-blur` (macOS 26's scroll edge): on a page's head (ui.tsx `Page`, Settings, Help), the Review tab's sticky file
 rows and the side panel's tabs. No background or rule of their own; two layers behind their content (`::before`: a
 `--edge-blur-1` blur and `--edge-tint`, the floating surface's color, fading over its upper two thirds; `::after`: a
-`--edge-blur-2` blur fading over the whole), reaching `--edge-fade` below the box (the layers, not the box: a head's drag
+`--edge-blur-2` blur fading over the whole; the side panel's tabs' `::before` is their sliding underline once they've slid, so only `::after` there), reaching `--edge-fade` below the box (the layers, not the box: a head's drag
 area and clicks unchanged), `--edge-o` their opacity (`@property`, a number, so the page head's scroll animation
 moves it). Solid `--panel` and the rule back where the floating surface is: Reduce transparency, `html.opaque`,
 `html.glass-full` (themes.ts: glass in the app with the Window slider over 0, the main area see-through over the

@@ -16,6 +16,7 @@ import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/t
 import type { NoteItem } from '../../daemon/notes'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
 import { type actionsFor, csvSep, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
+import { slideAgain } from './slide'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
 
 export type { IssueView } from './Issue'
@@ -710,10 +711,29 @@ export function SidePanel(p: {
   const tabs = TABS.filter(t => (t.id === 'device' ? p.sim : t.id === 'side' ? !!p.side : t.id === 'issue' ? !!p.api.issue : t.id === 'canvas' ? !!p.api.canvas : p.git || t.id === 'info' || t.id === 'files' || t.id === 'preview'))
   const ext = p.ext?.find(x => x.id === p.tab)
   const tab = ext || tabs.some(t => t.id === p.tab) ? p.tab : 'files'
+  // the tabs' words that don't fit go, the other tabs' first, then the open one's: how many fit depends on how many tabs
+  // there are (Issue, Canvas, extensions…), not on one width. ponytail: none re-fit on a change of Settings' text size
+  // alone; icons that still don't fit stay clipped (the narrowest panel, every tab on)
+  const strip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const fit = () => {
+      const was = el.dataset.fit
+      el.dataset.fit = ''
+      for (const f of ['others', 'all']) if (el.scrollWidth > el.clientWidth) el.dataset.fit = f
+      if (el.dataset.fit !== was) slideAgain(el) // the pick moved with the group's size the same
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [`${tabs.map(t => t.id)}|${tab}|${p.ext?.map(x => x.label)}`])
   return (
     <div className="side-panel" data-leaving={p.leaving || undefined} inert={p.leaving} style={p.float?.out ? undefined : { width: p.width }}>
       {!p.float?.out && <PanelHandle onWidth={p.onWidth} init={PANEL_WIDTH} />}
       <div
+        ref={strip}
         className="sp-tabs edge-blur"
         role="tablist"
         aria-label="The side panel"
