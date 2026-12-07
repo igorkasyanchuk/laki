@@ -10,6 +10,7 @@ import { risksOf } from '../../shared/walk'
 import { Modal } from './panels'
 import { shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
+import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 
 type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[] }

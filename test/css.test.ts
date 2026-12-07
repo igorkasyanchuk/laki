@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import postcss from 'postcss'
 
 // styles.css' rules only a lazy page uses, in a file it imports: they load with it, out of the first load (npm run size)
-const PAGES = ['ai.css', 'board.css', 'extension.css', 'project.css', 'review.css', 'schedules.css', 'uikit.css', 'watch.css'] // ponytail: settings.css not yet (its own .nt-table's font-weight: 500 isn't a token)
+const PAGES = ['ai.css', 'board.css', 'extension.css', 'project.css', 'review.css', 'schedules.css', 'uikit.css', 'watch.css', 'ship.css'] // ponytail: settings.css not yet (its own .nt-table's font-weight: 500 isn't a token)
 
 // looks-base.css and every look's own file (looks/<look>.css: themes.ts lookCss)
 const LOOKS = ['looks-base.css', ...readdirSync(new URL('../src/renderer/src/looks/', import.meta.url)).map(f => `looks/${f}`)]
@@ -87,7 +87,7 @@ test("V2: styles.css' spacing, corners, shadows, stacking and type are tokens", 
 // V6: the other style sheets' corners are tokens too (0, 50% and the pill allowed); looks/ keeps each look's own shapes
 test("V6: no raw border-radius outside the looks' files", () => {
   const bad: string[] = []
-  for (const f of ['styles', 'components', 'plans', 'workflows', 'floater']) {
+  for (const f of ['styles', 'components', 'plans', 'workflows', 'floater', 'ship']) {
     const css = readFileSync(new URL(`../src/renderer/src/${f}.css`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^:root \{[\s\S]*?\n\}/m, '')
     const inner = (v: string) => { let s = v; for (let i = 0; i < 4; i++) s = s.replace(/\b(calc|clamp|min|max|var)\([^()]*\)/g, ''); return s }
     for (const [, v] of css.matchAll(/(?<![\w])-?-?(?:bn-)?border(?:-[a-z]+)*-radius\s*:\s*([^;}]+)/g)) if (/\d+(\.\d+)?(px|rem|em)/.test(inner(v)) && !/^999px$/.test(v.trim())) bad.push(`${f}.css: ${v.trim()}`)
@@ -98,7 +98,7 @@ test("V6: no raw border-radius outside the looks' files", () => {
 // concentric corners (styles.css --r-out, --pad, --r-in): what sits at a container's edge inside takes --r-in, not a
 // raw radius token, so it follows the container's own and its padding (Square: square through --rs)
 test('concentric corners: the inner pieces of capsules, menus, ⌘K, dialogs and Needs you cards take --r-in', () => {
-  const css = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')
+  const css = ['styles', 'ship'].map(f => readFileSync(new URL(`../src/renderer/src/${f}.css`, import.meta.url), 'utf8')).join('\n') // ship.css: the Ship sheet's, out of the first load
   for (const sel of ['.menu-item', '.palette-item', '.actions.capsule .ib', '.reader-switch.capsule button', '.ship-banner', '.need-opts button, .need-acts button', '.status .sb-group > button']) {
     const rule = css.split('\n').find(l => l.startsWith(`${sel} {`))
     assert.ok(rule, `a rule for ${sel}`)
