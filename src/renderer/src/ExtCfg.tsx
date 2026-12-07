@@ -33,7 +33,7 @@ export function extCfgOf(r: ExtCfgIn) {
   // Settings › Extensions' and the Extension page's: each one's settings, page, folder, logs
   const extCfg: WidgetsApi = {
     editLayout: hasCap(view, 'widget.order') ? () => editLayout(true) : undefined,
-    ...(hasCap(view, 'widget.store') && { storeAll: (id: string, ws?: string) => call('widgetStore', { id, op: 'all', ws }) }),
+    ...(hasCap(view, 'widget.store') && { storeAll: (id: string, ws?: string) => call<{ values: Record<string, unknown>; bytes: number; max: number }>('widgetStore', { id, op: 'all', ws }) }),
     list: view?.widgets ?? [],
     projects: view?.projects.filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })),
     ungated: view?.tabs.filter(t => t.ungated).length,

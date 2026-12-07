@@ -3,6 +3,14 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Webhooks: an *Anything else* hook takes a signed request (`X-Laki-Signature`, an HMAC of the timestamp and the body), so its secret never travels; *Signed only* refuses the plain key
+- Frosted: a select's list opens as a glass menu, and the Board's columns, a spec's head and the Schedules and Workflows sections keep their heads in glass at the top as you scroll
+- A Board card grows into its workspace as it opens
+- A floated simulator's window is glass on a Mac, as the other small windows are
+- Tooltips show over Settings' help cards and a diagram's full view
+
 ## 0.82.0 · Dec 7, 2026
 
 - Over a spend cap (a workspace's or today's), a new workspace, a scheduled task or a workflow block no longer starts a paid turn: its first prompt waits in its tab's queue until the cap is raised or the day ends

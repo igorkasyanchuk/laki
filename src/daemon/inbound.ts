@@ -136,7 +136,8 @@ function quietOut(now: number) {
 // ---------- webhook: a server of its own on 127.0.0.1 and a random port, never the daemon's. Only POST /hook/<name>,
 // a body up to 1 MB, RATE signed ones a minute per hook; nothing else (no /rpc, no pages). Each request is checked against its
 // hook's secret: GitHub's X-Hub-Signature-256 (HMAC-SHA256 of the raw body), Linear's Linear-Signature (the same, in
-// hex), else X-Laki-Key. A failed check is a 401, logged once a minute per hook. Then webhook { name, event (X-GitHub-
+// hex), else X-Laki-Signature (sha256= HMAC-SHA256 of `<X-Laki-Timestamp>.<raw body>`) or, unless the hook is signed,
+// X-Laki-Key. A failed check is a 401, logged once a minute per hook (never the secret or a signature). Then webhook { name, event (X-GitHub-
 // Event, else the body's type), body }. Expose: a quick cloudflared tunnel, or tailscale funnel, to that port only
 const BODY_MAX = 1 << 20
 const RATE = 60
@@ -158,10 +159,14 @@ const eq = (a: string, b: string) => {
   const y = Buffer.from(b)
   return x.length === y.length && timingSafeEqual(x, y)
 }
-export function signed(kind: InHook['kind'], secret: string, raw: Buffer, h: IncomingMessage['headers']) {
-  const mac = createHmac('sha256', secret).update(raw).digest('hex')
-  if (kind === 'github') return eq(String(h['x-hub-signature-256'] ?? ''), `sha256=${mac}`)
-  if (kind === 'linear') return eq(String(h['linear-signature'] ?? ''), mac)
+const mac = (secret: string, ...parts: (string | Buffer)[]) => parts.reduce((m, x) => m.update(x), createHmac('sha256', secret)).digest('hex')
+// only: a signed 'key' hook, whose X-Laki-Key alone is refused. X-Laki-Signature sent: it's checked, never the key
+export function signed(kind: InHook['kind'], secret: string, raw: Buffer, h: IncomingMessage['headers'], only = false) {
+  if (kind === 'github') return eq(String(h['x-hub-signature-256'] ?? ''), `sha256=${mac(secret, raw)}`)
+  if (kind === 'linear') return eq(String(h['linear-signature'] ?? ''), mac(secret, raw))
+  const sig = h['x-laki-signature']
+  const ts = String(h['x-laki-timestamp'] ?? '')
+  if (sig !== undefined || only) return !!ts && eq(String(sig ?? ''), `sha256=${mac(secret, `${ts}.`, raw)}`)
   return eq(String(h['x-laki-key'] ?? ''), secret)
 }
 
@@ -169,7 +174,8 @@ export function signed(kind: InHook['kind'], secret: string, raw: Buffer, h: Inc
 // signature are remembered REPLAY_MS, and Linear's webhookTimestamp must be within it; on disk too, so a restart forgets
 // none (<data>/hook-deliveries.json, 0600, as main.ts' e2e-salts.json). An X-Laki-Key hook's sender may say both too:
 // X-Laki-Timestamp (Unix ms, or seconds) within REPLAY_MS, X-Laki-Id once within it. ponytail: optional, and not signed (the key
-// itself goes in clear): a sender that sends neither has no copy told apart
+// itself goes in clear): a sender that sends neither has no copy told apart. One with X-Laki-Signature: its timestamp
+// required (and signed), the signature itself once within it (an X-Laki-Id changed on a copy doesn't let it in)
 const REPLAY_MS = 600_000
 const DELIVERIES = join(dir, 'hook-deliveries.json')
 const deliveries = new Map<string, number>(Object.entries((readJson<Record<string, unknown>>(DELIVERIES) ?? {}) as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number' && Date.now() - e[1] <= REPLAY_MS))
@@ -184,12 +190,14 @@ export function replayed(name: string, kind: InHook['kind'], h: IncomingMessage[
   }
   if (kind === 'key') {
     const ts = h['x-laki-timestamp']
+    const sig = h['x-laki-signature']
+    if (sig !== undefined && ts === undefined) return 'no X-Laki-Timestamp: a signed request needs one'
     if (ts !== undefined) {
       const n = Number(ts)
       const at = n < 1e12 ? n * 1000 : n
       if (!Number.isFinite(at) || Math.abs(now - at) > REPLAY_MS) return 'too old: X-Laki-Timestamp past 10 minutes'
     }
-    id = String(h['x-laki-id'] ?? '').slice(0, 200)
+    id = sig !== undefined ? `sig:${String(sig).slice(0, 200)}` : String(h['x-laki-id'] ?? '').slice(0, 200)
   }
   if (!id) return
   const key = `${name}\0${id}`
@@ -226,8 +234,10 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
       if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request: its secret is locked in the Keychain while Laki's window is closed (Settings › Security › With Laki closed)`)
       return answer(res, 503, { error: 'locked' })
     }
-    if (!secret || !signed(hook.kind, secret, raw, req.headers)) {
-      if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request that failed its ${hook.kind === 'key' ? 'X-Laki-Key' : `${hook.kind} signature`} check`)
+    const only = hook.kind === 'key' && hook.signed === true
+    if (!secret || !signed(hook.kind, secret, raw, req.headers, only)) {
+      const what = hook.kind !== 'key' ? `${hook.kind} signature` : only || req.headers['x-laki-signature'] !== undefined ? 'X-Laki-Signature' : 'X-Laki-Key'
+      if (now - (told.get(name) ?? 0) > 60000) told.set(name, now), log(`webhook ${name}: refused a request that failed its ${what} check`)
       return answer(res, 401, { error: 'signature' })
     }
     let body: unknown = raw.toString('utf8')
@@ -275,16 +285,18 @@ export function hookList() {
   return { port, ...(pub && { via: pub.via, url: pub.url, down: pub.down }), hooks: hooks().map(h => ({ ...h, local: port ? `http://127.0.0.1:${port}/hook/${h.name}` : undefined, ...(pub?.url && { url: `${pub.url}/hook/${h.name}` }) })) }
 }
 // a new hook and its secret (shown once here; hookSecret again)
-export function hookAdd(o: { name: string; kind?: string; project?: string }) {
+// signed: X-Laki-Signature only (an 'Anything else' hook's; Settings › Webhooks turns it on or off later, through inHooks)
+export function hookAdd(o: { name: string; kind?: string; project?: string; signed?: boolean }) {
   const name = String(o.name ?? '').trim().toLowerCase()
   if (!NAME.test(name)) throw new Error('a name of letters, digits and -, 40 at most')
   if (hooks().some(h => h.name === name)) throw new Error(`a webhook ${name} is there already`)
   const kind = o.kind === 'github' || o.kind === 'linear' ? o.kind : 'key'
+  if (o.signed === true && kind !== 'key') throw new Error("signed is an X-Laki-Key hook's: GitHub's and Linear's are signed already")
   if (o.project) findProject(o.project)
   const secret = randomBytes(24).toString('hex')
   mkdirSync(secretsDir(), { recursive: true, mode: 0o700 }) // its file when the Keychain is off or fails
   keySave(hookKey(name), join(secretsDir(), name), secret) // read back at once (keyRead), wrapped first where it can be
-  state.settings = { ...state.settings, inHooks: [...hooks(), { name, kind, ...(o.project && { project: o.project }) }] }
+  state.settings = { ...state.settings, inHooks: [...hooks(), { name, kind, ...(o.project && { project: o.project }), ...(o.signed === true && { signed: true }) }] }
   save()
   hookServe()
   changed()

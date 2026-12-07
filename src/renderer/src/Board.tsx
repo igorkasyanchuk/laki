@@ -18,7 +18,7 @@ import './board.css'
 import './pagetitle.css'
 
 export type BoardApi = {
-  open: (ws: string) => void
+  open: (ws: string, from?: HTMLElement) => void // from: the card clicked (it grows into the workspace: ui.tsx cardMorph)
   start: (t: Todo) => Promise<unknown>
   add: (project: string, text: string, images: string[]) => Promise<unknown>
   saveImage: (base64: string, ext: string) => Promise<string> // imageSave: the saved file's path
@@ -216,10 +216,10 @@ export function BoardPage({ view, timers, going = {}, api, onClose }: { view: Vi
                 const last = tabs.find(t => t.kind === 'agent' && t.last)?.last
                 return (
                   // a click anywhere opens it; from the keyboard its name does (a button), its ⋯ is one of its own
-                  <div key={w.id} className={`board-card opens ${going[w.id] ? 'busy' : ''}`} {...act(() => api.open(w.id))} onContextMenu={e => api.menu(e, w)}>
+                  <div key={w.id} className={`board-card opens ${going[w.id] ? 'busy' : ''}`} {...act(e => api.open(w.id, e.currentTarget))} onContextMenu={e => api.menu(e, w)}>
                     <div className="board-foot">
                       <Glyph s={w.setup ? 'running' : rollup(tabs)} />
-                      <button type="button" className="board-name" onClick={e => (e.stopPropagation(), api.open(w.id))}>
+                      <button type="button" className="board-name" onClick={e => (e.stopPropagation(), api.open(w.id, e.currentTarget.closest<HTMLElement>('.board-card') ?? undefined))}>
                         {wsShown(w)}
                       </button>
                       <span className="spacer" />

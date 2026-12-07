@@ -8,10 +8,12 @@ import { CAPS, hasCap, oldName, sendAs } from '../src/shared/caps.ts'
 import { rpc, rpcAny } from '../src/shared/conn.ts'
 import { API } from '../src/shared/types.ts'
 import { VERSION } from '../src/shared/version.ts'
-import { fresh } from './helpers.ts'
+import { shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('notes: on unless turned off; made, saved, searched, colored, pinned, a file kept, deleted with its files', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { notes: false })
   await assert.rejects(rig.rpc('noteList'), /Notes are off/)
   await rig.rpc('settingsSet', { notes: true })
@@ -50,7 +52,7 @@ test('notes: on unless turned off; made, saved, searched, colored, pinned, a fil
 })
 
 test('to-dos: on unless turned off; one list, saved and read back, kept in a file of its own', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   assert.deepEqual(await rig.rpc('todoListGet'), { blocks: [], md: '', at: 0 }, 'on by default')
   await rig.rpc('settingsSet', { todoList: false })
   await assert.rejects(rig.rpc('todoListGet'), /To-dos are off/)
@@ -67,7 +69,7 @@ test('to-dos: on unless turned off; one list, saved and read back, kept in a fil
 })
 
 test("to-dos: a file that doesn't read is never saved over with an empty list", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { todoList: true })
   writeFileSync(join(rig.data, 'todo-list.json'), '{"blocks": [')
   await assert.rejects(rig.rpc('todoListGet'), /doesn't read as JSON/)
@@ -76,7 +78,7 @@ test("to-dos: a file that doesn't read is never saved over with an empty list", 
 })
 
 test('note.* (H6.3): the namespaced names reach the same handlers and checks; caps in the view and from ping', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { notes: false })
   await assert.rejects(rig.rpc('note.list'), /Notes are off/) // the handler's own check, as noteList's
   await rig.rpc('settingsSet', { notes: true })
@@ -127,7 +129,7 @@ test('caps against an older daemon: hasCap by its API number; the CLI sends a na
 })
 
 test("a deleted note goes to the trash: restore brings back its text and a pasted file; one past 30 days is swept; an agent can't restore", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const n = await rig.rpc('noteNew', { title: 'Keep me' })
   await rig.rpc('noteSave', { id: n.id, blocks: [{ type: 'paragraph', content: 'the steps' }], md: 'the steps' })
   const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')

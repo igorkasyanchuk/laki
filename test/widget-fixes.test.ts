@@ -4,7 +4,9 @@ import { strict as assert } from 'node:assert'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fixtureWidgets, fresh, sleep, until } from './helpers.ts'
+import { fixtureWidgets, sleep, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const make = (rig: any, id: string, m: object) => {
   mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
@@ -14,7 +16,7 @@ const find = async (rig: any, id: string) => (await rig.rpc('state')).widgets?.f
 const store = (rig: any, id: string) => JSON.parse(readFileSync(join(rig.data, 'widget-data', `${id}.json`), 'utf8'))
 
 test("an agent's source runs at most every its minutes, but on Run now", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'sum', { name: 'Sum', source: { kind: 'ai', prompt: 'quick' }, sample: { text: 'x' }, ui: { type: 'text', value: '{{text}}' } })
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 'sum', on: true })
@@ -40,7 +42,7 @@ test("an agent's source runs at most every its minutes, but on Run now", async t
 })
 
 test("a workspace's archive and removal reach its per-workspace extension, which runs on what it was and keeps nothing", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const home = rig.env.HOME
   make(rig, 'bye', {
     name: 'Bye',
@@ -67,7 +69,7 @@ test("a workspace's archive and removal reach its per-workspace extension, which
 })
 
 test('events: one refresh waits per extension, not one per event', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const home = rig.env.HOME
   const go = join(home, 'go') // a fetch waits for it: gone while the events come, so a busy machine can't end one mid-burst
   writeFileSync(go, '')
@@ -93,7 +95,7 @@ test('events: one refresh waits per extension, not one per event', async t => {
 })
 
 test('a fetch that fails waits twice its every, then 4 and 8 times; a good one resets it', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const home = rig.env.HOME
   make(rig, 'flaky', { name: 'Flaky', every: 1, fetch: `test -f "${home}/ok" && echo "{}" || exit 3` })
   await rig.rpc('widgetReload')
@@ -119,7 +121,7 @@ test('a fetch that fails waits twice its every, then 4 and 8 times; a good one r
 })
 
 test('a notice is said once a window is open to see it, and only while on', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'tell', { name: 'Tell', fetch: 'echo "{\\"msg\\": \\"build broke\\"}"', notify: '{{msg}}' })
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 'tell', on: true })
@@ -133,7 +135,7 @@ test('a notice is said once a window is open to see it, and only while on', asyn
 })
 
 test("laki widget remix: a copy in Laki's folder, yours and off, with Laki AI off too", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await fixtureWidgets(rig)
   const r = await rig.cli('widget', 'remix', 'links', 'my-links')
   assert.equal(r.code, 0, r.out)

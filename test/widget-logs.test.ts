@@ -6,7 +6,9 @@ import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { fresh, until, sleep } from './helpers.ts'
+import { fresh, until, sleep, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const make = (rig: any, id: string, m: object) => {
   mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
@@ -16,7 +18,7 @@ const make = (rig: any, id: string, m: object) => {
 const logs = (rig: any, id: string, o: object = {}) => rig.rpc('widgetLogs', { id, ...o })
 
 test('logs: nothing while off; Laki’s lines, a run’s line and its stderr with their levels, once on for all or for one', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'x', { name: 'X', fetch: 'echo "warn: careful" >&2; echo "plain line" >&2; echo "error: it broke" >&2; echo \'{"n": 1}\'', actions: { go: 'echo "debug: going" >&2; echo done' } })
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 'x', on: true })
@@ -131,7 +133,7 @@ test('logs: laki widget log (exit 0 while off), a secret masked, laki widget log
 })
 
 test("a secret is masked where a failing fetch's words show: its error and its run's stderr", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 's', { name: 'S', config: { token: { type: 'secret' } }, fetch: 'echo "warn: using $WIDGET_TOKEN" >&2; [ -n "$OK" ] && echo {} || { echo "401 for $WIDGET_TOKEN" >&2; exit 1; }' })
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 's', on: true, config: { token: 'sk-live-abcd1234' } })
@@ -146,7 +148,7 @@ test("a secret is masked where a failing fetch's words show: its error and its r
 })
 
 test("an extension run's gh calls: counted in its log line and Runs; GitHub's rate limit says how many gh calls Laki made", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'g', { name: 'G', fetch: 'gh api user >/dev/null; gh api user >/dev/null; echo \'{"n": 1}\'', actions: { limited: 'gh pr view x', none: 'echo hi' } })
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 'g', on: true })

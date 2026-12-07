@@ -10,7 +10,9 @@ import { test, type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meme } from '../src/daemon/fun.ts'
 import { claudeWindows, codexWindows, usage } from '../src/daemon/usage.ts'
-import { fresh, sleep, until } from './helpers.ts'
+import { sleep, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const fakes = fileURLToPath(new URL('./fakes', import.meta.url))
 
@@ -233,7 +235,7 @@ function widget(d: string, json: object | string, html: string | null = '{{data}
 }
 
 test('widgets: folders from ~/, a widget as a folder, the first of an id, bad ones, kinds of settings, pages, actions', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const own = join(rig.data, 'widgets')
   const more = join(rig.home, 'more')
   widget(join(own, 'dup'), { name: 'Mine' })
@@ -324,7 +326,7 @@ test('widgets: folders from ~/, a widget as a folder, the first of an id, bad on
 })
 
 test('widgets: fetched on schedule only within the working hours; a line that does not read, or none, is always', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   widget(join(rig.data, 'widgets', 'hrs'), { every: 1, fetch: `echo '{"n":1}'` })
   await rig.rpc('settingsSet', { devMode: true, widgetHours: '9am-10am' })
   await rig.rpc('widgetReload')

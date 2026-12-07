@@ -3,10 +3,12 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { veiled, type View } from '../src/shared/types.ts'
-import { fresh, until, sleep } from './helpers.ts'
+import { until, sleep, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('prompts: yours through Laki, newest first, the same text moved up, a /command left out', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'fix the cart total' })
   const tab = await until(() => rig.tab(ws.id), 'agent tab')
@@ -23,7 +25,7 @@ test('prompts: yours through Laki, newest first, the same text moved up, a /comm
 })
 
 test('background image: kept in its folder, read back as a data URL, the one before gone; none clears it', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
   await assert.rejects(rig.rpc('bgSet', { data: png, ext: 'exe' }), /PNG, JPEG, GIF or WebP/)
   const a = await rig.rpc('bgSet', { data: png, ext: 'png' })
@@ -42,7 +44,7 @@ test('background image: kept in its folder, read back as a data URL, the one bef
 })
 
 test('Recording mode: private workspaces and projects kept by the daemon, out of a window\'s view while it is on', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'open-work' })
   const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'secret-work' })
@@ -66,7 +68,7 @@ test('Recording mode: private workspaces and projects kept by the daemon, out of
 })
 
 test("Recording mode: a private workspace's files, database, commits, artifacts and screen are none to another workspace's agent", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
   const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b' })
@@ -108,7 +110,7 @@ test("Recording mode: a private workspace's files, database, commits, artifacts 
 })
 
 test("a group's defaults for new workspaces: where, permission mode, model, effort, base kept; bad ones dropped", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, seps: [{ id: 'sep-a', name: 'Fast lane', where: 'local', perm: 'acceptEdits', model: 'opus', effort: 'high', base: 'release/2.0' }, { id: 'sep-b', name: 'Odd', where: 'cloud', model: 'a b; rm -rf', base: '  ' }] })
   const seps = (await rig.rpc('state')).projects.find((x: any) => x.id === p.id).seps

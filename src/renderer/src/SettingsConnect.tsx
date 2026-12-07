@@ -1,5 +1,5 @@
 // Settings' connect sections: phone pushes, Telegram, tunnels, remote access and the simulators. Settings.tsx re-exports it.
-import type { Call } from '../../shared/api'
+import type { Call, ParamsOf } from '../../shared/api'
 import { ANSWER_WHY, answerOk, type InHook, type NamedTunnel, type SimCheck, type SimDev, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
 import { pinPrint } from '../../shared/pins'
 import { secretLabel } from '../../shared/env'
@@ -343,7 +343,7 @@ export function TelegramSection({ tg, call }: { tg?: TelegramView; call: Call })
 }
 // Simulators: the side panel's Simulator tab (settings.simulator), and what an iOS Simulator or an Android emulator needs
 // on this Mac (the daemon's sim check), each one missing with its fix to copy
-export type SimApi = <T = unknown>(p: { op: string; device?: string; [k: string]: unknown }) => Promise<T>
+export type SimApi = <T = unknown>(p: ParamsOf<'sim'>) => Promise<T>
 const GOING_MAX = 180_000 // a start or stop not seen done by then: its button back
 
 // Devices: every iOS Simulator and Android virtual device this Mac has, Start or Stop each (the daemon's sim devices,
@@ -1159,7 +1159,7 @@ function RemoteActivity({ load }: { load: NonNullable<RemoteApi['log']> }) {
 // extensions by (on: webhook), each with its secret; Expose puts the server, and only it, on the internet
 type HookRow = InHook & { local?: string; url?: string }
 type HookState = { port: number; via?: string; url?: string; down?: string; hooks: HookRow[] }
-const HOOK_KINDS: [InHook['kind'], string][] = [['github', 'GitHub (X-Hub-Signature-256)'], ['linear', 'Linear (Linear-Signature)'], ['key', 'Anything else (X-Laki-Key)']]
+const HOOK_KINDS: [InHook['kind'], string][] = [['github', 'GitHub (X-Hub-Signature-256)'], ['linear', 'Linear (Linear-Signature)'], ['key', 'Anything else (X-Laki-Key or X-Laki-Signature)']]
 export function WebhooksSection({ call, projects }: { call: Call; projects: { id: string; name: string }[] }) {
   const [st, setSt] = useState<HookState | null>(null)
   const [add, setAdd] = useState<{ name: string; kind: InHook['kind']; project: string }>({ name: '', kind: 'github', project: '' })
@@ -1174,6 +1174,13 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
   }, [])
   const act = (f: () => Promise<unknown>) => (setBusy(true), setErr(''), f().then(load, e => setErr(String(e?.message ?? e))).finally(() => setBusy(false)))
   const copy = (text: string) => void navigator.clipboard.writeText(text).catch(e => setErr(`Not copied: ${e?.message ?? e}`))
+  // an X-Laki-Key hook's Signed only (inbound.ts): its X-Laki-Key alone refused. The list read again first (the poll's
+  // may be 4 s old: a hook added or removed since stays so), written as settings keep it (no local, url)
+  const signOnly = (name: string, on: boolean) =>
+    act(async () => {
+      const now = await call<HookState>('hookList')
+      await call('settingsSet', { inHooks: now.hooks.map(({ local: _l, url: _u, ...h }) => (h.name === name ? { ...h, signed: on || undefined } : h)) })
+    })
   return (
     <Group title="Webhooks" hint="A POST from GitHub, Linear, a CI job or anything else starts the workflows and extensions on: webhook, its request as event.body. Each request is checked against its hook's secret">
       <div className="setting-box">
@@ -1181,6 +1188,11 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
           <div key={h.name} className="switch-row in-order">
             <Says title={`${h.name} · ${HOOK_KINDS.find(k => k[0] === h.kind)?.[1] ?? h.kind}`} hint={h.url ?? h.local ?? 'starting…'} />
             <span className="grow" />
+            {h.kind === 'key' && (
+              <label className="small" title="Refuse X-Laki-Key alone: each request needs X-Laki-Timestamp and X-Laki-Signature (sha256= HMAC-SHA256 of the timestamp, a dot and the body)">
+                <input type="checkbox" checked={!!h.signed} disabled={busy} onChange={e => signOnly(h.name, e.target.checked)} /> Signed only
+              </label>
+            )}
             {(h.url ?? h.local) && <IconButton icon="copy" title="Copy its URL" onClick={() => copy(h.url ?? h.local!)} />}
             <button type="button" className="link small" onClick={() => void call<{ secret: string }>('hookSecret', { name: h.name }).then(r => copy(r.secret), e => setErr(String(e?.message ?? e)))}>
               Copy secret
@@ -1211,7 +1223,7 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
         </div>
         {secret && (
           <p className="muted small">
-            {secret.name}'s secret (GitHub: the webhook's Secret; Linear: its signing secret; else send it as X-Laki-Key): <code>{secret.secret}</code>{' '}
+            {secret.name}'s secret (GitHub: the webhook's Secret; Linear: its signing secret; else send it as X-Laki-Key, or sign with it: X-Laki-Signature): <code>{secret.secret}</code>{' '}
             <button type="button" className="link small" onClick={() => copy(secret.secret)}>
               Copy
             </button>

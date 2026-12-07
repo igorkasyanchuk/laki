@@ -1205,10 +1205,10 @@ function panelWin(query: Record<string, string>, width: number, height: number, 
     ...more,
     type: 'panel', // an NSPanel: it takes the keyboard without bringing Laki forward
     frame: false, // the page's head is its title bar (a drag region)
-    // the quick bar, the new-workspace window and a tab's own window: macOS's popover material behind the page's tint
+    // the quick bar, the new-workspace window, a tab's own window and a floated simulator: macOS's popover material behind the page's tint
     // (NewWindow.tsx' panel-glass), as the inbox's; solid under Reduce transparency and off a Mac. A tab's terminal stays
     // solid on it (styles.css' .tab-win-body): nothing blurs or shows through xterm's canvas
-    ...(mac && !nativeTheme.prefersReducedTransparency && (query.window === 'quick' || query.window === 'new' || query.window === 'ai' || query.window === 'tab') ? { transparent: true, backgroundColor: '#00000000', vibrancy: 'popover', visualEffectState: 'active', roundedCorners: true } : { backgroundColor: winBg() }), // T16: the AI window too
+    ...(mac && !nativeTheme.prefersReducedTransparency && ['quick', 'new', 'ai', 'tab', 'sim'].includes(query.window) ? { transparent: true, backgroundColor: '#00000000', vibrancy: 'popover', visualEffectState: 'active', roundedCorners: true } : { backgroundColor: winBg() }), // T16: the AI window too
     minimizable: false,
     maximizable: false,
     fullscreenable: false,

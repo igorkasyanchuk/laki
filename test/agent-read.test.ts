@@ -6,12 +6,14 @@ import { cpSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { fresh, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const NO = /an agent can read its own workspace's files, diffs and turns only/
 
 test("S16: an agent reads its own workspace's files, database and diff, a worker's too, never another's; you read any", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const repo2 = join(rig.home, 'repo2')
   cpSync(rig.repo, repo2, { recursive: true })
   const p1 = await rig.rpc('projectAdd', { path: rig.repo })
@@ -105,7 +107,7 @@ test("S16: an agent reads its own workspace's log, a worker's too, never another
 })
 
 test("S17: wsFork and prFix are an agent's own workspace's (its tab's token, no from said); a sandboxed one's fork goes into a sandbox only", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' }) // its first claude tab: no sandbox
   const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b' })

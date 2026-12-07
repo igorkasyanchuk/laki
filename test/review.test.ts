@@ -5,13 +5,15 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, type Rig, until } from './helpers.ts'
+import { type Rig, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const gitIn = (rig: Rig, cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' })
 const commitAs = (rig: Rig, cwd: string, name: string, ...a: string[]) => execFileSync('git', ['commit', '-q', ...a], { cwd, env: { ...rig.env, GIT_AUTHOR_NAME: name }, encoding: 'utf8' })
 
 test("blame: the base's commits for the old side, the worktree's (not committed: the zero commit) for the new; refusals", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   writeFileSync(join(rig.repo, 'a.txt'), 'one\ntwo\nthree\n')
   gitIn(rig, rig.repo, 'add', '-A')
   commitAs(rig, rig.repo, 'Bea Base', '-m', 'the base')
@@ -41,7 +43,7 @@ test("blame: the base's commits for the old side, the worktree's (not committed:
 })
 
 test("a file's page on origin's site: GitHub's, GitLab's and Bitbucket's shapes, at the base or the pushed branch, a line's anchor", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   const web = (o: object) => rig.rpc('fileWeb', { ws: ws.id, path: 'docs/a b.md', ...o })
@@ -63,7 +65,7 @@ test("a file's page on origin's site: GitHub's, GitLab's and Bitbucket's shapes,
 })
 
 test("everyone's comments for the full review: prThreads all keeps them, the agent's list doesn't; prTalk's conversation and reviews", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 7, state: 'OPEN', url: 'https://example.invalid/pr/7', headRefOid: 'abc', statusCheckRollup: [] }))

@@ -5,10 +5,12 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('kept secrets: kept for a project or all, given with one click, the project one first, forgotten', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const repo2 = join(rig.home, 'two')
   cpSync(rig.repo, repo2, { recursive: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -79,7 +81,7 @@ test('kept secrets: kept for a project or all, given with one click, the project
 })
 
 test("kept secrets: who got one: each give's workspace newest first, the count, 20 kept; a card says the last give and a workspace's first; never to an agent", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const up = async () => {
     const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseAt, whenOf } from '../src/shared/when.ts'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('parseAt: lengths from now, dates, a day and time; nonsense says how', () => {
   const now = new Date(2026, 9, 16, 18, 0).getTime() // a Friday, 6pm
@@ -29,7 +31,7 @@ test('whenOf: words that repeat make a rule and its next time, any other one mom
 })
 
 test('reminders that repeat: rung, then moved to their next time; set once again by other words', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await rig.connect()
   t.after(() => ws.close())
   const r = await rig.rpc('reminderAdd', { at: 'every day at 9am', text: 'Standup' })
@@ -50,7 +52,7 @@ test('reminders that repeat: rung, then moved to their next time; set once again
 })
 
 test('reminders: on unless Calendar is off; added, moved, ticked off, rung once while the app is open, removed', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   assert.deepEqual((await rig.rpc('state')).reminders, [], 'on by default')
   await rig.rpc('settingsSet', { calendar: false })
   await assert.rejects(rig.rpc('reminderAdd', { at: 'in 1h', text: 'x' }), /turn Calendar on/)
@@ -92,7 +94,7 @@ test('reminders: on unless Calendar is off; added, moved, ticked off, rung once 
 })
 
 test("reminders: a tab's names who added one (its agent and workspace); done ones leave the view after a few months", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { calendar: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
@@ -113,7 +115,7 @@ test("reminders: a tab's names who added one (its agent and workspace); done one
 })
 
 test('an important reminder rings marked so (a card on screen); set and unset; laki remind --important', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ws = await rig.connect()
   t.after(() => ws.close())
   const r = await rig.rpc('reminderAdd', { at: Date.now() - 1000, text: 'Call the bank', important: true })

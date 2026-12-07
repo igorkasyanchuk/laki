@@ -7,7 +7,9 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { AT, authData, register, UP, UV, verifyGet } from '../src/daemon/passkey.ts'
-import { fresh, sleep, until, tokenOf, farFetch, FarWs } from './helpers.ts'
+import { sleep, until, tokenOf, farFetch, FarWs, fresh, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const b64u = (b: Buffer | string) => Buffer.from(b).toString('base64url')
 const sha = (b: Buffer | string) => createHash('sha256').update(b).digest()
@@ -102,7 +104,7 @@ async function page(port: number, origin: string, cookie: string) {
 }
 
 test('D6: a paired device sets a passkey up, then each page is locked until its signature or the PIN; replays, a wrong origin and a counter going back refused', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await named(rig)
   const origin = 'https://laki.example.dev'
   const rpId = 'laki.example.dev'
@@ -189,7 +191,7 @@ test('D6: a paired device sets a passkey up, then each page is locked until its 
 })
 
 test("M4, D6: a passkey-locked device's Web Push: POST /push refused (423) and its subscription left as it was; pushSub only on its unlocked page's own socket; a tap only from a device that gets pushes", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await named(rig)
   const origin = 'https://laki.example.dev'
   const on = await rig.rpc('remoteStart', { hours: 0, host: 'laki' })

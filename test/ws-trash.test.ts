@@ -5,7 +5,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const hasRef = (repo: string, ref: string) => {
   try {
@@ -16,7 +18,7 @@ const hasRef = (repo: string, ref: string) => {
 }
 
 test('trash: a deleted worktree with an uncommitted file comes back with it; one past its days goes, its ref too; a clean one is not kept', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'draft' })
   writeFileSync(join(ws.path, 'draft.txt'), 'only here\n')
@@ -54,7 +56,7 @@ test('trash: a deleted worktree with an uncommitted file comes back with it; one
 // its agent tab comes back with its chat and account: asleep (no agent starts by itself), resumed as a look wakes it, in
 // that account's folder; a chat whose transcript is gone starts a new one and the workspace's log says so
 test('trash: Restore brings its agent tab back asleep, its chat resumed on the first look; a gone chat starts anew', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { devMode: true }) // the workspace's log (devLog)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   mkdirSync(join(rig.env.HOME, '.claude'), { recursive: true })
@@ -98,7 +100,7 @@ test('trash: Restore brings its agent tab back asleep, its chat resumed on the f
 })
 
 test("trash: git can't keep a dirty worktree's files (its ref can't be written): wsRm refuses, the folder and file stay; allowLose deletes it", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'draft' })
   writeFileSync(join(ws.path, 'draft.txt'), 'only here\n')

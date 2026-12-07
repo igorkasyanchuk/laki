@@ -81,3 +81,25 @@ button.board-name:hover { background: none; }
 [data-look='frosted'] .board-card[data-lit] { background-image: radial-gradient(circle 140px at var(--mx, 50%) var(--my, 0), color-mix(in srgb, var(--fg) 6%, transparent), transparent 70%); } /* T19: the pointer's light */
 @media (prefers-reduced-transparency: reduce) { [data-look='frosted'] .board-card { background: var(--panel); } }
 @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .board-card { transition: scale var(--t-fast) var(--spring); } html:not([data-motion='none'])[data-look='frosted'] .board-card:active { scale: 0.985; } }
+
+/* Frosted: a column's head held at the top as it scrolls (sticky, flush), glass with a soft shadow under it once something
+   scrolls beneath: a scroll-state container, as Settings' theme search (looks/frosted.css), its ::before the glass (a
+   pseudo-element queries its own element). Solid under Reduce transparency or Increase contrast, no fade under Reduce motion */
+@supports (container-type: scroll-state) {
+  [data-look='frosted'] .board-col > h3 { position: sticky; top: 0; z-index: 1; container-type: scroll-state; }
+  [data-look='frosted'] .board-col > h3::before { content: ''; position: absolute; inset: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-2)); /* over the column's padding too: it sticks under it */ z-index: -1; border-radius: 0 0 var(--r-m) var(--r-m); pointer-events: none; opacity: 0; }
+  @container scroll-state(stuck: top) {
+    [data-look='frosted'] .board-col > h3::before { opacity: 1; background: var(--panel); box-shadow: inset 0 -1px 0 var(--f-edge), 0 var(--sp-3) var(--sp-5) calc(-1 * var(--sp-2)) var(--f-drop); }
+  }
+  @media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
+    @container scroll-state(stuck: top) { [data-look='frosted'] .board-col > h3::before { background: color-mix(in srgb, var(--panel) 68%, transparent); backdrop-filter: blur(var(--glass-blur)) saturate(1.6); } }
+  }
+  @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .board-col > h3::before { transition: opacity 0.2s; } }
+}
+
+/* a card opening its workspace (Dialogs' Board open: ui.tsx cardMorph, its names' class board-card): it grows into the
+   workspace's body on the soft spring, its own picture gone in the first half so nothing is drawn stretched; none under
+   Reduce motion or Motion: Off (morphOk) */
+::view-transition-group(*.board-card) { animation-duration: var(--t-slow); animation-timing-function: var(--spring-soft); }
+::view-transition-old(*.board-card) { animation-duration: calc(var(--t-slow) * 0.5); }
+::view-transition-new(*.board-card) { block-size: 100%; object-fit: cover; object-position: left top; animation-duration: var(--t-slow); }

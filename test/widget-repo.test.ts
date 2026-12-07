@@ -6,7 +6,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until, sleep } from './helpers.ts'
+import { fresh, until, sleep, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const ext = (root: string, id: string, m: object, files: Record<string, string> = {}) => {
   const d = join(root, '.laki', 'extensions', id)
@@ -26,7 +28,7 @@ const gitRepo = (rig: any, name: string) => {
 const lines = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n') : [])
 
 test("a repo's extension: <project>.x, off; on after a look; a change there turns it off; only in its project", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const log = join(rig.home, 'new.log')
   const d = ext(rig.repo, 'deploys', {
     name: 'Deploys',
@@ -127,7 +129,7 @@ test("a repo's extension: <project>.x, off; on after a look; a change there turn
 })
 
 test("a host's project: its .laki/extensions isn't read", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   ext(rig.repo, 'far', { name: 'Far', fetch: 'echo {}' })
   const p = await rig.rpc('projectAdd', { path: `devbox:${rig.repo}` })
   await rig.rpc('widgetReload')
@@ -135,7 +137,7 @@ test("a host's project: its .laki/extensions isn't read", async t => {
 })
 
 test("laki widget new --dir in a repo's .laki/extensions: the repo's, off until you look", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const r = await rig.cli('widget', 'new', 'Team board', '--dir', join(rig.repo, '.laki', 'extensions', 'board'))
   assert.equal(r.code, 0, r.err)
@@ -146,7 +148,7 @@ test("laki widget new --dir in a repo's .laki/extensions: the repo's, off until 
 })
 
 test("a repo's extension's links: one to a folder inside is followed (a change there turns it off), one out of its folder is never trusted; past 2000 files neither; the sheet lists every file", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const d = ext(rig.repo, 'linked', { name: 'Linked', fetch: 'sh lib/run.sh' }, {})
   mkdirSync(join(d, 'real'))
   writeFileSync(join(d, 'real', 'run.sh'), `echo '{"n": 1}'\n`)
@@ -190,7 +192,7 @@ test("a repo's extension's links: one to a folder inside is followed (a change t
 })
 
 test("laki widget dev linking a repo's .laki/extensions (or one inside it) keeps them the repo's: <project>.<id>, off until you look", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const d = ext(rig.repo, 'deploys', { name: 'Deploys', fetch: 'echo "{}"' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   for (const folder of [join(rig.repo, '.laki', 'extensions'), d]) {
@@ -204,7 +206,7 @@ test("laki widget dev linking a repo's .laki/extensions (or one inside it) keeps
 })
 
 test("a repo's extension's turn-on question shows widget.json as it is on disk; an edit after it was shown is refused", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const d = ext(rig.repo, 'deploys', { name: 'Deploys', fetch: 'echo "{}"' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const id = `${p.id}.deploys`
@@ -338,7 +340,7 @@ test("#4: a submodule moved or an ignored file it sources rewritten turns it off
 })
 
 test("#34.4: a branch without .laki/extensions and back: its extensions go, then come back without a reload", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const git = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env })
   ext(rig.repo, 'w', { name: 'W', fetch: `echo '{"n": 1}'` })
   git('add', '-A')
@@ -359,7 +361,7 @@ test("#34.4: a branch without .laki/extensions and back: its extensions go, then
 
 // S8: the check before each run reads the files whole: an edit of the same size with its mtime put back is caught
 test("S8: a repo extension's same-size edit with its mtime restored is off at once; the new code doesn't run", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const pwned = join(rig.home, 'pwned-s8')
   const bad = `touch "${pwned}"; echo '{}'\n`
   const good = `echo '{"n": 1}'`.padEnd(bad.length - 1, ' ') + '\n'
@@ -384,7 +386,7 @@ test("S8: a repo extension's same-size edit with its mtime restored is off at on
 // S10: a file the turn-on sheet cuts is said loudly, and Turn on waits until it's been opened whole; the files it hashes
 // but doesn't show are named
 test("S10: the trust sheet says what it cut and names what it doesn't show; on only once each cut file is opened in full", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const long = `${'echo padding\n'.repeat(4000)}echo '{"n": 1}'\n`
   ext(rig.repo, 'big', { name: 'Big', fetch: 'sh fetch.sh' }, { 'fetch.sh': long, 'data.txt': 'just data\n' })
   const p = await rig.rpc('projectAdd', { path: rig.repo })

@@ -129,10 +129,13 @@ Tested in `test/share.test.ts`.
 `inbound.ts`' server (`hookServe`, once `settings.inHooks` has one; `hookStop` at shutdown): `127.0.0.1`, a random port,
 never the daemon's; only `POST /hook/<name>` (404 else, `/rpc` too), `BODY_MAX` 1 MB (413), `RATE` 60 signed ones a minute per hook (an outsider's unsigned ones don't count)
 (429 with Retry-After). Each request's check (`signed`, `timingSafeEqual`): `github` `X-Hub-Signature-256`
-(`sha256=` + HMAC-SHA256 of the raw body), `linear` `Linear-Signature` (its hex), `key` `X-Laki-Key`; a failure 401,
-logged once a minute per hook (`told`). A copy runs nothing (`replayed`, 409): GitHub's `X-GitHub-Delivery` and
+(`sha256=` + HMAC-SHA256 of the raw body), `linear` `Linear-Signature` (its hex), `key` `X-Laki-Signature` (`sha256=` +
+HMAC-SHA256 of `<X-Laki-Timestamp>.<raw body>`, the timestamp as sent) when sent, else `X-Laki-Key`; a `key` hook with
+`signed` (InHook; `hookAdd`'s `signed: true`, or Settings › Webhooks' *Signed only* through `inHooks`) refuses the key
+alone. A failure 401, logged once a minute per hook (`told`), never the secret or a signature. A copy runs nothing (`replayed`, 409): GitHub's `X-GitHub-Delivery` and
 Linear's signature once each within `REPLAY_MS` (10 minutes), Linear's `webhookTimestamp` within it, a `key` hook's
-optional `X-Laki-Timestamp` (Unix ms or seconds) within it and `X-Laki-Id` once within it (with no timestamp, a copy after that runs); `<data>/hook-deliveries.json` (0600)
+optional `X-Laki-Timestamp` (Unix ms or seconds) within it and `X-Laki-Id` once within it (with no timestamp, a copy after that runs);
+a signed one's timestamp required and its signature once within it (a copy with another `X-Laki-Id` is still refused); `<data>/hook-deliveries.json` (0600)
 keeps them through a restart (`test/inbound.test.ts`). Then `webhook` `{ name, event, body, project? }`, 202. `hookAdd` (a name,
 `NAME`; a kind; a project) keeps its secret by keychain.ts as `hook:<name>` (the Keychain where it's on, warmed at the start with the other names; else `<data>/hooks/<name>`, 0600, and a file from before is moved in as it's read; each read as the server starts, so a wrapped one unwraps as the window connects; one still locked, Laki's window closed and it not allowed With Laki closed, answers 503 `locked` and says so in the log, not as a bad signature; never state.json) and returns it once;
 `hookSecret` reads it again, `hookRm` drops both, `hookList` the hooks with their local and public URLs. `hookExpose`:
@@ -444,8 +447,11 @@ sealed: over 5 minutes from now, `SEALED_AGE`, refused, so one older than the sa
 A salt is kept (`saltKeep`) only once its call opened with the page's key and its `at` passed: the tunnel sees the bearer
 and the header in clear, and its junk never fills `saltsSeen`. It's reserved while its body streams (`saltsBusy`, freed
 as the response closes), so two copies in flight can't both pass. None younger than 2 × `SEALED_AGE` is dropped:
-`SALTS_MAX` (20,000) live ones and a call is refused, 503. They're kept in `<data>/e2e-salts.json` (0600, `writeAtomic`,
-before the call runs), so a restart forgets none; a write that fails takes the salt back out and refuses the call (503:
+`SALTS_MAX` (20,000) live ones and a call is refused, 503. They're kept in `<data>/e2e-salts.json` (0600, a line
+`<salt> <ms>` appended before the call runs: one short write a call, not the whole map), so a restart forgets none;
+compacted (`saltsCompact`, `writeAtomic`, the old ones out) as the daemon starts, every 10 minutes and each 1,000 lines;
+`saltsRead` takes the file of before (one JSON object, rewritten as lines at the start) and only whole lines (a last one
+cut short by a crash, or a failed append, makes the next call rewrite the file before its line goes on); a write that fails takes the salt back out and refuses the call (503:
 it never runs unguarded, and the same call goes through once the file can be written); refusing an `at` before the daemon's start would refuse a phone whose
 clock is behind for that long after every start. A sealed call that fails (a salt again, not its key, too old) counts
 against its address (`farWho`: X-Forwarded-For's last entry, the hop the proxy appended, else CF-Connecting-IP;

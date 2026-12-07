@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until, sleep } from './helpers.ts'
+import { fresh, until, sleep, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test("the timer's scans spare GitHub's quota: a quiet PR waits, a low quota waits; Refresh asks at once", async t => {
   const rig = await fresh(t, { env: { LAKI_PR_BG: '1' } })
@@ -55,7 +57,7 @@ test("a low GraphQL quota: the timer's scans wait for its reset, Laki's log says
 })
 
 test('a merged PR archives its workspace once it is clean (archiveMerged), not with changes or unpushed commits; Undo stays', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -91,7 +93,7 @@ test('a merged PR archives its workspace once it is clean (archiveMerged), not w
 })
 
 test('archiveIdle: a worktree untouched for the period goes, with Undo; each reason to keep one holds and is logged once', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { devMode: true }) // the workspace's log
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
@@ -135,7 +137,7 @@ test('archiveIdle: a worktree untouched for the period goes, with Undo; each rea
 })
 
 test('archiveIdle keeps a workspace whose shell tab runs a program', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const c = await rig.connect() // shells are checked only while someone looks
   t.after(() => c.ws.close())
   const p = await rig.rpc('projectAdd', { path: rig.repo })

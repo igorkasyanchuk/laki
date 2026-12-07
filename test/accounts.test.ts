@@ -6,12 +6,14 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const service = (d: string) => `Claude Code-credentials-${createHash('sha256').update(d).digest('hex').slice(0, 8)}`
 
 test('accounts: shared folder, a tab keeps its account, restart on another, profiles, who signs in, sign in, remove', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   mkdirSync(join(rig.home, '.claude'))
   writeFileSync(join(rig.home, '.claude', 'settings.json'), '{}')
   const a = await rig.rpc('accountAdd', { agent: 'claude', name: 'Work' })
@@ -102,7 +104,7 @@ test('accounts: shared folder, a tab keeps its account, restart on another, prof
 })
 
 test("accounts: codex's in CODEX_HOME with its config and chats linked, who from auth.json", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   mkdirSync(join(rig.home, '.codex'))
   writeFileSync(join(rig.home, '.codex', 'config.toml'), 'model = "x"\n')
   mkdirSync(join(rig.home, '.codex', 'sessions'))

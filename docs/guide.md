@@ -2051,7 +2051,9 @@ minutes after a push (`event.branch`, `event.sha`). A PR that has a workspace he
 so a workflow that runs `here` uses it. `except: @dependabot, @release-bot` on a workflow's head line skips events those
 GitHub accounts made (`event.by`). **`webhook`**: a POST to one of Settings ›
 Tunnels › *Webhooks* (a name and a secret each: GitHub's signature, Linear's, or an `X-Laki-Key` header for anything
-else, with `X-Laki-Timestamp` and `X-Laki-Id` if the sender can: one over 10 minutes old, or a copy within 10 minutes, runs nothing): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
+else, with `X-Laki-Timestamp` and `X-Laki-Id` if the sender can: one over 10 minutes old, or a copy within 10 minutes, runs nothing;
+or, better, `X-Laki-Timestamp` and `X-Laki-Signature: sha256=<hex>`, the HMAC-SHA256 of the timestamp, a dot and the body with the
+secret, so the secret never travels: *Signed only* on the hook then refuses the key alone): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
 server of their own, never Laki's; *Expose to the internet* puts it, and only it, on a Cloudflare quick tunnel (its
 address changes when it starts again) or Tailscale Funnel. Their text is someone else's: put it in a prompt as quoted
 context, and a run they start can't run commands, webhooks, extensions or an agent in bypass permissions. The

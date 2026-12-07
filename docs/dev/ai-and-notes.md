@@ -165,6 +165,14 @@ Swift engine's arguments after the locale); its `term = heard as` lines join the
 words and names your prompts use twice or more (`vocabSuggest`). `voice.aiFix`: `voiceAi`, one `aiComplete` call with
 the transcript and the terms, kept only when its length stays near the heard one's.
 
+Settings › Voice › Engine *On this Mac: Whisper* (`voiceLocal.ts`): a recording written down by a Whisper here, never a
+network call: whisper.cpp's `whisper-cli` (or `whisper-cpp`) or `mlx_whisper`, found on the PATH (Homebrew's and
+`~/.local/bin` too), or the one `voice.localCmd` names, by its name only (`LOCAL_BIN`: a setting never runs another
+program); a whisper.cpp model from `voice.localModel`, else the first `ggml-*.bin` in the usual folders. `voiceLocalFind`
+is what Settings shows (the program, its model, or what's missing); `voiceLocalText` runs it by `execFile` (no shell, at
+most `LOCAL_WAIT`, 2 minutes) on a temp file of its own (0600, in a 0700 folder, gone in `finally`), and its text is then
+cleaned as Cloud's is (ai.ts `voiceText`: fillers, your words).
+
 ### Specs & Brainstorms
 
 On unless `settings.specs` is false (`shared/types.ts` `specsOn`, Settings › General › *Pages*; kept by `uiReset`,

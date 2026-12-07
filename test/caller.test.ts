@@ -10,10 +10,12 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { procParent, procPeer } from '../src/daemon/peer.ts'
 import { spawn } from 'node:child_process'
-import { connect, fresh, pty, seen, sleep, until } from './helpers.ts'
+import { connect, fresh, pty, seen, sleep, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test("M5: an agent's call is its tab's with Origin: app://laki too; answers, keys into an ask and remote access aren't an agent's; another workspace's terminal asks; one that can't be found is refused", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const tab = (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id), 'its agent')).id
@@ -124,7 +126,7 @@ test("M5: an agent's call is its tab's with Origin: app://laki too; answers, key
 // N14: a from the RPC says ('' too) never covers the caller found by its process: an agent's new workspace is still an
 // agent's (no command of its own, none that never asks). N15: a project's config, trust and memory list are yours
 test("N14, N15: an agent's from: '' starts nothing that never asks; a project's scripts, trust and memory list aren't an agent's to change", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await rig.rpc('settingsSet', { presets: [{ name: 'claude', agent: 'claude' }, { name: 'yolo', agent: 'claude', perm: 'bypassPermissions' }] })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
@@ -175,7 +177,7 @@ test("N14, N15: an agent's from: '' starts nothing that never asks; a project's 
 // #1: an agent's laki send into a terminal it opened ran as you (the terminal's process isn't an agent's): its own
 // workspace's terminal is now the agent's for what runs there, another workspace's is refused; yours works and gives it back
 test("#1: a command an agent sends into a terminal is the agent's, another workspace's terminal is refused; yours runs as you", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', local: true })
   const tab = (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id), 'its agent')).id
@@ -213,7 +215,7 @@ test("#1: a command an agent sends into a terminal is the agent's, another works
 // #14: a CLI that double-forks out of its tab (and drops its env) was yours; an agent under a wrapper in a shell tab
 // counted only if the 2 s scan saw it in front, with a window; an agent's flowRevert, rm and restore trusted it as yours
 test("#14: a double fork is its tab's by its terminal; a shell tab's agent under a wrapper, no window, is an agent; an agent's revert, rm and restore of a workflow are its own", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', local: true })
   const tab = (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id), 'its agent')).id
@@ -290,7 +292,7 @@ test("M5 on Linux: the caller's process by /proc (its socket's inode among a pro
 // worktrees too, and an update when idle while the user's Update delay holds it; importing worktrees too (a delete removes their folder); a tab's state comes from its
 // own agent: with its start's key (LAKI_HOOK), else from that tab's process or none (yours, this test's)
 test("an agent can't set When everything is done or its like, import worktrees, or report another tab's state", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   // a regression mustn't sleep this Mac: the rig's own pmset and osascript first on PATH
   for (const b of ['pmset', 'osascript']) writeFileSync(join(rig.home, 'bin', b), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -371,7 +373,7 @@ test("an agent can't set When everything is done or its like, import worktrees, 
 })
 
 test("S12: an agent tab's token says who calls, from any process; the daemon's own from no tab is you; a start that ended is refused; a sandboxed claude can't read daemon.json", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', local: true })
   const tab = (await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id), 'its agent')).id

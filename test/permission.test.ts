@@ -9,8 +9,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { alwaysOf, argsOf, diffCounts, lineDiff, optLabel, permDiff, permOf, permVerb } from '../src/shared/ask.ts'
 import { argsBody, noteWhole } from '../src/renderer/src/text.ts'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
 import { priorOf } from '../src/shared/conn.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const fx = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', `permission-${name}.json`), 'utf8'))
 
@@ -99,7 +101,7 @@ test("priorOf: a Write's file as it is, only a plain one in its workspace; a new
 })
 
 test('a PermissionRequest: the ask names the tool, what and rule; laki hook prints nothing; the next turn clears them', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const proj = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude' })
   const tab = await rig.tab(ws.id)
@@ -139,7 +141,7 @@ test("a PermissionRequest's phone push: the command in the body, a token in it m
   }).listen(0)
   t.after(() => server.close())
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/topic`
-  const rig = await fresh(t)
+  const rig = await world(t)
   const proj = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: proj.id, preset: 'claude' })
   const tab = await rig.tab(ws.id)

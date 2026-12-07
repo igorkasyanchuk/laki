@@ -9,7 +9,7 @@ import { Backdrop } from './Backdrop'
 import { BrowserPane } from './Browser'
 import { BranchStrip, CheckStrip, GitOpStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
 import { Glyph as ExtGlyph, inWs, status as extStatus, WidgetBody, WidgetPanel } from './Widgets'
-import { edited, type FileContent, FilePreview, fileNoteText, type FilesRoot, SidePanel } from './SidePanel'
+import { type DbRows, edited, type FileContent, FilePreview, fileNoteText, type FilesRoot, SidePanel } from './SidePanel'
 import type { ReviewNote } from '../../shared/reviewNotes'
 import { Glyph, rollup } from './Glyph'
 import { ask, choose, Icon, IconButton } from './ui'
@@ -281,7 +281,7 @@ export function bodyOf(app: AppCtx) {
               path={previewed.path}
               line={previewed.line}
               load={() => api.call<FileContent>('fileRead', { ws: ws.id, path: previewed.path, storage: previewed.storage, media: true })}
-              db={hasCap(view, 'file.db') ? q => api.call('dbRead', { ws: ws.id, path: previewed.path, storage: previewed.storage, ...q }) : undefined}
+              db={hasCap(view, 'file.db') ? q => api.call<DbRows>('dbRead', { ws: ws.id, path: previewed.path, storage: previewed.storage, ...q }) : undefined}
               onOpen={() => (previewed.storage ? panelApi(ws).artifacts?.open(previewed.path) : panelApi(ws).openFile(previewed.path))}
               onDefault={() => openIn('default', { ws: ws.id, file: previewed.path, storage: previewed.storage })}
               onEditor={previewed.storage ? () => openIn('editor', { ws: ws.id, file: previewed.path, storage: true }) : undefined}

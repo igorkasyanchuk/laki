@@ -5,12 +5,14 @@ import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, sleep, until } from './helpers.ts'
+import { fresh, sleep, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const find = async (rig: any, id: string) => ((await rig.rpc('state')).widgets ?? []).find((w: any) => w.id === id)
 
 test('sources: static, file and URL, each JSON or { text }; its fetch again; widget.json says the first', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const make = (id: string, m: object) => {
     mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
     writeFileSync(join(rig.data, 'widgets', id, 'widget.json'), JSON.stringify(m))
@@ -95,7 +97,7 @@ test('sources: static, file and URL, each JSON or { text }; its fetch again; wid
 })
 
 test('an AI source: the agent of Settings › Extensions (or its own profile) answers its prompt, its last json block the data', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const dir = join(rig.data, 'widgets', 'slack')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'widget.json'), JSON.stringify({ name: 'Slack', config: { channel: 'eng' }, source: { kind: 'ai', prompt: 'Sum up #{{config.channel}}', tools: 'mcp__slack, WebFetch' }, sample: { text: 'two decisions' }, ui: { type: 'text', value: '{{text}}|{{tools}}|{{account}}' } }))
@@ -184,7 +186,7 @@ test("an AI source's agent asks for a tool it may not use: the app's dialog; Alw
 })
 
 test("an extension's name: written in its widget.json from the page", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const dir = join(rig.data, 'widgets', 'notes')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'widget.json'), JSON.stringify({ name: 'Notes', source: { kind: 'static', text: '{"a":1}' }, ui: { type: 'text', value: '{{a}}' } }))
@@ -197,7 +199,7 @@ test("an extension's name: written in its widget.json from the page", async t =>
 })
 
 test("an agent's run stops: Resources' Stop, turned off, deleted; a stopped fetch keeps its last data", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const dir = join(rig.data, 'widgets', 'slow')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'widget.json'), JSON.stringify({ name: 'Slow', source: { kind: 'ai', prompt: 'quick' }, sample: { text: 'x' }, ui: { type: 'text', value: '{{text}}' }, actions: { wait: { ai: 'slow action' } } }))
@@ -245,7 +247,7 @@ test("an agent's run stops: Resources' Stop, turned off, deleted; a stopped fetc
 })
 
 test('AI actions answer in a dialog, a toast or new data; notify posts what its data says, once each time it reads anew', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const app = await rig.connect()
   t.after(() => app.ws.close())
   const dir = join(rig.data, 'widgets', 'acts')
@@ -326,7 +328,7 @@ test("#6: an ask for an extension with no run is refused, no dialog; after its s
 // #8: an agent could steer an AI source's prompt (run with your allowed tools), a file's path, a URL or an AI action's
 // prompt through the settings they read ({{config.x}}): those are yours; a setting nothing reads still changes
 test("#8: an agent's change to a setting a source or an AI action's prompt reads is refused; one nothing reads goes", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const dir = join(rig.data, 'widgets', 'sum')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'widget.json'), JSON.stringify({

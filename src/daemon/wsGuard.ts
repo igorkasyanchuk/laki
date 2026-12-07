@@ -2,8 +2,9 @@
 // e2e-salts.json) and an address's failed ones (sealedFailed); a refused WebSocket logged once a minute (refusedWs, L15);
 // paired devices' sockets (devSocks, closed as revoked), a passkey device's lock (D6: lock, unlocked, idleLock, lockOk),
 // remote access's sockets (farSocks, closed as it stops). main.ts' upgrade and /rpc keep the checks themselves
+import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readJson, writeAtomic } from '../shared/conn.ts'
+import { writeAtomic } from '../shared/conn.ts'
 import { noticesTo } from './alerts.ts'
 import * as core from './core.ts'
 import { dir } from './dir.ts'
@@ -19,18 +20,61 @@ const log = (...a: unknown[]) => core.log(...a)
 // call opened with the page's key and its at passed (saltKeep): the tunnel sees the bearer and this header, and junk
 // from it never fills the map. While its body streams it's reserved (saltsBusy): two copies in flight can't both pass.
 // None younger than 2 × SEALED_AGE is dropped: full, a call is refused (503). A restart forgets none: they're kept in
-// <data>/e2e-salts.json (0600). Not "refuse an at before this daemon's start": a phone whose clock is a minute behind
-// would be refused for a minute after every start
+// <data>/e2e-salts.json (0600), a line `<salt> <ms>` appended for each (a call costs one short write, not the whole map);
+// compacted (rewritten whole, the old ones out) as the daemon starts, every COMPACT_MS and each COMPACT_LINES appends.
+// The file of before (one JSON object) is read too, and rewritten as lines at the start. Not "refuse an at before this
+// daemon's start": a phone whose clock is a minute behind would be refused for a minute after every start
 export const SEALED_AGE = 300e3
 const SALTS_MAX = 20000
 const SALTS_FILE = join(dir, 'e2e-salts.json')
-const saltsSeen = new Map<string, number>(
-  Object.entries((readJson<Record<string, number>>(SALTS_FILE) ?? {}) as Record<string, unknown>)
-    .filter((e): e is [string, number] => typeof e[1] === 'number' && Date.now() - e[1] <= 2 * SEALED_AGE)
-    .sort((a, b) => a[1] - b[1]), // oldest first, as saltKeep drops them
-)
+const COMPACT_MS = 600e3
+const COMPACT_LINES = 1000
+// the file's salts, oldest first; only whole lines (one cut short by a crash is no salt: its call never ran). clean:
+// lines can be appended to it as it is (empty, or every line ended), not a JSON object or a line cut short
+function saltsRead(text: string, now = Date.now()): { seen: [string, number][]; clean: boolean } {
+  const got = new Map<string, number>()
+  if (text.startsWith('{')) {
+    try {
+      for (const [k, at] of Object.entries(JSON.parse(text) as Record<string, unknown>)) if (typeof at === 'number') got.set(k, at)
+    } catch {} // ponytail: a broken file of before forgets its salts, as readJson did
+  } else for (const l of text.split('\n').slice(0, -1)) (m => m && got.set(m[1], Number(m[2])))(/^(\S+) (\d+)$/.exec(l))
+  const seen = [...got].filter(e => now - e[1] <= 2 * SEALED_AGE).sort((a, b) => a[1] - b[1])
+  return { seen, clean: text === '' || (!text.startsWith('{') && text.endsWith('\n')) }
+}
+const saltsText = (() => {
+  try {
+    return readFileSync(SALTS_FILE, 'utf8')
+  } catch {
+    return ''
+  }
+})()
+const loaded = saltsRead(saltsText)
+const saltsSeen = new Map<string, number>(loaded.seen) // oldest first, as saltKeep drops them
 export const saltsBusy = new Set<string>()
 let saltsUnkept = false // the last write failed: said once in daemon.log
+let appended = loaded.clean ? 0 : -1 // lines since the last compaction; -1: the file must be rewritten before a line goes on it
+const saltsPrune = (now: number) => {
+  for (const [k, at] of saltsSeen) if (now - at > 2 * SEALED_AGE) saltsSeen.delete(k)
+  else break // oldest first: the rest are newer
+}
+// the whole file again: the live salts only, a line each. writeAtomic: a failure leaves the file as it was
+function saltsCompact(now = Date.now()) {
+  saltsPrune(now)
+  writeAtomic(SALTS_FILE, [...saltsSeen].map(([k, at]) => `${k} ${at}\n`).join(''), 0o600)
+  appended = 0
+}
+// the tick's: nothing appended and none to drop, nothing written
+const compactTry = (always = false) => {
+  const oldest = saltsSeen.values().next().value
+  if (!always && appended === 0 && (oldest === undefined || Date.now() - oldest <= 2 * SEALED_AGE)) return
+  try {
+    saltsCompact()
+  } catch (e) {
+    log(`e2e salts not compacted: ${(e as Error).message}`) // the file as it was; appended -1 still makes the next call rewrite it first
+  }
+}
+if (saltsText) compactTry(true) // no file yet: the first call makes it
+ticks.register('saltsCompact', COMPACT_MS, () => compactTry(), { unref: true })
 // kept by its bytes' own spelling: the 22nd character's low 4 bits aren't the salt's, so 16 spellings decode to one salt
 export function saltOf(s: unknown): { h: string; b: Buffer } | undefined {
   if (typeof s !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(s)) return undefined
@@ -45,15 +89,16 @@ export function saltOf(s: unknown): { h: string; b: Buffer } | undefined {
 // replay of the call would run again)
 export function saltKeep(h: string): string {
   const now = Date.now()
-  for (const [k, at] of saltsSeen) if (now - at > 2 * SEALED_AGE) saltsSeen.delete(k)
-  else break // oldest first: the rest are newer
+  saltsPrune(now)
   if (saltsSeen.size >= SALTS_MAX) return 'too many sealed calls in the last 10 minutes: try again in a few'
   saltsSeen.set(h, now)
   saltsBusy.delete(h)
   try {
-    writeAtomic(SALTS_FILE, JSON.stringify(Object.fromEntries(saltsSeen)), 0o600)
+    if (appended < 0 || appended >= COMPACT_LINES) saltsCompact(now) // this salt in it
+    else appendFileSync(SALTS_FILE, `${h} ${now}\n`, { mode: 0o600 }), appended++
     saltsUnkept = false
   } catch (e) {
+    appended = -1 // a line maybe cut short: the next one rewrites the file first
     saltsSeen.delete(h) // not kept: the same call may come again once the file can be written
     if (!saltsUnkept) log(`e2e salts not kept: ${(e as Error).message}: sealed calls refused till a write works`) // once till then
     saltsUnkept = true

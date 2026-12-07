@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('Import chats: Claude Code and Codex sessions run in the project outside Laki, each a tab that resumes it', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const dir = realpathSync(rig.repo)
   // claude's: its folder's name every other character a dash; the first prompt you typed (not a command's noise)
@@ -33,7 +35,7 @@ test('Import chats: Claude Code and Codex sessions run in the project outside La
 })
 
 test("Side chat: a Claude Code tab's chat forked once, then that fork goes on; its own chat untouched", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'fix the cart total' })
   const tab = await until(async () => (x => x?.resumeId && x)((await rig.rpc('state')).tabs.find((x: any) => x.workspace === ws.id && x.kind === 'agent')), 'its chat id')

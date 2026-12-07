@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { WS_TRASH_DAYS, TRASH_FAILED, voiceRecords, type AchievementsKept, type Agent, AGENT_NAMES, aiOn, type Annotations, type Blame, flowsOn as flowsOnIn, type Gate, type GateHeld, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type RunScript, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { voiceRecords, type AchievementsKept, type Agent, AGENT_NAMES, aiOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -10,12 +10,10 @@ import { Outbox } from './OutboxStrip'
 import { api, bridge, daemonBase, type Msg, notify, openExternal, reportView, setQuiet } from './api'
 import { usePanelHost } from './panelWin'
 import { setSecretHint } from './secretHint'
-import type { Walk } from '../../shared/walk'
 import { maskSecrets } from '../../shared/secrets'
 import { DOCK_ICONS, dockPng } from './dock'
-import type { ReviewApi, Talk } from './FullReview'
 import { ago, ciText, prState, REVIEW, showAvatars } from './Info'
-import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, VIEWED } from './panels'
+import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand } from './panels'
 import type { AppInfo, SkillInfo } from './Settings'
 import { designTraits, FONT_SIZE, isSection, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './Picker'
@@ -43,18 +41,18 @@ import { PhoneBar, useDrawerSwipe } from './Phone'
 import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, type RoleLayout, type RoleTab, type SavedLayout } from '../../shared/layout'
 import { parseLink } from './links'
 import { SideHandle, useTabDrag } from './Panes'
-import { actionMenu, type Changes, type Commits, edited, ghIssueOf, type FileContent, type FileList, type IssueView, type PanelApi, type PanelTab, PANEL_WIDTH, type PRFiles, type Thread } from './SidePanel'
-import { actionsFor, applySuggestions, forgeName, hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, pendingWords, prNo, rmVerdict, type RunAction, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
+import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
+import { hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, pendingWords, prNo, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, paintTheme, css, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { type ShownPop, type ShownWin, useNotices } from './Shown'
 import { type AgentUsage, USAGE_AGENTS } from './Usage'
 import { menuModel } from './menuModel'
 import { SNAP_KEY, snapOf, snapshotOf } from './snapshot'
-import { ask, AskHost, askText, choose, copyImage, useKept, type Fact, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag, type Verdict } from './ui'
+import { ask, AskHost, askText, choose, copyImage, useKept, HOTKEY, Icon, keep as store, setBadges, keyTip, load, type MenuItem, morph, pageMorph, springClose, moveId, moveIds, ON, QUICK_KEY, SHOT_KEY, StaleDaemon, TAB_COLORS, TALK_KEY, TELL_KEY, tipKeys, Tips, Toasts, unchoose, useMenu, useRowDrag } from './ui'
 import { away as awayNow } from './motion'
 import { emojiOf } from '../../shared/icons'
-import { type Action, type AppBase, type AppCtx, appIcon, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, SCRIPT_ICONS, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
+import { type Action, type AppBase, type AppCtx, appIcon, clip, type Dialog, EDITOR_IDS, type Find, flowsOf, MINUTES, type News, notesOf, type Opened, PAGE_WORDS, type Place, type RailKind, settingsOf, span, specsOf, type Timer, TIMER_THEN, type Watch, type Where, wsName } from './appCtx'
 import { menusOf } from './menus'
 import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
@@ -66,6 +64,9 @@ import { statusBarOf } from './StatusBar'
 import { mainOf } from './MainArea'
 import { chromeOf, WinButtons } from './Chrome'
 import { wsActionsOf } from './WsActions'
+import { wsRemoveOf } from './WsRemove'
+import { panelApisOf } from './PanelApis'
+import { runMenuOf } from './RunMenu'
 import { widgetsOf } from './AppWidgets'
 import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
@@ -78,7 +79,6 @@ const FIXED_PAGE = '.page-body:has(> :is(.desk-tabs, .desk-grid, .desk-empty, .w
 
 
 // Run ▾'s project scripts besides run (RUN_SCRIPTS)
-const SCRIPT_LABELS: Record<RunScript, string> = { test: 'Test', lint: 'Lint', format: 'Format', deploy: 'Deploy…' }
 // Q11: the talk key's selection in Laki's window (main's grabSelection runs it): the page's, else the shown terminal's
 const selFrom: { tab?: string } = {}
 Object.assign(window, { lakiSelection: () => (d => (d.trim() ? d : (selFrom.tab && xterms.get(selFrom.tab)?.getSelection()) || ''))(String(getSelection() ?? '')) })
@@ -89,8 +89,6 @@ const HISTORY_MAX = 25
 const NO_NEWS: News = { lines: [], more: 0, versions: [] }
 const ACH_QUIET = 10 * 60_000 // U2: an Unlocked toast at most this often
 
-const PICTURE = /\.(png|jpe?g|gif|webp|heic|tiff?|bmp)$/i // what Copy puts on the clipboard as a picture (main's PICS)
-const PLAIN = /\.(md|markdown|txt|log|json|jsonl|ya?ml|toml|csv|tsv|xml|html?|css|svg|[cm]?[jt]sx?|py|rb|go|rs|sh|sql|diff|patch)$/i // Copy text: files that are text
 
 // a row's +/-: 1234 as 1.2k, 12345 as 12k
 
@@ -617,7 +615,7 @@ export function App() {
     if (then === 'pause') videoCommand('pauseVideo')
     else if (then === 'play') (setVideo(v => v && { ...v, min: false }), setSideOpen(true), videoCommand('playVideo'))
     else if (then === 'close') setVideo(null)
-    else if (then === 'command') call('tabNew', { ws: t.ws, preset: 'custom', cmd: t.cmd }).catch(() => {}) // a tab of its own, not focused: it closes when the command succeeds
+    else if (then === 'command') call('tabNew', { ws: t.ws ?? '', preset: 'custom', cmd: t.cmd }).catch(() => {}) // a tab of its own, not focused: it closes when the command succeeds
     const did = gone ? `: ${t.cmd} didn't run, its workspace is gone` : then === 'notify' ? '' : then === 'command' ? `: ran ${t.cmd}` : `: ${TIMER_THEN.find(x => x[0] === then)![1].toLowerCase()}`
     // Settings › Notifications › A timer ended: a sound and the app's dialog (Again starts the same one over), or a notification
     const s = viewRef.current?.settings
@@ -1230,31 +1228,6 @@ export function App() {
     if (ts.length === 1 && (ts[0].kind === 'agent' || ts[0].kind === 'shell') && kb.reopenTab && !last) toast(`Closed ${ts[0].name} · ${keyShow(kb.reopenTab)} brings it back`)
   }
   // ⇧⌘T, the + menu's Recently closed: a tab you closed back in its workspace, its chat resumed (the newest, or index's)
-  // U8: Stop all agents (⌘K, the File menu, a key of yours): the turns under way named, asked once, then each gets Esc
-  const stopAllAsk = async () => {
-    const v = viewRef.current
-    const at = v?.tabs.filter(t => t.kind === 'agent' && t.status === 'running') ?? []
-    if (!at.length) return toast('No agent is at work')
-    const names = at.map(t => `${v!.workspaces.find(w => w.id === t.workspace)?.name ?? t.workspace} · ${t.name}`)
-    if (!(await ask(`Stop ${at.length === 1 ? 'the agent' : `all ${at.length} agents`} at work?`, { text: `${names.slice(0, 8).join(', ')}${names.length > 8 ? ` and ${names.length - 8} more` : ''}. Each gets its interrupt key (Esc): nothing is closed, its chat stays. What's queued for one waits for its Resume queue.`, ok: 'Stop all', danger: true }))) return
-    const r = await call<{ stopped: string[] }>('stopAll', {}).catch(() => undefined) // call's toast said why
-    if (r) toast(`Stopped ${r.stopped.length} of ${at.length}`)
-  }
-  // F8: the base merged in (clean), or its agent asked to (conflicts): the status bar's ↓n and the Ship sheet's Update
-  const updateWs = (w: WorkspaceView) => call<{ merged?: boolean; told?: boolean }>('wsUpdate', { ws: w.id }).then(r => (toast(r.merged ? `Merged ${w.base} in` : 'Its agent merges it in and resolves the conflicts'), r))
-  // the status bar's ↓n: updateWs, or a rebase, which asks first when the branch is pushed (a force push would follow, yours to do)
-  const behindMenu = (w: WorkspaceView): MenuItem[] => [
-    { head: `${w.stat?.behind} behind ${w.base}` },
-    { label: w.stat?.clean !== false ? `Update: merge ${w.base} in` : `Update: ask the agent to merge ${w.base} in (conflicts)`, icon: 'gitCompare', run: () => void updateWs(w).catch(() => {}) },
-    {
-      label: `Rebase onto ${w.base}…`,
-      icon: 'fork',
-      run: async () => {
-        if (w.pr && !(await ask(`Rebase ${w.branch}?`, { text: `It has a PR (#${w.pr.number}): after a rebase the branch needs a force push, which Laki never does for you.`, ok: 'Rebase' }))) return
-        await call('wsUpdate', { ws: w.id, how: 'rebase' }).then(() => toast(`Rebased onto ${w.base}`)).catch(() => {})
-      },
-    },
-  ]
   const reopenTab = async (w = ws, index?: number) => {
     if (!w) return
     if (!w.closed?.length) return toast('No closed tab to bring back here')
@@ -1284,126 +1257,10 @@ export function App() {
 
   // while f runs, the rows of ids say what's happening (archiving, deleting: a worktree takes a moment to go)
   const [checking, setChecking] = useState<string>() // `<step>:<ws>`: its gates run (gated)
-  const busyWith = async <T,>(ids: string[], what: string, f: () => Promise<T>) => {
-    setGoing(g => ({ ...g, ...Object.fromEntries(ids.map(id => [id, what])) }))
-    try {
-      return await f()
-    } finally {
-      setGoing(g => Object.fromEntries(Object.entries(g).filter(([id]) => !ids.includes(id))))
-    }
-  }
-  // what Delete takes with it, said first, a line each: where it is, uncommitted files, commits not pushed, its PR, agents
-  // at work, servers, the storage folder's files; the daemon's git counts (wsPeek) are waited for 1.5 s at most
-  type Peek = { dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[] }
-  // and what git status doesn't count (the daemon's `unsaved`): uncommitted work inside a submodule, ignored files your
-  // checkout hasn't got the same. Archive's second question (wsArchive's { dirty }) lists them too
-  const few = (a: string[]) => `${a.slice(0, 3).join(', ')}${a.length > 3 ? ` and ${a.length - 3} more` : ''}`
-  const peekFacts = (pk: Peek, kept = false): Fact[] => [
-    ...(pk.subs ? [{ label: 'Submodules', icon: 'gitBranch', tone: kept ? 'warn' : 'bad', value: `${few(pk.subs)}: uncommitted work, ${kept ? 'kept in the stopped codespace' : 'lost'}` } as Fact] : []),
-    ...(pk.ignored ? [{ label: 'Ignored files', icon: 'files', tone: kept ? 'warn' : 'bad', value: `${few(pk.ignored)}: not in your checkout, ${kept ? 'kept in the stopped codespace' : 'lost'}` } as Fact] : []),
-  ]
-  const peekWs = async (w: WorkspaceView): Promise<Peek> => (hasCap(view, 'ws.peek') ? await Promise.race([api.call<Peek>('wsPeek', { id: w.id }).catch(() => ({})), new Promise<Peek>(r => setTimeout(() => r({}), 1500))]) : {})
-  // archive: the same, but the storage folder stays (archive keeps it), and a codespace is stopped, its files kept.
-  // Each line's icon is tinted by what it means for you (green: nothing lost, amber: mind it, red: lost), the PR's state
-  // is a pill, and the verdict over them sums it up: Safe to delete (merged, or nothing of its own), else what to check
-  const rmFacts = async (w: WorkspaceView, archive = false, pk?: Peek): Promise<{ facts: Fact[]; verdict?: Verdict }> => {
-    pk ??= await peekWs(w)
-    const cs = w.codespace !== undefined
-    const stops = archive && cs // what's in it stays
-    const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
-    const tabs = view?.tabs.filter(t => t.workspace === w.id && t.status !== 'exited') ?? []
-    const busy = tabs.filter(t => t.kind === 'agent' && (t.status === 'running' || t.status === 'waiting'))
-    const pr = w.pr
-    const merged = pr?.state === 'MERGED'
-    const open = !!pr && !merged && pr.state !== 'CLOSED'
-    const keptArts = archive || view?.settings?.keepStorage !== false // C5: kept, unless Also delete its artifacts (below)
-    // a local worktree's uncommitted files and unpushed commits: kept that many days to undo (wsTrash.ts); a host's or a codespace's go
-    const trash = !archive && w.kind === 'worktree' && hasCap(view, 'ws.trash') ? (view?.settings?.wsTrashDays ?? WS_TRASH_DAYS) : 0
-    const away = !!w.host || cs
-    const facts: Fact[] = [{ label: 'Project', icon: 'folder', value: view?.projects.find(p => p.id === w.project)?.name ?? '' }]
-    if (w.kind === 'worktree') facts.push({ label: 'Branch', icon: 'gitBranch', value: `${w.branch} → ${w.base} (${cs && !stops ? 'only what was pushed stays' : 'stays'})` })
-    facts.push(cs ? { label: 'Codespace', icon: 'cloud', value: `${w.codespace || '(being made)'}: ${stops ? 'stopped, its files kept' : 'deleted on GitHub'}` } : { label: 'Folder', icon: 'folderOpen', value: `${w.host ? `${w.host}:` : ''}${shortPath(w.path)}${w.kind === 'worktree' ? ' (removed)' : ' (stays)'}` })
-    const kept = trash && !away ? `kept ${trash} days: Undo, or Settings › Resources › Deleted workspaces` : ''
-    if (pk.dirty !== undefined) facts.push({ label: 'Changes', icon: 'changes', tone: pk.dirty ? (stops || kept ? 'warn' : 'bad') : 'ok', value: pk.dirty ? `${n(pk.dirty, 'uncommitted file')}${pk.files?.length ? ` (${few(pk.files)})` : ''}: ${stops ? 'kept in the stopped codespace' : kept || 'lost'}` : 'none uncommitted' })
-    if (trash && away && (pk.dirty || pk.unpushed)) facts.push({ label: 'Not kept', icon: 'trash', tone: 'warn', value: `${w.host ? `on ${w.host}` : 'in a codespace'}: nothing goes to Deleted workspaces, there's no Undo` })
-    facts.push(...peekFacts(pk, stops))
-    if (pk.ahead) facts.push({ label: 'Commits', icon: 'gitCommit', tone: pk.unpushed ? 'warn' : 'ok', value: `${n(pk.ahead, 'commit')} not in ${w.base}${pk.unpushed ? `, ${pk.unpushed} not pushed` : ', all pushed'} (on the branch)` })
-    if (pr) facts.push({ label: pr.forge === 'gitlab' ? 'MR' : 'PR', icon: merged ? 'gitMerge' : 'pr', pr: prState(pr), chip: merged ? 'Merged' : pr.draft && open ? 'Draft' : open ? 'Open' : 'Closed', value: `${prNo(pr)}${pr.title ? ` · ${pr.title}` : ''} (stays on ${forgeName(pr)})` })
-    if (pr?.author) facts.push({ label: 'Author', icon: 'user', value: `${pr.author}${pr.mine ? ' (you)' : ''}` })
-    facts.push({ label: 'Tabs', icon: 'terminal', tone: busy.length ? 'warn' : undefined, value: tabs.length ? `${n(tabs.length, 'tab')}${busy.length ? `, ${busy.length} agent${busy.length === 1 ? '' : 's'} at work: stopped` : ''}` : 'none' })
-    if (w.ports.length) facts.push({ label: 'Servers', icon: 'server', value: `${w.ports.map(p => `:${p}`).join(', ')}: stopped` })
-    if (w.artifacts) facts.push({ label: 'Artifacts', icon: 'files', tone: keptArts ? undefined : 'warn', value: `${n(w.artifacts, 'file')}${archive ? ' (kept)' : keptArts ? ' (kept in Artifacts of deleted workspaces, unless you tick below)' : ': deleted'}` })
-    // stacked (daemon/stack.ts): what's on top of it keeps its branch as base; asked about here, before it goes
-    const kids = view?.workspaces.filter(x => x.parent === w.id && !x.archived) ?? []
-    if (kids.length) facts.push({ label: 'On top of it', icon: 'gitBranch', tone: 'warn', value: `${kids.map(wsName).join(', ')}: ${kids.length === 1 ? 'its' : 'their'} base stays ${w.branch} (keep the branch for them)` })
-    facts.push({ label: 'Created', icon: 'clock', value: ago(w.created) })
-    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
-    return { facts, verdict }
-  }
-  const rmWs = async (w: WorkspaceView) => {
-    // C5: its artifacts are kept (Settings › Resources › Artifacts of deleted workspaces) unless this is ticked
-    const drop = w.artifacts && view?.settings?.keepStorage !== false ? { label: `Also delete its ${w.artifacts === 1 ? 'artifact' : `${w.artifacts} artifacts`}`, on: false } : undefined
-    const { facts, verdict } = await rmFacts(w)
-    if ((await choose(`Delete ${wsName(w)}?`, `Its tabs stop${w.kind === 'worktree' ? ', the worktree is removed (the branch stays)' : ''}.`, [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }], drop, undefined, facts, verdict)) !== 1) return
-    const rm = (allowLose?: true) => busyWith([w.id], 'deleting', () => call<{ trashed?: boolean } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined)))
-    let r = await rm()
-    // git couldn't keep its work in the trash (wsTrash.ts): nothing was deleted; gone for good only on a second yes
-    if (r === 'trash') r = (await ask(`Delete ${wsName(w)} without the trash?`, { text: "Its uncommitted files and unpushed commits couldn't be kept (the toast says why): deleted now, they're gone for good.", ok: 'Delete anyway', danger: true })) ? await rm(true) : undefined
-    if (!r || r === 'trash') return // the toast says why
-    // kept in the trash (wsTrash.ts): Undo makes it again, its files and commits back
-    done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}`, r.trashed ? () => void call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`), () => {}) : undefined)
-  }
-  // a terminal closes as a tab does: asked only while something runs in it (an agent, a command, a server) or it keeps artifacts
-  const closeTerm = async (w: WorkspaceView) => {
-    const busy = w.ports.length > 0 || (!!w.artifacts && view?.settings?.keepStorage === false) || (view?.tabs ?? []).some(t => t.workspace === w.id && t.status !== 'exited' && (t.kind === 'agent' || t.status === 'running' || !!t.runs))
-    if (busy && !(await ask(`Close ${wsName(w)}?`, { text: 'What runs in it stops.', ...(await rmFacts(w)), ok: 'Close', danger: true }))) return
-    if (!(await busyWith([w.id], 'closing', () => call('wsRm', { id: w.id }).then(() => true, () => false)))) return
-    done(`Closed ${wsName(w)}`)
-  }
-  const rmItem = (w: WorkspaceView): MenuItem => (isTerm(w) ? { label: 'Close terminal', icon: 'x', key: 'x', danger: true, tip: 'Ends its shells and removes it', run: () => closeTerm(w) } : { label: 'Delete workspace', icon: 'trash', key: 'd', danger: true, tip: w.kind === 'worktree' ? 'Removes it and its worktree; its branch stays' : 'Removes it from Laki; its folder stays', run: () => rmWs(w) })
-  // an extension's gates on a ship, a merge or an archive: Checking… on its button while they run (checking: the step and
-  // workspace; an archive's row says it, busyWith); a hold says what held it, each by its icon, then Do it anyway (asked
-  // first) or the agent's fix, shown to change first. f(force) makes the call; undefined: failed (the toast says), or not done
-  const gatesOn = (step: Gate, w?: WorkspaceView) => (view?.widgets ?? []).some(x => x.on && x.gates?.includes(step) && (!x.project || x.project === w?.project)) // a repo's: its project's only
-  const gated = async <T,>(w: WorkspaceView, step: Gate, f: (force?: boolean) => Promise<T>): Promise<T | undefined> => {
-    const key = `${step}:${w.id}`
-    const on = gatesOn(step, w)
-    if (on) setChecking(key)
-    const r = await f().finally(() => on && setChecking(c => (c === key ? undefined : c)))
-    const held = (r as { held?: GateHeld[] } | null | undefined)?.held
-    if (!held) return r
-    const fix = held.flatMap(h => (h.fix ? [h.fix] : [])).join('\n\n')
-    const agent = !!fix && (view?.tabs ?? []).some(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')
-    const words = { ship: 'shipped', merge: 'merged', archive: 'archived', tool: 'run' }[step]
-    const n = await choose(`Not ${words}`, undefined, [{ label: 'Cancel' }, ...(agent ? [{ label: 'Ask the agent to fix it', primary: true }] : []), { label: 'Do it anyway', danger: true }], undefined, undefined, held.map(h => ({ icon: h.icon, label: h.name, value: h.why })))
-    if (agent && n === 1) {
-      const text = await askText('Ask the agent to fix it', { text: `To ${wsName(w)}'s agent, once it's free. Change it as you like.`, value: fix, multi: true, ok: 'Send' })
-      return void (text?.trim() && call('send', { target: w.id, text, whenIdle: true }).then(() => toast('Sent to the agent'), () => {}))
-    }
-    if (n !== (agent ? 2 : 1)) return
-    if (!(await ask(`${{ ship: 'Ship', merge: 'Merge', archive: 'Archive', tool: 'Run' }[step]} ${wsName(w)} anyway?`, { text: `Past what ${held.map(h => h.name).join(', ')} said.`, ok: 'Do it anyway', danger: true }))) return
-    return f(true)
-  }
-  // archive: asked first, with what goes (its uncommitted changes, with the worktree) and what stays; Undo brings it
-  // back. One that changed since it was asked is asked again. asked: the caller asked already (several at once)
-  const archive = async (w: WorkspaceView, asked = false) => {
-    const old = !hasCap(view, 'archive.dirty') // its daemon archives whatever is there
-    const pk: Peek = asked ? {} : await peekWs(w)
-    const cs = w.codespace !== undefined // its codespace stops, its files stay
-    const loses = !!(pk.dirty || pk.subs || pk.ignored)
-    if (!asked && !(await ask(`Archive ${wsName(w)}?`, { text: cs ? "Its tabs stop and its codespace stops; its files stay until GitHub deletes a stopped codespace (after 30 days by default). Restore it from the project's menu." : `Its tabs stop and the worktree is removed${loses ? ', with what is only in it' : ''}; the branch stays. Restore it from the project's menu.`, ...(await rmFacts(w, true, pk)), ok: 'Archive', danger: loses && !cs }))) return
-    let forced = false
-    const go = (ifClean: boolean) => (force?: boolean) => busyWith([w.id], gatesOn('archive', w) && !(forced ||= !!force) ? 'checking' : 'archiving', () => call<Peek & { held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean, force: forced }).catch(() => undefined))
-    const r: (Peek & { held?: GateHeld[] }) | null | undefined = old && asked ? { dirty: -1 } : await gated(w, 'archive', go(!old && !loses)) // what it was asked about goes
-    if (r === undefined) return // the toast says why, or it wasn't done
-    if (r?.dirty) {
-      const k = r.dirty - (r.subs?.length ?? 0) - (r.ignored?.length ?? 0) // wsArchive's count is all of them
-      const lost = k > 0 ? `${k} uncommitted ${k === 1 ? 'change goes' : 'changes go'} with the worktree` : r.dirty > 0 ? 'what is only in the worktree goes with it' : 'the worktree is removed'
-      if (!(await ask(`Archive ${wsName(w)}?`, { text: `Its tabs stop and ${lost} (the branch stays).`, facts: peekFacts(r), ok: 'Archive', danger: true }))) return
-      if ((await gated(w, 'archive', go(false))) === undefined) return
-    }
-    done(`Archived ${wsName(w)}`, () => restore(w.id))
-  }
+  // Delete, Close, Archive and their questions, gates, Stop all, Update (WsRemove.tsx); restore, isTerm: below, called later
+  const { archive, behindMenu, busyWith, gated, rmItem, rmWs, stopAllAsk, updateWs } = wsRemoveOf({
+    call, done, isTerm: w => isTerm(w), restore: id => restore(id), setChecking, setGoing, toast, view, viewNow: () => viewRef.current,
+  })
   useEffect(() => {
     if (!picked.length) return
     const f = (e: KeyboardEvent) => e.key === 'Escape' && !dialog && !document.querySelector('.menu, .overlay') /* a menu's or an ask's Esc is theirs */ && (e.preventDefault(), e.stopPropagation(), setPicked([]))
@@ -1428,11 +1285,6 @@ export function App() {
   const forkWs = (w: WorkspaceView) => call<WorkspaceView>('wsFork', { id: w.id }).then(x => showNew(x.id), () => {})
 
   const run = async () => ws && selectTab(await call<TabView>('run', { ws: ws.id }))
-  // a RUN_SCRIPTS one (Run ▾, ⌘K): its tab, the last one's replaced; deploy once you say so
-  const runScript = async (w: WorkspaceView, k: RunScript) => {
-    if (k === 'deploy' && !(await ask(`Deploy ${w.name ?? w.id}?`, { text: "Runs the project's deploy script in a deploy tab.", ok: 'Deploy' }))) return
-    call<TabView>('run', { ws: w.id, script: k }).then(selectTab, () => {})
-  }
   // the side panel in a window of its own (panelWin.ts): what it shows there, its asks for what only App does (this
   // window comes forward for their dialogs), and the panel back here once it closes
   const panelHost = usePanelHost(
@@ -1472,40 +1324,6 @@ export function App() {
   const devTab = ws ? view?.tabs.find(t => t.workspace === ws.id && t.kind === 'dev') : undefined
   const devRunning = !!devTab && devTab.status !== 'exited'
   const editScripts = () => project && setDialog({ settings: project.id, script: 'run', spot: 'Scripts' }) // opened at its Scripts, lit
-  // an action from Run ▾: a prompt to its agent's tab (queued while it works), a command to a shell (a new one if none)
-  const runAction = async (w: WorkspaceView, a: RunAction, tab?: string) => {
-    // a new tab goes in whole: the view doesn't have it yet. Any workspace's (a sidebar row's Run ›): not byId, the shown one's
-    const t = tab ? view?.tabs.find(x => x.id === tab) : await call<TabView>('tabNew', { ws: w.id, preset: 'shell' }).catch(() => null)
-    if (!t) return
-    selectTab(t)
-    const r = await call<{ queued?: number }>('send', { target: t.id, text: stamp(a.text, Date.now()), whenIdle: a.target !== 'shell', vars: true }).catch(() => null) // its {{HH:mm}}-style dates: now's; its {{branch}}…: the daemon's
-    if (r?.queued) toast(`${a.name}: queued for when the agent's turn ends`)
-  }
-  // Run ▾'s actions for a workspace (the sidebar's right click: any workspace's, its own tabs and project)
-  const actionItems = (w: WorkspaceView): MenuItem[] => {
-    const live = (view?.tabs ?? []).filter(t => t.workspace === w.id && t.status !== 'exited').map(t => ({ id: t.id, agent: t.kind === 'agent' ? t.preset : undefined, shell: t.kind === 'shell', busy: t.status !== 'idle' || !!t.runs }))
-    const cfg = view?.projects.find(p => p.id === w.project)?.config
-    return actionMenu(actionsFor(settings.actions, cfg?.actions, live, w.id === ws?.id ? tab?.id : undefined), id => view?.tabs.find(t => t.id === id)?.name, (a, t) => runAction(w, a, t))
-  }
-  // Run ▾: the toolbar's, and a sidebar row's right click (Run ›) for any workspace
-  const runMenu = (w = ws): MenuItem[] => {
-    if (!w) return []
-    const dev = view?.tabs.find(t => t.workspace === w.id && t.kind === 'dev')
-    const p = view?.projects.find(x => x.id === w.project)
-    const edit = () => p && setDialog({ settings: p.id, script: 'run', spot: 'Scripts' }) // opened at its Scripts, lit
-    return [
-      { label: dev ? 'Restart' : 'Run', icon: 'run', key: 'r', tip: w.run ? `Runs the project's run script in its own tab, $PORT set to ${w.port}${dev ? ': stopped first' : ''}` : 'No run script yet: set one in the project\'s settings', run: () => (w.run ? call<TabView>('run', { ws: w.id }).then(selectTab, () => {}) : edit()) },
-      ...(dev && dev.status !== 'exited' ? [{ label: 'Stop', icon: 'stop', key: 's', tip: 'Sends ⌃C to the run tab', run: () => api.send('input', { tab: dev.id, data: '\x03' }) } as MenuItem] : []),
-      ...(dev ? [{ label: 'Show the run tab', icon: 'terminal', key: 't', tip: 'Brings the run script\'s tab to the front', run: () => selectTab(dev.id) } as MenuItem] : []),
-      ...(w.scripts ?? []).map((k): MenuItem => ({ label: SCRIPT_LABELS[k], icon: SCRIPT_ICONS[k], tip: `Runs the project's ${k} script in a tab of its own`, run: () => runScript(w, k) })),
-      ...(w.noSetup && p?.hasSetup ? [{ label: 'Run the setup script', icon: 'terminal', sub: 'Made without it', tip: 'Runs the project\'s setup script here, as a new workspace would have',  run: () => call<TabView>('run', { ws: w.id, script: 'setup' }).then(selectTab, () => {}) } as MenuItem] : []), // its tab; the item goes
-      { label: `Open localhost:${w.port}`, icon: 'link', key: 'o', tip: `Opens this workspace's port (its $PORT) in your browser`, run: () => openPort(w.port) },
-      ...actionItems(w),
-      null,
-      { label: w.run || w.scripts?.length ? 'Edit scripts…' : 'Set a run script…', icon: 'pencil', key: 'e', tip: 'Opens the project\'s settings at Scripts: setup, run, teardown, test, lint, format, deploy', run: edit },
-      ...(p && !p.kind ? [{ label: 'Edit actions…', icon: 'pencil', tip: 'Opens the project\'s settings at Actions: saved prompts for an agent and commands for a shell, listed in this menu', run: () => setDialog({ settings: p.id, spot: 'Actions' }) } as MenuItem] : []),
-    ]
-  }
   // the file preview goes (closed, or another file shown): an unsaved edit only once you say so
   // a file in a tab of its own (one open already: in front, at the line asked for); its unsaved edit goes only once you say so
   const openFile = (f: Omit<Opened, 'n'>) => {
@@ -1609,140 +1427,6 @@ export function App() {
     if ((settings.fileClick === 'editor') !== other) return void call('openIn', { ws: w.id, app: 'editor', file: rel }).catch(() => {})
     panelApi(w).preview(rel, line)
   }
-  // Changes' Revert, a git action: always asked (a whole file, or what of it: a hunk, some lines), an agent at work there
-  // in the same question
-  const revertOk = async (w: WorkspaceView, file: string, part?: string, uncommitted?: boolean) => {
-    const busy = view?.tabs.find(t => t.workspace === w.id && t.kind === 'agent' && t.status === 'running')
-    const warn = busy && `${busy.preset ?? busy.name} is working here: it may write it again.`
-    const name = file.split('/').pop()
-    return ask(part ? `Revert ${part} in ${name}?` : `Revert ${name}?`, { text: [`Back to how ${part ? 'it is' : 'the file is'} ${uncommitted ? 'in the last commit' : `on ${w.base ?? 'the base'}`}${part ? '' : ': every change in it goes'}. Nothing is committed; Undo is in the toast.`, warn].filter(Boolean).join(' '), ok: 'Revert', danger: true })
-  }
-  const redo = (w: WorkspaceView, id: string, then?: () => void) => call('hunkRedo', { ws: w.id, id }).then(() => (then?.(), done('Back as it was')), () => {})
-  const panelApi = (w: WorkspaceView): PanelApi => ({
-    files: o => api.call<FileList>('files', { ws: w.id, ...o }),
-    ...(w.annotAt && { annots: () => api.call<Annotations>('widgetAnnotations', { ws: w.id }), annotAt: w.annotAt }),
-    newFile: (path, dir) => api.call<{ path: string }>('fileNew', { ws: w.id, path, dir }).then(r => r.path),
-    openFile: file => void call('openIn', { ws: w.id, app: 'editor', file }).catch(() => {}),
-    preview: (path, line) => openFile({ ws: w.id, path, line }),
-    changes: uncommitted => api.call<Changes>('diff', { ws: w.id, uncommitted }),
-    prChanges: () => api.call<Changes>('prDiff', { ws: w.id }),
-    sinceChanges: () => api.call<Changes>('diff', { ws: w.id, since: true }),
-    ...(hasCap(view, 'diff.since') && { commitChanges: (sha: string) => api.call<Changes>('diff', { ws: w.id, since: sha }) }),
-    prHeadOf: sha => (x => x && prNo(x))(view?.workspaces.find(x => x.id !== w.id && !x.archived && x.pr?.head === sha)?.pr),
-    turnChanges: n => api.call<Changes>('turnDiff', { ws: w.id, ...(n !== undefined && { n }) }),
-    turns: () => api.call<TurnKept[]>('turnList', { ws: w.id }),
-    ...(w.kind === 'worktree' && { bases: () => api.call('baseBranches', { ws: w.id }), setBase: (base: string) => api.call('wsBase', { ws: w.id, base }) }),
-    commits: () => api.call<Commits>('commits', { ws: w.id }),
-    ...(!!w.canvas && { canvas: { read: () => api.call('canvasRead', { ws: w.id }), url: (name: string) => artPage(w, `.canvas/${name}.html`), move: (name: string, x: number, y: number) => api.call('canvasMove', { ws: w.id, name, x, y }), keep: (name: string) => api.call('canvasKeep', { ws: w.id, name }), open: (name: string) => openArt(w, `.canvas/${name}.html`) } }), // #8: its canvas
-    ...(hasCap(view, 'issue.view') && !!ghIssueOf(w) && { issue: { view: () => api.call<IssueView>('issueView', { ws: w.id }), comment: (body: string) => api.call('issueComment', { ws: w.id, body }) } }), // #1: the issue (or PR) it was started from
-    commitDiff: sha => api.call<Changes>('commitDiff', { ws: w.id, sha }),
-    prFiles: () => api.call<PRFiles>('prFiles', { ws: w.id }),
-    setViewed: (path, viewed, id) => api.call('prViewed', { ws: w.id, path, viewed, id }),
-    read: (path, base, uncommitted) => api.call<FileContent>('fileRead', { ws: w.id, path, base, uncommitted }),
-    prFile: path => api.call<FileContent>('prFile', { ws: w.id, path }),
-    // the workspace's live agent tabs, the focused one first: where a comment or the full review's go
-    agents: (ts => [...ts.filter(t => t.id === tabByWs[w.id]), ...ts.filter(t => t.id !== tabByWs[w.id])])((view?.tabs ?? []).filter(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')).map(t => ({ id: t.id, name: t.name })),
-    threads: () => api.call<Thread[]>('prThreads', { ws: w.id }),
-    threadReply: (thread, body) => api.call('prThreadReply', { ws: w.id, thread, body }).then(() => toast(`Replied on ${forgeName(w.pr)}`)),
-    threadResolve: (thread, resolved, body) => api.call('prThreadResolve', { ws: w.id, thread, resolved, body }).then(() => toast(`${resolved ? 'Resolved' : 'Unresolved'} on ${forgeName(w.pr)}`)),
-    // the file read again: its lines must still be what the review saw (applySuggestions), and fileWrite's was keeps an
-    // agent's write meanwhile; Undo writes the text back the same way
-    apply: async (path, edits, then) => {
-      const was = (await call<FileContent>('fileRead', { ws: w.id, path })).text
-      if (was === undefined) return toast(`${path} isn't text`)
-      let text: string
-      try {
-        text = applySuggestions(was, edits)
-      } catch (e) {
-        return toast(`${path.split('/').pop()}: ${(e as Error).message}: nothing applied`)
-      }
-      await call('fileWrite', { ws: w.id, path, text, was })
-      then?.()
-      done(`Applied ${edits.length === 1 ? 'the suggestion' : `${edits.length} suggestions`} to ${path.split('/').pop()}`, () => void call('fileWrite', { ws: w.id, path, text: was, was: text }).then(() => (then?.(), done('Back as it was')), () => {}))
-    },
-    comment: c => api.call('prComment', { ws: w.id, ...c }).then(() => (earn('comment'), toast(`Commented on PR #${w.pr?.number}`))),
-    ...(view && aiOn(view.settings) && { promptBlame: (path: string, hunk: string, tab: string) => api.call<{ quote?: string }>('promptBlame', { ws: w.id, tab, hunk: { path, text: hunk } }) }),
-    toAgent: (text, line, tab) => api.call('send', { target: tab ?? w.id, text, whenIdle: true, steer: true }).then(() => (line && earn('comment'), toast(`Sent to ${(tab && view?.tabs.find(t => t.id === tab)?.name) || 'the agent'}`))),
-    ws: w.id,
-    saveImage: data => api.call<string>('imageSave', { data, ext: 'png', ws: w.id }),
-    proofShot: (turn, png) => api.call('proofShot', { ws: w.id, turn, png }),
-    toPrompt: text => intoAgent(w.id, text),
-    sourceGuess: words => api.call<string[]>('sourceGuess', { ws: w.id, words }).catch(() => []),
-    sim: p => api.call('sim', p),
-    setup: () => setDialog({ section: 'simulator' }),
-    float: bridge?.floatSim && (device => bridge!.floatSim!(device, w.id)),
-    floated: simFloated,
-    unfloat: bridge?.floatSim && (device => bridge!.floatSim!(device, w.id, false)),
-    menu: (e, path, dir) => openMenu(e, fileMenu(w, path, dir)),
-    fileItems: path => fileMenu(w, path, false, false), // its menu has View as page already (webItems)
-    look: bridge?.quickLook && !w.host ? (path, storage) => (storage ? w.storage : w.path) && bridge!.quickLook!(`${storage ? w.storage : w.path}/${path}`) : undefined, // host: SSH or a codespace, no file here
-    drag: bridge?.dragOut && !w.host ? (path, storage) => (root => root && bridge!.dragOut!(`${root}/${path}`, root))(storage ? w.storage : w.path) : undefined,
-    web: (path, at, line) => void call<{ url: string }>('fileWeb', { ws: w.id, path, at, line }).then(r => openExternal(r.url), fail),
-    page: artPage(w, 'x.html', true) ? path => setArtView({ ws: w.id, path, wt: true }) : undefined, // View as page: a changed HTML file
-    undoHunk: async (path, hunk, lines, then, uncommitted) => {
-      if (!(await revertOk(w, path, lines ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : 'this hunk', uncommitted))) return false
-      const { id } = await call<{ id: string }>('hunkUndo', { ws: w.id, path, hunk, lines, uncommitted })
-      then?.()
-      done(`Reverted ${lines ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : '1 hunk'} in ${path.split('/').pop()}`, () => void redo(w, id, then))
-      return true
-    },
-    undoFile: async (path, then, uncommitted) => {
-      if (!(await revertOk(w, path, undefined, uncommitted))) return false
-      const { id } = await call<{ id: string }>('fileUndo', { ws: w.id, path, uncommitted })
-      then?.()
-      done(`Reverted ${path.split('/').pop()}`, () => void redo(w, id, then))
-      return true
-    },
-    redo: id => redo(w, id),
-    artifacts: w.storage
-      ? {
-          files: () => api.call<{ path: string }[]>('artifactList', { ws: w.id }).then(l => ({ files: l.map(f => f.path), changed: {} })),
-          preview: path => (/\.html?$/i.test(path) && inViewer(path) ? openArt(w, path) : openFile({ ws: w.id, path, storage: true })), // an HTML page shown as a page (its Source: the preview)
-          open: path => openArt(w, path),
-          menu: (e, path) => openMenu(e, artMenu(w, path)),
-        }
-      : undefined,
-  })
-  // the full review's: the panel's, the workspace's agents (the focused one first), a send when its turn ends, and the
-  // PR's review
-  const reviewApi = (w: WorkspaceView): ReviewApi => ({
-    ...panelApi(w),
-    send: (tab, text) => api.call('send', { target: tab, text, whenIdle: true }).then(() => done(`Sent the review to ${view?.tabs.find(t => t.id === tab)?.name ?? 'the agent'}`)),
-    threadsAll: () => api.call<Thread[]>('prThreads', { ws: w.id, all: true }),
-    talk: () => api.call<Talk[]>('prTalk', { ws: w.id }),
-    say: body => api.call<{ url?: string }>('prSay', { ws: w.id, body }).then(r => toast(`Commented on PR #${w.pr?.number}`, r.url ? () => openExternal(r.url!) : undefined, 'Open', true)),
-    blame: (path, side, uncommitted) => api.call<Blame>('blame', { ws: w.id, path, side, uncommitted }),
-    notesGet: () => api.call('reviewNotesGet', { ws: w.id }),
-    notesSet: notes => api.call('reviewNotesSet', { ws: w.id, notes }),
-    mark: () => api.call('reviewMark', { ws: w.id }),
-    ...(hasCap(view, 'review.steps') && { walk: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => api.call<Walk | null>('reviewSteps', { ws: w.id, uncommitted, ...o }), walkOff: aiOn(settings) ? undefined : 'Laki AI is off: Settings › AI' }), // R13: Walk through
-    post: comments => api.call<{ url?: string; n: number }>('prReview', { ws: w.id, comments }).then(r => (r.url ? toast(`Posted ${r.n} comment${r.n === 1 ? '' : 's'} on PR #${w.pr?.number}`, () => openExternal(r.url!), 'Open', true) : done(`Posted ${r.n} comment${r.n === 1 ? '' : 's'} on PR #${w.pr?.number}`))),
-  })
-  // an artifact opened: HTML and Markdown in the app's viewer (Settings › General › Storage, unless In the browser), the
-  // rest a document in its app, else shown in Finder
-  const inViewer = (path: string) => settings.artifactsIn !== 'browser' && VIEWED.test(path)
-  const artPage = (w: WorkspaceView, path: string, wt?: boolean) => ((wt ? w.wtKey && !w.host && base /* View as page: a local worktree, never over remote access ('') */ : w.artKey) && base !== null ? `${base}/${wt ? 'worktree' : 'artifact'}/${wt ? w.wtKey : w.artKey}/${encodeURIComponent(w.id)}/${path.split('/').map(encodeURIComponent).join('/')}` : undefined) // its own key: one workspace's
-  // in the browser: an HTML one as the daemon's sandboxed page (L11: never a file: page), anything else by main's open-path
-  const inBrowser = (w: WorkspaceView, path: string) => (/\.html?$/i.test(path) && artPage(w, path) ? void bridge?.openExternal?.(artPage(w, path)!) : void bridge?.openPath?.(`${w.storage}/${path}`))
-  const openArt = (w: WorkspaceView, path: string) => (inViewer(path) ? setArtView({ ws: w.id, path }) : inBrowser(w, path))
-  // the file itself (file://), when you ask: its scripts run as a local page (the viewer's Open file, the right click's)
-  const asFile = (w: WorkspaceView, path: string) => (bridge?.openFile && w.storage && /\.html?$/i.test(path) ? () => void bridge!.openFile!(`${w.storage}/${path}`, w.storage!).then(r => (r === 'viewer' ? openArt(w, path) : r === 'missing' && toast(`Not there: ${path}`)), fail) : undefined)
-  // an artifact's right click (Files' Artifacts, the status bar's strip and its big view): open it, Finder, the clipboard
-  const artMenu = (w: WorkspaceView, path: string): MenuItem[] => {
-    const full = `${w.storage}/${path}`
-    return [
-      ...(inViewer(path) ? [{ label: 'Open', icon: 'file', run: () => openArt(w, path) } as MenuItem] : []),
-      ...(bridge?.openPath ? [{ label: inViewer(path) ? 'Open in the browser' : 'Open', icon: inViewer(path) ? 'globe' : 'file', run: () => inBrowser(w, path) } as MenuItem] : []),
-      ...((f => (f ? [{ label: 'Open the file', icon: 'file', sub: 'As file:// in your browser: its scripts can read your files', run: f } as MenuItem] : []))(asFile(w, path))),
-      ...(bridge?.openPath ? [{ label: 'Show in Finder', icon: 'folder', run: () => revealArt(w, path) } as MenuItem, null] : []),
-      ...(bridge?.copyFile ? [{ label: 'Copy', icon: 'copy', key: 'c', sub: PICTURE.test(path) ? 'The picture' : 'The file: paste it in Finder, Slack or mail', run: () => void bridge!.copyFile!(full).then(k => (k === 'missing' ? toast(`${path} is gone`) : done(k === 'image' ? 'Picture copied' : 'File copied')), fail) } as MenuItem] : []),
-      ...(PLAIN.test(path) ? [{ label: 'Copy text', icon: 'copy', key: 't', run: () => void api.call<FileContent>('fileRead', { ws: w.id, path, storage: true }).then(c => (c.text === undefined ? toast(`${path} isn't text`) : c.cut ? toast(`${path} is too big to copy as text: Copy puts the file itself there`) : copy(c.text)), fail) } as MenuItem] : []),
-      { label: 'Copy path', icon: 'copy', key: 'p', run: () => copy(full) },
-      ...extItems('file', w, { ws: w.id, file: path, storage: true }, path), // its file actions, on the artifact
-    ]
-  }
-  // an artifact's folder in Finder ('': the storage folder): open-path would open a document in its app
-  const revealArt = (w: WorkspaceView, path: string) => void bridge?.openPath?.(`${w.storage}/${path.replace(/\/?[^/]*$/, '')}`)
   const copy = (text: string) => navigator.clipboard.writeText(text).then(() => done('Copied'), fail)
   // the agent skills installed with other text than this Laki's (Settings › Agent skill: an update of Laki changed
   // it, an edit, half a folder): a bar with Update, read as it connects and on the window's focus (a minute apart);
@@ -2481,6 +2165,14 @@ export function App() {
     call, copy, dialog, done, extCfg, extN, fail, openFile, openMenu, quickNew, railColor: (...a: Parameters<typeof
     railColor>) => railColor(...a), railColors: settings.railColors ?? {}, selectTab, setAiFloat, setDialog,
     setExtModal, setLink, setNote, settings, setWsId, showNew, tab, termType, toast, toolAsk, view, widgetSay, ws,
+  })
+
+  // Run ▾: the run script, the project's scripts and actions (RunMenu.tsx)
+  const { runMenu, runScript } = runMenuOf({ ask, call, openPort, selectTab, setDialog, settings, tab, toast, view, ws })
+  // what the side panel and the full review call, an artifact's ways out (PanelApis.tsx); fileMenu: app's, below, called later
+  const { artMenu, artPage, asFile, inBrowser, inViewer, panelApi, revealArt, reviewApi } = panelApisOf({
+    base, call, copy, done, earn, extItems, fail, fileMenu: (...a: Parameters<typeof fileMenu>) => fileMenu(...a), intoAgent, openFile, openMenu,
+    setArtView, setDialog, settings, simFloated, tabByWs, toast, view,
   })
 
   const pinning = pinAsk && !connected

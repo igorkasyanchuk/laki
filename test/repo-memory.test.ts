@@ -3,7 +3,9 @@ import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, unl
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { memoryParse, memoryText } from '../src/daemon/core.ts'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('B6: .laki/memory.md: one line each, newest first, read back as Laki keeps it; a line written by hand is the team\'s', () => {
   const l = [
@@ -25,7 +27,7 @@ test('B6: .laki/memory.md: one line each, newest first, read back as Laki keeps 
 })
 
 test('B6: notes and memory in the repo: the checkout\'s for the app, a worktree\'s own for its agent; switching back moves nothing', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, notes: 'in Laki', memory: [{ id: 'mine1', text: 'kept in Laki', at: 1 }] })
   await rig.rpc('projectSet', { id: p.id, inRepo: true })
@@ -58,7 +60,7 @@ test('B6: notes and memory in the repo: the checkout\'s for the app, a worktree\
 })
 
 test("B6: a repo's .laki/memory.md or .laki as a link (to ~/.zshrc, to ~) is never read or written through", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, inRepo: true })
   const proj = async () => (await rig.rpc('state')).projects.find((x: any) => x.id === p.id)

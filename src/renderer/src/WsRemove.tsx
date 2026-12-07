@@ -1,0 +1,169 @@
+// a workspace's Delete, Close and Archive, each asked first with what goes and what stays (rmFacts: its git counts,
+// wsPeek), its row busy while it goes (busyWith); an extension's gates on a ship, a merge or an archive (gated); Stop
+// all agents; Update (the base merged in) and its menu. Computed inline in App's render (r: App's values this render)
+
+import { TRASH_FAILED, WS_TRASH_DAYS, type Gate, type GateHeld, type View, type WorkspaceView } from '../../shared/types'
+import { hasCap } from '../../shared/caps'
+import type { Dispatch, SetStateAction } from 'react'
+import { api } from './api'
+import { type AppBase, wsName } from './appCtx'
+import { ago, prState } from './Info'
+import { forgeName, prNo, rmVerdict, shortPath } from './text'
+import { ask, askText, choose, type Fact, type MenuItem, type Verdict } from './ui'
+
+export type WsRemoveIn = Pick<AppBase, 'call' | 'done' | 'isTerm' | 'restore' | 'toast'> & {
+  setChecking: Dispatch<SetStateAction<string | undefined>>
+  setGoing: Dispatch<SetStateAction<Record<string, string>>>
+  view: View | null
+  viewNow: () => View | null // the view as it is now (App's viewRef): after a question, not this render's
+}
+
+export function wsRemoveOf(r: WsRemoveIn) {
+  const { call, done, isTerm, restore, setChecking, setGoing, toast, view, viewNow } = r
+  // U8: Stop all agents (⌘K, the File menu, a key of yours): the turns under way named, asked once, then each gets Esc
+  const stopAllAsk = async () => {
+    const v = viewNow()
+    const at = v?.tabs.filter(t => t.kind === 'agent' && t.status === 'running') ?? []
+    if (!at.length) return toast('No agent is at work')
+    const names = at.map(t => `${v!.workspaces.find(w => w.id === t.workspace)?.name ?? t.workspace} · ${t.name}`)
+    if (!(await ask(`Stop ${at.length === 1 ? 'the agent' : `all ${at.length} agents`} at work?`, { text: `${names.slice(0, 8).join(', ')}${names.length > 8 ? ` and ${names.length - 8} more` : ''}. Each gets its interrupt key (Esc): nothing is closed, its chat stays. What's queued for one waits for its Resume queue.`, ok: 'Stop all', danger: true }))) return
+    const r = await call<{ stopped: string[] }>('stopAll', {}).catch(() => undefined) // call's toast said why
+    if (r) toast(`Stopped ${r.stopped.length} of ${at.length}`)
+  }
+  // F8: the base merged in (clean), or its agent asked to (conflicts): the status bar's ↓n and the Ship sheet's Update
+  const updateWs = (w: WorkspaceView) => call<{ merged?: boolean; told?: boolean }>('wsUpdate', { ws: w.id }).then(r => (toast(r.merged ? `Merged ${w.base} in` : 'Its agent merges it in and resolves the conflicts'), r))
+  // the status bar's ↓n: updateWs, or a rebase, which asks first when the branch is pushed (a force push would follow, yours to do)
+  const behindMenu = (w: WorkspaceView): MenuItem[] => [
+    { head: `${w.stat?.behind} behind ${w.base}` },
+    { label: w.stat?.clean !== false ? `Update: merge ${w.base} in` : `Update: ask the agent to merge ${w.base} in (conflicts)`, icon: 'gitCompare', run: () => void updateWs(w).catch(() => {}) },
+    {
+      label: `Rebase onto ${w.base}…`,
+      icon: 'fork',
+      run: async () => {
+        if (w.pr && !(await ask(`Rebase ${w.branch}?`, { text: `It has a PR (#${w.pr.number}): after a rebase the branch needs a force push, which Laki never does for you.`, ok: 'Rebase' }))) return
+        await call('wsUpdate', { ws: w.id, how: 'rebase' }).then(() => toast(`Rebased onto ${w.base}`)).catch(() => {})
+      },
+    },
+  ]
+  const busyWith = async <T,>(ids: string[], what: string, f: () => Promise<T>) => {
+    setGoing(g => ({ ...g, ...Object.fromEntries(ids.map(id => [id, what])) }))
+    try {
+      return await f()
+    } finally {
+      setGoing(g => Object.fromEntries(Object.entries(g).filter(([id]) => !ids.includes(id))))
+    }
+  }
+  // what Delete takes with it, said first, a line each: where it is, uncommitted files, commits not pushed, its PR, agents
+  // at work, servers, the storage folder's files; the daemon's git counts (wsPeek) are waited for 1.5 s at most
+  type Peek = { dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[] }
+  // and what git status doesn't count (the daemon's `unsaved`): uncommitted work inside a submodule, ignored files your
+  // checkout hasn't got the same. Archive's second question (wsArchive's { dirty }) lists them too
+  const few = (a: string[]) => `${a.slice(0, 3).join(', ')}${a.length > 3 ? ` and ${a.length - 3} more` : ''}`
+  const peekFacts = (pk: Peek, kept = false): Fact[] => [
+    ...(pk.subs ? [{ label: 'Submodules', icon: 'gitBranch', tone: kept ? 'warn' : 'bad', value: `${few(pk.subs)}: uncommitted work, ${kept ? 'kept in the stopped codespace' : 'lost'}` } as Fact] : []),
+    ...(pk.ignored ? [{ label: 'Ignored files', icon: 'files', tone: kept ? 'warn' : 'bad', value: `${few(pk.ignored)}: not in your checkout, ${kept ? 'kept in the stopped codespace' : 'lost'}` } as Fact] : []),
+  ]
+  const peekWs = async (w: WorkspaceView): Promise<Peek> => (hasCap(view, 'ws.peek') ? await Promise.race([api.call<Peek>('wsPeek', { id: w.id }).catch(() => ({})), new Promise<Peek>(r => setTimeout(() => r({}), 1500))]) : {})
+  // archive: the same, but the storage folder stays (archive keeps it), and a codespace is stopped, its files kept.
+  // Each line's icon is tinted by what it means for you (green: nothing lost, amber: mind it, red: lost), the PR's state
+  // is a pill, and the verdict over them sums it up: Safe to delete (merged, or nothing of its own), else what to check
+  const rmFacts = async (w: WorkspaceView, archive = false, pk?: Peek): Promise<{ facts: Fact[]; verdict?: Verdict }> => {
+    pk ??= await peekWs(w)
+    const cs = w.codespace !== undefined
+    const stops = archive && cs // what's in it stays
+    const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`
+    const tabs = view?.tabs.filter(t => t.workspace === w.id && t.status !== 'exited') ?? []
+    const busy = tabs.filter(t => t.kind === 'agent' && (t.status === 'running' || t.status === 'waiting'))
+    const pr = w.pr
+    const merged = pr?.state === 'MERGED'
+    const open = !!pr && !merged && pr.state !== 'CLOSED'
+    const keptArts = archive || view?.settings?.keepStorage !== false // C5: kept, unless Also delete its artifacts (below)
+    // a local worktree's uncommitted files and unpushed commits: kept that many days to undo (wsTrash.ts); a host's or a codespace's go
+    const trash = !archive && w.kind === 'worktree' && hasCap(view, 'ws.trash') ? (view?.settings?.wsTrashDays ?? WS_TRASH_DAYS) : 0
+    const away = !!w.host || cs
+    const facts: Fact[] = [{ label: 'Project', icon: 'folder', value: view?.projects.find(p => p.id === w.project)?.name ?? '' }]
+    if (w.kind === 'worktree') facts.push({ label: 'Branch', icon: 'gitBranch', value: `${w.branch} → ${w.base} (${cs && !stops ? 'only what was pushed stays' : 'stays'})` })
+    facts.push(cs ? { label: 'Codespace', icon: 'cloud', value: `${w.codespace || '(being made)'}: ${stops ? 'stopped, its files kept' : 'deleted on GitHub'}` } : { label: 'Folder', icon: 'folderOpen', value: `${w.host ? `${w.host}:` : ''}${shortPath(w.path)}${w.kind === 'worktree' ? ' (removed)' : ' (stays)'}` })
+    const kept = trash && !away ? `kept ${trash} days: Undo, or Settings › Resources › Deleted workspaces` : ''
+    if (pk.dirty !== undefined) facts.push({ label: 'Changes', icon: 'changes', tone: pk.dirty ? (stops || kept ? 'warn' : 'bad') : 'ok', value: pk.dirty ? `${n(pk.dirty, 'uncommitted file')}${pk.files?.length ? ` (${few(pk.files)})` : ''}: ${stops ? 'kept in the stopped codespace' : kept || 'lost'}` : 'none uncommitted' })
+    if (trash && away && (pk.dirty || pk.unpushed)) facts.push({ label: 'Not kept', icon: 'trash', tone: 'warn', value: `${w.host ? `on ${w.host}` : 'in a codespace'}: nothing goes to Deleted workspaces, there's no Undo` })
+    facts.push(...peekFacts(pk, stops))
+    if (pk.ahead) facts.push({ label: 'Commits', icon: 'gitCommit', tone: pk.unpushed ? 'warn' : 'ok', value: `${n(pk.ahead, 'commit')} not in ${w.base}${pk.unpushed ? `, ${pk.unpushed} not pushed` : ', all pushed'} (on the branch)` })
+    if (pr) facts.push({ label: pr.forge === 'gitlab' ? 'MR' : 'PR', icon: merged ? 'gitMerge' : 'pr', pr: prState(pr), chip: merged ? 'Merged' : pr.draft && open ? 'Draft' : open ? 'Open' : 'Closed', value: `${prNo(pr)}${pr.title ? ` · ${pr.title}` : ''} (stays on ${forgeName(pr)})` })
+    if (pr?.author) facts.push({ label: 'Author', icon: 'user', value: `${pr.author}${pr.mine ? ' (you)' : ''}` })
+    facts.push({ label: 'Tabs', icon: 'terminal', tone: busy.length ? 'warn' : undefined, value: tabs.length ? `${n(tabs.length, 'tab')}${busy.length ? `, ${busy.length} agent${busy.length === 1 ? '' : 's'} at work: stopped` : ''}` : 'none' })
+    if (w.ports.length) facts.push({ label: 'Servers', icon: 'server', value: `${w.ports.map(p => `:${p}`).join(', ')}: stopped` })
+    if (w.artifacts) facts.push({ label: 'Artifacts', icon: 'files', tone: keptArts ? undefined : 'warn', value: `${n(w.artifacts, 'file')}${archive ? ' (kept)' : keptArts ? ' (kept in Artifacts of deleted workspaces, unless you tick below)' : ': deleted'}` })
+    // stacked (daemon/stack.ts): what's on top of it keeps its branch as base; asked about here, before it goes
+    const kids = view?.workspaces.filter(x => x.parent === w.id && !x.archived) ?? []
+    if (kids.length) facts.push({ label: 'On top of it', icon: 'gitBranch', tone: 'warn', value: `${kids.map(wsName).join(', ')}: ${kids.length === 1 ? 'its' : 'their'} base stays ${w.branch} (keep the branch for them)` })
+    facts.push({ label: 'Created', icon: 'clock', value: ago(w.created) })
+    const verdict = rmVerdict({ archive, kept: (archive || !!kept) && !w.host && w.codespace === undefined, trash: kept ? trash : undefined, kids: kids.length, cs: stops, worktree: w.kind === 'worktree', dirty: pk.dirty, subs: pk.subs?.length, ignored: pk.ignored?.length, ahead: pk.ahead, unpushed: pk.unpushed, lost: !stops, pr, busy: busy.length, artifacts: w.artifacts ?? 0, keptArts })
+    return { facts, verdict }
+  }
+  const rmWs = async (w: WorkspaceView) => {
+    // C5: its artifacts are kept (Settings › Resources › Artifacts of deleted workspaces) unless this is ticked
+    const drop = w.artifacts && view?.settings?.keepStorage !== false ? { label: `Also delete its ${w.artifacts === 1 ? 'artifact' : `${w.artifacts} artifacts`}`, on: false } : undefined
+    const { facts, verdict } = await rmFacts(w)
+    if ((await choose(`Delete ${wsName(w)}?`, `Its tabs stop${w.kind === 'worktree' ? ', the worktree is removed (the branch stays)' : ''}.`, [{ label: 'Cancel' }, { label: 'Delete', primary: true, danger: true }], drop, undefined, facts, verdict)) !== 1) return
+    const rm = (allowLose?: true) => busyWith([w.id], 'deleting', () => call<{ trashed?: boolean } | null>('wsRm', { id: w.id, ...(drop?.on && { dropArtifacts: true }), ...(allowLose && { allowLose }) }).then(x => x ?? {}, (e: Error) => (e?.message?.includes(TRASH_FAILED) ? ('trash' as const) : undefined)))
+    let r = await rm()
+    // git couldn't keep its work in the trash (wsTrash.ts): nothing was deleted; gone for good only on a second yes
+    if (r === 'trash') r = (await ask(`Delete ${wsName(w)} without the trash?`, { text: "Its uncommitted files and unpushed commits couldn't be kept (the toast says why): deleted now, they're gone for good.", ok: 'Delete anyway', danger: true })) ? await rm(true) : undefined
+    if (!r || r === 'trash') return // the toast says why
+    // kept in the trash (wsTrash.ts): Undo makes it again, its files and commits back
+    done(`Deleted ${wsName(w)}${w.kind === 'worktree' && w.branch ? `: its branch ${w.branch} stays` : ''}`, r.trashed ? () => void call('wsTrashRestore', { id: w.id }).then(() => done(`${wsName(w)} is back`), () => {}) : undefined)
+  }
+  // a terminal closes as a tab does: asked only while something runs in it (an agent, a command, a server) or it keeps artifacts
+  const closeTerm = async (w: WorkspaceView) => {
+    const busy = w.ports.length > 0 || (!!w.artifacts && view?.settings?.keepStorage === false) || (view?.tabs ?? []).some(t => t.workspace === w.id && t.status !== 'exited' && (t.kind === 'agent' || t.status === 'running' || !!t.runs))
+    if (busy && !(await ask(`Close ${wsName(w)}?`, { text: 'What runs in it stops.', ...(await rmFacts(w)), ok: 'Close', danger: true }))) return
+    if (!(await busyWith([w.id], 'closing', () => call('wsRm', { id: w.id }).then(() => true, () => false)))) return
+    done(`Closed ${wsName(w)}`)
+  }
+  const rmItem = (w: WorkspaceView): MenuItem => (isTerm(w) ? { label: 'Close terminal', icon: 'x', key: 'x', danger: true, tip: 'Ends its shells and removes it', run: () => closeTerm(w) } : { label: 'Delete workspace', icon: 'trash', key: 'd', danger: true, tip: w.kind === 'worktree' ? 'Removes it and its worktree; its branch stays' : 'Removes it from Laki; its folder stays', run: () => rmWs(w) })
+  // an extension's gates on a ship, a merge or an archive: Checking… on its button while they run (checking: the step and
+  // workspace; an archive's row says it, busyWith); a hold says what held it, each by its icon, then Do it anyway (asked
+  // first) or the agent's fix, shown to change first. f(force) makes the call; undefined: failed (the toast says), or not done
+  const gatesOn = (step: Gate, w?: WorkspaceView) => (view?.widgets ?? []).some(x => x.on && x.gates?.includes(step) && (!x.project || x.project === w?.project)) // a repo's: its project's only
+  const gated = async <T,>(w: WorkspaceView, step: Gate, f: (force?: boolean) => Promise<T>): Promise<T | undefined> => {
+    const key = `${step}:${w.id}`
+    const on = gatesOn(step, w)
+    if (on) setChecking(key)
+    const r = await f().finally(() => on && setChecking(c => (c === key ? undefined : c)))
+    const held = (r as { held?: GateHeld[] } | null | undefined)?.held
+    if (!held) return r
+    const fix = held.flatMap(h => (h.fix ? [h.fix] : [])).join('\n\n')
+    const agent = !!fix && (view?.tabs ?? []).some(t => t.workspace === w.id && t.kind === 'agent' && t.status !== 'exited')
+    const words = { ship: 'shipped', merge: 'merged', archive: 'archived', tool: 'run' }[step]
+    const n = await choose(`Not ${words}`, undefined, [{ label: 'Cancel' }, ...(agent ? [{ label: 'Ask the agent to fix it', primary: true }] : []), { label: 'Do it anyway', danger: true }], undefined, undefined, held.map(h => ({ icon: h.icon, label: h.name, value: h.why })))
+    if (agent && n === 1) {
+      const text = await askText('Ask the agent to fix it', { text: `To ${wsName(w)}'s agent, once it's free. Change it as you like.`, value: fix, multi: true, ok: 'Send' })
+      return void (text?.trim() && call('send', { target: w.id, text, whenIdle: true }).then(() => toast('Sent to the agent'), () => {}))
+    }
+    if (n !== (agent ? 2 : 1)) return
+    if (!(await ask(`${{ ship: 'Ship', merge: 'Merge', archive: 'Archive', tool: 'Run' }[step]} ${wsName(w)} anyway?`, { text: `Past what ${held.map(h => h.name).join(', ')} said.`, ok: 'Do it anyway', danger: true }))) return
+    return f(true)
+  }
+  // archive: asked first, with what goes (its uncommitted changes, with the worktree) and what stays; Undo brings it
+  // back. One that changed since it was asked is asked again. asked: the caller asked already (several at once)
+  const archive = async (w: WorkspaceView, asked = false) => {
+    const old = !hasCap(view, 'archive.dirty') // its daemon archives whatever is there
+    const pk: Peek = asked ? {} : await peekWs(w)
+    const cs = w.codespace !== undefined // its codespace stops, its files stay
+    const loses = !!(pk.dirty || pk.subs || pk.ignored)
+    if (!asked && !(await ask(`Archive ${wsName(w)}?`, { text: cs ? "Its tabs stop and its codespace stops; its files stay until GitHub deletes a stopped codespace (after 30 days by default). Restore it from the project's menu." : `Its tabs stop and the worktree is removed${loses ? ', with what is only in it' : ''}; the branch stays. Restore it from the project's menu.`, ...(await rmFacts(w, true, pk)), ok: 'Archive', danger: loses && !cs }))) return
+    let forced = false
+    const go = (ifClean: boolean) => (force?: boolean) => busyWith([w.id], gatesOn('archive', w) && !(forced ||= !!force) ? 'checking' : 'archiving', () => call<Peek & { held?: GateHeld[] } | null>('wsArchive', { id: w.id, ifClean, force: forced }).catch(() => undefined))
+    const r: (Peek & { held?: GateHeld[] }) | null | undefined = old && asked ? { dirty: -1 } : await gated(w, 'archive', go(!old && !loses)) // what it was asked about goes
+    if (r === undefined) return // the toast says why, or it wasn't done
+    if (r?.dirty) {
+      const k = r.dirty - (r.subs?.length ?? 0) - (r.ignored?.length ?? 0) // wsArchive's count is all of them
+      const lost = k > 0 ? `${k} uncommitted ${k === 1 ? 'change goes' : 'changes go'} with the worktree` : r.dirty > 0 ? 'what is only in the worktree goes with it' : 'the worktree is removed'
+      if (!(await ask(`Archive ${wsName(w)}?`, { text: `Its tabs stop and ${lost} (the branch stays).`, facts: peekFacts(r), ok: 'Archive', danger: true }))) return
+      if ((await gated(w, 'archive', go(false))) === undefined) return
+    }
+    done(`Archived ${wsName(w)}`, () => restore(w.id))
+  }
+  return { archive, behindMenu, busyWith, closeTerm, gated, gatesOn, peekFacts, peekWs, rmFacts, rmItem, rmWs, stopAllAsk, updateWs }
+}

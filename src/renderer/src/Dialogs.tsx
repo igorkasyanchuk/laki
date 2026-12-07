@@ -3,7 +3,7 @@
 // over everything (Ship, Check overlaps, the timers', renames, a project's notes…). App renders them with what
 // appCtx.ts says they read.
 import { ToolbarSheet } from './ToolbarSheet'
-import type { Call } from '../../shared/api'
+import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
 import { type AppCtx, backWord, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
 import type { AccountsApi, SkillInfo } from './Settings'
@@ -35,7 +35,7 @@ import { ShipSheet } from './Ship'
 import { ChatSearch } from './ChatSearch'
 import { readerJump } from './Reader'
 import { type ComponentType, lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
-import { Page, Boundary } from './ui'
+import { Page, Boundary, cardMorph } from './ui'
 import { hasCap } from '../../shared/caps'
 import type { ArtBlocked } from '../../shared/artHosts'
 // D9: Settings › Remote access › Activity's (one function: its effect loads once per open)
@@ -253,7 +253,7 @@ export function Pages({ app }: { app: AppCtx }) {
           backup={bridge && hasCap(view, 'backup') ? { make: file => api.call('dataBackup', { file }), restore: o => api.call('dataRestore', o) } : undefined}
           storage={() => api.call('storageInfo')}
           uiReset={() => api.call('uiReset')}
-          simulator={p => api.call('sim', p)}
+          simulator={<T,>(p: ParamsOf<'sim'>) => api.call<T>('sim', p)}
           tunnels={n => api.call('tunnelCheck', n)}
           call={api.call.bind(api) as Call}
           resources={{
@@ -538,7 +538,7 @@ export function Pages({ app }: { app: AppCtx }) {
             },
             queueStop: project => void call('mergeQueueStop', { project }),
             answer: (tab, n, label) => void call('answer', { tab, n, label }).catch(() => (w => toast('It asks something else now: open it', w ? () => (setWsId(w), setDialog(null)) : undefined, 'Open'))(byId(tab)?.workspace)), // #7: the map's Needs you (a label moved on: refused)
-            open: id => (setWsId(id), setDialog(null)),
+            open: (id, from) => cardMorph(from, () => (setWsId(id), setDialog(null)), () => document.querySelector<HTMLElement>('.main > .body'), 'board-card'), // the card grows into the workspace
             start: t => {
               // a folder's own workspace has its session already: another one beside it, for this prompt
               const plain = view.projects.find(p => p.id === t.project)?.git === false

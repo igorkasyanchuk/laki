@@ -8,10 +8,12 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { parse, toFile } from '../src/shared/workflow.ts'
 import { proposalOf } from '../src/renderer/src/text.ts'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test("commits: the branch's own over its base, newest first, each pushed or not; a commit's diff in diff's shape", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const remote = join(rig.home, 'remote.git')
   execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
   execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: rig.repo, env: rig.env })
@@ -41,7 +43,7 @@ test("commits: the branch's own over its base, newest first, each pushed or not;
 })
 
 test("a PR back to a draft or ready for review: gh pr ready [--undo] by its URL; an agent's own workspace's only", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
   writeFileSync(join(gh, 'pr.json'), 'no pull requests found')
@@ -72,7 +74,7 @@ test("a PR back to a draft or ready for review: gh pr ready [--undo] by its URL;
 })
 
 test("groups: a task's group (kept, cleared, moved without its checks); a workflow's group: in its file's head", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const s = await rig.rpc('scheduleSet', { project: p.id, prompt: 'review', when: 'weekdays at 9:00', group: '  Nightly  ' })
   assert.equal(s.group, 'Nightly')

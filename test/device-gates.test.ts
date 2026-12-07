@@ -6,12 +6,14 @@ import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { connect, fresh, until } from './helpers.ts'
+import { connect, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const WINS = { rec: true, wins: [{ id: 1, app: 'Notes', title: 'groceries', width: 10, height: 10 }, { id: 2, app: 'Laki', title: 'secret plan', width: 10, height: 10 }] }
 
 test("device, sim: an agent's look at another app's window asks the user, none sandboxed or in Recording mode; a phone on USB is never an agent's", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   mkdirSync(join(rig.home, 'bin'), { recursive: true })
   writeFileSync(join(rig.home, 'bin', 'osascript'), `#!/bin/sh\necho '${JSON.stringify(WINS)}'\n`)
   chmodSync(join(rig.home, 'bin', 'osascript'), 0o755)
@@ -84,7 +86,7 @@ test("device, sim: an agent's look at another app's window asks the user, none s
 })
 
 test("an agent's shot takes the window it was asked about: one opened or closed in between changes nothing; Always holds for an app's name, not a title", { skip: process.platform !== 'darwin' && 'windows(): macOS only' }, async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const bin = join(rig.home, 'bin')
   mkdirSync(bin, { recursive: true })
   const wins = (w: object[]) => writeFileSync(join(rig.home, 'wins.json'), JSON.stringify({ rec: true, wins: w }))

@@ -179,7 +179,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     dismiss: t => void call('failDismiss', { tab: t.id }).catch(() => {}),
     capRaise: w => void call('wsCapRaise', { ws: w.id, usd: 5, go: true }).then(r => done(r.over ? `${wsName(w)}: raised by $5, still over` : `${wsName(w)}: raised by $5, its agents continue`), e => toast((e as Error).message)),
     // a loop's Nudge: its message in a box first (yours to change), then into the running turn (steer: claude reads it as it works)
-    nudge: t => void askText(`Nudge ${t.name}`, { value: `You've run ${t.loop?.cmd ?? 'that command'} ${t.loop?.n ?? 'several'} times with the same error. Stop and say what you think is wrong.`, multi: true, ok: 'Send' }).then(text => text?.trim() && call('send', { target: t.id, text, steer: true })).catch(() => {}),
+    nudge: t => void askText(`Nudge ${t.name}`, { value: `You've run ${t.loop?.cmd ?? 'that command'} ${t.loop?.n ?? 'several'} times with the same error. Stop and say what you think is wrong.`, multi: true, ok: 'Send' }).then(async text => text?.trim() && call('send', { target: t.id, text, steer: true })).catch(() => {}),
     stop: t => void call('stopAll', { tab: t.id }).catch(() => {}),
     open: (t, from) => cardMorph(from, () => (setDialog(null), selectTab(t), narrow && setSideOpen(false)), () => document.querySelector<HTMLElement>('.ask-bar') ?? document.querySelector<HTMLElement>('.tab-list > .tab.sel')),
     answer: (t, n, label, say) => void api.call('answer', { tab: t.id, n, label, ...(say && { say }) }).catch(() => toast('It asks something else now: open it', () => needsApi.open(t), 'Open')),

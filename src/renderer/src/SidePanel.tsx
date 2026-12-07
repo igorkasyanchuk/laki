@@ -2,6 +2,7 @@
 // checks and review comments; a phone's screen (Simulator); a file's preview, the file finder (⌘P) and the header's Run button. App.tsx
 // passes in how the daemon lists, reads and makes files, opens one in the editor, diffs and reads reviews.
 import type { WebviewTag } from 'electron'
+import type { ParamsOf } from '../../shared/api'
 import type { CanvasApi } from './Canvas'
 import type { IssueView } from './Issue'
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -73,7 +74,7 @@ export type PanelApi = {
   proofShot?: (turn: number, png: string) => Promise<unknown> // the Proof card's picture of a checked turn (verify.ts proofShot)
   toPrompt: (text: string) => Promise<unknown> // into the workspace's agent's prompt, no Enter: the user finishes it
   sourceGuess?: (words: string[]) => Promise<string[]> // F5: the worktree's files a picked element likely comes from (one or two, or none)
-  sim: <T = unknown>(p: { op: string; device?: string; [k: string]: unknown }) => Promise<T> // the Simulator tab's: the daemon's sim
+  sim: <T = unknown>(p: ParamsOf<'sim'>) => Promise<T> // the Simulator tab's: the daemon's sim
   setup?: () => void // Settings › Simulators: what a simulator needs on this Mac, the devices to start
   float?: (device: string) => void // the Simulator tab's device in a window of its own (Electron's)
   floated?: string[] // the devices in windows of their own: the tab says so instead of a second screen
@@ -1589,7 +1590,7 @@ function CsvTable({ path, text, edit, onText, grid }: { path: string; text: stri
 // #1: a SQLite database (the daemon's db.ts, read-only): its tables with their rows; a table's first rows (a column's
 // head sorts them, the filter finds words in any column) or its schema; Query, a SELECT of yours (⌘⏎), with Copy as CSV
 export type DbTable = { name: string; kind: 'table' | 'view'; rows?: number; more?: true; sql: string }
-type DbRows = { cols: string[]; rows: string[][]; cut?: boolean; nulls?: [number, number][] } // nulls: the cells that are NULL
+export type DbRows = { cols: string[]; rows: string[][]; cut?: boolean; nulls?: [number, number][] } // nulls: the cells that are NULL
 function DbView({ tables, read, onCopy }: { tables: DbTable[]; read: (q: object) => Promise<DbRows>; onCopy: (text: string) => void }) {
   const [pick, setPick] = useState(tables[0]?.name ?? '')
   const [tab, setTab] = useState<'rows' | 'schema' | 'query'>(tables.length ? 'rows' : 'query')

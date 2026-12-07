@@ -5,7 +5,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { fresh, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('a project over SSH: a worktree, setup, the agent and its hooks, files and diff on the host', async t => {
   const rig = await fresh(t, { config: { setup: 'echo "$TEST_FROM" > from-setup', env: { TEST_FROM: 'the project' } } })
@@ -86,7 +88,7 @@ test('a project over SSH: a worktree, setup, the agent and its hooks, files and 
 })
 
 test("Ship on a host: a nested repo an agent made there is refused and its config never runs; gone, the commit is Laki's tree, made there", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const ran = join(rig.home, 'ran')
   const evil = join(rig.home, 'evil.sh')
   writeFileSync(evil, `#!/bin/sh\necho "$PWD" >> ${ran}\n`, { mode: 0o755 })
@@ -125,14 +127,14 @@ test("Ship on a host: a nested repo an agent made there is refused and its confi
 })
 
 test('laki project add host:path', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const r = await rig.cli('project', 'add', `devbox:${rig.repo}`)
   assert.equal(r.code, 0, r.err)
   assert.match((await rig.cli('project', 'ls')).out, /^repo-devbox {2}devbox:\/.*\/repo$/m)
 })
 
 test('a host that refuses says so, and makes nothing', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await assert.rejects(rig.rpc('projectAdd', { path: 'nohost:/srv/app' }), /ssh nohost: .*Connection refused/)
   await assert.rejects(rig.rpc('projectAdd', { path: `devbox:${rig.home}/missing` }), /no folder/)
   assert.equal((await rig.rpc('state')).projects.length, 0)

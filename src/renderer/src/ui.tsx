@@ -74,7 +74,9 @@ export const titleDbl = (e: MouseEvent) => {
   ;(window as { laki?: { titlebarDblClick?: () => void } }).laki?.titlebarDblClick?.()
 }
 export function morph(fn: () => void, grow?: 'open' | 'close') {
-  if (!morphOk()) return fn()
+  // inside a card's flight (cardMorph: a Board card's open closes the page with setDialog): a transition of its own
+  // would skip that one
+  if (!morphOk() || carding) return fn()
   const named: HTMLElement[] = []
   const name = (el: HTMLElement | null | undefined) => void (el && ((el.style.viewTransitionName = 'morph'), named.push(el)))
   const clear = () => named.splice(0).forEach(el => (el.style.viewTransitionName = ''))
@@ -132,21 +134,22 @@ export function springClose(el: Element | null | undefined, done: () => void, ms
 // bar or, when the ask is only in the terminal (the card had its choices), the tab: both named the same for the change
 // (a unique name, class need: styles.css' soft spring), cleared when it ends or is skipped. As morph, never without
 // view transitions, under Reduce motion or Motion: Off, in a window away or in ui-smoke, nor over one still running (a
-// second click only clears the first's names); answering from the card opens nothing, so it doesn't morph
+// second click only clears the first's names); answering from the card opens nothing, so it doesn't morph. cls: the
+// names' class, whose CSS times it (a Board card's: board-card, board.css, into the workspace's body)
 const cardNames = namer()
 let carding = false
-export function cardMorph(from: HTMLElement | null | undefined, fn: () => void, to: () => HTMLElement | null) {
+export function cardMorph(from: HTMLElement | null | undefined, fn: () => void, to: () => HTMLElement | null, cls = 'need') {
   cardNames.clear()
   if (!from || carding || !morphOk()) return fn()
   carding = true
-  const id = `need-${Math.random().toString(36).slice(2, 8)}`
-  cardNames.name(from, id, 'need')
+  const id = `${cls}-${Math.random().toString(36).slice(2, 8)}`
+  cardNames.name(from, id, cls)
   let ran = false
   const t = document.startViewTransition(() => {
     ran = true
     cardNames.clear()
     flushSync(fn)
-    cardNames.name(to(), id, 'need')
+    cardNames.name(to(), id, cls)
   })
   void t.finished.finally(() => (cardNames.clear(), (carding = false)))
   t.ready.catch(() => {})
@@ -1461,24 +1464,40 @@ export function useMenu(): [ReactNode, (e: MouseEvent | DOMRect, items: MenuItem
 // tooltips for anything with data-tip, after a short hover (WebKit doesn't show title tooltips reliably). Warm, as
 // macOS's: within a second of one going, the next shows at once and doesn't fade in (data-warm; text.ts tipDelay). The
 // keyboard's focus (:focus-visible) shows its tip after TIP_FOCUS; any key, a press or leaving it hides it. An element
-// with data-tip-card has its tip as a card (tipCard), its --tab-c color on the card's edge
+// with data-tip-card has its tip as a card (tipCard), its --tab-c color on the card's edge. In the top layer (popover
+// manual): over a modal dialog (a diagram's full view) and Settings' help cards too
 const TIP_FOCUS = 600
 export function Tips() {
-  const [tip, setTip] = useState<{ text: string; x: number; y: number; at: number; below: boolean; menu?: DOMRect; warm?: boolean; card?: boolean; color?: string } | null>(null)
+  const [tip, setTip] = useState<{ text: string; x: number; y: number; at: number; below: boolean; menu?: DOMRect; warm?: boolean; card?: boolean; color?: string; from?: HTMLElement } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   // centered on the element, but kept inside the window (measured before it's painted); a menu item's beside its menu,
   // never over the items under it: on its left when there's room, else its right
   useLayoutEffect(() => {
     const el = box.current
     if (!el || !tip) return
-    const w = el.offsetWidth
+    if (el.showPopover && !el.matches(':popover-open')) el.showPopover() // no popover (Safari before 17, remote access): it draws where it is
     const m = tip.menu
+    // a plain one: CSS anchor positioning's place (components.css .tip.anchored: under its element, above with no room),
+    // pinned there and the anchor let go at once, as a button's menu (Menu): its element may go while it shows. One CSS
+    // can't keep inside the window, a menu item's, or no anchors: by hand below
+    if (!m && tip.from?.isConnected && ANCHORS) {
+      const z = el.currentCSSZoom || 1
+      el.style.left = el.style.top = ''
+      tip.from.style.setProperty('anchor-name', '--tip-at')
+      el.classList.add('anchored')
+      const [left, top, w, h] = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].map(v => v * z)
+      el.classList.remove('anchored')
+      tip.from.style.removeProperty('anchor-name')
+      const mt = parseFloat(getComputedStyle(el).marginTop) * z // the place set below is its margin's edge, the measure its border's: the margin pinned (a flip above swapped it while anchored)
+      if (left >= 8 && top >= 8 && left + w <= window.innerWidth - 8 && top + h <= window.innerHeight - 8) return void ((el.style.left = `${left / z}px`), (el.style.top = `${(top - mt) / z}px`))
+    }
+    const w = el.offsetWidth
     el.style.left = `${m ? (m.left - w - 8 >= 8 ? m.left - w - 8 : Math.min(m.right + 8, window.innerWidth - w - 8)) : Math.max(8, Math.min(tip.x - w / 2, window.innerWidth - w - 8))}px`
     // under its element, else above (a card taller than the room under it too), else centered on a menu item; kept in
     // the window. Set here each time: the element is reused from one tip to the next
     const h = el.offsetHeight
     let top = m ? tip.y - h / 2 : tip.below ? tip.y : tip.y - h
-    if (!m && tip.below && top + h > window.innerHeight - 8) top = tip.at - 6 - h
+    if (!m && tip.below && top + h > window.innerHeight - 8) top = tip.at - 12 - h // .tip's 6px margin is the rest of the gap
     el.style.top = `${Math.max(8, Math.min(top, window.innerHeight - h - 8))}px`
   }, [tip])
   useEffect(() => {
@@ -1503,7 +1522,7 @@ export function Tips() {
       if (menu) return setTip({ text: el.dataset.tip, x: 0, y: r.top + r.height / 2, at: r.top, below: true, menu, warm })
       const below = r.bottom + 30 < window.innerHeight
       const card = el.hasAttribute('data-tip-card')
-      setTip({ text: el.dataset.tip, x: r.left + r.width / 2, y: below ? r.bottom + 6 : r.top - 6, at: r.top, below, warm, card, color: (card && getComputedStyle(el).getPropertyValue('--tab-c').trim()) || undefined })
+      setTip({ text: el.dataset.tip, x: r.left + r.width / 2, y: below ? r.bottom : r.top - 12, at: r.top, below, warm, card, color: (card && getComputedStyle(el).getPropertyValue('--tab-c').trim()) || undefined, from: el })
     }
     const after = (el: HTMLElement, ms: number) => {
       cur = el
@@ -1547,7 +1566,7 @@ export function Tips() {
   }, [])
   if (!tip) return null
   return (
-    <div className={`tip ${tip.menu ? 'side' : ''} ${tip.card ? 'tip-card' : ''}`} data-warm={tip.warm || undefined} ref={box} style={tip.color ? ({ '--tip-c': tip.color } as CSSProperties) : undefined}>
+    <div popover="manual" className={`tip ${tip.menu ? 'side' : ''} ${tip.card ? 'tip-card' : ''}`} data-warm={tip.warm || undefined} ref={box} style={tip.color ? ({ '--tip-c': tip.color } as CSSProperties) : undefined}>
       {tip.card ? tipCard(tip.text) : tipText(tip.text)}
     </div>
   )

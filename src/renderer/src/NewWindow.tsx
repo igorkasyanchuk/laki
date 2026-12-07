@@ -12,8 +12,9 @@ import { Glyph } from './Glyph'
 import { type Img, type Inserts, PromptInput, VoiceBar, withImages } from './PromptInput'
 import { LAST_NEW, type LastNew, NewWorkspace } from './panels'
 import { DeviceTab, FilePreview, ghIssueOf, SidePanel } from './SidePanel'
-import type { Changes, Commits, Edit, FileContent, FileList, FilesRoot, IssueView, PanelApi, PanelTab, PRFiles, Thread } from './SidePanel'
+import type { Changes, Commits, DbRows, Edit, FileContent, FileList, FilesRoot, IssueView, PanelApi, PanelTab, PRFiles, Thread } from './SidePanel'
 import type { Annotations, TurnKept } from '../../shared/types'
+import type { ParamsOf } from '../../shared/api'
 import { hasCap } from '../../shared/caps'
 import { InfoTab } from './Info'
 import { SideChat } from './SideChat'
@@ -45,7 +46,7 @@ if (which === 'new' || which === 'ai' || which === 'tab' || which === 'sim' || w
   if (which === 'quick') document.documentElement.classList.add('quick-window') // the quick bar's: .quick-* rules
   // main gives these macOS's popover material (panelWin; the side panel's: the sidebar's, T16) but under Reduce
   // transparency: a tint over it
-  if ((which === 'quick' || which === 'new' || which === 'ai' || which === 'tab' || which === 'panel') && macApp() && !matchMedia(LESS_CLEAR).matches) document.documentElement.classList.add('panel-glass')
+  if (['quick', 'new', 'ai', 'tab', 'sim', 'panel'].includes(which ?? '') && macApp() && !matchMedia(LESS_CLEAR).matches) document.documentElement.classList.add('panel-glass')
 }
 
 // the state, and the theme as it changes; an extension's or Laki AI's https pictures through the daemon's /img, as the
@@ -113,7 +114,7 @@ export function SimWindow() {
         <IconButton icon="x" title="Close" onClick={() => window.close()} />
       </div>
       <div className="sim-win-body">
-        <DeviceTab only={device} api={{ sim: p => api.call('sim', p), ...(ws && { toPrompt: (text: string) => api.call('send', { target: view.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.status !== 'exited')?.id ?? ws, text, enter: false }) }) }} />
+        <DeviceTab only={device} api={{ sim: <T,>(p: ParamsOf<'sim'>) => api.call<T>('sim', p), ...(ws && { toPrompt: (text: string) => api.call('send', { target: view.tabs.find(t => t.workspace === ws && t.kind === 'agent' && t.status !== 'exited')?.id ?? ws, text, enter: false }) }) }} />
       </div>
       <Tips />
     </div>
@@ -457,7 +458,7 @@ export function PanelWindow() {
     saveImage: data => api.call<string>('imageSave', { data, ext: 'png', ws }),
     toPrompt: text => api.call('send', { target: agentTabs[0]?.id ?? ws, text, enter: false }),
     sourceGuess: words => api.call<string[]>('sourceGuess', { ws, words }).catch(() => []),
-    sim: p => api.call('sim', p),
+    sim: <T,>(p: ParamsOf<'sim'>) => api.call<T>('sim', p),
     menu: (e, path) => fileMenu(e, path),
     look: bridge?.quickLook && !w.host ? (path, storage) => (r => r && bridge!.quickLook!(`${r}/${path}`))(storage ? w.storage : w.path) : undefined,
     drag: bridge?.dragOut && !w.host ? (path, storage) => (r => r && bridge!.dragOut!(`${r}/${path}`, r))(storage ? w.storage : w.path) : undefined,
@@ -519,7 +520,7 @@ export function PanelWindow() {
           path={shown.path}
           line={shown.line}
           load={() => api.call<FileContent>('fileRead', { ws, path: shown.path, storage: shown.storage, media: true })}
-          db={q => api.call('dbRead', { ws, path: shown.path, storage: shown.storage, ...q })}
+          db={q => api.call<DbRows>('dbRead', { ws, path: shown.path, storage: shown.storage, ...q })}
           onOpen={() => void api.call('openIn', { ws, app: shown.storage ? 'default' : 'editor', file: shown.path, storage: shown.storage }).catch(fail)}
           onReveal={() => void api.call('openIn', { ws, app: 'finder', file: shown.path, storage: shown.storage }).catch(fail)}
           openLabel={shown.storage ? 'Open' : undefined}

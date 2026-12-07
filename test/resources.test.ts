@@ -4,10 +4,12 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, running, sleep, until, viewed } from './helpers.ts'
+import { fresh, running, sleep, until, viewed, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test('resources lists each tab and its processes; an idle agent sleeps, and a message or a look resumes its chat', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', local: true })
   const tab = await until(async () => {
@@ -70,7 +72,7 @@ test('resources lists each tab and its processes; an idle agent sleeps, and a me
 })
 
 test("#7 suspend and resume: a worktree's Suspend runs once its agents all sleep, Resume as one wakes, one at a time", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const log = join(rig.home, 'scripts.log')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, config: { suspend: `sleep 0.5; echo "suspend $COMPOSE_PROJECT_NAME" >> ${log}`, resume: `echo resume >> ${log}` } })
@@ -89,7 +91,7 @@ test("#7 suspend and resume: a worktree's Suspend runs once its agents all sleep
 })
 
 test("#7 a woken agent waits for its workspace's Resume (Docker, Postgres up first); a Resume that fails still wakes it", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const marker = join(rig.home, 'resumed')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, config: { suspend: 'true', resume: `sleep 0.6; touch ${marker}` } })
@@ -132,7 +134,7 @@ test("#7 a woken agent waits for its workspace's Resume (Docker, Postgres up fir
 })
 
 test("resources lists what the daemon runs besides tabs, named, and Stop ends a tunnel", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true })
   symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
@@ -148,7 +150,7 @@ test("resources lists what the daemon runs besides tabs, named, and Stop ends a 
 })
 
 test('keepAwake: caffeinate while an agent works or waits for you, stopped once none does or the switch goes off', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', local: true })
   const tab = await until(async () => {
@@ -239,7 +241,7 @@ test('F7 portClashes: a server on a port of another workspace\'s block shows on 
 })
 
 test("Disk: a workspace's worktree and its node_modules measured; a folder gone mid-scan left out; old kept turns tidied for idle workspaces only; an agent's calls refused", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const made = async (name: string) => {
     const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name })

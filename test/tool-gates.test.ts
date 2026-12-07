@@ -9,7 +9,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { check } from '../src/shared/workflow.ts'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const make = (rig: any, id: string, m: object) => {
   mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
@@ -29,7 +31,7 @@ const hookRun = (rig: any, tab: string, payload: object) =>
   })
 
 test('tool gates: a no denies the call, a changed input is asked of you, the rest goes; the hook prints it, and waits only while one is on', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const tab = await until(async () => await rig.tab(ws.id), 'its tab')
@@ -98,7 +100,7 @@ test('tool gates: a no denies the call, a changed input is asked of you, the res
 })
 
 test('tool gates: tool.call reaches an extension\'s on; a workflow never starts on it', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const tab = await until(async () => await rig.tab(ws.id), 'its tab')

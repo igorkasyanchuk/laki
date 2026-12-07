@@ -1130,7 +1130,7 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   its end, `mono`, `foot`: under a line at the bottom, its icon at the end; `tip`: its tooltip (Run ▾'s actions: their text); `items`: a submenu beside it (a hover, a click, → or ⏎; ← or Esc back), as the ⋯ menus' *Open in*; a picked item (`hint` `ON`) is in the accent
   with a check; `{ filter }`: a box on top, letters go to it, ⏎ runs the first label match (else the picked one), Esc
   clears it first, its `typed` an item for what's typed itself, first; such menus are `.menu.rich`; one flipped above its button is held by its bottom),
-  tooltips (`Tips`: any element with `data-tip`, after 350 ms, or at once within a second of the last one going (text.ts `tipDelay`, macOS's warm-up: `data-warm` on `.tip`, which then has no entry fade, its `@starting-style` and Motion high's `m-fade` skipped); the keyboard's focus (`focusin` on a `:focus-visible` element) shows its tip after 600 ms, `focusout` or any key hides it (a Tab's keydown hides the last before the focus moves, so the new one starts after it); one `show(el)` places both; a pressed one shows none until the pointer leaves it, a menu it opens stays clear; none starts over a view transition's picture; `IconButton` `tip={false}`: an `aria-label` only; `data-tip-card` beside it: a card, `tipCard` over text.ts `tipParts`: a title with a dot, "Label: value" rows in two columns, a section's head, the hints a muted foot, a `· NN%` share in its level's color, the element's `--tab-c` as the bar on its left edge, solid over any look, its top set each time it shows (the element is reused) and kept in the window; a name with `: ` stays a name (text.ts `tipName`); a tab's (TabBar.tsx `tabTip`: its name, Now, Model, Account, Context, Used, Progress, Time, Queued, Runs, Alias, Shared; a split's: a head per tab), the Usage page's chart and a workflow's runs), tab colors (`TAB_COLORS`, shared/types.ts' (the daemon checks a project's), `colorVar`: CSS `--tc-<name>`),
+  tooltips (`Tips`: any element with `data-tip`, after 350 ms, or at once within a second of the last one going (text.ts `tipDelay`, macOS's warm-up: `data-warm` on `.tip`, which then has no entry fade, its `@starting-style` and Motion high's `m-fade` skipped); the keyboard's focus (`focusin` on a `:focus-visible` element) shows its tip after 600 ms, `focusout` or any key hides it (a Tab's keydown hides the last before the focus moves, so the new one starts after it); one `show(el)` places both, in the top layer (`popover="manual"`, `showPopover` as it renders: over a modal dialog, a diagram's full view, and Settings' help cards too, where there's popover; components.css `.tip[popover]` undoes the popover's own box), a plain one where CSS anchor positioning puts it (`.tip.anchored`: under the element, centered, kept in the window, flipped above with no room; the element's `anchor-name` `--tip-at` only while it's measured, then pinned there as Menu's are), a menu item's, one CSS can't keep inside the window or no anchors (`ANCHORS`) by hand; a pressed one shows none until the pointer leaves it, a menu it opens stays clear; none starts over a view transition's picture; `IconButton` `tip={false}`: an `aria-label` only; `data-tip-card` beside it: a card, `tipCard` over text.ts `tipParts`: a title with a dot, "Label: value" rows in two columns, a section's head, the hints a muted foot, a `· NN%` share in its level's color, the element's `--tab-c` as the bar on its left edge, solid over any look, its top set each time it shows (the element is reused) and kept in the window; a name with `: ` stays a name (text.ts `tipName`); a tab's (TabBar.tsx `tabTip`: its name, Now, Model, Account, Context, Used, Progress, Time, Queued, Runs, Alias, Shared; a split's: a head per tab), the Usage page's chart and a workflow's runs), tab colors (`TAB_COLORS`, shared/types.ts' (the daemon checks a project's), `colorVar`: CSS `--tc-<name>`),
   `iconItems` (*Icon…*: every `ICONS` name by `iconWords`, an emoji typed or pasted, `emojiOf`; *Emoji…*: icons.ts `EMOJIS`,
   a menu item `{ emojis }` drawn as a grid its filter narrows, ⏎ the first; *No icon*: a Desk tab's, a
   project's), `ProjectMark`,
@@ -1580,7 +1580,7 @@ A Needs you card opening its tab (a click or Enter on the card: Needs.tsx' `api.
 the card gets a name of its own (`need-<random>`, `view-transition-class: need`), the tab is opened in a view
 transition, then the tab's ask bar (`.ask-bar`) or, when the ask shows only in the terminal (the sidebar's card has
 its choices), the selected tab takes the name; motion.ts `namer` keeps what it named and clears it as the change ends
-or is skipped, and a second click clears the first's before anything. Same switches as `morph` (`morphOk`: none in a
+or is skipped, and a second click clears the first's before anything. A Board card opening its workspace is the same flight (Board.tsx' `api.open(id, card)`, Dialogs' `cardMorph(…, 'board-card')`): the card grows into the workspace's body (`.main > .body`), board.css' `::view-transition-group(*.board-card)` on the soft spring. Same switches as `morph` (`morphOk`: none in a
 window away, ui-smoke, Motion: None, Reduce motion), and none over one still running (`carding`); a choice answered on
 the card opens nothing and doesn't morph. styles.css: `::view-transition-group(*.need)` on `--spring-soft` at 90% of
 `--t-slow`, both snapshots `object-fit: none` from the top left (they cross-fade, no text stretched). No layout at rest.
@@ -1634,8 +1634,8 @@ one draws the whole page again. On 231 files and 19,427 lines (dev build): open 
 
 Main's `quickWin` (its global hotkey `quick`: `bindKey`, Settings' `quickOn` and `quickKey`, off until turned on,
 `QUICK_KEY` ⌥Space suggested, `quick-hotkey` IPC; the menu bar's *New Task…*; the bubbles' New task; `laki://quick`,
-which main opens itself): `panelWin({ window: 'quick' }, …, down 0.16)` (it, the new-workspace window and a tab's own window get macOS's
-`popover` vibrancy (a tab's: its head tinted, its terminal solid on it, `.tab-win-body`), `visualEffectState: 'active'` and rounded corners unless Reduce transparency; NewWindow.tsx sets
+which main opens itself): `panelWin({ window: 'quick' }, …, down 0.16)` (it, the new-workspace window, a tab's own window and a floated simulator get macOS's
+`popover` vibrancy (a tab's: its head tinted, its terminal solid on it, `.tab-win-body`; a simulator's: `.sim-win-body` tinted too, the device on the glass), `visualEffectState: 'active'` and rounded corners unless Reduce transparency; NewWindow.tsx sets
 `html.panel-glass`: the page a 62% tint of `--panel` with a lit top edge; the talk pill's window too, floater.ts' `talk`,
 its page `body[data-os='mac'] #talk` a 62% tint of `--bg` with the window's 12px corners under
 `prefers-reduced-transparency: no-preference`), a `type: 'panel'` near the top of the screen
@@ -1944,6 +1944,14 @@ ask.html's (`ask-act`, `ask-open`, `ask-size`, `ask-close`) and these, each chec
 - **Frosted's status bar** (looks/frosted.css): no outline or fill of its own, its two groups the capsules (one level), an empty
   `.sb-foot` (the rail has the buttons) not drawn; the context meter's track `--fg` 18%, its fill green, amber past 70%,
   red past 90%.
+- **Frosted's selects and stuck heads**: a select is a customizable one (`@supports (appearance: base-select)`,
+  looks/frosted.css): its list (`::picker(select)`) a menu's glass, corners and lift in the top layer, its choices
+  pills concentric with it, the picked one filled, the one under the pointer or the keys in the accent, opening on the
+  spring; styles.css' chevron kept (no `::picker-icon`); near solid under Reduce transparency or Increase contrast.
+  Settings' theme search, a Board column's head, a spec's head (title and actions), and the Schedules and Workflows
+  pages' section heads stick at the top as they scroll (sticky, flush): a `scroll-state` container, glass with a soft
+  shadow only once stuck (`@container scroll-state(stuck: top)`; the heads' own glass is their `::before`, which
+  queries its own element), each in its page's own file (board.css, plans.css, schedules.css, workflows.css).
 - **Frosted's terminal well, light and rail** (looks/frosted.css): `.term-wrap` (every pane's box) clipped to the card's
   corners (squircle where `corner-shape` is), no blur over the WebGL canvas, the fit and padding untouched; with no
   Reduce transparency a 6px inner shade at its top and each `.term` masked 3px in at its top and bottom. The rail and
@@ -1993,6 +2001,18 @@ columns, pages as rows, lazy thumbnails, a click for full size, arrows to step, 
 layout facts (`facts`: words cut short under `text-overflow: clip`, boxes past the window's sides), a report, not a gate.
 Each picture against the last run's (`dist/ui-sheet/prev`) or, with `LAKI_SHEET_BASE`, a folder's (release.sh: the last
 release's): the same bytes are unchanged, else `pixelDiff.ts` `fileDiff` reads both (`pngPixels`) for the share of pixels moved.
+
+### One Laki at a time, and Settings › Notifications
+
+`src/main/single.ts` is index.ts' first import: a second start of Laki (its Dock icon while another copy runs, `open`, a
+launcher) hands over to the one running (its `second-instance` brings the window forward) and ends there, before the rest
+of main loads (only the shared chunks): `app.exit()` before the message loop runs ends it in ~110 ms, where `app.quit()`
+waited for ready and loaded all of main (~350 ms). macOS may still front it for a moment: floater.ts' `did-resign-active`
+waits that out. A start as node or `--headless` takes no lock (index.ts' own).
+
+`SettingsNotify.tsx` (`NotifySection`, out of Settings.tsx for `SETTINGS_MAX`): Quiet, macOS notifications and their
+sounds, the per-event table (macOS, card, phone, sound), the window's edge glow and the Dock's bounce; it saves through
+Settings' own `set` (settingsSet), Quiet through the `quiet` it's handed.
 
 ### The title bar (main window)
 

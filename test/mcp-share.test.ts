@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 // a stdio MCP server: initialize, tools/list, tools/call echoing its pid; each start a line in starts.txt
 const SERVER = `const fs = require('fs'); fs.appendFileSync(process.argv[2], process.pid + '\\n'); let buf = ''
@@ -17,7 +19,7 @@ process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n'))
   else if (m.id !== undefined) out({ error: { code: -32601, message: 'no ' + m.method } }) } })`
 
 test('#5: a shared MCP server: one process for every agent, over HTTP on the daemon with each tab its key; off, it stops', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const server = join(rig.home, 'echo-mcp.cjs')
   const starts = join(rig.home, 'starts.txt')
   writeFileSync(server, SERVER)
@@ -93,7 +95,7 @@ process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n'))
   else if (m.id !== undefined) out({ error: { code: -32601, message: 'no ' + m.method } }) } })`
 
 test("#5: a shared MCP server's Sandbox (macOS): it reads no file in Laki's data folder nor your keys; off, it does; the same URL", { skip: process.platform !== 'darwin' }, async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const server = join(rig.home, 'reader-mcp.cjs')
   writeFileSync(server, READER)
   const secret = join(rig.data, 'fake-secret.txt')
@@ -126,7 +128,7 @@ process.stdin.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\\n'))
   else if (m.method === 'tools/call') process.stderr.write(Array.from({ length: 250 }, (_, i) => 'line ' + i).join('\\n') + '\\nMY_TOKEN=Zx9qL2mP8vR4tY6w\\npass hunter2hunter2\\nbye', () => process.exit(3)) } })`
 
 test("a shared MCP server's stderr: its last 200 lines kept, secrets masked; a call it ends says the last 5", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const server = join(rig.home, 'loud-mcp.cjs')
   writeFileSync(server, LOUD)
   await rig.rpc('settingsSet', { mcp: [{ name: 'loud', command: process.execPath, args: [server], env: { LOUD_WORD: 'hunter2hunter2' }, shared: true }] })

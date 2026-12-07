@@ -831,7 +831,7 @@ export const WHEN_DONE_WAIT = 60_000 // the countdown before it acts, which Canc
 // the app's settings (⌘,): editor is an app id (cursor, zed, …, see APPS) or 'custom' (editorCmd + the path)
 // a webhook from outside (inbound.ts): its name (/hook/<name>), how a request proves it's the sender's (GitHub's or
 // Linear's signature, else X-Laki-Key), the project its event is for
-export type InHook = { name: string; kind: 'github' | 'linear' | 'key'; project?: string }
+export type InHook = { name: string; kind: 'github' | 'linear' | 'key'; project?: string; signed?: boolean } // signed: 'key' only, X-Laki-Signature required (inbound.ts)
 export const BACKUP_DIR = '~/Documents/Laki backups' // #B2: the weekly backup's folder unless you pick one (made the first time, when ~/Documents is there)
 export type Settings = {
   cap?: Cap // a workspace's spend cap when it, its agent's profile and its project have none (cap.ts capOf)
@@ -1839,7 +1839,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 267
+export const API = 268
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

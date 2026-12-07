@@ -4,12 +4,14 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const log = (rig: { env: Record<string, string> }) => readFileSync(rig.env.FAKE_LOG, 'utf8')
 
 test('GitLab: a gitlab.com project’s MR by glab (its pipeline’s jobs as checks), its actions by glab, the GitHub-only parts say so; gh never asked', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   execFileSync('git', ['remote', 'add', 'origin', 'git@gitlab.com:o/repo.git'], { cwd: rig.repo })
   const lab = join(rig.home, 'glab')
   mkdirSync(lab)
@@ -64,7 +66,7 @@ test('GitLab: a gitlab.com project’s MR by glab (its pipeline’s jobs as chec
 })
 
 test('GitLab: a canceled job is cancelled, never a pass', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   execFileSync('git', ['remote', 'add', 'origin', 'git@gitlab.com:o/repo.git'], { cwd: rig.repo })
   const lab = join(rig.home, 'glab')
   mkdirSync(lab)
@@ -79,7 +81,7 @@ test('GitLab: a canceled job is cancelled, never a pass', async t => {
 })
 
 test('GitLab: Ship pushes and opens the MR with glab; an issue by number and the # list by glab; a self-hosted GitLab when glab is signed in to it, else gh as before', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const remote = join(rig.home, 'remote.git')
   execFileSync('git', ['init', '-q', '--bare', remote])
   execFileSync('git', ['remote', 'add', 'origin', 'https://gitlab.com/o/repo.git'], { cwd: rig.repo })
@@ -131,7 +133,7 @@ test('GitLab: Ship pushes and opens the MR with glab; an issue by number and the
 })
 
 test("GitLab: an MR's threads read, replied to and resolved through glab; Fix failing CI sends its failed jobs' logs, fenced, secrets masked", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   execFileSync('git', ['remote', 'add', 'origin', 'git@gitlab.com:o/repo.git'], { cwd: rig.repo })
   const lab = join(rig.home, 'glab')
   mkdirSync(lab)

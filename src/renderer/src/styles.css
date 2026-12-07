@@ -4531,9 +4531,9 @@ button.proof-line:not(:disabled):hover .mono { text-decoration: underline; }
    (the root has no snapshot otherwise: a printing terminal never freezes); its new state is live */
 html.theme-fade { view-transition-name: root; }
 html.theme-fade::view-transition-group(*), html.theme-fade::view-transition-old(*), html.theme-fade::view-transition-new(*) { animation-duration: var(--t-mid); animation-timing-function: ease-out; }
-/* the quick bar, the new-workspace window and a tab's own on a Mac without Reduce transparency (NewWindow.tsx' panel-glass):
+/* the quick bar, the new-workspace window, a tab's own and a floated simulator on a Mac without Reduce transparency (NewWindow.tsx' panel-glass):
    main gives the window macOS's popover material (panelWin), the page a tint over it and a lit top edge; a tab's terminal solid */
-html.panel-glass, html.panel-glass body, html.panel-glass .tab-window:not(.panel-window) { background: transparent; } html.panel-glass .tab-win-body { background: linear-gradient(var(--term-bg), var(--term-bg)), var(--bg); }
+html.panel-glass, html.panel-glass body, html.panel-glass .tab-window:not(.panel-window) { background: transparent; } html.panel-glass .tab-win-body { background: linear-gradient(var(--term-bg), var(--term-bg)), var(--bg); } html.panel-glass .sim-win-body { background: color-mix(in srgb, var(--panel) 62%, transparent); } /* a floated simulator: the device on the glass */
 html.panel-glass .tab-win-head, html.panel-glass .quick-bar, html.panel-glass.new-window .settings-page, html.panel-glass .panel-window > .side-panel { background: color-mix(in srgb, var(--panel) 62%, transparent); box-shadow: inset 0 1px 0 var(--f-hi, color-mix(in srgb, var(--fg) 9%, transparent)); }
 
 /* the Reader's prose at a comfortable measure (code, tables and pictures keep the column) */

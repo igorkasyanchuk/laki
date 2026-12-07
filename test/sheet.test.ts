@@ -8,7 +8,9 @@ import { test } from 'node:test'
 import { crc32, deflateRawSync } from 'node:zlib'
 import * as sheet from '../src/daemon/sheet.ts'
 import { readSheets, SHEET_CELLS, SHEET_COLS, TOO_BIG } from '../src/daemon/sheet.ts'
-import { fresh, SLOW } from './helpers.ts'
+import { SLOW, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 // a zip of these parts: each deflated, but ones named in stored kept as they are
 function zip(parts: Record<string, string>, stored: string[] = []) {
@@ -101,7 +103,7 @@ test('readSheets: 1904 dates, cells past the column cap cut, not a workbook, not
 })
 
 test("fileRead: an .xlsx's sheets; one it can't read: its size only (a file card)", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const path = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).path
@@ -142,7 +144,7 @@ test('readSheets: a zip bomb of shared parts: each part inflated once, 96 MB in 
 })
 
 test("fileRead: a crafted workbook in a worker: the file card says it's too big, and the daemon answers meanwhile", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const path = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).path

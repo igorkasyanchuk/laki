@@ -7,13 +7,15 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { fresh, sleep, until } from './helpers.ts'
+import { sleep, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const find = async (rig: any, id: string) => ((await rig.rpc('state')).widgets ?? []).find((w: any) => w.id === id)
 
 test('widget dev: linked on and first, watched, the last good version kept, runs, sample data, masked settings, unlinked', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   // an installed one of the same id, in Laki's folder
   const own = join(rig.data, 'widgets', 'deploys')
   mkdirSync(own, { recursive: true })
@@ -118,7 +120,7 @@ test('widget dev: linked on and first, watched, the last good version kept, runs
 })
 
 test('widget runs: an action and its fetch after, with their reason; LAKI_REFRESH_REASON per reason', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const d = join(rig.data, 'widgets', 'why')
   mkdirSync(d, { recursive: true })
   writeFileSync(join(d, 'widget.json'), JSON.stringify({ name: 'Why', fetch: 'printf \'{"r": "%s"}\' "$LAKI_REFRESH_REASON"', actions: { poke: 'echo poked >&2; echo "$LAKI_REFRESH_REASON"' } }))
@@ -154,7 +156,7 @@ test('widget runs: an action and its fetch after, with their reason; LAKI_REFRES
 // links is trusted as a repo's extensions are (on after a look, off again as it changes, never the on of the one it
 // shadows), and /laki:extension is yours to start, running only what reads unasked
 test("an agent's extensions: new and restored off; a folder it links trusted as a repo's; /laki:extension yours, read-only unasked", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', local: true })
   const from = { ws: ws.id, tab: ((await until(() => rig.tab(ws.id), 'its agent')) as any).id }
@@ -231,7 +233,7 @@ test("an agent's extensions: new and restored off; a folder it links trusted as 
 // #10: an agent's link of a folder with the id of one you have on, a stream, started its command with your secrets as the
 // rescan ran, before widgetDev turned it off: refused now; a new id's store is written off before the scan, so none starts
 test("#10: an agent's dev link over an installed id is refused, nothing starts; a new id's comes in off, nothing run", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', local: true })
   const from = { ws: ws.id, tab: ((await until(() => rig.tab(ws.id), 'its agent')) as any).id }

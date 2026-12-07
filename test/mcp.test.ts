@@ -7,7 +7,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
-import { fresh, sleep, until } from './helpers.ts'
+import { sleep, until, fresh, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 type Rig = Awaited<ReturnType<typeof fresh>>
 function client(rig: Rig, t: { after: (f: () => void) => void }) {
@@ -22,7 +24,7 @@ function client(rig: Rig, t: { after: (f: () => void) => void }) {
 }
 
 test('laki mcp tells its client: tools/list_changed as an extension with a tool turns on and off; resources/updated as a subscribed plan changes, none once unsubscribed', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   rig.env.LAKI_MCP_WATCH_MS = '300'
   delete rig.env.LAKI_TAB
   delete rig.env.LAKI_WORKSPACE
@@ -75,7 +77,7 @@ test('laki mcp tells its client: tools/list_changed as an extension with a tool 
 })
 
 test('laki mcp: a subscribed plan is told as it changes, by the daemon (viewTick), not by a look every few seconds', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   rig.env.LAKI_MCP_WATCH_MS = '600000' // no looks: only viewTick can tell it
   delete rig.env.LAKI_TAB
   delete rig.env.LAKI_WORKSPACE

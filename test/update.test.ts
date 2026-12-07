@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseLink } from '../src/renderer/src/links.ts'
-import { localFeed } from '../src/main/updateFeed.ts'
+import { ALLOW, localFeed, zipOf } from '../src/main/updateFeed.ts'
 import { appImageName, BACK_FREE, backOf, backRefused, COPY_STEPS, copyApp, feedName, feedOf, heldUntil, keepWhy, keptSwap, newer, newsSince, notesOf, outLine, proxyOf, proxyWhy, RELEASES, releaseOf, STATE_V, sumOf, verdict } from '../src/shared/update.ts'
 
 test('newer: numbers by part, a pre-release before its release, a leading v', () => {
@@ -237,7 +237,7 @@ test('proxyWhy: a dead or asking proxy said as the proxy, by its address only; a
 })
 
 test("localFeed: Squirrel's feed and zip through the proxy's fetch, from 127.0.0.1 under a random path, once; the proxy down: nothing listens, nothing else fetched", async () => {
-  const zip = 'https://github.com/x/y/releases/download/v1.2.0/Laki-1.2.0-arm64.zip'
+  const zip = `${ALLOW}v1.2.0/Laki-1.2.0-arm64.zip`
   const asked: string[] = []
   const fetch = async (u: string) => {
     asked.push(u)
@@ -263,4 +263,25 @@ test("localFeed: Squirrel's feed and zip through the proxy's fetch, from 127.0.0
   assert.equal(asked.length, 1)
   // a feed whose download isn't GitHub's: refused
   await assert.rejects(localFeed({ fetch: async () => new Response(JSON.stringify({ currentRelease: '1', releases: [{ version: '1', updateTo: { url: 'http://evil.example/x.zip' } }] })), feed: 'https://github.com/x/y/feed.json' }), /names no download/)
+})
+
+test("localFeed: a zip from another GitHub repo, or one that climbs out of the releases' downloads, is refused before anything listens", async () => {
+  assert.equal(ALLOW, `https://github.com/${RELEASES}/releases/download/`)
+  for (const url of [
+    'https://github.com/other-owner/repo/releases/download/v1/app.zip',
+    `https://github.com/${RELEASES}-evil/releases/download/v1/app.zip`,
+    `${ALLOW}../../../../other-owner/repo/releases/download/v1/app.zip`,
+    `${ALLOW}%2e%2e/%2e%2e/%2e%2e/%2e%2e/other-owner/repo/releases/download/v1/app.zip`,
+    `https://github.com.evil.example/${RELEASES}/releases/download/v1/app.zip`,
+    'not a url',
+    42,
+  ]) {
+    const asked: string[] = []
+    const fetch = async (u: string) => (asked.push(u), new Response(JSON.stringify({ currentRelease: '1', releases: [{ version: '1', updateTo: { url } }] })))
+    await assert.rejects(localFeed({ fetch, feed: `${ALLOW}v1/feed.json` }), /names no download/, String(url))
+    assert.deepEqual(asked, [`${ALLOW}v1/feed.json`], `only the feed asked for: ${url}`)
+    assert.equal(zipOf(url), undefined, String(url))
+  }
+  assert.equal(zipOf(`${ALLOW}v1/Laki-1-arm64.zip`), `${ALLOW}v1/Laki-1-arm64.zip`)
+  assert.equal(zipOf('https://github.com/x/y/releases/download/v1/a.zip', 'https://github.com/x/y/releases/download/'), 'https://github.com/x/y/releases/download/v1/a.zip', 'allow: another repo on purpose')
 })

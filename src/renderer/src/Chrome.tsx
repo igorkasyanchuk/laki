@@ -154,7 +154,7 @@ export function chromeOf(r: ChromeIn) {
   const doStep = (w: WorkspaceView, s: Step) => {
     const at = () => (setWsId(w.id), setDialog(null))
     if (s.tab && ['answer', 'plan', 'check', 'working'].includes(s.id)) return selectTab({ id: s.tab, workspace: w.id })
-    if (s.id === 'continue') return void call('send', { target: s.tab, text: 'continue' }).catch(() => {})
+    if (s.id === 'continue') return void call('send', { target: s.tab ?? '', text: 'continue' }).catch(() => {})
     if (s.id === 'opResolve' || s.id === 'opContinue') return void gitOpAct(w, s.id === 'opResolve' ? 'resolve' : 'continue')
     if (s.id === 'conflict' || s.id === 'ci' || s.id === 'review') return void prFix(w, s.id)
     if (s.id === 'merge') return void prAct(w, 'merge')

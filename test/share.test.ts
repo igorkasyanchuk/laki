@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { chatOf, meterCost, meterNew, meterOf, redact, shareBody, shareMd } from '../src/daemon/share.ts'
 import { costOf, partsTokens } from '../src/shared/types.ts'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const line = (o: object) => `${JSON.stringify(o)}\n`
 const claudeSays = (type: 'user' | 'assistant', content: unknown, more = {}) => line({ type, message: { role: type, content }, ...more })
@@ -112,7 +114,7 @@ test('share: token-shaped strings masked; a picture shown as its link (L9)', () 
 })
 
 test('share: a tab read-only at its link, kept up to date; the API out of its reach; stopped with the tab', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
   const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
@@ -184,7 +186,7 @@ test("pi: its session file as what was said (chatOf): your words, its answers, i
   assert.deepEqual(said.map(s => [s.who, s.text, s.fail]), [['you', 'add CSV export', undefined], ['agent', 'On it.', undefined], ['tool', 'Read: /r/a.ts\nBash: npm test', 1], ['agent', 'Done.', undefined]])
   assert.equal(said[0].at, Date.parse('2026-11-29T10:00:00.000Z'))
   // a pi tab: chatRead reads its session file, then only what's new
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'pi', prompt: 'hello pi' })
   const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its session')

@@ -209,6 +209,49 @@ test('S11: a webhook delivery sent again after a restart is still refused: the r
   for (let i = 0; i < 2; i++) assert.equal(await post('/hook/k', body, { 'x-laki-key': k.secret }), 202, 'neither: each goes')
 })
 
+test('webhook X-Laki-Signature: HMAC-SHA256 of timestamp.body, fresh and once; a signed hook refuses X-Laki-Key alone; an old key hook takes both', async t => {
+  const rig = await fresh(t)
+  const k = await rig.rpc('hookAdd', { name: 'k', kind: 'key' })
+  const s = await rig.rpc('hookAdd', { name: 's', kind: 'key', signed: true })
+  await assert.rejects(rig.rpc('hookAdd', { name: 'g', kind: 'github', signed: true }), /signed is an X-Laki-Key hook's/)
+  assert.equal((await rig.rpc('hookList')).hooks.find((h: any) => h.name === 's').signed, true)
+  const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
+  const post = (path: string, b: string, headers: Record<string, string>) => fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', body: b, headers }).then(r => r.status)
+  const body = JSON.stringify({ type: 'deploy', n: 1 })
+  const sign = (secret: string, b: string, ts: number | string = Date.now()) => ({ 'x-laki-timestamp': String(ts), 'x-laki-signature': `sha256=${createHmac('sha256', secret).update(`${ts}.${b}`).digest('hex')}` })
+  const good = sign(s.secret, body)
+  assert.equal(await post('/hook/s', body, good), 202, 'a good signature')
+  assert.equal(await post('/hook/s', body, good), 409, 'the same request again: replayed')
+  assert.equal(await post('/hook/s', body, { ...good, 'x-laki-id': 'another' }), 409, 'a copy with another X-Laki-Id: still the same signature')
+  assert.equal(await post('/hook/s', body.replace('1', '2'), sign(s.secret, body)), 401, 'a tampered body')
+  const old = Date.now() - 11 * 60e3
+  assert.equal(await post('/hook/s', body, sign(s.secret, body, old)), 409, 'a stale timestamp, even signed')
+  assert.equal(await post('/hook/s', body, { ...sign(s.secret, body), 'x-laki-timestamp': String(Date.now() + 1) }), 401, 'a timestamp changed after signing')
+  const { 'x-laki-timestamp': _ts, ...noTs } = sign(s.secret, body)
+  assert.equal(await post('/hook/s', body, noTs), 401, 'no timestamp: nothing to check it against')
+  assert.equal(await post('/hook/s', body, sign('fake-secret', body)), 401, 'another secret')
+  assert.equal(await post('/hook/s', body, { 'x-laki-key': s.secret }), 401, 'a signed hook: its key alone refused')
+  assert.equal(await post('/hook/s', body, { 'x-laki-key': s.secret, 'x-laki-timestamp': String(Date.now()) }), 401, 'nor with a timestamp')
+  assert.equal(await post('/hook/s', body, { 'x-laki-key': s.secret, 'x-laki-signature': 'sha256=00' }), 401, 'a key beside a bad signature: the signature is what counts')
+  assert.equal(await post('/hook/s', body, { ...sign(s.secret, body), 'x-laki-signature': sign(s.secret, body)['x-laki-signature'].toUpperCase() }), 401, 'its hex as sent: lowercase')
+  // an X-Laki-Key hook as before (legacy), and a signature on it works too
+  assert.equal(await post('/hook/k', body, { 'x-laki-key': k.secret }), 202, 'the key, as before')
+  assert.equal(await post('/hook/k', body, { 'x-laki-key': k.secret }), 202, 'no id, no timestamp: each goes, as before')
+  assert.equal(await post('/hook/k', body, sign(k.secret, body)), 202, 'a signature on an old hook')
+  assert.equal(await post('/hook/k', body, sign(s.secret, body)), 401, "another hook's secret")
+  // Settings turns it on or off through inHooks
+  const hooks = (await rig.rpc('state')).settings.inHooks
+  await rig.rpc('settingsSet', { inHooks: hooks.map((h: any) => (h.name === 'k' ? { ...h, signed: true } : h)) })
+  assert.equal(await post('/hook/k', body, { 'x-laki-key': k.secret }), 401, 'signed now: the key alone refused')
+  assert.equal(await post('/hook/k', body, sign(k.secret, body)), 202)
+  await rig.rpc('settingsSet', { inHooks: hooks })
+  assert.equal(await post('/hook/k', body, { 'x-laki-key': k.secret }), 202, 'off again')
+  const log = rig.out
+  assert.match(log, /webhook s: refused a request that failed its X-Laki-Signature check/)
+  for (const secret of [s.secret, k.secret]) assert.ok(!log.includes(secret), 'no secret in the log')
+  assert.ok(!log.includes(good['x-laki-signature'].slice(7)), 'no signature in the log')
+})
+
 test('a scheduled task on a webhook: a signed POST runs it at once, its body fenced as data; another event of it, or none signed, runs nothing', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

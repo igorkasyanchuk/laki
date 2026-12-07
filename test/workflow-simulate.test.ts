@@ -4,7 +4,9 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 // fix, then test: 3 tries at most (max), then it asks you
 const LOOP = `# Fix loop
@@ -72,7 +74,7 @@ end: failed
 `
 
 test('W7: a simulated loop driven by fail ×3 reaches its ask; nothing runs; a pick goes on; answers checked', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { workflows: true })
   const app = await rig.connect()
@@ -119,7 +121,7 @@ test('W7: a simulated loop driven by fail ×3 reaches its ask; nothing runs; a p
 })
 
 test('W7: a recorded run replays to the same end; a simulation takes no place in at once', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { workflows: true })
   await rig.rpc('flowSave', { id: 'replay', text: REPLAY })
@@ -150,7 +152,7 @@ test('W7: a recorded run replays to the same end; a simulation takes no place in
 })
 
 test('dryRun: Simulate by another name: no workspace, command, request or action; what each would be sent, filled in and masked', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   let hits = 0
   const srv = createServer((_q, res) => (hits++, res.end('{}'))).listen(0, '127.0.0.1')

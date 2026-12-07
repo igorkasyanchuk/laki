@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 test("send into the running turn: the user's own follow-up types in now, Laki's own and a queue's wait; a profile turns it off", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'slow one', noSetup: true })
   const tab = await until(async () => ((x: any) => x?.status === 'running' && x)(await rig.tab(w.id, 'claude')), 'at work')
@@ -25,7 +27,7 @@ test("send into the running turn: the user's own follow-up types in now, Laki's 
 })
 
 test('Applicable for Workflows: a project setting the app keeps, off unless true', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   assert.equal((await rig.rpc('projectSet', { id: p.id, config: { workflows: true } })).config.workflows, true)
   assert.equal((await rig.rpc('projectSet', { id: p.id, config: { workflows: 'yes' } })).config.workflows, undefined, 'only true')

@@ -6,7 +6,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { manifestCheck } from '../src/shared/widgetSchema.ts'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const find = async (rig: any, id: string) => ((await rig.rpc('state')).widgets ?? []).find((w: any) => w.id === id)
 const make = (rig: any, id: string, m: object) => {
@@ -23,7 +25,7 @@ test('facts: the checker knows the vocabulary, needs scope workspace, takes tip 
 })
 
 test("facts: a per-workspace one gets its workspace's facts in its ui and $LAKI_FACTS, and fetches again as they change", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   mkdirSync(rig.env.FAKE_GH, { recursive: true })
   writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // the fake's PR for every branch would land whenever its scan does
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -74,7 +76,7 @@ test("facts: a per-workspace one gets its workspace's facts in its ui and $LAKI_
 })
 
 test("an extension's own working hours: refused when they don't read, always over Settings', shown in the view", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'hr', { name: 'Hours', every: 5, fetch: 'echo "{}"', sample: {} })
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 'hr', on: true })
@@ -95,7 +97,7 @@ test("an extension's own working hours: refused when they don't read, always ove
 })
 
 test("the tooltip: the user's switch, or widget.json's tip: false; an action's send comes back for the app", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'tp', { name: 'Tip', tip: false, actions: { ask: 'echo \'{"send": "Fix the failing test"}\'' } })
   make(rig, 'tq', { name: 'Tip 2', tip: 'Hello' })
   await rig.rpc('widgetReload')

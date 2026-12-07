@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { alive, daemonScript, ensureDaemon, inTab, NO_START, rpc, rpcAny } from '../shared/conn.ts'
-import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetView, type Workspace } from '../shared/types.ts'
+import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -558,9 +558,9 @@ async function main() {
         base: str('base'),
         on: str('on'), // stacked on that workspace's branch (stack.ts)
         preset: str('preset') || k.preset,
-        cmd: flags.cmd,
+        cmd: str('cmd'),
         prompt: k.prompt,
-        name: flags.name,
+        name: str('name'),
         named: flags.name ? true : undefined, // yours (an agent's laki new isn't): no agent renames it
         local: !!flags.local,
         model: str('model'),
@@ -570,9 +570,9 @@ async function main() {
         sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined,
         place: k.place,
         vars: k.vars,
-        issue: flags.issue || undefined,
-        pr: flags.pr || undefined,
-        link: flags.link || undefined, // the PR it's about (a review), not checked out: its primary
+        issue: str('issue'),
+        pr: str('pr'),
+        link: str('link'), // the PR it's about (a review), not checked out: its primary
         noSetup: !!flags['no-setup'] || undefined, // a worktree without the project's setup script
         // #6: its MCP servers on (--mcp a,b) or off (--no-mcp c), skills off (--no-skill d); none said: an agent's own workspace's
         ...((m => Object.keys(m).length && { mcp: m })(Object.fromEntries([...list(flags.mcp).map(n => [n, true]), ...list(flags['no-mcp']).map(n => [n, false])]))),
@@ -710,8 +710,8 @@ async function main() {
         }
       }
       if (flags['keep-artifacts'] && flags['delete-artifacts']) throw new Error('--keep-artifacts or --delete-artifacts, not both')
-      const r = await rpc(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000) // C5: rm keeps its artifacts (--keep-artifacts, the default) unless --delete-artifacts
-      if (r?.held) held('archive', r)
+      const r = await rpc<{ held?: GateHeld[]; dirty?: number; ignored?: string[]; subs?: string[]; id?: string; path?: string } | undefined>(m, { id: rest[0], ...(cmd === 'archive' && { ifClean: !flags.force, force: !!flags.force, from: caller() }), ...(cmd === 'rm' && { from: caller(), ...(flags['delete-artifacts'] && { dropArtifacts: true }) }) }, 120000) // C5: rm keeps its artifacts (--keep-artifacts, the default) unless --delete-artifacts
+      if (r?.held) held('archive', { held: r.held })
       if (cmd === 'archive' && r?.dirty) {
         out(r, `Not archived: ${r.dirty} uncommitted path${r.dirty === 1 ? '' : 's'}${r.ignored?.length ? ` (ignored files of its own: ${r.ignored.slice(0, 5).join(', ')})` : ''}${r.subs?.length ? ` (submodules: ${r.subs.join(', ')})` : ''}.\nCommit them first, or laki archive ${rest[0]} --force (you, not an agent): Restore brings uncommitted files back, not ignored ones`)
         process.exit(1)
@@ -884,8 +884,9 @@ async function main() {
       // with a prompt: an agent started on it, as the app's + does (--name, --model, --effort, --perm, --fast its own);
       // no --preset then: your default agent, as MCP's laki_new_tab
       const prompt = (flags.prompt as string | undefined) || rest.slice(1).join(' ') || undefined
-      const preset = flags.preset || (prompt && !flags.cmd ? ((await rpc('state')) as View).settings?.agent || 'claude' : undefined)
-      const t = await rpc('tabNew', { ws: rest[0], preset, cmd: flags.cmd, prompt, name: flags.name, model: flags.model, effort: flags.effort, perm: flags.perm, fast: flags.fast ? true : undefined, sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined, caller: caller() }, 150000) // an agent's --cmd, or a prompt into another workspace: the user is asked first
+      const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined) // a valued flag's
+      const preset = str('preset') || (prompt && !flags.cmd ? ((await rpc('state')) as View).settings?.agent || 'claude' : undefined)
+      const t = await rpc('tabNew', { ws: rest[0], preset, cmd: str('cmd'), prompt, name: str('name'), model: str('model'), effort: str('effort'), perm: str('perm'), fast: flags.fast ? true : undefined, sandbox: flags.sandbox ? true : flags['no-sandbox'] ? false : undefined, caller: caller() }, 150000) // an agent's --cmd, or a prompt into another workspace: the user is asked first
       return out(t, `${t.name} (${t.id})`)
     }
     case 'send': {
@@ -1067,9 +1068,9 @@ async function main() {
     case 'ship': {
       // --force: past the extensions' gates; yours only (the daemon refuses it from an agent's tab)
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
-      const t = await rpc('ship', { ws: rest[0], message: flags.m || flags.message, force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(typeof flags.reviewer === 'string' && { reviewers: flags.reviewer.split(',').map(r => r.trim()).filter(Boolean) }), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }) })
-      if (t.held) held('ship', t)
-      if (t.secrets) {
+      const t = await rpc('ship', { ws: rest[0], message: str('m') || str('message') || '', force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(typeof flags.reviewer === 'string' && { reviewers: flags.reviewer.split(',').map(r => r.trim()).filter(Boolean) }), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }) })
+      if ('held' in t) held('ship', t)
+      if ('secrets' in t) {
         out(t, ['Not shipped: possible secrets in what it would commit:', ...t.secrets.map((f: SecretFound) => `  ${f.file}:${f.line}  ${f.kind}  ${f.masked}`), 'Leave the file out (--files), or laki ship --allow-secrets ships it anyway (you, not an agent)'].join('\n'))
         process.exit(1)
       }
@@ -1286,12 +1287,12 @@ async function main() {
         const every = flags.every === undefined ? undefined : Number(flags.every)
         if (every !== undefined && !(every > 0)) throw new Error(`--every: minutes (not ${flags.every})`)
         const hide = typeof flags.hide === 'string' ? flags.hide.split(',').map(x => x.trim()) : undefined
-        const r: WidgetView = await rpc('widgetSet', {
+        const r = await rpc<WidgetView>('widgetSet', {
           id,
-          place: typeof flags.place === 'string' ? flags.place.split(',').map(x => x.trim()).filter(Boolean) : undefined, // '': its own again
+          place: typeof flags.place === 'string' ? (flags.place.split(',').map(x => x.trim()).filter(Boolean) as WidgetPlace[]) : undefined, // '': its own again (the daemon checks each)
           size,
           every,
-          view: typeof flags.view === 'string' ? flags.view : undefined,
+          view: typeof flags.view === 'string' ? (flags.view as WidgetSize) : undefined, // s, m or l: checked above
           hide: hide && { refresh: hide.includes('refresh'), at: hide.includes('at') },
           config: kv.length ? Object.fromEntries(kv.map(x => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)])) : undefined,
           from: caller(),
@@ -1385,7 +1386,7 @@ async function main() {
           }
         }
         const r = await rpc('widgetStore', { id: ext, op, key: action, value, ws: ws ?? process.env.LAKI_WORKSPACE, from: caller() })
-        return out(r, op === 'keys' ? r.keys.join('\n') : op === 'get' ? (!('value' in r) ? '' : typeof r.value === 'string' ? r.value : JSON.stringify(r.value)) : 'ok')
+        return out(r, op === 'keys' ? (r.keys ?? []).join('\n') : op === 'get' ? (!('value' in r) ? '' : typeof r.value === 'string' ? r.value : JSON.stringify(r.value)) : 'ok')
       }
       if (sub === 'push') {
         // its data from a cron job, a git hook, CI: JSON as an argument, or on stdin (- or none)
@@ -1413,7 +1414,7 @@ async function main() {
       }
       if (sub === 'restore') {
         if (!id) throw new Error('usage: laki widget restore <trash-id> (laki widget trash lists them)')
-        const w: WidgetView & { note?: string } = await rpc('widgetRestore', { trash: id, from: caller() })
+        const w = await rpc<WidgetView & { note?: string }>('widgetRestore', { trash: id, from: caller() })
         return out(w, `restored ${w.id}${w.dir ? ` in ${w.dir}` : ''}${w.on ? ', on' : ''}${w.note ? `\n${w.note}` : ''}`)
       }
       if (sub === 'remix') {

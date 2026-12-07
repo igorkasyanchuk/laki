@@ -5,7 +5,9 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } fro
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { actionMenu, globMatch, manifestCheck, normKey, pressOf } from '../src/shared/widgetSchema.ts'
-import { fresh, until } from './helpers.ts'
+import { until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const make = (rig: any, id: string, m: object) => {
   mkdirSync(join(rig.data, 'widgets', id), { recursive: true })
@@ -38,7 +40,7 @@ test('an action offered where you work: its fields read, checked, a key and a gl
 })
 
 test("widgetAction's ctx: the workspace, tab and file it was picked on, checked; its insert; never an agent's", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'ex', {
     name: 'Explain',
     actions: {
@@ -73,7 +75,7 @@ test("widgetAction's ctx: the workspace, tab and file it was picked on, checked;
 })
 
 test('row: a per-workspace one fetches every live workspace’s instance, not only the one on screen; a global one is refused', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'mark', { name: 'Mark', scope: 'workspace', place: 'row', badge: '{{n}}', fetch: 'printf \'{"n": "%s"}\' "$LAKI_WORKSPACE_NAME"', sample: { n: 'x' } })
   make(rig, 'glob', { name: 'Glob', fetch: 'echo {}', sample: {} })
   await rig.rpc('widgetReload')
@@ -91,7 +93,7 @@ test('row: a per-workspace one fetches every live workspace’s instance, not on
 
 // #25: a file action on an artifact: the file inside the workspace's storage folder, by the same inside check
 test('#25: an action on an artifact gets its path in the storage folder; one out of it is refused', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'art', { name: 'Art', actions: { see: { run: 'printf "%s" "$LAKI_FILE"', show: ['file'], insert: true } } })
   await rig.rpc('widgetReload')
   await rig.rpc('widgetSet', { id: 'art', on: true })
@@ -107,7 +109,7 @@ test('#25: an action on an artifact gets its path in the storage folder; one out
 
 // #22: a row mark's tone is its instance data's own `tone`, one of the kit's; any other word is none
 test("#22: a row mark takes its tone from its instance's data, only a kit tone", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'tone', { name: 'Tone', scope: 'workspace', place: 'row', badge: '{{n}}', fetch: 'n="$LAKI_WORKSPACE_NAME"; [ "$n" = one ] && t=bad || t=loud; printf \'{"n": "%s", "tone": "%s"}\' "$n" "$t"', sample: { n: 'x' } })
   await rig.rpc('widgetReload')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -125,7 +127,7 @@ test("#22: a row mark takes its tone from its instance's data, only a kit tone",
 // #26: an action's open (a link the app opens after it) and files (attached where an insert goes), both checked: a
 // javascript: link and a path outside its workspace, storage or folder are dropped and said in its log
 test("an action's open and files come back checked; a javascript: link and a path outside are dropped and logged", async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
   writeFileSync(join(a.path, 'a.txt'), 'notes')
@@ -158,7 +160,7 @@ test("an action's open and files come back checked; a javascript: link and a pat
 
 test("more: an item in the sidebar foot's ⋯ menu, a button (icon, label, badge from its data), widgetSet takes it; the checker knows it", async t => {
   assert.ok(!manifestCheck({ name: 'M', place: 'more', fetch: 'echo {}', sample: {} }).some(p => p.where === 'widget.json place'), 'more is a place')
-  const rig = await fresh(t)
+  const rig = await world(t)
   make(rig, 'menu', { name: 'Menu', place: 'more', icon: 'link', label: 'Docs', badge: '{{n}}', fetch: 'echo \'{"n": 3}\'', sample: { n: 1 } })
   make(rig, 'tile', { name: 'Tile', fetch: 'echo {}', sample: {}, ui: { type: 'text', text: 'hi' } })
   await rig.rpc('widgetReload')

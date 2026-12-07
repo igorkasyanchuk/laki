@@ -163,3 +163,8 @@ html.glass { --glass-edge: color-mix(in srgb, var(--fg) 13%, transparent); --gla
    right click's menu, a submenu and one with no place inside the window are placed by hand */
 .menu.anchored { inset: auto; margin: 4px 0 0; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
 .menu.anchored[data-align='right'] { position-area: block-end span-inline-start; }
+/* a tooltip (ui.tsx Tips) in the top layer (popover manual: over a modal dialog, a help card), the popover's
+   own box undone (it fills the window, scrolls); a plain one placed by CSS anchor positioning under its element, centered
+   on it and kept inside the window, flipped above with no room under it, then pinned there; by hand where it can't */
+.tip[popover] { inset: auto; overflow: visible; }
+.tip.anchored { position-anchor: --tip-at; position-area: block-end; position-try-fallbacks: flip-block; }

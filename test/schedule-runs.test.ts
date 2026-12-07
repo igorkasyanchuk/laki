@@ -5,14 +5,16 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { until, fresh, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 type Rig = Awaited<ReturnType<typeof fresh>>
 const runsOf = async (rig: Rig, id: string) => ((await rig.rpc('state')).runs as any[]).filter(r => r.schedule === id)
 const at = (base: number, d: number, h: number, m = 0) => (x => (x.setDate(x.getDate() + d), x.setHours(h, m, 0, 0), x.getTime()))(new Date(base))
 
 test('T1: a run says how it ended (done, waiting, failed) as its turns end; Tell me: needs, always, never; laki schedule log --json', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const app = await rig.connect()
   const told = () => app.events.filter(e => e.ev === 'scheduled')
@@ -59,7 +61,7 @@ test('T1: a run says how it ended (done, waiting, failed) as its turns end; Tell
 })
 
 test('T2: a run the Mac slept through runs once it wakes (the latest, until catchUntil or its next time); every 30 minutes is skipped; two wake 30 s apart', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'nightly', when: 'every day at 2am', ...o })
   await assert.rejects(task({ missed: 'maybe' }), /skip or catchup/)
@@ -108,7 +110,7 @@ test('T2: a run the Mac slept through runs once it wakes (the latest, until catc
 })
 
 test('T3: only if: new commits, failing PRs, new issues, a command; a skip is logged with no workspace; {{check}}; an agent can’t set a command', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { scheduleAtOnce: 0 }) // T8's cap: its own test
   const gh = rig.env.FAKE_GH
@@ -172,7 +174,7 @@ test('T3: only if: new commits, failing PRs, new issues, a command; a skip is lo
 })
 
 test('T8: a run stops at its time limit (working time only; its chat goes on); 2 at once: the third waits its turn and starts as one ends, one still waiting at its next time is skipped; Run now never waits', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const app = await rig.connect()
   const task = (prompt: string, o: object = {}) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt, when: 'every day at 2am', ...o })

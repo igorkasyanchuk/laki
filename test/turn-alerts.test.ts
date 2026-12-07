@@ -4,7 +4,9 @@ import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, sleep, until } from './helpers.ts'
+import { fresh, sleep, until, shared } from './helpers.ts'
+
+const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
 const MIN = 60000
 
@@ -20,7 +22,7 @@ test('longTurn: told once per turn past the limit, on the phone too; time waitin
   })
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
   t.after(() => void server.close())
-  const rig = await fresh(t)
+  const rig = await world(t)
   const home = rig.env.HOME
   mkdirSync(join(rig.data, 'widgets', 'lt'), { recursive: true })
   writeFileSync(join(rig.data, 'widgets', 'lt', 'widget.json'), JSON.stringify({ name: 'Long', fetch: 'echo "{}"', on: { 'turn.long': 'got' }, actions: { got: `cat > "${home}/long.json"` } }))
@@ -87,7 +89,7 @@ test('longTurn: told once per turn past the limit, on the phone too; time waitin
 const failed = (rig: any, id: string) => until(async () => (await rig.tab(id))?.failed, 'the error')
 
 test('an API error: one line, Continue sends continue to the same chat and clears it; Dismiss; not a limit', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'apierror now', name: 'one', local: true })
   assert.equal(await failed(rig, ws.id), 'API Error: 529 Overloaded')
@@ -107,7 +109,7 @@ test('an API error: one line, Continue sends continue to the same chat and clear
 })
 
 test('an API error after your Esc is no error to go on from', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one', local: true })
   await until(async () => /> /.test(await rig.screen((await rig.tab(ws.id)).id)), 'claude up')
@@ -155,7 +157,7 @@ test('T16: a bell tells once, finish notifications off; the next end is silent; 
   })
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
   t.after(() => void server.close())
-  const rig = await fresh(t)
+  const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', name: 'fix-login' })
   const tab = await until(async () => {

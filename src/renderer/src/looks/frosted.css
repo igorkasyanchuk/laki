@@ -200,6 +200,35 @@
 /* a select is a Mac pop-up button, as the font picker (.pick-btn) beside it: filled and raised; only what you type in is recessed */
 [data-look='frosted'] select:not([multiple], [size]) { border-color: transparent; background-color: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi); }
 [data-look='frosted'] select:not([multiple], [size]):hover { background-color: var(--f-fill-up); }
+/* its list a Mac pop-up menu too (a customizable select: Chromium 135+, else the system's list): the menus' glass, corners,
+   lift and accent choice, in the top layer; the field keeps styles.css' chevron (no ::picker-icon). Near solid under
+   Reduce transparency or Increase contrast (an edge in the text's color there), no fade under Reduce motion */
+@supports (appearance: base-select) {
+  /* not one as wide as its words (those rules' places, width: auto): a customizable select is as wide as the picked
+     option, not the widest, so it would change width with each pick (Settings' switch rows: 8 of 18). ponytail: the
+     list by hand; a new select of width: auto elsewhere joins it (grep the css for select rules with width: auto) */
+  [data-look='frosted'] select:not([multiple], [size], :is(.actions-only, label.switch-row, .plans-bar, .nt-when, .nt-table td, .profile-picks, .wc-ctl, .form label.row, .sim-tools, .in-order, .allow-rule, .board-add .prompt-tools, .usage-filters, .set-act, .ext-card-head, .secret-row, .wf-facts, .wf-exit) select), [data-look='frosted'] select:not([multiple], [size])::picker(select) { appearance: base-select; }
+  [data-look='frosted'] select:not([multiple], [size])::picker-icon { display: none; }
+  [data-look='frosted'] select:not([multiple], [size])::picker(select) { margin-block: var(--sp-1); padding: var(--sp-1); border: 1px solid var(--f-edge); border-radius: var(--rs, 13px); background: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 22%)), transparent); color: var(--fg); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 0.5px rgb(0 0 0 / 0.25), 0 24px 70px var(--f-drop); }
+  /* a choice's pill concentric with the list's corners (its radius less the list's padding); the picked one filled, the
+     one under the pointer or the keys in the accent */
+  [data-look='frosted'] select:not([multiple], [size]) option { gap: var(--sp-2); padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2); border-radius: max(0px, calc(var(--rs, 13px) - var(--sp-1))); color: var(--fg); }
+  [data-look='frosted'] select:not([multiple], [size]) option:checked { background: var(--f-fill-up); }
+  [data-look='frosted'] select:not([multiple], [size]) option:not(:disabled):is(:hover, :focus-visible) { outline: none; background: var(--accent); color: var(--accent-fg); }
+  [data-look='frosted'] select:not([multiple], [size]) option:disabled { color: var(--muted); }
+  @media (prefers-reduced-transparency: no-preference) and (not (prefers-contrast: more)) {
+    [data-look='frosted'].glass select:not([multiple], [size])::picker(select) { background: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 8%)), transparent); }
+    [data-look='frosted']:not(.glass-full, .opaque) select:not([multiple], [size])::picker(select) { backdrop-filter: var(--surface-blur); }
+  }
+  @media (prefers-contrast: more) { [data-look='frosted'] select:not([multiple], [size])::picker(select) { border-color: var(--fg); background: var(--panel); } }
+  @supports (corner-shape: squircle) { [data-look='frosted'] select:not([multiple], [size]), [data-look='frosted'] select:not([multiple], [size])::picker(select), [data-look='frosted'] select:not([multiple], [size]) option { corner-shape: squircle; } }
+  /* opening on the spring (Motion: Off, or Reduce motion: at once) */
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-motion='none'])[data-look='frosted'] select:not([multiple], [size])::picker(select) { opacity: 0; scale: 0.96; transform-origin: top; transition: opacity var(--t-fast), scale var(--t-spring) var(--spring), overlay var(--t-fast) allow-discrete, display var(--t-fast) allow-discrete; }
+    html:not([data-motion='none'])[data-look='frosted'] select:not([multiple], [size]):open::picker(select) { opacity: 1; scale: 1; }
+    @starting-style { html:not([data-motion='none'])[data-look='frosted'] select:not([multiple], [size]):open::picker(select) { opacity: 0; scale: 0.96; } }
+  }
+}
 [data-look='frosted'] kbd { border-radius: var(--rs, 5px); border-color: var(--f-edge); background: var(--f-fill); }
 /* what floats: near solid, big soft corners, a menu's choice in the accent as on a Mac */
 [data-look='frosted'] :is(.menu, .modal, .tunnel-pop, .toast) { border: 1px solid var(--f-edge); background: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 22%)), transparent); /* near solid (Regular: 94%): no glass, or Reduce transparency */ box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 0.5px rgb(0 0 0 / 0.25), 0 24px 70px var(--f-drop); }
