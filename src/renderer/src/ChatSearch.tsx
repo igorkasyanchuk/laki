@@ -14,6 +14,9 @@ const PILLS: [string, OmniKind[] | undefined][] = [
 ]
 // the hits' places: a workspace (a chat's or a diff's), Notes, Specs & Brainstorms; in the order their first hit came
 const placeOf = (h: OmniHit) => (h.kind === 'chat' ? `ws:${h.chat.ws}` : h.kind === 'diff' ? `diff:${h.ws}` : h.kind)
+// the hits by place, in the order shown; flatOf: the rows the arrows walk
+const groupsOf = (hits: OmniHit[]) => [...new Set(hits.map(placeOf))].map(place => ({ place, hits: hits.filter(h => placeOf(h) === place) }))
+const flatOf = (hits: OmniHit[]) => groupsOf(hits).flatMap(g => g.hits)
 
 // the daemon's answer: more (a kind with more hits than it sends), late (a kind cut by time, with what it had: asked once
 // more with LONG_MS), diffs (the worktrees whose diff came back, of those searched)
@@ -52,7 +55,16 @@ export function ChatSearch(p: {
             // a kind cut by time: what it had is shown, and it's asked once more with the longer wait (the next key ends it)
             if (r.late?.length)
               void p.search(words, r.late, LONG_MS).then(
-                x => alive && setGot({ q: words, hits: [...r.hits.filter(h => !r.late!.includes(h.kind)), ...x.hits].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)), more: [...new Set([...(r.more ?? []), ...(x.more ?? [])])], late: x.late, diffs: x.diffs }),
+                x => {
+                  if (!alive) return
+                  const hits = [...r.hits.filter(h => !r.late!.includes(h.kind)), ...x.hits].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))
+                  setGot({ q: words, hits, more: [...new Set([...(r.more ?? []), ...(x.more ?? [])])], late: x.late, diffs: x.diffs })
+                  // the chosen row stays chosen as the late ones land above it (one of a late kind itself: the same place in the list)
+                  setI(n => {
+                    const at = flatOf(hits).indexOf(flatOf(r.hits)[n])
+                    return at < 0 ? n : at
+                  })
+                },
                 () => alive && setGot(g => g && { ...g, again: false }),
               )
           },
@@ -64,7 +76,7 @@ export function ChatSearch(p: {
   }, [q, pill])
   useEffect(() => void list.current?.querySelector('.ff-item.sel')?.scrollIntoView({ block: 'nearest' }), [i])
   const hits = got?.hits ?? []
-  const groups = [...new Set(hits.map(placeOf))].map(place => ({ place, hits: hits.filter(h => placeOf(h) === place) }))
+  const groups = groupsOf(hits)
   const flat = groups.flatMap(g => g.hits)
   const close = (f: () => void) => (p.onClose(), f())
   const open = (h?: OmniHit) => {

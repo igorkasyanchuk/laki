@@ -22,6 +22,7 @@ export const OMNI_MS = 200
 export const OMNI_WAIT = 3000 // the longest wait a call may ask for (the window's second ask, for the kinds that were late)
 const DIFF_WS = 12 // the live worktrees searched, the newest first
 const DIFF_KEEP_MS = 15_000
+const SPEC_YIELD = 10
 const DIFF_KEEP_MAX = 2 << 20 // a diff's text past this isn't kept (searched each time)
 
 const hidden = (w: Workspace) => !!state.settings?.recording && (!!w.private || !!state.projects.find(p => p.id === w.project)?.private)
@@ -52,8 +53,8 @@ export function diffHits(ws: string, text: string, q: string, max = 5): Extract<
   return out
 }
 
-// a worktree's diff against its base (git diff -U0), kept DIFF_KEEP_MS: by its workspace, the promise itself (one on its
-// way is shared), at most DIFF_WS of them
+// a worktree's diff against its base (git diff -U0), kept DIFF_KEEP_MS then dropped: by its workspace, the promise itself
+// (one on its way is shared), at most DIFF_WS of them
 const diffKept = new Map<string, { at: number; text: Promise<string> }>()
 function diffText(w: Workspace, now = Date.now()): Promise<string> {
   const k = diffKept.get(w.id)
@@ -64,6 +65,7 @@ function diffText(w: Workspace, now = Date.now()): Promise<string> {
   while (diffKept.size > DIFF_WS) diffKept.delete(diffKept.keys().next().value!)
   const drop = () => diffKept.get(w.id)?.text === text && diffKept.delete(w.id)
   text.then(d => d.length > DIFF_KEEP_MAX && drop(), drop) // a failed one, a huge one: asked again next time
+  setTimeout(drop, DIFF_KEEP_MS).unref() // and none stays in memory past its time (a workspace gone since, too)
   return text
 }
 
@@ -101,12 +103,16 @@ export async function omniSearch(p: { q?: unknown; kinds?: unknown; wait?: unkno
           }
         })()
       : [],
+    // the specs: a README read at a time, the daemon's other work let in every SPEC_YIELD of them (a long wait never
+    // holds its one thread)
     kinds.has('spec') && specsOn(state.settings)
-      ? (() => {
+      ? (async () => {
           const out: OmniHit[] = []
+          let n = 0
           for (const s of planList()) {
             if (out.length >= OMNI_EACH) return (more.add('spec'), out)
             if (Date.now() > end) return (late.add('spec'), out)
+            if (++n % SPEC_YIELD === 0) await new Promise(ok => setImmediate(ok))
             if (state.settings?.recording && state.projects.find(x => x.id === s.project)?.private) continue
             let md = ''
             try {

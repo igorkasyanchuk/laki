@@ -4,12 +4,13 @@
 import { ToolGroup } from './TabBar'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
-import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR } from '../../shared/types'
+import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
 import { aiOn, capSpent, capText, costWords, FOLD_AFTER, GOAL_SAYS } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName } from './appCtx'
 import { clock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
+import { secretLabel } from '../../shared/env'
 import { api, openExternal } from './api'
 import { rollup, Glyph } from './Glyph'
 import { type Collision, spanText } from '../../shared/overlap'
@@ -45,6 +46,12 @@ const springOver = (key: string, go: () => void) => {
   spring = { key, t: window.setTimeout(() => ((spring = undefined), go()), SPRING_MS) }
 }
 const springOff = (key?: string) => void ((!key || spring?.key === key) && (clearTimeout(spring?.t), (spring = undefined)))
+// R6: the scheduled tasks waiting for locked secrets (Needs you's rows), their names as Settings says them, never a value
+const secretWaits = (view: View) =>
+  (view.schedules ?? [])
+    .filter(x => x.again?.why === 'secret' && x.on && !x.archived)
+    .map(x => ({ ...x, again: { ...x.again!, names: x.again!.names?.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)) } }))
+
 export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const { anchor, busyWith, call, done, dropAgent, dropOn, find, flowsOn, fold, folded, going, kh, kindOf, live, making, mark, markUnread, narrow, needAfter, needsYou, newWs, openMenu, wsTabMenu, openProject, order, peek, peekBox, peekStat, peekTimer, picked, pinned, quickNew, radarOf, rail, railKind, railOf, rawKind, restart, restore, ring, rows, selectTab, setDialog, setPeek, setPicked, setSideOpen, setTimer, settings, setWsId, showPanel, sortedRows, sortItems, stepOf, stepsOn, termIn, termsOk, termWhere, timers, tint, toast, view, waits, widgetApi, ws, wsAt, wsMenu } = app
   const peekAt = (id?: string, el?: HTMLElement) => {
@@ -166,7 +173,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     flowOn: f => call('flowPause', { id: f.id, source: f.source, project: f.project, on: true }).catch(e => toast((e as Error).message)), // a paused workflow's card: on again, it leaves
     flowRun: f => setDialog({ workflows: '', ...(f.run ? { run: f.run } : { wf: { id: f.id, source: f.source, ...(f.project && { project: f.project }) } }) }),
     taskRun: s => call('scheduleRun', { id: s.id }).catch(e => toast((e as Error).message)), // R6: a task waiting for locked secrets, run without them
-    secretsOpen: () => openExternal('laki://settings/security'),
+    secretsOpen: () => openExternal('laki://settings/security?spot=With Laki closed'),
     explain: aiOn(view.settings) && hasCap(view, 'ask.explain') ? t => call('askExplain', { tab: t.id }) : undefined, // a command ask's ?: Laki AI's words for it
     keep: t => void call('send', { target: t.id, text: 'continue' }).catch(() => {}),
     dismiss: t => void call('failDismiss', { tab: t.id }).catch(() => {}),
@@ -844,7 +851,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} waiting={(view.schedules ?? []).filter(x => x.again?.why === 'secret' && x.on && !x.archived)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} waiting={secretWaits(view)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {pins.length > 0 && (
           <div className="project pinned">

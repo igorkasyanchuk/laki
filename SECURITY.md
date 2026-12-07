@@ -289,8 +289,6 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   instead. A project on an SSH host keeps it on the host's command line.
 - `laki can agent` (or `phone`, `telegram`, `client`, and a method's name after it) prints who may call what, from the
   same table the daemon checks (`GATES` in `src/daemon/gates.ts`); it needs no daemon.
-- `laki can agent` (or `phone`, `telegram`, `client`, and a method's name after it) prints who may call what, from the
-  same table the daemon checks (`GATES` in `src/daemon/gates.ts`); it needs no daemon.
 - An agent can change only how Laki looks and is laid out: the theme, fonts, the accent, corners, density, glass,
   icons, the sidebar's rows, the rail, where the tabs are, the status bar, saved layouts and the Reader's switch
   (`AGENT_SETTINGS_OK` in `src/daemon/gates.ts`). Every other setting is yours: Global memory, workflows' variables,

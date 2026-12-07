@@ -294,10 +294,11 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (s.emptyGone != null && typeof s.emptyGone !== 'boolean') throw new Error('emptyGone? true or false')
   if (s.keep == null || s.ws !== 'new' || s.workflow || s.widget) delete s.keep, delete s.kept
   if (s.emptyGone !== false || s.ws !== 'new' || s.workflow || s.widget) delete s.emptyGone
-  // R6: Run without locked secrets (unset: it waits for them); turned on while it waits: the wait ends, its next time runs
+  // R6: Run without locked secrets (unset: it waits for them); turned on while it waits: that run starts now (below: an
+  // edit ends any wait)
   if (s.noSecrets != null && typeof s.noSecrets !== 'boolean') throw new Error('noSecrets? true or false')
   if (!s.noSecrets) delete s.noSecrets
-  else if (s.again?.why === 'secret') delete s.again
+  const unwait = !!s.noSecrets && !old?.noSecrets && old?.again?.why === 'secret' && s.on && !s.archived && !o.archived ? old.again : undefined
   // T8: its runs' time limit, in minutes of its agent's working time (unset: settings.scheduleMaxMinutes; 0: none); a
   // workflow has its own budget, an extension's run ends at once
   if (s.maxMinutes != null && (!Number.isInteger(s.maxMinutes) || s.maxMinutes < 0 || s.maxMinutes > 1440)) throw new Error('time limit? minutes, 0 (none) to 1440')
@@ -330,6 +331,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   state.schedules = old ? state.schedules!.map(x => (x === old ? s : x)) : [...state.schedules!, s]
   save()
   changed()
+  if (unwait && !safeOn()) void runSchedule(s, clock(), { again: true, late: 'set to run without locked secrets', ...(unwait.event && { event: unwait.event }) }).catch(e => log(`schedule: ${(e as Error).message}`))
   return s
 }
 

@@ -420,6 +420,14 @@ test('a task whose env secret is locked (wrapped, no window to unwrap it) waits:
   assert.match(rb[0].what, /^started in a new workspace/)
   assert.equal((await taskOf(rig, b.id)).again, undefined)
   await assert.rejects(rig.rpc('scheduleSet', { id: b.id, noSecrets: 'yes' }), /noSecrets\? true or false/)
+  // a waiting task set to run without them: the run it waited with starts now, not at its next time
+  const c = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', name: 'Audit', prompt: 'audit', when: 'every day at 4am' })
+  await rig.rpc('scheduleTick', { now: c.next })
+  assert.equal((await taskOf(rig, c.id)).again?.why, 'secret')
+  await rig.rpc('scheduleSet', { id: c.id, noSecrets: true })
+  await until(async () => (await runsOf(rig, c.id)).length === 2, 'started as it was set')
+  assert.match((await runsOf(rig, c.id))[0].what, /^set to run without locked secrets: started in a new workspace/)
+  assert.equal((await taskOf(rig, c.id)).again, undefined)
   // a window unwraps it: started then, with it
   await wrapper()
   await until(async () => (await runsOf(rig, a.id)).length === 3, 'started')

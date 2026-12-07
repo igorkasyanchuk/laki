@@ -1,6 +1,7 @@
 // Scheduled tasks (the clock at the bottom of the sidebar, or ⌘K): a prompt for an agent at the times a line of English
 // says (shared/when.ts), in a new workspace each run, in the project's folder (no worktree) or in one of its workspaces;
 // the tasks and the runs' log (all, or one project's), the form. App.tsx passes a SchedulesApi over the daemon.
+import { secretLabel } from '../../shared/env'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskEvent, TaskNotify, TaskTrigger, View } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
@@ -494,7 +495,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
                           <span className="tag">{s.ws === 'same' && s.sameWs ? `the same one each run: ${view.workspaces.find(w => w.id === s.sameWs)?.name || s.sameWs}` : where(s.ws)}{s.fresh ? ', fresh each run' : ''}</span>
                           {s.base && <span className="tag">off {s.base}</span>}
                           {s.noSetup && <span className="tag">no setup</span>}
-                          {s.again?.why === 'secret' && <span className="tag" data-tip={`Waiting for locked secrets${s.again.names?.length ? `: ${s.again.names.join(', ')}` : ''}. Open Laki, or Run now runs it without them`}>waiting for secrets{s.again.missed ? ` · ${s.again.missed} missed` : ''}</span>}
+                          {s.again?.why === 'secret' && <span className="tag" data-tip={`Waiting for locked secrets${s.again.names?.length ? `: ${s.again.names.map(n => secretLabel(n, id => view.projects.find(p => p.id === id)?.name ?? id)).join(', ')}` : ''}. Open Laki, or Run now runs it without them`}>waiting for secrets{s.again.missed ? ` · ${s.again.missed} missed` : ''}</span>}
                           {!!s.kept && <span className="tag" data-tip="Older runs past its keep that weren't archived: uncommitted work, an open PR, pinned or an agent at work">{s.kept} older {s.kept === 1 ? 'run' : 'runs'} kept: they have work</span>}
                         </>
                       )}

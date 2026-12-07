@@ -972,7 +972,7 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
     input.destroy()
     hits.push(...found.reverse())
   }
-  return { hits, ...(more && { more: true as const }), ...(late && { late: true as const }) }
+  return { hits, ...(more && { more: true as const }), ...(late && hits.length < limit && { late: true as const }) } // full: more of it, not late
 }
 
 // one transcript line's messages for chatSearch (share.ts' chatOf: what you and the agent said, the tools' calls), with

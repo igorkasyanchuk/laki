@@ -19,6 +19,7 @@ import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact } from './share.ts'
 import { type Branch, queueOrder, settingsOnly, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { capOver } from './cap.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
 import { dir, flowTrustDrop, flowTrustFile } from './dir.ts'
@@ -1197,7 +1198,7 @@ function agent(r: FlowRun, b: Block) {
     const mode = permWords(perm ?? profileOf(preset)?.perm, fast ?? profileOf(preset)?.fast, ag)
     // R8: over a spend cap its prompt waits in the new tab's queue (core's spawnTab), as one sent to a busy tab does.
     // ponytail: the block's timeout counts that wait too (a queued prompt has no clock of its own to stop)
-    queued = !!tab.queue?.includes(prompt)
+    queued = capOver(ws.id) && !!tab.queue?.includes(prompt) // not promptTyped's own moment in the queue
     say(r, `${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${forkOf ? ' (the last run’s chat, forked)' : ''}${action ? ` · ${action.name}` : ''}${queued ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
   }
   if (made) metered(r, b, tab, !forkOf) // a new chat costs nothing yet; a fork's copied lines aren't this turn's
@@ -1540,7 +1541,7 @@ function agentSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, str
       r.turns++
       const mine = (parTabs.get(r.id) ?? parTabs.set(r.id, new Set()).get(r.id)!).add(tab.id)
       const mode = permWords(perm ?? profileOf(preset)?.perm, b.fast || profileOf(preset)?.fast, ag)
-      say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${tab.queue?.includes(prompt) ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
+      say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${capOver(ws.id) && tab.queue?.includes(prompt) ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
       let over = false // stopped as its turn ended: once
       const done = (g: Got) => {
         if (over) return
