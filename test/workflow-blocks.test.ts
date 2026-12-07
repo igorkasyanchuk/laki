@@ -144,6 +144,51 @@ test('workflow parallel: a restart mid-block runs only the children not done yet
   assert.ok(r.log.some((l: string) => /^\S+ both: wait at once \(1 done before\)$/.test(l)))
 })
 
+// W4: the agents of a parallel block are in the run's record (parAt), so a restart goes on in their tabs
+test("workflow parallel agents: a restart goes on in the same tabs (a resumed chat told to finish, a lost chat the prompt again); one at its usage limit waits, then goes on in its tab", async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '60000', LAKI_FLOW_RESUME_MS: '600' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const get = (id: string) => rig.rpc('flowGet', { id })
+  const ag = (id: string, text: string) => `  ## ${id}\n  agent: claude\n  > ${text}\n`
+  const file = join(rig.data, 'state.json')
+  const saved = () => JSON.parse(readFileSync(file, 'utf8'))
+  await rig.rpc('flowSave', { id: 'par', text: PAR('all', ag('one', 'think one') + ag('two', 'ponder two')) })
+  const run = await rig.rpc('flowStart', { workflow: 'par', project: p.id })
+  const was = await until(async () => (x => x.tabs.one && x.tabs.two && x)(await get(run.id)), 'both started')
+  assert.deepEqual(was.parAt.both, { one: was.tabs.one, two: was.tabs.two }, "in the run's record")
+  for (const [id, typed] of [[was.tabs.one, 'think one'], [was.tabs.two, 'ponder two']]) {
+    await until(async () => (await rig.screen(id)).includes(typed), 'the prompt typed')
+    await until(() => saved().tabs.find((x: any) => x.id === id)?.resumeId, 'its chat (SessionStart)')
+  }
+  // their turns are cut short; two's tab lost its chat meanwhile: a new one starts there
+  await rig.stop()
+  const st = saved()
+  delete st.tabs.find((x: any) => x.id === was.tabs.two).resumeId
+  writeFileSync(file, JSON.stringify(st))
+  rig.env.FAKE_TURN_MS = '300'
+  await rig.start()
+  let r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await get(run.id)), 'it ends after the restart', 30000)
+  assert.equal(r.status, 'done', r.log.join('\n'))
+  assert.deepEqual([r.tabs.one, r.tabs.two], [was.tabs.one, was.tabs.two], 'the same tabs')
+  assert.equal((await rig.rpc('state')).tabs.filter((x: { flow?: string }) => x.flow === r.id).length, 2, 'no new tab')
+  assert.equal(r.vars['steps.one.answer'], 'answer: Laki restarted while you were on this step. Finish it, then stop.', 'the short line, not the prompt')
+  assert.equal(r.vars['steps.two.answer'], 'answer: ponder two')
+  assert.equal(r.turns, 3, 'only the lost chat is a new turn')
+  assert.ok(r.log.some((l: string) => / one: its chat resumed in one: told to finish the step$/m.test(l)), r.log.join('\n'))
+  assert.ok(r.log.some((l: string) => / two: a new chat in two after the restart: the whole prompt again$/m.test(l)), r.log.join('\n'))
+  assert.equal(r.parAt?.both?.one, undefined, 'done: out of the record')
+
+  // at its usage limit (StopFailure): it waits in its tab while the other ends, then its continue's turn is its answer
+  await rig.rpc('flowSave', { id: 'lim', text: PAR('all', ag('lim', 'limit now') + ag('ok', 'say ok')) })
+  const lim = await rig.rpc('flowStart', { workflow: 'lim', project: p.id })
+  r = await until(async () => (x => x.log.some((l: string) => / lim hit its usage limit: it waits in its tab until /.test(l)) && x.par?.both?.ok && x)(await get(lim.id)), 'one at its limit, the other done', 20000)
+  assert.equal(r.status, 'running', 'the block waits for it: no error')
+  const tab = r.tabs.lim
+  await rig.rpc('watchLimits', { now: Date.now() + 3 * 3600e3 }) // past the reset: core types continue
+  r = await until(async () => (x => FLOW_ENDED.includes(x.status) && x)(await get(lim.id)), 'on after the limit', 20000)
+  assert.deepEqual([r.status, r.vars['steps.lim.answer'], r.vars['steps.ok.answer'], r.tabs.lim], ['done', 'answer: continue', 'answer: say ok', tab])
+})
+
 // a workflow run as a block of another: its task and values in, what its blocks name back
 const SUB = `# Sub
 Gives a title.

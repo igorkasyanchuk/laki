@@ -1277,7 +1277,7 @@ export type FlowRun = {
   of?: string // the run it came from: Run again's, Run from here's
   first?: string // Run from here's: the block it starts at, with its run's state
   promoted?: number // Run First: when; queued, it takes its workflow's next free slot (queueOrder), cleared as it starts
-  resumed?: { block: string; chat?: string } // a restart brought it back at this block, its agent tab's chat then: agent() sends RESUMED to that chat
+  resumed?: { block: string; chat?: string; chats?: Record<string, string | null> } // a restart brought it back at this block, its agent tab's chat then: agent() sends RESUMED to that chat; chats: a parallel block's agents', by child (null: a tab with no chat yet)
   where: Workflow['where']
   session: Workflow['session']
   dry?: boolean // outward actions said, not done
@@ -1313,6 +1313,7 @@ export type FlowRun = {
   ended?: number
   shown?: Shown[] // what its Show you blocks showed, the last 20
   par?: Record<string, Record<string, string>> // a parallel block's children done this visit: their exits (a restart skips them)
+  parAt?: Record<string, Record<string, string>> // W4: a parallel block's agents at work this visit: child → its tab (a restart goes on in it, no new tab)
   spans?: Span[] // its time: a span per block entered (barsOf, the run page's Time tab)
   each?: Record<string, { items: string[]; at: number; failed: number }> // a for-each block's this visit: its items (cut to its max), the one its body is on, how many failed (continue: yes); a restart goes on at it
   inner?: Block[] // its call blocks' workflows' blocks, as <call>/<id> (nested: <call>/<call>/<id>): copied in as it started

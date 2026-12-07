@@ -151,8 +151,16 @@ timeout: a command through `cmdSend` (`spawnIn`, a process group of its own, `li
 run's workspace (`addTab`, `flow` the run, `r.tabs[<child>]`, a turn of `r.turns`; its prompt as an agent block's, with
 `dataFill`, `out:` and `json:` asked), its turn's end by `parEnds` (turnEnds, before the runs' own waits) as
 `steps.<child>.answer` and its `out:`, its chat's cost the run's (`parCost` counts the turns under way in `costNow`, so a
-$ budget past it stops them: `stops`, then the block asks); a stop, its timeout (`AGENT_TIMEOUT`) or a join's end: Esc
-once it's drawn (`escDrawn`); its tab closed: an error. Its ask stays in its tab; while every one asks (`parAsks`) the run
+$ budget past it stops them: `stops`, then the block asks); a stop, its timeout (`AGENT_TIMEOUT`, a clock of its own in
+`agentSend`) or a join's end: Esc once it's drawn (`escDrawn`); its tab closed: an error. W4: its tab is also in
+`r.parAt[<block>][<child>]` while it works (saved; out as it ends, cleared on a new visit), and the daemon's stop leaves
+it be (`closing`: `flowStopAll` ends commands and requests only), so a restart goes on in it as an agent block does:
+`flowResume` hands `parallel()` each child's chat (`r.resumed.chats`), the chat that has the prompt is told to finish
+(`RESUMED`, no new turn), a new chat in that tab gets the prompt again, only a tab that's gone is made anew. A turn's end
+before ours is typed (the tab still drawing, ours in its queue: a busy tab, a spend cap) isn't its answer. At its usage
+limit it waits in its tab (said in the log; the block and its other children go on): core types continue as the limit
+resets (`watchLimits`), that turn's end is its answer, and its timeout starts over from the reset
+(`test/workflow-blocks.test.ts`). Its ask stays in its tab; while every one asks (`parAsks`) the run
 frees its at once: slot (`slotted`). `hints` says two agents of one parallel that may both edit (perm not `plan`) and a
 child's outside text. Each child's lines go in the log indented, its variables
 (`steps.<child>.*`, its `out:`) through `scrub`, its cost into the run's. `all`: the first bad exit leaves `fail` and
@@ -195,7 +203,7 @@ blocks' `out:` names as `steps.<call>.<name>`, the end's words as `steps.<call>.
 (success) or `fail`. Simulate goes into a call (it isn't a simulated block): `answers` take `<call>/<id>`. The run page
 lights the call block while it's inside (`top`), names called blocks by `blockIn`; the canvas's call node links to the
 workflow (`CallLink`, the inspector's Open). ponytail: no ask or nested parallel inside a parallel yet; a parallel's agent is
-always a new tab (no `session:`), a restart starts the unfinished ones again in new tabs, and a usage limit is its error; a call's
+always a tab of its own (no `session:`); a call's
 workflow is read as the run starts, so editing it moves no run.
 A run's time (`r.spans`, shared `Span`, `SPANS_MAX` 500, saved; `flowView` leaves them out): `enter`'s `spanOpen` starts
 one per block entered (a try again, a Try again: a new one, so retries are segments of their own; a restart's resume,

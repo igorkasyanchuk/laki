@@ -815,6 +815,7 @@ function enter(r: FlowRun, b: Block, again = false, cut = false): void {
     r.visits[b.id] = n
     if (r.tries?.[b.id]) delete r.tries[b.id] // entered anew: its tries again are its own
     if (r.par?.[b.id]) delete r.par[b.id] // and a parallel's children all run again
+    if (r.parAt?.[b.id]) delete r.parAt[b.id] // in tabs of their own
     if (r.each?.[b.id]) delete r.each[b.id] // and a for-each block's items from their first
   }
   if (spend(r)) return budgetAsk(r, b) // its visit counted: Give it more enters it again without one
@@ -1314,7 +1315,7 @@ const budgetAsked = (w?: FlowWait) => w?.kind === 'stuck' && !!w.options[0]?.sta
 
 turnEnds.add((tab: Tab, o: { last?: string; limit?: number; failed: boolean }) => {
   const par = parEnds.get(tab.id)
-  if (par) return void setTimeout(() => par(o), AFTER_TURN) // a parallel block's agent (agentSend), after core's deliver as below
+  if (par) return void par(o) // a parallel block's agent (agentSend)
   for (const r of runs()) {
     const w = r.wait // its turn: an agent's, one at a limit, a stalled one you're asked about (it answered after all)
     if (!live(r) || !w || !(w.kind === 'agent' || w.kind === 'agent-ask' || w.kind === 'limit' || w.kind === 'stuck') || !w.tab || w.tab !== tab.id) continue
@@ -1463,11 +1464,13 @@ const linesOf = (r: FlowRun, out: string) => scrub(r, out.replace(PGID_LINE, '$1
 async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
   const ws = wsOf(r)
   const kids = b.children ?? []
+  const back = r.resumed?.block === b.id ? r.resumed.chats : undefined // W4: a restart's: its agents' chats then (kept through a later())
   if (kids.some(c => c.kind === 'run' || c.kind === 'agent')) {
     if (!ws || ws.archived) throw new Error('its workspace is gone')
     if (settingUp(ws)) return later(r, b, (r, b) => void parallel(r, b, varsOf(r)))
     if (kids.some(c => c.kind === 'run') && hostFirst(r, b, ws, () => void parallel(r, b, varsOf(r)))) return
   }
+  r.resumed = undefined
   kill0(r)
   const ctl = new AbortController()
   calls.set(r.id, ctl)
@@ -1491,12 +1494,12 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
       const sp: Span = { block: c.id, parent: b.id, start: Date.now() } // its own time, beside the others'
       ;(r.spans ??= []).push(sp)
       const min = c.timeout ?? (c.kind === 'run' ? RUN_TIMEOUT : c.kind === 'agent' ? AGENT_TIMEOUT : CALL_TIMEOUT)
-      const signal = abortAfter(min * 60000, ctl.signal)
+      const signal = c.kind === 'agent' ? ctl.signal : abortAfter(min * 60000, ctl.signal) // an agent's clock is its own (agentSend: a usage limit's wait isn't its time)
       const log = (line: string, detail?: string) => mine() && say(r, `  ${line}`, detail)
       let got: Got
       try {
         const hook = c.kind === 'webhook' ? hookSend(c, outVars(r, vars), envOf(ws), ws?.path, outVars(r, runBody(r))) : undefined
-        const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : c.kind === 'agent' ? agentSend(r, c, ws!, vars, min) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
+        const send = hook ?? (c.kind === 'run' ? cmdSend(r, c, ws!, vars, min) : c.kind === 'agent' ? agentSend(r, b, c, ws!, vars, min, back && c.id in back ? back[c.id] : undefined) : llmSend(c, outVars(r, vars), `${r.flow.name} · ${blockName(c)}`, (t, v) => dataFill(r, t, v)))
         got = hook && r.dry ? { exit: 'ok', why: hook.dry, vars: {} } : await send(signal, log)
       } catch (e) {
         got = { exit: c.kind === 'run' ? 'fail' : 'error', why: why(e, min), vars: {} }
@@ -1517,58 +1520,101 @@ async function parallel(r: FlowRun, b: Block, vars: Record<string, string>) {
 // a parallel block's agent: a tab of its own in the run's workspace (session: always new), its prompt as an agent block's
 // (its text fenced as data where it's from outside, out: and json: asked), its turn's end its answer and out:, its chat's
 // cost the run's. Stopped (the run's stop or budget, its timeout, the first ok under join any): Esc. Its ask stays in its tab
-// (Needs you); while every agent of the block asks, the run frees its at once: slot (parAsks). ponytail: a restart
-// starts the ones not done again in new tabs; a usage limit ends its turn as an error, not a pause
+// (Needs you); while every agent of the block asks, the run frees its at once: slot (parAsks).
+// W4: its tab is in the run's record (r.parAt), so a restart goes on in it as an agent block does: the chat that has the
+// prompt is told to finish (RESUMED), a new chat in that tab gets the prompt again, only a tab that's gone is made anew
+// (chat: its chat as Laki came back; undefined: no restart). At its usage limit it waits in its tab: core types continue
+// as the limit resets (watchLimits), that turn's end is its answer, and its timeout starts over from the reset
 const parTabs = new Map<string, Set<string>>() // a parallel's agents at work, by run
 const parEnds = new Map<string, (o: { last?: string; limit?: number; failed: boolean }) => void>() // by tab
 const parAsks = (r: FlowRun) => (s => !!s?.size && [...s].every(t => tabStatus(t) === 'waiting'))(parTabs.get(r.id))
 const parCost = (r: FlowRun) => [...(parTabs.get(r.id) ?? [])].reduce((n, id) => n + ((t => (t && chatCost(t, false)) ?? 0)(tabOf(id))), 0)
+let closing = false // the daemon stops: its agents' tabs are left as they are, for the restart (flowStopAll)
 // Esc to a tab once it's drawn (a stop right as it started: its first keys would be lost), 10 s at most
 const escDrawn = (id: string, n = 0): void => void (drawing(id) && n < 40 ? setTimeout(() => escDrawn(id, n + 1), 250) : ['running', 'waiting'].includes(tabStatus(id) ?? '') && coreInput(id, '\x1b'))
-function agentSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, string>, min: number): Send {
+function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record<string, string>, min: number, chat?: string | null): Send {
   return (signal, say) =>
     new Promise(ok => {
       if (signal.aborted) return ok({ exit: 'error', why: 'stopped', vars: {} })
-      if (r.turns >= (r.flow.turns ?? TURNS)) return ok({ exit: 'error', why: `${r.turns} agent turns in this run`, vars: {} })
       const preset = b.agent || 'claude'
       const ag = agentOf(preset)
       if (ag === 'command') return ok({ exit: 'error', why: `${preset} is a command, not an agent: it doesn't say when it's done`, vars: {} })
       const prompt = [dataFill(r, b.text ?? '', vars), b.out?.length ? outAsk(b.out) : b.json && jsonAsk].filter(Boolean).join('\n\n')
       const perm = permOf(r.flow, b, ag)
-      const tab = addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast: b.fast || undefined, name: blockName(b), agent: r.by, ...cause(r) })
+      const at = ((r.parAt ??= {})[par.id] ??= {})
+      const same = chat !== undefined ? alive(at[b.id]) : undefined // back after a restart: its own tab
+      const finish = !!same && !!chat && same.resumeId === chat // and the chat that has the prompt: a short line, no new turn
+      if (!finish && r.turns >= (r.flow.turns ?? TURNS)) return ok({ exit: 'error', why: `${r.turns} agent turns in this run`, vars: {} })
+      const tab = same ?? addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast: b.fast || undefined, name: blockName(b), agent: r.by, ...cause(r) })
       tab.flow = r.id
-      r.tabs[b.id] = tab.id
-      r.turns++
+      r.tabs[b.id] = at[b.id] = tab.id
+      save() // its tab in the run's record before anything else: a restart finds it
+      if (!finish) r.turns++
       const mine = (parTabs.get(r.id) ?? parTabs.set(r.id, new Set()).get(r.id)!).add(tab.id)
-      const mode = permWords(perm ?? profileOf(preset)?.perm, b.fast || profileOf(preset)?.fast, ag)
-      say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${capOver(ws.id) && tab.queue?.includes(prompt) ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
       let over = false // stopped as its turn ended: once
+      let sent = !same // its text typed in or queued: a turn's end before that isn't ours
+      let queued: string | undefined // ours, while it waits in the tab's queue (a busy tab, a spend cap)
+      let clock: ReturnType<typeof setTimeout> | undefined
       const done = (g: Got) => {
         if (over) return
         over = true
+        clearTimeout(clock)
         signal.removeEventListener('abort', stop)
         parEnds.delete(tab.id)
         mine.delete(tab.id)
         if (!mine.size) parTabs.delete(r.id)
+        if (at[b.id] === tab.id) delete at[b.id]
         const cost = (t => t && chatCost(t, true))(tabOf(tab.id))
         ok({ ...g, ...(cost !== undefined && { cost }) })
       }
+      const late = () => (escDrawn(tab.id), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))
+      const wind = (ms: number) => (clearTimeout(clock), (clock = setTimeout(late, ms)), clock.unref())
+      wind(min * 60000)
       const stop = () => {
+        if (closing) return // Laki stops, the run doesn't: its tab and r.parAt stay for the restart
         escDrawn(tab.id)
-        done({ exit: 'error', why: (signal.reason as Error | undefined)?.name === 'TimeoutError' ? `no answer after ${min} min` : 'stopped', vars: {} })
+        done({ exit: 'error', why: 'stopped', vars: {} })
       }
       signal.addEventListener('abort', stop, { once: true })
+      if (same) {
+        const text = finish ? RESUMED : prompt
+        const type = () => {
+          if (over) return
+          if (drawing(tab.id)) return void setTimeout(type, 250) // it takes typing once it's drawn
+          try {
+            if (send(tab.id, text).queued) queued = text
+          } catch (e) {
+            return done({ exit: 'error', why: (e as Error).message, vars: {} })
+          }
+          sent = true
+          say(finish ? `${blockName(b)}: its chat resumed in ${tab.name}: told to finish the step${queued ? ' (queued: it was busy)' : ''}` : `${blockName(b)}: a new chat in ${tab.name} after the restart: the whole prompt again`, text)
+        }
+        type()
+      } else {
+        if (chat !== undefined) say(`${blockName(b)}: its tab is gone after the restart: a new one`)
+        const mode = permWords(perm ?? profileOf(preset)?.perm, b.fast || profileOf(preset)?.fast, ag)
+        if (capOver(ws.id) && tab.queue?.includes(prompt)) queued = prompt // R8: not promptTyped's own moment in the queue
+        say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${queued ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
+      }
       parEnds.set(tab.id, o => {
         if (over) return
+        const t = alive(tab.id)
+        if (t && (!sent || (queued !== undefined && t.queue?.includes(queued)))) return // a turn before ours (yours, a resumed chat's recap)
+        queued = undefined
+        if (o.limit && t) {
+          say(`${tab.name} hit its usage limit: it waits in its tab until ${new Date(o.limit).toTimeString().slice(0, 5)}, then goes on`)
+          return wind(Math.max(0, o.limit - Date.now()) + min * 60000) // its wait isn't its working time
+        }
         const j = b.json ? lastJson(String(o.last ?? '')) : undefined
         const last = scrub(r, String(o.last ?? ''))
         if (o.last) say(`${tab.name} answered`, String(o.last))
-        done({
+        // on after core's deliver (800 ms), as an agent block's turn
+        setTimeout(() => done({
           exit: o.failed || o.limit ? 'error' : 'next',
-          why: o.limit ? `${tab.name} hit its usage limit` : o.failed ? `${tab.name} failed: ${clip(o.last ?? '')}` : o.last ? `${tab.name}: “${clip(o.last, 80)}”` : `${tab.name} is done`,
+          why: o.limit ? `${tab.name} hit its usage limit, and its tab is gone` : o.failed ? `${tab.name} failed: ${clip(o.last ?? '')}` : o.last ? `${tab.name}: “${clip(o.last, 80)}”` : `${tab.name} is done`,
           vars: { [`steps.${b.id}.answer`]: j !== undefined ? scrub(r, JSON.stringify(j)).slice(0, ANSWER_MAX) : last.slice(-ANSWER_MAX) },
           text: last,
-        })
+        }), AFTER_TURN)
       })
     })
 }
@@ -2459,6 +2505,8 @@ export function flowResume() {
   const back = runs().filter(r => going(r) && !asks(r) && r.wait?.kind !== 'hold' && r.started < boot) // parked: it waits for Resume
   const was = new Map(back.map(r => [r, r.cur]))
   const chats = new Map(back.map(r => [r, tabOf(r.cur && r.tabs[r.cur])?.resumeId])) // each agent's chat now: by the time it's entered a new one may have started
+  // W4: a parallel block's agents' too, by child (r.parAt: the ones at work as Laki stopped)
+  const kids = new Map(back.map(r => [r, Object.fromEntries(Object.entries(r.parAt?.[r.cur ?? ''] ?? {}).map(([c, t]) => [c, tabOf(t)?.resumeId ?? null]))]))
   for (const r of back) say(r, `Laki restarted: back at ${blockName(blockOf(r, r.cur) ?? ({ id: '?' } as Block))}`)
   if (!back.length) return void (requeue.length && save())
   save()
@@ -2468,12 +2516,13 @@ export function flowResume() {
       if (!live(r) || !b || asks(r) || r.cur !== was.get(r)) continue // moved on meanwhile: that block is under way
       if (r.wait?.kind === 'wait' || r.wait?.kind === 'retry') continue // flowTick
       if (b.kind === 'agent') r.resumed = { block: b.id, chat: chats.get(r) }
+      else if (b.kind === 'parallel') r.resumed = { block: b.id, chats: kids.get(r) }
       enter(r, b, true, true)
     }
   }, RESUME_AFTER).unref()
 }
 
-export const flowStopAll = () => [...new Set([...procs.keys(), ...calls.keys()])].forEach(id => kill0({ id } as FlowRun)) // shutdown
+export const flowStopAll = () => ((closing = true), [...new Set([...procs.keys(), ...calls.keys()])].forEach(id => kill0({ id } as FlowRun))) // shutdown: commands and requests end, a parallel's agents stay (closing)
 
 // a scheduled task's workflow (schedule.ts' runSchedule): its run, through this file
 flowHooks.start = o => flowStart(o)

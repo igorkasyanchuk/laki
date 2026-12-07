@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Workflows: a parallel block's agents go on in their own tabs after Laki restarts (no new tabs), and one at its usage limit waits and continues instead of failing the block
 - `laki mcp`: a client subscribed to a workspace's diff is told of every edit, also one that keeps the diff's size
 - Over a spend cap (a workspace's or today's), a new workspace, a scheduled task or a workflow block no longer starts a paid turn: its first prompt waits in its tab's queue until the cap is raised or the day ends
 - Search everywhere keeps what it found when a chat or a workspace's diff is slow, says *Still searching…* and fills in the rest, instead of showing nothing for that kind
