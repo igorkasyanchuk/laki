@@ -2,12 +2,15 @@
 // whisper.cpp's whisper-cli (brew install whisper-cpp) or mlx_whisper (pipx install mlx-whisper), never a network call.
 // Found on the PATH (and Homebrew's, ~/.local/bin), or the one Settings names (voice.localCmd: by its name only one of
 // LOCAL_BIN, so a setting never runs another program); run by execFile (no shell) on a temp file of its own (0600, in a
-// 0700 folder, gone in finally); its text then cleaned as the cloud's is (ai.ts voiceText: fillers, your words)
+// 0700 folder, gone in finally); its text then cleaned as the cloud's is (ai.ts voiceText: fillers, your words).
+// Its language: voice.localLang (auto unless a code). A whisper-server of your own on this Mac (voice.localUrl, localhost
+// only: shared/whisper.ts) is asked first, kept warm by you, so no model loads per recording; not there: the program
 import { execFile } from 'node:child_process'
 import { accessSync, constants, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
-import { plainEnv, state } from './core.ts'
+import { log, plainEnv, state } from './core.ts'
+import { whisperArgs, whisperLang, whisperUrl } from '../shared/whisper.ts'
 
 export const LOCAL_BIN = /^(whisper-cli|whisper-cpp|mlx_whisper)$/
 const FIND = ['whisper-cli', 'whisper-cpp', 'mlx_whisper']
@@ -49,17 +52,26 @@ export function voiceLocalFind(): LocalWhisper {
 
 // a recording (base64, as voiceText gets it) to text, here; terms: your project's words, as its prompt
 export async function voiceLocalText(audio: string, format: string, terms: string[]): Promise<string> {
+  const v = state.settings?.voice
+  const lang = whisperLang(v?.localLang)
+  const prompt = terms.join(', ').slice(0, 500)
+  const ext = /^[a-z0-9]{1,5}$/.test(format) ? format : 'wav'
+  const url = whisperUrl(v?.localUrl)
+  let off = ''
+  if (url)
+    try {
+      return await serverText(url, Buffer.from(audio, 'base64'), ext, prompt, lang)
+    } catch (e) {
+      off = `${url.host} didn't answer (${(e as Error).message.slice(0, 120)})`
+      log(`voice: local server ${off}: the program instead`)
+    }
   const f = voiceLocalFind()
-  if (!f.bin || f.need) throw new Error(`Local Whisper: ${f.need ?? 'none found'} (Settings › Voice)`)
+  if (!f.bin || f.need) throw new Error(`Local Whisper: ${off ? `${off}, and ` : ''}${f.need ?? 'none found'} (Settings › Voice)`)
   const dir = mkdtempSync(join(tmpdir(), 'laki-voice-'))
   try {
-    const file = join(dir, `in.${/^[a-z0-9]{1,5}$/.test(format) ? format : 'wav'}`)
+    const file = join(dir, `in.${ext}`)
     writeFileSync(file, Buffer.from(audio, 'base64'), { mode: 0o600 })
-    const prompt = terms.join(', ').slice(0, 500)
-    const args =
-      f.kind === 'mlx'
-        ? [file, '--output-dir', dir, '--output-name', 'out', '--output-format', 'txt', '--verbose', 'False', ...(f.model ? ['--model', f.model] : []), ...(prompt ? ['--initial-prompt', prompt] : [])]
-        : ['-m', f.model!, '-f', file, '-otxt', '-of', join(dir, 'out'), '-np', '-nt', '-l', 'auto', ...(prompt ? ['--prompt', prompt] : [])]
+    const args = whisperArgs({ kind: f.kind!, file, dir, model: f.model, prompt, lang })
     await new Promise<void>((ok, no) =>
       execFile(f.bin!, args, { timeout: LOCAL_WAIT, maxBuffer: 8 << 20, env: plainEnv() }, (e, _out, err) =>
         e ? no(new Error(`Local Whisper: ${e.killed ? `no text in ${LOCAL_WAIT / 1000} seconds` : (String(err).trim().split('\n').at(-1) || e.message).slice(0, 300)}`)) : ok(),
@@ -68,5 +80,25 @@ export async function voiceLocalText(audio: string, format: string, terms: strin
     return readFileSync(join(dir, 'out.txt'), 'utf8').trim()
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+// whisper.cpp's whisper-server (/inference): the recording as a form's file, its JSON's text back, in LOCAL_WAIT
+async function serverText(url: URL, audio: Buffer, ext: string, prompt: string, lang: string): Promise<string> {
+  const form = new FormData()
+  form.append('file', new Blob([new Uint8Array(audio)]), `in.${ext}`)
+  form.append('response_format', 'json')
+  form.append('language', lang)
+  if (prompt) form.append('prompt', prompt)
+  const r = await fetch(url, { method: 'POST', body: form, signal: AbortSignal.timeout(LOCAL_WAIT), redirect: 'error' })
+  const body = await r.text()
+  if (!r.ok) throw new Error(`${r.status} ${body.trim().slice(0, 120)}`)
+  try {
+    const j = JSON.parse(body) as { text?: unknown; error?: unknown }
+    if (typeof j.error === 'string') throw new Error(j.error)
+    return typeof j.text === 'string' ? j.text.trim() : body.trim()
+  } catch (e) {
+    if (e instanceof SyntaxError) return body.trim() // a plain-text answer
+    throw e
   }
 }

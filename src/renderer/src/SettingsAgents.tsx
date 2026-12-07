@@ -12,6 +12,7 @@ import { mostRoom } from './Usage'
 import { clock, shortPath } from './text'
 import { LevelBars } from './PromptInput'
 import './stats.css'
+import { whisperLang, whisperUrl } from '../../shared/whisper'
 import type { AuditedSkill, SkillAuditView, SkillFlag } from '../../shared/skillAudit'
 
 // Settings › AI: Laki's own AI (daemon/ai.ts, the AI page): on, how it runs, the OpenRouter key (a file only you can
@@ -103,7 +104,16 @@ function LocalWhisper({ v, onChange }: { v: VoiceSettings; onChange: (v: VoiceSe
           Model
           <input className="mono" value={v.localModel ?? ''} placeholder={f?.kind === 'mlx' ? "mlx_whisper's own" : 'a ggml-*.bin file'} spellCheck={false} onChange={e => onChange({ ...v, localModel: e.target.value || undefined })} />
         </label>
+        <label>
+          Language
+          <input className={`mono${v.localLang && whisperLang(v.localLang) !== v.localLang.trim() ? ' bad' : ''}`} value={v.localLang ?? ''} placeholder="auto" spellCheck={false} data-tip="auto, or a language's code: en, uk, de, es… (a set one skips guessing, and gets short words right)" onChange={e => onChange({ ...v, localLang: e.target.value.toLowerCase() || undefined })} />
+        </label>
+        <label>
+          Server on this Mac
+          <input className={`mono${v.localUrl && !whisperUrl(v.localUrl) ? ' bad' : ''}`} value={v.localUrl ?? ''} placeholder="http://127.0.0.1:8178/inference" spellCheck={false} data-tip="whisper.cpp's whisper-server, kept running so no model loads per recording: asked first, the program if it doesn't answer. This Mac only (127.0.0.1, localhost)" onChange={e => onChange({ ...v, localUrl: e.target.value || undefined })} />
+        </label>
       </div>
+      {v.localUrl && !whisperUrl(v.localUrl) && <p className="field-err small">Only a server on this Mac: http://127.0.0.1:…, http://localhost:…</p>}
     </Group>
   )
 }

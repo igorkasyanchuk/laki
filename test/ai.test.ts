@@ -155,6 +155,37 @@ test("voice: Local runs a Whisper here (whisper-cli by execFile) on a 0600 temp 
   await assert.rejects(rig.rpc('voiceText', { audio: wav }), /Local Whisper: whisper_init_from_file: failed to load model/)
 })
 
+test("voice: Local's language goes to whisper-cli; a server on this Mac is asked first (the recording as a form), the program when it doesn't answer", async t => {
+  const rig = await fresh(t)
+  const wav = Buffer.from('RIFF fake wav').toString('base64')
+  const bin = join(import.meta.dirname, 'fakes', 'whisper-cli')
+  const model = join(rig.home, 'ggml-base.bin')
+  writeFileSync(model, 'fake model')
+  const got: string[] = []
+  const srv = createServer((req, res) => {
+    let b = ''
+    req.on('data', c => (b += c))
+    req.on('end', () => (got.push(b), res.setHeader('content-type', 'application/json'), res.end(JSON.stringify({ text: ' ship it from the server ' }))))
+  })
+  await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
+  t.after(() => srv.close())
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/inference`
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: bin, localModel: model, localLang: 'uk', localUrl: url } })
+  assert.equal((await rig.rpc('voiceText', { audio: wav })).text, 'ship it from the server')
+  assert.match(got[0], /name="file"; filename="in\.wav"[\s\S]*RIFF fake wav/)
+  assert.match(got[0], /name="language"\r\n\r\nuk\r\n/)
+  assert.ok(!existsSync(join(rig.home, 'fake.log')) || !readFileSync(join(rig.home, 'fake.log'), 'utf8').includes('whisper-cli '), 'the program not run')
+  srv.close()
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: bin, localModel: model, localLang: 'uk', localUrl: 'http://127.0.0.1:9/inference' } })
+  assert.equal((await rig.rpc('voiceText', { audio: wav })).text, 'deploy the checkout flow to staging') // not there: the program, with -l uk
+  const ran = JSON.parse(readFileSync(join(rig.home, 'fake.log'), 'utf8').split('\n').find(l => l.startsWith('whisper-cli '))!.slice(12))
+  assert.equal(ran.args[ran.args.indexOf('-l') + 1], 'uk')
+  await rig.rpc('settingsSet', { voice: { engine: 'local', localCmd: bin, localModel: model, localLang: 'Ukrainian', localUrl: 'http://192.168.1.9:8178/inference' } })
+  await rig.rpc('voiceText', { audio: wav }) // off this Mac: never asked; not a code: auto
+  const last = JSON.parse(readFileSync(join(rig.home, 'fake.log'), 'utf8').trim().split('\n').filter(l => l.startsWith('whisper-cli ')).at(-1)!.slice(12))
+  assert.equal(last.args[last.args.indexOf('-l') + 1], 'auto')
+})
+
 test("voice: the cloud's recording goes to OpenRouter's speech-to-text with the AI's key; Settings › Voice picks the model", async t => {
   const busy = { status: 429, error: { code: 429, message: 'Provider returned error', metadata: { raw: 'rate-limited upstream' } } }
   const down = { status: 502, error: { code: 502, message: 'Provider returned error', metadata: { raw: { error: 'quota' } } } } // raw: the provider's JSON

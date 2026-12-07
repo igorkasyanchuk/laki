@@ -3274,7 +3274,10 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   *On this Mac: Whisper (local)* has Laki record you and a Whisper of your own here write it down: whisper.cpp
   (`brew install whisper-cpp`, and a `ggml-*.bin` model) or mlx_whisper (`pipx install mlx-whisper`), found on your PATH
   and Homebrew's, or named under *Program* and *Model*; no key, nothing leaves the Mac, the recording's temp file gone
-  once it's read; everything below works as with *Cloud*. *Hold Fn to talk*
+  once it's read. *Language*: `auto`, or a code (`en`, `uk`, `de`…) so it skips guessing. *Server on this Mac*:
+  whisper.cpp's `whisper-server` kept running (`http://127.0.0.1:8178/inference`), so no model loads per recording;
+  it's asked first and the program used when it doesn't answer (127.0.0.1 or localhost only). Everything below works as
+  with *Cloud*. *Hold Fn to talk*
   (on): hold Fn anywhere in Laki (the app's window, the new-workspace and AI windows), talk, let go, and the text is typed where your cursor is; another key while you
   hold it, or Esc, drops it. *Lock by double tap* (on): tap Fn twice and the mic stays on without holding it (the bar
   says *Locked*); Fn again stops it and types what you said, Esc drops it. A recording the mic button or a screenshot

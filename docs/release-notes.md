@@ -17,6 +17,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The empty window of a new install shows only the welcome: no tab bar over it
 - A deleted workspace restored from the trash brings its agents back as they were: model, effort, mode, sandbox, fast, the Reader draft, and their queue, held until *Resume queue*; the Delete dialog says a submodule's changes aren't kept
 - Linux: a project's own extensions still go and come back as you switch to a branch without them and back, when its `.laki` folder was deleted and made again
+- Voice, Local Whisper: a *Language* of its own, and a *Server on this Mac* (whisper-server) asked first, so no model loads per recording
 - Phone: Needs you's *Deck* shows one ask at a time at the bottom with thumb-sized buttons, the next one springing in as you answer
 - Settings › Agent skill: your skills' audit, each with its token cost at every start and whole, the agents that see it, how often it loaded, and a mark on a name two folders share or a missing description
 - *Second opinion* in the Review tab and on a Reader turn's card: another agent reads the diff, read-only, and lists problems; send the ones you tick to the agent
