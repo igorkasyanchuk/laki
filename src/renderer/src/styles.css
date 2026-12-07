@@ -3256,53 +3256,6 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 
 /* the plan limits' popup with several accounts: the ones other than the default a little dimmer */
 .usage-agent.other .usage-row { opacity: 0.8; }
-/* the Usage page (Usage.tsx UsagePage): filters, tiles, a bar a day stacked by agent (each its --tc- color, a 2px gap,
-   rounded tops) under its legend, Where it went (a bar per workspace or Laki AI source, split by agent), the models */
-.usage-page { display: flex; flex-direction: column; gap: var(--sp-6); max-width: 980px; }
-.usage-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
-.usage-filters select { width: auto; min-width: 160px; }
-.usage-span { display: inline-flex; gap: var(--sp-2); }
-.usage-span input { width: auto; }
-.usage-price { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
-.usage-price input { width: auto; }
-.usage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--sp-4); }
-.usage-tiles > div { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-5) var(--sp-5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
-.usage-tiles b { font-size: var(--fs-5); font-weight: 600; font-variant-numeric: tabular-nums; }
-.usage-chart { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
-.usage-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: 0; padding: 0; list-style: none; font-size: var(--fs-2); }
-.usage-legend li { display: inline-flex; align-items: center; gap: var(--sp-3); }
-.usage-swatch { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: var(--r-xs); vertical-align: -1px; } /* an agent's color: beside its name, never the text's own */
-.usage-plot { position: relative; padding-top: var(--sp-6); }
-.usage-max { position: absolute; top: 0; left: 0; font-variant-numeric: tabular-nums; }
-.usage-bars { height: 180px; display: flex; align-items: flex-end; gap: var(--sp-1); border-bottom: 1px solid var(--line); }
-.usage-col { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; cursor: default; border-radius: var(--r-s) var(--r-s) 0 0; }
-.usage-stack { display: flex; flex-direction: column-reverse; gap: var(--sp-1); width: 100%; border-radius: var(--r-s) var(--r-s) 0 0; overflow: hidden; } /* a day's agents, the first at the bottom, a 2px gap between */
-.usage-stack i { display: block; min-height: 1px; flex-basis: 0; }
-.usage-col:hover .usage-stack { filter: brightness(1.15); }
-.usage-col:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
-.usage-axis { display: flex; justify-content: space-between; padding-top: var(--sp-2); }
-.usage-where { display: flex; flex-direction: column; gap: var(--sp-3); }
-.usage-where h3 { margin: 0; font-size: var(--fs-3); font-weight: 600; }
-.usage-prs .usage-tiles { margin-bottom: var(--sp-2); }
-.usage-where ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.usage-where li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(60px, 3fr) 9ch 5ch; align-items: center; gap: var(--sp-5); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--fs-3); }
-.usage-where li:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); }
-.usage-where-name { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; white-space: nowrap; }
-.usage-where-name > .muted { overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-2); }
-.usage-where-label { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 70%; }
-.usage-where-bar { height: 6px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 7%, transparent); overflow: hidden; }
-.usage-where-bar > span { display: flex; gap: var(--sp-1); height: 100%; border-radius: var(--r-pill); overflow: hidden; } /* its agents side by side, a 2px gap between */
-.usage-where-bar i { display: block; height: 100%; flex-basis: 0; min-width: 1px; }
-.usage-where .num { text-align: right; font-variant-numeric: tabular-nums; }
-.usage-where details summary { padding: var(--sp-3) var(--sp-4); cursor: var(--cur-act); }
-.usage-tiles b.usage-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-4); }
-.usage-table { width: 100%; border-collapse: collapse; font-size: var(--fs-3); }
-.usage-table td.mono { font-size: var(--fs-2); } /* a model's id: the mono face runs larger */
-.usage-table th { text-align: left; font-weight: 600; color: var(--muted); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); }
-.usage-table td { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); }
-.usage-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.usage-table tbody tr { cursor: var(--cur-act); }
-.usage-table tbody tr:hover, .usage-table tr.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 /* a workflow's Show you (Shown.tsx): what a run shows, scrollable, Close */
 .modal.shown-modal { width: 760px; height: 72vh; }
 .shown-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3344,50 +3297,6 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .term-jump { position: absolute; top: 10px; right: 18px; z-index: 9; /* over xterm's layers (they go to 8) */ display: none; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); box-shadow: var(--lift-2); cursor: var(--cur-act); }
 .pane-body:hover > .term-jump, .term-jump.end, .term-jump:focus-visible { display: grid; } /* the scroll button: on hover; scrolled up (↓ back to the newest), always */
 .term-jump:hover { color: var(--fg); }
-/* Reader view (Reader.tsx): over the terminal, which stays attached under it */
-.reader { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: var(--fs-3)/1.55 var(--ui-font); }
-.reader-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-/* ▲▼ to your previous / next prompt (Reader.tsx promptJump): the Reader's top right corner, over the scroll, faint until hovered */
-.rd-jump { position: absolute; top: var(--sp-3); right: var(--sp-5); z-index: 2; display: flex; flex-direction: column; gap: var(--sp-1); opacity: .45; transition: opacity var(--t-fast); }
-.rd-jump:hover, .rd-jump:focus-within { opacity: 1; }
-.rd-jump button { width: var(--h-s); height: var(--h-s); padding: 0; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--panel); color: var(--muted); font-size: var(--fs-1); line-height: 1; }
-.rd-jump button:hover { color: var(--fg); }
-.reader-col { max-width: 760px; margin: 0 auto; padding: 44px 20px var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
-.reader-empty { text-align: center; padding: 40px 0; }
-.rd-you { align-self: flex-end; max-width: 80%; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-xl) var(--r-xl) var(--r-s) var(--r-xl); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); white-space: pre-wrap; overflow-wrap: anywhere; }
-.rd-fold { max-height: 10lh; overflow: hidden; } /* Reader's long message, folded (Reader.tsx You: measured) */
-.rd-fold[data-over] { mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* the fade only when it overflows */
-.rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }
-.rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-steps { font-variant-numeric: tabular-nums; } .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
-.rd-tool { font-size: var(--fs-2); color: var(--muted); }
-.rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; } /* a run of tool calls in a few words; the live one shimmers; its counts line up */
-.rd-tool-fail { color: var(--error); }
-.rd-kid-report { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-4); border-left: 2px solid var(--line); color: var(--fg); } /* #2: a codex subagent's report */
-.rd-tool .rd-skill { margin-left: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); } /* B7: a turn that loaded a skill */ .rd-tool summary { cursor: var(--cur-act); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rd-tool pre { margin: 4px 0 0; padding: var(--sp-3) var(--sp-4); max-height: 240px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; }
-/* #10: a search step's results under it (Reader's FoundList): a row each, a click opens the page or the file */
-.rd-found { margin-top: var(--sp-2); }
-.rd-found ul { margin: var(--sp-1) 0 0; padding: 0; list-style: none; }
-.rd-found li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rd-found button.link { max-width: 100%; text-align: left; color: var(--fg); }
-.rd-found-name { color: var(--accent-ink); }
-.rd-working { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-3); }
-.rd-tool.fail summary { color: var(--error); }
-.rd-steps { display: flex; align-items: center; gap: var(--sp-4); color: var(--muted); } .rd-steps .link { padding: 0 var(--sp-2); font-size: var(--fs-4); }
-.rd-hidden { align-self: flex-start; padding: 0; font-size: var(--fs-2); }
-.rd-new { display: flex; align-items: center; gap: var(--sp-4); margin: 6px 0; } .rd-new::before, .rd-new::after { content: ''; flex: 1; border-top: 1px dashed var(--line); }
-/* the Reader at a glance: your prompt a tinted bubble lit along its top edge, a run of tool calls on a quiet rail at its
-   left, an answer after either with room above it, its inline code on a fill of its own (the Reader's ground is the
-   panel's, which .md code's fill is) */
-.rd-you { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 8%, transparent); }
-.rd-tool, .rd-hidden { padding-left: var(--sp-3); border-left: 1.5px solid color-mix(in srgb, var(--muted) 32%, transparent); }
-:is(.rd-you, .rd-tool, .rd-hidden) + .rd-agent { margin-top: var(--sp-3); }
-.rd-agent .md :not(pre) > code { background: color-mix(in srgb, var(--fg) 8%, var(--panel)); color: var(--fg); }
-.rd-you-stopped { display: flex; gap: var(--sp-4); margin-top: 4px; color: var(--muted); white-space: normal; } .rd-you-stopped .link { padding: 0; font-size: inherit; }
-.rd-stopped { margin-top: -4px; }
-/* F6: when a message was sent, a turn's end, length and cost: small, muted, selectable */
-.rd-time { margin-top: -6px; font-size: var(--fs-1); font-variant-numeric: tabular-nums; user-select: text; }
-.rd-time.you { align-self: flex-end; }
 .md-code { position: relative; }
 .md-code-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-bottom: none; border-radius: var(--r-m) var(--r-m) 0 0; background: color-mix(in srgb, var(--fg) 4%, var(--panel)); font-size: var(--fs-1); }
 .md-code-head { white-space: nowrap; min-width: 0; } .md-code-head > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .md-code-head > :not(.muted, .grow) { flex: none; } /* a narrow pane: one line, its line count cut first */
@@ -3402,33 +3311,7 @@ button.project-icon { padding: 0; border: none; background: none; min-height: 0;
 .art-note input { flex: 1; min-width: 0; }
 .md-code-seg button { height: auto; min-height: 0; padding: 0 var(--sp-3); font-size: inherit; line-height: 1.6; } /* a whole page's Code | Preview */
 .md-code-page { display: block; width: 100%; height: 360px; resize: vertical; border: 1px solid var(--line); border-radius: 0 0 var(--r-m) var(--r-m); background: #fff; } /* its own colors, a browser's white under them */
-.rd-failed { align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); max-width: 100%; color: var(--error); }
-.rd-failed-why { min-width: 0; overflow-wrap: anywhere; }
-.rd-retry { align-self: flex-start; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-pill); color: var(--waiting); background: color-mix(in srgb, var(--waiting) 12%, transparent); }
-.rd-ask, .rd-box { flex: none; max-width: 760px; width: 100%; margin: 0 auto; padding: var(--sp-4) 20px var(--sp-5); box-sizing: border-box; }
-.rd-chips, .rd-out { flex: none; max-width: 720px; width: calc(100% - 40px); margin: 0 auto; box-sizing: border-box; } /* the box's column, inside its padding */
-.rd-ask { display: flex; flex-direction: column; gap: var(--sp-3); border-top: 1px solid var(--line); } .rd-opts { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
-.rd-perm { display: flex; align-items: baseline; gap: var(--sp-3); min-width: 0; } .rd-perm .mono { font-size: var(--fs-2); overflow-wrap: anywhere; white-space: pre-wrap; max-height: 8em; overflow-y: auto; }
-.rd-box { position: relative; display: flex; gap: var(--sp-4); align-items: flex-end; } /* @'s menu (pi-complete) over it */
-.rd-chips { display: flex; flex-wrap: wrap; gap: var(--sp-3); padding-top: var(--sp-3); }
-.rd-mode { flex: none; align-self: center; font: inherit; font-size: var(--fs-2); cursor: var(--cur-act); }
-.rd-mode.danger { color: var(--error); border-color: var(--error); }
-.rd-alias { color: var(--waiting); border-color: color-mix(in srgb, var(--waiting) 65%, transparent); cursor: default; } /* your shell's alias sets the mode */
 .menu-item.off { opacity: 0.45; cursor: default; }
-.rd-app { display: flex; flex-direction: column; gap: var(--sp-2); }
-.rd-app-frame { width: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
-.rd-chip { display: inline-flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); color: var(--fg); font-size: var(--fs-2); }
-.rd-out { display: flex; flex-direction: column; gap: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--sp-3) var(--sp-4); background: var(--panel); }
-.rd-out-head { display: flex; align-items: center; gap: var(--sp-4); }
-.rd-out-text { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; font-family: var(--mono); font-size: var(--fs-2); }
-.rd-box textarea { flex: 1; resize: none; padding: var(--sp-4) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--fg); font: inherit; }
-.rd-box textarea:focus { outline: none; border-color: var(--accent); }
-.rd-box textarea:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
-.reader-switch { flex: none; display: inline-flex; align-items: stretch; margin: 0 6px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--panel); overflow: hidden; } /* U2: in the tab bar or a split pane's header, never over the terminal */
-.pane-head .reader-switch { margin: 0 2px; }
-.pane-head .reader-switch button { padding: 0 var(--sp-3); font-size: var(--fs-1); }
-.reader-switch button { border: none; background: none; padding: 1px var(--sp-4); font: var(--fs-1) var(--ui-font); color: var(--muted); cursor: var(--cur-act); }
-.reader-switch button.on { background: var(--hover); color: var(--fg); }
 .term-reply { position: fixed; z-index: 9; /* over the terminal (xterm's layers go to 8), under dialogs and pages */ display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--panel); box-shadow: var(--lift-2); }
 .term-reply > button { display: inline-flex; align-items: center; gap: var(--sp-3); height: 18px; padding: 0 var(--sp-3); border: none; border-radius: var(--r-pill); background: none; color: var(--fg); font: 600 var(--fs-2) var(--ui-font); white-space: nowrap; cursor: var(--cur-act); }
 .term-reply > button:hover { background: var(--sel); color: var(--accent-ink); }

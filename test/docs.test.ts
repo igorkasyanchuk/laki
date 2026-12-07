@@ -113,9 +113,9 @@ test(`core.ts: ${CORE_MAX} lines at most`, () => {
 // App*.tsx part or a hook; styles.css: a lazy page's own file). Lowering one is always fine, in the same commit
 const MAX_LINES: [string, number][] = [
   ['src/daemon/main.ts', 2600], // MAIN_MAX
-  ['src/renderer/src/Settings.tsx', 3650], // SETTINGS_MAX
+  ['src/renderer/src/Settings.tsx', 3550], // SETTINGS_MAX
   ['src/renderer/src/App.tsx', 2400], // APP_MAX
-  ['src/renderer/src/styles.css', 4600], // STYLES_MAX
+  ['src/renderer/src/styles.css', 4500], // STYLES_MAX
 ]
 for (const [f, max] of MAX_LINES)
   test(`${f}: ${max} lines at most`, () => {

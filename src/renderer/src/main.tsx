@@ -6,6 +6,8 @@ import { slideStart } from './slide'
 import { pwaStart } from './pwa'
 import { clockPrefs, weekdayOfApple } from './clock'
 import './styles.css'
+import './reader.css' // the Reader's and the Usage page's, out of styles.css (first load, in its order)
+import './usage.css'
 import './fonts.css'
 import './components.css'
 import './looks-base.css' // a look's own rules: looks/<look>.css, as it's set (themes.ts lookCss)
