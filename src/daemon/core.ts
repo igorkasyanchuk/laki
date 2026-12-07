@@ -743,7 +743,12 @@ export function adoptLoginPath(path = true) {
       try {
         had = readFileSync(keptPath(), 'utf8')
       } catch {}
-      if (had !== m[1]) writeAtomic(keptPath(), m[1], 0o600)
+      if (had !== m[1])
+        try {
+          writeAtomic(keptPath(), m[1], 0o600)
+        } catch (e) {
+          log(`login shell's PATH not kept: ${(e as Error).message}`)
+        }
     }
     if (path && m?.[2] && isAbsolute(m[2]) && !process.env.XDG_CONFIG_HOME) process.env.XDG_CONFIG_HOME = m[2]
     Object.assign(aliasOf, aliasFlags(m ? out.slice(out.indexOf(m[0]) + m[0].length) : ''))

@@ -315,6 +315,7 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
   const now = Date.now()
   if (bg && now - limitedAt < LIMITED) return Promise.resolve()
   void csRefresh()
+  for (const id of scanFails.keys()) if (!state.workspaces.some(w => w.id === id)) scanFails.delete(id) // removed ones'
   // workspaces in parallel: each gh call may take seconds
   const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id) ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()

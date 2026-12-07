@@ -244,7 +244,8 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
     f.refused++
     if (now - (told.get(`${name}:429`) ?? 0) > 60000) told.set(`${name}:429`, now), log(`webhook ${name}: ${f.n} failed checks this minute: refusing it until the minute ends (${f.refused} refused so far)`)
     res.setHeader('retry-after', String(Math.ceil((f.at + MINUTE() - now) / 1000)))
-    return void (reply(429, { error: 'too many failed checks' }, 'too many'), req.destroy())
+    res.setHeader('connection', 'close') // its body unread: the answer goes out first, then the socket closes
+    return void (res.once('finish', () => req.destroy()), reply(429, { error: 'too many failed checks' }, 'too many'))
   }
   const chunks: Buffer[] = []
   let size = 0

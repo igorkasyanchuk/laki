@@ -278,11 +278,11 @@ function WaitingRow({ s, api }: { s: Schedule; api: NeedsApi }) {
 function GoneRow({ w, api }: { w: WorkspaceView; api: NeedsApi }) {
   const [busy, setBusy] = useState(false)
   const go = (f?: (w: WorkspaceView) => Promise<unknown>) => (setBusy(true), void f?.(w).catch(() => {}).finally(() => setBusy(false)))
-  const days = w.csGoneAt ? Math.max(0, Math.ceil((w.csGoneAt - Date.now()) / 86400e3)) : 0
+  const days = w.csGoneAt ? Math.ceil((w.csGoneAt - Date.now()) / 86400e3) : 0
   return (
     <div className="need-unans" data-cs-soon={w.id} aria-busy={busy || undefined}>
       <div className="need-unans-q">
-        <Icon name="cloud" size={12} /> GitHub deletes {api.name(w)}'s codespace {days > 1 ? `in ${days} days` : days === 1 ? 'tomorrow' : 'today'}
+        <Icon name="cloud" size={12} /> {days < 0 ? `GitHub may have deleted ${api.name(w)}'s codespace` : `GitHub deletes ${api.name(w)}'s codespace ${days > 1 ? `in ${days} days` : days === 1 ? 'tomorrow' : 'today'}`}
       </div>
       <div className="muted small">Archived · its unpushed work goes with it</div>
       <div className="need-unans-acts">

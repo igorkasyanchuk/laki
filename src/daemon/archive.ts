@@ -112,9 +112,13 @@ export async function csKeep(o: { ws?: unknown }) {
   const ws = findWs(String(o?.ws ?? ''))
   if (!ws.archived || !ws.codespace) throw new Error(`${ws.name ?? ws.id} isn't an archived cloud workspace`)
   await cs.start(ws.codespace)
+  // restored meanwhile: it's in use now, so not stopped. ponytail: a restore during the stop itself still loses it
+  if (!ws.archived || !ws.codespace) return { ok: true }
   await cs.stop(ws.codespace)
+  const keep = await cs.keepMs(ws.codespace)
+  if (!ws.archived) return { ok: true }
   ws.csState = 'Shutdown'
-  ws.csGoneAt = Date.now() + (await cs.keepMs(ws.codespace))
+  ws.csGoneAt = Date.now() + keep
   delete ws.csSoon
   save()
   changed()

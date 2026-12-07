@@ -45,7 +45,7 @@ export function laterSet(o: { id?: unknown; tab?: unknown; text?: unknown; at?: 
   if (o.tab !== undefined) (t => ((l.tab = t.id), (l.ws = t.workspace)))(tabOf(o.tab))
   if (o.text !== undefined) l.text = textOf(o.text)
   if (o.at !== undefined) l.at = atOf(o.at)
-  if (o.ms !== undefined) Object.assign(l, msOf(o.ms))
+  if (o.ms !== undefined) delete l.ms, Object.assign(l, msOf(o.ms))
   delete l.failed
   return kept(l)
 }
