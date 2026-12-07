@@ -10,6 +10,7 @@ import { ask, Ghosts, Icon, IconButton, Switch } from './ui'
 import { headlessToggle } from '../../shared/confirm'
 import { QR } from './Tunnel'
 import { ago } from './Info'
+import { hc, clock } from './text'
 
 // the webhook's formats (Settings › Phone pushes): id, name, an example URL
 const FORMATS: [NonNullable<Webhook['format']>, string, string][] = [
@@ -177,7 +178,7 @@ export function TelegramSection({ tg, call }: { tg?: TelegramView; call: Call })
   useEffect(() => void ((paired || !tg?.pairing) && setCode(undefined)), [paired, tg?.pairing]) // used, or run out
   const run = (f: () => Promise<unknown>, ok = '') => (setBusy(true), setSaid(''), f().then(() => setSaid(ok), (e: Error) => setSaid(e.message)).finally(() => setBusy(false)))
   const set = (p: Record<string, unknown>, ok = '') => run(() => call('telegramSet', p), ok)
-  const t = (iso: number) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const t = (iso: number) => clock(iso)
   const link = (url: string, text: string) => (
     <a href={url} onClick={e => (e.preventDefault(), openExternal(url))}>
       {text}
@@ -312,7 +313,7 @@ export function TelegramSection({ tg, call }: { tg?: TelegramView; call: Call })
             <ul className="tg-log">
               {did.map((d, i) => (
                 <li key={i}>
-                  <span className="muted">{new Date(d.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span> {d.line}
+                  <span className="muted">{new Date(d.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', ...hc() })}</span> {d.line}
                 </li>
               ))}
             </ul>
@@ -719,7 +720,7 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
     setBusy(false)
   }
   const stop = () => (setErr(''), api.stop().catch(fail))
-  const ends = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  const ends = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() })
   // Copy all: the link and its PIN as one message to send (Copy the link and Copy the PIN stay, for two channels)
   const remoteText = (x: Remote) => [`Laki remote access: ${x.link}`, `PIN: ${x.pin}`, `The link opens once, in one tab. ${x.until ? `Ends ${ends(x.until)}.` : 'Runs until it is stopped.'}`].join('\n')
   return (
@@ -809,7 +810,7 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
                 <span className="muted small">
                   The page asks for it. {r.tries === 1 ? 'One more wrong PIN' : `${r.tries} wrong PINs`} {opts.wrong === 'stop' ? 'stop remote access' : 'and it takes none for a while (1, 5, then 30 minutes; 20 in a day stop it)'}. {r.until ? `Ends ${ends(r.until)}.` : 'Runs until you stop it.'}
                 </span>
-                {r.locked && <span className="warn-soft small">Wrong PINs: no PIN is taken until {new Date(r.locked).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Paired devices stay in.</span>}
+                {r.locked && <span className="warn-soft small">Wrong PINs: no PIN is taken until {clock(r.locked)}. Paired devices stay in.</span>}
                 {!r.locked && !!r.wrong && <span className="warn-soft small">{r.wrong} wrong {r.wrong === 1 ? 'PIN' : 'PINs'} today (20 stop it).</span>}
               </div>
             ) : r.via === 'tailscale' ? (
@@ -831,7 +832,7 @@ export function RemoteSection({ api, opts, set, other }: { api: RemoteApi; opts:
             )}
             {/* D8: reached from outside: the daemon's self-check (its address, or tailscale status), at start, after sleep, every 5 minutes */}
             <p className={r.check && !r.check.ok ? 'warn-soft small' : 'muted small'}>
-              {r.check ? (r.check.ok ? `Reachable: ${r.check.what}, ${r.check.ms} ms, checked ${new Date(r.check.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : `Not reachable (${r.check.what}): ${r.check.why}. Two in a row start its tunnel again.`) : 'Not checked from outside yet.'}{' '}
+              {r.check ? (r.check.ok ? `Reachable: ${r.check.what}, ${r.check.ms} ms, checked ${clock(r.check.at)}.` : `Not reachable (${r.check.what}): ${r.check.why}. Two in a row start its tunnel again.`) : 'Not checked from outside yet.'}{' '}
               {api.check && (
                 <button type="button" className="link small" disabled={checking} onClick={() => (setChecking(true), api.check!().catch(fail).finally(() => setChecking(false)))}>
                   {checking ? 'Checking…' : 'Check'}
@@ -1145,7 +1146,7 @@ function RemoteActivity({ load }: { load: NonNullable<RemoteApi['log']> }) {
         <div className="setting-box remote-log">
           {!list ? <Ghosts loading={3} /> : !list.length ? <p className="muted small">Nothing yet.</p> : list.map((e, i) => (
             <div key={i} className="remote-log-row small">
-              <span className="muted mono">{new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+              <span className="muted mono">{new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hc() })}</span>
               {e.device && <b>{e.device}</b>}
               <span>{e.line}</span>
             </div>

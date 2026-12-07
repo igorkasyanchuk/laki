@@ -10,6 +10,7 @@
 import { imgsAsLinks, lineBreaks, markdownHtml } from '../../shared/markdown'
 import { askScope } from '../../shared/ask'
 import { recordMic, wavB64 } from './voiceRec'
+import { clock } from './text'
 type Action = { text: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
 type Card = { reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
@@ -55,7 +56,7 @@ function quietEl(q?: Sum['quiet']) {
   const row = el('div', '', 'quiet')
   const on = !!q && q.until > Date.now()
   const btn = (text: string, m: number, tip: string) => Object.assign(el('button', text, 'q-btn') as HTMLButtonElement, { type: 'button', title: tip, onclick: () => bridge?.quiet(m) })
-  row.append(el('span', on ? (q.open ? 'Quiet' : `Quiet until ${time(q.until)}`) : 'Quiet', `q-label${on ? ' on' : ''}`))
+  row.append(el('span', on ? (q.open ? 'Quiet' : `Quiet until ${clock(q.until)}`) : 'Quiet', `q-label${on ? ' on' : ''}`))
   row.append(...(on ? [btn('End', 0, 'Notifications again')] : [btn('30m', 30, 'No notifications for 30 minutes'), btn('1h', 60, 'No notifications for an hour')]))
   return row
 }
@@ -117,7 +118,6 @@ function replyEl(c: Card, voice: boolean) {
 }
 const seen = new Set<string>() // cards already drawn (key and time): only a new one slides in
 const id = (c: Card) => `${c.key}@${c.at}`
-const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 function diffEl(diff: string) {
   const pre = el('pre', '', 'diff')
@@ -206,7 +206,7 @@ function cardEl(c: Card, voice = false) {
   }
   const foot = el('div', '', 'foot')
   const waits = c.tone === 'ask'
-  foot.append(el('span', c.error ?? (waits ? (c.actions.length ? 'Waiting for you' : `Waiting for you: ${c.tab ? 'its tab' : 'Laki'} has the choices`) : time(c.at)), c.error ? 'err' : ''))
+  foot.append(el('span', c.error ?? (waits ? (c.actions.length ? 'Waiting for you' : `Waiting for you: ${c.tab ? 'its tab' : 'Laki'} has the choices`) : clock(c.at)), c.error ? 'err' : ''))
   const open = el('button', c.tab ? 'Open tab' : 'Open Laki', 'open')
   open.onclick = () => bridge?.open(c.key)
   if (inbox && c.reply && replying !== c.key) {

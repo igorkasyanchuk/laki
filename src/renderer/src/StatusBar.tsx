@@ -13,7 +13,7 @@ import { TunnelButton } from './Tunnel'
 import { TurnButton } from './TurnStrip'
 import { WidgetStrip } from './Widgets'
 import { api, openExternal } from './api'
-import { csWord, shortPath } from './text'
+import { clock, csWord, shortPath } from './text'
 import { hasCap } from '../../shared/caps'
 import { hhmm } from '../../shared/tray'
 import { settingsOf, wsName } from './appCtx'
@@ -232,7 +232,7 @@ export function statusBarOf(app: AppCtx) {
               data-tip={`${view.remote.check?.ok === false ? `Not reachable from outside (${view.remote.check.what}): ${view.remote.check.why} · ` : ''}${view.remote.open ? 'Remote access for anyone with the link (no email): Settings › Remote access' : `Remote access for ${view.remote.mail}: Settings › Remote access`}`}
               onClick={() => setDialog({ section: 'remote' })}
             >
-              {!view.remote.url ? 'Remote starting…' : view.remote.open ? 'Remote: open to anyone with the link' : view.remote.until ? `Remote until ${new Date(view.remote.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Remote on'}
+              {!view.remote.url ? 'Remote starting…' : view.remote.open ? 'Remote: open to anyone with the link' : view.remote.until ? `Remote until ${clock(view.remote.until)}` : 'Remote on'}
             </button>
           )}
           {!connected && <span className="warn" data-tip={problem}>{problem ? 'not connected: hover for why' : 'reconnecting…'}</span>}

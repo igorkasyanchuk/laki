@@ -8,7 +8,7 @@ import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } f
 import { aiOn, capSpent, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName } from './appCtx'
-import { clock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject } from './text'
+import { hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { secretLabel } from '../../shared/env'
 import { api, openExternal } from './api'
@@ -129,19 +129,19 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   const reminder = (t: Timer, w = live.find(x => x.id === t.ws)) => `Remind me about ${w ? wsName(w) : 'a gone workspace'}`
   const sendTo = (t: Timer) => (t.tab === 'ai' ? 'Laki AI' : (view?.tabs.find(x => x.id === t.tab)?.name ?? 'a gone tab'))
   const timerMenu = (t: Timer): MenuItem[] => t.then === 'send' ? [
-    { head: `Sends to ${sendTo(t)} at ${new Date(t.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` },
+    { head: `Sends to ${sendTo(t)} at ${clock(t.end)}` },
     { label: 'Send now', icon: 'arrowRight', key: 's', run: () => ring(t.id) },
     { label: 'Edit…', icon: 'pencil', key: 'e', run: () => setDialog({ sendLater: t.ws ?? '', edit: t.id }) },
     null,
     { label: 'Cancel it', icon: 'stop', key: 'c', danger: true, run: () => setTimer(t.id, () => null) },
   ] : t.then === 'remind' ? [
-    { head: `${reminder(t)} at ${new Date(t.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` },
+    { head: `${reminder(t)} at ${clock(t.end)}` },
     { label: 'Open the workspace', icon: 'arrowRight', key: 'o', run: () => t.ws && setWsId(t.ws) },
     { label: 'Add 15 minutes', icon: 'plus', key: 'a', run: () => setTimer(t.id, x => ({ ...x, end: x.end + 900000, ms: x.ms + 900000 })) },
     null,
     { label: 'Cancel the reminder', icon: 'stop', key: 'c', danger: true, run: () => setTimer(t.id, () => null) },
   ] : [
-    { head: t.left === undefined ? `Ends at ${new Date(t.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}` : `Paused, ${clock(t.left)} left` },
+    { head: t.left === undefined ? `Ends at ${clock(t.end, { seconds: true })}` : `Paused, ${leftClock(t.left)} left` },
     { label: t.left === undefined ? 'Pause' : 'Go on', icon: t.left === undefined ? 'pause' : 'run', key: 'p', run: () => pause(t.id) },
     { label: 'Add 5 minutes', icon: 'plus', key: 'a', run: () => setTimer(t.id, x => ({ ...x, end: x.end + 300000, ms: x.ms + 300000, ...(x.left !== undefined && { left: x.left + 300000 }) })) },
     { label: t.note ? 'Change its message…' : 'Add a message…', icon: 'pencil', key: 'm', run: () => setDialog({ timerNote: t.id }) },
@@ -197,7 +197,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     snooze: (t, until) => {
       const name = wsName(live.find(w => w.id === t.workspace) ?? { id: t.workspace })
       void call('tabSnooze', { tab: t.id, ...(until && { until }) }).then(
-        () => toast(until ? `${name}: snoozed till ${new Date(until).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : `${name}: out of Needs you till it asks something new`, () => void call('tabSnooze', { tab: t.id, until: null }).catch(() => {}), 'Undo', true, false, 5000),
+        () => toast(until ? `${name}: snoozed till ${new Date(until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() })}` : `${name}: out of Needs you till it asks something new`, () => void call('tabSnooze', { tab: t.id, until: null }).catch(() => {}), 'Undo', true, false, 5000),
         e => toast((e as Error).message),
       )
     },
@@ -554,7 +554,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
       w.important && !w.muted && 'important: cards on screen',
       w.pending && `${w.pending.agent}: ${pendingWords(w.pending, true).replace(/^S/, 's')}`,
       ...wt.filter(t => t.queue?.length).map(t => `${t.queue!.length} queued for ${t.name}`),
-      ...timers.filter(t => t.then === 'remind' && t.ws === w.id).map(t => `a reminder at ${new Date(t.end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`),
+      ...timers.filter(t => t.then === 'remind' && t.ws === w.id).map(t => `a reminder at ${clock(t.end)}`),
       w.ports.length > 0 && `listening on ${w.ports.map(p => `:${p}`).join(' ')}`,
     ].filter(Boolean)
     return (

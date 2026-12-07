@@ -1892,6 +1892,12 @@ ask.html's (`ask-act`, `ask-open`, `ask-size`, `ask-close`) and these, each chec
   macOS's habit). A control with the arrow needs a hover state:
   `test/css.test.ts` checks every `--cur-act` selector has a `:hover` (its own, an `:is(…):hover` list's, its element's
   base one) or a reason in `NO_HOVER`. The UI kit's base CSS (`shared/widget.ts`) uses `var(--cur-act, pointer)`.
+- **Times** (`clock.ts`, re-exported by text.ts): `clock(t, { seconds? })` and `dayClock(t)` (weekday, day, month,
+  time) for every time shown; `hc()` spread into any other `toLocale*String` with an hour. The hour cycle: Settings ›
+  Appearance › Time (`settings.clock` '12' or '24', App.tsx `clockPrefs` each render) over the Mac's (main's `clock`
+  IPC, `AppleICUForce24HourTime` / `AppleICUForce12HourTime`, sent again on `did-become-active`; main.tsx) over the
+  language's. The Calendar's weeks start on `weekStart()` (the Mac's `AppleFirstWeekday`; unknown: Monday).
+  `test/clock.test.ts`.
 - **Overlay scrollbars** (`html[data-scrollbars='overlay']`: main's `scrollbars` IPC, macOS's `AppleShowScrollBars`
   unless Always, `AppleShowScrollBarsSettingChanged` sends it again; off a Mac and on the phone page the thumb always
   shows): `--sb`, a registered non-inherited color, is a scroller's own on `:hover`, `:focus-within` or `data-scrolling`

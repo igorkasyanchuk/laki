@@ -2801,7 +2801,9 @@ title large at the top and small in the glass head once you scroll.
   click from sleep; *Video button*, *Meme
   button*, *Timer button*, each on by default; *Button labels*), *Dock icon* (Laki's, or Dawn, Terminal, Glacier, Bubbles or Neon: the Dock and the app switcher show it
   from the moment Laki opens, after a restart or an update too; Finder keeps the app's own), *Interface* (a preview of a tab, a menu, a tooltip and the status bar, then the font: SF Pro by default, whatever the theme; *The theme's own* gives a theme its own type; Laki's own, Inter, Geist, IBM Plex Sans, Roboto and more, then the developer fonts (the terminal's monospace ones), then every other font on this Mac, the sidebar's and the project names' pickers too; and *Text size*: 9 to 16 px for tabs, menus and dropdowns, the status bar, tooltips and the side panel's tabs as one, theirs by default), *Settings & Help size* (90% to 150%,
-  over the terminal font's scaling; ⌘+ / ⌘− / ⌘0 change it while Settings or Help is open), *Accent color* (over the theme's: the
+  over the terminal font's scaling; ⌘+ / ⌘− / ⌘0 change it while Settings or Help is open), *Time* (12- or 24-hour
+  times everywhere in Laki; *As the system* follows your Mac's 24-hour time switch, and the Calendar's weeks start on
+  your Mac's first day of the week), *Accent color* (over the theme's: the
   selected row, buttons, the cursor; text on it black or white, whichever reads; on a Mac, *System* follows macOS's own
   accent color as you change it; one that wouldn't show against the theme's
   background (yellow or graphite on a light theme) leaves the theme's own; behind another app the accent's fills and the selected row go grey, as in macOS's own

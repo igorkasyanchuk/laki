@@ -917,6 +917,17 @@ systemPreferences.on('accent-color-changed', accentNow)
 // styles.css html[data-scrollbars]) unless Always; off a Mac always. A change goes to the app's windows
 const sysScroll = () => (mac && systemPreferences.getUserDefault('AppleShowScrollBars', 'string') !== 'Always' ? 'overlay' : 'always')
 ipcMain.handle('scrollbars', e => (from(e, 'new', 'ai', 'tab', 'quick', 'panel') ? sysScroll() : 'always')) // the app's pages only, as accent
+// the Mac's clock for Settings › Appearance › Time's As the system: System Settings' 24-hour time
+// (AppleICUForce24HourTime, or AppleICUForce12HourTime: an hour cycle; neither: the language's) and the week's first day
+// (AppleFirstWeekday's gregorian, 1 Sunday … 7 Saturday). Read again as the app becomes active; off a Mac: nothing
+const sysClock = () => {
+  if (!mac) return {}
+  const pick = (k: string) => systemPreferences.getUserDefault(k, 'boolean') === true
+  const days = systemPreferences.getUserDefault('AppleFirstWeekday', 'dictionary') as { gregorian?: unknown } | null
+  return { cycle: pick('AppleICUForce24HourTime') ? 'h23' : pick('AppleICUForce12HourTime') ? 'h12' : undefined, week: typeof days?.gregorian === 'number' ? days.gregorian : undefined }
+}
+ipcMain.handle('clock', e => (from(e, 'new', 'ai', 'tab', 'quick', 'panel') ? sysClock() : {})) // the app's pages only, as accent
+if (mac) app.on('did-become-active', () => { const c = sysClock(); for (const w of BrowserWindow.getAllWindows()) if (appPage(w.webContents.getURL())) w.webContents.send('clock', c) })
 if (mac) systemPreferences.subscribeNotification('AppleShowScrollBarsSettingChanged', () => { for (const w of BrowserWindow.getAllWindows()) if (appPage(w.webContents.getURL())) w.webContents.send('scrollbars', sysScroll()) })
 // Settings › General › Start Laki at login (macOS): a login item; opened by it, the window is made, not shown
 ipcMain.handle('login-item', e => (from(e) && mac ? app.getLoginItemSettings().openAtLogin : null))

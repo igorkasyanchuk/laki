@@ -6,6 +6,9 @@ import { opLeft, opWords } from '../../shared/nextStep.ts'
 import { type Found, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
+import { clock, hc } from './clock.ts'
+export { clock, clockPrefs, dayClock, hc, weekdayOfApple, weekStart } from './clock.ts' // times (clock.ts: out of the first load's way)
+
 // a group's defaults for a new workspace under it (Edit group): where it's made, permission mode ('ask': Ask first),
 // model, effort, base; unset ones leave the page's as they were. agent: what the page starts: another agent's model
 // (one of its MODELS, not this one's) or an effort it hasn't stays out (codex -m opus would fail as it starts)
@@ -173,7 +176,7 @@ export function parseLater(typed: string, now = Date.now()): number | null {
 export const laterText = (at: number, now = Date.now()) => (at - now < 120000 ? '1m' : (d => `at ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`)(new Date(at)))
 
 // time left as a clock: 4:05, 1:02:03
-export function clock(ms: number) {
+export function leftClock(ms: number) {
   const t = Math.max(0, Math.ceil(ms / 1000))
   const [h, m, sec] = [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60]
   const two = (n: number) => String(n).padStart(2, '0')
@@ -623,16 +626,15 @@ export function limitsCrossed(rows: AgentUsage[], at: number, last: Record<strin
 export function limitText({ r, w, used }: LimitHit, rows: AgentUsage[], now = Date.now()) {
   const who = [AGENT_NAMES[r.agent as Agent] ?? r.agent, rows.filter(x => x.agent === r.agent).length > 1 && r.name].filter(Boolean).join(' · ')
   const at = w.resets && new Date(w.resets)
-  const when = at && at.toLocaleString([], at.toDateString() === new Date(now).toDateString() ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  const when = at && at.toLocaleString([], { ...(at.toDateString() === new Date(now).toDateString() ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit', ...hc() })
   return `${who} · ${w.label} limit at ${used}%${when ? ` · resets ${when}` : ''}`
 }
 
 // a delayed start in words (wsNew startAt): Starts Fri 09:00, Starts at the limit reset ~14:20, or why it didn't
 export function pendingWords(p: PendingView, long = false) {
-  const hm = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   if (p.failed) return `Didn't start: ${p.failed}`
-  if (p.limit) return `Starts at the limit reset${p.at ? ` ~${hm(p.at)}` : ''}`
-  return p.at ? `Starts ${new Date(p.at).toLocaleString([], { weekday: 'short', ...(long && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })}` : 'Starts later'
+  if (p.limit) return `Starts at the limit reset${p.at ? ` ~${clock(p.at)}` : ''}`
+  return p.at ? `Starts ${new Date(p.at).toLocaleString([], { weekday: 'short', ...(long && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit', ...hc() })}` : 'Starts later'
 }
 // the Words sidebar style (Settings' SIDE_STYLES 'words'): a row's second line says the one thing that matters most,
 // the first of these that applies; its first line one PR pill (prPill) instead of the marks. The palette and the peek

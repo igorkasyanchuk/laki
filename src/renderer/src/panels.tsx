@@ -22,7 +22,7 @@ import { preview, THEMES } from './themes'
 import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
-import { clock, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
+import { hc, dayClock, clock, leftClock, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
 import { AcctBadge, AGENT_COLORS, BigPic, closeTo, colorVar, copyImage, escapes, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 
@@ -148,7 +148,7 @@ export function Logs({ title, load, copy, onClose }: { title: string; load: () =
   }, [])
   const stick = useRef(true) // at the bottom (as it opens too): it follows
   useEffect(() => void (box.current && stick.current && (box.current.scrollTop = box.current.scrollHeight)), [lines])
-  const text = (l: LogLine) => `${new Date(l.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}  ${l.text}${l.n ? ` (×${l.n})` : ''}`
+  const text = (l: LogLine) => `${clock(l.at, { seconds: true })}  ${l.text}${l.n ? ` (×${l.n})` : ''}`
   return (
     <Modal title={title} onClose={onClose} wide>
       <div className="logs" ref={box} onScroll={e => (stick.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 60)}>
@@ -180,7 +180,7 @@ export function ScriptLogs({ load, copy, onClose }: { load: () => Promise<Script
   const [err, setErr] = useState('')
   const get = () => load().then(r => (setRuns(r), setErr('')), e => setErr(String(e?.message ?? e)))
   useEffect(() => void get(), [])
-  const when = (at: number) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const when = (at: number) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', ...hc() })
   const ended = (r: ScriptRun) => (r.code === 0 ? 'ok' : r.code === null ? 'stopped' : `exit ${r.code}`)
   const line = (r: ScriptRun) => `${r.kind} · ${ended(r)} · ${r.secs} s · ${when(r.at)}`
   const byWs = useMemo(() => {
@@ -303,7 +303,7 @@ export function TimerBar({ end, left, label, tip, failed, onMenu, onPause, onSto
   return (
     <div className={`timer-bar ${left !== undefined ? 'paused' : ''}`} onContextMenu={onMenu} data-tip={tip}>
       <Icon name="timer" size={13} />
-      <span className={`timer-left${failed ? ' warn-soft' : ''}`}>{failed ? 'Not sent' : clock(left ?? end - Date.now())}</span>
+      <span className={`timer-left${failed ? ' warn-soft' : ''}`}>{failed ? 'Not sent' : leftClock(left ?? end - Date.now())}</span>
       <span className="muted small timer-what">{failed ? `${label}: ${failed}` : left !== undefined ? `${label}, paused` : label}</span>
       <span className="spacer" />
       {onPause && <IconButton icon={left !== undefined ? 'run' : 'pause'} title={left !== undefined ? 'Go on' : 'Pause'} onClick={onPause} />}
@@ -472,7 +472,7 @@ export function StopwatchBar({ ms, from, onToggle, onReset, onClose }: { ms: num
   return (
     <div className={`timer-bar ${from ? '' : 'paused'}`}>
       <Icon name="clock" size={13} />
-      <span className="timer-left">{clock(Math.floor((ms + (from ? Date.now() - from : 0)) / 1000) * 1000)}</span>
+      <span className="timer-left">{leftClock(Math.floor((ms + (from ? Date.now() - from : 0)) / 1000) * 1000)}</span>
       <span className="muted small timer-what">{from ? 'stopwatch' : 'stopwatch, paused'}</span>
       <span className="spacer" />
       <IconButton icon={from ? 'pause' : 'run'} title={from ? 'Pause' : 'Start'} onClick={onToggle} />
@@ -604,7 +604,7 @@ export function About({ onClose }: { onClose: () => void }) {
         <img src={icon} width={72} height={72} alt="" />
         <b className="about-name">Laki</b>
         <span className="muted small">Version {version}</span>
-        {typeof __BUILT__ === 'string' /* dev:web's plain vite has none */ && <span className="muted small">Built {new Date(__BUILT__).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+        {typeof __BUILT__ === 'string' /* dev:web's plain vite has none */ && <span className="muted small">Built {new Date(__BUILT__).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short', ...hc() })}</span>}
         <p>Coding agents side by side, each task in its own git worktree.</p>
         <a href={SITE} onClick={e => (e.preventDefault(), openExternal(SITE))}>
           {SITE.replace('https://', '')}
@@ -668,7 +668,7 @@ const notesOf = (s?: Shot[]) => (s ?? []).flatMap(x => (x.note ? [x.note] : []))
 export type Shot = Img & { note?: string } // the menu bar's screenshot, and what to do with it (the editor's note)
 // when a new workspace's agent starts (wsNew startAt): now (the default, each time: never kept), at a date and time,
 // or once its account's plan limit resets (claude and codex: usage's reset, resetOf). The workspace is made now
-export const startWords = (at: number) => new Date(at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export const startWords = (at: number) => dayClock(at)
 const ZONE = (() => {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -680,7 +680,6 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 // why a profile shows no plan left (StartChip's After usage limit resets, the profile list's tooltip): known, the usage read
 const noLimitOf = (agent: string | undefined, known: boolean) => (!agent || !LIMIT_AGENTS.includes(agent) ? (r => (typeof r === 'string' ? r : `${agent ?? 'This agent'} has no plan limits Laki reads: ${LIMIT_AGENTS.join(', ')} only`))(capOf(agent, 'limits')) : !known ? "Laki can't read this account's plan usage (signed out, or Settings › Theme & type turned it off)" : undefined)
-const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 function StartChip({ start, onStart, agent, account, usageAt, off }: { start?: number | 'limit'; onStart: (s?: number | 'limit') => void; agent?: string; account?: string; usageAt: number; off?: string }) {
   const [open, setOpen] = useState(false)
   const [reset, setReset] = useState<number | null>() // the limit's: undefined not read yet, null not known
@@ -713,7 +712,7 @@ function StartChip({ start, onStart, agent, account, usageAt, off }: { start?: n
     d.setMinutes(0, 0, 0)
     onStart(d.getTime())
   }
-  const word = start === 'limit' ? `Starts at the limit reset${reset ? ` (~${hhmm(reset)})` : ''}` : at ? `Starts ${startWords(at.getTime())}` : ''
+  const word = start === 'limit' ? `Starts at the limit reset${reset ? ` (~${clock(reset)})` : ''}` : at ? `Starts ${startWords(at.getTime())}` : ''
   const earliest = start === 'limit' ? (reset ? startWords(reset) : 'when usage says, read again each half minute') : at ? startWords(at.getTime()) : ''
   return (
     <span className="nw-start" ref={box}>
@@ -1045,8 +1044,8 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
     const l = LIMIT_AGENTS.includes(agent) ? planLeft(r) : undefined
     if (!l) return { tip: noLimitOf(agent, !!r && !r.error) }
     const low = l.left <= 10
-    const asOf = usageOld(r) ? ` · as of ${hhmm(r!.at)}` : '' // the agent's own, too old to trust (the plan limits' popup can ask anew)
-    return { note: (low && l.reset ? `${l.left}% · resets ${hhmm(l.reset)}` : `${l.left}% of ${l.label}`) + asOf, noteTone: low ? 'warn' : undefined, ...(asOf && { tip: "What the agent last said as it worked in Laki: what it used since, outside Laki too, isn't in it" }) }
+    const asOf = usageOld(r) ? ` · as of ${clock(r!.at)}` : '' // the agent's own, too old to trust (the plan limits' popup can ask anew)
+    return { note: (low && l.reset ? `${l.left}% · resets ${clock(l.reset)}` : `${l.left}% of ${l.label}`) + asOf, noteTone: low ? 'warn' : undefined, ...(asOf && { tip: "What the agent last said as it worked in Laki: what it used since, outside Laki too, isn't in it" }) }
   }
   const agentMenu = (e: MouseEvent) =>
     openMenu(
@@ -1860,7 +1859,7 @@ export function SendLaterDialog(p: { agents: { id: string; name: string }[]; tab
   const [when, setWhen] = useState(() => (p.at ? laterText(p.at) : '')) // an edit: its time again
   const ms = parseLater(when)
   const ok = !!(to && text.trim() && ms)
-  const time = (ms: number) => new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const time = (ms: number) => clock(Date.now() + ms)
   return (
     <Modal title={p.text ? 'Change the message for later' : 'Send a message later'} onClose={p.onClose} sheet>
       <form className="form" onSubmit={e => (e.preventDefault(), ok && p.onPick({ tab: to, text: text.trim(), ms: ms! }))}>
@@ -2998,7 +2997,7 @@ export function CheckStrip({ tab, check, onAgain, onStop, onSend, onHide, onOpen
           <li key={s.name} className={`c-${s.state}`}>
             <span className="check-mark">{s.state === 'run' ? <Glyph s="running" /> : CHECK_MARK[s.state]}</span>
             <span className="queue-text">{s.name}</span>
-            {s.ms !== undefined && <span className="queue-n">{s.ms < 10000 ? `${(s.ms / 1000).toFixed(1)} s` : clock(s.ms)}</span>}
+            {s.ms !== undefined && <span className="queue-n">{s.ms < 10000 ? `${(s.ms / 1000).toFixed(1)} s` : leftClock(s.ms)}</span>}
             {s.state === 'fail' && s.fails && (
               // its failed tests (shared/testFails.ts): a click opens one at its line in the side panel
               <ul className="check-fails" aria-label="Failed tests">
@@ -3480,7 +3479,7 @@ export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabVi
     return () => clearInterval(t)
   }, [any])
   if (!any) return null
-  const at = (end: number) => new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const at = (end: number) => clock(end)
   return (
     <div className="queue-strip later-strip" data-dock="bottom" role="region" aria-label={`Sent later to ${tab.name}`}>
       <div className="queue-head">
@@ -3493,7 +3492,7 @@ export function LaterStrip({ tab, later, onNow, onEdit, onCancel }: { tab: TabVi
         {[...later].sort((a, b) => a.end - b.end).map(t => (
           <li key={t.id}>
             <span className={`queue-n later-left${t.failed ? ' warn-soft' : ''}`} data-tip={t.failed ? `Not sent: ${t.failed}` : t.left !== undefined ? 'Paused' : `At ${at(t.end)}`}>
-              {t.failed ? 'Not sent' : clock(t.left ?? t.end - Date.now())}
+              {t.failed ? 'Not sent' : leftClock(t.left ?? t.end - Date.now())}
             </span>
             <span className="queue-text" data-tip={(t.text ?? '').slice(0, 2000)} onDoubleClick={() => onEdit(t.id)}>
               {(t.text ?? '').split('\n')[0]}

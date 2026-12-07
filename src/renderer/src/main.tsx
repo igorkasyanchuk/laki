@@ -4,6 +4,7 @@ import { Boundary } from './ui'
 import { exits } from './motion'
 import { slideStart } from './slide'
 import { pwaStart } from './pwa'
+import { clockPrefs, weekdayOfApple } from './clock'
 import './styles.css'
 import './fonts.css'
 import './components.css'
@@ -39,6 +40,11 @@ const sb = (globalThis as { laki?: { scrollbars?: () => Promise<string>; onScrol
 const setSb = (s: string) => (document.documentElement.dataset.scrollbars = s)
 void sb?.scrollbars?.().then(setSb, () => {})
 sb?.onScrollbars?.(setSb)
+// the Mac's 24-hour time and first weekday (main's sysClock) for text.ts' clock; App.tsx gives Settings' Time over it
+const sc = (globalThis as { laki?: { clock?: () => Promise<{ cycle?: string; week?: number }>; onClock?: (cb: (c: { cycle?: string; week?: number }) => void) => void } }).laki
+const setClock = (c?: { cycle?: string; week?: number }) => clockPrefs({ sys: c?.cycle, week: weekdayOfApple(c?.week) })
+void sc?.clock?.().then(setClock, () => {})
+sc?.onClock?.(setClock)
 const scrolling = new WeakMap<Element, ReturnType<typeof setTimeout>>()
 addEventListener(
   'scroll',

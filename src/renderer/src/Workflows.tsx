@@ -24,6 +24,7 @@ import { Ghosts, ask, choose, Icon, IconButton, type MenuItem, Page, Switch, use
 import './stats.css'
 import './workflows.css'
 import './pagetitle.css'
+import { hc, dayClock, clock } from './text'
 
 export type WorkflowsApi = {
   call: Call
@@ -53,7 +54,7 @@ const KIND_COLOR: Record<BlockKind, string> = { start: 'teal', agent: 'purple', 
 const STATUS_WORDS: Record<string, string> = { queued: 'queued', running: 'running', waiting: 'asks you', paused: 'paused', done: 'done', stopped: 'stopped', failed: 'failed' }
 const statusWords = (r: { status: string; hold?: number; wait?: FlowRun['wait'] }) => (r.hold ? 'pausing' : r.wait?.kind === 'timer' && r.status === 'waiting' ? `waiting until ${untilWords(r.wait.until)}` : r.wait?.kind === 'slot' ? 'waiting for a slot' : STATUS_WORDS[r.status]) // Pause after this block, asked: its block finishing
 // W9: a wait block's end, short: Thu 18:00 (today's: 18:00)
-const untilWords = (t: number) => new Date(t).toLocaleString([], new Date(t).toDateString() === new Date().toDateString() ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const untilWords = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : dayClock(t))
 export const asksYou = (r: { status: string; wait?: FlowRun['wait'] }) => r.status === 'waiting' && r.wait?.kind !== 'timer' && r.wait?.kind !== 'slot' // a wait for a time or a slot asks nothing
 const atEnd = (r: { wait?: FlowRun['wait'] }) => r.wait?.kind === 'hold' && r.wait.end !== undefined // parked before the run's end: cur is the block it finished
 const same = (a: Sel | null | undefined, w: { id: string; source: WorkflowSource; project?: string }) => !!a && a.id === w.id && a.source === w.source && (a.project ?? '') === (w.project ?? '')
@@ -1457,7 +1458,7 @@ function HistoryDialog({ item, dirty, api, onClose, onBack }: { item: WorkflowIt
             {list.map(v => (
               <button key={v.at} className={`wf-hist-row ${v.at === sel ? 'on' : ''}`} onClick={() => setSel(v.at)}>
                 <b>{ago(v.at)}</b>
-                <span className="wf-hint">{new Date(v.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · {v.size < 1024 ? `${v.size} B` : `${Math.round(v.size / 1024)} KB`}</span>
+                <span className="wf-hint">{new Date(v.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hc() })} · {v.size < 1024 ? `${v.size} B` : `${Math.round(v.size / 1024)} KB`}</span>
               </button>
             ))}
           </div>
@@ -2983,7 +2984,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
       {r.status === 'queued' && <div className="wf-note">Queued: {ahead ? `${ahead} ${ahead === 1 ? 'run' : 'runs'} of ${r.flow.name} ahead of it` : 'next in line'}. It starts {r.pick ? 'in the workspace you picked' : r.where === 'main' ? 'in the project’s folder' : 'in a worktree of its own'} once a run of it ends (at once: {r.flow.runs ?? RUNS_AT_ONCE}).</div>}
       {r.hold && !parked && <div className="wf-note">Pausing: {r.cur ? `${blockName(blockIn(r, r.cur) ?? { id: r.cur, kind: 'agent' })} is finishing. ` : ''}No next block will start.</div>}
       {parked && <div className="wf-note">{parked.brk === 'breakpoint' ? 'At a breakpoint: paused' : 'Paused'} before {parked.end !== undefined ? 'the end' : blockName(blockIn(r, r.cur) ?? { id: r.cur ?? '', kind: 'agent' })}{parked.again ? ' (its try again)' : ''}: {parked.brk ? 'Step runs it, Continue goes on' : 'Resume goes on from there'}. Its variables can change now (State).</div>}
-      {r.status === 'paused' && r.wait?.kind === 'limit' && <div className="wf-note">Paused at a usage limit: it goes on when the limit resets{r.wait.until ? `, at ${new Date(r.wait.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}.</div>}
+      {r.status === 'paused' && r.wait?.kind === 'limit' && <div className="wf-note">Paused at a usage limit: it goes on when the limit resets{r.wait.until ? `, at ${clock(r.wait.until)}` : ''}.</div>}
       {mode === 'log' ? (
         <RunLog log={r.log} />
       ) : mode === 'time' ? (
@@ -3020,7 +3021,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
                       <b>{b ? blockName(b) : d.block}</b>
                       <span className="wf-exit-name">{d.exit}</span>
                       <span className="grow" />
-                      <span className="wf-hint">{new Date(d.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}{d.ms && d.ms > 1500 ? ` · ${dur(d.ms)}` : ''}</span>
+                      <span className="wf-hint">{clock(d.at, { seconds: true })}{d.ms && d.ms > 1500 ? ` · ${dur(d.ms)}` : ''}</span>
                     </div>
                     <div className="wf-dec-why">{d.why}</div>
                     {b?.kind === 'agent' && tabOfBlock(b.id) && w && !w.archived && api.openTab && (
@@ -3092,7 +3093,7 @@ function RunTime({ r, onPick }: { r: FlowRun; onPick: (id: string) => void }) {
   const t = barsOf(r, ended(r) ? (r.ended ?? now) : now)
   if (!t.rows.length) return <div className="wf-empty">No block has run yet.</div>
   const name = (id: string) => (b => (b ? blockName(b) : id))(blockAny(r, id))
-  const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+  const clockS = (ms: number) => clock(ms, { seconds: true })
   const KIND = { work: 'working', you: 'waiting on you', ci: 'waiting on CI', timer: 'waiting for a time' } as const
   return (
     <div className="wf-time">
@@ -3105,17 +3106,17 @@ function RunTime({ r, onPick }: { r: FlowRun; onPick: (id: string) => void }) {
           type="button"
           className={`wf-time-row ${row.running ? 'running' : ''}`}
           style={{ ['--depth' as string]: row.depth }}
-          aria-label={`${name(row.block)}: ${dur(row.ms)}${row.running ? ', running' : ''}${row.tries > 1 ? `, ${row.tries} tries` : ''}${row.you ? `, ${dur(row.you)} waiting on you` : ''}${row.ci ? `, ${dur(row.ci)} on CI` : ''}${row.cost ? `, ${dollars(row.cost)}` : ''}, from ${clock(row.start)}`}
+          aria-label={`${name(row.block)}: ${dur(row.ms)}${row.running ? ', running' : ''}${row.tries > 1 ? `, ${row.tries} tries` : ''}${row.you ? `, ${dur(row.you)} waiting on you` : ''}${row.ci ? `, ${dur(row.ci)} on CI` : ''}${row.cost ? `, ${dollars(row.cost)}` : ''}, from ${clockS(row.start)}`}
           onClick={() => onPick(row.block)}
         >
           <span className="wf-time-name">{name(row.block)}</span>
           <span className="wf-time-track" aria-hidden>
             {row.segs.map((s, i) => (
-              <i key={i} data-kind={s.kind} data-tip={`${KIND[s.kind]}: ${clock(s.start)} – ${row.running && s.to >= 1 ? (s.until ? `until ${new Date(s.until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'now') : clock(s.end)} (${dur(s.end - s.start)})`} style={{ left: `${s.from * 100}%`, width: `${(s.to - s.from) * 100}%` }} />
+              <i key={i} data-kind={s.kind} data-tip={`${KIND[s.kind]}: ${clockS(s.start)} – ${row.running && s.to >= 1 ? (s.until ? `until ${new Date(s.until).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() })}` : 'now') : clockS(s.end)} (${dur(s.end - s.start)})`} style={{ left: `${s.from * 100}%`, width: `${(s.to - s.from) * 100}%` }} />
             ))}
           </span>
           <span className="wf-time-end">
-            {row.running && row.segs.at(-1)?.until ? `until ${new Date(row.segs.at(-1)!.until!).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · ` : ''}
+            {row.running && row.segs.at(-1)?.until ? `until ${new Date(row.segs.at(-1)!.until!).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() })} · ` : ''}
             {dur(row.ms)}
             {row.cost ? ` · ${dollars(row.cost)}` : ''}
           </span>

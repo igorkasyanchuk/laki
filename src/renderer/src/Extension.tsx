@@ -28,6 +28,7 @@ import { CELL_W, CellButton, Glyph, inWs, status, type WidgetApi, WidgetBody } f
 import { bindable, Builder, DataTree } from './Builder'
 import './extension.css'
 import './pagetitle.css'
+import { clock } from './text'
 
 const WHERE: Record<string, string> = { side: 'In the sidebar', top: 'In the top bar', status: 'In the status bar', rail: 'On the rail', foot: "In the sidebar's foot", desk: 'On My Desk', panel: 'In the right panel', row: 'On each workspace’s row', none: 'Nowhere: in the background' }
 const half = (d: number) => (d === 0.5 ? '½' : String(d))
@@ -931,7 +932,7 @@ function Logs({ w, cfg, spots, copy }: { w: WidgetView; cfg: WidgetsApi; spots: 
   )
 }
 
-const hm = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const hm = (at: number) => clock(at, { seconds: true })
 const bytes = (b: number) => (b < 1024 ? `${b} B` : b < 1 << 20 ? `${(b / 1024).toFixed(1)} KB` : `${(b / (1 << 20)).toFixed(1)} MB`)
 
 // the inspector's tabs: Data (its JSON, editable: Apply keeps it as sample data; a fixture; Live), Runs (newest first,

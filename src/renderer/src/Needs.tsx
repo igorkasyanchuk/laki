@@ -18,7 +18,7 @@ import { AskArgs, AskDiff, Choice, choiceProps, useExplain, useSayWhy } from './
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
-import { isStale, STALE_AFTER } from './text'
+import { hc, clock, isStale, STALE_AFTER } from './text'
 import { probablyDone, snoozeTimes } from '../../shared/nextStep'
 import { ago } from '../../shared/widget'
 import { ask, askText, Elapsed, Fold, Icon, type MenuItem, MidText, Num } from './ui'
@@ -441,7 +441,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
             <button type="button" className="need-x" aria-label="Not now" data-tip={waiting ? "Out of Needs you till it asks something new or works again (it still waits in its tab)" : 'Out of Needs you till its next turn'} onClick={e => (e.stopPropagation(), api.snooze!(t))}>
               <Icon name="x" size={12} />
             </button>
-            <button type="button" className="need-x" aria-label="Snooze" aria-haspopup="menu" data-tip="Snooze: back on time, or sooner if it asks something new" onClick={e => (e.stopPropagation(), api.menu!(e, [{ head: 'Snooze till' }, ...snoozeTimes().map(s => ({ label: s.label, icon: 'clock' as const, sub: new Date(s.at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }), run: () => api.snooze!(t, s.at) })), null, { label: 'Open', icon: 'arrowRight' as const, run: () => api.open(t) }]))}>
+            <button type="button" className="need-x" aria-label="Snooze" aria-haspopup="menu" data-tip="Snooze: back on time, or sooner if it asks something new" onClick={e => (e.stopPropagation(), api.menu!(e, [{ head: 'Snooze till' }, ...snoozeTimes().map(s => ({ label: s.label, icon: 'clock' as const, sub: new Date(s.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() }), run: () => api.snooze!(t, s.at) })), null, { label: 'Open', icon: 'arrowRight' as const, run: () => api.open(t) }]))}>
               <Icon name="clock" size={12} />
             </button>
           </>
@@ -509,7 +509,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {w.proof?.tab === t.id && api.openProof && <ProofList p={w.proof} open={path => api.openProof!(t, path)} spend={api.spend && (() => api.spend!(t))} image={api.proofImage && (path => api.proofImage!(t, path))} />}
           {api.turnChips?.(t)}
           {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} />}
-          {useReset && <div className="need-q">At its plan limit{t.limit! > 1 ? ` until ${new Date(t.limit!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}: its account has {t.resets} reset{t.resets === 1 ? '' : 's'}</div>}
+          {useReset && <div className="need-q">At its plan limit{t.limit! > 1 ? ` until ${clock(t.limit!)}` : ''}: its account has {t.resets} reset{t.resets === 1 ? '' : 's'}</div>}
           {raise && <div className="need-q">{w.capDay ? "Over today's spend cap" : `Over its spend cap${w.spend ? ` (${capSpent(w.spend)} of ${capText(w.spend.cap)})` : ''}`}: its turns are stopped</div>}
           <div className="need-acts" onClick={stop}>
             {stat && (

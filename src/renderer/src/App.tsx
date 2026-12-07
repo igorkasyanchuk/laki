@@ -42,7 +42,7 @@ import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, typ
 import { parseLink } from './links'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
-import { hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, pendingWords, prNo, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
+import { clock, hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, pendingWords, prNo, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, paintTheme, css, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { type ShownPop, type ShownWin, useNotices } from './Shown'
@@ -71,6 +71,7 @@ import { widgetsOf } from './AppWidgets'
 import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
 import { releaseNotes } from './releaseNotes'
+import { clockPrefs } from './clock'
 
 // E8: loaded as it first shows (the floating AI chat): not in the window's first load
 const AiPage = lazy(() => import('./Ai').then(m => ({ default: m.AiPage })))
@@ -270,6 +271,7 @@ export function App() {
   narrowNow.current = narrow
   useEffect(() => bridge?.sidebarState?.(sideOpen || bare), [sideOpen, bare]) // View's Hide Sidebar or Show Sidebar (bare: nothing to toggle)
   useEffect(() => bridge?.newWindowOn?.(view?.settings.newWindow === true), [view?.settings.newWindow]) // Labs' File › New Window (main's moreWin)
+  clockPrefs({ pref: view?.settings.clock }) // Settings › Appearance › Time, before this render's times (clock.ts: the same value is a no-op)
   const setSideOpen = (v: boolean | ((o: boolean) => boolean)) => bareNow.current || (narrowNow.current ? setDrawer(v) : setSideOpens(m => (k => ({ ...m, [k]: typeof v === 'function' ? v(m[k] ?? m.projects ?? true) : v }))(keyNow.current)))
   useDrawerSwipe(narrow, sideOpen, setSideOpen)
   useEffect(() => {
@@ -588,10 +590,10 @@ export function App() {
       if (watchesRef.current.some(w => w.id === m.which)) return (setWatch(m.which!, () => null), { stopped: m.which })
       throw new Error(`no timer or stopwatch ${m.which}`)
     }
-    if (m.act === 'send' && m.tab !== 'ai') return api.call('laterAdd', { tab: m.tab ?? '', text: m.text ?? '', at: Date.now() + m.ms, ms: m.ms }).then(l => ({ id: l.id, rings: new Date(l.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }))
+    if (m.act === 'send' && m.tab !== 'ai') return api.call('laterAdd', { tab: m.tab ?? '', text: m.text ?? '', at: Date.now() + m.ms, ms: m.ms }).then(l => ({ id: l.id, rings: clock(l.at) }))
     const then: Partial<Timer> = m.act === 'remind' ? { then: 'remind', ws: m.ws } : m.act === 'send' ? { then: 'send', ws: m.ws, tab: m.tab, text: m.text } : {}
     setTimers(l => [...l, { id, end: Date.now() + m.ms, ms: m.ms, then: 'notify', ...then, ...(m.note && { note: m.note }), ...(m.important === true && m.act === 'timer' && { important: true }) }])
-    return { id, rings: new Date(Date.now() + m.ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }
+    return { id, rings: clock(Date.now() + m.ms) }
   }
   const addTimer = (ms: number, more: Partial<Timer> = {}) => {
     if (more.then !== 'remind') earn(more.then === 'send' ? 'later' : 'timer')
@@ -664,7 +666,7 @@ export function App() {
   }
   useEffect(() => {
     const n = missed.current.length
-    if (n) toast(n > 1 ? `${n} messages for later weren't sent: Laki was closed when they were due` : `A message for later wasn't sent: Laki was closed at ${new Date(missed.current[0].end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} (${clip(missed.current[0].text!, 40)})`)
+    if (n) toast(n > 1 ? `${n} messages for later weren't sent: Laki was closed when they were due` : `A message for later wasn't sent: Laki was closed at ${clock(missed.current[0].end)} (${clip(missed.current[0].text!, 40)})`)
     missed.current = []
   }, [])
   const ends = ownTimers.map(t => `${t.id}:${t.end}:${t.left}`).join() // the daemon's go from there

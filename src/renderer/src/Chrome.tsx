@@ -16,7 +16,7 @@ import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import { useEffect, useState } from 'react'
 import { counted, nextStep, stackAbove, type Step } from '../../shared/nextStep'
 import { api, bridge, openExternal, pageNow } from './api'
-import { autoColor, initials, spins } from './text'
+import { hc, autoColor, initials, spins } from './text'
 import { ICON_WIDTHS, iconLook, isIconName } from '../../shared/icons'
 import { isKeyId, type KeyId } from '../../shared/keys'
 import { onDesk } from './Desk'
@@ -183,7 +183,7 @@ export function chromeOf(r: ChromeIn) {
   const ctxLook = settings.contextMeter === false ? undefined : settings.contextMeter === 'ring' || settings.contextMeter === 'status' ? settings.contextMeter : 'line' // Settings › Appearance: the context meter, and how its tab shows it
   const ctxOn = !!ctxLook
   const costsOn = settings.costs !== false // and what agents used
-  const schedTip = nextTask ? `Scheduled tasks · next: ${nextTask.name ? stamp(nextTask.name, nextTask.next!) : nextTask.prompt.slice(0, 40)}, ${new Date(nextTask.next!).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Scheduled tasks'
+  const schedTip = nextTask ? `Scheduled tasks · next: ${nextTask.name ? stamp(nextTask.name, nextTask.next!) : nextTask.prompt.slice(0, 40)}, ${new Date(nextTask.next!).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() })}` : 'Scheduled tasks'
   const toSchedules = () => setDialog(d => (schedulesOf(d) === undefined ? 'schedules' : null))
   const toBoard = () => setDialog(d => (d === 'board' ? null : 'board'))
   const toSpecs = () => setDialog(d => (specsOf(d) ? null : { specs: '' }))

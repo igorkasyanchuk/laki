@@ -13,6 +13,7 @@ import { ask, askText, cardOpen, escapes, Icon, IconButton, type IconName, keep,
 import './stats.css'
 import './schedules.css'
 import './pagetitle.css'
+import { dayClock } from './text'
 
 export type SchedulesApi = {
   set(s: { [K in keyof Omit<Schedule, 'archived'>]?: Schedule[K] | null } & { archived?: boolean; dependents?: 'off' }): Promise<Schedule> // archived: Archive (true) or Restore (false); null: unset (missed, catchUntil, onlyIf)
@@ -47,7 +48,7 @@ const mins = (m: number) => (m ? (m % 60 ? `${m} min` : `${m / 60} h`) : 'no tim
 const NOTIFY: [TaskNotify, string, string][] = [['needs', 'Tell me when it needs me or fails', 'The default'], ['always', 'Tell me always', 'When it waits, fails or is done'], ['never', 'Never tell me', 'Its log says how it went']]
 // where a run goes: its words, its icon
 export const WHERE: [string, string, 'fork' | 'folder'][] = [['new', 'a new workspace each run', 'fork'], ['same', 'a new workspace, then the same one each run', 'fork'], ['parent', 'in the workspace of the run it follows', 'fork'], ['local-new', 'in its folder, a new session each run', 'folder'], ['local', 'in its folder, one session', 'folder']] // parent (T9): a task after another's only
-export const at = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+export const at = (t: number) => dayClock(t)
 // how soon a run is: in 5 min, in 3 h, in 2 days
 export const soon = (t: number, now = Date.now()) => {
   const m = Math.max(0, Math.round((t - now) / 60000))

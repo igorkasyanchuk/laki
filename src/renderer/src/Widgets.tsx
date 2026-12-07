@@ -15,6 +15,7 @@ import { DO, type UiDo, uiHtml, type UiSpec } from '../../shared/widgetUi'
 import { daemonBase } from './api'
 import { ask, escapes, Icon, IconButton, isIconName, type MenuItem, act as press } from './ui'
 import { diagramsIn } from './MarkdownView'
+import { clock } from './text'
 
 export type WidgetApi = {
   render: (id: string, full: boolean, sample?: boolean | string, cells?: [number, number], ws?: string, turn?: TurnAt) => Promise<string | null> // turn (P5): a turn chip's data; sample: widget.json's made-up data (a name: fixtures/<name>.json's); cells: where it shows (the UI kit's size); ws: a per-workspace one's instance
@@ -616,7 +617,7 @@ export function WidgetDialog({ w, api, onClose, turn }: { w: WidgetView; api: Wi
       <div className={`modal widget-modal ${w.view ?? 'm'}`} role="dialog" aria-label={w.name}>
         <div className="widget-modal-head">
           <b>{w.name}</b>
-          {turn ? <span className="small muted">After the turn of {new Date(turn.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span> : <span className={`small ${failed(w) && !w.running ? 'warn' : 'muted'}`}>{status(w)}</span>}
+          {turn ? <span className="small muted">After the turn of {clock(turn.at)}</span> : <span className={`small ${failed(w) && !w.running ? 'warn' : 'muted'}`}>{status(w)}</span>}
           {!w.running && !turn && <FixButton w={w} api={api} />}
           <span className="spacer" />
           {w.every !== undefined && !w.hide?.refresh && !turn && <IconButton icon="refresh" title="Fetch now" onClick={() => void api.run(w.id, wsOf(w)).catch(() => {})} />}

@@ -9,7 +9,7 @@ import { Group, Says } from './SettingsKit'
 import { acctStyle, Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
 import { BACKENDS, money, tokens } from './Ai'
 import { mostRoom } from './Usage'
-import { shortPath } from './text'
+import { clock, shortPath } from './text'
 import { LevelBars } from './PromptInput'
 import './stats.css'
 
@@ -355,7 +355,7 @@ export function VoiceSection({ v, keyApi, onChange }: { v: VoiceSettings; keyApi
             </label>
             <p className="muted small">
               {now
-                ? `Prices: OpenRouter's now (${new Date((live as { at: number }).at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}); /h is an hour of audio`
+                ? `Prices: OpenRouter's now (${clock((live as { at: number }).at)}); /h is an hour of audio`
                 : live
                   ? `Prices as of ${PRICED}: OpenRouter's list didn't load (${(live as { error: string }).error}); /h is an hour of audio`
                   : `Prices as of ${PRICED}, OpenRouter's now in a moment; /h is an hour of audio`}

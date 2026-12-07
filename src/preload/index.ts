@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('laki', {
   onDaemonHung: (cb: (hung: boolean) => void) => ipcRenderer.on('daemon-hung', (_e, hung: boolean) => cb(hung === true)), // main's pings: 3 missed in a row, or answered again
   scrollbars: (): Promise<'overlay' | 'always'> => ipcRenderer.invoke('scrollbars'), // macOS's Show scroll bars: overlay unless Always
   onScrollbars: (cb: (s: 'overlay' | 'always') => void) => void ipcRenderer.on('scrollbars', (_e, s: 'overlay' | 'always') => cb(s)),
+  clock: (): Promise<{ cycle?: string; week?: number }> => ipcRenderer.invoke('clock'), // the Mac's 24-hour time and first weekday (text.ts clockPrefs)
+  onClock: (cb: (c: { cycle?: string; week?: number }) => void) => void ipcRenderer.on('clock', (_e, c: { cycle?: string; week?: number }) => cb(c)), // as the app becomes active
   accent: (): Promise<string | null> => ipcRenderer.invoke('accent'), // V9: macOS's accent color, #rrggbb (null off a Mac)
   onAccent: (cb: (c: string | null) => void) => void ipcRenderer.on('accent', (_e, c: string | null) => cb(c)), // as it changes
   glass: (on: boolean, light?: boolean, float?: boolean, side?: boolean) => ipcRenderer.send('glass', on, light, float, side), // the window's blur behind see-through backgrounds

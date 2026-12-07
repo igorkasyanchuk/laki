@@ -12,12 +12,13 @@ import { Ghosts, ask, IconButton } from './ui'
 import { RECIPE_IDS, RECIPES } from '../../shared/clientRecipes'
 import { RISK_WORDS, whatsOpen } from '../../shared/whatsOpen'
 import type { OpenClient, OpenFrom, OpenRow } from '../../shared/whatsOpen'
+import { hc } from './text'
 
 type Row = { bind?: true; bound?: { name: string; path: string; team?: string; script?: string }; sharedInterpreter?: true; lastScript?: string; id: string; label: string; scopes: string[]; projects?: string[]; at: number; lastAt?: number; calls?: number; today?: number; daysLeft?: number; unused?: boolean; file: string }
 type Did = { at: number; method: string; target?: string; ok: boolean; why?: string; n?: number }
 type Log = { lines: Did[]; unknown: { n: number; last?: number; by?: string } }
 type Term = { key: string; tty: string; cmd: string; chain: string[]; at: number; lastAt: number; start?: true }
-const when = (at?: number) => (at ? new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'never')
+const when = (at?: number) => (at ? new Date(at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short', ...hc() }) : 'never')
 
 export function TrustedClients({ showWorkspaces, copy }: { showWorkspaces: (label: string) => void; copy: (text: string) => void }) {
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -207,7 +208,7 @@ export function WhatsOpen({ view, settings, openSec }: { view: OpenFrom; setting
                 <span className="muted small">
                   {r.since !== undefined && ` · since ${when(r.since)}`}
                   {r.kind === 'client' || r.kind === 'device' || r.lastUsed !== undefined ? ` · last used ${when(r.lastUsed)}` : ''}
-                  {r.until !== undefined && ` · until ${new Date(r.until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`}
+                  {r.until !== undefined && ` · until ${new Date(r.until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short', ...hc() })}`}
                   {r.unused && ' · unused'}
                 </span>
                 {r.notBound && (

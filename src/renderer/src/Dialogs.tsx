@@ -26,7 +26,7 @@ import { completeOf, withImages } from './PromptInput'
 import { specPrompt, planTemplates } from '../../shared/plans'
 import { BirdPage } from './Bird'
 import { AchievementsPage } from './Achievements'
-import { nameOf, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
+import { clock, nameOf, youtubeEmbed, mergeActions, parseDuration, templatesFor } from './text'
 import { ComparePage } from './Compare'
 import { spanText, type Collision } from '../../shared/overlap'
 import { Palette, paletteItems } from './Palette'
@@ -893,7 +893,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
           onPick={ms => {
             addTimer(ms, { then: 'remind', ws: dialog.remind })
             setDialog(null)
-            done(`I'll remind you at ${new Date(Date.now() + ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)
+            done(`I'll remind you at ${clock(Date.now() + ms)}`)
           }}
         />
       )}
@@ -928,7 +928,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
               if (old) setTimer(old.id, x => ({ ...x, tab: o.tab, text: o.text, end: Date.now() + o.ms, ms: o.ms }))
               else addTimer(o.ms, { then: 'send', ws: dialog.sendLater, tab: o.tab, text: o.text })
               setDialog(dialog.back ?? null) // from the AI page: back there
-              done(`It goes to ${agents.find(t => t.id === o.tab)?.name ?? 'the agent'} at ${new Date(Date.now() + o.ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`)
+              done(`It goes to ${agents.find(t => t.id === o.tab)?.name ?? 'the agent'} at ${clock(Date.now() + o.ms)}`)
             }}
           />
         )

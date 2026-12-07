@@ -8,6 +8,7 @@ import { describe, minutesOn, parseWhen, type Rule, stamp, whenOf } from '../../
 import { Modal } from './panels'
 import { Icon, IconButton, type IconName, load, keep, Page, act } from './ui'
 import { runIcon, runLine } from './runs'
+import { dayClock, clock, weekStart } from './text'
 
 export type CalendarApi = {
   add(r: { at: number; every?: string; text: string; ws?: string; important?: boolean }): Promise<unknown>
@@ -22,10 +23,10 @@ const DAY = 86400000
 const MANY = 4 // a task with more times a day than this is one line for the day (every 30 minutes…)
 const dayOf = (t: number) => new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate()).getTime()
 const addDays = (t: number, n: number) => new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate() + n).getTime()
-const monday = (t: number) => addDays(dayOf(t), -((new Date(t).getDay() + 6) % 7)) // weeks start on Monday
+const weekOf = (t: number) => addDays(dayOf(t), -((new Date(t).getDay() - weekStart() + 7) % 7)) // weeks start on the Mac's first weekday (clock.ts; unknown: Monday)
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const count = (l: Item[], k: Item['kind'], word: string) => (n => (n ? `${n} ${word}${n > 1 ? 's' : ''}` : ''))(l.filter(i => i.kind === k).length)
-const hm = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-const full = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const full = (t: number) => dayClock(t)
 // <input type="datetime-local">'s value, in the Mac's time zone; with a space, the words parseAt reads (2026-10-20 14:30)
 const local = (t: number, sep = 'T') => {
   const d = new Date(t)
@@ -84,11 +85,11 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
   const [err, setErr] = useState('')
   const [sel, setSel] = useState<number | null>(null) // a day shown whole on the right (its start, ms)
   const pick = (m: 'week' | 'month') => (setMode(m), keep('laki.calendar', m))
-  // the days shown: a week from Monday, or the month's weeks whole (6 rows at most)
-  const first = mode === 'week' ? monday(anchor) : monday(new Date(new Date(anchor).getFullYear(), new Date(anchor).getMonth(), 1).getTime())
+  // the days shown: a week from its first day, or the month's weeks whole (6 rows at most)
+  const first = mode === 'week' ? weekOf(anchor) : weekOf(new Date(new Date(anchor).getFullYear(), new Date(anchor).getMonth(), 1).getTime())
   const days = mode === 'week' ? 7 : (() => {
     const last = new Date(new Date(anchor).getFullYear(), new Date(anchor).getMonth() + 1, 0).getTime()
-    return Math.round((dayOf(last) - first) / DAY) + 1 + 6 - ((new Date(last).getDay() + 6) % 7) // to its last week's Sunday (round: a DST day is 23 or 25 hours)
+    return Math.round((dayOf(last) - first) / DAY) + 1 + 6 - ((new Date(last).getDay() - weekStart() + 7) % 7) // to its last week's last day (round: a DST day is 23 or 25 hours)
   })()
   const end = addDays(first, days)
   const items = useMemo(() => {
@@ -125,7 +126,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
       ) : (
         <Icon name={i.kind === 'task' ? 'clock' : (i.icon ?? (i.ok ? 'check' : 'x'))} size={11} />
       )}
-      <span className="cal-time">{i.untimed ? 'after' : hm(i.at)}</span>
+      <span className="cal-time">{i.untimed ? 'after' : clock(i.at)}</span>
       {i.r?.every && <Icon name="repeat" size={10} />}
       <span className="cal-text" {...act(() => (i.ws && workspaces.some(w => w.id === i.ws) ? api.openWs(i.ws) : i.kind !== 'reminder' && api.openSchedules()))}>{i.text}</span>
       {i.kind === 'reminder' && <IconButton icon="alertCircle" title={i.r!.important ? 'Important: rings as a card on screen (a click: a notification again)' : 'Make it important: it rings as a card on screen, until you close it'} className={`cal-imp ${i.r!.important ? 'on' : ''}`} onClick={() => api.set({ id: i.r!.id, important: !i.r!.important }).catch(() => {})} />}
@@ -204,7 +205,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
         )}
         <div className="cal-main">
           <div className={`cal-grid ${mode}`}>
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <div key={d} className="cal-dow">{d}</div>)}
+            {Array.from({ length: 7 }, (_, i) => DOW[(weekStart() + i) % 7]).map(d => <div key={d} className="cal-dow">{d}</div>)}
             {Array.from({ length: days }, (_, i) => addDays(first, i)).map(d => {
               const list = items.get(d) ?? []
               const shown = mode === 'month' ? list.slice(0, 3) : list

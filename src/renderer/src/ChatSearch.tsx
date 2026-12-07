@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatHit, OmniHit, OmniKind } from '../../shared/types'
 import { act, Icon } from './ui'
+import { hc } from './text'
 
 const PILLS: [string, OmniKind[] | undefined][] = [
   ['All', undefined],
@@ -86,7 +87,7 @@ export function ChatSearch(p: {
     if (h.kind === 'spec') return p.onSpec && close(() => p.onSpec!(h))
     return p.onDiff && close(() => p.onDiff!(h.ws, h.path))
   }
-  const when = (at?: number) => (at ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
+  const when = (at?: number) => (at ? new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...hc() }) : '')
   const head = (place: string) => (place.startsWith('ws:') ? p.wsName(place.slice(3)) : place.startsWith('diff:') ? `${p.wsName(place.slice(5))} · its changes` : place === 'note' ? 'Notes' : 'Specs & Brainstorms')
   let k = -1
   return (

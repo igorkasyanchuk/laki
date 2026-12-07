@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { browserUrl, devServers, groupNew, menuKeys, clock, completeInto, completions, mentionsOf, rmVerdict, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff } from '../src/renderer/src/text.ts'
+import { browserUrl, devServers, groupNew, menuKeys, leftClock, completeInto, completions, mentionsOf, rmVerdict, withMentions, csvSep, fillTemplate, importable, initials, laterText, limitsCrossed, limitText, MAIL_OK, paletteGroups, nameOf, parseCsv, parseDuration, parseLater, parseMails, parseSize, previewAddr, previewUrl, prPill, prRef, replyText, rowFact, shortPath, templated, templatesFor, toCsv, triggerAt, wavOf, webmail, withPaths, wordTrim, wsShown, youtubeEmbed , wordDiff } from '../src/renderer/src/text.ts'
 
 test('prompt templates: variables, unknown ones kept, a template without {{prompt}} gets it after', () => {
   assert.equal(fillTemplate('Fix {{ prompt }} in {{project}} from {{base}}; {{who}}', { prompt: 'login', project: 'app', base: 'main' }), 'Fix login in app from main; {{who}}')
@@ -261,7 +261,7 @@ test("the sidebar's timer: lengths as typed, its clock", () => {
   assert.equal(parseDuration('1 hour 5 minutes 10 seconds'), 65 * m + 10000)
   for (const bad of ['', 'soon', '0', '25 x', '25 parsecs', '-5', '25h', 'm', '1h 2'])
     assert.equal(parseDuration(bad), null, bad)
-  assert.deepEqual([clock(0), clock(999), clock(65000), clock(3723000), clock(-5)], ['0:00', '0:01', '1:05', '1:02:03', '0:00'])
+  assert.deepEqual([leftClock(0), leftClock(999), leftClock(65000), leftClock(3723000), leftClock(-5)], ['0:00', '0:01', '1:05', '1:02:03', '0:00'])
 })
 
 test('Send later: in a length, or at a time of day (today, tomorrow once past)', () => {

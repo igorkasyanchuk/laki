@@ -14,7 +14,7 @@ import { ago } from './Info'
 import { Markdown } from './MarkdownView'
 import { Modal } from './panels'
 import { FONT_SIZE, fontStack, termLook } from './settingsBase'
-import { wordTrim } from './text'
+import { clock, wordTrim } from './text'
 import { termTheme, transparent } from './themes'
 import { BigPic, closeTo, Icon, type IconName, openFrom } from './ui'
 import { still } from './motion'
@@ -511,8 +511,7 @@ export function Term({
 const PICS = 4
 type Pic = { path: string; at: number; pasted: boolean }
 const sizeOf = (url: string) => (n => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`))(Math.floor(((url.length - url.indexOf(',') - 1) * 3) / 4))
-const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-const picName = (p: Pic) => (p.pasted ? `Pasted image ${hhmm(p.at)}` : (p.path.split('/').pop() ?? p.path))
+const picName = (p: Pic) => (p.pasted ? `Pasted image ${clock(p.at)}` : (p.path.split('/').pop() ?? p.path))
 function TermPics({ pics, image, cwd, onOpen }: { pics: Pic[]; image?: (path: string) => Promise<string | undefined | null>; cwd?: string; onOpen: (b: Big) => void }) {
   const [on, setOn] = useState<Pic | null>(null)
   const [src, setSrc] = useState<{ path: string; url?: string; dim?: string; err?: string }>()

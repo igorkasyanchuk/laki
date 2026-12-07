@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { BUDGET_DEFAULT } from '../../shared/browserBudget'
 import { Icon, Switch, act, ask } from './ui'
 import { Group, Says } from './SettingsKit'
+import { clock } from './text'
 
 // Resources: what Laki and each tab use now (the daemon's ps, every 3 s while it's open), and idle agents put to sleep
 // (settings.sleepAfter). macOS counts every process Laki starts as Laki's
@@ -321,7 +322,7 @@ function Disk({ load, tidy, gitNow, weekly, onWeekly, low, onLow }: { load: (aga
       ) : (
         <>
           <p className="muted small">
-            {d.free !== undefined && `${gb(d.free)} free on this volume · `}measured {new Date(d.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}{' '}
+            {d.free !== undefined && `${gb(d.free)} free on this volume · `}measured {clock(d.at)}{' '}
             <button type="button" className="link" disabled={busy} onClick={() => void get(true)}>
               {busy ? 'Measuring…' : 'Measure again'}
             </button>

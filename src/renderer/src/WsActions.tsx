@@ -7,7 +7,7 @@ import { creatorOf, FOLD_AFTER, type Gate, jobOf, type MergeMethod, newGroupRows
 import type { WorkflowItem } from '../../shared/workflow'
 import { type Worker, workerOf } from './workers'
 import { bridge, openExternal } from './api'
-import { forgeName, pendingWords, prName, prNo } from './text'
+import { hc, forgeName, pendingWords, prName, prNo } from './text'
 import { opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { parseAt } from '../../shared/when'
@@ -210,7 +210,7 @@ export function wsActionsOf(r: WsActionsIn) {
   const stuckItems = (w: WorkspaceView): MenuItem[] => {
     const st = w.pr?.state === 'OPEN' ? w.pr.stuck : undefined
     if (!st) return []
-    if (st.kind === 'checks') return st.url ? [{ label: 'Open the slow check', icon: 'link', tip: `${st.check} has run since ${new Date(st.since).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`, run: () => openExternal(st.url!) }] : []
+    if (st.kind === 'checks') return st.url ? [{ label: 'Open the slow check', icon: 'link', tip: `${st.check} has run since ${new Date(st.since).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() })}`, run: () => openExternal(st.url!) }] : []
     const who = w.pr!.asked ?? []
     return who.length ? [{ label: 'Nudge reviewers', icon: 'bell', tip: `Asks ${who.join(', ')} to review it again on GitHub, as you`, run: () => void call<{ asked: string[] }>('prAct', { ws: w.id, act: 'nudge' }).then(r => toast(`Asked ${r.asked.join(', ')} again`, undefined, undefined, true), () => {}) }] : []
   }

@@ -127,6 +127,7 @@ export const FIND: [string, string, string?][] = [
   ['layout', 'Text size', 'sidebar rows workspaces font size bigger smaller larger readable'],
   ['appearance', 'Accent color', 'colour highlight'],
   ['appearance', 'Corners', 'radius rounded square'],
+  ['appearance', 'Time', '12-hour 24-hour clock am pm hour format time format'],
   ['appearance', 'Pages size', 'zoom text font size small bigger larger readable page settings help scheduled tasks workflows specs brainstorms'],
   ['appearance', 'Tabs', 'tab bar position location top bottom left right vertical'],
   ['appearance', 'Density', 'compact roomy regular spacing space padding dense tight loose bigger smaller rows height'],

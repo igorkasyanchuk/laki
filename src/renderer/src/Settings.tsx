@@ -106,6 +106,7 @@ const CTX_LOOKS: [string, string][] = [['line', 'A line under its tab'], ['ring'
 const TABS_AT: [NonNullable<AppSettings['tabsAt']>, string][] = [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']]
 
 export type AppSettings = Paint & {
+  clock?: '12' | '24' // Appearance's Time (text.ts clock): unset, the system's
   browserGate?: 'off' | 'risky' | 'forms' // #8 (daemon/browserGate.ts)
   browserAllow?: string[]
   shareSkills?: boolean // #5: Share my skills between agents (daemon/shareSkills.ts)
@@ -2121,6 +2122,14 @@ export function SettingsPage(p: {
                     ))}
                   </select>
                   <Says title="Pages size" hint="Settings, Help and the other pages. ⌘+ and ⌘− on a page size that page alone (⌘0: 100%)" />
+                </label>
+                <label className="switch-row">
+                  <select value={s.clock ?? ''} onChange={e => set({ clock: e.target.value === '12' || e.target.value === '24' ? e.target.value : undefined })}>
+                    <option value="">As the system</option>
+                    <option value="12">12-hour</option>
+                    <option value="24">24-hour</option>
+                  </select>
+                  <Says title="Time" hint={macApp() ? "Times everywhere in Laki. As the system: your Mac's 24-hour time switch (System Settings › General › Date & Time)" : 'Times everywhere in Laki. As the system: your language’s'} />
                 </label>
                 <div className="switch-row">
                   <span className="row-buttons">

@@ -8,6 +8,7 @@ import { ago as agoOf } from './Info'
 import { FORECAST_WARN } from '../../shared/forecast'
 
 import { type Account, AGENT_NAMES, AI_FROM, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type OwnPrice, ownPriceOk, type PrCost, QUOTA_MAX, type QuotaSource, type Today, type UsageWindow, usageOld } from '../../shared/types'
+import { hc, clock } from './text'
 export type { AgentUsage, UsageWindow } // a window's note: what the % is of, for an amount rather than a rate limit (extra usage): the ring leaves it out
 
 // the agents whose plans have limits to read
@@ -46,13 +47,11 @@ export function mostRoom(rows: AgentUsage[], agent: string, now = Date.now()) {
   const left = rows.filter(r => r.agent === agent).map(r => [r.account ?? HOME_ACCOUNT, 100 - (topOf(r, now) ?? 100)] as const).sort((a, b) => b[1] - a[1])
   return left.length > 1 && left[0][1] - left[1][1] >= 20 ? left[0][0] : undefined
 }
-
-const hm = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 // told to wait (a 429): whose numbers these are, and when it asks again
 const waitText = (r: AgentUsage, now: number) =>
-  `${r.error}${r.windows.length ? `, so these are from ${hm(r.at)}` : ''}. ${r.next! > now ? `Checks again at ${hm(r.next!)}` : 'Checks again soon'}.`
+  `${r.error}${r.windows.length ? `, so these are from ${clock(r.at)}` : ''}. ${r.next! > now ? `Checks again at ${clock(r.next!)}` : 'Checks again soon'}.`
 
-const dayTime = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+const dayTime = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...hc() })
 export function resetsIn(t: number, now: number) {
   const m = Math.max(1, Math.round((t - now) / 60_000))
   if (m < 60) return `in ${m}m`
@@ -102,7 +101,7 @@ export function UsageButton({ load, credits, onUse, onDays, today, asks, onAsk, 
   if (!known.length) return null // no agent has given a reading yet (a first run, signed out): no empty ring that looks like a spinner
   const top = Math.max(...known)
   const soon = Math.min(...used.flatMap(r => r.windows.map(w => w.left ?? Infinity)))
-  const tip = `Plan limits · ${used.map((r, i) => `${nameOf(r, rows)} ${tops[i] === undefined ? '–' : `${tops[i]}%${old(r, now) ? ` as of ${hm(r.at)}` : ''}`}`).join(' · ')}${or?.low ? ' · OpenRouter credits low' : ''}`
+  const tip = `Plan limits · ${used.map((r, i) => `${nameOf(r, rows)} ${tops[i] === undefined ? '–' : `${tops[i]}%${old(r, now) ? ` as of ${clock(r.at)}` : ''}`}`).join(' · ')}${or?.low ? ' · OpenRouter credits low' : ''}`
   return (
     <>
       <button className="usage-btn" data-tip={tip} aria-label={tip} onClick={e => setAt(e.currentTarget.getBoundingClientRect())}>
@@ -285,7 +284,7 @@ function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, o
             )}
             {old(r, now) ? (
               <p className="muted small">
-                As of {hm(r.at)} ({agoOf(r.at)}): {NAMES[r.agent] ?? r.agent} says them only as it works in Laki, so what it used since, outside Laki too, isn't in them.
+                As of {clock(r.at)} ({agoOf(r.at)}): {NAMES[r.agent] ?? r.agent} says them only as it works in Laki, so what it used since, outside Laki too, isn't in them.
                 {onAsk && USAGE_HOSTS[r.agent] && (
                   <>
                     {' '}
@@ -296,7 +295,7 @@ function UsagePop({ anchor, rows, tabs, accounts, top, today, or, asks, onAsk, o
                 )}
               </p>
             ) : (
-              !r.error && r.windows.length > 0 && now - r.at > STALE && <p className="muted small">As of {hm(r.at)}: not read again since.</p>
+              !r.error && r.windows.length > 0 && now - r.at > STALE && <p className="muted small">As of {clock(r.at)}: not read again since.</p>
             )}
           </section>
         ))}

@@ -18,7 +18,7 @@ import type { WidgetApi } from './Widgets'
 import { askScope, diffCounts, optLabel, permVerb } from '../../shared/ask'
 import { choose, rowsMorph, unchoose } from './ui'
 import { hasCap } from '../../shared/caps'
-import { argsBody, noteCut, noteWhole } from './text'
+import { hc, argsBody, noteCut, noteWhole } from './text'
 import { settle } from './motion'
 import { viewShare } from './viewShare'
 import { convoNote, type Heard, isLong, personalOutput, readLevel, spokenNote } from '../../shared/speak'
@@ -253,7 +253,7 @@ export function useDaemon(a: DaemonCtx) {
       } else if (m.ev === 'started') {
         // a delayed start's agent (wsNew startAt), started by the daemon: where it is, and late when it was down then
         const open = () => (setDialog(null), selectTab(m.tab))
-        const text = `${m.agent} started (scheduled${m.late ? `, late: it was due ${new Date(m.late).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''})`
+        const text = `${m.agent} started (scheduled${m.late ? `, late: it was due ${new Date(m.late).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', ...hc() })}` : ''})`
         if (viewRef.current?.settings.notify !== false) notify(String(m.name), text, m.tab, open, viewRef.current?.settings.notifySound)
         toast(`${m.name}: ${text}`, open, 'Open')
       } else if (m.ev === 'long') {
