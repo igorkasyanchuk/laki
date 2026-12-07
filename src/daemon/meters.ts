@@ -902,16 +902,18 @@ export function todayView(): Today | undefined {
 // Search chats (⇧⌘F, ⌘K): every claude and codex chat Laki knows: its workspaces' agent tabs (an archived one's too) and
 // the tabs closed there that ⇧⌘T keeps, newest file first, each read a line at a time (never whole). What you and the
 // agent said, case-insensitively, spaces as one (tools: the tools' calls and output too); newest first, limit hits (50)
-// or what SEARCH_MS found, then more. Recording mode: no private workspace's. A host's (SSH) chats are there: left out
+// or what SEARCH_MS found, then more (late: cut by time, not by the limit; ms: a shorter time, Search everywhere's quick
+// look). Recording mode: no private workspace's. A host's (SSH) chats are there: left out
 const SEARCH_MS = 3000
 let searchN = 0 // the newest search: an older one still reading stops (the window asked again as you typed)
-export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unknown }): Promise<{ hits: ChatHit[]; more?: true }> {
+export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unknown; ms?: unknown }): Promise<{ hits: ChatHit[]; more?: true; late?: true }> {
   const q = String(p?.q ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
   if (!q) throw new Error('search for what?')
   const limit = Math.max(1, Math.min(200, Math.floor(Number(p.limit) || 50)))
   const tools = p.tools === true
-  const end = Date.now() + SEARCH_MS
+  const end = Date.now() + Math.max(50, Math.min(SEARCH_MS, Math.floor(Number(p.ms) || SEARCH_MS)))
   const mine = ++searchN
+  let late = false // out of time (or a newer search began), not out of room
   const veil = !!state.settings?.recording
   const hid = new Set(veil ? state.projects.filter(x => x.private).map(x => x.id) : [])
   const files = new Map<string, Omit<ChatHit, 'at' | 'who' | 'text' | 'id'> & { mtime: number }>()
@@ -940,6 +942,7 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
   for (const [file, f] of [...files].sort((a, b) => b[1].mtime - a[1].mtime)) {
     if (hits.length >= limit || Date.now() > end || mine !== searchN) {
       more = true
+      late ||= hits.length < limit
       break
     }
     const room = limit - hits.length
@@ -951,7 +954,7 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
       for await (const line of lines) {
         n++
         if (Date.now() > end || mine !== searchN) {
-          more = true
+          more = late = true
           break
         }
         if (pre && !line.toLowerCase().includes(pre)) continue
@@ -969,7 +972,7 @@ export async function chatSearch(p: { q?: unknown; limit?: unknown; tools?: unkn
     input.destroy()
     hits.push(...found.reverse())
   }
-  return { hits, ...(more && { more: true as const }) }
+  return { hits, ...(more && { more: true as const }), ...(late && { late: true as const }) }
 }
 
 // one transcript line's messages for chatSearch (share.ts' chatOf: what you and the agent said, the tools' calls), with

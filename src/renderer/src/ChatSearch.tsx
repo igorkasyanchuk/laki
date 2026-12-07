@@ -15,8 +15,15 @@ const PILLS: [string, OmniKind[] | undefined][] = [
 // the hits' places: a workspace (a chat's or a diff's), Notes, Specs & Brainstorms; in the order their first hit came
 const placeOf = (h: OmniHit) => (h.kind === 'chat' ? `ws:${h.chat.ws}` : h.kind === 'diff' ? `diff:${h.ws}` : h.kind)
 
+// the daemon's answer: more (a kind with more hits than it sends), late (a kind cut by time, with what it had: asked once
+// more with LONG_MS), diffs (the worktrees whose diff came back, of those searched)
+type Found = { hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }
+const LONG_MS = 3000 // omni.ts OMNI_WAIT
+const KIND_WORD: Record<OmniKind, string> = { chat: 'chats', note: 'notes', spec: 'specs', diff: 'changes' }
+const ORDER: OmniKind[] = ['chat', 'note', 'spec', 'diff']
+
 export function ChatSearch(p: {
-  search: (q: string, kinds?: OmniKind[]) => Promise<{ hits: OmniHit[]; more?: OmniKind[] }>
+  search: (q: string, kinds?: OmniKind[], wait?: number) => Promise<Found>
   wsName: (id: string) => string
   archived: (id: string) => boolean
   onOpen: (h: ChatHit) => void
@@ -28,14 +35,31 @@ export function ChatSearch(p: {
 }) {
   const [q, setQ] = useState('')
   const [pill, setPill] = useState(0)
-  const [got, setGot] = useState<{ q: string; hits: OmniHit[]; more?: OmniKind[]; err?: string }>()
+  const [got, setGot] = useState<Found & { q: string; err?: string; again?: boolean }>() // again: the late kinds asked once more, on their way
   const [i, setI] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const words = q.trim()
     if (!words) return setGot(undefined)
     let alive = true
-    const t = setTimeout(() => void p.search(words, PILLS[pill][1]).then(r => alive && (setGot({ q: words, ...r }), setI(0)), e => alive && setGot({ q: words, hits: [], err: String(e?.message ?? e) })), 250)
+    const t = setTimeout(
+      () =>
+        void p.search(words, PILLS[pill][1]).then(
+          r => {
+            if (!alive) return
+            setGot({ q: words, ...r, again: !!r.late?.length })
+            setI(0)
+            // a kind cut by time: what it had is shown, and it's asked once more with the longer wait (the next key ends it)
+            if (r.late?.length)
+              void p.search(words, r.late, LONG_MS).then(
+                x => alive && setGot({ q: words, hits: [...r.hits.filter(h => !r.late!.includes(h.kind)), ...x.hits].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind)), more: [...new Set([...(r.more ?? []), ...(x.more ?? [])])], late: x.late, diffs: x.diffs }),
+                () => alive && setGot(g => g && { ...g, again: false }),
+              )
+          },
+          e => alive && setGot({ q: words, hits: [], err: String(e?.message ?? e) }),
+        ),
+      250,
+    )
     return () => ((alive = false), clearTimeout(t))
   }, [q, pill])
   useEffect(() => void list.current?.querySelector('.ff-item.sel')?.scrollIntoView({ block: 'nearest' }), [i])
@@ -121,7 +145,12 @@ export function ChatSearch(p: {
               })}
             </div>
           ))}
-          {got && !got.err && !hits.length && <div className="muted small pad">Nothing matches.</div>}
+          {got && !got.err && !hits.length && !got.again && <div className="muted small pad">Nothing matches.</div>}
+          {!!got?.late?.length && (
+            <div className="muted small pad" data-late={got.again ? 'again' : 'cut'}>
+              {got.again ? `Still searching ${got.late.map(k => KIND_WORD[k]).join(' and ')}…` : `Not all ${got.late.map(k => KIND_WORD[k]).join(' and ')} searched: it took too long${got.diffs ? ` (changes: ${got.diffs.searched} of ${got.diffs.of} workspaces)` : ''}`}
+            </div>
+          )}
           {!!got?.more?.length && <div className="muted small pad">More… (the first ones shown: add words to narrow it)</div>}
         </div>
       </div>

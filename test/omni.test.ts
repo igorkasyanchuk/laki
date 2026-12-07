@@ -1,6 +1,7 @@
 // Search everywhere (daemon/omni.ts omniSearch): a live worktree's diff (a changed line, a file's path), a note, and
 // each kind alone; Recording mode leaves a private workspace's out; an agent can't call it (gates.ts)
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -45,4 +46,15 @@ test("omniSearch: a worktree's diff and a note at once, one kind by its pill; Re
   assert.deepEqual((await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['diff'] })).hits, [])
   await rig.rpc('settingsSet', { recording: false })
   assert.equal((await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['diff'] })).hits.length, 1)
+  // R7: a worktree whose git is slow costs only its own hits: the other's stay, late says diff and how many came back;
+  // asked again with the longer wait (the window does), its diff (still on its way: not begun again) is there too
+  const slow = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'slow' })
+  writeFileSync(join(slow.path, 'README.md'), 'a slow zebracorn\n')
+  writeFileSync(join(slow.path, '.slowgit'), '')
+  const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+  writeFileSync(join(rig.home, 'bin', 'git'), `#!/bin/sh\nif [ -f "$PWD/.slowgit" ]; then for a in "$@"; do [ "$a" = diff ] && sleep 1.5; done; fi\nexec ${real} "$@"\n`, { mode: 0o755 })
+  const quick = await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['diff'] })
+  assert.deepEqual([quick.hits.map((h: any) => h.ws), quick.late, quick.diffs], [[ws.id], ['diff'], { searched: 1, of: 2 }])
+  const long = await rig.rpc('omniSearch', { q: 'zebracorn', kinds: ['diff'], wait: 60_000 }) // clamped to OMNI_WAIT
+  assert.deepEqual([long.hits.map((h: any) => h.ws).sort(), long.late, long.diffs], [[ws.id, slow.id].sort(), undefined, undefined])
 })

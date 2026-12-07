@@ -777,7 +777,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
         chats={q => call('chatSearch', { q })} onChat={openHit} {...(notesOn && { notes: (q: string) => call('noteList', { q }), onNote: (note: string) => setDialog({ note }) })} memory={[...(view.projects.find(x => x.id === ws.project)?.memory ?? []).map(m => ({ text: m.text, project: ws.project })), ...(settings.memory ?? []).map(m => ({ text: m.text }))]} onMemory={proj => setDialog(proj ? { project: proj, tab: 'memory' } : { section: 'memory' })} />}
       {dialog === 'chats' && (
         <ChatSearch
-          search={(q, kinds) => call<{ hits: OmniHit[]; more?: OmniKind[] }>('omniSearch', { q, kinds: kinds ?? [...(['chat', 'diff'] as OmniKind[]), ...(notesOn ? (['note'] as OmniKind[]) : []), ...(specsOn ? (['spec'] as OmniKind[]) : [])] })}
+          search={(q, kinds, wait) => call<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }>('omniSearch', { q, ...(wait && { wait }), kinds: kinds ?? [...(['chat', 'diff'] as OmniKind[]), ...(notesOn ? (['note'] as OmniKind[]) : []), ...(specsOn ? (['spec'] as OmniKind[]) : [])] })}
           wsName={id => (w => (w ? wsName(w) : id))(view.workspaces.find(w => w.id === id))}
           archived={id => !!view.workspaces.find(w => w.id === id)?.archived}
           onOpen={openHit}

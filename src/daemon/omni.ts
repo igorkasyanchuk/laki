@@ -1,8 +1,13 @@
 // Search everywhere (⌥⌘F: All, Chats, Specs & Notes, Diffs): the chats (meters.ts chatSearch), Notes, Specs &
 // Brainstorms (their README.md) and each live worktree's diff against its base (a file's path, or a line it adds or
-// takes out), at most OMNI_EACH of each, the whole within OMNI_MS (what isn't back by then is left out, said as more).
-// Recording mode: no Private project's or workspace's anything (chatSearch's own rule). The user's alone (gates.ts)
+// takes out), at most OMNI_EACH of each (more: a kind with more than that), within OMNI_MS, or the wait asked for up to
+// OMNI_WAIT (late: a kind cut by time, with what it had by then: the chats read so far, the worktrees whose diff came
+// back, diffs: how many of how many; the window asks those kinds once more with the longer wait). A worktree's diff
+// text is kept DIFF_KEEP_MS (diffKept: the second word typed runs no git; one still on its way is waited for, not begun
+// again). Recording mode: no Private project's or workspace's anything (chatSearch's own rule). The user's alone (gates.ts)
 // ponytail: a diff's untracked files aren't searched (git diff leaves them out); Changes shows them
+// ponytail: a kept diff is up to DIFF_KEEP_MS old (an edit since isn't found until then); by its HEAD and a content
+// fingerprint if that ever matters
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type OmniHit, type OmniKind, specsOn, type Workspace } from '../shared/types.ts'
@@ -14,7 +19,10 @@ import { planList } from './plans.ts'
 export const OMNI_KINDS: OmniKind[] = ['chat', 'note', 'spec', 'diff']
 export const OMNI_EACH = 20
 export const OMNI_MS = 200
+export const OMNI_WAIT = 3000 // the longest wait a call may ask for (the window's second ask, for the kinds that were late)
 const DIFF_WS = 12 // the live worktrees searched, the newest first
+const DIFF_KEEP_MS = 15_000
+const DIFF_KEEP_MAX = 2 << 20 // a diff's text past this isn't kept (searched each time)
 
 const hidden = (w: Workspace) => !!state.settings?.recording && (!!w.private || !!state.projects.find(p => p.id === w.project)?.private)
 const snip = (text: string, q: string) => {
@@ -44,18 +52,46 @@ export function diffHits(ws: string, text: string, q: string, max = 5): Extract<
   return out
 }
 
-export async function omniSearch(p: { q?: unknown; kinds?: unknown }): Promise<{ hits: OmniHit[]; more?: OmniKind[] }> {
+// a worktree's diff against its base (git diff -U0), kept DIFF_KEEP_MS: by its workspace, the promise itself (one on its
+// way is shared), at most DIFF_WS of them
+const diffKept = new Map<string, { at: number; text: Promise<string> }>()
+function diffText(w: Workspace, now = Date.now()): Promise<string> {
+  const k = diffKept.get(w.id)
+  if (k && now - k.at < DIFF_KEEP_MS) return k.text
+  const text = git(w, 'merge-base', w.base, 'HEAD').then(base => git(w, 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base))
+  diffKept.delete(w.id)
+  diffKept.set(w.id, { at: now, text })
+  while (diffKept.size > DIFF_WS) diffKept.delete(diffKept.keys().next().value!)
+  const drop = () => diffKept.get(w.id)?.text === text && diffKept.delete(w.id)
+  text.then(d => d.length > DIFF_KEEP_MAX && drop(), drop) // a failed one, a huge one: asked again next time
+  return text
+}
+
+export async function omniSearch(p: { q?: unknown; kinds?: unknown; wait?: unknown }): Promise<{ hits: OmniHit[]; more?: OmniKind[]; late?: OmniKind[]; diffs?: { searched: number; of: number } }> {
   const q = String(p?.q ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
   if (!q) throw new Error('search for what?')
   const kinds = new Set(Array.isArray(p.kinds) ? OMNI_KINDS.filter(k => (p.kinds as unknown[]).includes(k)) : OMNI_KINDS)
-  const end = Date.now() + OMNI_MS
-  const more = new Set<OmniKind>()
-  const late = <T>(kind: OmniKind, go: Promise<T[]>) =>
-    Promise.race([go.catch(() => [] as T[]), new Promise<T[]>(ok => setTimeout(() => (more.add(kind), ok([])), Math.max(0, end - Date.now())))])
+  const wait = Math.max(OMNI_MS, Math.min(OMNI_WAIT, Math.floor(Number(p.wait) || OMNI_MS)))
+  const end = Date.now() + wait
+  const more = new Set<OmniKind>() // more of it than OMNI_EACH
+  const late = new Set<OmniKind>() // cut by time: what it had by then
+  let diffs: { searched: number; of: number } | undefined
   const words = q.split(' ')
   const all = (s: string) => (t => words.every(w => t.includes(w)))(s.toLowerCase())
+  const live = kinds.has('diff')
+    ? state.workspaces
+        .filter(w => w.kind === 'worktree' && !w.archived && !w.host && !hidden(w))
+        .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+        .slice(0, DIFF_WS)
+    : []
   const parts = await Promise.all([
-    kinds.has('chat') ? late('chat', chatSearch({ q, limit: OMNI_EACH }).then(r => (r.more && more.add('chat'), r.hits.map(chat => ({ kind: 'chat', chat }) as OmniHit)))) : [],
+    // the chats: chatSearch's own clock, within this call's wait: what it read by then, never none for being slow
+    kinds.has('chat')
+      ? chatSearch({ q, limit: OMNI_EACH, ms: wait }).then(
+          r => ((r.late ? late : r.more ? more : undefined)?.add('chat'), r.hits.map(chat => ({ kind: 'chat', chat }) as OmniHit)),
+          () => [] as OmniHit[],
+        )
+      : [],
     kinds.has('note') && state.settings?.notes !== false
       ? (() => {
           try {
@@ -69,7 +105,8 @@ export async function omniSearch(p: { q?: unknown; kinds?: unknown }): Promise<{
       ? (() => {
           const out: OmniHit[] = []
           for (const s of planList()) {
-            if (out.length >= OMNI_EACH || Date.now() > end) return (more.add('spec'), out)
+            if (out.length >= OMNI_EACH) return (more.add('spec'), out)
+            if (Date.now() > end) return (late.add('spec'), out)
             if (state.settings?.recording && state.projects.find(x => x.id === s.project)?.private) continue
             let md = ''
             try {
@@ -80,22 +117,20 @@ export async function omniSearch(p: { q?: unknown; kinds?: unknown }): Promise<{
           return out
         })()
       : [],
-    kinds.has('diff')
-      ? late(
-          'diff',
-          Promise.all(
-            state.workspaces
-              .filter(w => w.kind === 'worktree' && !w.archived && !w.host && !hidden(w))
-              .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
-              .slice(0, DIFF_WS)
-              .map(w =>
-                git(w, 'merge-base', w.base, 'HEAD')
-                  .then(base => git(w, 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base))
-                  .then(d => diffHits(w.id, d, q), () => []),
-              ),
-          ).then(r => r.flat().slice(0, OMNI_EACH)),
-        )
-      : [],
+    // the diffs: each worktree against the clock on its own, so a slow one costs only its own hits
+    Promise.all(
+      live.map(w => {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const slow = new Promise<null>(ok => (timer = setTimeout(() => ok(null), Math.max(0, end - Date.now()))))
+        return Promise.race([diffText(w).then(d => diffHits(w.id, d, q), () => [] as OmniHit[]), slow]).finally(() => clearTimeout(timer))
+      }),
+    ).then(each => {
+      const back = each.filter(x => x !== null)
+      if (back.length < each.length) late.add('diff'), (diffs = { searched: back.length, of: each.length })
+      const hits = back.flat()
+      if (hits.length > OMNI_EACH) more.add('diff')
+      return hits.slice(0, OMNI_EACH)
+    }),
   ])
-  return { hits: parts.flat(), ...(more.size && { more: [...more] }) }
+  return { hits: parts.flat(), ...(more.size && { more: [...more] }), ...(late.size && { late: [...late] }), ...(diffs && { diffs }) }
 }

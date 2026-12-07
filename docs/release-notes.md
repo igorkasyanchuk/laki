@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Search everywhere keeps what it found when a chat or a workspace's diff is slow, says *Still searching…* and fills in the rest, instead of showing nothing for that kind
 - A scheduled task waiting for locked secrets shows in Needs you, with the runs it missed and *Run without them*; a task can be set to never wait (*runs without locked secrets*, `--no-secrets`)
 - `laki can agent` (or `phone`, `telegram`, `client`) lists what that caller may call, and why not
 
