@@ -9,7 +9,14 @@
    [data-dz]: the frame, not on a phone or in full screen; its traits (Settings.tsx DESIGNS) bring pill tabs and a floating side panel.
    Mixes of a color (the accent, a tab's, a workspace's, running's) are in oklch: a tint keeps its hue as it fades, no grey middle;
    neutral ones (fg, panel, white, black) stay srgb */
-[data-look='frosted'] { --radius: 8px; --r-xs: var(--rs, 3px); --r-s: var(--rs, 5px); --r-m: var(--rs, 8px); --r-l: var(--rs, 13px); --r-xl: var(--rs, 19px); --f-gap: 8px; --f-fill: color-mix(in srgb, var(--fg) 9%, transparent); --f-fill-up: color-mix(in srgb, var(--fg) 15%, transparent);
+[data-look='frosted'] { --radius: 8px; --r-xs: var(--rs, 3px); --r-s: var(--rs, 5px); --r-m: var(--rs, 8px); --r-l: var(--rs, 13px); --r-xl: var(--rs, 19px); --f-gap: 8px;
+  /* #28: a raised fill (a button, a field's, a Settings group, the picked tab, row or rail icon): in light mode a luminous
+     white glass over the tinted ground, held off what's under it by --f-up (a 0.5px hairline and a contact shadow, none
+     in dark); in dark a lift of the text's color. --f-well: a control's sunk track (a segmented control's, a switch's),
+     grey in both, so the white or accent pick in it reads as raised */
+  --f-fill: light-dark(rgb(255 255 255 / 0.72), color-mix(in srgb, var(--fg) 9%, transparent)); --f-fill-up: light-dark(rgb(255 255 255 / 0.88), color-mix(in srgb, var(--fg) 15%, transparent));
+  --f-well: color-mix(in srgb, var(--fg) 9%, transparent); --f-well-up: color-mix(in srgb, var(--fg) 15%, transparent);
+  --f-up: 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), transparent), 0 1px 2px light-dark(rgb(20 20 40 / 0.1), transparent);
   --f-edge: var(--line); --f-hi: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.09));
   --f-drop: light-dark(rgb(30 30 50 / 0.16), rgb(0 0 0 / 0.38)); --f-ring: color-mix(in oklch, var(--accent) 38%, transparent);
   /* T18: concentric corners, as macOS 26 draws a window: its corner --f-win-r, every card on it (the rail, the list,
@@ -143,8 +150,8 @@
 /* the rail: bare icons, the one you're on in a glass fill (the accent is for what needs you: .rail-count) */
 [data-look='frosted'] .rail-kind { position: relative; }
 [data-look='frosted'] .rail-icon { border-radius: var(--rs, 10px); transition: background 0.14s, color 0.14s; }
-[data-look='frosted'] .rail-kind.on .rail-icon { background: var(--f-fill-up); color: var(--fg); }
-[data-look='frosted'] .rail-list.slid::before { border-radius: var(--rs, 10px); background: var(--f-fill-up); } /* its fill slides (slide.ts) */
+[data-look='frosted'] .rail-kind.on .rail-icon { background: var(--f-fill-up); color: var(--fg); box-shadow: var(--f-up); }
+[data-look='frosted'] .rail-list.slid::before { border-radius: var(--rs, 10px); background: var(--f-fill-up); box-shadow: var(--f-up); } /* its fill slides (slide.ts) */
 [data-look='frosted'] .rail-list.slid > .rail-kind.on .rail-icon { background: none; }
 [data-look='frosted'] .rail-sep { background: var(--f-edge); }
 [data-look='frosted'] .rail-count { border-color: transparent; }
@@ -154,19 +161,19 @@
 [data-look='frosted'] .app[data-dz~='float'] .body > .side-panel { --r-out: max(var(--r-m), calc(var(--d-r) - var(--r-xs))); --pad: 8px; } /* the floating side panel's own corner (styles.css), its rows' less their inset */
 [data-look='frosted'] .ws { margin-inline: 8px; border-radius: var(--rs, 8px); transition: background-color 0.12s; }
 [data-look='frosted'] .sidebar .ws { border-radius: var(--r-in); } /* Settings' sample rows keep their own: no sidebar round them */
-[data-look='frosted'] .ws.sel:not(.ws-picked) { background-color: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] .ws.sel:not(.ws-picked) { background-color: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 [data-look='frosted'] .ws:not(.sel, .ws-picked):hover { background-color: var(--f-fill); }
 /* tabs: capsules */
 [data-look='frosted'] .tabbar { align-items: center; padding-right: 8px; }
 [data-look='frosted'] :is(.tabbar > .tab-list > .tab, .tabstrip .tab) { box-shadow: none; transition: background-color 0.12s, color 0.12s; }
-[data-look='frosted'] :is(.tabbar > .tab-list > .tab, .tabstrip .tab).sel { border-color: transparent; background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), inset 0 0 0 1px color-mix(in oklch, var(--tab-c, transparent) 22%, transparent); }
+[data-look='frosted'] :is(.tabbar > .tab-list > .tab, .tabstrip .tab).sel { border-color: transparent; background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), inset 0 0 0 1px color-mix(in oklch, var(--tab-c, transparent) 22%, transparent), var(--f-up); }
 [data-look='frosted'] :is(.tabbar > .tab-list > .tab, .tabstrip .tab):not(.sel):hover { background: var(--f-fill); }
 [data-look='frosted'] .tabstrip .tab { border: 1px solid transparent; }
 [data-look='frosted'] .tabstrip.bottom { height: 38px; align-items: center; }
 [data-look='frosted'] .tabstrip.bottom .tab { height: 26px; margin: 0 1px; border-radius: 999px; }
 [data-look='frosted'] .tabstrip:is(.left, .right) .tab { margin: 1px 8px; border-radius: var(--rs, 8px); }
 /* the tab bar's and a project's workspace pick slide (slide.ts): the capsule and the row's fill are the list's ::before */
-[data-look='frosted'] :is(.tab-list, .project-ws).slid::before { border: 0; background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] :is(.tab-list, .project-ws).slid::before { border: 0; background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 /* the stretch as a pick travels (slide.ts data-moving), the rail's down it: only with motion */
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-motion='none'])[data-look='frosted'] :is(.tab-list, .rail-list, .reader-switch).slid::before { transition-property: translate, width, height, scale; }
@@ -187,13 +194,13 @@
 [data-look='frosted'] .run-btn button:hover { background: var(--f-fill-up); }
 [data-look='frosted'] .run-btn .run-more { border-left-color: var(--f-edge); }
 [data-look='frosted'] .ib { border-radius: var(--rs, 7px); }
-[data-look='frosted'] :is(.toggle-track, .switch-row .toggle-track) { border-radius: 999px; background: var(--f-fill-up); box-shadow: inset 0 0 0 0.5px var(--f-edge); }
+[data-look='frosted'] :is(.toggle-track, .switch-row .toggle-track) { border-radius: 999px; background: var(--f-well-up); box-shadow: inset 0 0 0 0.5px var(--f-edge); }
 [data-look='frosted'] .toggle.on .toggle-track { background: var(--accent); }
 [data-look='frosted'] .toggle-knob, [data-look='frosted'] .toggle.on .toggle-knob { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
 /* a segmented control: one recessed track, the choice a blue thumb */
-[data-look='frosted'] .seg { --seg-overlap: 0px; gap: 2px; padding: 2px; border-radius: var(--rs, 9px); background: var(--f-fill); }
+[data-look='frosted'] .seg { --seg-overlap: 0px; gap: 2px; padding: 2px; border-radius: var(--rs, 9px); background: var(--f-well); }
 [data-look='frosted'] .seg button, [data-look='frosted'] .seg button:first-child, [data-look='frosted'] .seg button:last-child { border-color: transparent; border-radius: var(--rs, 7px); background: none; box-shadow: none; color: var(--muted); }
-[data-look='frosted'] .seg button:hover { background: var(--f-fill); color: var(--fg); }
+[data-look='frosted'] .seg button:hover { background: var(--f-well); color: var(--fg); }
 [data-look='frosted'] .seg button.on { background: var(--accent); color: var(--accent-fg); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.25); }
 /* fields, by element only: a class that draws one bare (the palette's, a filter's) keeps it */
 :where([data-look='frosted']) :is(input:not([type='radio'], [type='checkbox'], [type='range']), textarea) { background-color: light-dark(rgb(255 255 255 / 0.55), rgb(0 0 0 / 0.2)); } /* as strong as html.glass' tint, which it replaces */
@@ -202,7 +209,7 @@
 [data-look='frosted'] .menu-filter { box-shadow: none; }
 [data-look='frosted'] :is(.chip-field input, .chips-input input, .finder > input, .ff-bar > input, .sp-tools input, .fr-filter input, .notes-find input, .tunnel-host input, .nw-chip-input, .nw-composer textarea, .pin-boxes input, .csv-input) { box-shadow: none; background-color: transparent; } /* over html.glass' tint */
 /* a select is a Mac pop-up button, as the font picker (.pick-btn) beside it: filled and raised; only what you type in is recessed */
-[data-look='frosted'] select:not([multiple], [size]) { border-color: transparent; background-color: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] select:not([multiple], [size]) { border-color: transparent; background-color: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 [data-look='frosted'] select:not([multiple], [size]):hover { background-color: var(--f-fill-up); }
 /* its list a Mac pop-up menu too (a customizable select: Chromium 135+, else the system's list): the menus' glass, corners,
    lift and accent choice, in the top layer; the field keeps styles.css' chevron (no ::picker-icon). Near solid under
@@ -258,14 +265,14 @@
 [data-look='frosted'] .menu-foot { border-top-color: var(--f-edge); background: none; }
 [data-look='frosted'] .menu-filter { border-color: var(--f-edge); border-radius: var(--rs, 8px); }
 /* Settings: a Mac's grouped rows */
-[data-look='frosted'] .set-group { border-color: var(--f-edge); border-radius: var(--rs, 14px); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] .set-group { border-color: var(--f-edge); border-radius: var(--rs, 14px); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 [data-look='frosted'] :is(.set-group > .setting-box, .set-subgroup > .setting-box) > :is(.switch-row, .sliders) + :is(.switch-row, .sliders) { border-top-color: var(--f-edge); }
 [data-look='frosted'] .settings-main .pick-btn { min-height: 31px; padding: 0 10px; } /* as tall as the selects beside it */
 [data-look='frosted'] .settings-nav > button { border-radius: var(--rs, 8px); background: none; }
 [data-look='frosted'] .settings-nav > button:hover { background: var(--f-fill); }
 [data-look='frosted'] .settings-nav > button.on { background: var(--accent); color: var(--accent-fg); }
 [data-look='frosted'] .settings-nav > button.on svg { color: inherit; }
-[data-look='frosted'] .setting-box:not(.set-group > *, .set-subgroup > *) { border-color: var(--f-edge); border-radius: var(--rs, 12px); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi); }
+[data-look='frosted'] .setting-box:not(.set-group > *, .set-subgroup > *) { border-color: var(--f-edge); border-radius: var(--rs, 12px); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 [data-look='frosted'] .theme { border-radius: var(--rs, 12px); }
 /* light from the top left: a float's or a card's top edge lit (as every glass surface's) and its left one, fainter, so
    it reads as a raised pane; Reduce transparency: flat, as before */

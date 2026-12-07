@@ -2,7 +2,7 @@
    cascade is as it was: nothing later in styles.css overrides these at the same specificity */
 /* Reader view (Reader.tsx): over the terminal, which stays attached under it */
 .reader { position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: var(--fs-3)/1.55 var(--ui-font); }
-.reader-scroll { flex: 1; min-height: 0; overflow-y: auto; container-type: inline-size; } /* its width: a wide block's room (100cqi) */
+.reader-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; container-type: inline-size; } /* its width: a wide block's room (100cqi, the scrollbar in it: a turn's padding past it hidden, never scrolled to) */
 /* ▲▼ to your previous / next prompt (Reader.tsx promptJump): the Reader's top right corner, over the scroll, faint until hovered */
 .rd-jump { position: absolute; top: var(--sp-3); right: var(--sp-5); z-index: 2; display: flex; flex-direction: column; gap: var(--sp-1); opacity: .45; transition: opacity var(--t-fast); }
 .rd-jump:hover, .rd-jump:focus-within { opacity: 1; }
@@ -93,5 +93,8 @@
 /* #25: the chat's wide blocks (the measure above) and a code block's head (its language, Copy, Run) held at the top
    as a long one scrolls by */
 .rd-box.capsule { max-width: var(--rd-measure); }
+/* a turn's box spans the pane, its content kept on the column by its padding: content-visibility (styles.css) clips
+   what it paints to its box, so a wide block past the column is drawn only inside it */
+.reader-scroll .rd-agent { margin-inline: calc((100% - 100cqi) / 2); padding-inline: calc((100cqi - 100%) / 2); }
 .rd-agent .md > :is(.md-code, .md-table, .mermaid, .md-math) { position: relative; left: 50%; translate: -50% 0; width: max-content; min-width: 100%; max-width: min(100cqi - 40px, 1080px); box-sizing: border-box; }
 .reader-scroll .md-code-head { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--fg) 4%, var(--bg)); }

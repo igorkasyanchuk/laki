@@ -47,3 +47,4 @@
 .usage-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .usage-table tbody tr { cursor: var(--cur-act); }
 .usage-table tbody tr:hover, .usage-table tr.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+@supports (corner-shape: squircle) { :is(.usage-tiles > div, .usage-chart) { corner-shape: squircle; } } /* #27: its cards' corners as the app's (styles.css' list) */

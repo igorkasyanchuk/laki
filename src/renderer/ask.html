@@ -17,7 +17,6 @@
       .all .open:hover { color: var(--fg); text-decoration: none; }
       .card.new { animation: in 0.34s var(--spring-soft); }
       :root { --spring-soft: linear(0, 0.016 2.5%, 0.058 5%, 0.115 7.5%, 0.18 10%, 0.25 12.5%, 0.321 15%, 0.39 17.5%, 0.455 20%, 0.517 22.5%, 0.573 25%, 0.625 27.5%, 0.671 30%, 0.713 32.5%, 0.75 35%, 0.783 37.5%, 0.812 40%, 0.838 42.5%, 0.86 45%, 0.88 47.5%, 0.897 50%, 0.911 52.5%, 0.924 55%, 0.935 57.5%, 0.945 60%, 0.953 62.5%, 0.96 65%, 0.966 67.5%, 0.971 70%, 0.979 75%, 0.985 80%, 0.991 87.5%, 0.995 97.5%, 1); } /* styles.css' soft spring (scripts/spring.ts), copied: this page loads none of its sheets */
-      @supports (corner-shape: squircle) { .card { corner-shape: squircle; border-radius: 15px; } }
       @media (prefers-reduced-motion: reduce) { .card.new { animation: none; } .dot { animation: none; } }
       @keyframes in { from { opacity: 0; transform: translateX(40px); } }
       .head { display: flex; align-items: center; gap: 7px; min-width: 0; padding-right: 22px; }
@@ -79,6 +78,12 @@
       .reply { display: flex; gap: 6px; } .reply input { flex: 1; min-width: 0; font: inherit; color: var(--fg); padding: 5px 9px; background: color-mix(in srgb, #000 22%, var(--bg)); border: 1px solid var(--line); border-radius: 7px; outline: none; } .reply input:focus { border-color: var(--accent); }
       .reply .mic { flex: none; width: 26px; border: 1px solid var(--line); border-radius: 7px; background: color-mix(in srgb, #000 22%, var(--bg)) no-repeat center / 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16' fill='%237a8294'%3E%3Crect x='3' width='6' height='10' rx='3'/%3E%3Cpath d='M1 7a5 5 0 0 0 10 0' stroke='%237a8294' fill='none' stroke-width='1.4'/%3E%3Cpath d='M6 12v4' stroke='%237a8294' stroke-width='1.4'/%3E%3C/svg%3E"); cursor: pointer; } .reply .mic.rec { border-color: var(--error); animation: pulse 1.4s ease-in-out infinite; }
       .reply-box { display: flex; flex-direction: column; gap: 4px; } .reply-note { color: var(--muted); font-size: 11px; } .reply-note:empty { display: none; }
+      @supports (corner-shape: squircle) {
+        .card { corner-shape: squircle; border-radius: 15px; }
+        /* #27 (last, so each wins over its rule above): a card's boxes, buttons and fields (the screen's asks and the Inbox's), each 1.25 its round radius to look the same; pills stay pills */
+        :is(.what, .diff) { corner-shape: squircle; border-radius: 9px; }
+        :is(button.opt, .reply .mic, .reply input, .new-task input, .heard) { corner-shape: squircle; border-radius: 9px; }
+      }
     </style>
   </head>
   <body>

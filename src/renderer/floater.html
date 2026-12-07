@@ -260,6 +260,11 @@
       @supports (corner-shape: squircle) {
         #menu, #voice { corner-shape: squircle; border-radius: 15px; }
         #card, .i-reply { corner-shape: squircle; border-radius: 12px; }
+        /* #27: the island's card, its choices and boxes, the pinned card's and the voice window's controls (the talk
+           pill stays a pill: a squircle's ends look squared) */
+        #island { corner-shape: squircle; border-radius: 0 0 22px 22px; }
+        :is(#island button, #card.pinned button, .i-what, .i-diff) { corner-shape: squircle; border-radius: 10px; }
+        :is(.i-main, #voice button, #voice select, #voice textarea) { corner-shape: squircle; border-radius: 9px; }
       }
 </style>
   </head>
