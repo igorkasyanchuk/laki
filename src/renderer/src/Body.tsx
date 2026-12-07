@@ -80,7 +80,7 @@ export function bodyOf(app: AppCtx) {
   const { phoneAt } = app
   const { artsIn, attachable, browsed, byId, call, checkHid, ciLog, closeFile, closePreview, closeTabs, copy, detachPr, dialog, done, fail, finds, floated, floatTab, full, git, group, groups, guests, hookHid, infoOf, inReader, kh, kt, label, labelApi, laterCancel, laterChange, laterNow, live, narrow, newTabActions, newWs, noBar, openIn, openProject, ownWidgets, pageSeen, paneDeps, panelApi,
     panelHost, setNewFor, setNewInit, showNew, panelShown, panelKept, panelTab, panelW, paneNow, prAct, previewed, previewW, prFix, gitOpAct, project, queueRemove, queueSave, quickNew, railKind, readerLive, readSwitch, replyTo, reviewApi, reviewGo, reviewOn, reviewTight, ring, selectTab, setArtsIn, setAuto, setCheckHid, setDialog, setGroups, setHookHid, setOpenFiles, setPanelOpen, setPanelTab, setPanelW, setPreviewW, setReply, setReveal, setReviewTight, setShownFile, setTimer, settings, setWsId, sizeOf, start, statKey, tab, tabMenu, tabsAt, theme, timers, toast, turnLive, view, welcomeRun, widgetApi, workerAsks, ws, wsFiles, wsTabMenu, drag } = app
-  // FullReview's bar once every file is viewed: this workspace's Ship primary by name (shipPrimary), opening the Ship
+  // FullReview's head button (and its bar once every file is viewed): this workspace's Ship primary by name (shipPrimary), opening the Ship
   // sheet, whose own primary (⌘↵) knows what's unpushed (its draft's ahead: the view's stat doesn't), so a Merge never
   // leaves a commit behind
   const reviewPrimary = (w: WorkspaceView) => {

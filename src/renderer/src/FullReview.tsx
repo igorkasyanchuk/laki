@@ -96,7 +96,7 @@ const REVIEW_KEYS: [string, string][] = [['j', 'Next file'], ['k', 'Previous fil
 // next: the workspace to review after this one (shared/nextStep.ts reviewQueue: App's), its bar once every file is viewed
 // (asked only then: the queue walks every workspace)
 type Next = { name: string; files?: number; pr: string; more: number; key?: string; go: () => void } // files: its diff's, once scanned
-export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts, agents = [], onAnswer }: { phone?: () => void /* Continue on phone */; conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), on the bar once every file is viewed
+export function FullReview({ ws, project, base, branch, pr, linked, empty, worktree, api: wsApi, stat, notesAt, caps, onOpen, onTight, next, primary, phone, conflicts, agents = [], onAnswer }: { phone?: () => void /* Continue on phone */; conflicts?: number /* files merging the base in conflicts in (Stat's) */; ws: string; project?: string; notesAt?: number; caps?: boolean; base: string; branch?: string; pr?: Pick<PR, 'number' | 'url' | 'title' | 'body' | 'author' | 'base' | 'head' | 'forge' | 'conflict'>; linked?: boolean; empty?: boolean; worktree: boolean; api: ReviewApi; stat: string; onOpen: (url: string) => void; onTight?: () => void; next?: () => Next | undefined; primary?: () => { label: string; run: () => void } | undefined; agents?: TabView[] /* the workspace's agent tabs: the Agent tab */; onAnswer?: (tab: string, n: number) => Promise<unknown> }) { // primary: the workspace's Ship sheet primary (Body: shipPrimary), in the head always, the bar too once all are viewed
   const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty) // Diff.tsx: Branch, Uncommitted, PR #n
   const all = scope === 'pr'
   const unc = scope === 'uncommitted'
@@ -1280,7 +1280,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           </>
         )}
       </div>
-      {allViewed && (nx || prim || !!conflicts || !!pr?.conflict || fresh.length > 0) && (
+      {(nx || (allViewed && (prim || !!conflicts || !!pr?.conflict || fresh.length > 0))) && (
         // every file viewed (or none changed): this one's Ship primary (Open PR, Push to PR, Merge…), and the next one to
         // review, ⌘⏎ (keydown.ts reviewNext) unless comments wait to go
         <div className="fr-next" data-go={fresh.length || !nx ? undefined : ''} role="status">

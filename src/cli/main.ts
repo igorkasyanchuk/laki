@@ -1186,7 +1186,7 @@ async function main() {
         rl.close()
         if (!yes) return console.log('Nothing made.')
       }
-      const r = await rpc('wsSplitApply', { ws, from: caller() })
+      const r = await rpc('wsSplitApply', { ws, layers: p.layers.map((l: { files: { path: string }[] }) => l.files.map(f => f.path)), from: caller() }) // the plan shown: a changed diff since is refused
       return out(r, [`Split ${r.ws} into ${r.made.length} stacked workspaces (each one's PR on the one below):`, ...r.made.map((m: { name: string; branch: string; title: string; files: number }, i: number) => `  ${i + 1}. ${m.name}  ${m.branch}  ${m.title} · ${m.files} file${m.files === 1 ? '' : 's'}`)].join('\n'))
     }
     case 'run': {

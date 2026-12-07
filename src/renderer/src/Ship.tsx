@@ -138,7 +138,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
     ),
   ].filter(Boolean)
   const splitPeek = () => (setSplit('busy'), setSplitWhy(''), void call('splitPlan', { ws: ws.id }).then(p => (p.layers.length > 1 ? setSplit(p.layers) : (setSplit(null), setSplitWhy('Its diff is one layer: nothing to split'))), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
-  const splitGo = () => (setSplit('busy'), void call('wsSplitApply', { ws: ws.id }).then(r => (setSplit(null), setSplitWhy(`Made ${r.made.length} stacked workspaces: ${r.made.map(m => m.name).join(', ')}`)), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
+  const splitGo = (shown: SplitLayer[]) => (setSplit('busy'), void call('wsSplitApply', { ws: ws.id, layers: shown.map(l => l.files.map(f => f.path)) }).then(r => (setSplit(null), setSplitWhy(`Made ${r.made.length} stacked workspaces: ${r.made.map(m => m.name).join(', ')}`)), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
   if ((ws.stat?.files ?? 0) > SPLIT_FROM) notes.push(<button type="button" className="link" disabled={split === 'busy'} onClick={splitPeek}>Split into stack…</button>)
   const warn = c === 'failed' || c === 'over' || !!ws.overlaps?.length || !!ws.stat?.behind
   return (
@@ -164,7 +164,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
               ))}
             </ol>
             <div className="row">
-              <button type="button" className="primary" disabled={!!all.length} data-tip={all.length ? 'Commit first: a split takes what is committed' : 'A workspace per layer, each one commit on the one below; the last is the same as this one'} onClick={splitGo}>
+              <button type="button" className="primary" disabled={!!all.length} data-tip={all.length ? 'Commit first: a split takes what is committed' : 'A workspace per layer, each one commit on the one below; the last is the same as this one'} onClick={() => splitGo(split)}>
                 Make {split.length} stacked workspaces
               </button>
               <button type="button" className="ghost" onClick={() => setSplit(null)}>
