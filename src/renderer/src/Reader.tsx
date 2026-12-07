@@ -99,7 +99,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     const r = b?.closest<HTMLElement>('.reader')
     if (!b || !m || !r) return
     const set = () => {
-      setPaneW(m.clientWidth) // your long messages measure again as it changes (You); the same width: no render
+      setPaneW(r.clientWidth) // your long messages measure again as it changes (You), hidden (0) and shown again too; the same width: no render
       const top = b.getBoundingClientRect().top
       m.style.setProperty('--fab-over', `${Math.round(m.getBoundingClientRect().bottom - top + 10)}px`)
       r.style.setProperty('--rd-dock', `${Math.round(r.getBoundingClientRect().bottom - top)}px`)
@@ -786,7 +786,7 @@ export function promptJump(dir: -1 | 1, from?: Element | null): false | (() => v
 
 // your message: a long one (a pasted log) folds to 10 lines under a fade, Show more opens it. Long by measuring: drawn
 // with the fold's max-height, it overflows (scrollHeight past clientHeight) as wrapped at the Reader's width, measured
-// once per message and width (width: the Reader's ResizeObserver's); under 200 characters and 10 lines never measured
+// once per message and width (width: the Reader's own, 0 while a hidden tab's: its ResizeObserver's); under 200 characters and 10 lines never measured
 const mayFold = (s: string) => s.length >= 200 || s.split('\n').length > 10
 // stopped: you stopped its turn there; onEdit: it never answered it, so Edit and resend puts it back in the box
 function You({ i, text, stopped, onEdit, width }: { i: number; text: string; stopped?: boolean; onEdit?: () => void; width: number }) {

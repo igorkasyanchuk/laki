@@ -24,6 +24,7 @@ import { applySuggestions } from './text'
 import { FONT_SIZE, termLook } from './settingsBase'
 import { Term } from './Term'
 import { setSendKey } from '../../shared/keys'
+import { clockPrefs } from './clock'
 import { applyTheme, LESS_CLEAR, macApp, type Paint, paintKey, paintOf, transparent, userCss } from './themes'
 import { ask, AskHost, askText, Icon, IconButton, keep, load, Tips, Toasts, useMenu , setBadges } from './ui'
 import { handOff } from './tell'
@@ -65,6 +66,7 @@ function useView() {
   useEffect(() => void (view && paint(paintOf(view.settings))), [theme])
   userCss(view?.settings.customCss) // Appearance › Custom CSS, as the app's window
   setSendKey(view?.settings.sendKey) // Settings › Keys › Send with
+  clockPrefs({ pref: view?.settings.clock }) // Settings › Appearance › Time, as the app's window (main.tsx gives the Mac's)
   setSecretHint(view?.settings.secretHint) // a pasted secret's line (secretHint.tsx)
   if (view) setBadges(view.projects.filter(p => !p.kind), view.settings.projectBadges !== false) // #5: badges as the app window's (Settings › Layout › Project badges)
   return view

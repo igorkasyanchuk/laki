@@ -96,7 +96,7 @@ export function addCard(c: Card) {
     w.loadURL(pageURL('ask.html'))
   } else sendCards()
 }
-export const sendCards = () => (cards.length ? cardWin?.webContents.send('ask-cards', cards, floats.colors) : (cardWin?.hide(), (cardAt = null)))
+export const sendCards = () => (cards.length ? cardWin?.webContents.send('ask-cards', cards, floats.colors, undefined, floats.cycle) : (cardWin?.hide(), (cardAt = null)))
 // a screen gone: the cards on one that's there (the bubbles' own listener places them; neither reads the other's)
 app.whenReady().then(() => screen.on('display-removed', () => cards.length && ((cardAt = null), sendCards()))) // their page says its height again
 export const dropCards = (keep: (c: Card) => boolean) => {
@@ -119,7 +119,7 @@ let inboxHid = 0 // when the blur hid it: the tray's own click (which blurred it
 export let barInbox = false
 const inboxSender = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => !!inboxWin && !inboxWin.isDestroyed() && e.sender === inboxWin.webContents && from(e, 'inbox')
 export const inboxHide = () => ((inboxShow = false), inboxWin?.isDestroyed() || inboxWin?.hide())
-export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, { ...inboxSum, ...(floats.cloudVoice === true && { voice: true }) }) // voice: as it is now (Settings › Voice changes no badge)
+export const sendInbox = () => inboxWin && !inboxWin.isDestroyed() && inboxWin.webContents.send('ask-cards', inboxList, floats.colors, { ...inboxSum, ...(floats.cloudVoice === true && { voice: true }) }, floats.cycle) // voice: as it is now (Settings › Voice changes no badge)
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '')
 export function inboxOpen() {
   if (inboxWin?.isVisible() || Date.now() - inboxHid < 300) return inboxHide() // its second click closes it

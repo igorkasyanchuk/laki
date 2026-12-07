@@ -199,7 +199,7 @@ contextBridge.exposeInMainWorld('laki', {
   },
   // cards on screen (ask.html): the cards in, the page's height, a choice, ×, Close all and Open out (by each card's key)
   ask: {
-    onCards: (cb: (cards: object[], colors: Record<string, string>, sum?: { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean }) => void) => ipcRenderer.on('ask-cards', (_e, cards, colors, sum) => cb(cards, colors, sum)),
+    onCards: (cb: (cards: object[], colors: Record<string, string>, sum?: { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean }, cycle?: string) => void) => ipcRenderer.on('ask-cards', (_e, cards, colors, sum, cycle) => cb(cards, colors, sum, cycle)), // cycle: the app's hour cycle (ask.ts' times)
     size: (h: number) => ipcRenderer.send('ask-size', h),
     act: (key: string, i: number): Promise<void> => ipcRenderer.invoke('ask-act', key, i),
     explain: (key: string): Promise<void> => ipcRenderer.invoke('ask-explain', key), // a command ask's ? (Laki AI's words, on the card)

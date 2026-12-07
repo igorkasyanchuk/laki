@@ -96,7 +96,7 @@ function main() {
   if (budget.window === undefined) throw new Error('package.json\'s lakiSize has no window: npm run size -- --write sets it')
   const over = (['js', 'css', 'window'] as const).filter(k => now[k] > budget[k]! * 1.03)
   console.log(`first load: js ${now.js} KB of ${budget.js}, css ${now.css} KB of ${budget.css} (${load.js.length} scripts, ${load.css.length} stylesheets; 3% allowed)`)
-  console.log(`the main window: ${now.window} KB of ${budget.window} (${win.chunk} and ${win.js.length - 1} more scripts, ${win.css.length} stylesheets, past the first load)`)
+  console.log(`the main window: ${now.window} KB of ${budget.window} (${win.chunk} and ${Math.max(0, win.js.length - 1)} more scripts, ${win.css.length} stylesheets, past the first load)`)
   if (!over.length) return
   const big = [...(over.some(k => k !== 'window') ? [...load.js, ...load.css] : []), ...(over.includes('window') ? [...win.js, ...win.css] : [])]
   console.log(`over the budget: ${over.join(', ')}. The largest chunks of it:`)

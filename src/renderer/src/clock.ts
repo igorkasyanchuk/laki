@@ -15,7 +15,7 @@ export const hc = (): { hourCycle?: 'h12' | 'h23' } => (c => (c ? { hourCycle: c
 // 3:05 PM or 15:05 (seconds: 3:05:09 PM)
 export const clock = (t: number | Date, o: { seconds?: boolean } = {}) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(o.seconds && { second: '2-digit' }), ...hc() })
 // Fri, 4 Dec, 3:05 PM
-export const dayClock = (t: number | Date) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...hc(), ...hc() })
+export const dayClock = (t: number | Date) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...hc() })
 // the week's first day, 0 Sunday … 6 Saturday; macOS's AppleFirstWeekday (gregorian: 1 Sunday … 7 Saturday) as one
 export const weekStart = () => firstDay
 export const weekdayOfApple = (n: unknown) => (typeof n === 'number' && n >= 1 && n <= 7 ? Math.floor(n) - 1 : undefined)

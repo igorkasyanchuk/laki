@@ -10,13 +10,13 @@
 import { imgsAsLinks, lineBreaks, markdownHtml } from '../../shared/markdown'
 import { askScope } from '../../shared/ask'
 import { recordMic, wavB64 } from './voiceRec'
-import { clock } from './text'
+import { clock, clockPrefs } from './clock' // the app's hour cycle comes with the cards
 type Action = { text: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
 type Card = { reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
 type Bridge = {
   ask: {
-    onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: Sum) => void): void
+    onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: Sum, cycle?: string) => void): void
     size(h: number): void
     act(key: string, i: number): Promise<void>
     explain(key: string): Promise<void>
@@ -224,7 +224,8 @@ function cardEl(c: Card, voice = false) {
   return box
 }
 
-bridge?.onCards((cards, colors, sum) => {
+bridge?.onCards((cards, colors, sum, cycle) => {
+  clockPrefs({ sys: cycle }) // Settings › Time, else the Mac's (App.tsx' floats)
   for (const [k, v] of Object.entries(colors ?? {})) if (/^[a-z]+$/.test(k) && typeof v === 'string') document.documentElement.style.setProperty(`--${k}`, v)
   // T25: a light theme's cards lifted as light-mode floats are (ask.html [data-light]: a hairline and two soft drops)
   ;(hex => hex && document.documentElement.toggleAttribute('data-light', (n => 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150)(parseInt(hex, 16))))(/^#([0-9a-f]{6})$/i.exec(String(colors?.bg ?? ''))?.[1])

@@ -14,7 +14,9 @@
   time) for every time shown; `hc()` spread into any other `toLocale*String` with an hour. The hour cycle: Settings ›
   Appearance › Time (`settings.clock` '12' or '24', App.tsx `clockPrefs` each render) over the Mac's (main's `clock`
   IPC, `AppleICUForce24HourTime` / `AppleICUForce12HourTime`, sent again on `did-become-active`; main.tsx) over the
-  language's. The Calendar's weeks start on `weekStart()` (the Mac's `AppleFirstWeekday`; unknown: Monday).
+  language's. A floated tab's window takes the setting too (NewWindow.tsx `useView`); the cards and the menu bar's
+  Inbox (ask.ts) take the app window's resolved cycle, `hc()`, with each list (App.tsx' floats `cycle`, cards.ts).
+  The Calendar's weeks start on `weekStart()` (the Mac's `AppleFirstWeekday`; unknown: Monday).
   `test/clock.test.ts`.
 - **Overlay scrollbars** (`html[data-scrollbars='overlay']`: main's `scrollbars` IPC, macOS's `AppleShowScrollBars`
   unless Always, `AppleShowScrollBarsSettingChanged` sends it again; off a Mac and on the phone page the thumb always
