@@ -744,7 +744,6 @@ async function autoPR(ws: Workspace, pr: PR) {
     // an older Laki's f.review (threads only): the review summaries and comments there now count as sent, else an
     // update would send each PR's old ones
     if (t && f.review !== undefined && !f.notes) f.review = reviewSeed(f.review, t.notes)
-    if (t) f.notes = true
     const k = t && reviewKey(t.threads, t.me, mine, t.notes)
     if (ids.size) f.mine = [...ids].slice(-200)
     // a review summary or comment goes once (its id in f.review); the threads again only when one of them is new
@@ -765,6 +764,7 @@ async function autoPR(ws: Workspace, pr: PR) {
         wsLog(ws, `review: not sent: ${(e as Error).message}`)
       }
     else if (k !== null) f.review = k // resolved threads drop out of the key
+    if (t && f.review !== undefined) f.notes = true // its notes' ids are in f.review now (none yet: nothing to mark)
   }
   if (ws.autoLand && !lab) {
     const proj = state.projects.find(p => p.id === ws.project)
