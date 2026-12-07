@@ -72,7 +72,7 @@ import { quotaUsage, usage, withForecast } from './usage.ts'
 import { chatWithApps, mcpAppCall, mcpPage } from './mcpApps.ts'
 import { planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, planRm, planSave, planUndo, planUpload, planWrite } from './plans.ts'
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
-import { checkAgain, checkStop, checkTidy, goalClear, goalSet, proofShot } from './verify.ts'
+import { checkAgain, checkStop, checkTidy, goalClear, goalSet, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
 import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
 import { alertAnswer, alertMacOnly, alertShow, alertsLoad, alertsSeen, noticesTo } from './alerts.ts'
@@ -784,6 +784,7 @@ const api = {
   mcpAppCall: (p: In<typeof mcpAppCall>) => mcpAppCall(p), // an MCP App's own tool call, once you allowed it
   bgOutput: (p: In<typeof metersMod.bgOutput>) => metersMod.bgOutput(p), // the Reader's chips: a background task's output
   checkAgain: (p: In<typeof checkAgain>) => checkAgain(p), // Done means checked: verify.ts
+  secondOpinion: (p: In<typeof runSecondOpinion>) => runSecondOpinion(p), // another agent's read-only review of a diff: verify.ts
   goalSet: ({ from: _, ...p }: In<typeof goalSet>) => goalSet(p), // A1b: a goal Laki runs for an agent with no /goal (verify.ts); the user's
   goalClear: ({ from: _, ...p }: In<typeof goalClear>) => goalClear(p),
   proofShot: (p: In<typeof proofShot>) => proofShot(p), // the Proof card's screenshot: the app's Preview

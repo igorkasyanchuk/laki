@@ -792,6 +792,17 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .vars .muted { margin-right: 2px; }
 .vars .var { font-size: var(--fs-2); padding: 1px var(--sp-3); border-radius: var(--r-pill); color: var(--fg); background: var(--bg); }
 .vars .var:hover { border-color: var(--accent); }
+.tpl-card { gap: var(--sp-3); }
+.tpl-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.tpl-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: none; color: var(--fg); font-size: var(--fs-5); font-weight: 600; text-align: left; cursor: var(--cur-act); }
+.tpl-name:hover { color: var(--accent); }
+.tpl-text:hover { color: var(--fg); }
+.tpl-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-wrap; font-size: var(--fs-2); color: var(--muted); cursor: var(--cur-act); }
+.tpl-text .var { color: var(--accent); }
+.tpl-name-in { flex: 1; min-width: 0; font-size: var(--fs-4); font-weight: 600; }
+.tpl-head select { flex: none; width: 160px; }
+.tpl-card.editing { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.tpl-save:not(:disabled) { color: var(--accent); }
 .sample { padding: var(--sp-4) var(--sp-5); background: var(--term-bg); border: 1px solid var(--line); border-radius: var(--radius); color: var(--fg); white-space: nowrap; overflow: hidden; }
 .tabbar { height: 40px; flex: none; display: flex; align-items: flex-end; gap: 1px; padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); background: var(--side); }
 .tab { display: flex; align-items: center; gap: var(--sp-3); height: 29px; padding: 0 var(--sp-2) 0 var(--sp-4); border: 1px solid transparent; border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; cursor: var(--cur-act); color: var(--muted); max-width: 240px; white-space: nowrap; margin-bottom: -1px; font-size: var(--fs-3); }

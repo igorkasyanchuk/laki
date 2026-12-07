@@ -494,7 +494,7 @@ selected workspace's PR is in the status bar.
   saved as you leave), *Scheduled tasks* (its tasks, each with its switch; a click or *New task* goes to the Scheduled
   tasks page), *Memory* (things to keep about it, one each, in Markdown) and *Settings* (the same as Settings' section
   for it). The tab you were on is the one the next opens on.
-- **Project memory** has two lists of 50 each. *Yours*: add with ⌘⏎, edit, delete. *Learned by agents*
+- **Project memory** has two lists of 100 each. *Yours*: add with ⌘⏎, edit, delete. *Learned by agents*
   (auto-memory): what agents found worth keeping as they worked there (an approach that works, a gotcha, a
   convention), each with when and who added it; past 50 the oldest goes, and the pin keeps one as yours. Claude and
   Codex get both lists at every start in the project (after Settings › *Global memory*), with how to add to them (unless the preset's *Tell it about
@@ -2493,6 +2493,13 @@ project's settings win. The first time a turn ends in a project with a test or l
 to turn one on. Settings › Git & worktrees › *Done check* turns them all off. On an SSH host or a codespace the scripts run there,
 through its connection. Not for a workflow's agent blocks (they have their own loops).
 
+*Second opinion* asks for one whenever you like, Done check or not: in the Review tab's head (the changes it shows:
+all of them, or only the uncommitted ones) and on a Reader turn's card. Another agent reads the diff the same
+read-only way (Codex when the workspace runs Claude Code, else Claude Code; whichever is installed) and lists
+problems, each with how bad it is and its file and line (a click goes there). Tick the ones that matter and *Send*
+gives them to the workspace's agent, or *Copy* them; nothing goes on its own. One at a time per workspace; it shows
+in both places while it runs.
+
 ### Collision radar
 
 Worktrees keep agents out of each other's files until merge day. A worktree's ⋯ › Workspace › *Check overlaps…*
@@ -3093,7 +3100,7 @@ title large at the top and small in the glass head once you scroll.
   those, and so does Codex with `developer_instructions` in its `config.toml`: no note then): it runs in Laki, and how to name its workspace (`laki rename . "…"`), attach a PR (`laki pr . <n>`), show you something to open (`laki show … --open <folder|file|url>`: a card
   under its tab with a button), hand a
   task to a new workspace, look at the app in the agent browser, and where to keep files for you, and a link to whatever it publishes (the storage folder, below).
-- *Global memory*: your own rules for every project (how you like commits, tests to run, what never to do), 50 at most,
+- *Global memory*: your own rules for every project (how you like commits, tests to run, what never to do), 100 at most,
   added and edited like a project's memory: Claude and Codex get them at every start, in any project, just before that
   project's own (none with *Tell it about Laki* off). Only you add here: agents' auto-memory stays with each project.
 - *Storage* (General): every workspace gets a folder of its own outside the repo, `$LAKI_STORAGE_FOLDER` in each of its
@@ -3228,8 +3235,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   tokens in any order between `{{` and `}}`: `YYYY` `YY`, `MMMM` (October) `MMM` (Oct) `MM`, `DD` `D`, `dddd`
   (Monday) `ddd`, `HH` `H` `hh` (12-hour), `mm` `ss`, `A` (AM/PM), with `-:./,_` or spaces between: `{{DDMMYY
   HH-MM}}` → *051026 07-05* (`MM` right after an hour is the minutes; `mm` always is). They work in actions and
-  the PR prompts too; what you type for `{{prompt}}` is left as it is. *Add template* starts from an example; the
-  chips under each one put a variable in at the cursor. A project can have its own (its settings, below), and a team can
+  the PR prompts too; what you type for `{{prompt}}` is left as it is. Each one reads as its name and the start
+  of its text; ✎ (or a click on it) edits it, ✓ (⌘⏎) saves, × (Esc) leaves it as it was (actions alike). *Add
+  template* starts from an example; the chips under one you edit put a variable in at the cursor. A project can have its own (its settings, below), and a team can
   keep theirs in the repo: each Markdown file in `.laki/prompts/` (in the main checkout) is a template, named by its
   front matter's `name:` (else the file's name), its text what follows:
 

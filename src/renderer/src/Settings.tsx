@@ -1277,7 +1277,7 @@ export function SettingsPage(p: {
   }, [s])
   useEffect(() => () => void (unsaved.current && save.current(unsaved.current)), [])
   useEffect(() => {
-    const f = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.overlay, .menu[role=menu]') && !cardOpen() && (findRef.current ? (e.stopPropagation(), setFindQ('')) : onClose()) // Esc clears a search first; a dialog in it (a widget's), an open menu (a font's) or a setting's ? card takes it
+    const f = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.overlay, .menu[role=menu]') && !cardOpen() && !(e.target instanceof Element && e.target.closest('[data-esc]')) && (findRef.current ? (e.stopPropagation(), setFindQ('')) : onClose()) // Esc clears a search first; a dialog in it (a widget's), an open menu (a font's), a setting's ? card or an editor that cancels with it ([data-esc]: a template's) takes it
     window.addEventListener('keydown', f, true) // before the preview terminal takes it
     return () => window.removeEventListener('keydown', f, true)
   }, [onClose])

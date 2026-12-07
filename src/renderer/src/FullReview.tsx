@@ -30,6 +30,8 @@ import { fileTree, findHits, hunkNext, prName, prNo, reviewList } from './text'
 import './review.css'
 import { NARROW } from './AppParts'
 import { reviewFile } from './reviewFile'
+import { OpinionButton } from './Opinion'
+import type { OpinionResult } from './Opinion'
 
 export type { ReviewNote } // sent ones carry when, to which tab, and what its turn did (shared/reviewNotes.ts)
 // the PR's conversation, everyone's: a comment, or a review's summary (state: APPROVED, CHANGES_REQUESTED, COMMENTED)
@@ -46,6 +48,7 @@ export type ReviewApi = PanelApi & {
   mark: () => Promise<unknown> // R11: Since I reviewed starts here (reviewMark)
   walk?: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => Promise<Walk | null> // R13: reviewSteps (none: an older daemon)
   walkOff?: string // why Walk through can't ask (Laki AI is off)
+  opinion?: (uncommitted: boolean) => Promise<OpinionResult> // Second opinion (none: an older daemon)
 }
 
 const NOTES = 'laki.reviewNotes' // each workspace's comments not sent yet: a cache of the daemon's (R10: reviewNotesGet), drawn at once
@@ -778,6 +781,9 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
             <button type="button" className={`ghost fr-walk-btn ${walk && stepsOn && !filesOff ? 'on' : ''}`} aria-disabled={walking || (!walk && !!walkWhy) || undefined} data-tip={walking ? 'Laki AI reads the changes' : walk ? 'The steps Laki AI put the changes in' : (walkWhy ?? 'Laki AI puts the changes in 3 to 7 steps to read in order')} onClick={() => (walking || (!walk && walkWhy) ? undefined : walk ? (setStepsOn(true), hideFiles(false)) : walkAsk())}>
               <Icon name="map" size={12} /> {walking ? 'Reading…' : 'Walk through'}
             </button>
+          )}
+          {wsApi.opinion && files.length > 0 && !all && (
+            <OpinionButton ws={ws} ask={() => wsApi.opinion!(unc)} send={agents[0] && (text => wsApi.send(agents[0].id, text))} to={agents[0]?.name} open={(path, n) => goLine(path, n)} />
           )}
           {phone && <IconButton icon="phone" title="Continue on phone: a QR code that opens these changes there" onClick={phone} />}
           {/* U2: the keys in a popover, each with what it does: no bare legend */}

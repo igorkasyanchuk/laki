@@ -344,7 +344,7 @@ export type Project = { unanswered?: number /* Needs you › Unanswered: its age
 // each mark unset: on; at: where a row shows them (unset: start, by the status circle)
 export type PRMarks = { approved?: boolean; mine?: boolean; commented?: boolean; at?: 'start' | 'name' | 'end' }
 export type Memory = { id: string; text: string; at: number; edited?: number; auto?: boolean; by?: string } // at: when it was added; auto: an agent's (auto-memory), else the user's; by: who (an agent, its workspace)
-export const MEMORY_MAX = 50 // each kind's: the user's (refused past it), agents' (the oldest goes)
+export const MEMORY_MAX = 100 // each kind's: the user's (refused past it), agents' (the oldest goes)
 export const MEMORY_AUTO_LEN = 600 // an agent's memory: the gist, in a line or two
 // a compaction of a project's learned memories (daemon/memory.ts): why (you: Compact now; days: its every N days; full:
 // MEMORY_MAX reached), how many before and after; the log (memoryCompactLog) keeps each one's texts too
@@ -1863,7 +1863,7 @@ export type PlanPin = { project: string; kind: PlanKind; slug: string; title: st
 export const RAIL_PINS = 5 // the rail's quick access: workspaces, terminals or browsers pinned there
 // a file's blame (the daemon's blame): its commits, and each line's (lines[n - 1]: line n's index into commits; -1: none)
 export type Blame = { commits: { sha: string; author: string; at: number; summary: string }[]; lines: number[] }
-export const API = 272
+export const API = 273
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

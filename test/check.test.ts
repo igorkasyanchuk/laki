@@ -117,3 +117,30 @@ test('the Proof card: a migration touched, the folder only Laki writes, gone wit
   await rig.rpc('wsRm', { id: ws.id })
   await until(() => !existsSync(w.storage), 'its storage folder goes')
 })
+
+test('Second opinion: another agent reads the diff read-only, on demand, and its answer comes back as findings; nothing sent', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell' })
+  assert.deepEqual(await rig.rpc('secondOpinion', { ws: ws.id }), { agent: 'claude', lgtm: true, findings: [], empty: true }) // no agent tab: the first installed; nothing to read
+  writeFileSync(join(ws.path, 'cart.js'), 'export const total = xs => xs.reduce((a, x) => a + x, 0)\n')
+  const [r, again] = await Promise.allSettled([rig.rpc('secondOpinion', { ws: ws.id, uncommitted: true }), rig.rpc('secondOpinion', { ws: ws.id })])
+  assert.equal(r.status, 'fulfilled')
+  assert.equal(again.status, 'rejected') // one at a time per workspace
+  assert.deepEqual((r as PromiseFulfilledResult<unknown>).value, {
+    agent: 'claude',
+    lgtm: false,
+    findings: [
+      { severity: 'high', file: 'src/cart.js', line: 3, text: 'it drops the discount' },
+      { severity: 'medium', file: 'test/cart.test.js', line: 10, text: 'misses an empty cart' },
+      { severity: 'low', text: 'no test for a negative total' },
+    ],
+  })
+  // the Done check's read-only call: no tools, no MCP server of the user's; the diff in its prompt
+  const reviewer = rig.fakeLog().find(l => l.bin === 'claude' && l.args[0] === '-p' && JSON.stringify(l.args).includes('<high|medium|low>'))
+  assert.ok(reviewer, 'the reviewer ran')
+  assert.equal(reviewer.args[reviewer.args.indexOf('--tools') + 1], '')
+  assert.ok(reviewer.args.includes('--strict-mcp-config') && !reviewer.args.includes('--allowedTools'))
+  assert.ok(!rig.fakeLog().some(l => l.bin === 'claude' && l.args[0] !== '-p'), 'no agent started, nothing sent')
+  await assert.rejects(rig.rpc('secondOpinion', { ws: 'nope' }), /no workspace nope/)
+})

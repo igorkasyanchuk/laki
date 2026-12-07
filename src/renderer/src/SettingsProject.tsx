@@ -2,7 +2,7 @@
 // with it. Settings.tsx re-exports it.
 import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { api, bridge } from './api'
-import { ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
+import { act, ask, Icon, IconButton, iconItems, iconWords, ProjectMark, Switch, TAB_COLORS, useMenu } from './ui'
 import { MAIL_OK, mergeActions, parseMails, type RunAction, type Template, templatesFor } from './text'
 import { actionSlug, type Agent, AGENT_NAMES, AGENT_VARS, AGENTS, CHECK_STEPS, COST_WARN, UNANSWERED_DAYS, type CostWarn, type DoneCheck, type Memory, type MergeMethod, type PRAllow, prAllows, prefixOk, type SecretKept } from '../../shared/types'
 import { Group, Says, Scope } from './SettingsKit'
@@ -302,27 +302,93 @@ export function VarChips({ vars, value, onChange }: { vars: [string, string][]; 
   )
 }
 
+// Prompt templates' and Actions' cards: each reads as its name, big, and its text below (a few lines, the variables
+// marked) until you edit it (✎, or a click on it); then an editor of a draft only Save (✓, ⌘⏎) keeps and Cancel (×,
+// Esc) drops. Add opens a new card's editor: it's in the list once saved. keys: a card's, by its index in value
+function useDrafts<T>(value: T[], onChange: (v: T[]) => void, keys: React.MutableRefObject<number[]>) {
+  const [drafts, setDrafts] = useState(() => new Map<number, T>())
+  const [adding, setAdding] = useState<number | null>(null) // a new card's key, while it's only a draft
+  const set = (k: number, t?: T) => setDrafts(d => ((n => (t === undefined ? n.delete(k) : n.set(k, t), n))(new Map(d))))
+  const at = (k: number) => (k === adding ? -1 : keys.current.indexOf(k))
+  return {
+    drafts,
+    adding,
+    edit: (k: number) => set(k, value[at(k)]),
+    put: (k: number, p: Partial<T>) => setDrafts(d => new Map(d).set(k, { ...(d.get(k) ?? value[at(k)]), ...p } as T)),
+    add: (t: T) => ((k: number) => (setAdding(k), set(k, t), k))(Math.random()), // its key
+    save: (k: number) => {
+      const d = drafts.get(k)
+      if (!d) return
+      if (k === adding) keys.current.push(k), setAdding(null), onChange([...value, d])
+      else onChange(value.map((x, j) => (j === at(k) ? d : x)))
+      set(k)
+    },
+    cancel: (k: number) => (k === adding && setAdding(null), set(k)),
+    // ⌘⏎ saves, Esc cancels (not the page's Esc)
+    keys: (k: number) => (e: React.KeyboardEvent) =>
+      e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), e.stopPropagation(), (e.currentTarget.querySelector('.tpl-save') as HTMLButtonElement | null)?.click()) : e.key === 'Escape' && !e.nativeEvent.isComposing && (e.preventDefault(), e.stopPropagation(), k === adding && setAdding(null), set(k)),
+  }
+}
+// a card's text as it reads: the {{variables}} marked
+const marked = (text: string) => text.split(/(\{\{[^{}\n]{1,40}\}\})/).map((x, i) => (i % 2 ? <span key={i} className="var">{x}</span> : x))
+function CardRead({ name, tags, text, onEdit, children }: { name: string; tags?: React.ReactNode; text: string; onEdit: () => void; children?: React.ReactNode }) {
+  return (
+    <div className="preset tpl-card">
+      <div className="tpl-head">
+        <button type="button" className="tpl-name" onClick={onEdit} data-tip="Edit">
+          {name.trim() || <span className="muted">No name</span>}
+        </button>
+        {tags}
+        <span className="grow" />
+        <IconButton icon="pencil" title="Edit" onClick={onEdit} />
+        {children}
+      </div>
+      <div className="tpl-text mono" {...act(onEdit)}>
+        {text.trim() ? marked(text) : <span className="muted">Empty</span>}
+      </div>
+    </div>
+  )
+}
+const CardSave = ({ ok, onSave, onCancel }: { ok: boolean; onSave: () => void; onCancel: () => void }) => (
+  <>
+    <IconButton icon="check" className="tpl-save" title={ok ? 'Save (⌘⏎)' : 'Give it a name first'} disabled={!ok} onClick={onSave} />
+    <IconButton icon="x" title="Cancel (Esc)" onClick={onCancel} />
+  </>
+)
+
 // repo: the repo's .laki/prompts names: one here of the same name says it overrides that one
 export function TemplatesField({ value = [], onChange, repo }: { value?: Template[]; onChange: (v: Template[]) => void; repo?: Template[] }) {
   const keys = useRef<number[]>([]) // like ActionsField's
   while (keys.current.length < value.length) keys.current.push(Math.random())
-  const setAt = (i: number, t: Partial<Template>) => onChange(value.map((x, j) => (j === i ? { ...x, ...t } : x)))
+  const d = useDrafts(value, onChange, keys)
   const drop = (i: number) => (keys.current.splice(i, 1), onChange(value.filter((_, j) => j !== i)))
+  const over = (t: Template) => repo?.some(r => r.name.trim() === t.name.trim()) && <span className="tag" data-tip="The repo's .laki/prompts has one of this name: this one is used here instead">Overrides the repo&apos;s</span>
+  const card = (k: number, t: Template, i: number) => {
+    const e = d.drafts.get(k)
+    if (!e)
+      return (
+        <CardRead key={k} name={t.name} tags={over(t)} text={t.text} onEdit={() => d.edit(k)}>
+          <IconButton icon="trash" title="Remove template" onClick={() => drop(i)} />
+        </CardRead>
+      )
+    return (
+      <div key={k} className="preset tpl-card editing" data-esc onKeyDown={d.keys(k)}>
+        <div className="tpl-head">
+          <input className="tpl-name-in" autoFocus value={e.name} placeholder="Its name, as the new-workspace page lists it" aria-label="Name" onChange={x => d.put(k, { name: x.target.value })} />
+          {over(e)}
+          <CardSave ok={!!e.name.trim()} onSave={() => d.save(k)} onCancel={() => d.cancel(k)} />
+        </div>
+        <textarea className="mono" rows={5} spellCheck={false} value={e.text} placeholder="Fix this: {{prompt}}" aria-label="Text" onChange={x => d.put(k, { text: x.target.value })} />
+        <VarChips vars={TEMPLATE_VARS} value={e.text} onChange={text => d.put(k, { text })} />
+      </div>
+    )
+  }
   return (
     <>
-      {value.map((t, i) => (
-        <div key={keys.current[i]} className="preset">
-          <div className="row">
-            <input value={t.name} placeholder="name" onChange={e => setAt(i, { name: e.target.value })} />
-            {repo?.some(r => r.name.trim() === t.name.trim()) && <span className="tag" data-tip="The repo's .laki/prompts has one of this name: this one is used here instead">Overrides the repo&apos;s</span>}
-            <IconButton icon="trash" title="Remove template" onClick={() => drop(i)} />
-          </div>
-          <textarea className="mono" rows={5} spellCheck={false} value={t.text} placeholder="Fix this: {{prompt}}" onChange={e => setAt(i, { text: e.target.value })} />
-          <VarChips vars={TEMPLATE_VARS} value={t.text} onChange={text => setAt(i, { text })} />
-        </div>
-      ))}
+      {value.map((t, i) => card(keys.current[i], t, i))}
+      {d.adding !== null && d.drafts.has(d.adding) && card(d.adding, d.drafts.get(d.adding)!, -1)}
       <div className="row">
-        <button type="button" onClick={() => onChange([...value, value.length ? { name: `template-${value.length + 1}`, text: '{{prompt}}' } : EXAMPLE_TEMPLATE])}>
+        <button type="button" disabled={d.adding !== null} onClick={() => d.add(value.length ? { name: `template-${value.length + 1}`, text: '{{prompt}}' } : EXAMPLE_TEMPLATE)}>
           <Icon name="plus" /> Add template
         </button>
       </div>
@@ -336,20 +402,65 @@ export function ActionsField({ value = [], onChange, taken = [] }: { value?: Run
   while (keys.current.length < value.length) keys.current.push(Math.random())
   const fresh = useRef(new Set<number>()) // cards made here: the slug follows the name until it's typed
   const [only, setOnly] = useState<RunAction['target'] | ''>('') // the filter: one target's, or all
-  const setAt = (i: number, a: Partial<RunAction>) => onChange(value.map((x, j) => (j === i ? { ...x, ...a } : x)))
-  const others = (i: number) => new Set([...taken, ...value.filter((_, j) => j !== i).map(a => a.slug)].filter((x): x is string => !!x))
-  const named = (i: number, name: string) => setAt(i, fresh.current.has(keys.current[i]) ? { name, slug: name.trim() ? actionSlug(name, others(i)) : undefined } : { name })
+  const d = useDrafts(value, onChange, keys)
+  const others = (k: number) => new Set([...taken, ...value.filter((_, j) => keys.current[j] !== k).map(a => a.slug)].filter((x): x is string => !!x))
+  const named = (k: number, name: string) => d.put(k, fresh.current.has(k) ? { name, slug: name.trim() ? actionSlug(name, others(k)) : undefined } : { name })
   const drop = (i: number) => (keys.current.splice(i, 1), onChange(value.filter((_, j) => j !== i)))
-  // a copy right under it, for another agent: the filter would hide it, so it goes
+  // a copy right under it, for another agent, open to edit: the filter would hide it, so it goes
   const clone = (i: number) => {
     const k = Math.random()
     keys.current.splice(i + 1, 0, k)
     fresh.current.add(k)
     setOnly('')
-    onChange([...value.slice(0, i + 1), { ...value[i], slug: actionSlug(value[i].slug || value[i].name, new Set([...taken, ...value.map(a => a.slug)].filter((x): x is string => !!x))) }, ...value.slice(i + 1)])
+    const copy = { ...value[i], slug: actionSlug(value[i].slug || value[i].name, new Set([...taken, ...value.map(a => a.slug)].filter((x): x is string => !!x))) }
+    onChange([...value.slice(0, i + 1), copy, ...value.slice(i + 1)])
+    d.put(k, copy)
   }
   const used = TARGETS.filter(([v]) => value.some(a => a.target === v))
   const show = used.length > 1 && used.some(([v]) => v === only) ? only : '' // the last of a target gone: all again
+  const targetName = (t: RunAction['target']) => TARGETS.find(([v]) => v === t)?.[1] ?? t
+  const card = (k: number, a: RunAction, i: number) => {
+    const e = d.drafts.get(k)
+    if (!e)
+      return (
+        <CardRead key={k} name={a.name} tags={<span className="tag">{targetName(a.target)}</span>} text={a.text} onEdit={() => d.edit(k)}>
+          <IconButton icon="copy" title="Duplicate (for another agent)" onClick={() => clone(i)} />
+          <IconButton icon="trash" title="Remove action" onClick={() => drop(i)} />
+        </CardRead>
+      )
+    return (
+      <div key={k} className="preset tpl-card editing" data-esc onKeyDown={d.keys(k)}>
+        <div className="tpl-head">
+          <input className="tpl-name-in" autoFocus value={e.name} placeholder="Its name, as Run ▾ shows it" aria-label="Name" onChange={x => named(k, x.target.value)} />
+          <select value={e.target} aria-label="For" onChange={x => d.put(k, { target: x.target.value as RunAction['target'] })}>
+            {TARGETS.map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <CardSave ok={!!e.name.trim()} onSave={() => d.save(k)} onCancel={() => d.cancel(k)} />
+        </div>
+        <textarea className="mono" rows={3} spellCheck={false} value={e.text} placeholder={ACTION_EG[e.target]} aria-label="Text" onChange={x => d.put(k, { text: x.target.value })} />
+        <VarChips vars={ACTION_VARS} value={e.text} onChange={text => d.put(k, { text })} />
+        {e.target !== 'shell' && (
+          <label className="action-slug-row muted small">
+            Slug
+            <input
+              className={`mono action-slug${e.slug && others(k).has(e.slug) ? ' bad' : ''}`}
+              value={e.slug ?? ''}
+              placeholder={actionSlug(e.name, others(k))}
+              aria-label="Slug"
+              spellCheck={false}
+              data-tip={e.slug && others(k).has(e.slug) ? 'Another action has it: this one gets a -2' : 'Its slug, unique: a workflow’s agent block uses it (use: …). Set from the name; type your own'}
+              onChange={x => (fresh.current.delete(k), d.put(k, { slug: x.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 40) || undefined }))}
+            />
+            <span>a workflow's agent block uses it</span>
+          </label>
+        )}
+      </div>
+    )
+  }
   return (
     <>
       {used.length > 1 && (
@@ -365,43 +476,10 @@ export function ActionsField({ value = [], onChange, taken = [] }: { value?: Run
           </select>
         </div>
       )}
-      {value.map((a, i) =>
-        show && a.target !== show ? null : (
-          <div key={keys.current[i]} className="preset">
-            <div className="row">
-              <input value={a.name} placeholder="name, as Run ▾ shows it" onChange={e => named(i, e.target.value)} />
-              <select value={a.target} onChange={e => setAt(i, { target: e.target.value as RunAction['target'] })}>
-                {TARGETS.map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <IconButton icon="copy" title="Duplicate (for another agent)" onClick={() => clone(i)} />
-              <IconButton icon="trash" title="Remove action" onClick={() => drop(i)} />
-            </div>
-            <textarea className="mono" rows={2} spellCheck={false} value={a.text} placeholder={ACTION_EG[a.target]} onChange={e => setAt(i, { text: e.target.value })} />
-            <VarChips vars={ACTION_VARS} value={a.text} onChange={text => setAt(i, { text })} />
-            {a.target !== 'shell' && (
-              <label className="action-slug-row muted small">
-                Slug
-                <input
-                  className={`mono action-slug${a.slug && others(i).has(a.slug) ? ' bad' : ''}`}
-                  value={a.slug ?? ''}
-                  placeholder={actionSlug(a.name, others(i))}
-                  aria-label="Slug"
-                  spellCheck={false}
-                  data-tip={a.slug && others(i).has(a.slug) ? 'Another action has it: this one gets a -2' : 'Its slug, unique: a workflow’s agent block uses it (use: …). Set from the name; type your own'}
-                  onChange={e => (fresh.current.delete(keys.current[i]), setAt(i, { slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 40) || undefined }))}
-                />
-                <span>a workflow's agent block uses it</span>
-              </label>
-            )}
-          </div>
-        ),
-      )}
+      {value.map((a, i) => (show && a.target !== show ? null : card(keys.current[i], a, i)))}
+      {d.adding !== null && d.drafts.has(d.adding) && card(d.adding, d.drafts.get(d.adding)!, -1)}
       <div className="row">
-        <button type="button" onClick={() => (keys.current.push(Math.random()), fresh.current.add(keys.current[value.length]), onChange([...value, { name: '', target: show || 'claude', text: '' }]))}>
+        <button type="button" disabled={d.adding !== null} onClick={() => fresh.current.add(d.add({ name: '', target: show || 'claude', text: '' }))}>
           <Icon name="plus" /> Add action
         </button>
       </div>

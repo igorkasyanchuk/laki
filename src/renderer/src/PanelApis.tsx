@@ -7,6 +7,7 @@ import { aiOn, type Annotations, type Blame, type TurnKept, type View, type Work
 import type { ReviewNote } from '../../shared/reviewNotes'
 import type { Walk } from '../../shared/walk'
 import { hasCap } from '../../shared/caps'
+import { opinionAgent } from '../../shared/opinion'
 import { api, bridge, openExternal } from './api'
 import type { AppBase, AppCtx } from './appCtx'
 import type { ReviewApi, Talk } from './FullReview'
@@ -134,6 +135,7 @@ export function panelApisOf(r: PanelApisIn) {
     notesGet: () => api.call<{ notes: ReviewNote[]; at?: number }>('reviewNotesGet', { ws: w.id }),
     notesSet: notes => api.call('reviewNotesSet', { ws: w.id, notes }),
     mark: () => api.call('reviewMark', { ws: w.id }),
+    ...(hasCap(view, 'second.opinion') && { opinion: (uncommitted: boolean) => api.call('secondOpinion', { ws: w.id, uncommitted, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], w.id) }) }), // another agent's read-only review (Opinion.tsx)
     ...(hasCap(view, 'review.steps') && { walk: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => api.call<Walk | null>('reviewSteps', { ws: w.id, uncommitted, ...o }), walkOff: aiOn(settings) ? undefined : 'Laki AI is off: Settings › AI' }), // R13: Walk through
     post: comments => api.call<{ url?: string; n: number }>('prReview', { ws: w.id, comments }).then(r => (r.url ? toast(`Posted ${r.n} comment${r.n === 1 ? '' : 's'} on PR #${w.pr?.number}`, () => openExternal(r.url!), 'Open', true) : done(`Posted ${r.n} comment${r.n === 1 ? '' : 's'} on PR #${w.pr?.number}`))),
   })

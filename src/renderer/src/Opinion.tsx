@@ -1,0 +1,97 @@
+// Second opinion (API 273, daemon verify.ts runSecondOpinion): another agent reads a workspace's diff, read-only, and
+// lists problems, on demand: the Review tab's head, a Reader turn's card. A run is its workspace's (kept here, not in
+// the button), so either place shows the one under way; its findings open in a sheet, each ticked, and Send gives the
+// ticked ones to the workspace's agent (never on their own)
+import { useState, useSyncExternalStore } from 'react'
+import { findingsText } from '../../shared/opinion'
+import type { Finding } from '../../shared/opinion'
+import { Modal } from './panels'
+import { Icon } from './ui'
+
+export type OpinionResult = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; empty?: true }
+type Run = { busy?: true; res?: OpinionResult; err?: string }
+const runs = new Map<string, Run>()
+const subs = new Set<() => void>()
+const put = (ws: string, r: Run) => (runs.set(ws, r), subs.forEach(f => f()))
+const on = (f: () => void) => (subs.add(f), () => void subs.delete(f))
+const WHO = { claude: 'Claude Code', codex: 'Codex' }
+
+// ask: the daemon's secondOpinion for this workspace; send: to its agent (none: Copy); open: a finding's file and line
+export function OpinionButton({ ws, ask, send, to, open, small }: { ws: string; ask: () => Promise<OpinionResult>; send?: (text: string) => Promise<unknown>; to?: string; open?: (path: string, line?: number) => void; small?: boolean }) {
+  const run = useSyncExternalStore(on, () => runs.get(ws))
+  const [shown, setShown] = useState(false)
+  const [off, setOff] = useState<Set<number>>(new Set()) // the unticked ones
+  const go = () => {
+    setOff(new Set())
+    setShown(true)
+    put(ws, { busy: true })
+    ask().then(
+      res => put(ws, { res }),
+      e => put(ws, { err: (e as Error).message }),
+    )
+  }
+  const res = run?.res
+  const picked = res?.findings.filter((_, i) => !off.has(i)) ?? []
+  const give = (how: 'send' | 'copy') => {
+    const text = findingsText(WHO[res!.agent], picked)
+    void (how === 'send' ? send!(text) : navigator.clipboard.writeText(text)).then(() => setShown(false), () => {})
+  }
+  return (
+    <>
+      <button type="button" className={`${small ? '' : 'ghost '}opinion-btn${run?.busy ? ' ai-shimmer' : ''}`} onClick={() => (run ? setShown(true) : go())} data-tip={run?.busy ? 'Another agent reads the diff' : res ? 'Its findings' : "Another agent (not this workspace's) reads the diff, read-only, and lists problems: you send the ones you pick"}>
+        <Icon name="users" size={12} /> {run?.busy ? 'Asking…' : res && !res.lgtm ? `Second opinion · ${res.findings.length}` : 'Second opinion'}
+      </button>
+      {shown && run && (
+        <Modal title={res ? `Second opinion · ${WHO[res.agent]}` : 'Second opinion'} onClose={() => setShown(false)}>
+          {run.busy ? (
+            <p className="muted">Another agent reads the diff (no tools, nothing it can change). It takes a minute or two; you can close this.</p>
+          ) : run.err ? (
+            <p className="field-err">{run.err}</p>
+          ) : res?.empty ? (
+            <p className="muted">No changes to read.</p>
+          ) : res?.lgtm ? (
+            <p>{WHO[res.agent]} found no problem.</p>
+          ) : (
+            <div className="opinion-list">
+              {res!.findings.map((f, i) => (
+                <label key={i} className={`opinion-item sev-${f.severity}`}>
+                  <input type="checkbox" checked={!off.has(i)} onChange={e => setOff(s => ((n => (e.target.checked ? n.delete(i) : n.add(i), n))(new Set(s))))} />
+                  <span className="tag">{f.severity}</span>
+                  <span className="grow">
+                    {f.file && (
+                      <button type="button" className="link mono small" disabled={!open} onClick={e => (e.preventDefault(), open?.(f.file!, f.line), setShown(false))}>
+                        {f.file}
+                        {f.line ? `:${f.line}` : ''}
+                      </button>
+                    )}{' '}
+                    {f.text}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          <div className="row opinion-acts">
+            {!run.busy && (
+              <button type="button" onClick={go}>
+                Ask again
+              </button>
+            )}
+            <span className="grow" />
+            {res && !res.lgtm && (
+              <>
+                <button type="button" disabled={!picked.length} onClick={() => give('copy')}>
+                  Copy
+                </button>
+                {send && (
+                  <button type="button" className="primary" disabled={!picked.length} onClick={() => give('send')}>
+                    Send {picked.length} to {to ?? 'the agent'}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}

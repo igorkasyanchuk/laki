@@ -107,7 +107,7 @@ export function notesSet(p: Project, text: string) {
 }
 
 const MEMORY_NOTE = 40000
-const MEMORY_GLOBAL = 20000
+const MEMORY_GLOBAL = 30000
 export const memoryNote = (p?: Project, root?: string) => Object.values(memoryParts(p, root)).filter(Boolean).join('\n\n')
 // the user's memory (theirs and what agents learned) apart from Laki's own line on how to add to it: codex gets the
 // first in a file (codexMemory)

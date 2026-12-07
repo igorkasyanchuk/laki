@@ -48,7 +48,9 @@ if (args[0] === 'exec') {
   const prompt = args[args.length - 1] === '-' ? fs.readFileSync(0, 'utf8') : args[args.length - 1] // aiOnce's on stdin
   out({ type: 'thread.started', thread_id: args[1] === 'resume' ? args[2] : 'thread-x1' })
   // aiOnce (no laki server): its prompt back, logged with what it read on stdin
-  if (!cfg('env')) return fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'codex', stdin: prompt }) + '\n'), out({ type: 'item.completed', item: { type: 'agent_message', text: prompt } }), out({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } })
+  // Second opinion's reviewer (daemon/verify.ts OPINION_SYSTEM): findings, a line each
+  const said = (args.find(a => a.startsWith('developer_instructions=')) ?? '').includes('<high|medium|low>') ? 'high src/cart.js:3 cents rounded per item: the total can drift a cent from the sum\nmedium src/cart.test.js:1 no test for an empty cart' : prompt
+  if (!cfg('env')) return fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'codex', stdin: prompt }) + '\n'), out({ type: 'item.completed', item: { type: 'agent_message', text: said } }), out({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } })
   const env = JSON.parse(cfg('env').replace(/([A-Z_]+)=/g, '"$1":')) // a TOML inline table of strings
   if (prompt.startsWith('fail')) return out({ type: 'turn.failed', error: { message: 'it broke' } }), (process.exitCode = 1)
   out({ type: 'item.started', item: { type: 'mcp_tool_call', server: 'laki', tool: 'laki_state', arguments: {} } })

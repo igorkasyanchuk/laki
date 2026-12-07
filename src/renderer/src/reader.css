@@ -70,3 +70,12 @@
 .pane-head .reader-switch button { padding: 0 var(--sp-3); font-size: var(--fs-1); }
 .reader-switch button { border: none; background: none; padding: 1px var(--sp-4); font: var(--fs-1) var(--ui-font); color: var(--muted); cursor: var(--cur-act); }
 .reader-switch button.on { background: var(--hover); color: var(--fg); }
+/* Second opinion's findings (Opinion.tsx): the Reader's turn card and the Review tab's head open them */
+.opinion-list { display: flex; flex-direction: column; gap: var(--sp-2); max-height: 60vh; overflow: auto; }
+.opinion-item { display: flex; align-items: baseline; gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-m); cursor: var(--cur-act); }
+.opinion-item:hover { background: var(--hover); }
+.opinion-item > input { flex: none; width: auto; margin: 0; }
+.opinion-item .tag { flex: none; text-transform: lowercase; }
+.opinion-item.sev-high .tag { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
+.opinion-item.sev-medium .tag { color: var(--waiting); }
+.opinion-acts { margin-top: var(--sp-4); }

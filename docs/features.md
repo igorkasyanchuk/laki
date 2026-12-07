@@ -27,6 +27,8 @@ short version.
 - **Done check**: as an agent's turn ends having changed files, the project's lint, test and format scripts you tick run
   in its worktree, then a second agent (Claude Code or Codex) reviews the diff; a failure goes back to the agent (3
   times, then over to you), and you're told *done and checked*.
+- **Second opinion**: on demand in the Review tab and on a Reader turn's card, another agent reads the diff read-only
+  and lists problems with their file and line; you send the ones you tick to the workspace's agent.
 - **Hook health**: when an agent's hooks don't reach Laki, its tab says so (asks and finishes then come from its screen
   only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
   each agent's last hook.
@@ -48,7 +50,7 @@ short version.
 
 ## Projects, specs and workflows
 
-- **Projects**: a page each (a click on its name): notes, scheduled tasks, memory (yours and what agents learned, 50 each, given to Claude and Codex at every start) and its
+- **Projects**: a page each (a click on its name): notes, scheduled tasks, memory (yours and what agents learned, 100 each, given to Claude and Codex at every start) and its
   settings. Each has a badge in the sidebar, ⌘K, the rail and pickers: its repo's logo, icon or favicon (the sharpest found at its root, in public/, static/ or assets/, else one folder down: an SVG first), else two letters of its own on its color (a click changes the letters, icon, picture or color; Settings › Layout › *Project badges* turns them off). *New project…* (Welcome, ⌘K) makes a folder with git and a first commit and adds it.
 - **Specs & Brainstorms**: write what to build like a Notion page (checklists, images, diagrams: flowcharts, sequences, architecture, ER, class, mind maps, roadmaps, a priority matrix, wireframes), from
   your own templates, then start a workspace from it; or brainstorm an idea with Laki AI in a chat beside it, which writes

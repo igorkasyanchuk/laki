@@ -73,6 +73,9 @@ if (args[0] === '-p' && args[args.indexOf('--output-format') + 1] === 'json') {
     const via = args[args.indexOf('--permission-prompt-tool') + 1]
     return require('./mcp.cjs')(mcpCfg().mcpServers.laki_ask, via.replace(/^mcp__laki_ask__/, ''), { tool_name: tool, input: { channel: 'eng' } }).then(t => said(JSON.parse(t).behavior))
   }
+  // Second opinion's reviewer (daemon/verify.ts OPINION_SYSTEM): its findings, a line each, as a model drifts
+  const sys = args.includes('--append-system-prompt') ? args[args.indexOf('--append-system-prompt') + 1] : args.includes('--append-system-prompt-file') ? fs.readFileSync(args[args.indexOf('--append-system-prompt-file') + 1], 'utf8') : ''
+  if (sys.includes('<high|medium|low>')) return done('- high src/cart.js:3 it drops the discount\n**medium** `test/cart.test.js:10-12`: misses an empty cart\nlow no test for a negative total')
   return done(`Found it.\n\n\`\`\`json\n{"text": "draft"}\n\`\`\`\n\nThe data:\n\n\`\`\`json\n${JSON.stringify({ text: prompt, tools, account: process.env.TEST_ACCOUNT ?? '' })}\n\`\`\`\n`)
 }
 // -p with neither (a script's own headless run, the Pull main starter's): a merge stopped on conflicts takes theirs and
