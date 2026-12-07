@@ -25,7 +25,7 @@ import { opinionAgent } from '../../shared/opinion'
 import { imagesVia, layoutEditor, setLayoutEdit, TurnChips, type WidgetApi } from './Widgets'
 import type { SayModal } from '../../shared/widget'
 import type { WorkflowItem } from '../../shared/workflow'
-import { flowChip } from '../../shared/island'
+import { floatChip, flowChip } from '../../shared/island'
 import { Glyph } from './Glyph'
 import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
@@ -845,6 +845,7 @@ export function App() {
   const floatMore = (w: WorkspaceView) => {
     const pr = w.pr
     return {
+      ...((c => c && { chip: c })(floatChip(w.stat, (tabsByWs.get(w.id) ?? []).reduce((n, t) => n + (t.kind === 'agent' ? (t.usage?.cost ?? 0) : 0), 0)))), // Recording mode: a private one's out of the view (veiled), its chip too
       branch: `${w.branch || w.path.split('/').pop()} · $PORT ${w.port}`,
       agents: (tabsByWs.get(w.id) ?? []).filter(t => t.kind === 'agent').map(t => `${t.name}${t.progress ? ` ${t.progress.pct}%` : ''}`).join(' · '),
       pr: pr && { state: prState(pr), text: `${prNo(pr)} ${pr.title}`, meta: [pr.author && !pr.mine && `by ${pr.author}`, (pr.list?.length || pr.checks) && ciText(pr), pr.review && REVIEW[pr.review], pr.conflict && pr.state === 'OPEN' && 'conflicts'].filter(Boolean).join(' · ') },
@@ -895,7 +896,7 @@ export function App() {
     const quietNow = (view?.dnd?.until ?? 0) > Date.now()
     const optsBase = { style: fs?.floaterStyle ?? 'gradient', cards: fs?.floaterCards !== false, add: fs?.floater !== false && fs?.floaterNew !== false,
       menu: fs?.floaterMenu === 'card' ? 'card' : 'stack', voiceTo: fs?.floaterVoiceTo === 'new' ? 'new' : 'pick', doneAlert, ai: aiOn(fs), ...(fs?.motion === 'none' && { still: true }), ...(voiceRecords(fs?.voice) && { cloudVoice: true }),
-      ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), ...(aiOn(fs) && hasCap(view, 'ask.explain') && { explain: true }), ...((c => c && { flow: c })(flowChip(view?.flows))), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(typeof fs?.notchWidth === 'number' && { notchWidth: fs.notchWidth }), ...(fs?.hideFloats === true && { hide: true }), ...((c => c && { cycle: c })(hc().hourCycle)) /* the cards' times (ask.ts) */,
+      ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), ...(aiOn(fs) && hasCap(view, 'ask.explain') && { explain: true }), ...((c => c && { flow: c })(flowChip(view?.flows))), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.floaterFollow === true && { follow: true }), ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(typeof fs?.notchWidth === 'number' && { notchWidth: fs.notchWidth }), ...(fs?.hideFloats === true && { hide: true }), ...((c => c && { cycle: c })(hc().hourCycle)) /* the cards' times (ask.ts) */,
       ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
       ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
       ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !quietNow && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }),

@@ -76,6 +76,9 @@
       #card { width: 280px; box-sizing: border-box; padding: 9px 11px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
       #card.tip { width: max-content; max-width: 240px; padding: 5px 9px; }
       #card b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #card .nm { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+      #card .nm b { flex: 1; min-width: 0; }
+      #card .chip, .i-chip { flex: none; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
       #card .meta { color: var(--muted); font-size: 11px; margin-top: 1px; }
       #card .meta i { font-style: normal; color: var(--c); }
       #card .row { margin-top: 3px; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -200,6 +203,8 @@
       .i-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink, var(--running)); align-self: center; }
       .i-dot.waiting { background: var(--waiting); } .i-dot.done { background: var(--done); } .i-dot.idle { opacity: 0.4; }
       .i-ws { color: #9aa0ad; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .i-chip { margin-left: auto; color: #9aa0ad; border-color: rgba(255, 255, 255, 0.14); }
+      .i-chip + .i-right { margin-left: 6px; }
       .i-right { margin-left: auto; color: #9aa0ad; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .i-q { font-size: 13px; }
       .i-explain { display: flex; align-items: baseline; gap: 7px; font-size: 12px; line-height: 1.4; } /* a command ask's ? (E) */

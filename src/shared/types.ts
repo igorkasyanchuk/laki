@@ -1080,6 +1080,7 @@ export type Settings = {
   floaterDone?: boolean // a finished agent you haven't seen: a green, pulsing bubble until a click or a look (unset: on)
   islandOn?: 'main' | 'pointer' // the island's screen: the built-in one (unset), the main one, or the one the pointer is on (shared/island.ts islandDisplay)
   notchWidth?: number // the island's notch, in points (160 to 240, shared/island.ts notchOf): unset, a MacBook's 200
+  floaterFollow?: boolean // the edge's bubbles go to the screen the pointer is on, at the same edge and place (on only if true; main's floater.ts follow)
   floaterAt?: 'edge' | 'notch' // where the bubbles go: the screen's edge (unset), or an island at the top, in the notch or under the menu bar, that opens into a card when an agent asks or finishes
   floaterNew?: boolean // the bubbles' +: New task, Say it, Screenshot area, Whole screen (unset: on)
   floaterMenu?: 'stack' | 'card' // the +'s actions: stacked in the drop over it, or a menu beside it (unset: stack)

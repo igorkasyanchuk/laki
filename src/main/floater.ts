@@ -45,6 +45,7 @@ type FloatOpts = {
   explain?: boolean /* Laki AI on: a command ask's ? on the island's card (askExplain) */
   flow?: FlowChip /* the workflow runs going: the island pill's chip (shared/island.ts flowChip) */
   speak?: boolean /* Settings › Voice: Laki AI's answer to a talk-key question read out by the pill (off in Quiet and Recording mode) */; hide?: boolean /* 10c: Settings' Hide bubbles and cards from screen recording */; noAnswers?: boolean /* Settings › Voice: the talk key never answers asks */; talkCards?: boolean /* Settings › Voice › Answer cards: its words to the newest ask card on screen (cards.ts talk-card) */; speech?: string /* the talk key's on-device engine's locale (Settings › Voice: On this Mac) */; style: string; cards: boolean; add: boolean; menu: 'stack' | 'card'; voiceTo: 'pick' | 'new'; doneAlert: boolean; ai: boolean; at: 'edge' | 'notch'; talk?: Float[]; talkAi?: boolean; aiShow?: boolean; route?: RouteCfg; selection?: boolean /* Q11: the talk key carries the selected text */; islandOn?: IslandOn /* the island's screen (island.ts islandDisplay): unset, the built-in one */; notchWidth?: number /* Settings' Notch width (island.ts notchOf) */
+  follow?: boolean /* Settings' Follow active display: the edge's drop goes to the screen the pointer is on (followScreen) */
   cycle?: 'h12' | 'h23' /* the app's hour cycle (Settings › Time, else the Mac's): the cards' times (cards.ts, ask.ts) */
 } // talk: the talk pill's agents, the bubbles' list even with the bubbles off (Q2); talkAi: the talk key goes to Laki AI (Q10, Settings › Voice); route: Q5's Route by first words, on (its projects, Laki AI's word, the word fixes)
 type RouteCfg = { projects: { id: string; name: string }[]; aiWord?: string; fixes?: string; note?: boolean; todo?: boolean }
@@ -213,6 +214,20 @@ function snap(animate = false, len = barLen(), to?: { x: number; y: number }) {
   setBarBounds({ ...barAt, ...sized(len) }, animate)
   sendBarSide(side)
 }
+// Follow active display (floaterFollow): each second, the drop goes to the screen the pointer is on, at the same edge
+// and the same share of the way down; home (floater.json) stays where you left it. Not while you're on it, its card or
+// its menu. ponytail: a 1 s poll of the pointer (macOS tells an app no active screen)
+let followT: NodeJS.Timeout | undefined
+function followScreen() {
+  if (!floater?.isVisible() || !barAt || floats.at === 'notch' || dragFrom || hover || menu?.isVisible() || pinned.tab) return
+  const to = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const from = screen.getDisplayNearestPoint(barAt)
+  if (to.id === from.id) return
+  const [a, b, len] = [from.workArea, to.workArea, barLen()]
+  const share = (barAt.y - a.y) / Math.max(1, a.height - len)
+  barAt = { x: side === 'right' ? b.x + b.width - BAR : b.x, y: clamp(b.y + share * (b.height - len), b.y, b.y + b.height - len) }
+  setBarBounds({ ...barAt, ...sized(len) })
+}
 // a screen gone (or, for the island, come or changed: the built-in one with the lid shut, a resolution): placed again
 app.whenReady().then(() => {
   const again = () => (floats.at === 'notch' ? floater?.isVisible() && placeFloater() : snap())
@@ -272,11 +287,13 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.speak === true && { speak: true }),
     ...(o.hide === true && { hide: true }),
     ...((o.cycle === 'h12' || o.cycle === 'h23') && { cycle: o.cycle }),
+    ...(o.follow === true && { follow: true }),
     ...(o.aiShow === true && { aiShow: true }),
     ...(o.explain === true && { explain: true }),
     ...(o.flow && typeof o.flow === 'object' && Number.isInteger(o.flow.n) && o.flow.n > 0 && { flow: { n: Math.min(99, o.flow.n), asks: o.flow.asks === true, tip: String(o.flow.tip ?? '').slice(0, 400) } }),
     ...(o.route && typeof o.route === 'object' && Array.isArray(o.route.projects) && { route: { projects: o.route.projects.slice(0, 200), aiWord: typeof o.route.aiWord === 'string' ? o.route.aiWord.slice(0, 40) : undefined, fixes: typeof o.route.fixes === 'string' ? o.route.fixes.slice(0, 20000) : undefined, note: o.route.note !== false, todo: o.route.todo !== false } }),
   }
+  if (!!floats.follow !== !!followT) followT = floats.follow ? setInterval(followScreen, 1000) : (clearInterval(followT), undefined)
   if (holdWas !== !!floats.hold) fnWatch() // Q15: its watch on or off
   if (convoWas && !floats.talkConvo && talkW && !talkW.isDestroyed()) talkW.webContents.send('talk-note', { tab: '', kind: 'end', text: '', list: [] }) // Q14: Quiet, Recording mode or the switch off: an open conversation ends
   if (!floats.cards && hover?.tab !== TIP) (hover = null), card?.hide()

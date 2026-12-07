@@ -38,7 +38,7 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
   b.title = text
   b.setAttribute('aria-label', text)
 }
-export type Float = { started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
+export type Float = { started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
 type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
@@ -220,8 +220,10 @@ if (mode === 'card') {
     meta.append(el('i', WORDS[f.status] ?? f.status), `${(r => (r && f.status === 'running' ? ` · ${r.words}` : ''))(turnRing(f.started, f.usual, Date.now()))} · ${f.project} · click to open${f.status === 'done' ? ' · right click: seen' : ''}`)
     const pr = f.pr && el('div', '', 'pr')
     if (pr && f.pr) pr.append(el('span', f.pr.state, `st ${/^[a-z]+$/.test(f.pr.state) ? f.pr.state : ''}`), el('span', f.pr.text, 'title'), ...(f.pr.meta ? [el('div', f.pr.meta, 'sub')] : []))
+    const name = el('div', '', 'nm')
+    name.append(el('b', f.name), ...(f.chip ? [el('span', f.chip, 'chip')] : []))
     card.replaceChildren(
-      el('b', f.name),
+      name,
       ...(f.perm ? [((p: HTMLElement) => (p.append(el('b', f.perm!.tool), ' · ', el('span', f.perm!.what, 'mono')), p))(el('div', '', 'perm'))] : []), // claude's permission ask: the tool and what it touches
       meta,
       ...[f.branch, f.agents].flatMap(x => (x ? [el('div', x, 'row')] : [])),
@@ -600,7 +602,7 @@ function islandPage() {
     const h = el('div', '', 'i-head')
     const dot = el('i', '', `i-dot ${f.status}`)
     if (f.color && /^[a-z]+$/.test(f.color)) dot.style.setProperty('--ink', `var(--tc${f.color})`)
-    h.append(dot, el('b', f.agent ?? 'agent'), el('span', ` · ${f.name}`, 'i-ws'), el('span', right, 'i-right'))
+    h.append(dot, el('b', f.agent ?? 'agent'), el('span', ` · ${f.name}`, 'i-ws'), ...(f.chip ? [el('span', f.chip, 'i-chip')] : []), el('span', right, 'i-right'))
     return h
   }
   const btn = (text: string, cls: string, on: () => void) => Object.assign(el('button', text, cls) as HTMLButtonElement, { onclick: on })

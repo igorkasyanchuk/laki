@@ -92,6 +92,13 @@ export function plainLines(md: string | undefined, n = 3, max = 160) {
 // queued while it works
 export const replyOf = (f: { status: string; ask?: { options: unknown[] } }) => (f.status === 'waiting' && f.ask?.options.length ? 'options' : 'text')
 
+// a bubble's card and the island's: its workspace's diff and what its agents' chats cost so far at API prices
+// (+12 −3 · $0.42); none: nothing changed, nothing spent
+export function floatChip(stat: { add: number; del: number } | undefined, usd: number): string | undefined {
+  const parts = [stat && (stat.add > 0 || stat.del > 0) && `+${stat.add} −${stat.del}`, usd >= 0.005 && `$${usd.toFixed(2)}`].filter(Boolean)
+  return parts.length ? parts.join(' · ') : undefined
+}
+
 // Q4: an edge bubble's card pinned to answer from (main's pinGo): a click on a waiting circle pins its card (clickable,
 // focusable: its options, a reply, Open); a click on the pinned one again (a double click is two clicks), or on one that
 // doesn't wait, opens its tab, as before; Esc, a click elsewhere (the card's blur), its answer, or its ask gone

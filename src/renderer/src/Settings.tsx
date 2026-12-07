@@ -296,6 +296,7 @@ export type AppSettings = Paint & {
   floaterNew?: boolean // the bubbles' + (unset: on)
   floaterMenu?: 'stack' | 'card' // its actions: stacked in the drop, or a menu beside it (unset: stack)
   floaterAt?: 'edge' | 'notch' // where: the screen's edge (unset), or the island at the top
+  floaterFollow?: boolean // the edge's bubbles go to the screen the pointer is on
   islandOn?: 'main' | 'pointer' // the island's screen: the built-in one (unset)
   notchWidth?: number // the island's notch: unset, 200 (shared/island.ts notchOf)
   dockIcon?: string // the Dock's icon while Laki runs (dock.ts DOCK_ICONS; unset: the app's own)
@@ -2714,6 +2715,11 @@ export function SettingsPage(p: {
                         </button>
                       ))}
                     </div>
+                    {s.floaterAt !== 'notch' && (
+                      <Switch className="switch-row sub" on={s.floaterFollow === true} onChange={v => set({ floaterFollow: v })}>
+                        <Says title="Follow active display" hint="The bubbles move to the screen your pointer is on, at the same edge and height" />
+                      </Switch>
+                    )}
                     {s.floaterAt === 'notch' && (
                       <div className="switch-row sub fl-styles" role="radiogroup" aria-label="The island's screen">
                         <span className="muted small">Screen</span>

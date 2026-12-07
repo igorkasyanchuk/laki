@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { cardQueue, cardRect, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
+import { cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -175,4 +175,11 @@ test("island: the pill's workflow chip: the runs going, amber when one asks you,
   const many = flowChip(Array.from({ length: 7 }, (_, i) => ({ name: `r${i}`, status: 'running' })))!
   assert.equal(many.n, 7)
   assert.match(many.tip, /r4: running\n2 more$/)
+})
+
+test("floatChip: a card's diff and cost, either alone, none with nothing changed or spent", () => {
+  assert.equal(floatChip({ add: 12, del: 3 }, 0.4213), '+12 −3 · $0.42')
+  assert.equal(floatChip({ add: 0, del: 4 }, 0), '+0 −4')
+  assert.equal(floatChip(undefined, 1.5), '$1.50')
+  assert.equal(floatChip({ add: 0, del: 0 }, 0.001), undefined)
 })
