@@ -389,6 +389,7 @@ const media = (q: string) => {
   return { on: (f: () => void) => (m.addEventListener('change', f), () => m.removeEventListener('change', f)), now: () => m.matches }
 }
 export const NARROW = media('(max-width: 640px)') // under the app window's minWidth (700): phones and narrow browsers only
+export const MID = media('(min-width: 641px) and (max-width: 960px)') // a narrow desktop window (Split View): the list floats over the main area
 export const SMALL = media('(max-width: 480px)') // a phone held upright: the drawer takes the whole width
 export const TOUCH = media('(pointer: coarse)')
 export const LESS = media(LESS_CLEAR) // macOS's Reduce transparency and Increase contrast: applyTheme reads them, App repaints

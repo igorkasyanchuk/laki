@@ -36,6 +36,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/viewShare.ts` | a `state` event's view sharing the last one's objects where nothing changed (by id and JSON), so ui.tsx' `Kept` rows, tabs and panes draw again only where something did |
 | `src/renderer/src/snapshot.ts` | the start-up snapshot (`snapshotOf`, `snapOf`): the last layout's names and widths, no Private rows, 20 KB; panels.tsx `SnapSkeleton` draws it |
 | `src/renderer/src/looks.ts` | E9: a look's own rules, `looks/<look>.css` (looks-base.css the rest, in the first load): its file loaded as `applyTheme` sets it (`lookSet`), the last one before the first render (`lookStart`, `laki.look`), every other look's file turned off |
+| `src/renderer/src/selectWidth.ts` | Frosted's customizable selects (appearance: base-select) as wide as their widest option: `--sel-w` per select whose width is its words', measured as options change (a MutationObserver, a frame at most every 100 ms); one sized by its CSS left alone; replaces frosted.css' hand list of selects kept native |
 | `src/renderer/src/color.ts` | P3 colors: hex ↔ OKLCH, `inP3`, `p3Boost` (themes.ts' `p3Sheet`) |
 | `src/renderer/src/keydown.ts` | `onKey`: App's keys in the capture phase (Settings › Keys' `bound`, an extension action's key, the fixed `act` map: ⌘1…⌘9, ⌘↑ ⌘↓, ⌘O, ⌘E, ⌘D, zoom); App's listener calls it once there's a view |
 | `src/renderer/src/Palette.tsx` | ⌘K: the palette (`Palette`, from panels.tsx) and App's items for it (`paletteItems`, built only while it shows) |

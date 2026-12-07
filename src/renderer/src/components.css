@@ -171,3 +171,13 @@ html.glass { --glass-edge: color-mix(in srgb, var(--fg) 13%, transparent); --gla
    on it and kept inside the window, flipped above with no room under it, then pinned there; by hand where it can't */
 .tip[popover] { inset: auto; overflow: visible; }
 .tip.anchored { position-anchor: --tip-at; position-area: block-end; position-try-fallbacks: flip-block; }
+/* a narrow desktop window (641 to 960px, Split View: App's MID): the list floats over the main area as a glass sheet
+   (the terminals keep their width, no refit), the rail beside it in place; a click beside it or Esc closes it. Opened
+   or closed by you (not at launch), the list slides in on a spring: only translate and opacity, its room taken at once
+   (one refit, never one a frame). ponytail: it closes at once (sliding out would hold its room or refit each frame) */
+.app.side-float > .sidebar { position: fixed; z-index: var(--z-ask); top: 0; bottom: 0; left: var(--rail-w, 0px); width: min(300px, 70vw) !important; background: var(--surface-bg); backdrop-filter: var(--surface-blur); box-shadow: var(--lift-3); }
+.app.side-float > .side-backdrop { background: rgb(0 0 0 / 0.16); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .app.side-moved:not(.narrow) > .sidebar { animation: side-in var(--t-spring-soft) var(--spring-soft); }
+}
+@keyframes side-in { from { translate: -16px 0; opacity: 0; } }

@@ -10,11 +10,15 @@ import { risksOf } from '../../shared/walk'
 import { Modal } from './panels'
 import { shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
-import { Ghosts } from './ui'
+import { Ghosts, keep, load as kept } from './ui'
 
 type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[] }
 export type ShipMode = 'commit' | 'push' | 'pr'
 const SPLIT_FROM = 12 // files changed past which Ship offers Split into stack…
+// the sheet's size (laki.shipDetent, as you left it): Peek, a strip with what to know and the primary, what's under it
+// in sight and in reach; Half; Full, everything. ⌥↑ and ⌥↓ (not in the PR body) or its control step between them
+type Detent = 'peek' | 'half' | 'full'
+const DETENTS: Detent[] = ['peek', 'half', 'full']
 const withProof = (body: string, md: string) => (md && !body.includes(md) ? [body.trimEnd(), md].filter(Boolean).join('\n\n') : body) // the section at the end, once
 export type ShipAsk = { message: string; files?: string[]; title?: string; body?: string; draft: boolean; base?: string; reviewers?: string[]; mode: ShipMode; autoLand: boolean; autoFix: boolean; allowSecrets?: string[]; proof?: boolean; walk?: boolean }
 // Add reading order, per project (laki.shipWalk: the ones it's on for): off until you tick it
@@ -54,6 +58,9 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [drafting, setDrafting] = useState(false) // ✨ Draft from diff at work (Laki AI: shipDraftAi)
   const [mine, setMine] = useState<{ msg: string; title: string; body: string } | null>(null) // the words before Laki AI's, for Restore
   const [told, setTold] = useState(false) // it conflicted: its agent was asked to merge (once is enough)
+  const [det, setDetNow] = useState<Detent>(() => (x => (DETENTS.includes(x) ? x : 'full'))(kept<Detent>('laki.shipDetent', 'full')))
+  const setDet = (x: Detent) => (setDetNow(x), keep('laki.shipDetent', x))
+  const stepDet = (by: number) => setDet(DETENTS[Math.min(2, Math.max(0, DETENTS.indexOf(det) + by))])
   // X9b: Split into stack… (over SPLIT_FROM files changed): the plan's layers shown first, then Make n workspaces (wsSplitApply)
   const [split, setSplit] = useState<SplitLayer[] | 'busy' | null>(null)
   const [splitWhy, setSplitWhy] = useState('')
@@ -142,8 +149,15 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   if ((ws.stat?.files ?? 0) > SPLIT_FROM) notes.push(<button type="button" className="link" disabled={split === 'busy'} onClick={splitPeek}>Split into stack…</button>)
   const warn = c === 'failed' || c === 'over' || !!ws.overlaps?.length || !!ws.stat?.behind
   return (
-    <Modal title={title} onClose={onClose} wide sheet>
-      <div className="ship" onKeyDown={e => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), !primaryOff && primary())}>
+    <Modal title={title} onClose={onClose} wide sheet className={`ship-sheet ship-${det}`}>
+      <div className="ship" onKeyDown={e => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), !primaryOff && primary()) : e.altKey && /^Arrow(Up|Down)$/.test(e.key) && (e.target as HTMLElement).tagName !== 'TEXTAREA' && (e.preventDefault(), stepDet(e.key === 'ArrowUp' ? 1 : -1)))}>
+        <div className="seg ship-det" role="group" aria-label="Sheet size (⌥↑ ⌥↓)">
+          {DETENTS.map(x => (
+            <button key={x} type="button" className={det === x ? 'on' : ''} aria-pressed={det === x} onClick={() => setDet(x)}>
+              {x === 'peek' ? 'Peek' : x === 'half' ? 'Half' : 'Full'}
+            </button>
+          ))}
+        </div>
         <div className={`ship-banner small ${warn ? 'warn' : 'muted'}`}>
           {notes.map((n, i) => (
             <Fragment key={i}>
@@ -153,6 +167,30 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
           ))}
         </div>
         {err && <div className="warn small">{err}</div>}
+        {det === 'peek' && (
+          <div className="ship-peek-row">
+            <span className="ship-peek-words small">
+              <b>{prTitle.trim() || msg.trim() || d?.title || 'No title yet'}</b>
+              <span className={shown.length ? 'warn' : 'muted'}>
+                {' · '}
+                {!d ? 'checking for secrets…' : shown.length ? (
+                  <button type="button" className="link" onClick={() => setDet('full')}>
+                    {shown.length === 1 ? '1 looks like a secret' : `${shown.length} look like secrets`}
+                  </button>
+                ) : (
+                  'no secrets found'
+                )}
+              </span>
+              {reviewers.split(/[\s,]+/).filter(Boolean).map(r => (
+                <span key={r} className="chip">{r}</span>
+              ))}
+            </span>
+            <button type="button" className="primary" disabled={primaryOff} onClick={primary} title="⌘↵">
+              {going === first.act ? (first.act === 'push' ? 'Pushing…' : 'Shipping…') : first.label}
+            </button>
+          </div>
+        )}
+        {det !== 'peek' && <>
         {splitWhy && <div className="muted small">{splitWhy}</div>}
         {Array.isArray(split) && (
           <div className="ship-split small">
@@ -290,6 +328,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             {going === first.act ? (first.act === 'push' ? 'Pushing…' : 'Shipping…') : first.label}
           </button>
         </div>
+        </>}
       </div>
     </Modal>
   )

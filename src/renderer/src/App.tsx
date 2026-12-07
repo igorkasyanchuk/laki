@@ -58,7 +58,7 @@ import { onKey } from './keydown'
 import { layoutOf } from './TabBar'
 import { sideOf, Sidebar } from './Sidebar'
 import { Dialogs } from './Dialogs'
-import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MORE, NARROW, PageAsks, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
+import { AiFloat, AWAY, FabCorner, fileKey, isPlace, LESS, MID, MORE, NARROW, PageAsks, PinForm, schedulesOf, SMALL, staleDaemon, SYS_DARK, toolOn, toolShow, TOUCH, UnlockForm, useToasts } from './AppParts'
 import { useDaemon } from './useDaemon'
 import { statusBarOf } from './StatusBar'
 import { mainOf } from './MainArea'
@@ -265,22 +265,30 @@ export function App() {
   const bare = !narrow && !!view && !view.projects.length && !view.settings?.recording // Recording mode's veiled view drops private projects: not a new install
   const bareNow = useRef(bare)
   bareNow.current = bare // the sidebar key while bare: nothing to show, nothing kept
-  const sideOpen = !bare && (narrow ? drawer : (sideOpens[sideKey] ?? sideOpens.projects ?? true))
+  // 641 to 960px wide (a desktop window in Split View): the list floats over the main area, closed until you open it,
+  // never kept open (the terminals keep their width: no refit); Esc or a click beside it closes it
+  const mid = useSyncExternalStore(MID.on, MID.now) && !narrow
+  const [floatSide, setFloatSide] = useState(false)
+  useEffect(() => setFloatSide(false), [mid])
+  const sideOpen = !bare && (narrow ? drawer : mid ? floatSide : (sideOpens[sideKey] ?? sideOpens.projects ?? true))
+  const [sideMoved, setSideMoved] = useState(false) // opened or closed by you since the start: its slide in (not at launch)
   const keyNow = useRef(sideKey)
   keyNow.current = sideKey // the kind in sight when it's called: a timer's ring is an older render's
   const narrowNow = useRef(narrow)
   narrowNow.current = narrow
+  const midNow = useRef(mid)
+  midNow.current = mid
   useEffect(() => bridge?.sidebarState?.(sideOpen || bare), [sideOpen, bare]) // View's Hide Sidebar or Show Sidebar (bare: nothing to toggle)
   clockPrefs({ pref: view?.settings.clock }) // Settings › Appearance › Time, before this render's times (clock.ts: the same value is a no-op)
   useEffect(() => bridge?.newWindowOn?.(view?.settings.newWindow === true), [view?.settings.newWindow]) // Labs' File › New Window (main's moreWin)
-  const setSideOpen = (v: boolean | ((o: boolean) => boolean)) => bareNow.current || (narrowNow.current ? setDrawer(v) : setSideOpens(m => (k => ({ ...m, [k]: typeof v === 'function' ? v(m[k] ?? m.projects ?? true) : v }))(keyNow.current)))
+  const setSideOpen = (v: boolean | ((o: boolean) => boolean)) => bareNow.current || (setSideMoved(true), narrowNow.current ? setDrawer(v) : midNow.current ? setFloatSide(v) : setSideOpens(m => (k => ({ ...m, [k]: typeof v === 'function' ? v(m[k] ?? m.projects ?? true) : v }))(keyNow.current)))
   useDrawerSwipe(narrow, sideOpen, setSideOpen)
   useEffect(() => {
-    if (!narrow || !sideOpen) return
+    if (!(narrow || mid) || !sideOpen) return
     const f = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.menu, .overlay, .phone-sheet') && (e.preventDefault(), e.stopPropagation(), setSideOpen(false)) // a menu's or a sheet's Esc is theirs
     window.addEventListener('keydown', f, true)
     return () => window.removeEventListener('keydown', f, true)
-  }, [narrow, sideOpen])
+  }, [narrow, mid, sideOpen])
 
   const touch = useSyncExternalStore(TOUCH.on, TOUCH.now)
   // a workspace's card as the mouse rests on its row (peekCard): its id, where (the row's top, the sidebar's right
@@ -2292,14 +2300,14 @@ export function App() {
     <div style={{ ...(rail && { '--rail-w': `${railW}px` }), ...(!(aiFab && (!aiDock || noBar)) && { '--fab-room': '0px' }) /* no button in the corner
       (minimized to the status bar, or off): no room kept for it */, '--page-zoom': (fontSize / FONT_SIZE) * pageZoom, '--page-own': own, ...(projTint && { '--proj': `var(--tc-${projTint})` }) } as CSSProperties /* the
       list pages' size (styles.css), as Settings'; the open page's own
-      */} className={`app ${sideOpen || railUp ? '' : 'side-closed'} ${rail ? 'rail-on' : ''} ${listOff || (railUp && !sideOpen) ? 'list-off' : ''} ${narrow ? 'narrow phone-bar-on' : ''} ${bare ? 'bare' : ''} \
+      */} className={`app ${sideOpen || railUp ? '' : 'side-closed'} ${rail ? 'rail-on' : ''} ${listOff || (railUp && !sideOpen) ? 'list-off' : ''} ${narrow ? 'narrow phone-bar-on' : ''} ${mid && sideOpen && !listOff && !strip ? 'side-float' : ''} ${sideMoved ? 'side-moved' : ''} ${bare ? 'bare' : ''} \
 ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${settings.dimPanes !== false ? 'dim-panes' : ''} ${full ? 'full' : ''} ${wideBar ? 'wide-status' : ''} ${strip ? `strip-${strip}` : ''} ${fromSnap.current ? 'from-snap' : ''} ${projTint ? 'proj-tint' : ''} ${bridge?.winBtn ? 'own-head' : ''}`} data-pad={settings.termPad} data-inset={settings.paneInset ? '' : undefined} data-glow={settings.edgeGlow === true && !narrow && waitsElsewhere(view, tab?.id, front) ? '' : undefined} data-hdr={hdrOn(settings.hdrGlow, matchMedia('(dynamic-range: high)').matches, matchMedia('(prefers-reduced-motion: reduce)').matches, matchMedia('(prefers-reduced-transparency: reduce)').matches) ? '' : undefined} {...(dz => dz && !narrow && !full && { 'data-design': settings.design, 'data-dz': dz })(designTraits(settings.design)) /* Appearance › Design: none on a phone or in full screen */}>
       {bare && <div className="bare-drag drag" aria-hidden="true" />}
       {bridge?.winBtn && <WinButtons /> /* Linux, Laki's own head: the window's buttons */}
       {railBar}
       {(sideOpen || video) && <Sidebar app={app} /> /* hidden, not gone, while a video plays */}
       {strip === 'left' && stripBar}
-      {sideOpen && !listOff && !strip && (narrow ? <div role="presentation" className="side-backdrop" onClick={() => setSideOpen(false)} /> : <SideHandle width={sideW} onWidth={setSideW} init={SIDE} at={(rail ? railW : 0) + (settings.design === 'frosted' ? (rail && bridge && /Mac/.test(navigator.userAgent) ? 16 : 8) : 0) /* its frame's padding (looks/ --f-gap), the Mac app's gap after the rail's card too */} />)}
+      {sideOpen && !listOff && !strip && (narrow || mid ? <div role="presentation" className="side-backdrop" onClick={() => setSideOpen(false)} /> : <SideHandle width={sideW} onWidth={setSideW} init={SIDE} at={(rail ? railW : 0) + (settings.design === 'frosted' ? (rail && bridge && /Mac/.test(navigator.userAgent) ? 16 : 8) : 0) /* its frame's padding (looks/ --f-gap), the Mac app's gap after the rail's card too */} />)}
 
       {narrow && !sideOpen && <div className="drawer-edge" aria-hidden="true" /> /* a swipe from the left edge opens the drawer (Phone.tsx) */}
       <main inert={narrow && sideOpen /* a phone's drawer over it */} data-edge={!narrow && !reviewOn && visible.length === 1 && inReader(visible[0]) ? '' : undefined /* one pane, a Reader: Frosted's edge to edge (looks/frosted.css) */} className={`main ${wsTint ? 'ws-tint' : ''}`} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>

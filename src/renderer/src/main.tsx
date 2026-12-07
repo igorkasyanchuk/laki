@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Boundary } from './ui'
 import { exits } from './motion'
 import { slideStart } from './slide'
+import { selectWidthStart } from './selectWidth'
 import { pwaStart } from './pwa'
 import { clockPrefs, weekdayOfApple } from './clock'
 import './styles.css'
@@ -37,6 +38,7 @@ document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="
 <filter id="laki-lens-soft" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage href="${lensMap('#f00', '#800000', false)}" preserveAspectRatio="none" result="x"/><feImage href="${lensMap('#0f0', '#008000', true)}" preserveAspectRatio="none" result="y"/><feComposite in="x" in2="y" operator="arithmetic" k2="1" k3="1" result="m0"/><feGaussianBlur in="m0" stdDeviation="4" edgeMode="duplicate" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>\
 <filter id="laki-goo" x="-300%" y="-150%" width="700%" height="400%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/><feComponentTransfer in="b" result="m"><feFuncA type="linear" slope="14" intercept="-5"/></feComponentTransfer><feFlood style="flood-color: var(--accent)"/><feComposite in2="m" operator="in" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter></svg>`)
 slideStart() // the picked segment's fill slides to the next (slide.ts)
+selectWidthStart() // Frosted's customizable selects as wide as their widest option (selectWidth.ts)
 // overlay scrollbars (macOS's Show scroll bars unless Always; off a Mac and on the phone page none: the thumb always):
 // a scroller scrolled has data-scrolling until 900 ms after its last scroll event, one passive listener for all
 const sb = (globalThis as { laki?: { scrollbars?: () => Promise<string>; onScrollbars?: (cb: (s: string) => void) => void } }).laki

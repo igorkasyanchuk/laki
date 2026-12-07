@@ -602,6 +602,8 @@ selected workspace's PR is in the status bar.
 - Drag the sidebar's right edge to resize it; double-click the edge to reset. With the rail, each kind (Projects,
   Terminals, Browsers) keeps its own width. Edges snap softly to their usual width (the side panel and split panes
   also to a third, a half and two thirds); hold ⌥ while you drag for no snap. ⌘B (or the sidebar icon) hides and shows it.
+  A window 641 to 960px wide (Split View) keeps it closed, and ⌘B opens it over the main area, the terminals as wide
+  as they were; Esc or a click beside it closes it.
 - ⋯ (or a right click) also opens the project in any editor, Finder or terminal app you have.
 - Right click a workspace (or its ⋯) for its next step first (not Archive: that's at the bottom), then a color, then
   *Workspace ›*, a submenu of its own settings and copies: *Rename…* (the name it shows; its folder and branch keep the
@@ -823,7 +825,9 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
   with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message, the PR's
   title and body (from the workspace's name, its first prompt and the agent's last answer, no model asked), its base
   branch and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any),
-  and *Draft*, *Merge when green*, *Send CI failures to the agent*. An agent's ship asks those owners too, and no one else. A line on top says how the
+  and *Draft*, *Merge when green*, *Send CI failures to the agent*. Its size, at the top (⌥↑ ⌥↓; kept as you leave it): *Full*, *Half*, or
+  *Peek*, a strip with the title, whether anything looks like a secret, the reviewers and its main button, what's under it
+  (the Review tab) still in sight, scrolling and taking clicks. An agent's ship asks those owners too, and no one else. A line on top says how the
   Done check went, the Collision radar's overlaps (a click opens *Check overlaps* over the sheet) and how far behind its
   base it is, with *Update from <base>* when it is: the base merged in (or, when that conflicts, its agent asked to),
   then the files read again, the sheet left open with what you typed. *Commit only*, *Push* (commit and

@@ -5,6 +5,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Ship sheet: *Peek*, *Half* or *Full* (⌥↑ ⌥↓): Peek is a strip with the title, the secret check, reviewers and the main button, the Review tab still in reach under it
+- A window 641 to 960px wide (Split View) opens its sidebar over the main area, terminals untouched; the sidebar slides in as you open it
+- Frosted: every select's list is the glass menu, as wide as its longest choice so it never jumps as you pick
 - Artifacts: *Larger* (⤢ in the strip's head) shows every artifact big in a window of its own, pages live, each with its kind, size, lines and age
 - Frosted: glass edges catch the light at two corners, the far one a faint cool and warm; tabs, segments and Send give a little as you click and spring back
 - Frosted: glass starts with the sidebar see-through and the main card opaque, so menus, ⌘K and dialogs keep their blur; *Window* past 0 makes the window see-through, its floats tinted glass with a lit rim

@@ -208,10 +208,10 @@
    lift and accent choice, in the top layer; the field keeps styles.css' chevron (no ::picker-icon). Near solid under
    Reduce transparency or Increase contrast (an edge in the text's color there), no fade under Reduce motion */
 @supports (appearance: base-select) {
-  /* not one as wide as its words (those rules' places, width: auto): a customizable select is as wide as the picked
-     option, not the widest, so it would change width with each pick (Settings' switch rows: 8 of 18). ponytail: the
-     list by hand; a new select of width: auto elsewhere joins it (grep the css for select rules with width: auto) */
-  [data-look='frosted'] select:not([multiple], [size], :is(.actions-only, label.switch-row, .plans-bar, .nt-when, .nt-table td, .profile-picks, .wc-ctl, .form label.row, .sim-tools, .in-order, .allow-rule, .board-add .prompt-tools, .usage-filters, .set-act, .ext-card-head, .secret-row, .wf-facts, .wf-exit) select), [data-look='frosted'] select:not([multiple], [size])::picker(select) { appearance: base-select; }
+  /* a customizable select is as wide as its picked option, not its widest: one as wide as its words gets its widest
+     option's width as --sel-w (selectWidth.ts), so it never changes width with a pick */
+  [data-look='frosted'] select:not([multiple], [size]), [data-look='frosted'] select:not([multiple], [size])::picker(select) { appearance: base-select; }
+  [data-look='frosted'] select:not([multiple], [size]) { min-inline-size: min(var(--sel-w, 0px), 100%); }
   [data-look='frosted'] select:not([multiple], [size])::picker-icon { display: none; }
   [data-look='frosted'] select:not([multiple], [size])::picker(select) { margin-block: var(--sp-1); padding: var(--sp-1); border: 1px solid var(--f-edge); border-radius: var(--rs, 13px); background: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 22%)), transparent); color: var(--fg); box-shadow: inset 0 1px 0 var(--f-hi), 0 0 0 0.5px rgb(0 0 0 / 0.25), 0 24px 70px var(--f-drop); }
   /* a choice's pill concentric with the list's corners (its radius less the list's padding); the picked one filled, the
@@ -250,6 +250,7 @@
 [data-look='frosted'] .toast { border-radius: var(--rs, 13px); }
 [data-look='frosted'] .tip { border-color: var(--f-edge); border-radius: var(--rs, 7px); background: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 24%)), transparent); box-shadow: 0 6px 20px var(--f-drop); }
 [data-look='frosted'] .overlay { background: light-dark(rgb(40 40 60 / 0.18), rgb(0 0 0 / 0.32)); }
+@media (prefers-reduced-transparency: no-preference) { html:not(.glass-full, .opaque)[data-look='frosted'] .overlay { backdrop-filter: blur(3px) saturate(1.1); } } /* a dialog's backdrop frosted a little (not over the window's own blur: it flickers there; solid dim under Reduce transparency) */
 [data-look='frosted'] .menu-item { border-radius: var(--rs, 7px); }
 [data-look='frosted'] .menu-item:hover, [data-look='frosted'] .menu-item.sel { background: var(--accent); color: var(--accent-fg); }
 [data-look='frosted'] .menu-item:is(:hover, .sel) :is(.menu-icon, .menu-hint, .menu-sub, .menu-label, .menu-key) { color: inherit; }
