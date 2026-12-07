@@ -58,7 +58,7 @@ test("S1: a terminal not allowed yet gets nothing over /ws (no view, no event) u
   const app = await connect(rig)
   const { port, token } = rig.info()
   const cli = join(rig.home, 'ws.mjs') // a WebSocket client in a terminal of its own, with daemon.json's token
-  writeFileSync(cli, "const w = new WebSocket(process.argv[2]); w.onopen = () => console.log('open'); w.onmessage = e => console.log('ev', JSON.parse(e.data).ev); w.onclose = e => (console.log('closed', e.code), process.exit(0))")
+  writeFileSync(cli, "const w = new WebSocket(process.argv[2]); w.onopen = () => console.log('open'); w.onmessage = e => console.log('ev', JSON.parse(e.data).ev); w.onclose = e => (console.log('closed ' + e.code), process.exit(0))") // one string: under a terminal with TERM set (a release's tab), node colors a number it logs
   const run = () => {
     const sh = pty([process.execPath, cli, `ws://127.0.0.1:${port}/ws?token=${token}`], rig.env)
     const c = spawn(sh.file, sh.args, { env: sh.env, stdio: ['ignore', 'pipe', 'pipe'] })
