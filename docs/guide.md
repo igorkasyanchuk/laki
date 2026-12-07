@@ -3543,6 +3543,7 @@ laki load [--json]                         # the Mac's memory pressure and load:
 laki spend <ws> [--json]                   # where a workspace's tokens went: file reads, command output, the carried chat; hints
 laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   # Laki's events as they happen, a line each (extensions' events; never starts Laki; exit 3: --timeout passed)
 laki watch [ws] [--json] [--events turn,ask,pr,ship]   # a workspace's (or every one's) turns, asks (turn.waiting) and PRs as they happen, a timed line each, or NDJSON with --json; Ctrl-C ends it (exit 0); never starts Laki
+laki can <agent|phone|telegram|client> [method] [--json]   # what that caller may call of Laki's API, in groups (an agent: as it is, its own workspace or tab only, never, each with why); with a method, its one line; read from the daemon's own table, no daemon needed
 laki send fix-the-login "now add tests"                 # queued while it works (--queue, the default); typed in when the turn ends
 laki send fix-the-login --steer "skip the e2e tests"    # into its running turn (Claude Code, Codex); others are stopped first
 laki send fix-the-login --interrupt "stop: rebase first" # its turn stopped (Esc), then sent; the reply says which happened

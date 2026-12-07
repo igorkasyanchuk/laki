@@ -15,6 +15,7 @@ import { mcp } from './mcp.ts'
 import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecipes.ts'
 import type { Spend } from '../shared/spend.ts'
 import { completion } from './completion.ts'
+import { can } from './can.ts'
 import { askAgent, browseSteps, groupDefaults, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { blockName, check, filesFinder, FLOW_ENDED, parse, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -307,6 +308,8 @@ async function main() {
       }
       return
     }
+    case 'can':
+      return void console.log(can(rest[0], rest[1], json)) // gates.ts' table: no daemon asked or started
     case 'watch':
     case 'events': {
       // Laki's events as they happen (the daemon's events, long-polled), a line each; never starts a daemon. --once: the

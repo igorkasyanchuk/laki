@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- `laki can agent` (or `phone`, `telegram`, `client`) lists what that caller may call, and why not
+
 ## 0.81.0 · Dec 6, 2026
 
 - A second copy of Laki opened over another's daemon shows *Restart Laki's daemon* on its splash, instead of waiting there
