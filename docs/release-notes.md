@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A message sent to a sleeping agent whose project has a Resume script no longer stays queued once the agent is back up
 - Your long message in the Reader folds only when it doesn't fit in 10 lines as wrapped, so a long line that fits stays open
 - A Browsers page you close comes back with its name, color, group and pin, from Undo or ⇧⌘T on a Browsers page (the last 10)
 - Settings › Appearance › Time: 12- or 24-hour times everywhere, by default as your Mac's 24-hour switch; the Calendar's weeks start on your Mac's first day of the week

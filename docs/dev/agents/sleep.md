@@ -16,4 +16,6 @@ and `resume` runs as one is up again (a wake, or a restart's tab started by a lo
 workspace (`wsQ`). Not on SSH hosts or codespaces. A woken agent of a suspended workspace with a Resume script waits for
 it (`wake`: `waking` counts it up for `suspendSync`, which queues Resume; a gray line says so in its pane; `waitResume`, then
 `spawnTab`): its services are up before it runs a command. A Resume that fails or passes its two minutes is logged and the
-agent starts all the same; a message sent meanwhile is queued (core's `send`) and goes once it's up.
+agent starts all the same; a message sent meanwhile is queued (core's `send`) and goes once it's up: after `spawnTab`
+(whose resumed tab is idle) it's running again, as the other wake's, so sweepRunning types the queue once its screen
+settles (before, only the last turn's end's 800 ms `deliver` could, when it happened to come after the spawn).

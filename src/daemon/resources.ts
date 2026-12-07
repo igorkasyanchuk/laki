@@ -423,7 +423,8 @@ export function wake(id: string) {
     void awaitResume(ws.id).then(() => {
       waking.delete(id)
       const fail = resumeFail.get(ws.id)
-      if (asleep.has(id) && sessions.has(id) && state.tabs.includes(tab)) bgTell(tab, spawnTab(tab, { resume: true }), 'sleep')
+      // running until its screen goes quiet, as below: spawnTab's idle would leave what was sent meanwhile in the queue
+      if (asleep.has(id) && sessions.has(id) && state.tabs.includes(tab)) bgTell(tab, spawnTab(tab, { resume: true }), 'sleep'), Object.assign(rtOf(id), { status: 'running', done })
       // on the new session's screen (spawnTab's: the old one's went with it)
       if (fail) sessions.get(id)?.output(`\x1b[33m[its Resume script failed (${fail}): the agent starts anyway; the project's Logs have its output]\x1b[0m\r\n`)
       suspendSync()

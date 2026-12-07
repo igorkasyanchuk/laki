@@ -91,13 +91,16 @@ test("#7 suspend and resume: a worktree's Suspend runs once its agents all sleep
 })
 
 test("#7 a woken agent waits for its workspace's Resume (Docker, Postgres up first); a Resume that fails still wakes it", async t => {
-  const rig = await world(t)
+  const rig = await fresh(t, { env: { LAKI_QUIET_MS: '1000' } }) // a woken agent is up after 1 s of quiet, not 4
   const marker = join(rig.home, 'resumed')
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, config: { suspend: 'true', resume: `sleep 0.6; touch ${marker}` } })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
   const tab = await until(async () => (x => x?.resumeId && x.status === 'idle' && x)(await rig.tab(ws.id)), 'first turn', 30000)
   const starts = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.tab === tab.id).length
+  // past its turn end's queue check (800 ms): what's sent while Resume runs goes as the woken agent's screen settles, not
+  // by that check's luck (1 in 30 under load stayed queued)
+  await sleep(1000)
   await rig.rpc('tabSleep', { tab: tab.id })
   await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).suspended, 'suspended')
   const n = starts()
