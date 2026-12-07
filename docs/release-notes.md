@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A new worktree in a repo with submodules gets them checked out before its setup, from your checkout's copies where it has them (Project settings › Worktrees turns it off)
 - Search everywhere finds words in the files an agent just made, not only in what changed in tracked ones
 - Send later: a message for an agent goes with Laki's window closed and after a restart; one whose tab closed stays with why, to try again
 - Cloud workspaces: a week before GitHub deletes an archived one's codespace, Needs you says so, with *Start and stop* to keep it and *Delete now*; an archived codespace is no longer started again by a turn that ends after the archive

@@ -105,7 +105,7 @@ export function EnvField({ value, onChange, placeholder = 'KEY=value, one per li
   )
 }
 
-export type ProjectConfig = Scripts & { expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[]; worktrees?: string; branchPrefix?: string; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; check?: DoneCheck; workflows?: boolean } // workflows: Applicable for Workflows (its menus' Run workflow ›, off unless true); check: Done means checked; expose: emails, *@domains; worktrees: where new ones go; branchPrefix: its new worktrees' branches (unset: a trusted .laki.json's, else Settings'); pr: what the app may do to its PRs; simulator: the Simulator tab here (unset: Settings')
+export type ProjectConfig = Scripts & { expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[]; worktrees?: string; submodules?: boolean; branchPrefix?: string; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; check?: DoneCheck; workflows?: boolean } // workflows: Applicable for Workflows (its menus' Run workflow ›, off unless true); check: Done means checked; expose: emails, *@domains; worktrees: where new ones go; branchPrefix: its new worktrees' branches (unset: a trusted .laki.json's, else Settings'); pr: what the app may do to its PRs; simulator: the Simulator tab here (unset: Settings')
 
 const PR_PERMS: [keyof PRAllow, string, string][] = [
   ['merge', 'Merge', 'Merge ▾ in the PR panel and the status bar\'s PR menu: squash, merge commit or rebase'],
@@ -129,7 +129,7 @@ export function FolderField({ value, placeholder, label, onChange }: { value?: s
   )
 }
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean }
+export type ProjectInfo = { unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -662,6 +662,11 @@ export function ProjectSection(p: {
       {p.project.git && !p.project.host && (
         <Group title="Worktrees" hint="Where this project's new worktrees go (a path relative to the repo, ~, or a full one); empty: Settings › General's folder. Ones made already stay">
           <FolderField value={c.worktrees} label="This project's worktrees" placeholder={`<the worktrees folder>/${p.project.id}`} onChange={v => setC(y => ({ ...y, worktrees: v }))} />
+          {p.project.hasSubmodules && (
+            <Switch className="switch-row" on={c.submodules !== false} onChange={on => setC(y => ({ ...y, submodules: on ? undefined : false }))}>
+              <Says title="Check out submodules in new worktrees" hint="Before its setup script, from this checkout's copies where it has them; the time it took is in the workspace's log" />
+            </Switch>
+          )}
         </Group>
       )}
       {p.project.git && (

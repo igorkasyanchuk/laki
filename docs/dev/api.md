@@ -336,6 +336,15 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   root) and `.laki.json` `copy` as gitignore patterns to `git ls-files -z --others --ignored`, copied from the repo with
   their mode; one already there stays, a source outside the repo (a link) or a destination outside the worktree is
   skipped; failures go to `daemon.log`, never fail the workspace;
+- submodules (`subsInit`, in `wsNew` after the workspace is listed, before setup and its agent; a worktree on this Mac
+  whose checkout has a `.gitmodules`, unless `config.submodules` is false: Project settings › Worktrees' *Check out
+  submodules in new worktrees*, shown for the project view's `hasSubmodules`): worktrees don't share the checkout's
+  `modules/` (each clones into `.git/worktrees/<id>/modules/`, seen on git 2.47), so each submodule is `git submodule
+  update --init` with `--reference <common dir>/modules/<name> --dissociate` where the checkout has it (its objects
+  copied, no alternates left; git still asks its URL what's new), then `--recursive` for theirs; `SAFE_GIT` (no hooks,
+  no fsmonitor: `-c` reaches the submodules' own git); `LAKI_SUBS_MS` (10 min) for all of it. The time it took in the
+  workspace's log; a failure there, in development mode's script logs (as setup) and a notice on the workspace, and its
+  agent starts anyway. An SSH host's or a codespace's: not (their setup can);
 - `wsNew` `noSetup` (a worktree; the new-workspace page's where menu › *New worktree, no setup*, shown for the project view's
   `hasSetup`: `projectConfig`'s setup; off each time, never in `LastNew` or a draft; `laki new --no-setup`, MCP's
   `no_setup`; a race's and a PR's too): no `runSetup`, so no marker (`settingUp` false: agents start at once),

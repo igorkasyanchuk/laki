@@ -1327,3 +1327,31 @@ test("setup's tail: while the setup script runs, the view's workspace has its ta
   writeFileSync(join(ws.path, 'go'), '')
   await until(async () => (w => !w.setup && w.setupTail === undefined)((await rig.rpc('state')).workspaces.find((x: any) => x.id === ws.id)), 'gone as setup ends')
 })
+
+// subsInit (core.ts): git worktree add leaves a submodule's folder empty; a new worktree gets it checked out before its
+// setup, its objects copied from the checkout's own (no alternates left); Project settings' switch off: left empty.
+// An SSH host's or a codespace's: not checked out (not tested here: no host in this rig)
+test("a new worktree's submodules are checked out from the checkout's copy; the project's switch off: not", async t => {
+  const rig = await fresh(t)
+  const env = rig.env
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim()
+  writeFileSync(join(rig.home, '.gitconfig'), '[protocol "file"]\n\tallow = always\n') // a submodule at a local path (git refuses file:// to submodules unless allowed)
+  const lib = join(rig.home, 'lib')
+  mkdirSync(lib)
+  g(lib, 'init', '-q', '-b', 'main')
+  writeFileSync(join(lib, 'a.txt'), 'from the submodule\n')
+  g(lib, 'add', '-A')
+  g(lib, 'commit', '-qm', 'lib')
+  g(rig.repo, 'submodule', 'add', '-q', lib, 'lib')
+  g(rig.repo, 'commit', '-qm', 'a submodule')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  assert.equal((await rig.rpc('state')).projects.find((x: { id: string }) => x.id === p.id).hasSubmodules, true)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  assert.equal(readFileSync(join(ws.path, 'lib', 'a.txt'), 'utf8'), 'from the submodule\n')
+  const own = g(ws.path, '-C', 'lib', 'rev-parse', '--absolute-git-dir')
+  assert.ok(own.includes(`/worktrees/${basename(ws.path)}/modules/lib`), own)
+  assert.ok(!existsSync(join(own, 'objects', 'info', 'alternates')), 'dissociated: no link to the checkout’s objects')
+  await rig.rpc('projectSet', { id: p.id, config: { submodules: false } })
+  const off = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  assert.deepEqual(readdirSync(join(off.path, 'lib')), [], 'left empty, as git worktree add leaves it')
+})

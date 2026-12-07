@@ -35,7 +35,7 @@ changing it: [AGENTS.md](../AGENTS.md).
   name you can change. Each workspace is kept apart from the others (Settings › a project › *Isolation*): ten ports of
   its own (`$PORT`, `$PORT_1`…`$PORT_9`), a number (`$LAKI_SLOT`), a database suffix (`$LAKI_DB_SUFFIX`, `_ws<n>`) and
   a compose project (`$COMPOSE_PROJECT_NAME`, `<project>-ws<n>`) in every tab, setup, run, Done check and teardown, with
-  examples to copy; a server listening on another workspace's port shows ⚠ and the port on both rows. Files git ignores that a worktree needs (`.env`…) are copied in (`.worktreeinclude`).
+  examples to copy; a server listening on another workspace's port shows ⚠ and the port on both rows. Files git ignores that a worktree needs (`.env`…) are copied in (`.worktreeinclude`), and a repo's submodules are checked out before setup (Project settings › Worktrees to turn it off).
 - **Agents**: Claude Code, Codex, Antigravity (Google's `agy`, Gemini CLI's successor), Grok, OpenCode, Pi or any command, started from presets (args, env). Live status per tab and
   workspace; notifications and a count on the Dock icon and in the menu bar; pushes to your phone; a follow-up queue; resume after a restart; usage limits wait
   and continue; a model and effort per workspace; turn timers (off by default); ⌘J jumps to the next tab that
@@ -2630,8 +2630,8 @@ settings) and shows a server icon; the toolbar's ⋯ › *Copy path* gives `devb
   needs tmux or dtach there (hooks need tmux 3.3 or later); closing the tab ends its session there.
 - Archiving a workspace needs the host reachable (its worktree is removed there); deleting one doesn't.
 - Not on a host yet: ignored files copied into a new worktree (`.worktreeinclude`; a setup script can do it:
-  `cp "$LAKI_PROJECT_PATH/.env" .`), new files' lines in the diff size, and the agent skill (agents there have no
-  `laki`).
+  `cp "$LAKI_PROJECT_PATH/.env" .`), its submodules checked out (setup can: `git submodule update --init --recursive`),
+  new files' lines in the diff size, and the agent skill (agents there have no `laki`).
 
 ### Cloud workspaces
 

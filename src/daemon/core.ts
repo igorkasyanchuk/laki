@@ -16,6 +16,7 @@ import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
 import { ELICIT_HOOK_S, elicitDrop, elicitWait } from './elicit.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
+import { subsInit } from './submodules.ts'
 import { type AllowRule, allowRuleOf, alwaysAskOf, type Perm, permOf, rulePattern, sayable, TELL_WHY } from '../shared/ask.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -988,6 +989,7 @@ function projectView(p: Project, cfg?: ProjectConfig) {
     ...(pic && { picture: pic }),
     ...(h && { cfgWait: h }),
     ...(c.setup && { hasSetup: true }),
+    ...(!p.host && p.git !== false && existsSync(join(p.path, '.gitmodules')) && { hasSubmodules: true }),
     ...((b => b && { branchPrefix: b })(ownPrefix(p))),
     ...(c.prompts?.length && { repoTemplates: c.prompts }),
     ...(!p.host && (r => r && { github: true, ghRepo: r })(onGitHub(p.path))), ...(!p.host && !p.kind && !existsSync(p.path) && { gone: true }), // gone: folderMove.ts' card (folderGone's: a Terminals or Browsers project never)
@@ -1591,6 +1593,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       env: Object.keys(env).length ? env : undefined,
       mcp: (m => (setTimeout(() => mcpShareStop(), 0), m))(mcpOk(o.config.mcp, p.config?.mcp, MASK, ENV_KEY)), // its MCP servers (shared/mcp.ts): main.ts refuses them to agents and remote access; #5: a shared one changed: its process stops
       worktrees: typeof o.config.worktrees === 'string' && o.config.worktrees.trim() ? o.config.worktrees.trim().slice(0, 1000) : undefined,
+      submodules: o.config.submodules === false ? false : undefined, // its new worktrees' submodules checked out (subsInit): on unless false
       branchPrefix: typeof o.config.branchPrefix === 'string' && o.config.branchPrefix.trim() ? o.config.branchPrefix.trim().slice(0, 60) : undefined, // as typed; one git wouldn't take: Settings' (branchPrefix)
       pr: prAllowOk(o.config.pr),
       check: checkOk(o.config.check),
@@ -3245,6 +3248,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   step(`${ws.id}: ${ws.kind} at ${ws.path}${ws.branch ? `, branch ${ws.branch}` : ''}, port ${ws.port}`)
   if (ws.noSetup) step('setup: skipped') // no marker: its agents start at once
   const cause = { run: o.flow, hops: o.hops }
+  if (ws.kind === 'worktree' && !ws.host && ws.codespace === undefined && proj.config?.submodules !== false && existsSync(join(ws.path, '.gitmodules'))) await subsInit(proj, ws, step)
   if (cfg.setup && ws.kind === 'worktree' && !ws.noSetup) (step(`setup: ${cfg.setup}`), runSetup(ws, cfg.setup, by, cause))
   else if (ws.kind === 'worktree' && cfgWait(proj)) (ws.setupWait = true), save(), step(`setup: waits for you to trust ${proj.name}'s .laki.json`) // a skipped one's copy too
   try {
@@ -3702,7 +3706,7 @@ function archivedNow(ws: Workspace, o: GateOpts) {
 // unlinked or moved, git worktree repair; forget: archived as it is, the branch and a folder still there left alone
 // (imported: teardown and Disk's Tidy never remove it). git in the project's repo only, no hooks, no fsmonitor; an SSH
 // host's or a codespace's is found, not repaired
-const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
+export const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
 export async function wsRepair(o: { ws: string; how?: unknown } & GateOpts) {
   const w = findWs(o.ws)
   const b = w.host ? broken.get(w.id) : brokenOf(w)
