@@ -1,0 +1,143 @@
+### Scheduled tasks
+
+`schedule.ts` `scheduleSet`, `scheduleTick` (every 30 s), `runSchedule`; the rule comes from `shared/when.ts` `parseWhen`
+(a line of English to days of the week and minutes after midnight, in the Mac's time zone; `once` for
+`once`/`tomorrow`; a cron expression when the words don't read, `@…` always: `parseCron`, kept whole as the rule's
+`cron` (its fields as sets, `anyDay`/`anyWeekday` for cron's day-of-month OR day-of-week), `nextRun` day by day for 5
+years at most, `describe` in words, `minutesOn` the Calendar's day), kept with the text so "tomorrow" means the day it was saved; `nextRun` gives `next`; `stamp` fills `{{DD-MM-YY}}`-style
+dates (only braces of date tokens, any of them in any order; `MM` right after an hour is the minutes) in the name and
+prompt with the run's time; `fillTemplate` stamps a template's text the same way before its vars (a typed prompt isn't),
+and App's `runAction` an action's. A task with `widget` (`action`: one of its actions, the prompt its `$WIDGET_ARG`; none: a fetch; `widgetUseCheck` as it's
+saved, a per-workspace one needs one of the project's workspaces; not with `workflow`) is `widgets.ts` `widgetUse`: an
+on one only (off: a failed run), a fetch awaited (one already fetching: that one), an action's toast/modal broadcast as
+`widget-say`. A task with `workflow` (and `source`) starts that workflow instead
+(`flowHooks.start`/`find`, which workflow.ts sets: no import cycle) with the prompt as its task, trigger
+`schedule <id>`, skipped while its last run is live. A run (ws) makes a new workspace
+(`new`: `wsNew` with the preset, the prompt and the task's `base`: gone, `wsNew` refuses it, a failed run that says so;
+only on origin, `origin/<b>`; `wsTitle` names it, with the id's random tail when another workspace has that name; the task's `schedule` id marks
+it: the sidebar's clock),
+or a new session in the project's own folder (`local-new`: `wsNew` `local` + `another`, a local workspace beside the one
+it has, so each run is a sidebar row), or uses that folder (`local`: its local workspace, made by the first run), the
+same workspace (`same`: the first run's is `new`'s, kept as the task's `sameWs`; `sameOf` gone or archived, the next run
+makes another; another `ws` or project drops it) or a workspace (its id); in those last three, the prompt goes to the
+workspace's running agent of that preset (`send` whenIdle), else a new tab with it; `fresh` (Start fresh: only where a
+workspace is shared) always a new tab (`Tab.schedule`: its task), and `freshTidy` first closes this task's older ones past
+`keepTabs` (unset: `KEEP_TABS`, 3, the new one counted; 0: all), the oldest first, but never one you typed in, messaged
+or answered (core's `touched`: `Tab.userTouched`), one at work or asking, or one with a queue. Every run, or a missed one (more
+than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (the last 200; the view has 50). A tick moves
+every due task on before it runs any, so a slow worktree isn't started twice. Removing a project removes its tasks; a
+gone or archived workspace is a failed run.
+
+How a run ended (T1): a run that started an agent is `state: 'running'`; `runOutcomes` (main.ts, as the daemon starts:
+not as the module loads, load-order.test) adds to core's `turnEnds` (1.5 s later: its usage meter is read by then) and
+`turnWaits`; `runEnded` finds the run of that tab (`runOfTab`: its first day, `OUTCOME_MS`) and sets `state` (done,
+waiting, failed: an API error or a limit), `endedAt`, `said` (the answer's or question's first line, 200), `pr`
+(`prOf`), `tokens` and `cost` (`meterView`, with costs on), `diff` (`wsStat`), all at once. Each end again (resumed)
+updates it. A workflow's run (`flow`: its id) ends by workflow.ts' `finish` calling `scheduleFlowEnded`; an extension's
+is `done` or `failed` at once. `ranTold`: extensions' `schedule.done` (`task`, `state`, `said`, `pr`, `diff`, `cost`) on
+each, and as the state changes, by the task's `notify` (unset `needs`: waiting or failed; `always`: done too; `never`)
+a `scheduled` event (App: a notification and a toast, Open goes to its tab) and `flowPhone(…, 'Scheduled')` (not for
+a wait: its tab pushes that itself). ponytail: a waiting run's notification may come twice (its tab's and the task's).
+
+A run the Mac slept through (T2): `missed` (a due time over `MISSED_AFTER` late): a task that `catches` (`missed`, unset:
+`catchup` for a rule of at most 2 times a day, else `skip`) gets `catchup: { due, until }`: the latest occurrence before
+now, until `catchUntil` (minutes after midnight, that day's after the due time) or its next time; past it, or a `skip`
+task: a `missed:` run is logged. `catchTick` (each tick, after the due ones) runs the oldest one waiting
+(`runSchedule`'s `late`: *after wake (due 02:00): …*), one a tick, so several 30 s apart; one past its `until` is
+logged missed. `lowBattery` (pmset: discharging under 20%) holds it a tick; never in tests. ponytail: no per-task
+override of the battery rule yet.
+
+A run condition (T3, `onlyIf`, an agent's task only: a workflow or an extension decides for itself; Run now skips it):
+`onlyIfCheck` before anything starts: `commits` (the base, else `branches().main`, fetched; its head against
+`lastHead`, kept when a run starts an agent), `prs` (`gh pr list` once: `failing` checks, `review` REVIEW_REQUIRED and not
+a draft, `any`), `issues` (`gh issue list`, a `label`: created since the task's last run that started an agent), `cmd`
+(`/bin/sh -c` in the project's folder, 60 s: exit 0 runs; not a project on another machine, nor one whose
+`.laki.json` waits for trust (`cfgWait`): a failed run). A no is a run with `skipped`, `ok`, `what: skipped: …`, no
+workspace; the run's `{{check}}` in its prompt is the command's first line, the PRs' or issues' numbers, the head.
+main.ts refuses `onlyIf.cmd` from an agent (`agentNo`), and remote access can't `scheduleSet` at all. `limit` (`window`
+`5h` or `week`, `left` 1–99 %): the preset's account's window (`limitWindow`: `5-hour` or a quota source's `Session`; the
+plain `Weekly` before a model's own; past its reset, 0 used) through T6's `usageOf`; an agent not in `LIMIT_AGENTS` or
+no such window: it runs, `{{check}}` the % left. Too little: `wait`, its reset, when that's before `deadline` (else a
+skip): `again` (`why: 'limit'`) and a run `retry`, `what: waiting for the plan limit, until HH:MM`, ok, not a failure;
+the reset's run checks again and never waits twice (`o.again`: a skip then). ponytail: checked at the reset only (a
+window's use only grows until then). `test/schedule-events.test.ts`.
+
+On an event (T4, `trigger`: `ci.failed`, `pr.opened`, `pr.review`, `issue.opened`, `push`, `comment`, `webhook`; `branch`, `label`, `by`
+others|me, `gap` minutes, unset 30, `perDay`, unset 10; an agent's task only): no times (`when` '', an empty `rule`,
+no `next`). `webhook` (`hook`: one of `settings.inHooks` by name, `hookEvent` optional; any project, not only a GitHub
+one) isn't read: inbound.ts' `onRequest`, past the signature, replay and rate checks, calls `scheduleHook`, which runs
+each task on that hook (a project's hook: that project's tasks only; its event, when named) through `onEvent` (gap, runs
+a day) with its body (`HOOK_BODY` 8,000 characters) as `TaskEventIn.body`, fenced by `fillEvent` under `untrusted`
+(`{{event.body}}`: "(its body, below)"); `eventTick` leaves those tasks out. `eventTick` (3 minutes, slow while idle; `LAKI_EVENT_TICK_MS`; skipped while `quotaLow`, the PR scans'
+rule) reads each GitHub project once per kind a tick (an SSH host's too: `inbound.ts` `repoOf`, its origin read there and
+kept an hour, then gh from this Mac by that repo, `onRepo`: `-R o/r` or the API path's `{owner}/{repo}` filled, `cwd` the
+home folder; `git ls-remote` and the run's workspace there; `replyOn` the same way), its tasks sharing the answer (`ask`'s memo): `gh run
+list --branch` (completed failures by run id; a `pull_request` run on the branch is a fork's), `gh pr list` (opened: a
+number past `marks.pr`; reviewed: a PR's newest `latestReviews` past `marks.reviews`; `branch`: the PR's base), `gh
+issue list` (past `marks.issue`, `--label`), `git ls-remote origin` (`push`: the head past `marks.head`); `by` asks `gh
+api user` once; `comment` (`logins`, `word`, `reply`): `gh api repos/{owner}/{repo}/issues/comments` (issue and PR
+comments alike; past `marks.comment`, a created_at) and `…/pulls/comments` (review comments on a diff's lines, past
+`marks.reviewComment`), each `?since=<mark>&sort=created&direction=asc&per_page=100&page=n`, `COMMENT_PAGES` (5) at most a
+tick (more: the mark is the last read, the next tick goes on); no mark: the newest 100, only for the mark ('': none
+yet, all are new next time); review comments gh can't read (a token without pull requests) are logged, the issue
+comments read as before; each whose first line is `/laki` (and `word`:
+`commentSays`) by `gh api user`'s login or one of `logins`, then `gh pr view` (its title, branch and
+`isCrossRepository`: unread, held as a fork's) or `gh issue view` (its title) for it; `TaskEventIn.body` is the rest of
+the comment, `pr` set on a PR; a review comment's id is `review:<id>`, with `path` and `hunk` (its `diff_hunk`'s last
+`HUNK_MAX` characters), fenced by `fillEvent` under their own lines. Its run on a PR goes to the workspace linked to it, else a new one on its branch (wsNew
+`pr`), for `ws` new or same; `reply` sets the run's `reply` (the number), and `runEnded`'s first `done` posts its agent's
+last answer there (`replyOn`: `gh api …/issues/<n>/comments -f body=`, `redact`ed, 4,000 characters), once. main.ts'
+`agentNo` refuses an agent's `scheduleSet` that lists a login the task didn't have. A task's first read only sets `marks` and `seen`; a task on a project that isn't on GitHub (a host's: read at the tick) is
+refused. `onEvent`: once per id (`seen`, the last 50), the runs today first (held ones count: `perDay`), then a fork's
+is a `held` run (no workspace, a `scheduled` event once a gap at most; kept past the log's cap and the view's 50;
+`scheduleRelease`, the page's *Run it*, starts it in its place: yours only), then the gap since `last` (logged skips), then `runSchedule`'s `event`: its words before
+what it did (`r.event`), `fillEvent` (shared/fence.ts: `{{event.url}}`, `.number`, `.branch` inline when plain, the
+title fenced under `untrusted`'s line, never inline; none named: *What started it: …* appended) and a PR's event's
+workspace linked to it (wsNew `linked`, guessed); no other PR is guessed from the prompt (wsNew `outside`: the title may name any). ponytail: an incoming webhook doesn't feed them yet; an SSH host's
+project isn't read.
+
+A run's workspaces (T5, `ws: new` only): after a run starts, `keepTidy` archives the task's run workspaces past `keep`
+(unset 5, 0 all), oldest first, only when nothing is lost: wsArchive's `ifClean` (R1), no open PR, not pinned, no
+agent running or waiting; one tidy at a time per task (`tidying`); the rest are counted in `kept` (the row's *2 older runs kept: they have work*). `emptyGone`
+(unset: on): a run whose agent ended `done` with no diff against its base, nothing uncommitted and no PR (its stat read
+fresh: `wsStat`'s `fresh`) is archived then, and its log entry says so. Archive only: the branch and Restore stay.
+
+A failed run (T6, `settle`, not Run now's): a transient one (`TRANSIENT`: the network, a fetch, a lock, busy) gets
+`again: { at: +5 min }` and `retry` on its entry, run by `scheduleTick` (*tried again: …*) once: a second failure
+counts. At its agent's plan limit (`limitOf`: claude's, codex's usage at or past `usageAt`, `resetOf`'s reset) a run
+waits for the reset (`again`, why `limit`: *its plan limit reset: …*) if that's before its `deadline` (its next time,
+that day's `catchUntil`), else *skipped: plan limit*. `fails` counts failed runs in a row (a failed start, an agent that
+ended on an error, a workflow run that failed; a wait, a plan limit's end, a skip and Run now don't; `done` resets it); at 3 the task is off
+with `pausedWhy` and `pausedField` (`fieldOf`: base, ws, preset, widget, workflow), a `scheduled` event and a phone push
+once. The page shows it on top with *Fix*: its form, at that field. An edit that leaves it on clears them.
+
+A run's time limit and the runs going at once (T8, `timeTick` and `lineTick`, each `scheduleTick` before the due
+ones): an agent run's `spent` is its agent's working time, sampled (`sample`, at `clock`) only while its tab is
+`running` (a wait for you isn't counted; a step over `STEP`, 2 min, is the Mac asleep, not counted either). Past its
+task's `maxMinutes` (unset: `settings.scheduleMaxMinutes`, else 60; 0 none, never an agent's to set: `agentNo`, as both
+settings are `AGENT_SETTINGS_NO`; not a workflow's, which has its budget, nor an extension's) its turn gets Esc, as Stop does (the chat stays: a prompt goes on in it; a wait isn't Esc'd, Esc would
+answer it), the run is `stopped`, *time limit 45 min* its `said`, told as a failure is (`ranTold`'s `limit`: Tell me's
+needs too), and `runEnded` leaves a stopped run as it is. `settings.scheduleAtOnce` (unset 2; 0 no cap; a bad value: the
+default, `count`) caps the runs going (`holds`: running, in its first day, its tab still there and not idle after it
+was seen working, an Esc by hand; a workflow's until it ends; `begun`: starts under way); a due one over it waits
+(`queued`, its due time, the page's *waits its turn*), oldest first, started by `lineTick` (each tick, and `lineNext`
+as a run ends: `runEnded` but a wait, `scheduleFlowEnded`, a time limit) with *waited its turn (due 02:00): …*. One
+still waiting at its task's next time: a *skipped: queue* entry at its due time, and the new one waits instead. Off or
+archived: its place goes. Run now, a retry and a catch-up don't wait; an extension's fetch isn't counted. The form's
+clock chip sets the task's limit and, below it, every task's and how many at once (`SchedulesApi.settings`).
+
+After another task (T9, `after: { task, when, perDay }`, instead of times or an event: `when` '', an empty `rule`, no
+`next`; `afterOf` as it's saved: the task there, not itself, in its project, not archived, no loop (the chain above it,
+walked), `CHAIN_MAX` 5 with the chain below it (`below`); `when: "after <name>"` is when.ts' `parseAfter`, the name or id
+found among the project's tasks). `afterEnded(r)` as a run ends: `runEnded` (done, failed: not a wait), `timeTick`'s
+stopped, `scheduleFlowEnded`, an extension's run, a failed start with no retry waiting (`settle`'s `again` is not an
+end); each task after it that's on (`done`: only a run that ended done; `any`: however) once per run (`afterRun`, the
+run's id, set before it starts: a resumed turn's end again doesn't start it twice), `afterGo`: `perDay` (unset
+`EVENT_DAY`, 10) by its runs today with `after`, a skipped one logged; then the queue (`full`, `inLine`, one waiting
+skipped as the queue's are) or `runSchedule` with *after Nightly deps (done):* before what it did. Only if, its plan
+limit, its time limit, retries: as any run. `ws: 'parent'` (after only, an agent's task): `parentWs`, the workspace of
+the run in `afterRun`, its agent there told (`send` whenIdle), as a workspace it shares. Deleting or archiving a task
+others run after throws unless `dependents: 'off'` (the page asks; the CLI's `--force`): `orphans` turns them off with
+`pausedWhy` and `pausedField: 'after'` (Fix, at its chip). The page shows them under that task (`under`, a step in:
+`.sched-deps`), *after done* / *after any*; the Calendar on that chain's first timed task's days (`afterOccurrences`,
+`untimed`).

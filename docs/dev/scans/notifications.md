@@ -1,0 +1,212 @@
+### Notifications
+
+Out loud (Settings › Voice › *Speak asks*, *Speak when done*: `voice.speakAsks`, `voice.speakDone`, the user's alone:
+`voice` is in gates.ts' AGENT_SETTINGS_NO): a waiting turn's or a finished one's notification (useDaemon's `spoken`)
+carries `shared/speak.ts` `spokenNote`'s sentence, "<workspace> asks: <first sentence>" through `speakable` (no code,
+links, paths, secrets.ts' shapes), cut at `SPOKEN_WORDS` (20); none in Quiet (api.ts' `quiet` drops it too), Recording
+mode, for a private workspace (its own or its project's), or for a tab in view in the focused window. Main's `notify`
+sends it back to the app window (`speak`) unless the talk pill is open; renderer `say.ts` reads it (`utter`: the
+talk pill's voice pick), two at most waiting (the older dropped), Esc or the talk key (main's `talk`: `speak` '') stops it.
+Unit test: test/speak.test.ts.
+
+The renderer posts them (`turn` events, App.tsx): off when `settings.notify === false`, per kind
+`settings.notifyOn[waiting|done|limit] === false`, or a muted workspace or tab (`muted`, ⋯ and right-click menus).
+Mute project (`project.muted`, projectSet's, the user's: AGENT_NO): core's `wsView` gives each of its workspaces
+`muted` and `mutedBy: 'project'`, so every check of a workspace's `muted` (the notify, the counts, the tray, cards) holds
+for ones made later too; phone.ts' `mutedWs` reads the project for pushes. Its workspaces' menu offers *Unmute its project*.
+T16's one-time bell (`tab.bell`, `tabBell`: the user's or a phone's, AGENT_NO; a workspace's sets its running agents',
+none running: its first agent's) rings once at its next ask (`told`), turn end, failure or limit (the `idle` case), or,
+when a Done check follows, at the check's end (verify.ts `say`; a failed check leaves it set): core's `ring` clears it
+and the event carries `bell`, which the app tells as an important workspace's (a card, its answers) whatever `notify`,
+`notifyOn` and a mute say, and `phone(…, bell)` pushes whatever the webhook's `waiting` and `done` say. Do not disturb
+holds it (`ring` returns false, the bell stays); Recording mode's hidden workspaces stay quiet (QUIET, `hidden`).
+`settings.notifySound` (a macOS sound's name, `none`, unset: the default) goes to main's `Notification`, a waiting
+turn's `needsSound` instead when set (Settings' *Needs you sound*, unset: *Same as finished*). A waiting
+turn is posted 800 ms later (its menu is often drawn after the hook; none if it isn't waiting by then), with an action
+per choice of the tab's `ask` (`NotifyAction`: `n` and `label`, main calls `answer` with both), else, when its text
+says "permission", *Allow* / *Deny* (`pick` first / last); none when its body (a permission ask's command) is past
+`NOTE_MAX`, 200 characters (text.ts `noteCut`: cut with …, as every notification's body is), or holds a bidi or
+character you'd not see (`noteWhole`: types.ts' `HIDDEN`, cmdAsk's rule: macOS draws U+202E and the like, so what you
+read isn't what runs; a no-break space, a line separator, a zero-width one): a Yes
+would approve a command you can't see as it is; an extension agent's tool ask, the same: no *Allow* then.
+
+U15, macOS's own touches: a waiting turn with neither a menu nor "permission" (a free-text question) gets
+`{ reply: true }` instead: main's `Notification` has `hasReply` (no button), its `reply` event sends the text through
+the daemon's `send` (as typed in the window: its rules, the policy; empty: nothing), then drops that tab's card on
+screen. The Dock's progress bar: App's `dockProgress` (shared/tray.ts: a running `ship` tab, its `progress.pct` else
+unknown; a running workflow, `FlowView.steps` and the blocks in `visits`; their mean, `2` unknown, `-1` none) rides the
+`badge` IPC, main's `setProgressBar` only when it changes (`barWas`). *Bounce the Dock icon* (`settings.dockBounce`, on
+unless false; Settings › Notifications): `bounceOf` (a workspace waiting the view before didn't: muted, archived and Do
+not disturb's non-important ones aside; the first view never), then main's `dock-bounce` (`from(e)`, Laki not focused:
+`app.dock.bounce('informational')`, never critical). *Share…* (a PR's ⋯, a shared tab's *Shared live view*): main's
+`share-menu` (`from(e)`, a website's link) pops `ShareMenu` at the pointer; off macOS there's no item, Copy link stays.
+
+Cards on screen: what's marked important notifies as a card instead, its `notify` carrying `card`: a workspace's
+(`important`, wsSet; ⋯ › Workspace) turns (`ask` and the ask's `diff` while waiting; `tone` ok for a finish, bad for a
+limit or a check that's over to you), a timer's end (`Timer.important`, in place of the dialog), a reminder
+(`Reminder.important`, on its `reminder` event; it rings even with notifications off). Main's `addCard` shows it
+instead of a `Notification` (its sound through `afplay`, Glass by default): `cardWin`, a panel (`floatOpts`) at the
+`screen-saver` level on every Space and over full-screen apps, at the bottom right of the work area of the screen the
+pointer was on as the first came (`cardAt`, kept while it shows), sized by its page (ask.html, ask.ts: `ask-size`). A
+card per `key` (a tab's: its newer ask or finish replaces it; else its own), the newest on top, 20 at most; `ask-act`
+answers its menu as the notification would (`answer`, its n and label: refused once the menu changed, then said on the
+card), `ask-open` shows its tab (or Laki), `ask-close` and `ask-close-all` drop them; App sends the tabs that wait
+(`asking`, once there's a view), and an ask whose tab no longer waits goes. An extension's tool ask stays a
+notification.
+
+A plan limit nearly used (`notifyOn.usage`, on unless false; Settings › General's *Plan limit at*, `settings.usageAt`:
+75, 90, 95, unset `USAGE_AT` 90): App's `limits`, the ring's `load` (Usage.tsx asks each minute), runs `text.ts`
+`limitsCrossed`: a window (agent, account, label; a `note` one isn't a limit, one past its reset is at 0) at it now and
+below it at the last reading (`limitsSeen`; none, as the app opens: past it counts), not told for this reset
+(`laki.limitsTold`: each window's `resets` as said, within an hour the same); `limitText` says it, the account named when
+the agent has several; a toast, and a notification unless the window has the focus or `notify` is false. ponytail: only
+while the app is open with the ring on screen (not a Browsers page); the daemon doesn't watch usage itself.
+
+Phone pushes are the daemon's (`push.ts`, `phone.ts` `phone`), so they go with the app closed: `settings.webhook` (`url`,
+`format` ntfy/slack/json/webpush, `waiting` unset on, `done` unset off) and Telegram (below), each by its own When
+(`phone.ts` `to`; `send` makes one nonce for both, buttons only where taps come back) on a `turn` that waits or is done, and on
+`overToYou`; once per state change of a tab (`pushed`, cleared when `view()` sees it running), never muted. At the Mac
+(#1: `presenceSet`, main's `presence` every 15 s and on lock/unlock: the system's idle seconds and the lock; `atMac`:
+unlocked, input in the last `settings.pushIdle` s (120), heard from in the last minute) and `pushAtMac` not `push`, a done
+turn isn't pushed and a wait goes only after `pushAfter` s (90) if it still waits and is still the tab's latest (`waits`,
+numbered from one count; the latest's timer takes its entry out); a bell goes anyway. A wait goes 800 ms
+later with `askOf`'s choices as lines (JSON: `options`; `webhook.detail` `titles`: `pushRequest` drops the question,
+choices and nonce, Settings' *What it sends*, L8); with `webhook.answer` (Settings' *Answer from the phone*,
+off by default) a `nonce` per push: Telegram's `inline_keyboard` (`callback_data` `nonce:n`) and ntfy's JSON publish
+to the server's root with `http` actions (3 at most) posting `nonce:n:sig` (`push.ts` `tapSig`: an HMAC of the
+nonce and choice with `<data>/tap-key`, 0600; `replies` drops a tap without it) to `ntfyReplies` (`<topic URL>-<replyTopic>`,
+the random part Settings makes). `types.ts` `answerOk`: ntfy answers need the server not to be ntfy.sh or the URL to
+carry `auth` (a public topic: anyone reads the nonces); `settingsSet` refuses another (`ANSWER_WHY`), `load` turned an old
+one off once (`webhook.answerOff`, Settings' note). `awaiting` keeps each nonce with the tab and its choices; while any is there,
+`phoneTick` (every 5 s while a webhook's ask waits, `awaiting`'s `hook`; the API's for tests) runs `push.ts` `replies`
+(ntfy's `/json?poll=1&since=`) and answers a tap whose
+nonce is waiting and whose tab still shows the same choices (`answer` with `label`); a nonce goes as it's used, when
+its tab stops waiting, or after a day (`prune`, also run by core's `changed()` as the view changes); none left: the timer stops. ntfy gets a
+`Title` header (RFC 2047 past ASCII) and the question as the body; Slack its text escaped; JSON `{event, workspace, tab,
+agent, message, ts}`. `https://` only (plain `http://` to localhost: tests' server; Settings flags another). 5 s timeout, a failure logged. `webhookTest` is Settings' *Send test* (answered, not logged).
+A workflow's waits (workflow.ts' `ask` and `unsure`: Ask you, confirm, stuck, a decision; not an agent's ask, its tab
+pushed) are `flowAsk(run, question, options, show)`: a `waiting` push titled *Workflow <name> in <ws> asks you*
+(`webhook.waiting`, a muted workspace's none), the question and `show` in 500 characters, `{ n: i + 1, label }`, and a
+nonce (`nonceFor`, the tab's rule) kept in `awaiting` as `flow` (the run) with its options' JSON; `phoneTick` (`stillAsks`)
+drops it once `flowHooks.waitKey(id)` (the run's wait's options, none past it) isn't that, and a tap is
+`flowHooks.answer({ id, n: n - 1 })` (`flowAnswer`). Past 3 choices ntfy's actions are the first 2 taps and a `view`
+*More (n)…* to `phone.ts` `remotePage` (main.ts: remote access's origin while it runs and isn't open to anyone with the
+link; never its token, key or PIN), else the first 3; every choice is in the text either way. Tested in `test/push.test.ts`.
+
+Telegram (Settings › Telegram, `telegram.ts`; `state.telegram`, the view's `telegram` by `tgView`: no token, no code, no
+ids; `keyed`: a token is kept, so a view or a push never reads the key store) is your own bot, paired with one user in its private chat. The token: `telegramSet { token }` checks it with
+`getMe` (BotFullInfo: `username`, `has_topics_enabled`), keeps it by `keychain.ts` `keyWrite('telegram', <data>/telegram-token)`
+(the Keychain, else that 0600 file), never in state.json, the view, a log or an error (`scrub`: a URL holds it, `TOKEN`'s
+shape is masked anywhere); another bot's token unpairs. Pairing: `telegramPair` makes a code (16 random bytes, base64url:
+22 characters of a start parameter's 64) for `LAKI_TG_PAIR_MS` (10 minutes), answers `{ link: t.me/<bot>?start=<code>,
+until }` (the window's QR; the view says only `pairing: until`); the first `/start <code>` from a private chat
+(`chat.id === from.id`), compared in constant time, pairs that user at `answer` and uses the code; anything else from
+anyone else is ignored without a word (`ignore`: a log line a minute). The long poll (`loop`): one `getUpdates`
+(`timeout` 50, `allowed_updates` message and callback_query) at a time with its own `AbortController`, run while a code
+waits or it's paired, on and at answer or control (`wanted`, `sync` as any of that changes; never at notify); network
+errors back off 1 s to 60 s (one log line until it works), a 429 waits `retry_after`, a 409 (another reader, or a
+webhook on the bot) stops with a notice to use a bot only for Laki and touches nothing of the other's, a 401 turns it
+off with a notice; `telegramSet { off: false }` tries again. A message older than 2 minutes (`date`) is dropped with
+*Laki was off*; a callback has no date, so after a gap of 2 minutes (`lastOk`) what waited is read at once
+(`timeout: 0`, `behind`, until a batch isn't 100 full) and its taps dropped (*too old*); a long poll's then are fresh.
+Unpair, another person or another bot: `phone.ts` `tgDrop` forgets the asks' Telegram message ids. A tap on an ask that
+moved on edits its message too. A new workspace's prompt with a `!` line is refused from Telegram and remote access's
+answer level (`newOk`, as `sendOk`). Out: `out`, one call at a time, `LAKI_TG_GAP_MS` (1 s) apart, a 429 waited out once. A push (`tgPush`) is HTML
+(`tgHtml`: the title bold, every value escaped by `esc`, secrets' shapes by `redact`, over 300 characters folded in a
+`blockquote expandable`), `disable_notification` when done, `link_preview_options` off, a button per choice
+(`callback_data` `nonce:n`, unsigned: only the paired user's private chat counts) at answer and up unless titles only; its
+`message_id` stays with the nonce (`awaiting`'s `msg`), and as it goes (`gone`) `tgDone` edits it
+(`editMessageText` with an empty `inline_keyboard`) to say *Picked: …* or *Answered on the Mac, or it moved on*. A tap
+from the paired user (level answer and up, and on) is `takeTap(tap, true)`: an agent's ask only (a workflow's ask goes
+to Telegram as text, no buttons: its confirm may merge; remote access's Keep never), counted in the minute's limit and
+logged, its callback answered with what it did; with no buttons a push lists its choices as lines; a batch
+stops as its loop is aborted (the next loop reads the rest from the offset, never twice). Pairing another person
+starts at answer and forgets the old chat's messages (`forget`, as Unpair and a new bot do). Remote access's link
+(`phoneRemote`: its token and key) never goes to Telegram. P2: each push's
+`message_id` → its tab (`remember`, the newest 500 in `<data>/telegram-msgs.json`, 0600, so it outlives a restart); a
+message that replies to one (`reply_to_message`; not a workspace Recording mode hides) goes there (`deliver`; a slash
+in a reply or a topic is a command only when it's a known one: a path is words): a waiting ask's choice when the text is its
+number or its words, only in a reply to that ask's own push (`askOfMsg`: a "yes" to an older one is words, never an
+Allow; `answer` with `label`, its push then *Picked*), else `send` with `whenIdle` (and *Queued* when an ask waits), a 👍
+(`setMessageReaction`, refused quietly) its receipt, a failure said back (*Not sent: …*); a photo (its biggest size) or a
+document: `getFile`, then `/file/bot<token>/<path>` read up to 20 MB (`readCapped`) into core's `imageSave` or `fileSave`,
+its path after the caption. 🤖 Laki AI (`focus` `@ai`: `/ai [question]`, the projects view's button, `nav:a`; *Where
+should this go?*'s `nav:ta`): `askAi`/`aiGo` hand the words (a photo as `images`) to main.ts' `tgHooks.ai`, aiAsk in the
+AI page's chat with `AI_WHERE` as its context and `act` as its rpc, so each tool call is the chat's (TELEGRAM_OK at its
+level, the limits, What Telegram did); `sendChatAction` typing every 4.5 s, the answer as `mdToTg` (3,500 characters,
+redacted); one ask at a time; its `laki_ask` (`aiQuestion`, TELEGRAM_OK at answer, never one with an `act`: main.ts'
+`TG_SAYS`) as a button per answer (`tgHooks.aiAsked`: the chat's open plain question once its turn ends), a tap
+(`nav:q:<id>:<n>`) its pick through `tgHooks.aiPick` (`aiAnswer`, with `AI_WHERE`), the question edited to say it. Its backend: types.ts `tgBackend` (settings `tgAi`, Settings › AI › From Telegram; the
+user's: AGENT_SETTINGS_NO, REMOTE_KEYS): main.ts marks Telegram's rpc (`tgRpcs`, ai.ts), and aiAsk (its queue and
+aiPick's too) takes it over the Mac's, `Opts.backend` to `target`; none (the Mac's claude or codex, tgAi unset) refused
+(`aiNo`: their Read and laki mcp act as you), `mac` (a typed FULL ACCESS) runs them anyway; refused with Titles only. A message that replies to nothing and isn't in a topic: a pending ➕ New task's (`newIn`, 10
+minutes: `started`, `wsNew` then talked to), else the workspace you talk to (`state.telegram.focus`: a card's 💬 Talk
+here, `/talk <workspace>`; `/talk off`; gone with the workspace, Unpair or another bot), else *Where should this go?*
+(`whereTo`: the words kept 10 minutes under a key, `pend`; a button per agent's workspace, the newest six, and at
+Control ➕ New in each project: `nav:to` sends and talks there, `nav:mk` starts one; refused after a gap). Buttons
+(`/menu`, `/help`'s 📂 Projects; `nav:` callbacks, never an ask's `nonce:n`; a workspace named by `wsWords`, shared:
+its name, else its id's words, which `/screen`, `/diff` and `/talk` take too, before an id, `wsIs`; its pushes too,
+`/find <words> [page]`'s hits (`sayFind`: `chatSearch` through TELEGRAM_OK, 5 a page, Titles only names and dates
+alone; *Show more*, `nav:f:<key>`, `findMore`: about 15 lines of its tab's `chatRead` around the hit's words),
+`tgHtml`, while a webhook's JSON keeps the id): `projectsView` › `projectView` (a page of
+`PAGE` 8, ◀ ▶) › `wsView` (its agents' state, a waiting one's ask, the last thing its agent said by `chatRead` as
+Markdown, unless titles only; 💬 Talk here, 📺 Screen, 📝 Diff (`screenOf`, `diffOf`, /screen's and /diff's too; a
+screen through `tgmd.ts` `tgScreen`: no rule lines, trailing spaces or runs of blank lines, as a bot sets no font size), ⬆ ⬇
+the workspace before or after, ⬅ its project; at Control ⏹ Stop while an agent's turn runs (`nav:x`, `stopIn`:
+`stopAll` with its tab, each one under way) and 🔀 Merge #n on a green PR (`greenPr`: open, no draft, checks passed,
+GitHub's `ready`, no conflict, not GitLab's nor a fork's): `nav:m1` edits the card into what it merges with ✅ Merge #n
+(`nav:m2:<key>:<n>`, refused once the PR isn't that one or isn't green) and Cancel, then `prAct` merge), each edited in place (`editMessageText`; *not modified* ignored); a
+button names a project or workspace by a short key (`kOf`, `nav:<kind>:<key>`, under Telegram's 64 bytes), one from
+before a restart says to open /menu again. A voice note or audio (`heard`): `getFile`, through `ffmpeg` to 16 kHz WAV
+when this Mac has it (`LAKI_FFMPEG`: tests' none), else as it came (`format` ogg), then `voiceText` (Settings › Voice's
+cloud, OpenRouter's key), its words shown back (🎙) and routed as typed. An agent's words (a push's body, a card's last
+reply) go as Markdown (`shared/tgmd.ts` `mdToTg`: code, bold, italic, struck, links, headings, lists, quotes; the rest
+escaped; a body with code or a quote isn't folded, as a blockquote can't hold them); Telegram refusing the tags (*can't
+parse entities*) gets the same words plain (`out`'s `plainOf`). Every action goes through `tgHooks.call`
+(main.ts): only `gates.ts` `TELEGRAM_OK`'s methods at their level, with `TG_SAYS`' checks (`stopAll` with a tab, never
+every turn; `prAct`'s merge only, no force; `aiQuestion` without an act), else `ANSWER`'s of what they say (`sendOk`: an
+agent tab's, the whole message, never a `!` line; `answer` without `say`), then as the user's call. A done push to
+Telegram carries the turn's last line and the workspace's diff (`files.ts` `stats`: `+add −del · n files`). P3: the
+commands (`COMMANDS`, `setMyCommands` with a `chat` scope as it pairs and as the level changes: the level's only):
+`/status` (`state`: Needs you, Working, Done, each with its agent tabs; a waiting one's ask, `redact`ed, unless titles
+only), `/screen` and `/diff` (the tab a reply's push was about, else the named workspace's first agent tab, `tabFor`;
+none with titles only; `<pre>`, the last 3,500 characters, `redact`ed), `/quiet` (`dndSet`), `/new <project> <task>`
+(`wsNew`, control only); `/start` and `/help` list them. Recording mode (`phone.ts` `hidden`) keeps a private workspace
+and project out of each. `act` spends trusted clients' limits (`clients.ts` `LIMITS`, `LAKI_TG_LIMITS` for tests): `send`
+and `answer` a sliding minute, `wsNew` a sliding hour; and logs each action or refusal (`remoteLog.ts`' `activity`,
+`<data>/telegram-log.jsonl`; reads not; `telegramLog`, Settings › Telegram › *What Telegram did*), with pairing, Unpair,
+a level and a stop. P4: topics (`state.telegram.topics`, off by default; `telegramSet { topics: true }` asks `getMe` again
+and refuses until the bot's `has_topics_enabled`, BotFather's switch): a workspace's first push makes its topic in the
+private chat (`threadOf`: `createForumTopic`, its name, one of the six icon colors by its id; one at a time per
+workspace, `making`), kept in `threads` (ws → `message_thread_id`); its pushes go there (`message_thread_id`), answers
+to a message in a topic go in it (`sayIn`); words in a topic that reply to nothing go to that workspace's first agent tab
+(`wsOfThread`), and `/screen` or `/diff` there with no name are that workspace's; `dropWs` (core) deletes it
+(`tgWsGone`: `deleteForumTopic`). Telegram refusing to make one (a 400 or 403) turns topics off with a notice; offline
+or busy, only that push goes to the chat. A topic deleted in Telegram (`sendMessage`'s "thread not found") is forgotten
+and made again for that push. A reply picks a choice only when it answers that ask's own push (`askOfMsg`: its
+`awaiting` entry, `tg` where Telegram's push had buttons) with the same menu still on screen (its `key`), and not with
+titles only; a tap neither. A token gone from the key store (a backup from another Mac) stops the poll with a notice
+and Try again. Unpair, or another person pairing, deletes the old chat's menu (`deleteMyCommands`). Remote access's Keep
+never goes there (`tgTaps: false`). Migration (`tgMigrate`, core's `load`): a `settings.webhook` of the old `telegram`
+format: its token to the key store, the webhook gone from state.json; a positive `chat_id` (a private chat: its user's)
+paired at answer with its When, a group's (or a URL with no token of a bot's shape) only a notice; saved at once (the
+token off the disk's state.json); `tgStart` names the bot (`getMe`; offline: again as the poll first works) and sets
+the menu; `settingsSet` refuses the format. `telegramSet`,
+`telegramPair`, `telegramTest` are the user's: AGENT_NO, REMOTE_NO, ANSWER_NO, no client's scope. `LAKI_TELEGRAM_API`:
+tests' fake Bot API (localhost only). Tested in `test/telegram.test.ts`.
+
+Archive on merge (`archiveMerged`, after `autoPR` in `scanPR`; `settings.archiveMerged`, off by default): a worktree
+whose PR is MERGED, with no tracked tab other than idle, `rev-list <head>..HEAD` 0 and `wsArchive` `ifClean` (status,
+uncommitted work in a submodule, ignored files of its own: `unsaved`, `docs/dev/api.md`; the log names which); once per
+PR (`autoArchived`: an Undo stays). It broadcasts `archived`, which App toasts with Undo (`wsRestore`); a merged PR's
+row says *merged* while the setting is on.
+
+A turn running long (`turns.ts` `longTurnTick`, 60 s, `settings.longTurn` minutes): only ticks where the tab is `running` and not at a limit add up, each at most `LONG_GAP` (a Mac asleep); once per turn the `long` event (Open, Stop: main's `stop` action, `longStop`: its Esc through `input`, only while that turn runs and asks nothing), `phoneLong` (no Stop on a phone; Do not disturb holds it, as it does a workflow's pushes: `phone.ts` `quiet`, only an important workspace's ask goes) and `turn.long`.
+
+How long a turn usually takes (`core.ts` `turnTook`, `shared/nextStep.ts` `usual`): `turn` times each turn by its hooks'
+`at` (else the daemon's clock): `turnFrom` at its prompt (or its first hook), an ask's wait (`waitFrom` to the next
+`running`) added to `waited`; a clean end (not failed, not a limit, not `interrupted`) keeps `now − turnFrom − waited`
+in `state.turnTimes[project\tprofile]` when 20 s or more, the newest 20. A `running` tracked tab's view gets `usual`:
+their median once 5 are kept. The tab's tooltip and the sidebar's peek card say *4 min · usually 6*; past twice it and
+5 minutes (`overUsual`) its timer turns the waiting color, nothing more (`longTurn` stays the only notice). Shells and
+agents without turn hooks have none.
