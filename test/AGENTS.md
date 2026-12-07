@@ -32,9 +32,10 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
     connected window; both limits are multiplied by `SLOW`: `LAKI_TEST_SLOW=2`, else from the load as the file
     starts (1 to 3); `sleep` is as written. A timeout says what it waited for and the multiplier.
   - A file's tests run one after another, the files 4 at a time, the longest first (scripts/test-order.ts): keep a
-    file under a minute of a full run (test:report's medians; `ai`, `agents`, `workflow-runs`, `pr`, `restart` and
-    `worktrees` about one), else split it by topic as `daemon` was (`agents`, `presets`, `restart`, `worktrees`), and
-    `api` (`api-remote`, `api-workspaces`) and `cli` (`cli-tools`), or it's the run's tail.
+    file under a minute of a full run (test:report's medians; `ai`, `pr`, `restart` and `worktrees` about one), else
+    split it by topic as `daemon` was (`agents`, `presets`, `restart`, `worktrees`), `api` (`api-remote`,
+    `api-workspaces`), `cli` (`cli-tools`), `agents` (`agents-agy`) and `workflow-runs` (`workflow-where`), or it's
+    the run's tail.
 - **Trying the UI in a browser**:
   1. `npm run demo -- /tmp/laki-x` builds a temp world (a repo, 3 workspaces, fake agents; `LAKI_DEMO_MANY=30`: 30) and a daemon
      that accepts the dev origin. It prints a URL with the port and token in the hash. To try Expose to the

@@ -320,7 +320,8 @@ field; the head's ⋯ (and a row's on the index): *Make a copy*, *Delete* (no as
 the one into the working block while it runs (`.wf-e.live` flowing, an `animateMotion` dot), the working block's gear badge
 (`.wf-gear`) and shimmer; reduced motion: none; the ask, decisions, state; `RunLog`: the whole log, details folded, a filter; `flowGet` again as the view's
 entry moves, every 3 s while the log shows). The CLI's `laki flow`. Tested in `test/workflow.test.ts` (the model, the file, the
-blocks), `workflow-runs`, `workflow-agents` and `workflow-events`.
+blocks), `workflow-runs`, `workflow-where` (the queue, at once, a workspace you have, your tab, an SSH host), `workflow-agents` and
+`workflow-events`.
 Events from outside (`inbound.ts`): `issue.labeled` (`issueTick`, every `LAKI_ISSUE_TICK_MS` or 60 s, slow while idle,
 only while `listened` (an extension that's on, or `eventHooks.listens`: a workflow's `on:`) and the GraphQL quota isn't
 low (pr.ts `quotaLow`): `gh api -i repos/{o}/{r}/issues/events?per_page=50` with `If-None-Match`, a 304 nothing (an SSH
@@ -403,7 +404,7 @@ one that can't be is the run's pause, *<host> isn't reachable (why): Try again o
 run (`stuck`). The script's first line says its process group there (`__LAKI_PGID__<n>`, `ps -o pgid=`; out of the
 output: `linesOf`), and Stop, a timeout or a parallel's end ends that group over the host's connection (`kill`: `kill -s
 TERM -- -<n>`, then KILL 3 s later, by `sh -s` there), then the ssh here. A save block's `from` is this Mac's only.
-`test/inbound.test.ts`, `test/workflow-runs.test.ts` (fakes/ssh's `FAKE_SSH_SESSION`: the command in a group of its own).
+`test/inbound.test.ts`, `test/workflow-where.test.ts` (fakes/ssh's `FAKE_SSH_SESSION`: the command in a group of its own).
 ponytail: no fetch/for-each/judge blocks or schedules yet; a run command on a host that leaves its group (setsid, a daemon) runs on after Stop; a resume that fails after
 `RESUMED` went (core drops the chat within `RESUME_FAIL`) is a closed tab, the block's error way.
 
