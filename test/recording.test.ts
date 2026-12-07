@@ -74,7 +74,7 @@ test("Recording mode: a private workspace's files, database, commits, artifacts 
   const tabB = (await until(() => rig.tab(b.id), "b's agent")).id
   const from = { ws: a.id, tab: tabA }
   const reads = (ws: string): [string, object][] => [['fileRead', { ws, path: 'README.md' }], ['dbRead', { ws, path: 'x.db' }], ['commits', { ws }], ['artifactList', { ws }], ['files', { ws }], ['fileSearch', { ws, q: 'x' }], ['blame', { ws, path: 'README.md' }],
-    ['sourceGuess', { ws, words: ['README'] }], ['wsPeek', { id: ws }], ['wsStat', { ws }], ['overlapCheck', { ws }], ['prLog', { ws, job: '1' }], ['fileWeb', { ws, path: 'README.md' }], ['logs', { key: `ws:${ws}` }]]
+    ['sourceGuess', { ws, words: ['README'] }], ['wsPeek', { id: ws }], ['wsStat', { ws }], ['splitPlan', { ws }], ['overlapCheck', { ws }], ['prLog', { ws, job: '1' }], ['fileWeb', { ws, path: 'README.md' }], ['logs', { key: `ws:${ws}` }]]
   // not private: S16's refusal, which names it as another workspace's
   await assert.rejects(rig.rpc('fileRead', { ws: b.id, path: 'README.md', from }), /its own workspace's files/)
   await rig.rpc('wsSet', { id: b.id, private: true })

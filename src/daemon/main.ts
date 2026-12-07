@@ -300,6 +300,7 @@ const api = {
   wsPeek: (p: { id: string }) => core.wsPeek(p.id), // what Delete would take with it (the app's question)
   overlapCheck: (p: { ws?: unknown; from?: unknown }) => filesMod.overlapCheck(String(p.ws ?? '')).then(cs => (me => (me ? cs.filter(c => !c.ws || c.ws === me || !(w => w && phoneMod.hidden(w))(core.state.workspaces.find(w => w.id === c.ws))) : cs))(core.agentCaller(p.from))), // the workspace menu's Check overlaps: one worktree's now, the radar on or off (an agent's: Recording mode's hidden ones left out)
   wsStat: (p: In<typeof filesMod.wsStat>) => filesMod.wsStat(p), // a row's hover card: its diff's size now
+  splitPlan: (p: In<typeof filesMod.splitPlan>) => filesMod.splitPlan(p), // X9: laki split --dry: its diff as layers, a plan only
   wsArchive: p => core.wsArchive(p.id, { ifClean: !!p.ifClean || !!core.agentCaller(p.from), force: p.force === true, from: p.from }), // R1: an agent's only with nothing uncommitted; // { held }: a gate said no (force: yours only)
   doctor: () => core.doctor(),
   diagnostics: (p: { from?: unknown }) => (notAgent(p, 'read the diagnostics (they hold the logs)'), core.diagnostics()), // R6: laki doctor --bundle, Copy diagnostics
@@ -1508,7 +1509,7 @@ const newLogin = (p: Params) => {
 // crossAsk's rule, the orchestrator's laki diff), as its sandbox reads no other worktree (wrap.ts denies the data
 // folder). All FROM: the caller is its process's (whoCalls), never a from it typed. files: no project's root (T17); #8's
 // canvas calls write too, its own workspace's canvas only
-const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'sourceGuess', 'wsPeek', 'wsStat', 'overlapCheck', 'prLog', 'fileWeb'])
+const OWN_READS = new Set(['canvasRead', 'canvasPut', 'canvasRm', 'canvasMove', 'canvasKeep', 'canvasExport', 'canvasShot', 'flowDraft', 'files', 'fileSearch', 'fileRead', 'dbRead', 'artifactList', 'diff', 'commitDiff', 'commits', 'blame', 'turnDiff', 'turnList', 'prFile', 'prDiff', 'prFiles', 'sourceGuess', 'wsPeek', 'wsStat', 'splitPlan', 'overlapCheck', 'prLog', 'fileWeb'])
 // a workspace's thing an agent acts on (a share, a tunnel, a run, an extension's Always there): its own workspace's or a
 // worker's it started (laki new from its tab); Recording mode's hidden one is none (hiddenNo, first)
 const ownWs = (me: string, ws: Workspace | undefined, ref: string) => (hiddenNo(me, ws, ref), !!ws && (ws.id === me || ws.from === me))

@@ -176,6 +176,35 @@ test('diff size, archive only when clean, the first-run checks', async t => {
   assert.deepEqual(signed(await rig.rpc('doctor')), [true, true])
 })
 
+// X9: the plan only: what changed against the base, as layers by imports; nothing in the worktree or its refs moves
+test("laki split --dry: a workspace's diff as layers by imports (docs first, tests last), new files too; nothing changed; without --dry: not built yet", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const lines = (n: number, head = '') => head + Array.from({ length: n }, (_, i) => `export const v${i} = ${i}\n`).join('')
+  mkdirSync(join(ws.path, 'src'), { recursive: true })
+  mkdirSync(join(ws.path, 'test'), { recursive: true })
+  writeFileSync(join(ws.path, 'src/types.ts'), lines(50))
+  writeFileSync(join(ws.path, 'src/api.ts'), lines(60, "import { v0 } from './types.ts'\n"))
+  writeFileSync(join(ws.path, 'test/api.test.ts'), lines(45, "import { v1 } from '../src/api'\n"))
+  writeFileSync(join(ws.path, 'README.md'), lines(48))
+  execFileSync('git', ['add', 'src/types.ts'], { cwd: ws.path })
+  execFileSync('git', ['commit', '-qm', 'types'], { cwd: ws.path, env: rig.env }) // one committed, the rest new or edited
+  const head = () => execFileSync('git', ['status', '--porcelain=v2', '--branch'], { cwd: ws.path, encoding: 'utf8' })
+  const was = head()
+  const plan = await rig.rpc('splitPlan', { ws: ws.id })
+  assert.deepEqual(plan.layers.map((l: any) => [l.n, l.files.map((f: any) => f.path), l.needs]), [[1, ['README.md'], []], [2, ['src/types.ts'], []], [3, ['src/api.ts'], [2]], [4, ['test/api.test.ts'], [3]]])
+  assert.deepEqual(plan.layers.map((l: any) => l.files[0].add), [48, 50, 61, 46], "a new file's lines counted")
+  assert.equal(head(), was, 'nothing moved')
+  const cli = await rig.cli('split', ws.id, '--dry')
+  assert.match(cli.out, /: 4 files, \d+ changed lines against \S+, as 4 layers \(a plan only: nothing is changed\)\n\n1\. Docs and config · \d+ lines\n {3}README\.md/)
+  assert.match(cli.out, /\n3\. Code: src · 61 lines · builds on 2\n {3}src\/api\.ts {2}\+61 −0\n/)
+  assert.deepEqual(JSON.parse((await rig.cli('split', ws.id, '--dry', '--json')).out).layers.length, 4)
+  const no = await rig.cli('split', ws.id)
+  assert.notEqual(no.code, 0)
+  assert.match(no.err, /laki split <workspace> --dry shows the plan; the split itself is not built yet/)
+})
+
 test('answer a menu, unread, a race, an issue, the agent browser', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

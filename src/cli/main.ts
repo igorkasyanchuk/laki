@@ -16,6 +16,7 @@ import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecip
 import type { Spend } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
+import { splitText } from '../shared/split.ts'
 import { askAgent, browseSteps, groupDefaults, newWsKit, parseWait, sentLine, state, stepsSay, waitTabs } from '../shared/tools.ts'
 import { blockName, check, filesFinder, FLOW_ENDED, parse, type FlowRun, type FlowView, type WorkflowItem } from '../shared/workflow.ts'
 import { logSays } from '../shared/pageLog.ts'
@@ -1050,6 +1051,12 @@ async function main() {
     case 'diff': {
       const d = await rpc('diff', { ws: rest[0], uncommitted: !!flags.uncommitted }) // --uncommitted: against HEAD
       return out(d, d.diff)
+    }
+    case 'split': {
+      // X9: only the plan is built: its diff as a stack of layers, each on the ones before it
+      if (!flags.dry) throw new Error('laki split <workspace> --dry shows the plan; the split itself is not built yet')
+      const p = await rpc('splitPlan', { ws: rest[0] })
+      return out(p, splitText(p))
     }
     case 'run': {
       const t = await rpc('run', { ws: rest[0], script: rest[1], caller: caller() })

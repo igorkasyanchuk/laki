@@ -3565,6 +3565,7 @@ laki secret "QA sign-in" --field email:plain --field password   # several on one
 laki alert "Ship it?" --choice Ship --choice Wait       # an important card on your screen; prints your pick
 laki notice "fix-login is ready" --to fix-login         # a card in Laki's window, on any page; Open goes to fix-login
 laki screen fix-the-login/claude
+laki split fix-the-login --dry   # a plan to split its diff into a stack of small ones: up to 5 layers by imports (each builds on the ones before), docs and config first, tests last, none under 40 changed lines; nothing is changed (the split itself isn't built yet)
 laki diff fix-the-login [--uncommitted] | run fix-the-login | ship fix-the-login -m "Fix redirect"
 laki run fix-the-login test                             # the project's test script (lint, format, deploy, setup) in its tab
 laki screen shot                                        # the booted iOS Simulator's screen: a PNG's path

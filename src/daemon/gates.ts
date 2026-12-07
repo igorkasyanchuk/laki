@@ -351,6 +351,7 @@ export const GATES: Record<string, Gate> = {
   skills: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   sourceGuess: { who: 'from', agent: 'own', remote: 'answer', read: true },
   speakSum: { who: 'from', agent: { no: "have Laki AI sum up an answer to read out (the talk pill's conversation: it spends the user's AI money)" }, remote: 'no' },
+  splitPlan: { who: 'from', agent: 'own', remote: 'answer', read: true },
   stackMove: { who: 'from', agent: { no: 'move a stack of workspaces onto their new bases and push them again (the user does: its next step)' }, remote: 'full' },
   state: { who: 'open', agent: 'ok', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: null } },
   stateOwn: { who: 'from', agent: { no: "read the view's secrets (remote access's link and PIN, the phone webhook, env values)" }, remote: 'no' },

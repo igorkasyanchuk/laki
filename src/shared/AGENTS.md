@@ -38,6 +38,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/osc52.ts` | OSC 52, a program's copy: `osc52` parses `<targets>;<base64>` into the text for the clipboard, or none (a read, too big, bad base64) |
 | `src/shared/nextStep.ts` | One next step: what a workspace needs from you now, from its tabs, check and PR |
 | `src/shared/todos.ts` | the agent's plan, live: a tab's to-do list from its tools' calls, `planCount`, `planNow` |
+| `src/shared/split.ts` | X9: a plan to split one diff into a stack (`laki split --dry`, the daemon's `splitPlan`): `splitKind`, `importsIn`, `importPath`, `splitPlan` (layers by imports, docs and config first, tests last, `SPLIT_MAX`, `SPLIT_MIN`), `splitText`; pure |
 | `src/shared/overlap.ts` | Collision radar: a -U0 diff's base lines per file, where two diffs meet |
 | `src/shared/mdDiff.ts` | #3: a Markdown diff as it reads, pure: `oldOf` (the file before: the new one with the diff undone), `mdBlocks`, `mdDiff` (blocks matched, changed ones paired), `wordOps` |
 | `src/shared/walk.ts` | the Review tab's Walk through (R13): a diff's hunks (`hunksOf`, `hunkKey`), what the model reads (`walkInput`, 200 KB), its answer's strict check (`walkCheck`), the fold that puts every hunk in one step (`walkFold`, Everything else), `riskOf`; the daemon's `reviewSteps` (ai.ts) |

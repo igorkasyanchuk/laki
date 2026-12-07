@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- `laki split <workspace> --dry` plans how to split a big diff into a stack of small ones: up to 5 layers by imports, docs and config first, tests last (a plan only)
 - Workflows: a parallel block's agents go on in their own tabs after Laki restarts (no new tabs), and one at its usage limit waits and continues instead of failing the block
 - `laki mcp`: a client subscribed to a workspace's diff is told of every edit, also one that keeps the diff's size
 - Over a spend cap (a workspace's or today's), a new workspace, a scheduled task or a workflow block no longer starts a paid turn: its first prompt waits in its tab's queue until the cap is raised or the day ends

@@ -60,7 +60,7 @@ test("S16: an agent reads its own workspace's files, database and diff, a worker
   assert.match((await post('fileRead', { ws: a.id, path: 'README.md' })).result?.text ?? '', /\w/)
   // what was OPEN (a Preview pick's files, Delete's question, a row's diff size, overlaps, a check's log, a file's page on
   // its site): another's refused, with a from said or not; its own and yours as before
-  const more = (ws: string): [string, object][] => [['sourceGuess', { ws, words: ['README'] }], ['wsPeek', { id: ws }], ['wsStat', { ws }], ['overlapCheck', { ws }], ['prLog', { ws, job: '1' }], ['fileWeb', { ws, path: 'README.md' }]]
+  const more = (ws: string): [string, object][] => [['sourceGuess', { ws, words: ['README'] }], ['wsPeek', { id: ws }], ['wsStat', { ws }], ['splitPlan', { ws }], ['overlapCheck', { ws }], ['prLog', { ws, job: '1' }], ['fileWeb', { ws, path: 'README.md' }]]
   for (const [m, q] of more(b.id)) {
     await assert.rejects(rig.rpc(m, { ...q, from }), NO, m)
     assert.match((await post(m, q)).error ?? '', NO, `${m}: no from said`)

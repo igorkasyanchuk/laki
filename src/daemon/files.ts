@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { writeAtomic } from '../shared/conn.ts'
 import { type Collision, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
+import { importPath, importsIn, type SplitFile, splitKind, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
 import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, q, run, save, shellCwd, state, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
@@ -579,6 +580,37 @@ export async function wsStat(o: { ws: string; fresh?: boolean }): Promise<Stat |
   const w = findWs(o.ws)
   if (w.archived || away(w) || state.projects.find(p => p.id === w.project)?.git === false || (!w.host && !existsSync(w.path))) return null
   return (!o.fresh && stats.get(w.id)) || statOf(w) // fresh: read now, not the last scan's (a scheduled run's end)
+}
+// X9: laki split --dry's plan (shared/split.ts): the files changed against the base with their sizes, new ones too, and
+// which other changed files each one imports (its text read here, 1 MB and SPLIT_FILES at most). Reads only: no ref,
+// no file, no worktree touched. ponytail: a host's files aren't read (layers by kind there, said in note)
+const SPLIT_FILES = 2000
+export async function splitPlan(o: { ws: string }) {
+  const w = findWs(o.ws)
+  if (w.archived || away(w) || state.projects.find(p => p.id === w.project)?.git === false || (!w.host && !existsSync(w.path))) throw new Error(`${w.name ?? w.id}: no git worktree to read now (archived, asleep, or not a git repo)`)
+  const from = await diffBase(w)
+  const [numstat, untracked] = await Promise.all([
+    git(w, '--no-optional-locks', '-c', 'core.quotePath=false', 'diff', '--numstat', '--no-renames', from),
+    git(w, '--no-optional-locks', '-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard'),
+  ])
+  const files: SplitFile[] = numstat.split('\n').filter(Boolean).map(l => (([a, d, ...p]) => ({ path: p.join('\t'), add: Number(a) || 0, del: Number(d) || 0 }))(l.split('\t')))
+  const fresh = new Set(untracked.split('\n').filter(Boolean))
+  for (const path of fresh) files.push({ path, add: 0, del: 0 })
+  const all = new Set(files.map(f => f.path))
+  for (const f of w.host ? [] : files.slice(0, SPLIT_FILES)) {
+    if (!fresh.has(f.path) && splitKind(f.path) !== 'code') continue
+    try {
+      const p = join(w.path, f.path)
+      if (!realpathSync(p).startsWith(realpathSync(w.path) + '/') || (await stat(p)).size > 1 << 20) continue // a link out of the worktree isn't its file
+      const b = await readFile(p)
+      if (b.subarray(0, 8000).includes(0)) continue // binary
+      const text = b.toString('utf8')
+      if (fresh.has(f.path)) f.add = text.length && text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
+      if (/\.[mc]?[jt]sx?$/.test(f.path)) f.imports = importsIn(text).map(s => importPath(f.path, s, all)).filter((x): x is string => !!x)
+    } catch {} // deleted: its lines count, it imports nothing
+  }
+  const note = w.host ? "On an SSH host: its files aren't read, so the layers are by kind only" : files.length > SPLIT_FILES ? `Over ${SPLIT_FILES} files: imports read for the first ${SPLIT_FILES}` : undefined
+  return { ws: w.id, name: w.name ?? w.id, base: w.kind === 'worktree' ? w.base : 'HEAD', layers: planOf(files), ...(note && { note }) }
 }
 // a window's workspace for the Review tab: its view's ws, else (none, or null: a page over it, an SSH host's) its tab's
 export const viewWs = (v: Conn['view']) => v && (v.ws ?? state.tabs.find(t => t.id === v.tab)?.workspace)
