@@ -21,7 +21,7 @@ import { Glyph } from './Glyph'
 import { hc, clock, isStale, STALE_AFTER } from './text'
 import { probablyDone, snoozeTimes } from '../../shared/nextStep'
 import { ago } from '../../shared/widget'
-import { ask, askText, Elapsed, Fold, Icon, type MenuItem, MidText, Num } from './ui'
+import { ask, askText, Elapsed, Fold, Icon, keep, load, type MenuItem, MidText, Num } from './ui'
 
 export type Need = { t: TabView; w: WorkspaceView }
 export type NeedsApi = {
@@ -119,9 +119,13 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
   const [oldOpen, setOldOpen] = useState(false) // Probably done unfolded
   const [errs, setErrs] = useState<Map<string, string>>(new Map()) // a group's answer that failed for a tab (its id and wait): its own card, with why
   const [unOpen, setUnOpen] = useState(true) // Unanswered unfolded
+  // a phone's Deck (2 or more asks): the front ask alone, its card at the bottom of the list over the phone's bar, its
+  // buttons thumb-sized; answered, the next one springs in. Taps on its labeled choices only: no swipe answers an ask
+  const [deck, setDeck] = useState(() => load('laki.needsDeck', false))
   if (!given.length && !unanswered.length && !paused.length && !waiting.length && !gone.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
+  const front = api.phone && deck && g.asks.length > 1 ? g.asks[0] : undefined
   const counts = [g.asks.length && `${g.asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, paused.length && `${paused.length} paused`, waiting.length && `${waiting.length} waiting for secrets`, gone.length && `${gone.length} ${gone.length === 1 ? 'codespace' : 'codespaces'} deleted soon`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
   const allSeen = async () => (g.done.length <= 3 || (await ask(`Mark ${g.done.length} finished turns as seen?`, { text: 'They leave Needs you; each stays in its workspace.', ok: 'Mark as seen' }))) && api.seenAll(g.done.map(x => x.t))
   const now = Date.now()
@@ -171,10 +175,19 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
       </div>
       <Fold open={!shut}>{shown => shown && (
         <div className="needs-cards">
+          {api.phone && g.asks.length > 1 && (
+            <div className="seg needs-mode" role="group" aria-label="Asks as">
+              {([['List', false], ['Deck', true]] as const).map(([label, on]) => (
+                <button key={label} type="button" className={deck === on ? 'on' : ''} aria-pressed={deck === on} onClick={() => (setDeck(on), keep('laki.needsDeck', on))}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {api.flowOn && paused.map(f => <PausedRow key={`${f.source}:${f.project ?? ''}:${f.id}`} f={f} api={api} />)}
           {api.taskRun && waiting.map(s => <WaitingRow key={s.id} s={s} api={api} />)}
           {api.csKeep && gone.map(w => <GoneRow key={w.id} w={w} api={api} />)}
-          {fresh.map(x => (g => (!g ? card(x) : g.items[0] === x ? <NeedGroup key={g.id} items={g.items} choices={g.choices} api={api} onApart={() => setApart(s => new Set(s).add(g.id))} onFail={failed} /> : null))(grouped.get(x.t.id)))}
+          {fresh.filter(x => !front || !g.asks.includes(x)).map(x => (g => (!g ? card(x) : g.items[0] === x ? <NeedGroup key={g.id} items={g.items} choices={g.choices} api={api} onApart={() => setApart(s => new Set(s).add(g.id))} onFail={failed} /> : null))(grouped.get(x.t.id)))}
           {api.phone && g.done.length > 1 && (
             <button type="button" className="needs-all-seen" onClick={() => void allSeen()}>
               Mark all finished as seen
@@ -213,6 +226,20 @@ export function NeedsList({ items: given, unanswered = [], paused = [], waiting 
             </div>
           )}
           {unOpen && api.unanswered && unanswered.map(u => <UnansweredRow key={u.id} u={u} api={api} />)}
+          {front && (
+            <div className="needs-deck" role="group" aria-label={`Ask 1 of ${g.asks.length}`}>
+              <div className="needs-deck-head">
+                <span className="muted small">1 of {g.asks.length}</span>
+                <span className="grow" />
+                {!!front.w.branch && (
+                  <button type="button" onClick={() => api.review(front.t)}>
+                    Open diff
+                  </button>
+                )}
+              </div>
+              {card(front)}
+            </div>
+          )}
         </div>
       )}</Fold>
     </div>

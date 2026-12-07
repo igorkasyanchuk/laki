@@ -181,3 +181,14 @@ html.glass { --glass-edge: color-mix(in srgb, var(--fg) 13%, transparent); --gla
   html:not([data-motion='none']) .app.side-moved:not(.narrow) > .sidebar { animation: side-in var(--t-spring-soft) var(--spring-soft); }
 }
 @keyframes side-in { from { translate: -16px 0; opacity: 0; } }
+/* a phone's Needs you as a Deck (Needs.tsx): List | Deck, then the front ask's card at the list's end, held over the
+   phone's bar as the list scrolls, its buttons 48px for a thumb; the next one springs in (Motion None: none) */
+.needs-mode { align-self: flex-start; }
+.needs-deck { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-xl); background: var(--surface-bg, var(--panel)); backdrop-filter: var(--surface-blur); box-shadow: var(--lift-3); }
+.needs-deck-head { display: flex; align-items: center; gap: var(--sp-3); }
+.needs-deck :is(.need-opts button, .need-cmd button, .needs-deck-head button) { min-height: 48px; padding-inline: var(--sp-5); font-size: var(--fs-4); }
+.needs-deck .need-opts { gap: var(--sp-3); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='none']) .needs-deck > .need { animation: deck-in var(--t-spring) var(--spring); }
+}
+@keyframes deck-in { from { translate: 0 24px; scale: 0.97; opacity: 0; } }

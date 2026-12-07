@@ -1009,7 +1009,10 @@ email address only, unless you leave the email out on purpose (below).
   opens it, a swipe back, Esc or picking a workspace or page closes it. Held upright it takes the whole screen;
   on its side (or in a narrow window) it's 360px wide over the rest, and stays as you left it. Its *Needs you* puts
   asks first, then failures, then finished turns, each finished one a single row: a tap opens it (one at a time),
-  a sideways swipe marks it seen (*Undo* for 4 s), and *Mark all finished as seen* clears them (asking first past 3). A terminal takes the size of the
+  a sideways swipe marks it seen (*Undo* for 4 s), and *Mark all finished as seen* clears them (asking first past 3).
+  With two asks or more, *List | Deck* at its top: *Deck* shows the front ask alone at the bottom, over the bar, with
+  thumb-sized buttons, *1 of n* and *Open diff*; answer it and the next one comes up. Only a tap on a labeled choice
+  answers (no swipe does); kept as you leave it. A terminal takes the size of the
   last screen that typed in it or came to the front, so coming back to the Mac gives it the Mac's size again.
 - It stops on its own when the time is up, or when you stop it. Each start makes a new key, so an old link never
   works again.
