@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Linux: a project's own extensions still go and come back as you switch to a branch without them and back, when its `.laki` folder was deleted and made again
+
 ## 0.83.0 · Dec 7, 2026
 
 - Calendar: a reminder's words in a week's narrow day wrap whole, under its time when they don't fit beside it
