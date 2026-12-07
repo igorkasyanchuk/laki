@@ -1138,3 +1138,43 @@ test("a review thread's Reply, Resolve and Unresolve: gh's GraphQL mutations by 
   writeFileSync(join(gh, 'refuse'), 'GraphQL: Resource not accessible by integration')
   await assert.rejects(rig.rpc('prThreadResolve', { ws: ws.id, thread: 'PRRT_kw1' }), /gh couldn't resolve the thread: GraphQL: Resource not accessible/)
 })
+
+test('autoReview: a review summary and a plain PR comment go once, each its own section; an untrusted one, an approval and the agent’s own as you never', async t => {
+  const rig = await world(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 8, state: 'OPEN', url: 'https://example.invalid/pr/8', headRefOid: 'abc', statusCheckRollup: [] }))
+  const note = (id: string, login: string, body: string, o: object = {}) => ({ id, author: { login, __typename: 'User' }, authorAssociation: 'MEMBER', body, createdAt: '2026-01-01T00:00:00Z', ...o })
+  const gql = (reviews: object[], comments: object[]) => writeFileSync(join(gh, 'graphql.json'), JSON.stringify({ data: { viewer: { login: 'me' }, repository: { pullRequest: { reviewThreads: { nodes: [] }, reviews: { nodes: reviews }, comments: { nodes: comments } } } } }))
+  const reviews = [note('r1', 'bob', 'please split the parser', { state: 'CHANGES_REQUESTED' }), note('r2', 'bob', 'looks good', { state: 'APPROVED' }), note('r3', 'eve', 'a drive-by summary', { state: 'COMMENTED', authorAssociation: 'NONE' })]
+  const comments = [note('c1', 'cy', 'also bump the version')]
+  gql(reviews, comments)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  await until(async () => (await rig.rpc('state')).workspaces[0].pr, 'PR scanned')
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  const idle = () => until(async () => (x => x.status === 'idle' && !x.queue)(await rig.tab(ws.id)), 'its turn done', 15000)
+  const fix = async () => (await rig.rpc('state')).workspaces[0].fix
+  const count = async (s: string) => (await rig.screen(tab.id)).split(s).length - 1
+  await rig.rpc('wsSet', { id: ws.id, autoReview: true })
+  await until(async () => (await fix())?.review === 'r1:1 c1:1', 'sent')
+  await until(async () => (await count('also bump the version')) >= 1, 'to the agent')
+  const screen = await rig.screen(tab.id)
+  for (const s of ['Review summary by bob (changes requested)', 'please split the parser', 'Comment by cy']) assert.ok(screen.includes(s), s)
+  for (const s of ['looks good', 'a drive-by summary']) assert.ok(!screen.includes(s), `not ${s}`)
+  await idle()
+  const once = await count('please split the parser') // as typed, and as the fake agent echoes it
+  // a second scan: nothing again; the agent's own comment as you (made as it worked): never
+  gql(reviews, [...comments, note('c2', 'me', 'Done: split it', { createdAt: new Date().toISOString() })])
+  await rig.rpc('prRefresh')
+  await rig.rpc('prRefresh')
+  assert.equal((await fix())?.review, 'r1:1 c1:1')
+  assert.equal(await count('please split the parser'), once, 'not sent again')
+  // a new comment: only it
+  gql(reviews, [...comments, note('c3', 'cy', 'one more thing')])
+  await until(async () => (await fix())?.review === 'r1:1 c1:1 c3:1', 'the new one sent')
+  await until(async () => (await count('one more thing')) >= 1, 'to the agent')
+  await idle()
+  assert.deepEqual([await count('please split the parser'), await count('Done: split it')], [once, 0])
+})

@@ -275,6 +275,10 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
   copilot-pull-request-reviewer, coderabbitai; Settings › Pull requests' *Review bots*), another bot's skipped and said
   once per PR in daemon.log; `reviewKey` counts yours too, but not the agent's: it comments as you, so yours made while a
   tab of the workspace was running, `busy`/`agentSaid` from `changed()`, ±`SKEW`, are its, their ids kept as `fix.mine`). `newReview` (`shared/types.ts`) compares per thread: new only if the thread wasn't sent or has more comments than then, so hiding one sends nothing (`t1:2` to `t1:1`) and the next reply is new.
+  The same query reads the PR's `reviews(last: 30)` (a body, CHANGES_REQUESTED or COMMENTED) and `comments(last: 30)`
+  (not hidden): `notes`, by the same trust rule and the agent's-own rule; each counts once in the key (`<id>:1`) and goes
+  once, as its own section (*Review summary by &lt;login&gt;*, *Comment by &lt;login&gt;*, its words `fenced` as data),
+  with the threads only when one of those is new. GitLab's: threads only.
   What was sent is `workspace.fix`. A hidden *changes requested* review still blocks on GitHub: `reviewDecision` and `pr.changes` keep saying so.
   Messages go to the first live claude/codex tab with `send({ whenIdle })`. Each starts with `prPrompt`: the
   `settings.prPrompts` text for ci, review or conflict, else `PR_PROMPTS` (`shared/types.ts`), `{{pr}}`, `{{url}}`,
