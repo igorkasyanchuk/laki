@@ -7,13 +7,14 @@
    wallpaper where there's none: a browser, Linux; solid under Reduce transparency and in the windows without blur); on it float a sidebar panel and a main card, with
    a hairline edge and a lit top. No backdrop-filter (html.glass' note): the blur is the window's, floats near solid.
    [data-dz]: the frame, not on a phone or in full screen; its traits (Settings.tsx DESIGNS) bring pill tabs and a floating side panel */
-[data-look='frosted'] { --radius: 8px; --r-xs: var(--rs, 3px); --r-s: var(--rs, 5px); --r-m: var(--rs, 8px); --r-l: var(--rs, 13px); --r-xl: var(--rs, 19px); --f-gap: 8px; --f-r: var(--rs, 18px); --f-fill: color-mix(in srgb, var(--fg) 9%, transparent); --f-fill-up: color-mix(in srgb, var(--fg) 15%, transparent);
+[data-look='frosted'] { --radius: 8px; --r-xs: var(--rs, 3px); --r-s: var(--rs, 5px); --r-m: var(--rs, 8px); --r-l: var(--rs, 13px); --r-xl: var(--rs, 19px); --f-gap: 8px; --f-fill: color-mix(in srgb, var(--fg) 9%, transparent); --f-fill-up: color-mix(in srgb, var(--fg) 15%, transparent);
   --f-edge: var(--line); --f-hi: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.09));
   --f-drop: light-dark(rgb(30 30 50 / 0.16), rgb(0 0 0 / 0.38)); --f-ring: color-mix(in srgb, var(--accent) 38%, transparent);
-  /* T18: concentric corners: the traffic lights' row is --lights-h tall (main/index.ts LIGHTS_H), a panel's corner half
-     that less its inset, so its curve runs with the window's around the lights; T25: in light mode a float is lifted by
-     a hairline and two soft drops (a white glass on white reads flat with one), in dark by one deep drop */
-  --lights-h: 40px; --f-r: var(--rs, calc(var(--lights-h) / 2 - 2px));
+  /* T18: concentric corners, as macOS 26 draws a window: its corner --f-win-r, every card on it (the rail, the list,
+     Terminals' strip, the main card, what's under the tab bar, the terminals) that less the gap between them, one --f-r
+     (Corners' --rs wins); the traffic lights' row is --lights-h tall (main/index.ts LIGHTS_H); T25: in light mode a float
+     is lifted by a hairline and two soft drops (a white glass on white reads flat with one), in dark by one deep drop */
+  --lights-h: 40px; --f-win-r: 26px; --f-r: var(--rs, calc(var(--f-win-r) - var(--f-gap)));
   --f-lift: 0 0 0 1px light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.06)), 0 2px 6px light-dark(rgb(20 20 40 / 0.08), transparent), 0 18px 48px -12px light-dark(rgb(20 20 40 / 0.26), rgb(0 0 0 / 0.55));
   --proj-divider: none; }
 [data-look='frosted'].glass body { background: transparent; }
@@ -103,9 +104,9 @@
   [data-look='frosted'].glass .app[data-dz] .main { border-color: transparent; border-radius: 0; background: none; box-shadow: none; }
     /* what's under the tab bar (the terminals, the side panel) a card with the panels' corners, not a square box: clipped
        (menus and tips are fixed, out of it) */
-  [data-look='frosted'].glass .app[data-dz] .main > .body { border-radius: var(--rs, calc(var(--r-window) - var(--sp-2))); overflow: clip; }
+  [data-look='frosted'].glass .app[data-dz] .main > .body { border-radius: var(--f-r); overflow: clip; }
   [data-look='frosted'].glass .app[data-dz][data-pad='tiny'] .main > .body { border-radius: var(--r-s); } /* Terminal padding Tiny (2px): a corner's letters clear of it */
-  [data-look='frosted'].glass .app[data-dz] :is(.rail, .sidebar, .side-strip) { --f-r: var(--rs, calc(var(--r-window) - var(--sp-2))); box-shadow: inset 0 1px 0 var(--f-hi), var(--lift-2); }
+  [data-look='frosted'].glass .app[data-dz] :is(.rail, .sidebar, .side-strip) { box-shadow: inset 0 1px 0 var(--f-hi), var(--lift-2); } /* their corners the main card's: one --f-r */
   [data-look='frosted'].glass .app[data-dz].rail-on:not(.list-off, .strip-right) .rail { clip-path: inset(-48px 0 -48px -48px); }
   [data-look='frosted'].glass .app[data-dz].rail-on :is(.sidebar, .side-strip.left) { clip-path: inset(-48px -48px -48px 0); }
   [data-look='frosted'].glass .app[data-dz].electron.rail-on:not(.list-off, .strip-right) :is(.rail, .sidebar, .side-strip.left) { clip-path: none; } /* the Mac app's: cards apart */
@@ -117,7 +118,7 @@
 /* each terminal a well with the card's corners (clipped: no blur over its WebGL canvas, xterm's fit and the pane
    padding as they are); with the glass, a short shade under its top edge and its text fading out a few pixels under
    the tab bar and above the status bar (a mask: cheap), none of that under Reduce transparency */
-[data-look='frosted'] .app[data-dz] .term-wrap { border-radius: var(--rs, calc(var(--r-window) - var(--sp-2))); overflow: clip; }
+[data-look='frosted'] .app[data-dz] .term-wrap { border-radius: var(--f-r); overflow: clip; }
 [data-look='frosted'] .app[data-dz][data-pad='tiny'] .term-wrap { border-radius: var(--r-s); } /* Terminal padding Tiny: a corner's letters clear of it */
 /* the terminal's first line as clear of the frame's top as the Reader's is: a little more room above (Tiny keeps its
    2px, Tiles their own gaps). Only .term's inset: Term.tsx's ResizeObserver fits its rows again, its font as it was,
@@ -148,6 +149,7 @@
 /* the list */
 [data-look='frosted'] .project-head { font-weight: 600; letter-spacing: 0.7px; color: var(--muted); }
 [data-look='frosted'] .sidebar { --r-out: var(--f-r); --pad: 8px; } /* concentric: a row's corners are the panel's less its inset */
+[data-look='frosted'] .app[data-dz~='float'] .body > .side-panel { --r-out: max(var(--r-m), calc(var(--d-r) - var(--r-xs))); --pad: 8px; } /* the floating side panel's own corner (styles.css), its rows' less their inset */
 [data-look='frosted'] .ws { margin-inline: 8px; border-radius: var(--rs, 8px); transition: background-color 0.12s; }
 [data-look='frosted'] .sidebar .ws { border-radius: var(--r-in); } /* Settings' sample rows keep their own: no sidebar round them */
 [data-look='frosted'] .ws.sel:not(.ws-picked) { background-color: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi); }
