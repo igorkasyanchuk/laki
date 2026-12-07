@@ -59,6 +59,17 @@ test('scan: only what changed; read on from where it was; a replaced or rewritte
   assert.ok(again.recs.every(r => r.cwd === realpathSync('/tmp')), 'its folder, resolved')
 })
 
+test('scan: a chat before its fork in one batch, though the chat’s read ends last (a long line in it)', async t => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-scan-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const p = join(home, '.claude/projects/-tmp')
+  const a = ans('c1', 100, 10)
+  write(join(p, 'chat.jsonl'), a + line({ type: 'user', message: { role: 'user', content: 'x'.repeat(6 << 20) } }))
+  write(join(p, 'fork.jsonl'), a + ans('f1', 1, 1)) // the answer it copied, then its own
+  const { recs } = await run(home)
+  assert.deepEqual(recs.map(r => [r.chat, r.p?.in]), [['chat', 100], ['fork', 100], ['fork', 1]], 'the oldest file’s first: the ledger gives the copy to the chat')
+})
+
 test('scan: a codex rollout read on from its middle counts what its totals grew by; a spawned thread is its root’s chat', async t => {
   const home = mkdtempSync(join(tmpdir(), 'laki-scan-'))
   t.after(() => rmSync(home, { recursive: true, force: true }))

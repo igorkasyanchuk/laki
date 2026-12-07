@@ -83,7 +83,9 @@ and `<session>/subagents/*.jsonl` under `homeDir('claude')` (CLAUDE_CONFIG_DIR) 
 `parent_thread_id`, up; rollouts in name order), Grok's `~/.grok/sessions/<cwd, encoded>/<id>/usage.json` whole,
 agy's every `conversations/<id>.db` (its folder from `cache/last_conversations.json`) and OpenCode's `opencode.db` (`ocDb`,
 `ocRead` without a session: every one, each under the one it hangs from, its `directory`), only the rows past the last
-counted. The oldest first (birth time): a chat before its forks, whose copies are its. When: the Usage page's
+counted. The oldest first (birth time): a chat before its forks, whose copies are its; read 4 at a time, a batch's
+records posted in that order, not as each file's read ends (a chat with a long line once came after its fork's, which
+then kept the answers it copied). When: the Usage page's
 `usageDays` (the last scan ended over 5 minutes ago, `LAKI_SCAN_AGAIN_MS`: tests', or Laki's project and worktree
 folders changed since), answered at once with what's kept, `changed()` as it ends; and every 15 minutes (`usageScan`
 tick, `LAKI_SCAN_MS`). Each file's `{ size, mtime, ctime, ino, pos }` (and a codex rollout's running totals and model at

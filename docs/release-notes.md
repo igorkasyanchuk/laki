@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Usage: a chat's answers stay its own when a fork of it is read at the same time, so they no longer show as outside Laki
 - A message sent to a sleeping agent whose project has a Resume script no longer stays queued once the agent is back up
 - Your long message in the Reader folds only when it doesn't fit in 10 lines as wrapped, so a long line that fits stays open
 - A Browsers page you close comes back with its name, color, group and pin, from Undo or ⇧⌘T on a Browsers page (the last 10)

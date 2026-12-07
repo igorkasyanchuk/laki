@@ -249,10 +249,10 @@ export async function scan(i: ScanIn, post: (o: ScanOut) => void | Promise<void>
   await Promise.all(all.map(async j => born.set(j.file, i.ssh ? (s => s.born || s.mtime)(stats.get(j.file)!) : (s => (s ? s.birthtimeMs || s.mtimeMs : 0))(await stat(j.file).catch(() => undefined)))))
   all.sort((a, b) => born.get(a.file)! - born.get(b.file)!)
   for (let b = 0; b < all.length; b += BATCH) {
-    const recs: UseRec[] = []
+    const per: UseRec[][] = [] // each file's at its place in the batch: a chat's before its fork's, whichever read ends first
     const files: Record<string, FileState> = {}
     await Promise.all(
-      all.slice(b, b + BATCH).map(async j => {
+      all.slice(b, b + BATCH).map(async (j, k) => {
         const st = i.ssh ? stats.get(j.file) : await statOf(j)
         const was = i.files[j.file]
         if (!st || (!was && st.mtime < i.since)) return // gone, or untouched since before the days kept
@@ -279,9 +279,10 @@ export async function scan(i: ScanIn, post: (o: ScanOut) => void | Promise<void>
         const s: FileState = { ...st, born: undefined, ...got } as FileState // born: the listing's, not kept
         if (s.id) byId.set(s.id, s)
         files[j.file] = s
-        recs.push(...mine)
+        per[k] = mine
       }),
     )
+    const recs = per.flat()
     for (const r of recs) if (r.agent === 'codex') r.chat = root(r.chat)
     for (const s of Object.values(files)) if (s.id && s.parent) s.chat = root(s.id)
     if (recs.length || Object.keys(files).length) await post({ recs, files })
