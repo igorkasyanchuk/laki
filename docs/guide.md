@@ -1173,7 +1173,7 @@ run fails, saying so.
   (more than 30 minutes late) runs once it wakes, the latest time it missed only, for a task that runs at most twice a
   day; the form says so under the time (*If the Mac sleeps through it: runs when it wakes, until …*: click it to skip
   instead, or pick until when). A task that runs every N minutes or hours skips it, and the log says it was missed.
-  Several that wake together start 30 s apart; not on a battery under 20%.
+  Several that wake together start 30 s apart; not on a battery under 20%, unless its menu's *On a low battery too* is on.
 - Each run in *Runs* says how it ended once its agent's turn does: ✓ done (the agent's last line, its PR, its diff
   and cost), ◆ waiting for you, ✗ failed; a click goes to its workspace. *Tell me* on the form: when it needs you or
   fails (the default), always, or never: a notification (and a phone push, if set). The Calendar shows the same.
@@ -2185,7 +2185,7 @@ Laki AI…*: say what it should do; its chat asks you a few questions first (wha
 how it tells you), then writes it, and the workflow opens as it's written. A row's ⋯ copies or deletes it; so does the
 ⋯ in a workflow's head. A deleted one goes to the trash for 30 days: *Undo* on the note brings it back, and so does
 `laki flow restore <id>` (`laki flow trash` lists them). Each save keeps the file it replaces (the last 20): the head's
-⋯ › *History…* shows them, newest first, and *Put this one back* saves one again.
+⋯ › *History…* shows them, newest first: *Changes* (the default) is what putting one back would change in the file as saved now, a changed command, agent prompt, `perm:`, `budget:` or `turns:` line marked, and how many of each said over it; *Whole* is the version itself; *Put this one back* saves one again. The sheet that asks you to allow a changed repo workflow marks the same lines.
 Laki AI and your agents (the laki skill) write them too (*New workflow ▾ › With Laki AI…* opens a box to say what it should do, ⌘⏎ makes it): ask for one, read it, then *Save* it before it runs. Ask Laki AI to change only a workflow's settings (its budget, turns, at once, when done, Start's inputs and their defaults, a block's timeout, retries, model or effort) and it keeps running as before; a change to what it runs, says, sends or starts on waits for your *Save*. Laki AI changes a scheduled task the same way, when you ask: its times, prompt, agent, where it runs, workflow, time limit, what it keeps, when it tells you. For example: a plan
 you approve, the build, tests until they pass (at most 3 fixes), a PR, CI until green. A workflow opens on a canvas: drag blocks, pick one to change it
 on the right (its prompt, model, where each exit goes). The sidebar on the left has *Blocks* (a click adds one after the

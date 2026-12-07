@@ -251,6 +251,9 @@
 .wf-hist-row:hover { background: var(--hover); }
 .wf-hist-row.on { background: var(--sel, var(--hover)); }
 .wf-hist-text { margin: 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-l); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: break-word; }
+.wf-hist-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.wf-hist-side > .row { gap: 10px; align-items: center; }
+.wf-hist-side .wf-hist-text, .wf-hist-diff { flex: 1; min-height: 0; overflow: auto; }
 .narrow .wf-hist { grid-template-columns: 1fr; height: auto; }
 
 /* templates (win 6): a card each, its blocks as a strip of their kinds' colors; a read-only one's fields */

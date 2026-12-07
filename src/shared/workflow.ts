@@ -1530,11 +1530,12 @@ export function flowSummary(wf: Workflow): string[] {
   return out.length ? out : ['Nothing that runs a command or reaches outside Laki']
 }
 
-// the trust sheet's diff (flowTrustDiff's was and now): each line with its numbers, a changed one in a command (run:)
-// or an agent's prompt (its > lines) risky; how many command blocks and agents' prompts changed. No was (never allowed,
-// or before its text was kept): every line new. Pure: test/workflow.test.ts
+// the trust sheet's diff (flowTrustDiff's was and now) and History's (a version against the file now): each line with
+// its numbers, a changed one in a command (run:), an agent's prompt (its > lines) or a perm:, budget: or turns: risky;
+// how many command blocks, agents' prompts and blocks' limits (the workflow's own line: '') changed. No was (never
+// allowed, or before its text was kept): every line new. Pure: test/workflow.test.ts
 export type TrustLine = { text: string; old?: number; new?: number; risky?: boolean }
-export function trustLines(was: string | undefined, now: string): { lines: TrustLine[]; cmds: number; prompts: number } {
+export function trustLines(was: string | undefined, now: string): { lines: TrustLine[]; cmds: number; prompts: number; limits: number } {
   // each line's block (its ## heading's id) and whether it's a command's or an agent's prompt's
   const marks = (t: string) => {
     let block = ''
@@ -1542,24 +1543,29 @@ export function trustLines(was: string | undefined, now: string): { lines: Trust
     return t.split('\n').map(l => {
       if (l.startsWith('## ')) (block = l.slice(3).trim()), (agent = false)
       else if (/^agent:/.test(l)) agent = true
-      return { block, kind: /^run:/.test(l) ? 'cmd' : agent && l.startsWith('>') ? 'prompt' : undefined }
+      return { block, kind: /^run:/.test(l) ? 'cmd' : agent && l.startsWith('>') ? 'prompt' : /(^|· )(perm|budget|turns): /.test(l) ? 'limit' : undefined }
     })
   }
   const a = marks(was ?? ''), b = marks(now)
   const diff = was === undefined ? now.split('\n').map(l => `+${l}`) : lineDiff(was, now)
   const lines: TrustLine[] = []
-  const cmds = new Set<string>(), prompts = new Set<string>()
+  const cmds = new Set<string>(), prompts = new Set<string>(), limits = new Set<string>()
   let i = 0, j = 0
   for (const d of diff) {
     const text = d.slice(1)
     if (d[0] === ' ') lines.push({ text: ` ${text}`, old: ++i, new: ++j })
     else {
       const m = d[0] === '-' ? a[i] : b[j]
-      if (m?.kind) (m.kind === 'cmd' ? cmds : prompts).add(m.block)
+      if (m?.kind) (m.kind === 'cmd' ? cmds : m.kind === 'prompt' ? prompts : limits).add(m.block)
       lines.push({ text: d, ...(d[0] === '-' ? { old: ++i } : { new: ++j }), ...(m?.kind && { risky: true }) })
     }
   }
-  return { lines, cmds: cmds.size, prompts: prompts.size }
+  return { lines, cmds: cmds.size, prompts: prompts.size, limits: limits.size }
+}
+// the trust sheet's and History's line over the diff: what kinds changed ('' none of them)
+export function trustSays(t: { cmds: number; prompts: number; limits: number }): string {
+  const n = (k: number, one: string) => k > 0 && `${k} ${one}${k === 1 ? '' : 's'} changed`
+  return [n(t.cmds, 'command'), n(t.prompts, 'agent prompt'), n(t.limits, 'permission or budget line')].filter(Boolean).join(' · ')
 }
 
 // Laki AI's change of only a workflow's settings (workflow.ts flowSave, asked by the user): what it runs, says, sends,

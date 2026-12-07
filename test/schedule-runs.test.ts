@@ -243,3 +243,20 @@ test('T8: a run stops at its time limit (working time only; its chat goes on); 2
   assert.equal((await rig.rpc('state')).schedules.find((x: any) => x.id === d.id).queued, undefined)
   app.close()
 })
+
+test('T2: on a battery under 20% a catch-up waits, unless its task says onLowBattery', async t => {
+  const rig = await world(t)
+  writeFileSync(join(rig.home, 'test-battery'), '12') // the daemon's HOME: 12%, discharging
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'nightly', when: 'every day at 2am', ...o })
+  await assert.rejects(task({ onLowBattery: 'yes' }), /true or false/)
+  const waits = await task({ name: 'Waits' })
+  const runs = await task({ name: 'Runs', onLowBattery: true })
+  assert.equal(runs.onLowBattery, true)
+  const now = at(waits.next, 0, 5)
+  await rig.rpc('scheduleTick', { now })
+  await rig.rpc('scheduleTick', { now: now + 30000 })
+  assert.deepEqual([(await runsOf(rig, waits.id)).length, (await runsOf(rig, runs.id)).length], [0, 1])
+  assert.ok((await rig.rpc('state')).schedules.find((x: any) => x.id === waits.id).catchup, 'still waiting for power')
+  assert.equal((await task({ id: waits.id, onLowBattery: false })).onLowBattery, undefined)
+})

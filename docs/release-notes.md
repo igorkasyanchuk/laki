@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Workflows: *History…* shows what putting a version back would change, its commands, agent prompts, permissions and budgets marked
+- Scheduled tasks: *On a low battery too*, for a run the Mac slept through that shouldn't wait for power
 - Bubbles and the island: each card shows a chip of its diff and what its agents cost so far (`+12 −3 · $0.42`); *Follow active display* moves the edge's bubbles to the screen you're on
 - Ship sheet: *Peek*, *Half* or *Full* (⌥↑ ⌥↓): Peek is a strip with the title, the secret check, reviewers and the main button, the Review tab still in reach under it
 - A window 641 to 960px wide (Split View) opens its sidebar over the main area, terminals untouched; the sidebar slides in as you open it

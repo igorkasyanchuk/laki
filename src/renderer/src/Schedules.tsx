@@ -62,7 +62,7 @@ const SAMPLES: [string, string, string, string][] = [
   ['Update dependencies', 'every monday at 8:00', 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
   ['Check the nightly build', 'every day at 7:30', 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
 ]
-type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean } // noSecrets (R6): it never waits for locked Keychain secrets
+type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean } // noSecrets (R6): it never waits for locked Keychain secrets
 // keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
 // a changed form as the page closed (Esc, ✕, a click elsewhere), and what it was as it opened: back as the page opens
 // again, until it's saved or discarded
@@ -268,7 +268,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
     if (!form || !ready) return
     setSaving(true)
     setErr('')
-    await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
+    await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, onLowBattery: form.onLowBattery || null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
       noSecrets: form.noSecrets ? true : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
     setSaving(false)
   }
@@ -282,7 +282,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
     // the project's local workspace is its folder; one that's gone: what Where's menu offers, not an id it lacks
     const w = view.workspaces.find(x => x.id === s.ws && x.project === s.project && !x.archived)
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
-    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets })
+    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets })
   }
   // T6: Fix on a task that's off after failing: its form, at the field that broke
   const [spot, setSpot] = useState<{ id: string; field: string }>() // the task's form, once it's open (a discard ask may come first)
@@ -434,6 +434,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
       { label: 'Run it when the Mac wakes', sub: 'Once, the latest time it missed', icon: 'clock', hint: rule && !('error' in rule) && catchesOf(rule, form?.missed) ? ON : undefined, run: () => set({ missed: 'catchup' }) },
       { label: 'Until a time…', sub: form?.catchUntil !== undefined ? `Until ${hm(form.catchUntil)}` : 'Until its next time', icon: 'clock', run: () => void askText('Catch up until what time?', { value: form?.catchUntil !== undefined ? hm(form.catchUntil) : '10:00', placeholder: 'empty: until its next time', ok: 'Set' }).then(t => { if (t === null) return; const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim()); set({ missed: 'catchup', catchUntil: m ? Math.min(1439, Number(m[1]) * 60 + Number(m[2])) : undefined }) }) },
       { label: 'Skip it', sub: 'The log says it was missed', icon: 'minus', hint: rule && !('error' in rule) && !catchesOf(rule, form?.missed) ? ON : undefined, run: () => set({ missed: 'skip' }) },
+      ...(rule && !('error' in rule) && catchesOf(rule, form?.missed) ? [{ label: 'On a low battery too', sub: 'Else, under 20%, it waits for power', icon: 'batteryLow' as const, hint: form?.onLowBattery ? ON : undefined, run: () => set({ onLowBattery: !form?.onLowBattery }) }] : []),
     ])
   const onlyMenu = (e: React.MouseEvent) =>
     openMenu(e, [
@@ -636,7 +637,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
             {typed && (typedTask ? <div className="schedule-preview"><Icon name="check" /> Runs as {titleOf(typedTask)}'s run ends{typed.when === 'any' ? '' : ' done'}</div> : <div className="field-err">No task in {project?.name} is named {typed.name}</div>)}
             {valid && (
               <button type="button" className="link small sched-missed" aria-haspopup="menu" onClick={missedMenu}>
-                If the Mac sleeps through it: {catchesOf(rule, form.missed) ? `runs when it wakes, until ${form.catchUntil !== undefined ? hm(form.catchUntil) : 'its next time'}` : 'skipped (the log says so)'}
+                If the Mac sleeps through it: {catchesOf(rule, form.missed) ? `runs when it wakes, until ${form.catchUntil !== undefined ? hm(form.catchUntil) : 'its next time'}${form.onLowBattery ? ', on a low battery too' : ''}` : 'skipped (the log says so)'}
               </button>
             )}
             {typed ? null : valid ? (

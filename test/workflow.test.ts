@@ -1439,3 +1439,15 @@ test("W3: a workflow's env values masked as they are, base64 (URL-safe too), URL
   assert.equal(valuesMasked('abc and fake-secret-valu', vals), 'abc and fake-secret-valu', 'under 8 characters, and a part of one: as they are')
   assert.equal(valuesMasked('nothing here', []), 'nothing here')
 })
+
+test("History's diff: a version against the file now, its perm:, budget: and turns: lines risky beside commands and prompts, said in a line", async () => {
+  const { trustLines, trustSays } = await import('../src/shared/workflow.ts')
+  const was = '# Deploy\n\nruns in: worktree · session: new · budget: 30 min\n\n## go\nrun: npm test\nnext: ask\n\n## ask\nagent: claude · perm: plan\n> Check it\nnext: done\n'
+  const now = was.replace('budget: 30 min', 'budget: 60 min, $5').replace('perm: plan', 'perm: bypass')
+  const d = trustLines(was, now)
+  assert.deepEqual([d.cmds, d.prompts, d.limits], [0, 0, 2])
+  assert.deepEqual(d.lines.filter(l => l.risky).map(l => l.text[0]), ['-', '+', '-', '+'])
+  assert.equal(trustSays(d), '2 permission or budget lines changed')
+  assert.equal(trustSays(trustLines(was, was.replace('npm test', 'npm t'))), '1 command changed')
+  assert.equal(trustSays(trustLines(was, was.replace('next: done', 'next: end'))), '')
+})

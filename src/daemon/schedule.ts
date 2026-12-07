@@ -3,6 +3,7 @@
 import { now as clock } from '../shared/clock.ts' // the rig's LAKI_NOW, Date.now() otherwise
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
@@ -170,8 +171,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets'>>
-const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets'>>
+const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -286,6 +287,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (!s.missed) delete s.missed
   if (s.catchUntil != null && (!Number.isInteger(s.catchUntil) || s.catchUntil < 0 || s.catchUntil >= 1440)) throw new Error('catch up until? minutes after midnight (0-1439)')
   if (s.catchUntil == null) delete s.catchUntil
+  if (s.onLowBattery != null && typeof s.onLowBattery !== 'boolean') throw new Error('on a low battery too? true or false')
+  if (!s.onLowBattery) delete s.onLowBattery
   delete s.catchup // edited: one waiting goes
   s.onlyIf = onlyIfOf(s.onlyIf, s) // T3
   if (!s.onlyIf) delete s.onlyIf, delete s.lastHead
@@ -1273,21 +1276,23 @@ function missed(s: Schedule, at: number, now: number) {
   save()
   changed()
 }
-// one a tick: the oldest catch-up waiting runs (one past its time: missed); not on a battery under 20% (unless the
-// task says? ponytail: no per-task switch yet; pmset's, the Mac's only)
+// one a tick: the oldest catch-up waiting runs (one past its time: missed); on a battery under 20% (pmset's, the
+// Mac's only) only one whose task says so (onLowBattery), the others wait
 async function catchTick(now: number) {
   const waiting = (state.schedules ?? []).filter(s => s.catchup && s.on !== false && !s.archived).sort((a, b) => a.catchup!.due - b.catchup!.due)
   for (const s of waiting.filter(x => now >= x.catchup!.until)) missedRun(s, s.catchup!.due, `the Mac woke after ${hhmm(s.catchup!.until)}`), delete s.catchup
-  const s = waiting.find(x => x.catchup)
+  if (!waiting.some(x => x.catchup)) return
+  const low = await lowBattery() // the next tick looks again, until its time is up
+  const s = waiting.find(x => x.catchup && (x.onLowBattery || !low))
   if (!s) return
-  if (await lowBattery()) return // the next tick looks again, until its time is up
   const at = s.catchup!.due
   delete s.catchup
   save()
   await runSchedule(s, now, { late: `after wake (due ${hhmm(at)})` })
 }
 const lowBattery = async () => {
-  if (process.platform !== 'darwin' || inRig()) return false // tests: never
+  if (inRig()) return Number(await readFile(join(homedir(), 'test-battery'), 'utf8').catch(() => '100')) < 20 // tests: the charge a test wrote, else full
+  if (process.platform !== 'darwin') return false
   const out = await run('pmset', ['-g', 'batt'], { timeout: 5000 }).then(r => r.stdout, () => '')
   const m = /(\d+)%;\s*discharging/.exec(out)
   return !!m && Number(m[1]) < 20

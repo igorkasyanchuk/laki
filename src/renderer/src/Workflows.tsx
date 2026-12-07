@@ -10,7 +10,7 @@ import { type ChangeEvent, Fragment, type PointerEvent as PE, useEffect, useLayo
 import { type Agent, FAST, findAction, mergeActions, neverAsks, PERMS, WIDGET_EVENTS, type Preset, type Project, type RunAction, type WorkspaceView } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { Grouped } from './Schedules'
-import { queueOrder, barsOf, EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, leftWords, DONES, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, apiQuestions, bypassIn, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, check, type Calls, hints, PAR_KINDS, PAR_MAX, PAR_MIN, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, RESULTS, runOf, SESSIONS, TESTS, toFile, WAITS, WHERES, METHODS, OUT_KINDS, OUT_NAME, OUT_TAKEN, RETRY_KINDS, RETRY_MAX, RUNS_AT_ONCE, inputsOf, inputText, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, type TrustLine, whenProblem, pauseKeys, pauseText, type WorkHours, WORK_HOURS, type Pause, type PortableInput } from '../../shared/workflow'
+import { queueOrder, barsOf, EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, leftWords, DONES, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, apiQuestions, bypassIn, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, check, type Calls, hints, PAR_KINDS, PAR_MAX, PAR_MIN, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, RESULTS, runOf, SESSIONS, TESTS, toFile, WAITS, WHERES, METHODS, OUT_KINDS, OUT_NAME, OUT_TAKEN, RETRY_KINDS, RETRY_MAX, RUNS_AT_ONCE, inputsOf, inputText, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, trustSays, type TrustLine, whenProblem, pauseKeys, pauseText, type WorkHours, WORK_HOURS, type Pause, type PortableInput } from '../../shared/workflow'
 import { budgetFix } from '../../shared/workflow'
 import type { Past } from '../../shared/workflow'
 import { tabAgent } from '../../shared/install'
@@ -1063,8 +1063,8 @@ function Editor({ item, all = [], onOpenFlow, projects, presets, actions, exts, 
       {(t => (
         <div className="flow-trust">
           <p className="muted small">Events, schedules and agents start it only once you allow it as it is (an edit asks again). Its commands, webhooks and agents run on this Mac.</p>
-          <p className={t.cmds || t.prompts ? 'warn small' : 'small'}>
-            {sheet.was === undefined ? 'First time: read it all.' : [t.cmds && `${t.cmds} command${t.cmds === 1 ? '' : 's'} changed`, t.prompts && `${t.prompts} agent prompt${t.prompts === 1 ? '' : 's'} changed`].filter(Boolean).join(' · ') || 'No command or agent prompt changed.'}
+          <p className={t.cmds || t.prompts || t.limits ? 'warn small' : 'small'}>
+            {sheet.was === undefined ? 'First time: read it all.' : trustSays(t) || 'No command, agent prompt, permission or budget changed.'}
           </p>
           <div className="sp-diff flow-trust-diff">
             <DiffRows fd={{ lines: t.lines, hunks: [] }} split={false} cls={l => lineClass(l) + ((l as TrustLine).risky ? ' risky' : '')} row={() => ({})} head={() => null} />
@@ -1440,6 +1440,8 @@ function HistoryDialog({ item, dirty, api, onClose, onBack }: { item: WorkflowIt
     return () => void (now = false)
   }, [sel])
   const lines = useMemo(() => highlightWorkflow(text), [text])
+  const [whole, setWhole] = useState(false) // Changes (unset): what putting it back changes, against the file as saved now
+  const diff = useMemo(() => (text ? trustLines(item.text, text) : null), [text, item.text])
   const back = async () => {
     if (sel === null) return
     if (dirty && !(await ask('Put this version back?', { text: 'Your changes that aren’t saved go. The file as it is now stays in History.', ok: 'Put it back', danger: true }))) return
@@ -1462,14 +1464,36 @@ function HistoryDialog({ item, dirty, api, onClose, onBack }: { item: WorkflowIt
               </button>
             ))}
           </div>
-          <pre className="wf-hist-text">
-            {lines.map((l, i) => (
-              <Fragment key={i}>
-                {i > 0 && '\n'}
-                {l.map(([c, t], j) => (c ? <span key={j} className={c}>{t}</span> : t))}
-              </Fragment>
-            ))}
-          </pre>
+          <div className="wf-hist-side">
+            <div className="row">
+              <div className="seg" role="radiogroup" aria-label="Show">
+                {([[false, 'Changes'], [true, 'Whole']] as const).map(([k, name]) => (
+                  <button key={name} role="radio" aria-checked={whole === k} className={whole === k ? 'on' : ''} onClick={() => setWhole(k)}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+              {!whole && diff && (
+                <span className={`small ${diff.cmds || diff.prompts || diff.limits ? 'warn' : 'muted'}`}>
+                  {!diff.lines.some(l => l.text[0] !== ' ') ? 'The same as the file now' : `Putting it back: ${trustSays(diff) || 'no command, prompt, permission or budget changes'}`}
+                </span>
+              )}
+            </div>
+            {whole || !diff ? (
+              <pre className="wf-hist-text">
+                {lines.map((l, i) => (
+                  <Fragment key={i}>
+                    {i > 0 && '\n'}
+                    {l.map(([c, t], j) => (c ? <span key={j} className={c}>{t}</span> : t))}
+                  </Fragment>
+                ))}
+              </pre>
+            ) : (
+              <div className="sp-diff flow-trust-diff wf-hist-diff">
+                <DiffRows fd={{ lines: diff.lines, hunks: [] }} split={false} cls={l => lineClass(l) + ((l as TrustLine).risky ? ' risky' : '')} row={() => ({})} head={() => null} />
+              </div>
+            )}
+          </div>
         </div>
       )}
       <div className="wf-start-foot">
