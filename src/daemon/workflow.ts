@@ -1142,6 +1142,15 @@ const alive = (id?: string) => {
   return t && isLive(t) ? t : undefined
 }
 
+// ours out of a tab's queue: its block or run ended before its prompt was typed (over a spend cap, behind your turn),
+// so it's never typed later for something that's over
+function unqueue(tab: string | undefined, text: string | undefined) {
+  const t = tabOf(tab)
+  if (text === undefined || !t?.queue?.includes(text)) return
+  t.queue = t.queue.filter(x => x !== text)
+  if (!t.queue.length) delete t.queue
+  save()
+}
 // a tab that just started (a restart resumed it) takes typing once it's drawn: it printed, then half a second quiet
 const drawing = (id: string) => (s => !!s && Date.now() - s.born < 10000 && (Date.now() - s.born < 2000 || Date.now() - s.lastOutput < 500))(sessions.get(id))
 function agent(r: FlowRun, b: Block) {
@@ -1222,8 +1231,7 @@ function agentTick(r: FlowRun, b: Block, w: AgentWait, now: number) {
   if (used > min * 60000) {
     const no = () => leave(r, b, 'error', `no answer after ${min} min`)
     if (!queued) return esc(r, b, w.tab, no)
-    t!.queue = t!.queue!.filter(x => x !== w.queued) // still behind your turn: ours goes, yours goes on
-    if (!t!.queue.length) delete t!.queue
+    unqueue(w.tab, w.queued) // still behind your turn: ours goes, yours goes on
     return no()
   }
   const s = sessions.get(w.tab)
@@ -1568,6 +1576,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         signal.removeEventListener('abort', stop)
         parEnds.delete(tab.id)
         parLimit.delete(tab.id)
+        unqueue(tab.id, queued) // ended before ours was typed: never, now
         mine.delete(tab.id)
         if (!mine.size) parTabs.delete(r.id)
         if (at[b.id] === tab.id) delete at[b.id]
@@ -1575,7 +1584,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         ok({ ...g, ...(cost !== undefined && { cost }) })
       }
       const late = () => (escDrawn(tab.id), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))
-      const wind = (ms: number) => (clearTimeout(clock), (clock = setTimeout(late, ms)), clock.unref())
+      const wind = (ms: number) => (clearTimeout(clock), (clock = setTimeout(late, Math.min(ms, 2 ** 31 - 1))), clock.unref()) // setTimeout's most: past it, it would fire at once
       wind(min * 60000)
       const stop = () => {
         if (closing) return // Laki stops, the run doesn't: its tab and r.parAt stay for the restart
@@ -2211,6 +2220,7 @@ function finish(r: FlowRun, status: FlowStatus, why: string, notify?: boolean, p
   sample(r)
   kill0(r)
   if (r.meter) counted(r) // an agent's turn under way: what it cost so far
+  if (r.wait?.kind === 'agent') unqueue(r.wait.tab, r.wait.queued) // its prompt not typed yet: never, now
   delete r.hold // a pause asked for: nothing left to pause
   Object.assign(r, { status, ended: Date.now(), wait: undefined })
   for (const sp of r.spans ?? []) if (sp.end === undefined) spanEnd(r, sp, r.ended!)

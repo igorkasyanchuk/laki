@@ -188,8 +188,8 @@ test("laki split --dry: a workspace's diff as layers by imports (docs first, tes
   writeFileSync(join(ws.path, 'src/api.ts'), lines(60, "import { v0 } from './types.ts'\n"))
   writeFileSync(join(ws.path, 'test/api.test.ts'), lines(45, "import { v1 } from '../src/api'\n"))
   writeFileSync(join(ws.path, 'README.md'), lines(48))
-  execFileSync('git', ['add', 'src/types.ts'], { cwd: ws.path })
-  execFileSync('git', ['commit', '-qm', 'types'], { cwd: ws.path, env: rig.env }) // one committed, the rest new or edited
+  execFileSync('git', ['add', 'src/types.ts', 'test/api.test.ts'], { cwd: ws.path })
+  execFileSync('git', ['commit', '-qm', 'types'], { cwd: ws.path, env: rig.env }) // two committed (a test's imports are read from a tracked file too), the rest new or edited
   const head = () => execFileSync('git', ['status', '--porcelain=v2', '--branch'], { cwd: ws.path, encoding: 'utf8' })
   const was = head()
   const plan = await rig.rpc('splitPlan', { ws: ws.id })

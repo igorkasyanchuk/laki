@@ -157,7 +157,9 @@ $ budget past it stops them: `stops`, then the block asks); a stop, its timeout 
 it be (`closing`: `flowStopAll` ends commands and requests only), so a restart goes on in it as an agent block does:
 `flowResume` hands `parallel()` each child's chat (`r.resumed.chats`), the chat that has the prompt is told to finish
 (`RESUMED`, no new turn), a new chat in that tab gets the prompt again, only a tab that's gone is made anew. A turn's end
-before ours is typed (the tab still drawing, ours in its queue: a busy tab, a spend cap) isn't its answer. At its usage
+before ours is typed (the tab still drawing, ours in its queue: a busy tab, a spend cap) isn't its answer; ended
+before it was typed (a stop, its timeout, the run's end: `finish` for an agent block's too), ours is taken out of
+the queue (`unqueue`), never typed later. At its usage
 limit it waits in its tab (said in the log; the block and its other children go on): core types continue as the limit
 resets (`watchLimits`), that turn's end is its answer, and its timeout starts over from the reset; while every agent
 at work in the block waits so (`parLimit`, until its tab runs again) the run's working time stands still (`sample`:

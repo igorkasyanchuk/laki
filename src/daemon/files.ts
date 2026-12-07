@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { writeAtomic } from '../shared/conn.ts'
 import { type Collision, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
-import { importPath, importsIn, type SplitFile, splitKind, splitPlan as planOf } from '../shared/split.ts'
+import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
 import { changed, clients, type Conn, exec, findProject, findWs, firstLine, git, log, noNested, q, run, save, shellCwd, state, within, wsLog } from './core.ts'
 import { dir } from './dir.ts'
@@ -599,7 +599,8 @@ export async function splitPlan(o: { ws: string }) {
   const all = new Set(files.map(f => f.path))
   const top = w.host ? '' : realpathSync(w.path) + '/'
   for (const f of w.host ? [] : files.slice(0, SPLIT_FILES)) {
-    if (!fresh.has(f.path) && splitKind(f.path) !== 'code') continue
+    const js = /\.[mc]?[jt]sx?$/.test(f.path) // its imports are read (a test's too: what its layer builds on)
+    if (!fresh.has(f.path) && !js) continue
     try {
       const p = join(w.path, f.path)
       if (!realpathSync(p).startsWith(top) || (await stat(p)).size > 1 << 20) continue // a link out of the worktree isn't its file
@@ -607,7 +608,7 @@ export async function splitPlan(o: { ws: string }) {
       if (b.subarray(0, 8000).includes(0)) continue // binary
       const text = b.toString('utf8')
       if (fresh.has(f.path)) f.add = text.length && text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
-      if (/\.[mc]?[jt]sx?$/.test(f.path)) f.imports = importsIn(text).map(s => importPath(f.path, s, all)).filter((x): x is string => !!x)
+      if (js) f.imports = importsIn(text).map(s => importPath(f.path, s, all)).filter((x): x is string => !!x)
     } catch {} // deleted: its lines count, it imports nothing
   }
   const note = w.host ? "On an SSH host: its files aren't read, so the layers are by kind only" : files.length > SPLIT_FILES ? `Over ${SPLIT_FILES} files: imports read for the first ${SPLIT_FILES}` : undefined
