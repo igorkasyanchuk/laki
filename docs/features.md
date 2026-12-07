@@ -9,7 +9,7 @@ short version.
   worktrees in a folder you pick, for all projects or one, and a branch prefix per project (`feature/`) over the global one. Start one from a prompt, a GitHub issue or a PR (a fork's: from origin's or upstream's), with the
   agent's model, effort, permission mode (auto, accept edits, plan, bypass), fast mode and sandbox picked under the prompt (a model the installed Claude Code is too old for leaves the menus, with a warning on one you typed). Commits only on your local main (a new worktree would carry them) are counted on New workspace, with *Sync* (to `main-backup`, main to origin's) and *Undo*; the menu's starred models sit at the top under *Favorites*. Plain folders work too; worktrees made outside Laki come in from a project's ⋯ › *Import worktrees…*. On a Mac, worktrees stay out of Time Machine and Spotlight.
 - **Status**: running, needs you, done (and how far along, by the agent's own estimate), on every tab and row; notifications with a button per choice an agent asks you to make (for Claude's permission asks, the command or file it wants to touch, and *Allow always* with the rule it grants named whole: a broad one, a wildcard, a folder or a whole tool, amber and in words, never picked by Allow all; an edit's or write's change in red and green on Reader's, Needs you's and the notch's cards; a command's ? (or E) has Laki AI say in a sentence what it will do, whether it can't be undone or reaches outside the workspace, only on your click; a workspace, timer or reminder marked important comes as a card at the bottom right over every app instead, until you answer or close it),
-  a Dock and menu bar count (a click on the menu bar icon can open an Inbox: what waits on you with its choices, what's at work, New task…), floating bubbles over other apps (agents working or waiting, recent ones too, each card with its diff and cost; click one to jump there, say a prompt to one, or right-click to reply to it), or an island in the notch that opens into a card when an agent asks or finishes, pushes to your phone (ntfy, Slack, Telegram; answer from them with Telegram's or ntfy's buttons; in Telegram, /menu's buttons open any workspace, its 💬 Talk here takes typed or spoken tasks, 🤖 Laki AI answers there too, and agents' Markdown reads as bold, code and links), a follow-up queue and
+  a Dock and menu bar count (a click on the menu bar icon can open an Inbox: what waits on you with its choices, what's at work, New task…; ↑ ↓ pick a card, 1–9, E, R and ⏎ act on it), floating bubbles over other apps (agents working or waiting, recent ones too, each card with its diff and cost; click one to jump there, say a prompt to one, or right-click to reply to it), or an island in the notch that opens into a card when an agent asks or finishes, pushes to your phone (ntfy, Slack, Telegram; answer from them with Telegram's or ntfy's buttons; in Telegram, /menu's buttons open any workspace, its 💬 Talk here takes typed or spoken tasks, 🤖 Laki AI answers there too, and agents' Markdown reads as bold, code and links), a follow-up queue and
   messages sent later (in 2h, at 3pm; to Laki AI too; shown under the tab they go to, to send now, edit or cancel). *Needs you* at the top of the sidebar answers a waiting agent
   from its card (a finished turn is one line, a click opens its card), the newest finishes first (older ones fold under *Earlier*); what's queued for an agent shows under its terminal, to edit, reorder or send now. Agents resume after
   a restart or a usage limit, and a new workspace's agent can start later: at a time, or once your plan limit resets. A project with many
@@ -66,8 +66,9 @@ and resume later; a run in a workspace you have, its
 worktree archived when it's done, each agent block's permission mode, a deleted one in the trash for 30 days,
 `laki flow check` for a repo's CI, and each workflow's runs at a glance (one failing by itself 5 times pauses;
 `laki flow on` turns it on again). Eight templates to start from (fix CI, review a PR, feature to PR, an issue labelled, review requested…); PR events from GitHub (labelled, your review asked, new commits) and `except: @bots`; events from outside too: a GitHub issue labelled, or a webhook (Settings › Tunnels › *Webhooks*, signatures checked), and a try as if
-on an event, the last one or a sample (`laki flow run --event`), questions answered from the phone, and a budget of
-time and AI money per run (`budget: 60 min, $5`).
+on an event, the last one or a sample (`laki flow run --event`), questions answered from the phone, a run parked at a
+breakpoint pushed there with *Continue*, *Step* and *Stop*, and a budget of time and AI money per run (`budget: 60 min,
+$5`). *History…* shows what putting a version back would change, its commands, prompts and permissions marked.
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
 - **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
   answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes
@@ -128,7 +129,8 @@ time and AI money per run (`budget: 60 min, $5`).
   (only that turn's diff) and *Undo*. Optionally a guess at your next message, greyed out in the box (Tab takes it).
   Tool calls: show all, hide the ones that worked, or the final answer only; a web search's pages and a file search's files listed under the step that found them (a click opens one); `/clear` keeps the earlier chat above a
   *New session* line; a prompt stopped before an answer: *Edit and resend*; Claude Code waiting out a rate limit says so;
-  ←/→ between the questions of one ask; ⏎ or ⌘⏎ sends (Settings › Keys). Any ⌘K command can get its own key there.
+  ←/→ between the questions of one ask; a turn quiet for 15 s says *Thinking · 23s · last: Read cart.ts* with *Stop
+  (Esc)*; ⏎ or ⌘⏎ sends (Settings › Keys). Any ⌘K command can get its own key there.
   *Continue in Codex* (or Claude Code) hands the chat and its changes to the other agent; *Compacting…* shows while
   Claude Code compacts. An agent asks for a token with `laki secret` (a whole sign-in, email and password, on one card with `--field`): you type it on a masked card (kept for the project or all projects if you
   like, one click next time), it gets a file's path; a token or key you paste into a prompt box is flagged, masked, and *Pass as a secret* puts it in such a file instead. Asked to, it puts an important question on your screen with `laki alert … --choice …`: a card over every app, your pick goes back to it. `laki notice … --to <session>` is the same card inside Laki's window, on any page, its *Open* going to that session.
@@ -241,7 +243,8 @@ time and AI money per run (`budget: 60 min, $5`).
 
 - **Watch**: a calm board for the whole window, to read from across the room: a large tile per workspace whose agent asks, failed, works or just finished, asks first, with the ask's whole text (⌘K, View › Watch).
 - **Board, schedules, calendar**: every workspace by where it is, to-dos, or as a star map or a village (*Map*, *Village*: a planet or house per workspace that grows with its change, moves while it works, rings when it needs you, with *Needs you* in the corner to answer), prompts that run at times written in English (a new workspace each run, the same one each run, or one you pick; *Continue* or *Start fresh*; in groups, like workflows: drag, fold, turn several on or off at once; *Archive* and restore, *Duplicate*; or on a GitHub event: CI failing, a PR, an issue, a push; old run workspaces tidied, a failing task retried, then turned off with *Fix*),
-  and reminders, once or again and again (*every weekday at 9:30*), on a calendar of all of it.
+  and reminders, once or again and again (*every weekday at 9:30*), on a calendar of all of it; a project's tasks due
+  together can go 2, 3 or 5 minutes apart, and one the Mac slept through can catch up on a low battery or skip.
 - **Share a tab**: right click › *Share live view*: an agent's chat (or a terminal's text) as a live page anyone
   with the link reads, for some hours or until you stop it, with a QR code, and Copy and Download as Markdown.
 - **Remote access**: the whole app from your phone, through a Cloudflare tunnel for your email only; or with Laki's own
@@ -258,7 +261,7 @@ time and AI money per run (`budget: 60 min, $5`).
 - **Headless**: on a server with no screen, `./Laki.AppImage --headless --tailscale`, and Laki in your browser
   ([headless.md](headless.md)).
 - **On a phone**: a bottom bar (Projects, your pages, More), the workspaces as a drawer you swipe in, and Needs you with
-  asks first and finished turns as rows a swipe marks seen.
+  asks first and finished turns as rows a swipe marks seen; *Deck* shows one ask at a time at the bottom, thumb-sized.
 
 ## The app around them
 

@@ -830,7 +830,8 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
   *Peek*, a strip with the title, whether anything looks like a secret, the reviewers and its main button, what's under it
   (the Review tab) still in sight, scrolling and taking clicks. An agent's ship asks those owners too, and no one else. A line on top says how the
   Done check went, the Collision radar's overlaps (a click opens *Check overlaps* over the sheet) and how far behind its
-  base it is, with *Update from <base>* when it is: the base merged in (or, when that conflicts, its agent asked to),
+  base it is (past 12 changed files, *Split into stack…*: `laki split --apply`'s layers, each a stacked workspace, after you see
+  them), with *Update from <base>* when it is: the base merged in (or, when that conflicts, its agent asked to),
   then the files read again, the sheet left open with what you typed. *Commit only*, *Push* (commit and
   push) or the main button (⌘↵), which follows the PR: *Open PR* with none, *Push to PR* when one is open and there's
   something to send, *Merge* when it's green and mergeable with nothing to send (the same merge as ⌘K's, its confirm,
