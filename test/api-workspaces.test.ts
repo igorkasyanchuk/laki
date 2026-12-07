@@ -8,6 +8,8 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, sleep, until } from './helpers.ts'
 
+const noFp = ({ fp: _, ...s }: Record<string, unknown>) => s // a stat's numbers, without its content's mark (A4)
+
 test('projects: a second folder of the same name, branches, removal takes local and archived workspaces', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
@@ -134,14 +136,15 @@ test('diff size, archive only when clean, the first-run checks', async t => {
   writeFileSync(join(ws.path, 'README.md'), 'hello\nmore\n') // +1 against the base
   writeFileSync(join(ws.path, 'new.txt'), 'a\nb\nc') // a new file: 3 lines
   writeFileSync(join(ws.path, 'blob.bin'), Buffer.from([0, 1, 2, 10, 10])) // binary: no lines
-  assert.deepEqual(await until(async () => ((s => s?.files === 3 && s)(await stat())), 'the stat'), { add: 4, del: 0, files: 3, dirty: 3, made: 2, gone: 0 }) // 2 new files
+  assert.deepEqual(noFp(await until(async () => ((s => s?.files === 3 && s)(await stat())), 'the stat')), { add: 4, del: 0, files: 3, dirty: 3, made: 2, gone: 0 }) // 2 new files
   assert.deepEqual(await rig.rpc('wsArchive', { id: ws.id, ifClean: true }), { dirty: 3 }) // not archived: it'd lose them
   assert.deepEqual(await rig.rpc('wsPeek', { id: ws.id }), { dirty: 3, ahead: 0, unpushed: 0, files: ['README.md', 'blob.bin', 'new.txt'] }) // what Delete's question says, the files named
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).archived, undefined)
   execFileSync('git', ['add', '-A'], { cwd: ws.path })
   execFileSync('git', ['commit', '-qm', 'work'], { cwd: ws.path, env: rig.env }) // its author: Linux has no user@host.local to fall back on
   await until(async () => (await stat())?.dirty === 0, 'committed') // still +4 against the base
-  assert.deepEqual(await stat(), { add: 4, del: 0, files: 3, dirty: 0, made: 2, gone: 0 })
+  assert.equal(typeof (await stat()).fp, 'string') // A4: the diff's mark, beside its numbers
+  assert.deepEqual(noFp(await stat()), { add: 4, del: 0, files: 3, dirty: 0, made: 2, gone: 0 })
   assert.deepEqual(await rig.rpc('wsPeek', { id: ws.id }), { dirty: 0, ahead: 1, unpushed: 1 }) // a commit of its own, on no remote
   assert.equal(await rig.rpc('wsArchive', { id: ws.id, ifClean: true }), null)
   assert.deepEqual(await rig.rpc('wsPeek', { id: ws.id }), {}) // archived: no folder to ask

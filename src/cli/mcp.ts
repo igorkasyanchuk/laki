@@ -213,8 +213,9 @@ async function readResource(uri: unknown) {
 // core.ts viewWait), then the view, 250 ms at least between looks; laki mcp has no event socket of its own (one would
 // count as a window's: asks, sleep and Done decide by them). The extensions' tools, and the resources on a daemon without
 // viewTick: a look every WATCH_MS while a daemon runs (never one started for it).
-// ponytail: the extensions' tools by a look every 5 s; a diff by its stat (lines, files, dirty, ahead): an edit that keeps
-// all of them gets no notice until the next one changes it
+// A diff by its stat (lines, files, dirty, ahead) and the stat's fp, a mark of its content (files.ts statOf): an edit that
+// keeps every number is told too. ponytail: the extensions' tools by a look every 5 s; a diff only of a workspace the
+// daemon keeps a stat for (one on screen, or all with Settings' diff sizes), as often as its scan (10 s)
 const WATCH_MS = Number(process.env.LAKI_MCP_WATCH_MS) || 5000
 const subs = new Map<string, string | undefined>() // a subscribed uri → what it was at the last look
 let extWas: string | undefined

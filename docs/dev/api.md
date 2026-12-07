@@ -737,8 +737,8 @@ with `templated` as the new-workspace page does, one user message; read-only (`t
 `test/mcp.test.ts`): `capabilities.resources.subscribe`; `resources/subscribe` and `unsubscribe` take a workspace's diff
 or plan (memory refused); while one is subscribed, `follow` long-polls `viewTick` (never starts a daemon) and, as its
 `seq` moves, `look` reads the view (250 ms at least between looks; a daemon without `viewTick`: a look every
-`LAKI_MCP_WATCH_MS`, 5 s, as before) and sends `notifications/resources/updated` when one's mark changed (the plan's `planMd`, the diff's `stat` but conflicts: an edit
-that keeps its numbers waits for the next) and, a look every `LAKI_MCP_WATCH_MS`, `notifications/tools/list_changed` when `extNames(extTools())` did (since
+`LAKI_MCP_WATCH_MS`, 5 s, as before) and sends `notifications/resources/updated` when one's mark changed (the plan's `planMd`, the diff's `stat` but conflicts, with its `fp`: a mark of the diff's content, so an edit
+that keeps its numbers is told too) and, a look every `LAKI_MCP_WATCH_MS`, `notifications/tools/list_changed` when `extNames(extTools())` did (since
 the client's last `tools/list`); `listChanged` advertised for every client but a trusted one (no extension tools). Each tool is
 one or two `rpc` calls (`shared/tools.ts` `tools(rpc)`: Laki AI passes the daemon's own); none deletes, archives or ships.
 `laki_wait` (A5) is `laki wait`'s `waitTabs` (`state` every 3 s until no named agent tab runs or has a queue), capped at

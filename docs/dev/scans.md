@@ -171,6 +171,7 @@
 - Diff size (`scanStats`, every 10 s, `LAKI_STAT_SCAN_MS`; with `settings.diffStat === true`, off by default, or the Review tab (`settings.fullReview` unless false), and a race's
   always, for Compare): each live git
   workspace's `git diff --numstat` against `diff`'s base, new files' lines (the first 100, up to 1 MB) and `git status`'s
+  (and `fp`, A4: a mark of the diff's content, a hash of `git diff --raw`'s blobs, the status and, for what git hasn't hashed, each file's time and size (500 at most; none on a clean one), so a watcher sees an edit that keeps every number: `laki mcp`'s subscribers)
   count as `stat` (`WorkspaceView.stat`: add, del, files, dirty); one scan at a time.
 - Broken worktrees (T13: files.ts `brokenScan`, at each `scanStats`' start, every live worktree whatever is shown):
   `brokenOf` reads the folder and its `.git` file, no git: `gone` (no folder), `moved` (its `.git` names

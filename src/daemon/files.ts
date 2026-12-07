@@ -2,7 +2,7 @@
 // reads and writes. core.ts imports it, and its users import it directly.
 
 import { execFile } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, copyFileSync, type Dirent, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -415,15 +415,17 @@ export async function hunkRedo(o: { ws: string; id: string }) {
 
 // the sidebar's +/-: diff's numbers without its text, for each live git workspace; one scan at a time
 export const stats = new Map<string, Stat>()
+const FP_FILES = 500
 let statting = false
 let restat = false // asked for while one ran: again after it
 async function statOf(w: Workspace): Promise<Stat> {
   // --no-optional-locks: a scan never holds index.lock while an agent or you commit
   const from = await diffBase(w)
-  const [numstat, untracked, status] = await Promise.all([
+  const [numstat, untracked, status, raw] = await Promise.all([
     git(w, '--no-optional-locks', 'diff', '--numstat', '--summary', '-M', from), // --summary: create and delete mode lines
     git(w, '--no-optional-locks', 'ls-files', '--others', '--exclude-standard'),
     git(w, '--no-optional-locks', 'status', '--porcelain'),
+    git(w, '--no-optional-locks', 'diff', '--raw', '--abbrev=40', from).catch(() => ''), // A4: each changed file's blobs
   ])
   const st: Stat = { add: 0, del: 0, files: 0, dirty: status.split('\n').filter(Boolean).length, made: 0, gone: 0 }
   for (const l of numstat.split('\n').filter(Boolean)) {
@@ -450,6 +452,13 @@ async function statOf(w: Workspace): Promise<Stat> {
       if (!b.subarray(0, 8000).includes(0)) st.add += b.length && b.toString('utf8').split('\n').length - (b[b.length - 1] === 10 ? 1 : 0)
     } catch {}
   }
+  // A4: a mark of the diff's content, so a watcher (laki mcp's subscribers) sees an edit that keeps every number above: the
+  // blobs git names, the status, and for what git hasn't hashed (the worktree's own edits: a zero id; new files) each
+  // file's time and size. None on a clean one. ponytail: FP_FILES of those at most, a host's by name only (no stat over
+  // SSH), a touch counts as an edit; hash their content if a watcher needs it exact
+  const loose = w.host ? [] : [...raw.split('\n').filter(l => / 0{40,} [A-Z]/.test(l)).map(l => l.split('\t').at(-1)!), ...fresh].slice(0, FP_FILES)
+  const times = await Promise.all(loose.map(f => stat(join(w.path, f)).then(s => `${s.mtimeMs}:${s.size}`, () => '')))
+  if (raw || status) st.fp = createHash('sha1').update(`${raw}\0${status}\0${times.join()}`).digest('hex').slice(0, 12)
   // F8: how far its base has moved on, and whether merging it in would be clean (merge-tree: no worktree touched)
   if (w.kind === 'worktree' && w.base) {
     const [behind, ahead] = (await git(w, '--no-optional-locks', 'rev-list', '--left-right', '--count', `${w.base}...HEAD`).catch(() => '')).trim().split(/\s+/).map(Number)

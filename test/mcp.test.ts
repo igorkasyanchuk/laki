@@ -97,3 +97,29 @@ test('laki mcp: a subscribed plan is told as it changes, by the daemon (viewTick
   await until(async () => c.said('notifications/resources/updated')[0], 'resources/updated', 5000)
   assert.ok(Date.now() - at < 500, `told in ${Date.now() - at} ms`)
 })
+
+test("laki mcp: a subscribed diff is told of an edit that keeps its numbers (the stat's fp), not only of one that moves them", async t => {
+  const rig = await fresh(t)
+  rig.env.LAKI_MCP_WATCH_MS = '300'
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  await rig.rpc('settingsSet', { diffStat: true }) // every workspace's stat kept, no window needed
+  const stat = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)?.stat
+  assert.equal((await rig.rpc('wsStat', { ws: ws.id, fresh: true })).fp, undefined, 'a clean one has none')
+  writeFileSync(join(ws.path, 'a.txt'), 'one\n')
+  const was = await until(async () => (await stat())?.fp, 'its stat, with a mark')
+  const c = client(rig, t)
+  c.send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } })
+  await c.answer(0)
+  c.send({ id: 1, method: 'resources/subscribe', params: { uri: `laki://ws/${ws.id}/diff` } })
+  await c.answer(1)
+  await sleep(800) // its first look taken: what the diff was
+  assert.equal(c.said('notifications/resources/updated').length, 0)
+  writeFileSync(join(ws.path, 'a.txt'), 'two\n') // the same lines, files and size
+  await until(async () => c.said('notifications/resources/updated')[0], 'resources/updated', 15000)
+  const now = await stat()
+  assert.notEqual(now.fp, was)
+  assert.deepEqual([now.add, now.del, now.files], [1, 0, 1])
+})
