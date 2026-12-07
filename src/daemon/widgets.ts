@@ -1004,7 +1004,7 @@ export async function widgetStore(o: { id: string; op: string; key?: unknown; va
   if (!onOf(w)) throw new Error(OFF(w))
   const x = scoped(w) ? wsOf(w, o.ws) : undefined
   const file = kvPath(w.id, x?.id)
-  const all = readJson<Record<string, unknown>>(file) ?? {}
+  let all = readJson<Record<string, unknown>>(file) ?? {}
   if (o.op === 'keys') return { keys: Object.keys(all) }
   if (o.op === 'all') return { values: all, bytes: Buffer.byteLength(JSON.stringify(all)), max: KV_MAX }
   const key = typeof o.key === 'string' && o.key && o.key.length <= 200 && o.key !== '__proto__' ? o.key : undefined
@@ -1015,9 +1015,10 @@ export async function widgetStore(o: { id: string; op: string; key?: unknown; va
   if (agentCaller(o.from)) {
     const tab = state.tabs.find(t => t.id === o.from!.tab)
     await approve(w, `store ${o.op}`, { description: `Its store: ${o.op} ${key}`, ask: 'always', input: { key, ...(o.op === 'set' && { value: o.value }) }, ws: x?.id ?? tab?.workspace, tab: tab?.id, agent: tab?.name })
+    all = readJson<Record<string, unknown>>(file) ?? {} // read again: the click took seconds, other writes came meanwhile
   }
-  // ponytail: read, changed and written whole with no lock: a script's store write at the same moment loses one of
-  // the two; a lock file if extensions ever write it from both sides at once
+  // ponytail: read, changed and written whole in one tick (the read above the approval's await is read again after
+  // it): the single-threaded daemon serializes two writes; a script writing the file itself at that moment still races
   if (o.op === 'set') all[key] = o.value
   else delete all[key]
   const text = JSON.stringify(all)

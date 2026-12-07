@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, until } from './helpers.ts'
+import { connect, fresh, until } from './helpers.ts'
 
 const make = (rig: any, id: string, m: object, files: Record<string, string> = {}) => {
   const d = join(rig.data, 'widgets', id)
@@ -74,4 +74,23 @@ test('a per-workspace one’s store is per workspace; an agent’s write is aske
   const agent: any = await until(() => rig.tab(b.id), 'its agent tab')
   await assert.rejects(s('set', { key: 'k', value: 'x', ws: b.id, from: { ws: b.id, tab: agent.id } }), /nobody to approve it/)
   assert.equal((await s('get', { key: 'k', ws: b.id, from: { ws: b.id, tab: agent.id } })).value, undefined, 'its reads aren’t asked')
+})
+
+test("an agent's store write waits for your click; a write made meanwhile is kept, not overwritten by it", async t => {
+  const rig = await fresh(t)
+  make(rig, 'kv', { name: 'KV', fetch: 'echo {}' })
+  await rig.rpc('widgetReload')
+  await rig.rpc('widgetSet', { id: 'kv', on: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const agent: any = await until(() => rig.tab(ws.id), 'its agent tab')
+  const app = await connect(rig)
+  t.after(() => app.close())
+  const s = (op: string, o: object = {}) => rig.rpc('widgetStore', { id: 'kv', op, ...o })
+  const asked = s('set', { key: 'theirs', value: 1, from: { ws: ws.id, tab: agent.id } })
+  const ask = await until(() => app.events.find(m => m.ev === 'toolAsk'), 'asked in the app')
+  await s('set', { key: 'mine', value: 2 }) // meanwhile: the extension's own, or yours
+  await rig.rpc('widgetToolAnswer', { req: ask.req, allow: 'once' })
+  await asked
+  assert.deepEqual((await s('all')).values, { mine: 2, theirs: 1 })
 })
