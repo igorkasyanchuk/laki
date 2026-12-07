@@ -1046,6 +1046,9 @@ lower cap only (`capRaises`, main.ts' `agentNo`), never a project's or profile's
 `dayTick` in `capTick` sums today's spend of every agent (meters.ts `todayView`); past it (plus `State.capDay.add`) it
 marks `State.capDay.over`, a notice with *Add $<cap> today* and a push, and each workspace with a turn running gets
 `capOver` with `capDay` and its turns stopped; `capOver()` is true for every workspace while it lasts, so sends queue.
+A new chat's first prompt waits the same way (R8, cap.ts `promptWaits` from core.ts `spawnTab`: over a workspace's cap or today's, it goes first in
+the tab's queue and the agent starts without it; a scheduled task's run says *waits: over today's spend cap*, a workflow
+block's line says its prompt waits, and its timeout still counts); `capSet`, `dayEnd` and a raise type it in (`queueResume`).
 A new day, the cap gone or raised past today's spend lifts it (`dayLift`, `dayRaise`). `wsCapRaise { ws, usd, go? }`
 (API 264): Needs you's *Raise $5 and continue* on an agent card of a workspace over a dollar cap, the user's alone
 (gates.ts: agent no, remote Full): adds to today's when that's over, else to the workspace's own (`capSet`), then with

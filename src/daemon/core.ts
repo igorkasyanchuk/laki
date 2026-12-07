@@ -74,7 +74,7 @@ import { bgHold, bgHoldScan } from './bgHold.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
-import { capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, wsCost } from './cap.ts'
+import { capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
 import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, startPending } from './schedule.ts'
 import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
@@ -1990,6 +1990,8 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
       throw e
     }
   }
+  // R8: over a spend cap a new chat's first prompt waits in its tab's queue (cap.ts promptWaits): it starts without it
+  if (tab.kind === 'agent' && o.cmd === undefined && !o.adopt && o.prompt && !o.resume && tracked(tab) && promptWaits(tab, o.prompt)) o = { ...o, prompt: undefined }
   const marker = setupMarker(ws)
   const wait = tab.kind === 'agent' && existsSync(marker) ? `printf '\\033[90mwaiting for the setup script (see the setup tab)…\\033[0m\\r\\n'; /bin/sh -c ${q(`while [ -e ${q(marker)} ]; do sleep 0.3; done`)}; ` : '' // in sh: fish has no do/done
   let file = shell

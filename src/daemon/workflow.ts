@@ -1195,7 +1195,10 @@ function agent(r: FlowRun, b: Block) {
   } else {
     tab = addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast, forkOf, name: key === `run:${preset}` ? undefined : blockName(b), agent: r.by, ...cause(r) })
     const mode = permWords(perm ?? profileOf(preset)?.perm, fast ?? profileOf(preset)?.fast, ag)
-    say(r, `${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${forkOf ? ' (the last run’s chat, forked)' : ''}${action ? ` · ${action.name}` : ''}`, prompt)
+    // R8: over a spend cap its prompt waits in the new tab's queue (core's spawnTab), as one sent to a busy tab does.
+    // ponytail: the block's timeout counts that wait too (a queued prompt has no clock of its own to stop)
+    queued = !!tab.queue?.includes(prompt)
+    say(r, `${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${forkOf ? ' (the last run’s chat, forked)' : ''}${action ? ` · ${action.name}` : ''}${queued ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
   }
   if (made) metered(r, b, tab, !forkOf) // a new chat costs nothing yet; a fork's copied lines aren't this turn's
   r.tabs[b.id] = tab.id
@@ -1537,7 +1540,7 @@ function agentSend(r: FlowRun, b: Block, ws: Workspace, vars: Record<string, str
       r.turns++
       const mine = (parTabs.get(r.id) ?? parTabs.set(r.id, new Set()).get(r.id)!).add(tab.id)
       const mode = permWords(perm ?? profileOf(preset)?.perm, b.fast || profileOf(preset)?.fast, ag)
-      say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}`, prompt)
+      say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${tab.queue?.includes(prompt) ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
       let over = false // stopped as its turn ended: once
       const done = (g: Got) => {
         if (over) return

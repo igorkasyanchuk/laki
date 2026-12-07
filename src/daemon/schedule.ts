@@ -10,6 +10,7 @@ import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitl
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
+import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { addTab, branches, broadcast, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { fillEvent, plain } from '../shared/fence.ts'
@@ -1022,6 +1023,8 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
         r.what = `started ${s.fresh ? 'fresh ' : ''}in a new tab, ${t.name}`
       }
     }
+    // R8: over a spend cap (cap.ts): its prompt is in its tab's queue, typed in as the cap lifts; said first, not a failure
+    if (r.tab && r.ws && capOver(r.ws)) r.what = `waits: over ${dayOver() ? "today's spend cap" : "its workspace's spend cap"} (${r.what})`
     if (r.tab) r.state = 'running' // T1: filled in as its turns end (runEnded)
     if (head && r.tab) s.lastHead = head // T3 commits: the next run waits for newer ones
   } catch (e) {

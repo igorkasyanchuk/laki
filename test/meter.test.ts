@@ -752,6 +752,16 @@ test("cap: the default cap and the daily one: today's spend past it stops each r
   const q = await rig.rpc('send', { target: tab.id, text: 'one more' })
   assert.deepEqual([q.queued, q.over], [1, true])
   assert.equal((await rig.rpc('send', { target: idleTab.id, text: 'later' })).over, true, 'every workspace while today is over')
+  // R8: a new workspace's first prompt waits too (not on its agent's command line: no turn starts), and so does a
+  // scheduled task's run, which says so; a new tab in a workspace over its own cap is the same rule (capOver)
+  const late = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'words begin now' })
+  const lateTab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(late.id)), 'started with no prompt')
+  assert.deepEqual(lateTab.queue, ['words begin now'])
+  assert.ok(!/words begin now/.test(await rig.rpc('screen', { target: lateTab.id })), 'not typed, not on its command line')
+  const task = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', name: 'Nightly', prompt: 'words at night', when: 'every day at 2am' })
+  const run = await rig.rpc('scheduleRun', { id: task.id })
+  assert.match(run.what, /^waits: over today's spend cap \(started in a new workspace, /)
+  assert.deepEqual([run.ok, (await rig.tab(run.ws)).queue], [true, ['words at night']])
   await assert.rejects(rig.rpc('wsCapRaise', { ws: ws.id, usd: 5, go: true, from }), /an agent can't raise a spend cap/)
   await assert.rejects(rig.rpc('wsCapRaise', { ws: ws.id, usd: 0 }), /dollars, 1 to 10000/)
   assert.ok((await w()).capOver, 'still over')
@@ -761,6 +771,7 @@ test("cap: the default cap and the daily one: today's spend past it stops each r
   assert.deepEqual([(await w()).capOver, (await w()).capDay], [undefined, undefined])
   await until(async () => /Continue/.test(await rig.rpc('screen', { target: tab.id })), 'Continue sent')
   await until(async () => !(await rig.tab(idle.id)).queue?.length, "the other workspace's send went too")
+  await until(async () => !(await rig.tab(late.id)).queue?.length && /words begin now/.test(await rig.rpc('screen', { target: lateTab.id })), 'its first prompt typed in as the cap is raised')
 })
 
 test("cap: a closed tab's cost stays in its workspace's spend; reopened, its chat counts it again, not twice", async t => {

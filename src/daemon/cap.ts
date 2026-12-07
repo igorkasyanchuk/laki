@@ -78,6 +78,18 @@ export function capView(w: Workspace, tabs?: readonly TabView[], proj?: Project)
 export const capOver = (ws?: string) => !!ws && (!!state.workspaces.find(w => w.id === ws)?.capOver || dayOver())
 const today = () => dayOf(clock())
 export const dayOver = () => !!state.capDay?.over && state.capDay.day === today()
+// R8: a new chat's first prompt while its workspace is over its spend cap, or today's spend is over the daily one: it
+// waits first in the tab's queue, as one sent then would (core's send), and the agent starts without it (core's
+// spawnTab: every start comes through there, a scheduled task's, a workflow block's, laki new's; a resume keeps its own
+// rule); typed in as the cap is raised, removed or the day ends (capSet, dayEnd: queueResume).
+// ponytail: typed as the cap lifts whether or not an agent with no hooks is ready (deliver's rule for any queue)
+export function promptWaits(tab: Tab, prompt: string) {
+  if (!capOver(tab.workspace)) return false
+  tab.queue = [prompt, ...(tab.queue ?? [])]
+  save()
+  wsLog({ id: tab.workspace }, `${tab.name}: its first prompt waits: over ${dayOver() ? "today's spend cap" : 'its spend cap'}`)
+  return true
+}
 
 const nameOf = (w: Workspace) => w.name || w.id
 // Laki's own notice in its window (alerts.ts; Recording mode hiding the workspace refuses it: logged)
