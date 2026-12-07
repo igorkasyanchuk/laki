@@ -32,6 +32,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The sliding highlight on tabs and segments takes longer the further it goes and picks up mid-way on a quick second click; a swiped row gives a little as each action arms
 - Frosted in light mode: buttons, Settings groups and the picked tab, row and rail icon are a bright white glass held off the ground by a hairline and a soft shadow; segmented controls and switches keep a grey track
 - Continuous corners on the bubbles' and island's cards and buttons, the screen asks and the menu bar's Inbox, Side chat, Ship's notes and Usage's cards
+- `laki doctor --fix` makes the safe repairs, each said: Laki's skills and command where an update left them out of date, and worktrees whose links went stale
+- Menu bar Inbox: ↑ and ↓ pick a card, and 1–9, E, R (Reply) and ⏎ (Open tab) go to it; its mic says to turn on Cloud or Local Whisper when neither is
 - Memory holds 100: Global memory's rules, and a project's own and what its agents learned, 100 each (were 50)
 
 ## 0.83.0 · Dec 7, 2026

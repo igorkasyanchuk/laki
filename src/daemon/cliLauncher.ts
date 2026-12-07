@@ -55,10 +55,12 @@ export function cliInstall() {
 }
 // as the daemon starts: Laki's launcher on PATH written again when an update changed its paths (the app's binary to the
 // helper: docs/dev/helper.md), only one that drives this data dir's daemon from this same app bundle (never another
-// copy's: a dev checkout, the app run from its dmg or Downloads)
+// copy's: a dev checkout, the app run from its dmg or Downloads); true: written (laki doctor --fix says so)
 export function cliRefresh() {
   const { path, current } = cliState()
-  if (path && !current && launcherOurs(readFileSync(path, 'utf8'), appOf(cliArgv[0]), q(`LAKI_HOME=${dir}`))) writeFileSync(path, cliText(), { mode: 0o755 })
+  if (!path || current || !launcherOurs(readFileSync(path, 'utf8'), appOf(cliArgv[0]), q(`LAKI_HOME=${dir}`))) return false
+  writeFileSync(path, cliText(), { mode: 0o755 })
+  return true
 }
 export function cliRemove() {
   const at = cliState().path

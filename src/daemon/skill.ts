@@ -605,24 +605,28 @@ function info(a: SkillAgent, k: SkillName): SkillInfo {
 export const skills = () => SKILLS.flatMap(k => (Object.keys(AGENTS) as SkillAgent[]).map(a => info(a, k)))
 
 // as the daemon starts: an installed skill that's out of date (a Laki update changed it) is written again; never one
-// that isn't there, nor one whose launcher drives another data dir's daemon (another Laki, LAKI_HOME=…)
+// that isn't there, nor one whose launcher drives another data dir's daemon (another Laki, LAKI_HOME=…); what it
+// wrote, a line each (laki doctor --fix)
 export function refreshSkills() {
+  const did: string[] = []
   piSkills()
   const ours = q(`LAKI_HOME=${dir}`)
   const launcher = (at: string) => (existsSync(join(at, 'laki')) ? readFileSync(join(at, 'laki'), 'utf8') : '')
-  for (const r of skills()) if (r.state === 'outdated' && launcher(r.path).includes(` ${ours} `)) skillSet({ agent: r.agent, on: true, skill: r.skill })
+  for (const r of skills()) if (r.state === 'outdated' && launcher(r.path).includes(` ${ours} `)) skillSet({ agent: r.agent, on: true, skill: r.skill }), did.push(`updated the ${r.skill} skill for ${r.name}`)
   // the gemini agent is agy now: ours in Gemini CLI's ~/.gemini/skills go to agy's ~/.gemini/config/skills, only our files
   for (const k of SKILLS) {
     const old = join(homedir(), '.gemini', 'skills', k)
     if (!launcher(old).includes(` ${ours} `)) continue
     try {
       skillSet({ agent: 'gemini', on: true, skill: k })
+      did.push(`moved the ${k} skill to Antigravity's folder`)
       for (const f of Object.keys(files(old, k, 'gemini'))) rmSync(join(old, f), { force: true })
       if (!readdirSync(old).length) rmdirSync(old)
     } catch (e) {
       log(`skills: ${old} not moved to agy's folder: ${(e as Error).message}`)
     }
   }
+  return did
 }
 
 // Pi's: Laki's skills in its data folder (<data>/pi/skills/<name>), written as they change (as the daemon starts), each

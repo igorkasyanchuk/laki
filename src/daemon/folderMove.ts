@@ -28,6 +28,25 @@ const readOr = (f: string) => {
 }
 export const folderGone = (p: Project) => !p.host && !p.kind && !existsSync(p.path)
 
+// laki doctor --fix: each project on this Mac's worktrees whose link went stale (its folder there, its .git or the
+// repo's record of it naming another place: a move) relinked by git worktree repair, a line each; a gone one is the
+// workspace's own card (Locate…), never touched here
+export async function repairWorktrees() {
+  const did: string[] = []
+  for (const p of state.projects.filter(p => !p.host && !p.kind && existsSync(p.path))) {
+    const wts = state.workspaces.filter(w => w.project === p.id && existsSync(w.path) && brokenOf(w))
+    if (!wts.length) continue
+    await worktreeDo(p, () => git(p, ...SAFE_GIT, 'worktree', 'repair', ...wts.map(w => w.path))).catch(() => {}) // exits 1 as it says what it did
+    for (const w of wts) {
+      const still = brokenOf(w)
+      if (!still) broken.delete(w.id)
+      did.push(still ? `${p.name}/${w.name ?? w.id}: its worktree is still not linked (${still.detail})` : `relinked ${p.name}/${w.name ?? w.id}'s worktree`)
+    }
+    if (wts.some(w => !brokenOf(w))) changed()
+  }
+  return did
+}
+
 // each local git project's first commit, recorded once (brokenScan's: a minute apart), for Change folder's same-repo check
 const rooting = new Set<string>()
 export async function projectRoots() {

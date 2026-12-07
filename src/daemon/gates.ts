@@ -118,6 +118,7 @@ export const GATES: Record<string, Gate> = {
   checkStop: { who: 'from', agent: { no: 'stop the Done check' }, remote: 'full' },
   cliInstall: { who: 'from', agent: { no: 'install the laki command on PATH (the user does, in Settings › General)' }, remote: 'no' },
   cliRemove: { who: 'from', agent: { no: 'remove the laki command from PATH' }, remote: 'no' },
+  doctorFix: { who: 'from', agent: { no: "repair Laki's install: its skills, its command, worktree links (the user does: laki doctor --fix)" }, remote: 'no' },
   cliState: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   clientAdd: { who: 'from', agent: { no: 'add a trusted client (an app outside Laki with a token of its own)' }, remote: 'no' },
   clientAnswer: { who: 'from', agent: { no: 'allow a trusted client' }, remote: 'no' },

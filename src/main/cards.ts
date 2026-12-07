@@ -166,9 +166,10 @@ ipcMain.handle('inbox-reply', async (e, key: unknown, text: unknown) => {
   if (!t || t.length > 20000) return { error: t ? 'too long: 20,000 characters at most' : 'nothing to send' }
   return rpc('send', { target: c.tab, text: t }).then(() => ({}), (err: Error) => ({ error: err.message }))
 })
-// its mic (Settings › Voice: Cloud): what was said, written down by the daemon (voiceText)
+// its mic: what was said, written down by the daemon (voiceText) with the engine Settings › Voice has (floats.cloudVoice:
+// Laki records, Cloud or Local Whisper; off, the Mac's dictation, which this window has no field for)
 ipcMain.handle('inbox-voice', async (e, audio: unknown) => {
-  if (!inboxSender(e) || floats.cloudVoice !== true) return { error: 'Settings › Voice: Cloud is off' }
+  if (!inboxSender(e) || floats.cloudVoice !== true) return { error: 'Enable Cloud or Local Whisper in Settings › Voice' }
   if (typeof audio !== 'string' || !audio || audio.length > 25_000_000) return { error: 'no recording' }
   return rpc<{ text: string }>('voiceText', { audio }).catch((err: Error) => ({ error: err.message }))
 })

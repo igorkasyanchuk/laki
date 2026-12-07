@@ -78,6 +78,7 @@
       .reply { display: flex; gap: 6px; } .reply input { flex: 1; min-width: 0; font: inherit; color: var(--fg); padding: 5px 9px; background: color-mix(in srgb, #000 22%, var(--bg)); border: 1px solid var(--line); border-radius: 7px; outline: none; } .reply input:focus { border-color: var(--accent); }
       .reply .mic { flex: none; width: 26px; border: 1px solid var(--line); border-radius: 7px; background: color-mix(in srgb, #000 22%, var(--bg)) no-repeat center / 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16' fill='%237a8294'%3E%3Crect x='3' width='6' height='10' rx='3'/%3E%3Cpath d='M1 7a5 5 0 0 0 10 0' stroke='%237a8294' fill='none' stroke-width='1.4'/%3E%3Cpath d='M6 12v4' stroke='%237a8294' stroke-width='1.4'/%3E%3C/svg%3E"); cursor: pointer; } .reply .mic.rec { border-color: var(--error); animation: pulse 1.4s ease-in-out infinite; }
       .reply-box { display: flex; flex-direction: column; gap: 4px; } .reply-note { color: var(--muted); font-size: 11px; } .reply-note:empty { display: none; }
+      .card.sel { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; } /* #30: the card ↑ ↓ picked, the keys' */
       @supports (corner-shape: squircle) {
         .card { corner-shape: squircle; border-radius: 15px; }
         /* #27 (last, so each wins over its rule above): a card's boxes, buttons and fields (the screen's asks and the Inbox's), each 1.25 its round radius to look the same; pills stay pills */

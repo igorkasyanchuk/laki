@@ -5,6 +5,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki version | --version                    this CLI's version; with a daemon running, its version and API too
   laki load [--json]                          the Mac's memory pressure and load: ask before a heavy build or test run
   laki doctor [--json]                        what Laki needs, checked: git, gh, the agents, hooks; a fix for each (exit 1: one failed)
+  laki doctor --fix [--json]                  the safe repairs first: outdated skills and laki command rewritten, stale worktree links relinked; each said
   laki doctor --bundle [--out <file>]         diagnostics for a bug report: versions, the doctor, counts, the logs' ends (redacted)
   laki doctor --disk [--json]                 what each workspace takes on disk (worktree, dependencies, kept turns, storage, archives), and the free space
   laki open                                   open the app
@@ -70,7 +71,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki name <name>                            in an agent's tab: its @name, for other agents' send and ask
   laki bell <ws|tab> [--off]                  told once when it next finishes, asks, fails or hits a limit
   laki quiet [30m|1h|on|off]                  no notifications, sounds, cards or pushes for a while; on: until off; off: a summary
-  laki agents                                 the named agents, wherever they run
+  laki agents [--json]                        the named agents, wherever they run
   laki ask <@name|ws[/tab]> <question> [--wait min]   ask another agent; prints its reply (15 minutes at most)
   laki wait <ws>[/<tab>]… [--timeout 20m] [--json]   until none of their agents works, then a line each: idle (its
                                               last answer) or waiting (what it asks); exit 0 all idle, 2 one waits, 3 timed out
@@ -346,6 +347,10 @@ note when it isn't this CLI's (the app's status bar restarts it: tabs resume).
 workspaces), cloudflared (remote access, Expose to the world), idb (the simulator's hands), each agent (found, signed
 in) and Laki's hooks (they reach the daemon). ✓ fine, ● optional or worth a look, ✗ broken: exit 1.
 
+--fix makes the safe repairs first, each said: Laki's skills and its laki command written again where an update left
+them out of date (only Laki's own), and a worktree whose link went stale (its repo or it moved) relinked with git
+worktree repair; never an agent's settings. Run it again: nothing to fix. Not from an agent's tab.
+
 --bundle prints diagnostics to paste in a bug report instead: Laki's version, build and API, the OS, node and Electron,
 the doctor, each agent's version, how many projects, workspaces and tabs, the Labs on, and the last 200 lines of
 daemon.log and app.log. Your home folder shows as ~; tokens, keys, env values, remote URLs' passwords and prompts are
@@ -353,6 +358,7 @@ masked. Not from an agent's tab, not over remote access.
 
   laki doctor
   laki doctor --json                          the daemon's doctor as it is
+  laki doctor --fix                           the safe repairs, then the doctor
   laki doctor --bundle | pbcopy               the diagnostics, on the clipboard
   laki doctor --bundle --out laki-diag.txt    in a file (only you can read it)`,
   screen: `Prints the bottom of a tab's screen (30 lines unless --lines): what the agent shows now, its question too.

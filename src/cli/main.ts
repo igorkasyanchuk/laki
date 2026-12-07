@@ -41,7 +41,7 @@ const shipFiles: string[] = [] // laki ship's --files a,b (again and again): onl
 const wsRefs: string[] = [] // laki events' --ws, again and again
 const VALUED = new Set(['on', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk', 'no-secrets'])
+const BOOL = new Set(['bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk', 'no-secrets', 'fix'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -1082,9 +1082,12 @@ async function main() {
         const lines = d.projects.flatMap(p => [`${p.name}  ${gb(p.bytes)}`, ...p.workspaces.map(w => `  ${w.name}${w.archived ? ' (archived)' : ''}  ${gb(w.bytes)}  ${w.parts.map(x => `${x.name ?? x.what} ${gb(x.bytes)}${x.shared ? ' (may be shared)' : ''}`).join(', ')}`)])
         return console.log([...lines, ...(d.free !== undefined ? [`free on this volume: ${gb(d.free)}`] : [])].join('\n') || 'nothing measured')
       }
+      // #29: --fix, the safe repairs first (daemon doctorFix: each one it made, a line), then the doctor as it is after
+      const fixed: string[] | undefined = flags.fix ? await rpc('doctorFix', { from: caller() }, 120000) : undefined
+      if (fixed && !json) console.log([...fixed.map(l => `fixed: ${l}`), ...(fixed.length ? [] : ['nothing to fix']), ''].join('\n'))
       // A9: the daemon's doctor as lines: ✓ fine, ● optional or worth a look, ✗ broken (exit 1), a fix for each not fine
       const d: Doctor = await rpc('doctor', {}, 30000)
-      if (json) return out(d)
+      if (json) return out(fixed ? { fixed, doctor: d } : d)
       const rows = doctorRows(d)
       console.log(doctorText(rows))
       if (rows.some(r => r[0] === '✗')) process.exitCode = 1

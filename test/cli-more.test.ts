@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createServer, request } from 'node:http'
 import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fixtureWidgets, fresh, type Rig, until } from './helpers.ts'
@@ -684,4 +684,24 @@ test('laki watch: one workspace\'s turns as NDJSON (--json), a line each, none o
   assert.ok(!out.includes('not this'), "another workspace's turn: not shown")
   w.kill('SIGINT')
   assert.equal(await exited, 0)
+})
+
+test('#29: laki doctor --fix relinks a worktree whose .git names another place, says each fix; nothing left: nothing to fix; --json has both', async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'moved' })
+  assert.equal(ws.kind, 'worktree')
+  const dotGit = join(ws.path, '.git')
+  const was = readFileSync(dotGit, 'utf8')
+  writeFileSync(dotGit, `gitdir: ${join(rig.home, 'elsewhere', '.git', 'worktrees', 'moved')}\n`) // as after the repo moved
+  let r = await rig.cli('doctor', '--fix')
+  assert.match(r.out, new RegExp(`^fixed: relinked ${p.name}/moved's worktree\\n`), r.out + r.err)
+  const at = (t: string) => realpathSync(resolve(ws.path, t.replace(/^gitdir:\s*/, '').trim()))
+  assert.equal(at(readFileSync(dotGit, 'utf8')), at(was), 'its .git names the repo again')
+  r = await rig.cli('doctor', '--fix')
+  assert.match(r.out, /^nothing to fix\n/)
+  const j = JSON.parse((await rig.cli('doctor', '--fix', '--json')).out)
+  assert.deepEqual(j.fixed, [])
+  assert.ok(j.doctor && typeof j.doctor === 'object')
+  assert.ok(!/\x1b\[/.test(r.out), 'no color codes')
 })

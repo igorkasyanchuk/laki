@@ -34,6 +34,16 @@ type Sum = { today?: string; quiet?: { until: number; open?: boolean }; voice?: 
 const bridge = (window as unknown as { laki?: Bridge }).laki?.ask
 const el = (tag: string, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls })
 let shown: Card[] = []
+// #30: the card the keys go to (↑ ↓ pick it; 1–9, E, R, ⏎ and Esc act on it), by its key so a redraw keeps it; gone or
+// none: the top one. Ringed in the accent while there are two or more
+let at = ''
+let voiceOn = false
+const picked = () => shown.find(c => c.key === at) ?? shown[0]
+const boxOf = (key: string) => document.querySelector<HTMLElement>(`.card[data-key="${CSS.escape(key)}"]`)
+function mark() {
+  const k = picked()?.key
+  for (const b of document.querySelectorAll<HTMLElement>('.card')) b.classList.toggle('sel', shown.length > 1 && b.dataset.key === k)
+}
 const params = new URLSearchParams(location.search)
 const inbox = params.get('window') === 'inbox'
 if (inbox) document.documentElement.classList.add('inbox', ...(params.has('solid') ? ['solid'] : []))
@@ -170,8 +180,17 @@ function explainEl(c: Card) {
   return row
 }
 
+// a finished one's Reply (its button, or R on the picked card): its box under it, the words' field focused
+function replyTo(c: Card) {
+  if (replying !== c.key) (replying = c.key), (replyText = ''), recDrop()
+  boxOf(c.key)?.replaceWith(cardEl(c, voiceOn))
+  mark()
+  document.querySelector<HTMLInputElement>('.reply input')?.focus()
+}
+
 function cardEl(c: Card, voice = false) {
   const box = el('div', '', `card ${c.tone}${seen.has(id(c)) ? '' : ' new'}`)
+  box.dataset.key = c.key
   const x = el('button', '×', 'x')
   x.title = 'Close (Esc)'
   x.onclick = () => bridge?.close(c.key)
@@ -211,11 +230,8 @@ function cardEl(c: Card, voice = false) {
   open.onclick = () => bridge?.open(c.key)
   if (inbox && c.reply && replying !== c.key) {
     const r = el('button', 'Reply', 'open')
-    r.onclick = () => {
-      if (replying !== c.key) (replying = c.key), (replyText = ''), recDrop()
-      box.replaceWith(cardEl(c, voice))
-      document.querySelector<HTMLInputElement>('.reply input')?.focus()
-    }
+    r.title = 'Reply (R)'
+    r.onclick = () => replyTo(c)
     foot.append(r)
   }
   foot.append(open)
@@ -230,6 +246,7 @@ bridge?.onCards((cards, colors, sum, cycle) => {
   // T25: a light theme's cards lifted as light-mode floats are (ask.html [data-light]: a hairline and two soft drops)
   ;(hex => hex && document.documentElement.toggleAttribute('data-light', (n => 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150)(parseInt(hex, 16))))(/^#([0-9a-f]{6})$/i.exec(String(colors?.bg ?? ''))?.[1])
   shown = cards
+  voiceOn = !!sum?.voice
   const all = el('div', '', 'all')
   const shut = el('button', `Close all ${cards.length}`, 'open')
   shut.onclick = () => bridge.closeAll()
@@ -238,6 +255,7 @@ bridge?.onCards((cards, colors, sum, cycle) => {
   if (!cards.some(c => c.key === replying && c.reply)) (replying = replyText = ''), recDrop() // it's at work again, or gone
   document.body.replaceChildren(...(inbox ? [quietEl(sum?.quiet)] : []), ...(cards.length > 1 && !inbox ? [all] : []), ...cards.map(c => cardEl(c, !!sum?.voice)), ...(inbox ? [...(cards.length ? [] : [el('div', 'Nothing waits on you', 'empty')]), newTask(), ...(sum?.today ? [todayEl(sum.today)] : [])] : []))
   if (typing) document.querySelector<HTMLInputElement>('.reply input')?.focus()
+  mark()
   const now = new Set(cards.map(id))
   for (const c of now) seen.add(c)
   for (const t of seen) if (!now.has(t)) seen.delete(t)
@@ -249,10 +267,19 @@ if (inbox) new MutationObserver(() => bridge?.size(document.body.scrollHeight)).
 addEventListener('keydown', e => {
   if (inbox && e.key === 'Escape') return bridge?.closeAll()
   if (e.target instanceof HTMLInputElement) return // New task…'s words
-  const top = shown[0]
-  if (!top || !bridge) return
+  const top = picked()
+  if (!top || !bridge || e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const n = shown.indexOf(top) + (e.key === 'ArrowDown' ? 1 : -1)
+    at = shown[Math.max(0, Math.min(shown.length - 1, n))].key
+    mark()
+    return boxOf(at)?.scrollIntoView({ block: 'nearest' })
+  }
   if (e.key === 'Escape') return bridge.close(top.key)
+  if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) return bridge.open(top.key) // a focused button's ⏎ is its own click
   if ((e.key === 'e' || e.key === 'E') && top.explain) return void bridge.explain(top.key)
+  if ((e.key === 'r' || e.key === 'R') && inbox && top.reply) return void (e.preventDefault(), replyTo(top)) // its R not typed in the field
   const i = Number(e.key) - 1
-  if (i >= 0 && i < top.actions.length) document.querySelector('.card')?.querySelectorAll<HTMLButtonElement>('button.opt')[i]?.click()
+  if (i >= 0 && i < top.actions.length) boxOf(top.key)?.querySelectorAll<HTMLButtonElement>('button.opt')[i]?.click()
 })
