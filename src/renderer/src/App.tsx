@@ -270,7 +270,6 @@ export function App() {
   // never kept open (the terminals keep their width: no refit); Esc or a click beside it closes it
   const mid = useSyncExternalStore(MID.on, MID.now) && !narrow
   const [floatSide, setFloatSide] = useState(false)
-  useEffect(() => setFloatSide(false), [mid])
   const sideOpen = !bare && (narrow ? drawer : mid ? floatSide : (sideOpens[sideKey] ?? sideOpens.projects ?? true))
   const [sideMoved, setSideMoved] = useState(false) // opened or closed by you since the start: its slide in (not at launch)
   const keyNow = useRef(sideKey)
@@ -422,6 +421,7 @@ export function App() {
   const nextOf = (id: string | null) => (o => (i => (i < 0 ? undefined : [...o.slice(i + 1), ...o.slice(0, i).reverse()].map(byId).find(Boolean)))(o.indexOf(id ?? '')))(shownOrder.current)
   const tab = tabs.find(t => t.id === tabByWs[ws?.id ?? '']) ?? tabs.find(t => t.id === shownTab.current) ?? nextOf(shownTab.current) ?? tabs.find(t => t.kind === 'agent') ?? tabs[0] ?? null
   selFrom.tab = tab?.id
+  useEffect(() => setFloatSide(false), [mid, ws?.id, tab?.id]) // the floating list (mid): a pick in it, or the width, closes it
   shownTab.current = tab?.id ?? null
   shownOrder.current = groups.flatMap(tabsOf)
   const group = groups.find(g => tabsOf(g).includes(tab?.id ?? '')) ?? null

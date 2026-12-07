@@ -805,9 +805,15 @@ const tok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1
 export function SkillAudit({ load }: { load: () => Promise<SkillAuditView> }) {
   const [a, setA] = useState<SkillAuditView | null>(null)
   const [err, setErr] = useState('')
-  const again = () => void load().then(setA, e => setErr((e as Error).message))
+  const again = () => (setErr(''), void load().then(setA, e => setErr((e as Error).message)))
   useEffect(again, [])
-  if (err) return <p className="field-err">{err}</p>
+  if (err)
+    return (
+      <p className="field-err row">
+        <span className="grow">{err}</span>
+        <IconButton icon="refresh" title="Read them again" onClick={again} />
+      </p>
+    )
   if (!a) return <p className="muted small">Reading your skills…</p>
   if (!a.skills.length) return <p className="muted small">None in your agents' skills folders (~/.claude/skills, ~/.codex/skills, ~/.agents/skills…) besides Laki's own.</p>
   const flagged = a.skills.filter(s => s.flags.some(f => f !== 'unused')).length

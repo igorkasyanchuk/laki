@@ -62,7 +62,7 @@ export async function voiceLocalText(audio: string, format: string, terms: strin
     try {
       return await serverText(url, Buffer.from(audio, 'base64'), ext, prompt, lang)
     } catch (e) {
-      off = `${url.host} didn't answer (${(e as Error).message.slice(0, 120)})`
+      off = `${url.host}: ${(e as Error).message.startsWith('answered') ? '' : "didn't answer, "}${(e as Error).message.slice(0, 160)}`
       log(`voice: local server ${off}: the program instead`)
     }
   const f = voiceLocalFind()
@@ -93,12 +93,13 @@ async function serverText(url: URL, audio: Buffer, ext: string, prompt: string, 
   const r = await fetch(url, { method: 'POST', body: form, signal: AbortSignal.timeout(LOCAL_WAIT), redirect: 'error' })
   const body = await r.text()
   if (!r.ok) throw new Error(`${r.status} ${body.trim().slice(0, 120)}`)
+  let j: unknown
   try {
-    const j = JSON.parse(body) as { text?: unknown; error?: unknown }
-    if (typeof j.error === 'string') throw new Error(j.error)
-    return typeof j.text === 'string' ? j.text.trim() : body.trim()
-  } catch (e) {
-    if (e instanceof SyntaxError) return body.trim() // a plain-text answer
-    throw e
+    j = JSON.parse(body)
+  } catch {
+    return body.trim() // a plain-text answer
   }
+  const o = (j && typeof j === 'object' ? j : {}) as { text?: unknown; error?: unknown }
+  if (typeof o.error === 'string') throw new Error(`answered with an error: ${o.error.slice(0, 120)}`)
+  return typeof o.text === 'string' ? o.text.trim() : body.trim()
 }

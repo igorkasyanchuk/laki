@@ -2,7 +2,7 @@
 // schedule.test.ts has the rest
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { until, fresh, shared } from './helpers.ts'
@@ -247,6 +247,7 @@ test('T8: a run stops at its time limit (working time only; its chat goes on); 2
 test('T2: on a battery under 20% a catch-up waits, unless its task says onLowBattery', async t => {
   const rig = await world(t)
   writeFileSync(join(rig.home, 'test-battery'), '12') // the daemon's HOME: 12%, discharging
+  t.after(() => rmSync(join(rig.home, 'test-battery'), { force: true })) // the file's other tests share this daemon
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const task = (o: object) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'nightly', when: 'every day at 2am', ...o })
   await assert.rejects(task({ onLowBattery: 'yes' }), /true or false/)

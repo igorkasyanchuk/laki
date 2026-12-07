@@ -238,7 +238,6 @@ export function inHours(h: Hours, now = Date.now()) {
 const hhmm = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
 const DAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-// "Weekdays at 02:00", "Mon, Wed, Fri every 30 min from 09:00 to 17:30", "Once: Sat at 07:00"
 // Schedules' near mark: each task on whose next time is within 5 minutes of another of its project's (their agents and
 // worktrees start together), with those. ponytail: next times only, not every time two rules share
 export const NEAR_MS = 5 * 60e3
@@ -252,6 +251,7 @@ export function nearTimes<T extends { id: string; project: string; on: boolean; 
   return out
 }
 
+// "Weekdays at 02:00", "Mon, Wed, Fri every 30 min from 09:00 to 17:30", "Once: Sat at 07:00"
 export function describe(r: Rule): string {
   if (r.cron) return cronWords(r.cron)
   if (r.also?.length) return (r.once ? 'Once, the first of: ' : '') + partsOf(r).map(p => describe(p)).join('; ')
