@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A scheduled task waiting for locked secrets shows in Needs you, with the runs it missed and *Run without them*; a task can be set to never wait (*runs without locked secrets*, `--no-secrets`)
 - `laki can agent` (or `phone`, `telegram`, `client`) lists what that caller may call, and why not
 
 ## 0.81.0 · Dec 6, 2026

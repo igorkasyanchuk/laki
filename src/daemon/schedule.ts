@@ -169,8 +169,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs'>>
-const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets'>>
+const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -293,6 +293,10 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (s.emptyGone != null && typeof s.emptyGone !== 'boolean') throw new Error('emptyGone? true or false')
   if (s.keep == null || s.ws !== 'new' || s.workflow || s.widget) delete s.keep, delete s.kept
   if (s.emptyGone !== false || s.ws !== 'new' || s.workflow || s.widget) delete s.emptyGone
+  // R6: Run without locked secrets (unset: it waits for them); turned on while it waits: the wait ends, its next time runs
+  if (s.noSecrets != null && typeof s.noSecrets !== 'boolean') throw new Error('noSecrets? true or false')
+  if (!s.noSecrets) delete s.noSecrets
+  else if (s.again?.why === 'secret') delete s.again
   // T8: its runs' time limit, in minutes of its agent's working time (unset: settings.scheduleMaxMinutes; 0: none); a
   // workflow has its own budget, an extension's run ends at once
   if (s.maxMinutes != null && (!Number.isInteger(s.maxMinutes) || s.maxMinutes < 0 || s.maxMinutes > 1440)) throw new Error('time limit? minutes, 0 (none) to 1440')
@@ -932,12 +936,14 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     const pre = [o.late, o.event?.words].filter(Boolean).join(', ') // a catch-up's, a retry's; T4: the event that started it
     if (pre) r.what = `${pre}: `
     // its env's secrets still locked (keychain.ts: wrapped, no window to unwrap them): it waits for them (secretsBack
-    // starts it as a window unwraps them), and says so; Run now runs without them. Names only, never a value
+    // starts it as a window unwraps them), and says so; Run now, and a task set to run without them (noSecrets), runs
+    // without. Names only, never a value. While it waits, each time that passes is counted (again.missed: Needs you's row)
     const missing = lockedFor(s)
-    const cur = missing.length && !o.asked ? live(s) : undefined
+    const cur = missing.length && !o.asked && !s.noSecrets ? live(s) : undefined
     if (cur) {
       lockedNotice(`Scheduled task "${s.name || s.id}" is waiting`, missing)
-      cur.again = { at: 0, why: 'secret', ...(o.event && { event: o.event }) }
+      const was = cur.again?.why === 'secret' ? cur.again : undefined
+      cur.again = { at: 0, why: 'secret', since: was?.since ?? now, missed: (was?.missed ?? 0) + 1, names: missing, ...(o.event && { event: o.event }) }
       return logRun(Object.assign(r, { what: 'waiting for locked secrets (open Laki or allow in Settings › Security › With Laki closed)' }))
     }
     lockedNotice(`Scheduled task "${s.name || s.id}" ran without them`, missing)

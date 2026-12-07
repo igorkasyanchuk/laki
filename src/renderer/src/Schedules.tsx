@@ -60,7 +60,8 @@ const SAMPLES: [string, string, string, string][] = [
   ['Update dependencies', 'every monday at 8:00', 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
   ['Check the nightly build', 'every day at 7:30', 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
 ]
-type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number } // keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
+type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean } // noSecrets (R6): it never waits for locked Keychain secrets
+// keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
 // a changed form as the page closed (Esc, ✕, a click elsewhere), and what it was as it opened: back as the page opens
 // again, until it's saved or discarded
 const DRAFT = 'laki.scheduleDraft'
@@ -265,7 +266,8 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
     if (!form || !ready) return
     setSaving(true)
     setErr('')
-    await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
+    await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
+      noSecrets: form.noSecrets ? true : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
     setSaving(false)
   }
   const run = async (s: Schedule) => {
@@ -278,7 +280,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
     // the project's local workspace is its folder; one that's gone: what Where's menu offers, not an id it lacks
     const w = view.workspaces.find(x => x.id === s.ws && x.project === s.project && !x.archived)
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
-    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs })
+    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets })
   }
   // T6: Fix on a task that's off after failing: its form, at the field that broke
   const [spot, setSpot] = useState<{ id: string; field: string }>() // the task's form, once it's open (a discard ask may come first)
@@ -492,6 +494,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
                           <span className="tag">{s.ws === 'same' && s.sameWs ? `the same one each run: ${view.workspaces.find(w => w.id === s.sameWs)?.name || s.sameWs}` : where(s.ws)}{s.fresh ? ', fresh each run' : ''}</span>
                           {s.base && <span className="tag">off {s.base}</span>}
                           {s.noSetup && <span className="tag">no setup</span>}
+                          {s.again?.why === 'secret' && <span className="tag" data-tip={`Waiting for locked secrets${s.again.names?.length ? `: ${s.again.names.join(', ')}` : ''}. Open Laki, or Run now runs it without them`}>waiting for secrets{s.again.missed ? ` · ${s.again.missed} missed` : ''}</span>}
                           {!!s.kept && <span className="tag" data-tip="Older runs past its keep that weren't archived: uncommitted work, an open PR, pinned or an agent at work">{s.kept} older {s.kept === 1 ? 'run' : 'runs'} kept: they have work</span>}
                         </>
                       )}
@@ -722,6 +725,11 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
                 <Icon name="chevron" size={11} />
               </button>
             )}
+            <button type="button" className="nw-chip" data-field="noSecrets" aria-haspopup="menu" data-tip="With Laki's window closed, the secrets it keeps in the Keychain are locked: a run waits for them (Needs you says so), or starts without them" onClick={e => openMenu(e, [{ head: 'Secrets locked as it starts' }, { label: 'Wait for them', sub: 'It runs once Laki opens (Settings › Security › With Laki closed keeps some unlocked)', icon: 'lock', hint: !form.noSecrets ? ON : undefined, run: () => set({ noSecrets: undefined }) }, { label: 'Run without locked secrets', sub: 'For a task that needs none of them', icon: 'play', hint: form.noSecrets ? ON : undefined, run: () => set({ noSecrets: true }) }] as MenuItem[])}>
+              <Icon name="lock" />
+              <span className="nw-chip-text">{form.noSecrets ? 'runs without locked secrets' : 'waits for locked secrets'}</span>
+              <Icon name="chevron" size={11} />
+            </button>
             <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="When a run tells you (a notification, and a phone push if Settings has one)" onClick={e => openMenu(e, NOTIFY.map(([v, label, sub]) => ({ label, sub, icon: v === 'never' ? 'bellOff' : 'bell', hint: (form.notify ?? 'needs') === v ? ON : undefined, run: () => set({ notify: v }) }) as MenuItem))}>
               <Icon name={form.notify === 'never' ? 'bellOff' : 'bell'} />
               <span className="nw-chip-text">{form.notify === 'never' ? 'never tells you' : form.notify === 'always' ? 'tells you always' : 'tells you when it needs you'}</span>

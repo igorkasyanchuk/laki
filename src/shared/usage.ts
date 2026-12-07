@@ -105,7 +105,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               frames, or one's HTML; shot: its PNG at its size, and any overflow;
                                               keep: as an artifact; export: all of them as one page (canvas.html)
   laki schedule [ls] | log                    scheduled tasks and their next runs | the last runs
-  laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --after <task> [--any] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] <prompt>
+  laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --after <task> [--any] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] [--no-secrets] <prompt>
                                               a prompt for an agent at those times; {{DD-MM-YY}} in the name or
                                               prompt is the run's date; --only-if: run only when there's something
                                               to do (a skip is logged); {{check}}: what it found
@@ -597,7 +597,7 @@ least 30 minutes apart, 10 a day; a fork's PR is held until laki schedule releas
 10 a day at most; --where parent goes on in that run's workspace. One project, no loops, 5 in a chain at most; archiving
 or deleting a task others run after needs --force, and turns them off.
 --keep-runs: a new workspace each run keeps its last N (5 unset, 0 all), older ones archived when they have nothing to
-lose; --keep-empty: keep a run that changed nothing (else archived as it ends). A failure that may pass (the network, a
+lose; --keep-empty: keep a run that changed nothing (else archived as it ends). --no-secrets: with Laki's window closed and its Keychain secrets locked, run without them (else it waits for them, and Needs you says so). A failure that may pass (the network, a
 lock) is tried again 5 minutes on; an agent at its plan limit starts as it resets; 3 failures in a row turn it off.
 
   laki schedule add shop --when "weekdays at 9am" "Triage the new issues"

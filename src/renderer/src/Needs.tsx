@@ -7,7 +7,7 @@
 // detail (open but for a stale one); anywhere else on a card opens the tab, whatever its state. With a card focused,
 // 1–9 answer and Enter opens.
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import type { Ask, AskExplained, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
+import type { Ask, AskExplained, Schedule, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { capSpent, capText } from '../../shared/types'
 import type { PausedFlow } from '../../shared/workflow'
 import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/ask'
@@ -60,6 +60,8 @@ export type NeedsApi = {
   unanswered?: (id: string, o: { answer: string } | { dismiss: true }) => Promise<unknown> // Unanswered's answer or Dismiss (unanswered.ts)
   flowOn?: (f: PausedFlow) => Promise<unknown> // a paused workflow's Turn back on (flowPause on)
   flowRun?: (f: PausedFlow) => void // its View last run: the run that paused it, in Workflows
+  taskRun?: (s: Schedule) => Promise<unknown> // R6: a scheduled task waiting for locked secrets, run without them (Run now's scheduleRun)
+  secretsOpen?: () => void // its Settings › Security › With Laki closed
 }
 
 // a phone's order and groups: asks (waiting), failures (a turn ended on an error, a limit, a sandbox's stop, a failed
@@ -107,17 +109,17 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
   else o.done(`${word} ${ts.length}`)
 }
 
-export function NeedsList({ items: given, unanswered = [], paused = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; paused?: PausedFlow[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
+export function NeedsList({ items: given, unanswered = [], paused = [], waiting = [], shut, onFold, api, next, staleAfter = STALE_AFTER }: { items: Need[]; unanswered?: (Unanswered & { w: WorkspaceView })[]; paused?: PausedFlow[]; waiting?: Schedule[]; shut: boolean; onFold: () => void; api: NeedsApi; next?: string; staleAfter?: number }) {
   const [early, setEarly] = useState(unfolded)
   const [one, setOne] = useState('') // a phone's finished row tapped open (its tab and since when)
   const [apart, setApart] = useState<Set<string>>(new Set()) // groups shown Separately (by their asks and tabs: one that changes groups again)
   const [oldOpen, setOldOpen] = useState(false) // Probably done unfolded
   const [errs, setErrs] = useState<Map<string, string>>(new Map()) // a group's answer that failed for a tab (its id and wait): its own card, with why
   const [unOpen, setUnOpen] = useState(true) // Unanswered unfolded
-  if (!given.length && !unanswered.length && !paused.length) return null
+  if (!given.length && !unanswered.length && !paused.length && !waiting.length) return null
   const g = phoneGroups(given)
   const items = api.phone ? [...g.asks, ...g.fails, ...g.done] : given
-  const counts = [g.asks.length && `${g.asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, paused.length && `${paused.length} paused`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
+  const counts = [g.asks.length && `${g.asks.length} to answer`, g.fails.length && `${g.fails.length} failed`, paused.length && `${paused.length} paused`, waiting.length && `${waiting.length} waiting for secrets`, g.done.length && `${g.done.length} finished`].filter(Boolean).join(' · ')
   const allSeen = async () => (g.done.length <= 3 || (await ask(`Mark ${g.done.length} finished turns as seen?`, { text: 'They leave Needs you; each stays in its workspace.', ok: 'Mark as seen' }))) && api.seenAll(g.done.map(x => x.t))
   const now = Date.now()
   const old = items.filter(x => probablyDone(x.t, now)) // Probably done: finished a day ago, unopened; counted nowhere
@@ -142,7 +144,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], shut, on
   const card = (x: Need, old = false) => (k => <NeedCard key={`${k}${old ? ':old' : ''}`} {...x} err={errOf(x.t)} api={api} next={x.t.id === next} newest={x.t.id === newest} stale={old} {...(api.phone && { shown: one === k, show: () => setOne(o => (o === k ? '' : k)) })} />)(`${x.t.id}@${x.t.needAt ?? 0}`)
   return (
     <div className="project needs-list" role="group" aria-label="Needs you">
-      <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${items.length - old.length + paused.length}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
+      <div className="project-head" role="treeitem" aria-level={1} aria-expanded={!shut} aria-label={`Needs you: ${items.length - old.length + paused.length + waiting.length}`} tabIndex={-1} onClick={onFold} data-tip={`Agents waiting for you or done while you looked away · ⌘J goes to the next · click to ${shut ? 'expand' : 'collapse'}`}>
         <span className="project-chev">
           <span className={`fold-chev${shut ? ' shut' : ''}`}><Icon name="chevron" size={12} /></span>
         </span>
@@ -150,7 +152,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], shut, on
           <Icon name="inbox" size={12} />
         </span>
         <span className="project-name">Needs you</span>
-        {api.phone ? <span className="needs-counts">{counts}</span> : <span className="project-count"><Num value={items.length - old.length + paused.length} /></span>}
+        {api.phone ? <span className="needs-counts">{counts}</span> : <span className="project-count"><Num value={items.length - old.length + paused.length + waiting.length} /></span>}
         {many.length > 1 && api.bulk && (
           <span className="needs-bulk" onClick={e => e.stopPropagation()}>
             <button type="button" className="needs-allow-all" data-tip={`Allow the ${many.length} permission asks: it asks first, naming each${api.allowKey ? ` · ${api.allowKey} with a card focused` : ''}`} aria-label={`Allow all (${many.length})`} title={`Allow all (${many.length})`} onClick={() => api.bulk!(many, true)}>
@@ -167,6 +169,7 @@ export function NeedsList({ items: given, unanswered = [], paused = [], shut, on
       <Fold open={!shut}>{shown => shown && (
         <div className="needs-cards">
           {api.flowOn && paused.map(f => <PausedRow key={`${f.source}:${f.project ?? ''}:${f.id}`} f={f} api={api} />)}
+          {api.taskRun && waiting.map(s => <WaitingRow key={s.id} s={s} api={api} />)}
           {fresh.map(x => (g => (!g ? card(x) : g.items[0] === x ? <NeedGroup key={g.id} items={g.items} choices={g.choices} api={api} onApart={() => setApart(s => new Set(s).add(g.id))} onFail={failed} /> : null))(grouped.get(x.t.id)))}
           {api.phone && g.done.length > 1 && (
             <button type="button" className="needs-all-seen" onClick={() => void allSeen()}>
@@ -232,6 +235,35 @@ function PausedRow({ f, api }: { f: PausedFlow; api: NeedsApi }) {
         <button type="button" disabled={busy} onClick={() => (setBusy(true), void api.flowOn!(f).catch(() => {}).finally(() => setBusy(false)))}>
           Turn back on
         </button>
+      </div>
+    </div>
+  )
+}
+
+// R6: a scheduled task waiting for the Keychain's locked secrets (schedule.ts: again.why secret): since when, the times
+// it missed, the secrets' names (never a value); Run without them is Run now, which never waits
+function WaitingRow({ s, api }: { s: Schedule; api: NeedsApi }) {
+  const [busy, setBusy] = useState(false)
+  const a = s.again!
+  return (
+    <div className="need-unans" data-waiting={s.id} aria-busy={busy || undefined}>
+      <div className="need-unans-q">
+        <Icon name="lock" size={12} /> {s.name || s.prompt.trim().split('\n')[0].slice(0, 60) || s.id} is waiting for locked secrets
+      </div>
+      <div className="muted small">
+        {a.since ? `${ago(a.since)} · ` : ''}
+        {a.missed ? `${a.missed} ${a.missed === 1 ? 'run' : 'runs'} missed` : 'a scheduled task'}
+        {a.names?.length ? ` · ${a.names.slice(0, 4).join(', ')}${a.names.length > 4 ? ` and ${a.names.length - 4} more` : ''}` : ''}
+      </div>
+      <div className="need-unans-acts">
+        <button type="button" disabled={busy} data-tip="Starts it now: its agent gets no locked secret" onClick={() => (setBusy(true), void api.taskRun!(s).catch(() => {}).finally(() => setBusy(false)))}>
+          Run without them
+        </button>
+        {api.secretsOpen && (
+          <button type="button" className="ghost" data-tip="Settings › Security › With Laki closed: the secrets kept unlocked" onClick={api.secretsOpen}>
+            With Laki closed…
+          </button>
+        )}
       </div>
     </div>
   )

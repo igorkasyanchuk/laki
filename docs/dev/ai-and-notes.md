@@ -371,8 +371,10 @@ until the wrapper unwraps it (now, or as a window connects: `wrappedRaw`), then 
 unthrottled) fills what the tabs missed. No window: plain, and `keysWhere` says *not wrapped: no app window*.
 **Locked** (`keysLocked`: `wrappedRaw`'s names; the view's `secretsLocked`, and `secretsHeld`, `keysHeld`: every name
 `where` has in the Keychain; names only): schedule.ts' `runSchedule` with no wrapper and its env's names locked
-(not Run now: `again` `{ at: 0, why: 'secret' }`, the tick never starts it; `onKeys`' `secretsBack` does, before its
-next time), and telegram.ts' loop with its token locked, call alerts.ts `lockedNotice` (daemon.log, and a notice from Laki that
+(not Run now, nor a task with `noSecrets`, *Run without locked secrets*: `again` `{ at: 0, why: 'secret', since, missed,
+names }`, the tick never starts it, each next time that passes adds one to `missed`; `onKeys`' `secretsBack` does, before
+its next time; Needs you shows each waiting one from the view's `schedules`: `Needs.tsx` `WaitingRow`, *Run without them*
+is Run now; an agent's view in Recording mode has no private project's wait: types.ts `viewWithout`), and telegram.ts' loop with its token locked, call alerts.ts `lockedNotice` (daemon.log, and a notice from Laki that
 `noticesTo` gives the next window; once each until a window connects). **Headless** (`setHeadless`, settings.allowHeadless,
 Settings › Security › *With Laki closed*: core's load before `envRestore`, main.ts' settingsSet before `envPreWrap`):
 those names are never wrapped (`wrapNow`, `keyWriteSafe` skip them), one added is written back plain now (or as the app

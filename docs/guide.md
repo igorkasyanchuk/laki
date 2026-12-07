@@ -3706,8 +3706,11 @@ hours with no call. The terminal Laki's daemon was started from shows as *starte
 ### With Laki closed
 
 On a signed build Laki keeps secrets (env values, Laki AI's keys, the Telegram bot's token) in the Keychain, locked by
-its window: with the window closed nothing can read them, Laki's own daemon neither. A scheduled task or the Telegram bot
-that runs then goes without them, and Laki says which when you open it. Settings › Security › *With Laki closed* lists
+its window: with the window closed nothing can read them, Laki's own daemon neither. The Telegram bot
+that runs then goes without them, and Laki says which when you open it. A scheduled task waits for them and starts as
+you open Laki: Needs you (on your phone too) shows it with since when, how many runs it missed and the secrets' names,
+and *Run without them* starts it now. A task that needs none of them: set *runs without locked secrets* in its form
+(`laki schedule add … --no-secrets`). Settings › Security › *With Laki closed* lists
 them by name; turn one on and it stays readable with the window closed, kept unlocked in the Keychain, where any program
 you run (an agent's command too) can read it.
 
