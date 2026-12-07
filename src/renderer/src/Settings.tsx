@@ -29,7 +29,7 @@ import { ANSWER_KEYS, cmdClash, cmdMap, cmdOthers, COMMANDS, hotkeyClash, type K
 import { PriceForm, QuotaSources, USAGE_AGENTS, USAGE_HINTS, USAGE_HOSTS } from './Usage'
 import { Markdown } from './MarkdownView'
 import { MemoryList } from './Project'
-import notes from '../../../docs/release-notes.md?raw'
+import { releaseNotes } from './releaseNotes'
 import { version } from '../../../package.json'
 import { Fresh, Group, HelpQ, Says, Scope, Shown } from './SettingsKit'
 import { CssGuide, DesignMini, FontPick, InterfacePreview, SidePreview } from './SettingsLook'
@@ -1155,6 +1155,9 @@ export function SettingsPage(p: {
   useEffect(() => keep('laki.settingsView', view), [view])
   const [sec, setSec] = useState(() => (x => (sections.some(y => y.id === x) || (view === 'basic' && BASIC.some(y => y.id === x)) || p.projects?.some(y => `project:${y.id}` === x) ? x : view === 'basic' ? BASIC[0].id : 'general'))((p.section && p.spot ? spotSection(p.section, p.spot) : p.section) ?? load('laki.settingsSec', 'general'))) // spotSection: an old link to a setting that moved // a Basic head only in Basic (a link's spot opens All)
   const basic = view === 'basic' ? (BASIC.find(b => b.id === sec) ?? BASIC[0]) : undefined
+  // Release notes: their own chunk, loaded as the section opens (releaseNotes.ts)
+  const [notes, setNotes] = useState<string>()
+  useEffect(() => void (sec === 'notes' && notes === undefined && releaseNotes().then(setNotes, () => setNotes(''))), [sec])
   // a section's cards on: its own, or a Basic head's (only the cards it names: Shown)
   const on = (id: string) => (basic ? basic.cards.some(c => c[0] === id) : sec === id)
   const shown = basic ? (title: string) => basic.cards.some(([, c]) => c === '*' || c === title) : null
@@ -3159,9 +3162,7 @@ export function SettingsPage(p: {
             <>
               <h2>Release notes</h2>
               <p className="muted small">What's new in Laki, newest first. This build: {version}.</p>
-              <div className="release-notes">
-                <Markdown src={notes.replace(/<!--[\s\S]*?-->/g, '').replace(/^## Next$/m, `## New since ${version}`)} />
-              </div>
+              <div className="release-notes">{notes === undefined ? <span className="muted small">Loading…</span> : <Markdown src={notes.replace(/<!--[\s\S]*?-->/g, '').replace(/^## Next$/m, `## New since ${version}`)} />}</div>
             </>
           )}
           {sec === 'ai' && p.ai && <AiSection tgAi={s.tgAi} onTgAi={tgAi => set({ tgAi })} api={p.ai} ai={s.ai ?? {}} glow={s.aiGlow !== false} onGlow={aiGlow => set({ aiGlow })} next={s.nextPrompt === true} onNext={nextPrompt => set({ nextPrompt })} presets={presets} onChange={ai => set({ ai })} endpoint={s.aiEndpoint} onEndpoint={aiEndpoint => set({ aiEndpoint })} imageDays={s.imageDays} onImageDays={imageDays => set({ imageDays })} />}

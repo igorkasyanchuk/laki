@@ -70,6 +70,7 @@ import { runMenuOf } from './RunMenu'
 import { widgetsOf } from './AppWidgets'
 import { extCfgOf } from './ExtCfg'
 import { docOf, hiddenNames, useWinTitle, veiledWs } from './winTitle'
+import { releaseNotes } from './releaseNotes'
 
 // E8: loaded as it first shows (the floating AI chat): not in the window's first load
 const AiPage = lazy(() => import('./Ai').then(m => ({ default: m.AiPage })))
@@ -1614,7 +1615,7 @@ export function App() {
   useEffect(() => {
     if (seenV === undefined || seenV === appVersion) return setNews(NO_NEWS)
     let on = true
-    void import('../../../docs/release-notes.md?raw').then(m => on && setNews(newsSince(m.default, seenV, appVersion)))
+    void releaseNotes().then(t => on && setNews(newsSince(t, seenV, appVersion)))
     return () => void (on = false)
   }, [seenV])
   const newsSeen = () => (setNews(NO_NEWS), void api.call('settingsSet', { seenVersion: appVersion }).catch(() => {}))
