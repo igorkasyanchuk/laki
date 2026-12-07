@@ -93,7 +93,7 @@ import { cmdAsk, exposeAsk, fromTab, type Params, presetAsk, renameAsk, rmAsk, w
 import { devOf, devSocks, failsOf, FAILS_MAX, farSocks, idleLock, lock, lockedSay, lockOk, offer, OLD_PAGE, pushSub, refusedWs, saltKeep, saltOf, saltsBusy, SEALED_AGE, sealedFailed, sockDevice, UNLOCK, unlocked } from './wsGuard.ts'
 import { agentContext, agentContextOpen, mcpImport } from './sees.ts'
 import { SAVE_MS, saveWrites } from './stateSave.ts'
-import { stackMove, stackNew, wsRestack } from './stack.ts'
+import { stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { wsFlowDraft } from './flowDraft.ts'
 import { voiceLocalFind } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
@@ -296,6 +296,7 @@ const api = {
   flowDraft: (p: In<typeof wsFlowDraft>) => wsFlowDraft(p), // Save as a workflow: a draft from a workspace's run, not saved
   wsRestack: (p: In<typeof wsRestack>) => wsRestack(p), // a stacked one's Move onto <base>, once its parent's PR merged
   stackMove: (p: In<typeof stackMove>) => stackMove(p), // Move stack (n): it and the ones stacked on it, a level at a time
+  wsSplitApply: (p: In<typeof wsSplitApply>) => wsSplitApply(p, q => stackNew(q, core.wsNew)), // X9b: laki split --apply, Ship's Split into stack…
   quickNew: (p: In<typeof core.quickNew>) => core.quickNew(p),
   wsRm: async (p: { id: string; dropArtifacts?: boolean; allowLose?: boolean; from?: unknown; caller?: unknown }) => (await wsRmAsk(p), (trashed => core.wsRm(p.id, { dropArtifacts: p.dropArtifacts === true }).then(() => (turnsTidy(), trashed ? { ok: true, trashed } : undefined), e => Promise.resolve(trashed && untrash(String(p.id))).then(() => Promise.reject(e))))(await trashKeep(core.findWs(String(p.id ?? '')), { allowLose: p.allowLose === true && !core.agentCaller(p.from) }))), // trashKeep (wsTrash.ts): first, its files still there (git couldn't keep them: refused, nothing deleted, unless allowLose: the user's); { trashed }: the toast's Undo; the delete failed: out of the trash again // turnsTidy: its kept turns' refs (F1); dropArtifacts (C5): its artifacts not kept
   wsPeek: (p: { id: string }) => core.wsPeek(p.id), // what Delete would take with it (the app's question)

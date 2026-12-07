@@ -177,7 +177,7 @@ test('diff size, archive only when clean, the first-run checks', async t => {
 })
 
 // X9: the plan only: what changed against the base, as layers by imports; nothing in the worktree or its refs moves
-test("laki split --dry: a workspace's diff as layers by imports (docs first, tests last), new files too; nothing changed; without --dry: not built yet", async t => {
+test("laki split --dry: a workspace's diff as layers by imports (docs first, tests last), new files too; nothing changed; --apply: a stacked workspace per layer, the last one's tree its HEAD's", async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
@@ -202,7 +202,29 @@ test("laki split --dry: a workspace's diff as layers by imports (docs first, tes
   assert.deepEqual(JSON.parse((await rig.cli('split', ws.id, '--dry', '--json')).out).layers.length, 4)
   const no = await rig.cli('split', ws.id)
   assert.notEqual(no.code, 0)
-  assert.match(no.err, /laki split <workspace> --dry shows the plan; the split itself is not built yet/)
+  assert.match(no.err, /laki split <workspace> --dry \(the plan\) or --apply/)
+  // X9b: --apply. Uncommitted: refused; committed: 4 workspaces, each one commit on the one below, the last its HEAD's tree
+  await assert.rejects(rig.rpc('wsSplitApply', { ws: ws.id }), /uncommitted changes: commit them first/)
+  const g = (...a: string[]) => execFileSync('git', a, { cwd: ws.path, encoding: 'utf8', env: rig.env }).trim()
+  g('add', '-A')
+  g('commit', '-qm', 'the rest')
+  await assert.rejects(rig.rpc('wsSplitApply', { ws: ws.id, layers: [['README.md'], ['src/api.ts']] }), /each changed file once, all of them/)
+  const asks = await rig.cli('split', ws.id, '--apply')
+  assert.notEqual(asks.code, 0)
+  assert.match(asks.err, /run it in a terminal to answer, or add --yes/)
+  const made = JSON.parse((await rig.cli('split', ws.id, '--apply', '--yes', '--json')).out).made
+  assert.deepEqual(made.map((m: any) => m.title), ['Docs and config', 'Code: src', 'Code: src', 'Tests'])
+  const all = (await rig.rpc('state')).workspaces
+  const base = g('merge-base', ws.base, 'HEAD')
+  made.forEach((m: any, i: number) => {
+    const w = all.find((x: any) => x.id === m.ws)
+    assert.equal(w.parent, i ? made[i - 1].ws : undefined, 'stacked on the one below')
+    assert.equal(g('rev-parse', `${m.branch}^`), i ? made[i - 1].commit : base, 'one commit on the one below')
+    assert.equal(g('rev-parse', m.branch), m.commit)
+  })
+  assert.deepEqual(made.map((m: any) => g('diff-tree', '--no-commit-id', '--name-only', '-r', m.commit)), ['README.md', 'src/types.ts', 'src/api.ts', 'test/api.test.ts'])
+  assert.equal(g('rev-parse', `${made[3].branch}^{tree}`), g('rev-parse', 'HEAD^{tree}'), 'the last layer: byte for byte its HEAD')
+  assert.equal(g('status', '--porcelain'), '', 'the source as it was')
 })
 
 test('answer a menu, unread, a race, an issue, the agent browser', async t => {

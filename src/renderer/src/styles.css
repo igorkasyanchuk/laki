@@ -3986,6 +3986,7 @@ html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --ac
 .ship { display: flex; flex-direction: column; gap: var(--sp-4); min-height: 0; }
 .ship-banner { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-in); background: var(--bg2, rgba(127, 127, 127, 0.08)); }
 .ship-banner .link { color: inherit; text-decoration: underline; text-underline-offset: 2px; } /* N overlaps: Check overlaps */
+.ship-split { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-in); } .ship-split ol { margin: 0; padding-left: var(--sp-6); } /* Split into stack…'s layers */
 .ship-update { margin-left: var(--sp-3); padding: 0 var(--sp-3); min-height: var(--h-s); font-size: var(--fs-2); } /* Update from <base> */
 .ship-cols { display: grid; grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: minmax(0, 1fr); gap: var(--sp-5); min-height: 0; } /* a short window: the row fits the sheet and each column scrolls (not clipped: a field's focus ring shows) */
 .narrow .ship-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow-y: auto; } /* a phone: the files over the words, the two scrolling as one */

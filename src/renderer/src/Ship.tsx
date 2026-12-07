@@ -4,6 +4,7 @@
 import type { Call } from '../../shared/api'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { SecretFound, WorkspaceView } from '../../shared/types'
+import type { SplitLayer } from '../../shared/split'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
 import { risksOf } from '../../shared/walk'
 import { Modal } from './panels'
@@ -13,6 +14,7 @@ import { Ghosts } from './ui'
 
 type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[] }
 export type ShipMode = 'commit' | 'push' | 'pr'
+const SPLIT_FROM = 12 // files changed past which Ship offers Split into stack…
 const withProof = (body: string, md: string) => (md && !body.includes(md) ? [body.trimEnd(), md].filter(Boolean).join('\n\n') : body) // the section at the end, once
 export type ShipAsk = { message: string; files?: string[]; title?: string; body?: string; draft: boolean; base?: string; reviewers?: string[]; mode: ShipMode; autoLand: boolean; autoFix: boolean; allowSecrets?: string[]; proof?: boolean; walk?: boolean }
 // Add reading order, per project (laki.shipWalk: the ones it's on for): off until you tick it
@@ -52,6 +54,9 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [drafting, setDrafting] = useState(false) // ✨ Draft from diff at work (Laki AI: shipDraftAi)
   const [mine, setMine] = useState<{ msg: string; title: string; body: string } | null>(null) // the words before Laki AI's, for Restore
   const [told, setTold] = useState(false) // it conflicted: its agent was asked to merge (once is enough)
+  // X9b: Split into stack… (over SPLIT_FROM files changed): the plan's layers shown first, then Make n workspaces (wsSplitApply)
+  const [split, setSplit] = useState<SplitLayer[] | 'busy' | null>(null)
+  const [splitWhy, setSplitWhy] = useState('')
   // the files and their diff (the uncommitted one at once: a file's peek shows it, and its Read with care marks); again
   // after an update: the files and the finds anew, what you typed and ticked kept (a file new since: ticked)
   const load = (again = false) => {
@@ -132,6 +137,9 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
       `up to date with ${ws.base}`
     ),
   ].filter(Boolean)
+  const splitPeek = () => (setSplit('busy'), setSplitWhy(''), void call('splitPlan', { ws: ws.id }).then(p => (p.layers.length > 1 ? setSplit(p.layers) : (setSplit(null), setSplitWhy('Its diff is one layer: nothing to split'))), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
+  const splitGo = () => (setSplit('busy'), void call('wsSplitApply', { ws: ws.id }).then(r => (setSplit(null), setSplitWhy(`Made ${r.made.length} stacked workspaces: ${r.made.map(m => m.name).join(', ')}`)), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
+  if ((ws.stat?.files ?? 0) > SPLIT_FROM) notes.push(<button type="button" className="link" disabled={split === 'busy'} onClick={splitPeek}>Split into stack…</button>)
   const warn = c === 'failed' || c === 'over' || !!ws.overlaps?.length || !!ws.stat?.behind
   return (
     <Modal title={title} onClose={onClose} wide sheet>
@@ -145,6 +153,26 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
           ))}
         </div>
         {err && <div className="warn small">{err}</div>}
+        {splitWhy && <div className="muted small">{splitWhy}</div>}
+        {Array.isArray(split) && (
+          <div className="ship-split small">
+            <ol>
+              {split.map(l => (
+                <li key={l.n}>
+                  <b>{l.title}</b> <span className="muted">· {l.files.length} file{l.files.length === 1 ? '' : 's'} · {l.lines} lines{l.needs.length ? ` · on ${l.needs.join(', ')}` : ''}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="row">
+              <button type="button" className="primary" disabled={!!all.length} data-tip={all.length ? 'Commit first: a split takes what is committed' : 'A workspace per layer, each one commit on the one below; the last is the same as this one'} onClick={splitGo}>
+                Make {split.length} stacked workspaces
+              </button>
+              <button type="button" className="ghost" onClick={() => setSplit(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
         {!!shown.length && (
           <div className="ship-secrets" role="alert">
             <div className="warn small">{tried ? 'Not shipped: ' : ''}{shown.length === 1 ? 'this looks like a secret' : `${shown.length} of these look like secrets`}. Leave the file out, or say it isn't one.</div>

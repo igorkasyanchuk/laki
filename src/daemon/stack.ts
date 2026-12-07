@@ -8,9 +8,14 @@
 // Conflicts: put back as it was, over to its agent, as wsUpdate's. Archiving or deleting a parent with children asks
 // first (App's rmFacts, archive). Move stack (stackMove, a workspace with ones stacked on it): it and each above in turn,
 // a child following its just-moved parent's branch. ponytail: one at a time, the first conflict or refusal stops it
+import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { existsSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
-import { changed, exec, findProject, findWs, git, gitGuard, prs, rtOf, save, send, state, tabsOf, tracked, wsLog } from './core.ts'
-import { scanStats } from './files.ts'
+import { changed, exec, findProject, findWs, git, gitGuard, prs, rtOf, save, send, state, tabsOf, tracked, wsLog, wsRm } from './core.ts'
+import { scanStats, splitPlan } from './files.ts'
 import { scanPRs } from './pr.ts'
 
 type NewOn = { on?: unknown; project?: unknown; base?: unknown }
@@ -127,4 +132,68 @@ export async function stackMove(o: { ws: string; from?: { tab?: string } }) {
   }
   if (!moved.length) throw new Error(`nothing in ${start.name ?? start.id}'s stack to move: no parent of it merged`)
   return { moved }
+}
+
+// X9b: laki split <ws> --apply, Ship's Split into stack…: a committed workspace's diff as a stack of new workspaces, a
+// layer each (splitPlan's, or the caller's: the same files, each once), each one's branch one commit on the one before
+// with its layer's files as the source's HEAD has them. The commits first, in a scratch index (the source's worktree,
+// index and branch untouched), and the last one's tree checked equal to HEAD's before anything is made; then a
+// workspace each (make: wsNew on top of the one before, no agent, no setup: Run ▾ runs it), its branch moved to its
+// commit. A failure takes the workspaces it made and their branches back. Ship opens each one's PR on the one below
+// (stackBase). ponytail: a local worktree only, committed (a dirty one: commit first)
+type Made = { project: string; base?: string; on?: string; name: string; preset: string; noSetup: boolean }
+export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p: Made) => Promise<Workspace>) {
+  const w = findWs(o.ws)
+  if (w.kind !== 'worktree' || w.host || w.codespace !== undefined || w.archived || !existsSync(w.path)) throw new Error(`${w.name ?? w.id}: only a local worktree splits`)
+  if (await git(w, 'status', '--porcelain', '--untracked-files=all')) throw new Error(`${w.name ?? w.id} has uncommitted changes: commit them first, then split`)
+  const plan = await splitPlan({ ws: w.id })
+  const all = plan.layers.flatMap(l => l.files.map(f => f.path))
+  const asked = o.layers === undefined ? plan.layers.map(l => l.files.map(f => f.path)) : o.layers
+  if (!Array.isArray(asked) || !asked.every(l => Array.isArray(l) && l.length && l.every(x => typeof x === 'string'))) throw new Error('layers: lists of file paths')
+  const layers = asked as string[][]
+  const flat = layers.flat()
+  if (flat.length !== all.length || new Set(flat).size !== flat.length || !all.every(f => flat.includes(f))) throw new Error("layers: each changed file once, all of them (laki split --dry's)")
+  if (layers.length < 2) throw new Error(`${w.name ?? w.id}'s diff is one layer: nothing to split`)
+  const titles = layers.map((l, i) => plan.layers.find(x => x.files.length === l.length && x.files.every(f => l.includes(f.path)))?.title ?? `Part ${i + 1}`)
+  const head = await git(w, 'rev-parse', 'HEAD')
+  let prev = await git(w, 'merge-base', w.base, 'HEAD')
+  const index = join(tmpdir(), `laki-split-${randomUUID()}`)
+  const g = (args: string[], input?: string) =>
+    new Promise<string>((ok, no) => {
+      const c = execFile('git', ['-C', w.path, ...args], { env: { ...process.env, GIT_INDEX_FILE: index }, maxBuffer: 64 << 20 }, (e, out) => (e ? no(e) : ok(out.trim())))
+      if (input !== undefined) c.stdin?.end(input)
+    })
+  const commits: string[] = []
+  try {
+    for (const [i, files] of layers.entries()) {
+      await g(['read-tree', prev])
+      const have = new Map<string, string>()
+      for (let k = 0; k < files.length; k += 200) for (const e of (await g(['--literal-pathspecs', 'ls-tree', '-z', head, '--', ...files.slice(k, k + 200)])).split('\0').filter(Boolean)) have.set(e.slice(e.indexOf('\t') + 1), e.slice(0, e.indexOf('\t')))
+      // a file (or a submodule's commit) as HEAD has it, else gone (mode 0 removes it; a folder there now: its files are
+      // changed files of their own); the removals first, and --replace for a file that became a folder or back
+      const entry = (f: string) => (([mode, type, sha]) => (type === 'blob' || type === 'commit' ? `${mode} ${sha}\t${f}` : `0 ${'0'.repeat(40)}\t${f}`))((have.get(f) ?? '').split(' '))
+      await g(['update-index', '--replace', '-z', '--index-info'], files.map(entry).sort((a, b) => Number(b.startsWith('0 ')) - Number(a.startsWith('0 '))).join('\0') + '\0')
+      prev = await g(['commit-tree', await g(['write-tree']), '-p', prev, '-m', `${titles[i]} (${i + 1}/${layers.length})\n\nSplit from ${w.branch} by laki split.`])
+      commits.push(prev)
+    }
+  } finally {
+    rmSync(index, { force: true })
+  }
+  if ((await git(w, 'rev-parse', `${prev}^{tree}`)) !== (await git(w, 'rev-parse', `${head}^{tree}`))) throw new Error("the split's last layer isn't the same as its HEAD: nothing was made")
+  const made: Workspace[] = []
+  try {
+    for (const [i, c] of commits.entries()) {
+      const ws = await make({ project: w.project, ...(i ? { on: made[i - 1].id } : { base: w.base }), name: `${w.name ?? w.id} ${i + 1} of ${commits.length}`, preset: 'none', noSetup: true })
+      made.push(ws)
+      await git(ws, 'reset', '--hard', '-q', c) // the one below already moved: stackNew's parentTip is its commit
+    }
+  } catch (e) {
+    for (const x of made.reverse()) await wsRm(x.id).then(() => git(findProject(x.project), 'branch', '-D', x.branch)).catch(() => {})
+    throw new Error(`split stopped, what it made taken back: ${(e as Error).message}`)
+  }
+  wsLog(w, `split into ${made.length} stacked workspaces: ${made.map(x => x.name ?? x.id).join(', ')}`)
+  save()
+  changed()
+  void scanStats()
+  return { ws: w.id, made: made.map((x, i) => ({ ws: x.id, name: x.name ?? x.id, branch: x.branch, title: titles[i], files: layers[i].length, commit: commits[i] })) }
 }

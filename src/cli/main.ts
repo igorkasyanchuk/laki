@@ -41,7 +41,7 @@ const shipFiles: string[] = [] // laki ship's --files a,b (again and again): onl
 const wsRefs: string[] = [] // laki events' --ws, again and again
 const VALUED = new Set(['on', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['bind', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk', 'no-secrets'])
+const BOOL = new Set(['bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk', 'no-secrets'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -1172,12 +1172,22 @@ async function main() {
     case 'search':
       return search(rest.join(' '))
     case 'split': {
-      // X9: only the plan is built: its diff as a stack of layers, each on the ones before it
-      if (!flags.dry) throw new Error('laki split <workspace> --dry shows the plan; the split itself is not built yet')
+      // X9: --dry, the plan: its diff as a stack of layers, each on the ones before it. X9b: --apply makes them, a
+      // stacked workspace each (wsSplitApply), after the plan and your yes (--yes: no question; none without a terminal)
       const ws = rest[0] ?? process.env.LAKI_WORKSPACE // in a Laki tab: its own
-      if (!ws) throw new Error('laki split <workspace> --dry')
+      if (!ws || (!flags.dry && !flags.apply)) throw new Error('laki split <workspace> --dry (the plan) or --apply (a stacked workspace per layer)')
       const p = await rpc('splitPlan', { ws })
-      return out(p, splitText(p))
+      if (flags.dry) return out(p, splitText(p))
+      if (!flags.yes) {
+        if (json || !process.stdin.isTTY) throw new Error('laki split --apply makes a workspace per layer: run it in a terminal to answer, or add --yes')
+        console.log(splitText(p).replace(/ \(a plan only: nothing is changed\)/, ''))
+        const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout })
+        const yes = /^y(es)?$/i.test((await new Promise<string>(ok => rl.question(`\nMake ${p.layers.length} stacked workspaces, a commit each? [y/N] `, ok))).trim())
+        rl.close()
+        if (!yes) return console.log('Nothing made.')
+      }
+      const r = await rpc('wsSplitApply', { ws, from: caller() })
+      return out(r, [`Split ${r.ws} into ${r.made.length} stacked workspaces (each one's PR on the one below):`, ...r.made.map((m: { name: string; branch: string; title: string; files: number }, i: number) => `  ${i + 1}. ${m.name}  ${m.branch}  ${m.title} · ${m.files} file${m.files === 1 ? '' : 's'}`)].join('\n'))
     }
     case 'run': {
       const t = await rpc('run', { ws: rest[0], script: rest[1], caller: caller() })
