@@ -23,7 +23,7 @@ import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
 import type { OpinionResult } from './Opinion'
-import { type Mention, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, toolSummary, withMentions } from './text'
+import { lastStep, type Mention, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies } from '../../shared/nextStep'
@@ -261,6 +261,8 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
     return () => el?.removeEventListener('laki-send-next', on)
   })
   const now = tab.plan && !tab.plan.stale ? planNow(tab.plan) : undefined
+  const silent = useSilent(tab, said, active) // #23: seconds it's been quiet past SILENT_S, while it runs
+  const stopTurn = () => api.keys?.(tab.id, '\x1b') // Esc in its terminal: the turn stops
   // the chips over the box: Subagents · n, Background · n; a click lists them, each with Show output and Stop
   const [menu, openMenu] = useMenu()
   const [out, setOut] = useState<{ task: BgTask; got?: BgOut; err?: string; ended?: boolean }>()
@@ -547,6 +549,19 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
             {q.map(r => <button key={r.label} type="button" className="rd-chip" onClick={() => ((pinned.current = true), void api.send(tab.id, r.text).catch(() => setText(r.text)))}>{r.label}</button>)}
           </div>
         ))(quickReplies(tab))}
+        {silent > 0 && !retrying(tab) && !tab.compacting && (
+          <div className="rd-silent small" role="status">
+            <span className="rd-silent-dot" aria-hidden="true" />
+            <span className="grow">
+              Thinking · {silent}s{(l => (l ? ` · last: ${l}` : ''))(lastStep(said))}
+            </span>
+            {api.keys && (
+              <button type="button" className="link" onClick={stopTurn} data-tip="Stops the turn, as Esc in its terminal">
+                Stop (Esc)
+              </button>
+            )}
+          </div>
+        )}
         <form className="rd-box capsule" data-run={running ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}>
           {tab.mode && (
             <button type="button" className={`rd-chip rd-mode${tab.mode === 'bypassPermissions' ? ' danger' : ''}`} data-tip={tab.modeUnknown ? `Claude's footer isn't on screen (a menu, a transcript view or a narrow pane hides it). Last seen: ${modeLabel(tab.mode)}` : 'Its permission mode: change it without restarting'} onClick={e => openMenu(e, modeItems(tab, m => api.setMode(tab.id, m).catch(() => {})))}>
@@ -588,6 +603,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
               if (at.key(e)) return // @'s menu took it
               if (ghost && e.key === 'Tab' && !e.shiftKey) return void (e.preventDefault(), setText(ghost))
               if (ghost && e.key === 'Escape') return void (e.preventDefault(), e.stopPropagation(), setHid(ghost))
+              if (silent && e.key === 'Escape' && !text && api.keys) return void (e.preventDefault(), e.stopPropagation(), stopTurn()) // #23's Stop
               if (historyKey(e, !text)) return void (e.preventDefault(), history()) // your prompts
               if (sendIs(e) && !e.nativeEvent.isComposing) (e.preventDefault(), hint.guard(send)) // Settings › Keys › Send with; a pasted secret's line first
             }}
@@ -824,6 +840,21 @@ function You({ i, text, stopped, onEdit, width }: { i: number; text: string; sto
 }
 
 // claude waiting out an API error (a rate limit…): its try, the wait left (a second's tick), why
+// #23: a running turn with no new line in its chat for SILENT_S: how long it's been quiet (0: not yet, or not running).
+// No call of its own: the chat's reads (said) and the tab's status reset it; a 1 s tick only while it runs in a tab on
+// screen with the window in front (hidden or away: it pauses, and counts on from the last line when you're back)
+function useSilent(tab: TabView, said: Said[] | undefined, active: boolean) {
+  const since = useRef(Date.now())
+  const [s, setS] = useState(0)
+  useEffect(() => void ((since.current = Date.now()), setS(0)), [said, tab.status, tab.id])
+  useEffect(() => {
+    if (tab.status !== 'running' || !active) return
+    const t = setInterval(() => document.visibilityState === 'visible' && document.hasFocus() && setS(silentFor(since.current, Date.now())), 1000)
+    return () => clearInterval(t)
+  }, [tab.status, active])
+  return tab.status === 'running' && active ? s : 0
+}
+
 function RetryNote({ retry }: { retry: NonNullable<TabView['retry']> }) {
   const [, tick] = useState(0)
   useEffect(() => {

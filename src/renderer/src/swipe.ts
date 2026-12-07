@@ -32,6 +32,11 @@ export const swipeAct = (s: Swipe, has: SwipeActs, dragging = false): SwipeAct |
 // Electron has no haptic binding, and macOS' NSHapticFeedbackManager plays only for the frontmost app's own process
 // (osascript or a helper as laki-speech can't); a native addon would, a new dependency (docs/dev/renderer.md)
 export const swipeDetent = (was: SwipeAct | undefined, now: SwipeAct | undefined) => was !== now
+// #26: the row's kick as it crosses one, px for a frame then back: out the way it goes as an action arms or a second
+// one passes it, a smaller one back as it lets go of one; 0: no crossing
+const RANK: Record<SwipeAct, number> = { left: 1, right: 1, left2: 2 }
+export const detentKick = (was: SwipeAct | undefined, now: SwipeAct | undefined, dx: number) =>
+  was === now ? 0 : Math.sign(dx) * ((now ? RANK[now] : 0) > (was ? RANK[was] : 0) ? 6 : -3)
 // how far the row is drawn: with the finger up to its last action's threshold, then a rubber band (a quarter of the
 // rest, 48px at most); not at all toward a side with none
 export const swipeShown = (dx: number, has: SwipeActs) => {
@@ -88,7 +93,16 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
       word.textContent = SWIPE_SAYS[side]
       // its detent, seen: the strip's word pops as an action arms (no haptic: swipeDetent's note)
       const now = swipeAct(s!, acts)
-      if (swipeDetent(armedWas, now)) (armedWas = now), now && !still() && word.animate([{ scale: '1' }, { scale: '1.16' }, { scale: '1' }], { duration: 180, easing: 'ease-out' })
+      // and the row's kick (detentKick, a rubber band's give over --swipe: translate, not its transform), the word's pill
+      Object.assign(word.style, now ? { padding: '2px 10px', borderRadius: '999px', background: `color-mix(in srgb, ${COLOR[side]} 40%, transparent)` } : { padding: '', borderRadius: '', background: '' })
+      if (swipeDetent(armedWas, now)) {
+        const kick = detentKick(armedWas, now, s!.dx)
+        armedWas = now
+        if (!still()) {
+          r.animate([{ translate: `${kick}px 0` }, { translate: '0 0' }], { duration: 140, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.3)' })
+          if (now) word.animate([{ scale: '1' }, { scale: '1.2' }, { scale: '0.96' }, { scale: '1' }], { duration: 220, easing: 'ease-out' })
+        }
+      }
     }
     const end = (run: boolean) => {
       clearTimeout(idle)

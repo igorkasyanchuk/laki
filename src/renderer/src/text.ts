@@ -1210,6 +1210,18 @@ export function toolSummary(text: string) {
   return parts.length > 3 ? `${parts.slice(0, 3).join(' · ')} · +${parts.length - 3} more` : parts.join(' · ')
 }
 
+// #23 (the Reader's quiet strip): seconds since its last line once past SILENT_S, else 0; this turn's last step (the
+// tool calls after your last message) in a few words
+export const SILENT_S = 15
+export const silentFor = (since: number, now: number) => (s => (s >= SILENT_S ? s : 0))(Math.floor((now - since) / 1000))
+export function lastStep(said?: ReaderLine[]) {
+  for (let i = (said?.length ?? 0) - 1; i >= 0; i--) {
+    const l = said![i]
+    if (l.who === 'you' || l.who === 'new') return
+    if (l.who === 'tool') return toolSummary(l.text)
+  }
+}
+
 // ui.tsx Num's columns: the old and the new string right-aligned (a number grows on its left), each position's old and
 // new character and whether it rolls: a digit to another, one coming or going; a dot, a sign or a currency mark (or a
 // digit becoming one) swaps in place

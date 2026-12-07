@@ -27,6 +27,9 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Settings › Agent skill: your skills' audit, each with its token cost at every start and whole, the agents that see it, how often it loaded, and a mark on a name two folders share or a missing description
 - *Second opinion* in the Review tab and on a Reader turn's card: another agent reads the diff, read-only, and lists problems; send the ones you tick to the agent
 - Prompt templates and actions read as their names, big, and their text; ✎ edits one, ✓ (⌘⏎) saves it, × (Esc) cancels
+- Reader: a turn quiet for 15 s says *Thinking · 23s · last: Read cart.ts* over the box, with *Stop (Esc)*
+- Reader: prose keeps to about 74 characters a line, wide code, tables and diagrams grow to the pane's width, and a long code block's head stays in view
+- The sliding highlight on tabs and segments takes longer the further it goes and picks up mid-way on a quick second click; a swiped row gives a little as each action arms
 - Memory holds 100: Global memory's rules, and a project's own and what its agents learned, 100 each (were 50)
 
 ## 0.83.0 · Dec 7, 2026

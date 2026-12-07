@@ -2,7 +2,8 @@
 // the first action, past the second the second (left only), an up-and-down move ignored, a drag cancelling it
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Swipe, swipeAct, swipeMove, swipeShown, SWIPE_ARM, SWIPE_ARM2 } from '../src/renderer/src/swipe.ts'
+import { detentKick, type Swipe, swipeAct, swipeMove, swipeShown, SWIPE_ARM, SWIPE_ARM2 } from '../src/renderer/src/swipe.ts'
+import { slideMs } from '../src/renderer/src/slide.ts'
 
 const all = { left: () => {}, left2: () => {}, right: () => {} }
 const go = (...d: [number, number][]) => d.reduce<Swipe>((s, [x, y]) => swipeMove(s, x, y), { dx: 0, dy: 0 })
@@ -58,4 +59,22 @@ test('swipe: a detent once per threshold crossing, out and back', async () => {
   }
   // -10 -40 -70 (Snooze) -80 -90 -170 (Archive) -180 -80 (Snooze) -40 (none) -80 (Snooze) -120
   assert.deepEqual(ticks, ['left', 'left2', 'left', undefined, 'left'])
+})
+
+test("#26: a detent's kick: out as an action arms or a second passes, back a little as one lets go, none without a crossing", () => {
+  assert.equal(detentKick(undefined, 'left', -70), -6, 'Snooze arms: out to the left')
+  assert.equal(detentKick('left', 'left2', -170), -6, 'Archive passes Snooze: out again')
+  assert.equal(detentKick('left2', 'left', -150), 3, 'back short of Archive: a smaller kick back')
+  assert.equal(detentKick('right', undefined, 40), -3, 'Seen let go of')
+  assert.equal(detentKick(undefined, 'right', 70), 6)
+  assert.equal(detentKick('left', 'left', -90), 0, 'no crossing: still')
+})
+
+test("#26: a slide's time by how far it goes in items: 190 ms to the next, 340 ms from 6 away, between by distance", () => {
+  assert.equal(slideMs(60, 60), 190)
+  assert.equal(slideMs(20, 60), 190, 'less than one: never quicker')
+  assert.equal(slideMs(180, 60), 250)
+  assert.equal(slideMs(360, 60), 340)
+  assert.equal(slideMs(2000, 60), 340, 'far: never slower')
+  assert.equal(slideMs(100, 0), 340, 'no size: by px, clamped')
 })

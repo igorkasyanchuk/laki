@@ -413,7 +413,8 @@ selected workspace's PR is in the status bar.
   (clears its ●); it's one line by default (its workspace, its last words, how long ago; *Changes*, *Reply* and
   *Seen* on hover or focus), a click or Space opens it into its card, and a failed Done check, a plan limit, a sandbox's
   stop or an API error stay cards (Settings › Layout › Sidebar › *Finished turns as rows*; a phone always has rows). On a Mac, two fingers across a card or a workspace's row
-  pull it: left *Snooze* (an hour), further left *Archive*, right *Seen* (a finished turn's); each is in its menu too
+  pull it: left *Snooze* (an hour), further left *Archive*, right *Seen* (a finished turn's), the row giving a little as
+  each arms and its word lit as a pill; each is in its menu too
   (Settings › Layout › Sidebar › *Swipe on rows*; not with Motion: None). Ones done more than 30 minutes ago fold under *Earlier* (a click unfolds them,
   dimmed; *Seen all* clears them). Ones finished over a day ago that you never opened fold under *Probably done*,
   counted nowhere. On hover, a card's ✕ takes it out of Needs you and every count (the Dock's, the menu bar's, the
@@ -2335,7 +2336,9 @@ shell tab opens in the workspace with the command typed, several lines as one pa
 start left out (and, in a block with `$ ` lines, what the commands printed); nothing runs until you press ⏎ there.
 A table (in Reader, an answer or any rendered Markdown) has a copy button on hover: *Copy as Markdown*, *Copy as CSV*
 (straight into Numbers or a sheet) or *Copy as HTML* (pastes as a real table in Mail, Docs, Notion or Word).
-Math in LaTeX is typeset there too: `$$ … $$` on lines of its own as a formula card (a wide one scrolls sideways) with
+The Reader keeps prose to about 74 characters a line; a code block, a table, a diagram or a formula wider than that grows
+to the pane's width (1080px at most), centered, and a long code block's head (its language, Copy, Run) stays at the top
+as it scrolls by. Math in LaTeX is typeset there too: `$$ … $$` on lines of its own as a formula card (a wide one scrolls sideways) with
 *Copy LaTeX*, `$ … $` inside the sentence. Only Pandoc's rule counts as math: no space just inside the dollars and no
 digit right after the closing one, so "$5 and $10" stays text (`\$` is a dollar). A formula it can't read shows as
 written, and copying a selection gives the LaTeX back. Notes and Specs' editors show it as typed.
@@ -2354,7 +2357,9 @@ macOS dictation), on your phone's page as well, an *Answer only* device included
 line. A prompt you stopped (Esc) before any answer says *Stopped before an answer* with *Edit and resend*: it goes back in
 the box to change and send again (nothing is undone: it never answered). While Claude Code waits out an API error (a
 rate limit, an overloaded server), the Reader says so under the chat: its try, the wait left, why; the tab says
-*Retrying…*. When Claude Code asks several questions at once, ← and → (outside a text field) go between them on the
+*Retrying…*. A running turn with nothing new in its chat for 15 seconds says so over the box: *Thinking · 23s · last:
+Read cart.ts*, its dot breathing, and *Stop (Esc)* (or Esc in the empty box) stops the turn as Esc in its terminal.
+When Claude Code asks several questions at once, ← and → (outside a text field) go between them on the
 Reader's card and the Needs you card, your answers kept, as in its terminal.
 
 A turn that changed files gets a card under its last answer: *Edited 3 files +42 −7*, the files (a click on the count

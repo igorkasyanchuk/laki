@@ -17,8 +17,20 @@ const SLIDES_IN = 'frosted' // the look .seg and .settings-nav slide in
 const LISTS_IN = new Set(['', 'frosted']) // the looks .project-ws slides in (.tab-list: SLIDES_IN's only)
 const LISTS = '.tab-list, .project-ws'
 const MOVING_MS = 180
+const stillNow = () => document.documentElement.dataset.motion === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches // motion.ts still's (no import: test:fast reads this file)
 const moving = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
 const PICKED = ':scope > :is(.on, .sel, [aria-checked="true"], [aria-pressed="true"], [aria-selected="true"])'
+// #26: a slide's time by how far it goes, in its items: 190 ms to the next one, up to 340 ms from 6 away on (a longer
+// way, a longer swing); the ::before's translate takes it (--ind-t). Pure: test/units-more.test.ts
+export const SLIDE_MS = [190, 340] as const
+export const slideMs = (dist: number, unit: number) => Math.round(Math.min(SLIDE_MS[1], Math.max(SLIDE_MS[0], SLIDE_MS[0] + ((dist / Math.max(1, unit) - 1) / 5) * (SLIDE_MS[1] - SLIDE_MS[0]))))
+// where its fill is now (mid-slide: on its way, not where it was going), in the group's px; none drawn: the last target
+function fillAt(g: HTMLElement, was: number[]) {
+  const t = getComputedStyle(g, '::before').translate
+  if (!t || t === 'none') return was
+  const [x, y = '0'] = t.split(' ')
+  return [parseFloat(x) || 0, parseFloat(y) || 0]
+}
 
 // the pick's rect as it lands: one growing in (a new tab's v-tab, a scale from its left edge; a new row's v-row) or
 // popping (v-sel) is read with its CSS animations' scale and moves held off (an !important wins over an animation), else
@@ -43,7 +55,8 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   // inside it: back to the group's own px, else the fill lands short of the pick by that much. Its size from layout
   // and its place from its center: a pressed button is scaled down (styles.css :active) as the click picks it
   const z = a.width / g.offsetWidth || 1
-  const was = [g.style.getPropertyValue('--ind-x'), g.style.getPropertyValue('--ind-y')].map(v => parseFloat(v) || 0)
+  const target = [g.style.getPropertyValue('--ind-x'), g.style.getPropertyValue('--ind-y')].map(v => parseFloat(v) || 0)
+  const was = still ? target : fillAt(g, target) // a click while it slides: on from where it is, no jump back
   if (still) g.setAttribute('data-still', '')
   g.style.setProperty('--ind-x', `${(b.left + b.width / 2 - a.left) / z - t.offsetWidth / 2 - g.clientLeft + g.scrollLeft}px`)
   g.style.setProperty('--ind-y', `${(b.top + b.height / 2 - a.top) / z - t.offsetHeight / 2 - g.clientTop + g.scrollTop}px`)
@@ -51,12 +64,17 @@ function place(g: HTMLElement, el: Element | null | undefined, still: boolean) {
   g.style.setProperty('--ind-h', `${t.offsetHeight}px`)
   if (g.matches(LISTS)) g.style.setProperty('--ind-r', getComputedStyle(t).borderRadius)
   if (still) void g.offsetWidth, g.removeAttribute('data-still') // drawn there at once, then free to move
-  else if (g.matches('.seg, .settings-nav, .tab-list, .rail-list, .reader-switch')) {
+  else {
+    const [dx, dy] = [parseFloat(g.style.getPropertyValue('--ind-x')) - was[0], parseFloat(g.style.getPropertyValue('--ind-y')) - was[1]]
+    g.style.setProperty('--ind-t', `${slideMs(Math.hypot(dx, dy), Math.abs(dx) >= Math.abs(dy) ? t.offsetWidth : t.offsetHeight)}ms`)
+  }
+  if (!still && !stillNow() && g.matches('.seg, .settings-nav, .tab-list, .rail-list, .reader-switch')) {
     // where it was from where it goes (Frosted's drop left behind as it moves: looks/frosted.css f-drip)
     g.style.setProperty('--ind-dx', `${was[0] - parseFloat(g.style.getPropertyValue('--ind-x'))}px`)
     g.style.setProperty('--ind-dy', `${was[1] - parseFloat(g.style.getPropertyValue('--ind-y'))}px`)
-    g.setAttribute('data-moving', '')
     clearTimeout(moving.get(g))
+    if (g.hasAttribute('data-moving')) g.removeAttribute('data-moving'), void g.offsetWidth // retargeted mid-way: its drop starts again from here
+    g.setAttribute('data-moving', '')
     moving.set(g, setTimeout(() => g.removeAttribute('data-moving'), MOVING_MS))
   }
 }

@@ -13,7 +13,7 @@ import { pickTests } from '../scripts/test-changed.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
 import { DATA_SECRETS } from '../src/daemon/dir.ts'
 import { fillTemplate as fillPrTemplate } from '../src/shared/prTemplate.ts'
-import { bgDoneOf, findHits, foldersOf, fuzzyFiles, hunkNext, shipPrimary, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
+import { bgDoneOf, findHits, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
 import { FIND, findKey, freshOf } from '../src/shared/settingsMap.ts'
 import { sendIs, setSendKey } from '../src/shared/keys.ts'
 import { repoOf } from '../src/daemon/codespace.ts'
@@ -1653,6 +1653,15 @@ test("shipPrimary: the Ship sheet's primary by its PR: Open PR, Push to PR, Merg
   // no checks at all (a repo without CI): Merge once GitHub says it's ready, not before
   assert.equal(shipPrimary(pr({ checks: '', ready: true }), false, can).act, 'merge')
   assert.equal(shipPrimary(pr({ checks: '' }), false, can).act, 'push')
+})
+
+test("#23: the Reader's quiet strip: seconds past 15 since the last line, and this turn's last step only", () => {
+  assert.equal(silentFor(0, 14_999), 0)
+  assert.equal(silentFor(0, 15_000), 15)
+  assert.equal(silentFor(1000, 62_500), 61)
+  assert.equal(lastStep([{ who: 'tool', text: 'Read: /a/old.ts' }, { who: 'you', text: 'go on' }, { who: 'agent', text: 'Sure.' }]), undefined) // the last turn's: not this one's
+  assert.equal(lastStep([{ who: 'you', text: 'fix it' }, { who: 'tool', text: 'Read: /a/b/cart.ts\nRead: /a/c.ts' }, { who: 'agent', text: 'Hm.' }]), 'Read 2 files')
+  assert.equal(lastStep(undefined), undefined)
 })
 
 test("toolSummary: a run of tool calls in a few words for the Reader's pill", () => {
