@@ -348,7 +348,7 @@ test("S1: /ws with daemon.json's token: a detached process 4401, an agent tab's 
   await until(async () => (await rig.screen(`${ws.id}/${tab.id}`)).includes('> '), 'its prompt')
   const { port, token } = rig.info()
   const js = join(rig.home, 'ws.js') // its close code and how many messages it got, into argv[2]'s file
-  writeFileSync(js, `const w = new WebSocket('ws://127.0.0.1:${port}/ws?token=${token}'); let n = 0; const end = code => (require('node:fs').writeFileSync(process.argv[2], JSON.stringify({ code, n })), process.exit(0)); w.onmessage = () => n++; w.onclose = e => end(e.code); setTimeout(() => end(0), 4000)`)
+  writeFileSync(js, `const w = new WebSocket('ws://127.0.0.1:${port}/ws'); w.onopen = () => w.send(JSON.stringify({ auth: '${token}' })); let n = 0; const end = code => (require('node:fs').writeFileSync(process.argv[2], JSON.stringify({ code, n })), process.exit(0)); w.onmessage = () => n++; w.onclose = e => end(e.code); setTimeout(() => end(0), 4000)`)
   const said = (f: string) => until(() => existsSync(f) && readFileSync(f, 'utf8').trim() && JSON.parse(readFileSync(f, 'utf8')), `${f} written`, 60000)
   const detached = join(rig.home, 'detached.json')
   spawn(process.execPath, [js, detached], { env: rig.env, detached: true, stdio: 'ignore' })

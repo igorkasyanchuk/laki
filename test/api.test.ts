@@ -43,7 +43,7 @@ test('errors name what is wrong: methods, lookups, the WebSocket', async t => {
   c.close()
 })
 
-test('API 263: a local socket says its token in its first message ({ auth }) or Authorization: Bearer, none in the URL; a wrong or missing one closed 4401; the app\'s token so is the app', async t => {
+test('API 263: a local socket says its token in its first message ({ auth }) or Authorization: Bearer, none in the URL (refused, 4400); a wrong or missing one closed 4401; the app\'s token so is the app', async t => {
   const rig = await world(t)
   const { port, token } = rig.info()
   await rig.rpc('settingsSet', { env: { GH_TOKEN: 'fake-secret-ws' } })
@@ -67,6 +67,13 @@ test('API 263: a local socket says its token in its first message ({ auth }) or 
     assert.equal(await end, '4401 bad token', JSON.stringify(said))
   }
   assert.equal(await new Promise(res => sock({ authorization: 'Bearer nope' }).once('unexpected-response', (_q, r) => res(r.statusCode))), 401, 'a wrong Bearer: refused at the upgrade')
+  // ?token= (before 263): refused, the right token too, closed saying why, never a view; logged as a refused socket
+  const inUrl = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${rig.app || token}`)
+  const said: string[] = []
+  inUrl.on('message', m => said.push(String(m)))
+  assert.equal(await closed(inUrl), '4400 a token in the URL is refused: send { auth } first')
+  assert.deepEqual(said, [])
+  await until(() => rig.out.includes('(a token in the URL)'), 'refusedWs')
   assert.ok(!rig.out.includes('fake-secret-ws'))
 })
 

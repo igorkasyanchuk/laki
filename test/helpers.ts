@@ -402,7 +402,8 @@ export class FarWs extends EventEmitter {
 // the renderer asks (P2: states as patches after the first)
 export async function connect(rig: { info(): { port: number; token: string }; app?: string }, origin?: string, token?: string, auth = false, patch = false) {
   const { port, token: tk } = rig.info()
-  const ws = auth && origin ? new FarWs(port, origin, {}, token ?? '', undefined, patch ? '?patch=1' : '') : new WebSocket(auth ? `ws://127.0.0.1:${port}/ws${patch ? '?patch=1' : ''}` : `ws://127.0.0.1:${port}/ws?token=${token ?? (rig.app || tk)}${patch ? '&patch=1' : ''}`, origin ? { origin } : {}) // S1: the app's window's token
+  // not auth: a node client's Authorization: Bearer (S1: the app's window's token unless another is given)
+  const ws = auth && origin ? new FarWs(port, origin, {}, token ?? '', undefined, patch ? '?patch=1' : '') : new WebSocket(`ws://127.0.0.1:${port}/ws${patch ? '?patch=1' : ''}`, { ...(origin && { origin }), ...(!auth && { headers: { authorization: `Bearer ${token ?? (rig.app || tk)}` } }) })
   let seq = 0
   const waiting = new Map<number, (m: any) => void>()
   const events: any[] = []

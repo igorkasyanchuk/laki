@@ -1,5 +1,5 @@
 // The terminal host: owns PTYs, state and scans; outlives the app. Reached over 127.0.0.1 only:
-// POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws ({ auth: <token> } first, or ?token=). The token lives in
+// POST /rpc (Authorization: Bearer <token>) and a WebSocket at /ws ({ auth: <token> } first, or Bearer). The token lives in
 // <data>/daemon.json (0600); a browser page can't read it, and an Origin that isn't ours is refused anyway.
 import './starterEnv.ts' // first: the starter's git and npm variables gone before any module reads process.env
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
@@ -2082,14 +2082,18 @@ let clientSeq = 0
 server.on('upgrade', (req: IncomingMessage, socket, head) => {
   const url = new URL(req.url ?? '', 'http://x')
   // S11: remote access's page sends its token in its first message, never in the URL (a proxy's or Cloudflare's log
-  // would keep it); so does the app's window (API 263: { auth } first, within 5 s), a node client may send Authorization:
-  // Bearer, and an older one ?token=
+  // would keep it); so does the app's window (API 263: { auth } first, within 5 s), and a node client may send
+  // Authorization: Bearer. A ?token= (before 263) is refused, whatever it holds, closed saying why
   const far = !!req.headers.origin && req.headers.origin === remoteMod.remoteOrigin()
-  let tok = url.searchParams.get('token') ?? /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1]
+  let tok = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1]
   if (url.pathname !== '/ws' || !hostOk(req.headers.host) || !originOk(req.headers.origin) || (!far && tok !== undefined && !tokenOk(tok, req.headers.origin))) {
     refusedWs(`${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'}`)
     socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
     return
+  }
+  if (url.searchParams.has('token')) {
+    refusedWs(`${req.socket.remoteAddress ?? '?'} ${req.headers.origin ?? '(no origin)'} (a token in the URL)`)
+    return wss.handleUpgrade(req, socket, head, ws => ws.close(4400, 'a token in the URL is refused: send { auth } first'))
   }
   wss.handleUpgrade(req, socket, head, ws => {
     if (!far && tok !== undefined) return opened(ws)

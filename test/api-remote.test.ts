@@ -55,7 +55,7 @@ test('the Host a request names: the daemon\'s own address, or remote access\'s w
     assert.equal(await at(h), 421, h)
     assert.equal(await at(h, 'GET', '/'), 421, h) // the page, a widget's, an artifact: every route
   }
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`, { headers: { host: 'evil.example' } })
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host: 'evil.example', authorization: `Bearer ${token}` } })
   await assert.rejects(new Promise((res, rej) => (ws.once('open', res), ws.once('error', rej))))
   // remote access: its own host too, until it stops
   symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
@@ -288,11 +288,12 @@ test('remote access: the page, one email for some hours, a token of its own; gon
     assert.match((await far(m, p)).error ?? '', /not over remote access/, `${m} ${JSON.stringify(p)}`)
   assert.equal((await far('projectSet', { id: pr.id, notes: 'from the phone', config: {} })).error, undefined, 'its notes, and a config with no script changed')
   assert.equal((await far('tabNew', { ws: pws.id, kind: 'shell' })).error, undefined, 'a shell tab: yes')
-  // S11: the socket: its token in its first message within 5 s, else closed; ?token= in the URL counts for nothing
+  // S11: the socket: its token in its first message within 5 s, else closed; ?token= in the URL: refused at once (4400)
   const shut = (sock: { once(e: 'close', f: (code: number) => void): unknown }) => new Promise<number>(r => sock.once('close', code => r(code)))
   const bad = await connect(rig, url, 'f'.repeat(64), true)
   assert.equal(await shut(bad.ws), 4401)
-  const quiet = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${tok}`, { origin: url })
+  assert.equal(await shut(new WebSocket(`ws://127.0.0.1:${port}/ws?token=${tok}`, { origin: url })), 4400)
+  const quiet = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: url })
   const t5 = Date.now()
   assert.equal(await shut(quiet), 4401)
   assert.ok(Date.now() - t5 >= 4000, 'after its 5 s')

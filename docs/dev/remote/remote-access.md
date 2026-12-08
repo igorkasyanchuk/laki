@@ -50,7 +50,7 @@ Settings' *Opened*) for the token it connects with, kept in the tab's `sessionSt
 link is dead after (L3). While it runs, `main.ts`
 takes the tunnel's URL as an Origin, and that token only with it (a client with no Origin needs the daemon's own);
 S11: its WebSocket carries no token in the URL: the upgrade goes through, and its first message must be
-`{ auth: <token> }` within 5 s, else the socket closes (4401) with nothing sent (the app's window does the same since API 263, its own token in its first message, a node client may send `Authorization: Bearer`, an older one `?token=`);
+`{ auth: <token> }` within 5 s, else the socket closes (4401) with nothing sent (the app's window does the same since API 263, its own token in its first message, a node client may send `Authorization: Bearer`; a `?token=` in the URL is refused, the right token too: closed 4400 saying why, logged through `refusedWs`);
 `remoteStop` drops both, so an old link is dead. A client from that Origin (`Conn.remote`, the `/rpc` call's) is
 refused `REMOTE_NO` (gates.ts: every method is in `REMOTE_OK` or `REMOTE_NO`, checked as the daemon loads, as `ANSWER` and `ANSWER_NO` are; also the ticks and tidies, `accountSet`, `accountRm`, `tabAccount`, `webhookTest`, `uiReset`, `projectClone`, `device`, Laki AI's `aiShot` and `aiOpenApp` (apps' windows and apps, as `device`), and an extension's files: `widgetFileSave`, `widgetWrite`, `widgetNew`, `widgetRm`, `widgetRestore`, `widgetUndo`, `widgetRemix`, `widgetDev`, `widgetMock`, `widgetCheck`) (`remoteStart`, `cliInstall`, `cliRemove`, `shutdown`, `aiKey`, `skillSet`, `accountAdd`,
 `accountLogin`), `widgetSet` with `on: true`, `net: true` or a `source`, and `settingsSet` changing a `REMOTE_KEYS`
