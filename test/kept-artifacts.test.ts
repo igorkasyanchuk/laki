@@ -34,6 +34,8 @@ test("C5: a deleted workspace's artifacts are kept, listed, opened and deleted; 
   const here = await made('here')
   const other = await made('other')
   writeFileSync(join(other.storage, 'newer.md'), 'newer')
+  mkdirSync(join(other.storage, 'proof'), { recursive: true })
+  writeFileSync(join(other.storage, 'proof', 'after.png'), 'x') // the Done check's: not the agent's, left out
   const pick = await rig.rpc('artifactPick', { ws: here.id })
   assert.deepEqual(pick.map((a: any) => a.where), ['here', 'here', 'other', 'other', 'other', 'deleted', 'deleted'])
   assert.equal(pick[0].path, join(here.storage, pick[0].name))

@@ -141,7 +141,7 @@ const REVIEW_SYSTEM =
 // its model and effort the project's Done check's when it names this agent (reviewModel, reviewEffort), else its profile's
 async function askReviewer(ws: Workspace, agent: 'claude' | 'codex', text: string, o: { of: string; system: string; ask: string; name: string }) {
   const c = checkSet(ws) // Done check off in Settings: a Second opinion asked for still runs on its pick
-  const own = c?.review === agent ? { ...(c.reviewModel && { model: c.reviewModel }), ...(c.reviewEffort && { effort: c.reviewEffort }) } : {}
+  const own = c?.review === agent ? { ...(c.reviewModel && { model: c.reviewModel, effort: undefined /* the profile's may not fit it */ }), ...(c.reviewEffort && { effort: c.reviewEffort }) } : {}
   const p = { ...(presets().find(x => x.agent === agent && !x.off) ?? ({ name: agent, agent } as Preset)), ...own }
   const answer = await aiOnce({
     prompt: `The diff of workspace ${ws.name ?? ws.id} (${o.of}):\n${fence(text.length > DIFF_MAX ? `${text.slice(0, DIFF_MAX)}\n… (cut at ${DIFF_MAX} characters)` : text)}`,

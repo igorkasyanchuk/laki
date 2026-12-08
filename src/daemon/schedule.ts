@@ -1295,7 +1295,7 @@ const lineNext = () => void lineTick().catch(e => log(`scheduled tasks: ${firstL
 
 // T2: a task that catches up: a rule of at most 2 times a day (every N minutes or hours: no), unless it says
 const catches = (s: Schedule) => (s.missed ?? (Math.max(...partsOf(s.rule).map(p => p.times.length)) <= 2 ? 'catchup' : 'skip')) === 'catchup'
-const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+export const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 const missedRun = (s: Schedule, at: number, why: string) => logRun({ id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, at), at, ok: false, what: `missed: ${why}` })
 // a due time the Mac slept through: its latest one (the ones before it only logged) waits to run, before catchUntil (that
 // day's, after the due time) or the task's next time; past that, or a task that skips: missed

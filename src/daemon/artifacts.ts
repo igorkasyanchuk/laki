@@ -197,7 +197,7 @@ export async function artifactPick(p: { ws?: unknown }): Promise<ArtPick[]> {
   const out: ArtPick[] = []
   for (const w of live) {
     const files = await Promise.all((await walkFiles(w.storage!)).map(path => stat(join(w.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
-    out.push(...files.filter(x => !!x).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: w.name ?? w.id, where: (w === here ? 'here' : 'other') as ArtPick['where'] })))
+    out.push(...files.filter(x => !!x).filter(x => !x.path.startsWith('proof/')).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: w.name ?? w.id, where: (w === here ? 'here' : 'other') as ArtPick['where'] })))
   }
   for (const k of await keptList()) if (!(k.project && state.settings?.recording && state.projects.find(x => x.id === k.project)?.private)) out.push(...k.files.map(f => ({ path: join(k.path, f.path), name: f.path, size: f.size, at: k.deleted, from: k.name, where: 'deleted' as const })))
   const rank = { here: 0, other: 1, deleted: 2 }

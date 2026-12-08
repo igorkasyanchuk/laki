@@ -79,7 +79,7 @@ import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
 import { capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
-import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
+import { flowFiles, hhmm, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
@@ -4714,7 +4714,6 @@ const limitSent = new Map<string, number>() // ponytail: a closed tab's stays (a
 // switch works. ponytail: an account's limit as Laki's tabs met it, not the plan limits' own numbers
 const accountAt = new Map<string, number>() // agent:account → when its limit resets
 export const fallbackPaused = (id: string) => (x => Array.isArray(x) && x.includes(id))(state.settings?.limitFallbackPaused)
-const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 export function fallback(tab: Tab, until: number, now = Date.now()): string | undefined {
   const agent = tab.preset
   const r = rt.get(tab.id)
