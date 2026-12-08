@@ -1836,7 +1836,9 @@ function toolTally(method: string, params: unknown, known: Tab | undefined, how:
 // later), at most once a minute. A ticker of its own, not monitorEventLoopDelay: that histogram's reset() forgets its
 // last tick too, so a look run after a block but before the histogram's late tick lost the block for good. A late tick
 // counts only when the process burned CPU for at least half the gap (a sync stretch burns it all along; a Mac asleep or
-// a SIGSTOP burns none: 177 lines a night, 15 minutes each, were sleep)
+// a SIGSTOP burns none: 177 lines a night, 15 minutes each, were sleep). ponytail: a sync child's wait (execFileSync:
+// the login shell, the keychain, widgetTrust's git) burns none of ours either, so it isn't counted; getrusage's
+// children's time would tell it from sleep, node has no call for it
 const running: string[] = []
 let begun = new Set<string>()
 let begunBefore = new Set<string>()
@@ -2343,7 +2345,8 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   // writeAtomic's 0600 default (0.86): Laki's own files an older daemon left at the umask's 0644, narrowed once, quietly
   for (const f of ['usage-days.json', 'skill-loads.json', 'tool-days.json', 'usage-today.json', 'usage-scan-v1.json', 'usage-hosts-v1.json', 'browser-gate.json', 'starts.json', ...(() => { try { return readdirSync(join(dir, 'widget-data'), { recursive: true }).map(n => join('widget-data', String(n))).filter(n => n.endsWith('.json')) } catch { return [] } })()])
     try {
-      if (statSync(join(dir, f)).mode & 0o077) chmodSync(join(dir, f), 0o600)
+      const st = lstatSync(join(dir, f)) // a link's target or a folder: left as is
+      if (st.isFile() && st.mode & 0o077) chmodSync(join(dir, f), 0o600)
     } catch {}
   remoteMod.setDaemonPort(port)
   void tgMod.tgStart() // Settings › Telegram: its bot's name once, the long poll while it's paired

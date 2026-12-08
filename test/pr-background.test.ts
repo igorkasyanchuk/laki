@@ -240,7 +240,8 @@ test("P2: three workspaces of one repo with open PRs cost one 'pr list' a timer 
   const prOf = (n: number, ws: any, o: object = {}) => ({ number: n, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefName: ws.branch, headRepositoryOwner: { login: 'o' }, mergeable: 'MERGEABLE', statusCheckRollup: running, ...o })
   const own = (ws: any, pr: object) => writeFileSync(join(gh, `pr-${ws.branch.replace(/\//g, '_')}.json`), JSON.stringify(pr))
   wss.forEach((w, i) => own(w, prOf(i + 1, w)))
-  writeFileSync(join(gh, 'prlist.json'), JSON.stringify(wss.slice(0, 3).map((w, i) => prOf(i + 1, w)))) // d's isn't open any more
+  const fork = prOf(9, wss[3], { isCrossRepository: true, headRepositoryOwner: { login: 'forker' } }) // a fork's of d's branch name: not d's
+  writeFileSync(join(gh, 'prlist.json'), JSON.stringify([...wss.slice(0, 3).map((w, i) => prOf(i + 1, w)), fork])) // d's isn't open any more
   await until(async () => (await rig.rpc('state')).workspaces.filter((w: any) => w.pr?.number >= 1 && w.pr.number <= 4).length === 4, 'every PR found')
   const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n')
   const views = (ws: any) => log().filter(l => l.startsWith(`gh pr view ${ws.branch} `)).length

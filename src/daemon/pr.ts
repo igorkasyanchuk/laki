@@ -328,7 +328,7 @@ export const pushedMaybe = (id: string) => void (unpushedAt.delete(id), remoteSa
 async function unpushed(ws: Workspace, now: number) {
   if (ws.prUrl || prs.has(ws.id) || ws.kind !== 'worktree') return false
   const kept = ws.host ? remoteSaid.get(ws.id) : undefined
-  let on = kept && now - kept.at < HOST_FRESH ? kept.on : undefined
+  let on = kept && (kept.on || now - kept.at < HOST_FRESH) ? kept.on : undefined // on a remote: till a move or a push clears it
   if (on === undefined) {
     if (ws.host) await hostSync(ws)
     on = await onRemote(ws)
@@ -390,8 +390,8 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
 }
 
 // P2: the timer's scan asks a project's open PRs in one gh pr list (its fields are pr view's: PR_FIELDS, and the head's
-// name and owner) when two or more of its workspaces are scanned, not a gh pr view each: each gets its own by its URL,
-// else its branch (headRefName, one only: a fork's PR of the same name leaves it to its view). One not in the list
+// name) when two or more of its workspaces are scanned, not a gh pr view each: each gets its own by its URL,
+// else its branch (headRefName, one only, not a fork's: gh pr view <branch> takes this repo's heads only). One not in the list
 // (merged or closed since, linked to another repo's, the 101st), an SSH host's, a GitLab project's and one whose PR was
 // only guessed (prSaid: its branch's own may replace it) keep their own view; so does every one of a project whose list
 // failed, that scan, said once till a list works again. A project is one repository here: two projects of one repo list
@@ -405,9 +405,9 @@ async function prLists(wss: Workspace[]) {
     [...by].map(async ([id, list]) => {
       const proj = state.projects.find(p => p.id === id)
       if (!proj || proj.host || list.length < 2 || (await forgeOf(proj).catch(() => 'github')) !== 'github') return
-      let open: { url?: string; headRefName?: string }[]
+      let open: { url?: string; headRefName?: string; isCrossRepository?: boolean }[]
       try {
-        open = JSON.parse((await exec(proj, 'gh', ['pr', 'list', '--state', 'open', '--limit', '100', '--json', `${PR_FIELDS},headRefName,headRepositoryOwner`], { timeout: 30000 })).stdout)
+        open = JSON.parse((await exec(proj, 'gh', ['pr', 'list', '--state', 'open', '--limit', '100', '--json', `${PR_FIELDS},headRefName`], { timeout: 30000 })).stdout)
         if (!Array.isArray(open)) throw new Error("gh's answer isn't a list")
         listFailed.delete(id)
       } catch (e) {
@@ -415,7 +415,7 @@ async function prLists(wss: Workspace[]) {
         return
       }
       for (const ws of list) {
-        const mine = ws.prUrl ? open.filter(j => sameRef(j.url, ws.prUrl)) : open.filter(j => j.headRefName === ws.branch)
+        const mine = ws.prUrl ? open.filter(j => sameRef(j.url, ws.prUrl)) : open.filter(j => j.headRefName === ws.branch && !j.isCrossRepository)
         if (mine.length === 1) got.set(ws.id, mine[0])
       }
     }),

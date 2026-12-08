@@ -686,6 +686,9 @@ test('R7: writeAtomic and readJson', t => {
     assert.equal(statSync(join(d, 'old.json')).mode & 0o777, 0o600)
     writeAtomic(join(d, 'spec.md'), '# x', SHARED)
     assert.equal(statSync(join(d, 'spec.md')).mode & 0o777, 0o644)
+    process.umask(0o077) // a strict one still narrows a new SHARED file
+    writeAtomic(join(d, 'spec2.md'), '# y', SHARED)
+    assert.equal(statSync(join(d, 'spec2.md')).mode & 0o777, 0o600)
   } finally {
     process.umask(umask)
   }

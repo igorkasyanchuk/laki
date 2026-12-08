@@ -364,7 +364,8 @@ export function readJson<T = any>(p: string): T | undefined {
 // written whole or not at all: a temp file of its own (this process's, a random name: two writers never share one),
 // flushed to disk, renamed over, then the folder flushed (the rename on disk too). A crash leaves the last good one.
 // mode: the file's, 0600 unless said (Laki's own data: the data folder is 0700, its files no wider); SHARED: a file the
-// user owns and shares outside Laki keeps its own mode (an editor's save of a script stays executable), a new one 0644.
+// user owns and shares outside Laki keeps its own mode (an editor's save of a script stays executable), a new one 0644
+// under the umask.
 // A link is followed, as writeFileSync does: its file is written, the link stays
 export const SHARED = { fresh: 0o644 } as const
 export function writeAtomic(path: string, data: string | Buffer, mode: number | typeof SHARED = 0o600) {
@@ -377,12 +378,12 @@ export function writeAtomic(path: string, data: string | Buffer, mode: number | 
   })()
   const d = dirname(p)
   mkdirSync(d, { recursive: true })
-  const keep = typeof mode === 'number' ? mode : ((st => (st?.isFile() ? st.mode & 0o7777 : undefined))(statSync(p, { throwIfNoEntry: false })) ?? mode.fresh)
+  const keep = typeof mode === 'number' ? mode : (st => (st?.isFile() ? st.mode & 0o7777 : undefined))(statSync(p, { throwIfNoEntry: false }))
   const tmp = `${p}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`
   try {
-    const fd = openSync(tmp, 'wx', keep)
+    const fd = openSync(tmp, 'wx', keep ?? SHARED.fresh)
     try {
-      fchmodSync(fd, keep) // past the umask
+      if (keep !== undefined) fchmodSync(fd, keep) // past the umask; a new SHARED one: 0644 under it, as writeFileSync's
       writeFileSync(fd, data)
       fsyncSync(fd)
     } finally {
