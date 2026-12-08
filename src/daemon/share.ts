@@ -7,7 +7,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { esc, imgsAsLinks, markdownHtml } from '../shared/markdown.ts'
 import { planFrom, type TabPlan } from '../shared/todos.ts'
-import { costOf, type Found, type Goal, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, type Retry, type SecretFound, type UsageWindow } from '../shared/types.ts'
+import { costOf, type CtxLast, type Found, type Goal, type Parts, partsAdd, partsOf, partsTokens, priceOf, type GoalState, type Retry, type SecretFound, type UsageWindow } from '../shared/types.ts'
 import { codexRateWindows } from './usage.ts'
 import { SECRETS } from '../shared/secrets.ts'
 
@@ -302,7 +302,7 @@ export type Owns = (key: string, day: string, model: string, p: Parts) => boolea
 export type UseRec = { chat: string; agent: string; key: string; day: string; model: string; p?: Parts; own?: { tokens: number; cost?: number }; cwd?: string }
 // part by part the larger of two readings of one answer
 export const partsMax = (a: Parts, b: Parts): Parts => { const out = { ...a }; for (const [k, v] of Object.entries(b)) if (v > (out[k] ?? 0)) out[k] = v; return out }
-export type Meter = { limits?: { windows: UsageWindow[]; at: number } /* R4: codex's rate_limits, its last */; used?: number; max?: number; model?: string; tokens: number; by: ByModel; days?: Record<string, ByModel>; seen?: Map<string, Spent>; total?: Record<string, number>; plan?: TabPlan; retry?: Retry; skills?: SkillUse[]; goal?: Goal } // goal (A1): its /goal, the last said (goalIn); skills (B7): the skills the chat loaded, in that order (skillsIn); retry: claude's last API error it waits out (api_error), until an answer comes; seen: what claude's last 50 messages counted, by id; total: codex's last running totals; plan: codex's update_plan (claude's comes by its hooks)
+export type Meter = { limits?: { windows: UsageWindow[]; at: number } /* R4: codex's rate_limits, its last */; used?: number; last?: CtxLast /* its last answer: when, by which model, whether it wrote the hour's cache (C4: Cache went cold) */; max?: number; model?: string; tokens: number; by: ByModel; days?: Record<string, ByModel>; seen?: Map<string, Spent>; total?: Record<string, number>; plan?: TabPlan; retry?: Retry; skills?: SkillUse[]; goal?: Goal } // goal (A1): its /goal, the last said (goalIn); skills (B7): the skills the chat loaded, in that order (skillsIn); retry: claude's last API error it waits out (api_error), until an answer comes; seen: what claude's last 50 messages counted, by id; total: codex's last running totals; plan: codex's update_plan (claude's comes by its hooks)
 // claude's usage as parts: its cache writes split by how long they're kept (cache_creation's ephemeral_1h_input_tokens:
 // an hour, the rest 5 minutes; no split said: all 5 minutes), fast mode by usage.speed
 export function usageParts(model: string | undefined, u: Record<string, any>): Parts {
@@ -414,6 +414,7 @@ export function meterOf(agent: string, jsonl: string, m: Meter, now = Date.now()
       if (!u || j.message.model === '<synthetic>') continue // claude's own notes: no call
       const model = String(j.message.model || 'unknown')
       if (!j.isSidechain) m.used = (num(u.input_tokens) ?? 0) + (num(u.cache_creation_input_tokens) ?? 0) + (num(u.cache_read_input_tokens) ?? 0) // a subagent's is a context of its own
+      if (!j.isSidechain) m.last = { at: Date.parse(j.timestamp) || now, model, ...((num(u.cache_creation?.ephemeral_1h_input_tokens) ?? 0) > 0 && { hour: true as const }) }
       // an answer is a line per block, each with its usage so far: of its lines the largest of each part counts (a
       // subagent's output grows as it streams; T3 Code's rule), once, by its id, so a subagent's lines in between don't
       // count it twice; one another chat owns (copied in) counts there. No id: the line's own (its uuid)
@@ -459,7 +460,7 @@ export function meterOf(agent: string, jsonl: string, m: Meter, now = Date.now()
       const i = j.type === 'event_msg' && p?.type === 'token_count' && p.info
       if (!i) continue
       if (i.model_context_window) m.max = i.model_context_window
-      if (i.last_token_usage) m.used = i.last_token_usage.total_tokens ?? 0
+      if (i.last_token_usage) (m.used = i.last_token_usage.total_tokens ?? 0), (m.last = { at: Date.parse(j.timestamp) || now, ...(m.model && { model: m.model }) })
       const all = i.total_token_usage
       if (!all) continue
       // its running totals: what grew since the last (smaller: counted anew)

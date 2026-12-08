@@ -198,6 +198,7 @@ export type AppSettings = Paint & {
   backupEvery?: 'off' | 'weekly' // #B2: a backup into backupDir each week
   backupDir?: string
   mcp?: McpServer[] // #6: MCP servers for every project's agents (shared/mcp.ts)
+  coldHint?: boolean // Notifications › Cache went cold (unset: on)
   bgHold?: boolean // a turn told done once its background tasks end
   allowHeadless?: string[] // Security › With Laki closed: the Keychain's names kept unlocked (keychain.ts setHeadless)
   outProxy?: string // Outbound proxy: Laki's own requests through it ('' none)

@@ -103,18 +103,20 @@ turnEnds.add((tab, o) => {
 // new tab of it in the same worktree, told to read a handover first, a Markdown file in the storage folder (the chat as
 // the Reader reads it, your messages and its answers, the newest HANDOVER_MAX; the files changed against the base). The
 // old tab stays as it is. ponytail: the chat as it was said, not summed up by a model; a host's workspace (no storage
-// folder) gets it in the prompt
+// folder) gets it in the prompt. fresh (API 282): to a new session of the same agent and profile instead (the Reader's
+// Cache went cold line: a long chat's next message would read it all again uncached)
 const HANDOVER_MAX = 40_000
 // the chat the agent has now: the Reader's lines after its last New session (a /clear), not the earlier ones it shows above
 const sinceNew = <T extends { who: string }>(said: T[]) => said.slice(said.findLastIndex(x => x.who === 'new') + 1)
-export async function tabHandover(o: { tab?: string; to?: string }) {
+export async function tabHandover(o: { tab?: string; to?: string; fresh?: boolean }) {
   const tab = state.tabs.find(t => t.id === o.tab)
   if (!tab || !tracked(tab) || (tab.preset !== 'claude' && tab.preset !== 'codex')) throw new Error('a Claude Code or Codex tab hands its chat over')
-  const to = o.to ?? (tab.preset === 'claude' ? 'codex' : 'claude')
-  if (to === tab.preset || (to !== 'claude' && to !== 'codex')) throw new Error(`to ${tab.preset === 'claude' ? 'codex' : 'claude'}: the other one`)
+  const fresh = o.fresh === true
+  const to = fresh ? tab.preset : (o.to ?? (tab.preset === 'claude' ? 'codex' : 'claude'))
+  if ((!fresh && to === tab.preset) || (to !== 'claude' && to !== 'codex')) throw new Error(`to ${tab.preset === 'claude' ? 'codex' : 'claude'}: the other one`)
   const ws = findWs(tab.workspace)
   if (ws.archived) throw new Error(`${ws.name ?? ws.id} is archived: restore it first`)
-  const from = AGENT_NAMES[tab.preset as 'claude']
+  const from = `${fresh ? 'an earlier session of ' : ''}${AGENT_NAMES[tab.preset as 'claude']}`
   const said = sinceNew(chatRead({ tab: tab.id }).said ?? []).filter(x => x.who === 'you' || x.who === 'agent')
   const parts: string[] = []
   let n = 0
@@ -135,8 +137,8 @@ export async function tabHandover(o: { tab?: string; to?: string }) {
   const file = folder && join(folder, `handover-${tab.preset}-to-${to}-${stamp}.md`)
   if (file) writeFileSync(file, md, { mode: 0o600 })
   const prompt = `You're taking over this task from ${from}, which worked on it in this worktree until now. ${file ? `Read ${file} first: its chat with the user and what it changed${pics.list.length ? `, then each picture and file it lists (Claude Code: Read; Codex: view_image)` : ''}.` : `Its chat with the user and what it changed:\n\n${md}`}\n\nThen carry on from where it stopped: check the code as it is now, don't redo what's done, and finish what the user asked last.`
-  const preset = presets().find(p => p.agent === to && !p.off)?.name ?? to
-  const t = addTab(ws.id, { preset, prompt, name: `${to}: continued` })
+  const preset = (fresh && tab.profile && presets().some(p => p.name === tab.profile && !p.off) ? tab.profile : undefined) ?? presets().find(p => p.agent === to && !p.off)?.name ?? to
+  const t = addTab(ws.id, { preset, prompt, name: fresh ? `${tab.name}: new session` : `${to}: continued` })
   wsLog(ws, `${tab.name} handed over to ${t.name}${file ? `: ${file}` : ''}`)
   return { tab: t.id, name: t.name, ...(file && { file }) }
 }

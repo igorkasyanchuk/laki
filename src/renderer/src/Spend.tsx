@@ -29,7 +29,7 @@ function Bars({ rows }: { rows: { label: string; share: number; tip?: string }[]
 export type Heavy = { id: string; tool: string; what: string; bytes: number }
 export type TrimApi = { tabs: { id: string; name: string }[]; list: (tab: string) => Promise<{ heavy: Heavy[] }>; fork: (tab: string, ids: string[]) => Promise<unknown> }
 
-function Trim({ api }: { api: TrimApi }) {
+export function Trim({ api }: { api: TrimApi }) {
   const [tab, setTab] = useState(api.tabs[0]?.id ?? '')
   const [list, setList] = useState<Heavy[] | null>(null)
   const [on, setOn] = useState<ReadonlySet<string>>(new Set())

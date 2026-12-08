@@ -25,6 +25,8 @@ import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
 import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
+import { Trim, type TrimApi } from './Spend'
+import { coldCache } from '../../shared/types'
 import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
@@ -45,7 +47,7 @@ type BgTask = { id: string; kind: 'agent' | 'shell'; name: string; out?: string 
 type BgOut = { text: string; size: number; cut?: boolean }
 // an MCP App (the daemon's mcpApps.ts): a tool call's app, under the said line it's in (at); src: its page on the daemon
 type App = { id: string; at: number; server: string; tool: string; src: string; input: unknown; result?: unknown; error?: boolean }
-export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
+export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; coldTrim?: (t: TabView) => TrimApi | undefined /* C4: Trim and fork, this Claude tab's (contextExcise) */; freshSession?: (t: TabView) => Promise<unknown> /* C4: New session, from a handover (tabHandover fresh, API 282) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; appCall?: (tab: string,
@@ -62,7 +64,7 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
 // the agents whose chats Laki reads (meters.ts' tailOf)
 export const readable = (t?: TabView) => !!t && t.kind === 'agent' && (t.preset === 'claude' || t.preset === 'codex' || t.preset === 'pi' || t.preset === 'acp') // acp: an ACP agent's (Labs), the Reader only; pi: its session file (share.ts chatOf)
 // Settings › Appearance's: which tool calls show (text.ts readerShown), and whether sending scrolls to the latest (on unless false)
-export type ReaderLook = { tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean } // times: F6, on unless false
+export type ReaderLook = { tools?: 'ok' | 'final'; scroll?: boolean; times?: boolean; cold?: boolean } // times: F6, on unless false; cold: C4's line, on unless false
 
 // a running claude's permission modes (the chip, a tab's menu): the one on ticked, Bypass red, and greyed with why when it can't be had
 export const modeItems = (tab: TabView, set: (mode: string) => unknown): MenuItem[] =>
@@ -636,6 +638,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           {histMenu}
           {at.menu}
         </form>
+        {look.cold !== false && !running && <ColdLine tab={tab} api={api} />}
         </>
       )}
       {big && (
@@ -939,6 +942,46 @@ function TurnCard({ tab, api }: { tab: TabView; api: ReaderApi }) {
         </details>
       )}
       {time?.hint && <div className="muted small">{time.hint}</div>}
+    </div>
+  )
+}
+
+// C4: Cache went cold: a muted line under the box once a big chat's prompt cache expired (shared coldCache, checked each
+// 30 s), with Trim and fork (a Claude tab's) and New session (a handover to a fresh chat of it); never stops a send
+const usdAbout = (n: number) => `$${n < 0.1 ? n.toFixed(3) : n.toFixed(2)}`
+function ColdLine({ tab, api }: { tab: TabView; api: ReaderApi }) {
+  const [now, setNow] = useState(() => Date.now())
+  const [trim, setTrim] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30e3)
+    return () => clearInterval(t)
+  }, [])
+  const c = coldCache({ agent: tab.preset, used: tab.context?.used, last: tab.context?.last }, now)
+  if (!c) return null
+  const t = api.coldTrim?.(tab)
+  const k = Math.round(c.tokens / 1000)
+  return (
+    <div className="rd-cold muted small">
+      <span className="grow">
+        Its cache went cold: the next message reads {k}k tokens again{c.cost !== undefined ? ` (about ${usdAbout(c.cost)} more)` : ''}.
+      </span>
+      {t && (
+        <button type="button" className="link" onClick={() => setTrim(true)} data-tip="Cut its biggest tool outputs from a copy of the chat, resumed in a new tab">
+          Trim and fork
+        </button>
+      )}
+      {api.freshSession && (
+        <button type="button" className="link" onClick={() => (setErr(''), void api.freshSession!(tab).catch((e: Error) => setErr(e.message)))} data-tip="A new chat of this agent in a new tab, told to read a handover of this one (your messages, its answers, the changes) first">
+          New session
+        </button>
+      )}
+      {err && <span className="field-err">{err}</span>}
+      {trim && t && (
+        <Modal title="Trim and fork" onClose={() => setTrim(false)}>
+          <Trim api={{ ...t, fork: (id, ids) => t.fork(id, ids).then(r => (setTrim(false), r)) }} />
+        </Modal>
+      )}
     </div>
   )
 }

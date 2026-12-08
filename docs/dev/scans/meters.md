@@ -232,6 +232,16 @@ of the input, the carried conversation over 50% past 5 turns. The user's, a phon
 its own workspace only (`AGENT_OWN`, `agentNo`). `laki spend <ws> [--json]`; Info's *Where it went* and the Proof card's
 *Where its tokens went* (`Spend.tsx` `SpendSection`, read on a click).
 
+Cache went cold (C4, API 282): `meterOf` keeps a chat's last answer as `m.last` `{ at, model, hour? }` (claude: an
+answer's line with usage, not a subagent's; hour: its usage wrote `cache_creation.ephemeral_1h_input_tokens`; codex: a
+`token_count` with `last_token_usage`, its `turn_context` model), the view's `context.last`. Before it, the daemon knew
+an answer's time only as `tab.usedAt` (moved by every hook, kept out of the view) and `needAt` (since when it needs
+you). shared/types.ts `coldCache` (pure): over `COLD_MIN` (50k) tokens and past 5 minutes (an hour with `hour`):
+`{ tokens, cost? }`, cost a 5-minute or hour write (claude) or full input (codex) less a cached read, at `partsOf`'s
+rates (a long prompt's too); unpriced: tokens only. Reader.tsx `ColdLine` under its box (checked each 30 s, not while
+it runs, `settings.coldHint` off: none): *Trim and fork* (`ReaderApi.coldTrim`: contextExcise, Spend.tsx `Trim` in a
+sheet), *New session* (`freshSession`: `tabHandover` `fresh`).
+
 Turn time (`wsSpend`'s `time`, API 281, cap `spend.time`; `tab`: that tab's transcript alone, `last`: its last turn): the
 same entries carry each line's `timestamp`: a `span` per turn (your message to its last line, the turn before's pushed
 before the next message's `user` entry, so `last` slices from that), a `call` per tool call (its line to its result's;

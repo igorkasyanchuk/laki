@@ -164,7 +164,7 @@ export function bodyOf(app: AppCtx) {
                     pictures={settings.termPictures !== false}
                     savePicture={f => keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: byId(id)?.workspace })).then(r => r.path)}
                   />
-                  {inReader(id) && <Reader tab={byId(id)!} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes }} />}
+                  {inReader(id) && <Reader tab={byId(id)!} api={readerLive} active={id === tab?.id && !dialog && !reviewOn} look={{ tools: settings.readerTools, scroll: settings.readerScroll, times: settings.readerTimes, cold: settings.coldHint }} />}
                   </>
                 )}
                 foot={id =>

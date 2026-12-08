@@ -83,6 +83,9 @@
 .opinion-item.sev-high .tag { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
 .opinion-item.sev-medium .tag { color: var(--waiting); }
 .opinion-acts { margin-top: var(--sp-4); }
+/* C4: Cache went cold, under the box: muted, its actions as links */
+.rd-cold { display: flex; align-items: baseline; gap: var(--sp-3); margin: var(--sp-2) var(--sp-3) 0; }
+.rd-cold .grow { min-width: 0; }
 /* a turn card's Time line (API 281): folded, each command's runs and seconds under it */
 .rd-turn-time > summary { cursor: var(--cur-act); }
 .rd-turn-time > ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); }

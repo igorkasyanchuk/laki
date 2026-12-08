@@ -64,6 +64,11 @@ test('tabHandover: a codex tab beside the claude one, told to read a handover of
   assert.deepEqual(tabs.map((x: any) => x.preset), ['claude', 'codex']) // the old one stays
   const prompt = await until(() => (f => existsSync(f) && (l => l.includes('"bin":"codex"') && l)(readFileSync(f, 'utf8')))(join(rig.home, 'fake.log')), 'codex started')
   assert.ok(String(prompt).includes(r.file), 'its prompt names the handover')
+  // fresh (C4's New session): a new chat of the same agent, its own handover
+  const f = await rig.rpc('tabHandover', { tab: tab.id, fresh: true })
+  assert.equal(f.name, `${tab.name}: new session`)
+  assert.match(readFileSync(f.file, 'utf8'), /^# Handover from an earlier session of Claude Code/)
+  assert.deepEqual((await rig.rpc('state')).tabs.filter((x: any) => x.workspace === ws.id).map((x: any) => x.preset), ['claude', 'codex', 'claude'])
 })
 
 // the handover carries the chat's pictures and files: pasted ones (base64 blocks), paths into Laki's images or the temp

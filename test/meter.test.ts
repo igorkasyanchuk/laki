@@ -185,7 +185,10 @@ test("meter: a tab's view has its context and usage, read on as the transcript g
   writeFileSync(file, line({ type: 'assistant', timestamp: stamp(), message: { id: 'a', model: 'claude-opus-4-6', usage: u(140000, 1000) } }))
   await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: 'chat-1' } })
   const v = await until(async () => (x => x?.context && x)(await rig.tab(ws.id)), 'the meter')
-  assert.deepEqual(v.context, { used: 142000, max: 200000 })
+  const { last, ...ctx } = v.context
+  assert.deepEqual(ctx, { used: 142000, max: 200000 })
+  assert.equal(last.model, 'claude-opus-4-6') // its last answer (C4: Cache went cold), when and by which model
+  assert.ok(last.at > 0 && !last.hour)
   const r4 = (x: number) => Math.round(x * 1e4) / 1e4 // the view's cost: to a hundredth of a cent
   assert.deepEqual(v.usage, { tokens: 143000, cost: r4((5 * 100 + 6.25 * 1900 + 0.5 * 140000 + 25 * 1000) / 1e6) })
   // claude's own settings make it opus[1m]: a 1M window (its transcript says only claude-opus-…)
@@ -196,7 +199,7 @@ test("meter: a tab's view has its context and usage, read on as the transcript g
   // read on (a half-written line waits for its end); past 200K the window is 1M
   appendFileSync(file, line({ type: 'assistant', timestamp: stamp(), message: { id: 'b', model: 'claude-opus-4-6', usage: u(300000, 2000) } }) + '{"type":"assistant","mess')
   const w = await until(async () => (x => x?.context?.used > 142000 && x)(await rig.tab(ws.id)), 'the next answer')
-  assert.deepEqual(w.context, { used: 302000, max: 1e6 })
+  assert.deepEqual({ ...w.context, last: undefined }, { used: 302000, max: 1e6, last: undefined })
   assert.equal(w.usage.tokens, 143000 + 304000)
   const today = (await rig.rpc('state')).today
   assert.deepEqual([today.tokens, today.ws.map((x: any) => x.ws)], [447000, [ws.id]])
@@ -211,7 +214,7 @@ test("meter: a tab's view has its context and usage, read on as the transcript g
   writeFileSync(join(day, 'rollout-2026-10-21T12-00-00-thread-9.jsonl'), line({ type: 'turn_context', timestamp: stamp(), payload: { model: 'gpt-5-codex' } }) + line({ type: 'event_msg', timestamp: stamp(), payload: { type: 'token_count', info: { total_token_usage: total, last_token_usage: total, model_context_window: 272000 } } }))
   await rig.rpc('hook', { tab: cx.id, state: 'start', payload: { session_id: 'thread-9' } })
   const c = await until(async () => (x => x?.context && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === cx.id)), 'codex’s meter')
-  assert.deepEqual(c.context, { used: 51000, max: 272000 })
+  assert.deepEqual({ ...c.context, last: undefined }, { used: 51000, max: 272000, last: undefined })
   assert.deepEqual(c.usage, { tokens: 51000, cost: r4((1.25 * 10000 + 0.125 * 40000 + 10 * 1000) / 1e6) })
 
   // a shell: none
@@ -294,7 +297,8 @@ test("meter: a claude chat's subagents and a codex chat's spawned threads count 
   await rig.rpc('hook', { tab: tab.id, state: 'start', payload: { session_id: SESSION } })
   // main: 20310 + 21520; its subagent: 30205 + 30105 (claude-haiku-5-5); the context the main chat's last prompt
   const v = await until(async () => (x => x?.usage?.tokens === 102140 && x)(await rig.tab(ws.id)), 'the chat and its subagent')
-  assert.deepEqual(v.context, { used: 21020, max: 200000 })
+  assert.deepEqual({ ...v.context, last: undefined }, { used: 21020, max: 200000, last: undefined })
+  assert.equal(v.context.last.model, 'claude-opus-5-5', "the main chat's last answer, not its subagent's")
   assert.equal(v.usage.cost, Math.round(((10 * 4 + 20000 * 8 + 300 * 20) + (20 * 4 + 1000 * 5 + 20000 * 0.2 + 500 * 20) + (5 * 0.1 + 30000 * 0.125 + 200 * 0.5) + (5 * 0.1 + 30000 * 0.01 + 100 * 0.5)) / 1e6 * 1e4) / 1e4)
   // one more subagent, later, its model with no price: tokens, said so
   writeFileSync(join(dir, SESSION, 'subagents/agent-b2.jsonl'), line({ isSidechain: true, type: 'assistant', timestamp: new Date().toISOString(), requestId: 'req_b2', message: { id: 'msg_b2', model: 'claude-next-9', usage: { input_tokens: 10, output_tokens: 5 } } }))
@@ -306,7 +310,7 @@ test("meter: a claude chat's subagents and a codex chat's spawned threads count 
   for (const f of readdirSync(join(FX, 'codex/2026/11/20'))) place(join(FX, 'codex/2026/11/20', f), join(rig.home, '.codex/sessions/2026/11/20', f))
   await rig.rpc('hook', { tab: cx.id, state: 'start', payload: { session_id: PARENT } })
   const c = await until(async () => (x => x?.usage?.tokens === 13650 && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === cx.id)), 'codex and its threads', 15000)
-  assert.deepEqual(c.context, { used: 10500, max: 272000 })
+  assert.deepEqual({ ...c.context, last: undefined }, { used: 10500, max: 272000, last: undefined })
   assert.equal(c.usage.cost, Math.round((6000 * 2.5 + 4000 * 0.25 + 500 * 15 + 2000 * 0.75 + 100 * 4.5 + 1000 * 0.2 + 50 * 1.25) / 1e6 * 1e4) / 1e4)
 
   // today's and the Usage page's, each once; the unpriced said; the cap's tip too
@@ -605,6 +609,30 @@ test('spend: a file read six times found with its share and its hint; totals as 
   const m = meterOf('claude', jsonl, meterNew(), now)
   assert.ok(Math.abs(r.input.total + r.output.total - m.tokens) <= 2, `${r.input.total + r.output.total} vs ${m.tokens}`)
   assert.ok(Math.abs(r.input.parts.reduce((s, p) => s + p.tokens, 0) - r.input.total) <= r.input.parts.length, 'the parts add up')
+})
+
+// Cache went cold (shared/types.ts coldCache): a big chat idle past its prompt cache's life; its next message's read
+// again, at a cache write's price (claude) or full input (codex), over a cached read's
+test('cache went cold: at 4 minutes warm, at 6 cold, the hour’s cache at 61; a small context, another agent, no answer time: none; no price: tokens only', async () => {
+  const { coldCache } = await import('../src/shared/types.ts')
+  const T = Date.parse('2026-12-08T10:00:00.000Z')
+  const min = (n: number) => T + n * 60e3
+  const son = { at: T, model: 'claude-sonnet-4-5' }
+  const near = (a: number | undefined, b: number) => assert.ok(a !== undefined && Math.abs(a - b) < 1e-9, `${a} vs ${b}`)
+  assert.equal(coldCache({ agent: 'claude', used: 100_000, last: son }, min(4)), null, 'still warm')
+  const six = coldCache({ agent: 'claude', used: 100_000, last: son }, min(6))!
+  assert.equal(six.tokens, 100_000)
+  near(six.cost, 0.1 * (3.75 - 0.3)) // a 5-minute write again, not a read
+  assert.equal(coldCache({ agent: 'claude', used: 100_000, last: { ...son, hour: true } }, min(6)), null, 'the hour’s cache: still warm')
+  near(coldCache({ agent: 'claude', used: 100_000, last: { ...son, hour: true } }, min(61))!.cost, 0.1 * (6 - 0.3))
+  assert.equal(coldCache({ agent: 'claude', used: 40_000, last: son }, min(61)), null, 'a small context: nothing to say')
+  assert.deepEqual(coldCache({ agent: 'claude', used: 100_000, last: { at: T, model: 'no-such-model' } }, min(6)), { tokens: 100_000 }, 'no price: tokens only')
+  near(coldCache({ agent: 'codex', used: 100_000, last: { at: T, model: 'gpt-5' } }, min(6))!.cost, 0.1 * (1.25 - 0.125)) // full input
+  assert.equal(coldCache({ agent: 'pi', used: 100_000, last: son }, min(61)), null, 'Claude Code and Codex only')
+  assert.equal(coldCache({ agent: 'claude', used: 100_000 }, min(61)), null, 'no answer time')
+  // the meter keeps the last answer's time, model and the hour's cache
+  const m = meterOf('claude', line({ type: 'assistant', timestamp: new Date(T).toISOString(), message: { id: 'h1', model: 'claude-sonnet-4-5', usage: { input_tokens: 10, output_tokens: 1, cache_read_input_tokens: 90_000, cache_creation: { ephemeral_1h_input_tokens: 5 } } } }), meterNew(), now)
+  assert.deepEqual(m.last, { at: T, model: 'claude-sonnet-4-5', hour: true })
 })
 
 // Turn time (shared/spend.ts timeBreakdown): a turn with three test runs and a typecheck, timed from each call's line to
