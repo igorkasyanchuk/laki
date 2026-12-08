@@ -22,9 +22,9 @@ import { highlight } from '../src/renderer/src/highlight.ts'
 import { keep, move, resize, tabsOf, type Layout } from '../src/shared/layout.ts'
 import { parseLink, wsLink } from '../src/renderer/src/links.ts'
 import { inline, markdown } from '../src/shared/markdown.ts'
-import { draftNewest, draftPut, draftsOf, DRAFTS_MAX } from '../src/renderer/src/text.ts'
+import { ciBreak, ciShort, draftNewest, draftPut, draftsOf, DRAFTS_MAX } from '../src/renderer/src/text.ts'
 import { actionsFor, exportable, fileTree, importable, isStale, Line, needsSorted, NOTE_MAX, noteCut, noteWhole, saidAt, seedOf, snap, splitRows, tipDelay, tipName, tipParts, toCsv, youtubeEmbed } from '../src/renderer/src/text.ts'
-import { type TabView, aiFromOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
+import { type Check, type TabView, aiFromOf, tallyOf, forgeLabel, forgeRefsIn, parseForgeUrl, latin, nonLatin, browseSays, fillTemplate, keyEvent, isAgent, newReview, pageChanges, placesOf, prAllows, rowsOf, taskTitle, VOICE_FIXES, voiceFillers, voiceFix } from '../src/shared/types.ts'
 import { planRef } from '../src/shared/plans.ts'
 import { describeHours, parseHours, parseWhen, stamp } from '../src/shared/when.ts'
 import { ago, render, spark } from '../src/shared/widget.ts'
@@ -2133,4 +2133,13 @@ test('waitKind: a wait\'s row in Settings › Notifications: a permission, a que
   assert.equal(waitKind({ secret: { id: 's' } }), 'ask')
   assert.equal(waitKind({}, 'Claude needs your permission to use Bash'), 'perm', 'no menu read yet: the hook says')
   assert.equal(waitKind({}, 'Claude is waiting for your input'), 'wait')
+})
+
+test('checks counted: "1 failing · 5 running" and the breakdown "3 passed · 1 failed · 5 running · 2 skipped"', () => {
+  const t = tallyOf(['pass', 'pass', 'pass', 'fail', 'pending', 'pending', 'pending', 'pending', 'pending', 'skip', 'skip'].map(state => ({ state: state as Check['state'] })))
+  assert.deepEqual(t, { pass: 3, fail: 1, pending: 5, skip: 2 })
+  assert.equal(ciShort(t), '1 failing · 5 running')
+  assert.equal(ciBreak(t), '3 passed · 1 failed · 5 running · 2 skipped')
+  assert.equal(ciShort({ pass: 4 }), '') // nothing holds it up
+  assert.deepEqual([tallyOf(undefined), ciBreak({})], [{}, ''])
 })

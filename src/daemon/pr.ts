@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
-import { type Check, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
+import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
 import { agentOf, agentSaid, type At, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
@@ -1262,9 +1262,10 @@ export function ghCard(o: { url: string }): Promise<GhCard> {
     ({ stdout }): GhCard | Promise<GhCard> => {
       const j = JSON.parse(stdout)
       if (!pr && GH_LINK.exec(String(j.url ?? ''))?.[3] === 'pull') return ghCard({ url: j.url }) // #10: #812 was a PR: its card
-      const checks = pr ? checksOf(newest(j.statusCheckRollup ?? []).map(checkOf)) : ''
+      const list = pr ? newest(j.statusCheckRollup ?? []).map(checkOf) : []
+      const checks = pr ? checksOf(list) : ''
       const labels = Array.isArray(j.labels) ? (j.labels as object[]).map(labelOf).filter(l => l.name) : []
-      return { kind: pr ? 'pr' : 'issue', repo: `${owner}/${repo}`, url, number: Number(j.number) || Number(n), title: String(j.title ?? ''), state: String(j.state ?? '').toLowerCase(), ...(j.isDraft === true && { draft: true }), ...(j.author?.login && { author: String(j.author.login) }), ...(j.updatedAt && { at: String(j.updatedAt) }), ...(labels.length && { labels }), ...(pr && { add: Number(j.additions) || 0, del: Number(j.deletions) || 0, files: Number(j.changedFiles) || 0 }), ...(j.reviewDecision && { review: String(j.reviewDecision) }), ...(checks && { checks }), ...(Array.isArray(j.comments) && { comments: j.comments.length }) }
+      return { kind: pr ? 'pr' : 'issue', repo: `${owner}/${repo}`, url, number: Number(j.number) || Number(n), title: String(j.title ?? ''), state: String(j.state ?? '').toLowerCase(), ...(j.isDraft === true && { draft: true }), ...(j.author?.login && { author: String(j.author.login) }), ...(j.updatedAt && { at: String(j.updatedAt) }), ...(labels.length && { labels }), ...(pr && { add: Number(j.additions) || 0, del: Number(j.deletions) || 0, files: Number(j.changedFiles) || 0 }), ...(j.reviewDecision && { review: String(j.reviewDecision) }), ...(checks && { checks, counts: tallyOf(list) }), ...(Array.isArray(j.comments) && { comments: j.comments.length }) }
     },
     e => {
       throw new Error(ghSays(e, `${pr ? 'PR' : 'Issue'} #${n}`))

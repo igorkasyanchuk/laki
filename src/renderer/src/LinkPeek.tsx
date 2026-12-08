@@ -13,6 +13,7 @@ import { api, openExternal } from './api'
 import { ago } from './Info'
 import { Icon, IconButton } from './ui'
 import { Markdown } from './MarkdownView'
+import { ciBreak, ciShort } from './text'
 
 export const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i
 export const MD = /\.(md|markdown)$/i
@@ -89,7 +90,7 @@ export function LinkPeek({ peek, onEnter, onLeave, onOpen }: { peek: Peek; onEnt
                 <span className="lp-meta muted">
                   <span className="add">+{card.add}</span> <span className="del">−{card.del}</span>
                   {!!card.files && ` · ${card.files} file${card.files === 1 ? '' : 's'}`}
-                  {card.checks && <span className={`lp-checks ${card.checks}`}> · {CHECKS[card.checks] ?? `checks ${card.checks}`}</span>}
+                  {card.checks && <span className={`lp-checks ${card.checks}`} data-tip={card.counts && ciBreak(card.counts) ? `Checks: ${ciBreak(card.counts)}` : undefined}> · {(card.counts && ciShort(card.counts)) || (CHECKS[card.checks] ?? `checks ${card.checks}`)}</span>}
                 </span>
               )}
             </>

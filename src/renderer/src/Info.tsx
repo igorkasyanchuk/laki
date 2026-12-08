@@ -2,9 +2,9 @@
 // switches that send failing CI or new review comments to the agent. App.tsx maps a
 // workspace to WsInfo.
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { type AgentDid, jobOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
+import { type AgentDid, jobOf, tallyOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
 import { Folded } from './MarkdownView'
-import { prName, prNo, shortPath } from './text'
+import { ciBreak, ciShort, prName, prNo, shortPath } from './text'
 import { hhmm } from '../../shared/tray'
 import { type Tunnel } from './Tunnel'
 import { SpendSection, type SpendView, type TrimApi } from './Spend'
@@ -88,7 +88,7 @@ export function ciText(pr: PRInfo, bare = false) {
   const n = (s?: Check['state']) => pr.list?.filter(c => (s ? c.state === s : c.state !== 'skip')).length ?? 0
   const some = (s: Check['state']) => (n(s) ? `${n(s)} ` : '')
   const mark = (g: string, s: string) => (bare ? s : s ? `${g} ${s}` : g)
-  if (pr.checks === 'fail') return mark('✗', `${some('fail')}failing`)
+  if (pr.checks === 'fail') return mark('✗', `${some('fail')}failing${n('pending') ? ` · ${n('pending')} running` : ''}`)
   if (pr.checks === 'pending') return mark('…', `${some('pending')}running`)
   if (pr.checks === 'cancelled') return mark('⊘', `${some('cancelled')}cancelled`)
   if (pr.checks === 'pass') return mark('✓', n() ? `${n('pass')}/${n()}` : '')
@@ -98,7 +98,7 @@ export function ciText(pr: PRInfo, bare = false) {
 export function CiMark({ pr }: { pr: PRInfo }) {
   if (!pr.checks) return <span className="ci-mark">{ciText(pr)}</span>
   return (
-    <span className="ci-mark">
+    <span className="ci-mark" data-tip={ciBreak(tallyOf(pr.list)) || undefined}>
       <Icon name={CK[pr.checks].icon} size={11} />
       {ciText(pr, true) || CK[pr.checks].word /* a bare ✓ (nothing counted): words, so the mark isn't all there is */}
     </span>
@@ -264,7 +264,7 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
       )}
       {pr.state === 'OPEN' && (
         <>
-          <button className={`pr pr-${pr.checks || 'none'}`} data-tip={`Checks on GitHub${pr.asOf ? ` · ${prStale(pr)}` : ''} · right click to refresh`} onClick={() => onOpen(`${pr.url}/checks`)}>
+          <button className={`pr pr-${pr.checks || 'none'}`} data-tip={`${(b => (b ? `${b}. ` : ''))(ciBreak(tallyOf(pr.list)))}Checks on GitHub${pr.asOf ? ` · ${prStale(pr)}` : ''} · right click to refresh`} onClick={() => onOpen(`${pr.url}/checks`)}>
             <CiMark pr={pr} />
           </button>
           {pr.conflict && (
@@ -378,9 +378,9 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
     : pr.conflict
       ? 'merge conflicts'
       : pr.checks === 'fail'
-        ? 'checks failing'
+        ? ciShort(tallyOf(pr.list)) || 'checks failing'
         : pr.checks === 'pending'
-          ? 'checks running'
+          ? ciShort(tallyOf(pr.list)) || 'checks running'
           : pr.checks === 'cancelled'
             ? 'checks cancelled'
             : pr.review === 'CHANGES_REQUESTED'

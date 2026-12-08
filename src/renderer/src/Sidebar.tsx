@@ -5,10 +5,10 @@ import { ToolGroup } from './TabBar'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
-import { aiOn, capSpent, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT } from '../../shared/types'
+import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName } from './appCtx'
-import { hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject } from './text'
+import { ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { secretLabel } from '../../shared/env'
 import { api, openExternal } from './api'
@@ -461,7 +461,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
           </span>
         )}
         {!words && w.pr?.checks === 'fail' && w.pr.state === 'OPEN' && mark('ci') && (
-          <span className="ws-pr ci" data-tip={(n => `PR #${w.pr!.number}: ${n ? `${n} failing check${n > 1 ? 's' : ''}` : 'CI is failing'}`)(w.pr.list?.filter(c => c.state === 'fail').length)}>
+          <span className="ws-pr ci" data-tip={(t => `PR #${w.pr!.number}: ${ciShort(t) || 'CI is failing'}${ciBreak(t) ? ` (${ciBreak(t)})` : ''}`)(tallyOf(w.pr.list))}>
             <Icon name="ciFail" size={11} />
           </span>
         )}

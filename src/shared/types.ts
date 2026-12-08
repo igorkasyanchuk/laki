@@ -1519,11 +1519,13 @@ export type State = { laters?: Later[]; capDay?: { day: string; over?: number; a
 export type Status = 'running' | 'waiting' | 'idle' | 'exited'
 
 export type Check = { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' | 'cancelled'; url?: string; took?: number } // took: seconds, a finished one's
+export type CheckTally = Partial<Record<Check['state'], number>> // a PR's checks counted by state
+export const tallyOf = (list?: Pick<Check, 'state'>[]): CheckTally => (list ?? []).reduce<CheckTally>((t, c) => ((t[c.state] = (t[c.state] ?? 0) + 1), t), {})
 
 // a GitHub label: color as GitHub keeps it, 6 hex digits (none: anything else)
 export type PRLabel = { name: string; color?: string; description?: string }
 // ghCard's: a GitHub PR or issue for a hover card (state: open, closed, merged; at: updatedAt; add, del, files: a PR's size; review: its reviewDecision; comments: an issue's count)
-export type GhCard = { kind: 'pr' | 'issue'; repo: string; url: string; number: number; title: string; state: string; draft?: boolean; author?: string; at?: string; labels?: PRLabel[]; add?: number; del?: number; files?: number; review?: string; comments?: number; checks?: string /* a PR's, in one word: pass, fail, pending, cancelled */ }
+export type GhCard = { kind: 'pr' | 'issue'; repo: string; url: string; number: number; title: string; state: string; draft?: boolean; author?: string; at?: string; labels?: PRLabel[]; add?: number; del?: number; files?: number; review?: string; comments?: number; checks?: string /* a PR's, in one word: pass, fail, pending, cancelled */; counts?: CheckTally /* a PR's checks by state */ }
 // checks: all of them in one word; list: each one. head: the commit the checks ran on.
 export type PR = {
   asOf?: number // pr.ts: three scans in a row failed (GitHub isn't answering): what it says is as of then, the time of the last good one

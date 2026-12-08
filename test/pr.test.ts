@@ -907,7 +907,7 @@ test("ghCard: a PR's or issue's card by its link (gh, kept a minute), a PR's che
   writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 13, title: 'Fix login', state: 'OPEN', statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE' }, { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
   writeFileSync(join(gh, 'issue.json'), JSON.stringify({ number: 13, title: 'Fix login', state: 'OPEN', url: 'https://github.com/o/r/pull/13' }))
   const viaIssue = await rig.rpc('ghCard', { url: 'https://github.com/o/r/issues/13' })
-  assert.deepEqual([viaIssue.kind, viaIssue.url, viaIssue.checks], ['pr', 'https://github.com/o/r/pull/13', 'fail'])
+  assert.deepEqual([viaIssue.kind, viaIssue.url, viaIssue.checks, viaIssue.counts], ['pr', 'https://github.com/o/r/pull/13', 'fail', { fail: 1, pass: 1 }]) // and counted, for "1 failing" and its breakdown
   await assert.rejects(rig.rpc('ghCard', { url: 'https://github.com/o/r/pull/12x' }), /not a link to a GitHub pull request or issue/)
   await assert.rejects(rig.rpc('ghCard', { url: 'https://gitlab.com/o/r/pull/1' }), /not a link/)
   rmSync(join(gh, 'issue.json'))

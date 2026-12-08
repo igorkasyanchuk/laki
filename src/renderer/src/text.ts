@@ -3,7 +3,7 @@
 import { tookText } from '../../shared/island.ts'
 import { fenced, untrusted } from '../../shared/fence.ts'
 import { opLeft, opWords } from '../../shared/nextStep.ts'
-import { type Found, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
+import { type CheckTally, type Found, type GitOp, HIDDEN, type WorkspaceView, type View, type Agent, AGENT_NAMES, EFFORTS, MODELS, type Sep, type AgentUsage, fillTemplate, HOME_ACCOUNT, mergeActions, type PendingView, type PR, prRef, type RunAction, type Stat, type TabView, taskTitle, type Template, wsShown, templated, templatesFor, type UsageWindow } from '../../shared/types.ts'
 export type { Template }
 
 import { clock, hc } from './clock.ts'
@@ -1299,3 +1299,8 @@ export function badgeLetters(ps: { id: string; name: string; letters?: string }[
 }
 // a project's color when none is picked: one of the bright ones by its id, never grey (or brown)
 export const autoColor = (id: string, colors: readonly string[]) => (c => c[[...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % c.length])(colors.filter(c => c !== 'gray' && c !== 'brown'))
+// a PR's checks counted (shared/types tallyOf): what holds it up, "1 failing · 5 running" ('' for neither), and the
+// hover's breakdown, "3 passed · 1 failed · 5 running · 2 skipped"
+export const ciShort = (t: CheckTally) => [t.fail && `${t.fail} failing`, t.pending && `${t.pending} running`].filter(Boolean).join(' · ')
+const CI_WORDS = [['pass', 'passed'], ['fail', 'failed'], ['pending', 'running'], ['skip', 'skipped'], ['cancelled', 'cancelled']] as const
+export const ciBreak = (t: CheckTally) => CI_WORDS.filter(([k]) => t[k]).map(([k, w]) => `${t[k]} ${w}`).join(' · ')
