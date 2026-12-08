@@ -545,6 +545,7 @@ export function PanelWindow() {
           sim={says.sim}
           turn={says.turn}
           width={0}
+          look={`${view.settings.uiSize}|${view.settings.uiFont}|${view.settings.density}`}
           onWidth={() => {}}
           onClose={() => window.close()}
           float={{ out: true, go: () => window.close() }}

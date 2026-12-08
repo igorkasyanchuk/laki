@@ -322,6 +322,7 @@ export function bodyOf(app: AppCtx) {
               turn={view.tabs.some(t => t.workspace === ws.id && t.changes)}
               float={bridge?.floatPanel ? { out: false, go: () => panelHost.float() } : undefined}
               width={panelW}
+              look={`${settings.uiSize}|${settings.uiFont}|${settings.density}`}
               onWidth={setPanelW}
               onClose={() => setPanelOpen(false)}
               onOpen={openExternal}

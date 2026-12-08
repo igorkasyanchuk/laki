@@ -716,13 +716,15 @@ export function SidePanel(p: {
   sim?: boolean // the Simulator tab (settings.simulator)
   turn?: boolean // an agent's last turn changed files: Changes' This turn
   float?: { out: boolean; go: () => void } // Move to its own window (main's panelOpen), or Back in Laki (out: this is that window)
+  look?: string // Appearance's text size, font and density: a change measures the tabs again
 }) {
   const tabs = TABS.filter(t => (t.id === 'device' ? p.sim : t.id === 'side' ? !!p.side : t.id === 'issue' ? !!p.api.issue : t.id === 'canvas' ? !!p.api.canvas : p.git || t.id === 'info' || t.id === 'files' || t.id === 'preview'))
   const ext = p.ext?.find(x => x.id === p.tab)
   const tab = ext || tabs.some(t => t.id === p.tab) ? p.tab : 'files'
   // the tabs' words that don't fit go, the other tabs' first, then the open one's: how many fit depends on how many tabs
-  // there are (Issue, Canvas, extensions…), not on one width. ponytail: none re-fit on a change of Settings' text size
-  // alone; icons that still don't fit stay clipped (the narrowest panel, every tab on)
+  // there are (Issue, Canvas, extensions…), not on one width; measured again as Appearance's text size, font or density
+  // changes (look), once the new font has drawn (the next frame, and its file loaded: document.fonts.ready). Icons
+  // that still don't fit stay clipped (the narrowest panel, every tab on)
   const strip = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = strip.current
@@ -736,10 +738,13 @@ export function SidePanel(p: {
       if (slide && el.dataset.fit !== was) slideAgain(el) // a resize: the pick moved with the group's size the same
     }
     fit(false) // a tab or item changed: slide.ts' own observers place the underline, sliding
+    let live = true
+    const raf = requestAnimationFrame(() => fit(true))
+    void document.fonts?.ready.then(() => live && fit(true))
     const ro = new ResizeObserver(() => fit(true))
     ro.observe(el)
-    return () => ro.disconnect()
-  }, [`${tabs.map(t => t.id)}|${tab}|${p.ext?.map(x => x.label)}`])
+    return () => ((live = false), cancelAnimationFrame(raf), ro.disconnect())
+  }, [`${tabs.map(t => t.id)}|${tab}|${p.ext?.map(x => x.label)}|${p.look}`])
   return (
     <div className="side-panel" data-leaving={p.leaving || undefined} inert={p.leaving} style={p.float?.out ? undefined : { width: p.width }}>
       {!p.float?.out && <PanelHandle onWidth={p.onWidth} init={PANEL_WIDTH} />}

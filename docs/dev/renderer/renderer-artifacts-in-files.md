@@ -177,7 +177,7 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   *Apply all n in <file>* (each open thread's newest, those still as seen): App's `PanelApi.apply`, `fileRead`, then
   `applySuggestions` (bottom-up; refused as "changed since the review" unless each range is what was seen, overlaps
   refused; the replaced lines' endings, the file's last newline as it was), `fileWrite` with `was`, a toast whose Undo
-  writes it back the same way; no commit, push or resolve. Tested in `test/suggest.test.ts`), Preview (above; the tabs' words that don't fit go, measured (SidePanel's `fit`: `data-fit` others, then all; how many fit depends on how many tabs there are, so no one width), and `slideAgain` puts the pick's underline back); `FilePreview` (a click in Files, or a thread's line; App keeps several, `openFiles`, a tab each over it, `.pv-tabs`,
+  writes it back the same way; no commit, push or resolve. Tested in `test/suggest.test.ts`), Preview (above; the tabs' words that don't fit go, measured (SidePanel's `fit`: `data-fit` others, then all; how many fit depends on how many tabs there are, so no one width; measured again as Appearance's text size, font or density changes, its `look` prop, a frame later and once `document.fonts.ready`), and `slideAgain` puts the pick's underline back); `FilePreview` (a click in Files, or a thread's line; App keeps several, `openFiles`, a tab each over it, `.pv-tabs`,
   by `fileKey`, each with its own `edit`; `shownFile`: each workspace's in front; ⌘W or a middle click closes one, an
   edit asked first; its left edge is a `PanelHandle`, `previewW`), `FileFinder` (⌘P, `findFiles`: a
   basename match first; ⇧⌘P's Text with `searchAll`: *This workspace* / *All in the project*, `laki.searchAll`, the
