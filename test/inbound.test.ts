@@ -263,6 +263,14 @@ test('webhook X-Laki-Signature: HMAC-SHA256 of timestamp.body, fresh and once; a
   const good = sign(s.secret, body)
   assert.equal(await post('/hook/s', body, good), 202, 'a good signature')
   assert.equal(await post('/hook/s', body, good), 409, 'the same request again: replayed')
+  // Settings' ready example (clientRecipes.ts hookCurl): openssl's HMAC of it, sent by curl, is accepted
+  const { hookCurl } = await import('../src/shared/clientRecipes.ts')
+  const ex = hookCurl(`http://127.0.0.1:${port}/hook/s`, s.secret)
+  assert.equal(ex.split(s.secret).length, 2, 'the secret once, in its variable')
+  const was = (await rig.rpc('hookList')).hooks.find((h: any) => h.name === 's').last.at
+  execFileSync('bash', ['-c', ex], { stdio: 'ignore' })
+  const last = await until(async () => (x => x.last.at !== was && x.last)((await rig.rpc('hookList')).hooks.find((h: any) => h.name === 's')), "the example's request")
+  assert.equal(last.code, 202, "the example's request accepted")
   assert.equal(await post('/hook/s', body, { ...good, 'x-laki-id': 'another' }), 409, 'a copy with another X-Laki-Id: still the same signature')
   assert.equal(await post('/hook/s', body.replace('1', '2'), sign(s.secret, body)), 401, 'a tampered body')
   const old = Date.now() - 11 * 60e3

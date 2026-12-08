@@ -3,6 +3,7 @@ import type { Call, ParamsOf } from '../../shared/api'
 import { ANSWER_WHY, answerOk, type InHook, type NamedTunnel, type SimCheck, type SimDev, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
 import { pinPrint } from '../../shared/pins'
 import { secretLabel } from '../../shared/env'
+import { hookCurl } from '../../shared/clientRecipes'
 import { openExternal } from './api'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { Group, Says } from './SettingsKit'
@@ -1164,8 +1165,8 @@ type HookState = { port: number; via?: string; url?: string; down?: string; hook
 const HOOK_KINDS: [InHook['kind'], string][] = [['github', 'GitHub (X-Hub-Signature-256)'], ['linear', 'Linear (Linear-Signature)'], ['key', 'Anything else (X-Laki-Key or X-Laki-Signature)']]
 export function WebhooksSection({ call, projects }: { call: Call; projects: { id: string; name: string }[] }) {
   const [st, setSt] = useState<HookState | null>(null)
-  const [add, setAdd] = useState<{ name: string; kind: InHook['kind']; project: string }>({ name: '', kind: 'github', project: '' })
-  const [secret, setSecret] = useState<{ name: string; secret: string } | null>(null)
+  const [add, setAdd] = useState<{ name: string; kind: InHook['kind']; project: string; signed: boolean }>({ name: '', kind: 'github', project: '', signed: true })
+  const [secret, setSecret] = useState<{ name: string; secret: string; signed?: boolean } | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const load = () => call<HookState>('hookList').then(setSt, e => setErr(String(e?.message ?? e)))
@@ -1192,9 +1193,12 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
             <span className="grow" />
             {h.last && (r => <span className={`small${r ? ' warn-soft' : ''}`} title={r ? 'Its last request was refused' : 'Its last request'}>{`${h.last!.code}${r ? ` ${r.why}` : ''} · ${ago(h.last!.at)}`}</span>)(h.refused?.at === h.last.at ? h.refused : undefined)}
             {h.kind === 'key' && (
-              <label className="small" title="Refuse X-Laki-Key alone: each request needs X-Laki-Timestamp and X-Laki-Signature (sha256= HMAC-SHA256 of the timestamp, a dot and the body)">
-                <input type="checkbox" checked={!!h.signed} disabled={busy} onChange={e => signOnly(h.name, e.target.checked)} /> Signed only
-              </label>
+              <>
+                {!h.signed && <span className="muted small">Its key goes in every request</span>}
+                <label className="small" title="Refuse X-Laki-Key alone: each request needs X-Laki-Timestamp and X-Laki-Signature (sha256= HMAC-SHA256 of the timestamp, a dot and the body)">
+                  <input type="checkbox" checked={!!h.signed} disabled={busy} onChange={e => signOnly(h.name, e.target.checked)} /> Signed only
+                </label>
+              </>
             )}
             {(h.url ?? h.local) && <IconButton icon="copy" title="Copy its URL" onClick={() => copy(h.url ?? h.local!)} />}
             <button type="button" className="link small" onClick={() => void call<{ secret: string }>('hookSecret', { name: h.name }).then(r => copy(r.secret), e => setErr(String(e?.message ?? e)))}>
@@ -1220,7 +1224,13 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
               </option>
             ))}
           </select>
-          <button type="button" disabled={busy || !add.name.trim()} onClick={() => act(() => call<{ name: string; secret: string }>('hookAdd', { name: add.name, kind: add.kind, ...(add.project && { project: add.project }) }).then(r => (setSecret(r), setAdd({ ...add, name: '' }))))}>
+          {add.kind === 'key' && (
+            <label className="small" title="Refuse X-Laki-Key alone: each request is signed with the secret, which never travels">
+              <input type="checkbox" checked={add.signed} onChange={e => setAdd({ ...add, signed: e.target.checked })} /> Signed only
+            </label>
+          )}
+          {/* a new 'Anything else' hook is signed unless unticked; hookAdd's own default (the CLI's) stays unsigned */}
+          <button type="button" disabled={busy || !add.name.trim()} onClick={() => (signed => act(() => call<{ name: string; secret: string }>('hookAdd', { name: add.name, kind: add.kind, ...(add.project && { project: add.project }), ...(signed && { signed }) }).then(r => (setSecret({ ...r, signed }), setAdd({ ...add, name: '' })))))(add.kind === 'key' && add.signed)}>
             Add
           </button>
         </div>
@@ -1232,6 +1242,18 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
             </button>
           </p>
         )}
+        {secret?.signed &&
+          (ex => (
+            <>
+              <p className="muted small">
+                A signed request to {secret.name}, with curl and openssl:{' '}
+                <button type="button" className="link small" onClick={() => copy(ex)}>
+                  Copy
+                </button>
+              </p>
+              <pre className="mono small">{ex}</pre>
+            </>
+          ))(hookCurl((h => h?.url ?? h?.local)(st?.hooks.find(h => h.name === secret.name)) ?? `<its URL>`, secret.secret))}
         {!!st?.hooks.length && (
           <Switch className="switch-row" on={!!st.via} onChange={on => act(() => call('hookExpose', { on, via: st.via ?? 'cloudflared' }))}>
             <Says title="Expose to the internet" hint={st.url ? `${st.url} · a quick tunnel's address changes when it starts again (a restart): paste the new one where the hooks are sent` : st.down ? `down: ${st.down}` : 'A Cloudflare quick tunnel to the webhook server only (never Laki itself), so GitHub or Linear can reach it'} />

@@ -2097,7 +2097,7 @@ GitHub accounts made (`event.by`). **`webhook`**: a POST to one of Settings ›
 Tunnels › *Webhooks* (a name and a secret each: GitHub's signature, Linear's, or an `X-Laki-Key` header for anything
 else, with `X-Laki-Timestamp` and `X-Laki-Id` if the sender can: one over 10 minutes old, or a copy within 10 minutes, runs nothing;
 or, better, `X-Laki-Timestamp` and `X-Laki-Signature: sha256=<hex>`, the HMAC-SHA256 of the timestamp, a dot and the body with the
-secret, so the secret never travels: *Signed only* on the hook then refuses the key alone): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
+secret, so the secret never travels: *Signed only* on the hook then refuses the key alone; Settings ticks it for a new hook, and shows a ready `curl` and `openssl` example that signs one; `hookAdd` from the CLI or an extension stays unsigned unless asked; a key hook that isn't signed says its key goes in every request): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
 server of their own, never Laki's; *Expose to the internet* puts it, and only it, on a Cloudflare quick tunnel (its
 address changes when it starts again) or Tailscale Funnel. Each hook's row says what its last request got (`202 · 2m ago`), or why it was refused (a bad signature, a copy, too many, a locked secret), since Laki's daemon started; after 30 failed checks in a minute a hook refuses everything until that minute ends. Their text is someone else's: put it in a prompt as quoted
 context, and a run they start can't run commands, webhooks, extensions or an agent in bypass permissions. The

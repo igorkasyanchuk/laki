@@ -102,3 +102,15 @@ export function recipeOf(id: unknown): Recipe {
 }
 // as the CLI prints it: the title, the snippet, then the steps numbered
 export const recipeText = (r: Recipe, o: RecipeOut) => [r.title, '', o.snippet.trimEnd(), '', ...o.steps.map((s, i) => `${i + 1}. ${s}`)].join('\n')
+
+// Settings › Webhooks, after a signed 'Anything else' hook is added: a request it accepts (inbound.ts signed()), the
+// secret once in a shell variable, X-Laki-Timestamp in seconds, X-Laki-Signature the HMAC-SHA256 of `<ts>.<body>`.
+// awk's last field: OpenSSL 3 prints `SHA2-256(stdin)= <hex>`, LibreSSL `(stdin)= <hex>`
+export const hookCurl = (url: string, secret: string) =>
+  [
+    `SECRET=${shq(secret)}`,
+    `BODY='{"hello":"laki"}'`,
+    'TS=$(date +%s)',
+    `SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $NF}')`,
+    `curl -sS -X POST ${shq(url)} -H 'Content-Type: application/json' -H "X-Laki-Timestamp: $TS" -H "X-Laki-Signature: sha256=$SIG" --data "$BODY"`,
+  ].join('\n')
