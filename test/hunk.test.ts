@@ -285,3 +285,22 @@ test("the user's diff.mnemonicPrefix or diff.noprefix: each file read by its nam
     gitIn(rig, ws, 'config', '--unset', c)
   }
 })
+
+// Hide whitespace (Diff.tsx useHideSpace): diff's and turnDiff's noSpace is git diff -w for the text; the files' +/-
+// stay git's, and a file whose changes are all whitespace is in files with no text of its own
+test('Hide whitespace: an indented block shows only its real change; a whitespace-only file is listed, not in the text', async t => {
+  const rig = await world(t)
+  const ws = await setup(rig, { 'a.js': 'if (x) {\nf()\ng()\n}\n', 'b.txt': 'one\ntwo\n' })
+  writeFileSync(join(ws.path, 'a.js'), 'if (x) {\n  f()\n  g()\n  h()\n}\n') // indented, and one new line
+  writeFileSync(join(ws.path, 'b.txt'), 'one  \ntwo\n') // trailing spaces only
+  const all = await rig.rpc('diff', { ws: ws.id })
+  const hidden = await rig.rpc('diff', { ws: ws.id, noSpace: true })
+  assert.deepEqual(hidden.files, all.files, 'the same files and counts: numstat as it is')
+  assert.deepEqual(all.files.map((f: any) => [f.path, f.add, f.del]), [['a.js', 3, 2], ['b.txt', 1, 1]])
+  const changed = (d: string) => d.split('\n').filter(l => /^[+-](?![+-])/.test(l))
+  assert.deepEqual(changed(all.diff), ['-f()', '-g()', '+  f()', '+  g()', '+  h()', '-one', '+one  '])
+  assert.deepEqual(changed(hidden.diff), ['+  h()'], 'only the real change')
+  assert.match(hidden.diff, /^ {3}f\(\)$/m, 'the indented lines as context, their new text')
+  assert.ok(!hidden.diff.includes('b/b.txt'), 'whitespace only: no text of its own')
+  assert.ok(!(await rig.rpc('diff', { ws: ws.id, uncommitted: true, noSpace: true })).diff.includes('b/b.txt'), 'Uncommitted too')
+})

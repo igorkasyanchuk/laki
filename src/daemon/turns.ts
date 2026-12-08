@@ -383,14 +383,14 @@ export function turnList(o: { ws?: string; tab?: string }): TurnKept[] {
 
 // This turn in Changes: the newest turn of the workspace's tabs that changed something, as diff() gives a diff; n: a
 // kept one's; none in memory (a restart since): the newest kept
-export async function turnDiff(o: { ws?: string; tab?: string; n?: number }) {
+export async function turnDiff(o: { ws?: string; tab?: string; n?: number; noSpace?: boolean }) { // noSpace: Hide whitespace (-w), as diff()'s
   const tabs = state.tabs.filter(t => (o.tab ? t.id === o.tab : t.workspace === o.ws))
   const tab = o.n === undefined ? tabs.filter(t => cuts.get(t.id)?.turn).sort((a, b) => (rtOf(b.id).changes?.at ?? 0) - (rtOf(a.id).changes?.at ?? 0))[0] : undefined
   const kept = tab ? undefined : o.n !== undefined ? keptTurn(wsOf(o), o.n) : (o.ws || o.tab ? turnList(o).at(-1) : undefined)
   const t = tab ? cuts.get(tab.id)!.turn! : kept
   if (!t) throw new Error('no turn changed anything here yet')
   const ws = tab ? findWs(tab.workspace) : wsOf(o)
-  const text = await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', t.before, t.after])
+  const text = await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', ...(o.noSpace === true ? ['-w'] : []), t.before, t.after])
   const MAX = 4 << 20
   return { base: tab ? `${tab.name}'s last turn` : kept!.rewind ? kept!.prompt! : `${kept!.name}'s turn ${kept!.n}`, from: t.before, files: t.files, diff: text.replace(/\n$/, '').slice(0, MAX), tab: tab?.id ?? kept!.tab, ...(kept && { n: kept.n }) }
 }
@@ -500,13 +500,13 @@ export async function reviewMark(o: { ws?: unknown }) {
   changed()
   return { at: ws.reviewed.at }
 }
-export async function reviewDiff(o: { ws?: unknown }) {
+export async function reviewDiff(o: { ws?: unknown; noSpace?: boolean }) {
   const ws = findWs(String(o?.ws ?? ''))
   if (!ws.reviewed) throw new Error('no review yet: Since I reviewed starts at your next one')
   const before = ws.reviewed.tree
   const after = await treeOf(ws)
   const files = before === after ? [] : await filesOf(ws, before, after)
-  const text = files.length ? await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', before, after]) : ''
+  const text = files.length ? await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', ...(o.noSpace === true ? ['-w'] : []), before, after]) : ''
   return { base: 'what you reviewed', from: before, files, diff: text.replace(/\n$/, '').slice(0, 4 << 20), at: ws.reviewed.at }
 }
 

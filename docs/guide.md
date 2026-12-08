@@ -723,6 +723,10 @@ selected workspace's PR is in the status bar.
   *Hide tests* (here and in Changes, kept per project) takes test files (`*.test.*`, `*.spec.*`, `test/`, `spec/`,
   `__tests__/`) out of the list to read the product code first, and says how many it hid; when only tests changed, it
   says so, with *Show tests*.
+  *Hide whitespace* (the button beside one column or two, here and in Changes, kept per project; ⌘K's *Hide whitespace in
+  diffs*) reads the diff as `git diff -w`: an indented block shows only what really changed, a file whose changes are all
+  whitespace reads *whitespace only* (a click opens it), and the files' +/- stay as git counts them. Reverting a hunk or
+  picked lines is off meanwhile (its lines aren't the file's); a whole file's Revert and comments on lines still work.
   *Walk through* (Laki AI on: Settings › AI) puts the changes in 3 to 7 steps to read in order, each with a title and
   why it comes there, marking what to read with care (a migration, auth, a lockfile, deletes); what no step names is
   in a last *Everything else*, with any change too big for Laki AI to read (a lockfile, a generated file: it says how

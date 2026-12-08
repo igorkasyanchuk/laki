@@ -88,13 +88,14 @@ const diffBase = (ws: Workspace, uncommitted?: boolean) => (ws.kind === 'worktre
 // srcPrefix): Changes, Review and Revert read each file's name off them
 const AB = ['--src-prefix=a/', '--dst-prefix=b/']
 // since: a commit of the branch (Changes' Since: only what changed after it, what isn't committed too), by its sha:
-// one HEAD has behind it, never a flag or another ref's name to git
-export async function diff(ref: string, uncommitted?: boolean, since?: string) {
+// one HEAD has behind it, never a flag or another ref's name to git. noSpace: Hide whitespace (git diff -w) for the
+// text only: files' +/- (numstat) stay git's, and a file whose changes are all whitespace is in files, not in the text
+export async function diff(ref: string, uncommitted?: boolean, since?: string, noSpace?: boolean) {
   const ws = findWs(ref)
   if (since !== undefined && (!/^[0-9a-f]{7,64}$/.test(since) || !(await git(ws, 'merge-base', '--is-ancestor', since, 'HEAD').then(() => true, () => false)))) throw new Error(`${since.slice(0, 12)} isn't a commit of this branch`)
   const from = since ?? (await diffBase(ws, uncommitted))
   const [text, numstat, untracked] = await Promise.all([
-    exec(ws, 'git', ['diff', '--no-color', '--no-ext-diff', ...AB, '-M', from]).then(r => r.stdout.replace(/\n$/, '')),
+    exec(ws, 'git', ['diff', '--no-color', '--no-ext-diff', ...AB, ...(noSpace ? ['-w'] : []), '-M', from]).then(r => r.stdout.replace(/\n$/, '')),
     git(ws, 'diff', '--numstat', '-M', from),
     git(ws, 'ls-files', '--others', '--exclude-standard'),
   ])

@@ -127,6 +127,40 @@ export const OnlyTests = ({ h }: { h: ReturnType<typeof useHideTests> }) =>
     </div>
   ) : null
 
+// Hide whitespace (Changes, Review): git diff -w for each project's diffs (files.ts diff's noSpace; laki.hideSpace:
+// project → true), the head's toggle or ⌘K's item (laki-hide-space tells every diff on screen). A file whose changes
+// are all whitespace is in the list (git's numstat), not in the text: spaceOnly. Revert of a hunk or picked lines is
+// off then (useRevert's noSpace): a whitespace change shows as its new text, so the lines aren't the file's
+const HIDE_SPACE = 'laki.hideSpace'
+export const spaceOn = (project?: string) => !!project && (JSON.parse(localStore(HIDE_SPACE) || '{}') as Record<string, boolean>)[project] === true
+export function hideSpaceSet(project: string, v: boolean) {
+  const all = JSON.parse(localStore(HIDE_SPACE) || '{}') as Record<string, boolean>
+  if (v) all[project] = true
+  else delete all[project]
+  localStore(HIDE_SPACE, JSON.stringify(all))
+  window.dispatchEvent(new Event('laki-hide-space'))
+}
+export function useHideSpace(project?: string) {
+  const [on, setOn] = useState(() => spaceOn(project))
+  useEffect(() => {
+    const f = () => setOn(spaceOn(project))
+    f()
+    addEventListener('laki-hide-space', f)
+    return () => removeEventListener('laki-hide-space', f)
+  }, [project])
+  return { on, pick: (v: boolean) => project && hideSpaceSet(project, v) }
+}
+export const HideSpace = ({ h }: { h: ReturnType<typeof useHideSpace> }) => <IconButton icon="alignLeft" title={h.on ? 'Whitespace hidden (git diff -w): show it' : 'Hide whitespace: changes of indents and spaces only (git diff -w); kept for this project'} on={h.on} onClick={() => h.pick(!h.on)} />
+export const spaceless = <T extends PanelApi>(api: T, on: boolean): T =>
+  on ? { ...api, changes: u => api.changes(u, true), turnChanges: n => api.turnChanges(n, true), ...(api.sinceChanges && { sinceChanges: () => api.sinceChanges!(true) }), ...(api.commitChanges && { commitChanges: (sha: string) => api.commitChanges!(sha, true) }) } : api
+export const spaceOnly = (on: boolean, byFile: Map<string, FileDiff>, f: { path: string; status: string; add?: number; del?: number }) => on && f.status[0] === 'M' && (f.add ?? 0) + (f.del ?? 0) > 0 && !byFile.has(f.path)
+export const SpaceOnly = ({ open }: { open: () => void }) => (
+  <button type="button" className="link small muted pad" data-tip="Its changes are all whitespace (hidden): open the file" onClick={open}>
+    whitespace only
+  </button>
+)
+const SPACE_TIP = "Off while whitespace is hidden: these lines aren't the file's as it is"
+
 export function localStore(k: string, v?: string) {
   try {
     if (v === undefined) return localStorage.getItem(k)
@@ -949,7 +983,7 @@ type Picks = { path: string; hunk: number; text: string; at: number[]; last: num
 
 // Revert: a hunk, picked lines or a whole file back to the base (PanelApi's undoHunk, undoFile: Undo in the toast).
 // off: the PR's diff, which needn't be the worktree's; reset: what drops the picks (another workspace, another diff)
-export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boolean, reload: () => void, reset: string) {
+export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boolean, reload: () => void, reset: string, noSpace = false) { // noSpace: Hide whitespace on: no hunk or line Revert (SPACE_TIP)
   // a refresh that changes their hunk drops them
   const [picks, setPicks] = useState<Picks | null>(null)
   useEffect(() => setPicks(p => (p && byFile.get(p.path)?.hunks[p.hunk] === p.text ? p : null)), [byFile])
@@ -991,12 +1025,12 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
   const revertFile = (path: string) => revert(() => api.undoFile(path, reload))
   // a ⌥- or ⇧-click on a + or - line picks it; true: it did
   const onPick = (path: string, l: DiffLine, e: MouseEvent) => {
-    if (!(e.altKey || e.shiftKey) || off || !changeLine(l) || byFile.get(path)?.cut) return false
+    if (!(e.altKey || e.shiftKey) || off || noSpace || !changeLine(l) || byFile.get(path)?.cut) return false
     pickLine(path, l, e.shiftKey)
     return true
   }
   // ⌥ and ⇧ pick lines: no text selection meanwhile
-  const noSelect = (e: MouseEvent) => (e.altKey || e.shiftKey) && !off && e.preventDefault()
+  const noSelect = (e: MouseEvent) => (e.altKey || e.shiftKey) && !off && !noSpace && e.preventDefault()
   // Prompt? (a hunk header's, Laki AI on): the sentence of yours that asked for this change (PanelApi's promptBlame,
   // the workspace's first agent's chat), under the header; its Revise & send fix: a correction to that agent naming the
   // file and lines (toAgent: when its turn ends). A second click closes it
@@ -1045,7 +1079,7 @@ export function useRevert(api: PanelApi, byFile: Map<string, FileDiff>, off: boo
         </button>
       )}
       {!off && !cut && l.hunk !== undefined && (
-        <button type="button" className="dl-revert" disabled={busy} data-tip="Take this hunk back to the base: Undo is in the toast" onClick={e => (e.stopPropagation(), revertHunk(path, l.hunk!))}>
+        <button type="button" className={`dl-revert${noSpace ? ' off' : ''}`} disabled={busy} aria-disabled={noSpace || undefined} data-tip={noSpace ? SPACE_TIP : 'Take this hunk back to the base: Undo is in the toast'} onClick={e => (e.stopPropagation(), noSpace || revertHunk(path, l.hunk!))}>
           Revert
         </button>
       )}

@@ -20,7 +20,7 @@ import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
@@ -103,13 +103,15 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   const [scope, setScope] = useScope('laki.reviewScope', !!pr && pr.forge !== 'gitlab', !!linked, worktree, false, empty) // Diff.tsx: Branch, Uncommitted, PR #n
   const all = scope === 'pr'
   const unc = scope === 'uncommitted'
-  const api = atHead(wsApi, unc) // its reads and reverts against HEAD
-  const [d, err, reload] = useLoad(all ? api.prChanges : api.changes, `${ws}#${scope}`, all ? 60000 : 15000)
+  const hs = useHideSpace(project) // Hide whitespace: kept for the project, Changes' too; not the PR's (gh's diff)
+  const noSpace = hs.on && !all && !!wsApi.noSpaceOk
+  const api = atHead(spaceless(wsApi, noSpace), unc) // its reads and reverts against HEAD
+  const [d, err, reload] = useLoad(all ? api.prChanges : api.changes, `${ws}#${scope}#${noSpace ? 'w' : ''}`, all ? 60000 : 15000)
   const first = useRef(true)
   useEffect(() => (first.current ? void (first.current = false) : reload()), [stat]) // its files moved: read again, the scroll and comments kept
   const byFile = useMemo(() => diffByFile(d?.diff ?? ''), [d])
   const files = d?.files ?? []
-  const rv = useRevert(api, byFile, all, reload, `${ws}#${scope}`)
+  const rv = useRevert(api, byFile, all, reload, `${ws}#${scope}`, noSpace)
   const sp = useSplit() // T18: one column under 900px
   const split = sp.split
   const baseName = d?.base ?? base
@@ -795,6 +797,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
           ) : (
             <IconButton icon="expand" title={unread.length && unread.length < listed.length ? 'Expand all but the viewed ones' : 'Expand all'} onClick={() => setShown(unread.length ? unread : listed.map(f => f.path), true)} />
           )}
+          {!all && wsApi.noSpaceOk && <HideSpace h={hs} />}
           <SplitToggle s={sp} />
           {prim && ( // reachable before every file is viewed: plain with how far you got, the primary once all are
             <button type="button" className={`${allViewed ? 'primary ' : ''}sm fr-prim`} onClick={prim.run} data-tip={`${allViewed ? 'Every file viewed' : `${files.length - nViewed} not viewed yet`}: its Ship sheet (⇧⏎)`}>
@@ -1034,7 +1037,8 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                 </div>
                 <Fold open={shown(f.path)}>
                 {IMAGE.test(f.path) && !all && <ImageDiff api={api} path={f.path} status={f.status} />}
-                {(!IMAGE.test(f.path) || all) && (
+                {spaceOnly(noSpace, byFile, f) && <SpaceOnly open={() => api.preview(f.path)} />}
+                {(!IMAGE.test(f.path) || all) && !spaceOnly(noSpace, byFile, f) && (
                   <Near root={body} lines={fdx.lines.length} map={f.del ? (f.add ? 'both' : 'del') : 'add'} on={goneTo === f.path || found.has(f.path)} first={i < 3}>
                     {() => (
                   <div className={`sp-diff ${split ? 'split' : ''} ${blaming ? 'blamed' : ''}`}>

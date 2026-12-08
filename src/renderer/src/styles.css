@@ -1773,6 +1773,7 @@ html[data-diff='quiet'] .dl-del .dl-mk { color: var(--del); }
 .sp-diff .dl-hunk:hover .dl-revert, .sp-diff .dl-revert:focus-visible { opacity: 1; }
 @media (pointer: coarse) { .sp-diff .dl-revert { opacity: 1; } }
 .sp-diff .dl-revert:hover { border-color: var(--del); color: var(--del); }
+.sp-diff .dl-revert.off, .sp-diff .dl-revert.off:hover { color: var(--muted); border-color: var(--line); cursor: default; } /* Hide whitespace on: why in its tip */
 .sp-diff .dl-prompt { margin-left: auto; padding: 0 var(--sp-4); height: 18px; font-size: var(--fs-1); font-family: var(--ui-font, inherit); color: var(--muted); background: none; border: 1px solid transparent; border-radius: var(--r-m); opacity: 0; } /* a hunk's Prompt? (Laki AI on): beside Revert, as quiet */
 .sp-diff .dl-prompt + .dl-revert { margin-left: 0; }
 .sp-diff .dl-hunk:hover .dl-prompt, .sp-diff .dl-prompt:focus-visible, .sp-diff .dl-prompt.on { opacity: 1; }
