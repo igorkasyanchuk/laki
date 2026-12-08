@@ -7,6 +7,10 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
   call); GitLab: `glab ci retry <job>` (`labJobOf`); an outside status (neither): refused with why, named in `outside`
   when others ran. Under the project's Approve switch as prAct's `ci`; never an agent's, not Telegram's; a scan a second
   later. Info's *Re-run* beside a failed check's *Log*, *Re-run failed checks* in both PR menus (WsActions' `pr.rerun`).
+- The ticket's key (ship.ts `shipWords`' `pr`): a workspace's linked ticket (tickets.ts `ticketOf`) whose key neither
+  its title nor its branch has (any case) starts shipDraft's `title` (`KEY: title`); `message`, the commit's, stays
+  plain. The project's `ticketTitle: false` (the app's only, beside the Ticket script) turns it off. Only the draft:
+  `laki ship` without `--title` lets gh fill it.
 - Closes #n (ship.ts `closesOf`, API 289): a workspace's issue (`ws.issue`, laki new --issue) of the repo its PR goes
   to (the gh-resolved remote, else origin; its URL as git expands it or as set) is shipDraft's `closes`: the sheet's
   *Close #n when merged* puts `Closes #n` at the body's end (shared/prTemplate.ts `withCloses`, never twice: `closesSaid`),

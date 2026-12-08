@@ -99,3 +99,21 @@ test('Closes #n: a workspace from an issue of its repo ships a body ending in it
   const other = await rig.rpc('wsNew', { project: p.id, issue: 'https://github.com/other/x/issues/5', preset: 'none' })
   assert.equal((await rig.rpc('shipDraft', { ws: other.id })).closes, undefined, "another repo's issue: no tick")
 })
+
+test("the ticket's key in Ship's PR title: drafted, not when the branch has it, not with the setting off; the commit message stays plain", async t => {
+  const rig = await fresh(t, { env: { LAKI_TICKET_TICK_MS: '300' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ticket = 'echo "ENG-412 Login loops"'
+  await rig.rpc('projectSet', { id: p.id, config: { ticket } })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'Fix the login' })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'eng-412-fix' })
+  assert.match(b.branch, /eng-412-fix/)
+  await rig.rpc('wsSet', { id: b.id, name: 'Fix it' }) // its branch keeps the key
+  for (const w of [a, b]) await until(async () => (await rig.rpc('state')).workspaces.find((x: { id: string; ticket?: unknown }) => x.id === w.id && x.ticket), 'its ticket', 8000)
+  for (const w of [a, b]) writeFileSync(join(w.path, 'x.txt'), 'x\n')
+  const da = await rig.rpc('shipDraft', { ws: a.id })
+  assert.deepEqual([da.title, da.message], ['ENG-412: fix-the-login', 'fix-the-login'])
+  assert.equal((await rig.rpc('shipDraft', { ws: b.id })).title, 'Fix it')
+  await rig.rpc('projectSet', { id: p.id, config: { ticket, ticketTitle: false } })
+  assert.equal((await rig.rpc('shipDraft', { ws: a.id })).title, 'fix-the-login')
+})

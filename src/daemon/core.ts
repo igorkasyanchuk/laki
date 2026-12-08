@@ -1581,6 +1581,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       run: o.config.run?.trim() || undefined,
       ...Object.fromEntries(RUN_SCRIPTS.map(k => [k, o.config![k]?.trim() || undefined])),
       ticket: typeof o.config.ticket === 'string' ? o.config.ticket.trim() || undefined : undefined, // linked tickets (tickets.ts)
+      ticketTitle: o.config.ticketTitle === false ? false : undefined, // the key in Ship's PR title (ship.ts shipWords): on unless false
       expose: o.config.expose?.trim() || undefined,
       actions: actionsOk(o.config.actions),
       templates: templatesOk(o.config.templates),

@@ -105,7 +105,7 @@ export function EnvField({ value, onChange, placeholder = 'KEY=value, one per li
   )
 }
 
-export type ProjectConfig = Scripts & { expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[]; worktrees?: string; submodules?: boolean; branchPrefix?: string; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; check?: DoneCheck; workflows?: boolean } // workflows: Applicable for Workflows (its menus' Run workflow ›, off unless true); check: Done means checked; expose: emails, *@domains; worktrees: where new ones go; branchPrefix: its new worktrees' branches (unset: a trusted .laki.json's, else Settings'); pr: what the app may do to its PRs; simulator: the Simulator tab here (unset: Settings')
+export type ProjectConfig = Scripts & { ticketTitle?: boolean; expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[]; worktrees?: string; submodules?: boolean; branchPrefix?: string; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; check?: DoneCheck; workflows?: boolean } // workflows: Applicable for Workflows (its menus' Run workflow ›, off unless true); check: Done means checked; expose: emails, *@domains; worktrees: where new ones go; branchPrefix: its new worktrees' branches (unset: a trusted .laki.json's, else Settings'); pr: what the app may do to its PRs; simulator: the Simulator tab here (unset: Settings')
 
 const PR_PERMS: [keyof PRAllow, string, string][] = [
   ['merge', 'Merge', 'Merge ▾ in the PR panel and the status bar\'s PR menu: squash, merge commit or rebase'],
@@ -805,6 +805,11 @@ export function ProjectSection(p: {
       </Group>
       <Group title="Scripts" hint="For workspace setup, teardown, the Run button and Run ▾'s Test, Lint, Format and Deploy; empty: the repo's .laki.json">
         <ScriptsField value={c} file={file} git={p.project.git} tab={p.script} onChange={x => setC(y => ({ ...y, ...x }))} />
+        {(c.ticket?.trim() || file.ticket) && (
+          <Switch className="switch-row" on={c.ticketTitle !== false} onChange={on => setC(y => ({ ...y, ticketTitle: on ? undefined : false }))}>
+            <Says title="Put the ticket's key in the PR title" hint="Ship's title starts with it (ENG-412: …) unless the title or the branch has it already; the commit message stays as it is" />
+          </Switch>
+        )}
       </Group>
       {p.project.git && !p.project.host && (checkNow => (
         <Group title="Done check" hint="As an agent's turn ends having changed files, these run in its worktree before you're told it's done. They run as you, on whatever the agent changed: an agent that may only edit files can make them run anything. A failing script goes back to the agent with its output, 3 times in a row, then it's over to you. None ticked: off (a repo's .laki.json can bring its own check)">

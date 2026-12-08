@@ -3579,7 +3579,9 @@ tab). Saved as you type:
   - *Ticket* (`.laki.json`'s `ticket`): prints a workspace's linked ticket from Linear, Jira or any CLI, as JSON
     `{key, title, status, url}` or a line `KEY title`; it runs in each workspace every 5 minutes and as its branch
     changes (`$LAKI_BRANCH`, `$LAKI_WORKSPACE`, `$LAKI_BASE`). The key and status show on the workspace's row (a click
-    opens it; Show › *Linked ticket*), the title on the Board and the hover card.
+    opens it; Show › *Linked ticket*), the title on the Board and the hover card. *Put the ticket's key in the PR
+    title* (on): Ship's drafted PR title starts with it (`ENG-412: …`), so Linear or Jira links the PR, unless the
+    title or the branch has it already; the commit message stays as it is.
 - *Env*: `KEY=value` lines for every tab of the project's workspaces, and its setup and teardown.
 - *Expose to the world*: who can open its tunnels, as addresses and `*@domains` (e.g. `me@x.dev, *@team.com`).
   The popup starts from it every time: *Only these emails*, filled in. Empty: *Anyone with the link*.

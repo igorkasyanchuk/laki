@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Ship's PR title starts with the linked ticket's key (`ENG-412: …`), so Linear or Jira links the PR; the commit message stays plain
 - A workspace started from an issue ships a PR that closes it when merged (*Close #n when merged* in Ship; `laki ship --no-close`)
 - A button or command that fails says why
 - `laki send <ws> -` and `laki new … --prompt -` take the text from stdin: `npm test 2>&1 | laki send a1b2 -`

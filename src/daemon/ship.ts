@@ -20,6 +20,7 @@ import { chatRead } from './meters.ts'
 import { ghLogin, pushedMaybe, repoOf, scanPRs } from './pr.ts'
 import { findSecrets, redact } from './share.ts'
 import { stackBase } from './stack.ts'
+import { ticketOf } from './tickets.ts'
 import { widgetEvent } from './widgets.ts'
 
 // ls-tree's or ls-files -s's lines (both: the mode first, the path after a tab): the gitlinks' paths
@@ -144,7 +145,9 @@ async function prTemplate(ws: Workspace, lab: boolean): Promise<string | undefin
 }
 export const shipTemplate = async (ws: Workspace) => prTemplate(ws, (await gitlab.forgeOf(ws)) === 'gitlab') // ai.ts shipDraftAi's
 // Ship's words to start from (no model asked): the PR's title from the workspace's name, its body from the first prompt
-// and the agent's last answer, put into the repo's PR template when it has one
+// and the agent's last answer, put into the repo's PR template when it has one. pr: the PR's title, KEY: title when the
+// workspace has a linked ticket (tickets.ts) whose key neither the title nor the branch says, unless the project's
+// ticketTitle is false (Linear and Jira link the PR by it); title stays plain, the commit's (subjects get linted)
 async function shipWords(ws: Workspace) {
   const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent' && t.resumeId)
   const said = tab ? ((() => { try { return chatRead({ tab: tab.id }).said ?? [] } catch { return [] } })()) : []
@@ -156,7 +159,9 @@ async function shipWords(ws: Workspace) {
   const body = template
     ? fillPrTemplate(template, [last && cut(last, 2500), first && `Task: ${cut(first, 1500)}`].filter(Boolean).join('\n\n'))
     : [first && `## Task\n\n${cut(first, 1500)}`, last && `## Summary\n\n${cut(last, 2500)}`].filter(Boolean).join('\n\n')
-  return { title, body, template: !!template }
+  const key = ticketOf(ws.id)?.key
+  const keyed = !!key && findProject(ws.project).config?.ticketTitle !== false && ![title, ws.branch ?? ''].some(s => s.toLowerCase().includes(key.toLowerCase()))
+  return { title, pr: keyed ? `${key}: ${title}` : title, body, template: !!template }
 }
 
 // the workspace's issue (laki new --issue) when it's one of the repo its PR goes to (the gh-resolved remote you picked,
@@ -238,7 +243,7 @@ export async function shipDraft(ref: string) {
   const tree = await treeOf(ws, true)
   const files = await changedIn(ws, tree)
   const ahead = Number((await git(ws, 'rev-list', '--count', `${ws.base}..HEAD`).catch(() => '0')).trim()) || 0
-  const { title, body } = await shipWords(ws)
+  const { title, pr, body } = await shipWords(ws)
   const secrets = await shipSecrets(ws, tree).catch(() => [])
   const checked = proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
   const proof = checked ? (staleProof(ws, tree) ? 'stale' : 'yes') : undefined
@@ -246,7 +251,7 @@ export async function shipDraft(ref: string) {
   const owners = await ownersFor(ws, files.map(f => f.path)).catch(() => []) // the sheet's Reviewers to start: yours to take out
   const grown = await grownOf(ws) // the sheet's Update description: the diff outgrew the PR's
   const closes = await closesOf(ws).catch(() => undefined) // the sheet's Close #n when merged, on
-  return { title, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }) }
+  return { title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }) }
 }
 
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {
