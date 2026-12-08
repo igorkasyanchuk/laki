@@ -12,7 +12,7 @@ import { connect, daemonCmd, fresh, shared, until, sleep } from './helpers.ts'
 
 const world = shared() // one daemon for this file's plain tests (helpers.ts shared); the ones with an env or a restart take fresh
 test('errors name what is wrong: methods, lookups, the WebSocket', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   await assert.rejects(rig.rpc('frob'), /unknown method frob/)
   await assert.rejects(rig.rpc('constructor'), /unknown method constructor/) // not an inherited key
   assert.equal((await fetch(`http://127.0.0.1:${rig.info().port}/`)).status, 404)
@@ -44,7 +44,7 @@ test('errors name what is wrong: methods, lookups, the WebSocket', async t => {
 })
 
 test('API 263: a local socket says its token in its first message ({ auth }) or Authorization: Bearer, none in the URL; a wrong or missing one closed 4401; the app\'s token so is the app', async t => {
-  const rig = await fresh(t)
+  const rig = await world(t)
   const { port, token } = rig.info()
   await rig.rpc('settingsSet', { env: { GH_TOKEN: 'fake-secret-ws' } })
   // the app's window as api.ts connects: its view's secrets as they are (S3: the app's, never looked up)

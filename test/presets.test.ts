@@ -14,7 +14,7 @@ const world = shared() // one daemon for this file's plain tests (helpers.ts sha
 // a prompt that would break out of POSIX quoting under fish (\' is an escape there) reaches the agent as typed
 const SLY = "fix it \\';echo pwned >> \"$HOME/pwned\";#"
 async function slyPrompt(t: TestContext, env?: Record<string, string>) {
-  const rig = await fresh(t, env && { env })
+  const rig = env ? await fresh(t, { env }) : await world(t) // an env of its own: a daemon of its own
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { devMode: true }) // the workspace's log has each tab's command line
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: SLY })
