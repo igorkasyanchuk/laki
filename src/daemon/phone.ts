@@ -33,6 +33,8 @@ export function presenceSet(p: { idle?: unknown; locked?: unknown }) {
   presence = { idle: Math.max(0, Number(p.idle) || 0), locked: p.locked === true, at: Date.now() }
   return { atMac: atMac() }
 }
+// what the app last said (idle: seconds of no input as of at), for ticks' idle too (main.ts); undefined: never heard
+export const presenceNow = () => presence
 export const atMac = (now = Date.now()) => !!presence && now - presence.at < 60_000 && !presence.locked && presence.idle + (now - presence.at) / 1000 < (state.settings?.pushIdle ?? 120)
 // Settings › Phone pushes › When I'm at the Mac: Hold pushes (unset) or Push anyway
 const holding = () => state.settings?.pushAtMac !== 'push' && atMac()

@@ -1,6 +1,7 @@
 // The daemon's periodic loops, in one place (H4: one scheduler). register(name, ms, fn, { idle }) runs fn every ms; a
 // throw or a rejection is logged under its name and never stops it. idle (H4.5): what it does while nobody looks
-// (main.ts' setIdle: no client connected, or no window shown and no agent running): 'pause' skips it, 'slow' runs every
+// (main.ts' setIdle: no client connected, or no agent running and no window shown, or no agent running and the Mac away:
+// its screen locked or untouched 10 minutes, by the app's presence, with no remote page shown): 'pause' skips it, 'slow' runs every
 // SLOW-th tick, 'keep' (a deadline, or cheap and rare) runs as ever. Back at full speed on the next tick once someone looks.
 // No core import: out of core's import cycle (test/load-order.test.ts).
 //

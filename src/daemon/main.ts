@@ -2335,9 +2335,22 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   log(`laki daemon on 127.0.0.1:${port} (pid ${process.pid}, data ${dir})`)
   remoteMod.setDaemonPort(port)
   void tgMod.tgStart() // Settings › Telegram: its bot's name once, the long poll while it's paired
-  // H4.5: idle, nobody looking: no client connected, or no window shown and no agent running (ticks.ts' slow and pause).
+  // H4.5: idle, nobody looking: no client connected, or no agent running and either no window shown or the Mac away (its
+  // screen locked or no input for 10 minutes, by the app's presence: phone.ts) with no remote page shown (a phone looking
+  // keeps it awake, as a window does). A presence older than 2 minutes says nothing (a headless daemon, a browser only).
   // Not in the rig, where tests call with no window: LAKI_IDLE=1 tests it
-  if (!inRig() || process.env.LAKI_IDLE === '1') ticks.setIdle(() => !core.clients.size || (![...core.clients].some(c => c.view?.shown !== false) && !core.state.tabs.some(t => core.rt.get(t.id)?.status === 'running')))
+  const away = () => {
+    const p = phoneMod.presenceNow()
+    const age = p ? Date.now() - p.at : Infinity
+    return age < 120_000 && (p!.locked || p!.idle + age / 1000 >= 600)
+  }
+  if (!inRig() || process.env.LAKI_IDLE === '1')
+    ticks.setIdle(() => {
+      if (!core.clients.size) return true
+      if (core.state.tabs.some(t => core.rt.get(t.id)?.status === 'running')) return false
+      const shown = [...core.clients].filter(c => c.view?.shown !== false)
+      return !shown.length || (away() && !shown.some(c => c.remote))
+    })
   ticks.register('snoozeTick', 60000, () => core.snoozeTick(), { idle: 'keep' }) // Needs you's snoozes, back on time
   ticks.register('laterTick', Number(process.env.LAKI_LATER_MS) || 30_000, () => laterMod.laterTick(), { idle: 'keep' }) // Send later's due messages (later.ts)
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })

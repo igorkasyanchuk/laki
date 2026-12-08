@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, running, sleep, until, viewed, shared } from './helpers.ts'
+import { connect, fresh, running, sleep, until, viewed, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -150,6 +150,42 @@ test("resources lists what the daemon runs besides tabs, named, and Stop ends a 
   await rig.rpc('resourceStop', { key: tn.stop })
   assert.deepEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).tunnels ?? [], [])
   await until(async () => !row(await rig.rpc('resources')), 'its cloudflared gone')
+})
+
+// ticks' idle: a window open on a locked Mac with no agent at work is idle (the slow loops every 5th tick); a turn
+// running is full speed again. scanPorts (slow, every 100 ms here) counted by its ps, through a ps of the test's own
+test('a locked Mac with the window open and no agent at work: the slow loops slow down; a running turn: full speed', async t => {
+  const rig = await fresh(t, { env: { LAKI_IDLE: '1', LAKI_PORT_SCAN_MS: '100' } })
+  writeFileSync(join(rig.home, 'bin/ps'), '#!/bin/sh\n[ "$*" = "-axo pid=,ppid=,comm=" ] && echo x >> "$HOME/ps-scans"\nexec /bin/ps "$@"\n')
+  chmodSync(join(rig.home, 'bin/ps'), 0o755)
+  const app = await connect(rig) // a window, shown
+  t.after(() => app.close())
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi', local: true })
+  const tab = await until(async () => {
+    const x = await rig.tab(ws.id)
+    return x?.resumeId && x.status === 'idle' && x
+  }, 'first turn')
+  const scans = () => (existsSync(join(rig.home, 'ps-scans')) ? readFileSync(join(rig.home, 'ps-scans'), 'utf8').length / 2 : 0)
+  const over = async (ms: number) => {
+    const was = scans()
+    await sleep(ms)
+    return scans() - was
+  }
+  const awake = await over(1500) // ~15
+  assert.ok(awake >= 8, `full speed with the window open: ${awake}`)
+  await rig.rpc('presence', { idle: 0, locked: true })
+  await sleep(150)
+  const locked = await over(1500) // ~3
+  assert.ok(locked <= Math.ceil(awake / 5) + 1, `every 5th tick while locked: ${locked} of ${awake}`)
+  await rig.rpc('hook', { tab: tab.id, state: 'running' })
+  await sleep(150)
+  const busy = await over(1500)
+  assert.ok(busy >= 8, `full speed while a turn runs: ${busy}`)
+  await rig.rpc('hook', { tab: tab.id, state: 'idle' })
+  await rig.rpc('presence', { idle: 0, locked: false })
+  await sleep(150)
+  assert.ok((await over(1500)) >= 8, 'full speed once unlocked')
 })
 
 test('keepAwake: caffeinate while an agent works or waits for you, stopped once none does or the switch goes off', async t => {
