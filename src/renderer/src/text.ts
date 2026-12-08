@@ -1137,6 +1137,11 @@ export function midCut(name: string, max: number): string {
 
 // in-window toasts' order, the front first (ui.tsx Toasts): errors, then those with an action that would be lost (Undo
 // with its deadline), then the rest; the newest first within each
+// a click's call that may fail, said: its error in a toast (the daemon's words are written for people), what before
+// them. The sink is the window's (useToasts' fail, AppParts.tsx). App's call says its own failure: never said() around it
+let saidSink: (text: string) => void = () => {}
+export const saidTo = (f: (text: string) => void) => void (saidSink = f)
+export const said = (p: Promise<unknown>, what?: string) => p.catch((e: unknown) => saidSink(`${what ? `${what}: ` : ''}${e instanceof Error ? e.message : String(e)}`))
 export function stackOrder<T extends { at: number; err?: boolean; undo?: unknown }>(toasts: T[]): T[] {
   const rank = (t: T) => (t.err ? 0 : t.undo ? 1 : 2)
   return [...toasts].sort((a, b) => rank(a) - rank(b) || b.at - a.at)

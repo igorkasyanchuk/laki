@@ -8,7 +8,7 @@ import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } f
 import { aiOn, capSpent, tallyOf, capText, costWords, FOLD_AFTER, GOAL_SAYS, HOME_ACCOUNT } from '../../shared/types'
 import { Fold, Num, ask, askText, badgesShown, cardMorph, choose, type IconName, type MenuItem, TAB_COLORS, colorVar, Icon, TurnTime, IconButton, Elapsed, ProjectMark, act, ScrollEdge, MidText, useFlip, Kept } from './ui'
 import { type AppBase, type AppCtx, clip, STEP_ICON, MINUTES, ONLY, prNum, span, STATE_WORDS, type Timer, TIMER_THEN, wsName } from './appCtx'
-import { ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject } from './text'
+import { ciBreak, ciShort, hc, clock, leftClock, forgeName, rowFact, prName, prPill, pendingWords, csWord, shortPath, spins, needsSorted, pickProject, said } from './text'
 import { bulkAnswer, type NeedsApi, NeedsList } from './Needs'
 import { secretLabel } from '../../shared/env'
 import { api, openExternal } from './api'
@@ -210,7 +210,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
     proofImage: (t, path) => call<{ image?: string }>('fileRead', { ws: t.workspace, path, storage: true }).then(r => r.image),
     spend: hasCap(view, 'ws.spend') ? t => api.call<SpendView>('wsSpend', { ws: t.workspace }) : undefined,
     turnChips: t => (last => (last?.length ? <TurnChips marks={last} widgets={view.widgets ?? []} open={m => setDialog({ widget: m.widget, turn: { tab: t.id, at: m.at } })} /> : null))(t.marks?.filter(m => m.at === t.marks!.at(-1)!.at)),
-    keys: (t, data) => void api.call('input', { tab: t.id, data }).catch(() => {}),
+    keys: (t, data) => void said(api.call('input', { tab: t.id, data })),
     // U8: each answered as its card would be (its first option or Allow; its last or Deny), one after another; the
     // daemon refuses a menu that changed since, named in the toast
     bulk: (ts, allow) => bulkAnswer(ts, allow, { view, toast, done }),

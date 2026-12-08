@@ -8,7 +8,7 @@ import { API, type Settings, type TabView, type View } from '../../shared/types'
 import { api, bridge, type Msg, notify, type PageAsk, passkeyReady, passkeyUnlock } from './api'
 import { askScope, optLabel } from '../../shared/ask'
 import icon from './icon.svg'
-import { Line, noteCut, noteWhole } from './text'
+import { Line, noteCut, noteWhole, saidTo } from './text'
 import type { Dialog } from './appCtx'
 
 // #3: a Browsers page's or the Preview's sign-in (HTTP auth) or prompt(), as a card over the page that asked (its
@@ -473,6 +473,7 @@ export function useToasts() {
   }
   const done = (text: string, undo?: () => void) => toast(text, undo, undefined, true) // a success, with a check
   const fail = (e: unknown) => toast((e as Error).message, undefined, undefined, false, true)
+  saidTo(text => toast(text, undefined, undefined, false, true)) // text.ts said(): a click's failure, an error's toast
   return { notes, setNotes, note, setNote, toast, done, fail }
 }
 

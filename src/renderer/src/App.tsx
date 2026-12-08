@@ -43,7 +43,7 @@ import { groupsOf, type Layout, move, tabsOf, fillRoles, type Role, rolesIn, typ
 import { parseLink } from './links'
 import { SideHandle, useTabDrag } from './Panes'
 import { edited, type FileList, type PanelTab, PANEL_WIDTH } from './SidePanel'
-import { clock, hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, pendingWords, prNo, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
+import { clock, hdrOn, isStale, limitsCrossed, limitText, mentionsOf, needsSorted, said, pendingWords, prNo, shortPath, spinsUntil, STALE_AFTER, USAGE_AT, withPaths, youtubeEmbed } from './text'
 import { applyTheme, blurred, glassWin, paintTheme, css, type Paint, paintKey, paintOf, setBgImage, THEMES, transparent, userCss } from './themes'
 import type { Cloudflared, TunnelApi } from './Tunnel'
 import { type ShownPop, type ShownWin, useNotices } from './Shown'
@@ -1915,7 +1915,7 @@ export function App() {
     draft: (tab, text) => api.call('tabDraft', { tab, text: text && maskSecrets(text) }), // a pasted secret kept masked (secretHint)
     setMode: (tab, mode) => call('tabMode', { tab, mode }),
     read: (tab, v, limit) => api.call('chatRead', { tab, v, ...(limit && { limit }) }),
-    keys: (tab, data) => void api.call('input', { tab, data }).catch(() => {}), // ←/→ between its questions
+    keys: (tab, data) => void said(api.call('input', { tab, data })), // ←/→ between its questions
     bgOutput: (tab, id) => api.call('bgOutput', { tab, id }),
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),
     send: (tab, text) => call('send', { target: tab, text, whenIdle: true, steer: true }),

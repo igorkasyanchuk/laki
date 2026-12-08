@@ -27,7 +27,7 @@ import { tookText } from '../../shared/island'
 import type { TimeSpent } from '../../shared/spend'
 import { Trim, type TrimApi } from './Spend'
 import { coldCache } from '../../shared/types'
-import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, withMentions } from './text'
+import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, said, saidAt, silentFor, toolSummary, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies } from '../../shared/nextStep'
@@ -686,7 +686,7 @@ function UiBlock({ json, onSend }: { json: string; onSend: (text: string) => voi
         const text = m.text
         const seen = !HIDDEN.test(text) && !!text.trim() && (root.textContent ?? '').includes(text.trim())
         if (!seen && (text.length > 2000 || HIDDEN.test(text))) return
-        void (seen ? Promise.resolve(true) : ask("Copy this?", { text, ok: "Copy" })).then(ok => (ok ? navigator.clipboard.writeText(text) : undefined)).catch(() => {})
+        void said((seen ? Promise.resolve(true) : ask("Copy this?", { text, ok: "Copy" })).then(ok => (ok ? navigator.clipboard.writeText(text) : undefined)), "Couldn't copy")
       }
       if (m.laki === 'open' && typeof m.url === 'string' && /^https?:\/\//i.test(m.url)) openExternal(m.url)
     })

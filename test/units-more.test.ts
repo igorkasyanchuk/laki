@@ -1542,6 +1542,16 @@ test('toolbarOf: the default when unset; hidden ones for ⋯; an unknown id drop
   assert.deepEqual(collapseOf(gs, 0), ['workspace', 'open', 'view'])
 })
 
+test("said: a click's failure in the window's toast, the daemon's words after what; a success says nothing", async () => {
+  const { said, saidTo } = await import('../src/renderer/src/text.ts')
+  const got: string[] = []
+  saidTo(t => got.push(t))
+  await said(Promise.reject(new Error('settings are locked by your admin')), 'Notifications')
+  await said(Promise.reject(new Error('no such tab')))
+  await said(Promise.resolve('ok'), 'Keys')
+  assert.deepEqual(got, ['Notifications: settings are locked by your admin', 'no such tab'])
+})
+
 test('stackOrder: the toasts\' front first: errors, then an Undo\'s, then the rest; the newest first within each', async () => {
   const { stackOrder } = await import('../src/renderer/src/text.ts')
   const t = (id: string, at: number, o: { err?: boolean; undo?: () => void } = {}) => ({ id, at, ...o })

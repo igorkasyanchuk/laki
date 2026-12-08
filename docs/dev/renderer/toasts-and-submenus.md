@@ -14,6 +14,9 @@
   front whole with `+n`, two behind it (`--i`: smaller, lower by `--sp-3`, fainter), the rest hidden; all but the front
   `inert`. The mouse on it or the keyboard in it opens the column with *Close all*, closing 600 ms after it leaves. A
   polite live region (each read once as it comes); Motion: Off, the plain column. Tested in `test/units-more.test.ts`.
+  A failure: App's `call` toasts its own (`fail`, then rejects: a caller's `.catch(() => {})` only ends it); a click's
+  call outside it (`api.call`, the clipboard) goes through `text.ts` `said(p, what?)`, whose sink `useToasts` sets: the
+  error's words, `what: ` before them. The renderer's empty catches are counted (`test/quiet-catch-baseline.txt`).
 - **A submenu's safe triangle** (ui.tsx `Menu`, `text.ts` `inAim`): with a submenu open, the menu's pointermoves
   (capture) keep the last two positions; an item's hover or highlight while the pointer is inside the triangle from
   the last position to the submenu's near edge's corners (its side: left where it flipped) waits, run when the pointer
