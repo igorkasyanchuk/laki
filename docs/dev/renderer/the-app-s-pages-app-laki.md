@@ -12,7 +12,10 @@ so an HTML injection could load a script an agent wrote into its worktree beside
 - guards.ts: `appPage` (the built origin by its prefix: node's URL gives a custom scheme's origin as `null`),
   `fromApp`, and `tokenPage`/`fromTokenPage`: `conn` (the daemon's port and the app's token) answers index.html's
   pages only (the app window, `?window=` new, ai, tab, sim, quick), never a card's, the bubbles' or the editor's.
-- The daemon takes Origin `app://laki` (not `file://`) or none (the CLI). A daemon from before (API < 167, still
+- The daemon takes Origin `app://laki` (not `file://`) or none (the CLI); a dev renderer's (`LAKI_DEV_ORIGIN`,
+  `http://127.0.0.1:<port>` or `localhost`) only in a dev run (wsGuard.ts `devOrigins`: a daemon from source, the rig's, or
+  `LAKI_DEV=1`, which main sets for `npm run dev`'s built daemon, outside an installed app's bundle); elsewhere ignored,
+  `LAKI_DEV_ORIGIN ignored: not a dev run` once in daemon.log. A daemon from before (API < 167, still
   running after an update) would refuse the window, which then can't see it's stale: main's `daemon()` pings it once
   and asks it to `shutdown { keep: true }`, then starts this bundle's.
 - localStorage moved with the origin, once (`moveStorage`, userData's `storage-moved` marks it): a hidden window reads

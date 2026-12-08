@@ -81,7 +81,7 @@ Laki.app (Electron)                          daemon (Electron's node, detached; 
   preload: conn/notify/pick/openExternal      GET  /ws, {auth} first  (WebSocket)
   renderer: React + xterm.js (WebGL)  ◀─WS─▶  token in <data>/daemon.json (0600); Origin must be
                                               app://laki (the app) or absent (CLI); dev origins only via
-laki CLI / hooks (node) ─────── /rpc ──────▶   LAKI_DEV_ORIGIN
+laki CLI / hooks (node) ─────── /rpc ──────▶   LAKI_DEV_ORIGIN, a dev run's only
 browser elsewhere ─ cloudflared ─ GET / ───▶   the built renderer (remote access); its own token and
                                               origin while remote access runs
                                               per tab: node-pty + @xterm/headless mirror

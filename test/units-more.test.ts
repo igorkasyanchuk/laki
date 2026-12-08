@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_KEY_ENV, envAllowOf, envSplit, secretLooking } from '../src/shared/env.ts'
 import { abortAfter, copyTree, logLine, logTail, pingStep, readJson, rotateLog, SHARED, writeAtomic } from '../src/shared/conn.ts'
+import { devOrigins } from '../src/daemon/wsGuard.ts'
 import { firstLoad, windowLoad } from '../scripts/size.ts'
 import { pickTests } from '../scripts/test-changed.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
@@ -2212,4 +2213,19 @@ test("wrapProfile: Share my skills' folders read back through another agent's de
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+// LAKI_DEV_ORIGIN only for a dev run: from source, the rig's, or LAKI_DEV=1 outside an installed app's bundle
+test("devOrigins: a dev renderer's origin for a dev run only; an installed app's daemon ignores it, and says so", () => {
+  const env = { LAKI_DEV_ORIGIN: 'http://127.0.0.1:5199,https://evil.example,http://localhost:5199' }
+  const both = ['http://127.0.0.1:5199', 'http://localhost:5199']
+  const built = '/Users/x/laki/out/main/daemon.js'
+  const app = '/Applications/Laki.app/Contents/Resources/app/out/main/daemon.js'
+  assert.deepEqual(devOrigins(env, '/Users/x/laki/src/daemon/main.ts', false), { origins: both, ignored: false }, 'from source')
+  assert.deepEqual(devOrigins(env, built, true), { origins: both, ignored: false }, "the rig's")
+  assert.deepEqual(devOrigins({ ...env, LAKI_DEV: '1' }, built, false), { origins: both, ignored: false }, 'npm run dev: the built daemon')
+  assert.deepEqual(devOrigins(env, built, false), { origins: [], ignored: true }, 'a built daemon with no mark')
+  assert.deepEqual(devOrigins({ ...env, LAKI_DEV: '1' }, app, false), { origins: [], ignored: true }, "an installed app's, LAKI_DEV or not")
+  assert.deepEqual(devOrigins({ ...env, LAKI_DEV: '1' }, '/tmp/.mount_Laki/resources/app/out/main/daemon.js', false).origins, [], "an AppImage's")
+  assert.deepEqual(devOrigins({}, app, false), { origins: [], ignored: false }, 'none asked: nothing to say')
 })

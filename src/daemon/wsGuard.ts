@@ -199,3 +199,12 @@ export const farSocks = new Set<import('ws').WebSocket>()
 remoteMod.onStopped(() => {
   for (const ws of farSocks) ws.close(4401, 'remote access stopped')
 })
+
+// LAKI_DEV_ORIGIN's origins (a dev renderer's, this Mac's only), for a dev run alone: a daemon from source (main.ts),
+// the rig's, or LAKI_DEV=1 (main's npm run dev, which runs the built daemon) outside an installed app's bundle. Else
+// none, said once (main.ts): launchctl setenv reaches a daemon an installed app or CLI starts too
+export function devOrigins(env: NodeJS.ProcessEnv, script: string, rig: boolean) {
+  const asked = env.LAKI_DEV_ORIGIN?.split(',').filter(o => /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(o)) ?? []
+  const dev = rig || script.endsWith('.ts') || (env.LAKI_DEV === '1' && !/[\\/]resources[\\/]app[\\/]out[\\/]/i.test(script))
+  return { origins: dev ? asked : [], ignored: !dev && !!env.LAKI_DEV_ORIGIN }
+}
