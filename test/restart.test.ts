@@ -32,6 +32,17 @@ test('a blocked event loop: one line in the log with how long and the API method
   assert.equal(rig.out.match(/the event loop was blocked/g)?.length, 1, 'once a minute at most')
 })
 
+test('a daemon stopped a while (SIGSTOP, as a Mac asleep): no blocked-loop line, it burned no CPU', async t => {
+  const rig = await fresh(t, { env: { LAKI_LOOP_REPORT_MS: '400' } })
+  const { pid } = rig.info()
+  process.kill(pid, 'SIGSTOP') // the rig's own daemon, never another
+  await sleep(3000) // past the 2 s a block needs
+  process.kill(pid, 'SIGCONT')
+  assert.equal(await rig.rpc('ping'), 'pong')
+  await sleep(900) // past main.ts' next two reports
+  assert.doesNotMatch(rig.out, /the event loop was blocked/)
+})
+
 test("a test's daemon goes with its test process (LAKI_TEST_PARENT): a run killed midway leaves none behind", async t => {
   const rig = await fresh(t)
   await rig.stop()

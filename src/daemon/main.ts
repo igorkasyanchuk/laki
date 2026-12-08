@@ -1831,17 +1831,23 @@ function toolTally(method: string, params: unknown, known: Tab | undefined, how:
 // log, with how late and the API methods running or begun in the last two looks (the one that blocked is among them: a
 // sync stretch ends before the look, and the look can run before the ticker's late tick, which it then sees one look
 // later), at most once a minute. A ticker of its own, not monitorEventLoopDelay: that histogram's reset() forgets its
-// last tick too, so a look run after a block but before the histogram's late tick lost the block for good
+// last tick too, so a look run after a block but before the histogram's late tick lost the block for good. A late tick
+// counts only when the process burned CPU for at least half the gap (a sync stretch burns it all along; a Mac asleep or
+// a SIGSTOP burns none: 177 lines a night, 15 minutes each, were sleep)
 const running: string[] = []
 let begun = new Set<string>()
 let begunBefore = new Set<string>()
 const TICK = Math.min(500, Math.max(50, Math.floor((Number(process.env.LAKI_LOOP_REPORT_MS) || 2000) / 4)))
+const cpuNow = () => (u => u.user + u.system)(process.cpuUsage()) // µs
 let tickAt = performance.now()
+let cpuAt = cpuNow()
 let worst = 0
 setInterval(() => {
   const now = performance.now()
-  worst = Math.max(worst, now - tickAt - TICK)
+  const cpu = cpuNow()
+  if ((cpu - cpuAt) / 1000 >= (now - tickAt) / 2) worst = Math.max(worst, now - tickAt - TICK)
   tickAt = now
+  cpuAt = cpu
 }, TICK).unref()
 let lateSaid = 0
 setInterval(() => {
