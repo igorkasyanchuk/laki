@@ -12,6 +12,8 @@ export type SpendEntry =
   | { kind: 'request'; id?: string; input: number; output: number } // a model request's usage (the last one of an id counts)
   | { kind: 'tool'; source: 'file' | 'command' | 'search' | 'mcp' | 'other'; key: string; chars: number; lines?: number } // what a tool's result put in the context
   | { kind: 'out'; what: 'edits' | 'messages' | 'thinking' | 'tools'; chars: number } // what the model wrote
+  | { kind: 'call'; head?: string; ms: number } // a tool call's time, its line to its result's (head: a shell command's, cmdHead)
+  | { kind: 'span'; at: number; end: number } // a turn's time: your message to its last line
 export type SpendSource = 'file' | 'command' | 'search' | 'mcp' | 'carried' | 'system' | 'user' | 'other'
 export type SpendPart = { kind: SpendSource; label: string; tokens: number; share: number; reads?: number; lines?: number }
 export type Spend = { estimate: true; exact: boolean; turns: number; input: { total: number; parts: SpendPart[] }; output: { total: number; parts: { kind: 'edits' | 'messages' | 'thinking' | 'tools'; tokens: number; share: number }[] }; hints: string[] }
@@ -34,6 +36,7 @@ const READS = /^(?:cat|nl -ba|head(?: -n \d+)?|tail(?: -n \d+)?|sed -n ['"]?[\d,
 // a transcript's line, the fields read here (claude's: type, message; codex's: type, payload)
 type Line = {
   type?: string
+  timestamp?: string
   isMeta?: boolean
   isSidechain?: boolean
   message?: { id?: string; model?: string; content?: unknown; usage?: Record<string, number> }
@@ -42,14 +45,24 @@ type Line = {
 // claude's and codex's JSONL as entries (root: the worktree, for paths as from its folder)
 export function spendEntries(agent: string, jsonl: string, root?: string): SpendEntry[] {
   const out: SpendEntry[] = []
-  const calls = new Map<string, { name: string; input: unknown }>()
+  const calls = new Map<string, { name: string; input: unknown; at?: number }>()
   let total: Record<string, number> | undefined // codex's running totals
+  // time: a turn from your message to its last line; a call from its line to its result's (a subagent's own: in its
+  // Task call's). ponytail: calls at once (claude's parallel ones) each count whole, so commands can sum past the turn
+  let turnAt = 0
+  let lastAt = 0
+  const turn = (at: number) => (turnAt && lastAt > turnAt && out.push({ kind: 'span', at: turnAt, end: lastAt }), (turnAt = lastAt = at))
+  const timed = (call: { name: string; input: unknown; at?: number } | undefined, at: number) => {
+    if (!call?.at || !at || at < call.at) return
+    const cmd = shellCmd(call.name, call.input)
+    out.push({ kind: 'call', ...(cmd !== undefined && { head: cmdHead(cmd) || call.name }), ms: at - call.at })
+  }
   const result = (name: string, args: unknown, body: string): SpendEntry => {
     const input = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>
     const chars = body.length
     if (name === 'Read' || name === 'NotebookRead') return { kind: 'tool', source: 'file', key: nearPath(String(input.file_path ?? input.notebook_path ?? '?'), root), chars }
-    if (name === 'Bash' || name === 'BashOutput' || name === 'shell' || name === 'exec_command') {
-      const cmd = Array.isArray(input.command) ? String(input.command.at(-1) ?? '') : String(input.command ?? input.cmd ?? '')
+    const cmd = shellCmd(name, input)
+    if (cmd !== undefined) {
       const r = READS.exec(cmd.trim())
       if (r) return { kind: 'tool', source: 'file', key: nearPath(r[2], root), chars }
       if (/^(rg|grep|find|ls|fd|ag)\b/.test(cmd.trim())) return { kind: 'tool', source: 'search', key: cmdHead(cmd), chars }
@@ -68,38 +81,45 @@ export function spendEntries(agent: string, jsonl: string, root?: string): Spend
     } catch {
       continue
     }
+    const at = Date.parse(j.timestamp ?? '') || 0
     if (agent === 'claude') {
       const c = j.message?.content
+      const own = !j.isSidechain && at
       if (j.type === 'user' && !j.isMeta) {
         if (typeof c === 'string' || (Array.isArray(c) && c.every((b: { type?: unknown }) => b?.type === 'text'))) {
-          if (!j.isSidechain) out.push({ kind: 'user', chars: text(c).length })
+          if (!j.isSidechain) at && turn(at), out.push({ kind: 'user', chars: text(c).length }) // the turn before's span first: last reads from here
         } else if (Array.isArray(c))
           for (const b of c)
             if (b?.type === 'tool_result') {
               const call = calls.get(b.tool_use_id)
               out.push(result(call?.name ?? '?', call?.input, text(b.content)))
+              if (own) timed(call, at)
             }
       } else if (j.type === 'assistant' && j.message) {
         for (const b of Array.isArray(c) ? c : []) {
           if (b?.type === 'text') out.push({ kind: 'out', what: 'messages', chars: String(b.text ?? '').length })
           else if (b?.type === 'thinking') out.push({ kind: 'out', what: 'thinking', chars: String(b.thinking ?? '').length })
           else if (b?.type === 'tool_use') {
-            calls.set(b.id, { name: String(b.name), input: b.input })
+            calls.set(b.id, { name: String(b.name), input: b.input, ...(own && { at }) })
             out.push({ kind: 'out', what: /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(b.name) ? 'edits' : 'tools', chars: JSON.stringify(b.input ?? {}).length })
           }
         }
         const u = j.message.usage
         if (u && j.message.model !== '<synthetic>') out.push({ kind: 'request', id: j.message.id, input: n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens), output: n(u.output_tokens) })
       }
+      if (own && turnAt) lastAt = Math.max(lastAt, at)
     } else if (agent === 'codex') {
+      // codex writes a call's line as the model's answer names it and its output's as the command ends: each line's
+      // timestamp. ponytail: calls it runs at once may be written together at the last one's end
       const p = j.payload
-      if (j.type === 'event_msg' && p?.type === 'user_message') out.push({ kind: 'user', chars: String(p.message ?? '').length })
+      if (at && turnAt && !(j.type === 'event_msg' && p?.type === 'user_message')) lastAt = Math.max(lastAt, at)
+      if (j.type === 'event_msg' && p?.type === 'user_message') at && turn(at), out.push({ kind: 'user', chars: String(p.message ?? '').length })
       else if (p?.type === 'function_call' || p?.type === 'custom_tool_call') {
         let input: unknown = p.input
         try {
           input = typeof p.arguments === 'string' ? JSON.parse(p.arguments) : p.arguments ?? p.input
         } catch {}
-        calls.set(String(p.call_id), { name: String(p.name), input })
+        calls.set(String(p.call_id), { name: String(p.name), input, ...(at && { at }) })
         const cmd = (input as { command?: unknown } | undefined)?.command
         const patch = p.name === 'apply_patch' || (Array.isArray(cmd) && cmd[0] === 'apply_patch')
         out.push({ kind: 'out', what: patch ? 'edits' : 'tools', chars: String(p.arguments ?? p.input ?? '').length })
@@ -111,6 +131,7 @@ export function spendEntries(agent: string, jsonl: string, root?: string): Spend
           if (typeof o?.output === 'string') body = o.output
         } catch {}
         if (call?.name !== 'apply_patch') out.push(result(call?.name ?? '?', call?.input, body))
+        timed(call, at)
       } else if (p?.type === 'message' && p.role === 'assistant') out.push({ kind: 'out', what: 'messages', chars: text(p.content).length })
       else if (p?.type === 'reasoning') out.push({ kind: 'out', what: 'thinking', chars: text(p.summary).length })
       else if (j.type === 'event_msg' && p?.type === 'token_count' && p.info?.total_token_usage) {
@@ -122,7 +143,39 @@ export function spendEntries(agent: string, jsonl: string, root?: string): Spend
       }
     }
   }
+  turn(0)
   return out
+}
+// a Bash-like call's command (claude's Bash, codex's shell and exec_command); none: another tool
+function shellCmd(name: string, input: unknown) {
+  if (!(name === 'Bash' || name === 'BashOutput' || name === 'shell' || name === 'exec_command' || name === 'local_shell')) return undefined
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  return Array.isArray(i.command) ? String(i.command.at(-1) ?? '') : String(i.command ?? i.cmd ?? '')
+}
+
+// Turn time (wsSpend's time, laki spend --time, a Reader turn's card): where a turn's minutes went, by command (cmdHead:
+// its first two words), how many runs and their seconds, the biggest SHOWN named; the rest (the model's own time,
+// other tools, the commands past SHOWN) as one. last: the last turn only. A hint when one command is over half. Pure
+export type TimeGroup = { head: string; n: number; s: number }
+export type TimeSpent = { s: number; turns: number; groups: TimeGroup[]; rest: number; hint?: string }
+export function timeBreakdown(entries: SpendEntry[], o: { last?: boolean } = {}): TimeSpent {
+  const from = o.last ? entries.findLastIndex(e => e.kind === 'user') : 0
+  const mine = entries.slice(Math.max(0, from))
+  const spans = mine.filter(e => e.kind === 'span')
+  const total = spans.reduce((s, e) => s + (e.end - e.at), 0)
+  const by = new Map<string, TimeGroup>()
+  for (const e of mine) if (e.kind === 'call' && e.head) (g => ((g.n += 1), (g.s += e.ms)))(by.get(e.head) ?? (by.set(e.head, { head: e.head, n: 0, s: 0 }), by.get(e.head)!))
+  const groups = [...by.values()].sort((a, b) => b.s - a.s).slice(0, SHOWN)
+  const named = groups.reduce((s, g) => s + g.s, 0)
+  const sec = (ms: number) => Math.round(ms / 100) / 10
+  const big = groups[0] && total && groups[0].s > total / 2 ? groups[0] : undefined
+  return {
+    s: sec(total),
+    turns: spans.length,
+    groups: groups.map(g => ({ ...g, s: sec(g.s) })),
+    rest: sec(Math.max(0, total - named)),
+    ...(big && { hint: `${big.head} took ${pct(big.s / total)} of the time (${big.n} run${big.n === 1 ? '' : 's'}): a narrower or faster run saves the most` }),
+  }
 }
 
 const SHOWN = 8 // files and commands named one by one; the rest as one line each
@@ -143,7 +196,7 @@ export function spendBreakdown(entries: SpendEntry[]): Spend {
     if (e.kind === 'user') users.push(tok(e.chars)), firstReq.push(undefined), put('user', 'your messages', e.chars)
     else if (e.kind === 'tool') put(e.source, e.key, e.chars, e.lines ?? 0)
     else if (e.kind === 'out') outChars[e.what] += e.chars
-    else {
+    else if (e.kind === 'request') {
       const turn = Math.max(0, users.length - 1)
       const at = e.id ? byId.get(e.id) : undefined
       if (at !== undefined) reqs[at] = { ...reqs[at], input: e.input, output: e.output }

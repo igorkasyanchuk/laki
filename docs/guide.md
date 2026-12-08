@@ -1513,7 +1513,9 @@ open it): its Claude Code and Codex tabs' tokens by what entered the context (ea
 command's output, searches, MCP results, the conversation carried into each turn, the system prompt and rules) and by
 what the agents wrote, with a hint when one file is read again and again, a command prints too much or the carried
 conversation is most of it; estimates from the transcripts. The Proof card has it as *Where its tokens went*;
-`laki spend <ws>` prints it. In Info, *Heavy tool outputs* under it lists a Claude Code tab's biggest tool outputs (a
+`laki spend <ws>` prints it. Where the time went: a Reader turn's card has a folded *Time* line, each command (its
+first two words) with its runs and seconds and the rest (the model's own time, other tools) as one, with a hint when
+one command took over half the turn; `laki spend <ws> --time` prints it for all its turns. In Info, *Heavy tool outputs* under it lists a Claude Code tab's biggest tool outputs (a
 file read, a command's output), each with about how many tokens it holds: tick the ones the agent no longer needs and
 *Trim and fork* opens a copy of the chat without them in a new tab, each cut to one line, so it goes on with what it
 knew in less context. The chat you were in stays as it was.
@@ -3641,7 +3643,7 @@ laki ls [--json]
 laki limits [--agent claude] [--json]      # each plan's use and when it resets (agents: laki_limits over MCP)
 laki limits --use-reset [account]          # spend one of a Codex account's plan-limit resets, after your yes on Laki's card
 laki load [--json]                         # the Mac's memory pressure and load: agents ask before a heavy build or test run
-laki spend <ws> [--json]                   # where a workspace's tokens went: file reads, command output, the carried chat; hints
+laki spend <ws> [--time] [--json]          # where a workspace's tokens went: file reads, command output, the carried chat; hints; --time: its minutes by command
 laki events [--json] [--ws <ref>]... [--type a,b] [--once] [--timeout <s>]   # Laki's events as they happen, a line each (extensions' events; never starts Laki; exit 3: --timeout passed)
 laki watch [ws] [--json] [--events turn,ask,pr,ship]   # a workspace's (or every one's) turns, asks (turn.waiting) and PRs as they happen, a timed line each, or NDJSON with --json; Ctrl-C ends it (exit 0); never starts Laki
 laki can <agent|phone|telegram|client> [method] [--json]   # what that caller may call of Laki's API, in groups (an agent: as it is, its own workspace or tab only, never, each with why); with a method, its one line; read from the daemon's own table, no daemon needed

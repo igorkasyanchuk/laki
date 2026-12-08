@@ -83,6 +83,9 @@
 .opinion-item.sev-high .tag { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent); }
 .opinion-item.sev-medium .tag { color: var(--waiting); }
 .opinion-acts { margin-top: var(--sp-4); }
+/* a turn card's Time line (API 281): folded, each command's runs and seconds under it */
+.rd-turn-time > summary { cursor: var(--cur-act); }
+.rd-turn-time > ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); }
 /* the kept one from before the diff changed (API 280): greyed; a finding already sent, its tag plain */
 .opinion-list.stale, .opinion-btn.stale { opacity: 0.6; }
 .opinion-item .tag.sent { color: var(--muted); border-color: var(--line); }

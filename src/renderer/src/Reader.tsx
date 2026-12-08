@@ -23,6 +23,8 @@ import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
 import type { OpinionKept, OpinionResult } from './Opinion'
+import { tookText } from '../../shared/island'
+import type { TimeSpent } from '../../shared/spend'
 import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
@@ -43,7 +45,7 @@ type BgTask = { id: string; kind: 'agent' | 'shell'; name: string; out?: string 
 type BgOut = { text: string; size: number; cut?: boolean }
 // an MCP App (the daemon's mcpApps.ts): a tool call's app, under the said line it's in (at); src: its page on the daemon
 type App = { id: string; at: number; server: string; tool: string; src: string; input: unknown; result?: unknown; error?: boolean }
-export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
+export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the workspace's GitHub repo (owner/name) */; opinion?: (t: TabView) => Promise<OpinionResult> /* a turn card's Second opinion (Opinion.tsx; none: an older daemon) */; opinionLast?: (t: TabView, sent?: number[]) => Promise<OpinionKept | null> /* its last one, kept (API 280) */; turnTime?: (t: TabView) => Promise<TimeSpent | undefined> /* a turn card's Time line (API 281) */; explain?: (tab: string) => Promise<AskExplained> /* a command ask's ? and E (Laki AI on): Diff.tsx useExplain */; improve?: true /* ✨ in its box (Laki AI on): Improve.tsx */;
   dismiss: (tab: string) => Promise<unknown>; setMode: (tab: string, mode: string) => Promise<unknown>; draft: (tab: string,
   text?: string) => Promise<{ text?: string }>; keys?: (tab: string, data: string) => void; read: (tab: string, v?: number, limit?: number) => Promise<{ none?: boolean;
   v?: number; said?: Said[]; bg?: BgTask[]; apps?: App[]; kept?: boolean; earlier?: number }>; bgOutput?: (tab: string, id: string) => Promise<BgOut>; appCall?: (tab: string,
@@ -881,6 +883,12 @@ function RetryNote({ retry }: { retry: NonNullable<TabView['retry']> }) {
 function TurnCard({ tab, api }: { tab: TabView; api: ReaderApi }) {
   const c = tab.changes!
   const [open, setOpen] = useState(c.n <= 5)
+  const [time, setTime] = useState<TimeSpent>() // where the turn's minutes went (wsSpend's time, last: true)
+  useEffect(() => {
+    let live = true
+    api.turnTime?.(tab).then(t => live && setTime(t), () => {})
+    return () => void (live = false)
+  }, [tab.id, c.n, c.add, c.del]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="rd-turn">
       <div className="rd-turn-head">
@@ -914,6 +922,23 @@ function TurnCard({ tab, api }: { tab: TabView; api: ReaderApi }) {
           {c.n > c.files.length && <div className="muted small">and {c.n - c.files.length} more</div>}
         </div>
       )}
+      {!!time?.turns && time.groups.length > 0 && (
+        <details className="rd-turn-time">
+          <summary className="muted small">
+            Time {tookText(time.s * 1000)}: {time.groups.slice(0, 2).map(g => `${g.head} ${tookText(g.s * 1000)}`).join(', ')}
+            {time.groups.length > 2 ? ', …' : ''}
+          </summary>
+          <ul className="small">
+            {time.groups.map(g => (
+              <li key={g.head}>
+                <span className="mono">{g.head}</span> · {g.n} run{g.n === 1 ? '' : 's'} · {tookText(g.s * 1000)}
+              </li>
+            ))}
+            <li className="muted">the rest (the model, other tools) · {tookText(time.rest * 1000)}</li>
+          </ul>
+        </details>
+      )}
+      {time?.hint && <div className="muted small">{time.hint}</div>}
     </div>
   )
 }

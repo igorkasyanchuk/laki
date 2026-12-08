@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Where the time went: a Reader turn's card has a folded *Time* line, each command with its runs and seconds and the rest as one, with a hint when one command took over half; `laki spend <ws> --time`
 - Side panel: its tabs fit again as you change the text size, font or density in Appearance (a word no longer cut off)
 - Second opinion: the last one is kept, after a restart too; greyed with *Ask again* once the diff changed, the findings you sent marked *sent*
 - Diffs: lock files and generated files (`linguist-generated` in `.gitattributes`) fold to one row with *Show*; *Show generated* opens them all

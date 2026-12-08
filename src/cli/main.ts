@@ -15,7 +15,7 @@ import { hhmm } from '../shared/tray.ts'
 import { VERSION } from '../shared/version.ts'
 import { mcp } from './mcp.ts'
 import { RECIPE_IDS, RECIPES, recipeOf, recipeText } from '../shared/clientRecipes.ts'
-import type { Spend } from '../shared/spend.ts'
+import type { Spend, TimeSpent } from '../shared/spend.ts'
 import { completion } from './completion.ts'
 import { can } from './can.ts'
 import { splitText } from '../shared/split.ts'
@@ -41,7 +41,7 @@ const shipFiles: string[] = [] // laki ship's --files a,b (again and again): onl
 const wsRefs: string[] = [] // laki events' --ws, again and again
 const VALUED = new Set(['on', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk', 'no-secrets', 'fix'])
+const BOOL = new Set(['bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk', 'no-secrets', 'fix', 'time'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -570,10 +570,20 @@ async function main() {
     }
     case 'spend': {
       // where a workspace's tokens went (shared/spend.ts): input by source, output by kind, the hints; estimates
-      if (!rest[0]) throw new Error('usage: laki spend <ws> [--json]')
-      const r = await rpc<Spend & { tabs: number }>('wsSpend', { ws: rest[0], from: caller() })
+      if (!rest[0]) throw new Error('usage: laki spend <ws> [--time] [--json]')
+      const r = await rpc<Spend & { tabs: number; time?: TimeSpent }>('wsSpend', { ws: rest[0], from: caller() })
       const k = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}k` : String(x))
       const row = (share: number, what: string) => `  ${`${Math.round(share * 100)}%`.padStart(4)}  ${'█'.repeat(Math.max(1, Math.round(share * 20)))}  ${what}`
+      // --time: where its turns' minutes went, by command (an older daemon: none)
+      if (flags.time) {
+        const t = r.time
+        if (!t) throw new Error('this Laki is too old for --time: update the app')
+        const secs = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${s}s`)
+        const text = !t.turns
+          ? `${rest[0]}: no timed turn in its claude or codex transcripts`
+          : [`${rest[0]}: where its time went (${secs(t.s)} over ${t.turns} turn${t.turns === 1 ? '' : 's'}; commands run at once each count whole)`, ...t.groups.map(g => row(t.s ? g.s / t.s : 0, `${g.head} (${g.n} run${g.n === 1 ? '' : 's'}, ${secs(g.s)})`)), row(t.s ? t.rest / t.s : 0, `the rest: the model, other tools (${secs(t.rest)})`), ...(t.hint ? ['', `• ${t.hint}`] : [])].join('\n')
+        return out(t, text)
+      }
       const text = !r.tabs
         ? `${rest[0]}: no claude or codex transcript to read`
         : [

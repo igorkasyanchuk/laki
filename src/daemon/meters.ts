@@ -11,7 +11,7 @@ import { planDone } from '../shared/todos.ts'
 import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
 import { changed, chatFile, findWs, keptChat, keptOnly, openPath, presetOf, state, wsLog } from './core.ts'
-import { type Spend, type SpendEntry, spendBreakdown, spendEntries } from '../shared/spend.ts'
+import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
 import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, transcriptOf, type UseRec } from './share.ts'
 export type { McpCall }
@@ -1010,17 +1010,19 @@ function saidIn(agent: string, line: string, tools: boolean): { who: 'you' | 'ag
 const spendKept = new Map<string, { size: number; at: number; entries: SpendEntry[] }>()
 const SPEND_AGAIN = 30_000 // a transcript that grew (an agent at work) read again at most this often: an estimate needn't be live
 const SPEND_READ = 64 << 20 // ponytail: a transcript's last 64 MB; its start left out past that (a cut line is skipped)
-export function wsSpend(p: { ws?: unknown }): Spend & { tabs: number } {
+// time (API 281): where its turns' minutes went (shared/spend.ts timeBreakdown); tab: that tab's alone, last: its last
+// turn (a Reader turn's card)
+export function wsSpend(p: { ws?: unknown; tab?: string; last?: boolean }): Spend & { tabs: number; time: TimeSpent } {
   const ws = findWs(String(p?.ws ?? ''))
   const entries: SpendEntry[] = []
   let tabs = 0
-  for (const t of state.tabs.filter(t => t.workspace === ws.id && (t.preset === 'claude' || t.preset === 'codex'))) {
+  for (const t of state.tabs.filter(t => t.workspace === ws.id && (t.preset === 'claude' || t.preset === 'codex') && (!p?.tab || t.id === p.tab))) {
     const c = !ws.host && t.resumeId ? chatFile(t) : undefined
     if (!c?.file || !statSync(c.file, { throwIfNoEntry: false })?.size) continue
     for (const f of [c.file, ...extraFiles(t, { file: c.file, kept: c.kept, kids: meters.get(t.id)?.kids })]) entries.push(...spendOf(t, f, ws.path))
     tabs++
   }
-  return { ...spendBreakdown(entries), tabs }
+  return { ...spendBreakdown(entries), tabs, time: timeBreakdown(entries, { last: p?.last === true }) }
 }
 function spendOf(t: Tab, f: string, cwd: string): SpendEntry[] {
   const size = statSync(f, { throwIfNoEntry: false })?.size ?? 0

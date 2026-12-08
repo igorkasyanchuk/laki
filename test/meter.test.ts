@@ -607,6 +607,48 @@ test('spend: a file read six times found with its share and its hint; totals as 
   assert.ok(Math.abs(r.input.parts.reduce((s, p) => s + p.tokens, 0) - r.input.total) <= r.input.parts.length, 'the parts add up')
 })
 
+// Turn time (shared/spend.ts timeBreakdown): a turn with three test runs and a typecheck, timed from each call's line to
+// its result's; Read's time, the model's and the turn's other gaps are the rest
+test('turn time: three test runs and a typecheck, by command with their runs and seconds, the rest as one; a hint over half; the last turn alone; codex too', async () => {
+  const { spendEntries, timeBreakdown } = await import('../src/shared/spend.ts')
+  const T = Date.parse('2026-12-08T10:00:00.000Z')
+  const ts = (s: number) => new Date(T + s * 1000).toISOString()
+  let n = 0
+  const call = (name: string, input: object, from: number, to: number, side = false) => {
+    const id = `t${n++}`
+    return line({ type: 'assistant', timestamp: ts(from), ...(side && { isSidechain: true }), message: { id: `m${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name, input }] } }) + line({ type: 'user', timestamp: ts(to), ...(side && { isSidechain: true }), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } })
+  }
+  const say = (s: number, text: string) => line({ type: 'assistant', timestamp: ts(s), message: { id: `a${s}`, role: 'assistant', content: [{ type: 'text', text }] } })
+  const jsonl =
+    line({ type: 'user', timestamp: ts(0), message: { role: 'user', content: 'fix the cart' } }) +
+    call('Read', { file_path: '/w/cart.ts' }, 1, 2) +
+    call('Bash', { command: 'npm test' }, 3, 18) + // 15 s
+    call('Bash', { command: 'cd /w && npm test -- cart' }, 20, 32) + // 12 s: the same head
+    call('Bash', { command: 'npx tsc --noEmit' }, 33, 38) + // 5 s
+    call('Bash', { command: 'npm test' }, 40, 51) + // 11 s
+    call('Bash', { command: 'sleep 99' }, 41, 50, true) + // a subagent's own: in its Task call, not named twice
+    say(60, 'Fixed.') +
+    line({ type: 'user', timestamp: ts(100), message: { role: 'user', content: 'and the docs' } }) +
+    call('Bash', { command: 'git status' }, 101, 102) +
+    say(110, 'Done.')
+  const all = timeBreakdown(spendEntries('claude', jsonl, '/w'))
+  assert.deepEqual(all.groups, [{ head: 'npm test', n: 3, s: 38 }, { head: 'npx tsc', n: 1, s: 5 }, { head: 'git status', n: 1, s: 1 }])
+  assert.equal(all.s, 70) // 60 s, then 10
+  assert.equal(all.turns, 2)
+  assert.equal(all.rest, 26) // Read, the model's own time, the gaps
+  assert.equal(all.hint, 'npm test took 54% of the time (3 runs): a narrower or faster run saves the most')
+  const last = timeBreakdown(spendEntries('claude', jsonl, '/w'), { last: true })
+  assert.deepEqual(last, { s: 10, turns: 1, groups: [{ head: 'git status', n: 1, s: 1 }], rest: 9 }, 'the last turn alone: no hint under half')
+  // codex: its lines' timestamps, exec_command's cmd
+  const cx =
+    line({ type: 'event_msg', timestamp: ts(0), payload: { type: 'user_message', message: 'go' } }) +
+    line({ type: 'response_item', timestamp: ts(2), payload: { type: 'function_call', name: 'exec_command', call_id: 'c1', arguments: JSON.stringify({ cmd: 'cargo test' }) } }) +
+    line({ type: 'response_item', timestamp: ts(12), payload: { type: 'function_call_output', call_id: 'c1', output: 'ok' } }) +
+    line({ type: 'response_item', timestamp: ts(15), payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'done' }] } })
+  assert.deepEqual(timeBreakdown(spendEntries('codex', cx)), { s: 15, turns: 1, groups: [{ head: 'cargo test', n: 1, s: 10 }], rest: 5, hint: 'cargo test took 67% of the time (1 run): a narrower or faster run saves the most' })
+  assert.deepEqual(timeBreakdown([]), { s: 0, turns: 0, groups: [], rest: 0 }, 'no transcript: nothing')
+})
+
 test('spend: a transcript without usage still gives shares by size; a loud command and a long carried chat get their hints', async () => {
   const { spendBreakdown, spendEntries } = await import('../src/shared/spend.ts')
   const r = spendBreakdown(spendEntries('claude', spendChat({ usage: false }), '/w'))

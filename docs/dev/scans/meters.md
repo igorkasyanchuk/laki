@@ -232,6 +232,15 @@ of the input, the carried conversation over 50% past 5 turns. The user's, a phon
 its own workspace only (`AGENT_OWN`, `agentNo`). `laki spend <ws> [--json]`; Info's *Where it went* and the Proof card's
 *Where its tokens went* (`Spend.tsx` `SpendSection`, read on a click).
 
+Turn time (`wsSpend`'s `time`, API 281, cap `spend.time`; `tab`: that tab's transcript alone, `last`: its last turn): the
+same entries carry each line's `timestamp`: a `span` per turn (your message to its last line, the turn before's pushed
+before the next message's `user` entry, so `last` slices from that), a `call` per tool call (its line to its result's;
+a Bash-like one, `shellCmd`: claude's Bash, codex's shell/exec_command, with its `cmdHead`; a subagent's own lines:
+none, its Task call holds them). `timeBreakdown`: the spans' sum, the named commands' runs and seconds (8 biggest), the
+rest one, a hint when one command is over half. Calls at once each count whole (ponytail: they can sum past the turn);
+codex writes a call's output line as it ends (ponytail: a batch at once may share the last one's time). The Reader turn
+card's folded *Time* line (`ReaderApi.turnTime`, read as the card shows), `laki spend <ws> --time`.
+
 Context Surgery (`contextExcise { tab, ids? }`, `excise.ts`, API 243, cap `context.excise`): a Claude tab's chat file
 (`chatFile`; not Laki's kept copy, which Claude Code can't resume). No ids: `heavyOf`, its tool outputs of 2 KB and up,
 biggest first (15), each its `tool_use_id`, tool and what it was called on (a path, a command); the window shows ≈ a

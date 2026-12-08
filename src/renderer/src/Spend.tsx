@@ -3,9 +3,9 @@
 // Info's section and the Proof card's line. trim: Context Surgery (contextExcise) on its Claude tabs: their heavy tool
 // outputs, the ones you tick cut from a fork of the chat, resumed in a new tab
 import { useEffect, useState } from 'react'
-import type { Spend } from '../../shared/spend'
+import type { Spend, TimeSpent } from '../../shared/spend'
 
-export type SpendView = Spend & { tabs: number }
+export type SpendView = Spend & { tabs: number; time?: TimeSpent } // time: API 281
 const k = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}k` : String(x))
 const pc = (x: number) => `${Math.round(x * 100)}%`
 const OUT = { edits: 'edits', messages: 'messages', thinking: 'thinking', tools: 'tool calls' } as const
