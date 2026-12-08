@@ -694,7 +694,7 @@ test("spread: tasks due at the same minute start up to scheduleSpread minutes ap
   assert.deepEqual(st.map((x: any) => x.notBefore), [undefined, undefined, now + 3 * 60e3, now + 6 * 60e3])
   await rig.rpc('scheduleTick', { now: now + 3 * 60e3 })
   assert.deepEqual(await which(), [0, 1, 2])
-  assert.match((await runs()).find(r => r.schedule === ids[2]).what, /spread \(due/)
+  assert.match((await runs()).find(r => r.schedule === ids[2]).what, /spread or staggered \(due/)
   await rig.rpc('scheduleTick', { now: now + 6 * 60e3 })
   assert.deepEqual(await which(), [0, 1, 2, 3])
   // off: on the minute, nothing said ahead

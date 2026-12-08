@@ -1601,7 +1601,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       submodules: o.config.submodules === false ? false : undefined, // its new worktrees' submodules checked out (subsInit): on unless false
       branchPrefix: typeof o.config.branchPrefix === 'string' && o.config.branchPrefix.trim() ? o.config.branchPrefix.trim().slice(0, 60) : undefined, // as typed; one git wouldn't take: Settings' (branchPrefix)
       pr: prAllowOk(o.config.pr),
-      check: checkOk(o.config.check),
+      check: checkOk(o.config.check, effortsSaid),
       simulator: typeof o.config.simulator === 'boolean' ? o.config.simulator : undefined,
       workflows: o.config.workflows === true || undefined, // Applicable for Workflows: the workspace menu's Run workflow ›
       layout: typeof o.config.layout === 'string' && o.config.layout.trim() ? o.config.layout.trim().slice(0, 100) : undefined, // a saved layout's name (settings.layouts): new workspaces start as it

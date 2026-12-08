@@ -266,13 +266,14 @@ export type CheckStepName = (typeof CHECK_STEPS)[number]
 // reviewModel, reviewEffort: the Second opinion's (unset: the review agent's default profile's)
 export type DoneCheck = { steps?: CheckStepName[]; review?: 'claude' | 'codex'; reviewModel?: string; reviewEffort?: string }
 const word = (x: unknown) => (typeof x === 'string' && /^\w[\w.:/[\]-]{0,99}$/.test(x.trim()) ? x.trim() : undefined) // a model id or an effort, never a flag
-export const checkOk = (c: unknown): DoneCheck | undefined => {
+// said: the efforts the agents' own models named (the daemon's effortsSaid: codex's max…), taken as EFFORTS' are
+export const checkOk = (c: unknown, said?: Map<string, Set<string>>): DoneCheck | undefined => {
   if (!c || typeof c !== 'object') return undefined
   const o = c as DoneCheck
   const review = o.review === 'claude' || o.review === 'codex' ? o.review : undefined
   const model = review && word(o.reviewModel)
   const effort = review && word(o.reviewEffort)
-  return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(review && { review }), ...(model && { reviewModel: model }), ...(effort && EFFORTS[review!]?.includes(effort) && { reviewEffort: effort }) } // none ticked: off, over the repo's
+  return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(review && { review }), ...(model && { reviewModel: model }), ...(effort && (EFFORTS[review!]?.includes(effort) || said?.get(review!)?.has(effort)) && { reviewEffort: effort }) } // none ticked: off, over the repo's
 }
 export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 'fail' | 'skip'; ms?: number; out?: string; fails?: TestFails /* a failing script's tests (shared/testFails.ts), their paths the worktree's */ }
 // a workspace's last check: the agent tab whose turn it checked, how it went, how many failures in a row went back

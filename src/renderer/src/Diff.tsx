@@ -590,6 +590,8 @@ export function AskArgs({ ask }: { ask: Ask }) {
 
 // a Bash ask's whole command, its lines as written, when its line isn't all of it ("cut short" past the 2,000
 // characters it carries), and the folder it runs in, amber when that's outside the workspace (permOf's cmd, cwd, out)
+// its one line (what) is the command itself, cut or not (no description): AskCmd's whole one says it
+export const whatIsCmd = (a: Ask) => !!a.cmd && a.cmd.startsWith((a.what ?? '').replace(/…$/, ''))
 export function AskCmd({ ask }: { ask: Ask }) {
   if (!ask.cmd && !ask.cwd) return null
   return (

@@ -271,7 +271,7 @@ export function PromptInput(p: {
   complete?: Complete
   ws?: string // a pasted secret's file goes to its storage folder (Pass as a secret; none: the storage root's)
   improve?: ImproveAt | false // ✨ Improve my prompt (Improve.tsx): whose chat and memory it reads (none: no button)
-  artifacts?: () => Promise<ArtPick[]> // ＋ › Artifacts… (artifactPick): picked ones attached by their paths (ArtPick.tsx)
+  artifacts?: () => Promise<ArtPick[]> // ＋ › Artifacts… (artifactPick): picked ones attached by their paths (ArtPick.tsx); with local only
   local?: boolean // its agent runs on this Mac (not an SSH host's or a codespace's): a file too big to attach goes as its path (keepFile)
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
@@ -476,7 +476,7 @@ export function PromptInput(p: {
         </div>
       )}
       <div className="prompt-tools">
-        {p.artifacts ? (
+        {p.artifacts && p.local ? (
           // with artifacts to pick from: a menu, the file picker or Artifacts…
           <button type="button" className="ib" aria-label="Attach" aria-haspopup="menu" data-tip="Attach images, files or artifacts (or paste or drop them in)" onMouseDown={e => e.preventDefault()} onClick={e => openMenu(e, [{ label: 'Images or files…', icon: 'file', run: () => pickFile.current?.click() }, { label: 'Artifacts…', icon: 'files', sub: "This workspace's, other workspaces', deleted ones'", run: () => setArts(true) }])}>
             <Icon name="plus" />
@@ -487,7 +487,7 @@ export function PromptInput(p: {
             <input type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />
           </label>
         )}
-        {p.artifacts && <input ref={pickFile} type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />}
+        {p.artifacts && p.local && <input ref={pickFile} type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />}
         {arts && p.artifacts && <ArtPicker load={p.artifacts} onClose={() => setArts(false)} onPick={l => (setArts(false), p.saveFile ? p.onImages(i => [...i, ...l.filter(a => !i.some(x => x.path === a.path)).map(a => ({ path: a.path, size: a.size }))]) : insertText(withPaths('', l.map(a => a.path))), box.current?.focus())} />}
         {p.lead}
         {!p.lead && mic}

@@ -95,10 +95,10 @@ export function ciText(pr: PRInfo, bare = false) {
   return 'no checks'
 }
 // ciText with its mark drawn, as the checks list draws it (the status bar's, the board's, a row's card)
-export function CiMark({ pr }: { pr: PRInfo }) {
+export function CiMark({ pr, tip = true }: { pr: PRInfo; tip?: boolean }) {
   if (!pr.checks) return <span className="ci-mark">{ciText(pr)}</span>
   return (
-    <span className="ci-mark" data-tip={ciBreak(tallyOf(pr.list)) || undefined}>
+    <span className="ci-mark" data-tip={(tip && ciBreak(tallyOf(pr.list))) || undefined}>
       <Icon name={CK[pr.checks].icon} size={11} />
       {ciText(pr, true) || CK[pr.checks].word /* a bare ✓ (nothing counted): words, so the mark isn't all there is */}
     </span>
@@ -265,7 +265,7 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
       {pr.state === 'OPEN' && (
         <>
           <button className={`pr pr-${pr.checks || 'none'}`} data-tip={`${(b => (b ? `${b}. ` : ''))(ciBreak(tallyOf(pr.list)))}Checks on GitHub${pr.asOf ? ` · ${prStale(pr)}` : ''} · right click to refresh`} onClick={() => onOpen(`${pr.url}/checks`)}>
-            <CiMark pr={pr} />
+            <CiMark pr={pr} tip={false} /* the button's tip has the breakdown */ />
           </button>
           {pr.conflict && (
             <button className="pr pr-conflict" data-tip={conflicts?.length ? 'Where merging its base in conflicts: click for the files' : 'Merge conflicts with its base branch: merge or rebase it'} onClick={e => (conflicts?.length && onConflicts ? onConflicts(e) : onOpen(pr.url))}>

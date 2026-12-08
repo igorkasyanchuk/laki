@@ -3,7 +3,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { quietUntil } from '../../shared/tray'
 import { capText, COST_WARN, type NotifyKind } from '../../shared/types'
-import { WAIT_KINDS, type WaitKind } from '../../shared/ask'
+import type { WaitKind } from '../../shared/ask'
 import { bridge, openExternal } from './api'
 import type { AppSettings, CliApi, CliState } from './Settings'
 import { Group, Says } from './SettingsKit'
@@ -132,8 +132,8 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
           waitRow('ask', 'An agent asks a question', 'A choice to pick or a plan to approve'),
           waitRow('wait', 'An agent waits', 'A turn that stopped for you with nothing to answer'),
           ['A turn finished', kind('done', 'A turn finished'), undefined, phone('done', s.webhook?.done === true, 'A turn finished')],
-          // the old one switch for every wait (notifyOn.waiting): the rows above keep what they show as it changes
-          ['CI keeps failing', <Switch on={waitOn} disabled={!mac} tip="CI keeps failing: macOS" onChange={v => set({ notifyOn: { ...s.notifyOn, waiting: v }, waitRows: Object.fromEntries(WAIT_KINDS.map(k => [k, { ...s.waitRows?.[k], mac: s.waitRows?.[k]?.mac ?? waitOn }])) })} />],
+          // CI's over to you (pr.ts overToYou) is a plain wait: the same switch as An agent waits
+          [<span data-tip="The same switch as An agent waits">CI keeps failing</span>, waitRow('wait', 'CI keeps failing', '')[1]],
           [<span data-tip="A review asked for with no answer, or a check that runs too long (Pull requests › Checks says how long)">A PR is stuck</span>, kind('prStuck', 'A PR is stuck')],
           ['A plan limit is hit', kind('limit', 'A plan limit is hit')],
           [<span data-tip="The same command failing with the same error 3 times in a row, or 5 times in one turn (Claude Code's hooks say so). Needs you shows it either way. Off: no phone push for it either">An agent loops</span>, <Switch on={s.notifyOn?.loop !== false} tip="Tell me when an agent loops: macOS, and the phone when you're away" onChange={v => set({ notifyOn: { ...s.notifyOn, loop: v } })} /* not kind's: it holds the phone's push too, macOS notifications off or not */ />],

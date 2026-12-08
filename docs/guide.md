@@ -1224,7 +1224,7 @@ run fails, saying so.
   (the default) or 2, 3 or 5 minutes apart, the first at once and the next in line until its time; and *Tasks due at the
   same minute*: *Spread tasks due together by up to* 5, 10, 15 or 30 min (off by default) starts every task due at one
   minute (any project's) a few minutes apart, in the list's order: n of them over N minutes, the k-th k·N/n minutes on,
-  in line until then (the log says *spread (due 9:00)*). Its row says it ahead: *9:00, starts 9:04 (spread)*. A task's
+  in line until then (the log says *spread or staggered (due 9:00)*). Its row says it ahead: *9:00, starts 9:04 (spread)*. A task's
   *spread with others due then* chip makes it *important: on its minute*, never spread. The suggested times of a new
   task (the examples under *When*, the samples) are on a random minute, not :00. A row waiting says
   *queued behind …* (the one before it in line, or the run going); a task due within 5 minutes of another of its
@@ -3192,7 +3192,8 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
 - *Phone pushes*: a webhook that gets a push when an agent waits for you (on) or finishes (off), with what it asks.
   Settings › Notifications splits the wait into three rows, *Asks permission* (a tool to allow, a yes … no menu), *Asks
   a question* (a choice, a plan, a secret, a form) and *Waits* (a turn that stopped for you), each with its own macOS
-  switch, phone switch and sound; unset, each is as *An agent waits for you* was.
+  switch, phone switch and sound; unset, each is as *An agent waits for you* was. *CI keeps failing* is the same
+  switch as *Waits*.
   *Format*: ntfy (a topic's URL, e.g. `https://ntfy.sh/<a topic only you know>`, which the ntfy app subscribes to),
   Slack (an incoming webhook) or generic JSON (`{event,
   workspace, tab, agent, message, ts}`); Telegram is *Telegram*, below. Once per wait or turn; muted workspaces and tabs don't push. It goes to that

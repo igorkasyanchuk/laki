@@ -1260,7 +1260,7 @@ function inLine(s: Schedule, at: number, notBefore?: number) {
   s.queued = at
   if (notBefore) s.notBefore = notBefore
   else delete s.notBefore
-  log(`scheduled task ${s.id}: waits its turn (${notBefore ? `spread, until ${hhmm(notBefore)}` : `${capOf()} going at once`})`)
+  log(`scheduled task ${s.id}: waits its turn (${notBefore ? `spread or staggered, until ${hhmm(notBefore)}` : `${capOf()} going at once`})`)
   save()
   changed()
 }
@@ -1282,7 +1282,7 @@ async function lineTick(now = clock()) {
       if (s.notBefore && now < s.notBefore) continue // staggered: its project's first one goes first
       if (full(now)) break
       const at = s.queued!
-      const why = s.notBefore ? 'spread' : 'waited its turn'
+      const why = s.notBefore ? 'spread or staggered' : 'waited its turn' // notBefore: settings.scheduleSpread's or scheduleStagger's
       delete s.queued, delete s.notBefore
       save()
       await starting(() => runSchedule(s, now, { late: `${why} (due ${hhmm(at)})` }))

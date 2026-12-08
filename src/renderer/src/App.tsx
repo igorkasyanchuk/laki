@@ -1919,7 +1919,7 @@ export function App() {
     bgOutput: (tab, id) => api.call('bgOutput', { tab, id }),
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),
     send: (tab, text) => call('send', { target: tab, text, whenIdle: true, steer: true }),
-    ...(hasCap(view, 'artifact.pick') && { artifacts: (t: TabView) => api.call<ArtPick[]>('artifactPick', { ws: t.workspace }) }), // its box's Artifacts…: paths in the message
+    ...(hasCap(view, 'artifact.pick') && { artifacts: (t: TabView) => (view?.workspaces.find(w => w.id === t.workspace)?.host ? Promise.reject(new Error("Its agent runs on another machine: the artifacts on this Mac aren't there")) : api.call<ArtPick[]>('artifactPick', { ws: t.workspace })) }), // its box's Artifacts…: paths in the message, on this Mac
     // F6: a shell block's command into a new shell tab of the workspace, typed and not run: the tab shows, ⏎ there
     // runs it (several lines: one paste, typeInto waits for the new shell's bracketed paste). same (⌥-click): into its
     // last shell tab at its prompt (one running a program would take it as that program's keys), a new one when none

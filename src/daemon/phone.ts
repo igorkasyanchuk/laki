@@ -99,7 +99,7 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     // (Settings' titles only: pushRequest drops it, as any question)
     const perm = kind === 'waiting' ? rtOf(tab.id).perm : undefined
     // its kind's row (Settings › Notifications): a permission, a question, a plain wait; unset, the old waiting's
-    const wk = kind === 'waiting' ? waitKind({ ask: perm ? { options: ask?.options ?? [], tool: perm.tool } : ask, planAsk: rtOf(tab.id).planAsk }, text) : undefined
+    const wk = kind === 'waiting' ? waitKind({ ask: perm ? { options: ask?.options ?? [], tool: perm.tool } : ask, planAsk: rtOf(tab.id).planAsk, secret: rtOf(tab.id).secret, elicit: rtOf(tab.id).elicit }, text) : undefined
     const to = wk && !bell ? rowOf(t, wk) : t
     if (!to.hook && !to.tg) return void log(`push not sent: ${tab.name}'s ${wk === 'perm' ? 'permission ask' : wk === 'ask' ? 'question' : 'wait'} is off for the phone`)
     const said = perm ? `${perm.tool}: ${redact(perm.what)}` : question

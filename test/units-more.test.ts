@@ -2143,3 +2143,9 @@ test('checks counted: "1 failing · 5 running" and the breakdown "3 passed · 1 
   assert.equal(ciShort({ pass: 4 }), '') // nothing holds it up
   assert.deepEqual([tallyOf(undefined), ciBreak({})], [{}, ''])
 })
+
+test("Done check: an effort the agent's own models named is kept (effortsSaid)", async () => {
+  const { checkOk } = await import('../src/shared/types.ts')
+  assert.equal(checkOk({ review: 'codex', reviewEffort: 'max' }, new Map([['codex', new Set(['max'])]]))?.reviewEffort, 'max')
+  assert.equal(checkOk({ review: 'codex', reviewEffort: 'max' }, new Map([['claude', new Set(['max'])]]))?.reviewEffort, undefined, "another agent's: not")
+})

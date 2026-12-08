@@ -14,6 +14,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { effortsSaid } from './accounts.ts'
 import { CHECK_STEPS, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { broadcast, changed, checkHooks, checks, git, plainEnv, presets, projectConfig, proofs, q, ring, save, send, settingUp, shell, state, storageOf, streakReset, tabStatus, tracked, turnEnds, turnStarts, wsLog } from './core.ts'
@@ -63,7 +64,7 @@ const again = new Set<string>() // a turn ended while its check ran: once more a
 const lastTree = new Map<string, string>() // the worktree as the last check saw it: the same again, nothing to check
 
 // the project's check: the app's (projectSet's check, even with none ticked) over a trusted .laki.json's
-const checkSet = (ws: Workspace) => state.projects.find(p => p.id === ws.project)?.config?.check ?? checkOk(projectConfig(ws).check)
+const checkSet = (ws: Workspace) => state.projects.find(p => p.id === ws.project)?.config?.check ?? checkOk(projectConfig(ws).check, effortsSaid)
 export function checkOf(ws: Workspace): DoneCheck | undefined {
   if (state.settings?.doneCheck === false) return undefined // an SSH host's or a codespace's too: its scripts run there (step)
   const c = checkSet(ws)

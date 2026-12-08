@@ -215,4 +215,6 @@ Three kinds of wait (`shared/ask.ts waitKind`): a tab's ask is `perm` (a tool's 
 AskUserQuestion and ExitPlanMode, or a yes … no menu), `ask` (any other menu, a plan, a secret, an MCP form) or `wait`
 (no ask; a hook's text with *permission* is `perm`). `settings.waitRows[kind]` `{ mac, sound }` (Settings ›
 Notifications' three rows) over `notifyOn.waiting` and `needsSound` in useDaemon.ts; the webhook's `waits[kind]` over
-its `waiting` in phone.ts (`rowOf`; a workflow's ask goes by `ask`). Unset, each row is as the old one.
+its `waiting` in phone.ts (`rowOf`; a workflow's ask goes by `ask`; the phone's kind reads the tab's secret and
+elicit too, as the Mac's). Unset, each row is as the old one. *CI keeps failing* (pr.ts `overToYou`, a `wait`) is
+the `wait` row's macOS switch.

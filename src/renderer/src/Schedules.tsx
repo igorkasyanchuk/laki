@@ -506,7 +506,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
                       )}
                     </span>
                     <span className="sched-tags">
-                      {s.queued !== undefined && <span className="tag warn" data-tip={s.notBefore ? `Spread: due ${clock(s.queued)}, it starts ${clock(s.notBefore)} (${soon(s.notBefore)})` : 'Every run going at once is taken: it starts as one ends'}>{(b => (b ? `queued behind ${b}` : 'queued'))(behind(s))}</span>}
+                      {s.queued !== undefined && <span className="tag warn" data-tip={s.notBefore ? `Due ${clock(s.queued)}, it starts ${clock(s.notBefore)} (${soon(s.notBefore)}): spread or staggered, in Every task` : 'Every run going at once is taken: it starts as one ends'}>{(b => (b ? `queued behind ${b}` : 'queued'))(behind(s))}</span>}
                       {near.has(s.id) && s.on && <span className="tag sched-near" data-tip={`Due within 5 minutes of ${near.get(s.id)!.map(titleOf).join(', ')}: their agents start together`}>near {titleOf(near.get(s.id)![0])}{near.get(s.id)!.length > 1 ? ` +${near.get(s.id)!.length - 1}` : ''}</span>}
                       <span className="tag">{nameOf(s.project)}</span>
                       {s.workflow ? (

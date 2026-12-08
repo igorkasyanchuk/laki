@@ -248,7 +248,6 @@ const yesNo = (a: Ask) => a.options.length >= 2 && YES.test(a.options[0].label) 
 // no menu: codex's, agy's), a question (a choice, a plan to approve, a secret or a form), else a plain wait (a turn that
 // stopped for you with no ask). text: the hook's message (claude's "needs your permission to use Bash")
 export type WaitKind = 'perm' | 'ask' | 'wait'
-export const WAIT_KINDS: WaitKind[] = ['perm', 'ask', 'wait']
 export function waitKind(t: { ask?: Pick<Ask, 'tool' | 'options'>; planAsk?: unknown; secret?: unknown; elicit?: unknown }, text = ''): WaitKind {
   const a = t.ask
   if (a?.tool) return /^(AskUserQuestion|ExitPlanMode)$/.test(a.tool) ? 'ask' : 'perm'

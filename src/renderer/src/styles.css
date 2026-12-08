@@ -359,7 +359,7 @@ html.away ::selection { background: color-mix(in srgb, var(--fg) 16%, transparen
 .rail-auto > .rail { width: var(--rail-real) !important; }
 .rail-edge { position: absolute; top: 0; bottom: 0; left: 100%; width: 6px; }
 .rail-auto.out .rail-edge { width: var(--sp-4); }
-.rail-edge-n { position: absolute; top: 50%; left: 2px; translate: 0 -50%; min-width: 17px; height: 17px; padding: 0 var(--sp-1); box-sizing: border-box; border-radius: var(--r-pill); background: var(--waiting); color: var(--on-waiting); font-size: var(--fs-1); font-weight: 700; line-height: 17px; text-align: center; pointer-events: none; }
+.rail-edge-n { position: absolute; top: 50%; left: var(--sp-1); translate: 0 -50%; min-width: 17px; height: 17px; padding: 0 var(--sp-1); box-sizing: border-box; border-radius: var(--r-pill); background: var(--waiting); color: var(--on-waiting); font-size: var(--fs-1); font-weight: 700; line-height: 17px; text-align: center; pointer-events: none; }
 .rail-auto.out .rail-edge-n { display: none; }
 /* its pin, out on the page beside the rail's middle: docks it again */
 .rail-auto-pin { position: absolute; top: 50%; left: calc(100% + var(--sp-1)); translate: 0 -50%; display: none; width: 22px; height: 22px; padding: 0; border-radius: var(--r-pill); color: var(--muted); }
