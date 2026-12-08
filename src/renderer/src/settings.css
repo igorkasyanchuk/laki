@@ -85,6 +85,7 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .nt-table tr:last-child > * { border-bottom: none; }
 .nt-table thead th { color: var(--muted); font-weight: 500; white-space: nowrap; }
 .nt-table th[scope=row], .nt-table thead th:first-child { text-align: left; font-weight: 400; color: var(--fg); }
+.nt-table select { white-space: nowrap; } /* a sound's name on one line, never squeezed into two by the table */
 .nt-table thead th:first-child { color: var(--muted); }
 .nt-table .toggle { justify-content: center; }
 .nt-when { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }

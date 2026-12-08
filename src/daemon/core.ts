@@ -4194,7 +4194,10 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       const again = r.status === 'waiting' && !!r.perm && pl.hook_event_name === 'Notification'
       if (pl.hook_event_name === 'PermissionRequest') {
         const w = state.workspaces.find(w => w.id === tab.workspace)
-        r.perm = permOf(pl, w?.path, homedir(), priorOf(pl, w))
+        // the hook's cwd is a real path (/private/var/…, not /var/…): the root in that form when it is one, so the workspace's
+        // own folder isn't read as outside it
+        const root = w && !w.host && typeof pl.cwd === 'string' ? (x => (x && x !== w.path && (pl.cwd === x || (pl.cwd as string).startsWith(`${x}/`)) ? x : w.path))((() => { try { return realpathSync(w.path) } catch { return '' } })()) : w?.path
+        r.perm = permOf(pl, root, homedir(), priorOf(pl, w))
         const cmd = pl.tool_name === 'Bash' && typeof pl.tool_input?.command === 'string' ? (pl.tool_input.command as string) : undefined
         r.permCmd = cmd?.slice(0, 2000)
         r.permCut = cmd !== undefined && cmd.length > 2000

@@ -166,14 +166,15 @@ const turn = text => {
   if (text.startsWith('todo')) hook('PreToolUse', { hook_event_name: 'PreToolUse', tool_name: 'TodoWrite', tool_input: { todos: text.replace(/^todo!? /, '').split(';').map((content, i) => ({ content, status: text.startsWith('todo!') ? 'completed' : i ? 'pending' : 'in_progress' })) } })
   // "planmode": plan mode's end, ExitPlanMode asking you to approve its plan, a menu as the real one's
   if (text.startsWith('planmode')) { hook('PreToolUse', { hook_event_name: 'PreToolUse', tool_name: 'ExitPlanMode', tool_input: { plan: '1. Read cart.ts\n2. Fix the total' } }); process.stdout.write('Would you like to proceed?\r\n'); menu = 1; drawMenu(); hook('Notification', { message: 'Claude needs your approval for the plan' }); return }
-  // "perm <fixture> [:: <command>]": a permission ask as the real one's (test/fixtures/permission-<fixture>.json, a Bash
-  // command instead of its own): PermissionRequest first, then its menu (no Notification: that comes only later)
+  // "perm <fixture> [:: <command> [:: <folder>]]": a permission ask as the real one's (test/fixtures/permission-<fixture>.json,
+  // a Bash command instead of its own, \n its line breaks; the folder it runs in, from the workspace's): PermissionRequest
+  // first, then its menu (no Notification: that comes only later)
   if (text.startsWith('perm ')) {
-    const [name, cmd] = text.slice(5).split(' :: ')
+    const [name, cmd, dir] = text.slice(5).split(' :: ')
     const pl = JSON.parse(fs.readFileSync(`${__dirname}/../fixtures/permission-${name.trim()}.json`, 'utf8'))
-    pl.cwd = process.cwd()
+    pl.cwd = dir ? require('path').resolve(process.cwd(), dir.trim()) : process.cwd()
     if (pl.tool_input?.file_path) pl.tool_input.file_path = `${process.cwd()}/${pl.tool_input.file_path.split('/').pop()}`
-    if (cmd) pl.tool_input.command = cmd
+    if (cmd) pl.tool_input.command = cmd.replace(/\\n/g, '\n')
     const rule = pl.permission_suggestions?.find(x => x.type === 'addRules')?.rules?.[0]?.ruleContent
     MENU = ['Yes', rule ? `Yes, and don’t ask again for: ${rule}` : 'Yes, and switch to accept edits', 'No']
     hook('PermissionRequest', pl)
