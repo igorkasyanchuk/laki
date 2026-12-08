@@ -71,6 +71,8 @@
       .empty { padding: 10px 4px; color: var(--muted); text-align: center; }
       .new-task input { box-sizing: border-box; width: 100%; font: inherit; color: var(--fg); padding: 7px 10px; background: color-mix(in srgb, #000 22%, var(--bg)); border: 1px solid var(--line); border-radius: 7px; outline: none; }
       .new-task input:focus { border-color: var(--accent); }
+      .inbox-filter { box-sizing: border-box; width: 100%; font: inherit; font-size: 12px; color: var(--fg); padding: 5px 9px; background: color-mix(in srgb, #000 22%, var(--bg)); border: 1px solid var(--line); border-radius: 7px; outline: none; } .inbox-filter:focus { border-color: var(--accent); } /* the Inbox's Filter, four cards or more */
+      .safe-row { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 11px; } .safe-row .safe { color: var(--done, var(--fg)); } .safe-note { color: var(--muted); } /* the Inbox's Allow N safe */
       .today { align-self: flex-start; font: inherit; font-size: 11px; color: var(--muted); background: none; border: none; padding: 0 4px; cursor: pointer; } /* the Inbox's Today line: quiet, a click opens Usage */
       .today:hover { color: var(--fg); text-decoration: underline; }
       .quiet { display: flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--muted); font-size: 11px; } .quiet .q-label { margin-right: auto; } .quiet .q-label.on { color: var(--waiting); } /* the Inbox's Quiet: Do not disturb */

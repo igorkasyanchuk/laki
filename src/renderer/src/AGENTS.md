@@ -23,6 +23,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/ArtPick.tsx` | ＋ › Artifacts…: a searchable list of the artifacts on this Mac (this workspace's, other workspaces', deleted ones'), the ticked ones attached by their paths (PromptInput's ＋, the Reader's box) |
 | `src/renderer/src/Ai.tsx` | the AI page: its earlier chats' sidebar, Chat (a thread, the composer, images as thumbnails), Calls and Info tabs |
 | `src/renderer/src/say.ts` | speech out loud (`utter`, `sayQueued`); the default output's name (`outputLabel`, `onOutput`: Out loud's Only on headphones, shared/speak.ts `personalOutput`) |
+| `src/renderer/src/earcon.ts` | Fn's and the talk key's sounds: Web Audio sines, a chime as it listens, a tick as it sends, a low one on a failure (Settings › Voice › Sounds: shared/types.ts earconsOn) |
 | `src/renderer/src/voice.ts` | Settings › Voice's cloud: recording, hold Fn, the text typed where the cursor was |
 | `src/renderer/src/UiKit.tsx` | Settings › Extensions › UI kit: every element with its sample, at each size, its JSON |
 | `src/renderer/src/Widgets.tsx` | the sidebar's widget grid, a widget's dialog, the sanitizer |

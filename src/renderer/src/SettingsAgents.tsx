@@ -292,7 +292,7 @@ function YourWords({ v, onChange }: { v: VoiceSettings; onChange: (v: VoiceSetti
   )
 }
 
-export function VoiceSection({ v, keyApi, onChange }: { v: VoiceSettings; keyApi: AiApi; onChange: (v: VoiceSettings) => void }) {
+export function VoiceSection({ v, keyApi, onChange, soundNone }: { v: VoiceSettings; keyApi: AiApi; onChange: (v: VoiceSettings) => void; soundNone?: boolean /* notifications' sound None: Sounds off unless turned on */ }) {
   const [has, setHas] = useState<boolean>()
   useEffect(() => void keyApi.state().then(st => setHas(st.key), () => {}), [])
   const cloud = v.engine === 'cloud' && v.on !== false // turned off before it was on by default: this Mac's until Cloud is picked again
@@ -440,6 +440,11 @@ export function VoiceSection({ v, keyApi, onChange }: { v: VoiceSettings; keyApi
             <div className="setting-box">
               <Switch className="switch-row" on={v.send === true} onChange={send => onChange({ ...v, send })}>
                 <Says title="Send as you stop talking" hint="Letting go of Fn sends what you said to the prompt box or the idle agent" />
+              </Switch>
+            </div>
+            <div className="setting-box">
+              <Switch className="switch-row" on={v.earcons ?? !soundNone} onChange={earcons => onChange({ ...v, earcons })}>
+                <Says title="Sounds" hint="A soft chime as Fn or the talk key starts listening, a tick as it sends, a low tone if the mic fails. Never in Quiet" />
               </Switch>
             </div>
             <div className="setting-box">

@@ -296,3 +296,7 @@
   guards.ts `dragOk` (inside root, never `/` or home as one; test/main-guards), a regular file, none of the data folder's
   own (only its `storage/`), then `webContents.startDrag` with the kind's icon (`app.getFileIcon`, cached by extension
   after its first drag; a generic document's meanwhile). A deleted file (`D`) and a kept link aren't draggable.
+- **Sounds** (`settings.voice.earcons`; shared/types.ts `earconsOn`: unset, on unless `notifySound` is `none`; never
+  in Quiet): earcon.ts' Web Audio sines, a rising 520→680 Hz chime as a recording starts, a 620 Hz tick as it's sent,
+  a falling low one when the mic fails. voice.ts' Fn and mic (from the view: its settings, `dnd.until`); the talk pill
+  by App's floats `earcons` (main's FloatOpts, the pill's `Talk.earcons`; none in a smoke run or each conversation turn).

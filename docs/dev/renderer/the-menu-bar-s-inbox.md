@@ -20,3 +20,9 @@ characters at most, the daemon's `send` to its tab: Laki's window isn't shown or
 What's typed survives the list being drawn again; a ResizeObserver keeps `ask-size` on the page's height. Its IPC is
 ask.html's (`ask-act`, `ask-open`, `ask-size`, `ask-close`) and these, each checked by
 `inboxSender` (its window, and `from(e, 'inbox')`: guards.ts `pageIs`); a choice goes through `answer`, as a card's.
+Four cards or more: a Filter field (`filterEl`, by title and words, kept across draws; `draw()` redraws from the last
+cards without main). Allow N safe: tray.ts `inboxOf` marks an ask `safe` when shared/ask.ts `bulkOk` passes (sandboxed
+as Needs you counts it) and it has its own time (`Ask.at`); with two or more, the button calls `inbox-allow-safe`:
+main takes the cards marked safe, reads the daemon's view (`state`) and answers each only while it still waits on that
+ask (`at`), `bulkOk` still passes and `bulkPick`'s plain yes (never a standing choice) is there, with its words
+(`answer`'s label); the rest stay, counted on the page.

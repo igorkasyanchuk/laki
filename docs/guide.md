@@ -1733,7 +1733,10 @@ cards on screen),
 then what's at work, then what just finished, each with *Reply* (a line to that agent, sent without bringing up Laki's
 window; a mic too with Settings › Voice › Cloud or Local Whisper), and a *New task…* box (the quick bar with what you typed).
 ↑ and ↓ pick a card (ringed in the accent): 1–9, E (*?*), R (*Reply*), ⏎ (*Open tab*) and Esc go to it. Over them,
-*Quiet*: *30m* or *1h* of Do not disturb, *End* while it's on. It closes as you click elsewhere or press Esc. A right click still opens the menu. Private workspaces stay out of it in Recording mode.
+*Quiet*: *30m* or *1h* of Do not disturb, *End* while it's on; with two plain permission asks or more, *Allow N safe*
+(the ones Needs you's *Allow all* would take: a plain yes, nothing risky, no secret, none outside its worktree unless
+it's sandboxed, never an *always* choice; each checked again as you click); with four cards or more, a *Filter* field
+(by name and words). It closes as you click elsewhere or press Esc. A right click still opens the menu. Private workspaces stay out of it in Recording mode.
 **Drop on the menu bar icon** (macOS): drag text, files or pictures onto Laki's mark (it gets a frame while you hold
 them over it) and let go: the quick bar opens with them, and nothing goes until you press ⏎. Text comes quoted (4,000
 characters at most, secrets masked); a picture comes in as a picture; a file inside one of your projects as its path
@@ -3355,7 +3358,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   back. *Keep the last transcripts* (on): your last 10, in memory only (gone when Laki quits or Recording mode is on);
   ⌥Fn, *Earlier* on the bar or the mic's menu lists them, to type one again where your cursor is, copy it or send it to
   another agent. Set System Settings › Keyboard › *Press 🌐 key to* to *Do Nothing*, so macOS doesn't
-  open its emoji picker or dictation as well (*Open Keyboard settings*). *Send as you stop talking* (off): letting go
+  open its emoji picker or dictation as well (*Open Keyboard settings*). *Sounds* (on, off when notifications' sound is
+  *None*): a soft chime as Fn or the talk key starts listening, a tick as it sends, a low tone if the mic fails; never
+  in Quiet. *Send as you stop talking* (off): letting go
   of Fn, or the mic's stop, sends it too: a prompt box's message (the new-workspace page, Laki AI, Send later, the
   Board's to-do), or an idle agent's prompt in its terminal; a shell, any other field, or an agent asking something
   just gets the text. *Word fixes*: names the model keeps getting wrong, a line each, what it writes → what you

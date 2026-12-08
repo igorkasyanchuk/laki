@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { earconsOn, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -899,7 +899,7 @@ export function App() {
       ...(aiOn(fs) && fs?.ai?.show !== false && { aiShow: true }), ...(aiOn(fs) && hasCap(view, 'ask.explain') && { explain: true }), ...((c => c && { flow: c })(flowChip(view?.flows))), at: fs?.floaterAt === 'notch' ? 'notch' : 'edge', ...(fs?.floaterFollow === true && { follow: true }), ...(fs?.islandOn && { islandOn: fs.islandOn }), ...(typeof fs?.notchWidth === 'number' && { notchWidth: fs.notchWidth }), ...(fs?.hideFloats === true && { hide: true }), ...((c => c && { cycle: c })(hc().hourCycle)) /* the cards' times (ask.ts) */,
       ...(talkOn && fs?.talkTo === 'ai' && aiOn(fs) && { talkAi: true }),
       ...(talkOn && fs?.voice?.selection === true && { selection: true }), ...(talkOn && fs?.voice?.talkEngine === 'mac' && { speech: fs.voice.locale || 'en-US' }),
-      ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !quietNow && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }),
+      ...(talkOn && fs?.voice?.answers === false && { noAnswers: true }), ...(talkOn && fs?.talkConvo === true && !fs?.recording && !quietNow && { talkConvo: true }) /* Q14: never in Quiet or Recording mode */, ...(talkOn && fs?.talkCards === true && { talkCards: true }), ...(talkOn && earconsOn(fs, quietNow) && { earcons: true }),
       ...(talkOn && fs?.talkHold === 'rightOption' && !fs?.recording && !quietNow && { hold: true }) /* Q15: never in Quiet or Recording mode */,
       ...(talkOn && aiOn(fs) && fs?.voice?.speak === 'short' && !fs?.recording && !quietNow && { speak: true }) /* never in Quiet or Recording mode */,
       ...(fs?.voice?.route !== false && { route: { projects: (view?.projects ?? []).filter(p => !p.kind).map(p => ({ id: p.id, name: p.name })),

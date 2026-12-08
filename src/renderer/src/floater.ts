@@ -20,6 +20,7 @@ import { personalOutput } from '../../shared/speak'
 import { HIDDEN, voiceFix } from '../../shared/types'
 import { outputLabel, utter, watchOutput } from './say'
 import { recordMic, wavB64 } from './voiceRec'
+import { earcon } from './earcon'
 
 // branch, agents, pr, lines: the card's more, as the sidebar's hover card has them; agent, at, ask, answer, took: the
 // island's cards and the reply window's (its agent, since when it needs you, its menu, its last answer, its turn's time)
@@ -116,7 +117,7 @@ type Bridge = {
 // Q14: an agent's finish or ask in a conversation (main's talk-note: convoNote's words, '' when not read out), the agents now
 type TalkNote = { tab: string; kind: 'done' | 'ask' | 'end'; text: string; list: TalkTab[] } // end: Quiet, Recording mode or the switch off
 type Note = { tab: string; kind: 'done' | 'ask'; text: string }
-type Talk = { convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
+type Talk = { earcons?: boolean /* Settings › Voice › Sounds (not in Quiet): earcon.ts */; convo?: boolean; list: TalkTab[]; to: string; ai?: boolean; colors: Colors; mic: string; smoke?: boolean; route?: RouteCfg; speech?: string; answers?: boolean; cards?: boolean /* Answer cards: an ask card on screen takes the words */; selection?: { label: string; head: string } } // answers: a spoken yes or no answers a waiting ask (Settings › Voice); selection (Q11): what main copied, its label and first line
 // a waiting one's ask (what a spoken yes or no answers) and held: its secret or plan (never answered from the pill)
 type TalkTab = RouteTab & { ask?: Ask; held?: boolean } // speech: the on-device engine's locale (main's Laki Speech), else Cloud
 // Q5: Route by first words, on: the projects (a new task in one), Laki AI's word and whether it's on, the word fixes,
@@ -975,6 +976,7 @@ function talkPage() {
   let convo: { turns: number; at: number; agent?: string; notes: Note[] } | undefined
   let engine: 'mac' | 'cloud' = 'cloud'
   let smokeRun = false
+  let ear = false // Settings › Voice › Sounds, not in Quiet: a chime as it listens, a tick as it sends
   const heardEl = box.querySelector<HTMLElement>('.t-heard')!
   const CONVO_HINT = 'Listening · the key, Esc or “stop” ends it'
   const after = (ms: number) => (clearTimeout(afterT), (afterT = setTimeout(() => (convo ? next() : close()), ms))) // a conversation goes on; a single message's pill goes
@@ -1118,6 +1120,7 @@ function talkPage() {
     else say(HINT)
     engine = c.speech ? 'mac' : 'cloud'
     smokeRun = !!c.smoke
+    ear = !!c.earcons && !c.smoke
     convo = c.convo ? { turns: 0, at: Date.now(), notes: [] } : undefined
     mic = !!convo
     heardEl.hidden = true
@@ -1134,6 +1137,7 @@ function talkPage() {
       } catch (e) {
         mic = false
         if (convo) convo = undefined
+        if (ear) earcon('error')
         return say(`Microphone: ${(e as Error).message}`, true)
       }
     if (stream && convo) watchOutput() // a label once the mic's allowed
@@ -1141,6 +1145,7 @@ function talkPage() {
     const over = phase === 'speak' // on headphones, listening as it speaks
     phase = over ? 'speak' : 'rec'
     box.classList.add('rec')
+    if (ear && !over && !convo) earcon('start') // a conversation's every turn: no chime each time
     if (!over) say(convo ? CONVO_HINT : HINT)
     let ep: Ep = {}
     let spoke: number | undefined // a conversation's: where this utterance's speech began (the silence before it isn't sent)
@@ -1357,6 +1362,7 @@ function talkPage() {
     const name = talkName(list, to, cfg?.projects.find(p => p.id === toProject)?.name)
     const r = await bridge?.talkSend(to, text, to && to !== TODO_TO ? undefined : toProject, withSel)
     phase = 'sent'
+    if (ear) earcon(r?.error ? 'error' : 'send')
     if (convo && !r?.error) (withSel = false), (selEl.hidden = true) // a conversation's selection goes with its first message only
     if (r?.error) {
       const copied = await navigator.clipboard?.writeText(text).then(() => true, () => false)

@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The menu bar's Inbox: *Allow N safe* answers the plain permission asks at once (never a risky or an always-allow one), and a *Filter* with four cards or more
+- Settings › Voice › *Sounds*: a soft chime as Fn or the talk key starts listening and a tick as it sends; never in Quiet
 - A shared MCP server's row in Settings shows whether it runs, its calls and failed ones, with *Restart*; one with no call in 30 minutes stops until the next
 - Usage › *Models*: each project's agents and models by how often their work passed the Done check on the first try, the retries it took, and what a merged PR cost
 - The rail shows icons only to start, narrower; Settings › Layout › Rail › *Labels* brings the words back

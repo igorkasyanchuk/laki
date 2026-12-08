@@ -4,7 +4,8 @@
 // in Laki to talk, let go to insert; the mic button starts and stops it the same way. The recorder is voiceRec.ts',
 // shared with the bubbles' Say it (floater.ts), which records the same way in the cloud
 import { useSyncExternalStore } from 'react'
-import { type TabView, type VoiceSettings, voiceRecords, type WorkspaceView } from '../../shared/types'
+import { earconsOn, type TabView, type VoiceSettings, voiceRecords, type WorkspaceView } from '../../shared/types'
+import { earcon } from './earcon'
 import { api, bridge } from './api'
 import { wsShown } from './text'
 import { levels, MIC, wavB64 } from './voiceRec'
@@ -14,7 +15,10 @@ let settings: VoiceSettings = {}
 let tabs: TabView[] = [] // which terminal's agent shows a menu (its ask): no typing into it
 let wss: WorkspaceView[] = [] // the history's Send to…: its agents by workspace
 // Recording mode, or Keep the last transcripts turned off: the history goes
-api.on(m => void (m.ev === 'state' && ((settings = m.view?.settings?.voice ?? {}), (tabs = m.view?.tabs ?? []), (wss = m.view?.workspaces ?? []), (m.view?.settings?.recording || settings.history === false) && forget(), fnAsk())))
+let soundNone = false // notifications' sound None: Sounds off unless turned on
+let quietTill = 0 // Do not disturb's end: no sound before it
+const ear = (k: Parameters<typeof earcon>[0]) => earconsOn({ voice: settings, ...(soundNone && { notifySound: 'none' }) }, quietTill > Date.now()) && earcon(k)
+api.on(m => void (m.ev === 'state' && ((settings = m.view?.settings?.voice ?? {}), (soundNone = m.view?.settings?.notifySound === 'none'), (quietTill = m.view?.dnd?.until ?? 0), (tabs = m.view?.tabs ?? []), (wss = m.view?.workspaces ?? []), (m.view?.settings?.recording || settings.history === false) && forget(), fnAsk())))
 export const cloudVoice = () => voiceRecords(settings) // Laki records (Cloud, or Local's Whisper); off: the mic is macOS dictation
 // Send as you stop talking (settings' send): where the text goes, it's sent too (insert, below)
 // ponytail: cloud only; macOS dictation's stop is macOS's, so its text is only typed
@@ -77,6 +81,7 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
   } catch (e) {
     if (dropped) return
     rec = null
+    ear('error')
     return say(`Microphone: ${(e as Error).message}`)
   }
   let meterOff = () => {}
@@ -102,11 +107,13 @@ export async function voiceStart(how: 'hold' | 'lock' | 'free' = 'free') {
       rec = null
       if (!send) return why ? say(why) : set({ phase: 'idle' })
       if (Date.now() - at < SHORT_MS) return say('Too short: hold Fn, or the mic, while you talk')
+      ear('send')
       set({ phase: 'writing' })
       void write(new Blob(chunks, { type: r.mimeType }), target, !only, force)
     }
     rec = { stop, at: target }
     r.start()
+    ear('start')
   } catch (e) {
     off()
     rec = null

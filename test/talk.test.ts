@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, FLAT, phoneCall, routeOf, type RouteTab, talkDefault, talkingOver, talkName, talkNext, talkShot, talkTime, type TalkTo, UTTER_END_MS } from '../src/shared/talk.ts'
 import { voicePrice } from '../src/shared/types.ts'
-import { voiceFix } from '../src/shared/types.ts'
+import { earconsOn, voiceFix } from '../src/shared/types.ts'
 
 const list: TalkTo[] = [
   { tab: 'a', name: 'checkout-flow', status: 'running' },
@@ -232,4 +232,13 @@ test("the phone's talk button: routeOf's pick as its call; nothing named, the ta
   assert.deepEqual(call('Old ask: yes', { answerOnly: true }), { method: 'send', params: { target: 't5', text: 'yes' }, to: 'old-ask' })
   for (const text of ['New task: add a field', 'Laki, hi there', 'Dark mode, darker']) assert.match((call(text, { answerOnly: true }) as { none: string }).none, /^Answer only/, text)
   assert.equal('none' in phoneCall({ target: { kind: 'default' }, rest: 'hm', how: '' }, { tabs: tabs }), true, 'nothing named, nothing waiting: asked who')
+})
+
+test("earconsOn: Fn's and the talk key's sounds on by default, off with notifications' sound None unless turned on, never in Quiet", () => {
+  assert.equal(earconsOn({}, false), true)
+  assert.equal(earconsOn(undefined, false), true)
+  assert.equal(earconsOn({ notifySound: 'none' }, false), false, 'sounds muted: off by default')
+  assert.equal(earconsOn({ notifySound: 'none', voice: { earcons: true } }, false), true, 'turned on: on')
+  assert.equal(earconsOn({ voice: { earcons: false } }, false), false)
+  assert.equal(earconsOn({ voice: { earcons: true } }, true), false, 'Quiet: never')
 })

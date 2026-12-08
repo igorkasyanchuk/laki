@@ -1,7 +1,7 @@
 // Q8: the menu bar icon's state, and its four pictures. Pure (no electron): main wraps a bitmap in a template image
 // (macOS tints it for a light or dark menu bar and for the highlight from its alpha alone: no color), test/tray.test.ts
 // draws all four to PNGs. The renderer works out the state from its view (stateOf) and sends it with the badge.
-import { askScope, optLabel } from './ask.ts'
+import { askScope, bulkOk, bulkPick, optLabel } from './ask.ts'
 import { counted, heard } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { DigestRow, TabView, TurnChanges, View } from './types.ts'
@@ -124,7 +124,9 @@ export function trayBitmap(state: TrayState, o: { quiet?: boolean; drop?: boolea
 // an ask's as the cards on screen have it: its Edit's or Write's diff, explain (a command's ?, Laki AI on), each standing
 // choice's scope (its words, whole: the card shows the rule and warns on a broad one)
 // at: the ask's own time (Ask.at): which ask a card is, as a tab asks one after another (an explanation is that ask's)
-export type InboxItem = { tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; at?: number }
+// safe: one Allow N safe may answer (shared/ask.ts bulkOk, as Needs you's Allow all: a plain yes … no, nothing risky, no
+// secret or plan, none outside its worktree unless it's sandboxed; with its time, so main knows it's the same ask)
+export type InboxItem = { tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; at?: number; safe?: true }
 export const INBOX_ASKS = 9
 export const INBOX_WORKING = 3
 export const INBOX_DONE = 3
@@ -136,7 +138,7 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: str
     .filter(t => t.status === 'waiting')
     .sort((a, b) => (a.needAt ?? 0) - (b.needAt ?? 0))
     .slice(0, INBOX_ASKS)
-    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.ask?.question || said(t.id) || 'Waiting for you').replace(/\s+/g, ' ').slice(0, 300), kind: 'ask', ...(t.ask?.options.length && { options: t.ask.options.slice(0, 9).map(o => (s => ({ n: o.n, label: o.label.slice(0, 80), ...(s && { scope: optLabel(t.ask!, o) }) }))(askScope(optLabel(t.ask!, o), t.preset))) }), ...(t.ask?.diff && { diff: t.ask.diff }), ...(explain && t.ask?.tool === 'Bash' && { explain: true }), ...(t.ask?.at && { at: t.ask.at }) }))
+    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.ask?.question || said(t.id) || 'Waiting for you').replace(/\s+/g, ' ').slice(0, 300), kind: 'ask', ...(t.ask?.options.length && { options: t.ask.options.slice(0, 9).map(o => (s => ({ n: o.n, label: o.label.slice(0, 80), ...(s && { scope: optLabel(t.ask!, o) }) }))(askScope(optLabel(t.ask!, o), t.preset))) }), ...(t.ask?.diff && { diff: t.ask.diff }), ...(explain && t.ask?.tool === 'Bash' && { explain: true }), ...(t.ask?.at && { at: t.ask.at }), ...(t.ask?.at && bulkOk(t, t.sandbox === true && t.perm !== 'bypassPermissions') && bulkPick(t.ask, true) && { safe: true as const }) }))
   const working = tabs
     .filter(t => t.status === 'running')
     .slice(0, INBOX_WORKING)
@@ -164,7 +166,7 @@ export function inboxCards(items: unknown, was: Card[] = []): Card[] {
     if (!i || typeof i !== 'object' || typeof i.tab !== 'string') return []
     const ask = i.kind === 'ask'
     const actions = ask && Array.isArray(i.options) ? i.options.slice(0, 9).filter((o: { n?: unknown; label?: unknown }) => Number.isInteger(o?.n) && typeof o.label === 'string').map((o: { n: number; label: string; scope?: unknown }) => ({ text: o.label.slice(0, 80), n: o.n, label: o.label, ...(typeof o.scope === 'string' && o.scope && { scope: o.scope.slice(0, 600) }) })) : []
-    const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : i.kind === 'done' ? 'ok' : 'info', ...(i.kind === 'done' && { reply: true }), at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...((ask || i.kind === 'done') && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }) }
+    const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : i.kind === 'done' ? 'ok' : 'info', ...(i.kind === 'done' && { reply: true }), at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...((ask || i.kind === 'done') && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }), ...(ask && Number.isFinite(i.at) && i.safe === true && { safe: true }) }
     const old = c.explain && c.askAt ? was.find(x => x.key === c.key && x.askAt === c.askAt && x.said) : undefined // the same ask's, a ? under way too: its answer finds it (ask-explain)
     return [old ? { ...c, said: old.said } : c]
   })

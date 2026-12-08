@@ -220,6 +220,27 @@ test("inboxOf: an ask as the cards on screen have it: an Edit's diff, a command'
   assert.equal(inboxOf(view(tabs, ws))[1].explain, undefined, 'Laki AI off: no ?')
 })
 
+test('inboxOf and inboxCards: Allow N safe marks only the plain permission asks bulkOk passes, by their own time', () => {
+  const yn = [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }]
+  const tabs = [
+    tab({ id: 'ok', status: 'waiting', needAt: 1, ask: { options: yn, at: 5, tool: 'Bash', what: 'npm test' } }),
+    tab({ id: 'risky', status: 'waiting', needAt: 2, ask: { options: yn, at: 5, tool: 'Bash', what: 'rm -rf /' } }),
+    tab({ id: 'always', status: 'waiting', needAt: 3, ask: { options: [{ n: 1, label: "Yes, and don't ask again for: npm *" }, { n: 2, label: 'No' }], at: 5, tool: 'Bash', what: 'npm test' } }),
+    tab({ id: 'secret', status: 'waiting', needAt: 4, secret: { id: 's', label: 'KEY' }, ask: { options: yn, at: 5, tool: 'Bash', what: 'npm test' } }),
+    tab({ id: 'outside', status: 'waiting', needAt: 5, ask: { options: yn, at: 5, tool: 'Edit', what: '/etc/hosts' } }),
+    tab({ id: 'boxed', status: 'waiting', needAt: 6, sandbox: true, ask: { options: yn, at: 5, tool: 'Edit', what: '/etc/hosts' } }),
+    tab({ id: 'untimed', status: 'waiting', needAt: 7, ask: { options: yn, tool: 'Bash', what: 'npm test' } }),
+    tab({ id: 'cut', status: 'waiting', needAt: 8, ask: { options: yn, at: 5, tool: 'Bash', what: 'npm run a very long one…' } }),
+    tab({ id: 'nomenu', status: 'waiting', needAt: 9, ask: { options: [], at: 5, tool: 'Bash', what: 'npm test' } }),
+  ]
+  const l = inboxOf(view(tabs))
+  assert.deepEqual(l.filter(i => i.safe).map(i => i.tab), ['ok', 'boxed'], 'never risky, a standing choice, a secret, outside its worktree unsandboxed, an untimed, a cut one or one with no yes to send')
+  const cards = inboxCards(l)
+  assert.deepEqual(cards.filter(c => c.safe).map(c => c.tab), ['ok', 'boxed'])
+  assert.equal(inboxCards([{ tab: 'x', kind: 'ask', title: 'X', body: '', safe: true }])[0].safe, undefined, 'none without its time: main could not tell it the same ask')
+  assert.equal(inboxCards([{ tab: 'x', kind: 'done', title: 'X', body: '', at: 1, safe: true }])[0].safe, undefined, 'an ask only')
+})
+
 test("quietUntil: today's time within a day; past it, the day too (laki quiet on's week)", async () => {
   const { quietUntil, hhmm } = await import('../src/shared/tray.ts')
   const now = Date.UTC(2026, 11, 1, 12)

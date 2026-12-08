@@ -9,6 +9,7 @@ import { floatOpts, floats, guardFloat, talkW } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { cardPick } from '../shared/talk.ts'
 import { inboxCards } from '../shared/tray.ts'
+import { bulkOk, bulkPick } from '../shared/ask.ts'
 import { from, fromApp, isMore, mac, notifyLog, openLink, pageURL, quickWin, show, win } from './index.ts'
 import { tray } from './menu.ts'
 
@@ -75,7 +76,7 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
 // no focus taken, a click lands at once), stacked, the newest on top. key: one per tab (its ask, its finish: the newer
 // replaces it), else its own. An ask stays until it's answered there or anywhere else (asking: the tabs still
 // waiting), any card until it's opened or closed (×, Close all)
-export type Card = { key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
+export type Card = { key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: NoteAction[]; error?: string; explain?: boolean; said?: Said; askAt?: number /* the Inbox's: which ask (an explanation is its own) */; reply?: boolean /* the Inbox's finished one: a quick reply */; safe?: boolean /* the Inbox's: one Allow N safe may answer (tray.ts inboxOf) */; heard?: Heard } // explain: a command ask's ?; said: what Laki AI made of it (ask-explain)
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
 const CARD_W = 380
 export let cards: Card[] = []
@@ -172,6 +173,22 @@ ipcMain.handle('inbox-voice', async (e, audio: unknown) => {
   if (!inboxSender(e) || floats.cloudVoice !== true) return { error: 'Enable Cloud or Local Whisper in Settings › Voice' }
   if (typeof audio !== 'string' || !audio || audio.length > 25_000_000) return { error: 'no recording' }
   return rpc<{ text: string }>('voiceText', { audio }).catch((err: Error) => ({ error: err.message }))
+})
+// Allow N safe: each card marked safe, checked again against the daemon's view now (still waiting on the same ask, bulkOk
+// still: never a standing or broad choice, a risky command, a secret or a plan) and answered with its plain yes
+// (bulkPick, its words with it: refused if the menu changed); the others left as they are, counted
+ipcMain.handle('inbox-allow-safe', async e => {
+  if (!inboxSender(e)) return { allowed: 0, left: 0 }
+  const want = inboxList.filter(c => c.ask && c.safe && c.askAt !== undefined)
+  const tabs = new Map(((await rpc('state').catch(() => undefined))?.tabs ?? []).map(t => [t.id, t]))
+  let allowed = 0
+  for (const c of want) {
+    const t = tabs.get(c.tab)
+    const pick = t?.ask && t.ask.at === c.askAt && bulkOk(t, t.sandbox === true && t.perm !== 'bypassPermissions') ? bulkPick(t.ask, true) : undefined
+    if (pick) await rpc('answer', { tab: c.tab, n: pick.n, label: pick.label }).then(() => (allowed++, (inboxList = inboxList.filter(x => x !== c))), () => {})
+  }
+  sendInbox()
+  return { allowed, left: want.length - allowed }
 })
 // New task…: the quick bar with what was typed
 ipcMain.on('inbox-new', (e, text: unknown) => inboxSender(e) && (inboxHide(), quickWin(str(text, 20000).trim() || undefined)))

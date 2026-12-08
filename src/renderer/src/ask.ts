@@ -6,14 +6,16 @@
 // ?window=inbox: the menu bar's Inbox (main's inboxOpen): the same cards under the tray, no ×, then New task… (the
 // quick bar with what's typed) and its Today line (what agents cost today, a click: the Usage page); Esc closes it,
 // nothing waiting says so. Over them Quiet (Do not disturb: 30m, 1h, End); a finished one's Reply: a line to its agent
-// sent from here (Laki's window left as it is), with a mic when Settings › Voice is Cloud; its height follows what's in it
+// sent from here (Laki's window left as it is), with a mic when Settings › Voice is Cloud; its height follows what's in it.
+// Four cards or more: a Filter field (by title and words, kept as the list is drawn again); two safe asks or more (tray.ts
+// inboxOf: shared/ask.ts bulkOk): Allow N safe, main checking each again (cards.ts inbox-allow-safe)
 import { imgsAsLinks, lineBreaks, markdownHtml } from '../../shared/markdown'
 import { askScope } from '../../shared/ask'
 import { recordMic, wavB64 } from './voiceRec'
 import { clock, clockPrefs } from './clock' // the app's hour cycle comes with the cards
 type Action = { text: string; scope?: string } // scope: a standing permission's choice in full (askScope): its rule drawn whole
 type Said = 'loading' | { err: string } | { does: string; outside: boolean; undo: string; cut?: boolean }
-type Card = { reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
+type Card = { safe?: boolean; reply?: boolean; key: string; tab: string; ask: boolean; tone: 'ask' | 'ok' | 'bad' | 'info' | 'alert'; at: number; title: string; body: string; diff?: string; origin?: string; actions: Action[]; error?: string; explain?: boolean; said?: Said; heard?: { said: string; pick?: string; refuse?: string; none?: boolean } }
 type Bridge = {
   ask: {
     onCards(cb: (cards: Card[], colors: Record<string, string>, sum?: Sum, cycle?: string) => void): void
@@ -28,6 +30,7 @@ type Bridge = {
     quiet(minutes: number): void
     reply(key: string, text: string): Promise<{ error?: string }>
     voiceText(audio: string): Promise<{ text?: string; error?: string }>
+    allowSafe(): Promise<{ allowed: number; left: number }>
   }
 }
 type Sum = { today?: string; quiet?: { until: number; open?: boolean }; voice?: boolean }
@@ -71,6 +74,27 @@ function quietEl(q?: Sum['quiet']) {
   const btn = (text: string, m: number, tip: string) => Object.assign(el('button', text, 'q-btn') as HTMLButtonElement, { type: 'button', title: tip, onclick: () => bridge?.quiet(m) })
   row.append(el('span', on ? (q.open ? 'Quiet' : `Quiet until ${clock(q.until)}`) : 'Quiet', `q-label${on ? ' on' : ''}`))
   row.append(...(on ? [btn('End', 0, 'Notifications again')] : [btn('30m', 30, 'No notifications for 30 minutes'), btn('1h', 60, 'No notifications for an hour')]))
+  return row
+}
+// the Inbox's Filter (four cards or more) and Allow N safe, with what the last one left
+let filter = ''
+let safeNote = '' // the last Allow N safe's: shown 8 s, the button gone or not
+let noteT: ReturnType<typeof setTimeout> | undefined
+const FILTER_AT = 4
+const matches = (c: Card) => !filter.trim() || `${c.title} ${c.body}`.toLowerCase().includes(filter.trim().toLowerCase())
+function filterEl() {
+  const i = Object.assign(el('input', '', 'inbox-filter') as HTMLInputElement, { placeholder: 'Filter', ariaLabel: 'Filter', value: filter, type: 'search' })
+  i.oninput = () => ((filter = i.value), draw())
+  return i
+}
+function safeEl(n: number) {
+  const row = el('div', '', 'safe-row')
+  const b = Object.assign(el('button', `Allow ${n} safe`, 'q-btn safe') as HTMLButtonElement, { type: 'button', title: 'Allow the plain permission asks: none risky, none outside its worktree, never an always-allow; each checked again first' })
+  b.onclick = () => {
+    b.disabled = true
+    void bridge?.allowSafe().then(r => ((safeNote = r.left ? `Allowed ${r.allowed}; ${r.left} ask${r.left === 1 ? 's' : ''} something else now` : ''), clearTimeout(noteT), (noteT = setTimeout(() => ((safeNote = ''), draw()), 8000)), draw()), () => (b.disabled = false))
+  }
+  row.append(...(n >= 2 ? [b] : []), ...(safeNote ? [el('span', safeNote, 'safe-note')] : []))
   return row
 }
 // a finished one's Reply: the card it's open on, what's typed (kept as the list is drawn again), the mic while it records
@@ -243,27 +267,41 @@ function cardEl(c: Card, voice = false) {
   return box
 }
 
+let all: Card[] = []
+let sumNow: Sum | undefined
 bridge?.onCards((cards, colors, sum, cycle) => {
   clockPrefs({ sys: cycle }) // Settings › Time, else the Mac's (App.tsx' floats)
   for (const [k, v] of Object.entries(colors ?? {})) if (/^[a-z]+$/.test(k) && typeof v === 'string') document.documentElement.style.setProperty(`--${k}`, v)
   // T25: a light theme's cards lifted as light-mode floats are (ask.html [data-light]: a hairline and two soft drops)
   ;(hex => hex && document.documentElement.toggleAttribute('data-light', (n => 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150)(parseInt(hex, 16))))(/^#([0-9a-f]{6})$/i.exec(String(colors?.bg ?? ''))?.[1])
-  shown = cards
+  ;[all, sumNow] = [cards, sum]
+  draw()
+})
+function draw() {
+  const [cards, sum] = [all, sumNow]
+  if (!bridge) return
+  const filtering = inbox && cards.length >= FILTER_AT
+  if (!filtering) filter = ''
+  shown = filtering ? cards.filter(matches) : cards
+  const safe = inbox ? cards.filter(c => c.ask && c.safe).length : 0
   voiceOn = !!sum?.voice
-  const all = el('div', '', 'all')
+  const closeAll = el('div', '', 'all')
   const shut = el('button', `Close all ${cards.length}`, 'open')
   shut.onclick = () => bridge.closeAll()
-  all.append(shut)
+  closeAll.append(shut)
   const typing = document.activeElement?.closest('.reply') // a reply being typed: its focus kept as the list is drawn again
+  const finding = document.activeElement?.classList.contains('inbox-filter') // the filter's too
   if (!cards.some(c => c.key === replying && c.reply)) (replying = replyText = ''), recDrop() // it's at work again, or gone
-  document.body.replaceChildren(...(inbox ? [quietEl(sum?.quiet)] : []), ...(cards.length > 1 && !inbox ? [all] : []), ...cards.map(c => cardEl(c, !!sum?.voice)), ...(inbox ? [...(cards.length ? [] : [el('div', 'Nothing waits on you', 'empty')]), newTask(), ...(sum?.today ? [todayEl(sum.today)] : [])] : []))
+  const empty = cards.length ? (shown.length ? [] : [el('div', `None matches “${filter.trim()}”`, 'empty')]) : [el('div', 'Nothing waits on you', 'empty')]
+  document.body.replaceChildren(...(inbox ? [quietEl(sum?.quiet), ...(safe >= 2 || safeNote ? [safeEl(safe)] : []), ...(filtering ? [filterEl()] : [])] : []), ...(cards.length > 1 && !inbox ? [closeAll] : []), ...shown.map(c => cardEl(c, !!sum?.voice)), ...(inbox ? [...empty, newTask(), ...(sum?.today ? [todayEl(sum.today)] : [])] : []))
   if (typing) document.querySelector<HTMLInputElement>('.reply input')?.focus()
+  if (finding) (i => i && (i.focus(), i.setSelectionRange(i.value.length, i.value.length)))(document.querySelector<HTMLInputElement>('.inbox-filter'))
   mark()
   const now = new Set(cards.map(id))
   for (const c of now) seen.add(c)
   for (const t of seen) if (!now.has(t)) seen.delete(t)
   bridge.size(document.body.scrollHeight) // now: a hidden window gets no animation frames
-})
+}
 // a Reply opened, a note under it: the popover fits (a ResizeObserver wouldn't see it: the body is as tall as the window)
 if (inbox) new MutationObserver(() => bridge?.size(document.body.scrollHeight)).observe(document.body, { childList: true, subtree: true, characterData: true })
 

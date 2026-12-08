@@ -3185,7 +3185,7 @@ export function SettingsPage(p: {
             </>
           )}
           {sec === 'ai' && p.ai && <AiSection tgAi={s.tgAi} onTgAi={tgAi => set({ tgAi })} api={p.ai} ai={s.ai ?? {}} glow={s.aiGlow !== false} onGlow={aiGlow => set({ aiGlow })} next={s.nextPrompt === true} onNext={nextPrompt => set({ nextPrompt })} presets={presets} onChange={ai => set({ ai })} endpoint={s.aiEndpoint} onEndpoint={aiEndpoint => set({ aiEndpoint })} imageDays={s.imageDays} onImageDays={imageDays => set({ imageDays })} />}
-          {sec === 'voice' && p.ai && <VoiceSection v={s.voice ?? {}} keyApi={p.ai} onChange={voice => set({ voice })} />}
+          {sec === 'voice' && p.ai && <VoiceSection v={s.voice ?? {}} keyApi={p.ai} soundNone={s.notifySound === 'none'} onChange={voice => set({ voice })} />}
           {sec === 'voice' && bridge?.talkKey && (
             <Group title="Talk key">
               <TalkEngine v={s.voice ?? {}} onChange={voice => set({ voice })} />

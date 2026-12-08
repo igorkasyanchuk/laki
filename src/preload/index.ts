@@ -211,6 +211,7 @@ contextBridge.exposeInMainWorld('laki', {
     quiet: (minutes: number) => ipcRenderer.send('inbox-quiet', minutes), // its Quiet: 30, 60 minutes, End (0)
     reply: (key: string, text: string): Promise<{ error?: string }> => ipcRenderer.invoke('inbox-reply', key, text), // a finished one's quick reply, Laki's window left as it is
     voiceText: (audio: string): Promise<{ text?: string; error?: string }> => ipcRenderer.invoke('inbox-voice', audio), // its mic (Settings › Voice: Cloud)
+    allowSafe: (): Promise<{ allowed: number; left: number }> => ipcRenderer.invoke('inbox-allow-safe'), // its Allow N safe (main checks each again)
   },
   // the screenshot's editor window (annotate.html): the picture in, the drawn one and a note out
   annotate: {
