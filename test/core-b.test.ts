@@ -662,6 +662,13 @@ test('the agent browser: ops and urls checked, an answer, a screenshot, failures
   // the page gets a copy in Laki's data folder: the file swapped for a link after (to one a sandbox won't read) changes nothing
   const copy = asked.at(-1).files[0]
   assert.deepEqual([asked.at(-1).op, copy.startsWith(realpathSync(join(rig.data, 'uploads')) + '/') || copy.startsWith(join(rig.data, 'uploads') + '/'), copy.endsWith('/avatar.png'), readFileSync(copy, 'utf8'), up.uploaded], ['upload', true, true, 'png!', ['avatar.png']])
+  // a file past one 64 KB chunk: every byte, the copy only yours to read
+  const big = Buffer.from(Array.from({ length: 200_000 }, (_, i) => (i * 7919) % 251))
+  writeFileSync(join(ws.path, 'big.bin'), big)
+  await rig.rpc('browse', { ws: ws.id, op: 'upload', selector: 'input[type=file]', files: ['big.bin'] })
+  const bigCopy = asked.at(-1).files[0]
+  assert.ok(readFileSync(bigCopy).equals(big), 'copied whole')
+  assert.equal(statSync(bigCopy).mode & 0o777, 0o600)
   await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'upload', files: ['avatar.png'] }), /onto which <input type=file>/)
   await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'upload', selector: '#f', files: [] }), /which files\? 1 to 20/)
   await assert.rejects(rig.rpc('browse', { ws: ws.id, op: 'upload', selector: '#f', files: ['nope.png'] }), /nope\.png: no such file/)

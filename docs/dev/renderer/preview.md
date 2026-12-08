@@ -75,8 +75,11 @@ emulated, as a hidden window has none): `Input.dispatchMouseEvent` to the elemen
 are tested in `test/units-more.test.ts`.
 upload (#2): files.ts `uploadFiles` first (no SSH host or codespace, no home-folder project; 1 to 20 paths, each resolved
 against the worktree, then `realpath`: inside the worktree's or its storage's real path, a file, `FILE_MAX` at most, so
-a symlink out is refused), then a copy of each (opened `O_NOFOLLOW`) in `<data>/uploads`, kept a day, to main: Chromium
-reads a picked file only when the page does, outside any sandbox, so the path itself, swapped later for a link to a file
-the agent's sandbox won't read, would hand that over. Main checks the selector is an `input[type=file]`, enabled,
+a symlink out is refused), then a copy of each (opened `O_NOFOLLOW | O_NONBLOCK`, copied from that fd 64 KB at a time
+into a `0600` file made with `wx`, never whole in memory; past `FILE_MAX` meanwhile: refused, no half copy) in
+`<data>/uploads`, kept a day, to main: Chromium reads a picked file only when the page does, outside any sandbox, so the
+path itself, swapped later for a link to a file the agent's sandbox won't read, would hand that over. Main checks each
+path again (guards.ts `uploadsOk`: a regular file whose real path is inside its own `dataDir()/uploads`, tested in
+`test/main-guards.test.ts`), then the selector is an `input[type=file]`, enabled,
 `multiple` for more than one, then `DOM.setFileInputFiles` on it (by `objectId`, through `cdp`), and answers the names
 the input then holds (`BrowseDid.uploaded`). The page sees real `input` and `change` events.

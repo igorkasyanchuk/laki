@@ -3,7 +3,7 @@
 
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { closeSync, constants, copyFileSync, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, copyFileSync, type Dirent, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { lstat, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
@@ -1277,7 +1277,20 @@ export function uploadFiles(ws: Workspace, files: unknown, selector?: string): s
       if (!st.isFile()) throw new Error(`browser upload: ${f} isn't a file`)
       if (st.size > FILE_MAX) throw new Error(`browser upload: ${f} is over 25 MB`)
       const to = join(mkdtempSync(join(upDir(), 'u-')), basename(real))
-      writeFileSync(to, readFileSync(fd), { mode: 0o600 })
+      // from the fd opened above, 64 KB at a time (never the whole file in memory); one grown past FILE_MAX since: refused
+      const out = openSync(to, 'wx', 0o600)
+      try {
+        const buf = Buffer.allocUnsafe(64 << 10)
+        for (let n = 0, all = 0; (n = readSync(fd, buf, 0, buf.length, null)) > 0; ) {
+          if ((all += n) > FILE_MAX) throw new Error(`browser upload: ${f} is over 25 MB`)
+          writeSync(out, buf, 0, n)
+        }
+      } catch (e) {
+        rmSync(dirname(to), { recursive: true, force: true }) // no half copy left
+        throw e
+      } finally {
+        closeSync(out)
+      }
       return to
     } finally {
       closeSync(fd)

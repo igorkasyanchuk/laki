@@ -3,7 +3,9 @@
 // screenshot…) through the Chrome DevTools Protocol, each one's errors, blocked loads and the changes it caused, each
 // tab's console and requests (#4: console, network); the
 // app window only asks (browse), the daemon's call through it
-import { AGENT_BROWSER, local } from './guards.ts'
+import { AGENT_BROWSER, local, uploadsOk } from './guards.ts'
+import { dataDir } from '../shared/conn.ts'
+import { join } from 'node:path'
 import { type BrowseDid, keyEvent, pageChanges, urlIs } from '../shared/types.ts'
 import { FACTS, type GateMode, RISKY, riskOf } from '../shared/browserRisk.ts'
 import type { ConsoleLine, NetDetail, NetEntry } from '../shared/pageLog.ts'
@@ -185,7 +187,8 @@ async function browseOp(entry: AgentWin, r: Browse) {
   let uploaded: string[] | undefined
   if (r.op === 'upload') {
     // files on an <input type=file>, as a picked file is: the DevTools protocol's DOM.setFileInputFiles (Chromium fires
-    // input and change, as for a pick); the names it holds after, to say
+    // input and change, as for a pick); the names it holds after, to say. Only the daemon's copies in <data>/uploads
+    const files = uploadsOk(r.files, join(dataDir(), 'uploads'))
     const send = await cdp(wc)
     const fileInput = String((sel: string, n: number) => {
       const el = document.querySelector(sel)
@@ -195,11 +198,11 @@ async function browseOp(entry: AgentWin, r: Browse) {
       el.scrollIntoView({ block: 'center' })
       return el
     })
-    const got = (await send('Runtime.evaluate', { expression: pageJs(fileInput, r.selector ?? '', r.files?.length ?? 0) })) as { result: { value?: unknown; objectId?: string }; exceptionDetails?: { text?: string } }
+    const got = (await send('Runtime.evaluate', { expression: pageJs(fileInput, r.selector ?? '', files.length) })) as { result: { value?: unknown; objectId?: string }; exceptionDetails?: { text?: string } }
     if (typeof got.result.value === 'string') throw new Error(got.result.value)
     if (!got.result.objectId) throw new Error(`browser upload: ${got.exceptionDetails?.text ?? 'the page answered nothing'}`)
     try {
-      await send('DOM.setFileInputFiles', { files: r.files ?? [], objectId: got.result.objectId })
+      await send('DOM.setFileInputFiles', { files, objectId: got.result.objectId })
       uploaded = ((await send('Runtime.callFunctionOn', { objectId: got.result.objectId, functionDeclaration: 'function () { return [...this.files].map(f => f.name) }', returnByValue: true })) as { result: { value?: string[] } }).result.value ?? []
     } finally {
       await send('Runtime.releaseObject', { objectId: got.result.objectId }).catch(() => {})

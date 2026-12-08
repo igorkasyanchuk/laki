@@ -1,8 +1,10 @@
 // E3: Electron main's checks (src/main/guards.ts), on plain node: who may send IPC, which URLs get through
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { backAsk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
+import { backAsk, uploadsOk, titleOf, appFile, chooseWindow, linkTarget, appPage, BROWSER, confirmAsk, dockAgents, dockMenu, dragOk, recentOk, showAtLaunch, externalOf, fromApp, handoffUrl, fromTokenPage, local, MENU_DEPTH, MENU_ITEMS, menuModelOk, pageIs, PREVIEW, tokenPage, webviewOk } from '../src/main/guards.ts'
 
 test('main guards: only the app window’s main frame on the app’s own page is the app', () => {
   const page = 'app://laki/index.html'
@@ -253,4 +255,26 @@ test("chooseWindow: the window showing it, else the one in front last, else the 
   assert.deepEqual(linkTarget('laki://ws/w1/'), { ws: 'w1' })
   assert.deepEqual(linkTarget('laki://board'), {})
   assert.deepEqual(linkTarget('laki://ws/%E0%A4'), {}, 'a bad escape: none')
+})
+
+test("uploadsOk: only regular files whose real path is inside Laki's uploads folder reach the page", t => {
+  const top = mkdtempSync(join(tmpdir(), 'laki-up-'))
+  t.after(() => rmSync(top, { recursive: true, force: true }))
+  const root = join(top, 'uploads')
+  mkdirSync(join(root, 'u-1'), { recursive: true })
+  writeFileSync(join(root, 'u-1', 'a.png'), 'png')
+  writeFileSync(join(top, 'secret.txt'), 'x')
+  symlinkSync(join(top, 'secret.txt'), join(root, 'u-1', 'link.txt'))
+  assert.deepEqual(uploadsOk([join(root, 'u-1', 'a.png')], root), [realpathSync(join(root, 'u-1', 'a.png'))])
+  for (const [f, why] of [
+    [join(top, 'secret.txt'), 'outside'],
+    [join(root, 'u-1', 'link.txt'), 'a link out'],
+    [join(root, 'u-1', '..', '..', 'secret.txt'), 'dot-dots out'],
+    ['u-1/a.png', 'relative'],
+    ['', 'empty'],
+    [join(root, 'u-1', 'none.png'), 'not there'],
+  ] as const) assert.throws(() => uploadsOk([f], root), /isn't one of Laki's upload copies/, why)
+  assert.throws(() => uploadsOk([join(root, 'u-1')], root), /isn't a file/, 'a folder')
+  assert.throws(() => uploadsOk([], root), /which files/)
+  assert.throws(() => uploadsOk([join(root, 'u-1', 'a.png')], join(top, 'gone')), /uploads folder isn't there/)
 })

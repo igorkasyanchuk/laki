@@ -1,5 +1,6 @@
 // Electron main's checks, pure (no electron import, so test/main-guards.test.ts runs them on plain node): who sent an
 // IPC message (fromApp, from), and the URLs main lets through (open-external, the webviews, the agent browser)
+import { realpathSync, statSync } from 'node:fs'
 import { confirmKnown } from '../shared/confirm.ts'
 export { titleOf } from '../shared/title.ts' // a window's title, cleaned (the bridge's title)
 
@@ -48,6 +49,27 @@ export const pageIs = (url: string | undefined, page: string) => !!url && URL.ca
 // workspace's folder, its storage folder), never a root itself, '/' or home as a root
 export const dragOk = (real: string, roots: string[], home: string) =>
   real.startsWith('/') && !real.includes('\0') && roots.some(r => r.startsWith('/') && r !== '/' && r.replace(/\/+$/, '') !== home.replace(/\/+$/, '') && real.startsWith(`${r.replace(/\/+$/, '')}/`))
+
+// the agent browser's upload: each path the daemon handed (files.ts uploadFiles' copies) a regular file whose real path
+// is inside root (<data>/uploads), checked again here before Chromium reads it; its real path
+export function uploadsOk(files: unknown, root: string): string[] {
+  if (!Array.isArray(files) || !files.length) throw new Error('browser upload: which files?')
+  const real = (p: string) => {
+    try {
+      return realpathSync(p)
+    } catch {
+      return ''
+    }
+  }
+  const top = real(root)
+  if (!top || top === '/') throw new Error("browser upload: Laki's uploads folder isn't there")
+  return files.map(f => {
+    const at = typeof f === 'string' && f.trim() && !f.includes('\0') && f.startsWith('/') ? real(f) : ''
+    if (!at || !at.startsWith(`${top}/`)) throw new Error(`browser upload: ${String(f) || '(none)'} isn't one of Laki's upload copies`)
+    if (!statSync(at).isFile()) throw new Error(`browser upload: ${f} isn't a file`)
+    return at
+  })
+}
 
 // this Mac's localhost over http, no userinfo (http://localhost@evil.example is evil.example's), any port
 export const local = (u: string) => /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(u)
