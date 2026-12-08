@@ -334,6 +334,7 @@ export function QuickWindow() {
         save={(data, ext) => api.call<string>('imageSave', { data, ext, ws: keepWs })}
         saveFile={(data, name) => api.call<string>('fileSave', { data, name, ws: keepWs })}
         artifacts={hasCap(view, 'artifact.pick') ? () => api.call<ArtPick[]>('artifactPick', { ws: keepWs }) : undefined}
+        local={!view?.workspaces.find(w => w.id === keepWs)?.host}
         onBusy={setSaving}
         onSubmit={send}
         enter

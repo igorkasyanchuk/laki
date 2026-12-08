@@ -20,7 +20,7 @@ import { cloudVoice, fnOn, historyOpen, useHistory, useLevel, useVoice, voiceAga
 // what an extension's action gives a prompt box: its insert at the cursor, its files attached
 export type Inserted = { text: string; files?: ActionFile[] }
 export type Inserts = { label: string; sub?: string; run: () => Promise<Inserted | undefined> }[] // a box's Insert menu: extensions' actions (show prompt)
-export type Img = { path: string; url?: string; size?: number; text?: string } // saved file, and a data: URL for an image's thumbnail (none: another file, a chip; size: its bytes; text: a long paste's, #10)
+export type Img = { path: string; url?: string; size?: number; text?: string; far?: true } // far: too big to attach, its own path (keepFile's local); saved file, and a data: URL for an image's thumbnail (none: another file, a chip; size: its bytes; text: a long paste's, #10)
 
 // a Laki AI composer's unsent text and pasted images, per chat (laki.aiDrafts, by key; images as their paths, shown again
 // through aiImage, one no longer kept left out): back as the chat opens again, after a restart too, until sent or emptied
@@ -62,8 +62,8 @@ export { linesOf, longPaste, pastedFile, plainKey } from './paste'
 
 // an attached file (fileSave's: <data>/files/<id>/<its name>): its icon, name and size, and its ✕ where it can go; a
 // long paste's its lines, a click shows and edits it (onOpen)
-export const FileChip = ({ path, size, lines, onOpen, onRemove }: { path: string; size?: number; lines?: number; onOpen?: () => void; onRemove?: () => void }) => (
-  <span className="prompt-file" data-tip={onOpen ? `${path} · click: read or edit it` : path}>
+export const FileChip = ({ path, size, lines, far, onOpen, onRemove }: { path: string; size?: number; lines?: number; far?: boolean; onOpen?: () => void; onRemove?: () => void }) => (
+  <span className="prompt-file" data-tip={onOpen ? `${path} · click: read or edit it` : far ? `${path} · too big to attach: the agent reads it where it is` : path}>
     <Icon name="file" size={13} />
     {onOpen ? (
       <button type="button" className="link prompt-file-name" onClick={onOpen}>
@@ -93,10 +93,15 @@ const read = (f: File) =>
   })
 
 // a pasted or dropped file to the daemon: an image (EXT) through save (imageSave), any other (HEIC, SVG too) through
-// saveFile (fileSave), else refused; too big, refused before it's read (past the socket's maxPayload the connection drops)
-export async function keepFile(f: File, save: (base64: string, ext: string) => Promise<string>, saveFile?: (base64: string, name: string) => Promise<string>) {
+// saveFile (fileSave), else refused; too big, refused before it's read (past the socket's maxPayload the connection drops).
+// local (the agent on this Mac): one too big goes as its own path (a file picked or dropped: the app's pathOf), read
+// where it is, never copied; a pasted one has none, nor does a phone's page (no bridge): refused as before
+export async function keepFile(f: File, save: (base64: string, ext: string) => Promise<string>, saveFile?: (base64: string, name: string) => Promise<string>, local = false): Promise<{ path: string; url?: string; far?: true }> {
   const ext = EXT[f.type]
-  const no = !ext && !saveFile ? 'PNG, JPEG, GIF or WebP only' : f.size > (ext ? 20 << 20 : FILE_MAX) ? `over ${ext ? 20 : 25} MB` : ''
+  const big = f.size > (ext ? 20 << 20 : FILE_MAX)
+  const at = big && local && (ext || saveFile) ? bridge?.pathOf?.(f) : undefined
+  if (at) return { path: at, far: true }
+  const no = !ext && !saveFile ? 'PNG, JPEG, GIF or WebP only' : big ? `over ${ext ? 20 : 25} MB` : ''
   if (no) throw new Error(no)
   const url = await read(f)
   const data = url.slice(url.indexOf(',') + 1)
@@ -267,6 +272,7 @@ export function PromptInput(p: {
   ws?: string // a pasted secret's file goes to its storage folder (Pass as a secret; none: the storage root's)
   improve?: ImproveAt | false // ✨ Improve my prompt (Improve.tsx): whose chat and memory it reads (none: no button)
   artifacts?: () => Promise<ArtPick[]> // ＋ › Artifacts… (artifactPick): picked ones attached by their paths (ArtPick.tsx)
+  local?: boolean // its agent runs on this Mac (not an SSH host's or a codespace's): a file too big to attach goes as its path (keepFile)
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
   const hint = useSecretHint(p.value, p.onChange, { ws: p.ws, send: p.onSubmit })
@@ -308,8 +314,8 @@ export function PromptInput(p: {
     p.onBusy?.(++saving.current > 0)
     for (const f of files) {
       try {
-        const k = await keepFile(f, p.save, p.saveFile)
-        p.onImages(x => [...x, k.url ? { path: k.path, url: k.url } : { path: k.path, size: f.size }])
+        const k = await keepFile(f, p.save, p.saveFile, p.local)
+        p.onImages(x => [...x, k.url ? { path: k.path, url: k.url } : { path: k.path, size: f.size, ...(k.far && { far: true as const }) }])
       } catch (e) {
         setErr(`${f.name || 'image'}: ${(e as Error).message}`)
       }
@@ -464,7 +470,7 @@ export function PromptInput(p: {
                 )}
               </div>
             ) : (
-              <FileChip key={i.path} path={i.path} size={i.size} lines={i.text === undefined ? undefined : linesOf(i.text)} onOpen={i.text === undefined ? undefined : () => pasteOpen(i)} onRemove={() => p.onImages(x => x.filter(y => y !== i))} />
+              <FileChip key={i.path} path={i.path} size={i.size} far={i.far} lines={i.text === undefined ? undefined : linesOf(i.text)} onOpen={i.text === undefined ? undefined : () => pasteOpen(i)} onRemove={() => p.onImages(x => x.filter(y => y !== i))} />
             ),
           )}
         </div>

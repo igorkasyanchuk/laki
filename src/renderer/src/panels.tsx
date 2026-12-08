@@ -1329,6 +1329,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               send={send}
               inserts={inserts?.(p.project) /* the project picked: its repo's extensions too */}
               artifacts={hasCap(view, 'artifact.pick') ? () => api.call<ArtPick[]>('artifactPick', {}) : undefined}
+              local={!proj?.host && !inCs /* its agent on this Mac: a file too big to attach goes as its path */}
               complete={completeOf(view, { project: p.project, files: true, agent: starts })}
             />
           ) : (

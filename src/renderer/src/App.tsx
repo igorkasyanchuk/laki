@@ -1045,7 +1045,7 @@ export function App() {
         continue
       }
       try {
-        paths.push((await keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: w.id }), (data, name) => api.call<string>('fileSave', { data, name, ws: w.id }))).path)
+        paths.push((await keepFile(f, (data, ext) => api.call<string>('imageSave', { data, ext, ws: w.id }), (data, name) => api.call<string>('fileSave', { data, name, ws: w.id }), !w.host)).path) // too big, on this Mac: its own path
       } catch (e) {
         toast(`${f.name}: ${(e as Error).message}, not sent`)
       }
