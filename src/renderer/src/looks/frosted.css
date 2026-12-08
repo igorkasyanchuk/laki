@@ -79,28 +79,15 @@
 [data-look='frosted'] .status .sb-group { height: 26px; }
 [data-look='frosted'] .app[data-dz] .side-handle { transform: translateX(calc(-50% + 4px)); } /* in the gap (its left: App's at, the frame's padding too) */
 [data-look='frosted'] .app[data-dz] .side-scroll > .project { background: none; }
-/* edge to edge (App's data-edge: one pane, and a Reader in it): the Reader goes on up under the tab bar, glass over it
-   (the body's clip opened that far up), its first lines padded clear of it; the terminal under the Reader keeps its
-   size, so the agent's rows never change with the switch. Lists that scroll fade at an edge once there's more past it
-   (scroll-driven: no script). Reduce transparency: the bar solid over its own row, no fade (the media query) */
+/* lists that scroll (the Reader, a page) fade at an edge once there's more past it (scroll-driven: no script); the
+   Reader stays in its well under the tab bar, as the terminal. Reduce transparency: no fade (the media query) */
 @property --fade-t { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --fade-b { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @keyframes f-fade-t { to { --fade-t: 24px; } }
 @keyframes f-fade-b { from { --fade-b: 24px; } }
 @keyframes f-cap { to { opacity: 1; } }
 @media (prefers-reduced-transparency: no-preference) {
-  /* the bar's glass is the Reader's own color (--bg, its fill: --app-bg is a gradient here, so it mixed to nothing),
-     blurred, not saturated: over the Reader at rest it's the Reader, only what scrolls under it shows, faint. The
-     terminals' well (overflow: clip, its corners) let the Reader through above its top: else the bar blurred the window
-     behind into a band, and the Reader stopped square under it */
-  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) > .tabbar { z-index: 2; background: color-mix(in srgb, var(--bg) 58%, transparent); backdrop-filter: blur(22px); }
-  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .term-wrap { overflow: visible; }
-  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) > .body { overflow: visible; clip-path: inset(-40px 0 0 round var(--rs, calc(var(--r-window) - var(--sp-2)))); }
-  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .reader { top: -40px; }
-  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .reader-scroll { padding-top: 40px; scroll-padding-top: 48px; }
-  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .rd-jump { top: calc(40px + var(--sp-3)); }
   [data-look='frosted'] :is(.reader-scroll, .page-body) { mask-image: linear-gradient(transparent, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent); animation: f-fade-t linear both, f-fade-b linear both; animation-timeline: scroll(self), scroll(self); animation-range: 0 32px, calc(100% - 32px) 100%; }
-  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .reader-scroll { mask-image: linear-gradient(#000 calc(100% - var(--fade-b)), transparent); } /* under the bar: seen through its glass, no fade */
   /* a page's top: a blur that fades out down it over what's scrolled under (sticky, taking no room: its padding's height
      and the rest given back; shown over the first 32px scrolled, no script), its mask's fade at the bottom only then. A
      flat look and full glass: the fade */

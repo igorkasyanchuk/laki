@@ -15,12 +15,9 @@
   filter: test:sheet's frosted stills are as before (the same 7 of 37 differ by under 0.2% between two runs of one
   build). Off with Motion: None, Reduce motion, the window away, Reduce transparency and Increase contrast. Not the tab
   bar's capsule (ponytail: a see-through fill, alpha ~0.15, under the threshold; its own gain once measured with 12 tabs).
-- **Edge to edge** (Frosted, glass, a frame that isn't tiles or inset): `main[data-edge]` (App: one pane, a Reader in it,
-  no Review) lets the Reader go on up under the tab bar, which turns to blurred glass over it; the body's clip opens
-  40px up (clip-path) and only the Reader moves (`top: -40px`), so the terminal under it keeps its size and the agent's
-  rows never change with the switch. `.reader-scroll` and `.page-body` fade at an edge once there's more past it
-  (scroll-driven `--fade-t` / `--fade-b`, `@property`). Reduce transparency: none of it. Review has its own head under
-  the bar, so it stays as it was.
+- **Fades** (Frosted): `.reader-scroll` and `.page-body` fade at an edge once there's more past it (scroll-driven
+  `--fade-t` / `--fade-b`, `@property`). Reduce transparency: none. The Reader stays in its well under the tab bar, as
+  the terminal (an edge-to-edge Reader under a glass bar, `main[data-edge]`, went: it read as a band over the window).
 - **The specular rim** (looks/frosted.css `--lg-rim`, 135°, `light-dark()`): the sidebar and main panels, menus,
   dialogs, capsules (not a terminal's or the status bar's, which have fills of their own) and primary buttons draw it
   as a second background on the border box under the fill's padding box. Kept with glass-full; Reduce transparency:

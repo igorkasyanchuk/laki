@@ -2313,7 +2313,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       {sideOpen && !listOff && !strip && (narrow || mid ? <div role="presentation" className="side-backdrop" onClick={() => setSideOpen(false)} /> : <SideHandle width={sideW} onWidth={setSideW} init={SIDE} at={(rail ? railW : 0) + (settings.design === 'frosted' ? (rail && bridge && /Mac/.test(navigator.userAgent) ? 16 : 8) : 0) /* its frame's padding (looks/ --f-gap), the Mac app's gap after the rail's card too */} />)}
 
       {narrow && !sideOpen && <div className="drawer-edge" aria-hidden="true" /> /* a swipe from the left edge opens the drawer (Phone.tsx) */}
-      <main inert={narrow && sideOpen /* a phone's drawer over it */} data-edge={!narrow && !reviewOn && visible.length === 1 && inReader(visible[0]) ? '' : undefined /* one pane, a Reader: Frosted's edge to edge (looks/frosted.css) */} className={`main ${wsTint ? 'ws-tint' : ''}`} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>
+      <main inert={narrow && sideOpen /* a phone's drawer over it */} className={`main ${wsTint ? 'ws-tint' : ''}`} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>
         {mainOf(app)}
         {!wideBar && statusBar}
         {aiFab && (
