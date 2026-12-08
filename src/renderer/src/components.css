@@ -193,3 +193,14 @@ html.glass { --glass-edge: color-mix(in srgb, var(--fg) 13%, transparent); --gla
 }
 @keyframes deck-in { from { translate: 0 24px; scale: 0.97; opacity: 0; } }
 .ws-pr.ci.opt, .ci-mark.opt { color: var(--waiting); } /* only optional checks failed (pr.failedOptional): amber, not red */
+/* a Modal is a native <dialog> (panels.tsx: showModal, the top layer): the UA's box undone, .overlay's layout as it was;
+   its dim is its ::backdrop (a look's own: frosted.css), fading in (@starting-style), at once with motion off. Ship's
+   Peek is a plain one (show: no backdrop, the window under it works) */
+dialog.overlay { max-inline-size: none; max-block-size: none; inline-size: auto; block-size: auto; margin: 0; border: 0; padding-inline: 0; padding-bottom: 0; color: inherit; overflow: visible; }
+dialog.overlay:modal { background: none; }
+dialog.overlay:not([open]) { display: none; }
+dialog.overlay:focus-visible { outline: none; }
+dialog.overlay::backdrop { background: rgb(0 0 0 / 0.28); transition: opacity 0.16s ease-out; }
+@starting-style { dialog.overlay[open]::backdrop { opacity: 0; } }
+html[data-motion='none'] dialog.overlay::backdrop { transition: none; }
+@media (prefers-reduced-motion: reduce) { dialog.overlay::backdrop { transition: none; } }

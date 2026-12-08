@@ -249,8 +249,8 @@
 [data-look='frosted'] :is(.modal, .tunnel-pop) { border-radius: var(--rs, 16px); }
 [data-look='frosted'] .toast { border-radius: var(--rs, 13px); }
 [data-look='frosted'] .tip { border-color: var(--f-edge); border-radius: var(--rs, 7px); background: color-mix(in srgb, var(--panel) min(100%, calc(var(--surface-a) + 24%)), transparent); box-shadow: 0 6px 20px var(--f-drop); }
-[data-look='frosted'] .overlay { background: light-dark(rgb(40 40 60 / 0.18), rgb(0 0 0 / 0.32)); }
-@media (prefers-reduced-transparency: no-preference) { html:not(.glass-full, .opaque)[data-look='frosted'] .overlay { backdrop-filter: blur(3px) saturate(1.1); } } /* a dialog's backdrop frosted a little (not over the window's own blur: it flickers there; solid dim under Reduce transparency) */
+[data-look='frosted'] .overlay:where(:not(:modal)), [data-look='frosted'] dialog.overlay::backdrop { background: light-dark(rgb(40 40 60 / 0.18), rgb(0 0 0 / 0.32)); } /* a Modal's on its ::backdrop (components.css), an ask's on itself */
+@media (prefers-reduced-transparency: no-preference) { html:not(.glass-full, .opaque)[data-look='frosted'] .overlay:where(:not(:modal)), html:not(.glass-full, .opaque)[data-look='frosted'] dialog.overlay::backdrop { backdrop-filter: blur(3px) saturate(1.1); } } /* a dialog's backdrop frosted a little (not over the window's own blur: it flickers there; solid dim under Reduce transparency) */
 [data-look='frosted'] .menu-item { border-radius: var(--rs, 7px); }
 [data-look='frosted'] .menu-item:hover, [data-look='frosted'] .menu-item.sel { background: var(--accent); color: var(--accent-fg); }
 [data-look='frosted'] .menu-item:is(:hover, .sel) :is(.menu-icon, .menu-hint, .menu-sub, .menu-label, .menu-key) { color: inherit; }

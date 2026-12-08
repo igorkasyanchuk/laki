@@ -30,14 +30,23 @@ export const keep = (key: string, v: unknown) => {
 // its querySelector would throw at :popover-open)
 export const cardOpen = () => 'showPopover' in HTMLElement.prototype && !!document.querySelector('.help-card:popover-open')
 export const escapes = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !cardOpen()
-// a popup's backdrop, a click on it closes: in the window's .app, not where it opens, so no ancestor's backdrop-filter
-// (a status bar capsule's blur, every design but Frosted) is its fixed box, which placed it off screen
+// the layer a popup goes in: the top open modal dialog (panels.tsx Modal's <dialog>: the top layer, the window under it
+// inert), else the window's .app. A menu, an ask or a toast opened over a dialog goes inside it, over its box (its
+// z-index there), clickable; useLayer: drawn again as a dialog opens or closes (layerMoved)
+let layerN = 0
+const layerSubs = new Set<() => void>()
+export const layerMoved = () => void (layerN++, layerSubs.forEach(f => f()))
+export const layer = (): Element => Array.from(document.querySelectorAll('dialog:modal')).at(-1) ?? document.querySelector('.app') ?? document.body
+export const useLayer = () => (useSyncExternalStore(f => (layerSubs.add(f), () => void layerSubs.delete(f)), () => layerN), layer())
+// a popup's backdrop, a click on it closes: in the window's .app (or the top dialog: layer), not where it opens, so no
+// ancestor's backdrop-filter (a status bar capsule's blur, every design but Frosted) is its fixed box, which placed it
+// off screen
 export const Backdrop = ({ onClose, children }: { onClose: () => void; children: ReactNode }) =>
   createPortal(
     <div className="menu-backdrop" onPointerDown={e => e.target === e.currentTarget && onClose()}>
       {children}
     </div>,
-    document.querySelector('.app') ?? document.body,
+    layer(),
   )
 
 export type { IconName }
@@ -579,8 +588,9 @@ export function AskHost() {
     }
   }, [])
   useEffect(() => void (el => (el?.focus(), el instanceof HTMLInputElement && el.select()))(box.current?.querySelector<HTMLElement>('.ask-field input, .ask-field textarea, button.primary')), [a]) // a line's value selected: typing replaces it (a rename)
+  const root = useLayer() // a dialog open: inside it, over it (layer)
   if (!a) return null
-  return (
+  const el = (
     <div className="overlay ask-overlay" onMouseDown={e => e.target === e.currentTarget && close(-1)}>
       <div key={a.n} className="modal ask-box" role="alertdialog" aria-modal aria-label={a.title} ref={box}>
         <div className="ask-title">{a.title}</div>
@@ -631,6 +641,7 @@ export function AskHost() {
       </div>
     </div>
   )
+  return root.tagName === 'DIALOG' ? createPortal(el, root) : el
 }
 
 // a page over the main area, as Settings is (the new-workspace form): its title, ✕ and Esc close it
@@ -1134,6 +1145,7 @@ function growFrom(el: HTMLElement, from: HTMLElement, at: { left: number; top: n
 // a button's menu held to the button by CSS anchor positioning (components.css .menu.anchored), where the engine has it
 const ANCHORS = typeof CSS !== 'undefined' && CSS.supports('position-try-fallbacks', 'flip-block')
 function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose, onBox, from, opener }: { from?: HTMLElement; opener?: HTMLElement; onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
+  const [root] = useState(layer) // the top dialog's, as it opens (layer): over one, inside it
   const grown = useRef<HTMLElement>(undefined) // the opener it grew out of: once per opener (another opener reuses this menu)
   const box = useRef<HTMLDivElement>(null)
   const filter = all.find(it => !!it && 'filter' in it) as Extract<MenuItem, { filter: string }> | undefined
@@ -1379,7 +1391,7 @@ function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClo
       {menu}
       {sub}
     </div>,
-    document.querySelector('.app') ?? document.body,
+    root,
   )
   function item(it: Act, i: number) {
     const on = it.hint === ON
@@ -1710,8 +1722,9 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
   useEffect(() => () => clearTimeout(shut.current), [])
   const list = stackOrder(toasts)
   const stacked = list.length > 2 && !open && document.documentElement.dataset.motion !== 'none'
+  const root = useLayer() // a dialog open: inside it, over it (layer)
   if (!list.length) return null
-  return (
+  const el = (
     <div className={`toasts${stacked ? ' stacked' : ''}`} role="status" aria-live="polite" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node) && hide()}>
       {list.map((t, i) => (
         <div key={t.id} className={`toast ${t.undo ? 'has-undo' : ''} ${t.ok || t.busy ? 'ok' : ''} ${t.err ? 'err' : ''}${stacked && i === 0 ? ' front' : ''}`} style={{ '--i': Math.min(i, 3) } as CSSProperties} inert={stacked && i > 0 ? true : undefined} role={t.err ? 'alert' : undefined /* an error interrupts, as before the stack */}>
@@ -1733,6 +1746,7 @@ export function Toasts({ toasts, drop, Busy }: { toasts: Toast[]; drop: (id?: nu
       )}
     </div>
   )
+  return root.tagName === 'DIALOG' ? createPortal(el, root) : el
 }
 
 // what folds open and shut (the Needs you list, a project's workspaces): its height on the spring, both ways (a grid
