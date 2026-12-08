@@ -1722,12 +1722,12 @@ test("ai: Stop ends a read tool's commands at once (laki_diff's git, SIGTERM), n
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
   // the diff laki_diff asks for (files.ts diff: --no-ext-diff … -M) hangs while $HOME/slow is there; its TERM noted
-  writeFileSync(join(rig.home, 'bin', 'git'), `#!/bin/sh\ncase " $* " in *" --no-ext-diff "*" -M "*) if [ -f "$HOME/slow" ]; then trap 'echo > "$HOME/git-stopped"; exit 1' TERM; sleep 20 & wait $!; fi;; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 })
+  writeFileSync(join(rig.home, 'bin', 'git'), `#!/bin/sh\ncase " $* " in *" --no-ext-diff "*" -M "*) if [ -f "$HOME/slow" ]; then trap 'echo > "$HOME/git-stopped"; exit 1' TERM; echo > "$HOME/git-started"; sleep 20 & wait $!; fi;; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 })
   writeFileSync(join(rig.home, 'slow'), '')
   or.answers.push(reply({ content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'laki_diff', arguments: JSON.stringify({ ws: ws.id }) } }] }))
   const asking = rig.rpc('aiAsk', { text: 'what changed?' })
   await until(async () => (await rig.rpc('aiState')).chat.some((m: any) => m.role === 'tool' && /laki_diff/.test(m.text)), 'the tool under way')
-  await sleep(300) // its git started
+  await until(() => existsSync(join(rig.home, 'git-started')), 'its git started, its TERM trap set') // not a fixed wait: under load it starts later
   assert.deepEqual(await rig.rpc('aiStop'), { stopped: true })
   await assert.rejects(asking, /stopped/)
   await until(() => existsSync(join(rig.home, 'git-stopped')), "its git ended by the Stop, not 20 s later", 3000)
