@@ -269,6 +269,29 @@ test("S3: the view's secrets are your window's alone: the CLI's and an agent's s
   assert.equal((await rig.rpc('stateOwn')).remote, undefined)
 })
 
+// WHO refusals: the first per method and port in daemon.log, the repeats one count line a minute (LAKI_WHO_LOG_MS)
+test("a call refused as couldn't tell who's calling three times: one line, then one count line after the tick", async t => {
+  const rig = await fresh(t, { env: { LAKI_WHO_LOG_MS: '300' } })
+  const { port, token } = rig.info()
+  const node = [process.execPath, '--experimental-strip-types', '--no-warnings']
+  const post = `fetch('http://127.0.0.1:${port}/rpc', { method: 'POST', headers: { authorization: 'Bearer ${token}' }, body: ${JSON.stringify(JSON.stringify({ method: 'settingsSet', params: { nextPrompt: true } }))} }).then(r => r.json())`
+  // one connection (fetch keeps it), detached: no terminal, in no tab
+  const said = await new Promise<string>(ok => {
+    const c = spawn(node[0], [...node.slice(1), '-e', `(async () => { const r = []; for (let i = 0; i < 3; i++) r.push((await ${post}).error); console.log(JSON.stringify(r)) })()`], { env: { ...rig.env }, detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    let out = ''
+    c.stdout.on('data', d => (out += d))
+    c.on('exit', () => ok(out))
+  })
+  assert.deepEqual(JSON.parse(said), Array(3).fill("couldn't tell who's calling: try again"), 'what the caller gets is the same')
+  await until(() => rig.out.includes('more in the last minute'), 'the count line')
+  const lines = rig.out.split('\n').filter(l => l.includes('settingsSet refused'))
+  assert.equal(lines.length, 2, lines.join('\n'))
+  assert.match(lines[0], /settingsSet refused: couldn't tell who's calling: try again \(port \d+\)$/)
+  assert.match(lines[1], /settingsSet refused: 2 more in the last minute \(couldn't tell who's calling\)$/)
+  await sleep(500) // nothing more to count: no line
+  assert.equal(rig.out.split('\n').filter(l => l.includes('settingsSet refused')).length, 2)
+})
+
 // S1: daemon.json's token says nothing of who calls: a process in no tab is you only with a terminal of its own (yours),
 // else (an agent's setsid and double fork out of its tab) it's refused; the app's own token is you, from anywhere
 test("S1: a detached process with daemon.json's token is refused what's yours; the CLI from a terminal and the app's window aren't", async t => {

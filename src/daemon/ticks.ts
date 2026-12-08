@@ -38,6 +38,7 @@
 //   mcpAppSweep    60 s   keep   idle MCP App connections closed (mcpApps.ts)
 //   mcpShareIdle   60 s   keep   shared MCP servers with no call in 30 minutes stopped (mcpShare.ts)
 //   refusedWs      60 s   keep   refused WebSockets counted, only while there are some
+//   refusedWho     60 s   keep   calls refused as "couldn't tell who's calling" counted, only while there are some
 //   policyTick     5 min  keep   the managed policy read again
 //   aiTick         10 min keep   Laki AI's unused spec chats ended
 //   memoryTick     30 min keep   memory's compaction, when due

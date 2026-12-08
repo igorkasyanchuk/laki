@@ -938,8 +938,35 @@ const whyNot = new WeakMap<Socket, string>()
 const whySaid = new Set<string>()
 const refuseWho = (sock: Socket, method: string) => {
   const why = whyNot.get(sock) ?? core.WHO
-  if (why === core.WHO || !whySaid.has(why)) log(`${method} refused: ${why} (port ${sock.remotePort})${why === core.WHO ? '' : ': said once'}`), whySaid.add(why)
+  if (why === core.WHO) whoLine(method, sock.remotePort)
+  else if (!whySaid.has(why)) log(`${method} refused: ${why} (port ${sock.remotePort}): said once`), whySaid.add(why)
   return new Error(why)
+}
+// WHO said once per method (its first refusal's line as ever, with its port), then how many more once a minute while
+// there are some, as refused WebSockets are (wsGuard.ts refusedWs): it was a third of a real daemon.log's lines. A
+// method with none in a minute is said again next time. by: '' or a client's 'client <label>: '. LAKI_WHO_LOG_MS: tests'
+const whoRefused = new Map<string, { by: string; method: string; more: number }>()
+let whoStop: (() => void) | undefined
+function whoLine(method: string, port: number | undefined, by = '') {
+  const r = whoRefused.get(by + method)
+  if (!r) log(`${by}${method} refused: ${core.WHO} (port ${port})`)
+  whoRefused.set(by + method, { by, method, more: r ? r.more + 1 : 0 })
+  whoStop ??= ticks.register('refusedWho', Number(process.env.LAKI_WHO_LOG_MS) || 60_000, () => {
+    const lines = new Map<string, { methods: string[]; n: number }>()
+    for (const [k, x] of whoRefused) {
+      if (!x.more) {
+        whoRefused.delete(k)
+        continue
+      }
+      const l = lines.get(x.by) ?? { methods: [], n: 0 }
+      l.methods.push(x.method)
+      l.n += x.more
+      lines.set(x.by, l)
+      x.more = 0
+    }
+    for (const [by, l] of lines) log(`${by}${l.methods.join(', ')} refused: ${l.n} more in the last minute (couldn't tell who's calling)`)
+    if (!whoRefused.size) whoStop?.(), (whoStop = undefined)
+  })
 }
 // a window of another Laki than the one the daemon runs from (a build opened over the installed one's daemon, or the
 // other way round): said so, with what to do, where WHO alone was a puzzle. Its "who's calling" stays: App's Restart
@@ -1067,7 +1094,7 @@ async function clientCalls(sock: Socket, method: string, p: unknown, c: clientsM
     if (!clientPeers.has(sock)) clientPeers.set(sock, core.peerTab(sock.remotePort ?? 0)) // once per connection (laki mcp keeps one), as peerOf
     const tab = await clientPeers.get(sock)!.catch(() => (clientPeers.delete(sock), null))
     if (tab === null || sock.readableEnded || sock.destroyed) {
-      log(`client ${c.label}: ${method} refused: ${core.WHO} (port ${sock.remotePort})`)
+      whoLine(method, sock.remotePort, `client ${c.label}: `)
       throw new Error(core.WHO)
     }
     if (tab) {

@@ -4,7 +4,7 @@
   salt once (`saltOf` reserves it while its body streams, `saltKeep` keeps it in `<data>/e2e-salts.json` before the call
   runs: a line appended a call, compacted at the start, every 10 minutes and each 1,000 lines; a failed write refuses the
   call, 503, never runs it unguarded: `docs/dev/remote.md`), an address's failed ones (`sealedFailed`, `FAILS_MAX` a
-  minute), a refused WebSocket logged once per address and Origin (`refusedWs`, L15), paired devices' sockets (`devSocks`,
+  minute), a refused WebSocket logged once per address and Origin (`refusedWs`, L15; main.ts' `whoLine` does the same for a call refused as `core.WHO`: its first line per method, then one count line a minute, a client's apart), paired devices' sockets (`devSocks`,
   closed as one is revoked), a passkey device's lock (D6: `lock`, `unlocked`, `idleLock`, `lockOk`), remote access's
   sockets (`farSocks`, closed as it stops).
 - `agentAsks.ts`: an agent's asks of the user before its call runs: a profile changed (`presetAsk`), something removed or
