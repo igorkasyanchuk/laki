@@ -1681,6 +1681,7 @@ export function App() {
   const rail = !narrow && !bare
   const railWords = settings.railLabels !== false // its own setting: words under its icons, or icons only (narrower)
   const railW = railWords ? 68 : 52
+  const railIn = rail && settings.railAutoHide !== true // Hide the rail: over the page, out of the layout (Chrome.tsx RailAuto)
   const sideKind: RailKind = rail ? railKind : 'projects' // a phone's drawer, or no rail: one width
   const sideW = sideWs[sideKind] ?? SIDE
   const setSideW = (w: number) => setSideWs(m => ({ ...m, [sideKind]: w }))
@@ -2300,7 +2301,7 @@ export function App() {
   keys.current = (e, force, fixed) => onKey(app, e, force, fixed)
   const statusBar = statusBarOf(app)
   return (
-    <div style={{ ...(rail && { '--rail-w': `${railW}px` }), ...(!(aiFab && (!aiDock || noBar)) && { '--fab-room': '0px' }) /* no button in the corner
+    <div style={{ ...(rail && { '--rail-w': `${railIn ? railW : 0}px`, '--rail-real': `${railW}px` }), ...(!(aiFab && (!aiDock || noBar)) && { '--fab-room': '0px' }) /* no button in the corner
       (minimized to the status bar, or off): no room kept for it */, '--page-zoom': (fontSize / FONT_SIZE) * pageZoom, '--page-own': own, ...(projTint && { '--proj': `var(--tc-${projTint})` }) } as CSSProperties /* the
       list pages' size (styles.css), as Settings'; the open page's own
       */} className={`app ${sideOpen || railUp ? '' : 'side-closed'} ${rail ? 'rail-on' : ''} ${listOff || (railUp && !sideOpen) ? 'list-off' : ''} ${narrow ? 'narrow phone-bar-on' : ''} ${mid && sideOpen && !listOff && !strip ? 'side-float' : ''} ${sideMoved ? 'side-moved' : ''} ${bare ? 'bare' : ''} \
@@ -2310,7 +2311,7 @@ ${bridge && /Mac/.test(navigator.userAgent) && !narrow ? 'electron' : ''} ${sett
       {railBar}
       {(sideOpen || video) && <Sidebar app={app} /> /* hidden, not gone, while a video plays */}
       {strip === 'left' && stripBar}
-      {sideOpen && !listOff && !strip && (narrow || mid ? <div role="presentation" className="side-backdrop" onClick={() => setSideOpen(false)} /> : <SideHandle width={sideW} onWidth={setSideW} init={SIDE} at={(rail ? railW : 0) + (settings.design === 'frosted' ? (rail && bridge && /Mac/.test(navigator.userAgent) ? 16 : 8) : 0) /* its frame's padding (looks/ --f-gap), the Mac app's gap after the rail's card too */} />)}
+      {sideOpen && !listOff && !strip && (narrow || mid ? <div role="presentation" className="side-backdrop" onClick={() => setSideOpen(false)} /> : <SideHandle width={sideW} onWidth={setSideW} init={SIDE} at={(railIn ? railW : 0) + (settings.design === 'frosted' ? (railIn && bridge && /Mac/.test(navigator.userAgent) ? 16 : 8) : 0) /* its frame's padding (looks/ --f-gap), the Mac app's gap after the rail's card too */} />)}
 
       {narrow && !sideOpen && <div className="drawer-edge" aria-hidden="true" /> /* a swipe from the left edge opens the drawer (Phone.tsx) */}
       <main inert={narrow && sideOpen /* a phone's drawer over it */} className={`main ${wsTint ? 'ws-tint' : ''}`} style={wsTint ? ({ '--ws': `var(--tc-${wsTint})` } as CSSProperties) : undefined /* Extras › Tint with the workspace's color: styles.css' --ws */}>

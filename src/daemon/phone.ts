@@ -53,7 +53,7 @@ function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
   const t = state.telegram
   const on = (waiting?: boolean, done?: boolean) => bell || kind === 'any' || (kind === 'waiting' ? waiting !== false : !!done)
   const asked = !t?.pushOff || bell || (kind !== 'any' && !!ws && t.focus === ws)
-  // the webhook's waits: any of its rows on (phone's waitKind picks the row as the menu is drawn)
+  // the webhook's waits, on while one of its rows is (phone's waitKind picks the row as the menu is drawn)
   return { hook: pushOn(w) && on(w.waiting !== false || Object.values(w.waits ?? {}).some(Boolean), w.done === true) ? w : undefined, tg: tgOn() && asked && on(t?.waiting, t?.done !== false) }
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message

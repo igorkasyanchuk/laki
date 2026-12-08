@@ -13,7 +13,7 @@ import { RAIL_ITEMS, railSorted, type RowMark, rowMarkOn } from './settingsBase'
 import { ciText, type FixWhat, type PRAct, prState, REVIEW } from './Info'
 import { type Action, type Dialog, extOf, type Find, flowsOf, notesOf, type Place, type RailKind, settingsOf, specsOf, STATE_WORDS, STEP_ICON, tabGlyph, type Timer, type Watch, wsName } from './appCtx'
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { counted, nextStep, stackAbove, type Step } from '../../shared/nextStep'
 import { api, bridge, openExternal, pageNow } from './api'
 import { hc, autoColor, initials, spins } from './text'
@@ -397,6 +397,9 @@ export function chromeOf(r: ChromeIn) {
     openMenu(e, [
       ...(key ? [{ head: 'Color' }, { colors: TAB_COLORS, value: railColors[key], pick: (c: string) => railColor(key, c) }, null] : []),
       ...(item ? [{ label: `Move ${item.label} into ⋯ More`, icon: 'more' as const, run: () => void call('settingsSet', { railHide: [...railHide, item.key] }).catch(() => {}) }] : []),
+      settings.railAutoHide === true
+        ? ({ label: 'Keep the rail docked', icon: 'pin', sub: 'Its column back beside the page', run: () => void call('settingsSet', { railAutoHide: false }).catch(() => {}) } as MenuItem)
+        : ({ label: 'Hide the rail', icon: 'eye', sub: 'Its column to the page; the pointer at the left edge brings it back', run: () => void call('settingsSet', { railAutoHide: true }).catch(() => {}) } as MenuItem),
       { label: 'Customize the rail…', icon: 'gear', sub: 'which buttons show, their order', run: () => setDialog({ section: 'layout', spot: 'Rail' }) },
     ])
   }
@@ -406,7 +409,8 @@ export function chromeOf(r: ChromeIn) {
   // of a letters badge with none picked; a picture or an icon with none picked: no tint
   const projTint = settings.projTint !== false && project && !project.kind ? (project.color && project.color !== 'none' ? project.color : !project.color && !project.icon && !(typeof project.picture === 'string' && project.picture) ? autoColor(project.id, TAB_COLORS) : undefined) : undefined
   const wsTint = settings.wsTint && ws?.color && ws.color !== 'none' ? ws.color : undefined // the open workspace's color in the glass (none on a page: .main[data-pages])
-  const railBar = railUp && (
+  const railAuto = settings.railAutoHide === true // Hide the rail: over the page as the pointer reaches the left edge
+  const railNav = (
     <nav className="rail drag" aria-label="Projects, the board, scheduled tasks, terminals, browsers and settings" data-bare={railWords ? undefined : ''} style={{ width: railW }} onContextMenu={e => !e.defaultPrevented && railMenu(e)}>
       {histNav}
       <div className="rail-list">
@@ -431,6 +435,7 @@ export function chromeOf(r: ChromeIn) {
       </div>
     </nav>
   )
+  const railBar = railUp && (railAuto ? <RailAuto n={needing.filter(t => counted(t)).length} onPin={() => void call('settingsSet', { railAutoHide: false }).catch(() => {})}>{railNav}</RailAuto> : railNav)
   // the status bar, full width (Zed's way): one bar under the sidebar and the main area, over every page too, the
   // sidebar's foot buttons first (with their words) and AI and Settings at its end; a phone's under the main area.
   // Off (Settings › Appearance › Status bar): none, its foot buttons at the sidebar's foot; a lost connection still
@@ -484,6 +489,28 @@ export function WinButtons() {
       <IconButton icon="minus" title="Minimize" tip={false} onClick={() => bridge?.winBtn?.('min')} />
       <IconButton icon={maxed ? 'copy' : 'square'} title={maxed ? 'Restore' : 'Maximize'} tip={false} onClick={() => bridge?.winBtn?.('max')} />
       <IconButton icon="x" title="Close" tip={false} className="win-close" onClick={() => bridge?.winBtn?.('close')} />
+    </div>
+  )
+}
+
+// Hide the rail (settings.railAutoHide): out of the layout, its column the page's. The pointer at the window's left edge
+// (a strip a few pixels wide) slides it out over the page; leaving it slides it back a moment later. Keyboard focus in it
+// keeps it out. While hidden, the edge counts what needs you; a pin at its foot docks it again
+function RailAuto({ n, onPin, children }: { n: number; onPin: () => void; children: ReactNode }) {
+  const [out, setOut] = useState(false)
+  const timer = useRef(0)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const show = () => (clearTimeout(timer.current), setOut(true))
+  const hide = () => (clearTimeout(timer.current), (timer.current = window.setTimeout(() => setOut(false), 400)))
+  return (
+    <div className={`rail-auto${out ? ' out' : ''}`} onPointerEnter={show} onPointerLeave={hide} onFocus={e => e.target.matches(':focus-visible') && show()} onBlur={e => !e.currentTarget.contains(e.relatedTarget as Node | null) && hide()}>
+      {children}
+      <button type="button" className="rail-auto-pin nodrag" tabIndex={out ? 0 : -1} aria-label="Keep the rail docked" data-tip="Keep the rail docked" onClick={onPin}>
+        <Icon name="pin" size={13} />
+      </button>
+      <div className="rail-edge" aria-hidden="true">
+        {n > 0 && <span className="rail-edge-n">{n > 99 ? '99+' : n}</span>}
+      </div>
     </div>
   )
 }
