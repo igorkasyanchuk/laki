@@ -6,6 +6,7 @@
 import { now as clock } from '../shared/clock.ts'
 import { type Sent, sentEqual, viewSnap } from '../shared/viewPatch.ts'
 import { artHostOk } from '../shared/artHosts.ts'
+import { trailersOk } from '../shared/prTemplate.ts'
 import { noteStates } from '../shared/reviewNotes.ts'
 import type { ReviewNote } from '../shared/reviewNotes.ts'
 import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_process'
@@ -1504,6 +1505,8 @@ function slugActions(first?: RunAction[]) {
 const sepWords = (x: Sep) => Object.fromEntries((['perm', 'model', 'effort', 'base'] as const).flatMap(k => (typeof x[k] === 'string' && (k === 'perm' || x[k]!.trim()) && /^[\w./:@[\]-]{0,120}$/.test(x[k]!.trim()) ? [[k, x[k]!.trim()]] : [])))
 export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: boolean; name?: string; config?: ProjectConfig; seps?: Sep[]; rows?: string[]; notes?: string; sort?: string; memory?: Memory[]; color?: string; icon?: string; letters?: string; picture?: boolean; private?: boolean; allow?: unknown; alwaysAsk?: unknown; inRepo?: boolean; cap?: unknown; costWarn?: unknown }) {
   const p = findProject(ref)
+  // Commit trailers: up to five Token: value lines (shared/prTemplate.ts TRAILER), else the whole set refused
+  const trailers = o.config ? trailersOk(o.config.trailers) : undefined
   if (o.costWarn !== undefined) p.costWarn = costWarnParse(o.costWarn) // #3: its own amounts over Settings' (cap.ts costWarnOf); null: Settings'
   if (o.keepRunning !== undefined && p.host) p.keepRunning = o.keepRunning === true || undefined // #2 (hosts.ts keepOn)
   if (o.cap !== undefined) p.cap = (c => (c.usd || c.tokens ? c : undefined))(capParse(o.cap)) // its new workspaces' spend cap (cap.ts); not an agent's (main.ts)
@@ -1581,6 +1584,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       run: o.config.run?.trim() || undefined,
       ...Object.fromEntries(RUN_SCRIPTS.map(k => [k, o.config![k]?.trim() || undefined])),
       ticket: typeof o.config.ticket === 'string' ? o.config.ticket.trim() || undefined : undefined, // linked tickets (tickets.ts)
+      trailers,
       ticketTitle: o.config.ticketTitle === false ? false : undefined, // the key in Ship's PR title (ship.ts shipWords): on unless false
       expose: o.config.expose?.trim() || undefined,
       actions: actionsOk(o.config.actions),

@@ -10,6 +10,7 @@ import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
 import { MCP_AGENTS, MCP_NAME, type McpServer } from '../../shared/mcp'
 import { ago } from '../../shared/widget'
+import { TRAILER, TRAILERS_MAX } from '../../shared/prTemplate'
 import { FolderGone } from './FolderGone'
 
 const EXAMPLE_TEMPLATE: Template = {
@@ -73,6 +74,9 @@ export function ScriptsField({ value, file = {}, git = true, tab, onChange }: { 
   )
 }
 
+// the config as saved: its Commit trailers the lines that are Token: value, five at most (projectSet refuses the rest; the field says so)
+const sent = (c: ProjectConfig) => ({ ...c, trailers: (x => (x.length ? x : undefined))((c.trailers ?? []).map(t => t.trim()).filter(t => TRAILER.test(t)).slice(0, TRAILERS_MAX)) })
+
 // an env object as KEY=value lines, and back (lines without = and # comments are skipped)
 export const envText = (e?: Record<string, string>) =>
   Object.entries(e ?? {})
@@ -105,7 +109,7 @@ export function EnvField({ value, onChange, placeholder = 'KEY=value, one per li
   )
 }
 
-export type ProjectConfig = Scripts & { ticketTitle?: boolean; expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[]; worktrees?: string; submodules?: boolean; branchPrefix?: string; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; check?: DoneCheck; workflows?: boolean } // workflows: Applicable for Workflows (its menus' Run workflow ›, off unless true); check: Done means checked; expose: emails, *@domains; worktrees: where new ones go; branchPrefix: its new worktrees' branches (unset: a trusted .laki.json's, else Settings'); pr: what the app may do to its PRs; simulator: the Simulator tab here (unset: Settings')
+export type ProjectConfig = Scripts & { ticketTitle?: boolean; trailers?: string[]; expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[]; worktrees?: string; submodules?: boolean; branchPrefix?: string; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; check?: DoneCheck; workflows?: boolean } // workflows: Applicable for Workflows (its menus' Run workflow ›, off unless true); check: Done means checked; expose: emails, *@domains; worktrees: where new ones go; branchPrefix: its new worktrees' branches (unset: a trusted .laki.json's, else Settings'); pr: what the app may do to its PRs; simulator: the Simulator tab here (unset: Settings')
 
 const PR_PERMS: [keyof PRAllow, string, string][] = [
   ['merge', 'Merge', 'Merge ▾ in the PR panel and the status bar\'s PR menu: squash, merge commit or rebase'],
@@ -699,7 +703,7 @@ export function ProjectSection(p: {
       const renamed = p.rename && name !== name0.current
       notes0.current = notes // sent once: a later save of the config leaves the Notes dialog's edits be
       name0.current = name
-      return p.onSave({ ...(renamed && { name: name.trim() }), config: c, ...(changedHere && { notes }) }) // '': its folder's name
+      return p.onSave({ ...(renamed && { name: name.trim() }), config: sent(c), ...(changedHere && { notes }) }) // '': its folder's name
     }
     unsaved.current = save
     const t = setTimeout(() => ((unsaved.current = null), save()), 400)
@@ -707,9 +711,10 @@ export function ProjectSection(p: {
   }, [name, c, notes])
   useEffect(() => () => void unsaved.current?.(), [])
   const badMails = parseMails(c.expose ?? '').filter(m => !MAIL_OK.test(m))
+  const badTrailer = (c.trailers ?? []).map(l => l.trim()).find(l => l && !TRAILER.test(l))
   const [menu, openMenu] = useMenu()
   // the project ⋯'s Color and Icon…, as they are now (the view's)
-  const lookMenu = (e: MouseEvent) => openMenu(e, [{ colors: TAB_COLORS, value: p.project.color, pick: color => p.onSave({ config: c, color }) }, null, ...iconItems(p.project.icon, icon => p.onSave({ config: c, icon: icon ?? '' }))])
+  const lookMenu = (e: MouseEvent) => openMenu(e, [{ colors: TAB_COLORS, value: p.project.color, pick: color => p.onSave({ config: sent(c), color }) }, null, ...iconItems(p.project.icon, icon => p.onSave({ config: sent(c), icon: icon ?? '' }))])
   return (
     <>
       {menu}
@@ -745,12 +750,12 @@ export function ProjectSection(p: {
           </div>
         </Group>
       )}
-      <CostWarnField value={p.project.costWarn} onSave={costWarn => p.onSave({ config: c, costWarn })} />
+      <CostWarnField value={p.project.costWarn} onSave={costWarn => p.onSave({ config: sent(c), costWarn })} />
       {p.project.host && (
         // #2 (daemon/hosts.ts keepOn)
         <Group title="Connection">
           <div className="setting-box">
-            <Switch className="switch-row" on={p.project.keepRunning === true} onChange={keepRunning => p.onSave({ config: c, keepRunning })}>
+            <Switch className="switch-row" on={p.project.keepRunning === true} onChange={keepRunning => p.onSave({ config: sent(c), keepRunning })}>
               <Says title="Keep tabs running when the connection drops" hint={`Each tab runs in tmux (or dtach) on ${p.project.host}, so a Wi-Fi blip or a closed lid doesn't end its agent: the tab says Reconnecting… and attaches again. Needs tmux or dtach there; without either, tabs end as before. From each tab's next start`} />
             </Switch>
           </div>
@@ -777,6 +782,13 @@ export function ProjectSection(p: {
         <Group title="Branch prefix" hint="What this project's new worktrees' branches start with (feature/, me/); empty: the repo's .laki.json's, else Settings › Git & worktrees'. Ones made already stay">
           <input className="mono" value={c.branchPrefix ?? ''} aria-label="Branch prefix" placeholder={prefixOk(file.branchPrefix) || prefixOk(p.global?.branchPrefix) || 'laki/'} onChange={e => setC(y => ({ ...y, branchPrefix: e.target.value }))} />
           {!!c.branchPrefix?.trim() && !prefixOk(c.branchPrefix) && <span className="field-err">Not a start git takes for a branch (no spaces, .., //, ~^:?*[\ or a leading - / .): the one above it is used</span>}
+        </Group>
+      )}
+      {p.project.git && (
+        <Group title="Commit trailers" hint="Lines Ship adds at the end of its commit message, as Token: value; a value may use {{agent}} (Claude Code…), {{workspace}}, {{branch}}. Five at most; empty: the repo's .laki.json's">
+          <textarea className="mono env-field" rows={Math.min(TRAILERS_MAX, (c.trailers ?? []).length) + 1} spellCheck={false} aria-label="Commit trailers" value={(c.trailers ?? []).join('\n')} placeholder={(Array.isArray(file.trailers) && file.trailers.join('\n')) || 'Signed-off-by: Ana <ana@example.com>'} onChange={e => setC(y => ({ ...y, trailers: e.target.value ? e.target.value.split('\n') : undefined }))} />
+          {badTrailer !== undefined && <span className="field-err">Not Token: value, so not added: {badTrailer}</span>}
+          {(c.trailers ?? []).filter(l => l.trim()).length > TRAILERS_MAX && <span className="field-err">{TRAILERS_MAX} at most: the first {TRAILERS_MAX} are added</span>}
         </Group>
       )}
       {p.project.git && (

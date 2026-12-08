@@ -7,6 +7,12 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
   call); GitLab: `glab ci retry <job>` (`labJobOf`); an outside status (neither): refused with why, named in `outside`
   when others ran. Under the project's Approve switch as prAct's `ci`; never an agent's, not Telegram's; a scan a second
   later. Info's *Re-run* beside a failed check's *Log*, *Re-run failed checks* in both PR menus (WsActions' `pr.rerun`).
+- Commit trailers (ship.ts `trailersOf`, API 290): the project's `trailers` (projectSet refuses a line that isn't
+  shared/prTemplate.ts `TRAILER`, or more than five), else a trusted .laki.json's (its odd lines dropped), each filled
+  with `wsVars` and `{{agent}}` as the first agent tab's display name; `withTrailers` puts the ones the message lacks
+  (token any case, same value) in its last paragraph when that is trailers, else after a blank line, into `$LAKI_MSG`
+  (not `git commit --trailer`: that needs git 2.32, and Laki asks for no version). shipDraft's `trailers` is the
+  sheet's + line; laki ship and a workflow's ship go through the same ship().
 - The ticket's key (ship.ts `shipWords`' `pr`): a workspace's linked ticket (tickets.ts `ticketOf`) whose key neither
   its title nor its branch has (any case) starts shipDraft's `title` (`KEY: title`); `message`, the commit's, stays
   plain. The project's `ticketTitle: false` (the app's only, beside the Ticket script) turns it off. Only the draft:

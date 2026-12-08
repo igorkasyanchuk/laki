@@ -7,13 +7,14 @@ import { createHash } from 'node:crypto'
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { CODEOWNERS_AT, codeowners, ownersOf } from '../shared/codeowners.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
-import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, withCloses } from '../shared/prTemplate.ts'
+import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, TRAILER, TRAILERS_MAX, withCloses, withTrailers } from '../shared/prTemplate.ts'
+import { tabAgent } from '../shared/install.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
-import { type GateHeld, type PR, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
+import { AGENT_NAMES, fillTemplate, type GateHeld, type PR, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
 import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
 import { reviewSteps } from './ai.ts'
 import * as cs from './codespace.ts'
-import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek } from './core.ts'
+import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, presets, projectConfig, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek, wsVars } from './core.ts'
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
@@ -175,6 +176,19 @@ async function closesOf(ws: Workspace) {
   return urls.some(u => cs.repoOf(u)?.toLowerCase() === `${is[1]}/${is[2]}`.toLowerCase()) ? { number: ws.issue!.number, title: ws.issue!.title } : undefined
 }
 
+// the commit's trailers (prTemplate.ts withTrailers): the project's Commit trailers, else a trusted .laki.json's (its
+// odd lines left out), each value's {{…}} filled as an action's are ({{agent}}: the workspace's agent's name, Claude
+// Code…); one that fills to more than a line, out. They reach git inside $LAKI_MSG, never a shell line
+function trailersOf(ws: Workspace) {
+  const own = findProject(ws.project).config?.trailers
+  const lines = own ?? (l => (Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string').map(x => x.trim()).filter(x => TRAILER.test(x)).slice(0, TRAILERS_MAX) : []))(projectConfig(ws).trailers)
+  if (!lines.length) return []
+  const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
+  const ag = tab && tabAgent(tab, presets())
+  const vars = { ...wsVars(ws, tab), agent: ag ? AGENT_NAMES[ag] : undefined }
+  return lines.map(l => fillTemplate(l, vars)).filter(l => TRAILER.test(l))
+}
+
 // Ship's secret check: findSecrets over the lines the commit adds (HEAD to its tree), file by file; not a deleted file,
 // a lockfile (verify.ts' PROOF_FACTS), a binary one or one over 1 MB. ok: the hashes not to count (ws.secretOk's and
 // the ones allowed this time). Its words in the log and the result are masked; nothing found costs two git calls
@@ -251,7 +265,8 @@ export async function shipDraft(ref: string) {
   const owners = await ownersFor(ws, files.map(f => f.path)).catch(() => []) // the sheet's Reviewers to start: yours to take out
   const grown = await grownOf(ws) // the sheet's Update description: the diff outgrew the PR's
   const closes = await closesOf(ws).catch(() => undefined) // the sheet's Close #n when merged, on
-  return { title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }) }
+  const trailers = trailersOf(ws) // the sheet's + line under the message: what ship adds to it
+  return { title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
 }
 
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {
@@ -357,7 +372,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const words: Record<string, string> = prTitle ? { LAKI_TITLE: prTitle, LAKI_BODY: body ?? '' } : {}
   const made = `${index}.made`
   await exec(ws, 'rm', ['-f', made]).catch(() => {}) // a ship's before that never got to its scan
-  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: message, LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_INDEX: index, LAKI_MADE: made, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
+  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_INDEX: index, LAKI_MADE: made, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
   sessions.get(tab.id)!.onExit = code => {
     changed()
     pushedMaybe(ws.id) // pushed: the timer's scans ask gh for its PR again

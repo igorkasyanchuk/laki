@@ -117,3 +117,34 @@ test("the ticket's key in Ship's PR title: drafted, not when the branch has it, 
   await rig.rpc('projectSet', { id: p.id, config: { ticket, ticketTitle: false } })
   assert.equal((await rig.rpc('shipDraft', { ws: a.id })).title, 'fix-the-login')
 })
+
+test("commit trailers: a project's lines end Ship's commit once, {{agent}} filled; one the message has isn't doubled; a malformed one is refused", async t => {
+  const { withTrailers, trailersToAdd } = await import('../src/shared/prTemplate.ts')
+  const so = 'Signed-off-by: Ana <ana@example.com>'
+  assert.equal(withTrailers('Fix it\n', [so]), `Fix it\n\n${so}`)
+  assert.equal(withTrailers('Fix it\n\nRefs: ENG-1', [so]), `Fix it\n\nRefs: ENG-1\n${so}`, 'in the trailers already there')
+  assert.equal(withTrailers(`Fix it\n\nsigned-off-by: Ana <ana@example.com>`, [so]), `Fix it\n\nsigned-off-by: Ana <ana@example.com>`)
+  assert.deepEqual(trailersToAdd('Fix it\n\nSigned-off-by: Bo <bo@example.com>', [so]), [so], 'another value: added')
+
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await assert.rejects(rig.rpc('projectSet', { id: p.id, config: { trailers: ['Signed off by Ana'] } }), /commit trailer "Signed off by Ana"\? one line, Token: value/)
+  await assert.rejects(rig.rpc('projectSet', { id: p.id, config: { trailers: ['A: 1', 'B: 2', 'C: 3', 'D: 4', 'E: 5', 'F: 6'] } }), /5 at most/)
+  await rig.rpc('projectSet', { id: p.id, config: { trailers: [so, 'Co-Authored-By: {{agent}} <noreply@example.com>', ''] } })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'tr' })
+  const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: { workspace: string; kind: string }) => x.workspace === ws.id && x.kind === 'agent'), 'its agent')
+  const all = [so, 'Co-Authored-By: Claude Code <noreply@example.com>']
+  const trailers = () => execFileSync('git', ['log', '-1', '--format=%(trailers)'], { cwd: ws.path, env: rig.env }).toString().trim().split('\n')
+  const ship = async (message: string, file: string) => {
+    writeFileSync(join(ws.path, file), `${file}\n`)
+    const s = await rig.rpc('ship', { ws: ws.id, message, mode: 'commit' })
+    const x = await until(async () => (y => y?.status === 'exited' && y)((await rig.rpc('state')).tabs.find((y: { id: string }) => y.id === s.id)), 'ship done', 15000)
+    assert.equal(x.code, 0, await rig.screen(s.id))
+  }
+  writeFileSync(join(ws.path, 'a.txt'), 'a\n')
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).trailers, all, `the sheet's + line (${tab.id})`)
+  await ship('Add a', 'a.txt')
+  assert.deepEqual(trailers(), all)
+  await ship(`Add b\n\n${so}`, 'b.txt')
+  assert.deepEqual(trailers(), all, 'the one it had, once')
+})

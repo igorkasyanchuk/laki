@@ -8,14 +8,14 @@ import type { SplitLayer } from '../../shared/split'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
 import { risksOf } from '../../shared/walk'
 import { lineDiff } from '../../shared/ask'
-import { withCloses, withoutCloses } from '../../shared/prTemplate'
+import { trailersToAdd, withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
 import { shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string } }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[] }
 type Size = { files: number; lines: number }
 // Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
 type BodyPick = { current: string; draft: string; edited: boolean }
@@ -327,6 +327,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             </div>
             <label className="small muted">Commit message</label>
             <input autoFocus value={msg} onChange={e => setMsg(e.target.value)} placeholder="Commit message" />
+            {(l => l.length > 0 && <div className="small muted mono" data-tip="The project's Commit trailers, at the commit message's end">+ {l.join(' · ')}</div>)(trailersToAdd(msg, d?.trailers ?? []))}
             <label className="small muted">PR title</label>
             <input value={prTitle} onChange={e => setPrTitle(e.target.value)} placeholder="From the commits (gh --fill)" />
             <label className="small muted">PR body</label>

@@ -3593,6 +3593,11 @@ tab). Saved as you type:
   relative to the repo, `~/…`, or a whole one. Empty: Settings › General's. Saved in the app only.
 - *Branch prefix* (a git repository): its new workspaces' branches, e.g. `feature/`, over Settings › Git & worktrees'
   (default `laki/`); `.laki.json` takes it as `branchPrefix`. A prefix git won't take (a space, `..`, `~`) is ignored.
+- *Commit trailers* (a git repository): up to five `Token: value` lines Ship adds at the end of its commit message
+  (`Signed-off-by: Ana <ana@example.com>`, `Co-Authored-By: {{agent}} <noreply@example.com>`), each once: one the
+  message has already, with that value, isn't added again. A value may use the agent variables (`{{agent}}`: Claude
+  Code, Codex…; `{{workspace}}`, `{{branch}}`). The Ship sheet shows them under the message. A line that isn't
+  `Token: value` is refused. A trusted `.laki.json`'s `trailers` count when the project has none of its own.
 - *Pull requests* (a git repository): what Laki may do to its PRs: *Merge*, *Merge when green*, *Approve*, *Close*, *Revert*
   (above, in *PRs*), and *Fix optional checks* (off): a failed check the base branch doesn't require (coverage, bundle
   size) goes to the agent with *Send CI failures* too; off, a PR whose only failed checks are such shows amber,
