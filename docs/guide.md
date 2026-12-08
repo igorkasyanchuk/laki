@@ -3206,10 +3206,10 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   else from the network until you say so: a bar over the page names the hosts it wanted and what (*This page wants to
   load from the network: i.imgur.com (2 images)*), with *Allow for this report* (until Laki restarts), *Always allow*
   (every report: Settings › General › Storage lists them, each with ×) and *Keep blocked*; the phone's viewer too; with *Open in the browser* and *Show in Finder*. *In the browser*, and every *Open in the browser*
-  (the viewer's, the gallery's, a right click's), open an HTML one as Laki's sandboxed page of it, never the file itself.
-  That page can `fetch()` the files beside it (a report's JSON), nothing from the internet. *Open file* (the viewer's, a
-  right click's *Open the file*) opens the file itself, `file://`, in your browser: your call, as its scripts then run
-  as a local file and can read your other files.
+  (the viewer's, the gallery's, a right click's), open an HTML one as the file itself, `file://`, in your browser (Laki
+  asks once per file until it quits: its scripts then run as a local file, and an agent may have written it; *Laki's
+  viewer* there opens it in Laki instead). Over remote access (no app) it's Laki's sandboxed page of it, which can
+  `fetch()` the files beside it (a report's JSON), nothing from the internet.
 - *Phone pushes*: a webhook that gets a push when an agent waits for you (on) or finishes (off), with what it asks.
   Settings › Notifications splits the wait into three rows, *Asks permission* (a tool to allow, a yes … no menu), *Asks
   a question* (a choice, a plan, a secret, a form) and *Waits* (a turn that stopped for you), each with its own macOS

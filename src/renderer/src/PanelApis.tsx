@@ -145,18 +145,18 @@ export function panelApisOf(r: PanelApisIn) {
   // rest a document in its app, else shown in Finder
   const inViewer = (path: string) => settings.artifactsIn !== 'browser' && VIEWED.test(path)
   const artPage = (w: WorkspaceView, path: string, wt?: boolean) => ((wt ? w.wtKey && !w.host && base /* View as page: a local worktree, never over remote access ('') */ : w.artKey) && base !== null ? `${base}/${wt ? 'worktree' : 'artifact'}/${wt ? w.wtKey : w.artKey}/${encodeURIComponent(w.id)}/${path.split('/').map(encodeURIComponent).join('/')}` : undefined) // its own key: one workspace's
-  // in the browser: an HTML one as the daemon's sandboxed page (L11: never a file: page), anything else by main's open-path
-  const inBrowser = (w: WorkspaceView, path: string) => (/\.html?$/i.test(path) && artPage(w, path) ? void bridge?.openExternal?.(artPage(w, path)!) : void bridge?.openPath?.(`${w.storage}/${path}`))
+  // in the browser: an HTML one on this Mac as its file (file://, main's open-file: asked once per file, as its scripts
+  // run there), else (no app bridge) the daemon's sandboxed page; anything else by main's open-path
+  const inBrowser = (w: WorkspaceView, path: string) => (f => (f ? f() : /\.html?$/i.test(path) && artPage(w, path) ? void bridge?.openExternal?.(artPage(w, path)!) : void bridge?.openPath?.(`${w.storage}/${path}`)))(asFile(w, path))
   const openArt = (w: WorkspaceView, path: string) => (inViewer(path) ? setArtView({ ws: w.id, path }) : inBrowser(w, path))
-  // the file itself (file://), when you ask: its scripts run as a local page (the viewer's Open file, the right click's)
-  const asFile = (w: WorkspaceView, path: string) => (bridge?.openFile && w.storage && /\.html?$/i.test(path) ? () => void bridge!.openFile!(`${w.storage}/${path}`, w.storage!).then(r => (r === 'viewer' ? openArt(w, path) : r === 'missing' && toast(`Not there: ${path}`)), fail) : undefined)
+  // the file itself (file://): its scripts run as a local page (main asks once per file; "Laki's viewer" there opens it in ours)
+  const asFile = (w: WorkspaceView, path: string) => (bridge?.openFile && w.storage && /\.html?$/i.test(path) ? () => void bridge!.openFile!(`${w.storage}/${path}`, w.storage!).then(r => (r === 'viewer' ? setArtView({ ws: w.id, path }) : r === 'missing' && toast(`Not there: ${path}`)), fail) : undefined)
   // an artifact's right click (Files' Artifacts, the status bar's strip and its big view): open it, Finder, the clipboard
   const artMenu = (w: WorkspaceView, path: string): MenuItem[] => {
     const full = `${w.storage}/${path}`
     return [
       ...(inViewer(path) ? [{ label: 'Open', icon: 'file', run: () => openArt(w, path) } as MenuItem] : []),
       ...(bridge?.openPath ? [{ label: inViewer(path) ? 'Open in the browser' : 'Open', icon: inViewer(path) ? 'globe' : 'file', run: () => inBrowser(w, path) } as MenuItem] : []),
-      ...((f => (f ? [{ label: 'Open the file', icon: 'file', sub: 'As file:// in your browser: its scripts can read your files', run: f } as MenuItem] : []))(asFile(w, path))),
       ...(bridge?.openPath ? [{ label: 'Show in Finder', icon: 'folder', run: () => revealArt(w, path) } as MenuItem, null] : []),
       ...(bridge?.copyFile ? [{ label: 'Copy', icon: 'copy', key: 'c', sub: PICTURE.test(path) ? 'The picture' : 'The file: paste it in Finder, Slack or mail', run: () => void bridge!.copyFile!(full).then(k => (k === 'missing' ? toast(`${path} is gone`) : done(k === 'image' ? 'Picture copied' : 'File copied')), fail) } as MenuItem] : []),
       ...(PLAIN.test(path) ? [{ label: 'Copy text', icon: 'copy', key: 't', run: () => void api.call<FileContent>('fileRead', { ws: w.id, path, storage: true }).then(c => (c.text === undefined ? toast(`${path} isn't text`) : c.cut ? toast(`${path} is too big to copy as text: Copy puts the file itself there`) : copy(c.text)), fail) } as MenuItem] : []),

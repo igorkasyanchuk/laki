@@ -5,6 +5,8 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- An HTML artifact's *Open in the browser* opens the file itself (asked once per file), not a page on a local port
+- A picture's hover card in a terminal stays 1.5 s after the pointer leaves its link (and a moment after it leaves the card): time to reach its ⤢
 - A trusted client's `laki mcp` gets *laki_memory* and *laki_schedules*, and tells its MCP client when its tools change (its scopes asked again every 30 seconds)
 - Share my skills: Codex and Grok tabs get a list of your other agents' skills (name, what it's for, its SKILL.md) to read when one fits; the sandbox lets them read those folders
 - A message, an answer or a new workspace sent while Laki's daemon restarts (an update) waits up to 2 minutes and goes once it's back (*Reconnecting · n actions queued*); anything else says the daemon is reconnecting

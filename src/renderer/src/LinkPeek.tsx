@@ -4,7 +4,7 @@
 // it, or its ⤢, opens it larger: Term's modal, which outlives the card), or a Markdown file's, drawn (Term's `text`: a
 // file of the workspace or its storage folder; the card scrolls, ⌘-click on the link opens it), or a plain text one's
 // (JSON pretty-printed, a log, CSV, YAML…: as text, never run or drawn as HTML). A click anywhere on an image's, a
-// Markdown's or a text's card opens it larger (Term's modal); the card comes 500 ms after the link is left, room to
+// Markdown's or a text's card opens it larger (Term's modal); the card stays 500 ms after the link is left (a picture's 1.5 s), room to
 // get there
 import { type CSSProperties, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'

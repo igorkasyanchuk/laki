@@ -106,10 +106,10 @@ export function Term({
   file.current = onFile
   const props = useRef({ onReply, onSelection, onCode, codeTo, image, text, cwd, where, onClip, pasteGuard })
   props.current = { onReply, onSelection, onCode, codeTo, image, text, cwd, where, onClip, pasteGuard }
-  // a link's hover card (LinkPeek): shown 400 ms after the pointer rests on one, gone 250 ms after it leaves both. xterm
+  // a link's hover card (LinkPeek): shown 400 ms after the pointer rests on one, gone 600 ms after it leaves the card. xterm
   // drops the hovered link as its rows redraw and finds it again at once (a leave, then a hover): a TUI that redraws
   // often (claude's and codex's spinners) would start the wait over each time, so a card on its way, or shown, for that
-  // link stays (peekAt) and only a leave that lasts 500 ms ends it (time to move onto the card and click it)
+  // link stays (peekAt) and only a leave that lasts 500 ms (a picture's: 1.5 s) ends it (time to move onto the card)
   const [peek, setPeek] = useState<Peek | null>(null)
   const [big, setBig] = useState<Big | null>(null) // a hovered picture opened larger
   const [pics, setPics] = useState<Pic[]>([]) // its last pictures pasted or dropped, the newest first
@@ -144,7 +144,8 @@ export function Term({
     return true
   }
   const peekGone = () => (clearTimeout(showT.current), clearTimeout(hideT.current), (peekAt.current = ''), setPeek(null))
-  const peekOff = () => (clearTimeout(hideT.current), (hideT.current = window.setTimeout(peekGone, 500))) // time to reach the card
+  // time to reach the card: a picture's longer (its ⤢ is at its far corner); off the card itself, a moment to come back
+  const peekOff = (ms = IMAGE.test(peekAt.current.split(/[?#]/)[0]) ? 1500 : 500) => (clearTimeout(hideT.current), (hideT.current = window.setTimeout(peekGone, ms)))
   // Reply: a pill under the selection as the mouse lets go, to quote it to an agent
   const [pill, setPill] = useState<{ x: number; y: number; text: string } | null>(null)
   const [alt, setAlt] = useState(false) // ⌥ held: the pill's other uses of the selection
@@ -494,7 +495,7 @@ export function Term({
             ))}
         </span>
       )}
-      {peek && <LinkPeek key={peek.uri /* another link: a card of its own */} peek={peek} onEnter={() => clearTimeout(hideT.current)} onLeave={peekGone} onOpen={b => openFrom(document.querySelector('.link-peek .lp-img'), () => (peekGone(), setBig(b)))} />}
+      {peek && <LinkPeek key={peek.uri /* another link: a card of its own */} peek={peek} onEnter={() => clearTimeout(hideT.current)} onLeave={() => peekOff(600)} onOpen={b => openFrom(document.querySelector('.link-peek .lp-img'), () => (peekGone(), setBig(b)))} />}
       {big && (
         <Modal title={big.size ? `${big.name} · ${big.size}` : big.name} onClose={() => closeTo(() => setBig(null))} loose>
           <div className="art-big lp-big" data-zoom>
