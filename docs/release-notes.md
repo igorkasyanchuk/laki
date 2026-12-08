@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.84.0 · Dec 8, 2026
 
 - Scheduled tasks: *Spread tasks due together by up to N min* starts tasks due at the same minute a few minutes apart, in the list's order, and the list says when each starts (*9:00, starts 9:04 (spread)*); a task marked important keeps its minute, and a new task's suggested times are on a random minute
 - Ask cards show the whole command an agent asks to run, its lines as written, and the folder it runs in, amber when that's outside the workspace; a command too long to show says *cut short*
