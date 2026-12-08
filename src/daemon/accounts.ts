@@ -119,6 +119,7 @@ export function accountRm(p: { id: string }) {
   for (const pr of s.presets ?? []) if (pr.account === a.id) delete pr.account
   const fb = s.limitFallback?.[a.agent]
   if (fb?.includes(a.id)) s.limitFallback![a.agent] = fb.filter(x => x !== a.id)
+  if (s.limitFallbackPaused?.includes(a.id)) s.limitFallbackPaused = s.limitFallbackPaused.filter(x => x !== a.id)
   if (resolve(a.dir).startsWith(join(dir, 'accounts') + sep)) rmSync(a.dir, { recursive: true, force: true }) // only one Laki made
   if (a.agent === 'claude') execFile('security', ['delete-generic-password', '-s', keychainService(a.dir)], () => {}) // none: fine
   save()

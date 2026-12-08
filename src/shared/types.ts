@@ -262,12 +262,16 @@ export type Template = { name: string; text: string; repo?: true } // repo: the 
 // read-only review of the diff by another agent. Set in the app (ProjectConfig.check) or a trusted .laki.json's check
 export const CHECK_STEPS = ['format', 'lint', 'test'] as const
 export type CheckStepName = (typeof CHECK_STEPS)[number]
-export type DoneCheck = { steps?: CheckStepName[]; review?: 'claude' | 'codex' }
+// reviewModel, reviewEffort: the Second opinion's (unset: the review agent's default profile's)
+export type DoneCheck = { steps?: CheckStepName[]; review?: 'claude' | 'codex'; reviewModel?: string; reviewEffort?: string }
+const word = (x: unknown) => (typeof x === 'string' && /^\w[\w.:/[\]-]{0,99}$/.test(x.trim()) ? x.trim() : undefined) // a model id or an effort, never a flag
 export const checkOk = (c: unknown): DoneCheck | undefined => {
   if (!c || typeof c !== 'object') return undefined
   const o = c as DoneCheck
   const review = o.review === 'claude' || o.review === 'codex' ? o.review : undefined
-  return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(review && { review }) } // none ticked: off, over the repo's
+  const model = review && word(o.reviewModel)
+  const effort = review && word(o.reviewEffort)
+  return { steps: CHECK_STEPS.filter(k => Array.isArray(o.steps) && o.steps.includes(k)), ...(review && { review }), ...(model && { reviewModel: model }), ...(effort && EFFORTS[review!]?.includes(effort) && { reviewEffort: effort }) } // none ticked: off, over the repo's
 }
 export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 'fail' | 'skip'; ms?: number; out?: string; fails?: TestFails /* a failing script's tests (shared/testFails.ts), their paths the worktree's */ }
 // a workspace's last check: the agent tab whose turn it checked, how it went, how many failures in a row went back
@@ -276,7 +280,7 @@ export type CheckStep = { name: CheckStepName; state: 'wait' | 'run' | 'pass' | 
 export type ProofCheck = { name: string; ok: boolean; code: number; ms: number; summary: string; file?: string }
 export type ProofFacts = { files: number; tests?: true; ci?: true; migrations?: true; lockfiles?: true }
 export type Proof = { turn: number; tab: string; checks: ProofCheck[]; shots: { before?: string; after?: string; diff?: number /* the share of pixels that changed between them, a percent (verify.ts: pixelDiff) */ }; facts: ProofFacts; tree?: string } // tree: the worktree's tree it checked (Ship's proofMd: stale when another ships)
-export type CheckRun = { tab: string; status: 'checking' | 'passed' | 'failed' | 'over'; steps: CheckStep[]; review?: { agent: string; state: 'wait' | 'run' | 'pass' | 'note' | 'fail'; note?: string }; tries: number; at: number }
+export type CheckRun = { tab: string; status: 'checking' | 'passed' | 'failed' | 'over'; steps: CheckStep[]; review?: { agent: string; model?: string; state: 'wait' | 'run' | 'pass' | 'note' | 'fail'; note?: string }; tries: number; at: number }
 export type ProjectConfig = { prompts?: Template[] /* the repo's .laki/prompts/*.md, read with .laki.json (core.ts repoPrompts): trusted with it */; ticket?: string /* prints the workspace's ticket (daemon/tickets.ts) */; setup?: string; teardown?: string; suspend?: string /* #7: once every agent of a worktree workspace sleeps (resources.ts suspendSync) */; resume?: string /* as one wakes */; run?: string; test?: string; lint?: string; format?: string; deploy?: string; expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[] /* shared/mcp.ts: by flags, the user's alone */; copy?: string[]; clone?: string[] /* F7: folders cloned whole into a new worktree */; ports?: Record<string, string>; worktrees?: string; submodules?: boolean /* false: its new worktrees' submodules aren't checked out (core.ts subsInit) */; branchPrefix?: string /* its new worktrees' branches, over Settings' (a trusted .laki.json's too; the app's wins) */; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; layout?: string; check?: DoneCheck; workflows?: boolean } // worktrees, pr, mergeMethod, simulator, layout (a saved layout's name, for new workspaces), workflows (Applicable for Workflows: its workspaces' Run workflow ›, off unless true): the app's only (never .laki.json): where new ones go; what the app may do to a PR; the last merge's way; the side panel's Simulator tab over Settings' (unset: Settings')
 // what Laki may do to a project's PRs (its settings): approve, close and merge (each after a confirm) unless turned
 // off; merge when green only when turned on
@@ -906,6 +910,7 @@ export type Settings = {
   accountUse?: Partial<Record<AccountAgent, string>> // each agent's default account for new sessions (unset: HOME_ACCOUNT)
   mcpApps?: boolean // MCP Apps in the Reader (mcpApps.ts: Laki asks your MCP servers for an app's page): on unless false
   limitFallback?: Partial<Record<AccountAgent, string[]>> // Auto fallback: each agent's accounts in order; a tab at its plan limit goes on on the next one (core's fallback). Unset or empty: off
+  limitFallbackPaused?: string[] // Auto fallback's paused accounts (ids, any agent): skipped, their place in the order and their sign-in kept
   theme?: string
   themeAuto?: boolean // B3: Appearance's Follow the system: themeLight while the system is light, themeDark while dark (themes.ts themeFor)
   themeLight?: string

@@ -10,9 +10,9 @@ import { fresh, until, sleep } from './helpers.ts'
 test('a turn that changed files is checked: a failing test goes back to the agent, then passes; the review notes; an unchanged turn skips', async t => {
   const rig = await fresh(t, { env: { FAKE_TURN_MS: '1500' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
-  await rig.rpc('projectSet', { id: p.id, config: { test: 'test -f ok.txt', lint: 'true', check: { steps: ['test', 'lint', 'nope'], review: 'claude' } } })
+  await rig.rpc('projectSet', { id: p.id, config: { test: 'test -f ok.txt', lint: 'true', check: { steps: ['test', 'lint', 'nope'], review: 'claude', reviewModel: 'haiku', reviewEffort: 'low' } } })
   const proj = (await rig.rpc('state')).projects.find((x: { id: string }) => x.id === p.id)
-  assert.deepEqual(proj.config.check, { steps: ['lint', 'test'], review: 'claude' }) // its order, known steps only
+  assert.deepEqual(proj.config.check, { steps: ['lint', 'test'], review: 'claude', reviewModel: 'haiku', reviewEffort: 'low' }) // its order, known steps only
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'run echo hi > a.txt' })
   const view = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id)
   const failed = await until(async () => ((await view()).check?.status === 'failed' ? (await view()).check : undefined), 'the check fails')
@@ -31,6 +31,10 @@ test('a turn that changed files is checked: a failing test goes back to the agen
   assert.ok(reviewer, 'the reviewer ran')
   assert.equal(reviewer.args[reviewer.args.indexOf('--tools') + 1], '')
   assert.ok(reviewer.args.includes('--strict-mcp-config') && !reviewer.args.includes('--allowedTools'))
+  // on the model and effort picked for it, named with its verdict
+  assert.equal(reviewer.args[reviewer.args.indexOf('--model') + 1], 'haiku')
+  assert.equal(reviewer.args[reviewer.args.indexOf('--effort') + 1], 'low')
+  assert.equal(passed.review.model, 'haiku')
   // a turn that changes nothing isn't checked again
   await rig.rpc('send', { target: tab, text: 'just a question' })
   await until(async () => (await rig.rpc('screen', { target: tab, lines: 40 }).then((x: unknown) => JSON.stringify(x))).includes('answer: just a question'), 'its answer')

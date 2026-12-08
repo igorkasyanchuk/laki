@@ -1064,6 +1064,11 @@ test('proofMd: the last Done check in a PR body: pass, fail, the verdict, what i
   assert.ok(!proofMd(p, { review }).includes('one'), "the review's words never")
   assert.match(proofMd(p, { review: { agent: 'claude', state: 'pass' } }), /Second opinion \(`claude`\): no notes/)
   assert.doesNotMatch(proofMd(p, { review: { agent: 'claude', state: 'wait' } }), /Second opinion/, 'not done yet: not said')
+  assert.match(proofMd(p, { review: { agent: 'claude', model: 'haiku', state: 'pass' } }), /Second opinion \(`claude` on `haiku`\): no notes/)
+  const { checkOk } = await import('../src/shared/types.ts')
+  assert.deepEqual(checkOk({ review: 'codex', reviewModel: 'gpt-5.1-codex', reviewEffort: 'max' }), { steps: [], review: 'codex', reviewModel: 'gpt-5.1-codex' }, "an effort codex doesn't take: dropped")
+  assert.deepEqual(checkOk({ reviewModel: 'haiku', reviewEffort: 'low' }), { steps: [] }, 'no reviewer: none')
+  assert.deepEqual(checkOk({ review: 'claude', reviewModel: '--dangerously-skip-permissions' }), { steps: [], review: 'claude' }, 'never a flag')
   assert.match(proofMd({ ...p, checks: [{ ...p.checks[0], ok: false, code: -1, summary: 'took over 10 minutes' }] }), /`test` timed out, 1\.2 s/)
   // a secret in a script's name: masked as shared tabs mask
   const named = proofMd({ ...p, checks: [{ ...p.checks[0], name: 'lint TOKEN=fake-secret-value' }] }, { mask: s => s.replace(/fake-secret-value/g, '••••') })

@@ -215,6 +215,7 @@ export type AppSettings = Paint & {
   secretHint?: boolean
   accountUse?: Partial<Record<AccountAgent, string>> // each agent's default account for new sessions (unset: its own sign-in)
   limitFallback?: Partial<Record<AccountAgent, string[]>> // Auto fallback: accounts in order, the next taking over a tab at its plan limit
+  limitFallbackPaused?: string[] // Auto fallback's paused accounts: skipped, their place kept
   remoteAwake?: 'ac' | 'always' | 'off' // D8: the Mac awake while remote access runs
   pushAtMac?: 'hold' | 'push'; pushAfter?: number; pushIdle?: number // #1: phone pushes while you're at the Mac (phone.ts)
   remoteWhen?: 'manual' | 'locked' // D9: on its own while the Mac is locked
@@ -3312,7 +3313,7 @@ export function SettingsPage(p: {
                     </details>
                   )}
                   {isAccountAgent(agent) && p.accounts && (
-                    <AccountsBlock agent={agent} api={p.accounts} views={accts} usage={usage} use={accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT} onUse={id => (set({ accountUse: { ...s.accountUse, [agent]: id } }), setAccts(v => v.map(x => (x.agent === agent ? { ...x, default: x.id === id } : x))))} reload={loadAccts} fallback={s.limitFallback?.[agent]} onFallback={ids => set({ limitFallback: { ...s.limitFallback, [agent]: ids } })} />
+                    <AccountsBlock agent={agent} api={p.accounts} views={accts} usage={usage} use={accts.find(v => v.agent === agent && v.default)?.id ?? HOME_ACCOUNT} onUse={id => (set({ accountUse: { ...s.accountUse, [agent]: id } }), setAccts(v => v.map(x => (x.agent === agent ? { ...x, default: x.id === id } : x))))} reload={loadAccts} fallback={s.limitFallback?.[agent]} onFallback={ids => set({ limitFallback: { ...s.limitFallback, [agent]: ids } })} paused={s.limitFallbackPaused} onPause={ids => set({ limitFallbackPaused: ids })} />
                   )}
                   {presets.map((pr, i) =>
                     pr.agent !== agent ? null : (

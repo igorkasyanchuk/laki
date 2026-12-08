@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { isAccountAgent, type SignedOutView, type Tab } from '../shared/types.ts'
 import { CURSOR, isCursor } from '../shared/install.ts'
 import { accountFor, accountIds, accountNamed, accounts, loginCmd } from './accounts.ts'
-import { changed, presetOf, quickNew, rt, rtOf, save, sessions, spawnTab, state, tabAccount, typeInto, whenPrompt, wsLog } from './core.ts'
+import { changed, fallbackPaused, presetOf, quickNew, rt, rtOf, save, sessions, spawnTab, state, tabAccount, typeInto, whenPrompt, wsLog } from './core.ts'
 import { claudeCred } from './usage.ts'
 
 export type SignedOut = { agent: 'claude' | 'codex' | 'cursor'; step: SignedOutView['step']; account?: string; text?: string; mark?: string; login?: string; at: number } // mark: its credentials as they were ('': none; unset: not read yet); login: the script tab running its login
@@ -86,7 +86,7 @@ function fallBack(tab: Tab, agent: 'claude' | 'codex', here: string | undefined,
   const order = (x => (Array.isArray(x) ? x.filter((id): id is string => typeof id === 'string') : []))(state.settings?.limitFallback?.[agent])
   const ids = accountIds(agent)
   const from = order.indexOf(here ?? '')
-  const next = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].find(id => id !== here && ids.includes(id) && !tried.includes(id))
+  const next = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].find(id => id !== here && ids.includes(id) && !tried.includes(id) && !fallbackPaused(id))
   if (!next || state.workspaces.find(w => w.id === tab.workspace)?.host) return false
   try {
     tabAccount({ tab: tab.id, account: next })

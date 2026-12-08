@@ -2728,7 +2728,7 @@ export function presetSave(p: { name?: unknown; add?: boolean; rm?: boolean; set
 
 // what Reset the interface keeps: what you set up or wrote (profiles, accounts, Laki AI and voice, phone pushes, remote
 // access, env, actions, templates, prompts, folders, your editor, rail pins, achievements). The rest, the experimental ones too: defaults
-export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'accounts', 'accountUse', 'limitFallback', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
+export const SETTINGS_KEPT: (keyof Settings)[] = ['presets', 'accounts', 'accountUse', 'limitFallback', 'limitFallbackPaused', 'ai', 'voice', 'webhook', 'remoteMail', 'remoteAuth', 'remoteTries', 'tunnelMails', 'env', 'actions', 'templates', 'planTemplates', 'prPrompts', 'storageDir', 'storageDays', 'keepStorage', 'worktrees', 'widgetDirs', 'widgetDev', 'widgetDevAgent', 'editor', 'editors', 'editorCmd', 'railPlans', 'memory', 'imageDays', 'deskTiles', 'deskTabs', 'memoryCompact', 'flowVars', 'achievements', 'specs', 'workflows', 'calendar', 'notes', 'todoList', 'layouts', 'tunnel'] // specs, workflows, calendar, notes, todoList: on unless false, so a false stays
 export function uiReset() {
   const s = state.settings ?? {}
   state.settings = Object.fromEntries(SETTINGS_KEPT.filter(k => s[k] !== undefined).map(k => [k, s[k]])) as Settings
@@ -4705,11 +4705,14 @@ function checkLimit(tab: Tab, text: string) {
 const limitSent = new Map<string, number>() // ponytail: a closed tab's stays (a number each)
 
 // Auto fallback (settings.limitFallback, Settings › Agents & profiles): a claude or codex tab at its plan limit restarts
-// on the next of its agent's accounts in your order that isn't at a limit itself (its chat resumes there: accounts
-// share chats) and goes on with "continue", instead of waiting for the reset. An account a tab hit the limit on is
-// skipped until that resets; with every one at its limit, it tries again as the first of them resets. ponytail: an
-// account's limit as Laki's tabs met it, not the plan limits' own numbers
+// on the next of its agent's accounts in your order that isn't at a limit itself or paused (limitFallbackPaused) (its
+// chat resumes there: accounts share chats) and goes on with "continue", instead of waiting for the reset. An account a
+// tab hit the limit on is skipped until that resets; with every one at its limit, it tries again as the first of them
+// resets. One that can't switch says why as its last line (the tab's, Needs you's card), the same line replaced once a
+// switch works. ponytail: an account's limit as Laki's tabs met it, not the plan limits' own numbers
 const accountAt = new Map<string, number>() // agent:account → when its limit resets
+export const fallbackPaused = (id: string) => (x => Array.isArray(x) && x.includes(id))(state.settings?.limitFallbackPaused)
+const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 export function fallback(tab: Tab, until: number, now = Date.now()): string | undefined {
   const agent = tab.preset
   const r = rt.get(tab.id)
@@ -4717,21 +4720,32 @@ export function fallback(tab: Tab, until: number, now = Date.now()): string | un
   const here = accountFor(tab, presetOf(tab)?.account)!
   accountAt.set(`${agent}:${here}`, until)
   const order = (x => (Array.isArray(x) ? x.filter((id): id is string => typeof id === 'string') : []))(state.settings?.limitFallback?.[agent])
-  if (!order.length || findWs(tab.workspace).host) return
+  if (!order.length) return // off
+  const name = (id: string) => accounts().find(a => a.id === id)?.name ?? 'Default'
+  const stays = (why: string) => {
+    rtOf(tab.id).last = `At its plan limit on ${name(here)}${r.limit! > 1 ? ` until ${hhmm(r.limit!)}` : ''}, and it doesn't switch: ${why}.`
+    wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; no switch: ${why}`)
+    changed()
+  }
+  const w = findWs(tab.workspace)
+  if (w.host) return void stays(w.codespace !== undefined ? "a codespace doesn't switch accounts" : "a workspace on an SSH host doesn't switch accounts")
   const ids = accountIds(agent)
   // the ones after this one first, then from the top: a tab on the 2nd goes on on the 3rd, the 1st after the last
   const from = order.indexOf(here)
-  const next = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].find(id => id !== here && ids.includes(id) && !((accountAt.get(`${agent}:${id}`) ?? 0) > now))
-  const name = (id: string) => accounts().find(a => a.id === id)?.name ?? 'Default'
+  const others = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].filter(id => id !== here && ids.includes(id))
+  const open = others.filter(id => !fallbackPaused(id))
+  const next = open.find(id => !((accountAt.get(`${agent}:${id}`) ?? 0) > now))
   if (!next) {
-    const soon = Math.min(...order.filter(id => id !== here && ids.includes(id)).map(id => accountAt.get(`${agent}:${id}`) ?? Infinity))
+    if (!others.length) return void stays('no other account in the fallback order')
+    if (!open.length) return void stays(`the other${others.length > 1 ? 's are' : ' is'} paused`)
+    const soon = Math.min(...open.map(id => accountAt.get(`${agent}:${id}`) ?? Infinity))
     if (soon < until) setTimeout(() => fallback(tab, until), soon - now + 1000) // another frees first: on there then
-    return void wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; every account in its fallback is too: it goes on as the first resets`)
+    return void stays(`${open.length > 1 ? 'every other account is' : `${name(open[0])} is`} at its limit too${soon < until ? ` (${open.length > 1 ? 'the first' : 'it'} frees at ${hhmm(soon)})` : ''}`)
   }
   try {
     tabAccount({ tab: tab.id, account: next })
   } catch (e) {
-    return void wsLog({ id: tab.workspace }, `${tab.name}: fallback to ${name(next)} failed: ${(e as Error).message}`)
+    return void stays(`the switch to ${name(next)} failed (${(e as Error).message})`)
   }
   rtOf(tab.id).limit = undefined
   rtOf(tab.id).last = `At its plan limit on ${name(here)}: it goes on on ${name(next)}.`

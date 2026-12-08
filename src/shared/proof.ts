@@ -16,7 +16,7 @@ export function proofMd(p: Proof | undefined, o: { stale?: boolean; mask?: (s: s
   const lines = p.checks.map(c => `- ${c.ok ? '✅' : '❌'} ${code(c.name)} ${c.ok ? 'passed' : /^took over/.test(c.summary) ? 'timed out' : `failed (exit ${c.code})`}, ${took(c.ms)}`)
   if (r) {
     const n = r.note ? r.note.split('\n').filter(l => l.trim()).length : 0
-    lines.push(`- Second opinion (${code(r.agent)}): ${r.state === 'pass' ? 'no notes' : r.state === 'note' ? `${n} note${n === 1 ? '' : 's'}` : "couldn't review"}`)
+    lines.push(`- Second opinion (${code(r.agent)}${r.model ? ` on ${code(r.model)}` : ''}): ${r.state === 'pass' ? 'no notes' : r.state === 'note' ? `${n} note${n === 1 ? '' : 's'}` : "couldn't review"}`)
   }
   const f = p.facts
   const touched = [f.tests && 'tests', f.ci && 'CI', f.migrations && 'migrations', f.lockfiles && 'lockfiles'].filter(Boolean)

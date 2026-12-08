@@ -711,7 +711,8 @@ export type AccountsApi = { load: () => Promise<AccountView[]>; usage: () => Pro
 // an agent's accounts: its own sign-in, then the ones added; a click on the circle makes one the default for new
 // sessions (running tabs keep theirs), Sign in opens a terminal with the agent's login in its folder
 // fallback: Auto fallback's order (settings.limitFallback): a tab at its plan limit goes on on the next of these
-export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback }: { agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void }) {
+// paused (settings.limitFallbackPaused): skipped by it for now, their number and sign-in kept
+export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fallback = [], onFallback, paused = [], onPause }: { agent: AccountAgent; api: AccountsApi; views: AccountView[]; usage: AgentUsage[]; use: string; onUse: (id: string) => void; reload: () => void; fallback?: string[]; onFallback?: (ids: string[]) => void; paused?: string[]; onPause?: (ids: string[]) => void }) {
   const [names, setNames] = useState<Record<string, string>>({})
   const [letters, setLetters] = useState<Record<string, string>>({})
   const mine = views.filter(v => v.agent === agent)
@@ -749,7 +750,7 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
           {onFallback && mine.length > 1 && (
             <button
               type="button"
-              className={`account-fb${fallback.includes(v.id) ? ' on' : ''}`}
+              className={`account-fb${fallback.includes(v.id) ? ' on' : ''}${paused.includes(v.id) ? ' paused' : ''}`}
               data-tip={fallback.includes(v.id) ? `Number ${fallback.indexOf(v.id) + 1} in the fallback order: a click takes it out` : 'Add it to the fallback order: a tab at its plan limit goes on on the next account in it'}
               aria-pressed={fallback.includes(v.id)}
               onClick={() => onFallback(fallback.includes(v.id) ? fallback.filter(x => x !== v.id) : [...fallback, v.id])}
@@ -757,6 +758,12 @@ export function AccountsBlock({ agent, api, views, usage, use, onUse, reload, fa
               {fallback.includes(v.id) ? fallback.indexOf(v.id) + 1 : '+'}
             </button>
           )}
+          {onPause && mine.length > 1 && fallback.includes(v.id) && (
+            <button type="button" className="account-pause" aria-pressed={paused.includes(v.id)} data-tip={paused.includes(v.id) ? 'Paused: Auto fallback skips it. Resume puts it back in its place' : 'Auto fallback skips it for now (say, during a demo); its place and sign-in stay'} onClick={() => onPause(paused.includes(v.id) ? paused.filter(x => x !== v.id) : [...paused, v.id])}>
+              {paused.includes(v.id) ? 'Resume' : 'Pause'}
+            </button>
+          )}
+          {paused.includes(v.id) && fallback.includes(v.id) && <span className="tag">paused</span>}
           {!v.signedIn && <span className="tag tag-conflict">not signed in</span>}
           <button type="button" onClick={() => api.login(v)}>
             {v.signedIn ? 'Sign in again' : 'Sign in'}

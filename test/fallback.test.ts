@@ -74,6 +74,42 @@ test('auto fallback: with every account at its limit, it goes on on the first on
   assert.equal((await rig.tab(ws.id)).account, 'home')
 })
 
+test('auto fallback: a paused account is skipped and keeps its place; a tab that cannot switch says why', async t => {
+  const rig = await fresh(t, { env: { LAKI_FALLBACK_MS: '200' } })
+  mkdirSync(join(rig.home, '.claude'))
+  const work = await rig.rpc('accountAdd', { agent: 'claude', name: 'Work' })
+  const spare = await rig.rpc('accountAdd', { agent: 'claude', name: 'Spare' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const tab = await until(async () => (x => x?.last === 'answer: hi' && x)(await rig.tab(ws.id)), 'its first turn')
+  const runs = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.tab === tab.id)
+  // Work paused: Spare takes over, Work keeps its number
+  await rig.rpc('settingsSet', { limitFallback: { claude: ['home', work.id, spare.id] }, limitFallbackPaused: [work.id] })
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(3) })
+  await until(() => runs().length === 2, 'restarted on Spare')
+  assert.equal(runs()[1].env.CLAUDE_CONFIG_DIR, spare.dir)
+  await until(async () => (await rig.tab(ws.id)).last === 'answer: continue', 'it went on')
+  // Spare at its limit, the default too, Work paused: it stays, and says so
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(4) })
+  let v = await until(async () => (x => /doesn't switch/.test(x.last ?? '') && x)(await rig.tab(ws.id)), 'the reason')
+  assert.match(v.last, /^At its plan limit on Spare until \d\d:\d\d, and it doesn't switch: Default is at its limit too \(it frees at \d\d:\d\d\)\.$/)
+  // every other paused
+  await rig.rpc('settingsSet', { limitFallbackPaused: [work.id, 'home'] })
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: {} })
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(5) })
+  v = await until(async () => (x => /the others are paused/.test(x.last ?? '') && x)(await rig.tab(ws.id)), 'paused said')
+  assert.equal(runs().length, 2)
+  // only itself in the order
+  await rig.rpc('settingsSet', { limitFallback: { claude: [spare.id] }, limitFallbackPaused: [] })
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: {} })
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(6) })
+  await until(async () => /no other account in the fallback order/.test((await rig.tab(ws.id)).last ?? ''), 'none said')
+  // a removed account leaves the paused list too
+  await rig.rpc('settingsSet', { limitFallbackPaused: [work.id] })
+  await rig.rpc('accountRm', { id: work.id })
+  assert.deepEqual((await rig.rpc('state')).settings.limitFallbackPaused, [])
+})
+
 test("a model too new for the installed claude: the API's error kept and said, the model out of the list until an update", async t => {
   // the words: the version it needs (the higher), the one it has, the model it names
   assert.deepEqual(tooOld('API Error: 400 {"error":{"error_code":"claude_code_version_too_old","message":"claude-opus-9-1 needs Claude Code 2.1.280 or newer; this is 2.1.99"}}'), { need: '2.1.280', have: '2.1.99', model: 'claude-opus-9-1' })
