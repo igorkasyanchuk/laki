@@ -4,7 +4,7 @@
 // access: Cloudflare's email sign-in sends the browser back with the path and query, without the hash).
 import { viewPatch } from '../../shared/viewPatch'
 import type { Method, Out, ParamsOf } from '../../shared/api'
-import { outCall, outFlush, outLoad, type OutMethod } from './outbox'
+import { outCall, outDesk, outFlush, outLoad, type OutMethod, reconnecting } from './outbox'
 import type { InboxItem, TrayInfo } from '../../shared/tray'
 import { quietLets } from '../../shared/tray'
 import type { UpdateState } from '../../shared/update'
@@ -303,7 +303,7 @@ class Api {
           const opens = m.ev === 'state' && this.locked
           if (opens) this.locked = false
           this.emit(m)
-          if (m.ev === 'state' && !bridge && !this.locked) void outFlush((k, p) => this.direct(k, p), this.waitingSince) // the remote page's outbox, once it has a view
+          if (m.ev === 'state' && !this.locked) void outFlush((k, p) => this.direct(k, p), this.waitingSince) // the outbox, once it has a view (in order: outbox.ts)
           if (opens) this.emit({ ev: 'open' }) // D6: unlocked: as a socket that just opened (what it sent while locked was refused): its terminals attach, its view is told, its lists come
         }
       }
@@ -374,7 +374,8 @@ class Api {
     void this.connect()
   }
 
-  // the remote page's send and answer keep what the socket couldn't take (outbox.ts); the Mac's window calls as it is
+  // send and answer keep what the socket couldn't take (outbox.ts): the remote page's, and the Mac's window's while its
+  // daemon reconnects (2 minutes); anything else there fails at once with why (never queued: rm, merge, ship…)
   // T14: the name checked (shared/api.ts); callAny for one made at run time
   callAny<T = any>(method: string, params: object = {}): Promise<T> {
     return this.call<T>(method as Method, params as ParamsOf<Method>)
@@ -386,12 +387,11 @@ class Api {
     // Touch ID (shared/confirm.ts): main asks, the ticket it gets goes with the call; no ticket, no call
     const what = bridge?.confirm && this.touch ? confirmOf(oldName(method), params, this.touch) : undefined
     if (what) return bridge!.confirm!(what).then(t => (t ? this.direct(method, { ...params, touchTicket: t }) : Promise.reject(new Error(`Not done: Touch ID didn't confirm it`)))).then(r => (what === 'headlessAllow' && this.touch && Array.isArray(params.allowHeadless) && (this.touch.allowHeadless = params.allowHeadless.map(String)), r)) // confirmed: Settings' save of the same list right after doesn't ask again
-    if (bridge || (method !== 'send' && method !== 'answer')) return this.direct(method, params)
+    if (method !== 'send' && method !== 'answer') return bridge ? this.direct(method, params).catch(e => Promise.reject(reconnecting(e))) : this.direct(method, params)
     return outCall((k, q) => this.direct(k, q), method, params, this.waitingSince)
   }
   // a call the remote page keeps in its outbox while the Mac is away (the New workspace page's wsNew): { kept } then
   callKept<T>(method: OutMethod, params: Record<string, unknown>): Promise<T | { kept: string }> {
-    if (bridge) return this.direct(method, params)
     return outCall((k, q) => this.direct(k, q), method, params, this.waitingSince) as Promise<T | { kept: string }>
   }
   private waitingSince = (tab: string) => (t => (t?.status === 'waiting' ? t.needAt : undefined))(this.waits?.find(x => x.id === tab))
@@ -436,6 +436,8 @@ class Api {
 }
 
 export const api = new Api()
+// the Mac's window: its outbox keeps a send, an answer or a new workspace while the daemon reconnects (outbox.ts OUT_DESK)
+if (bridge) outDesk()
 // a phone's page (no bridge) back from the background, or the network back: the socket checked at once (Api.resume)
 if (!bridge && typeof document !== 'undefined') {
   void outLoad() // what a page before this one kept for the Mac (outbox.ts' IndexedDB): shown now, sent once unlocked and back

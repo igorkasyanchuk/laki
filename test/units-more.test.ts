@@ -33,7 +33,7 @@ import { speechLine } from '../src/shared/speech.ts'
 import { menuModel } from '../src/renderer/src/menuModel.ts'
 import { SNAP_MAX, SNAP_VERSION, snapOf, snapshotOf } from '../src/renderer/src/snapshot.ts'
 import { hexToOklch, inP3, oklchToHex, p3Boost } from '../src/renderer/src/color.ts'
-import { OUT_MAX, type OutItem, outAdd, outDrop, outParams, outReplay, outText } from '../src/renderer/src/outbox.ts'
+import { OUT_DESK, OUT_MAX, type OutItem, outAdd, outbox, outCall, outDesk, outDrop, outFlush, outParams, outReplay, outText, reconnecting } from '../src/renderer/src/outbox.ts'
 import { sleep } from './helpers.ts'
 import { deflateSync } from 'node:zlib'
 import { pixelDiff, pngPixels } from '../src/shared/pixelDiff.ts'
@@ -994,6 +994,31 @@ test('the remote page’s outbox: kept in order, replayed while fresh, an answer
   assert.deepEqual(outParams(ans('b', 500)), { tab: 't2', n: 1, label: 'Yes', cid: 'b' })
   assert.deepEqual(outParams({ ...ans('p', 500), params: { tab: 't2', pick: 'first' } }), { tab: 't2', pick: 'first', cid: 'p' })
   assert.deepEqual(outParams({ ...send('e'), params: { target: 't1', text: 'hi e', enter: false, by: 'side' } }), { target: 't1', text: 'hi e', cid: 'e', enter: false, by: 'side' })
+})
+
+test("the Mac's window's outbox while its daemon reconnects: 2 minutes, in order, a stale answer dropped; anything else fails at once, said", async () => {
+  const now = 3_600_000
+  const send = (cid: string, at = now - 1000): OutItem => ({ cid, at, method: 'send', tab: 't1', params: { target: 't1', text: `hi ${cid}` } })
+  const ans = (cid: string, ask: number): OutItem => ({ cid, at: now - 1000, method: 'answer', tab: 't2', params: { tab: 't2', n: 1 }, ask })
+  const box = [send('a'), ans('b', 500), send('c', now - 90e3), send('old', now - OUT_DESK - 1)].reduce(outAdd, [] as OutItem[])
+  const r = outReplay(box, now, t => (t === 't2' ? 700 : undefined), OUT_DESK)
+  assert.deepEqual(r.go.map(x => x.cid), ['a', 'c'], 'first in, first out')
+  assert.deepEqual(r.dropped.map(d => [d.item.cid, d.why]), [['b', 'This question was already answered or is gone'], ['old', 'Not sent: it waited over 2 minutes']])
+  assert.deepEqual(outReplay(box, now, t => (t === 't2' ? 500 : undefined)).go.map(x => x.cid), ['a', 'b', 'c', 'old'], "the remote page's: 30 minutes")
+  // never queued (rm, merge, ship): the socket's failure said plainly; the daemon's own no as it is
+  assert.match((reconnecting(new Error('not connected')) as Error).message, /daemon is reconnecting: not done/)
+  assert.match((reconnecting(new Error('disconnected')) as Error).message, /reconnecting/)
+  const no = new Error('a commit message is needed')
+  assert.equal(reconnecting(no), no)
+  // the window's: a send the socket couldn't take waits, then goes once it's back, said in its own words
+  outDesk()
+  const kept = (await outCall(() => Promise.reject(new Error('not connected')), 'send', { target: 't1', text: 'hi' }, () => undefined)) as { kept: string }
+  assert.ok(kept.kept)
+  assert.deepEqual(outbox.get().box.map(x => x.cid), [kept.kept])
+  const sent: string[] = []
+  await outFlush((m, p) => (sent.push(`${m} ${(p as { cid: string }).cid}`), Promise.resolve({})), () => undefined)
+  assert.deepEqual([sent, outbox.get().box.length], [[`send ${kept.kept}`], 0])
+  assert.equal(outbox.get().notes.at(-1)?.why, "Sent now that Laki's daemon is back")
 })
 
 test('the remote page’s outbox offline: a new workspace waits in order with the messages, Cancel takes one out, a repeat and an old one go', () => {

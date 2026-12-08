@@ -1830,7 +1830,7 @@ setInterval(() => {
 const CIDS = 100
 const cids = new Map<string, Map<string, Promise<unknown>>>()
 async function once(c: core.Conn | undefined, cid: string, run: () => Promise<unknown>) {
-  const who = c?.device ?? (c ? `conn ${c.id}` : 'rpc')
+  const who = c?.device ?? (c ? (c.remote ? `conn ${c.id}` : 'app') : 'rpc') // the Mac's windows: one, so a send replayed on the socket after a reconnect is applied once
   const kept = cids.get(who) ?? (cids.set(who, new Map()), cids.get(who)!)
   const was = kept.get(cid)
   if (was) return was

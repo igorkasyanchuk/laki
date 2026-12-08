@@ -258,15 +258,23 @@ Chromium touches a display) makes `Laki.AppImage --headless …` work with no X 
 Docker: `scripts/linux.sh`'s image without Xvfb). It passes `LAKI_HEADLESS_PARENT`: `serve` stops when its parent goes
 (a kill of that pid alone), remote access with it.
 
-The page's outbox (`renderer/src/outbox.ts`, never the Mac's window: `api.call` uses it only without the bridge): a `send`
+The page's outbox (`renderer/src/outbox.ts`; the Mac's window's too, below): a `send`
 or an `answer` whose call fails as the socket goes down (`not connected`, `disconnected`) or gets no reply in `OUT_WAIT`
 (15 s) is kept, mirrored to sessionStorage (ids, the text and its send's switches; gone with the tab), and shown by
 `OutboxStrip` with *Not sent yet* and Cancel; the call answers `{ kept }`. Each carries a client-made `cid`. With the next
 view after a reconnect (`outFlush`), `outReplay` sends them in order: a message as typed; an answer only while its ask
 still waits (its tab waiting since the same `needAt`), else dropped with *This question was already answered or is
 gone*; one past `OUT_MAX` (30 min) dropped and said; the socket failing again stops it there. The daemon (`main.ts` `once`)
-keeps the last 100 `cid`s of each paired device, else of the connection (`/rpc`'s: one list), with their call: a repeat
-gets the first one's answer and isn't done again; a call that failed is forgotten. Nothing else is kept.
+keeps the last 100 `cid`s of each paired device, else of the remote connection, else one list for the Mac's windows
+(`app`, so a replay on the socket after a reconnect counts) and one for `/rpc`, with their call: a repeat gets the first
+one's answer and isn't done again; a call that failed is forgotten. Nothing else is kept.
+
+The Mac's window (`outDesk`, api.ts as it loads with the bridge): the same outbox while its daemon reconnects (a restart,
+an update): `send`, `answer` and `wsNew` (`callKept`) whose call fails as the socket goes (no `OUT_WAIT` there: a call may
+take long) wait at most `OUT_DESK` (2 minutes), flushed in order as the next view comes, a stale answer dropped as above;
+the strip (now in every window) says *Reconnecting · n actions queued*, then *Sent now that Laki's daemon is back*.
+Anything else (rm, merge, ship…) is never queued: the socket's failure is said at once (`reconnecting`: *Laki's daemon is
+reconnecting: not done*), the caller's toast. Tested in `test/units-more.test.ts`.
 
 Handoff (macOS, `settings.remoteHandoff`, off unless true: Settings › Remote access › *Offer on my nearby devices*): the window sends
 the view's `remote` address (`url`, `via`, `host`; none while off or stopped) over the `handoff` IPC; main's `handoffUrl`

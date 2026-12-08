@@ -1,4 +1,5 @@
-// The remote page's outbox (remote access; never the Mac's window: api.ts calls it only without the app's bridge). A
+// The outbox: the remote page's (remote access), and the Mac's window's while its socket is down a moment (a daemon
+// restart or an update: outDesk, OUT_DESK). A
 // send, an answer or a new workspace (the New workspace page's) whose call failed as the socket went down, or got no
 // reply in OUT_WAIT, waits here, mirrored to IndexedDB (each call's params as given: a send's text and switches, an
 // answer's option or pick, a new workspace's prompt and agent; never a token: the page's own are its cookie's), so a
@@ -13,17 +14,21 @@ export type OutMethod = 'send' | 'answer' | 'wsNew' // tab: a new workspace's pr
 export const OUT_METHODS: readonly string[] = ['send', 'answer', 'wsNew']
 export type OutNote = { cid: string; text: string; why: string }
 export const OUT_MAX = 30 * 60e3
+export const OUT_DESK = 2 * 60e3 // the Mac's window: a reconnect is seconds, so 2 minutes at most
 export const OUT_WAIT = 15e3
 const GONE = /^(not connected|disconnected|no reply)$/ // the socket's, not the daemon's: kept
 
+// the socket's own failure in the Mac's window for a call never queued (rm, merge, ship…: only send, answer and wsNew
+// wait): said so, at once; the daemon's own no as it is
+export const reconnecting = (e: unknown) => (/^(not connected|disconnected)$/.test((e as Error)?.message ?? '') ? new Error("Laki's daemon is reconnecting: not done. Try again in a moment") : e)
 export const outAdd = (box: OutItem[], it: OutItem) => [...box.filter(x => x.cid !== it.cid), it]
 export const outDrop = (box: OutItem[], cid: string) => box.filter(x => x.cid !== cid)
 // what goes again now, in order, and what's dropped (and why): too old, or an answer whose ask is over
-export function outReplay(box: OutItem[], now: number, waitingSince: (tab: string) => number | undefined) {
+export function outReplay(box: OutItem[], now: number, waitingSince: (tab: string) => number | undefined, max = OUT_MAX) {
   const go: OutItem[] = []
   const dropped: { item: OutItem; why: string }[] = []
   for (const it of box)
-    if (now - it.at > OUT_MAX) dropped.push({ item: it, why: 'Not sent: it waited over 30 minutes' })
+    if (now - it.at > max) dropped.push({ item: it, why: `Not sent: it waited over ${Math.round(max / 60e3)} minutes` })
     else if (it.method === 'answer' && (it.ask === undefined || waitingSince(it.tab) !== it.ask)) dropped.push({ item: it, why: 'This question was already answered or is gone' })
     else go.push(it)
   return { go, dropped }
@@ -34,6 +39,9 @@ export const outText = (it: OutItem) => (p => (it.method === 'send' ? String(p.t
 const itemOk = (x: unknown): x is OutItem => !!x && typeof x === 'object' && typeof (x as OutItem).cid === 'string' && OUT_METHODS.includes((x as OutItem).method) && typeof (x as OutItem).params === 'object' && !!(x as OutItem).params
 
 // ---------- the page's own (not pure): the box, its notes, who's told
+let desk = false // the Mac's window (api.ts outDesk): 2 minutes, no reply timeout (a call there may take long), its own words
+export const outDesk = () => void (desk = true)
+export const outIsDesk = () => desk
 let box: OutItem[] = []
 let notes: OutNote[] = []
 let sending: string | undefined // the one going now (outFlush): Sending…, the rest Queued offline
@@ -99,7 +107,7 @@ const cidNew = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)
 export async function outCall(raw: (m: string, p: object) => Promise<unknown>, method: OutMethod, params: Record<string, unknown>, askOf: (tab: string) => number | undefined) {
   const cid = cidNew()
   try {
-    return await timed(raw(method, { ...params, cid }))
+    return await (desk ? raw(method, { ...params, cid }) : timed(raw(method, { ...params, cid })))
   } catch (e) {
     if (!GONE.test((e as Error).message)) throw e
     const tab = String((method === 'send' ? params.target : method === 'wsNew' ? params.project : params.tab) ?? '')
@@ -117,7 +125,7 @@ export async function outFlush(raw: (m: string, p: object) => Promise<unknown>, 
   flushing = true
   let sent = 0
   try {
-    const { go, dropped } = outReplay(box, Date.now(), waitingSince)
+    const { go, dropped } = outReplay(box, Date.now(), waitingSince, desk ? OUT_DESK : OUT_MAX)
     if (dropped.length) put(box.filter(x => !dropped.some(d => d.item.cid === x.cid)), [...notes, ...dropped.map(d => ({ cid: d.item.cid, text: outText(d.item), why: d.why }))])
     for (const it of go) {
       if (!box.some(x => x.cid === it.cid)) continue // cancelled meanwhile
@@ -139,6 +147,6 @@ export async function outFlush(raw: (m: string, p: object) => Promise<unknown>, 
     }
   } finally {
     flushing = false
-    if (sent) put(box, [...notes, { cid: `sent-${Date.now()}`, text: sent === 1 ? 'What you queued went' : `The ${sent} things you queued went`, why: 'Sent now that the Mac is back' }])
+    if (sent) put(box, [...notes, { cid: `sent-${Date.now()}`, text: sent === 1 ? 'What you queued went' : `The ${sent} things you queued went`, why: desk ? "Sent now that Laki's daemon is back" : 'Sent now that the Mac is back' }])
   }
 }

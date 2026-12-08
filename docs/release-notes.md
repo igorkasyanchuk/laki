@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A message, an answer or a new workspace sent while Laki's daemon restarts (an update) waits up to 2 minutes and goes once it's back (*Reconnecting · n actions queued*); anything else says the daemon is reconnecting
 - Your skills: the load counts survive a restart, with when each skill last loaded; the ones not loaded in 30 days are marked, with what they cost every start
 - Optional checks: a PR whose only failed checks are ones its base branch doesn't require shows amber, *optional failed*, and Fix CI leaves them alone; Settings › the project › Pull requests › *Fix optional checks* sends them too
 - Update description: when a PR's diff grows by a third, the Ship sheet offers a new description, shown against the PR's; one someone edited stays unless you pick (`laki ship --update-body`)
