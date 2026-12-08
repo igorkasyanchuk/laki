@@ -14,7 +14,7 @@ import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
-import { AskArgs, AskDiff, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
+import { AskArgs, AskCmd, AskDiff, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
@@ -488,10 +488,11 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {x.button && (
             // a command: as it runs, and the ? for Laki AI's words on it
             <div className="need-cmd" onClick={stop}>
-              <span className="mono small muted" data-tip={t.ask!.what}>{t.ask!.what}</span>
+              {!t.ask!.cmd && <span className="mono small muted" data-tip={t.ask!.what}>{t.ask!.what}</span>}
               {x.button}
             </div>
           )}
+          {t.ask && <AskCmd ask={t.ask} />}
           {x.line}
           {t.ask?.args && <AskArgs key={t.ask.what} ask={t.ask} />}
           {t.ask?.diff && (

@@ -2442,6 +2442,9 @@ html[data-kb] { --safe-b: 0px; }
 /* a command ask's ? (Diff.tsx useExplain): Laki AI's line on what it will do, over the ask bar, in the Reader and Needs you */
 button.ask-explain { flex: none; width: var(--h-s); height: var(--h-s); padding: 0; border-radius: 50%; font-weight: 600; color: var(--muted); }
 button.ask-explain:hover { color: var(--fg); }
+.ask-cmd { display: grid; gap: var(--sp-1); min-width: 0; margin-top: var(--sp-2); } /* a Bash ask's whole command and its folder (AskCmd) */
+.ask-cmd pre { margin: 0; max-height: 30vh; overflow: auto; padding: var(--sp-2) var(--sp-3); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-out { color: var(--waiting); }
 .ask-explained { font-size: var(--fs-2); color: var(--fg); overflow-wrap: anywhere; } .ask-explained.err { color: var(--muted); }
 .ask-explained .danger { color: var(--error); } .ask-explained .warn { color: var(--waiting); }
 .ask-wrap > .ask-explained { padding: var(--sp-3) var(--pane-r) 0 var(--pane-x); }

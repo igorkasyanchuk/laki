@@ -5,7 +5,7 @@
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AskDiff, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
+import { AskCmd, AskDiff, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
@@ -517,8 +517,9 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
         <div className="rd-ask">
           {tab.ask.tool && (
             // claude's permission ask: the tool and what it touches, as written (App's ask bar is hidden in the Reader)
-            <span className="rd-perm"><span className="tag">{tab.ask.tool}</span> <span className="mono">{tab.ask.what}</span>{explain.button}</span>
+            <span className="rd-perm"><span className="tag">{tab.ask.tool}</span> {!tab.ask.cmd && <span className="mono">{tab.ask.what}</span>}{explain.button}</span>
           )}
+          <AskCmd ask={tab.ask} />
           {explain.line}
           <span className="muted">{tab.ask.question || `${tab.name} asks:`}</span>
           {tab.ask.steps && api.keys && (

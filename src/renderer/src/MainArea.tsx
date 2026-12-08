@@ -165,7 +165,8 @@ export function mainOf(app: AppCtx) {
               // claude's permission ask (PermissionRequest): the tool and what it touches, the change it makes (chip)
               <>
                 <span className="tag ask-tool">{tab.ask!.tool}</span>
-                <span className="ask-what mono" data-tip={tab.ask!.what}>{tab.ask!.what}</span>
+                <span className="ask-what mono" data-tip={tab.ask!.cmd ?? tab.ask!.what}>{tab.ask!.what}</span>
+                {tab.ask!.out && <span className="ask-out small" data-tip={`It runs in ${tab.ask!.cwd}`}>outside this workspace</span>}
                 {explain}
                 {chip}
               </>

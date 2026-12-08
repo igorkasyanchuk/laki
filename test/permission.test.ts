@@ -28,6 +28,13 @@ test('permOf: each tool in a line, cut at 300; the first rule or folder suggesti
   assert.equal(long.length, 300)
   assert.ok(long.endsWith('…'))
   assert.deepEqual(permOf({ tool_name: 'mcp__github__create_issue', tool_input: { title: 'Bug' } }), { tool: 'github', what: 'github: create_issue {"title":"Bug"}', args: [{ name: 'title', value: 'Bug' }] })
+  // a Bash ask: its whole command when its line isn't all of it, cut short past 2,000; the folder it runs in, outside or not
+  assert.deepEqual(permOf(fx('bash'), '/Users/me/projects/demo'), { tool: 'Bash', what: 'npm init -y', rule: 'npm init *', cwd: '.' })
+  const multi = permOf({ tool_name: 'Bash', tool_input: { command: 'cd x\nnpm test' }, cwd: '/Users/me/projects/demo/web' }, '/Users/me/projects/demo', '/Users/me')!
+  assert.deepEqual([multi.cmd, multi.cut, multi.cwd, multi.out], ['cd x\nnpm test', undefined, 'web', undefined])
+  const far = permOf({ tool_name: 'Bash', tool_input: { command: `echo ${'x'.repeat(2048)}` }, cwd: '/Users/me/projects/demo-2' }, '/Users/me/projects/demo/', '/Users/me')!
+  assert.deepEqual([far.cmd!.length, far.cut, far.cwd, far.out], [2000, true, '~/projects/demo-2', true]) // demo-2 isn't under demo
+  assert.equal(permOf({ tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: '/tmp' })!.cwd, undefined) // no root: in or out unknown
   assert.equal(permOf({ tool_name: 'WebSearch', tool_input: { query: 'laki app' } })!.what, 'laki app')
   assert.equal(permOf({ tool_name: 'Grep', tool_input: { pattern: 'TODO' } })!.what, 'TODO')
   assert.equal(permOf({ tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Delete test3?', options: [{ label: 'Yes' }] }, { question: 'Images?' }] } })!.what, 'Delete test3?') // its first question, not its JSON

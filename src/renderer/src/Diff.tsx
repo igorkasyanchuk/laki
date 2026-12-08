@@ -588,6 +588,25 @@ export function AskArgs({ ask }: { ask: Ask }) {
   )
 }
 
+// a Bash ask's whole command, its lines as written, when its line isn't all of it ("cut short" past the 2,000
+// characters it carries), and the folder it runs in, amber when that's outside the workspace (permOf's cmd, cwd, out)
+export function AskCmd({ ask }: { ask: Ask }) {
+  if (!ask.cmd && !ask.cwd) return null
+  return (
+    <div className="ask-cmd" onClick={e => e.stopPropagation()}>
+      {ask.cmd && <pre>{ask.cmd}</pre>}
+      <div className="small muted">
+        {ask.cwd && (
+          <span className={ask.out ? 'ask-out' : undefined} data-tip={ask.out ? 'The folder it runs in is outside this workspace' : 'The folder it runs in'}>
+            in <span className="mono">{ask.cwd === '.' ? 'the workspace' : ask.cwd}</span>{ask.out && ': outside this workspace'}
+          </span>
+        )}
+        {ask.cut && <span className="ask-out" data-tip="The command is longer than 2,000 characters: read the rest in its tab">{ask.cwd && ' · '}cut short</span>}
+      </div>
+    </div>
+  )
+}
+
 export function AskDiff({ diff }: { diff: string }) {
   const [open, setOpen] = useState(false)
   const lines = diff.split('\n')

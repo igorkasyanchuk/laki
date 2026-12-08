@@ -48,7 +48,11 @@ function questionAt(lines: string[], i: number) {
 
 // ---------- a claude permission ask, from its PermissionRequest hook (tool_name, tool_input, permission_suggestions):
 // what the tool touches in a line, and the "don't ask again" rule its menu offers, made readable
-export type Perm = { tool: string; what: string; rule?: string; diff?: string; args?: PermArg[] }
+// cmd: a Bash ask's whole command, its lines as they are, when what isn't it (2,000 characters at most; cut: it was
+// longer); cwd: the folder it runs in (the hook's cwd as nearPath has it, '.' the workspace's own; known only with the
+// workspace's root), out: that folder is outside the workspace
+export type Perm = { tool: string; what: string; rule?: string; diff?: string; args?: PermArg[]; cmd?: string; cut?: true; cwd?: string; out?: true }
+const CMD_MAX = 2000
 export type PermArg = { name: string; value: string }
 const WHAT_MAX = 300
 const cut = (s: string) => (s.length > WHAT_MAX ? `${s.slice(0, WHAT_MAX - 1)}…` : s)
@@ -124,7 +128,7 @@ export function argsOf(i: Record<string, unknown>): PermArg[] | undefined {
   const args = e.map(([name, v]) => ({ name: fit(name, 100), value: fit(typeof v === 'string' ? v : short(v), ARG_MAX) }))
   return args.reduce((n, a) => n + a.name.length + a.value.length, 0) > DIFF_CHARS ? undefined : args
 }
-export function permOf(pl: { tool_name?: unknown; tool_input?: unknown; permission_suggestions?: unknown }, root?: string, home?: string, prior?: string | null): Perm | undefined {
+export function permOf(pl: { tool_name?: unknown; tool_input?: unknown; permission_suggestions?: unknown; cwd?: unknown }, root?: string, home?: string, prior?: string | null): Perm | undefined {
   if (typeof pl?.tool_name !== 'string' || !pl.tool_name) return
   const tool = pl.tool_name
   const i = (pl.tool_input && typeof pl.tool_input === 'object' ? pl.tool_input : {}) as Record<string, unknown>
@@ -139,7 +143,16 @@ export function permOf(pl: { tool_name?: unknown; tool_input?: unknown; permissi
     : tool === 'AskUserQuestion' ? (q => (typeof q === 'string' ? line(q) : ''))((i.questions as { question?: unknown }[] | undefined)?.[0]?.question) // claude asking you, not a tool to allow: its question, not its JSON
     : mcp ? `${mcp[1]}: ${mcp[2]} ${short(i)}`
     : s('description') || s('command') || s('file_path') || s('url') || short(i)
-  return { tool: mcp ? mcp[1] : tool, what: cut(what), ...(r => r && { rule: r })(ruleOf(pl.permission_suggestions, root, home)), ...(d => d && { diff: d })(permDiff(tool, i, prior)), ...(a => a && { args: a })(mcp ? argsOf(i) : undefined) }
+  return { tool: mcp ? mcp[1] : tool, what: cut(what), ...(r => r && { rule: r })(ruleOf(pl.permission_suggestions, root, home)), ...(d => d && { diff: d })(permDiff(tool, i, prior)), ...(a => a && { args: a })(mcp ? argsOf(i) : undefined), ...(tool === 'Bash' && bashOf(s('command'), cut(what), pl.cwd, root, home)) }
+}
+function bashOf(c: string, what: string, cwd: unknown, root?: string, home?: string) {
+  const r = root?.replace(/\/+$/, '')
+  const d = typeof cwd === 'string' && cwd.startsWith('/') && r ? cwd.replace(/(.)\/+$/, '$1') : undefined
+  const inside = d === r || !!d?.startsWith(`${r}/`)
+  return {
+    ...(c && c !== what && { cmd: c.slice(0, CMD_MAX), ...(c.length > CMD_MAX && { cut: true as const }) }),
+    ...(d && { cwd: d === r ? '.' : nearPath(d, r, home), ...(!inside && { out: true as const }) }),
+  }
 }
 // the first suggestion that would stop the asking (a rule, a folder), not a mode switch: Bash's "npm init:*" → npm init *,
 // WebFetch's "domain:example.com" → example.com, a folder as nearPath has it
