@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
+import { type WaitKind, waitKind } from '../shared/ask.ts'
 import { badgeOf } from '../shared/nextStep.ts'
 import { answerOk, pushOn, type Tab, type Webhook, type Workspace } from '../shared/types.ts'
 import { answered } from './askStreak.ts'
@@ -45,12 +46,15 @@ const quiet = (ws?: Workspace, ask = false) => (state.dnd?.until ?? 0) > Date.no
 // (any: a workflow's, remote access's: not a turn's); bell: T16's one-time bell, whatever they say. Telegram's Only when
 // I ask (pushOff): none, but a bell and the workspace you talk to there: its asks and its turns' ends (ws: the push's)
 type To = { hook?: Webhook; tg: boolean }
+// a wait's row for the webhook (Settings › Notifications: permission, question, plain wait), unset: its old waiting
+const rowOf = (t: To, wk: WaitKind): To => (t.hook && !(t.hook.waits?.[wk] ?? t.hook.waiting !== false) ? { ...t, hook: undefined } : t)
 function to(kind: 'waiting' | 'done' | 'any', bell = false, ws?: string): To {
   const w = state.settings?.webhook
   const t = state.telegram
   const on = (waiting?: boolean, done?: boolean) => bell || kind === 'any' || (kind === 'waiting' ? waiting !== false : !!done)
   const asked = !t?.pushOff || bell || (kind !== 'any' && !!ws && t.focus === ws)
-  return { hook: pushOn(w) && on(w.waiting, w.done === true) ? w : undefined, tg: tgOn() && asked && on(t?.waiting, t?.done !== false) }
+  // the webhook's waits: any of its rows on (phone's waitKind picks the row as the menu is drawn)
+  return { hook: pushOn(w) && on(w.waiting !== false || Object.values(w.waits ?? {}).some(Boolean), w.done === true) ? w : undefined, tg: tgOn() && asked && on(t?.waiting, t?.done !== false) }
 }
 // a push to each: buttons (a nonce, kept in awaiting with what it asks) where taps come back (ask), Telegram's message
 // id kept with it for tgDone. tgTaps false: none on Telegram (remote access's Keep: never from Telegram)
@@ -94,6 +98,10 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     // a permission ask's command or file (claude's PermissionRequest), its secrets' shapes masked: it leaves the Mac
     // (Settings' titles only: pushRequest drops it, as any question)
     const perm = kind === 'waiting' ? rtOf(tab.id).perm : undefined
+    // its kind's row (Settings › Notifications): a permission, a question, a plain wait; unset, the old waiting's
+    const wk = kind === 'waiting' ? waitKind({ ask: perm ? { options: ask?.options ?? [], tool: perm.tool } : ask, planAsk: rtOf(tab.id).planAsk }, text) : undefined
+    const to = wk && !bell ? rowOf(t, wk) : t
+    if (!to.hook && !to.tg) return void log(`push not sent: ${tab.name}'s ${wk === 'perm' ? 'permission ask' : wk === 'ask' ? 'question' : 'wait'} is off for the phone`)
     const said = perm ? `${perm.tool}: ${redact(perm.what)}` : question
     // Telegram's done one: the agent's last line and the workspace's diff (+add −del · files), a reply to it goes back
     const st = kind === 'done' ? stats.get(tab.workspace) : undefined
@@ -101,7 +109,7 @@ export function phone(tab: Tab, kind: 'waiting' | 'done', text: string, bell = f
     // Telegram's ask: an Edit's change too (tgDiff; titles only and none drop it, plainPush), its file to number it by
     const file = perm?.diff && ws && !ws.host ? (perm.what.startsWith('~/') ? join(homedir(), perm.what.slice(2)) : isAbsolute(perm.what) ? perm.what : join(ws.path, perm.what)) : undefined
     const tg = kind === 'done' ? { question: [last, st && st.files ? `+${st.add} −${st.del} · ${st.files} file${st.files === 1 ? '' : 's'}` : ''].filter(Boolean).join('\n') || undefined } : perm?.diff ? { diff: { text: perm.diff, file } } : undefined
-    send(t, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: said || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg })
+    send(to, { event: kind, workspace: ws?.name || tab.workspace, tab: tab.id, agent: tab.name, question: said || undefined, options: ask?.options }, ask && { tab: tab.id, key: JSON.stringify(ask.options) }, { tg })
   }
   if (hold) log(`push held: ${tab.name} asks, you're at the Mac: to the phone in ${state.settings?.pushAfter ?? 90} s if it still waits`)
   if (kind === 'waiting') setTimeout(go, hold ? Number(process.env.LAKI_PUSH_HOLD_MS) || (state.settings?.pushAfter ?? 90) * 1000 : Number(process.env.LAKI_PUSH_WAIT_MS) || 800) // tests' shorter
@@ -255,7 +263,7 @@ export function flowPhone(name: string, ws: string | undefined, what: string, te
 export const remotePage: { fn?: () => string | undefined } = {}
 export function flowAsk(run: { id: string; name: string; ws?: string }, question: string, options: string[], show?: string) {
   const ws = run.ws ? state.workspaces.find(x => x.id === run.ws) : undefined
-  const t = to('waiting')
+  const t = rowOf(to('waiting'), 'ask') // a workflow's ask or stop: a question
   if ((!t.hook && !t.tg) || mutedWs(ws) || hidden(ws) || quiet(ws, true)) return
   const key = flowHooks.waitKey?.(run.id) // its block, question and choices, as phoneTick checks them
   const where = ws ? ws.name || ws.id : undefined
@@ -267,7 +275,7 @@ export function flowAsk(run: { id: string; name: string; ws?: string }, question
 const BRK = ['Continue', 'Step', 'Stop']
 export function flowBreakPush(run: { id: string; name: string; ws?: string; project?: string }, before: string, vars: string) {
   const ws = run.ws ? state.workspaces.find(x => x.id === run.ws) : undefined
-  const t = to('waiting')
+  const t = rowOf(to('waiting'), 'ask') // a workflow's ask or stop: a question
   const veiled = hidden(ws) || (!!state.settings?.recording && !!state.projects.find(p => p.id === run.project)?.private)
   if ((!t.hook && !t.tg) || mutedWs(ws) || veiled || quiet(ws, true)) return
   const key = flowHooks.holdKey?.(run.id)

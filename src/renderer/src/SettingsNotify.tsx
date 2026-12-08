@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { quietUntil } from '../../shared/tray'
 import { capText, COST_WARN, type NotifyKind } from '../../shared/types'
+import { WAIT_KINDS, type WaitKind } from '../../shared/ask'
 import { bridge, openExternal } from './api'
 import type { AppSettings, CliApi, CliState } from './Settings'
 import { Group, Says } from './SettingsKit'
@@ -107,10 +108,32 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
         const push = !!(s.webhook?.url || s.webhook?.format === 'webpush')
         const kind = (k: NotifyKind, what: string) => <Switch on={s.notifyOn?.[k] !== false} disabled={!mac} tip={`${what}: macOS`} onChange={v => set({ notifyOn: { ...s.notifyOn, [k]: v } })} />
         const phone = (k: 'waiting' | 'done', on: boolean, what: string) => <Switch on={on} disabled={!push} tip={push ? `${what}: Phone` : 'Set up Phone pushes first'} onChange={v => set({ webhook: { ...s.webhook, [k]: v } })} />
+        // an agent waiting for you, a row per kind (shared/ask.ts waitKind): each unset as An agent waits for you was
+        const waitOn = s.notifyOn?.waiting !== false
+        const waitRow = (k: WaitKind, what: string, tip: string): [ReactNode, ReactNode?, ReactNode?, ReactNode?, ReactNode?] => {
+          const r = s.waitRows?.[k]
+          const setRow = (x: { mac?: boolean; sound?: string }) => set({ waitRows: { ...s.waitRows, [k]: { ...r, ...x } } })
+          return [
+            <span data-tip={tip}>{what}</span>,
+            <Switch on={r?.mac ?? waitOn} disabled={!mac} tip={`${what}: macOS`} onChange={v => setRow({ mac: v })} />,
+            undefined,
+            <Switch on={s.webhook?.waits?.[k] ?? s.webhook?.waiting !== false} disabled={!push} tip={push ? `${what}: Phone` : 'Set up Phone pushes first'} onChange={v => set({ webhook: { ...s.webhook, waits: { ...s.webhook?.waits, [k]: v } } })} />,
+            <select aria-label={`${what}: sound`} value={r?.sound ?? ''} disabled={!mac} onChange={e => (setRow({ sound: e.target.value || undefined }), e.target.value && e.target.value !== 'none' && bridge?.sound?.(e.target.value))}>
+              <option value="">Needs you sound</option>
+              <option value="none">None</option>
+              {SOUNDS.map(x => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>,
+          ]
+        }
         const rows: [ReactNode, ReactNode?, ReactNode?, ReactNode?, ReactNode?][] = [
-          ['An agent waits for you', kind('waiting', 'An agent waits for you'), undefined, phone('waiting', s.webhook?.waiting !== false, 'An agent waits for you')],
+          waitRow('perm', 'An agent asks permission', 'A command to run or a file to change, for you to allow'),
+          waitRow('ask', 'An agent asks a question', 'A choice to pick or a plan to approve'),
+          waitRow('wait', 'An agent waits', 'A turn that stopped for you with nothing to answer'),
           ['A turn finished', kind('done', 'A turn finished'), undefined, phone('done', s.webhook?.done === true, 'A turn finished')],
-          [<span data-tip="The same switch as An agent waits for you">CI keeps failing</span>, kind('waiting', 'CI keeps failing')],
+          // the old one switch for every wait (notifyOn.waiting): the rows above keep what they show as it changes
+          ['CI keeps failing', <Switch on={waitOn} disabled={!mac} tip="CI keeps failing: macOS" onChange={v => set({ notifyOn: { ...s.notifyOn, waiting: v }, waitRows: Object.fromEntries(WAIT_KINDS.map(k => [k, { ...s.waitRows?.[k], mac: s.waitRows?.[k]?.mac ?? waitOn }])) })} />],
           [<span data-tip="A review asked for with no answer, or a check that runs too long (Pull requests › Checks says how long)">A PR is stuck</span>, kind('prStuck', 'A PR is stuck')],
           ['A plan limit is hit', kind('limit', 'A plan limit is hit')],
           [<span data-tip="The same command failing with the same error 3 times in a row, or 5 times in one turn (Claude Code's hooks say so). Needs you shows it either way. Off: no phone push for it either">An agent loops</span>, <Switch on={s.notifyOn?.loop !== false} tip="Tell me when an agent loops: macOS, and the phone when you're away" onChange={v => set({ notifyOn: { ...s.notifyOn, loop: v } })} /* not kind's: it holds the phone's push too, macOS notifications off or not */ />],

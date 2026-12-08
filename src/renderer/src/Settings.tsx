@@ -8,6 +8,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '../../shared/settingsMap'
 import { Terminal } from '@xterm/xterm'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import type { WaitKind } from '../../shared/ask'
 import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type UninstallRow, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
 import { COPILOT, CURSOR, isCopilot, isCursor } from '../../shared/install'
 import { outLine, RELEASES_URL, SANDBOX_DOCS, STATE_V, UPDATE_DELAYS, type UpdateState } from '../../shared/update'
@@ -182,6 +183,7 @@ export type AppSettings = Paint & {
   projectLook?: ProjectLook // the sidebar's project names
   sideLook?: SideLook // the sidebar's lines, rows and button labels
   notifyOn?: Partial<Record<NotifyKind, boolean>> // which turns notify (unset: all)
+  waitRows?: Partial<Record<WaitKind, { mac?: boolean; sound?: string }>> // shared/types.ts Settings': a wait's row by its kind
   dockBounce?: boolean // U15: the Dock icon bounces as a workspace starts waiting (unset: on)
   edgeGlow?: boolean // the window's edge glows while an ask waits in another tab (on only if true)
   hdrGlow?: boolean // Labs: that glow and the newest Needs you card's ring brighter than white on an HDR display (text.ts hdrOn; on only if true)

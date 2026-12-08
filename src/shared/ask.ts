@@ -231,6 +231,18 @@ const NO = /^(no|deny|reject|cancel|don['’]t)\b/i
 // and a no that holds for this ask only (plainNo: the last such; agy's last may be "No, and always deny …")
 const plainNo = (a: Ask) => a.options.findLast(o => NO.test(o.label) && !standing(o.label))
 const yesNo = (a: Ask) => a.options.length >= 2 && YES.test(a.options[0].label) && !standing(a.options[0].label) && NO.test(a.options.at(-1)!.label) && !!plainNo(a)
+// a wait's kind, its row in Settings › Notifications: a permission (a tool's ask: claude's PermissionRequest, or a yes …
+// no menu: codex's, agy's), a question (a choice, a plan to approve, a secret or a form), else a plain wait (a turn that
+// stopped for you with no ask). text: the hook's message (claude's "needs your permission to use Bash")
+export type WaitKind = 'perm' | 'ask' | 'wait'
+export const WAIT_KINDS: WaitKind[] = ['perm', 'ask', 'wait']
+export function waitKind(t: { ask?: Pick<Ask, 'tool' | 'options'>; planAsk?: unknown; secret?: unknown; elicit?: unknown }, text = ''): WaitKind {
+  const a = t.ask
+  if (a?.tool) return /^(AskUserQuestion|ExitPlanMode)$/.test(a.tool) ? 'ask' : 'perm'
+  if (t.planAsk || t.secret || t.elicit) return 'ask'
+  if (a?.options.length) return YES.test(a.options[0].label) && a.options.some(o => NO.test(o.label)) ? 'perm' : 'ask'
+  return /\bpermission\b/i.test(text) ? 'perm' : 'wait'
+}
 // a permission ask (claude's PermissionRequest: its tool and what it touches, the exact text the confirm shows), its
 // first option an allow and its last a no (or no menu read: Allow / Deny), never a secret, one of several questions,
 // a risky command, or, unless the tab's sandbox is known on, one that touches a path outside the worktree

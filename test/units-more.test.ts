@@ -2120,3 +2120,17 @@ test("sendQueues: the Reader's Send reads Queue when a follow-up would wait, as 
   assert.equal(sendQueues({ ...t, status: 'idle' }), false)
   assert.equal(sendQueues({ kind: 'shell', status: 'running' }), false, 'a terminal: now')
 })
+
+test('waitKind: a wait\'s row in Settings › Notifications: a permission, a question, a plain wait', async () => {
+  const { waitKind } = await import('../src/shared/ask.ts')
+  const o = (...l: string[]) => l.map((label, i) => ({ n: i + 1, label }))
+  assert.equal(waitKind({ ask: { tool: 'Bash', options: [] } }), 'perm')
+  assert.equal(waitKind({ ask: { tool: 'ExitPlanMode', options: o('Yes', 'No') } }), 'ask', 'a plan to approve')
+  assert.equal(waitKind({ ask: { tool: 'AskUserQuestion', options: o('Red', 'Blue') } }), 'ask')
+  assert.equal(waitKind({ ask: { options: o('Yes, proceed', "Yes, and don't ask again", 'No, and tell Codex what to do differently') } }), 'perm', "codex's yes … no")
+  assert.equal(waitKind({ ask: { options: o('Postgres', 'SQLite') } }), 'ask', 'a choice')
+  assert.equal(waitKind({ planAsk: 'the plan' }), 'ask')
+  assert.equal(waitKind({ secret: { id: 's' } }), 'ask')
+  assert.equal(waitKind({}, 'Claude needs your permission to use Bash'), 'perm', 'no menu read yet: the hook says')
+  assert.equal(waitKind({}, 'Claude is waiting for your input'), 'wait')
+})

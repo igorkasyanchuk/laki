@@ -182,6 +182,19 @@ test('pushes: one per state change of a tab, done only when on, none when muted;
   await say('ask', 'waiting')
   await none()
   assert.equal(got.length, 2) // muted: nothing
+  // a row per kind of wait (Settings › Notifications): a permission ask off, a question on: none for this one
+  await rig.rpc('tabSet', { id: tab.id, muted: false })
+  await rig.rpc('settingsSet', { webhook: { url, format: 'json', waits: { perm: false, ask: true } } })
+  await say('hi', 'idle')
+  await say('ask', 'waiting')
+  await none()
+  assert.equal(got.length, 2)
+  // the old one switch off, permission asks on: this one goes
+  await rig.rpc('settingsSet', { webhook: { url, format: 'json', waiting: false, waits: { perm: true } } })
+  await say('hi', 'idle')
+  await say('ask', 'waiting')
+  await pushed(3)
+  assert.match(events()[2], /^waiting:/)
 
   assert.equal(await rig.rpc('webhookTest', { url, format: 'ntfy' }), true)
   assert.deepEqual(got.at(-1), { title: 'Laki: pushes reach you', body: 'Laki: pushes reach you' })

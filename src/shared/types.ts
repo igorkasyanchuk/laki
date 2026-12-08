@@ -1,5 +1,6 @@
 // Shapes shared by the daemon, the CLI and the renderer.
 import type { TestFails } from './testFails.ts'
+import type { WaitKind } from './ask.ts'
 import type { McpServer } from './mcp.ts'
 import type { ElicitView } from './elicit.ts'
 import type { Collision } from './overlap.ts'
@@ -886,6 +887,7 @@ export type Settings = {
   simpleRow?: boolean // B4: Appearance › Sidebar rows › Simple row (off unless true): a row is its name and one next-step chip, the other marks on hover
   rowMarks?: Partial<Record<'step' | 'author' | 'conflict' | 'ci' | 'radar' | 'plan' | 'ticket', boolean>> // a sidebar row's other marks, each on unless false (step: off unless true; conflict, ci: unset, as prIcon)
   notifyOn?: Partial<Record<NotifyKind, boolean>> // which turns notify (unset: all)
+  waitRows?: Partial<Record<WaitKind, { mac?: boolean; sound?: string }>> // Settings › Notifications' rows for a permission ask, a question and a plain wait (shared/ask.ts waitKind): macOS and its sound; unset: notifyOn.waiting's and needsSound (the phone's: webhook.waits)
   edgeGlow?: boolean // the window's edge glows while an ask waits in another tab (on only if true: a new install's, core.ts NEW_DEFAULTS; nextStep.ts waitsElsewhere)
   dockBounce?: boolean // U15: the Dock icon bounces once as a workspace starts waiting on you, Laki not in front (unset: on)
   usageAt?: number // a plan limit's % that notifies (notifyOn.usage): 75, 90, 95 (unset: USAGE_AT, 90)
@@ -1336,7 +1338,7 @@ export function aiTotals(calls: AiCall[], now = new Date()): AiTotals {
 // agent in which workspace, nothing off its screen (no question, choices or buttons); none: no name at all, only "An agent
 // needs you" (a public ntfy topic, a shared Slack, a lock screen others see)
 export type PushDetail = 'titles' | 'none'
-export type Webhook = { url?: string; format?: 'ntfy' | 'slack' | 'json' | 'webpush' /* M4: the paired phones' own notifications, no URL */; waiting?: boolean; done?: boolean; answer?: boolean; replyTopic?: string; answerOff?: boolean; detail?: PushDetail } // detail: what a push says (PushDetail); answerOff: answers turned off as Laki updated (a public ntfy.sh topic), Settings says why
+export type Webhook = { url?: string; format?: 'ntfy' | 'slack' | 'json' | 'webpush' /* M4: the paired phones' own notifications, no URL */; waiting?: boolean; waits?: Partial<Record<WaitKind, boolean>> /* each wait's kind (waitKind), over waiting */; done?: boolean; answer?: boolean; replyTopic?: string; answerOff?: boolean; detail?: PushDetail } // detail: what a push says (PushDetail); answerOff: answers turned off as Laki updated (a public ntfy.sh topic), Settings says why
 
 // how the sidebar writes project names (Settings › Appearance); 'theme' (or unset): as the theme does
 export type ProjectLook = { font?: 'theme' | 'ui' | 'mono' | (string & {}); /* any other: a font's name */ case?: 'theme' | 'upper' | 'none'; spacing?: string; size?: string; weight?: string; color?: 'auto' | 'theme' | 'accent' | 'own' } // color: the theme's accent as text (unset, auto; accent: an earlier build's), the theme's own ('theme'), or each project's own color; not over a look whose head is a filled band
