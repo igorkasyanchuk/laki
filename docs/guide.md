@@ -1537,7 +1537,8 @@ with no agent running nothing is sent, and the next check tries again.
 - *review*: new review comments (unresolved inline threads from people with write access to the repo, and the review
   bots in Settings › Pull requests: GitHub Actions, Copilot's reviewer and CodeRabbit unless you change it) go
   to the agent, asking it to address them and push. Yours count too, but the agent comments as you, so a comment of
-  yours made while it works counts as its own and doesn't start another round: comment while it's idle. A thread goes
+  yours made while it works counts as its own and doesn't start another round (its last stretch of work is kept, so a
+  restart of Laki doesn't forget it): comment while it's idle. A thread goes
   again only when someone adds to it. A review's summary (when it asks for changes or comments) and a plain comment on
   the PR go too, by the same rule, each once. Not on GitLab yet.
 - *fix conflicts*: when the PR has merge conflicts with its base branch, the agent is asked to merge the base in

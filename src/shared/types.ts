@@ -476,6 +476,7 @@ export type Workspace = {
   cloned?: string[] // the folders Laki cloned into it (core's cloneDirs: APFS clones), for Disk's "may be shared"
   merged?: true // archived with its PR merged (Disk's Tidy)
   mergedAt?: number // when its PR merged (gh's mergedAt, else when the scan first saw it merged): Usage's cost per merged PR
+  busy?: { from: number; to?: number } // its agents' last working stretch (core.ts worked): PR comments under your name made then are the agent's, after a restart too; never in the view (wsOut)
   secretOk?: string[] // Ship's secret check: the hashes of what you said is not a secret (findSecrets'), here only; never in the view (wsOut)
   autoLand?: boolean // merge when green: Laki merges the PR (its project's last way) once all checks pass, no conflicts, not a draft, approved if it must be
   fix?: PRFix // what autoFix/autoReview/autoMerge/autoLand did already

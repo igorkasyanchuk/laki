@@ -332,6 +332,7 @@ export function load() {
   }
   state.projects ??= []
   state.workspaces ??= []
+  busyLoad(from ? (() => { try { return statSync(from).mtimeMs } catch { return Date.now() } })() : Date.now()) // the agents' last stretch each: one open then closed at that save
   state.tabs ??= []
   state.schedules ??= []
   state.runs ??= []
@@ -1179,16 +1180,24 @@ function whenDone(agents: boolean) {
   changed()
 }
 
-// when each workspace's agents worked (the last 50 stretches): comments under your name made then are the agent's
-// ponytail: in memory, so a daemon restart forgets them; a comment the agent left just before one may start a round
+// when each workspace's agents worked (the last 50 stretches): comments under your name made then are the agent's.
+// The last one is kept on the workspace (ws.busy, saved as it opens and closes; load() reads it back, one still open
+// closed at the last save), so a comment the agent left just before a restart doesn't start a review round.
+// ponytail: only the last stretch outlives a restart; older ones' comments were seen (fix.mine) before it, unless Laki was down then
 const busy = new Map<string, { from: number; to?: number }[]>()
 function worked(ws: string, on: boolean) {
   const w = busy.get(ws) ?? []
   const open = w.length > 0 && w.at(-1)!.to === undefined
   if (on && !open) busy.set(ws, [...w.slice(-49), { from: Date.now() }])
   else if (!on && open) w.at(-1)!.to = Date.now()
+  else return
+  const x = state.workspaces.find(x => x.id === ws)
+  if (x) (x.busy = { ...busy.get(ws)!.at(-1)! }), save()
 }
-const SKEW = 10_000 // GitHub's clock and ours, and a gh call that ends as a permission prompt's wait does
+const busyLoad = (savedAt: number) => {
+  for (const w of state.workspaces) if (w.busy) busy.set(w.id, [{ from: w.busy.from, to: (w.busy.to ??= savedAt) }])
+}
+const SKEW = Number(process.env.LAKI_PR_SKEW_MS) || 10_000 // GitHub's clock and ours, and a gh call that ends as a permission prompt's wait does (tests' knob)
 export const agentSaid = (ws: string, at: string) => {
   const t = Date.parse(at)
   return (busy.get(ws) ?? []).some(b => t >= b.from - SKEW && t <= (b.to ?? Infinity) + SKEW)
@@ -2852,7 +2861,7 @@ export async function tabMode(p: { tab?: unknown; mode?: unknown }) {
 // what's typed in a tab's Reader box and not sent: read (no text), or kept (debounced by the Reader), through restarts,
 // a closed tab (closeTab, tabReopen) and an archive; deleted with its tab. Yours alone: no agent reads or sets it
 export const DRAFT_MAX = 100_000
-export const wsOut = ({ secretOk: _, ...w }: Workspace) => ({ ...w, closed: w.closed?.map(({ draft: _, ...c }) => c) }) // a workspace as anyone is told of it: closed tabs' drafts and Ship's Not a secret hashes stay here
+export const wsOut = ({ secretOk: _, busy: _b, ...w }: Workspace) => ({ ...w, closed: w.closed?.map(({ draft: _, ...c }) => c) }) // a workspace as anyone is told of it: closed tabs' drafts and Ship's Not a secret hashes stay here
 export function tabDraft(p: { tab?: unknown; text?: unknown }) {
   const t = findTab(String(p.tab ?? ''))
   if (p.text === undefined) return { text: t.draft ?? '' }

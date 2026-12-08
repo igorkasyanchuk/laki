@@ -242,6 +242,34 @@ test('autoFix and autoReview: they wait for an agent; CI goes over to you after 
   c.close()
 })
 
+test("a comment under your name made while the agent worked is still its own after a daemon restart (ws.busy kept)", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SKEW_MS: '1' } }) // the resumed agent's own stretch after the restart covers nothing before it
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 9, state: 'OPEN', url: 'https://example.invalid/pr/9', headRefOid: 'c1', statusCheckRollup: [] }))
+  graphql(gh, [])
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const fix = async () => (await rig.rpc('state')).workspaces[0].fix
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  await rig.rpc('wsSet', { id: ws.id, autoReview: true })
+  await until(async () => (await fix())?.pr === 9, 'a scan')
+  await rig.rpc('input', { tab: tab.id, data: 'slow\r' })
+  await until(async () => (await rig.tab(ws.id)).status === 'running', 'the agent works')
+  const at = Date.now()
+  await rig.rpc('input', { tab: tab.id, data: '\x1b' })
+  await until(async () => (await rig.tab(ws.id)).status === 'idle', 'interrupted')
+  await until(() => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).workspaces[0].busy?.to, 'its stretch kept in state.json')
+  await rig.stop()
+  await rig.start()
+  // the agent's reply, under your name, dated inside that stretch: seen only now, after the restart
+  graphql(gh, [thread('t1', [{ id: 'c1', ...said('me', 'renamed it', 'User', 'OWNER'), createdAt: new Date(at).toISOString() }])])
+  await rig.rpc('prRefresh')
+  await until(async () => (await fix())?.mine?.includes('c1'), "the agent's own, as before the restart")
+  assert.ok(!(await fix()).review?.includes('t1'), 'no review round')
+})
+
 test('cancelled checks: their own state, under fail and pending, a re-run replaces one cancelled before it started, and nothing goes to the agent', async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

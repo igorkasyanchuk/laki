@@ -273,7 +273,9 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
   (GraphQL `reviewThreads`, which first drops comments hidden on GitHub, `isMinimized`, and the threads left with none, for every reader, `prThreads`' `all` too, `prTalk` likewise, and says how many, `hidden`: people with write access, and bots only by `settings.prBots` (`PR_BOTS`: github-actions,
   copilot-pull-request-reviewer, coderabbitai; Settings › Pull requests' *Review bots*), another bot's skipped and said
   once per PR in daemon.log; `reviewKey` counts yours too, but not the agent's: it comments as you, so yours made while a
-  tab of the workspace was running, `busy`/`agentSaid` from `changed()`, ±`SKEW`, are its, their ids kept as `fix.mine`). `newReview` (`shared/types.ts`) compares per thread: new only if the thread wasn't sent or has more comments than then, so hiding one sends nothing (`t1:2` to `t1:1`) and the next reply is new.
+  tab of the workspace was running, `busy`/`agentSaid` from `changed()`, ±`SKEW` (`LAKI_PR_SKEW_MS`), are its, their ids kept as `fix.mine`; the last stretch
+  is `ws.busy` in state.json, saved as it opens and closes and read back in `load()`, one still open closed at the file's
+  mtime, never in the view). `newReview` (`shared/types.ts`) compares per thread: new only if the thread wasn't sent or has more comments than then, so hiding one sends nothing (`t1:2` to `t1:1`) and the next reply is new.
   The same query reads the PR's `reviews(last: 30)` (a body, CHANGES_REQUESTED or COMMENTED) and `comments(last: 30)`
   (not hidden): `notes`, by the same trust rule and the agent's-own rule; each counts once in the key (`<id>:1`) and goes
   once, as its own section (*Review summary by &lt;login&gt;*, *Comment by &lt;login&gt;*, its words `fenced` as data),
