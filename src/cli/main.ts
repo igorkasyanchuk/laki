@@ -41,7 +41,7 @@ const shipFiles: string[] = [] // laki ship's --files a,b (again and again): onl
 const wsRefs: string[] = [] // laki events' --ws, again and again
 const VALUED = new Set(['on', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk', 'no-secrets', 'fix', 'time'])
+const BOOL = new Set(['update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'walk', 'no-secrets', 'fix', 'time'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -1210,6 +1210,16 @@ async function main() {
     case 'ship': {
       // --force: past the extensions' gates; yours only (the daemon refuses it from an agent's tab)
       const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
+      if (flags['update-body']) {
+        // the PR's description anew: an edited one only with --replace (the user's pick, never an agent's)
+        const r = await rpc('shipBody', { ws: rest[0], from: caller() })
+        if (r.edited && !flags.replace) {
+          out(r, [`The PR's description isn't the one Laki wrote (someone edited it), so it stays. Theirs:`, '', r.current, '', 'The new one:', '', str('body') ?? r.draft, '', `laki ship ${rest[0]} --update-body --replace puts the new one there (you, not an agent)`].join('\n'))
+          process.exit(1)
+        }
+        const w = await rpc('shipBody', { ws: rest[0], body: str('body') ?? r.draft, replace: !!flags.replace, from: caller() })
+        return out(w, `the PR's description updated (${w.now.files} files, ${w.now.lines} lines${r.was ? `; it was written at ${r.was.files} files, ${r.was.lines} lines` : ''})`)
+      }
       const t = await rpc('ship', { ws: rest[0], message: str('m') || str('message') || '', force: !!flags.force, from: caller(), title: str('title'), body: str('body'), draft: !!flags.draft, base: str('base'), ...(typeof flags.reviewer === 'string' && { reviewers: flags.reviewer.split(',').map(r => r.trim()).filter(Boolean) }), ...(shipFiles.length && { files: shipFiles }), ...(flags['allow-secrets'] && { allowSecrets: true }), ...(flags['no-proof'] ? { proof: false } : flags.proof && { proof: true }), ...(flags.walk && { walk: true }) })
       if ('held' in t) held('ship', t)
       if ('secrets' in t) {

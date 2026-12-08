@@ -123,10 +123,10 @@ export async function glabIssues(at: At) {
   const list = JSON.parse((await glab(at, ['issue', 'list', '--output', 'json'], 30000).catch(e => Promise.reject(new Error(glabSays(e, 'the repo'))))) || '[]')
   return (Array.isArray(list) ? (list as { iid?: unknown; title?: unknown; web_url?: unknown; assignees?: unknown }[]) : []).map(x => ({ number: Number(x.iid), title: String(x.title ?? ''), url: String(x.web_url ?? ''), assignees: (Array.isArray(x.assignees) ? (x.assignees as ({ username?: unknown } | null)[]) : []).map(a => String(a?.username ?? '')), prs: [] as { number: number; url: string; state: 'open' | 'draft' | 'merged' | 'closed' }[] }))
 }
-// Ship's last line: the branch's MR, else a new one filled from its commits
+// Ship's last line: the branch's MR, else a new one filled from its commits (and $LAKI_MADE marks it new: ship.ts bodyKeep)
 // into the workspace's base (or the Ship sheet's); its title and description, draft and reviewers when the sheet gave them
 export const shipMr = (o: { title?: boolean; draft?: boolean; reviewers?: boolean } = {}) =>
-  `glab mr view "$LAKI_BRANCH" >/dev/null 2>&1 || glab mr create ${o.title ? '--title "$LAKI_TITLE" --description "$LAKI_BODY"' : '--fill'} --yes --source-branch "$LAKI_BRANCH" --target-branch "$LAKI_BASE"${o.draft ? ' --draft' : ''}${o.reviewers ? ' --reviewer "$LAKI_REVIEWERS"' : ''}`
+  `glab mr view "$LAKI_BRANCH" >/dev/null 2>&1 || { glab mr create ${o.title ? '--title "$LAKI_TITLE" --description "$LAKI_BODY"' : '--fill'} --yes --source-branch "$LAKI_BRANCH" --target-branch "$LAKI_BASE"${o.draft ? ' --draft' : ''}${o.reviewers ? ' --reviewer "$LAKI_REVIEWERS"' : ''} && : > "$LAKI_MADE"; }`
 
 // ---------- an MR's discussion threads, as prThreads gives GitHub's review threads (the inline ones: a diff note first),
 // replied to and resolved by the discussion's id; GitLab's REST through glab api (projects/:id: glab's own project, from

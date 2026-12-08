@@ -90,7 +90,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               the simulator's hands, in points (needs idb); describe: its elements
   laki split [<ws>] --dry                                   a plan to split its diff into a stack of small ones: layers by imports, docs and config first, tests last (a plan only: nothing is changed)
   laki split [<ws>] --apply [--yes]                         make the plan: a stacked workspace per layer, each one commit on the one below, the last the same as its HEAD (committed first; asks unless --yes)
-  laki diff <ws> [--uncommitted] | run <ws> [test|lint|format|deploy|setup] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--reviewer a,org/team] [--files a,b] [--force] [--allow-secrets] [--proof|--no-proof] [--walk]
+  laki diff <ws> [--uncommitted] | run <ws> [test|lint|format|deploy|setup] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--reviewer a,org/team] [--files a,b] [--force] [--allow-secrets] [--proof|--no-proof] [--walk] | ship <ws> --update-body [--body <b>] [--replace]
                                               diff: against its base (--uncommitted: only what isn't committed);
                                               run: the run script (a dev server), or that script in a tab of its own
   laki path <ws|.> [--storage] [--json]       the workspace's folder (--storage: its storage folder), one line: cd "$(laki path fix-login)"
@@ -610,7 +610,13 @@ with it.
   laki ship a1b2 -m "Fix the parser" --reviewer octocat,acme/web
 
 --reviewer: logins or org/team names asked to review. From an agent, only the repo's CODEOWNERS owners of its changes
-(none given: all of them; GitHub only).`,
+(none given: all of them; GitHub only).
+
+--update-body: the open PR's description in place of a new draft (as Ship's first: the task and the agent's last
+answer; --body: yours), no commit or push. A description that isn't the one Laki wrote (someone edited it) stays:
+both are printed, and --replace puts the new one there (the user only: refused in an agent's tab).
+
+  laki ship a1b2 --update-body`,
   schedule: `A prompt for an agent at the times a line of English says, while the Mac is awake. A run the Mac slept
 through runs once it wakes (--missed catchup, the default for at most 2 times a day; until --catch-until, else its next
 time) or is skipped (--missed skip, every N minutes or hours). --only-if: commits (new ones on its base since its last

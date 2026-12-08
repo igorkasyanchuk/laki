@@ -3,20 +3,21 @@
 // CORE_MAX). In core's cycle (it imports core, pr.ts and files.ts): nothing here reads another module's binding as it
 // loads (test/load-order.test.ts).
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { CODEOWNERS_AT, codeowners, ownersOf } from '../shared/codeowners.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
 import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX } from '../shared/prTemplate.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
-import { type GateHeld, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
+import { type GateHeld, type PR, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
 import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
 import { reviewSteps } from './ai.ts'
 import * as cs from './codespace.ts'
-import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, git, gitGuard, hasRef, noNested, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek } from './core.ts'
+import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, exec, findProject, findWs, type GateOpts, gated, ghSays, git, gitGuard, hasRef, noNested, proofs, prs, replaceTab, save, sessions, state, wsLog, wsPeek } from './core.ts'
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
-import { ghLogin, scanPRs } from './pr.ts'
+import { ghLogin, repoOf, scanPRs } from './pr.ts'
 import { findSecrets, redact } from './share.ts'
 import { stackBase } from './stack.ts'
 import { widgetEvent } from './widgets.ts'
@@ -232,7 +233,8 @@ export async function shipDraft(ref: string) {
   const proof = checked ? (staleProof(ws, tree) ? 'stale' : 'yes') : undefined
   const walk = await walkOf(ws) // the sheet's Add reading order (off unless you tick it)
   const owners = await ownersFor(ws, files.map(f => f.path)).catch(() => []) // the sheet's Reviewers to start: yours to take out
-  return { title, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }) }
+  const grown = await grownOf(ws) // the sheet's Update description: the diff outgrew the PR's
+  return { title, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }) }
 }
 
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {
@@ -326,18 +328,88 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
           // the worktree's index is the agent's to write, still running: a gitlink it puts back after read-tree would send a
           // git status of gh's or glab's in. Theirs reads Laki's instead (turnsTidy clears it), its stat data kept
           'export GIT_INDEX_FILE="$LAKI_INDEX"',
-          lab ? gitlab.shipMr({ title: !!prTitle, draft: o.draft, reviewers: !!reviewers.length }) : `gh pr view "$LAKI_BRANCH"${R} --json url -q .url 2>/dev/null || gh pr create ${prTitle ? '--title "$LAKI_TITLE" --body "$LAKI_BODY"' : '--fill'}${o.draft ? ' --draft' : ''}${reviewers.length ? ' --reviewer "$LAKI_REVIEWERS"' : ''}${R} --head "$LAKI_HEAD"${B}`,
+          // a PR made now (not the branch's one already there) leaves $LAKI_MADE: bodyKeep keeps what its body was
+          lab ? gitlab.shipMr({ title: !!prTitle, draft: o.draft, reviewers: !!reviewers.length }) : `gh pr view "$LAKI_BRANCH"${R} --json url -q .url 2>/dev/null || { gh pr create ${prTitle ? '--title "$LAKI_TITLE" --body "$LAKI_BODY"' : '--fill'}${o.draft ? ' --draft' : ''}${reviewers.length ? ' --reviewer "$LAKI_REVIEWERS"' : ''}${R} --head "$LAKI_HEAD"${B} && : > "$LAKI_MADE"; }`,
         ]),
   ].join('\n')
   const agent = callerAgent(o.from) ?? o.agent
   const words: Record<string, string> = prTitle ? { LAKI_TITLE: prTitle, LAKI_BODY: body ?? '' } : {}
-  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: message, LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_INDEX: index, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
+  const made = `${index}.made`
+  await exec(ws, 'rm', ['-f', made]).catch(() => {}) // a ship's before that never got to its scan
+  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: message, LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_INDEX: index, LAKI_MADE: made, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
   sessions.get(tab.id)!.onExit = code => {
     changed()
     void scanPRs().finally(() => {
       const pr = prs.get(ws.id)
+      if (code === 0 && pr) void bodyKeep(ws, pr, made)
       widgetEvent('ship.done', { ok: code === 0, exit: code, ...(pr && { pr: { url: pr.url, number: pr.number } }), ...causeRun(o) }, ws.id, tab, causeEv(agent, o))
     })
   }
   return tab
+}
+
+// Update description: Ship keeps, as it makes a PR, its body's hash and how big the diff was then (ws.prBody); once the
+// branch's diff grew by a third (files or lines), the Ship sheet offers a new draft of the body, shipWords' as the first,
+// shown against the PR's own, and puts it there on a yes (gh pr edit, glab mr update). A body that isn't the one Laki
+// wrote (someone edited it) is never replaced unless the user picks Laki's (replace): an agent can't
+type Size = { files: number; lines: number }
+const hashOf = (s: string) => createHash('sha256').update(s.replace(/\r\n/g, '\n').trim()).digest('hex')
+// the branch's commits against its base (what the PR has, unpushed commits too): files, lines added and deleted
+async function sizeOf(ws: Workspace): Promise<Size> {
+  const rows = (await git(ws, 'diff', '--numstat', `${ws.base}...HEAD`)).split('\n').filter(Boolean)
+  return { files: rows.length, lines: rows.reduce((n, r) => n + (Number(r.split('\t')[0]) || 0) + (Number(r.split('\t')[1]) || 0), 0) }
+}
+// the PR's whole body as its forge has it now (the scan's is cut at 4,000 characters)
+async function bodyNow(ws: Workspace, pr: PR) {
+  if (pr.forge === 'gitlab') return String(JSON.parse(String((await exec(ws, 'glab', ['mr', 'view', String(pr.number), '--output', 'json'], { timeout: 30000 })).stdout)).description ?? '')
+  return String(JSON.parse(String((await exec(ws, 'gh', ['pr', 'view', '--json', 'body', '-R', repoOf(pr), '--', pr.url], { timeout: 30000 })).stdout)).body ?? '')
+}
+// grew by a third or more (and grew)
+export const outgrown = (was: Size, now: Size) => (now.files > was.files && now.files * 3 >= was.files * 4) || (now.lines > was.lines && now.lines * 3 >= was.lines * 4)
+// the ship's end: a PR it made (the script's $LAKI_MADE) has its body and the diff's size kept
+async function bodyKeep(ws: Workspace, pr: PR, made: string) {
+  if (!(await exec(ws, 'rm', [made]).then(() => true, () => false))) return // the PR was there already: its body isn't Laki's
+  try {
+    const [body, size] = await Promise.all([bodyNow(ws, pr), sizeOf(ws)])
+    ws.prBody = { pr: pr.number, hash: hashOf(body), ...size }
+    save()
+  } catch (e) {
+    wsLog(ws, `ship: the PR's description not kept for Update description: ${(e as Error).message}`)
+  }
+}
+// shipDraft's: the diff outgrew the description Ship wrote (none: undefined)
+async function grownOf(ws: Workspace) {
+  const pr = prs.get(ws.id)
+  const rec = ws.prBody
+  if (!pr || pr.state !== 'OPEN' || rec?.pr !== pr.number) return
+  const now = await sizeOf(ws).catch(() => undefined)
+  return now && outgrown(rec, now) ? { was: { files: rec.files, lines: rec.lines }, now } : undefined
+}
+// no body: the PR's description now, a new draft (shipWords', the Done check's section when it's this tree's) and edited
+// (not what Laki wrote); a body: put on the PR (edited: only with replace, the user's pick), then as a read of it
+export async function shipBody(o: GateOpts & { ws: string; body?: string; replace?: boolean }): Promise<{ current: string; draft: string; edited: boolean; was?: Size; now: Size }> {
+  const ws = findWs(o.ws)
+  const pr = prs.get(ws.id)
+  if (!pr || pr.state !== 'OPEN') throw new Error(`${ws.name ?? ws.id} has no open PR`)
+  const rec = ws.prBody?.pr === pr.number ? ws.prBody : undefined
+  const current = await bodyNow(ws, pr).catch(e => Promise.reject(new Error(pr.forge === 'gitlab' ? gitlab.glabSays(e, `MR !${pr.number}`) : ghSays(e, `PR #${pr.number}`))))
+  const edited = !rec || hashOf(current) !== rec.hash
+  if (o.body === undefined) {
+    const tree = (await git(ws, 'rev-parse', 'HEAD^{tree}')).trim()
+    const draft = [(await shipWords(ws)).body.trim(), proofOf(ws, tree, false)].filter(Boolean).join('\n\n')
+    return { current, draft, edited, ...(rec && { was: { files: rec.files, lines: rec.lines } }), now: await sizeOf(ws) }
+  }
+  const body = String(o.body)
+  if (!body.trim()) throw new Error('the description is empty')
+  if (o.replace && agentCaller(o.from)) throw new Error("an agent never replaces a PR description someone edited: it's the user's pick")
+  if (edited && !o.replace) throw new Error(`${pr.forge === 'gitlab' ? `MR !${pr.number}` : `PR #${pr.number}`}'s description isn't the one Laki wrote (someone edited it): pick theirs or Laki's (laki ship --update-body --replace)`)
+  if (pr.forge === 'gitlab') await exec(ws, 'glab', ['mr', 'update', String(pr.number), `--description=${body}`], { timeout: 30000 }).catch(e => Promise.reject(new Error(gitlab.glabSays(e, `MR !${pr.number}`))))
+  else await exec(ws, 'gh', ['pr', 'edit', `--body=${body}`, '-R', repoOf(pr), '--', pr.url], { timeout: 30000 }).catch(e => Promise.reject(new Error(ghSays(e, `PR #${pr.number}`))))
+  const size = await sizeOf(ws).catch(() => ({ files: 0, lines: 0 }))
+  ws.prBody = { pr: pr.number, hash: hashOf(body), ...size }
+  pr.body = body.slice(0, 4000)
+  save()
+  changed()
+  wsLog(ws, `${pr.forge === 'gitlab' ? 'MR' : 'PR'} #${pr.number}'s description updated (${size.files} files, ${size.lines} lines)${edited ? ', in place of an edited one' : ''}`)
+  return { current: body, draft: body, edited: false, ...(rec && { was: { files: rec.files, lines: rec.lines } }), now: size }
 }

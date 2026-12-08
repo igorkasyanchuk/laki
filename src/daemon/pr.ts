@@ -1268,7 +1268,7 @@ export async function prDraft(o: { ws: string; draft: boolean }) {
 }
 
 // a PR's repo as gh's -R takes it, from its URL (host/owner/repo)
-const repoOf = (pr: PR) => (u => `${u.host}/${u.pathname.split('/').slice(1, 3).join('/')}`)(new URL(pr.url))
+export const repoOf = (pr: PR) => (u => `${u.host}/${u.pathname.split('/').slice(1, 3).join('/')}`)(new URL(pr.url))
 const LABEL_COLOR = /^[0-9a-f]{6}$/i // GitHub's; anything else isn't put in the page's CSS
 const labelOf = (l: { name?: unknown; color?: unknown; description?: unknown }): PRLabel => ({ name: String(l.name ?? ''), ...(LABEL_COLOR.test(String(l.color)) && { color: String(l.color) }), ...(typeof l.description === 'string' && l.description && { description: l.description }) })
 // ghCard: a GitHub PR's or issue's card, for its link hovered in a terminal (Term's LinkPeek): gh pr|issue view by the

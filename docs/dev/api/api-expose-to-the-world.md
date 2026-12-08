@@ -10,7 +10,7 @@
   `treeOf`'s changes against HEAD (no renames), the commit's tree HEAD's with only those taken from it, the rest left
   uncommitted; `title`/`body` gh's `--title`/`--body` (glab's `--description`) instead of `--fill`; `draft`; `base`,
   the PR's (said: always passed); `reviewers`, logins or org/team, `--reviewer`; `mode` `commit` or `push` stops the
-  script there; `allowSecrets`: below), `shipDraft` (the sheet's start: `treeOf`'s files with +/−, `ahead` of the base, `secrets`: the secret check's finds over every uncommitted file, a `title` from the
+  script there; `allowSecrets`: below), `shipBody` (Update description: scans.md), `shipDraft` (the sheet's start: `treeOf`'s files with +/−, `ahead` of the base, `secrets`: the secret check's finds over every uncommitted file, a `title` from the
   name, else the first prompt's words, a `body` from the first prompt and the agent's last answer, no model asked;
   agent-refused: it quotes the chat; `owners`: ship.ts `ownersFor`, the CODEOWNERS owners of the PR's paths, its commits
   on the base and what it would commit, by the first of `CODEOWNERS_AT` at HEAD (shared/codeowners.ts, `test/codeowners.test.ts`),

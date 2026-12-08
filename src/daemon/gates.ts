@@ -348,6 +348,7 @@ export const GATES: Record<string, Gate> = {
   shareStart: { who: 'from', agent: { no: "share a tab's page with anyone who has its link (the user does, from the tab)" }, remote: 'full' },
   shareStop: { who: 'from', agent: 'own', remote: 'full' },
   ship: { who: 'from', agent: 'ok', remote: 'full', client: { scope: 'ship', ws: 'ws' } },
+  shipBody: { who: 'from', agent: 'own', remote: 'full', client: { scope: 'ship', ws: 'ws' } }, // Update description; an edited one replaced only by the user (replace)
   shipDraftAi: { who: 'from', agent: { no: "draft the Ship sheet's words with Laki AI" }, remote: 'full' }, // the sheet's ✨ Draft from diff: Laki AI's spend
   shipDraft: { who: 'from', agent: { no: "read the Ship sheet's draft (it quotes the tab's chat)" }, remote: 'full' }, // no client's (an agent's no): it quotes the tab's chat
   show: { who: 'from', agent: 'ok', remote: 'full' },

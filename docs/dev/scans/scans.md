@@ -234,6 +234,14 @@
   call); GitLab: `glab ci retry <job>` (`labJobOf`); an outside status (neither): refused with why, named in `outside`
   when others ran. Under the project's Approve switch as prAct's `ci`; never an agent's, not Telegram's; a scan a second
   later. Info's *Re-run* beside a failed check's *Log*, *Re-run failed checks* in both PR menus (WsActions' `pr.rerun`).
+  Update description (ship.ts `shipBody`, API 285): Ship's script marks a PR it made (`$LAKI_MADE`, `<turn index>.made`,
+  after `gh pr create` or `glab mr create`; one already there leaves none), and its exit (`bodyKeep`) keeps `ws.prBody`
+  `{ pr, hash, files, lines }`: the body as the forge has it (`bodyNow`: `gh pr view --json body`, `glab mr view`; the
+  scan's is cut at 4,000), sha256, and `git diff --numstat <base>...HEAD`. `shipDraft`'s `grown` once files or lines
+  grew by a third (`outgrown`); `shipBody {ws}`: the body now, a draft (shipWords' and the Done check's section, as
+  the first) and `edited` (no record, or another hash); `{ws, body}` runs `gh pr edit --body=` or `glab mr update
+  --description=` and keeps the new hash and size; edited only with `replace`, refused from an agent. The sheet's line
+  and its diff (shared/ask.ts `lineDiff`), or both side by side to pick; `laki ship --update-body [--replace]`.
   GitLab (`gitlab.ts`, build prompt 1): `forgeOf` per project (its origin's host: gitlab.com, or one `glab auth status
   --hostname` accepts, asked once a daemon; anything else, a path too, GitHub's), then `glabPR`: `glab mr view <branch
   or !n> --output json` and its head pipeline's jobs (`glab api projects/:id/pipelines/<id>/jobs?per_page=100`, `jobsOf`) in the

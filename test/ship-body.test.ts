@@ -1,0 +1,61 @@
+// Update description (ship.ts shipBody): Ship keeps the body of a PR it made and the diff's size then; the diff grown
+// by a third, the sheet's draft says so; the new body goes on the PR (gh pr edit) only while the PR's is the one Laki
+// wrote, else only with the user's pick (replace), never an agent's; laki ship --update-body does the same
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fresh, until } from './helpers.ts'
+
+test("Update description: an unchanged diff offers nothing, a grown one does; a hand-edited body stays until the user picks", async t => {
+  const rig = await fresh(t)
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env })
+  const remote = join(rig.home, 'remote.git')
+  execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
+  git('remote', 'add', 'origin', remote)
+  git('push', '-q', 'origin', 'HEAD:main')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'body' })
+  const pr = (body: string) => JSON.stringify({ number: 7, state: 'OPEN', url: 'https://github.com/o/r/pull/7', title: 'Add a', body, statusCheckRollup: [] })
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found') // no PR until gh pr create makes one
+  writeFileSync(join(rig.env.FAKE_GH, 'pr-made.json'), pr('First words'))
+  writeFileSync(join(ws.path, 'a.txt'), '1\n2\n3\n')
+  const s = await rig.rpc('ship', { ws: ws.id, message: 'Add a', title: 'Add a', body: 'First words' })
+  const x = await until(async () => (y => y?.status === 'exited' && y)((await rig.rpc('state')).tabs.find((y: { id: string }) => y.id === s.id)), 'ship done', 15000)
+  assert.equal(x.code, 0, await rig.screen(s.id))
+  const kept = await until(async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id).prBody, 'the body kept')
+  assert.deepEqual({ ...kept, hash: undefined }, { pr: 7, files: 1, lines: 3, hash: undefined })
+
+  // unchanged: nothing offered
+  assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).grown, undefined)
+  // grown by a third or more: offered, the PR's body and the draft
+  writeFileSync(join(ws.path, 'b.txt'), 'b\n')
+  writeFileSync(join(ws.path, 'c.txt'), 'c\n')
+  execFileSync('git', ['add', '-A'], { cwd: ws.path, env: rig.env })
+  execFileSync('git', ['commit', '-qm', 'b and c'], { cwd: ws.path, env: rig.env })
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).grown, { was: { files: 1, lines: 3 }, now: { files: 3, lines: 5 } })
+  const r = await rig.rpc('shipBody', { ws: ws.id })
+  assert.deepEqual([r.current, r.edited], ['First words', false])
+  await rig.rpc('shipBody', { ws: ws.id, body: 'New words' })
+  const edits = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith('gh pr edit'))
+  assert.deepEqual(edits(), ['gh pr edit --body=New words -R github.com/o/r -- https://github.com/o/r/pull/7'])
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), pr('New words'))
+  assert.equal((await rig.rpc('shipDraft', { ws: ws.id })).grown, undefined, 'its size kept anew')
+
+  // edited by hand: shown, not replaced without the pick; an agent can't pick
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), pr('Hand words'))
+  const r2 = await rig.rpc('shipBody', { ws: ws.id })
+  assert.deepEqual([r2.current, r2.edited], ['Hand words', true])
+  await assert.rejects(rig.rpc('shipBody', { ws: ws.id, body: 'Newer' }), /isn't the one Laki wrote/)
+  const cli = await rig.cli('ship', ws.id, '--update-body', '--body', 'Newer')
+  assert.equal(cli.code, 1)
+  assert.match(cli.out + cli.err, /someone edited it[\s\S]*Hand words[\s\S]*Newer[\s\S]*--replace/)
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await assert.rejects(rig.rpc('shipBody', { ws: ws.id, body: 'Newer', replace: true, from: { ws: ws.id, tab: tab.id } }), /user's pick/)
+  assert.equal(edits().length, 1)
+  const ok = await rig.cli('ship', ws.id, '--update-body', '--body', 'Newer', '--replace')
+  assert.equal(ok.code, 0, ok.err)
+  assert.equal(edits().at(-1), 'gh pr edit --body=Newer -R github.com/o/r -- https://github.com/o/r/pull/7')
+})

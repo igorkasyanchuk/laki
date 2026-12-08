@@ -255,6 +255,7 @@
   "shareStop",
   "shareTick",
   "ship",
+  "shipBody",
   "shipDraft",
   "shipDraftAi",
   "show",
@@ -845,6 +846,7 @@
   "shareStop",
   "shareTick",
   "ship",
+  "shipBody",
   "shipDraft",
   "shipDraftAi",
   "show",
@@ -1268,6 +1270,7 @@
   "send",
   "settingsSet",
   "shareStop",
+  "shipBody",
   "sim",
   "sourceGuess",
   "splitPlan",
@@ -1778,6 +1781,7 @@
   "shareStart",
   "shareStop",
   "ship",
+  "shipBody",
   "shipDraft",
   "shipDraftAi",
   "show",
@@ -2058,7 +2062,8 @@
   ],
   "ship": [
    "prAct",
-   "ship"
+   "ship",
+   "shipBody"
   ]
  },
  "CLIENT_WS": {
@@ -2070,6 +2075,7 @@
   "screen": "target",
   "send": "target",
   "ship": "ws",
+  "shipBody": "ws",
   "state": null,
   "tabNew": "ws",
   "viewTick": null,

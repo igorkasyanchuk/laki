@@ -493,6 +493,7 @@ export type Workspace = {
   merged?: true // archived with its PR merged (Disk's Tidy)
   mergedAt?: number // when its PR merged (gh's mergedAt, else when the scan first saw it merged): Usage's cost per merged PR
   busy?: { from: number; to?: number } // its agents' last working stretch (core.ts worked): PR comments under your name made then are the agent's, after a restart too; never in the view (wsOut)
+  prBody?: { pr: number; hash: string; files: number; lines: number } // Ship's PR as it made it: its body's hash, the diff's files and lines then (ship.ts' Update description)
   secretOk?: string[] // Ship's secret check: the hashes of what you said is not a secret (findSecrets'), here only; never in the view (wsOut)
   autoLand?: boolean // merge when green: Laki merges the PR (its project's last way) once all checks pass, no conflicts, not a draft, approved if it must be
   fix?: PRFix // what autoFix/autoReview/autoMerge/autoLand did already
@@ -1904,7 +1905,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 284
+export const API = 285
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

@@ -38,3 +38,4 @@
 .ship-secrets { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-in); background: color-mix(in srgb, var(--waiting) 10%, transparent); } /* the secret check's finds, over the columns */
 .ship-secret { display: flex; gap: var(--sp-3); align-items: center; }
 .ship-secret .ship-name { flex: 1; }
+.ship-body { max-height: 240px; overflow: auto; margin: var(--sp-1) 0 0; white-space: pre-wrap; font-family: var(--mono); } /* Update description's draft against the PR's */

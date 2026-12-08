@@ -7,13 +7,17 @@ import type { SecretFound, WorkspaceView } from '../../shared/types'
 import type { SplitLayer } from '../../shared/split'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
 import { risksOf } from '../../shared/walk'
+import { lineDiff } from '../../shared/ask'
 import { Modal } from './panels'
 import { shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[] }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size } }
+type Size = { files: number; lines: number }
+// Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
+type BodyPick = { current: string; draft: string; edited: boolean }
 export type ShipMode = 'commit' | 'push' | 'pr'
 const SPLIT_FROM = 12 // files changed past which Ship offers Split into stack…
 // the sheet's size (laki.shipDetent, as you left it): Peek, a strip with what to know and the primary, what's under it
@@ -64,6 +68,9 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const stepDet = (by: number) => setDet(DETENTS[Math.min(2, Math.max(0, DETENTS.indexOf(det) + by))])
   // X9b: Split into stack… (over SPLIT_FROM files changed): the plan's layers shown first, then Make n workspaces (wsSplitApply)
   const [split, setSplit] = useState<SplitLayer[] | 'busy' | null>(null)
+  const [pick, setPick] = useState<BodyPick | null>(null) // Update description's draft against the PR's, until a yes
+  const [picking, setPicking] = useState(false)
+  const [bodyDone, setBodyDone] = useState('')
   const [splitWhy, setSplitWhy] = useState('')
   // the files and their diff (the uncommitted one at once: a file's peek shows it, and its Read with care marks); again
   // after an update: the files and the finds anew, what you typed and ticked kept (a file new since: ticked)
@@ -147,6 +154,10 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   ].filter(Boolean)
   const splitPeek = () => (setSplit('busy'), setSplitWhy(''), void call('splitPlan', { ws: ws.id }).then(p => (p.layers.length > 1 ? setSplit(p.layers) : (setSplit(null), setSplitWhy('Its diff is one layer: nothing to split'))), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
   const splitGo = (shown: SplitLayer[]) => (setSplit('busy'), void call('wsSplitApply', { ws: ws.id, layers: shown.map(l => l.files.map(f => f.path)) }).then(r => (setSplit(null), setSplitWhy(`Made ${r.made.length} stacked workspaces: ${r.made.map(m => m.name).join(', ')}`)), (e: Error) => (setSplit(null), setSplitWhy(e.message))))
+  const bodyPeek = () => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id }).then(r => setPick(r), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
+  const bodyGo = (p: BodyPick) => (setPicking(true), setErr(''), void call('shipBody', { ws: ws.id, body: p.draft, replace: p.edited }).then(() => (setPick(null), setBodyDone("The PR's description is updated"), load(true)), (e: Error) => setErr(e.message)).finally(() => setPicking(false)))
+  const g = d?.grown
+  if (g) notes.push(<>{`PR description written at ${g.was.files} files, ${g.was.lines} lines; now ${g.now.files}, ${g.now.lines}`} <button type="button" className="link" disabled={picking} onClick={bodyPeek}>Update description</button></>)
   if ((ws.stat?.files ?? 0) > SPLIT_FROM) notes.push(<button type="button" className="link" disabled={split === 'busy'} onClick={splitPeek}>Split into stack…</button>)
   const warn = c === 'failed' || c === 'over' || !!ws.overlaps?.length || !!ws.stat?.behind
   return (
@@ -168,6 +179,40 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
           ))}
         </div>
         {err && <div className="warn small">{err}</div>}
+        {bodyDone && <div className="muted small">{bodyDone}</div>}
+        {pick && (
+          <div className="ship-split small">
+            {pick.edited ? (
+              <>
+                <div className="warn">Someone edited the PR's description since Laki wrote it: pick one.</div>
+                <div className="ship-pair">
+                  <div>
+                    <div className="muted">On the PR</div>
+                    <pre className="ship-body">{pick.current}</pre>
+                  </div>
+                  <div>
+                    <div className="muted">New draft</div>
+                    <pre className="ship-body">{pick.draft}</pre>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <pre className="ship-body">
+                {lineDiff(pick.current, pick.draft).map((l, i) => (
+                  <div key={i} className={l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : 'muted'}>{l}</div>
+                ))}
+              </pre>
+            )}
+            <div className="row">
+              <button type="button" className="primary" disabled={picking} onClick={() => bodyGo(pick)}>
+                {pick.edited ? 'Use the new draft' : 'Update description'}
+              </button>
+              <button type="button" className="ghost" disabled={picking} onClick={() => setPick(null)}>
+                {pick.edited ? 'Keep the PR’s' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        )}
         {det === 'peek' && (
           <div className="ship-peek-row">
             <span className="ship-peek-words small">

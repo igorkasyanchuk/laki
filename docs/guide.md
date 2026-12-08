@@ -847,7 +847,10 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
   Touch ID and extension gates included), *Merge when green* while its checks run (turns that switch on). Before the commit it looks for secrets (API keys, private keys, passwords in URLs, a
   `TOKEN=` value) in the lines it adds, lockfiles, binary files and files over 1 MB aside: each found shows its file,
   line and itself masked, and stops the ship; *Untick* leaves the file out, *Not a secret* ships it and remembers that
-  one for the workspace (`laki ship` exits 1 unless `--allow-secrets`; an agent can't pass it);
+  one for the workspace (`laki ship` exits 1 unless `--allow-secrets`; an agent can't pass it). When the PR Ship opened
+  has grown by a third since (files or lines), a line on top says so, with *Update description*: a new draft, made as
+  the first, against the PR's own, put there on your yes. One someone edited since stays unless you pick the new one,
+  both shown (`laki ship <ws> --update-body`, `--replace` for that pick; an agent can't);
   *Add what Laki checked* (on when the last Done check saw what ships) puts *Checked by Laki* at the description's end,
   there to edit: each script, pass or fail and how long, the second opinion's verdict and what the turn touched; changed
   since, it says only that it was checked before (`laki ship` adds it when current, `--proof` also when not, `--no-proof` never);
