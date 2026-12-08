@@ -16,7 +16,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
-import { type AskExplained, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { type AskExplained, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, cliArgv, clients, exec, findWs, git, memoryOf, modelCheck, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
 import { hidden } from './phone.ts'
@@ -1958,7 +1958,7 @@ export function aiHelp(p: { question?: string }) {
   try {
     guide ??= [...helpParts(readFileSync(join(root, 'guide.md'), 'utf8'), 'Guide'), ...helpParts(readFileSync(join(root, 'features.md'), 'utf8'), 'Features')]
   } catch {
-    throw new Error("this build has no guide in it: it's at https://github.com/igorkasyanchuk/laki/blob/main/docs/guide.md")
+    throw new Error(`this build has no guide in it: it's at ${docUrl('docs/guide.md')}`)
   }
   return helpFind(guide, String(p.question ?? '').slice(0, 400))
 }

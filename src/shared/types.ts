@@ -1913,6 +1913,13 @@ export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit'
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
 export const API = 288
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
+declare const __VERSION__: string | undefined
+declare const __RELEASE__: boolean | undefined
+// a doc's page on GitHub as of this build: a release's tag (v<version>), else main. A release build alone says it's one
+// (release.sh's LAKI_RELEASE=1: electron.vite.config.ts' __RELEASE__; its tag is pushed at publish, before anyone has
+// it); a dev run, a test and npm run dmg's build (no tag, maybe never) read main
+const DOCS_V = typeof __RELEASE__ === 'boolean' && __RELEASE__ && typeof __VERSION__ === 'string' ? __VERSION__ : undefined
+export const docUrl = (path: string, version: string | undefined = DOCS_V) => `${REPO}/blob/${version ? `v${version}` : 'main'}/${path}`
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the
 // page's console errors meanwhile; blocked: popups and links off localhost refused; changed: click and fill's

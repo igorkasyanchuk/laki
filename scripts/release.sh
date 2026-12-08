@@ -223,6 +223,7 @@ awake() {
   exec caffeinate -dimsu env LAKI_CAFFEINATED=1 bash "$ROOT/scripts/release.sh" "$@"
 }
 awake "$@"
+export LAKI_RELEASE=1 # its builds' doc links at its own tag (types.ts docUrl), pushed at publish; linux.sh passes it on
 want() { case ",$SKIP," in *",$1,"*) return 1 ;; esac; }
 for s in ${SKIP//,/ }; do case $s in mac-arm64 | mac-x64 | linux-arm64 | linux-x64) ;; *) die "--skip: no $s (mac-arm64, mac-x64, linux-arm64, linux-x64)" ;; esac; done
 want mac-arm64 || want mac-x64 || want linux-arm64 || want linux-x64 || die "--skip leaves nothing to build"

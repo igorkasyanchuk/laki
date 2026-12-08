@@ -128,6 +128,8 @@ version's notes.
    git push
    ```
    `brew update && brew upgrade --cask laki` (or `brew install --cask igorkasyanchuk/laki/laki`) then gets it.
+   The release's builds link their docs (Help's guide, About's, Settings') at this tag (`LAKI_RELEASE=1`: types.ts
+   `docUrl`), so until it's pushed those links are dead; `npm run dmg`'s build links main.
 6. Clean up: `publish` already deleted the older published releases' builds (`dist/release/<v>`, about 1.3 GB each,
    all on GitHub) from every worktree of this repo, and kept this one's. Ran it from a worktree of its own? Remove the
    one the release before had: `git worktree remove <its folder>` (it's on `main` and clean; check with `git status`).

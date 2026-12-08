@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git jq lsof pro
 EOF
 OUT=${LINUX_OUT:-$ROOT/dist/linux}
 mkdir -p "$OUT"
-docker run --rm --name "${LINUX_NAME:-laki-linux-$ARCH-$$}" --platform "$PLAT" -e TESTS -v "$ROOT":/src:ro -v "$OUT":/out -v "laki-npm-$ARCH":/root/.npm \
+docker run --rm --name "${LINUX_NAME:-laki-linux-$ARCH-$$}" --platform "$PLAT" -e TESTS -e LAKI_RELEASE -v "$ROOT":/src:ro -v "$OUT":/out -v "laki-npm-$ARCH":/root/.npm \
   -v "laki-cache-$ARCH":/root/.cache "laki-linux-$ARCH" bash -c '
 set -e
 mkdir /w && cd /src && tar --exclude=./node_modules --exclude=./out --exclude=./dist --exclude=./.git -cf - . | tar xf - -C /w

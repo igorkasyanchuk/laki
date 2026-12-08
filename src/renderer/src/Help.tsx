@@ -5,7 +5,8 @@
 import { type CSSProperties, Fragment, isValidElement, type ReactNode, useEffect, useRef, useState } from 'react'
 import { openExternal } from './api'
 import { Glyph } from './Glyph'
-import { CopyDiagnostics, REPO } from './panels'
+import { docUrl } from '../../shared/types'
+import { CopyDiagnostics } from './panels'
 import { Icon, IconButton, usePageMark, useToTop } from './ui'
 import { type KeyId, type KeyMap, keyShow } from '../../shared/keys'
 
@@ -13,7 +14,7 @@ import { type KeyId, type KeyMap, keyShow } from '../../shared/keys'
 type Item = { id?: string; k?: ReactNode; v: ReactNode; find?: string; note?: true; n?: number }
 type Sec = { id: string; title: string; kind?: 'list' | 'pre'; items: Item[] }
 
-const GUIDE = `${REPO}/blob/main/docs/guide.md`
+const GUIDE = docUrl('docs/guide.md')
 
 // m: the keys in use (Settings › Keys); g: the global hotkeys in use ('' none or off)
 export type GlobalKeys = { open: string; shot: string; quick?: string; tell?: string; talk?: string }

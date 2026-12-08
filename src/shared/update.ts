@@ -2,6 +2,8 @@
 // version. Main checks (src/main/update.ts) and, on a signed Mac, downloads through Electron's autoUpdater
 // (Squirrel.Mac) from the feed scripts/release.sh uploads with each release: update-mac-<arch>.json.
 
+import { docUrl } from './types.ts'
+
 export const RELEASES = 'igorkasyanchuk/laki-releases'
 export const RELEASES_URL = `https://github.com/${RELEASES}/releases`
 export const UPDATE_EVERY = 4 * 60 * 60_000 // auto checks: at launch, then every 4 hours
@@ -22,7 +24,7 @@ export type UpdateState = {
   sandboxOff?: boolean // Linux: started with --no-sandbox (the AppImage's starter adds it where user namespaces are off: Ubuntu 23.10 and up), SANDBOX_DOCS says how to turn it on
 }
 // docs/install.md's AppArmor profile for the AppImage (Settings › Updates links it while Chromium's sandbox is off)
-export const SANDBOX_DOCS = 'https://github.com/igorkasyanchuk/laki/blob/main/docs/install.md#chromiums-sandbox-on-ubuntu-2310-and-later'
+export const SANDBOX_DOCS = docUrl('docs/install.md#chromiums-sandbox-on-ubuntu-2310-and-later')
 
 // #G1: Go back. Before an update installs, main (src/main/back.ts) copies the running bundle to
 // userData/previous.noindex/Laki.app (ditto, one kept; out of Spotlight) with previous.json: its version and the state.json schema it knows. Go

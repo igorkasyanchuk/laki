@@ -8,7 +8,7 @@ import { opLeft, opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
-import { type ArtPick, type GitOp, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { type ArtPick, type GitOp, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
 import { api, bridge, fileOf, openExternal, openKeptLink } from './api'
 import icon from './icon.svg'
@@ -592,8 +592,8 @@ export function Fun({ load, onClose }: { load: () => Promise<Meme>; onClose: () 
 declare const __BUILT__: string // electron.vite.config.ts' define
 // the build's THIRD_PARTY_NOTICES.txt (electron.vite.config.ts' notices), beside the app's page: opened in TextEdit;
 // from the dev server or a browser elsewhere, the summary on GitHub
-const NOTICES = `${REPO}/blob/main/THIRD_PARTY_LICENSES.md`
-const TRUST = `${REPO}/blob/main/docs/trust.md` // M3: what stays, every host, verify the build
+const NOTICES = docUrl('THIRD_PARTY_LICENSES.md')
+const TRUST = docUrl('docs/trust.md') // M3: what stays, every host, verify the build
 const openNotices = () => {
   const path = fileOf(new URL('THIRD_PARTY_NOTICES.txt', location.href).href)
   if (path && bridge?.openPath) void bridge.openPath(path).then(r => r === 'missing' && openExternal(NOTICES))

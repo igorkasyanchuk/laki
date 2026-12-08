@@ -9,6 +9,7 @@ import { defineConfig } from 'electron-vite'
 const BUILT = JSON.stringify(new Date().toISOString())
 // A9: package.json's version, for laki --version and the daemon's ping (shared/version.ts)
 const VERSION = JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version)
+const RELEASE = JSON.stringify(process.env.LAKI_RELEASE === '1') // release.sh's build: its doc links at its own tag (types.ts docUrl)
 
 // THIRD_PARTY_NOTICES.txt in out/renderer (About's *Open-source licenses*): every npm package in a bundle (electron-vite
 // builds main, preload, then the renderer in one process, so the renderer's sees them all), the ones shipped in
@@ -67,7 +68,7 @@ const notices = (last: boolean) => ({
 export default defineConfig({
   main: {
     // the Electron main process, the daemon (run as node), the CLI and agents' hook (hook.js), side by side in out/main
-    define: { __BUILT__: BUILT, __VERSION__: VERSION },
+    define: { __BUILT__: BUILT, __VERSION__: VERSION, __RELEASE__: RELEASE },
     plugins: [notices(false)],
     build: {
       rolldownOptions: {
@@ -92,7 +93,7 @@ export default defineConfig({
           html.replace('<head>', `<head>\n    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self' ws://127.0.0.1:*; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.githubusercontent.com https://github.com http://127.0.0.1:*; media-src 'self' data: blob:; frame-src 'self' http://localhost:* http://127.0.0.1:* https://www.youtube-nocookie.com" />`),
       },
     ],
-    define: { __BUILT__: BUILT }, // About's build time (the dev server's: its start), and the stale daemon's check
+    define: { __BUILT__: BUILT, __VERSION__: VERSION, __RELEASE__: RELEASE }, // About's build time (the dev server's: its start), and the stale daemon's check
     server: { port: 5199, strictPort: true, host: '127.0.0.1' },
     // minified (electron-vite's default is off): the window's first load and a phone's over remote access. Main, preload
     // and the daemon stay as written (daemon.log's stack traces). No source map: Boundary shows an error's message alone

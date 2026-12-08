@@ -2242,3 +2242,10 @@ test("devOrigins: a dev renderer's origin for a dev run only; an installed app's
   assert.deepEqual(devOrigins({ ...env, LAKI_DEV: '1' }, '/tmp/.mount_Laki/resources/app/out/main/daemon.js', false).origins, [], "an AppImage's")
   assert.deepEqual(devOrigins({}, app, false), { origins: [], ignored: false }, 'none asked: nothing to say')
 })
+
+test("docUrl: a release's doc at its own tag, a dev run's (no version: tests, npm run dmg's build) at main; an anchor kept", async () => {
+  const { docUrl, REPO } = await import('../src/shared/types.ts')
+  assert.equal(docUrl('docs/guide.md#cli', '0.85.0'), `${REPO}/blob/v0.85.0/docs/guide.md#cli`)
+  assert.equal(docUrl('docs/guide.md'), `${REPO}/blob/main/docs/guide.md`, 'no __RELEASE__ here: main')
+  assert.equal(docUrl('THIRD_PARTY_LICENSES.md', ''), `${REPO}/blob/main/THIRD_PARTY_LICENSES.md`)
+})
