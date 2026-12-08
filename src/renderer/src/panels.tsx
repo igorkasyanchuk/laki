@@ -23,16 +23,18 @@ import { Backdrop } from './Backdrop'
 import type { Snap, SnapRow } from './snapshot'
 import { type Complete, completeOf, type Img, type Inserted, type Inserts, PromptInput, useComplete, withImages } from './PromptInput'
 import { hc, dayClock, clock, leftClock, draftNewest, draftPut, draftsOf, groupNew, laterText, nameOf, parseDuration, parseLater, prRef, replyText, templated, templatesFor, withPaths } from './text'
-import { AcctBadge, AGENT_COLORS, BigPic, closeTo, colorVar, copyImage, escapes, layer, layerMoved, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
+import { AcctBadge, AGENT_COLORS, BigPic, closeTo, colorVar, copyImage, escapes, layerMoved, type FileAct, FileCard, Icon, IconButton, type IconName, keep, load, markOf, type MenuItem, ON, openFrom, Page, ProjectMark, Switch, useMenu, act } from './ui'
 const MediaNotes = lazy(() => import('./MediaNotes').then(m => ({ default: m.MediaNotes }))) // #7: loads as Comment is pressed (npm run size)
 
 // a click outside closes it, unless something was typed in it: then it nods instead (Esc or its buttons close it);
 // loose: closed by a click outside whatever was typed (a search; notes, whose close saves)
 // macOS 26's sheet: the window behind an open one sinks a little (styles.css' html[data-sheet]), counted so two open
-// at once leave it set; Modal portals into .app (outside aside and main) so pages never clip or sink with it, or into
-// the dialog it opens over (ui.tsx layer). A native <dialog>, showModal(): the top layer (no z-index to win), the window
-// under it inert, its dim its ::backdrop (components.css); a menu, an ask or a toast opened over it goes inside it
-// (layer), a tip (a popover) over it. Esc's cancel is ours (the window's keydown: the top one, its onClose), and one the
+// at once leave it set; Modal portals into .app (outside aside and main) so pages never clip or sink with it, always:
+// a dialog opened over another needn't be inside it (the newest showModal is on top and the one not inert), and the
+// one under it may be going in the same render (the gallery as an artifact opens: inside it, this one was no longer in
+// the document). A native <dialog>, showModal(): the top layer (no z-index to win), the window under it inert, its dim
+// its ::backdrop (components.css); a menu, an ask or a toast opened over it goes inside it (ui.tsx layer), a tip (a
+// popover) over it. Esc's cancel is ours (the window's keydown: the top one, its onClose), and one the
 // browser closes anyway (its cancel not cancellable) opens again while it's still drawn
 let sheets = 0
 const modals: object[] = [] // the open Modals, the newest last: Esc closes that one alone
@@ -66,11 +68,11 @@ export function Modal({ title, onClose, children, wide, loose, sheet, chromeless
     }
   }, [])
   const outside = () => (typed.current && !loose ? box.current?.animate([{ scale: 1 }, { scale: 1.02 }, { scale: 1 }], { duration: 200, easing: 'ease-out' }) : onClose())
-  const [root] = useState(layer)
+  const [root] = useState(() => document.querySelector('.app') ?? document.body)
   const dlg = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const d = dlg.current
-    if (!d) return
+    if (!d?.isConnected) return // never showModal on one out of the document (it throws)
     const had = document.activeElement // a field's autoFocus, before showModal moves it
     const open = () => (d.open && d.close(), !d.showModal ? d.setAttribute('open', '') : modeless ? d.show() : d.showModal(), had instanceof HTMLElement && d.contains(had) && had.focus({ preventScroll: true }), layerMoved())
     open()

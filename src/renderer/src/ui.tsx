@@ -46,7 +46,7 @@ export const Backdrop = ({ onClose, children }: { onClose: () => void; children:
     <div className="menu-backdrop" onPointerDown={e => e.target === e.currentTarget && onClose()}>
       {children}
     </div>,
-    layer(),
+    useLayer(),
   )
 
 export type { IconName }
@@ -1145,7 +1145,7 @@ function growFrom(el: HTMLElement, from: HTMLElement, at: { left: number; top: n
 // a button's menu held to the button by CSS anchor positioning (components.css .menu.anchored), where the engine has it
 const ANCHORS = typeof CSS !== 'undefined' && CSS.supports('position-try-fallbacks', 'flip-block')
 function Menu({ anchor, items: all, align, first, beside, onBack, onEnter, onClose, onBox, from, opener }: { from?: HTMLElement; opener?: HTMLElement; onBox?: (el: HTMLDivElement | null) => void; anchor: DOMRect; items: MenuItem[]; align: 'left' | 'right'; first?: boolean; beside?: DOMRect; onBack?: () => void; onEnter?: () => void; onClose: () => void }) {
-  const [root] = useState(layer) // the top dialog's, as it opens (layer): over one, inside it
+  const root = useLayer() // the top dialog's (layer): over one, inside it; drawn again as dialogs come and go (one going in the same render left it out of the document)
   const grown = useRef<HTMLElement>(undefined) // the opener it grew out of: once per opener (another opener reuses this menu)
   const box = useRef<HTMLDivElement>(null)
   const filter = all.find(it => !!it && 'filter' in it) as Extract<MenuItem, { filter: string }> | undefined
