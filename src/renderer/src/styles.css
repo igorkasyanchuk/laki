@@ -4065,8 +4065,10 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 .capsule::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(circle 110px at var(--mx, 50%) var(--my, 50%), var(--glass-light), transparent 70%); opacity: 0; transition: opacity 0.2s; } /* the pointer's light: a soft pool, wider than the capsule is tall */
 .capsule[data-lit]::after { opacity: 1; }
 /* its rim lit near the pointer (a capsule's, ⌘K's, Find a file's and Search chats'): the same light through a 1px ring (the box minus its content box).
-   --glass-light is none where the glass is (html.opaque, html.away, Motion: None, Reduce transparency) */
-:is(.capsule, .finder, .modal.palette)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: radial-gradient(circle 90px at var(--mx, 50%) var(--my, 0%), var(--glass-light), transparent 70%); mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; opacity: 0; transition: opacity 0.2s; }
+   --glass-light is none where the glass is (html.opaque, html.away, Motion: None, Reduce transparency). Not on a
+   capsule whose pick slides (.slid: the Terminal / Reader switch): its ::before is that fill (slide.ts), and this rule,
+   later, hid it */
+:is(.capsule:not(.slid), .finder, .modal.palette)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: radial-gradient(circle 90px at var(--mx, 50%) var(--my, 0%), var(--glass-light), transparent 70%); mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; opacity: 0; transition: opacity 0.2s; }
 :is(.capsule, .finder, .modal.palette)[data-lit]::before { opacity: 1; }
 .modal.palette { position: relative; } /* its rim's ring sits on it */
 .term-wrap .capsule { --cap-blur: none; background: var(--panel); }
