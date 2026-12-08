@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Usage › *Models*: each project's agents and models by how often their work passed the Done check on the first try, the retries it took, and what a merged PR cost
 - The rail shows icons only to start, narrower; Settings › Layout › Rail › *Labels* brings the words back
 - Dialogs are the system's own: the window behind can't be clicked or tabbed into while one is open, and screen readers know it
 - An HTML artifact's *Open in the browser* opens the file itself (asked once per file), not a page on a local port

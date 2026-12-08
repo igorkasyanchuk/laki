@@ -19,6 +19,7 @@ import { gatesKey, widgetEvent } from './widgets.ts'
 import { stackMerged } from './stack.ts'
 import { alertShow } from './alerts.ts'
 import { safeOn } from './safe.ts'
+import { outcomeMerged } from './meters.ts'
 
 // ---------- branches: each workspace's follows its folder, the PRs it names, a scan soon after a turn
 
@@ -615,7 +616,7 @@ async function scanPR(ws: Workspace) {
   await autoPR(ws, pr).catch(e => log(`autoPR ${ws.id}: ${e.message}`))
   if (pr.state === 'MERGED') await archiveMerged(ws, pr).catch(e => log(`archive merged ${ws.id}: ${e.message}`))
   if (pr.state === 'MERGED') stackMerged(ws) // the workspaces on top of it: Move onto its base (stack.ts)
-  if (pr.state === 'MERGED' && !ws.mergedAt) (ws.mergedAt = Date.parse(pr.mergedAt ?? '') || Date.now()), save() // Usage's cost per merged PR
+  if (pr.state === 'MERGED' && !ws.mergedAt) (ws.mergedAt = Date.parse(pr.mergedAt ?? '') || Date.now()), outcomeMerged(ws), save() // Usage's cost per merged PR, its Models
 }
 
 // the extensions' pr.* events (widget.json's on): each change once, from what the last scan saw of the workspace's PR

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AcctBadge, Ghosts, Backdrop, Icon, IconButton, markOf, Page, act } from './ui'
 import { ago as agoOf } from './Info'
 import { FORECAST_WARN } from '../../shared/forecast'
+import { median, type ModelScore, type ScoreDay, scoresOf } from '../../shared/scores'
 
 import { type Account, AGENT_NAMES, AI_FROM, type AgentUsage, type AiCredits, type AiFrom, HOME_ACCOUNT, type OwnPrice, ownPriceOk, type PrCost, QUOTA_MAX, type QuotaSource, type Today, type UsageWindow, usageOld } from '../../shared/types'
 import { hc, clock } from './text'
@@ -380,7 +381,6 @@ export function daysOf(from: string, to: string) {
 }
 const label = (k: string) => new Date(`${k}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 type PrCosts = { merged: PrCost[]; closed: PrCost[] }
-const median = (ns: number[]) => (s => (s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : undefined))([...ns].sort((a, b) => a - b))
 const tookText = (ms?: number) => (ms === undefined ? '–' : ms < 36e5 ? `${Math.max(1, Math.round(ms / 6e4))} min` : ms < 48 * 36e5 ? `${Math.round(ms / 36e5)} h` : `${Math.round(ms / 864e5)} days`)
 // a cost as Usage says it: not known (a deleted workspace the ledger has no rows of); some of its tokens with no price
 // (the page's rule: counted, not what they cost) or its first days before the ledger's: what's known, with a +
@@ -448,6 +448,50 @@ function PrCostSection({ load, first, last, v }: { load: (first: string, last: s
               </tr>
             )
           })}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+// Models (P22): each project's agents and models by what Laki saw them get done in the page's days: Done checks passed on
+// the first try, the retries they took, merged PRs and the middle one's cost (shared/scores.ts); a column's head sorts by it
+type ScoreKey = keyof Pick<ModelScore, 'project' | 'model' | 'runs' | 'first' | 'retries' | 'merged' | 'cost'>
+const SCORE_COLS: [ScoreKey, string, string?][] = [['project', 'Project'], ['model', 'Model'], ['runs', 'Checks', 'Done checks that ended: passed, or over after 3 failures in a row'], ['first', 'First try', 'Passed on its first run'], ['retries', 'Retries', 'Failures sent back before it passed, on average'], ['merged', 'Merged', 'PRs merged'], ['cost', 'A merged PR', "The middle one's cost: its workspace's, every model's"]]
+function ModelScores({ rows }: { rows: ScoreDay[] }) {
+  const [sort, setSort] = useState<{ key: ScoreKey; up: boolean }>({ key: 'runs', up: false })
+  const list = scoresOf(rows)
+  if (!list.length) return null
+  const val = (s: ModelScore) => s[sort.key] ?? -1 // none (no checks, no price): last
+  list.sort((a, b) => (x => (sort.up ? x : -x))((([x, y]) => (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y)))([val(a), val(b)])) || b.runs - a.runs)
+  return (
+    <section className="usage-where">
+      <h3>Models</h3>
+      <table className="usage-table usage-scores">
+        <thead>
+          <tr>
+            {SCORE_COLS.map(([k, name, tip], i) => (
+              <th key={k} className={i > 1 ? 'num' : undefined} aria-sort={sort.key === k ? (sort.up ? 'ascending' : 'descending') : undefined}>
+                <button type="button" data-tip={tip} onClick={() => setSort(s => ({ key: k, up: s.key === k ? !s.up : i < 2 }))}>
+                  {name}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {list.map(s => (
+            <tr key={`${s.project}\t${s.agent}\t${s.model}`}>
+              <td>{s.project}</td>
+              <td>
+                <span className="usage-swatch" style={{ background: COLOR[s.agent] ?? 'var(--muted)' }} aria-hidden /> {nameOfAgent(s.agent)} <span className={s.model ? 'mono' : 'muted'}>{s.model || 'default'}</span>
+              </td>
+              <td className="num">{s.runs}</td>
+              <td className="num">{s.first === undefined ? '–' : `${Math.round(s.first * 100)}%`}</td>
+              <td className="num">{s.retries === undefined ? '–' : s.retries.toFixed(1)}</td>
+              <td className="num">{s.merged}</td>
+              <td className={`num${s.cost === undefined ? ' muted' : ''}`}>{s.cost === undefined ? (s.merged ? 'no price' : '–') : money(s.cost)}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </section>
@@ -544,9 +588,9 @@ export function QuotaSources({ list, call }: { list: QuotaSource[]; call: <T>(me
 
 // scan: the machine scan's (View.usageScan): read again as one ends; all: settings.usageAll; onPrice: a model's price of
 // your own (Set price)
-export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }: { load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[] }>; prCosts?: (first: string, last: string) => Promise<PrCosts>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
+export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }: { load: () => Promise<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>; prCosts?: (first: string, last: string) => Promise<PrCosts>; onClose: () => void; names: WsNames; scan?: { at: number; running?: true }; all?: boolean; onPrice?: (model: string, p: OwnPrice) => Promise<unknown> }) {
   useEffect(() => void import('./pagetitle.css'), []) // its large title's rules as it opens: this file is in the first load (the status bar's), they aren't
-  const [d, setD] = useState<{ keep: number; rows: Row[]; where: boolean } | null>(null) // where: rows name their workspace (a daemon from API 213)
+  const [d, setD] = useState<{ keep: number; rows: Row[]; where: boolean; models: ScoreDay[] } | null>(null) // where: rows name their workspace (a daemon from API 213)
   const [err, setErr] = useState('')
   const [range, setRange] = useState<number | 'custom'>(30)
   const [span, setSpan] = useState(() => ({ from: daysBack(29), to: daysBack(0) })) // Custom's: two days, the first and the last, both counted
@@ -560,7 +604,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }:
   useEffect(
     () =>
       void load().then(
-        r => setD({ keep: r.keep, where: !!r.ai, rows: [...r.rows.map(x => ({ ...x, src: x.ws || x.where === undefined ? `ws:${x.ws ?? ''}` : `out:${x.where}` })), ...(r.ai ?? []).map(x => ({ day: x.day, agent: LAKI, model: x.model, src: `ai:${x.from}`, tokens: x.tokens, cost: x.cost }))] }),
+        r => setD({ keep: r.keep, where: !!r.ai, models: r.models ?? [], rows: [...r.rows.map(x => ({ ...x, src: x.ws || x.where === undefined ? `ws:${x.ws ?? ''}` : `out:${x.where}` })), ...(r.ai ?? []).map(x => ({ day: x.day, agent: LAKI, model: x.model, src: `ai:${x.from}`, tokens: x.tokens, cost: x.cost }))] }),
         e => setErr(String(e?.message ?? e)),
       ),
     [scan?.at, again],
@@ -738,6 +782,7 @@ export function UsagePage({ load, onClose, names, scan, all, onPrice, prCosts }:
               </section>
             )}
             {prCosts && <PrCostSection load={prCosts} first={days[0]} last={ends} v={`${scan?.at ?? ''}|${again}`} />}
+            <ModelScores rows={d.models.filter(r => r.day >= days[0] && r.day <= ends && (!agent || r.agent === agent) && (!model || r.model === model))} />
             {byModel.length ? (
               <section className="usage-where">
                 <h3>By model</h3>

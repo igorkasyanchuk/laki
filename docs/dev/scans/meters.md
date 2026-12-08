@@ -122,6 +122,13 @@ or one made before the ledger's first day with none (`part`: made before then, i
 PR that merges after its workspace is archived isn't seen (the scan follows live ones), and one deleted before `wsGone`
 was kept isn't listed. The user's only (AGENT_NO: every workspace's name and cost); Recording mode: a private one unnamed.
 
+Models (`usageDays`' `models`, API 286; shared/scores.ts): `outcomeAdd` keeps a Done check's end (verify.ts: passed,
+`retries` the failures sent back before it; over, once as it goes over; never a Check again's) and a merge (pr.ts, as
+`mergedAt` is set: `outcomeMerged`, its workspace's whole cost when every row is priced) in the ledger file's `outcomes`,
+by project, agent and model (`modelOf`: the chat's last answer's, else the tab's or its profile's pick), the newest 5,000,
+`USAGE_KEEP` days. `scoreDays` sums them by day; a project shows by its name now (recording mode: a private one
+unnamed). ponytail: a merge's agent and model are its first agent tab's.
+
 Measured on this Mac (M-series, 2026-11-28; 447 files, 1.3 GB of Claude transcripts, Antigravity's 59 MB and OpenCode's
 7 MB; read only: `npm run usage:check -- --scan`, and an isolated daemon of this build with the chats linked in): the
 first scan 42 s in the daemon (37 s in the worker alone: the 32 MB/s pacing), 11.5 s of CPU, the worker's heap at most

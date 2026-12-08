@@ -11,6 +11,7 @@ import { FONT_SIZE } from './settingsBase'
 import { api, bridge, openExternal } from './api'
 import { type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
+import type { ScoreDay } from '../../shared/scores'
 import { ask, type MenuItem, Icon } from './ui'
 import { type PanelTab, type Changes, type FileContent, FileFinder, type FileList, type TextFound, type TextFoundAll } from './SidePanel'
 import { DigestCard, NoticeCard, ShownDialog, ShownPops } from './Shown'
@@ -506,7 +507,7 @@ export function Pages({ app }: { app: AppCtx }) {
             />
           </Lazy>
         ))(flowsOf(dialog))}
-      {dialog === 'usage' && <UsagePage load={() => api.call<{ keep: number; rows: UsageDay[]; ai?: UsageAi[] }>('usageDays')} prCosts={(first, last) => api.call('prCosts', { first, last })} names={id => (w => w && { name: wsName(w), project: view.projects.find(x => x.id === w.project)?.name, archived: w.archived })(view.workspaces.find(w => w.id === id))} scan={view.usageScan} all={view.settings.usageAll !== false} onPrice={(model, p) => api.call('settingsSet', { prices: { ...view.settings.prices, [model]: p } })} onClose={() => setDialog(null)} />}
+      {dialog === 'usage' && <UsagePage load={() => api.call<{ keep: number; rows: UsageDay[]; ai?: UsageAi[]; models?: ScoreDay[] }>('usageDays')} prCosts={(first, last) => api.call('prCosts', { first, last })} names={id => (w => w && { name: wsName(w), project: view.projects.find(x => x.id === w.project)?.name, archived: w.archived })(view.workspaces.find(w => w.id === id))} scan={view.usageScan} all={view.settings.usageAll !== false} onPrice={(model, p) => api.call('settingsSet', { prices: { ...view.settings.prices, [model]: p } })} onClose={() => setDialog(null)} />}
       {dialog === 'bird' && settings.birdView !== false && (
         <BirdPage
           view={view}

@@ -11,6 +11,9 @@
   *Cost per merged PR* (`PrCostSection`, API 251): the daemon's `prCosts` for the page's first and last day, three tiles
   (merged, the median cost and time to merge, not merged and their cost) and a table by agent; `prCostText`: *unknown*
   (no cost kept), *no price* or a *+* (some tokens unpriced, or made before the days kept); an older daemon: none shown.
+  *Models* (`ModelScores`, API 286): `usageDays`' `models` in the page's days and its agent and model filters, summed by
+  shared/scores.ts `scoresOf` (a row a project, agent and model): checks, first try, retries, merged, the middle merged
+  PR's cost; a column's head (a button, `aria-sort`) sorts by it, again the other way.
 - **`Help.tsx`**: the help page (⌘/, the sidebar's ?, ⌘K): keys (`keysOf`: Settings › Keys' in use, App's `kb`), status glyphs, where things are, the main CLI
   commands and recipes (`cli`: the app's command; `ship`: list `ship`), each section a `Sec` of `Item`s. Laid out
   like Settings (`.settings-nav`, `.help-nav`): a filter (focused as it opens, not on a touch screen; ⌘F or / goes to

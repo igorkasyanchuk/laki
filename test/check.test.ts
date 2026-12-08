@@ -43,6 +43,9 @@ test('a turn that changed files is checked: a failing test goes back to the agen
   // Check again: now, whatever changed
   await rig.rpc('checkAgain', { ws: ws.id })
   await until(async () => (await view()).check.at !== passed.at && (await view()).check.status === 'passed', 'checked again')
+  // the Usage page's Models: the turn's check passed on its second try; Check again's is yours, not counted
+  const m: { project: string; agent: string; runs: number; first: number; retries: number }[] = (await rig.rpc('usageDays')).models
+  assert.deepEqual(m.map(r => [r.project, r.agent, r.runs, r.first, r.retries]), [[proj.name, 'claude', 1, 0, 1]])
 })
 
 test('no check: none ticked, the setting off, or a script missing', async t => {

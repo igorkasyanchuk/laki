@@ -24,7 +24,7 @@ import { dir } from './dir.ts'
 import { diff, treeOf } from './files.ts'
 import { killGroup } from './resources.ts'
 import { phone } from './phone.ts'
-import { goalOf, meterView } from './meters.ts'
+import { goalOf, meterView, outcomeAdd } from './meters.ts'
 import { aiOnce } from './ai.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { pixelDiff, pngPixels } from '../shared/pixelDiff.ts'
@@ -273,6 +273,7 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
         streakReset(ws.id, 'a failed Done check') // F15
         if (run.tries > CHECK_TRIES) {
           run.status = 'over'
+          if (!o.force && run.tries === CHECK_TRIES + 1) outcomeAdd(ws, tab, { pass: false, retries: run.tries }) // the Usage page's Models: once, as it goes over (a Check again's is yours)
           say(ws, tab, 'over', `the check failed ${run.tries} times in a row: ${words}`)
         } else {
           run.status = 'failed'
@@ -284,6 +285,7 @@ export async function check(tab: Tab, o: { force?: boolean } = {}) {
     }
     if (c.review) await review(ws, c.review, run)
     run.status = 'passed'
+    if (!o.force && run.tries <= CHECK_TRIES) outcomeAdd(ws, tab, { pass: true, retries: run.tries }) // one over already counted
     run.tries = 0
     const notes = run.review?.state === 'note' ? run.review.note!.split('\n').filter(l => l.trim()).length : 0
     say(ws, tab, 'passed', [run.steps.length ? `${run.steps.map(s => s.name).join(', ')} pass` : '', run.review ? (run.review.state === 'pass' ? `${run.review.agent} found nothing` : run.review.state === 'note' ? `${run.review.agent}: ${notes} note${notes === 1 ? '' : 's'}` : `${run.review.agent} couldn't review: ${run.review.note}`) : ''].filter(Boolean).join('; '))

@@ -12,6 +12,7 @@ import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, t
 import { accountNamed, homeDir } from './accounts.ts'
 import { changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
 import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
+import { type Outcome, scoreDays } from '../shared/scores.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
 import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, transcriptOf, type UseRec } from './share.ts'
@@ -519,7 +520,7 @@ const daysPath = join(dir, 'usage-days.json')
 type Days = Record<string, Record<string, Row>> // by day, then model
 // ws: its workspace ('' run outside Laki: dir, the folder it ran in, its newest line's)
 type KeptChat = { ws: string; agent: string; days: Days; keys?: Record<string, string>; pre?: Days; dir?: string; made?: number } // made: usageWs's, kept empty until the scan finds it
-type Kept = { v?: number; chats: Record<string, KeptChat>; grow?: Record<string, [chat: string, at: number, day: string, model: string, p: Parts]>; skip?: Record<string, number> }
+type Kept = { v?: number; outcomes?: Outcome[] /* the Usage page's Models (outcomeAdd) */; chats: Record<string, KeptChat>; grow?: Record<string, [chat: string, at: number, day: string, model: string, p: Parts]>; skip?: Record<string, number> }
 let kept: Kept | undefined
 let owners: Map<string, string> | undefined // an answer's key: the chat that owns it
 let daysT: ReturnType<typeof setTimeout> | undefined
@@ -644,6 +645,7 @@ export function daysWrite() {
   }
   for (const [key, g] of Object.entries(k.grow ?? {})) if (Date.now() - g[1] > GROW_MS) delete k.grow![key]
   for (const [id, at] of Object.entries(k.skip ?? {})) if (at < from) delete k.skip![id]
+  if (k.outcomes) k.outcomes = k.outcomes.filter(o => o.at >= from)
   if (gone) owners = undefined // read again from what's kept
   writeAtomic(daysPath, JSON.stringify(k))
 }
@@ -651,7 +653,30 @@ export function daysWrite() {
 // and its workspace's id (ws: the Usage page's Where it went names it, or says it's gone), priced by today's table
 // (costOf). priced: false, tokens with no price (none for its model; agy's); old: some kept before parts, at their cost
 // then; read and input: its cache reads of all its input (the cache's share), parts' only
-export const usageDays = () => ({ keep: USAGE_KEEP, rows: daysRows(Object.fromEntries(Object.entries(keptNow().chats).map(([id, c]) => [id, c.pre ? { ...c, days: daysJoin(c.days, c.pre) } : c])), whereOf(), hostOf()) })
+// models: Done checks and merges by day, project (its name: a private one unnamed in recording mode, a deleted one so
+// named), agent and model (shared/scores.ts)
+const rowsOf = (keep: (c: KeptChat) => boolean = () => true) => daysRows(Object.fromEntries(Object.entries(keptNow().chats).flatMap(([id, c]) => (keep(c) ? [[id, c.pre ? { ...c, days: daysJoin(c.days, c.pre) } : c]] : []))), whereOf(), hostOf())
+export const usageDays = () => ({ keep: USAGE_KEEP, rows: rowsOf(), models: scoreDays((keptNow().outcomes ?? []).map(o => ({ ...o, project: projName(o.project) }))) })
+const projName = (id: string) => (p => (!p ? 'A deleted project' : state.settings?.recording && p.private ? 'A private project' : p.name))(state.projects.find(x => x.id === id))
+// ---------- outcomes (shared/scores.ts): a Done check's end (verify.ts: passed, the failures before it; or over) and a
+// PR's merge (pr.ts: its workspace's whole cost, every ledger row of it, when every token had a price), by its project,
+// agent and model (the chat's last answer's, else the tab's or its profile's pick; '' its default). ponytail: a merge's
+// agent and model are its workspace's first agent tab's; one with none isn't counted. The newest OUTCOMES_MAX kept
+const OUTCOMES_MAX = 5000
+export const modelOf = (t: Tab) => meters.get(t.id)?.m.last?.model || t.model || presetOf(t)?.model || ''
+export function outcomeAdd(ws: Workspace, t: Tab, o: { pass: boolean; retries: number } | { cost?: number }) {
+  const k = keptNow()
+  const list = (k.outcomes ??= [])
+  list.push({ at: Date.now(), project: ws.project, agent: t.preset ?? '', model: modelOf(t), ...o })
+  if (list.length > OUTCOMES_MAX) list.splice(0, list.length - OUTCOMES_MAX)
+  daysLater()
+}
+export function outcomeMerged(ws: Workspace) {
+  const t = state.tabs.find(x => x.workspace === ws.id && x.kind === 'agent')
+  if (!t || ws.term) return
+  const rows = rowsOf(c => c.ws === ws.id)
+  outcomeAdd(ws, t, rows.every(r => r.priced) ? { cost: Math.round(rows.reduce((n, r) => n + r.cost, 0) * 1e4) / 1e4 } : {})
+}
 // ---------- cost per merged PR (the Usage page's): the workspaces whose PR merged between first and last (days, this Mac's,
 // both counted), each with its whole cost (every ledger row of it: USAGE_KEEP days) and its time from made to merged;
 // and those archived or deleted then with no merged PR (a deleted one: state.wsGone, wsGoneAdd's). agent: the one that

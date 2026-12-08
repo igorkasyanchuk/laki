@@ -53,6 +53,9 @@ test('cost per merged PR: merged with cost and time to merge; archived and delet
   const m = r.merged[0]
   assert.deepEqual([m.ws, m.name, m.agent, m.cost, m.priced, m.at], [shipped.id, 'shipped', 'claude', round(cs), false, merged], 'its whole cost; some tokens with no price')
   assert.equal(m.took, merged - shipped.created, 'made to merged')
+  // the Usage page's Models: the merge counted once, by its tab's agent and its chat's last model; no price, no cost
+  const sc = (await rig.rpc('usageDays')).models as any[]
+  assert.deepEqual(sc.map(x => [x.agent, x.model, x.runs, x.merged, x.costs]), [['claude', 'no-such-model-1', 0, 1, []]])
   const by = Object.fromEntries(r.closed.map((x: any) => [x.name, x]))
   assert.deepEqual(Object.keys(by).sort(), ['bare', 'dropped', 'shelved'])
   assert.deepEqual([by.shelved.how, by.shelved.cost, by.shelved.agent], ['archived', round(ca), 'claude'])

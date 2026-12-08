@@ -47,4 +47,10 @@
 .usage-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .usage-table tbody tr { cursor: var(--cur-act); }
 .usage-table tbody tr:hover, .usage-table tr.on { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+/* Models: its rows click to nothing, its heads sort */
+.usage-scores tbody tr { cursor: auto; }
+.usage-scores th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: var(--cur-act); }
+.usage-scores th[aria-sort] button { color: var(--fg); }
+.usage-scores th[aria-sort='ascending'] button::after { content: ' ↑'; }
+.usage-scores th[aria-sort='descending'] button::after { content: ' ↓'; }
 @supports (corner-shape: squircle) { :is(.usage-tiles > div, .usage-chart) { corner-shape: squircle; } } /* #27: its cards' corners as the app's (styles.css' list) */
