@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { CODEOWNERS_AT, codeowners, ownersOf } from '../shared/codeowners.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
-import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX } from '../shared/prTemplate.ts'
+import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, withCloses } from '../shared/prTemplate.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
 import { type GateHeld, type PR, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
 import { WALK_HEAD, walkFresh, walkMd, walkWithout } from '../shared/walk.ts'
@@ -54,7 +54,7 @@ const swapped = async (ws: Workspace, links: string[]) => (links.length ? (await
 // U5: the Ship sheet's, all optional (laki ship's flags; none: as before, every change, gh pr create --fill). files: the
 // changed paths to commit (treeOf's, the others stay uncommitted); mode: stop after the commit or the push; title and
 // body: the PR's (else gh's --fill); base: the PR's base branch; reviewers: GitHub logins or org/team names
-export type ShipOpts = GateOpts & { files?: string[]; title?: string; body?: string; draft?: boolean; base?: string; reviewers?: string[]; mode?: 'commit' | 'push' | 'pr'; allowSecrets?: true | string[]; proof?: boolean; walk?: boolean } // walk: the Review tab's kept Walk through as a reading order in the PR's body (walkOf), only when true; proof: the last Done check's facts in the PR's body (proofOf): unset when current, true a stale one's note too, false none
+export type ShipOpts = GateOpts & { files?: string[]; title?: string; body?: string; draft?: boolean; base?: string; reviewers?: string[]; mode?: 'commit' | 'push' | 'pr'; allowSecrets?: true | string[]; proof?: boolean; walk?: boolean; close?: boolean } // walk: the Review tab's kept Walk through as a reading order in the PR's body (walkOf), only when true; proof: the last Done check's facts in the PR's body (proofOf): unset when current, true a stale one's note too, false none
 const NAME_OK = /^[A-Za-z0-9][\w.-]*(\/[A-Za-z0-9][\w.-]*)?$/
 // what treeOf's tree changes against HEAD, each path once (no renames: a rename is its old path gone and its new one)
 async function changedIn(ws: Workspace, tree: string) {
@@ -159,6 +159,17 @@ async function shipWords(ws: Workspace) {
   return { title, body, template: !!template }
 }
 
+// the workspace's issue (laki new --issue) when it's one of the repo its PR goes to (the gh-resolved remote you picked,
+// else origin; GitHub's or GitLab's): its PR closes it when merged (prTemplate.ts withCloses). Another repo's: none, as
+// GitHub wants owner/repo#n there, yours to write. Both the remote's URL as git reads it (insteadOf) and as set
+async function closesOf(ws: Workspace) {
+  const is = ws.issue && /^https?:\/\/([^/]+)\/(.+?)\/(?:-\/)?issues\/\d+\/?$/i.exec(ws.issue.url)
+  if (!is) return
+  const picked = /^remote\.(.+)\.gh-resolved /m.exec(await git(ws, 'config', '--get-regexp', '^remote\\..*\\.gh-resolved$').catch(() => ''))?.[1] ?? 'origin'
+  const urls = await Promise.all([git(ws, 'remote', 'get-url', picked).catch(() => ''), git(ws, 'config', '--get', `remote.${picked}.url`).catch(() => '')])
+  return urls.some(u => cs.repoOf(u)?.toLowerCase() === `${is[1]}/${is[2]}`.toLowerCase()) ? { number: ws.issue!.number, title: ws.issue!.title } : undefined
+}
+
 // Ship's secret check: findSecrets over the lines the commit adds (HEAD to its tree), file by file; not a deleted file,
 // a lockfile (verify.ts' PROOF_FACTS), a binary one or one over 1 MB. ok: the hashes not to count (ws.secretOk's and
 // the ones allowed this time). Its words in the log and the result are masked; nothing found costs two git calls
@@ -234,7 +245,8 @@ export async function shipDraft(ref: string) {
   const walk = await walkOf(ws) // the sheet's Add reading order (off unless you tick it)
   const owners = await ownersFor(ws, files.map(f => f.path)).catch(() => []) // the sheet's Reviewers to start: yours to take out
   const grown = await grownOf(ws) // the sheet's Update description: the diff outgrew the PR's
-  return { title, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }) }
+  const closes = await closesOf(ws).catch(() => undefined) // the sheet's Close #n when merged, on
+  return { title, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }) }
 }
 
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {
@@ -302,7 +314,11 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const checked = mode === 'pr' && o.proof !== false && !given?.includes(PROOF_HEAD) ? proofOf(ws, tree, o.proof === true) : ''
   // the reading order only when asked for (walk: true; the daemon writes it, never the caller's text), after the proof
   const walked = mode === 'pr' && o.walk === true && !given?.includes(WALK_HEAD) ? await walkOf(ws, files ? (await changedIn(ws, all)).map(f => f.path).filter(p => !files.includes(p)) : []) : ''
-  const body = checked || walked ? [(given ?? (await shipWords(ws)).body).trim(), checked, walked].filter(Boolean).join('\n\n') : given
+  // no body given (laki ship, a workflow's): Closes #n of its issue last, unless close: false (--no-close); a given one
+  // (the sheet's: its tick put it there) as it is
+  const closes = mode === 'pr' && o.body === undefined && o.close !== false ? await closesOf(ws).catch(() => undefined) : undefined
+  const joined = checked || walked || closes ? [(given ?? (await shipWords(ws)).body).trim(), checked, walked].filter(Boolean).join('\n\n') : given
+  const body = closes && joined !== undefined ? withCloses(joined, closes.number) : joined
   const prTitle = o.title?.trim() || (body?.trim() ? message.trim() : '') // a body without a title: the commit's message as it (--fill has no room for a body)
   const index = await turnIndex(ws, 'ship')
   await exec(ws, 'cp', [await turnIndex(ws), index]) // now: a turn's treeOf rewrites that one
@@ -398,7 +414,8 @@ export async function shipBody(o: GateOpts & { ws: string; body?: string; replac
   const edited = !rec || hashOf(current) !== rec.hash
   if (o.body === undefined) {
     const tree = (await git(ws, 'rev-parse', 'HEAD^{tree}')).trim()
-    const draft = [(await shipWords(ws)).body.trim(), proofOf(ws, tree, false)].filter(Boolean).join('\n\n')
+    const closes = await closesOf(ws).catch(() => undefined) // its Closes #n kept
+    const draft = (d => (closes ? withCloses(d, closes.number) : d))([(await shipWords(ws)).body.trim(), proofOf(ws, tree, false)].filter(Boolean).join('\n\n'))
     return { current, draft, edited, ...(rec && { was: { files: rec.files, lines: rec.lines } }), now: await sizeOf(ws) }
   }
   const body = String(o.body)

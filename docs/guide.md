@@ -4013,6 +4013,8 @@ laki ship fix-login -m "Fix the redirect" --files src/login.ts,test/login.test.t
 laki ship fix-login -m "Add the test fixtures" --allow-secrets
 # without the "Checked by Laki" part in the PR's description
 laki ship fix-login -m "Fix the redirect" --no-proof
+# started from issue 42 (laki new --issue 42): its body ends with Closes #42, so the merge closes it; --no-close leaves it out
+laki ship issue-42-login -m "Fix the login" --no-close
 laki archive fix-login
 ```
 

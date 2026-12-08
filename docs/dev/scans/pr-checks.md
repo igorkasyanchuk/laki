@@ -7,6 +7,11 @@ From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past rea
   call); GitLab: `glab ci retry <job>` (`labJobOf`); an outside status (neither): refused with why, named in `outside`
   when others ran. Under the project's Approve switch as prAct's `ci`; never an agent's, not Telegram's; a scan a second
   later. Info's *Re-run* beside a failed check's *Log*, *Re-run failed checks* in both PR menus (WsActions' `pr.rerun`).
+- Closes #n (ship.ts `closesOf`, API 289): a workspace's issue (`ws.issue`, laki new --issue) of the repo its PR goes
+  to (the gh-resolved remote, else origin; its URL as git expands it or as set) is shipDraft's `closes`: the sheet's
+  *Close #n when merged* puts `Closes #n` at the body's end (shared/prTemplate.ts `withCloses`, never twice: `closesSaid`),
+  and ship with no body adds it (not with `close: false`, `laki ship --no-close`); shipBody's draft keeps it; GitLab's
+  MR the same. Another repo's issue: none (GitHub needs owner/repo#n there).
 - Update description (ship.ts `shipBody`, API 285): Ship's script marks a PR it made (`$LAKI_MADE`, `<turn index>.made`,
   after `gh pr create` or `glab mr create`; one already there leaves none), and its exit (`bodyKeep`) keeps `ws.prBody`
   `{ pr, hash, files, lines }`: the body as the forge has it (`bodyNow`: `gh pr view --json body`, `glab mr view`; the

@@ -27,3 +27,9 @@ export function fillTemplate(template: string, summary: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
+
+// a PR that closes the workspace's issue when merged (GitHub's and GitLab's keyword): its body's last line, Closes #n,
+// after one blank line; a body that already says it (close, closes, closed, fix, fixes, fixed, resolve… #n) as it is
+export const closesSaid = (body: string, n: number) => new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?\\s+#${n}(?!\\d)`, 'i').test(body)
+export const withCloses = (body: string, n: number) => (closesSaid(body, n) ? body : `${body.trimEnd()}${body.trim() ? '\n\n' : ''}Closes #${n}`)
+export const withoutCloses = (body: string, n: number) => body.replace(new RegExp(`(\\n\\n)?Closes #${n}$`), '') // the sheet's tick off: the line it put there

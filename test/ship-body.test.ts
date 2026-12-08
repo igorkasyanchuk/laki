@@ -59,3 +59,43 @@ test("Update description: an unchanged diff offers nothing, a grown one does; a 
   assert.equal(ok.code, 0, ok.err)
   assert.equal(edits().at(-1), 'gh pr edit --body=Newer -R github.com/o/r -- https://github.com/o/r/pull/7')
 })
+
+test('Closes #n: a workspace from an issue of its repo ships a body ending in it; --no-close, a body that says fixes #42 and another repo\'s issue add none', async t => {
+  const { closesSaid, withCloses, withoutCloses } = await import('../src/shared/prTemplate.ts')
+  assert.equal(withCloses('## Task\n\nFix it\n', 42), '## Task\n\nFix it\n\nCloses #42')
+  assert.equal(withCloses('', 42), 'Closes #42')
+  for (const said of ['Fixes #42', 'this resolved #42.', 'closes: #42', 'CLOSE #42']) assert.ok(closesSaid(said, 42), said)
+  assert.ok(!closesSaid('fixes #420', 42) && !closesSaid('see #42', 42))
+  assert.equal(withoutCloses(withCloses('Words', 42), 42), 'Words')
+
+  const rig = await fresh(t)
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env })
+  const remote = join(rig.home, 'remote.git')
+  execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
+  git('remote', 'add', 'origin', 'https://github.com/o/r.git') // o/r's, as set; pushed to the bare one (insteadOf)
+  git('config', `url.${remote}.insteadOf`, 'https://github.com/o/r.git')
+  git('push', '-q', 'origin', 'HEAD:main')
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh, { recursive: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  writeFileSync(join(gh, 'issue.json'), JSON.stringify({ number: 42, title: 'Login loops', body: 'Sign in twice.', url: 'https://github.com/o/r/issues/42' }))
+  const ws = await rig.rpc('wsNew', { project: p.id, issue: '42', preset: 'none' })
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).closes, { number: 42, title: 'Login loops' })
+  const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8')
+  const ship = async (o: object, file: string) => {
+    writeFileSync(join(gh, 'pr.json'), 'no pull requests found') // gh pr create each time
+    writeFileSync(join(ws.path, file), `${file}\n`)
+    const s = await rig.rpc('ship', { ws: ws.id, message: `Add ${file}`, ...o })
+    const x = await until(async () => (y => y?.status === 'exited' && y)((await rig.rpc('state')).tabs.find((y: { id: string }) => y.id === s.id)), 'ship done', 15000)
+    assert.equal(x.code, 0, await rig.screen(s.id))
+    return log().split('gh pr create').at(-1)!
+  }
+  assert.match(await ship({}, 'a.txt'), /^ --title Add a\.txt --body Closes #42 --head /)
+  assert.match(await ship({ close: false }, 'b.txt'), /^ --fill/, '--no-close: gh fills it as before')
+  assert.match(await ship({ title: 'Fix', body: 'This fixes #42 for good' }, 'c.txt'), /^ --title Fix --body This fixes #42 for good --head /)
+  assert.deepEqual([(await rig.cli('ship', ws.id, '-m', 'x', '--no-close', '--json')).code], [0])
+
+  writeFileSync(join(gh, 'issue.json'), JSON.stringify({ number: 5, title: 'Elsewhere', body: '', url: 'https://github.com/other/x/issues/5' }))
+  const other = await rig.rpc('wsNew', { project: p.id, issue: 'https://github.com/other/x/issues/5', preset: 'none' })
+  assert.equal((await rig.rpc('shipDraft', { ws: other.id })).closes, undefined, "another repo's issue: no tick")
+})

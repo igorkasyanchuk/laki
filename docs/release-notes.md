@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A workspace started from an issue ships a PR that closes it when merged (*Close #n when merged* in Ship; `laki ship --no-close`)
 - A button or command that fails says why
 - `laki send <ws> -` and `laki new … --prompt -` take the text from stdin: `npm test 2>&1 | laki send a1b2 -`
 - Notifications turned off for Laki in macOS: Settings › Notifications says so, with *Open System Settings*, and a toast tells you once

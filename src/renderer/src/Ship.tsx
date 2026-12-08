@@ -8,13 +8,14 @@ import type { SplitLayer } from '../../shared/split'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
 import { risksOf } from '../../shared/walk'
 import { lineDiff } from '../../shared/ask'
+import { withCloses, withoutCloses } from '../../shared/prTemplate'
 import { Modal } from './panels'
 import { shipPrimary } from './text'
 import { ChipsInput } from './ChipsInput'
 import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size } }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string } }
 type Size = { files: number; lines: number }
 // Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
 type BodyPick = { current: string; draft: string; edited: boolean }
@@ -45,6 +46,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [base, setBase] = useState('')
   const [reviewers, setReviewers] = useState('')
   const [draft, setDraft] = useState(false)
+  const [closeOn, setCloseOn] = useState(false) // Close #n when merged: its Closes #n at the body's end (API 289: shipDraft's closes)
   const [proofOn, setProofOn] = useState(false) // Add what Laki checked: the last Done check's section at the body's end, there to edit (on as it opens when it's current)
   const [walkOn, setWalkOn] = useState(() => !!walkSaved()[ws.project]) // Add reading order: the daemon adds the kept Walk through (ship's walk), never text from here
   const walkSet = (on: boolean) => (setWalkOn(on), localStorage.setItem(WALK_KEY, JSON.stringify((s => (on ? (s[ws.project] = true) : delete s[ws.project], s))(walkSaved()))))
@@ -79,7 +81,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
       x =>
         again
           ? (setOn(o => new Set(x.files.map(f => f.path).filter(p => o.has(p) || !d?.files.some(f => f.path === p)))), setD(x), setFound(x.secrets ?? []))
-          : (setD(x), setReviewers((x.owners ?? []).join(',')), setMsg(x.message), setPrTitle(x.title), setBody(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body), setProofOn(x.proof === 'yes'), setBase(x.base), setOn(new Set(x.files.map(f => f.path))), setFound(x.secrets ?? [])),
+          : (setD(x), setReviewers((x.owners ?? []).join(',')), setMsg(x.message), setPrTitle(x.title), setBody((b => (x.closes ? withCloses(b, x.closes.number) : b))(x.proof === 'yes' && x.checked ? withProof(x.body, x.checked) : x.body)), setCloseOn(!!x.closes), setProofOn(x.proof === 'yes'), setBase(x.base), setOn(new Set(x.files.map(f => f.path))), setFound(x.secrets ?? [])),
       e => setErr(String(e?.message ?? e)),
     )
     call<{ diff: string }>('diff', { ws: ws.id, uncommitted: true }).then(r => (setDiffs(diffByFile(r.diff)), setRisks(risksOf(r.diff))), () => setDiffs(new Map()))
@@ -311,7 +313,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
                 setDrafting(true)
                 setErr('')
                 void call('shipDraftAi', { ws: ws.id })
-                  .then(r => (setMine(m => m ?? { msg, title: prTitle, body }), setMsg(r.message), setPrTitle(r.title), setBody(proofOn && d?.checked ? withProof(r.body, d.checked) : r.body)))
+                  .then(r => (setMine(m => m ?? { msg, title: prTitle, body }), setMsg(r.message), setPrTitle(r.title), setBody((b => (closeOn && d?.closes ? withCloses(b, d.closes.number) : b))(proofOn && d?.checked ? withProof(r.body, d.checked) : r.body))))
                   .catch((e: Error) => setErr(e.message))
                   .finally(() => setDrafting(false))
               }} data-tip="Laki AI writes the title, message and body from the diff (secrets masked) and the repo's PR template">
@@ -342,6 +344,11 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             <label className="small">
               <input type="checkbox" checked={draft} onChange={e => setDraft(e.target.checked)} /> Draft
             </label>
+            {d?.closes && (
+              <label className="small" data-tip={`#${d.closes.number} ${d.closes.title}: the PR's merge closes it (Closes #${d.closes.number} at the description's end)`}>
+                <input type="checkbox" checked={closeOn} onChange={e => (setCloseOn(e.target.checked), setBody(b => (e.target.checked ? withCloses(b, d.closes!.number) : withoutCloses(b, d.closes!.number))))} /> Close #{d.closes.number} when merged
+              </label>
+            )}
             {d?.proof && (
               <label className="small" data-tip={d.proof === 'stale' ? 'The branch changed since the last Done check: the PR would say only that' : "The last Done check's scripts, pass or fail, at the description's end"}>
                 <input type="checkbox" checked={proofOn} onChange={e => (setProofOn(e.target.checked), setBody(b => (e.target.checked ? withProof(b, d.checked ?? '') : b.replace(d.checked ?? '', '').trimEnd())))} /> Add what Laki checked{d.proof === 'stale' ? ' (changed since)' : ''}
