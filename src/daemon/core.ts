@@ -4194,9 +4194,7 @@ export function turn(p: { tab: string; state: string; payload?: any; at?: number
       const again = r.status === 'waiting' && !!r.perm && pl.hook_event_name === 'Notification'
       if (pl.hook_event_name === 'PermissionRequest') {
         const w = state.workspaces.find(w => w.id === tab.workspace)
-        // the hook's cwd is a real path (/private/var/…, not /var/…): the root in that form when it is one, so the workspace's
-        // own folder isn't read as outside it
-        const root = w && !w.host && typeof pl.cwd === 'string' ? (x => (x && x !== w.path && (pl.cwd === x || (pl.cwd as string).startsWith(`${x}/`)) ? x : w.path))((() => { try { return realpathSync(w.path) } catch { return '' } })()) : w?.path
+        const root = w && !w.host && typeof pl.cwd === 'string' ? (x => (x && x !== w.path && (pl.cwd === x || (pl.cwd as string).startsWith(`${x}/`)) ? x : w.path))((() => { try { return realpathSync(w.path) } catch { return '' } })()) : w?.path // the hook's cwd is a real path (/private/var/…): the root in its form, or its own folder reads as outside
         r.perm = permOf(pl, root, homedir(), priorOf(pl, w))
         const cmd = pl.tool_name === 'Bash' && typeof pl.tool_input?.command === 'string' ? (pl.tool_input.command as string) : undefined
         r.permCmd = cmd?.slice(0, 2000)
@@ -4728,8 +4726,7 @@ export function fallback(tab: Tab, until: number, now = Date.now()): string | un
   const name = (id: string) => accounts().find(a => a.id === id)?.name ?? 'Default'
   const stays = (why: string) => {
     rtOf(tab.id).last = `At its plan limit on ${name(here)}${r.limit! > 1 ? ` until ${hhmm(r.limit!)}` : ''}, and it doesn't switch: ${why}.`
-    wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; no switch: ${why}`)
-    changed()
+    wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; no switch: ${why}`), changed()
   }
   const w = findWs(tab.workspace)
   if (w.host) return void stays(w.codespace !== undefined ? "a codespace doesn't switch accounts" : "a workspace on an SSH host doesn't switch accounts")
