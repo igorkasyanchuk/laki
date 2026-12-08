@@ -171,8 +171,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets'>>
-const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important'>>
+const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -301,6 +301,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   // edit ends any wait)
   if (s.noSecrets != null && typeof s.noSecrets !== 'boolean') throw new Error('noSecrets? true or false')
   if (!s.noSecrets) delete s.noSecrets
+  if (s.important != null && typeof s.important !== 'boolean') throw new Error('important? true or false')
+  if (!s.important) delete s.important
   const unwait = !!s.noSecrets && !old?.noSecrets && old?.again?.why === 'secret' && s.on && !s.archived && !o.archived ? old.again : undefined
   // T8: its runs' time limit, in minutes of its agent's working time (unset: settings.scheduleMaxMinutes; 0: none); a
   // workflow has its own budget, an extension's run ends at once
@@ -1124,6 +1126,7 @@ export function startPending(w: Workspace, now = clock(), asked = false) {
 export async function scheduleTick(now = clock()) {
   if (safeOn()) return // safe mode: due ones wait until you turn everything on (safe.ts)
   // every due one moves on first: a tick while a run is still starting (a worktree takes a while) doesn't start it again
+  const spread = spreadOf(state.schedules ?? []) // by their due times, before they move on
   const due = (state.schedules ?? []).filter(s => s.on && !s.archived && s.next !== undefined && s.next <= now).map(s => ({ s, at: s.next! }))
   for (const { s } of due) {
     s.next = s.rule.once ? undefined : nextRun(s.rule, now)
@@ -1140,6 +1143,11 @@ export async function scheduleTick(now = clock()) {
     else if (s.widget) void runSchedule(s, now) // a fetch may take minutes (an AI source's): the rest don't wait for it
     else {
       if (s.queued !== undefined) lineSkip(s) // its last one still waits at this one's time: skipped, this one waits instead
+      const from = spread.get(s.id)
+      if (from && from > now) {
+        inLine(s, at, from)
+        continue
+      }
       const k = per.get(s.project) ?? 0
       per.set(s.project, k + 1)
       if (gap && k) inLine(s, at, now + k * gap)
@@ -1207,6 +1215,24 @@ function timeTick(now: number) {
   }
   if (stopped) save(), changed()
 }
+// settings.scheduleSpread (minutes; unset: 0, off): the tasks due at the same minute start up to that far apart, in the
+// list's order, the first on the minute (n of them over N minutes: the k-th k·N/n minutes on, whole minutes), so their
+// agents and worktrees don't all start together; an important one keeps its minute and isn't counted, nor an
+// extension's fetch. Its start: in line (notBefore) until then; the view's starts says it ahead (schedulesView)
+export function spreadOf(tasks: Schedule[], mins = count(state.settings?.scheduleSpread, 0)): Map<string, number> {
+  const out = new Map<string, number>()
+  if (!mins) return out
+  const by = new Map<number, Schedule[]>()
+  for (const s of tasks)
+    if (s.on && !s.archived && s.next !== undefined && !s.important && !s.widget) (k => by.set(k, [...(by.get(k) ?? []), s]))(Math.floor(s.next / 60e3))
+  for (const g of by.values())
+    g.forEach((s, k) => {
+      const off = Math.floor((k * mins) / g.length) * 60e3
+      if (off) out.set(s.id, s.next! + off)
+    })
+  return out
+}
+export const schedulesView = (list = state.schedules) => (m => (list && m.size ? list.map(s => (m.has(s.id) ? { ...s, starts: m.get(s.id) } : s)) : list))(spreadOf(list ?? []))
 // settings.scheduleStagger (minutes; unset: 0): a project's tasks due in one tick go that far apart, in line until
 // then (notBefore), the first at once. At most settings.scheduleAtOnce (unset: 2; 0: no cap) runs going at once: an agent's while its run is running (one
 // waiting for you, or whose agent was seen working and is idle now, a hand's Esc: not), a workflow's until it ends. A due
@@ -1234,7 +1260,7 @@ function inLine(s: Schedule, at: number, notBefore?: number) {
   s.queued = at
   if (notBefore) s.notBefore = notBefore
   else delete s.notBefore
-  log(`scheduled task ${s.id}: waits its turn (${notBefore ? `staggered, until ${hhmm(notBefore)}` : `${capOf()} going at once`})`)
+  log(`scheduled task ${s.id}: waits its turn (${notBefore ? `spread, until ${hhmm(notBefore)}` : `${capOf()} going at once`})`)
   save()
   changed()
 }
@@ -1256,9 +1282,10 @@ async function lineTick(now = clock()) {
       if (s.notBefore && now < s.notBefore) continue // staggered: its project's first one goes first
       if (full(now)) break
       const at = s.queued!
+      const why = s.notBefore ? 'spread' : 'waited its turn'
       delete s.queued, delete s.notBefore
       save()
-      await starting(() => runSchedule(s, now, { late: `waited its turn (due ${hhmm(at)})` }))
+      await starting(() => runSchedule(s, now, { late: `${why} (due ${hhmm(at)})` }))
     }
   } finally {
     lineBusy = false

@@ -674,6 +674,35 @@ test("nearTimes: a project's tasks on whose next times are 5 minutes apart or le
   assert.equal(near.has('c'), false)
 })
 
+test("spread: tasks due at the same minute start up to scheduleSpread minutes apart, in the list's order; an important one keeps its minute", async t => {
+  const rig = await world(t)
+  await rig.rpc('settingsSet', { scheduleSpread: 10, scheduleAtOnce: 0 })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const task = (prompt: string, important?: boolean) => rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'local', prompt, when: 'every day at 3:17am', ...(important && { important }) })
+  const ts = [await task('one'), await task('two', true), await task('three'), await task('four')]
+  const ids = ts.map(x => x.id)
+  await assert.rejects(rig.rpc('scheduleSet', { id: ids[0], important: 'yes' }), /important\? true or false/)
+  const now = ts[0].next
+  // ahead: the view says when each starts (three spread over 10 minutes: 0, 3, 6), the important one on its minute
+  let st = (await rig.rpc('state')).schedules.filter((x: any) => ids.includes(x.id))
+  assert.deepEqual(st.map((x: any) => x.starts), [undefined, undefined, now + 3 * 60e3, now + 6 * 60e3])
+  const runs = async () => ((await rig.rpc('state')).runs as any[]).filter(r => ids.includes(r.schedule))
+  const which = async () => (await runs()).map(r => ids.indexOf(r.schedule)).sort()
+  await rig.rpc('scheduleTick', { now })
+  assert.deepEqual(await which(), [0, 1], 'the first and the important one on the minute')
+  st = (await rig.rpc('state')).schedules.filter((x: any) => ids.includes(x.id))
+  assert.deepEqual(st.map((x: any) => x.notBefore), [undefined, undefined, now + 3 * 60e3, now + 6 * 60e3])
+  await rig.rpc('scheduleTick', { now: now + 3 * 60e3 })
+  assert.deepEqual(await which(), [0, 1, 2])
+  assert.match((await runs()).find(r => r.schedule === ids[2]).what, /spread \(due/)
+  await rig.rpc('scheduleTick', { now: now + 6 * 60e3 })
+  assert.deepEqual(await which(), [0, 1, 2, 3])
+  // off: on the minute, nothing said ahead
+  await rig.rpc('settingsSet', { scheduleSpread: 0, scheduleAtOnce: null })
+  assert.ok((await rig.rpc('state')).schedules.every((x: any) => x.starts === undefined))
+  for (const id of ids) await rig.rpc('scheduleRm', { id })
+})
+
 test("T8 stagger: a project's tasks due together go scheduleStagger minutes apart, in line until then, in order", async t => {
   const rig = await world(t)
   await rig.rpc('settingsSet', { scheduleStagger: 2, scheduleAtOnce: 0 })

@@ -13,7 +13,7 @@ import { ask, askText, cardOpen, escapes, Icon, IconButton, type IconName, keep,
 import './stats.css'
 import './schedules.css'
 import './pagetitle.css'
-import { dayClock } from './text'
+import { clock, dayClock } from './text'
 
 export type SchedulesApi = {
   set(s: { [K in keyof Omit<Schedule, 'archived'>]?: Schedule[K] | null } & { archived?: boolean; dependents?: 'off' }): Promise<Schedule> // archived: Archive (true) or Restore (false); null: unset (missed, catchUntil, onlyIf)
@@ -26,10 +26,13 @@ export type SchedulesApi = {
   branches(project: string): Promise<{ branches: string[]; main: string; current: string }> // a new workspace's base: the new-workspace page's list
   release?(run: string): Promise<unknown> // T4: a fork's held run, started (Run it)
   copy?(id: string): Promise<Schedule> // Duplicate: off, … (copy), no runs; the daemon's scheduleCopy (schedule.copy)
-  settings?(s: Pick<Settings, 'scheduleMaxMinutes' | 'scheduleAtOnce' | 'scheduleStagger'>): Promise<unknown> // T8: every task's time limit, runs at once
+  settings?(s: Pick<Settings, 'scheduleMaxMinutes' | 'scheduleAtOnce' | 'scheduleStagger' | 'scheduleSpread'>): Promise<unknown> // T8: every task's time limit, runs at once
 }
 
-const EXAMPLES = ['every day at 2am except weekends', 'weekdays at 9:00', 'mon, wed and fri at 18:30', 'weekdays at 9am; fri at 4pm', 'every 2 hours from 9am to 6pm', 'tomorrow at 7am']
+// a new task's suggested times on a random minute (one per window), not :00, so the tasks made from them don't all start
+// at once
+const MM = String(1 + Math.floor(Math.random() * 58)).padStart(2, '0')
+const EXAMPLES = [`every day at 2:${MM} except weekends`, `weekdays at 9:${MM}`, `mon, wed and fri at 18:${MM}`, `weekdays at 9:${MM}; fri at 16:${MM}`, 'every 2 hours from 9am to 6pm', `tomorrow at 7:${MM}`]
 const RUNS = 8 // the log's rows until Show all
 // T2: a rule of at most 2 times a day catches up by default (the daemon's catches)
 const catchesOf = (rule: Rule, missed?: 'skip' | 'catchup') => (missed ?? (Math.max(...partsOf(rule).map(p => p.times.length)) <= 2 ? 'catchup' : 'skip')) === 'catchup'
@@ -45,6 +48,7 @@ const KEEPS = [1, 2, 3, 5, 10, 0] // T5: a task's run workspaces kept (0: all)
 const LIMITS = [15, 30, 45, 60, 120, 240, 0] // T8: a run's time limit, minutes of its agent's working time (0: none)
 const AT_ONCE = [1, 2, 3, 5, 0] // T8: runs going at once (0: no cap)
 const STAGGER = [0, 2, 3, 5] // T8: minutes between a project's tasks due together (0: at once)
+const SPREAD = [0, 5, 10, 15, 30] // tasks due at the same minute: up to this many minutes apart (0: on the minute)
 const mins = (m: number) => (m ? (m % 60 ? `${m} min` : `${m / 60} h`) : 'no time limit')
 const NOTIFY: [TaskNotify, string, string][] = [['needs', 'Tell me when it needs me or fails', 'The default'], ['always', 'Tell me always', 'When it waits, fails or is done'], ['never', 'Never tell me', 'Its log says how it went']]
 // where a run goes: its words, its icon
@@ -59,11 +63,11 @@ export const soon = (t: number, now = Date.now()) => {
 }
 // U2: what an empty Scheduled page offers to start from (a click fills in New task): name, when, agent, prompt
 const SAMPLES: [string, string, string, string][] = [
-  ["Review yesterday's PRs", 'weekdays at 9:00', 'claude', "Look at the pull requests opened or updated yesterday and sum up what needs my attention, worst first."],
-  ['Update dependencies', 'every monday at 8:00', 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
-  ['Check the nightly build', 'every day at 7:30', 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
+  ["Review yesterday's PRs", `weekdays at 9:${MM}`, 'claude', "Look at the pull requests opened or updated yesterday and sum up what needs my attention, worst first."],
+  ['Update dependencies', `every monday at 8:${MM}`, 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
+  ['Check the nightly build', `every day at 7:${MM}`, 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
 ]
-type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean } // noSecrets (R6): it never waits for locked Keychain secrets
+type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean; important?: boolean } // important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
 // keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
 // a changed form as the page closed (Esc, ✕, a click elsewhere), and what it was as it opened: back as the page opens
 // again, until it's saved or discarded
@@ -270,6 +274,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
     setSaving(true)
     setErr('')
     await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, onLowBattery: form.onLowBattery || null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
+      important: !evented && !form.after && !form.widget && form.important ? true : null,
       noSecrets: form.noSecrets ? true : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
     setSaving(false)
   }
@@ -283,7 +288,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
     // the project's local workspace is its folder; one that's gone: what Where's menu offers, not an id it lacks
     const w = view.workspaces.find(x => x.id === s.ws && x.project === s.project && !x.archived)
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
-    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets })
+    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important })
   }
   // T6: Fix on a task that's off after failing: its form, at the field that broke
   const [spot, setSpot] = useState<{ id: string; field: string }>() // the task's form, once it's open (a discard ask may come first)
@@ -338,6 +343,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
   const allMax = view.settings.scheduleMaxMinutes ?? 60
   const atOnce = view.settings.scheduleAtOnce ?? 2
   const stagger = view.settings.scheduleStagger ?? 0
+  const spread = view.settings.scheduleSpread ?? 0
   const limitMenu = (e: React.MouseEvent) =>
     openMenu(e, [
       { head: "Stop a run after (its agent's working time)" },
@@ -353,6 +359,9 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
             null,
             { head: "A project's tasks due together" },
             ...STAGGER.map(n => ({ label: n ? `${n} minutes apart` : 'All at once', sub: n ? 'The first at once, the next in line' : 'The default', icon: 'timer', hint: stagger === n ? ON : undefined, run: () => void api.settings!({ scheduleStagger: n }).catch(fail) }) as MenuItem),
+            null,
+            { head: 'Tasks due at the same minute' },
+            ...SPREAD.map(n => ({ label: n ? `Spread tasks due together by up to ${n} min` : 'All on the minute', sub: n ? "In the list's order; an important task keeps its minute" : 'The default', icon: 'timer', hint: spread === n ? ON : undefined, run: () => void api.settings!({ scheduleSpread: n }).catch(fail) }) as MenuItem),
           ]
         : []),
     ])
@@ -489,15 +498,15 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
                       ) : s.trigger ? (
                         <span>{s.on ? 'on events' : 'off'}</span>
                       ) : s.on && s.next ? (
-                        <span className="sched-next" data-tip={at(s.next)}>
-                          next {soon(s.next)}
+                        <span className="sched-next" data-tip={s.starts ? `Due ${at(s.next)}; it starts ${clock(s.starts)}: tasks due at the same minute are spread (the menu by its time limit)` : at(s.next)}>
+                          {s.starts ? `${clock(s.next)}, starts ${clock(s.starts)} (spread)` : `next ${soon(s.next)}`}
                         </span>
                       ) : (
                         <span>{s.rule.once && s.last ? 'ran' : 'off'}</span>
                       )}
                     </span>
                     <span className="sched-tags">
-                      {s.queued !== undefined && <span className="tag warn" data-tip={s.notBefore ? `Staggered: starts ${soon(s.notBefore)}, after its project's first` : 'Every run going at once is taken: it starts as one ends'}>{(b => (b ? `queued behind ${b}` : 'queued'))(behind(s))}</span>}
+                      {s.queued !== undefined && <span className="tag warn" data-tip={s.notBefore ? `Spread: due ${clock(s.queued)}, it starts ${clock(s.notBefore)} (${soon(s.notBefore)})` : 'Every run going at once is taken: it starts as one ends'}>{(b => (b ? `queued behind ${b}` : 'queued'))(behind(s))}</span>}
                       {near.has(s.id) && s.on && <span className="tag sched-near" data-tip={`Due within 5 minutes of ${near.get(s.id)!.map(titleOf).join(', ')}: their agents start together`}>near {titleOf(near.get(s.id)![0])}{near.get(s.id)!.length > 1 ? ` +${near.get(s.id)!.length - 1}` : ''}</span>}
                       <span className="tag">{nameOf(s.project)}</span>
                       {s.workflow ? (
@@ -738,6 +747,13 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
               <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="A run stops (as Stop does: its chat stays) after this much of its agent's working time; waiting for you isn't counted. Below it, every task's and how many run at once" onClick={limitMenu}>
                 <Icon name="clock" />
                 <span className="nw-chip-text">{(n => (n ? `stops after ${mins(n)}` : 'no time limit'))(form.maxMinutes ?? allMax)}</span>
+                <Icon name="chevron" size={11} />
+              </button>
+            )}
+            {!evented && !form.after && !form.widget && (spread > 0 || form.important) && (
+              <button type="button" className="nw-chip" data-field="important" aria-haspopup="menu" data-tip="Tasks due at the same minute start a few minutes apart (Every task, in the menu by its time limit); an important one keeps its minute" onClick={e => openMenu(e, [{ label: 'Spread with the others', sub: `Up to ${spread} min after its time, when others are due then`, icon: 'timer', hint: !form.important ? ON : undefined, run: () => set({ important: undefined }) }, { label: 'Important: on its minute', sub: 'Never spread', icon: 'star', hint: form.important ? ON : undefined, run: () => set({ important: true }) }] as MenuItem[])}>
+                <Icon name={form.important ? 'star' : 'timer'} />
+                <span className="nw-chip-text">{form.important ? 'important: on its minute' : 'spread with others due then'}</span>
                 <Icon name="chevron" size={11} />
               </button>
             )}

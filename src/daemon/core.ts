@@ -79,7 +79,7 @@ import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
 import { capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
-import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, startPending } from './schedule.ts'
+import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
 import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
@@ -1028,7 +1028,7 @@ export function view(): View {
     settings: state.settings ?? {},
     remote: remoteView(),
     remoteDevices: remoteDevices(),
-    schedules: state.schedules,
+    schedules: schedulesView(),
     runs: state.runs && [...state.runs.slice(0, RUNS_SHOWN), ...state.runs.slice(RUNS_SHOWN).filter(r => r.held)], // T4: a held one, past the newest, still has its Run it
     todos: state.todos,
     ...(state.settings?.calendar !== false && { reminders: state.reminders!.filter(r => !r.done || r.at > Date.now() - REMINDERS_DONE) }), // done ones: the last few months'
