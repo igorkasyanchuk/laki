@@ -99,6 +99,9 @@ changing it: [AGENTS.md](../AGENTS.md).
   new-workspace page open. An empty folder already there is taken; one with files in it is refused.
 - **Stop all agents**: ⌘K › *Stop all agents* (File menu too; give it a key in Settings › Keys) names the turns under
   way, asks once and interrupts each (Esc; nothing is closed). A queue it held shows *Resume queue*.
+- **Notifications off in macOS**: with Laki's turned off in System Settings › Notifications, Settings › Notifications
+  says *macOS doesn't show Laki's notifications* under its switch, with *Open System Settings*, and a toast says it
+  once a run (macOS only).
 - **Quiet** (was Do not disturb): the menu bar's menu › *Quiet › For 30 Minutes / For 1 Hour / Until Tomorrow 9:00*, ⌘K ›
   *Quiet for 30 minutes…*, `laki quiet 30m` (no length: Settings › Notifications' default, an hour unless set), a
   phone's *More* › *Quiet*, or Start in Settings › Notifications. After midnight, until 9:00 that morning. No notifications, sounds, cards or phone

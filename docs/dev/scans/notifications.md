@@ -9,6 +9,12 @@ sends it back to the app window (`speak`) unless the talk pill is open; renderer
 talk pill's voice pick), two at most waiting (the older dropped), Esc or the talk key (main's `talk`: `speak` '') stops it.
 Unit test: test/speak.test.ts.
 
+Turned off for Laki in System Settings › Notifications (macOS): main's `notify` (cards.ts) hears its notification's
+`failed` (Electron 45 on macOS, UNUserNotificationCenter refusing it) and keeps `notifyBlocked` until one shows (`show`);
+each change goes to the app window (`notify-blocked`), which asks for it as it loads too (preload `notifyBlocked`). The
+window says it once a run (App.tsx `blockedTold`: a toast with *Open System Settings*, main's `notify-settings`), and
+Settings › Notifications under its macOS switch while it holds. Linux: libnotify says nothing, never set.
+
 The renderer posts them (`turn` events, App.tsx): off when `settings.notify === false`, per kind
 `settings.notifyOn[waiting|done|limit] === false`, or a muted workspace or tab (`muted`, ⋯ and right-click menus).
 Mute project (`project.muted`, projectSet's, the user's: AGENT_NO): core's `wsView` gives each of its workspaces

@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - A button or command that fails says why
+- Notifications turned off for Laki in macOS: Settings › Notifications says so, with *Open System Settings*, and a toast tells you once
 
 ## 0.85.0 · Dec 8, 2026
 

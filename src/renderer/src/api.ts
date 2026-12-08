@@ -56,6 +56,9 @@ type Bridge = {
   openFile?(path: string, root: string): Promise<'opened' | 'missing' | 'viewer'> // an HTML artifact inside root as a file:// page in the default browser (main's open-file)
   dictate?(): void
   dictationSettings?(): void
+  notifyBlocked?(): Promise<boolean> // macOS shows none of Laki's notifications (main's cards.ts: a notification's 'failed')
+  onNotifyBlocked?(cb: (on: boolean) => void): void
+  notifySettings?(): void // System Settings › Notifications
   glass?(on: boolean, light?: boolean, float?: boolean, side?: boolean): void // side: V5's sidebar material
   titlebarDblClick?(): void // the title bar's empty room double clicked: main does what macOS's setting says
   winBtn?(act: 'min' | 'max' | 'close'): void // Linux, Laki's own head (no system frame): its three buttons (main's win-btn); only then there

@@ -36,6 +36,9 @@ contextBridge.exposeInMainWorld('laki', {
   openFile: (path: string, root: string): Promise<'opened' | 'missing' | 'viewer'> => ipcRenderer.invoke('open-file', path, root), // an HTML artifact as a file:// page in the browser
   dictate: () => ipcRenderer.send('dictate'), // macOS dictation into the focused field
   dictationSettings: () => ipcRenderer.send('dictation-settings'), // its language and microphone
+  notifyBlocked: () => ipcRenderer.invoke('notify-blocked') as Promise<boolean>, // macOS shows none of Laki's notifications (cards.ts)
+  onNotifyBlocked: (cb: (on: boolean) => void) => void ipcRenderer.on('notify-blocked', (_e, on: unknown) => cb(on === true)),
+  notifySettings: () => ipcRenderer.send('notify-settings'), // System Settings › Notifications
   restartDaemon: (hung?: boolean): Promise<boolean> => ipcRenderer.invoke('daemon-restart', hung === true), // the stale bar's Restart when the daemon refuses this app (another Laki's); hung: the hung bar's (SIGKILL when it doesn't stop)
   onDaemonHung: (cb: (hung: boolean) => void) => ipcRenderer.on('daemon-hung', (_e, hung: boolean) => cb(hung === true)), // main's pings: 3 missed in a row, or answered again
   scrollbars: (): Promise<'overlay' | 'always'> => ipcRenderer.invoke('scrollbars'), // macOS's Show scroll bars: overlay unless Always

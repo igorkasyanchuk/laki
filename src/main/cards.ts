@@ -20,6 +20,17 @@ import { tray } from './menu.ts'
 // collected Notification's events never come
 type NoteAction = { text: string; scope?: string /* a standing permission's choice in full: the card draws its rule */; reply?: boolean; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: string }; alert?: { id: string; choice: string } } // tool: an extension's tool call, answered (widgetToolAnswer); alert: laki alert's choice (alertAnswer)
 const notes = new Set<Notification>()
+// macOS showing none of Laki's notifications (turned off in System Settings › Notifications): a notification's
+// 'failed', till one shows again; the window hears each change (notify-blocked: Settings › Notifications' line, a toast
+// once a run) and asks as it loads. Linux: libnotify says nothing, never set
+let notifyBlocked = false
+const blockedSay = (on: boolean) => {
+  if (notifyBlocked === on) return
+  notifyBlocked = on
+  if (win && !win.isDestroyed()) win.webContents.send('notify-blocked', on)
+}
+ipcMain.handle('notify-blocked', e => from(e) && notifyBlocked)
+ipcMain.on('notify-settings', e => from(e) && mac && void shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension'))
 // card: something marked important (a workspace, a timer, a reminder, laki alert) as a card on screen instead (addCard):
 // ask, a waiting agent's (its change's diff with it); alert, laki alert's id (its choices answer it, its × too); tone,
 // its edge's color
@@ -66,6 +77,8 @@ ipcMain.on('notify', (e, title: string, body: string, tab: string, sound?: strin
     else if (a) rpc('answer', { tab, ...(a.n ? { n: a.n, label: typeof a.label === 'string' ? a.label : undefined } : { pick: a.pick }) }).catch(() => show(tab)) // it moved on: look
   })
   n.on('close', done)
+  n.on('show', () => blockedSay(false))
+  n.on('failed', () => (done(), blockedSay(true))) // macOS refused it: Laki's notifications are off there
   notes.add(n)
   if (notes.size > 50) notes.delete(notes.values().next().value!) // ponytail: the oldest go; Notification Center keeps them for days
   n.show()

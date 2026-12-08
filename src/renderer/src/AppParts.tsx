@@ -458,6 +458,15 @@ export function toolShow() {
   })
 }
 
+// macOS shows none of Laki's notifications (main's cards.ts: a notification's 'failed'): said once a run (a reload of
+// the window says it again), the first time it's seen, as it loads or later
+let blockedTold = false
+export function notifyBlocked(toast: (text: string, act?: () => void, label?: string, ok?: boolean, err?: boolean, ms?: number) => void) {
+  const say = (on: boolean) => on && !blockedTold && ((blockedTold = true), toast("macOS doesn't show Laki's notifications", () => bridge?.notifySettings?.(), 'Open System Settings', false, true, 12000))
+  bridge?.onNotifyBlocked?.(say)
+  void bridge?.notifyBlocked?.().then(say)
+}
+
 // the toasts (ui.tsx Toasts: several stack), App's: a toast, a success (done), a failure (fail), a busy one (setNote)
 export function useToasts() {
   const [notes, setNotes] = useState<Toast[]>([]) // the toast, maybe with Undo (or another action: label); ok: done, not a failure; busy: under way, until the next one (ui.tsx Toasts: several stack)

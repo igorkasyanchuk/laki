@@ -54,6 +54,8 @@ function FocusQuiet({ cli }: { cli: CliApi }) {
 }
 
 export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings; set: (k: Partial<AppSettings>) => void; quiet?: { until?: number; set: (o: { off?: true; minutes?: number }) => void }; cli?: CliApi; openSec: (id: string) => void }) {
+  const [blocked, setBlocked] = useState(false) // macOS shows none of Laki's notifications (main's cards.ts), as it opened
+  useEffect(() => void bridge?.notifyBlocked?.().then(setBlocked), [])
   const [longTyped, setLongTyped] = useState(false) // Custom picked: its field stays while a typed number passes through a preset's (30 on the way to 300)
   const longOwn = longTyped || !LONG_TURN.some(([m]) => m === (s.longTurn ?? 0))
   return (
@@ -78,6 +80,14 @@ export function NotifySection({ s, set, quiet, cli, openSec }: { s: AppSettings;
         <Switch className="switch-row" on={s.notify !== false} onChange={v => set({ notify: v })}>
           <Says title="macOS notifications" hint="When an agent off screen waits or finishes, or CI keeps failing. A workspace's or tab's menu mutes just it." />
         </Switch>
+        {blocked && s.notify !== false && (
+          <p className="warn small">
+            macOS doesn't show Laki's notifications{' '}
+            <button type="button" className="small" onClick={() => bridge?.notifySettings?.()}>
+              Open System Settings
+            </button>
+          </p>
+        )}
         <Switch className="switch-row" on={s.coldHint !== false} onChange={v => set({ coldHint: v })}>
           <Says title="Cache went cold" hint="Under a Claude Code or Codex chat's box: its context is big and its prompt cache has expired, so the next message reads it all again at the higher price. Trim and fork or New session from there; it never stops you sending" />
         </Switch>
