@@ -28,7 +28,8 @@ short version.
   in its worktree, then a second agent (Claude Code or Codex) reviews the diff; a failure goes back to the agent (3
   times, then over to you), and you're told *done and checked*.
 - **Second opinion**: on demand in the Review tab and on a Reader turn's card, another agent reads the diff read-only
-  and lists problems with their file and line; you send the ones you tick to the workspace's agent.
+  and lists problems with their file and line; you send the ones you tick to the workspace's agent. Its model and
+  effort per project (Settings › the project › Done check; the agent's default unless you pick).
 - **Hook health**: when an agent's hooks don't reach Laki, its tab says so (asks and finishes then come from its screen
   only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
   each agent's last hook.
@@ -82,6 +83,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 - **Your answer, not the terminal's**: an MCP server's question mid-call (a form, or a link to sign in) is a card
   under the tab and in Needs you, with real fields, *Accept*, *Decline*, *Cancel*.
+- **The whole command**: a command ask's card (Needs you, the Reader) shows the command as written, every line, and the
+  folder it runs in, amber when that's outside the workspace; one too long to show says *cut short*.
 - **MCP tool asks**: when an agent asks to use an MCP tool, Needs you, the notification and the notch list its arguments a
   row each (`channel: #eng`), a long one folded till *Show all*, one with characters you wouldn't see marked.
 - **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
@@ -89,6 +92,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
   skills' audit under it shows each skill's token cost, the agents that see it, its loads and a name two folders share.
 - **Risky browser steps ask first**: an agent's `laki browser` click that would pay, send, delete or change an account
   waits for *Allow once*, *Always on this site* or *Deny*, with a log in Settings › Security.
+- **Scheduled tasks spread out**: *Spread tasks due together by up to N min* starts the tasks due at the same minute a
+  few minutes apart, in the list's order (*9:00, starts 9:04 (spread)*); an important one keeps its minute. A new
+  task's suggested times are on a random minute.
 - **A scheduled task waiting for locked secrets** (Laki closed, the Keychain's values not readable): in Needs you with
   the runs it missed and *Run without them*; a task can be set to never wait (*Run without locked secrets*).
 - **Who may call what** (`laki can agent`, `phone`, `telegram`, `client`): what that caller may call of Laki's API and
@@ -103,7 +109,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 - **Agents & profiles, accounts**: each agent's profiles (model, effort, account, flags, env, a system prompt of its own), and more than one Claude
   Code or Codex sign-in: a default for new sessions, each account's plan limits (`laki limits` for agents too), a tab restarted on another account
-  with its chat, and *Auto fallback*: accounts in an order, a tab at its plan limit going on on the next one by itself. A Codex account's plan-limit resets: how many under its limits, *Use reset* (and on a limited tab's Needs you card, `laki limits --use-reset`) spends one only after your yes on Laki's card, and its stopped tabs go on. Each added account's two letters in its own color on its tabs (yours, or picked so no two look alike). A `/goal` (Claude Code, Codex): a band with its state and *Pause*, *Resume*, *Clear*, the tab running until the goal stops and one *Goal reached* then. An MCP server that needs a sign-in: a band with *Sign in* too (Codex's `codex mcp login`, Claude Code's `/mcp`). Signed out mid-turn: a band with *Sign in* (the agent's own login, for that tab's account), and the message goes once you're in, wherever you signed in. Cursor as a ready-made profile (`cursor-agent acp`): its models and effort in the new-workspace menus, its chats resumed after a restart. *Versions*: each agent CLI's version and the newest, *Update* (or several at once) in a terminal tab you can watch, a dot on Settings when one is out. *What agents call*: their calls to Laki over the last 7 days, per method, the failing ones first, with the tools none called. On a Mac, a wrapper sandbox (`sandbox-exec`) for an agent with none of its own on: it writes only in its worktree and can't read your keys. Actions, templates and scheduled prompts take `{{branch}}`, `{{path}}`, `{{pr}}` and more.
+  with its chat, and *Auto fallback*: accounts in an order, a tab at its plan limit going on on the next one by itself; *Pause* takes one out for a while, keeping its place, and a tab that stays says why (the others at their limit too and when the first frees, paused, or none in the order). A Codex account's plan-limit resets: how many under its limits, *Use reset* (and on a limited tab's Needs you card, `laki limits --use-reset`) spends one only after your yes on Laki's card, and its stopped tabs go on. Each added account's two letters in its own color on its tabs (yours, or picked so no two look alike). A `/goal` (Claude Code, Codex): a band with its state and *Pause*, *Resume*, *Clear*, the tab running until the goal stops and one *Goal reached* then. An MCP server that needs a sign-in: a band with *Sign in* too (Codex's `codex mcp login`, Claude Code's `/mcp`). Signed out mid-turn: a band with *Sign in* (the agent's own login, for that tab's account), and the message goes once you're in, wherever you signed in. Cursor as a ready-made profile (`cursor-agent acp`): its models and effort in the new-workspace menus, its chats resumed after a restart. *Versions*: each agent CLI's version and the newest, *Update* (or several at once) in a terminal tab you can watch, a dot on Settings when one is out. *What agents call*: their calls to Laki over the last 7 days, per method, the failing ones first, with the tools none called. On a Mac, a wrapper sandbox (`sandbox-exec`) for an agent with none of its own on: it writes only in its worktree and can't read your keys. Actions, templates and scheduled prompts take `{{branch}}`, `{{path}}`, `{{pr}}` and more.
 - **Pi** (`pi`, Mario Zechner's pi-coding-agent): its model (`provider/id`) and thinking level, its turns, last answer and context from Laki's own extension (loaded by a flag; `~/.pi` is never written), its cost from its session files, its chat resumed after sleep or a restart, Laki's skills by `--skill`. No permission prompts and no MCP: Pi has neither.
 - **Antigravity** (Google's `agy`, Gemini CLI's successor) as the gemini agent: its model, effort and permission modes (`--mode`), its status from what it tells the terminal (OSC 7501), its chat resumed by the id it prints as it exits.
 - **Skills loaded**: a click on the status bar's context meter lists the skills a Claude Code or Codex chat loaded, in order; one opens its SKILL.md.
@@ -144,6 +150,11 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Improve my prompt**: ✨ in a prompt box has Laki AI rewrite your draft with what the chat knows; it stays in the box
   for you to read, and Restore or ⌘Z brings yours back.
 - **Prompt history**: ↑ in an empty prompt box (or ⌥↑) searches every prompt you've sent; a pick fills the box.
+- **Artifacts in a prompt**: ＋ › *Artifacts…* in a prompt box (New workspace, the quick window, the Reader) lists this
+  workspace's artifacts, then other workspaces' and deleted ones', searchable; the ticked ones go by their paths. An
+  artifact's right click: *Add to prompt*. A file too big to attach (over 25 MB) goes as its path when the agent is on this Mac.
+- **Send or Queue**: the Reader's *Send* reads *Queue*, with a clock, while what you send would wait for the turn to
+  end; when the agent reads it mid-turn (Claude Code, Codex), it stays *Send*.
 - **Long pastes as files**: a big log or stack trace pasted into a prompt box becomes a chip (*pasted-text.txt · 312
   lines*) the agent gets as a file; a click reads or edits it, ⇧⌘V pastes it as text.
 - **Reader's box**: text you haven't sent stays, tab by tab, through ⇧⌘T, a restart or an archive; a chip changes a running Claude Code tab's permission mode, mid-turn too; a turn that ended on an API error offers *Continue* (or does it once by itself). *Send and next* (⌥⌘⏎, or Send ▾): sends, then opens the next tab that needs you; in an agent's terminal it presses ⏎ and moves on.
@@ -162,6 +173,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Notifications** (Settings › Notifications, after General): Quiet, macOS notifications and their sound (and one of its own for an ask, *Needs you sound*), then a table
   of what tells you where: a row per event (an agent waits, a turn finished, CI failing, a plan limit, a long turn, a
   workspace's cost past your amounts, a timer), a column per place (macOS, a card on screen, the phone, the sound), the edge glow and the Dock's bounce. Phone pushes wait while you're at the Mac (unlocked, used in the last 2 minutes): a finished turn shows here only, an ask reaches the phone if nobody answers it here in 90 s (Settings › Phone pushes). *What a push says*: everything, only which workspace, or nothing but "An agent needs you" (no repo, branch, command or answer leaves the Mac).
+- **Three kinds of wait**: *An agent waits for you* is three rows: *Asks permission* (a tool to allow), *Asks a
+  question* (a choice, a plan, a secret) and *Waits* (a turn that stopped for you), each with its own macOS switch, phone
+  switch and sound.
 - **Quiet**: no notifications, sounds, cards or phone pushes for 30 minutes, an hour or until 9:00 (the menu bar's
   menu, ⌘K, `laki quiet 1h`, Settings › Notifications); asks still show in Needs you and `laki alert` still comes. As it
   ends, one notification and card sum up what waits, finished and failed.
@@ -211,7 +225,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   builds on the ones before), docs and config first, tests last; a plan only, nothing is changed. `--apply` (or Ship's
   *Split into stack…* past 12 files) makes it: a stacked workspace per layer, each one commit on the one below, the last
   the same as the source's HEAD (checked before anything is made).
-- **PRs**: CI and reviews in the status bar (who approved, who asked for changes) and at a glance in the sidebar
+- **PRs**: CI and reviews in the status bar (*1 failing · 5 running*, a hover for how many passed, failed, run and were skipped; who approved, who asked for changes) and at a glance in the sidebar
   (<img src="icons/pr-open.svg" width="13" alt="GitHub's mark"> its state,
   <img src="icons/approved.svg" width="13" alt="✓"> approved, <img src="icons/approved-you.svg" width="13" alt="✓✓"> by you
   too, 👀 you commented), sent to the agent if you like; a failing check's log a click away; a PR that just sits (a review
@@ -286,7 +300,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   download go through it too, its name and password included.
 - **Get started**: the first steps in a window that ticks them as you go, what's left at the sidebar's bottom.
 - **Rail**: like Slack's (Projects, Board, Schedule, Terminal, Browser, with what needs you on each) beside a list of
-  the one you pick, and up to 5 pins: workspaces in their color, specs and brainstorms.
+  the one you pick, and up to 5 pins: workspaces in their color, specs and brainstorms. *Hide the rail* (its right
+  click, Settings › Appearance) gives its room to the page: it slides out as the pointer reaches the window's left edge.
 - **Swipe on rows**: two fingers across a workspace's row or a Needs you card: left snoozes it an hour (further left
   archives, with Undo), right marks it seen (Settings › Layout › *Swipe on rows*, on on a Mac).
 - **Looks**: icons from Tabler (the default), Lucide or Laki's own, at your line width and size; six Dock icons to pick from; 104 themes, 82 of which change shapes and type too (some after films' and games' screens); glass; your

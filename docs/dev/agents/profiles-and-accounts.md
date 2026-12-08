@@ -23,7 +23,11 @@ Auto fallback (`settings.limitFallback`, each agent's account ids in order, Sett
 first: a workflow pauses on it), which
 notes the account's reset (`accountAt`), picks the next in the order after this one that isn't at its own, and does
 `tabAccount`, clears `limit` and types `continue` once the prompt is up (`whenPrompt`); none left: it waits, and a
-timer tries again as the first of the others resets.
+timer tries again as the first of the others resets. `settings.limitFallbackPaused` (account ids; SettingsAgents'
+*Pause*/*Resume*, kept by Reset the interface, an account removed leaves it): skipped by `fallback` and signin.ts'
+`fallBack`, its number kept. A tab that can't switch says why in its `last` (core's `stays`, and the workspace log):
+a codespace or SSH host, no other account in the order, the others paused, the others at their limit (the first's
+reset), or the switch failed; with no order at all it says nothing (fallback is off).
 A model the installed claude is too old for: a failed claude turn's error with `claude_code_version_too_old`
 (limits.ts `tooOld`: the highest version it names is needed, the next the one it has; the tab's model, else the one
 it names) is kept in `state.modelNeeds` (`modelRefused`, the turn's `last` in words); `claudeHas` (`claude --version`,

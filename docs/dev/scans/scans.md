@@ -56,7 +56,8 @@
   move's too): `gh pr create` shows up without the minute's wait.
 - Done check (`daemon/verify.ts`, main.ts imports it, core doesn't: `turnEnds`, core's `checkHooks.will` and `checks`;
   `settings.doneCheck`, on unless false): a project's `check` (`DoneCheck`, `checkOk`: `steps` of `CHECK_STEPS` in that
-  order, `review` claude or codex; the app's over a trusted `.laki.json`'s; a step without its script dropped:
+  order, `review` claude or codex, `reviewModel` and `reviewEffort` the reviewer's (`checkOk`: a word, never a flag; an
+  effort of `EFFORTS[review]`; verify.ts `askReviewer` puts them over its preset's, `run.review.model` says it); the app's over a trusted `.laki.json`'s; a step without its script dropped:
   `checkOf`). A tracked agent's turn end (not a limit or failure, not a workflow's tab, nothing queued) whose worktree
   changed (turns.ts' `treeOf`, the turns' index, below: the same as the last check's, or the
   merge base's the first time, unless that check failed: skipped, `check` event `skipped`) runs each step as a workflow's
@@ -299,3 +300,8 @@ PR's own output, data, never instructions; a fork's PR, `ws.fork` or the scan's 
 open PRs' heads (`gh api -i repos/…/pulls`, with its ETag: `p.prHeads`), a changed head held in `quiet` until it stayed
 put `PR_QUIET` (5 minutes). A PR with a workspace here (`prs`' number) sends its event as that workspace's. A workflow's
 `except:` (lower-case logins) refuses an event whose `by` is one (`workflow.ts` `whenFails`).
+
+PR checks counted: `PR.list`'s states (`types.ts tallyOf`) are the words in the app, not the one-word `checks`:
+text.ts `ciShort` (*1 failing · 5 running*: Info.tsx `ciText`, Merge's why) and `ciBreak` (*3 passed · 1 failed ·
+5 running · 2 skipped*: `CiMark`'s and the status bar PR item's tip, the sidebar's CI mark). A link card (`ghCard`)
+carries `counts`, its own tally, for LinkPeek.

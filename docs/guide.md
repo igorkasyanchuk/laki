@@ -780,7 +780,9 @@ selected workspace's PR is in the status bar.
   Grok shows), or a bigger file change (or E on its card), on the ask bar, in the
   Reader, Needs you and the cards on screen, has Laki AI say in a sentence what the command does, then *Can't be undone*
   (in red) when what it changes can't be put back and *Reaches outside this workspace* when it touches more than the
-  workspace's folder or the network. It never runs on its own, answers nothing and leaves the choices as they were; the
+  workspace's folder or the network. A command's card (Needs you, the Reader) shows the whole command, every line as
+  written, when its one line isn't all of it, and *in* the folder it runs in: amber, *outside this workspace*, when it
+  is; past 2,000 characters it says *cut short*. It never runs on its own, answers nothing and leaves the choices as they were; the
   same command in the same folder asks once (AI page › Calls: *Explain an ask*). A command over 2,000 characters is
   read only to there: the line then says *Not the whole command was read* (in red) and never that it can be undone. It shows while Laki AI is on (Settings › AI). Its words
   are a reading, not a verdict: what runs is the command above them.
@@ -1219,7 +1221,12 @@ run fails, saying so.
   stays, the log says *time limit 60 min*, and it tells you. At most 2 runs go at once; one due past that waits its turn
   and starts as one ends (*waited its turn*), or is skipped if it still waits at its next time. The *stops after* chip
   sets a task's limit, and below it every task's, how many at once and *A project's tasks due together*: *All at once*
-  (the default) or 2, 3 or 5 minutes apart, the first at once and the next in line until its time. A row waiting says
+  (the default) or 2, 3 or 5 minutes apart, the first at once and the next in line until its time; and *Tasks due at the
+  same minute*: *Spread tasks due together by up to* 5, 10, 15 or 30 min (off by default) starts every task due at one
+  minute (any project's) a few minutes apart, in the list's order: n of them over N minutes, the k-th k·N/n minutes on,
+  in line until then (the log says *spread (due 9:00)*). Its row says it ahead: *9:00, starts 9:04 (spread)*. A task's
+  *spread with others due then* chip makes it *important: on its minute*, never spread. The suggested times of a new
+  task (the examples under *When*, the samples) are on a random minute, not :00. A row waiting says
   *queued behind …* (the one before it in line, or the run going); a task due within 5 minutes of another of its
   project's says *near …*. Run now never waits.
 - Groups: a task's right click › *Move to group* › *New group…* names one; drag a task onto a group's head to move it
@@ -1595,7 +1602,9 @@ never the last prompt.
   lists every branch, with a filter), the name (from the prompt when blank) and *More*: *Race* and a box for a model
   typed by hand (like a full name) once you pick *Another model…*. The row is only where it's made: one line on a
   usual window.
-- The prompt's toolbar: ＋ (images), then the agent in its color (a preset, *Shell*, *Custom command…* or *No agent*;
+- The prompt's toolbar: ＋ (images or files; with artifacts to offer, a menu: *Images or files…* and *Artifacts…*, a
+  searchable list of this workspace's artifacts, then other workspaces', then deleted ones': the ticked ones go as their
+  paths), then the agent in its color (a preset, *Shell*, *Custom command…* or *No agent*;
   the menu marks your default and, for another agent, offers *Make … the default for new workspaces*), the model
   (*Model*: the agent's default, one of its models or *Another model by name…*; Claude Code and Codex list the models they say they have, a gateway's or custom ones too, asked once a day
   per account; when the API refuses a model because the installed Claude Code is too old for it, the turn says so
@@ -1617,7 +1626,8 @@ workspace is never hidden: a folded project or group holding it, or the one you 
 - paste a screenshot (⌘V), drop image files on it, or pick them with ＋; each shows as a thumbnail, and its path
   goes after your text. Any other file (a PDF, a log, a zip; up to 25 MB) goes the same way, as a chip with its name and
   size (✕ takes it off): Laki keeps a copy for the agent to open, for as long as pasted images (Settings › AI); a path
-  with a space goes in quotes. A folder dropped in is its path, typed where the cursor is. Laki AI takes images only;
+  with a space goes in quotes. A file over 25 MB (a picture over 20 MB) goes as its own path when the agent is on this
+  Mac, a chip with its size the agent reads from disk; for an SSH host or a codespace it's refused. A folder dropped in is its path, typed where the cursor is. Laki AI takes images only;
 - `@` (at the start or after a space) finds a file of the project, the changed ones first, and puts its path in; `#` an
   open PR or issue of its repo (`#42 Fix cart total · PR`; an issue's row also says who is assigned and the PRs that
   close it, `issue · @ann · #45 draft`), by number or words, and puts its link in (a fork with `origin` and `upstream`:
@@ -1716,6 +1726,9 @@ file): a notification says it can't go to an agent: copy it into the project fir
 Allow card is up, drops do nothing.
 Laki's Dock icon has a menu too (right click, or a long click): *New Task…*, up to five agents waiting (a click shows that tab; never a private workspace in Recording mode), and *Quiet for an Hour* or *End Quiet*. Its recent items are the projects you opened: one there, or a folder opened with Laki, goes to that project's workspace you had open (a folder that isn't a project is added). Settings › General › *Menu bar icon* hides the mark. Its *Show state* (on) shapes the mark by how things stand: its outline when nothing runs, a dot under it while an agent works, filled when one needs you, a bar under it (and ! beside the count) when one is blocked by a plan limit or an error; hover it for the same in words. With *Turn timers* on (Settings › Layout), a
 working tab and its workspace show how long the turn has gone (`42s`, `12m`, `1h 5m`). Follow-ups queued with `laki send` show as `+n`.
+In the Reader, *Send* reads *Queue*, with a clock (*Goes after this turn*), while what you send would wait: a turn at
+work on an agent that can't take it mid-turn, a plan limit, a queue or sleep. Claude Code and Codex read a follow-up
+as they work, so there it stays *Send* (*Goes into this turn*).
 **The queue**: while a tab has follow-ups waiting, a strip under its terminal lists them (*Queued for claude · 2 · goes
 when this turn ends*): ✎ edits one in place (⌘⏎ saves, Esc cancels), ✕ removes it (with Undo), its handle drags it
 into another place; *Send now* stops the turn under way (Esc) and types the first; *Clear* drops them all.
@@ -1763,7 +1776,9 @@ and report through the laki skill (Settings › Agent skill) or MCP's `laki_prog
 *Terminals* or *Browsers* off: no button, and that project is in Projects' list). With labels on and more pages turned
 on than fit, the least used (To-dos, Calendar, then Flows, Specs, Board) go into a ⋯ *More* menu on the rail. A new
 install's rail is Projects, Schedule, Workflows, My Desk, Notes, Terminal and *More* (Board, Browser), Schedule red, My
-Desk lime and AI pink. Settings ›
+Desk lime and AI pink. *Hide the rail* (its right click, Settings › Appearance › Rail) gives its column to the page:
+the pointer at the window's left edge slides it out over the page, and it goes as the pointer leaves; the edge counts
+what needs you meanwhile, and the pin at its foot docks it again. Settings ›
 Appearance › Rail › *Its buttons* picks which show (the others go into ⋯ *More*) and, dragged, their order; a right
 click on a rail button gives its icon a color (a row of swatches; the first takes it off) or puts it into *More*, and *More*'s *Show them all on the rail* brings them back. Board and Schedule are pages
 over the list (only the rail stays); Video, Meme and Timer stay at the list's bottom, under its ⋯ (a video playing or a
@@ -2515,7 +2530,8 @@ through its connection. Not for a workflow's agent blocks (they have their own l
 all of them, or only the uncommitted ones) and on a Reader turn's card. Another agent reads the diff the same
 read-only way (Codex when the workspace runs Claude Code, else Claude Code; whichever is installed) and lists
 problems, each with how bad it is and its file and line (a click goes there). Tick the ones that matter and *Send*
-gives them to the workspace's agent, or *Copy* them; nothing goes on its own. One at a time per workspace; it shows
+gives them to the workspace's agent, or *Copy* them; nothing goes on its own. Settings › the project › Done check ›
+*Model* and *Effort* pick the reviewer's (*Agent's default* unless you pick; changing the reviewer clears them). One at a time per workspace; it shows
 in both places while it runs.
 
 ### Collision radar
@@ -3071,7 +3087,10 @@ title large at the top and small in the glass head once you scroll.
   it out); with two or more numbered, a tab at its plan limit restarts on the next numbered account that isn't at its
   own limit (its chat resumes there) and goes on with *continue*, instead of waiting for the reset; a workflow step
   waiting on it goes on with it. An account a tab hit the limit on is skipped until that resets; with none left, it
-  waits as before. ⌘K's *Switch Claude Code to …* and the plan limits' popup (*Use*) change the
+  waits as before. *Pause* on a numbered row takes it out for a while and keeps its number (*paused*); *Resume* puts it
+  back. A tab that stays at its limit says why on its row: *At its plan limit on Work until 14:00, and it doesn't switch:*
+  every other account is at its limit too (the first frees at …), the others are paused, no other account is in the
+  order, or the switch failed. ⌘K's *Switch Claude Code to …* and the plan limits' popup (*Use*) change the
   default too. The ring in the status bar shows each agent's default account; its popup lists them all. Each added
   account's badge (its two letters on its color, set beside it here) is on its tabs, its row in that popup, the
   *Restart on another account* menu and the new-workspace agent menu's profiles that use it. Removing one
@@ -3171,6 +3190,9 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   right click's *Open the file*) opens the file itself, `file://`, in your browser: your call, as its scripts then run
   as a local file and can read your other files.
 - *Phone pushes*: a webhook that gets a push when an agent waits for you (on) or finishes (off), with what it asks.
+  Settings › Notifications splits the wait into three rows, *Asks permission* (a tool to allow, a yes … no menu), *Asks
+  a question* (a choice, a plan, a secret, a form) and *Waits* (a turn that stopped for you), each with its own macOS
+  switch, phone switch and sound; unset, each is as *An agent waits for you* was.
   *Format*: ntfy (a topic's URL, e.g. `https://ntfy.sh/<a topic only you know>`, which the ntfy app subscribes to),
   Slack (an incoming webhook) or generic JSON (`{event,
   workspace, tab, agent, message, ts}`); Telegram is *Telegram*, below. Once per wait or turn; muted workspaces and tabs don't push. It goes to that

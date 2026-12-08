@@ -325,3 +325,12 @@
   `.settings-head` keep `--win-btns` (112px) at their right end. The bars are `.drag` already (the head moves the
   window), a double click on their empty room is `titleDbl` (main's `dblClickAction`: zoom off a Mac), and Chromium's
   frameless view keeps resizing at the edges. All of it under `.own-head`, which a Mac and a phone never get.
+
+Hide the rail (`settings.railAutoHide`): App.tsx sets `--rail-w` 0 (`--rail-real` its width, for the slide-out),
+and Chrome.tsx wraps the rail in `RailAuto`: a fixed strip at the window's left edge (`.rail-edge`, with what needs you
+counted) slides the rail out over the page on pointer enter or keyboard focus, back 400 ms after the pointer leaves;
+its pin (`.rail-auto-pin`) sets the setting back. The rail's right click has *Hide the rail* / *Keep the rail docked*.
+
+The Reader's Send reads *Queue* (a clock, *Goes after this turn*) when `types.ts sendQueues` says a send would wait, as
+core.ts `send` decides: an agent tab not idle, at a limit, with a queue or asleep, unless it's running, `steers`
+(the view's, API 275: claude and codex take a follow-up mid-turn) and nothing else holds it.

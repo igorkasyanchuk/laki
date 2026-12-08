@@ -5,6 +5,17 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Scheduled tasks: *Spread tasks due together by up to N min* starts tasks due at the same minute a few minutes apart, in the list's order, and the list says when each starts (*9:00, starts 9:04 (spread)*); a task marked important keeps its minute, and a new task's suggested times are on a random minute
+- Ask cards show the whole command an agent asks to run, its lines as written, and the folder it runs in, amber when that's outside the workspace; a command too long to show says *cut short*
+- PRs: *1 failing · 5 running* instead of *checks failing*, and a hover on the checks says how many passed, failed, run and were skipped
+- Auto fallback: *Pause* takes an account out of the order for a while, keeping its place, and a tab that stays at its plan limit says why it didn't switch
+- Second opinion: pick its model and effort (Settings › the project › Done check)
+- Reader: *Send* reads *Queue*, with a clock, while what you send would wait for the turn to end
+- Notifications: *An agent waits for you* is three rows, *Asks permission*, *Asks a question* and *Waits*, each with its own macOS, phone and sound
+- *Hide the rail* (its right click, Settings › Appearance): it slides out as the pointer reaches the window's left edge, with a pin to dock it again
+- ＋ › *Artifacts…* in a prompt box adds this workspace's artifacts (or another's) to the prompt; *Add to prompt* on an artifact's right click
+- A file too big to attach (over 25 MB) goes as its path when the agent is on this Mac
+
 - Frosted: the Reader sits under the tab bar in its own well, as the terminal, not under the bar's glass; the Terminal / Reader switch shows its pick again after you switch
 - Workflows: a run parked at a breakpoint or a step pushes to your phone, with *Continue*, *Step* and *Stop*
 - Scheduled tasks: a project's tasks due together can go 2, 3 or 5 minutes apart; a waiting row says what it's queued behind, and tasks due within 5 minutes of each other are marked *near*

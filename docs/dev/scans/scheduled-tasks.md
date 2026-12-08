@@ -141,3 +141,12 @@ others run after throws unless `dependents: 'off'` (the page asks; the CLI's `--
 `pausedWhy` and `pausedField: 'after'` (Fix, at its chip). The page shows them under that task (`under`, a step in:
 `.sched-deps`), *after done* / *after any*; the Calendar on that chain's first timed task's days (`afterOccurrences`,
 `untimed`).
+
+Spread (`settings.scheduleSpread`, minutes; unset or 0: off; AGENT_SETTINGS_NO): schedule.ts `spreadOf` groups the
+on tasks by their next due minute (not an extension's fetch, not one marked `important`) and starts the k-th of n
+`floor(k·N/n)` minutes on, in the list's order (state.schedules'), the first on its minute. `scheduleTick` reads it
+before the due ones move on and puts a later one in line (`inLine`, `notBefore` its start; `lineTick` starts it then,
+*spread (due 09:00)*, still under `scheduleAtOnce`); the view's `schedulesView` adds `starts` to each spread task, the
+page's *9:00, starts 9:04 (spread)*. `Schedule.important` (scheduleSet, a boolean): never spread. A new task's
+suggested times (Schedules.tsx `EXAMPLES`, `SAMPLES`) take one random minute per window. Tested in
+`test/schedule.test.ts` (*spread*).

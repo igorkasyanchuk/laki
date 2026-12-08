@@ -286,3 +286,14 @@ false), Approve, then GitHub and ⋯ (checks, files, *Close pull request…*) sq
   events*, a held run's *Run it* (`release`). T5: the *keeps its last* chip (`KEEPS`, emptyGone in its menu), a row's
   kept tag. T6: `.sched-paused` on top for a task off after failing, *Fix* (`fix`: its form, `spot` focusing the
   `data-field` of `pausedField`).
+
+Artifacts into a prompt: `artifactPick` (API 276, `artifact.pick`; refused to an agent, read-only, remote's answer)
+lists the workspace's artifacts, then other live workspaces' (no host, no private one in Recording mode), then kept
+ones of deleted workspaces (`keptList`), each group newest first, 400 at most. ArtPick.tsx' `ArtPicker` (search,
+ticks, *Add n*) opens from PromptInput's ＋ › *Artifacts…* (its `artifacts` prop: New workspace, NewWindow, the
+Reader's files button); the ticked ones go as chips when the box keeps files, else as paths. *Add to prompt* on an
+artifact's right click (PanelApis' `artMenu`, not a host's) and on a deleted workspace's file in Settings › Resources.
+
+A file too big to attach (PromptInput `keepFile`: over 25 MB, a picture over 20 MB) goes as its own path when the
+agent is on this Mac (`local`: no host or codespace; the bridge's `pathOf`), a `far` chip with its size; else it's
+refused as before.

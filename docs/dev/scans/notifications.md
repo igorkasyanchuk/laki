@@ -210,3 +210,9 @@ in `state.turnTimes[project\tprofile]` when 20 s or more, the newest 20. A `runn
 their median once 5 are kept. The tab's tooltip and the sidebar's peek card say *4 min · usually 6*; past twice it and
 5 minutes (`overUsual`) its timer turns the waiting color, nothing more (`longTurn` stays the only notice). Shells and
 agents without turn hooks have none.
+
+Three kinds of wait (`shared/ask.ts waitKind`): a tab's ask is `perm` (a tool's PermissionRequest but claude's
+AskUserQuestion and ExitPlanMode, or a yes … no menu), `ask` (any other menu, a plan, a secret, an MCP form) or `wait`
+(no ask; a hook's text with *permission* is `perm`). `settings.waitRows[kind]` `{ mac, sound }` (Settings ›
+Notifications' three rows) over `notifyOn.waiting` and `needsSound` in useDaemon.ts; the webhook's `waits[kind]` over
+its `waiting` in phone.ts (`rowOf`; a workflow's ask goes by `ask`). Unset, each row is as the old one.

@@ -41,3 +41,9 @@ drops it; an archived or gone workspace, a project's setting off or past its day
 answer }` sends *Earlier you asked: "…" My answer: …* to the tab (gone: its workspace's agent) as `send` with `whenIdle`
 and `steer`, then drops it; `{ id, dismiss }`; `{ project, days }` (0 off) is the project's setting. The user's alone
 (AGENT_NO); remote access's answer level takes Dismiss and one of its choices (main.ts' ANSWER), not your own words.
+
+A Bash ask's whole command and folder (`permOf`'s `bashOf`): `cmd`, the command as written when `what` (one line, 300
+characters) isn't all of it, 2,000 characters at most (`cut` past them); `cwd`, the hook's `cwd` as `nearPath` has it
+(`.` the workspace's root; only with a root, so in or out is known), `out` when it's outside the root. They ride in
+the view's `ask` (core's `{ ...menu, ...r.perm }`); Diff.tsx `AskCmd` draws them on Needs you and the Reader (amber
+`.ask-out`), the ask bar shows *outside this workspace* and the whole command in its tip.
