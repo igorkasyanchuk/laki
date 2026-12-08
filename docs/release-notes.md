@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Diffs: lock files and generated files (`linguist-generated` in `.gitattributes`) fold to one row with *Show*; *Show generated* opens them all
 - Diffs: *Hide whitespace* in Changes and Review (and ⌘K), kept per project: an indented block shows only its real change, a file of only whitespace changes says so
 - A deleted workspace takes its branch with it once it's merged (never one with work of its own); Settings › Resources › Disk lists the merged branches left from before, *Clean up merged…*
 - Webhooks: a new *Anything else* hook is *Signed only* unless you untick it, with a ready `curl` example that signs a request; an unsigned one says its key goes in every request

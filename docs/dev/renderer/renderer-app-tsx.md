@@ -27,6 +27,8 @@
     when that's all; test/walk.test.ts; `useHideSpace`: Hide whitespace, `laki.hideSpace` per project, ⌘K's item and the
     head's toggle through `laki-hide-space`, `spaceless` binds the PanelApi's diff calls to `noSpace` (files.ts `git diff -w`),
     `spaceOnly` a file in the list but not in the text, `useRevert`'s `noSpace` turns hunk and line Revert off;
+    `useGenerated`: files.ts `genMark`'s `gen` files folded (Review: as viewed ones are, with Show; Changes: out of Expand
+    all), `laki-show-generated` (⌘K) or the head's Show generated opens them, in memory;
     test/hunk.test.ts), `useMemo` on the
     diff's text, per window), `gated` around `ship`; the banner's *Update from <base>* (AppCtx `updateWs`, the status
     bar's ↓n merge: `wsUpdate`, its toast; meanwhile the sheet's buttons wait, then `load(true)`: the files and secret

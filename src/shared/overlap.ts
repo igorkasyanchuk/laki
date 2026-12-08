@@ -10,6 +10,14 @@ export type Collision = Overlap & { ws?: string; base?: string }
 
 // a lock file (core.ts' Done check and snapshot's, a conflict's hint: regenerate it, #C1)
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Gemfile\.lock|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|go\.sum|mix\.lock|Podfile\.lock|flake\.lock)$/
+// a changed file nobody reads line by line (the diff folds it: files.ts genMark): a lock file, or one whose
+// `git check-attr -z linguist-generated` answer (path NUL attribute NUL value NUL…) says set or true, Linguist's rule
+export function generatedOf(paths: string[], checkAttr: string): Set<string> {
+  const out = new Set(paths.filter(p => LOCKFILE.test(p)))
+  const f = checkAttr.split('\0')
+  for (let i = 0; i + 2 < f.length; i += 3) if (f[i + 1] === 'linguist-generated' && (f[i + 2] === 'set' || f[i + 2] === 'true')) out.add(f[i])
+  return out
+}
 // lockfiles and their kin: regenerated, not merged by hand
 export const RADAR_SKIP = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|Gemfile\.lock|poetry\.lock|uv\.lock|composer\.lock|go\.sum|Podfile\.lock|Package\.resolved|flake\.lock)$/
 

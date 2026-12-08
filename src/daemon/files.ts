@@ -10,7 +10,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { type Collision, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
+import { type Collision, generatedOf, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
 import { FILE_MAX } from '../shared/types.ts'
@@ -128,9 +128,17 @@ export async function diff(ref: string, uncommitted?: boolean, since?: string, n
     files.push({ path: f, add: d.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).length, del: 0, status: 'A' })
   }
   const MAX = 4 << 20
-  return { base: ws.base, from, files, diff: out.length > MAX ? out.slice(0, MAX) + CUT : out }
+  return { base: ws.base, from, files: await genMark(ws, files), diff: out.length > MAX ? out.slice(0, MAX) + CUT : out }
 }
 const CUT = '\n… (cut)'
+// the changed files' generated mark (gen: Changes and Review fold it; nothing else reads it): shared/overlap.ts
+// generatedOf, one git check-attr for all of them in the worktree; its failure (a folder gone, a host down): lock files only
+export async function genMark<T extends { path: string }>(ws: Workspace, files: T[]): Promise<(T & { gen?: true })[]> {
+  if (!files.length) return files
+  const said = await exec(ws, 'git', ['check-attr', '-z', 'linguist-generated', '--', ...files.map(f => f.path)], { timeout: 15000 }).then(r => r.stdout, () => '')
+  const gen = generatedOf(files.map(f => f.path), said)
+  return files.map(f => (gen.has(f.path) ? { ...f, gen: true as const } : f))
+}
 
 // ---------- Changes' base: another branch for a worktree's diff and later compares (its base deleted, or wrong)
 

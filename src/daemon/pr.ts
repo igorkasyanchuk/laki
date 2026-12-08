@@ -9,7 +9,7 @@ import { agentOf, type At, broadcast, busyShells, changed, exec, findProject, fi
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
-import { inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
+import { genMark, inside, MAX_TEXT, mergeCheck, mergeClean, scanStats, textOf } from './files.ts'
 import { ghRepo } from './codespace.ts'
 import { away, csRefresh, readHostCfgs } from './hosts.ts'
 import { phone } from './phone.ts'
@@ -1460,7 +1460,7 @@ export async function prDiff(ref: string) {
   const { stdout } = await exec(ws, 'gh', ['pr', 'diff', '--color=never', '--', pr.url], { timeout: 30000 }).catch(e => {
     throw new Error(ghSays(e, `PR #${pr.number}`))
   })
-  return { base: pr.base ?? 'its base', from: `PR #${pr.number}`, files: diffFiles(stdout), diff: stdout.length > 4 << 20 ? stdout.slice(0, 4 << 20) + '\n… (cut)' : stdout }
+  return { base: pr.base ?? 'its base', from: `PR #${pr.number}`, files: await genMark(ws, diffFiles(stdout)), diff: stdout.length > 4 << 20 ? stdout.slice(0, 4 << 20) + '\n… (cut)' : stdout }
 }
 
 // prFile: a text file as the PR's head commit has it (the full review's expand arrows on PR #n: this worktree needn't be

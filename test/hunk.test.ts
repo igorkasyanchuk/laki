@@ -304,3 +304,27 @@ test('Hide whitespace: an indented block shows only its real change; a whitespac
   assert.ok(!hidden.diff.includes('b/b.txt'), 'whitespace only: no text of its own')
   assert.ok(!(await rig.rpc('diff', { ws: ws.id, uncommitted: true, noSpace: true })).diff.includes('b/b.txt'), 'Uncommitted too')
 })
+
+// generated files (shared/overlap.ts generatedOf, files.ts genMark): Changes and Review fold them, nothing else changes
+test('generatedOf: lock files by name, and what check-attr says is set or true', async () => {
+  const { generatedOf } = await import('../src/shared/overlap.ts')
+  const paths = ['package-lock.json', 'web/yarn.lock', 'go.sum', 'src/api.gen.ts', 'src/b.ts', 'c.ts', 'd.ts', 'lock.json']
+  const said = ['src/api.gen.ts', 'linguist-generated', 'set', 'src/b.ts', 'linguist-generated', 'unspecified', 'c.ts', 'linguist-generated', 'true', 'd.ts', 'linguist-generated', 'false', ''].join('\0')
+  assert.deepEqual([...generatedOf(paths, said)].sort(), ['c.ts', 'go.sum', 'package-lock.json', 'src/api.gen.ts', 'web/yarn.lock'])
+  assert.deepEqual([...generatedOf(['a.ts'], '')], [], "check-attr's failure: none but lock files")
+})
+
+test('generated files: a .gitattributes line and a lock file marked gen in diff; numstat and the text as they are', async t => {
+  const rig = await world(t)
+  const ws = await setup(rig, { '.gitattributes': 'src/client/** linguist-generated\n', 'a.ts': 'a\n' })
+  const { mkdirSync } = await import('node:fs')
+  mkdirSync(join(ws.path, 'src/client'), { recursive: true })
+  writeFileSync(join(ws.path, 'src/client/api.ts'), 'export const x = 1\n')
+  writeFileSync(join(ws.path, 'package-lock.json'), '{}\n')
+  writeFileSync(join(ws.path, 'a.ts'), 'b\n')
+  gitIn(rig, ws, 'add', '-A')
+  gitIn(rig, ws, 'commit', '-qm', 'gen')
+  const d = await rig.rpc('diff', { ws: ws.id })
+  assert.deepEqual(d.files.map((f: any) => [f.path, !!f.gen, f.add]).sort(), [['a.ts', false, 1], ['package-lock.json', true, 1], ['src/client/api.ts', true, 1]])
+  assert.ok(d.diff.includes('b/src/client/api.ts') && d.diff.includes('b/package-lock.json'), 'their text still there: only the window folds them')
+})

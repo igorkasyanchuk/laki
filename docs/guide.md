@@ -727,6 +727,9 @@ selected workspace's PR is in the status bar.
   diffs*) reads the diff as `git diff -w`: an indented block shows only what really changed, a file whose changes are all
   whitespace reads *whitespace only* (a click opens it), and the files' +/- stay as git counts them. Reverting a hunk or
   picked lines is off meanwhile (its lines aren't the file's); a whole file's Revert and comments on lines still work.
+  Generated files, a lock file or one your `.gitattributes` marks `linguist-generated`, fold to their row with their
+  counts and *Show* (Changes' *Expand all* leaves them shut); *Show generated* in the head, or ⌘K's *Show generated files
+  in diffs*, opens them all. Ship, the secret check and the Done check still read every file.
   *Walk through* (Laki AI on: Settings › AI) puts the changes in 3 to 7 steps to read in order, each with a title and
   why it comes there, marking what to read with care (a migration, auth, a lockfile, deletes); what no step names is
   in a last *Everything else*, with any change too big for Laki AI to read (a lockfile, a generated file: it says how

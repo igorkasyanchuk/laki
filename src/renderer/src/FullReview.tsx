@@ -20,7 +20,7 @@ import { forGitHub, type ReviewNote } from '../../shared/reviewNotes'
 import { hunkKey, REST, risksOf, startOf, type Walk, walkDoc, walkSpoken } from '../../shared/walk'
 import { hush, utter } from './say'
 import { globTest } from '../../shared/widgetSchema'
-import { HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
+import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, SplitToggle, useSplit, type Annot, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, changeLine, CommentBox, CopyComment, DiffFind, useExpand, diffByFile, type DiffLine, Fold, Near, type FileDiff, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, RiskMark, sameLine, ScopeSeg, type Side, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems, webSub } from './Diff'
 import { ago, Avatar } from './Info'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Folded, Markdown } from './MarkdownView'
@@ -162,8 +162,11 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   const hashes = useMemo(() => new Map(files.map(f => [f.path, hash(byFile.get(f.path)?.hunks.join('\n') ?? f.status)])), [byFile, files])
   const hashOf = (p: string) => hashes.get(p) ?? ''
   const viewed = (p: string) => (gh.viewedOf(p) !== undefined ? gh.viewedOf(p) === 'VIEWED' : local[p] === hashOf(p))
-  const [flip, setFlip] = useState<Set<string>>(new Set()) // folded or not, against what Viewed says
-  const shown = (p: string) => viewed(p) === flip.has(p)
+  const [flip, setFlip] = useState<Set<string>>(new Set()) // folded or not, against what Viewed (or generated) says
+  const gn = useGenerated(files) // a generated file folds to its row with Show; Show generated opens them all
+  const folded = (p: string) => viewed(p) || gn.folds(p)
+  useEffect(() => setFlip(s => new Set([...s].filter(p => !gn.gens.has(p)))), [gn.all])
+  const shown = (p: string) => folded(p) === flip.has(p)
   // Unviewed: only the files not viewed yet (the filter's among them); one just marked stays a frame, then the next
   // takes its place
   const [only, setOnly] = useState(() => load(UNVIEWED, false))
@@ -174,7 +177,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
   const setShown = (ps: string[], open: boolean) =>
     setFlip(s => {
       const n = new Set(s)
-      for (const p of ps) viewed(p) === open ? n.add(p) : n.delete(p)
+      for (const p of ps) folded(p) === open ? n.add(p) : n.delete(p)
       return n
     })
   const mark = (ps: string[], on: boolean, at = here) => {
@@ -934,6 +937,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
               {nViewed} of {files.length} viewed{narrowed && ` · ${listed.length} shown`}
             </span>
             <HideTests h={ht} />
+            <ShowGenerated g={gn} />
             {listed.length > 0 && (
               <button type="button" className="link small" onClick={() => mark(listed.map(f => f.path), !listedViewed)} data-tip={narrowed ? `The ${listed.length} the filter shows` : 'Every file'}>
                 {listedViewed ? (narrowed ? 'Unmark these' : 'Unmark all') : narrowed ? `Mark ${listed.length} viewed` : 'Mark all viewed'}
@@ -1007,6 +1011,14 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
                   <span className={`st st-${f.status[0] === '?' ? 'A' : f.status[0]}`}>{f.status[0] === '?' ? 'A' : f.status[0]}</span>
                   <span className="sp-name">{f.path.includes('/') && <span className="sp-dir">{f.path.slice(0, f.path.lastIndexOf('/') + 1)}</span>}{f.path.slice(f.path.lastIndexOf('/') + 1)}</span>
                   {blaming && blameWhy(f.path) && <span className="muted small fr-why">{blameWhy(f.path)}</span>}
+                  {f.gen && !shown(f.path) && (
+                    <>
+                      <GenTag />
+                      <button type="button" className="link small" onClick={e => (e.stopPropagation(), setShown([f.path], true))}>
+                        Show
+                      </button>
+                    </>
+                  )}
                   {f.add !== undefined && !IMAGE.test(f.path) && (
                     <span className="mono small fr-counts">
                       <span className="add">+<Num value={f.add} /></span> <span className="del">−<Num value={f.del ?? 0} /></span>

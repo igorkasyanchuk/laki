@@ -17,7 +17,7 @@ import { phoneLong } from './phone.ts'
 import { widgetEvent } from './widgets.ts'
 import { dir } from './dir.ts'
 import { readJson, writeAtomic } from '../shared/conn.ts'
-import { diff, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
+import { diff, genMark, g as gHere, gStdin, inside, treeOf, turnDir } from './files.ts'
 import { chunked } from './ship.ts'
 import { chatRead, usageWs } from './meters.ts'
 import { aiOnce, hasKey, sysArgs } from './ai.ts'
@@ -392,7 +392,7 @@ export async function turnDiff(o: { ws?: string; tab?: string; n?: number; noSpa
   const ws = tab ? findWs(tab.workspace) : wsOf(o)
   const text = await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', ...(o.noSpace === true ? ['-w'] : []), t.before, t.after])
   const MAX = 4 << 20
-  return { base: tab ? `${tab.name}'s last turn` : kept!.rewind ? kept!.prompt! : `${kept!.name}'s turn ${kept!.n}`, from: t.before, files: t.files, diff: text.replace(/\n$/, '').slice(0, MAX), tab: tab?.id ?? kept!.tab, ...(kept && { n: kept.n }) }
+  return { base: tab ? `${tab.name}'s last turn` : kept!.rewind ? kept!.prompt! : `${kept!.name}'s turn ${kept!.n}`, from: t.before, files: await genMark(ws, t.files), diff: text.replace(/\n$/, '').slice(0, MAX), tab: tab?.id ?? kept!.tab, ...(kept && { n: kept.n }) }
 }
 
 // the worktree's files as they were before turn n. What's there now is kept first, as a turn of its own (its n comes
@@ -507,7 +507,7 @@ export async function reviewDiff(o: { ws?: unknown; noSpace?: boolean }) {
   const after = await treeOf(ws)
   const files = before === after ? [] : await filesOf(ws, before, after)
   const text = files.length ? await g(ws, ['diff', '--no-color', '--no-ext-diff', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', ...(o.noSpace === true ? ['-w'] : []), before, after]) : ''
-  return { base: 'what you reviewed', from: before, files, diff: text.replace(/\n$/, '').slice(0, 4 << 20), at: ws.reviewed.at }
+  return { base: 'what you reviewed', from: before, files: await genMark(ws, files), diff: text.replace(/\n$/, '').slice(0, 4 << 20), at: ws.reviewed.at }
 }
 
 // a workspace that's gone: its kept turns' refs out of its repo, then its list

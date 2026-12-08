@@ -160,6 +160,26 @@ export const SpaceOnly = ({ open }: { open: () => void }) => (
   </button>
 )
 const SPACE_TIP = "Off while whitespace is hidden: these lines aren't the file's as it is"
+// Generated files (files.ts genMark: a lock file, or .gitattributes' linguist-generated): Review folds each to its row
+// with Show, Changes' Expand all leaves them shut; one shown stays so in memory, the head's Show generated or ⌘K's item
+// (laki-show-generated) opens them all
+export function useGenerated(files: { path: string; gen?: true }[]) {
+  const [all, setAll] = useState(false)
+  useEffect(() => {
+    const f = () => setAll(true)
+    addEventListener('laki-show-generated', f)
+    return () => removeEventListener('laki-show-generated', f)
+  }, [])
+  const gens = useMemo(() => new Set(files.filter(f => f.gen).map(f => f.path)), [files])
+  return { all, setAll, gens, folds: (p: string) => !all && gens.has(p) }
+}
+export const ShowGenerated = ({ g }: { g: ReturnType<typeof useGenerated> }) =>
+  g.gens.size ? (
+    <button type="button" className={`link small sp-tests ${g.all ? 'on' : ''}`} aria-pressed={g.all} data-tip={g.all ? 'Fold generated files again' : `${g.gens.size} generated file${g.gens.size === 1 ? '' : 's'} folded (lock files, linguist-generated in .gitattributes): open them all`} onClick={() => g.setAll(!g.all)}>
+      {g.all ? 'Fold generated' : 'Show generated'}
+    </button>
+  ) : null
+export const GenTag = () => <span className="muted small" data-tip="A lock file, or one .gitattributes marks linguist-generated">generated</span>
 
 export function localStore(k: string, v?: string) {
   try {

@@ -11,7 +11,7 @@ import { highlight } from './highlight'
 import { PanelHandle } from './Panes'
 import { DiffOrMd, RenderedToggle, useRendered } from './MdDiff'
 import { Markdown, outlineItems } from './MarkdownView'
-import { HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
+import { GenTag, ShowGenerated, useGenerated, HideSpace, SpaceOnly, spaceless, spaceOnly, useHideSpace, HideTests, OnlyTests, useHideTests, Fold, Near, SplitToggle, useSplit, AnnotRows, annotClass, annotsOn, NO_ANNOTS, useAnnots, atHead, canPage, ChangeMap, CommentBox, DiffFind, diffByFile, useExpand, type DiffLine, DiffRows, IMAGE, ImageDiff, lineClass, localStore, NO_DIFF, parentOf, sameLine, type Scope, ScopeSeg, turnNext, sizeText, ThreadCard, threadKey, useGhViewed, useLoad, useRevert, useScope, useSuggestions, webItems } from './Diff'
 import type { Annotations, ChatHit, MergeMethod, TurnKept } from '../../shared/types'
 import type { NoteItem } from '../../daemon/notes'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
@@ -27,7 +27,7 @@ const CanvasTab = lazy(() => import('./Canvas').then(m => ({ default: m.CanvasTa
 export const ghIssueOf = (w: { issue?: { url: string }; prUrl?: string; prSaid?: boolean }) => (u => (u && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(issues|pull)\/\d+/.test(u) ? u : undefined))(w.issue?.url ?? (!w.prSaid ? w.prUrl : undefined))
 export type PanelTab = 'info' | 'files' | 'changes' | 'commits' | 'issue' | 'canvas' | 'review' | 'preview' | 'device' | 'side' | `ext:${string}` // ext: an extension placed in panel
 export type FileList = { files: string[]; changed: Record<string, string>; cut?: boolean; ignored?: string[] } // changed: M, A, D, R; ignored: what git ignores, asked for (a folder: one entry ending in /)
-export type Changes = { base: string; from?: string; files: { path: string; status: string; add?: number; del?: number }[]; diff: string } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
+export type Changes = { base: string; from?: string; files: { path: string; status: string; add?: number; del?: number; gen?: true /* generated: Diff.tsx useGenerated folds it */ }[]; diff: string } // from: what it was diffed against (a worktree's merge base with its base, else HEAD)
 export type Commit = { sha: string; short: string; author: string; at: number; subject: string; pushed: boolean }
 export type Commits = { base?: string; commits: Commit[]; more?: boolean } // base: a worktree's (none: a folder's own, what no remote has); more: past 200
 // at: an older daemon gives none; startLine: a range's first; side: its lines' (LEFT: the old file's); hunk: the diff the review saw
@@ -393,6 +393,8 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
   const split = sp.split
   const ht = useHideTests(project, d?.files ?? []) // Hide tests: kept for the project, Review's too
   const files = (d?.files ?? []).filter(ht.keep)
+  const gn = useGenerated(files) // generated files: out of Expand all; Show generated opens them
+  useEffect(() => setOpen(o => new Set(gn.all ? [...o, ...gn.gens] : [...o].filter(p => !gn.gens.has(p)))), [gn.all])
   // expand arrows (the full review's): the worktree's file, or the PR head's for the PR's diff
   const keys = useMemo(() => new Map([...byFile].map(([p, fd]) => [p, `${all}#${fd.hunks.join('\n')}`])), [byFile, all]) // once per diff: the arrows ask it often
   const annotsAll = useAnnots(wsApi)
@@ -421,6 +423,7 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
                 {f.path.slice(f.path.lastIndexOf('/') + 1)} {depth === undefined && <span className="muted sp-dir">{parentOf(f.path)}</span>}
               </span>
               {f.status[0] !== 'D' && canPage(api, f.path) && <IconButton icon="globe" title="View as page: the file as it is in the worktree now" onClick={e => (e.stopPropagation(), api.page!(f.path))} />}
+              {f.gen && <GenTag />}
               {!all && !inTurn && open.has(f.path) && <RenderedToggle path={f.path} r={rendered} />}
               {f.add !== undefined && !IMAGE.test(f.path) /* git counts no lines in an image */ && (
                 <span className="mono small">
@@ -520,11 +523,12 @@ function ChangesTab({ api: wsApi, ws, project, pr, linked, empty, worktree, turn
           </span>
         )}
         <HideTests h={ht} />
+        <ShowGenerated g={gn} />
         {files.length > 1 && <IconButton icon={tree ? 'list' : 'tree'} title={tree ? 'A list: every file with its folder' : 'A tree: the files by folder'} on={tree} onClick={() => pickTree(!tree)} />}
         {scope !== 'pr' && wsApi.noSpaceOk && <HideSpace h={hs} />}
         <SplitToggle s={sp} />
         {pr && <IconButton icon="github" title="Files changed, on GitHub" onClick={() => onOpen(`${pr.url}/files`)} />}
-        {files.some(f => open.has(f.path)) ? <IconButton icon="collapse" title="Collapse all" onClick={() => setOpen(new Set())} /> : <IconButton icon="expand" title={viewed ? 'Expand all but the viewed ones' : 'Expand all'} onClick={() => setOpen(new Set(files.filter(f => viewedOf(f.path) !== 'VIEWED').map(f => f.path)))} />}
+        {files.some(f => open.has(f.path)) ? <IconButton icon="collapse" title="Collapse all" onClick={() => setOpen(new Set())} /> : <IconButton icon="expand" title={viewed ? 'Expand all but the viewed ones' : 'Expand all'} onClick={() => setOpen(new Set(files.filter(f => viewedOf(f.path) !== 'VIEWED' && !gn.folds(f.path)).map(f => f.path)))} />}
         <IconButton icon="refresh" title="Refresh" onClick={reload} />
       </div>
       <div className="sp-body" ref={findAt} data-find>
