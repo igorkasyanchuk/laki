@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.85.0 · Dec 8, 2026
 
 - The workspace you pick has its PR status asked at once, not at the next check
 - The menu bar's Inbox: *Allow N safe* answers the plain permission asks at once (never a risky or an always-allow one), and a *Filter* with four cards or more
