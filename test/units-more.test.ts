@@ -7,7 +7,7 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, r
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_KEY_ENV, envAllowOf, envSplit, secretLooking } from '../src/shared/env.ts'
-import { abortAfter, copyTree, logLine, logTail, pingStep, readJson, rotateLog, writeAtomic } from '../src/shared/conn.ts'
+import { abortAfter, copyTree, logLine, logTail, pingStep, readJson, rotateLog, SHARED, writeAtomic } from '../src/shared/conn.ts'
 import { firstLoad, windowLoad } from '../scripts/size.ts'
 import { pickTests } from '../scripts/test-changed.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
@@ -671,10 +671,23 @@ test('R7: writeAtomic and readJson', t => {
   assert.deepEqual(readdirSync(join(d, 'data', 'notes')), ['a.json'], 'no temp file left')
   const sh = join(d, 'run.sh')
   writeFileSync(sh, 'echo 1', { mode: 0o755 })
-  writeAtomic(sh, 'echo 2')
-  assert.equal(statSync(sh).mode & 0o777, 0o755, 'its mode kept')
+  writeAtomic(sh, 'echo 2', SHARED)
+  assert.equal(statSync(sh).mode & 0o777, 0o755, "a file of the user's: its mode kept")
   symlinkSync(sh, join(d, 'link.sh'))
-  writeAtomic(join(d, 'link.sh'), 'echo 3')
+  writeAtomic(join(d, 'link.sh'), 'echo 3', SHARED)
+  // no mode: 0600 under a umask of 022 (Laki's own data), an existing wider one narrowed; SHARED's new one: 0644
+  const umask = process.umask(0o022)
+  try {
+    writeAtomic(join(d, 'days.json'), '{}')
+    assert.equal(statSync(join(d, 'days.json')).mode & 0o777, 0o600)
+    writeFileSync(join(d, 'old.json'), '{}', { mode: 0o644 })
+    writeAtomic(join(d, 'old.json'), '{}')
+    assert.equal(statSync(join(d, 'old.json')).mode & 0o777, 0o600)
+    writeAtomic(join(d, 'spec.md'), '# x', SHARED)
+    assert.equal(statSync(join(d, 'spec.md')).mode & 0o777, 0o644)
+  } finally {
+    process.umask(umask)
+  }
   assert.equal(readlinkSync(join(d, 'link.sh')), sh, 'the link stays')
   assert.equal(readFileSync(sh, 'utf8'), 'echo 3')
 

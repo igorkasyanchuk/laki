@@ -5,7 +5,7 @@ import './starterEnv.ts' // first: the starter's git and npm variables gone befo
 import { earlyHost } from './ptyEarly.ts' // second: the pty host starting beside the daemon's other modules as they load
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
 import { basename, join } from 'node:path'
@@ -2333,6 +2333,11 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
       closeSync(3)
     } catch {}
   log(`laki daemon on 127.0.0.1:${port} (pid ${process.pid}, data ${dir})`)
+  // writeAtomic's 0600 default (0.86): Laki's own files an older daemon left at the umask's 0644, narrowed once, quietly
+  for (const f of ['usage-days.json', 'skill-loads.json', 'tool-days.json', 'usage-today.json', 'usage-scan-v1.json', 'usage-hosts-v1.json', 'browser-gate.json', 'starts.json', ...(() => { try { return readdirSync(join(dir, 'widget-data'), { recursive: true }).map(n => join('widget-data', String(n))).filter(n => n.endsWith('.json')) } catch { return [] } })()])
+    try {
+      if (statSync(join(dir, f)).mode & 0o077) chmodSync(join(dir, f), 0o600)
+    } catch {}
   remoteMod.setDaemonPort(port)
   void tgMod.tgStart() // Settings › Telegram: its bot's name once, the long poll while it's paired
   // H4.5: idle, nobody looking: no client connected, or no agent running and either no window shown or the Mac away (its

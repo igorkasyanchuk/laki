@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { blocksToMarkdown, containerOf, diagramToText, layoutDiagram, liftDiagrams, normalizeDiagram, readmeBody, restoreBlocks, SEQ } from '../src/renderer/src/specmd.ts'
@@ -20,6 +20,7 @@ test('specs and brainstorms: on unless turned off, folders outside the repo, the
   assert.equal(s.slug, 'export-as-csv')
   assert.equal(s.path, join(rig.data, 'plans', p.id, 'specs', 'export-as-csv'))
   assert.match(readFileSync(join(s.path, 'README.md'), 'utf8'), /^# Export as CSV!\n\n## Goal\n[\s\S]*- \[ \] /)
+  assert.equal(statSync(join(s.path, 'README.md')).mode & 0o777, 0o644, "the user's to share: not writeAtomic's 0600")
   assert.equal(readFileSync(join((await rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'Blank' })).path, 'README.md'), 'utf8'), '# Blank\n\n', 'no template: empty')
   assert.equal((await rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'Export as CSV' })).slug, 'export-as-csv-2', 'never a folder that’s there')
   const b = await rig.rpc('planNew', { project: p.id, kind: 'brainstorm', title: 'Login ideas', text: 'Magic links?' })

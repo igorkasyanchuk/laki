@@ -4,7 +4,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { writeAtomic } from '../shared/conn.ts'
+import { SHARED, writeAtomic } from '../shared/conn.ts'
 import type { ArtPick, KeptArts, Link, Tab } from '../shared/types.ts'
 import { changed, findWs, KEPT_META, keptRoot, openPath, type Runtime, state, wsLog } from './core.ts'
 
@@ -30,7 +30,7 @@ const readLinks = async (dir: string): Promise<Kept[]> => {
     return []
   }
 }
-const writeLinks = (dir: string, ls: Kept[]) => writeAtomic(join(dir, LINKS), `${JSON.stringify(ls, null, 1)}\n`)
+const writeLinks = (dir: string, ls: Kept[]) => writeAtomic(join(dir, LINKS), `${JSON.stringify(ls, null, 1)}\n`, SHARED) // a storage folder's: the user's
 // the view's: newest first, each with a key of its own (path: link:<url>, the gallery's and Info's)
 const viewOf = (ls: Kept[]): Link[] => ls.map(l => ({ path: `link:${l.url}`, url: l.url, title: l.title, at: l.at })).sort((a, b) => b.at - a.at)
 // the files under dir (relative paths), hidden files and folders left out

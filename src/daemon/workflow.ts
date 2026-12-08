@@ -30,7 +30,7 @@ import { linkAdd } from './artifacts.ts'
 import { flowAsk, flowBreakPush, flowPhone } from './phone.ts'
 import { aiComplete, aiDecide } from './ai.ts'
 import { eventHooks, eventWs, HOPS_MAX, widgetEvent, widgetUse } from './widgets.ts'
-import { abortAfter, copyTree, move, readCapped, readJson, writeAtomic } from '../shared/conn.ts'
+import { abortAfter, copyTree, move, readCapped, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { chatCost, chatCostBefore } from './meters.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
@@ -275,7 +275,7 @@ export function flowSave(o: Ref & { text: string; by?: 'agent' | 'ai' }): Workfl
   const agent = o.by === 'agent' || (o.by === 'ai' && !(old !== undefined && !byAgent(k) && (source !== 'project' || state.flowTrust?.[k] === textHash(old)) && settingsOnly(old, text)))
   mkdirSync(f.d, { recursive: true })
   keepOld(histOf({ ...o, project: f.project }), f.path, text)
-  writeAtomic(f.path, text) // R7: whole or not at all
+  writeAtomic(f.path, text, SHARED) // R7: whole or not at all; the user's file (a project's is in its repo)
   markAgent(k, agent)
   if (!agent) trust(source, o.id, f.project, text) // saved in the editor: you've read it; Laki AI's settings only: as it was
   flowFiles.at = Date.now()

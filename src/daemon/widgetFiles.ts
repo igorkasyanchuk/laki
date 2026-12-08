@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { basename, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { needsSample } from '../shared/widgetSchema.ts'
-import { copyTree, move, readJson, writeAtomic } from '../shared/conn.ts'
+import { copyTree, move, readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { agents, AI_MAY, find, kvPath, termsStop, type Manifest, pathOf, readStore, refetch, repoSays, running, scanWidgets, secretsOf, setSecrets, stopAgents, storePath, widgetHome, widgets, widgetsView, wLog, writeStore } from './widgets.ts'
 import { filesHash, hashes, runsOf } from './widgetTrust.ts'
 import { fixturesOf } from './widgetDev.ts'
@@ -68,7 +68,7 @@ export function widgetFileSave(o: { id: string; path: string; text: string; was?
     if (o.path === 'widget.json' && (!j || typeof j !== 'object' || Array.isArray(j))) throw new Error('widget.json: an object')
   }
   if (w.dir === join(widgetHome(), w.id)) snapshot(w.id, w.dir)
-  writeAtomic(p, o.text) // R7: whole or not at all, its mode kept
+  writeAtomic(p, o.text, SHARED) // R7: whole or not at all, its mode kept (an extension's files are the user's)
   wLog(w, `edited by hand: ${o.path}`)
   if (!w.dev) {
     scanWidgets()

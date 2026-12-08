@@ -7,7 +7,7 @@
 // ponytail: a removed project's plans stay in <data>/plans (they're the user's documents); a project added again with
 // the same id finds them
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs'
-import { readJson, writeAtomic } from '../shared/conn.ts'
+import { readJson, SHARED, writeAtomic } from '../shared/conn.ts' // SHARED: a spec's folder is the user's (opened, sent, committed outside Laki): 0644
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { PLAN_KINDS, type Plan, type PlanFile, type PlanKind, specsOn } from '../shared/types.ts'
 import { findProject, save, slug, state } from './core.ts'
@@ -127,7 +127,7 @@ export function planNew(o: { project: string; kind: PlanKind; title?: string; te
   let s = base
   for (let n = 2; existsSync(folderOf({ ...o, slug: s }, true)); n++) s = `${base}-${n}`
   const folder = folderOf({ ...o, slug: s }, true)
-  writeAtomic(join(folder, 'README.md'), `# ${title}\n\n${typeof o.text === 'string' && o.text.trim() ? `${o.text.trim()}\n` : ''}`)
+  writeAtomic(join(folder, 'README.md'), `# ${title}\n\n${typeof o.text === 'string' && o.text.trim() ? `${o.text.trim()}\n` : ''}`, SHARED)
   return planOf(findProject(o.project).id, o.kind, s, folder)
 }
 
@@ -153,8 +153,8 @@ export function planSave(o: Ref & { title?: string; blocks: unknown[]; markdown?
   const readme = join(folder, 'README.md')
   if (typeof o.seen === 'number' && mtime(readme) > o.seen) throw new Error('README.md changed outside the editor')
   const title = cleanTitle(o.title) || o.slug
-  writeAtomic(join(folder, 'spec.json'), JSON.stringify({ title, blocks: o.blocks }))
-  writeAtomic(readme, `# ${title}\n\n${String(o.markdown ?? '').trim()}\n`)
+  writeAtomic(join(folder, 'spec.json'), JSON.stringify({ title, blocks: o.blocks }), SHARED)
+  writeAtomic(readme, `# ${title}\n\n${String(o.markdown ?? '').trim()}\n`, SHARED)
   if (!o.keepUndo) rmSync(join(folder, '.undo.json'), { force: true })
   return { ...planOf(findProject(o.project).id, o.kind, o.slug, folder), readmeAt: mtime(readme) }
 }
@@ -179,8 +179,8 @@ export function planEdit(o: Ref & { edits?: { find: string; replace: string }[];
   if (Buffer.byteLength(next) > MAX_WRITE) throw new Error('over 2 MB')
   if (next === md) return { changed: false, folder }
   const undo = join(folder, '.undo.json')
-  if (!existsSync(undo)) writeAtomic(undo, JSON.stringify({ doc: docOf(folder), markdown: md })) // several edits in a row: back to before the first
-  writeAtomic(readme, next)
+  if (!existsSync(undo)) writeAtomic(undo, JSON.stringify({ doc: docOf(folder), markdown: md }), SHARED) // several edits in a row: back to before the first
+  writeAtomic(readme, next, SHARED)
   const newer = new Date(Math.max(Date.now(), mtime(join(folder, 'spec.json')) + 1500)) // past planGet's outside, whenever the editor last saved
   utimesSync(readme, newer, newer)
   return { changed: true, folder }
@@ -192,9 +192,9 @@ export function planUndo(o: Ref) {
   const folder = folderOf(o)
   const was = readJson(join(folder, '.undo.json'))
   if (!was || typeof was.markdown !== 'string') throw new Error('nothing to undo')
-  if (was.doc) writeAtomic(join(folder, 'spec.json'), JSON.stringify(was.doc))
+  if (was.doc) writeAtomic(join(folder, 'spec.json'), JSON.stringify(was.doc), SHARED)
   else rmSync(join(folder, 'spec.json'), { force: true })
-  writeAtomic(join(folder, 'README.md'), was.markdown)
+  writeAtomic(join(folder, 'README.md'), was.markdown, SHARED)
   rmSync(join(folder, '.undo.json'), { force: true })
   return planGet(o)
 }
@@ -226,7 +226,7 @@ export function planUpload(o: Ref & { name: string; data: string }) {
   const folder = folderOf(o)
   const name = String(o.name ?? '').replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(-80) || 'file'
   const path = `files/${Date.now().toString(36)}-${name}`
-  writeAtomic(inside(folder, path), Buffer.from(String(o.data ?? ''), 'base64'))
+  writeAtomic(inside(folder, path), Buffer.from(String(o.data ?? ''), 'base64'), SHARED)
   return { path }
 }
 
@@ -241,7 +241,7 @@ export function planWrite(o: Ref & { path: string; text: string }) {
   if (!WRITABLE.includes(extname(rel).toLowerCase())) throw new Error(`${rel}: only ${WRITABLE.join(' ')} files`)
   const text = String(o.text ?? '')
   if (Buffer.byteLength(text) > MAX_WRITE) throw new Error('over 2 MB')
-  writeAtomic(abs, text)
+  writeAtomic(abs, text, SHARED)
   return { path: rel, folder }
 }
 

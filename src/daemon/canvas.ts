@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { writeAtomic } from '../shared/conn.ts'
+import { SHARED, writeAtomic } from '../shared/conn.ts'
 import { viewportOf } from '../shared/types.ts'
 import { scanArtifacts } from './artifacts.ts'
 import { browse, findWs, storageOf, wsLog } from './core.ts'
@@ -45,7 +45,7 @@ async function layout(dir: string): Promise<Frame[]> {
     return []
   }
 }
-const save = (dir: string, frames: Frame[]) => writeAtomic(join(dir, 'canvas.json'), `${JSON.stringify({ frames }, null, 1)}\n`)
+const save = (dir: string, frames: Frame[]) => writeAtomic(join(dir, 'canvas.json'), `${JSON.stringify({ frames }, null, 1)}\n`, SHARED) // a storage folder's: the user's and their agents'
 // one write at a time per workspace: two puts at once would each lay out from the same old canvas.json
 const queue = new Map<string, Promise<unknown>>()
 const serial = <T>(ws: string, f: () => Promise<T>): Promise<T> => {

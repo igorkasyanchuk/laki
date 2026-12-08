@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
-import { readJson, writeAtomic } from '../shared/conn.ts'
+import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
 import { type Collision, generatedOf, overlaps, RADAR_SKIP, type Ranges, rangesOf } from '../shared/overlap.ts'
 import { importPath, importsIn, type SplitFile, splitPlan as planOf } from '../shared/split.ts'
 import type { Blame, Broken, Conflict, Stat, Workspace } from '../shared/types.ts'
@@ -1203,7 +1203,7 @@ export async function fileWrite(o: { ws: string; path: string; text: string; was
   // there: inside() only read the path, so the shell checks where it leads (pwd -P: its folders' links followed; the
   // file itself no link), as realpath does here
   if (ws.host) await sshIn(ws.host, `r=$(cd ${q(ws.path)} && pwd -P) && d=$(cd ${q(dirname(abs))} && pwd -P) && f="$d"/${q(basename(abs))} && case "$f" in "$r"/*) [ -f "$f" ] && [ ! -L "$f" ] ;; *) false ;; esac || { echo ${q(`${o.path}: not a file inside the workspace`)} >&2; exit 3; }; cat > "$f"`, o.text)
-  else writeAtomic(abs, o.text) // R7: whole or not at all, its mode kept
+  else writeAtomic(abs, o.text, SHARED) // R7: whole or not at all, its mode kept (a workspace's file)
   return { size: Buffer.byteLength(o.text) }
 }
 
