@@ -196,7 +196,7 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
                   <button type="button" className="link small" aria-expanded={!!shown[s.name]} data-tip="What it printed to stderr, its last 200 lines, secrets masked" onClick={() => (shown[s.name] ? setShown(({ [s.name]: _, ...o }) => o) : void logs(s.name).then(l => setShown(o => ({ ...o, [s.name]: l })), (e: Error) => setShown(o => ({ ...o, [s.name]: e.message }))))}>
                     Logs
                   </button>
-                  <button type="button" className="link small" data-tip="Stops its process and starts it again: a call running now gets an error" onClick={() => void share!.restart(s.name).then(() => share!.stats().then(setSt), (e: Error) => setShown(o => ({ ...o, [s.name]: e.message })))}>
+                  <button type="button" className="link small" data-tip="Stops its process and starts it again: a call running now gets an error" onClick={() => void share!.restart(s.name).then(() => share!.stats().then(setSt, () => {}), (e: Error) => setShown(o => ({ ...o, [s.name]: e.message })))}>
                     Restart
                   </button>
                 </div>

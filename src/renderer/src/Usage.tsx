@@ -456,13 +456,13 @@ function PrCostSection({ load, first, last, v }: { load: (first: string, last: s
 // Models (P22): each project's agents and models by what Laki saw them get done in the page's days: Done checks passed on
 // the first try, the retries they took, merged PRs and the middle one's cost (shared/scores.ts); a column's head sorts by it
 type ScoreKey = keyof Pick<ModelScore, 'project' | 'model' | 'runs' | 'first' | 'retries' | 'merged' | 'cost'>
-const SCORE_COLS: [ScoreKey, string, string?][] = [['project', 'Project'], ['model', 'Model'], ['runs', 'Checks', 'Done checks that ended: passed, or over after 3 failures in a row'], ['first', 'First try', 'Passed on its first run'], ['retries', 'Retries', 'Failures sent back before it passed, on average'], ['merged', 'Merged', 'PRs merged'], ['cost', 'A merged PR', "The middle one's cost: its workspace's, every model's"]]
+const SCORE_COLS: [ScoreKey, string, string?][] = [['project', 'Project'], ['model', 'Model'], ['runs', 'Checks', 'Done checks that ended: passed, or over after 3 failures in a row'], ['first', 'First try', 'Passed on its first run'], ['retries', 'Retries', 'Failures sent back to the agent per check, on average'], ['merged', 'Merged', 'PRs merged'], ['cost', 'A merged PR', "The middle one's cost: its workspace's, every model's"]]
 function ModelScores({ rows }: { rows: ScoreDay[] }) {
   const [sort, setSort] = useState<{ key: ScoreKey; up: boolean }>({ key: 'runs', up: false })
   const list = scoresOf(rows)
   if (!list.length) return null
-  const val = (s: ModelScore) => s[sort.key] ?? -1 // none (no checks, no price): last
-  list.sort((a, b) => (x => (sort.up ? x : -x))((([x, y]) => (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y)))([val(a), val(b)])) || b.runs - a.runs)
+  const by = ([x, y]: (string | number | undefined)[]) => (x === undefined || y === undefined ? 0 : (sort.up ? 1 : -1) * (typeof x === 'string' ? x.localeCompare(String(y)) : x - Number(y)))
+  list.sort((a, b) => Number(a[sort.key] === undefined) - Number(b[sort.key] === undefined) || by([a[sort.key], b[sort.key]]) || b.runs - a.runs) // none (no checks, no price): last, either way
   return (
     <section className="usage-where">
       <h3>Models</h3>

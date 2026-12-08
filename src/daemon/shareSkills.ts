@@ -4,7 +4,7 @@
 // (core.ts agentCmd). Codex and Grok take no skill from outside their own folders for one session: an index of them
 // (sharedIndex) goes in the tab's 0600 note file, and the wrapper sandbox lets them read those folders (wrapBox.ts).
 // Antigravity, Cursor and Copilot share theirs but get none; OpenCode reads ~/.claude/skills itself.
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { dir } from './dir.ts'
@@ -52,8 +52,9 @@ export const shareOn = () => state.settings?.shareSkills === true
 // path: what the wrapper lets it read); one gone or unreadable meanwhile: left out
 export function sharedIndex(agent: string): string {
   const head = (f: string) => {
-    const fd = openSync(f, 'r')
+    const fd = openSync(f, constants.O_RDONLY | constants.O_NONBLOCK) // a FIFO named SKILL.md never holds the daemon
     try {
+      if (!fstatSync(fd).isFile()) throw new Error('not a file')
       const buf = Buffer.alloc(64 << 10)
       return buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString('utf8')
     } finally {
