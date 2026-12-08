@@ -342,7 +342,7 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
   const now = Date.now()
   if (bg && now - limitedAt < LIMITED) return Promise.resolve()
   void csRefresh()
-  for (const m of [scanFails, requiredAt]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
+  for (const m of [scanFails, requiredAt, scannedAt]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
   // workspaces in parallel: each gh call may take seconds
   const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id) ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()
@@ -360,14 +360,15 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
 // one workspace's scan at a time: the timer's scan and a pick's (prScanWs) share the one running, so autoPR never sends twice
 const scanning = new Map<string, Promise<void>>()
 const scannedAt = new Map<string, number>()
-const scanOne = (ws: Workspace) => scanning.get(ws.id) ?? (p => (scanning.set(ws.id, p), p))(scanPR(ws).finally(() => (scanning.delete(ws.id), scannedAt.set(ws.id, Date.now()))))
+// (a scan that throws is logged: one rejected would leave scanPRs' prScan set, and no PR scanned again)
+const scanOne = (ws: Workspace) => scanning.get(ws.id) ?? (p => (scanning.set(ws.id, p), p))(scanPR(ws).catch(e => wsLog(ws, `PR scan: ${firstLine(e)}`)).finally(() => (scanning.delete(ws.id), scannedAt.set(ws.id, Date.now()))))
 // the workspace you pick in the app (prRefresh { ws }): its PR asked now, out of the timer's turn and its quiet wait,
-// unless it was within PICK_FRESH. ponytail: the quota isn't asked, one gh call per pick
+// unless it was within PICK_FRESH, or gh said rate limit (LIMITED) or the quota is low (quotaLow's last answer)
 const PICK_FRESH = Number(process.env.LAKI_PR_PICK_MS) || 15000 // tests: shorter
 export async function prScanWs(id: string) {
   const ws = findWs(id)
   const now = Date.now()
-  if (safeOn() || !(prs.has(ws.id) || ws.prUrl) || ws.archived || projectArchived(ws.project) || away(ws) || !(ws.host || existsSync(ws.path)) || now - (scannedAt.get(ws.id) ?? 0) < PICK_FRESH) return { scanned: false }
+  if (safeOn() || !(prs.has(ws.id) || ws.prUrl) || ws.archived || projectArchived(ws.project) || away(ws) || !(ws.host || existsSync(ws.path)) || now - (scannedAt.get(ws.id) ?? 0) < PICK_FRESH || now - limitedAt < LIMITED || now < quota.low) return { scanned: false }
   await scanOne(ws)
   return { scanned: true }
 }
