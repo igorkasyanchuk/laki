@@ -315,7 +315,7 @@
     effect on the selected workspace sets the kind (`lastIn`: each kind's last, where `railTo` goes back); below `.rail-sep`,
     `railPins` (`pinButton`: `initials` in the workspace's color, a terminal's or browser's icon, `needsYou`'s count; never lit, its kind's button is; a
     right click is `wsMenu`); `moveWs`
-    keeps to the list; `SideHandle` `at`. Its settings: `railLabels` (off:
+    keeps to the list; `SideHandle` `at`. Its settings: `railLabels` (off, the default:
     `data-bare`, icons only, `railW` 52), `railShells` and `railBrowsers` (off: `railOf` makes that kind `projects`, no
     button, its project in Projects' list; `rawKind` still gives a pin its icon and leaves out *Run ›*). With words, past
     `RAIL_FIT` buttons above the pins, `RAIL_MORE`'s (todos, calendar, workflows, specs, board: the least used first; the default

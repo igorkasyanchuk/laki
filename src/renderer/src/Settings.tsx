@@ -360,7 +360,7 @@ export type AppSettings = Paint & {
   progress?: boolean // LAKI_PROGRESS=1 for agents: their laki progress on the tab
   progressAt?: 'tab' | 'sidebar' | 'both' // where that percent shows (unset: tab)
   progressLook?: 'pct' | 'bar' | 'both' // in the sidebar: the percent, a filling line, or both (unset: pct)
-  railLabels?: boolean // the rail's words under its icons (unset: on)
+  railLabels?: boolean // the rail's words under its icons (unset: off)
   railAutoHide?: boolean // Hide the rail: shown as the pointer reaches the window's left edge
   railShells?: boolean // the rail's Terminal (unset: on)
   railBrowsers?: boolean // the rail's Browser (unset: on)
@@ -2475,7 +2475,7 @@ export function SettingsPage(p: {
                 <Switch className="switch-row" on={s.railAutoHide === true} onChange={v => set({ railAutoHide: v })}>
                   <Says title="Hide the rail" hint="Its column goes to the page. The pointer at the window's left edge slides it out over the page, as the Dock does; what needs you is counted on the edge meanwhile" />
                 </Switch>
-                <Switch className="switch-row" on={s.railLabels !== false} onChange={v => set({ railLabels: v })}>
+                <Switch className="switch-row" on={s.railLabels === true} onChange={v => set({ railLabels: v })}>
                   <Says title="Labels" hint="Words under the rail's icons: Projects, Board, Schedule, Terminal, Browser, Settings; off: icons only, and a narrower rail" />
                 </Switch>
               </Group>

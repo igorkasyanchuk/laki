@@ -1679,7 +1679,7 @@ export function App() {
   }, [])
   // a rail of kinds (Slack's) beside a list of the one picked; a phone keeps the one drawer
   const rail = !narrow && !bare
-  const railWords = settings.railLabels !== false // its own setting: words under its icons, or icons only (narrower)
+  const railWords = settings.railLabels === true // its own setting (unset: off): words under its icons, or icons only (narrower)
   const railW = railWords ? 68 : 52
   const railIn = rail && settings.railAutoHide !== true // Hide the rail: over the page, out of the layout (Chrome.tsx RailAuto)
   const sideKind: RailKind = rail ? railKind : 'projects' // a phone's drawer, or no rail: one width

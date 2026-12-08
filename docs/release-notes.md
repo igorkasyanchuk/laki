@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The rail shows icons only to start, narrower; Settings › Layout › Rail › *Labels* brings the words back
 - Dialogs are the system's own: the window behind can't be clicked or tabbed into while one is open, and screen readers know it
 - An HTML artifact's *Open in the browser* opens the file itself (asked once per file), not a page on a local port
 - A picture's hover card in a terminal stays 1.5 s after the pointer leaves its link (and a moment after it leaves the card): time to reach its ⤢

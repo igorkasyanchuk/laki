@@ -1785,7 +1785,7 @@ and report through the laki skill (Settings › Agent skill) or MCP's `laki_prog
 
 **The rail**, like Slack's: a narrow rail on the left with *Projects*, *Board*, *Schedule* (a red dot: a run failed),
 *Specs*, *Flows*, *My Desk*, *Terminal* and *Browser*, the kinds each with a count of their tabs that need you (or a dot while one works), and
-*AI* (when it's on) over *Settings* at its bottom (Settings › Layout › Rail › *Labels* off: icons only and a narrower rail;
+*AI* (when it's on) over *Settings* at its bottom (icons only and a narrow rail to start: Settings › Layout › Rail › *Labels* puts the words under them;
 *Terminals* or *Browsers* off: no button, and that project is in Projects' list). With labels on and more pages turned
 on than fit, the least used (To-dos, Calendar, then Flows, Specs, Board) go into a ⋯ *More* menu on the rail. A new
 install's rail is Projects, Schedule, Workflows, My Desk, Notes, Terminal and *More* (Board, Browser), Schedule red, My
