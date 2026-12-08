@@ -9,7 +9,7 @@
     Reader switch and the extensions' strip stay their own), `collapseOf` folds groups from the right into ⋯ by the bar's width (one
     ResizeObserver); a hidden or folded button's `BTN[id].item` is in ⋯. ⋯ and Run are fixed, never items.
     `ToolbarSheet.tsx` (Dialog `toolbar`, `laki://toolbar`, main's View › Customize Toolbar…, the bar's right click,
-    Settings › Appearance) saves each change. The tabs over the terminals are in `.tab-list` (flex 1, `overflow: clip`):
+    Settings › Appearance) saves each change. The tabs over the terminals are in `.tab-list` (flex 1, `overflow: clip`; empty, with no workspace open: hidden, its room kept):
     `fitTabs` (each `--tab-min`, the selected one always shown, the rest behind `.tab-more`'s +n, its menu, its mark the
     hidden ones' `rollup`); a strip beside the terminals scrolls as before. Tested in `test/units-more.test.ts`; `npm run
     test:ui`'s `tab-overflow`.

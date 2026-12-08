@@ -9,7 +9,9 @@ over a terminal's canvas (WebGL under a backdrop-filter repaints every frame).
 
 styles.css: `.settings-page` (ui.tsx `Page` and Settings) is `timeline-scope: --page`; its scroller (`> .page-body`, Settings'
 `.settings-body > .settings-main`) is `scroll-timeline: --page block`. Inside `@supports (animation-timeline: scroll())`,
-over `animation-range: 0 60px`: `page-head` (`--edge-o` 0 to 1: the head's `.edge-blur` coming in). The title is
+over `animation-range: 0 60px`: `page-head` (`--edge-o` 0 to 1: the head's `.edge-blur` coming in). The head's own
+`--edge-o` is 0 there: a page too short to scroll (New workspace) has an inactive timeline, so no animation applies, and
+`@property`'s initial 1 drew the band at full, square over the main area's corner. The title is
 one size on every page (a large one that shrank, `page-title`, showed only where the page's body scrolls: Schedule and
 Settings, not Board: gone). Motion: None and Reduce motion: the glass head always. Settings'
 scroll-edge fade (`mask-image`) is off, this replaces it. Only one scroller per page names `--page` (two would make the
