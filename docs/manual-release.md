@@ -111,7 +111,8 @@ version's notes.
 1. Write what changed under `## Next` in [docs/release-notes.md](release-notes.md). The script refuses to run without
    it: it becomes the version's heading, the GitHub release's text and Settings › Release notes.
 2. Quit Laki.app (⌘Q). Its daemon and your agents keep running; the smoke test opens the packaged app, and a running
-   Laki holds the single-instance lock.
+   Laki holds the single-instance lock. The script keeps the Mac awake (`caffeinate -dimsu`) but can't stop a lock of
+   yours: a locked screen hides the notary credentials, so leave it unlocked until the notarization is done.
 3. Start Docker Desktop (the Linux builds; or `--skip=linux-arm64,linux-x64`). Run it from the main checkout on a
    clean, up-to-date `main`:
    ```bash

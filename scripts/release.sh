@@ -214,6 +214,15 @@ case $BUMP in # npm version's words or a version; anything else is a typo, caugh
   major | minor | patch | premajor | preminor | prepatch | prerelease | [0-9]*.[0-9]*.[0-9]*) ;;
   *) die "not a version or a bump: $BUMP (--help)" ;;
 esac
+# a release takes an hour or more: a Mac that sleeps meanwhile hides the notary credentials (Keychain) and the
+# notarization fails late. A build's run (not upload, publish, tidy, tap or cask: quick ones, dispatched above) goes on
+# under caffeinate, started once (LAKI_CAFFEINATED=1), macOS only. ponytail: no caffeinate stops a lock of yours (⌃⌘Q)
+awake() {
+  [ "$(uname)" = Darwin ] && [ "${LAKI_CAFFEINATED:-}" != 1 ] || return 0
+  echo "Under caffeinate -dimsu: the Mac stays awake until the release ends"
+  exec caffeinate -dimsu env LAKI_CAFFEINATED=1 bash "$ROOT/scripts/release.sh" "$@"
+}
+awake "$@"
 want() { case ",$SKIP," in *",$1,"*) return 1 ;; esac; }
 for s in ${SKIP//,/ }; do case $s in mac-arm64 | mac-x64 | linux-arm64 | linux-x64) ;; *) die "--skip: no $s (mac-arm64, mac-x64, linux-arm64, linux-x64)" ;; esac; done
 want mac-arm64 || want mac-x64 || want linux-arm64 || want linux-x64 || die "--skip leaves nothing to build"
@@ -405,6 +414,10 @@ if [ ${#MAC[@]} -gt 0 ]; then
     rm -f "$SHEET_LOG"
   fi
   linuxStart # Docker beside the signing and Apple's notarization
+  if [ $ADHOC = 0 ]; then # asked at the preflight too, an hour of tests and builds ago: a locked screen hides them since
+    xcrun notarytool history --keychain-profile "$PROFILE" > /dev/null 2>&1 ||
+      die "the notary credentials are not readable now (a locked screen hides them): unlock the Mac and run npm run release again"
+  fi
   npx electron-builder --mac dmg zip "${MAC[@]}" "${SIGN[@]}" --publish never "-c.directories.output=$OUT"
   for app in "$OUT"/mac*/Laki.app; do
     codesign --verify --deep --strict "$app"

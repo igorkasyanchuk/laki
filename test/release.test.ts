@@ -182,3 +182,22 @@ test("release.sh's Intel build gets node-pty's binary as pack:x64 does: scripts/
   assert.doesNotMatch(release, /npm i(nstall)? [^\n]*--no-save[^\n]*--force|npm i(nstall)? [^\n]*--force[^\n]*--no-save/)
   assert.match(readFileSync(join(root, 'package.json'), 'utf8'), /"pack:x64": "node --experimental-strip-types --no-warnings scripts\/x64-pty\.ts/)
 })
+
+test("release.sh's awake: a build's run starts again under caffeinate once, on macOS; LAKI_CAFFEINATED=1 or Linux runs on as it is", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-awake-'))
+  const fn = readFileSync(join(root, 'scripts/release.sh'), 'utf8').match(/^awake\(\) \{\n[\s\S]*?\n\}\n/m)![0]
+  spawnSync('mkdir', ['-p', join(dir, 'bin')])
+  const fake = (name: string, body: string) => (writeFileSync(join(dir, 'bin', name), `#!/bin/sh\n${body}\n`), spawnSync('chmod', ['+x', join(dir, 'bin', name)]))
+  fake('caffeinate', 'echo "caffeinate $*"')
+  const awake = (os: string, env: Record<string, string> = {}) => {
+    fake('uname', `echo ${os}`)
+    return spawnSync('bash', ['-c', `ROOT=/r\n${fn}awake minor --skip=linux-x64\necho on as it is`], { encoding: 'utf8', env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, LAKI_CAFFEINATED: '', ...env } }).stdout
+  }
+  assert.equal(awake('Darwin'), 'Under caffeinate -dimsu: the Mac stays awake until the release ends\ncaffeinate -dimsu env LAKI_CAFFEINATED=1 bash /r/scripts/release.sh minor --skip=linux-x64\n')
+  assert.equal(awake('Darwin', { LAKI_CAFFEINATED: '1' }), 'on as it is\n', 'once only')
+  assert.equal(awake('Linux'), 'on as it is\n', 'macOS only')
+  const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
+  assert.ok(release.indexOf('\nawake "$@"\n') > release.indexOf('\ncase $1 in\n  upload | publish | tap | tidy)'), 'after the quick subcommands')
+  const notarize = release.indexOf('npx electron-builder --mac dmg zip')
+  assert.ok(release.lastIndexOf('the notary credentials are not readable now (a locked screen hides them)', notarize) > release.indexOf('say "Checks"'), 'asked again right before the notarization')
+})
