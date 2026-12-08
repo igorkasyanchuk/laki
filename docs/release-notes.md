@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Upkeep: test and release fixes, nothing new to try
+
 ## 0.85.0 · Dec 8, 2026
 
 - The workspace you pick has its PR status asked at once, not at the next check
