@@ -176,6 +176,7 @@ test('branches: a merged one Laki made goes with its workspace; unmerged, checke
   assert.ok(head(kept.branch), 'in the trash: kept, Restore puts it back on it')
   await rig.rpc('wsTrashTidy', { now: Date.now() + 31 * 86400e3 })
   assert.ok(!head(kept.branch), 'gone for good past its days: its branch too')
+  assert.match(rig.out, new RegExp(`its branch ${kept.branch} deleted \\(merged into ${kept.base}; made by its workspace\\)`), 'the trash kept it as made by Laki')
   assert.match(rig.out, new RegExp(`its branch ${merged.branch} deleted \\(merged into ${merged.base}; made by its workspace\\)`))
 })
 

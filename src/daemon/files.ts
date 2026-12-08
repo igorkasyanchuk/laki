@@ -135,8 +135,10 @@ const CUT = '\n… (cut)'
 // generatedOf, one git check-attr for all of them in the worktree; its failure (a folder gone, a host down): lock files only
 export async function genMark<T extends { path: string }>(ws: Workspace, files: T[]): Promise<(T & { gen?: true })[]> {
   if (!files.length) return files
-  const said = await exec(ws, 'git', ['check-attr', '-z', 'linguist-generated', '--', ...files.map(f => f.path)], { timeout: 15000 }).then(r => r.stdout, () => '')
-  const gen = generatedOf(files.map(f => f.path), said)
+  const paths = files.map(f => f.path)
+  const said = (await Promise.all(Array.from({ length: Math.ceil(paths.length / 500) }, (_, i) => exec(ws, 'git', ['check-attr', '-z', 'linguist-generated', '--', ...paths.slice(i * 500, i * 500 + 500)], { timeout: 15000 }).then(r => r.stdout, () => ''))))
+    .join('') // 500 paths a call: a huge diff's stay under the argument limit (an ssh line's too)
+  const gen = generatedOf(paths, said)
   return files.map(f => (gen.has(f.path) ? { ...f, gen: true as const } : f))
 }
 

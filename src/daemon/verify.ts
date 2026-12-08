@@ -180,12 +180,13 @@ export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommi
   if (asking.has(ws.id)) throw new Error(`a second opinion on ${ws.name ?? ws.id} is on its way`)
   asking.add(ws.id)
   try {
+    const tree = await treeOf(ws).catch(() => '') // the tree it reads, before the review: one the agent moves meanwhile is stale
     const text = (await diff(ws.id, o.uncommitted === true)).diff
     if (!text.trim()) return { agent, lgtm: true, findings: [], empty: true }
     const note = await askReviewer(ws, agent, text, { of: o.uncommitted ? 'its uncommitted changes' : `branch ${ws.branch} against ${ws.base}`, system: OPINION_SYSTEM, ask: `second opinion: ${ws.id}`, name: `Second opinion · ${ws.name ?? ws.id}` })
     const findings = !note || /^\W*LGTM\W*$/i.test(note) ? [] : findingsOf(note).slice(0, 20)
     wsLog(ws, `second opinion (${agent}): ${findings.length ? `${findings.length} findings` : 'nothing found'}`)
-    keep(ws, { agent, lgtm: !findings.length, findings, at: Date.now(), tree: await treeOf(ws).catch(() => ''), ...(o.uncommitted === true && { uncommitted: true }) })
+    keep(ws, { agent, lgtm: !findings.length, findings, at: Date.now(), tree, ...(o.uncommitted === true && { uncommitted: true }) })
     return { agent, lgtm: !findings.length, findings }
   } finally {
     asking.delete(ws.id)
@@ -199,11 +200,11 @@ export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommi
 // rewrite the file: what it holds is read back by shape, and only ever shown
 type Kept = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; at: number; tree: string; uncommitted?: true; sent?: number[] }
 const kept = new Map<string, Kept>()
-const keptFile = (ws: Workspace) => (s => s && join(s, 'opinion.json'))(storageOf(ws))
+const keptFile = (ws: Workspace, make = false) => (s => s && join(s, 'opinion.json'))(make ? storageOf(ws) : ws.storage) // a read makes no folder
 function keep(ws: Workspace, k: Kept) {
   kept.set(ws.id, k)
-  const f = keptFile(ws)
-  if (f) try { mkdirSync(join(f, '..'), { recursive: true }); writeAtomic(f, JSON.stringify(k), 0o600) } catch (e) { wsLog(ws, `second opinion: not kept: ${(e as Error).message}`) }
+  const f = keptFile(ws, true)
+  if (f) try { writeAtomic(f, JSON.stringify(k), 0o600) } catch (e) { wsLog(ws, `second opinion: not kept: ${(e as Error).message}`) }
 }
 const SEVS = new Set(['high', 'medium', 'low'])
 function keptOf(ws: Workspace): Kept | undefined {

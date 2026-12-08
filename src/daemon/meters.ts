@@ -1011,18 +1011,22 @@ const spendKept = new Map<string, { size: number; at: number; entries: SpendEntr
 const SPEND_AGAIN = 30_000 // a transcript that grew (an agent at work) read again at most this often: an estimate needn't be live
 const SPEND_READ = 64 << 20 // ponytail: a transcript's last 64 MB; its start left out past that (a cut line is skipped)
 // time (API 281): where its turns' minutes went (shared/spend.ts timeBreakdown); tab: that tab's alone, last: its last
-// turn (a Reader turn's card)
+// turn (a Reader turn's card); from each tab's own chat only (a codex thread's turns are its own, inside the parent's)
 export function wsSpend(p: { ws?: unknown; tab?: string; last?: boolean }): Spend & { tabs: number; time: TimeSpent } {
   const ws = findWs(String(p?.ws ?? ''))
   const entries: SpendEntry[] = []
+  const own: SpendEntry[] = [] // the tabs' own chats: their turns' time
   let tabs = 0
   for (const t of state.tabs.filter(t => t.workspace === ws.id && (t.preset === 'claude' || t.preset === 'codex') && (!p?.tab || t.id === p.tab))) {
     const c = !ws.host && t.resumeId ? chatFile(t) : undefined
     if (!c?.file || !statSync(c.file, { throwIfNoEntry: false })?.size) continue
-    for (const f of [c.file, ...extraFiles(t, { file: c.file, kept: c.kept, kids: meters.get(t.id)?.kids })]) entries.push(...spendOf(t, f, ws.path))
+    const main = spendOf(t, c.file, ws.path)
+    own.push(...main)
+    entries.push(...main)
+    for (const f of extraFiles(t, { file: c.file, kept: c.kept, kids: meters.get(t.id)?.kids })) entries.push(...spendOf(t, f, ws.path))
     tabs++
   }
-  return { ...spendBreakdown(entries), tabs, time: timeBreakdown(entries, { last: p?.last === true }) }
+  return { ...spendBreakdown(entries), tabs, time: timeBreakdown(own, { last: p?.last === true }) }
 }
 function spendOf(t: Tab, f: string, cwd: string): SpendEntry[] {
   const size = statSync(f, { throwIfNoEntry: false })?.size ?? 0

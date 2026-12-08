@@ -891,7 +891,7 @@ function TurnCard({ tab, api }: { tab: TabView; api: ReaderApi }) {
     let live = true
     api.turnTime?.(tab).then(t => live && setTime(t), () => {})
     return () => void (live = false)
-  }, [tab.id, c.n, c.add, c.del]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab.id, c.at, c.n, c.add, c.del]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="rd-turn">
       <div className="rd-turn-head">

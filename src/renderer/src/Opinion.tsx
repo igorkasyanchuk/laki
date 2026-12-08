@@ -11,7 +11,7 @@ import { Icon } from './ui'
 
 export type OpinionResult = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; empty?: true }
 export type OpinionKept = OpinionResult & { at: number; stale: boolean; sent?: number[]; uncommitted?: true }
-type Run = { busy?: true; res?: OpinionResult; err?: string; stale?: boolean; sent?: number[] }
+type Run = { busy?: true; res?: OpinionResult; err?: string; stale?: boolean; sent?: number[]; unc?: true } // unc: a kept one of the uncommitted changes
 const runs = new Map<string, Run>()
 const subs = new Set<() => void>()
 const put = (ws: string, r: Run) => (runs.set(ws, r), subs.forEach(f => f()))
@@ -25,7 +25,7 @@ export function OpinionButton({ ws, ask, send, to, open, small, last }: { ws: st
   // the kept one, as it was left (stale: read again each time the sheet opens); never over one under way or just asked
   const reread = (sent?: number[]) =>
     last?.(sent).then(
-      k => k && !runs.get(ws)?.busy && put(ws, { res: k, stale: k.stale, sent: k.sent }),
+      k => k && !runs.get(ws)?.busy && put(ws, { res: k, stale: k.stale, sent: k.sent, ...(k.uncommitted && { unc: true as const }) }),
       () => {},
     )
   useEffect(() => void (!runs.get(ws) && reread()), [ws]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -85,6 +85,7 @@ export function OpinionButton({ ws, ask, send, to, open, small, last }: { ws: st
               ))}
             </div>
           )}
+          {run.unc && !run.busy && <p className="muted small">It read the uncommitted changes only.</p>}
           {run.stale && !run.busy && <p className="muted small">The diff changed since: Ask again for a fresh read.</p>}
           {giveErr && <p className="field-err">{giveErr}</p>}
           <div className="row opinion-acts">
