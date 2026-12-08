@@ -2,7 +2,7 @@
 // and what's wrong with it
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { auditSkills, DESC_MAX, frontMatter, tokensOf } from '../src/shared/skillAudit.ts'
+import { auditSkills, daysFrom, DESC_MAX, frontMatter, tokensOf, ymd } from '../src/shared/skillAudit.ts'
 
 test('frontMatter: flat keys, quoted, folded and literal blocks, a value going on on indented lines; none without ---', () => {
   assert.deepEqual(frontMatter('---\nname: "pdf"\ndescription: \'Read PDFs: forms too\'\n---\nbody'), { name: 'pdf', description: 'Read PDFs: forms too' })
@@ -21,7 +21,8 @@ test('auditSkills: tokens by characters / 4, the same name in two places, a miss
       f('blank', '/a/blank/SKILL.md', '---\nname: blank\n---\n'),
       f('old', '/a/old/SKILL.md', `---\nname: legacy\ndescription: ${'d'.repeat(DESC_MAX + 1)}\n---\n`),
     ],
-    { pdf: 3, old: 1 },
+    { pdf: { n: 3, last: '2026-12-01' }, old: { n: 1, last: '2026-10-01' } },
+    '2026-12-08',
   )
   const by = (path: string) => a.skills.find(s => s.path === path)!
   assert.deepEqual(by('/a/pdf/SKILL.md').flags, ['duplicate'])
@@ -30,8 +31,19 @@ test('auditSkills: tokens by characters / 4, the same name in two places, a miss
   assert.equal(by('/a/pdf/SKILL.md').tokens, tokensOf('---\nname: pdf\ndescription: Read PDFs\n---\n' + 'x'.repeat(400)))
   assert.equal(by('/a/pdf/SKILL.md').meta, tokensOf('pdf: Read PDFs'))
   assert.deepEqual(by('/a/blank/SKILL.md').flags, ['no-description', 'unused'])
-  assert.deepEqual(by('/a/old/SKILL.md').flags, ['long-description', 'name-differs']) // loaded by its folder's name
+  assert.deepEqual([by('/a/pdf/SKILL.md').last, by('/a/pdf/SKILL.md').ago], ['2026-12-01', 7])
+  assert.deepEqual(by('/a/old/SKILL.md').flags, ['long-description', 'name-differs', 'idle']) // loaded by its folder's name, 68 days ago
+  assert.equal(by('/a/blank/SKILL.md').last, undefined)
+  // the start-up tokens of the ones no chat loaded in 30 days: never (blank) and long ago (legacy)
+  assert.deepEqual(a.idle, { n: 2, meta: by('/a/blank/SKILL.md').meta + by('/a/old/SKILL.md').meta })
   assert.equal(by('/a/old/SKILL.md').name, 'legacy')
   assert.deepEqual(a.skills.map(s => s.name), ['blank', 'legacy', 'pdf', 'pdf'])
   assert.equal(a.meta, a.skills.reduce((n, s) => n + s.meta, 0))
+})
+
+test('ymd: a local day as YYYY-MM-DD; daysFrom across a month and a DST change', () => {
+  assert.equal(ymd(new Date(2026, 0, 5, 23, 59).getTime()), '2026-01-05')
+  assert.equal(daysFrom('2026-10-30', '2026-11-02'), 3)
+  assert.equal(daysFrom('2026-03-28', '2026-03-30'), 2)
+  assert.equal(daysFrom('2026-12-08', '2026-12-08'), 0)
 })

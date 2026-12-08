@@ -23,3 +23,11 @@ its `.claude/skills` and `.codex/skills`; a link or anything but a plain file sk
 most, 256 KB read each: its bytes, ~tokens (bytes / 4), its frontmatter's bytes. `skillNotes` (types.ts) marks one over
 `SKILL_BIG` (8 KB: it loads whole each time it triggers) and one only one agent has. Settings' *What it sees* lists them
 (*Skills*, Open); `laki skills audit [--project p] [--json]` prints them. Tested in `test/cli.test.ts`.
+`skillAudit` (skill.ts, Settings › Agent skill › *Your skills*): each skill in the agents' own folders, read only, through
+shared/skillAudit.ts `auditSkills(files, loads, today)` (pure: `today` is a `ymd` day): flags, ~tokens at each start and
+whole, and its loads: meters.ts `skillLoads`, kept in `<data>/skill-loads.json` (`writeAtomic`): `skills` by name (a
+plugin's by its own name too) `{ n, last }`, `chats` by `<agent>:<session>` (the file without one) with the names it
+counted, so a chat loading a skill counts once, a restart reading it again or Laki's copy of it none; bumped as
+`meterRead` reads a main chat (`skillsCount`); a skill or chat untouched 90 days goes. The audit gives `last` and `ago`
+(days), flags `idle` past `IDLE_DAYS` (30; `unused`: never), and `idle { n, meta }`: what the ones no chat loaded in 30
+days cost each start, the page's summary line. Tested in `test/skill-audit.test.ts` and `test/share-skills.test.ts`.

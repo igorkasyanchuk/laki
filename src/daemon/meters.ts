@@ -10,7 +10,8 @@ import { readJson, writeAtomic } from '../shared/conn.ts'
 import { planDone } from '../shared/todos.ts'
 import { type ChatHit, type Goal, HOME_ACCOUNT, type Parts, partsAdd, type PR, type PrCost, priceOf, type Tab, type TabView, type Today, type UsageWindow, type Workspace } from '../shared/types.ts'
 import { accountNamed, homeDir } from './accounts.ts'
-import { changed, chatFile, findWs, keptChat, keptOnly, openPath, presetOf, state, wsLog } from './core.ts'
+import { changed, chatFile, findWs, keptChat, keptOnly, log, openPath, presetOf, state, wsLog } from './core.ts'
+import { type SkillLoad, ymd } from '../shared/skillAudit.ts'
 import { type Spend, type SpendEntry, spendBreakdown, spendEntries, timeBreakdown, type TimeSpent } from '../shared/spend.ts'
 import { dir, inRig } from './dir.ts'
 import { type BgRead, bgOf, type BgTask, type ByModel, chatOf, dayOf, type Kid, kidOf, daysRows, isOld, type McpCall, type Meter, meterCost, meterNew, meterOf, num, type Owns, type Row, rowCost, rowTokens, partsMax, piDir, type Said, transcriptOf, type UseRec } from './share.ts'
@@ -262,13 +263,33 @@ type Sub = { pos?: number; m: Meter }
 type Sum = Pick<Meter, 'tokens' | 'by' | 'days'>
 type MeterRun = Tail & { m: Meter; big?: boolean; bg: BgRead; subs: Map<string, Sub>; sum?: Sum; keyFile: Map<string, string>; kids?: { at: number; files: string[] } } // big: claude's own settings run it on a 1M window
 const meters = new Map<string, MeterRun>()
-// the skills audit's (skill.ts skillAudit): how many tabs' chats loaded each skill, by its name (a plugin's as its own
-// name too). ponytail: the tabs this daemon has read since it started, not a kept history
-export function skillLoads(): Record<string, number> {
-  const n: Record<string, number> = {}
-  for (const r of meters.values()) for (const s of new Set((r.m.skills ?? []).flatMap(x => [x.name, x.name.split(':').pop()!]))) n[s] = (n[s] ?? 0) + 1
-  return n
+// the skills audit's (skill.ts skillAudit): each skill by its name (a plugin's as its own name too), how many chats
+// loaded it and the last day one did, kept in <data>/skill-loads.json: once per chat (by its agent and session, so a
+// restart reading it again, or Laki's copy of it, counts nothing new); a skill or a chat untouched for 90 days goes
+type SkillKept = { skills: Record<string, SkillLoad>; chats: Record<string, { at: string; names: string[] }> }
+const skillPath = join(dir, 'skill-loads.json')
+let skillKept: SkillKept | undefined
+const skillsKept = () => (skillKept ??= (k => (k && typeof k.skills === 'object' && typeof k.chats === 'object' ? k : { skills: {}, chats: {} }))(readJson<SkillKept>(skillPath)))
+function skillsCount(chat: string, m: Meter) {
+  if (!m.skills?.length) return
+  const k = skillsKept()
+  const day = ymd(clock())
+  const c = (k.chats[chat] ??= { at: day, names: [] })
+  const fresh = [...new Set(m.skills.flatMap(x => [x.name, x.name.split(':').pop()!]))].filter(s => !c.names.includes(s))
+  if (!fresh.length) return
+  c.names.push(...fresh)
+  c.at = day
+  for (const s of fresh) k.skills[s] = { n: (k.skills[s]?.n ?? 0) + 1, last: day }
+  const old = ymd(clock() - 90 * 86400000)
+  for (const [x, v] of Object.entries(k.skills)) if (!v.last || v.last < old) delete k.skills[x]
+  for (const [x, v] of Object.entries(k.chats)) if (v.at < old) delete k.chats[x]
+  try {
+    writeAtomic(skillPath, JSON.stringify(k))
+  } catch (e) {
+    log(`skill loads not kept: ${(e as Error).message}`)
+  }
 }
+export const skillLoads = () => skillsKept().skills
 const todayPath = join(dir, 'usage-today.json')
 // name: its workspace's as it was, so one removed since is still named in Today; models: today's rows, the ledger's (the
 // old one under '': a chat kept before parts, its tokens and cost, until the chat's read again)
@@ -320,6 +341,7 @@ export function meterRead(tab: Tab, look = false) { // look: a turn's end, its t
   let read = false
   if (text) {
     meterOf(tab.preset!, text, r.m, now, ownsOf(tab, r, r.file!))
+    skillsCount(`${tab.preset}:${tab.resumeId ?? r.file}`, r.m)
     if (tab.preset === 'claude') bgOf(text, r.bg)
     read = true
   }

@@ -807,7 +807,9 @@ const FLAG_SAYS: Partial<Record<SkillFlag, [string, string]>> = {
   'no-description': ['No description', "An agent can't tell when to load it"],
   'long-description': ['Long description', 'Over 1,024 characters: agents cut it, and every start reads it'],
   'name-differs': ['Name ≠ folder', "Its name: isn't its folder's: some agents go by one, some by the other"],
+  idle: ['Not in 30 days', 'No chat loaded it in 30 days: every start still reads its name and description'],
 }
+const daysAgo = (d: number) => (d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`)
 const tok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`)
 export function SkillAudit({ load }: { load: () => Promise<SkillAuditView> }) {
   const [a, setA] = useState<SkillAuditView | null>(null)
@@ -823,7 +825,7 @@ export function SkillAudit({ load }: { load: () => Promise<SkillAuditView> }) {
     )
   if (!a) return <p className="muted small">Reading your skills…</p>
   if (!a.skills.length) return <p className="muted small">None in your agents' skills folders (~/.claude/skills, ~/.codex/skills, ~/.agents/skills…) besides Laki's own.</p>
-  const flagged = a.skills.filter(s => s.flags.some(f => f !== 'unused')).length
+  const flagged = a.skills.filter(s => s.flags.some(f => f !== 'unused' && f !== 'idle')).length
   const row = (s: AuditedSkill) => (
     <tr key={s.path}>
       <td>
@@ -835,7 +837,10 @@ export function SkillAudit({ load }: { load: () => Promise<SkillAuditView> }) {
       <td className="muted small">{s.agents.map(x => AGENT_NAMES[x as Agent] ?? x).join(', ')}</td>
       <td className="num">{tok(s.meta)}</td>
       <td className="num muted">{tok(s.tokens)}</td>
-      <td className={`num${s.loads ? '' : ' muted'}`}>{s.loads || '—'}</td>
+      <td className={`num${s.loads ? '' : ' muted'}`} data-tip={s.ago !== undefined ? `Last loaded ${daysAgo(s.ago)}` : undefined}>
+        {s.loads || '—'}
+        {s.ago !== undefined && <span className="muted small">{` · ${daysAgo(s.ago)}`}</span>}
+      </td>
     </tr>
   )
   return (
@@ -843,6 +848,7 @@ export function SkillAudit({ load }: { load: () => Promise<SkillAuditView> }) {
       <div className="row">
         <span className="muted small grow">
           {a.skills.length} skill{a.skills.length === 1 ? '' : 's'} · ~{tok(a.meta)} tokens at every start (names and descriptions) · ~{tok(a.tokens)} if every one loads{flagged ? ` · ${flagged} to look at` : ''}
+          {!!a.idle?.n && <><br />{`${a.idle.n} not loaded in 30 days: ~${tok(a.idle.meta)} tokens of every start`}</>}
         </span>
         <IconButton icon="refresh" title="Read them again" onClick={again} />
       </div>
@@ -853,7 +859,7 @@ export function SkillAudit({ load }: { load: () => Promise<SkillAuditView> }) {
             <th>Agents</th>
             <th className="num" data-tip="Its name and description: what an agent reads of it at every start (characters / 4)">Start</th>
             <th className="num" data-tip="Its whole SKILL.md, once an agent loads it">Whole</th>
-            <th className="num" data-tip="Tabs whose chats loaded it since Laki started">Loads</th>
+            <th className="num" data-tip="Chats that loaded it, and when one last did (kept 90 days)">Loads</th>
           </tr>
         </thead>
         <tbody>{a.skills.map(row)}</tbody>

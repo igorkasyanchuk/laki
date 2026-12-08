@@ -11,7 +11,8 @@ import { cliArgv, cliEnv, findProject, LAKI_CLI, log, pluginFiles, q, STORAGE_NO
 import { dir } from './dir.ts'
 import { readJson } from '../shared/conn.ts'
 import { widgetFormat } from '../shared/widgetGuide.ts'
-import { auditSkills, type SkillAuditView, type SkillFile } from '../shared/skillAudit.ts'
+import { auditSkills, type SkillAuditView, type SkillFile, ymd } from '../shared/skillAudit.ts'
+import { now as clock } from '../shared/clock.ts'
 import { homes, LAKI_OWN, skillsIn } from './shareSkills.ts'
 import { skillLoads } from './meters.ts'
 import { STARTER_KINDS } from '../shared/widgetStarters.ts'
@@ -806,5 +807,5 @@ export function skillAudit(): SkillAuditView {
           by.set(path, { folder, path, agents: [agent], text: buf.subarray(0, n).toString('utf8') })
         } catch {} // gone or unreadable meanwhile: not listed
       }
-  return auditSkills([...by.values()], skillLoads())
+  return auditSkills([...by.values()], skillLoads(), ymd(clock()))
 }
