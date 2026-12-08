@@ -8,7 +8,7 @@ import { opLeft, opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
-import { type GitOp, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { type ArtPick, type GitOp, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
 import { api, bridge, fileOf, openExternal, openKeptLink } from './api'
 import icon from './icon.svg'
@@ -1328,6 +1328,7 @@ export function NewWorkspace({ view, project, agent, initial, images: shots, ins
               }
               send={send}
               inserts={inserts?.(p.project) /* the project picked: its repo's extensions too */}
+              artifacts={hasCap(view, 'artifact.pick') ? () => api.call<ArtPick[]>('artifactPick', {}) : undefined}
               complete={completeOf(view, { project: p.project, files: true, agent: starts })}
             />
           ) : (

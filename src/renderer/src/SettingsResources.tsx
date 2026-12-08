@@ -27,7 +27,7 @@ export type ResourcesApi = {
   gitNow?: (project: string) => Promise<unknown> // B8: a project's git tidied now (gitTidy)
 }
 export type TrashApi = { list: () => Promise<WsTrashed[]>; restore: (id: string) => Promise<unknown>; rm: (id?: string) => Promise<unknown>; project: (id: string) => string }
-export type KeptApi = { list: () => Promise<KeptArts[]>; rm: (dir?: string) => Promise<unknown>; open: (dir: string, file?: string) => Promise<unknown>; start: (k: KeptArts, file: string) => void }
+export type KeptApi = { list: () => Promise<KeptArts[]>; rm: (dir?: string) => Promise<unknown>; open: (dir: string, file?: string) => Promise<unknown>; start: (k: KeptArts, file: string) => void; prompt?: (k: KeptArts, file: string) => void /* into the open workspace's agent's prompt */ }
 
 const SLEEP: [number, string][] = [[0, 'Never'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours'], [480, '8 hours']]
 const KIND: Record<string, string> = { main: 'Laki: the app (windows, menus, notifications)', renderer: 'a window: what it draws and runs', 'gpu-process': 'GPU: drawing every window and the bubbles', network: 'network', audio: 'audio', storage: 'storage', daemon: 'the daemon: sessions, hooks, scans, the API' }
@@ -519,6 +519,11 @@ function KeptArtifacts({ api }: { api: KeptApi }) {
                       <button type="button" className="link small" data-tip="A new workspace with this file's path in its prompt" onClick={() => api.start(k, f.path)}>
                         Start a workspace with this
                       </button>
+                      {api.prompt && (
+                        <button type="button" className="link small" data-tip="This file's path in the open workspace's agent's prompt" onClick={() => api.prompt!(k, f.path)}>
+                          Add to prompt
+                        </button>
+                      )}
                     </div>
                   ))}
                 {open === k.dir && k.n > k.files.length && <p className="muted small">and {k.n - k.files.length} more: Show in Finder</p>}

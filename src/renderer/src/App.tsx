@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { voiceRecords, type AchievementsKept, type Agent, AGENT_NAMES, aiOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -1919,6 +1919,7 @@ export function App() {
     bgOutput: (tab, id) => api.call('bgOutput', { tab, id }),
     appCall: (tab, id, name, args) => api.call('mcpAppCall', { tab, id, name, arguments: args }),
     send: (tab, text) => call('send', { target: tab, text, whenIdle: true, steer: true }),
+    ...(hasCap(view, 'artifact.pick') && { artifacts: (t: TabView) => api.call<ArtPick[]>('artifactPick', { ws: t.workspace }) }), // its box's Artifacts…: paths in the message
     // F6: a shell block's command into a new shell tab of the workspace, typed and not run: the tab shows, ⏎ there
     // runs it (several lines: one paste, typeInto waits for the new shell's bracketed paste). same (⌥-click): into its
     // last shell tab at its prompt (one running a program would take it as that program's keys), a new one when none

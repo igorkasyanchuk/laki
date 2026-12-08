@@ -159,6 +159,7 @@ export function panelApisOf(r: PanelApisIn) {
       ...(bridge?.copyFile ? [{ label: 'Copy', icon: 'copy', key: 'c', sub: PICTURE.test(path) ? 'The picture' : 'The file: paste it in Finder, Slack or mail', run: () => void bridge!.copyFile!(full).then(k => (k === 'missing' ? toast(`${path} is gone`) : done(k === 'image' ? 'Picture copied' : 'File copied')), fail) } as MenuItem] : []),
       ...(PLAIN.test(path) ? [{ label: 'Copy text', icon: 'copy', key: 't', run: () => void api.call<FileContent>('fileRead', { ws: w.id, path, storage: true }).then(c => (c.text === undefined ? toast(`${path} isn't text`) : c.cut ? toast(`${path} is too big to copy as text: Copy puts the file itself there`) : copy(c.text)), fail) } as MenuItem] : []),
       { label: 'Copy path', icon: 'copy', key: 'p', run: () => copy(full) },
+      ...(!w.host ? [{ label: 'Add to prompt', icon: 'plus', sub: "Its path in the agent's prompt: it reads the file", run: () => void panelApi(w).toPrompt(`${full} `).catch(fail) } as MenuItem] : []),
       ...extItems('file', w, { ws: w.id, file: path, storage: true }, path), // its file actions, on the artifact
     ]
   }

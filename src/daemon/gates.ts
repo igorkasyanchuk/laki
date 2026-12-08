@@ -206,6 +206,7 @@ export const GATES: Record<string, Gate> = {
   kcWrapped: { who: 'from', agent: { no: "answer a Keychain value's wrap (Laki's window does)" }, remote: 'no' },
   kcWrapper: { who: 'from', agent: { no: "wrap the Keychain's values (Laki's window does)" }, remote: 'no' },
   keptList: { who: 'open', agent: 'ok', remote: 'answer' },
+  artifactPick: { who: 'from', agent: { no: "list every workspace's artifacts (the user picks them for a prompt: ＋ › Artifacts…)" }, remote: 'answer', read: true },
   keptOpen: { who: 'from', agent: { no: "open a file on the user's Mac (the user does, from Settings › Resources)" }, remote: 'no' },
   keptRm: { who: 'from', agent: { no: 'delete the kept artifacts of deleted workspaces (the user does, in Settings › Resources)' }, remote: 'no' },
   layoutMove: { who: 'open', agent: 'ok', remote: 'full' },

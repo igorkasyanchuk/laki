@@ -29,6 +29,22 @@ test("C5: a deleted workspace's artifacts are kept, listed, opened and deleted; 
   assert.ok(opened.includes(`open ${join(kept[0].path, 'report.md')}`) && opened.includes(`open ${kept[0].path}`), opened.join('\n'))
   await assert.rejects(rig.rpc('keptOpen', { dir: kept[0].dir, file: '../../state.json' }), /which file/)
   await assert.rejects(rig.rpc('keptOpen', { dir: '..' }), /no kept artifacts/)
+  // ＋ › Artifacts… (artifactPick): the asking workspace's first, then the other live ones', then the kept ones; their
+  // paths; the user's only
+  const here = await made('here')
+  const other = await made('other')
+  writeFileSync(join(other.storage, 'newer.md'), 'newer')
+  const pick = await rig.rpc('artifactPick', { ws: here.id })
+  assert.deepEqual(pick.map((a: any) => a.where), ['here', 'here', 'other', 'other', 'other', 'deleted', 'deleted'])
+  assert.equal(pick[0].path, join(here.storage, pick[0].name))
+  assert.equal(pick[2].name, 'newer.md', 'newest first')
+  assert.ok(pick.filter((a: any) => a.where === 'deleted').every((a: any) => a.path.startsWith(kept[0].path) && a.from === (one.name ?? one.id)))
+  const ag = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await rig.tab(ag.id)
+  await assert.rejects(rig.rpc('artifactPick', { ws: ag.id, from: { tab: tab.id } }), /list every workspace's artifacts/) // an agent's: no
+  await rig.rpc('wsRm', { id: ag.id, dropArtifacts: true })
+  await rig.rpc('wsRm', { id: here.id, dropArtifacts: true })
+  await rig.rpc('wsRm', { id: other.id, dropArtifacts: true })
 
   // Also delete its artifacts: gone with it
   const two = await made('two')

@@ -5,7 +5,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
-import { type KeptArts, type Link, type Tab } from '../shared/types.ts'
+import { type ArtPick, type KeptArts, type Link, type Tab } from '../shared/types.ts'
 import { changed, findWs, KEPT_META, keptRoot, openPath, type Runtime, state, wsLog } from './core.ts'
 
 // the status bar's Artifacts: the files in each live workspace's storage folder (hidden ones, and hidden folders, not
@@ -184,6 +184,24 @@ export async function artifactList(ref: string) {
   if (!ws.storage) return []
   const list = await Promise.all((await walkFiles(ws.storage)).map(path => stat(join(ws.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
   return list.filter(x => !!x).sort((a, b) => b.at - a.at).slice(0, 500) // the links: the view's (links), not files
+}
+
+// Add an artifact to a prompt (the prompt box's ＋ › Artifacts…): every artifact on this Mac, as a path an agent reads,
+// ws's first, then the other live workspaces' (newest first), then deleted workspaces' kept ones; a workspace on a host
+// (its agent elsewhere) and, in Recording mode, a private one left out. PICK_MAX at most
+const PICK_MAX = 400
+export async function artifactPick(p: { ws?: unknown }): Promise<ArtPick[]> {
+  const here = typeof p.ws === 'string' ? state.workspaces.find(w => w.id === p.ws || w.name === p.ws) : undefined
+  const veiled = (w: { private?: boolean; project: string }) => !!state.settings?.recording && (!!w.private || !!state.projects.find(x => x.id === w.project)?.private)
+  const live = state.workspaces.filter(w => w.storage && !w.host && !veiled(w) && existsSync(w.storage)).sort((a, b) => (a === here ? -1 : b === here ? 1 : 0))
+  const out: ArtPick[] = []
+  for (const w of live) {
+    const files = await Promise.all((await walkFiles(w.storage!)).map(path => stat(join(w.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
+    out.push(...files.filter(x => !!x).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: w.name ?? w.id, where: (w === here ? 'here' : 'other') as ArtPick['where'] })))
+  }
+  for (const k of await keptList()) if (!(k.project && state.settings?.recording && state.projects.find(x => x.id === k.project)?.private)) out.push(...k.files.map(f => ({ path: join(k.path, f.path), name: f.path, size: f.size, at: k.deleted, from: k.name, where: 'deleted' as const })))
+  const rank = { here: 0, other: 1, deleted: 2 }
+  return out.sort((a, b) => rank[a.where] - rank[b.where] || b.at - a.at).slice(0, PICK_MAX)
 }
 
 // C5: Artifacts of deleted workspaces (Settings › Resources): each kept folder (storage.ts' rmStorage: <storage>/.kept/<its

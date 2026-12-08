@@ -23,14 +23,15 @@ import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
 import type { OpinionResult } from './Opinion'
-import { lastStep, type Mention, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, withMentions } from './text'
+import { lastStep, type Mention, pathText, type ReaderKid, type ReaderLine, readerShown, readerTimes, retrying, retryText, saidAt, silentFor, toolSummary, withMentions } from './text'
 import { sendIs } from '../../shared/keys'
 import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies } from '../../shared/nextStep'
 import { outbox, outText } from './outbox'
 import { planNow } from '../../shared/todos'
 import { CLAUDE_MODES, HIDDEN, sendQueues, type TabView } from '../../shared/types'
-import type { AskExplained, Found, Proof, TurnMark } from '../../shared/types'
+import type { ArtPick, AskExplained, Found, Proof, TurnMark } from '../../shared/types'
+import { ArtPicker } from './ArtPick'
 
 const PHONE = '(max-width: 640px)'
 const onPhone = (f: () => void) => (q => (q.addEventListener('change', f), () => q.removeEventListener('change', f)))(matchMedia(PHONE))
@@ -51,7 +52,8 @@ export type ReaderApi = { repo?: (ws: string) => string | undefined /* #10: the 
   mentions?: (tab: TabView) => Mention[]; run?: (tab: TabView, text: string, same?: boolean) => unknown; proof?: (tab: TabView) => Proof | undefined;
   openProof?: (tab: TabView, path: string) => void; proofImage?: (tab: TabView, path: string) => Promise<string | undefined>; spend?: (tab: TabView) => Promise<SpendView>; turnChips?: (tab: TabView,
   marks: TurnMark[]) => React.ReactNode; drag?: (tab: TabView, path: string) => void; files?: (tab: TabView) => Promise<{ files: string[]; root?: string }>;
-  openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string } // drag (C10): a turn's file dragged out to Finder or any app // turnChips
+  openAt?: (tab: TabView, path: string, line?: number, editor?: boolean) => void; next?: (sent: string) => void /* Send and next's jump (App's nextNeed) */; nextKey?: string;
+  artifacts?: (tab: TabView) => Promise<ArtPick[]> /* its box's Artifacts…: the picked ones' paths in the message (ArtPick.tsx) */ } // drag (C10): a turn's file dragged out to Finder or any app // turnChips
   // (P5): a turn's chips from turn place extensions; review, undo: its last turn's changes (the card); mentions: @'s workspaces and projects; run: F6, a shell
   // block's command typed into the workspace's terminal
 
@@ -240,6 +242,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   const explain = useExplain(tab.id, tab.status === 'waiting' ? tab.ask : undefined, api.explain && (() => api.explain!(tab.id)), tab.preset) // ? or E: what its command will do
   const outs = useSyncExternalStore(outbox.on, outbox.get)
   const phone = useSyncExternalStore(onPhone, isPhone) // quick replies over the box: a phone's (≤640px)
+  const [arts, setArts] = useState(false) // Artifacts…' picker open
   const send = () => {
     const t = text.trim()
     if (!t) return
@@ -608,6 +611,12 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
               if (sendIs(e) && !e.nativeEvent.isComposing) (e.preventDefault(), hint.guard(send)) // Settings › Keys › Send with; a pasted secret's line first
             }}
           />
+          {api.artifacts && (
+            <button type="button" className="ib" aria-label="Add artifacts" data-tip="Add artifacts: their paths in the message, for the agent to read" onMouseDown={e => e.preventDefault()} onClick={() => setArts(true)}>
+              <Icon name="files" />
+            </button>
+          )}
+          {arts && api.artifacts && <ArtPicker load={() => api.artifacts!(tab)} onClose={() => setArts(false)} onPick={l => (setArts(false), setText(v => `${v}${v && !/\s$/.test(v) ? ' ' : ''}${l.map(a => pathText(a.path)).join(' ')} `), box.current?.focus())} />}
           {imp.button}
           {mic}
           {(q => (

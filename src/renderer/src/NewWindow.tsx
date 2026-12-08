@@ -4,7 +4,7 @@
 // too (aiWin, ?window=ai). A tab floated out of the app (a tab's right click › Float): its terminal alone, live, in a
 // window over every app (tabWin, ?window=tab&tab=<id>); its ✕ puts it back in the app.
 import { type KeyboardEvent, type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from 'react'
-import { type ActionFile, aiOn, veiled, type View, type WorkspaceView } from '../../shared/types'
+import { type ActionFile, aiOn, type ArtPick, veiled, type View, type WorkspaceView } from '../../shared/types'
 import { api, bridge, daemonBase, openExternal, reportView } from './api'
 import { setSecretHint } from './secretHint'
 import { AiPage } from './Ai'
@@ -333,6 +333,7 @@ export function QuickWindow() {
         onImages={setImages}
         save={(data, ext) => api.call<string>('imageSave', { data, ext, ws: keepWs })}
         saveFile={(data, name) => api.call<string>('fileSave', { data, name, ws: keepWs })}
+        artifacts={hasCap(view, 'artifact.pick') ? () => api.call<ArtPick[]>('artifactPick', { ws: keepWs }) : undefined}
         onBusy={setSaving}
         onSubmit={send}
         enter

@@ -589,6 +589,7 @@ const api = {
   agentUpdate: (p: In<typeof agentCliMod.agentUpdate>) => agentCliMod.agentUpdate(p), // A9: Settings' Versions (and the new-workspace page's warning on a model too new for claude): its update in a tab
   agentVersions: (p: In<typeof agentCliMod.agentVersions>) => agentCliMod.agentVersions(p),
   keptList: () => artifactsMod.keptList(), // C5: Artifacts of deleted workspaces
+  artifactPick: (p: In<typeof artifactsMod.artifactPick>) => artifactsMod.artifactPick(p), // the prompt box's Artifacts…: every artifact's path on this Mac, its workspace's first
   keptRm: (p: In<typeof artifactsMod.keptRm>) => artifactsMod.keptRm(p),
   signIn: (p: In<typeof signIn>) => signIn({ tab: p.tab, act: p.act }),
   mcpSignIn: (p: In<typeof mcpSignIn>) => mcpSignIn({ tab: p.tab, name: p.name, act: p.act }), // an MCP server's band: Sign in (the agent's own login), Dismiss

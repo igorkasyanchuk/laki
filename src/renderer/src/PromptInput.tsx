@@ -5,7 +5,8 @@
 // tools (the caller's pickers) on the right. App.tsx passes in how the daemon saves an image and how dictation starts.
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
-import { type ActionFile, FILE_MAX, type Template, templatesFor, type View } from '../../shared/types'
+import { type ActionFile, type ArtPick, FILE_MAX, type Template, templatesFor, type View } from '../../shared/types'
+import { ArtPicker } from './ArtPick'
 import { sendIs } from '../../shared/keys'
 import { maskSecrets } from '../../shared/secrets'
 import { linesOf, longPaste, pastedFile, plainKey } from './paste'
@@ -265,12 +266,15 @@ export function PromptInput(p: {
   complete?: Complete
   ws?: string // a pasted secret's file goes to its storage folder (Pass as a secret; none: the storage root's)
   improve?: ImproveAt | false // ✨ Improve my prompt (Improve.tsx): whose chat and memory it reads (none: no button)
+  artifacts?: () => Promise<ArtPick[]> // ＋ › Artifacts… (artifactPick): picked ones attached by their paths (ArtPick.tsx)
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
   const hint = useSecretHint(p.value, p.onChange, { ws: p.ws, send: p.onSubmit })
   const imp = useImprove(box, p.value, p.onChange, p.improve)
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
+  const [arts, setArts] = useState(false) // ＋ › Artifacts…' picker open
+  const pickFile = useRef<HTMLInputElement>(null)
   // dictation types into what macOS sees as the text field, which it learns from the web view a moment after focus:
   // started at once, it finds none and stops (the start sound, then nothing)
   const dictate = () => (box.current?.focus(), setTimeout(() => p.dictate!(), 150))
@@ -466,10 +470,19 @@ export function PromptInput(p: {
         </div>
       )}
       <div className="prompt-tools">
-        <label className="ib" data-tip={p.files || p.saveFile ? 'Attach images or files (or paste or drop them in)' : 'Attach images (or paste or drop them in)'}>
-          <Icon name="plus" />
-          <input type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />
-        </label>
+        {p.artifacts ? (
+          // with artifacts to pick from: a menu, the file picker or Artifacts…
+          <button type="button" className="ib" aria-label="Attach" aria-haspopup="menu" data-tip="Attach images, files or artifacts (or paste or drop them in)" onMouseDown={e => e.preventDefault()} onClick={e => openMenu(e, [{ label: 'Images or files…', icon: 'file', run: () => pickFile.current?.click() }, { label: 'Artifacts…', icon: 'files', sub: "This workspace's, other workspaces', deleted ones'", run: () => setArts(true) }])}>
+            <Icon name="plus" />
+          </button>
+        ) : (
+          <label className="ib" data-tip={p.files || p.saveFile ? 'Attach images or files (or paste or drop them in)' : 'Attach images (or paste or drop them in)'}>
+            <Icon name="plus" />
+            <input type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />
+          </label>
+        )}
+        {p.artifacts && <input ref={pickFile} type="file" accept={p.files || p.saveFile ? undefined : 'image/*'} multiple hidden onChange={e => (take(filesOf(e.target.files!)), (e.target.value = ''))} />}
+        {arts && p.artifacts && <ArtPicker load={p.artifacts} onClose={() => setArts(false)} onPick={l => (setArts(false), p.saveFile ? p.onImages(i => [...i, ...l.filter(a => !i.some(x => x.path === a.path)).map(a => ({ path: a.path, size: a.size }))]) : insertText(withPaths('', l.map(a => a.path))), box.current?.focus())} />}
         {p.lead}
         {!p.lead && mic}
         {imp.button}
