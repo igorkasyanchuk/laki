@@ -1,6 +1,6 @@
 // #5: Share my skills between agents: another agent's skills given to a Claude Code or Pi tab for its session only
 import assert from 'node:assert/strict'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ymd } from '../src/shared/skillAudit.ts'
@@ -28,6 +28,24 @@ test('#5 shared skills: off, nothing; on, codex\'s skills reach claude by a plug
   assert.deepEqual(['deploy', 'pgvector', 'review', 'laki'].map(n => existsSync(join(shared, 'skills', n))), [true, true, false, false])
   assert.equal(readlinkSync(join(shared, 'skills', 'deploy')), join(rig.home, '.codex/skills/deploy'))
   assert.ok(!existsSync(join(rig.home, '.claude/skills/deploy')), "claude's folder untouched")
+  // codex and grok: an index in the tab's 0600 note file (the shared ones they lack: codex has its own review), each
+  // SKILL.md by its real path; nothing in their folders
+  skill('.claude/skills', 'lint')
+  writeFileSync(join(rig.home, '.claude/skills/lint/SKILL.md'), '---\nname: lint\ndescription: Lint a diff | carefully\n---\n')
+  const note = async (preset: string) => {
+    const tab = await rig.rpc('tabNew', { ws: off.id, preset })
+    const run = await until(() => rig.fakeLog().find(l => l.bin === preset && l.tab === tab.id), `${preset} started`)
+    return run.noteFile as { text: string; mode: number }
+  }
+  const cx = await note('codex')
+  assert.equal(cx.mode.toString(8), '600')
+  assert.ok(cx.text.includes(`| lint | Lint a diff \\| carefully | ${realpathSync(join(rig.home, '.claude/skills/lint/SKILL.md'))} |`), cx.text)
+  assert.ok(!/\| (deploy|pgvector|review|laki) \|/.test(cx.text), "codex's own and Laki's: not listed")
+  const gk = await note('grok')
+  assert.ok(['deploy', 'pgvector', 'review', 'lint'].every(n => gk.text.includes(`| ${n} |`)), gk.text)
+  assert.ok(!existsSync(join(rig.home, '.codex/skills/lint')) && !existsSync(join(rig.home, '.grok/skills')), 'their folders untouched')
+  await rig.rpc('settingsSet', { shareSkills: false })
+  assert.equal((await note('codex'))?.text ?? '', '', 'off: no index')
 })
 
 test("skillAudit: every skill in the agents' folders once (a link or a shared folder adds its agents), the same name twice flagged, read only", async t => {

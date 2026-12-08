@@ -46,4 +46,8 @@ third argument, in `mcpOf`) and `ws.skillsOff` (`skillsOffArgs`: claude's `--dis
 `-c skills.config=[{name=…,enabled=false}]`), set by Tools… (`wsTools`) or `laki new --mcp/--no-mcp/--no-skill`; a
 workspace an agent makes takes its own workspace's (`toolsNew`, by `from`). #5 Share my skills (`shareSkills.ts`): the
 other agents' skills a Claude Code tab lacks are links in `<data>/shared-skills/skills` (a plugin, `--plugin-dir`),
-rebuilt at each start; a Pi tab gets `--skill` each. Codex and the rest can't take one for a session.
+rebuilt at each start; a Pi tab gets `--skill` each. Codex and Grok can't take one for a session: `sharedIndex` (each
+SKILL.md's front matter, shared/skillAudit.ts `skillIndex`: name, the description's first line, its real path) goes in
+the tab's 0600 note file with the user's memory (agentCmd.ts `codexMemory`), and the wrapper sandbox reads those folders
+back (shared/wrap.ts `skills`: after the denies, never one in a secret or the data folder, nor one holding a denied
+folder such as `~` or `~/.claude`). Antigravity, Cursor and Copilot get none.

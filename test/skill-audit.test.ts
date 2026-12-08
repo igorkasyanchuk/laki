@@ -2,7 +2,7 @@
 // and what's wrong with it
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { auditSkills, daysFrom, DESC_MAX, frontMatter, tokensOf, ymd } from '../src/shared/skillAudit.ts'
+import { auditSkills, daysFrom, DESC_MAX, frontMatter, skillIndex, tokensOf, ymd } from '../src/shared/skillAudit.ts'
 
 test('frontMatter: flat keys, quoted, folded and literal blocks, a value going on on indented lines; none without ---', () => {
   assert.deepEqual(frontMatter('---\nname: "pdf"\ndescription: \'Read PDFs: forms too\'\n---\nbody'), { name: 'pdf', description: 'Read PDFs: forms too' })
@@ -46,4 +46,17 @@ test('ymd: a local day as YYYY-MM-DD; daysFrom across a month and a DST change',
   assert.equal(daysFrom('2026-10-30', '2026-11-02'), 3)
   assert.equal(daysFrom('2026-03-28', '2026-03-30'), 2)
   assert.equal(daysFrom('2026-12-08', '2026-12-08'), 0)
+})
+
+test("skillIndex: Share my skills' table for codex and grok: its front matter's name and first description line, a | or a line break kept out of the cells, the SKILL.md", () => {
+  assert.equal(skillIndex([]), '')
+  const t = skillIndex([
+    { name: 'deploy', path: '/h/.claude/skills/deploy/SKILL.md', text: '---\nname: deploy\ndescription: |\n  Ship to fly | render\n  second line\n---\nbody' },
+    { name: 'notes', path: '/h/.agents/skills/notes/SKILL.md', text: 'no front matter' },
+    { name: 'big', path: '/h/.codex/skills/big/SKILL.md', text: `---\nname: Big One\ndescription: ${'w'.repeat(300)}\n---\n` },
+  ])
+  const rows = t.split('\n').filter(l => l.startsWith('| ') && !l.startsWith('| Skill') && !l.startsWith('| ---'))
+  assert.deepEqual(rows.slice(0, 2), ['| deploy | Ship to fly \\| render | /h/.claude/skills/deploy/SKILL.md |', '| notes | — | /h/.agents/skills/notes/SKILL.md |'])
+  assert.match(rows[2], /^\| Big One \| w{199}… \| \/h\/\.codex\/skills\/big\/SKILL\.md \|$/)
+  assert.match(t, /^Skills from the user's other agents, shared by Laki/)
 })

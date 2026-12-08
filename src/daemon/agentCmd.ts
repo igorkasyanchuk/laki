@@ -11,7 +11,7 @@ import * as agentCliMod from './agentCli.ts'
 import { claudeFile, cliArgv, cliEnv, codexOwn, gitWrites, LAKI_NOTE, localHooks, memoryParts, memoryRoot, ownArgs, presetOf, PROGRESS_NOTE, projectConfig, rtOf, sandboxed, save, shell, state } from './core.ts'
 import { dir } from './dir.ts'
 import { sharedFor } from './mcpShare.ts'
-import { claudeShared, sharedFor as skillsShared, shareOn } from './shareSkills.ts'
+import { claudeShared, sharedFor as skillsShared, sharedIndex, shareOn } from './shareSkills.ts'
 import { toolFlag } from './widgets.ts'
 import { wrapCmd, wrapped } from './wrapBox.ts'
 
@@ -34,7 +34,7 @@ function memoryFile(tab: Tab, note: string) {
 // agentCmd), so the user's own text (the project's memory, the profile's system prompt) goes in memoryFile's 0600 file
 // and the note on argv names it for the agent to read (the wrapper sandbox reads that one)
 export const codexMemory = (tab: Tab, mem: string) =>
-  `The user's own instructions for this chat (their memory for this project, newest last, and their profile's standing instructions; follow them) are in ${memoryFile(tab, mem)}. Read that file before you start the task.`
+  `The user's own instructions for this chat (their memory for this project, newest last, their profile's standing instructions, and the skills shared from their other agents; follow them) are in ${memoryFile(tab, mem)}. Read that file before you start the task.`
 // an agent's command line, and its values: a plain word goes in as it is, anything else in the tab's env (LAKI_ARG_n)
 // named as "$LAKI_ARG_n", which sh, bash, zsh and fish all expand whole and never read as code (fish reads \' inside
 // single quotes as an escape: q's quoting would let a prompt out). ponytail: the values are in the agent's environment
@@ -59,7 +59,7 @@ export function agentCmd(tab: Tab, prompt: string | undefined, resume: boolean, 
   // codex and grok take their note on argv only (codexMemory): the user's memory and system prompt go in a 0600 file the
   // note names (a host's: its system prompt on argv, the host's ps)
   const cxFile = (tab.preset === 'codex' || tab.preset === 'grok') && h === localHooks
-  const mine = cxFile ? [mem?.mem, sys].filter(Boolean).join('\n\n') : mem?.mem
+  const mine = cxFile ? [mem?.mem, sys, shareOn() && sharedIndex(tab.preset!)].filter(Boolean).join('\n\n') : mem?.mem // #5: Share my skills' index (shareSkills.ts)
   const memAt = mine && cxFile ? codexMemory(tab, mine) : mine
   const told = [...(h === localHooks ? [pr?.laki !== false && LAKI_NOTE(), memAt, mem?.how, state.settings?.progress && PROGRESS_NOTE()] : []), !cxFile && sys].filter(Boolean).join('\n\n')
   // its permission mode and fast mode: the tab's (the new-workspace page's; '' and false: none over the profile's), else

@@ -1,14 +1,16 @@
 // #5: Settings › Agents & profiles › Share my skills between agents (settings.shareSkills): a skill you wrote for one
 // agent, in its own folder, given to the others for that session only; nothing is written to the agents' folders.
 // Claude Code: a plugin of Laki's (<data>/shared-skills, --plugin-dir) whose skills/ links to them; Pi: --skill each
-// (core.ts agentCmd). Codex, Antigravity, Grok, Cursor and Copilot take no skill from outside their own folders for
-// one session, so they share theirs but get none; OpenCode reads ~/.claude/skills itself.
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+// (core.ts agentCmd). Codex and Grok take no skill from outside their own folders for one session: an index of them
+// (sharedIndex) goes in the tab's 0600 note file, and the wrapper sandbox lets them read those folders (wrapBox.ts).
+// Antigravity, Cursor and Copilot share theirs but get none; OpenCode reads ~/.claude/skills itself.
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { dir } from './dir.ts'
 import { log, state } from './core.ts'
 import { piDir } from './share.ts'
+import { skillIndex } from '../shared/skillAudit.ts'
 
 export const LAKI_OWN = new Set(['laki', 'laki-widget', 'laki-orchestrate', 'laki-specs']) // skill.ts' SKILLS: every agent has them already
 const SHARE_MAX = 100
@@ -46,6 +48,27 @@ export function sharedFor(agent: string): { name: string; path: string }[] {
   return [...out].map(([name, path]) => ({ name, path }))
 }
 export const shareOn = () => state.settings?.shareSkills === true
+// codex's and grok's: the shared ones' index (skillIndex: each SKILL.md's front matter, its first 64 KB read, by its real
+// path: what the wrapper lets it read); one gone or unreadable meanwhile: left out
+export function sharedIndex(agent: string): string {
+  const head = (f: string) => {
+    const fd = openSync(f, 'r')
+    try {
+      const buf = Buffer.alloc(64 << 10)
+      return buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString('utf8')
+    } finally {
+      closeSync(fd)
+    }
+  }
+  return skillIndex(sharedFor(agent).flatMap(s => {
+    try {
+      const f = realpathSync(join(s.path, 'SKILL.md'))
+      return [{ name: s.name, path: f, text: head(f) }]
+    } catch {
+      return []
+    }
+  }))
+}
 // claude's: the plugin folder, its skills/ links made again for this start (a skill added or gone since); none to give:
 // undefined (no --plugin-dir)
 export function claudeShared(): string | undefined {

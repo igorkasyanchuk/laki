@@ -45,6 +45,7 @@ export type WrapIn = {
   data?: string // Laki's data folder: no file in it read, nor its folders listed (its secrets, ones made later too), but
   // walked through (a stat, a realpath of its worktree in it), so file-read-data only: file-read* breaks the path to them
   allowRead?: string[] // read back out of it, never written: its hook and plugin files, pasted pictures (what it writes too)
+  skills?: string[] // Share my skills' folders (daemon/shareSkills.ts), real paths: read though another agent's folder holds them; never one in a secret or Laki's data, nor one that holds a denied folder (~, ~/.claude)
   net?: 'all' | 'list' | 'off' // list: no network but this Mac's (the daemon, Laki's proxy: daemon/netProxy.ts, its HTTPS_PROXY); all, unset: as it is
   ptySock?: string // the pty host's socket (proto.ts' ptySock: in the temp folder when the data folder's path is long)
 }
@@ -70,6 +71,11 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
   const data = o.data ? ref(o.data) : undefined
   // only what's in it: a worktree that holds the data folder (a project at ~) doesn't read it all back
   const back = data ? [o.worktree, ...(o.gitDirs ?? []), ...(o.write ?? []), ...(o.allowRead ?? [])].filter(p => p.startsWith(`${o.data!.replace(/\/+$/, '')}/`)).map(p => ref(p)) : []
+  const trim = (p: string) => p.replace(/\/+$/, '')
+  const within = (p: string, d: string) => p === d || p.startsWith(`${d}/`)
+  const shut = [...SECRET_HOME.map(h), ...(o.data ? [o.data] : [])].map(trim)
+  const deny = [...shut, ...others.map(h)].map(trim)
+  const skills = [...new Set((o.skills ?? []).map(trim))].filter(p => p.startsWith('/') && !p.includes('\0') && !shut.some(d => within(p, d)) && !deny.some(d => within(d, p))).map(p => ref(p))
   const text = [
     '(version 1)',
     '(allow default)',
@@ -83,6 +89,7 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
     ...(back.length ? [`(allow file-read-data\n  ${back.join('\n  ')})`] : []), // never one with none: that allows every read
     `(deny file-read*\n  ${reads.join('\n  ')})`,
     ...(data ? [`(deny file-read-data\n  ${reads.join('\n  ')})`] : []), // file-read* never wins over a file-read-data rule, before it or after
+    ...(skills.length ? [`(allow file-read*\n  ${skills.join('\n  ')})`, `(allow file-read-data\n  ${skills.join('\n  ')})`] : []), // shared skills: after the denies, so they win
     ...(o.net === 'list' ? ['(deny network-outbound)', '(allow network-outbound (remote ip "localhost:*"))'] : []),
     ...(data ? [`(deny network-outbound (remote unix-socket ${data}))`] : []),
     ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []),

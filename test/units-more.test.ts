@@ -2174,3 +2174,29 @@ test("Done check: an effort the agent's own models named is kept (effortsSaid)",
   assert.equal(checkOk({ review: 'codex', reviewEffort: 'max' }, new Map([['codex', new Set(['max'])]]))?.reviewEffort, 'max')
   assert.equal(checkOk({ review: 'codex', reviewEffort: 'max' }, new Map([['claude', new Set(['max'])]]))?.reviewEffort, undefined, "another agent's: not")
 })
+
+test("wrapProfile: Share my skills' folders read back through another agent's denied folder; never ~, an agent's whole folder, a secret or Laki's data (sandbox-exec, macOS)", { skip: process.platform !== 'darwin' }, async () => {
+  const { wrapProfile } = await import('../src/shared/wrap.ts')
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'laki-wrap-')))
+  const put = (rel: string, text = 'x') => (mkdirSync(join(home, rel, '..'), { recursive: true }), writeFileSync(join(home, rel), text), join(home, rel))
+  const skill = put('.claude/skills/deploy/SKILL.md', 'shared')
+  const settings = put('.claude/settings.json')
+  const key = put('.ssh/id_x')
+  const token = put('.laki/daemon.json')
+  const other = put('.claude/projects/chat.jsonl')
+  const box = (skills: string[]) => {
+    const { text, params } = wrapProfile({ agent: 'codex', worktree: join(home, 'wt'), home, tmp: [], data: join(home, '.laki'), skills })
+    const f = join(home, 'sb.sbpl')
+    writeFileSync(f, text)
+    return (file: string) => { try { return execFileSync('/usr/bin/sandbox-exec', ['-f', f, ...params, '/bin/cat', file], { stdio: ['ignore', 'pipe', 'ignore'] }).toString() } catch { return null } }
+  }
+  try {
+    const none = box([])
+    assert.equal(none(skill), null, "another agent's folder: denied without it")
+    const cat = box([join(home, '.claude/skills/deploy'), home, join(home, '.claude'), join(home, '.ssh'), join(home, '.laki'), join(home, '.laki/x'), 'relative'])
+    assert.equal(cat(skill), 'shared', 'the shared skill: read')
+    for (const f of [settings, key, token, other]) assert.equal(cat(f), null, f)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})

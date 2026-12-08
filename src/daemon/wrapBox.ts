@@ -14,6 +14,7 @@ import { statusDir, statusSh } from './meters.ts'
 import { proxyFor, proxyUp } from './netProxy.ts'
 import { daemonPort } from './remote.ts'
 import { piDir } from './share.ts'
+import { sharedFor as skillsShared, shareOn } from './shareSkills.ts'
 
 // the agent's command under sandbox-exec, its
 // profile made for this tab's worktree, every path realpath-ed and passed as a -D parameter (the line names env vars
@@ -62,6 +63,7 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
     data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
     allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
     net: presetOf(tab)?.net,
+    skills: shareOn() ? skillsShared(tab.preset ?? '').map(s => realOf(s.path)) : [], // #5: Share my skills' folders (another agent's: denied otherwise)
     ptySock: realOf(ptySock()),
   })
   const via = presetOf(tab)?.net === 'list' ? proxyFor(tab.id) : undefined // its hosts through Laki's proxy (netProxy.ts), nothing else out

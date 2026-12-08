@@ -37,6 +37,17 @@ export function frontMatter(text: string): Record<string, string> | null {
   return out
 }
 
+// Share my skills' index for an agent that takes no skill from outside its own folders (codex, grok: agentCmd.ts puts
+// it in the tab's 0600 note file): each one's name, its description's first line (200 characters at most) and its
+// SKILL.md, a table; a | or a line break in one never breaks it. None: ''
+export function skillIndex(list: { name: string; path: string; text: string }[]): string {
+  if (!list.length) return ''
+  const cell = (s: string) => s.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim()
+  const cut = (s: string) => (s.length > 200 ? `${s.slice(0, 199)}…` : s)
+  const rows = list.map(s => (fm => `| ${cell(fm?.name?.trim() || s.name)} | ${cell(cut((fm?.description ?? '').trim().split('\n')[0])) || '—'} | ${cell(s.path)} |`)(frontMatter(s.text)))
+  return ["Skills from the user's other agents, shared by Laki for this chat (they aren't in your own skills folder): when one fits the task, read its SKILL.md and follow it.", '', '| Skill | When to use it | SKILL.md |', '| --- | --- | --- |', ...rows].join('\n')
+}
+
 // loads: the chats that loaded each skill, by its name, and the last day; today: YYYY-MM-DD (no clock of its own)
 export function auditSkills(files: SkillFile[], loads: Record<string, SkillLoad>, today: string): SkillAuditView {
   const skills: AuditedSkill[] = files.map(f => {
