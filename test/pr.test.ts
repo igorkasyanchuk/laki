@@ -257,10 +257,11 @@ test("a comment under your name made while the agent worked is still its own aft
   await until(async () => (await fix())?.pr === 9, 'a scan')
   await rig.rpc('input', { tab: tab.id, data: 'slow\r' })
   await until(async () => (await rig.tab(ws.id)).status === 'running', 'the agent works')
-  const at = Date.now()
   await rig.rpc('input', { tab: tab.id, data: '\x1b' })
   await until(async () => (await rig.tab(ws.id)).status === 'idle', 'interrupted')
-  await until(() => JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).workspaces[0].busy?.to, 'its stretch kept in state.json')
+  // its stretch as kept (it opens on changed()'s next tick, after the view says running): the comment inside it
+  const b = await until(() => (x => x?.to && x)(JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).workspaces[0].busy), 'its stretch kept in state.json')
+  const at = Math.round((b.from + b.to) / 2)
   await rig.stop()
   await rig.start()
   // the agent's reply, under your name, dated inside that stretch: seen only now, after the restart
