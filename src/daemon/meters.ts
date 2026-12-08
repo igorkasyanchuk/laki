@@ -276,7 +276,7 @@ function skillsCount(chat: string, m: Meter) {
   const day = ymd(clock())
   const c = (k.chats[chat] ??= { at: day, names: [] })
   const fresh = [...new Set(m.skills.flatMap(x => [x.name, x.name.split(':').pop()!]))].filter(s => !c.names.includes(s))
-  if (!fresh.length) return
+  if (!fresh.length && c.at === day) return // a chat still read keeps its day: never pruned and counted again
   c.names.push(...fresh)
   c.at = day
   for (const s of fresh) k.skills[s] = { n: (k.skills[s]?.n ?? 0) + 1, last: day }

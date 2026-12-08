@@ -209,14 +209,19 @@ const requiredAt = new Map<string, { head: string; names?: string[] }>()
 async function requiredOf(ws: Workspace, pr: PR) {
   const had = requiredAt.get(ws.id)
   if (had && had.head === pr.head) return had.names
-  // gh exits 1 when a check failed (8 while some run): its JSON is on stdout all the same
-  const out = await exec(ws, 'gh', ['pr', 'checks', '--required', '--json', 'name', '-R', repoOf(pr), '--', pr.url], { timeout: 20000 }).then(r => String(r.stdout), (e: { stdout?: unknown }) => String(e?.stdout ?? ''))
+  // gh exits 1 when a check failed (8 while some run): its JSON is on stdout all the same; "no required checks" is an
+  // answer too. Anything else (a rate limit, the network): none this time, asked again at the next scan
+  let sure = true
+  const out = await exec(ws, 'gh', ['pr', 'checks', '--required', '--json', 'name', '-R', repoOf(pr), '--', pr.url], { timeout: 20000 }).then(
+    r => String(r.stdout),
+    (e: { stdout?: unknown; stderr?: unknown; message?: string }) => ((o: string) => ((sure = !!o.trim() || /no required checks/i.test(`${e?.stderr ?? ''} ${e?.message ?? ''}`)), o))(String(e?.stdout ?? '')),
+  )
   let names: string[] | undefined
   try {
     const j = JSON.parse(out) as { name?: unknown }[]
     if (Array.isArray(j) && j.length) names = [...new Set(j.map(c => String(c?.name ?? '')).filter(Boolean))]
   } catch {}
-  requiredAt.set(ws.id, { head: pr.head!, names })
+  if (sure) requiredAt.set(ws.id, { head: pr.head!, names })
   return names
 }
 
@@ -334,7 +339,7 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
   const now = Date.now()
   if (bg && now - limitedAt < LIMITED) return Promise.resolve()
   void csRefresh()
-  for (const id of scanFails.keys()) if (!state.workspaces.some(w => w.id === id)) scanFails.delete(id) // removed ones'
+  for (const m of [scanFails, requiredAt]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
   // workspaces in parallel: each gh call may take seconds
   const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id) ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()

@@ -54,7 +54,9 @@ function put(next: OutItem[], more: OutNote[] = notes) {
   void outLoad().then(() => idbPut(box)) // after the saved one is read in: never over it
   for (const f of subs) f()
 }
-// IndexedDB (laki-outbox › kv › box): this browser's, on this device; none there (a private window): this page's alone
+// IndexedDB (laki-outbox › kv › box): this browser's, on this device; none there (a private window): this page's alone.
+// ponytail: the Mac's windows share one (app://): each shows and sends the others' too (the daemon's once applies a cid
+// once, main.ts); a box per window if that ever confuses
 let db: Promise<IDBDatabase | undefined> | undefined
 const idb = () =>
   (db ??= new Promise(ok => {

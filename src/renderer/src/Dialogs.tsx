@@ -443,7 +443,7 @@ export function Pages({ app }: { app: AppCtx }) {
             schedules: () => setDialog({ schedules: p.id }),
             newSchedule: () => setDialog({ schedules: p.id, make: true }),
             setSchedule: (id, on) => call('scheduleSet', { id, on }),
-            ...(hasCap(view, 'copied') && (n => n > 0 && { copied: { n, update: () => call('copiedUpdate', { project: p.id }) } })(view.workspaces.filter(w => w.project === p.id && !w.archived).reduce((s, w) => s + (w.copied?.behind.length ?? 0), 0))),
+            ...(hasCap(view, 'copied') && (n => n > 0 && { copied: { n, update: () => call('copiedUpdate', { project: p.id }).catch((e: Error) => toast(`Not updated: ${e.message}`)) } })(view.workspaces.filter(w => w.project === p.id && !w.archived).reduce((s, w) => s + (w.copied?.behind.length ?? 0), 0))),
             specs: specsOn ? { list: () => api.call('planList', { project: p.id }), open: at => setDialog({ specs: p.id, ...at }) } : undefined,
           }}
         />

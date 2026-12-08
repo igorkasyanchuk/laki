@@ -1278,18 +1278,20 @@ export function uploadFiles(ws: Workspace, files: unknown, selector?: string): s
       if (st.size > FILE_MAX) throw new Error(`browser upload: ${f} is over 25 MB`)
       const to = join(mkdtempSync(join(upDir(), 'u-')), basename(real))
       // from the fd opened above, 64 KB at a time (never the whole file in memory); one grown past FILE_MAX since: refused
-      const out = openSync(to, 'wx', 0o600)
+      let out: number | undefined
       try {
+        out = openSync(to, 'wx', 0o600)
         const buf = Buffer.allocUnsafe(64 << 10)
         for (let n = 0, all = 0; (n = readSync(fd, buf, 0, buf.length, null)) > 0; ) {
           if ((all += n) > FILE_MAX) throw new Error(`browser upload: ${f} is over 25 MB`)
-          writeSync(out, buf, 0, n)
+          for (let at = 0; at < n; ) at += writeSync(out, buf, at, n - at)
         }
+        closeSync(out)
+        out = undefined
       } catch (e) {
+        if (out !== undefined) closeSync(out)
         rmSync(dirname(to), { recursive: true, force: true }) // no half copy left
         throw e
-      } finally {
-        closeSync(out)
       }
       return to
     } finally {

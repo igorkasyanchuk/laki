@@ -61,6 +61,7 @@ export function copiedTick() {
     if (JSON.stringify(f) !== JSON.stringify(found.get(ws.id))) (moved = true), f ? found.set(ws.id, f) : found.delete(ws.id)
   }
   for (const id of found.keys()) if (!state.workspaces.some(w => w.id === id)) (moved = true), found.delete(id)
+  for (const id of recs.keys()) if (!state.workspaces.some(w => w.id === id)) recs.delete(id)
   if (moved) changed()
 }
 function compare(p: Project, ws: Workspace, r: Record<string, Rec>): Copied | undefined {
@@ -128,8 +129,10 @@ export function copiedKeys(o: { ws: string; file: string }) {
   const p = state.projects.find(x => x.id === ws.project)
   if (!p || !f || !(f.behind.includes(o.file) || f.diverged.includes(o.file))) throw new Error(`${o.file} isn't a copied file that changed`)
   if (!ENVISH.test(o.file)) throw new Error(`${o.file} isn't an .env file: open both to compare`)
-  const there = keysOf(join(p.path, o.file))
-  const here = keysOf(join(ws.path, o.file))
+  const [a, b] = [join(p.path, o.file), join(ws.path, o.file)]
+  if (!plain(a) || !plain(b)) throw new Error(`${o.file} isn't a plain file on both sides now`) // never through a link
+  const there = keysOf(a)
+  const here = keysOf(b)
   return {
     added: [...there.keys()].filter(k => !here.has(k)), // in the checkout's only
     removed: [...here.keys()].filter(k => !there.has(k)), // in the worktree's only
