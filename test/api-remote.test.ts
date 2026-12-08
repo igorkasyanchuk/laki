@@ -645,3 +645,26 @@ test("#P1: a paired device at a stable address gets the page's files' hashes ins
   assert.doesNotThrow(() => new Function(sw), 'the worker parses')
   await rig.rpc('remoteStop') // a quick tunnel's page has no worker (M4's test: no /sw.js there), so no list: opened() sends it only while pwaOn
 })
+
+test("a body cut off midway (the client gone): /rpc and remote access's /pin drop the request, no unhandled rejection, no trouble", async t => {
+  const rig = await fresh(t)
+  const { port, token } = rig.info()
+  // a request that promises 1000 bytes, sends 10 and goes: for await over its body rejects ('aborted')
+  const cut = (path: string, headers: Record<string, string>) =>
+    new Promise<void>(ok => {
+      const req = request({ host: '127.0.0.1', port, path, method: 'POST', headers: { ...headers, 'content-length': '1000' } })
+      req.on('error', () => ok())
+      req.on('close', () => ok())
+      req.write('{"method":')
+      setTimeout(() => req.destroy(), 100)
+    })
+  await cut('/rpc', { authorization: `Bearer ${token}` })
+  symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
+  const on = await rig.rpc('remoteStart', { hours: 1, mail: 'me@x.dev' })
+  await cut('/pin', { origin: on.url })
+  await new Promise(r => setTimeout(r, 300))
+  assert.doesNotMatch(rig.out, /unhandled/)
+  assert.equal((await rig.rpc('state')).trouble, undefined)
+  assert.equal(await rig.rpc('ping'), 'pong') // still answers
+  await rig.rpc('remoteStop')
+})

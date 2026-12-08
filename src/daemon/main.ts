@@ -1908,6 +1908,22 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   return r
 }
 
+// a request's body, up to max bytes. undefined: the client went away mid-body ('aborted', ECONNRESET), which would
+// otherwise reject the handler (unhandledRejection: the trouble bar, safeCrash); nobody reads a reply then
+async function readBody(req: IncomingMessage, max: number): Promise<Buffer | 'too big' | undefined> {
+  const chunks: Buffer[] = []
+  let size = 0
+  try {
+    for await (const chunk of req) {
+      chunks.push(chunk)
+      if ((size += chunk.length) > max) return 'too big'
+    }
+  } catch {
+    return undefined
+  }
+  return req.complete ? Buffer.concat(chunks) : undefined
+}
+
 const server = createServer(async (req, res) => {
   const reply = (code: number, body: unknown) => {
     const text = JSON.stringify(body) // before the head: a body that won't serialize becomes an error reply
@@ -1934,11 +1950,10 @@ const server = createServer(async (req, res) => {
   // remote access's PIN (remoteMod.remotePin): from its page only, with the link's key in the body
   if (req.method === 'POST' && req.url === '/pin') {
     if (!req.headers.origin || req.headers.origin !== remoteMod.remoteOrigin()) return reply(403, { error: 'origin not allowed' })
-    let body = ''
-    for await (const chunk of req) {
-      body += chunk
-      if (body.length > 4096) return reply(413, { error: 'too big' })
-    }
+    const raw = await readBody(req, 4096)
+    if (!raw) return void res.destroy()
+    if (raw === 'too big') return reply(413, { error: 'too big' })
+    const body = String(raw)
     try {
       // D3: a paired device's cookie; D5: the address the tunnel says it came from (ipOf)
       const { cookie, ...out } = remoteMod.remotePin(JSON.parse(body) ?? {}, { cookie: req.headers.cookie, ua: String(req.headers['user-agent'] ?? '').slice(0, 400), ip: ipOf(req) })
@@ -1958,11 +1973,10 @@ const server = createServer(async (req, res) => {
     if (!id) return reply(401, { error: 'not a paired device' })
     if (req.url === '/push' && remoteMod.deviceLocks(id)) return reply(423, { error: 'this device unlocks on its page first (a passkey)' })
     if (req.url === '/tap' && !remoteMod.devicePushes(id)) return reply(403, { error: 'this device gets no notifications' })
-    let body = ''
-    for await (const chunk of req) {
-      body += chunk
-      if (body.length > 8192) return reply(413, { error: 'too big' })
-    }
+    const raw = await readBody(req, 8192)
+    if (!raw) return void res.destroy()
+    if (raw === 'too big') return reply(413, { error: 'too big' })
+    const body = String(raw)
     if (req.url === '/tap') return phoneMod.tapIn(body).then(() => reply(200, { ok: true }), e => reply(400, { error: (e as Error).message }))
     try {
       return reply(200, pushSub(id, JSON.parse(body || '{}') ?? {}))
@@ -1999,16 +2013,13 @@ const server = createServer(async (req, res) => {
   const salt = far ? saltOf(req.headers['x-laki-e2e']) : undefined
   if (far && !salt) return req.headers['x-laki-e2e'] ? (sealedFailed(who), reply(400, { error: 'a salt seen before: a replay' })) : reply(426, { error: OLD_PAGE })
   if (salt) res.once('close', () => saltsBusy.delete(salt.h)) // reserved while its body streams and opens: kept by then (saltKeep), or free again
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    chunks.push(chunk)
-    if ((size += chunk.length) > 16 << 20) return reply(413, { error: 'too big' })
-  }
-  let body = Buffer.concat(chunks).toString()
+  const raw = await readBody(req, 16 << 20)
+  if (!raw) return void res.destroy()
+  if (raw === 'too big') return reply(413, { error: 'too big' })
+  let body = String(raw)
   let sealedCh: e2e.Channel | undefined
   if (salt) {
-    const f = e2e.first(remoteMod.e2eSecrets(req.headers.cookie), salt.b, Buffer.concat(chunks))
+    const f = e2e.first(remoteMod.e2eSecrets(req.headers.cookie), salt.b, raw)
     if (!f) return sealedFailed(who), reply(400, { error: 'not sealed with its key' })
     sealedCh = f.ch
     body = String(f.plain)
