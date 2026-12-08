@@ -2540,7 +2540,8 @@ read-only way (Codex when the workspace runs Claude Code, else Claude Code; whic
 problems, each with how bad it is and its file and line (a click goes there). Tick the ones that matter and *Send*
 gives them to the workspace's agent, or *Copy* them; nothing goes on its own. Settings › the project › Done check ›
 *Model* and *Effort* pick the reviewer's (*Agent's default* unless you pick; changing the reviewer clears them). One at a time per workspace; it shows
-in both places while it runs.
+in both places while it runs. The last one is kept, after a restart too: it's there as you come back, greyed with
+*Ask again* once the diff changed since, and the findings you sent are marked *sent*.
 
 ### Collision radar
 

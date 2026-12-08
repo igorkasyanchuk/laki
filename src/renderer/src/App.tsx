@@ -1938,6 +1938,7 @@ export function App() {
     drag: bridge?.dragOut && ((t, path) => (w => w?.path && !w.host && bridge!.dragOut!(`${w.path}/${path}`, w.path))(view?.workspaces.find(x => x.id === t.workspace))),
     spend: hasCap(view, 'ws.spend') ? t => call<SpendView>('wsSpend', { ws: t.workspace }) : undefined,
     ...(hasCap(view, 'second.opinion') && { opinion: (t: TabView) => api.call('secondOpinion', { ws: t.workspace, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], t.workspace) }) }), // a turn card's Second opinion (Opinion.tsx)
+    ...(hasCap(view, 'opinion.kept') && { opinionLast: (t: TabView, sent?: number[]) => api.call('opinionLast', { ws: t.workspace, ...(sent && { sent }) }) }), // its last one, kept
     turnChips: (t, marks) => <TurnChips marks={marks} widgets={view?.widgets ?? []} open={m => setDialog({ widget: m.widget, turn: { tab: t.id, at: m.at }, back: dialog })} />,
     ...(!view?.managed?.allowRules && { alwaysAllow: t => void alwaysAllow(t).catch(() => {}) }),
     ...(aiOn(view?.settings) && hasCap(view, 'ask.explain') && { explain: tab => call('askExplain', { tab }) }), // a command ask's ?: Laki AI's words for it

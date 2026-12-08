@@ -185,10 +185,50 @@ export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommi
     const note = await askReviewer(ws, agent, text, { of: o.uncommitted ? 'its uncommitted changes' : `branch ${ws.branch} against ${ws.base}`, system: OPINION_SYSTEM, ask: `second opinion: ${ws.id}`, name: `Second opinion · ${ws.name ?? ws.id}` })
     const findings = !note || /^\W*LGTM\W*$/i.test(note) ? [] : findingsOf(note).slice(0, 20)
     wsLog(ws, `second opinion (${agent}): ${findings.length ? `${findings.length} findings` : 'nothing found'}`)
+    keep(ws, { agent, lgtm: !findings.length, findings, at: Date.now(), tree: await treeOf(ws).catch(() => ''), ...(o.uncommitted === true && { uncommitted: true }) })
     return { agent, lgtm: !findings.length, findings }
   } finally {
     asking.delete(ws.id)
   }
+}
+
+// a workspace's last Second opinion, kept (in memory and its storage folder's opinion.json: a restart keeps it, wsRm
+// takes it with the folder) for the Review tab and the Reader to show again: stale once the worktree's tree isn't the
+// one it read (ponytail: the tree only, so a commit alone leaves an Uncommitted one fresh), sent: the findings' indexes
+// you sent to its agent. ponytail: the folder is the agent's LAKI_STORAGE_FOLDER too (as proof/ is), so it could
+// rewrite the file: what it holds is read back by shape, and only ever shown
+type Kept = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; at: number; tree: string; uncommitted?: true; sent?: number[] }
+const kept = new Map<string, Kept>()
+const keptFile = (ws: Workspace) => (s => s && join(s, 'opinion.json'))(storageOf(ws))
+function keep(ws: Workspace, k: Kept) {
+  kept.set(ws.id, k)
+  const f = keptFile(ws)
+  if (f) try { mkdirSync(join(f, '..'), { recursive: true }); writeAtomic(f, JSON.stringify(k), 0o600) } catch (e) { wsLog(ws, `second opinion: not kept: ${(e as Error).message}`) }
+}
+const SEVS = new Set(['high', 'medium', 'low'])
+function keptOf(ws: Workspace): Kept | undefined {
+  if (kept.has(ws.id)) return kept.get(ws.id)
+  const f = keptFile(ws)
+  try {
+    const k = f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : undefined
+    const ok = k && (k.agent === 'claude' || k.agent === 'codex') && typeof k.at === 'number' && typeof k.tree === 'string' && Array.isArray(k.findings) && k.findings.every((x: Finding) => x && SEVS.has(x.severity) && typeof x.text === 'string')
+    if (!ok) return
+    const v: Kept = { agent: k.agent, lgtm: !k.findings.length, findings: k.findings.slice(0, 20), at: k.at, tree: k.tree, ...(k.uncommitted === true && { uncommitted: true }), ...(Array.isArray(k.sent) && { sent: k.sent.filter(Number.isInteger) }) }
+    kept.set(ws.id, v)
+    return v
+  } catch {
+    return undefined
+  }
+}
+// opinionLast: the kept one (none: null), stale when the tree moved on; sent: mark those findings sent (the app's Send)
+export async function opinionLast(o: { ws: string; sent?: number[] }): Promise<(Omit<Kept, 'tree'> & { stale: boolean }) | null> {
+  const ws = state.workspaces.find(w => w.id === o.ws || w.name === o.ws)
+  if (!ws) throw new Error(`no workspace ${o.ws}`)
+  const k = keptOf(ws)
+  if (!k) return null
+  if (Array.isArray(o.sent)) keep(ws, { ...k, sent: [...new Set([...(k.sent ?? []), ...o.sent.filter(i => Number.isInteger(i) && i >= 0 && i < k.findings.length)])].sort((a, b) => a - b) })
+  const { tree, ...out } = kept.get(ws.id)!
+  return { ...out, stale: !tree || (await treeOf(ws).catch(() => '')) !== tree }
 }
 
 // a turn ended: check the workspace if anything changed since the last check (or since its base, the first time)
@@ -354,6 +394,7 @@ export function checkTidy() {
   const live = new Set(state.workspaces.filter(w => !w.archived).map(w => w.id))
   for (const id of lastTree.keys()) if (!live.has(id)) lastTree.delete(id)
   for (const id of proofs.keys()) if (!live.has(id)) proofs.delete(id)
+  for (const id of kept.keys()) if (!state.workspaces.some(w => w.id === id)) kept.delete(id)
 }
 
 checkHooks.will = tab => wants(tab) || tab.goalRun?.state === 'working' // A1b: the goal's check tells its end

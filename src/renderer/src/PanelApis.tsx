@@ -137,6 +137,7 @@ export function panelApisOf(r: PanelApisIn) {
     notesSet: notes => api.call('reviewNotesSet', { ws: w.id, notes }),
     mark: () => api.call('reviewMark', { ws: w.id }),
     ...(hasCap(view, 'second.opinion') && { opinion: (uncommitted: boolean) => api.call('secondOpinion', { ws: w.id, uncommitted, agent: opinionAgent(view?.presets ?? [], view?.tabs ?? [], w.id) }) }), // another agent's read-only review (Opinion.tsx)
+    ...(hasCap(view, 'opinion.kept') && { opinionLast: (sent?: number[]) => api.call('opinionLast', { ws: w.id, ...(sent && { sent }) }) }), // its last one, kept (API 280)
     ...(hasCap(view, 'review.steps') && { walk: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => api.call<Walk | null>('reviewSteps', { ws: w.id, uncommitted, ...o }), walkOff: aiOn(settings) ? undefined : 'Laki AI is off: Settings › AI' }), // R13: Walk through
     post: comments => api.call<{ url?: string; n: number }>('prReview', { ws: w.id, comments }).then(r => (r.url ? toast(`Posted ${r.n} comment${r.n === 1 ? '' : 's'} on PR #${w.pr?.number}`, () => openExternal(r.url!), 'Open', true) : done(`Posted ${r.n} comment${r.n === 1 ? '' : 's'} on PR #${w.pr?.number}`))),
   })

@@ -115,6 +115,7 @@ export const GATES: Record<string, Gate> = {
   omniSearch: { who: 'from', agent: { no: "search the user's chats, notes, specs and every workspace's diff" }, remote: 'answer', read: true },
   checkAgain: { who: 'from', agent: { no: 'run the Done check (its scripts run as the user)' }, remote: 'full' },
   secondOpinion: { who: 'from', agent: { no: "ask another agent to review a workspace's diff (the user does: the Review tab, the Reader)" }, remote: 'full' },
+  opinionLast: { who: 'from', agent: { no: "read a workspace's last Second opinion (the user's: the Review tab, the Reader)" }, remote: 'full' },
   checkStop: { who: 'from', agent: { no: 'stop the Done check' }, remote: 'full' },
   cliInstall: { who: 'from', agent: { no: 'install the laki command on PATH (the user does, in Settings › General)' }, remote: 'no' },
   cliRemove: { who: 'from', agent: { no: 'remove the laki command from PATH' }, remote: 'no' },

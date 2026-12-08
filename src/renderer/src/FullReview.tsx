@@ -31,7 +31,7 @@ import './review.css'
 import { NARROW } from './AppParts'
 import { reviewFile } from './reviewFile'
 import { OpinionButton } from './Opinion'
-import type { OpinionResult } from './Opinion'
+import type { OpinionKept, OpinionResult } from './Opinion'
 
 export type { ReviewNote } // sent ones carry when, to which tab, and what its turn did (shared/reviewNotes.ts)
 // the PR's conversation, everyone's: a comment, or a review's summary (state: APPROVED, CHANGES_REQUESTED, COMMENTED)
@@ -49,6 +49,7 @@ export type ReviewApi = PanelApi & {
   walk?: (uncommitted: boolean, o?: { again?: boolean; kept?: boolean }) => Promise<Walk | null> // R13: reviewSteps (none: an older daemon)
   walkOff?: string // why Walk through can't ask (Laki AI is off)
   opinion?: (uncommitted: boolean) => Promise<OpinionResult> // Second opinion (none: an older daemon)
+  opinionLast?: (sent?: number[]) => Promise<OpinionKept | null> // its last one, kept (none: before API 280)
 }
 
 const NOTES = 'laki.reviewNotes' // each workspace's comments not sent yet: a cache of the daemon's (R10: reviewNotesGet), drawn at once
@@ -788,7 +789,7 @@ export function FullReview({ ws, project, base, branch, pr, linked, empty, workt
             </button>
           )}
           {wsApi.opinion && files.length > 0 && !all && (
-            <OpinionButton ws={ws} ask={() => wsApi.opinion!(unc)} send={agents[0] && (text => wsApi.send(agents[0].id, text))} to={agents[0]?.name} open={(path, n) => goLine(path, n)} />
+            <OpinionButton ws={ws} ask={() => wsApi.opinion!(unc)} last={wsApi.opinionLast} send={agents[0] && (text => wsApi.send(agents[0].id, text))} to={agents[0]?.name} open={(path, n) => goLine(path, n)} />
           )}
           {phone && <IconButton icon="phone" title="Continue on phone: a QR code that opens these changes there" onClick={phone} />}
           {/* U2: the keys in a popover, each with what it does: no bare legend */}

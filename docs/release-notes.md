@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Second opinion: the last one is kept, after a restart too; greyed with *Ask again* once the diff changed, the findings you sent marked *sent*
 - Diffs: lock files and generated files (`linguist-generated` in `.gitattributes`) fold to one row with *Show*; *Show generated* opens them all
 - Diffs: *Hide whitespace* in Changes and Review (and ⌘K), kept per project: an indented block shows only its real change, a file of only whitespace changes says so
 - A deleted workspace takes its branch with it once it's merged (never one with work of its own); Settings › Resources › Disk lists the merged branches left from before, *Clean up merged…*

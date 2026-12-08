@@ -72,6 +72,14 @@
   a workspace's `check`; panels.tsx `CheckStrip` at the pane's foot; App's `offerCheck` (once per project,
   `laki.checkOffered`); SettingsProject.tsx' *Done check* group. `checkTidy`: hourly, gone workspaces' last trees and
   `<data>/check` (each check's own index before 0.42).
+- Second opinion kept (verify.ts `keep`, `opinionLast`, API 280, cap `opinion.kept`): each workspace's last answer,
+  `{ agent, lgtm, findings, at, tree, uncommitted?, sent? }`, in a map and the storage folder's `opinion.json`
+  (`writeAtomic`, 0600; read back by shape: the folder is the agent's too; storage.ts `storageFull` doesn't count it).
+  `opinionLast { ws, sent? }` returns it without the tree, with `stale` when `treeOf` (turns.ts' index, every file)
+  differs (ponytail: a commit alone leaves an Uncommitted one fresh); `sent` adds those indexes (the window's Send).
+  The user's alone (gates.ts, as `secondOpinion`). Opinion.tsx reads it as the Review tab or a Reader card mounts and
+  each time its sheet opens: greyed with *Ask again* once stale, the sent ones marked and unticked. `wsRm` takes the
+  file with the folder; `checkTidy` drops gone workspaces' from the map.
 - The Proof card (verify.ts, with the Done check): only what Laki saw of a checked turn, never the agent's words nor a
   model's (the review isn't in it). Each script that ran: name, exit code, time, a `summary` (passed, exited with n,
   took over n minutes) and its last `PROOF_LINES` lines, masked by share.ts `redact`, as `<storage>/proof/<turn>/<name>.md`

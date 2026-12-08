@@ -29,7 +29,8 @@ short version.
   times, then over to you), and you're told *done and checked*.
 - **Second opinion**: on demand in the Review tab and on a Reader turn's card, another agent reads the diff read-only
   and lists problems with their file and line; you send the ones you tick to the workspace's agent. Its model and
-  effort per project (Settings › the project › Done check; the agent's default unless you pick).
+  effort per project (Settings › the project › Done check; the agent's default unless you pick). The last one is kept,
+  greyed once the diff changed, the ones you sent marked.
 - **Hook health**: when an agent's hooks don't reach Laki, its tab says so (asks and finishes then come from its screen
   only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
   each agent's last hook.
