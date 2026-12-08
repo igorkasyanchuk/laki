@@ -226,7 +226,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   builds on the ones before), docs and config first, tests last; a plan only, nothing is changed. `--apply` (or Ship's
   *Split into stack…* past 12 files) makes it: a stacked workspace per layer, each one commit on the one below, the last
   the same as the source's HEAD (checked before anything is made).
-- **PRs**: CI and reviews in the status bar (*1 failing · 5 running*, a hover for how many passed, failed, run and were skipped; who approved, who asked for changes) and at a glance in the sidebar
+- **PRs**: CI and reviews in the status bar (*1 failing · 5 running*, a hover for how many passed, failed, run and were skipped; who approved, who asked for changes; the workspace you pick asked at once) and at a glance in the sidebar
   (<img src="icons/pr-open.svg" width="13" alt="GitHub's mark"> its state,
   <img src="icons/approved.svg" width="13" alt="✓"> approved, <img src="icons/approved-you.svg" width="13" alt="✓✓"> by you
   too, 👀 you commented), sent to the agent if you like; a failing check's log a click away; a PR that just sits (a review
