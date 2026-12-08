@@ -213,7 +213,11 @@
   the sidebar's PR mark dimmed (`.stale`, the plan's old numbers' rule), *as of HH:MM, GitHub isn't answering* in its
   tip and card (Info `prStale`); the merge queue holds its item at *checking* and Telegram's Merge isn't offered. No
   switch acts on it anyway: `autoPR` runs after a good scan only, and a good scan clears both. The timer's scans
-  (`scanPRs(true)`) skip a branch gh found none for within `NONE_EVERY` (5 minutes), all of them for `LIMITED` (5
+  (`scanPRs(true)`) skip a branch gh found none for within `NONE_EVERY` (5 minutes; `LAKI_PR_NONE_MS`), a worktree with no PR
+  known whose branch is on no remote (P1, `unpushed`: `onRemote`, one local `git for-each-ref`; an SSH host's answer kept
+  `HOST_FRESH`, 5 minutes, read with its branch: no ssh a minute) but once every `UNPUSHED_EVERY` (30 minutes;
+  `LAKI_PR_UNPUSHED_MS`: a PR opened for it elsewhere), GitLab's the same, until a push is seen (`onRemote`; Ship's
+  end and a turn's, `pushedMaybe`, and a branch move clear the mark), all of them for `LIMITED` (5
   minutes) after gh says rate limit, a quiet PR (`quietAt`: the last scan found it as it was, with no pending check and
   its mergeability known, or not open) within `settings.prQuiet` minutes (`quietMs`, `PR_QUIET`: 5; Settings › Pull requests › *Check a quiet PR every*, Info's tips with it, never under `prScan`'s; merged or closed: `SHUT`, 30), and all of them while
   GitHub's GraphQL quota is under `FLOOR` (1000 points: `quotaLow`, `gh api rate_limit`, free, asked at most every 5

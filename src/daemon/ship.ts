@@ -17,7 +17,7 @@ import { type At, agentCaller, callerAgent, causeEv, causeRun, changed, checks, 
 import { gAt, inside, treeOf, turnIndex } from './files.ts'
 import * as gitlab from './gitlab.ts'
 import { chatRead } from './meters.ts'
-import { ghLogin, repoOf, scanPRs } from './pr.ts'
+import { ghLogin, pushedMaybe, repoOf, scanPRs } from './pr.ts'
 import { findSecrets, redact } from './share.ts'
 import { stackBase } from './stack.ts'
 import { widgetEvent } from './widgets.ts'
@@ -339,6 +339,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: message, LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_INDEX: index, LAKI_MADE: made, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
   sessions.get(tab.id)!.onExit = code => {
     changed()
+    pushedMaybe(ws.id) // pushed: the timer's scans ask gh for its PR again
     void scanPRs().finally(() => {
       const pr = prs.get(ws.id)
       if (code === 0 && pr) void bodyKeep(ws, pr, made)

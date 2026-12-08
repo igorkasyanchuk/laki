@@ -99,6 +99,7 @@ function moveBranch(w: Workspace, b: string) {
   const was = w.turnBranch // #8: renamed (git branch -m), not moved: its first turn's branch is gone, no card (Switch back couldn't)
   if (was && was !== b) void git(w, 'rev-parse', '--verify', '-q', `refs/heads/${was}`).catch(() => w.turnBranch === was && ((w.turnBranch = w.branch), save(), changed()))
   noneAt.delete(w.id) // asked at the next scan
+  pushedMaybe(w.id)
   saidTried.delete(w.id) // a PR named again is tried again
   // a PR only linked (not its branch's: a prompt's, attached, its agent named) stays: a review that checks it out (gh pr
   // checkout) is still about it, and its branch's own PR, once pushed, replaces a guessed one (scanPR). The old
@@ -162,6 +163,7 @@ const soonAt = new Map<string, number>()
 export function prSoon(ws: string) {
   if (state.settings?.bgRefresh === false || Date.now() - (soonAt.get(ws) ?? 0) < 20000) return
   soonAt.set(ws, Date.now())
+  pushedMaybe(ws) // a turn may have pushed
   setTimeout(() => void scanPRs(false, new Set([ws])), Number(process.env.LAKI_PR_SOON_MS) || 2000) // tests' shorter
 }
 
@@ -306,7 +308,7 @@ let prAgain: Set<string> | true | undefined // asked mid-scan: those workspaces 
 // said rate limit. A quiet PR (the last scan found it as it was, nothing running: no pending check, its mergeability
 // known) is asked again after settings.prQuiet minutes (PR_QUIET), a merged or closed one's after SHUT; and none while the quota is under FLOOR. A
 // turn's end, a branch move, a push and Refresh PR ask at once
-const NONE_EVERY = 5 * 60000
+const NONE_EVERY = Number(process.env.LAKI_PR_NONE_MS) || 5 * 60000 // tests' shorter
 const LIMITED = 5 * 60000
 const quietMs = () => (state.settings?.prQuiet || PR_QUIET) * 60000
 const SHUT = 30 * 60000
@@ -314,6 +316,30 @@ const FLOOR = 1000
 const noneAt = new Map<string, number>()
 const quietAt = new Map<string, number>()
 let limitedAt = 0
+// P1: a worktree's branch on no remote (never pushed) has no PR to find: the timer's scans skip gh (and glab) for it,
+// asking anyway every UNPUSHED_EVERY (a PR opened for it from another machine); a push seen (onRemote), a branch move,
+// Ship and a turn's end (pushedMaybe) clear it. onRemote is one local git; an SSH host's answer is kept HOST_FRESH and
+// read with its branch (hostSync, as its scan did), so a host costs no ssh round trip a minute
+const UNPUSHED_EVERY = Number(process.env.LAKI_PR_UNPUSHED_MS) || 30 * 60000 // tests' shorter
+const HOST_FRESH = 5 * 60000
+const unpushedAt = new Map<string, number>() // since when gh is spared, the next ask UNPUSHED_EVERY on
+const remoteSaid = new Map<string, { at: number; on: boolean }>() // a host's onRemote
+export const pushedMaybe = (id: string) => void (unpushedAt.delete(id), remoteSaid.delete(id))
+async function unpushed(ws: Workspace, now: number) {
+  if (ws.prUrl || prs.has(ws.id) || ws.kind !== 'worktree') return false
+  const kept = ws.host ? remoteSaid.get(ws.id) : undefined
+  let on = kept && now - kept.at < HOST_FRESH ? kept.on : undefined
+  if (on === undefined) {
+    if (ws.host) await hostSync(ws)
+    on = await onRemote(ws)
+    if (ws.host) remoteSaid.set(ws.id, { at: now, on })
+  }
+  if (on) return unpushedAt.delete(ws.id), false
+  const since = unpushedAt.get(ws.id)
+  if (since !== undefined && now - since < UNPUSHED_EVERY) return true
+  unpushedAt.set(ws.id, now)
+  return since === undefined // first seen: spared; UNPUSHED_EVERY on: asked once
+}
 const quiet = (ws: Workspace, now: number) => (t => t !== undefined && now - t < (/^(MERGED|CLOSED)$/.test(prs.get(ws.id)?.state ?? '') ? SHUT : quietMs()))(quietAt.get(ws.id))
 // GitHub's GraphQL quota left: gh api rate_limit (it costs none), asked at most every QUOTA_EVERY; under FLOOR, the
 // timer's scans wait for its reset. ponytail: this Mac's gh only, an SSH host's own sign-in isn't asked
@@ -342,12 +368,13 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
   const now = Date.now()
   if (bg && now - limitedAt < LIMITED) return Promise.resolve()
   void csRefresh()
-  for (const m of [scanFails, requiredAt, scannedAt]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
+  for (const m of [scanFails, requiredAt, scannedAt, unpushedAt, remoteSaid]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
   // workspaces in parallel: each gh call may take seconds
   const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id) ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()
   if (quietAt.size > 500) quietAt.clear() // ponytail: archived ones' too; a clear costs each one scan
-  prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : Promise.all(scanned.map(scanOne)))).then(() => {
+  const scan = (ws: Workspace) => (bg ? unpushed(ws, now).catch(() => false) : Promise.resolve(false)).then(spare => (spare ? undefined : scanOne(ws)))
+  prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : Promise.all(scanned.map(scan)))).then(() => {
     prScan = null
     for (const q of state.mergeQueues ?? []) if (queueOn(q)) void queueStep(q.project) // each running queue's next step, on what this scan saw
     const again = prAgain

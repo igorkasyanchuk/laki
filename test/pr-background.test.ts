@@ -189,3 +189,40 @@ test('archiveIdle keeps a workspace with a working agent, a queued message, a de
   await rig.rpc('tabClose', { id: script.id })
   assert.deepEqual(await tick(), [ws.id], 'told not to keep it')
 })
+
+// P1: a branch on no remote has no PR to find: the timer's (bg) scans ask gh nothing for it till it's pushed, or once
+// every UNPUSHED_EVERY (30 minutes); a scan of yours (Refresh) asks at once. NONE_EVERY at 0.3 s here: before P1 the
+// timer asked again each 0.3 s
+test("P1: a worktree whose branch was never pushed: no 'pr view' from the timer's scans; pushed, the next one asks; Refresh at once", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300', LAKI_GH_HOUR_MS: '2000' } })
+  mkdirSync(rig.env.FAKE_GH)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const views = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith(`gh pr view ${ws.branch} `)).length
+  await sleep(2500) // the daemon's start-up scan (2 s in) and wsNew's: yours, not the timer's
+  const n = views()
+  await sleep(3000) // ~15 timer scans
+  t.diagnostic(`pr view from the timer in 3 s: ${views() - n}; ${rig.out.split('\n').filter(l => l.includes("gh: Laki's own calls")).join(' | ')}`)
+  assert.equal(views(), n, 'none while it is on no remote')
+  await rig.rpc('prRefresh')
+  assert.equal(views(), n + 1, 'Refresh: at once')
+  const remote = join(rig.home, 'remote.git')
+  execFileSync('git', ['init', '-q', '--bare', remote])
+  execFileSync('git', ['-C', ws.path, 'push', '-q', remote, `${ws.branch}:${ws.branch}`])
+  execFileSync('git', ['-C', ws.path, 'fetch', '-q', remote, `+refs/heads/${ws.branch}:refs/remotes/origin/${ws.branch}`]) // as a push to origin leaves it
+  await until(() => views() > n + 1, 'asked once pushed', 5000)
+})
+
+test('P1: a branch on no remote is still asked once every UNPUSHED_EVERY (a PR opened from another machine)', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300', LAKI_PR_UNPUSHED_MS: '1500' } })
+  mkdirSync(rig.env.FAKE_GH)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const views = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith(`gh pr view ${ws.branch} `)).length
+  await sleep(2500)
+  const n = views()
+  await sleep(3200)
+  assert.ok(views() - n >= 1 && views() - n <= 3, `asked every 1.5 s: ${views() - n}`)
+})

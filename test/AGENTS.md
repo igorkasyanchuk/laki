@@ -59,7 +59,7 @@ What this folder's files are. Read the root [AGENTS.md](../AGENTS.md) first: the
   limit), where it waits out a timer of the code (answer's hold, the SIGKILL check), or makes a race on purpose.
   A code timer a test waits out has an env knob, set per test with `fresh(t, { env })`, the sleep a little past it:
   `LAKI_QUIET_MS`, `LAKI_ANSWER_HOLD_MS`, `LAKI_CODEX_LATER_MS`, `LAKI_FALLBACK_MS` (core.ts), `LAKI_KILL_AFTER_MS`
-  (resources.ts), `LAKI_SWEEP_MS`, `LAKI_PARENT_MS`, `LAKI_LOOP_REPORT_MS`, `LAKI_WHO_LOG_MS` (main.ts), `LAKI_PR_SKEW_MS` (core.ts agentSaid's clock skew), `LAKI_PR_SOON_MS`, `LAKI_PR_SCAN_MS`, `LAKI_PORT_SCAN_MS`,
+  (resources.ts), `LAKI_SWEEP_MS`, `LAKI_PARENT_MS`, `LAKI_LOOP_REPORT_MS`, `LAKI_WHO_LOG_MS` (main.ts), `LAKI_PR_SKEW_MS` (core.ts agentSaid's clock skew), `LAKI_PR_SOON_MS`, `LAKI_PR_SCAN_MS`, `LAKI_PR_NONE_MS`, `LAKI_PR_UNPUSHED_MS` (pr.ts), `LAKI_GH_HOUR_MS` (main.ts' ghHour), `LAKI_PORT_SCAN_MS`,
   `LAKI_FLOW_RESUME_MS`, `LAKI_RUN_ENDED_MS`, `LAKI_PUSH_WAIT_MS`, `LAKI_CLIENT_LOG_MS`, `LAKI_WIDGET_LOG_MS`,
   `LAKI_REPO_WATCH_MS`, `LAKI_DISK_LOW_MS` (resources.ts' diskLowTick), `LAKI_USED_SAVE_MS` (core.ts `used`: a tab's use on disk), `LAKI_MCP_AUTH_MS` (mcpAuth.ts), `LAKI_HINT_MS` (the CLI's "Approve this terminal"), `LAKI_TG_GAP_MS`, `LAKI_TG_PAIR_MS`, `LAKI_TG_LIMITS` (telegram.ts). A sleep over a second says why.
 - Day-bound tests (runs a day, day sums, a limit's reset "ten minutes ago") take the rig's clock, never this Mac's:
