@@ -2639,10 +2639,13 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
       )
     return <span className="art-ext">{f.path.includes('.') ? f.path.split('.').pop() : 'file'}</span>
   }
-  // Larger's previews: a page live (scaled down, no clicks: the newest 24, as they scroll in), more of a text's lines
+  // a page live, scaled down, no clicks, loaded as it scrolls in: the newest max of them (each runs its scripts), again
+  // as it's written anew. ponytail: the strip's 8 and Larger's 24 by count, not by what each page costs
+  const live = (f: Artifact, k: number, max: number) => (page => page && <iframe key={`${f.path}:${f.at}`} className="art-gframe" title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />)(!linkOf(f.path) && HTML.test(f.path) && k < max ? a.page?.(f.path) : undefined)
+  // Larger's previews: a page live (the newest 24), more of a text's lines
   const wideLook = (f: Artifact, k: number) => {
-    const page = !linkOf(f.path) && HTML.test(f.path) && k < 24 ? a.page?.(f.path) : undefined
-    if (page) return <iframe className="art-gframe" title={f.path} sandbox="allow-scripts" tabIndex={-1} loading="lazy" src={page} />
+    const page = live(f, k, 24)
+    if (page) return page
     const c = seen[key(f)]
     return c && !('error' in c) && c.text !== undefined && !linkOf(f.path) ? <pre>{c.text.split('\n').slice(0, 40).join('\n')}</pre> : look(f)
   }
@@ -2716,20 +2719,26 @@ export function ArtifactsBar({ ws, n, links = [], api: a, onClose }: { ws: strin
             <span className="art-name">{name}</span>
           </button>
         ))}
-        {here?.map(f => (
-          <button
-            key={f.path}
-            className={`art-card ${linkOf(f.path) ? 'link' : ''}`}
-            data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeOf(f.size)} · ${new Date(f.at).toLocaleString()}${a.quick ? ' · Space: Quick Look' : ''}`}
-            onClick={e => (linkOf(f.path) ? go(linkOf(f.path)!.url) : openFrom(e.currentTarget, () => setBig(f.path)))}
-            onContextMenu={e => rightClick(e, f)}
-            onKeyDown={e => e.key === ' ' && a.quick && !linkOf(f.path) && (e.preventDefault(), a.quick(f.path))}
-            {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
-          >
-            <span className="art-thumb">{look(f)}</span>
-            <span className="art-name">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
-          </button>
-        ))}
+        {here?.map((f, k) => {
+          const open = (el: HTMLElement) => (linkOf(f.path) ? go(linkOf(f.path)!.url) : openFrom(el, () => setBig(f.path)))
+          return (
+            // a div: a page's live preview is an iframe, which a button can't hold (Enter opens it, Space too or Quick Look)
+            <div
+              key={f.path}
+              role="button"
+              tabIndex={0}
+              className={`art-card ${linkOf(f.path) ? 'link' : ''}`}
+              data-tip={linkOf(f.path) ? `${linkOf(f.path)!.url} · open in the browser` : `${f.path} · ${sizeOf(f.size)} · ${new Date(f.at).toLocaleString()}${a.quick ? ' · Space: Quick Look' : ''}`}
+              onClick={e => open(e.currentTarget)}
+              onContextMenu={e => rightClick(e, f)}
+              onKeyDown={e => (e.key === ' ' && a.quick && !linkOf(f.path) ? (e.preventDefault(), a.quick(f.path)) : (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(e.currentTarget)))}
+              {...(a.drag && !linkOf(f.path) && { draggable: true, onDragStart: (e: React.DragEvent) => (e.preventDefault(), a.drag!(f.path)) })}
+            >
+              <span className="art-thumb">{live(f, k, 8) || look(f)}</span>
+              <span className="art-name">{linkOf(f.path)?.title ?? f.path.split('/').pop()}</span>
+            </div>
+          )
+        })}
       </div>
       {gallery && !at && here && (
         <Modal title={`Artifacts${dir ? ` / ${dir}` : ''} · ${here.length + folders.length}`} onClose={() => setGallery(false)} wide loose>

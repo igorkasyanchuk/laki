@@ -3172,7 +3172,7 @@ title large at the top and small in the glass head once you scroll.
   workspace's first tab and keeps its path when the workspace is renamed. Ask an agent to put screenshots, reports
   or exports there; *Info*'s *Storage* opens it, and the status bar's *Artifacts: n* (the files in it, hidden
   ones not counted; none at 0) shows them here (⌘⇧A shows or hides them): a strip of previews over the status bar, newest
-  first; click one for a big view (images, text, Markdown rendered, an HTML page in a frame), ← and → for the others. Its folders come first:
+  first (an HTML page live, scaled down: the newest 8); click one for a big view (images, text, Markdown rendered, an HTML page in a frame), ← and → for the others. Its folders come first:
   click one to go in, the path at the top (or ←) to go back out. *Larger* (the strip's ⤢) shows them all big in a
   window of their own: a grid of cards, an HTML page live (scaled down), a picture, a text's first 40 lines, each with
   its kind, size, lines and age under it (its path and time on hover); click one for its big view, which goes back to
