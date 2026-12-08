@@ -373,8 +373,13 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
   const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id) ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()
   if (quietAt.size > 500) quietAt.clear() // ponytail: archived ones' too; a clear costs each one scan
-  const scan = (ws: Workspace) => (bg ? unpushed(ws, now).catch(() => false) : Promise.resolve(false)).then(spare => (spare ? undefined : scanOne(ws)))
-  prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : Promise.all(scanned.map(scan)))).then(() => {
+  const scan = async () => {
+    const spared = bg ? await Promise.all(scanned.map(ws => unpushed(ws, now).catch(() => false))) : []
+    const go = scanned.filter((_, i) => !spared[i])
+    const listed = bg ? await prLists(go) : undefined // P2: a project's open PRs in one gh pr list
+    await Promise.all(go.map(ws => scanOne(ws, listed?.get(ws.id))))
+  }
+  prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : scan())).then(() => {
     prScan = null
     for (const q of state.mergeQueues ?? []) if (queueOn(q)) void queueStep(q.project) // each running queue's next step, on what this scan saw
     const again = prAgain
@@ -384,11 +389,45 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
   return prScan
 }
 
+// P2: the timer's scan asks a project's open PRs in one gh pr list (its fields are pr view's: PR_FIELDS, and the head's
+// name and owner) when two or more of its workspaces are scanned, not a gh pr view each: each gets its own by its URL,
+// else its branch (headRefName, one only: a fork's PR of the same name leaves it to its view). One not in the list
+// (merged or closed since, linked to another repo's, the 101st), an SSH host's, a GitLab project's and one whose PR was
+// only guessed (prSaid: its branch's own may replace it) keep their own view; so does every one of a project whose list
+// failed, that scan, said once till a list works again. A project is one repository here: two projects of one repo list
+// each. Not for scans of yours (a turn's end, Refresh, the picked workspace): those view each
+const listFailed = new Set<string>()
+async function prLists(wss: Workspace[]) {
+  const got = new Map<string, unknown>()
+  const by = new Map<string, Workspace[]>()
+  for (const ws of wss) if (!ws.host && !ws.prSaid) (by.get(ws.project) ?? (by.set(ws.project, []), by.get(ws.project)!)).push(ws)
+  await Promise.all(
+    [...by].map(async ([id, list]) => {
+      const proj = state.projects.find(p => p.id === id)
+      if (!proj || proj.host || list.length < 2 || (await forgeOf(proj).catch(() => 'github')) !== 'github') return
+      let open: { url?: string; headRefName?: string }[]
+      try {
+        open = JSON.parse((await exec(proj, 'gh', ['pr', 'list', '--state', 'open', '--limit', '100', '--json', `${PR_FIELDS},headRefName,headRepositoryOwner`], { timeout: 30000 })).stdout)
+        if (!Array.isArray(open)) throw new Error("gh's answer isn't a list")
+        listFailed.delete(id)
+      } catch (e) {
+        if (!listFailed.has(id)) listFailed.add(id), log(`PR scan: gh pr list for ${proj.name}: ${firstLine(e)}: each workspace's own gh pr view this time`)
+        return
+      }
+      for (const ws of list) {
+        const mine = ws.prUrl ? open.filter(j => sameRef(j.url, ws.prUrl)) : open.filter(j => j.headRefName === ws.branch)
+        if (mine.length === 1) got.set(ws.id, mine[0])
+      }
+    }),
+  )
+  return got
+}
+
 // one workspace's scan at a time: the timer's scan and a pick's (prScanWs) share the one running, so autoPR never sends twice
 const scanning = new Map<string, Promise<void>>()
 const scannedAt = new Map<string, number>()
 // (a scan that throws is logged: one rejected would leave scanPRs' prScan set, and no PR scanned again)
-const scanOne = (ws: Workspace) => scanning.get(ws.id) ?? (p => (scanning.set(ws.id, p), p))(scanPR(ws).catch(e => wsLog(ws, `PR scan: ${firstLine(e)}`)).finally(() => (scanning.delete(ws.id), scannedAt.set(ws.id, Date.now()))))
+const scanOne = (ws: Workspace, listed?: unknown) => scanning.get(ws.id) ?? (p => (scanning.set(ws.id, p), p))(scanPR(ws, listed).catch(e => wsLog(ws, `PR scan: ${firstLine(e)}`)).finally(() => (scanning.delete(ws.id), scannedAt.set(ws.id, Date.now()))))
 // the workspace you pick in the app (prRefresh { ws }): its PR asked now, out of the timer's turn and its quiet wait,
 // unless it was within PICK_FRESH, or gh said rate limit (LIMITED) or the quota is low (quotaLow's last answer)
 const PICK_FRESH = Number(process.env.LAKI_PR_PICK_MS) || 15000 // tests: shorter
@@ -548,11 +587,59 @@ const ghIssues = (p: At, repo?: string) =>
     )
     .catch(e => Promise.reject(new Error(ghSays(e, repo ?? 'the repo')))) // gh's failure or an answer that isn't JSON
 
+// gh's JSON of one PR (pr view's, or pr list's item: the same fields) made a PR: its checks, who reviewed, stuck, the
+// required checks when one fails, a fork's held runs
+async function prOfJson(ws: Workspace, j: ReturnType<typeof JSON.parse>) { // as parsed: untyped, as it was
+  const runs = newest(j.statusCheckRollup ?? [])
+  const list: Check[] = runs.map(checkOf)
+  const me = await ghLogin(ws)
+  const stuck = await stuckOf(ws, j, runs)
+  const asked = ((j.reviewRequests ?? []) as GhAsked[]).map(r => r.login).filter((x): x is string => !!x)
+  const who = reviewersOf(j)
+  const pr: PR = {
+    number: j.number,
+    state: j.state,
+    url: j.url,
+    checks: checksOf(list),
+    list,
+    title: j.title,
+    author: j.author?.login,
+    mine: j.author?.login && j.author.login === me ? true : undefined,
+    draft: j.isDraft,
+    head: j.headRefOid,
+    review: j.reviewDecision || undefined,
+    ...who,
+    ...yoursOn(j, me, who.approved),
+    conflict: j.mergeable === 'CONFLICTING' ? true : j.mergeable === 'MERGEABLE' ? false : undefined, // UNKNOWN for a while after a push
+    ...(j.isCrossRepository && { cross: true }),
+    ready: j.mergeStateStatus && j.mergeStateStatus !== 'UNKNOWN' ? j.mergeStateStatus === 'CLEAN' || j.mergeStateStatus === 'HAS_HOOKS' : undefined, // GitHub would merge it now: required checks and reviews in, not behind
+    ...(j.mergeStateStatus === 'BEHIND' && { behind: true }),
+    base: j.baseRefName,
+    additions: j.additions,
+    deletions: j.deletions,
+    body: typeof j.body === 'string' ? j.body.slice(0, 4000) : undefined,
+    updated: j.updatedAt,
+    ...(j.mergedAt && { mergedAt: j.mergedAt }),
+    labels: Array.isArray(j.labels) && j.labels.length ? j.labels.map((l: PRLabel) => labelOf({ name: l.name, color: l.color })) : undefined, // the menu has their words
+    ...(asked.length && { asked }),
+    ...(stuck && { stuck }),
+  }
+  if (pr.state === 'OPEN' && pr.head && list.some(c => c.state === 'fail')) {
+    const need = await requiredOf(ws, pr, list)
+    if (need) {
+      pr.required = need
+      for (const c of list) if (!need.includes(c.name)) c.optional = true
+      if (list.every(c => c.state !== 'fail' || c.optional)) pr.failedOptional = true
+    }
+  }
+  if (pr.cross && pr.state === 'OPEN' && pr.head) (n => n && (pr.held = n))((await heldRuns(ws, pr.url, pr.head).catch(() => [])).length)
+  return pr
+}
 // each workspace's PR scans failed in a row (gh not answering) and the last good one's time, in memory: STALE_AFTER
 // failures mark its PR asOf that time; a good scan clears both
 const scanFails = new Map<string, { n: number; okAt?: number }>()
 const STALE_AFTER = 3
-async function scanPR(ws: Workspace) {
+async function scanPR(ws: Workspace, listed?: unknown) {
   if (ws.host) await hostSync(ws)
   // a worktree's primary PR guessed (prSaid: its prompt or its agent named it; not one you attached or asked for) gives
   // way to its branch's own, once the branch is pushed (a session that opens its own PR: that's the one to follow), and
@@ -571,51 +658,8 @@ async function scanPR(ws: Workspace) {
   try {
     if (lab) pr = await glabPR(ws, checksOf)
     else {
-      const { stdout } = await exec(ws, 'gh', ['pr', 'view', ws.prUrl ?? ws.branch, '--json', PR_FIELDS], { timeout: 20000 })
-      const j = JSON.parse(stdout)
-      const runs = newest(j.statusCheckRollup ?? [])
-      const list: Check[] = runs.map(checkOf)
-      const me = await ghLogin(ws)
-      const stuck = await stuckOf(ws, j, runs)
-      const asked = ((j.reviewRequests ?? []) as GhAsked[]).map(r => r.login).filter((x): x is string => !!x)
-      const who = reviewersOf(j)
-      pr = {
-        number: j.number,
-        state: j.state,
-        url: j.url,
-        checks: checksOf(list),
-        list,
-        title: j.title,
-        author: j.author?.login,
-        mine: j.author?.login && j.author.login === me ? true : undefined,
-        draft: j.isDraft,
-        head: j.headRefOid,
-        review: j.reviewDecision || undefined,
-        ...who,
-        ...yoursOn(j, me, who.approved),
-        conflict: j.mergeable === 'CONFLICTING' ? true : j.mergeable === 'MERGEABLE' ? false : undefined, // UNKNOWN for a while after a push
-        ...(j.isCrossRepository && { cross: true }),
-        ready: j.mergeStateStatus && j.mergeStateStatus !== 'UNKNOWN' ? j.mergeStateStatus === 'CLEAN' || j.mergeStateStatus === 'HAS_HOOKS' : undefined, // GitHub would merge it now: required checks and reviews in, not behind
-        ...(j.mergeStateStatus === 'BEHIND' && { behind: true }),
-        base: j.baseRefName,
-        additions: j.additions,
-        deletions: j.deletions,
-        body: typeof j.body === 'string' ? j.body.slice(0, 4000) : undefined,
-        updated: j.updatedAt,
-        ...(j.mergedAt && { mergedAt: j.mergedAt }),
-        labels: Array.isArray(j.labels) && j.labels.length ? j.labels.map((l: PRLabel) => labelOf({ name: l.name, color: l.color })) : undefined, // the menu has their words
-        ...(asked.length && { asked }),
-        ...(stuck && { stuck }),
-      }
-      if (pr.state === 'OPEN' && pr.head && list.some(c => c.state === 'fail')) {
-        const need = await requiredOf(ws, pr, list)
-        if (need) {
-          pr.required = need
-          for (const c of list) if (!need.includes(c.name)) c.optional = true
-          if (list.every(c => c.state !== 'fail' || c.optional)) pr.failedOptional = true
-        }
-      }
-      if (pr.cross && pr.state === 'OPEN' && pr.head) (n => n && (pr.held = n))((await heldRuns(ws, pr.url, pr.head).catch(() => [])).length)
+      const j = listed ?? JSON.parse((await exec(ws, 'gh', ['pr', 'view', ws.prUrl ?? ws.branch, '--json', PR_FIELDS], { timeout: 20000 })).stdout)
+      pr = await prOfJson(ws, j)
     }
   } catch (e) {
     wsLog(ws, `PR: ${lab ? 'glab mr' : 'gh pr'} view ${ws.prUrl ?? ws.branch}: ${lab ? glabSays(e, 'the MR') : firstLine(e)}`)

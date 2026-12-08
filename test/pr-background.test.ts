@@ -226,3 +226,35 @@ test('P1: a branch on no remote is still asked once every UNPUSHED_EVERY (a PR o
   await sleep(3200)
   assert.ok(views() - n >= 1 && views() - n <= 3, `asked every 1.5 s: ${views() - n}`)
 })
+
+// P2: the timer's scan asks a project's open PRs in one gh pr list when two or more of its workspaces are scanned; one
+// not in the list (merged since) keeps its own gh pr view
+test("P2: three workspaces of one repo with open PRs cost one 'pr list' a timer scan and no 'pr view'; a merged one its own view", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '300', LAKI_GH_HOUR_MS: '1500' } })
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const wss: any[] = []
+  for (const name of ['a', 'b', 'c', 'd']) wss.push(await rig.rpc('wsNew', { project: p.id, preset: 'none', name }))
+  const running = [{ __typename: 'CheckRun', name: 'test', status: 'IN_PROGRESS', conclusion: '' }] // never quiet: asked each scan
+  const prOf = (n: number, ws: any, o: object = {}) => ({ number: n, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefName: ws.branch, headRepositoryOwner: { login: 'o' }, mergeable: 'MERGEABLE', statusCheckRollup: running, ...o })
+  const own = (ws: any, pr: object) => writeFileSync(join(gh, `pr-${ws.branch.replace(/\//g, '_')}.json`), JSON.stringify(pr))
+  wss.forEach((w, i) => own(w, prOf(i + 1, w)))
+  writeFileSync(join(gh, 'prlist.json'), JSON.stringify(wss.slice(0, 3).map((w, i) => prOf(i + 1, w)))) // d's isn't open any more
+  await until(async () => (await rig.rpc('state')).workspaces.filter((w: any) => w.pr?.number >= 1 && w.pr.number <= 4).length === 4, 'every PR found')
+  const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n')
+  const views = (ws: any) => log().filter(l => l.startsWith(`gh pr view ${ws.branch} `)).length
+  const lists = () => log().filter(l => l.startsWith('gh pr list --state open --limit 100 --json ')).length
+  own(wss[3], prOf(4, wss[3], { state: 'MERGED', mergedAt: new Date().toISOString() }))
+  const [v, l] = [wss.map(views), lists()]
+  await sleep(1800) // ~6 timer scans
+  const [v2, l2] = [wss.map(views), lists()]
+  t.diagnostic(`in 1.8 s: pr list ${l2 - l}, pr view ${v2.map((x, i) => x - v[i]).join(' ')}; ${rig.out.split('\n').filter(x => x.includes("gh: Laki's own calls")).slice(-2).join(' | ')}`)
+  assert.ok(l2 - l >= 2, `a list each timer scan: ${l2 - l}`)
+  assert.deepEqual(v2.slice(0, 3), v.slice(0, 3), 'no view for the three in the list')
+  assert.ok(v2[3] > v[3], 'the merged one: its own view')
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === wss[3].id).pr.state, 'MERGED')
+  // yours (Refresh): each its own view, no list
+  await rig.rpc('prRefresh')
+  assert.equal(views(wss[0]), v2[0] + 1)
+})

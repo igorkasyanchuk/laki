@@ -222,6 +222,12 @@
   its mergeability known, or not open) within `settings.prQuiet` minutes (`quietMs`, `PR_QUIET`: 5; Settings › Pull requests › *Check a quiet PR every*, Info's tips with it, never under `prScan`'s; merged or closed: `SHUT`, 30), and all of them while
   GitHub's GraphQL quota is under `FLOOR` (1000 points: `quotaLow`, `gh api rate_limit`, free, asked at most every 5
   minutes; until its reset, logged with Laki's own gh calls); a turn's end, a branch move and `prRefresh` ask at once.
+  The timer's scan of two or more workspaces of one project (GitHub, this Mac's) asks its open PRs once (P2, `prLists`:
+  `gh pr list --state open --limit 100 --json` PR_FIELDS and the head's name and owner; its fields are all pr view's)
+  and hands each its own by URL, else by branch (`headRefName`, one match only), to `prOfJson`, the JSON-to-PR half of
+  `scanPR`; one not in it (merged or closed since, another repo's, the 101st), a host's, a GitLab project's and a guessed
+  one (`prSaid`) view their own, and a failed list means views that scan (said once till one works). Scans of yours
+  view each.
   Every gh of Laki's is counted by kind (core.ts `ghCount`: `exec`'s, codespace.ts', `ghCard`'s; `ghSaid`), its log
   says the hour's each hour (`ghHour`). `LAKI_PR_BG=1` makes the tests' fast timer scan as the timer does (bg).
   `prRefresh` (the status bar PR's right click, a workspace's *Refresh PR status*) is `scanPRs` now. `prRefresh { ws }`
