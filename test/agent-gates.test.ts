@@ -409,6 +409,7 @@ test("S5: what was never classified: Laki AI's key, the CLI, remote access, a te
   for (const [m, x] of no) await assert.rejects(rig.rpc(m, { ...x, from }), /an agent can't .*: it's the user's \(ask them\)/, m)
   for (const m of ['prAttach', 'prDetach', 'prLabel']) await assert.rejects(rig.rpc(m, { ws: two.id, pr: '1', label: 'x', on: true, from }), /its own workspace's PR only/, m)
   await assert.rejects(rig.rpc('portKill', { ws: two.id, port: 1, from }), /its own workspace only/)
+  await assert.rejects(rig.rpc('shipBody', { ws: two.id, from }), /its own workspace's PR description only/)
   // removals: asked in the app (none open here: refused)
   await assert.rejects(rig.rpc('noteRm', { id: note.id, from }), /says yes in Laki's window, and it isn't open/)
   await assert.rejects(rig.rpc('planRm', { project: p.id, kind: 'spec', slug: 'nope', from }), /isn't open/)
