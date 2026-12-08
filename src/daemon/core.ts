@@ -27,7 +27,7 @@ import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, MASK, type
   SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, agentVars, ANSWER_WHY, answerOk, API,
   type Doctor, doctorRows, doctorText, EFFORTS, FAST, GOAL_SAYS, type GoalState, fillVars, type Card, type ClosedTab, flowsOn, type Gate,
   type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permInArgs,
-  PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, prefixOk, RESET_AGENTS, type Preset,
+  PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
   type Sep, type Settings, SLEEP_AFTER, specsOn, type State, type Status, type Tab, TAB_COLORS, type TabView, taskTitle, type Template,
   type MachineLoad, type View, type TurnChanges, type TabLoop, CHAT_KEEP_DAYS, WHEN_DONE_WAIT, type WhenDone, type Workspace, WS_SORTS, type WsSort, type TabStuck } from '../shared/types.ts'
@@ -1608,7 +1608,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
 // a project's PR switches: only the ones turned from their default (prAllows)
 function prAllowOk(a: unknown): PRAllow | undefined {
   if (!a || typeof a !== 'object') return undefined
-  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== (k !== 'land')).map(k => [k, (a as PRAllow)[k]]))
+  const r = Object.fromEntries((['approve', 'close', 'merge', 'land', 'revert', 'optional'] as const).filter(k => typeof (a as PRAllow)[k] === 'boolean' && (a as PRAllow)[k] !== !PR_OFF.includes(k)).map(k => [k, (a as PRAllow)[k]]))
   return Object.keys(r).length ? r : undefined
 }
 

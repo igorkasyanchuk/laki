@@ -1,0 +1,27 @@
+# PR checks and descriptions
+
+From scans.md's PRs (pr.ts, ship.ts): what Laki does with a PR's checks past reading them, and its description.
+
+- Re-run (`prRerun` `{ ws, check? }`, API 283): a failed check's run again, `shared/types.ts` `runOf` from its link,
+  `gh run rerun <id> --failed -R <owner/repo>`; no check: every failed run of the head once (two jobs of one run: one
+  call); GitLab: `glab ci retry <job>` (`labJobOf`); an outside status (neither): refused with why, named in `outside`
+  when others ran. Under the project's Approve switch as prAct's `ci`; never an agent's, not Telegram's; a scan a second
+  later. Info's *Re-run* beside a failed check's *Log*, *Re-run failed checks* in both PR menus (WsActions' `pr.rerun`).
+- Update description (ship.ts `shipBody`, API 285): Ship's script marks a PR it made (`$LAKI_MADE`, `<turn index>.made`,
+  after `gh pr create` or `glab mr create`; one already there leaves none), and its exit (`bodyKeep`) keeps `ws.prBody`
+  `{ pr, hash, files, lines }`: the body as the forge has it (`bodyNow`: `gh pr view --json body`, `glab mr view`; the
+  scan's is cut at 4,000), sha256, and `git diff --numstat <base>...HEAD`. `shipDraft`'s `grown` once files or lines
+  grew by a third (`outgrown`); `shipBody {ws}`: the body now, a draft (shipWords' and the Done check's section, as
+  the first) and `edited` (no record, or another hash); `{ws, body}` runs `gh pr edit --body=` or `glab mr update
+  --description=` and keeps the new hash and size; edited only with `replace`, refused from an agent. The sheet's line
+  and its diff (shared/ask.ts `lineDiff`), or both side by side to pick; `laki ship --update-body [--replace]`.
+- Required checks (`requiredOf`, pr.ts): when a scan of an open GitHub PR sees a failed check, `gh pr checks --required
+  --json name -R <repo> -- <url>` once per head commit (`requiredAt`, in memory; gh exits 1 on a failure, its JSON on
+  stdout all the same; counted by `exec`'s `ghCount`). A repo that requires none answers with an error or `[]`: every
+  check counts as before (no `required`). Else the PR keeps `required` (the names), each check the base doesn't require
+  gets `optional`, and `failedOptional` when every failed one is optional. `checks` stays `fail`: Land, merge when green
+  and the merge queue are as before. autoPR's Fix CI leaves a `failedOptional` PR (a
+  `wsLog` line) unless the project's PR switch `optional` (`PRAllow`, off: `PR_OFF` with `land`) is on. The renderer:
+  amber (`--waiting`, components.css `.ws-pr.ci.opt`, `.ci-mark.opt`) and *optional failed* (Info's `ciText`, the
+  sidebar's mark, `rowFact`, `prPill`, WsActions' facts and merge verdict), *optional* beside each such check in Info's
+  list. GitLab: not yet (a ponytail mark: `allow_failure` isn't read from the jobs).

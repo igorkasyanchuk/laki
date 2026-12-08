@@ -202,6 +202,24 @@ function newest(rollup: Rollup[]): Rollup[] {
   return [...by.values()]
 }
 
+// the checks a PR's base requires (gh pr checks --required), asked once per head commit and only when one failed: a
+// repo that requires none answers with an error or an empty list, and then every check counts (undefined).
+// ponytail: GitLab's allow_failure jobs aren't marked: glab's job list (gitlab.ts jobsOf) has no such field read yet
+const requiredAt = new Map<string, { head: string; names?: string[] }>()
+async function requiredOf(ws: Workspace, pr: PR) {
+  const had = requiredAt.get(ws.id)
+  if (had && had.head === pr.head) return had.names
+  // gh exits 1 when a check failed (8 while some run): its JSON is on stdout all the same
+  const out = await exec(ws, 'gh', ['pr', 'checks', '--required', '--json', 'name', '-R', repoOf(pr), '--', pr.url], { timeout: 20000 }).then(r => String(r.stdout), (e: { stdout?: unknown }) => String(e?.stdout ?? ''))
+  let names: string[] | undefined
+  try {
+    const j = JSON.parse(out) as { name?: unknown }[]
+    if (Array.isArray(j) && j.length) names = [...new Set(j.map(c => String(c?.name ?? '')).filter(Boolean))]
+  } catch {}
+  requiredAt.set(ws.id, { head: pr.head!, names })
+  return names
+}
+
 // all of a PR's checks in one word: fail if any failed, else pending if any runs, else cancelled if any was, else pass
 const checksOf = (list: Check[]): PR['checks'] =>
   !list.length ? '' : list.some(c => c.state === 'fail') ? 'fail' : list.some(c => c.state === 'pending') ? 'pending' : list.some(c => c.state === 'cancelled') ? 'cancelled' : 'pass'
@@ -538,6 +556,14 @@ async function scanPR(ws: Workspace) {
         ...(asked.length && { asked }),
         ...(stuck && { stuck }),
       }
+      if (pr.state === 'OPEN' && pr.head && list.some(c => c.state === 'fail')) {
+        const need = await requiredOf(ws, pr)
+        if (need) {
+          pr.required = need
+          for (const c of list) if (!need.includes(c.name)) c.optional = true
+          if (list.every(c => c.state !== 'fail' || c.optional)) pr.failedOptional = true
+        }
+      }
       if (pr.cross && pr.state === 'OPEN' && pr.head) (n => n && (pr.held = n))((await heldRuns(ws, pr.url, pr.head).catch(() => [])).length)
     }
   } catch (e) {
@@ -714,6 +740,7 @@ async function autoPR(ws: Workspace, pr: PR) {
   const max = state.settings?.prTries || PR_TRIES
   if (ws.autoFix) {
     if (pr.checks === 'pass') (f.tries = 0), wsLog(ws, 'fix CI: checks pass')
+    else if (pr.checks === 'fail' && pr.failedOptional && !prAllows(findProject(ws.project).config, 'optional')) wsLog(ws, "fix CI: only checks the base doesn't require failed: not sent (the project's PR settings send those too)")
     else if (pr.checks === 'fail' && pr.head && pr.head !== f.ci) {
       const tries = (f.tries ?? 0) + 1
       if (tries > max) {

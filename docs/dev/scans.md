@@ -3,6 +3,7 @@
 Split by topic, word for word: read the file for the part you change, and keep it up to date with the change.
 
 - [Scans](scans/scans.md): issue.labeled (`inbound.ts` `issueTick`, 60 s):
+- [PR checks and descriptions](scans/pr-checks.md): Re-run (`prRerun`), Update description (`shipBody`), required checks (`requiredOf`);
 - [Disk (Settings › Resources)](scans/disk.md): `resources.ts` `diskScan`:
 - [Scheduled tasks](scans/scheduled-tasks.md): `schedule.ts` `scheduleSet`, `scheduleTick` (every 30 s), `runSchedule`;
 - [Notifications](scans/notifications.md): Out loud (Settings › Voice › *Speak asks*, *Speak when done*:

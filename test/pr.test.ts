@@ -334,8 +334,57 @@ test('cancelled checks: their own state, under fail and pending, a re-run replac
   await until(async () => (await rig.rpc('state')).workspaces[0].fix?.pr === 5, 'a scan')
   await rig.rpc('prRefresh')
   assert.deepEqual((await rig.rpc('state')).workspaces[0].fix, { pr: 5 }, 'no try recorded')
-  assert.ok(!readFileSync(rig.env.FAKE_LOG, 'utf8').includes('gh pr checks'), 'gh pr checks not called')
+  assert.ok(!readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').some(l => l.startsWith('gh pr checks') && !l.includes('--required')), 'no log asked for')
   assert.equal((await rig.tab(ws.id)).status, 'idle', 'nothing typed to it')
+})
+
+test("required checks: a failed optional one only is amber and not sent to the agent (unless the project's switch); a required one as before; none required, every one; asked once per head", async t => {
+  const rig = await world(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const run = (name: string, conclusion: string) => ({ __typename: 'CheckRun', name, workflowName: 'CI', status: 'COMPLETED', conclusion, startedAt: '2026-10-06T10:00:00Z' })
+  const rollup = (head: string, list: object[]) => writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 6, state: 'OPEN', url: 'https://github.com/o/r/pull/6', headRefOid: head, statusCheckRollup: list }))
+  writeFileSync(join(gh, 'checks-required.json'), JSON.stringify([{ name: 'test', bucket: 'pass' }]))
+  writeFileSync(join(gh, 'checks.json'), JSON.stringify([{ name: 'test', bucket: 'fail', link: '' }, { name: 'coverage', bucket: 'fail', link: '' }])) // Fix CI's
+  rollup('a1', [run('test', 'SUCCESS'), run('coverage', 'FAILURE')])
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const me = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)
+  const v = (await until(async () => (await me()).pr?.failedOptional && (await me()).pr, 'optional failed')) as any
+  assert.equal(v.checks, 'fail', 'the one word stays')
+  assert.deepEqual(v.required, ['test'])
+  assert.deepEqual(v.list.map((c: any) => [c.name, !!c.optional]), [['test', false], ['coverage', true]])
+  const asked = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith('gh pr checks --required')).length
+  assert.equal(asked(), 1)
+  assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh pr checks --required --json name -R github\.com\/o\/r -- https:\/\/github\.com\/o\/r\/pull\/6/)
+
+  // Fix CI leaves it; the same head asks no more
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await until(async () => (await rig.screen(tab.id)).includes('>'), 'claude up')
+  await rig.rpc('wsSet', { id: ws.id, autoFix: true })
+  await until(async () => (await me()).fix?.pr === 6, 'a scan')
+  await rig.rpc('prRefresh')
+  assert.equal((await me()).fix.ci, undefined, 'not sent')
+  assert.equal(asked(), 1, 'once per head')
+
+  // a required one fails: as before (sent)
+  rollup('b2', [run('test', 'FAILURE'), run('coverage', 'FAILURE')])
+  await rig.rpc('prRefresh')
+  await until(async () => (await me()).fix?.ci === 'b2', 'sent for b2')
+  assert.equal((await me()).pr.failedOptional, undefined)
+  // the project's switch on: an optional one's sent too
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { optional: true } } })
+  rollup('c3', [run('test', 'SUCCESS'), run('coverage', 'FAILURE')])
+  await rig.rpc('prRefresh')
+  await until(async () => (await me()).fix?.ci === 'c3', 'sent for c3')
+  assert.equal((await me()).pr.failedOptional, true)
+  // a repo that requires none: every check counts, nothing marked
+  rmSync(join(gh, 'checks-required.json'))
+  rollup('d4', [run('test', 'SUCCESS'), run('coverage', 'FAILURE')])
+  await rig.rpc('prRefresh')
+  const none = (await me()).pr
+  assert.deepEqual([none.required, none.failedOptional, none.list.some((c: any) => c.optional)], [undefined, undefined, false])
+  assert.equal(asked(), 4)
 })
 
 test('hidden comments: out of Send review and the threads; a thread of only hidden ones goes; hiding one sends nothing, the next reply does', async t => {

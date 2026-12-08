@@ -3577,7 +3577,9 @@ tab). Saved as you type:
 - *Branch prefix* (a git repository): its new workspaces' branches, e.g. `feature/`, over Settings › Git & worktrees'
   (default `laki/`); `.laki.json` takes it as `branchPrefix`. A prefix git won't take (a space, `..`, `~`) is ignored.
 - *Pull requests* (a git repository): what Laki may do to its PRs: *Merge*, *Merge when green*, *Approve*, *Close*, *Revert*
-  (above, in *PRs*). Saved in the app only.
+  (above, in *PRs*), and *Fix optional checks* (off): a failed check the base branch doesn't require (coverage, bundle
+  size) goes to the agent with *Send CI failures* too; off, a PR whose only failed checks are such shows amber,
+  *optional failed*, each marked *optional* in its checks, and waits for you. Saved in the app only.
 
 These are saved in the app. A field left empty falls back to a `.laki.json` in the repo, which a team can
 commit. Laki reads it from the project's own folder (the main checkout), never from a workspace's worktree: a branch,

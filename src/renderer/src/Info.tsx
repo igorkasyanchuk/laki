@@ -10,13 +10,14 @@ import { type Tunnel } from './Tunnel'
 import { SpendSection, type SpendView, type TrimApi } from './Spend'
 import { Icon, IconButton, type IconName, type MenuItem, Switch, useMenu } from './ui'
 
-export type Check = { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' | 'cancelled'; url?: string; took?: number } // took: seconds (an older daemon: none)
+export type Check = { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' | 'cancelled'; url?: string; took?: number; optional?: true } // took: seconds (an older daemon: none); optional: the base doesn't require it
 export type PRInfo = {
   number: number
   forge?: 'gitlab' // a GitLab MR: !n, no PR switches (GitHub's only)
   state: string // OPEN, MERGED, CLOSED
   url: string
   checks: '' | 'pass' | 'fail' | 'pending' | 'cancelled'
+  failedOptional?: true // every failed check is one the base doesn't require: amber
   head?: string // its head commit (a review thread's Fixed in)
   stuck?: PRStuck // #3: it just sits (pr.ts stuckOf)
   asked?: string[] // the people asked to review who haven't yet (a team's left out): a stuck one's Nudge
@@ -89,7 +90,7 @@ export function ciText(pr: PRInfo, bare = false) {
   const n = (s?: Check['state']) => pr.list?.filter(c => (s ? c.state === s : c.state !== 'skip')).length ?? 0
   const some = (s: Check['state']) => (n(s) ? `${n(s)} ` : '')
   const mark = (g: string, s: string) => (bare ? s : s ? `${g} ${s}` : g)
-  if (pr.checks === 'fail') return mark('✗', `${some('fail')}failing${n('pending') ? ` · ${n('pending')} running` : ''}`)
+  if (pr.checks === 'fail') return mark(pr.failedOptional ? '!' : '✗', `${some('fail')}${pr.failedOptional ? 'optional failed' : 'failing'}${n('pending') ? ` · ${n('pending')} running` : ''}`)
   if (pr.checks === 'pending') return mark('…', `${some('pending')}running`)
   if (pr.checks === 'cancelled') return mark('⊘', `${some('cancelled')}cancelled`)
   if (pr.checks === 'pass') return mark('✓', n() ? `${n('pass')}/${n()}` : '')
@@ -99,7 +100,7 @@ export function ciText(pr: PRInfo, bare = false) {
 export function CiMark({ pr, tip = true }: { pr: PRInfo; tip?: boolean }) {
   if (!pr.checks) return <span className="ci-mark">{ciText(pr)}</span>
   return (
-    <span className="ci-mark" data-tip={(tip && ciBreak(tallyOf(pr.list))) || undefined}>
+    <span className={`ci-mark${pr.failedOptional ? ' opt' : ''}`} data-tip={(tip && ciBreak(tallyOf(pr.list))) || undefined}>
       <Icon name={CK[pr.checks].icon} size={11} />
       {ciText(pr, true) || CK[pr.checks].word /* a bare ✓ (nothing counted): words, so the mark isn't all there is */}
     </span>
@@ -377,6 +378,7 @@ function Checks({ pr, onOpen, onLog, onRerun }: { pr: PRInfo; onOpen: (url: stri
           <a key={i} className={`pr-check ck-${c.state}`} href={c.url} data-tip={c.url && 'Its details and log'} onClick={e => (e.preventDefault(), c.url && onOpen(c.url))}>
             <Icon name={CK[c.state].icon} />
             <span className="pr-check-name">{c.name}</span>
+            {c.optional && <span className="muted" data-tip="The base branch doesn't require it">optional</span>}
             {!!c.took && <span className="muted">{took(c.took)}</span>}
           </a>
         )

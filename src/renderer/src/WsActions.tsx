@@ -108,7 +108,7 @@ export function wsActionsOf(r: WsActionsIn) {
       checking: checking === `merge:${w.id}`,
       from: from && { id: from.id, name: wsName(from), tab: creatorOf(w, view?.tabs ?? []) },
       started: view?.workspaces.filter(x => x.from === w.id && !x.archived).map(x => ({ id: x.id, name: wsName(x) })),
-      allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert') },
+      allow: { approve: prAllows(cfg, 'approve'), close: prAllows(cfg, 'close'), merge: prAllows(cfg, 'merge'), land: prAllows(cfg, 'land'), revert: prAllows(cfg, 'revert') && hasCap(view, 'pr.revert'), optional: prAllows(cfg, 'optional') },
       method: cfg?.mergeMethod,
       ...(w.fix?.pr === w.pr?.number && { fixTries: w.fix?.tries, mergeTries: w.fix?.merges }), // this PR's counts only
       prScan: settings.prScan || PR_SCAN,
@@ -142,7 +142,7 @@ export function wsActionsOf(r: WsActionsIn) {
     const told = (pr.review === 'APPROVED' && pr.approved?.length) || (pr.review === 'CHANGES_REQUESTED' && pr.changes?.length) // the names say the decision
     const review = [told ? '' : (pr.review && REVIEW[pr.review]) || (said.length ? '' : 'none needed'), ...said].filter(Boolean).join(', ')
     // each in its tone (the icon's color): green what's fine, amber what to look at, red what's wrong
-    const checks: Pick<Fact, 'icon' | 'tone'> = pr.checks === 'pass' ? { icon: 'checkCircle', tone: 'ok' } : pr.checks === 'fail' ? { icon: 'ciFail', tone: 'bad' } : pr.checks === 'pending' ? { icon: 'clock', tone: 'warn' } : { icon: 'alertCircle', tone: 'warn' }
+    const checks: Pick<Fact, 'icon' | 'tone'> = pr.checks === 'pass' ? { icon: 'checkCircle', tone: 'ok' } : pr.checks === 'fail' ? { icon: 'ciFail', tone: pr.failedOptional ? 'warn' : 'bad' } : pr.checks === 'pending' ? { icon: 'clock', tone: 'warn' } : { icon: 'alertCircle', tone: 'warn' }
     return [
       pr.author && { label: 'Author', icon: 'user', value: `${pr.author}${pr.mine ? ' (you)' : ''}` },
       { label: 'Branch', icon: 'gitBranch', value: `${w.branch || '?'} → ${pr.base ?? 'its base'}${pr.cross ? ' (from a fork)' : ''}` },
@@ -159,7 +159,7 @@ export function wsActionsOf(r: WsActionsIn) {
   // what a merge comes to, over its facts: the worst first
   const mergeVerdict = (pr: NonNullable<WorkspaceView['pr']>): Verdict =>
     pr.conflict ? { tone: 'bad', text: `Conflicts with ${pr.base ?? 'its base'}: GitHub won't merge it` }
-    : pr.checks === 'fail' ? { tone: 'bad', text: 'Its checks fail' }
+    : pr.checks === 'fail' ? (pr.failedOptional ? { tone: 'warn', text: "Only checks the base doesn't require fail" } : { tone: 'bad', text: 'Its checks fail' })
     : pr.review === 'CHANGES_REQUESTED' ? { tone: 'bad', text: 'Changes were asked for' }
     : pr.checks === 'pending' ? { tone: 'warn', text: 'Its checks still run' }
     : pr.checks === 'cancelled' ? { tone: 'warn', text: 'Its checks were cancelled' }

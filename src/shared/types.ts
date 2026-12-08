@@ -303,7 +303,7 @@ export type CheckRun = { tab: string; status: 'checking' | 'passed' | 'failed' |
 export type ProjectConfig = { prompts?: Template[] /* the repo's .laki/prompts/*.md, read with .laki.json (core.ts repoPrompts): trusted with it */; ticket?: string /* prints the workspace's ticket (daemon/tickets.ts) */; setup?: string; teardown?: string; suspend?: string /* #7: once every agent of a worktree workspace sleeps (resources.ts suspendSync) */; resume?: string /* as one wakes */; run?: string; test?: string; lint?: string; format?: string; deploy?: string; expose?: string; actions?: RunAction[]; templates?: Template[]; env?: Record<string, string>; mcp?: McpServer[] /* shared/mcp.ts: by flags, the user's alone */; copy?: string[]; clone?: string[] /* F7: folders cloned whole into a new worktree */; ports?: Record<string, string>; worktrees?: string; submodules?: boolean /* false: its new worktrees' submodules aren't checked out (core.ts subsInit) */; branchPrefix?: string /* its new worktrees' branches, over Settings' (a trusted .laki.json's too; the app's wins) */; pr?: PRAllow; mergeMethod?: MergeMethod; simulator?: boolean; layout?: string; check?: DoneCheck; workflows?: boolean } // worktrees, pr, mergeMethod, simulator, layout (a saved layout's name, for new workspaces), workflows (Applicable for Workflows: its workspaces' Run workflow ›, off unless true): the app's only (never .laki.json): where new ones go; what the app may do to a PR; the last merge's way; the side panel's Simulator tab over Settings' (unset: Settings')
 // what Laki may do to a project's PRs (its settings): approve, close and merge (each after a confirm) unless turned
 // off; merge when green only when turned on
-export type PRAllow = { approve?: boolean; close?: boolean; merge?: boolean; land?: boolean; revert?: boolean }
+export type PRAllow = { approve?: boolean; close?: boolean; merge?: boolean; land?: boolean; revert?: boolean; optional?: boolean } // optional: Fix CI sends a failed check the base doesn't require too (off unless turned on)
 export type PRPerm = keyof PRAllow
 // a review key ("thread:n thread:n", pr.ts' reviewKey) has something new since sent: a thread it wasn't in, or more comments
 // on one than then. Fewer (one hidden on GitHub) is nothing new, and autoPR saves that lower count, so the next reply is.
@@ -315,7 +315,8 @@ export const DISK_LOW = 5 // GB: settings.diskLow's default (resources.ts diskLo
 // a branch prefix git takes (none of check-ref-format's breaks a prefix can bring: a space, .., //, ~^:?*[\, a leading - / or
 // ., a part ending .lock), else ''; feature/, me/, laki/
 export const prefixOk = (s: unknown) => (t => (t && t.length <= 60 && !/[\s~^:?*[\\\x00-\x1f\x7f]|\.\.|\/\/|^[-/.]|\/\.|@\{|\.lock\//.test(t) ? t : ''))(typeof s === 'string' ? s.trim() : '')
-export const prAllows = (c: ProjectConfig | undefined, act: PRPerm) => (act === 'land' ? c?.pr?.land === true : c?.pr?.[act] !== false)
+export const PR_OFF: PRPerm[] = ['land', 'optional'] // off unless turned on
+export const prAllows = (c: ProjectConfig | undefined, act: PRPerm) => (PR_OFF.includes(act) ? c?.pr?.[act] === true : c?.pr?.[act] !== false)
 export type MergeMethod = 'squash' | 'merge' | 'rebase'
 export const MERGE_METHODS: MergeMethod[] = ['squash', 'merge', 'rebase']
 
@@ -1539,7 +1540,7 @@ export type State = { laters?: Later[]; capDay?: { day: string; over?: number; a
 
 export type Status = 'running' | 'waiting' | 'idle' | 'exited'
 
-export type Check = { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' | 'cancelled'; url?: string; took?: number } // took: seconds, a finished one's
+export type Check = { name: string; state: 'pass' | 'fail' | 'pending' | 'skip' | 'cancelled'; url?: string; took?: number; optional?: true } // took: seconds, a finished one's; optional: not one the base branch requires (pr.ts requiredOf, asked once a check fails)
 export type CheckTally = Partial<Record<Check['state'], number>> // a PR's checks counted by state
 export const tallyOf = (list?: Pick<Check, 'state'>[]): CheckTally => (list ?? []).reduce<CheckTally>((t, c) => ((t[c.state] = (t[c.state] ?? 0) + 1), t), {})
 
@@ -1555,6 +1556,8 @@ export type PR = {
   url: string
   checks: '' | 'pass' | 'fail' | 'pending' | 'cancelled'
   list?: Check[]
+  required?: string[] // the checks the base branch requires (gh pr checks --required), asked once per head when one fails; none: every check counts
+  failedOptional?: true // every failed check is one the base doesn't require: amber, and Fix CI leaves it (the project's optional switch)
   title?: string
   author?: string
   mine?: boolean // its author is you (gh api user): no Approve

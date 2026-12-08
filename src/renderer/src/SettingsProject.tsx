@@ -113,6 +113,7 @@ const PR_PERMS: [keyof PRAllow, string, string][] = [
   ['approve', 'Approve', 'An approving review, as you'],
   ['close', 'Close', 'Closes a PR without merging'],
   ['revert', 'Revert', 'A merged PR undone: a new PR that reverts it, opened as you'],
+  ['optional', 'Fix optional checks', "Fix CI sends a failed check the base branch doesn't require (coverage, bundle size) to the agent too. Off unless turned on: those show amber and wait for you"],
 ]
 
 // a folder typed (~ is home) or picked (the app's folder picker; a browser has none)

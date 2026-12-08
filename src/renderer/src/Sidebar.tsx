@@ -461,7 +461,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
           </span>
         )}
         {!words && w.pr?.checks === 'fail' && w.pr.state === 'OPEN' && mark('ci') && (
-          <span className="ws-pr ci" data-tip={(t => `PR #${w.pr!.number}: ${ciShort(t) || 'CI is failing'}${ciBreak(t) ? ` (${ciBreak(t)})` : ''}`)(tallyOf(w.pr.list))}>
+          <span className={`ws-pr ci${w.pr.failedOptional ? ' opt' : ''}`} data-tip={(t => `PR #${w.pr!.number}: ${w.pr!.failedOptional ? 'optional failed (the base requires none of them)' : ciShort(t) || 'CI is failing'}${ciBreak(t) ? ` (${ciBreak(t)})` : ''}`)(tallyOf(w.pr.list))}>
             <Icon name="ciFail" size={11} />
           </span>
         )}

@@ -648,7 +648,7 @@ export function rowFact(w: { branch?: string; base?: string; pr?: PR; stat?: Sta
   if (asks) return { kind: 'asks', text: asks.ask?.question ? `${ROW_WORDS.asks}: ${asks.ask.question}` : ROW_WORDS.pick, tone: 'waiting' }
   if (w.gitOp) return { kind: 'gitop', text: `${opWords(w.gitOp)} · ${opLeft(w.gitOp)}`, tone: w.gitOp.conflicts.length ? 'error' : 'waiting' }
   const pr = w.pr?.state === 'OPEN' ? w.pr : undefined
-  if (pr?.checks === 'fail') return { kind: 'ci', text: (c => (c ? `${ROW_WORDS.ci} · ${c}` : ROW_WORDS.ci))(pr.list?.find(c => c.state === 'fail')?.name), tone: 'error' }
+  if (pr?.checks === 'fail') return { kind: 'ci', text: (c => (c ? `${pr.failedOptional ? 'Optional failed' : ROW_WORDS.ci} · ${c}` : ROW_WORDS.ci))(pr.list?.find(c => c.state === 'fail')?.name), tone: pr.failedOptional ? 'waiting' : 'error' }
   if (pr?.conflict) return { kind: 'conflict', text: `${ROW_WORDS.conflict} ${pr.base || w.base || 'its base'}`, tone: 'error' }
   if (pr?.review === 'CHANGES_REQUESTED' || pr?.changes?.length) return { kind: 'changes', text: `${ROW_WORDS.changes} ${pr.changes?.join(', ') || 'a reviewer'}`, tone: 'error' }
   const working = agents.find(t => t.status === 'running')
@@ -677,7 +677,7 @@ export function prPill(pr: PR): { text: string; tone: RowTone | 'merged' } {
   if (pr.state !== 'OPEN') return { text: `${n} closed`, tone: 'muted' }
   if (pr.draft) return { text: `${n} draft`, tone: 'muted' }
   if (pr.conflict) return { text: `${n} ⚠`, tone: 'error' }
-  if (pr.checks === 'fail') return { text: `${n} ✕`, tone: 'error' }
+  if (pr.checks === 'fail') return pr.failedOptional ? { text: `${n} !`, tone: 'waiting' } : { text: `${n} ✕`, tone: 'error' }
   if (pr.checks === 'pass') return { text: `${n} ✓`, tone: 'done' }
   return { text: n, tone: pr.checks === 'pending' ? 'running' : 'muted' }
 }

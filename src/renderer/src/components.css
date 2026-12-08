@@ -192,3 +192,4 @@ html.glass { --glass-edge: color-mix(in srgb, var(--fg) 13%, transparent); --gla
   html:not([data-motion='none']) .needs-deck > .need { animation: deck-in var(--t-spring) var(--spring); }
 }
 @keyframes deck-in { from { translate: 0 24px; scale: 0.97; opacity: 0; } }
+.ws-pr.ci.opt, .ci-mark.opt { color: var(--waiting); } /* only optional checks failed (pr.failedOptional): amber, not red */
