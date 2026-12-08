@@ -175,5 +175,5 @@ test('Second opinion kept: read back after a restart, stale once the diff change
   await assert.rejects(rig.rpc('opinionLast', { ws: ws.id, from: { ws: ws.id, tab } }), /it's the user's/)
   await rig.rpc('wsRm', { id: ws.id })
   await assert.rejects(rig.rpc('opinionLast', { ws: ws.id }), /no workspace/)
-  assert.ok(!existsSync(join(storage, '.laki-opinion.json')), 'gone with its storage folder')
+  await until(() => !existsSync(join(storage, '.laki-opinion.json')), 'gone with its storage folder') // rmStorage's rm is async (slower on Linux)
 })
