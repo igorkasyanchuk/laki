@@ -23,7 +23,8 @@ your tailnet's devices only
 until stopped
 ```
 
-On a Mac, the same through the app: `/Applications/Laki.app/Contents/MacOS/Laki --headless --tailscale`. From a clone
+On a Mac, the same through the app: `/Applications/Laki.app/Contents/MacOS/Laki --headless --tailscale`. `--version`
+(`-v`) prints the app's version and `--help` (`-h`) these ways in, each with no window or daemon. From a clone
 of the repo (Node 22.12+): `npm ci && npm run build`, then `node bin/laki.js serve --tailscale`.
 
 It runs until stopped (Ctrl-C, `laki stop`, your service manager). `laki remote` prints the link again; each start

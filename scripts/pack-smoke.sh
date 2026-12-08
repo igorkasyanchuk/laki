@@ -26,6 +26,10 @@ case $OUT in *ran-as-node*) echo "the app's binary still runs JavaScript as node
 [ "$(uname)" = Linux ] || case $OUT in *"doesn't run scripts"*) ;; *) echo "the app's binary as node didn't end with its word: $OUT"; exit 1 ;; esac
 [ "$(ELECTRON_RUN_AS_NODE=1 "$NODEBIN" -e 'console.log("ran" + "-as-node")')" = ran-as-node ] || { echo "Laki Node doesn't run as node: $NODEBIN"; exit 1; }
 echo "the app's binary runs no JavaScript as node; Laki Node does"
+# Laki --version: its version, and gone with 0 within 5 s, no window or daemon (src/main/index.ts' flag)
+V=$(perl -e 'alarm 5; exec @ARGV' "$BIN" --version $NOSB 2> /dev/null) || { echo "Laki --version didn't end with 0 within 5 s: $V"; exit 1; }
+[ "$V" = "Laki $(node -p "require('$ROOT/package.json').version")" ] || { echo "Laki --version said: $V"; exit 1; }
+echo "$V"
 # the talk key's on-device engine (native/laki-speech.swift): built in by after-pack when swiftc was there
 if [ "$(uname)" = Darwin ]; then
   SPEECH="$APP/Contents/MacOS/laki-speech"

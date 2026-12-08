@@ -5,7 +5,7 @@ import './single.ts' // first: a second start ends there, before the rest of mai
 import { app, autoUpdater, BrowserWindow, safeStorage, type BrowserWindowConstructorOptions, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, net, Notification, protocol, screen, session, ShareMenu, shell, systemPreferences, Tray, webContents } from 'electron'
 import { OSC52_MAX } from '../shared/osc52.ts'
 import { execFile, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
@@ -34,6 +34,16 @@ import { uiSmoke } from './smoke.ts'
 if (process.env.ELECTRON_RUN_AS_NODE) {
   process.stderr.write("Laki: the app doesn't run scripts. Use the laki command (Settings › General › Command line) or Laki Node in its bundle.\n")
   process.exit(1)
+}
+// Laki --version (-v) or --help (-h): said, and gone before the single-instance lock (a running Laki would come
+// forward), the data folder, a window or the daemon: a write that ends before the next line (a callback's exit would let
+// the lock run meanwhile). Whole arguments only, as given: a laki:// link or a file macOS passes on is none of these
+const flag = (...f: string[]) => process.argv.slice(1).some(a => f.includes(a))
+if (flag('--version', '-v', '--help', '-h')) {
+  try {
+    writeSync(1, flag('--version', '-v') ? `Laki ${app.getVersion()}\n` : "Laki: its window, and its daemon if none runs (your agents keep running when the window quits)\nLaki --headless [laki serve options]: the daemon and remote access, no window (docs/headless.md)\nThe command line is laki: laki help\n")
+  } catch {}
+  process.exit(0)
 }
 
 // a dev build's: the page its windows load and the daemon's extra origin. An installed app takes neither from its
