@@ -889,6 +889,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(signedOut && { signedOut }),
     ...(mcpAuth && { mcpAuth }),
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
+    ...(steerable(t) && { steers: true }), // a message sent mid-turn goes into it (send's steer), not the queue: the Reader's Send says which
     ...(r.stuck && { stuck: r.stuck }), ...(r.bgHold && { bgHold: r.bgHold.at }),
     ...(looping && { loop: looping }),
     ...(r.boxed && (waiting || idle) && { boxed: r.boxed }), ...(r.aliasPerm && status !== 'exited' && { aliasPerm: r.aliasPerm }),

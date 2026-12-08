@@ -29,7 +29,7 @@ import { optLabel, ruleFrom } from '../../shared/ask'
 import { quickReplies } from '../../shared/nextStep'
 import { outbox, outText } from './outbox'
 import { planNow } from '../../shared/todos'
-import { CLAUDE_MODES, HIDDEN, type TabView } from '../../shared/types'
+import { CLAUDE_MODES, HIDDEN, sendQueues, type TabView } from '../../shared/types'
 import type { AskExplained, Found, Proof, TurnMark } from '../../shared/types'
 
 const PHONE = '(max-width: 640px)'
@@ -610,9 +610,12 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           />
           {imp.button}
           {mic}
-          <button type="submit" className="primary" disabled={!text.trim()}>
-            Send
-          </button>
+          {(q => (
+            <button type="submit" className={`primary${q ? ' rd-queue' : ''}`} disabled={!text.trim()} data-tip={q ? 'Goes after this turn' : tab.status === 'running' && tab.steers ? 'Goes into this turn: it reads it as it works' : undefined}>
+              {q && <Icon name="clock" size={13} />}
+              {q ? 'Queue' : 'Send'}
+            </button>
+          ))(sendQueues(tab))}
           {api.next && (
             <button type="button" className="ib caret" aria-label="More ways to send" aria-haspopup="menu" data-tip="Send and next" onMouseDown={e => e.preventDefault() /* the box keeps the focus */} onClick={e => openMenu(e, [{ label: 'Send and next', icon: 'send', hint: api.nextKey, sub: 'then the next tab that needs you', off: !text.trim(), run: () => void (sendNext() && api.next!(tab.id)) }])}>
               <Icon name="chevron" size={11} />

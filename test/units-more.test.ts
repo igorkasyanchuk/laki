@@ -2108,3 +2108,15 @@ test('parseForgeUrl: GitHub PRs and issues, GitLab MRs and issues (any host, nes
   const refs = forgeRefsIn('see (https://github.com/o/r/pull/1), https://GITHUB.com/o/r/pull/1 and https://gitlab.com/g/r/-/merge_requests/2.')
   assert.deepEqual(refs.map(forgeLabel), ['PR #1 · o/r', 'MR !2 · g/r'])
 })
+
+test("sendQueues: the Reader's Send reads Queue when a follow-up would wait, as core.ts send decides", async () => {
+  const { sendQueues } = await import('../src/shared/types.ts')
+  const t = { kind: 'agent' as const, status: 'running' as const }
+  assert.equal(sendQueues({ ...t, steers: true }), false, 'claude or codex mid-turn: into the turn')
+  assert.equal(sendQueues(t), true, "an agent that doesn't read what's typed mid-turn: after it")
+  assert.equal(sendQueues({ ...t, steers: true, queue: ['first'] }), true, 'a queue ahead: after it')
+  assert.equal(sendQueues({ ...t, steers: true, limit: 1 }), true, 'at its plan limit')
+  assert.equal(sendQueues({ ...t, status: 'waiting', steers: true }), true, 'it asks you something')
+  assert.equal(sendQueues({ ...t, status: 'idle' }), false)
+  assert.equal(sendQueues({ kind: 'shell', status: 'running' }), false, 'a terminal: now')
+})
