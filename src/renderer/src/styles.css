@@ -1173,6 +1173,7 @@ button.danger:focus-visible { outline: 2px solid var(--error); outline-offset: 2
 .art-pick-list { max-height: 50vh; overflow: auto; }
 .art-pick-head { padding: var(--sp-3) 0 var(--sp-1); color: var(--muted); font-size: var(--fs-1); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .art-pick-row { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-1) 0; cursor: var(--cur-act); }
+.art-pick-row input { flex: none; width: auto; margin: 0; } /* its box, not the row's width (inputs' own 100%) */
 .art-pick-row:hover { background: var(--hover); }
 .art-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-2); }
 .seg.wrap { flex-wrap: wrap; row-gap: var(--sp-2); }

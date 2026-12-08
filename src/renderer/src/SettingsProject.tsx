@@ -899,18 +899,19 @@ function ReviewModel({ agent, check, onChange }: { agent: 'claude' | 'codex'; ch
   const efforts = models.find(x => x.id === m)?.efforts ?? EFFORTS[agent] ?? []
   return (
     <div className="switch-row row">
+      {/* .switch-row is row-reverse: effort first here sits right of the model */}
+      <select value={check.reviewEffort ?? ''} aria-label="Second opinion's effort" onChange={e => onChange({ reviewModel: m, reviewEffort: e.target.value || undefined })}>
+        <option value="">Agent's default</option>
+        {efforts.map(x => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
       <select value={m ?? ''} aria-label="Second opinion's model" onChange={e => onChange({ reviewModel: e.target.value || undefined, reviewEffort: undefined })}>
         <option value="">Agent's default</option>
         {[...models, ...(m && !models.some(x => x.id === m) ? [{ id: m, name: m }] : [])].map(x => (
           <option key={x.id} value={x.id}>
             {x.name}
           </option>
-        ))}
-      </select>
-      <select value={check.reviewEffort ?? ''} aria-label="Second opinion's effort" onChange={e => onChange({ reviewModel: m, reviewEffort: e.target.value || undefined })}>
-        <option value="">Agent's default</option>
-        {efforts.map(x => (
-          <option key={x}>{x}</option>
         ))}
       </select>
       <Says title="Its model and effort" hint="A quick model for every turn, or the strongest for a risky repo" />
