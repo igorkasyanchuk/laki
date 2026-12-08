@@ -3678,6 +3678,7 @@ laki send fix-the-login "now add tests"                 # queued while it works 
 laki send fix-the-login --steer "skip the e2e tests"    # into its running turn (Claude Code, Codex); others are stopped first
 laki send fix-the-login --interrupt "stop: rebase first" # its turn stopped (Esc), then sent; the reply says which happened
 laki send --to fix-the-login,api-cache "rebase on main"  # the same to each workspace's agent: a line each, exit 1 if any wasn't sent
+npm test 2>&1 | laki send fix-the-login -               # -: the text from stdin (1 MB at most); laki new --prompt - too
 laki suggest "Fix the flaky test" --why "…" --prompt "…"  # (in an agent's tab) a task it noticed: a card you Start, Edit first or Dismiss
 laki name backend                                       # in an agent's tab: other agents reach it as @backend, in any workspace
 laki agents                                             # the named agents: where, which agent, what they're doing

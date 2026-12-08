@@ -17,7 +17,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki watch [ws] [--json] [--events turn,ask,pr,ship]   a workspace's (or every one's) turns, asks and PRs as they happen, a line each (--json: NDJSON) until Ctrl-C
   laki can <agent|phone|telegram|client> [method] [--json]   what that caller may call of Laki's API, from the daemon's own table (no daemon needed)
   laki project add <path|host:path> | ls | rm <id>   host:path: a folder over SSH (a ~/.ssh/config name or user@host)
-  laki new <project|.> [--base b | --on <workspace>] [--preset claude|codex|gemini|grok|opencode|pi|shell|none] (gemini: Antigravity CLI, agy) [--cmd c] [--prompt text] [--name n] [--local]
+  laki new <project|.> [--base b | --on <workspace>] [--preset claude|codex|gemini|grok|opencode|pi|shell|none] (gemini: Antigravity CLI, agy) [--cmd c] [--prompt text|-] [--name n] [--local]
             [--model opus|sonnet|…] [--effort low|medium|high|xhigh|max (claude), minimal…xhigh (codex), off…xhigh (pi: its thinking)]
                                     opencode's: provider/model as \`opencode models\` lists it (an unknown one is refused); pi's: provider/id
             [--perm <mode>] [--fast]  its permission mode (auto, acceptEdits, plan, bypassPermissions: claude, codex) and fast mode;
@@ -62,9 +62,9 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki reminders [rm|done <id>]              the calendar's reminders
   laki tab <ws> [--preset p] [--cmd c] [--prompt text] [--name n] [--model m] [--effort e] [--perm mode] [--fast] [--sandbox|--no-sandbox]
                                               a new tab; with a prompt, its agent starts on it; an agent's --cmd: asked in the app first
-  laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>
-                                              type text into an agent: after its turn (--queue, --when-idle), into it, or stopping it
-  laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>
+  laki send <ws>[/<tab>]|@name [--queue|--steer|--interrupt] <text>|-
+                                              type text into an agent: after its turn (--queue, --when-idle), into it, or stopping it; -: stdin's
+  laki send --to <ws>,<ws>… [--queue|--steer|--interrupt] <text>|-
                                               the same text to each workspace's agent, a line each
   laki suggest <title> --prompt <task> [--why <why>] [--ws <ws>] | --withdraw <id>
                                               a task you noticed outside yours: a card the user starts, edits or dismisses
@@ -270,6 +270,7 @@ script (laki run <ws> setup runs it later). --at starts its agent later, --after
 (the soonest reset of a window at Settings' Plan limit at, else the 5-hour one's); Laki must be running then.
 
   laki new . --prompt "Add CSV export to the reports page; npm test passes"
+  gh issue view 42 | laki new shop --prompt -            the prompt from stdin
   laki new shop --preset codex --name csv-export --prompt "…"
   laki new shop --issue 42                     the issue's title and text as the prompt
   laki new shop --at "tomorrow 9am" --prompt "…"  made now, its agent starts at 9
@@ -288,9 +289,10 @@ queued (how many ahead), joined its running turn, interrupted. An agent that ask
 permission prompt) is never typed into or stopped: it's queued. Options go before the text; a text that starts with
 -- goes after --: laki send a1b2 -- --flag is the text. From an agent's tab, a tab in another workspace: the user is
 asked in the app first. --to ws1,ws2 sends the same text to each workspace's agent, one after another: a line each
-(sent, queued, or not sent and why), and exit 1 if any wasn't.
+(sent, queued, or not sent and why), and exit 1 if any wasn't. A text of - alone is stdin's (1 MB at most).
 
   laki send a1b2 "Now add tests for it"
+  npm test 2>&1 | laki send a1b2 -
   laki send --to fix-login,api-cache "Rebase on main and run the tests again"
   laki send a1b2/codex --steer "Skip the e2e tests, they're broken on main"
   laki send @backend --interrupt "Stop: the API changed, rebase on main first"`,

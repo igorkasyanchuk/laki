@@ -108,6 +108,17 @@ for (let i = 0; i < argv.length; i++) {
 const json = !!flags.json
 // all of stdin as text (decoded whole: a character split across chunks stays one)
 const stdinText = () => new Promise<string>(r => { const b: Buffer[] = []; process.stdin.on('data', d => b.push(Buffer.from(d))).on('end', () => r(Buffer.concat(b).toString('utf8'))).on('error', () => r(Buffer.concat(b).toString('utf8'))) })
+// a text given as '-' (laki send <ws> -, laki new --prompt -): all of stdin, its last newline off, 1 MB at most (said
+// here, not as the daemon's 16 MB body). A terminal on stdin, or nothing on it: an error saying so
+const TEXT_MAX = 1 << 20
+async function dashText(what: string, none: string) {
+  if (process.stdin.isTTY) throw new Error(`${what} -: nothing on stdin (pipe the text in)`)
+  const t = (await stdinText()).replace(/\n+$/, '')
+  if (!t.trim()) throw new Error(none)
+  const n = Buffer.byteLength(t)
+  if (n > TEXT_MAX) throw new Error(`${what} -: ${(n / TEXT_MAX).toFixed(1)} MB on stdin, 1 MB at most (put it in a file and send its path)`)
+  return t
+}
 const out = (v: unknown, text?: string) => console.log(json || text === undefined ? JSON.stringify(v, null, 2) : text)
 
 // a new workspace's wait: the daemon's submodule checkout's limit (LAKI_SUBS_MS, 10 minutes) and its clone and copies
@@ -660,7 +671,8 @@ async function main() {
       const project = here || rest[0]
       // a group (the sidebar's heading it goes under: its template and agent too), a prompt template, an agent action
       const str = (f: string) => (flags[f] as string | undefined) || undefined // a valued flag's: always a string
-      const k = await newWsKit(rpcAny, { project, prompt: str('prompt') || rest.slice(1).join(' ') || undefined, group: str('group'), template: str('template'), action: str('action'), pr: str('pr'), base: str('base') })
+      const prompt = str('prompt') === '-' ? await dashText('laki new … --prompt', 'nothing to start with: stdin is empty') : str('prompt')
+      const k = await newWsKit(rpcAny, { project, prompt: prompt || rest.slice(1).join(' ') || undefined, group: str('group'), template: str('template'), action: str('action'), pr: str('pr'), base: str('base') })
       const o = groupDefaults({
         project,
         base: str('base'),
@@ -1006,7 +1018,8 @@ async function main() {
       // #4: --queue (the default; --when-idle the same), --steer or --interrupt; the reply says which happened
       const modes = (['queue', 'steer', 'interrupt'] as const).filter(m => flags[m] || (m === 'queue' && flags['when-idle']))
       if (modes.length > 1) throw new Error('one of --queue, --steer, --interrupt')
-      const sendTo = (to: string) => rpc('send', { target: to, text: words.join(' '), mode: modes[0] ?? 'queue', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
+      const text = words.length === 1 && words[0] === '-' ? await dashText('laki send …', 'nothing to send') : words.join(' ') // -: stdin's
+      const sendTo = (to: string) => rpc('send', { target: to, text, mode: modes[0] ?? 'queue', ...(modes[0] === 'queue' && { whenIdle: true }) }, 150000)
       if (many) {
         const res: ({ to: string; error: string } | ({ to: string } & Awaited<ReturnType<typeof sendTo>>))[] = []
         for (const to of [...new Set(many)]) res.push(await sendTo(to).then(r => ({ to, ...r }), (e: Error) => ({ to, error: e.message })))
