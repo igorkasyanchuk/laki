@@ -89,7 +89,12 @@
 @keyframes f-fade-b { from { --fade-b: 24px; } }
 @keyframes f-cap { to { opacity: 1; } }
 @media (prefers-reduced-transparency: no-preference) {
-  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) > .tabbar { z-index: 2; background: color-mix(in srgb, var(--app-bg, var(--bg)) 58%, transparent); backdrop-filter: blur(22px) saturate(1.6); }
+  /* the bar's glass is the Reader's own color (--bg, its fill: --app-bg is a gradient here, so it mixed to nothing),
+     blurred, not saturated: over the Reader at rest it's the Reader, only what scrolls under it shows, faint. The
+     terminals' well (overflow: clip, its corners) let the Reader through above its top: else the bar blurred the window
+     behind into a band, and the Reader stopped square under it */
+  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) > .tabbar { z-index: 2; background: color-mix(in srgb, var(--bg) 58%, transparent); backdrop-filter: blur(22px); }
+  [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .term-wrap { overflow: visible; }
   [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) > .body { overflow: visible; clip-path: inset(-40px 0 0 round var(--rs, calc(var(--r-window) - var(--sp-2)))); }
   [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .reader { top: -40px; }
   [data-look='frosted'].glass .app[data-dz]:not([data-dz~='tiles'], [data-inset]) .main[data-edge]:not([data-pages]) .reader-scroll { padding-top: 40px; scroll-padding-top: 48px; }
