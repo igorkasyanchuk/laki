@@ -12,7 +12,11 @@ import { EventEmitter } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { type Channel, channel, keyOf, PAGE } from '../src/daemon/e2e.ts'
+import { STARTER_ENV } from '../src/shared/env.ts'
 
+// what started the tests (a terminal's GIT_CONFIG_PARAMETERS, GIT_DIR, npm's npm_*) never reaches a test's own git:
+// gone from this process too (test:one runs no test-run.ts), the colors' left to node --test
+for (const k of Object.keys(process.env)) if (STARTER_ENV.test(k) && k !== 'FORCE_COLOR' && k !== 'NO_COLOR') delete process.env[k]
 const root = fileURLToPath(new URL('..', import.meta.url))
 const fakes = join(root, 'test/fakes')
 const node = [process.execPath, '--experimental-strip-types', '--no-warnings']
@@ -191,7 +195,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     GIT_COMMITTER_NAME: 't',
     GIT_COMMITTER_EMAIL: 't@t',
   }
-  for (const k of Object.keys(env)) if (k.startsWith('CLAUDE') || k.startsWith('ELECTRON_') || k === 'TMUX' || k === 'LAKI_TAB_TOKEN' || k.startsWith('LAKI_CLIENT_TOKEN') || k === 'CODEX_HOME' || k.startsWith('ANDROID_') || /^(ANTHROPIC|OPENAI|GEMINI)_API_KEY$/.test(k) || k === 'FORCE_COLOR') delete env[k] // U4: doctor's signed in by a key in the env; FORCE_COLOR: node --test's, on a terminal: a node the daemon runs would print in color (an extension's console.log of a number) // ANDROID_HOME: the Simulator's adb, never this Mac's
+  for (const k of Object.keys(env)) if (k.startsWith('CLAUDE') || k.startsWith('ELECTRON_') || k === 'TMUX' || k === 'LAKI_TAB_TOKEN' || k.startsWith('LAKI_CLIENT_TOKEN') || k === 'CODEX_HOME' || k.startsWith('ANDROID_') || /^(ANTHROPIC|OPENAI|GEMINI)_API_KEY$/.test(k) || k === 'FORCE_COLOR' || STARTER_ENV.test(k)) delete env[k] // U4: doctor's signed in by a key in the env; FORCE_COLOR: node --test's, on a terminal: a node the daemon runs would print in color (an extension's console.log of a number) // ANDROID_HOME: the Simulator's adb, never this Mac's // STARTER_ENV: as the daemon drops them (starterEnv.ts); o.env may set one on purpose
   Object.assign(env, o.env)
   mkdirSync(join(home, 'bin'))
   cpSync(repoFor(o.config, env), repo, { recursive: true, preserveTimestamps: true })

@@ -8,7 +8,11 @@ import { spec } from 'node:test/reporters'
 import history from './test-history.ts'
 import { order } from './test-order.ts'
 import { HISTORY, parse } from './test-report.ts'
+import { STARTER_ENV } from '../src/shared/env.ts'
 
+// what started npm test (a terminal's GIT_CONFIG_PARAMETERS, GIT_DIR, npm_*) never reaches a test file's git: its
+// process.env is this one's. The colors' stay: the reporters' own (FORCE_COLOR, NO_COLOR)
+for (const k of Object.keys(process.env)) if (STARTER_ENV.test(k) && k !== 'FORCE_COLOR' && k !== 'NO_COLOR') delete process.env[k]
 const named = process.argv.slice(2)
 const all = readdirSync('test').filter(f => f.endsWith('.test.ts')).map(f => `test/${f}`)
 const files = named.length ? named : order(all, existsSync(HISTORY) ? parse(readFileSync(HISTORY, 'utf8')) : [])
