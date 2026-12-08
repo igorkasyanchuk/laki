@@ -138,7 +138,24 @@ export type ProjectInfo = { unanswered?: number /* Needs you › Unanswered: day
 // #6: Settings' own (every project's): its title and hint, and Import, which lists the agents' own servers to copy in
 export type McpFound = { agent: string; name: string; file: string; what: string; env: string[]; has: boolean }
 export type McpLogs = { lines: string[]; running: boolean }
-export function McpServers({ list = [], profiles, onChange, title = 'MCP servers', hint, onImport, logs }: { list?: McpServer[]; profiles: { name: string; agent: string }[]; onChange: (l: McpServer[]) => void; title?: string; hint?: string; onImport?: { find: () => Promise<McpFound[]>; copy: (pick: string[]) => Promise<string[]> }; logs?: (name: string) => Promise<McpLogs> }) {
+export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number } // daemon/mcpShare.ts'
+export type McpShare = { logs: (name: string) => Promise<McpLogs>; stats: () => Promise<Record<string, McpShareStat>>; restart: (name: string) => Promise<unknown> }
+// a shared server's status (mcpShareStats, every 5 s while shown): running or not, its calls, failed ones, a call's mean
+const statText = (x: McpShareStat) => `${x.running ? 'Running' : 'Stopped'} · ${x.calls} call${x.calls === 1 ? '' : 's'}${x.errors ? ` · ${x.errors} failed` : ''}${x.ms !== undefined ? ` · ${x.ms} ms each` : ''}`
+const statTip = (x: McpShareStat) => (x.running ? `pid ${x.pid}, started ${ago(x.at)}` : "Not running: an agent's next call starts it (it stops after 30 minutes with no call)") + (x.last ? `; last call ${ago(x.last)}` : '')
+export function McpServers({ list = [], profiles, onChange, title = 'MCP servers', hint, onImport, share }: { list?: McpServer[]; profiles: { name: string; agent: string }[]; onChange: (l: McpServer[]) => void; title?: string; hint?: string; onImport?: { find: () => Promise<McpFound[]>; copy: (pick: string[]) => Promise<string[]> }; share?: McpShare }) {
+  const logs = share?.logs
+  const [st, setSt] = useState<Record<string, McpShareStat>>({})
+  const shareRef = useRef(share)
+  shareRef.current = share
+  const anyShared = !!share && list.some(x => x.shared && x.command && !x.url)
+  useEffect(() => {
+    if (!anyShared) return
+    const get = () => void shareRef.current?.stats().then(setSt, () => {})
+    get()
+    const t = setInterval(get, 5000)
+    return () => clearInterval(t)
+  }, [anyShared])
   const [found, setFound] = useState<McpFound[] | null>(null) // Import's list, once read
   const [shown, setShown] = useState<Record<string, McpLogs | string>>({}) // a shared one's Logs, open: its lines or why not, by name
   const [pick, setPick] = useState<string[]>([])
@@ -171,8 +188,16 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
               </Switch>
               {s.shared && logs && list.some(x => x.name === s.name && x.shared) && (
                 <div className="row">
+                  {st[s.name] && (
+                    <span className="muted small" data-tip={statTip(st[s.name])}>
+                      <span className={`mcp-dot${st[s.name].running ? ' on' : ''}`} aria-hidden /> {statText(st[s.name])}
+                    </span>
+                  )}
                   <button type="button" className="link small" aria-expanded={!!shown[s.name]} data-tip="What it printed to stderr, its last 200 lines, secrets masked" onClick={() => (shown[s.name] ? setShown(({ [s.name]: _, ...o }) => o) : void logs(s.name).then(l => setShown(o => ({ ...o, [s.name]: l })), (e: Error) => setShown(o => ({ ...o, [s.name]: e.message }))))}>
                     Logs
+                  </button>
+                  <button type="button" className="link small" data-tip="Stops its process and starts it again: a call running now gets an error" onClick={() => void share!.restart(s.name).then(() => share!.stats().then(setSt), (e: Error) => setShown(o => ({ ...o, [s.name]: e.message })))}>
+                    Restart
                   </button>
                 </div>
               )}
@@ -645,7 +670,7 @@ export function ProjectSection(p: {
   onAlwaysAsk?: (globs: string[]) => Promise<unknown> // F15: its Always ask for, the whole list
   onSave: (o: { name?: string; config: ProjectConfig; notes?: string; color?: string; icon?: string; costWarn?: CostWarn | null; keepRunning?: boolean }) => unknown // color, icon, costWarn, keepRunning: saved as they're picked
   kept?: { list: SecretKept[]; forget: (k: SecretKept) => Promise<unknown> } // the secrets kept for this project (laki secret's Keep)
-  mcpLogs?: (name: string) => Promise<McpLogs> // its shared MCP servers' Logs
+  mcpShare?: McpShare // its shared MCP servers' Logs, status and Restart
 }) {
   const [name, setName] = useState(p.project.name)
   const name0 = useRef(name) // sent only once changed here: the sidebar's Rename may have saved since
@@ -806,7 +831,7 @@ export function ProjectSection(p: {
       <Group title="Env" hint={`For every tab, setup and teardown${file.env && Object.keys(file.env).length ? ` · .laki.json has ${Object.keys(file.env).join(', ')}` : ''}`}>
         <EnvField value={c.env} onChange={env => setC(y => ({ ...y, env }))} />
       </Group>
-      <McpServers list={c.mcp} logs={p.mcpLogs} profiles={p.global?.profiles ?? []} onChange={mcp => setC(y => ({ ...y, mcp: mcp.length ? mcp : undefined }))} />
+      <McpServers list={c.mcp} share={p.mcpShare} profiles={p.global?.profiles ?? []} onChange={mcp => setC(y => ({ ...y, mcp: mcp.length ? mcp : undefined }))} />
       <Isolation project={p.project.id} />
       {p.global?.flows !== false && (
         <Group title="Workflows">

@@ -111,6 +111,8 @@ input.color-pick { width: 44px; height: 31px; padding: var(--sp-1) var(--sp-2); 
 .mcp-import > label.switch-row > input[type='checkbox'] { flex: none; width: auto; }
 .mcp-import > label.switch-row > .grow { min-width: 0; overflow-wrap: anywhere; }
 .mcp-logs { max-height: 240px; overflow: auto; margin: 0; padding: var(--sp-3) var(--sp-4); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-m); font: var(--fs-1)/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; } /* a shared MCP server's Logs (SettingsProject.tsx McpServers) */
+.mcp-dot { display: inline-block; width: var(--sp-2); height: var(--sp-2); border-radius: var(--r-pill); background: var(--muted); vertical-align: middle; } /* a shared MCP server's status: running, or stopped */
+.mcp-dot.on { background: var(--done); }
 
 /* Security › What's open (SettingsClients.tsx WhatsOpen): a row each, its risk as a chip, its one button at the end */
 .open-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

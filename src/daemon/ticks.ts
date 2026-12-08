@@ -36,6 +36,7 @@
 //   sleepTick      60 s   slow   idle tabs put to sleep
 //   longTurnTick   60 s   keep   turns running too long say so (turns.ts, settings.longTurn)
 //   mcpAppSweep    60 s   keep   idle MCP App connections closed (mcpApps.ts)
+//   mcpShareIdle   60 s   keep   shared MCP servers with no call in 30 minutes stopped (mcpShare.ts)
 //   refusedWs      60 s   keep   refused WebSockets counted, only while there are some
 //   policyTick     5 min  keep   the managed policy read again
 //   aiTick         10 min keep   Laki AI's unused spec chats ended

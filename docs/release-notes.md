@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A shared MCP server's row in Settings shows whether it runs, its calls and failed ones, with *Restart*; one with no call in 30 minutes stops until the next
 - Usage › *Models*: each project's agents and models by how often their work passed the Done check on the first try, the retries it took, and what a merged PR cost
 - The rail shows icons only to start, narrower; Settings › Layout › Rail › *Labels* brings the words back
 - Dialogs are the system's own: the window behind can't be clicked or tabbed into while one is open, and screen readers know it

@@ -14,7 +14,11 @@
 // while two or more run (it names no call: it could be another agent's); one stdio pipe serves the calls in turn as the server answers
 // them; it counts once in Resources as the daemon's own child, not per tab. Its stderr: the last 200 lines per server,
 // secrets masked (shared/secrets.ts' shapes, as the diagnostics do: share.ts redact; its own env's values too), kept past its end; the last 5 in the error a
-// call gets when it ends, all of them in Settings' Logs (mcpShareLogs)
+// call gets when it ends, all of them in Settings' Logs (mcpShareLogs). Its stats (mcpShareStats, Settings' status): the
+// agents' calls, those answered with an error, their mean time, its last call and pid, since the daemon started. Idle
+// (mcpShareIdle, a minute's tick): no call in IDLE_MS and none running, it's stopped; the next call starts it again, the
+// agent none the wiser (its initialize was answered from Laki's). Restart (mcpShareRestart): stopped (the calls running
+// answered with an error) and started again now
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
@@ -30,10 +34,12 @@ import { log, mcpOf, realOf, runDir, sandboxBin, state } from './core.ts'
 import { dir } from './dir.ts'
 import { redact } from './share.ts'
 import { daemonPort } from './remote.ts'
+import { register } from './ticks.ts'
 
 const PROTOCOL = '2025-03-26'
 const CALL_MS = 10 * 60_000 // a call's answer, at most (a browser's page load, a long query)
 const BODY_MAX = 4 << 20
+const IDLE_MS = Number(process.env.LAKI_MCP_IDLE_MS) || 30 * 60_000
 
 let secret: Buffer | undefined
 const keyOf = () => {
@@ -60,9 +66,12 @@ const isShared = (s: McpServer) => !!s.shared && !!s.command && !s.url
 // every server marked shared now: Settings' and each project's own
 const allShared = () => [...(state.settings?.mcp ?? []), ...state.projects.flatMap(p => p.config?.mcp ?? [])].filter(isShared)
 
-type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; streams: Map<string, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean }
+type Child = { name: string; p: ChildProcess; buf: string; next: number; waits: Map<number, (m: Rpc) => void>; streams: Map<string, (m: Rpc) => void>; init: Promise<Rpc>; boxed: boolean; at: number; id: string }
 type Rpc = { jsonrpc?: string; id?: number | string | null; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string } }
 const kids = new Map<string, Child>() // by idOf
+type Stat = { calls: number; errors: number; ms: number; last?: number }
+const stats = new Map<string, Stat>() // by idOf: the agents' calls since the daemon started, past a process's end
+const statOf = (id: string) => stats.get(id) ?? stats.set(id, { calls: 0, errors: 0, ms: 0 }).get(id)!
 
 // its process: under sandbox-exec when it says so, on a Mac (wrap.ts mcpProfile: the same URL either way, so a switch
 // of it starts the process again, not the agents); off a Mac, or sandbox-exec gone: refused, never run unboxed
@@ -97,14 +106,43 @@ function logLine(id: string, s: McpServer, line: string) {
   l.push(t)
   if (l.length > LOG_LINES) l.splice(0, l.length - LOG_LINES)
 }
-// Settings' Logs on a shared server (Settings' own, or a project's): its stderr's last lines, and whether it runs now
+// Settings' own shared servers, or a project's
+const sharedIn = (project?: unknown) => ((project ? state.projects.find(x => x.id === project)?.config?.mcp : state.settings?.mcp) ?? []).filter(isShared)
+const sharedNamed = (p: { name: string; project?: string }) => sharedIn(p?.project).find(x => x.name === p?.name) ?? (() => { throw new Error(`no shared MCP server named ${p?.name}`) })()
+const live = (id: string) => (c => (c && c.p.exitCode === null ? c : undefined))(kids.get(id))
+// Settings' Logs on a shared server: its stderr's last lines, and whether it runs now
 export function mcpShareLogs(p: { name: string; project?: string }) {
-  const list = p?.project ? state.projects.find(x => x.id === p.project)?.config?.mcp : state.settings?.mcp
-  const s = list?.find(x => x.name === p?.name && isShared(x))
-  if (!s) throw new Error(`no shared MCP server named ${p?.name}`)
-  const c = kids.get(idOf(s))
-  return { lines: logs.get(idOf(s)) ?? [], running: !!c && c.p.exitCode === null }
+  const s = sharedNamed(p)
+  return { lines: logs.get(idOf(s)) ?? [], running: !!live(idOf(s)) }
 }
+export type McpShareStat = { running: boolean; pid?: number; at?: number; last?: number; calls: number; errors: number; ms?: number } // at: started; last: its last call; ms: a call's mean
+// Settings' status, each shared server of Settings' (or a project's) by name
+export function mcpShareStats(p: { project?: string } = {}): Record<string, McpShareStat> {
+  return Object.fromEntries(sharedIn(p?.project).map(s => {
+    const c = live(idOf(s))
+    const st = statOf(idOf(s))
+    return [s.name, { running: !!c, ...(c && { pid: c.p.pid, at: c.at }), ...(st.last && { last: st.last }), calls: st.calls, errors: st.errors, ...(st.calls && { ms: Math.round(st.ms / st.calls) }) }]
+  }))
+}
+// Settings' Restart: stopped (a call running gets an error, as at any end) and started again now
+export function mcpShareRestart(p: { name: string; project?: string }) {
+  const s = sharedNamed(p)
+  const c = kids.get(idOf(s))
+  if (c) c.p.kill(), kids.delete(idOf(s)), logLine(idOf(s), s, '(Laki restarted it)'), log(`mcp share ${s.name}: restarted`)
+  const n = child(s)
+  return { running: n.p.exitCode === null, pid: n.p.pid }
+}
+// a minute's tick: one with no call in IDLE_MS and none running stopped; the next call starts it again
+export function mcpShareIdle(now = Date.now()) {
+  for (const [id, c] of kids) {
+    if (c.p.exitCode !== null || c.waits.size || c.streams.size || now - Math.max(c.at, stats.get(id)?.last ?? 0) < IDLE_MS) continue
+    c.p.kill()
+    kids.delete(id)
+    logLine(id, { name: c.name }, `(Laki stopped it: no call in ${Math.round(IDLE_MS / 60_000)} minutes; the next one starts it again)`)
+    log(`mcp share ${c.name}: stopped, idle`)
+  }
+}
+register('mcpShareIdle', Number(process.env.LAKI_MCP_IDLE_TICK_MS) || 60_000, () => mcpShareIdle(), { idle: 'keep', unref: true })
 // what diagnostics says of them: each one running, sandboxed or not
 export const mcpShareWhere = () => [...kids.values()].filter(c => c.p.exitCode === null).map(c => `${c.name} (pid ${c.p.pid}${c.boxed ? ', sandboxed' : ''})`).join(', ') || 'none running'
 
@@ -115,7 +153,7 @@ function child(s: McpServer): Child {
   if (was) was.p.kill(), kids.delete(id) // its Sandbox switched: started again
   const base = state.settings?.hideSecrets ? envSplit(process.env).pass : process.env // as an agent's environment has it
   const p = spawnOf(s, { ...base, ...(s.env ?? {}) })
-  const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), streams: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox }
+  const c: Child = { name: s.name, p, buf: '', next: 1, waits: new Map(), streams: new Map(), init: Promise.resolve({}), boxed: !!s.sandbox, at: Date.now(), id }
   p.stdout!.setEncoding('utf8')
   p.stdout!.on('data', (d: string) => {
     c.buf += d
@@ -168,9 +206,13 @@ let tokens = 0 // progress tokens of Laki's
 const send = (c: Child, m: Rpc) => void c.p.stdin!.write(`${JSON.stringify(m)}\n`)
 function ask(c: Child, method: string, params: unknown): Promise<Rpc> {
   const id = c.next++
+  const st = method === 'initialize' ? undefined : statOf(c.id) // an agent's call, not Laki's own initialize
+  const t0 = Date.now()
+  if (st) (st.calls++, (st.last = t0))
+  const done = (m: Rpc) => (st && ((st.ms += Date.now() - t0), m.error && st.errors++), m)
   return new Promise(ok => {
-    const t = setTimeout(() => c.waits.delete(id) && ok({ error: { code: -32001, message: `no answer in ${CALL_MS / 60000} minutes` } }), CALL_MS)
-    c.waits.set(id, m => (clearTimeout(t), ok(m)))
+    const t = setTimeout(() => c.waits.delete(id) && ok(done({ error: { code: -32001, message: `no answer in ${CALL_MS / 60000} minutes` } })), CALL_MS)
+    c.waits.set(id, m => (clearTimeout(t), ok(done(m))))
     send(c, { jsonrpc: '2.0', id, method, params })
   })
 }
@@ -239,5 +281,5 @@ export async function mcpShareHttp(req: IncomingMessage, res: ServerResponse, pa
 export function mcpShareStop(all = false) {
   const now = new Set(allShared().map(idOf))
   for (const [id, c] of kids) if (all || !now.has(id)) (c.p.kill(), kids.delete(id), log(`mcp share ${c.name}: stopped`))
-  for (const id of logs.keys()) if (!now.has(id)) logs.delete(id) // a server no longer shared, or changed (a new id): its lines go
+  for (const m of [logs, stats]) for (const id of m.keys()) if (!now.has(id)) m.delete(id) // a server no longer shared, or changed (a new id): its lines and stats go
 }

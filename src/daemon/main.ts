@@ -35,7 +35,7 @@ import * as baseSyncMod from './baseSync.ts'
 import * as askStreak from './askStreak.ts'
 import { signIn } from './signin.ts'
 import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
-import { mcpShareHttp, mcpShareLogs, mcpShareStop } from './mcpShare.ts'
+import { mcpShareHttp, mcpShareLogs, mcpShareRestart, mcpShareStats, mcpShareStop } from './mcpShare.ts'
 import * as shipMod from './ship.ts'
 import * as archiveMod from './archive.ts'
 import * as laterMod from './later.ts'
@@ -517,6 +517,8 @@ const api = {
   fileSearchAll: (p: In<typeof filesMod.fileSearchAll>) => filesMod.fileSearchAll(p), // the finder's All in the project: each workspace's, grouped
   dbRead: (p: In<typeof filesMod.dbRead>) => filesMod.dbRead(p), // #1: a SQLite database's tables, a table's rows, a read-only query (db.ts)
   mcpShareLogs: (p: In<typeof mcpShareLogs>) => mcpShareLogs(p), // a shared MCP server's stderr, masked (Settings' Logs)
+  mcpShareStats: (p: In<typeof mcpShareStats>) => mcpShareStats(p), // the shared MCP servers' status: running, calls, errors, mean time (Settings')
+  mcpShareRestart: (p: In<typeof mcpShareRestart>) => mcpShareRestart(p), // a shared MCP server stopped and started again (Settings' Restart)
   mcpImport: (p: In<typeof mcpImport>) => mcpImport(p), // #6: the agents' own MCP servers, listed, then the picked ones copied into Settings' (sees.ts)
   sourceGuess: (p: In<typeof filesMod.sourceGuess>) => filesMod.sourceGuess(p), // F5: the Preview's picked element's likely files
   tabPath: (p: { tab: string; path: string }) => filesMod.tabPath(String(p.tab ?? ''), String(p.path ?? '')).then(path => ({ path })), // a terminal's relative path ⌘-clicked: where it is (the shell's folder now, up)

@@ -127,7 +127,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **MCP servers**: one list for every project's agents (Settings › Agents & profiles), a project's own on top; *Import*
   copies what Claude Code, Codex, Antigravity and OpenCode already have, never changing their configs. Claude Code,
   Codex and OpenCode get them as they start (Pi has no MCP). *One process for every agent* on a server: Laki starts it once and every
-  agent talks to it, instead of ten agents starting ten copies (a browser, a database connection).
+  agent talks to it, instead of ten agents starting ten copies (a browser, a database connection); its status, calls and errors on its row, *Logs* and *Restart*, stopped after 30 minutes with no call.
 
 ## The Reader and prompts
 

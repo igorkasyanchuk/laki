@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { until, shared } from './helpers.ts'
+import { fresh, until, shared } from './helpers.ts'
 
 const world = shared() // one daemon for this file's tests (helpers.ts shared)
 
@@ -163,4 +163,42 @@ test("a shared MCP server's stderr: its last 200 lines kept, secrets masked; a c
   assert.ok(logs.lines.some((l: string) => /^MY_TOKEN=/.test(l)) && logs.lines.some((l: string) => l.startsWith('pass ')))
   assert.doesNotMatch(logs.lines.join('\n'), /Zx9qL2mP8vR4tY6w|hunter2hunter2/, 'a secret shape and its own env values masked')
   await assert.rejects(rig.rpc('mcpShareLogs', { name: 'loud', from: { tab: (await rig.tab(a.id)).id } }), /read a shared MCP server's log/)
+})
+
+test('a shared MCP server: its stats (calls, failed ones, a mean time); stopped when idle, started again by the next call; Restart; the user’s alone', async t => {
+  const rig = await fresh(t, { env: { LAKI_MCP_IDLE_MS: '1500', LAKI_MCP_IDLE_TICK_MS: '300' } })
+  const server = join(rig.home, 'echo-mcp.cjs')
+  const starts = join(rig.home, 'starts.txt')
+  writeFileSync(server, SERVER)
+  writeFileSync(starts, '')
+  await rig.rpc('settingsSet', { mcp: [{ name: 'echo', command: process.execPath, args: [server, starts], shared: true }] })
+  assert.deepEqual(await rig.rpc('mcpShareStats', {}), { echo: { running: false, calls: 0, errors: 0 } }, 'not started yet')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a' })
+  const run = await until(() => rig.fakeLog().find(l => l.bin === 'claude' && l.args.includes('--mcp-config')), 'claude up')
+  const e = JSON.parse(readFileSync(run.args[run.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.echo
+  const call = async (body: object) => (await fetch(e.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: e.headers.Authorization }, body: JSON.stringify(body) })).json()
+  const pidOf = (r: { result: { content: { text: string }[] } }) => Number(/^pid (\d+) /.exec(r.result.content[0].text)![1])
+  const first = pidOf(await call({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'pid', arguments: { n: 1 } } }))
+  assert.match((await call({ jsonrpc: '2.0', id: 2, method: 'nope/x' })).error.message, /no nope\/x/)
+  const st = (await rig.rpc('mcpShareStats', {})).echo
+  assert.deepEqual([st.running, st.pid, st.calls, st.errors, typeof st.ms, st.last >= st.at], [true, first, 2, 1, 'number', true], 'its calls, not Laki’s own initialize')
+  // idle past LAKI_MCP_IDLE_MS with nothing running: stopped; the next call starts it again, no initialize of the agent's
+  await until(async () => !(await rig.rpc('mcpShareStats', {})).echo.running, 'stopped when idle', 10000)
+  assert.throws(() => process.kill(first, 0), 'its process gone')
+  assert.ok((await rig.rpc('mcpShareLogs', { name: 'echo' })).lines.some((l: string) => /Laki stopped it: no call in/.test(l)))
+  const again = pidOf(await call({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pid', arguments: { n: 2 } } }))
+  assert.notEqual(again, first)
+  assert.equal((await rig.rpc('mcpShareStats', {})).echo.calls, 3, 'counted across its starts')
+  // Restart: a new process now
+  const r = await rig.rpc('mcpShareRestart', { name: 'echo' })
+  assert.ok(r.running && r.pid !== again)
+  await until(() => { try { process.kill(again, 0); return false } catch { return true } }, 'the old one stopped')
+  assert.equal(pidOf(await call({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'pid', arguments: { n: 5 } } })), r.pid) // n: 3 is SERVER's progress call
+  assert.equal(readFileSync(starts, 'utf8').trim().split('\n').length, 3)
+  await assert.rejects(rig.rpc('mcpShareRestart', { name: 'nope' }), /no shared MCP server named nope/)
+  // an agent's: refused
+  const from = { ws: a.id, tab: (await rig.tab(a.id)).id }
+  await assert.rejects(rig.rpc('mcpShareRestart', { name: 'echo', from }), /restart a shared MCP server/)
+  await assert.rejects(rig.rpc('mcpShareStats', { from }), /shared MCP servers' status/)
 })

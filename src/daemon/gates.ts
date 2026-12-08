@@ -221,6 +221,8 @@ export const GATES: Record<string, Gate> = {
   mcpAppCall: { who: 'from', agent: { no: "run an MCP App's tool (the user allows each, in the Reader)" }, remote: 'full' },
   mcpImport: { who: 'from', agent: { no: "read the agents' own MCP servers or copy them into Laki's (the user's, in Settings)" }, remote: 'no' },
   mcpShareLogs: { who: 'from', agent: { no: "read a shared MCP server's log (the user's, in Settings)" }, remote: 'no' },
+  mcpShareStats: { who: 'from', agent: { no: "read the shared MCP servers' status (the user's, in Settings)" }, remote: 'no' },
+  mcpShareRestart: { who: 'from', agent: { no: "restart a shared MCP server (every agent's: the user's, in Settings)" }, remote: 'no' },
   mcpSignIn: { who: 'from', agent: { no: "signing an agent's MCP server in is yours" }, remote: 'full' },
   meme: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   memoryAdd: { who: 'from', agent: 'own', remote: 'full' },

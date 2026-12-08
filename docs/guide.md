@@ -3550,7 +3550,9 @@ tab). Saved as you type:
   default): Laki starts that server once, as the first agent calls it, and every agent talks to it over HTTP on Laki's
   daemon (each tab with a key of its own), instead of each agent starting its own copy; it stops when you turn it off
   or change it. A server that keeps state per session (a browser with its tabs, a login) may not suit sharing; the
-  macOS wrapper sandbox's *Listed hosts* network doesn't reach it. *Sandbox it* (macOS, off by default) runs that one
+  macOS wrapper sandbox's *Listed hosts* network doesn't reach it. Its row says whether it runs, its calls, the failed
+  ones and a call's mean time; *Logs* shows its stderr, *Restart* starts it again. Laki stops one that had no call in
+  30 minutes; the next call starts it again. *Sandbox it* (macOS, off by default) runs that one
   process in macOS's sandbox: it can't read ~/.ssh, ~/.aws, ~/.gnupg, ~/.config/gh, your keychains, other agents'
   settings or Laki's data, so a sandboxed agent can't reach them through it (a server that signs in with one of those,
   as gh's does, needs it off).

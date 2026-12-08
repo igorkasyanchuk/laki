@@ -22,4 +22,11 @@ again at the same URL; off a Mac, or sandbox-exec gone, it doesn't start (502). 
 says each running one and whether it's sandboxed. Its stderr: the last 200 lines per server (by `id`), masked as the
 diagnostics are (share.ts `redact`) and its own env's values too, kept past its end; a call waiting as it ends gets the
 last 5 in its error; `mcpShareLogs { name, project? }` (the user's: AGENT_NO, REMOTE_NO) gives them and whether it runs,
-for Settings' *Logs* on a shared row.
+for Settings' *Logs* on a shared row. Its stats (`stats`, by `id`, since the daemon started, past a process's end): the
+agents' calls (`ask`'s, never Laki's own initialize), those answered with an error, their total time, the last one's
+time; `mcpShareStats { project? }` (the user's) gives each shared server of Settings' or a project's by name, with its
+pid and start while it runs: Settings' status line, read every 5 s while shown. Idle (`mcpShareIdle`, its own tick:
+LAKI_MCP_IDLE_TICK_MS, a minute; `IDLE_MS`: LAKI_MCP_IDLE_MS, 30 minutes): no call since then and none waiting or
+streaming, it's stopped; the next call starts and initializes it again, the agent's session as it was (its initialize
+was answered from Laki's). `mcpShareRestart { name, project? }` (the user's): stopped (a call waiting gets the end's
+error) and started now; Settings' *Restart*.
