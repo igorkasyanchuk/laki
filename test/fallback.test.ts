@@ -110,6 +110,23 @@ test('auto fallback: a paused account is skipped and keeps its place; a tab that
   assert.deepEqual((await rig.rpc('state')).settings.limitFallbackPaused, [])
 })
 
+test('auto fallback: Resume moves a tab already stuck because the others were paused', async t => {
+  const rig = await fresh(t, { env: { LAKI_FALLBACK_MS: '200' } })
+  mkdirSync(join(rig.home, '.claude'))
+  const work = await rig.rpc('accountAdd', { agent: 'claude', name: 'Work' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', prompt: 'hi' })
+  const tab = await until(async () => (x => x?.last === 'answer: hi' && x)(await rig.tab(ws.id)), 'its first turn')
+  const runs = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.tab === tab.id)
+  await rig.rpc('settingsSet', { limitFallback: { claude: ['home', work.id] }, limitFallbackPaused: [work.id] })
+  await rig.rpc('hook', { tab: tab.id, state: 'failed', payload: limit(3) })
+  await until(async () => /the other is paused/.test((await rig.tab(ws.id)).last ?? ''), 'paused said')
+  // Resume: on now, not at the reset hours later
+  await rig.rpc('settingsSet', { limitFallbackPaused: [] })
+  await until(() => runs().length === 2, 'restarted on Work')
+  assert.equal(runs()[1].env.CLAUDE_CONFIG_DIR, work.dir)
+})
+
 test("a model too new for the installed claude: the API's error kept and said, the model out of the list until an update", async t => {
   // the words: the version it needs (the higher), the one it has, the model it names
   assert.deepEqual(tooOld('API Error: 400 {"error":{"error_code":"claude_code_version_too_old","message":"claude-opus-9-1 needs Claude Code 2.1.280 or newer; this is 2.1.99"}}'), { need: '2.1.280', have: '2.1.99', model: 'claude-opus-9-1' })

@@ -2673,6 +2673,7 @@ export function settingsSet(o: Settings, own = false) {
   if ('radar' in o) void scanOverlaps()
   if ('statusBridge' in o || 'storageDir' in o || 'chatKeepDays' in o) writeHooks() // claude's settings files with or without the status line; S6: the sandbox's storage folder
   if (dirs(state.settings) !== dirsWere) scanWidgets() // the folders added or taken out, dev mode's (an agent's) too
+  if ((fb => fb(was) !== fb(state.settings))((x?: Settings) => JSON.stringify([x?.limitFallback, x?.limitFallbackPaused]))) for (const t of state.tabs) (r => r?.limit && r.limit > Date.now() && fallback(t, r.limit))(rt.get(t.id)) // Auto fallback's order or pauses changed (a Resume): a tab stuck at its limit tries again now, not at the reset
   return state.settings
 }
 

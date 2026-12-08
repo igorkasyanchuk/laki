@@ -5,7 +5,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { writeAtomic } from '../shared/conn.ts'
-import { type ArtPick, type KeptArts, type Link, type Tab } from '../shared/types.ts'
+import type { ArtPick, KeptArts, Link, Tab } from '../shared/types.ts'
 import { changed, findWs, KEPT_META, keptRoot, openPath, type Runtime, state, wsLog } from './core.ts'
 
 // the status bar's Artifacts: the files in each live workspace's storage folder (hidden ones, and hidden folders, not
