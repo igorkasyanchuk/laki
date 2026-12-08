@@ -5,8 +5,8 @@
 // .env-like file's keys that differ, by name, never a value). A deleted source drops out. Not on an SSH host or a
 // codespace (nothing is copied there). ponytail: the first 200 files of up to 1 MB each (.worktreeinclude's and the
 // copy list's come first): a node_modules copied whole (copyIgnored) isn't followed
-import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { chmodSync, constants, copyFileSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Project, Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
@@ -102,8 +102,14 @@ export function copiedUpdate(o: { ws?: string; project?: string; files?: string[
       const dst = join(ws.path, rel)
       try {
         if (!plain(src) || !plain(dst) || !within(realpathSync(ws.path), realpathSync(dirname(dst)))) continue
-        copyFileSync(src, dst)
-        chmodSync(dst, plain(src)!.mode & 0o7777)
+        const tmp = `${dst}.laki-${randomBytes(4).toString('hex')}` // a new file renamed over it: a link put there since is replaced, never written through
+        try {
+          copyFileSync(src, tmp, constants.COPYFILE_EXCL)
+          chmodSync(tmp, plain(src)!.mode & 0o7777)
+          renameSync(tmp, dst)
+        } finally {
+          rmSync(tmp, { force: true })
+        }
         const s = plain(src)!
         r[rel] = { hash: hashOf(dst)!, size: s.size, mtime: s.mtimeMs }
         done.push(rel)

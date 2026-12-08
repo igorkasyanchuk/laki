@@ -338,7 +338,7 @@ test('cancelled checks: their own state, under fail and pending, a re-run replac
   assert.equal((await rig.tab(ws.id)).status, 'idle', 'nothing typed to it')
 })
 
-test("required checks: a failed optional one only is amber and not sent to the agent (unless the project's switch); a required one as before; none required, every one; asked once per head", async t => {
+test("required checks: a failed optional one only is amber and not sent to the agent (unless the project's switch); a required one as before; none required, every one; asked once per head and set of checks", async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH
   mkdirSync(gh)
@@ -366,6 +366,10 @@ test("required checks: a failed optional one only is amber and not sent to the a
   await rig.rpc('prRefresh')
   assert.equal((await me()).fix.ci, undefined, 'not sent')
   assert.equal(asked(), 1, 'once per head')
+  // a check that starts later on the same head: asked again (gh names only the ones reported)
+  rollup('a1', [run('test', 'SUCCESS'), run('coverage', 'FAILURE'), run('lint', 'SUCCESS')])
+  await rig.rpc('prRefresh')
+  await until(async () => asked() === 2, 'asked again for a new check')
 
   // a required one fails: as before (sent)
   rollup('b2', [run('test', 'FAILURE'), run('coverage', 'FAILURE')])
@@ -384,7 +388,7 @@ test("required checks: a failed optional one only is amber and not sent to the a
   await rig.rpc('prRefresh')
   const none = (await me()).pr
   assert.deepEqual([none.required, none.failedOptional, none.list.some((c: any) => c.optional)], [undefined, undefined, false])
-  assert.equal(asked(), 4)
+  assert.equal(asked(), 5)
 })
 
 test('hidden comments: out of Send review and the threads; a thread of only hidden ones goes; hiding one sends nothing, the next reply does', async t => {

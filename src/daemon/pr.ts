@@ -203,13 +203,15 @@ function newest(rollup: Rollup[]): Rollup[] {
   return [...by.values()]
 }
 
-// the checks a PR's base requires (gh pr checks --required), asked once per head commit and only when one failed: a
-// repo that requires none answers with an error or an empty list, and then every check counts (undefined).
+// the checks a PR's base requires (gh pr checks --required), asked once per head commit and set of checks (gh names only
+// the ones reported: a required one that starts later is asked about then), only when one failed: a repo that requires
+// none answers with an error or an empty list, and then every check counts (undefined).
 // ponytail: GitLab's allow_failure jobs aren't marked: glab's job list (gitlab.ts jobsOf) has no such field read yet
 const requiredAt = new Map<string, { head: string; names?: string[] }>()
-async function requiredOf(ws: Workspace, pr: PR) {
+async function requiredOf(ws: Workspace, pr: PR, list: Check[]) {
+  const key = `${pr.head}\0${[...new Set(list.map(c => c.name))].sort().join('\0')}`
   const had = requiredAt.get(ws.id)
-  if (had && had.head === pr.head) return had.names
+  if (had && had.head === key) return had.names
   // gh exits 1 when a check failed (8 while some run): its JSON is on stdout all the same; "no required checks" is an
   // answer too. Anything else (a rate limit, the network): none this time, asked again at the next scan
   let sure = true
@@ -222,7 +224,7 @@ async function requiredOf(ws: Workspace, pr: PR) {
     const j = JSON.parse(out) as { name?: unknown }[]
     if (Array.isArray(j) && j.length) names = [...new Set(j.map(c => String(c?.name ?? '')).filter(Boolean))]
   } catch {}
-  if (sure) requiredAt.set(ws.id, { head: pr.head!, names })
+  if (sure) requiredAt.set(ws.id, { head: key, names })
   return names
 }
 
@@ -563,7 +565,7 @@ async function scanPR(ws: Workspace) {
         ...(stuck && { stuck }),
       }
       if (pr.state === 'OPEN' && pr.head && list.some(c => c.state === 'fail')) {
-        const need = await requiredOf(ws, pr)
+        const need = await requiredOf(ws, pr, list)
         if (need) {
           pr.required = need
           for (const c of list) if (!need.includes(c.name)) c.optional = true
