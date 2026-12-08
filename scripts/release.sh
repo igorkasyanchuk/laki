@@ -6,6 +6,7 @@
 #   scripts/release.sh [minor|patch|major|<x.y.z>] [--no-upload] [--adhoc] [--skip=mac-x64,linux-x64,…] [--any-branch] [--fresh-install]
 #   scripts/release.sh upload <x.y.z>     upload dist/release/<x.y.z> to its draft (again, after a failed upload)
 #   scripts/release.sh publish <x.y.z>    push the tag, and the draft goes live, then the Homebrew tap follows it
+#   scripts/release.sh tidy <x.y.z>       the other published releases' builds out of every worktree's dist/release (publish's)
 #   scripts/release.sh tap <x.y.z>        the tap's cask to a published release (again, after a failed bump)
 #   scripts/release.sh cask <x.y.z> <SHA256SUMS.txt>   print that cask
 set -eo pipefail
@@ -113,8 +114,27 @@ publish() {
   esac
   echo "Live: $(gh release view "v$v" -R "$REPO" --json url -q .url)"
   sheetKeep "$v"
+  tidy "$v"
   echo "Push $(git branch --show-current) when you're ready: the release commit is on it."
   tap "$v"
+}
+
+# once v$1 is live: every other published release's builds (dist/release/<v>, ~1.3 GB each, all on the releases repo)
+# go from each worktree of this repo; v$1's stay (an upload again, an install), and a draft's. Never fails a publish.
+# ponytail: dist/release only; a release's own worktree goes by hand (git worktree remove)
+tidy() {
+  local v=$1 tags w d x gone=
+  tags=$'\n'$(gh release list -R "$REPO" --limit 1000 --json tagName,isDraft -q '.[] | select(.isDraft | not) | .tagName')$'\n' ||
+    { echo "Couldn't list $REPO's releases: dist/release stays as it is." >&2; return 0; }
+  while IFS= read -r w; do
+    for d in "$w"/dist/release/*/; do
+      [ -d "$d" ] || continue # no match: the pattern itself
+      x=$(basename "$d")
+      [ "$x" != "$v" ] && [[ $tags == *$'\n'"v$x"$'\n'* ]] || continue
+      rm -rf "$d" && gone="$gone ${d%/}"
+    done
+  done < <(git worktree list --porcelain | sed -n 's/^worktree //p')
+  if [ -n "$gone" ]; then echo "Removed the builds of published releases:$gone"; else echo "No older published release's builds here."; fi
 }
 
 # the tap's Casks/laki.rb for version $1 from its SHA256SUMS.txt ($2): both Macs, or Apple silicon only (--skip=mac-x64).
@@ -173,7 +193,7 @@ tap() {
 }
 
 case $1 in
-  upload | publish | tap) [ -n "$2" ] || die "usage: scripts/release.sh $1 <version>"; "$1" "${2#v}"; exit ;;
+  upload | publish | tap | tidy) [ -n "$2" ] || die "usage: scripts/release.sh $1 <version>"; "$1" "${2#v}"; exit ;;
   cask) [ -f "$3" ] || die "usage: scripts/release.sh cask <version> <SHA256SUMS.txt>"; cask "${2#v}" "$3" || die "no Laki-${2#v}-arm64.dmg in $3"; exit ;;
 esac
 

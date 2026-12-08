@@ -127,6 +127,9 @@ version's notes.
    git push
    ```
    `brew update && brew upgrade --cask laki` (or `brew install --cask igorkasyanchuk/laki/laki`) then gets it.
+6. Clean up: `publish` already deleted the older published releases' builds (`dist/release/<v>`, about 1.3 GB each,
+   all on GitHub) from every worktree of this repo, and kept this one's. Ran it from a worktree of its own? Remove the
+   one the release before had: `git worktree remove <its folder>` (it's on `main` and clean; check with `git status`).
 
 A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the slow part. Leave `package.json`,
 `package-lock.json` and the release notes alone meanwhile: a run that fails puts all three back as they were.
@@ -166,7 +169,9 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
     written through GitHub's API from the release's `SHA256SUMS.txt`, both Macs or, with `--skip=mac-x64`, Apple
     silicon only (`depends_on arch: :arm64`). A pre-release leaves the tap be. The release's contact sheet
     (`~/.laki-release/sheet/<v>`) becomes the next one's baseline. `zap` leaves `~/.laki`: worktrees with
-    work not committed live there.
+    work not committed live there. Last, `tidy`: every other published release's `dist/release/<v>` goes from each
+    worktree of this repo (`git worktree list`); this one's and a draft's stay. If `gh` can't list the releases,
+    nothing goes, and it says so.
 
 ## Options
 
@@ -182,6 +187,7 @@ A full run takes 30 to 60 minutes; Linux x64, emulated on Apple silicon, is the 
 | `LAKI_SKIP_EVAL=1` | no Laki AI evals against a model (said loudly); without `OPENROUTER_API_KEY` they're skipped with a warning too |
 | `LAKI_SKIP_SHEET=1` | no contact sheet against the last release's (said loudly); `LAKI_SHEET_YES=1`: the sheet runs, but changed pages don't ask |
 | `scripts/release.sh tap <v>` | the tap's cask to a published `v<v>` again, e.g. after a failed bump |
+| `scripts/release.sh tidy <v>` | publish's cleanup again: the other published releases' builds out of every worktree's `dist/release`, `v<v>`'s kept |
 | `scripts/release.sh cask <v> <SHA256SUMS.txt>` | print the cask it would write (`test/release.test.ts`) |
 
 ## When something fails

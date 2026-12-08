@@ -141,6 +141,40 @@ test("publish's sheetKeep: the release's pictures replace the baseline; none kep
   assert.deepEqual(readdirSync(join(sheet, 'base')).sort(), ['a.png', 'b.png'])
 })
 
+test("publish's tidy: other published releases' builds go from every worktree's dist/release; this one's and a draft's stay; gh failing removes nothing", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'laki-tidy-'))
+  const fn = readFileSync(join(root, 'scripts/release.sh'), 'utf8').match(/^tidy\(\) \{\n[\s\S]*?\n\}\n/m)![0]
+  const main = join(dir, 'repo')
+  const other = join(dir, 'wt')
+  const git = (...a: string[]) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: main }).status, 0, a.join(' '))
+  spawnSync('mkdir', ['-p', main, join(dir, 'bin')])
+  git('init', '-q')
+  git('commit', '-q', '--allow-empty', '-m', 'x')
+  git('worktree', 'add', '-q', other)
+  const builds = { [main]: ['1.0.0', '1.1.0', '1.2.0', '1.3.0'], [other]: ['1.0.0'] }
+  for (const [w, vs] of Object.entries(builds))
+    for (const v of vs) {
+      spawnSync('mkdir', ['-p', join(w, 'dist/release', v)])
+      writeFileSync(join(w, 'dist/release', v, `Laki-${v}-arm64.dmg`), 'x')
+    }
+  const tidy = (gh: string) => {
+    writeFileSync(join(dir, 'bin/gh'), `#!/bin/sh\n${gh}\n`, { mode: 0o755 })
+    return spawnSync('bash', ['-c', `set -eo pipefail\nREPO=o/r\n${fn}tidy 1.2.0`], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` } })
+  }
+  const left = (w: string) => readdirSync(join(w, 'dist/release')).sort()
+  const failed = tidy('echo "HTTP 502" >&2; exit 1')
+  assert.equal(failed.status, 0, failed.stderr)
+  assert.match(failed.stderr, /Couldn't list o\/r's releases/)
+  assert.deepEqual(left(main), ['1.0.0', '1.1.0', '1.2.0', '1.3.0'], 'gh failing: nothing removed')
+  const r = tidy('printf "v1.2.0\\nv1.1.0\\nv1.0.0\\n"') // 1.3.0: a draft, not listed as published
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /Removed the builds of published releases:/)
+  assert.deepEqual(left(main), ['1.2.0', '1.3.0'], "this release's and a draft's stay")
+  assert.deepEqual(left(other), [], "another worktree's go too")
+  const again = tidy('printf "v1.2.0\\nv1.1.0\\nv1.0.0\\n"')
+  assert.match(again.stdout, /No older published release's builds here/)
+})
+
 test("release.sh's Intel build gets node-pty's binary as pack:x64 does: scripts/x64-pty.ts (package-lock.json's tarball, its integrity checked), never npm i --force", () => {
   const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
   const x64 = release.indexOf('if want mac-x64; then')
