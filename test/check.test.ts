@@ -162,7 +162,7 @@ test('Second opinion kept: read back after a restart, stale once the diff change
   assert.deepEqual(k.findings.map((f: { severity: string }) => f.severity), ['high', 'medium', 'low'])
   assert.deepEqual((await rig.rpc('opinionLast', { ws: ws.id, sent: [2, 0, 9, -1] })).sent, [0, 2], 'its own indexes only')
   const storage = (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id).storage
-  assert.ok(existsSync(join(storage, 'opinion.json')))
+  assert.ok(existsSync(join(storage, '.laki-opinion.json')))
   await rig.stop()
   await rig.start()
   assert.deepEqual(await rig.rpc('opinionLast', { ws: ws.id }), { ...k, sent: [0, 2] }, 'a restart keeps it')
@@ -172,5 +172,5 @@ test('Second opinion kept: read back after a restart, stale once the diff change
   await assert.rejects(rig.rpc('opinionLast', { ws: ws.id, from: { ws: ws.id, tab } }), /it's the user's/)
   await rig.rpc('wsRm', { id: ws.id })
   await assert.rejects(rig.rpc('opinionLast', { ws: ws.id }), /no workspace/)
-  assert.ok(!existsSync(join(storage, 'opinion.json')), 'gone with its storage folder')
+  assert.ok(!existsSync(join(storage, '.laki-opinion.json')), 'gone with its storage folder')
 })

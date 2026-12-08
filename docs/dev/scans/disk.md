@@ -36,3 +36,17 @@ merged), checked out in no worktree: `git branch -d`, a refusal logged and the b
 Disk's *Clean up merged…*): per local project, `git branch --merged` into the checkout's HEAD and `origin/HEAD`, less
 the branches of its workspaces (archived ones too) and of the trash's records and any checked out, kept to the prefix
 rule (each with its rule); not dry, those (or `only`'s) deleted with `git branch -d`, `{ list, gone, kept }`.
+
+### Copied files behind the checkout (API 284)
+
+`copied.ts`: `copyIncludes` ends with `copiedKeep`: each file of its list the worktree has as the checkout has it (just
+copied, or already there: a spare's, a restore's) kept in the storage folder's `.laki-copied.json` (its hash, the
+checkout's size and mtime then; the first 200 files of up to 1 MB). `copiedTick` (a minute, `LAKI_COPIED_MS`; live
+local worktrees, not a host's or a codespace's): a checkout's file whose size or mtime moved is hashed with the
+worktree's: *behind* (the worktree's still as copied), *diverged* (both changed); touched but the same, or both the same
+now: the record moves on; a deleted source drops out; the worktree's copy deleted: its own choice, nothing. The view's
+`copied` `{ behind, diverged }`. `copiedUpdate` (`{ ws, files? }`: every behind one, a diverged one only when named;
+`{ project }`: its workspaces' behind ones) copies again, never through a link; `copiedKeys` (`{ ws, file }`, an
+`.env`-like one): the keys only in the checkout's, only the worktree's, or that differ, by name, never a value. Both
+the user's. Info's *copied* rows (Update; a diverged file's Keys and Overwrite… with a yes), the project page's *Update
+all n*.

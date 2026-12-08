@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Copied files: a workspace whose `.env` (or another copied file) the checkout changed since says so in Info, with *Update*; the project's page has *Update all*; one changed in both is overwritten only after you say so, an `.env`'s differing keys by name
 - Re-run: a failed check's *Re-run* beside its *Log*, and *Re-run failed checks* in the PR menu (GitHub Actions runs, their failed jobs only; GitLab jobs)
 - Cache went cold: a muted line under a big Claude Code or Codex chat idle past its prompt cache, what the next message costs more, with *Trim and fork* or *New session*; Settings › Notifications turns it off
 - Where the time went: a Reader turn's card has a folded *Time* line, each command with its runs and seconds and the rest as one, with a hint when one command took over half; `laki spend <ws> --time`

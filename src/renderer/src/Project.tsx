@@ -35,6 +35,7 @@ export type ProjectApi = {
   setSchedule(id: string, on: boolean): Promise<unknown>
   specs?: { list(): Promise<Plan[]>; open(at?: { kind: PlanKind; slug?: string }): void } // Specs on (specsOn): the Specs tab
   compact?: CompactApi // Laki AI on: the learned memories' Compact now and its log
+  copied?: { n: number; update(): Promise<unknown> } // its workspaces' copied files behind the checkout (copied.ts): Update all
 }
 export type CompactApi = { run(): Promise<unknown>; log(): Promise<CompactLogLine[]> }
 
@@ -58,6 +59,16 @@ export function ProjectPage({ project: p, schedules, tab: at, onTab, api, onClos
             ))}
           </div>
         </div>
+        {api.copied && (
+          <div className="pp-copied">
+            <span className="muted">
+              {api.copied.n} copied {api.copied.n === 1 ? 'file' : 'files'} (.env and the like) behind the checkout in its workspaces
+            </span>
+            <button type="button" className="link" onClick={() => void api.copied!.update().catch(() => {})}>
+              Update all {api.copied.n}
+            </button>
+          </div>
+        )}
         {(tab === 'notes' || tab === 'memory') && !p.host && p.git !== false && (
           // B6: this Mac keeps them in the repo (.laki/), shared through git, or in Laki; switching moves nothing
           <Switch className="switch-row pp-repo" on={!!p.inRepo} onChange={on => void api.save({ inRepo: on }).catch(() => {})}>

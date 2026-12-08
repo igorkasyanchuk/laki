@@ -257,7 +257,7 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
 - files git ignores (`copyIncludes`, after `worktree add` in `wsNew` and `wsRestore`): `.worktreeinclude` (the repo's
   root) and `.laki.json` `copy` as gitignore patterns to `git ls-files -z --others --ignored`, copied from the repo with
   their mode; one already there stays, a source outside the repo (a link) or a destination outside the worktree is
-  skipped; failures go to `daemon.log`, never fail the workspace;
+  skipped; failures go to `daemon.log`, never fail the workspace; followed after (`copied.ts`: scans/disk.md);
 - submodules (`subsInit`, in `wsNew` after the workspace is listed, before setup and its agent; a worktree on this Mac
   whose checkout has a `.gitmodules`, unless `config.submodules` is false: Project settings › Worktrees' *Check out
   submodules in new worktrees*, shown for the project view's `hasSubmodules`): worktrees don't share the checkout's

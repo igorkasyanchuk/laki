@@ -16,6 +16,7 @@ import { ask, choose, Icon, IconButton } from './ui'
 import { sbSay } from './StatusBar'
 import { bulkAnswer } from './Needs'
 import { InfoTab } from './Info'
+import type { KeyDiff } from './Info'
 import { PanelHandle, Panes } from './Panes'
 import { Reader } from './Reader'
 import { SideChat } from './SideChat'
@@ -358,6 +359,7 @@ export function bodyOf(app: AppCtx) {
                 spend={hasCap(view, 'ws.spend') && !ws.host ? () => call<SpendView>('wsSpend', { ws: ws.id }) : undefined}
                 trim={hasCap(view, 'context.excise') && !ws.host ? { tabs: view.tabs.filter(t => t.workspace === ws.id && t.preset === 'claude' && t.resumeId), list: tab => call<{ heavy: Heavy[] }>('contextExcise', { tab }), fork: (tab, ids) => call<{ tab: string }>('contextExcise', { tab, ids }).then(r => selectTab({ id: r.tab, workspace: ws.id })) } : undefined}
                 tabName={id => view.tabs.find(t => t.id === id)?.name ?? id}
+                copied={hasCap(view, 'copied') ? { update: files => call('copiedUpdate', { ws: ws.id, ...(files && { files }) }), keys: file => call<KeyDiff>('copiedKeys', { ws: ws.id, file }) } : undefined}
                 onStorage={bridge?.openPath && ws.storage ? () => void bridge!.openPath!(ws.storage!).then(r => r === 'missing' && toast('Nothing kept yet: its folder is made with its first tab')) : undefined}
                 />
               }

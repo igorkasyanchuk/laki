@@ -73,7 +73,7 @@
   `laki.checkOffered`); SettingsProject.tsx' *Done check* group. `checkTidy`: hourly, gone workspaces' last trees and
   `<data>/check` (each check's own index before 0.42).
 - Second opinion kept (verify.ts `keep`, `opinionLast`, API 280, cap `opinion.kept`): each workspace's last answer,
-  `{ agent, lgtm, findings, at, tree, uncommitted?, sent? }`, in a map and the storage folder's `opinion.json`
+  `{ agent, lgtm, findings, at, tree, uncommitted?, sent? }`, in a map and the storage folder's `.laki-opinion.json` (hidden: not an artifact)
   (`writeAtomic`, 0600; read back by shape: the folder is the agent's too; storage.ts `storageFull` doesn't count it).
   `opinionLast { ws, sent? }` returns it without the tree, with `stale` when `treeOf` (turns.ts' index, every file)
   differs (ponytail: a commit alone leaves an Uncommitted one fresh); `sent` adds those indexes (the window's Send).

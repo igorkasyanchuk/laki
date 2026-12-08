@@ -37,3 +37,5 @@
 [data-look='frosted'] .pp-mark { border-color: var(--f-edge); box-shadow: inset 0 1px 0 var(--f-hi), var(--lift-1); }
 [data-look='frosted'] .pp-hero .pp-chip { border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), var(--f-up); }
 @supports (corner-shape: squircle) { [data-look='frosted'] .pp-mark { corner-shape: squircle; } }
+/* its workspaces' copied files behind the checkout (copied.ts): Update all */
+.pp-copied { display: flex; align-items: baseline; gap: var(--sp-2); margin: var(--sp-2) 0; }

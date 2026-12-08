@@ -45,6 +45,7 @@ import { CRASH_N, safeCrash, safeLeave, safeOn, safeStart, safeStop, stopGrace }
 import * as scheduleMod from './schedule.ts'
 import * as hostsMod from './hosts.ts'
 import * as prMod from './pr.ts'
+import { copiedKeys, copiedTick, copiedUpdate } from './copied.ts'
 import * as filesMod from './files.ts'
 import * as remoteMod from './remote.ts'
 import * as e2e from './e2e.ts'
@@ -539,6 +540,8 @@ const api = {
   usageDays: async () => (usageScan(true), void hostScan(), (async u => ({ ...u, ai: await aiUsage(Date.now() - u.keep * 864e5) }))(metersMod.usageDays())), // the Usage page: tokens and $ by day, agent, model and workspace (every chat on this Mac: the machine scan, kept as it is now, a new one when due), and Laki AI's by what made each call
   commits: (p: { ws: string }) => filesMod.commits(p.ws), // the side panel's Commits: what the branch adds, each pushed or not
   commitDiff: (p: { ws: string; sha: string }) => filesMod.commitDiff(p.ws, p.sha),
+  copiedUpdate: (p: In<typeof copiedUpdate>) => copiedUpdate(p), // { ws, files? } | { project }: copied files the checkout changed, copied again (copied.ts)
+  copiedKeys: (p: In<typeof copiedKeys>) => copiedKeys(p), // { ws, file }: an .env's keys that differ, by name
   prRerun: (p: In<typeof prMod.prRerun>) => prMod.prRerun({ ws: p.ws, ...(typeof p.check === 'string' && { check: p.check }) }), // { ws, check? }: a failed check's run again (none: every failed one)
   prDraft: (p: In<typeof prMod.prDraft>) => prMod.prDraft({ ws: p.ws, draft: p.draft === true }), // { ws, draft }: Convert to draft / Ready for review
   prLabels: (p: { ws: string }) => prMod.prLabels(p.ws),
@@ -2315,6 +2318,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('scanOverlaps', Number(process.env.LAKI_OVERLAP_MS || 15000), filesMod.scanOverlaps, { idle: 'slow' }) // Collision radar
   ticks.register('meterTick', Number(process.env.LAKI_METER_MS || 10000), () => (metersMod.meterTick(), capTick()), { idle: 'slow' }) // claude's and codex's transcripts: the tabs' context and usage
   ticks.register('watchLimits', 30000, () => core.watchLimits())
+  ticks.register('copied', Number(process.env.LAKI_COPIED_MS || 60_000), copiedTick, { unref: true }) // copied files the checkout changed (copied.ts; the env: tests')
   ticks.register('usageScan', Number(process.env.LAKI_SCAN_MS || 15 * 60_000), () => (usageScan(), void hostScan()), { unref: true }) // every agent chat on this Mac (settings.usageAll), and on its SSH hosts (hourly)
   ticks.register('remoteTick', 15000, () => (remoteMod.remoteTick(), idleLock()))
   ticks.register('shareTick', 15000, () => remoteMod.shareTick())

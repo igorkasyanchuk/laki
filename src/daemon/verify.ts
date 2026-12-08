@@ -193,14 +193,14 @@ export async function runSecondOpinion(o: { ws: string; agent?: unknown; uncommi
   }
 }
 
-// a workspace's last Second opinion, kept (in memory and its storage folder's opinion.json: a restart keeps it, wsRm
+// a workspace's last Second opinion, kept (in memory and its storage folder's .laki-opinion.json, hidden from Artifacts: a restart keeps it, wsRm
 // takes it with the folder) for the Review tab and the Reader to show again: stale once the worktree's tree isn't the
 // one it read (ponytail: the tree only, so a commit alone leaves an Uncommitted one fresh), sent: the findings' indexes
 // you sent to its agent. ponytail: the folder is the agent's LAKI_STORAGE_FOLDER too (as proof/ is), so it could
 // rewrite the file: what it holds is read back by shape, and only ever shown
 type Kept = { agent: 'claude' | 'codex'; lgtm: boolean; findings: Finding[]; at: number; tree: string; uncommitted?: true; sent?: number[] }
 const kept = new Map<string, Kept>()
-const keptFile = (ws: Workspace, make = false) => (s => s && join(s, 'opinion.json'))(make ? storageOf(ws) : ws.storage) // a read makes no folder
+const keptFile = (ws: Workspace, make = false) => (s => s && join(s, '.laki-opinion.json'))(make ? storageOf(ws) : ws.storage) // a read makes no folder
 function keep(ws: Workspace, k: Kept) {
   kept.set(ws.id, k)
   const f = keptFile(ws, true)

@@ -50,6 +50,7 @@ import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { branchGone } from './branchTidy.ts'
 import { busyLoad, worked } from './worked.ts'
+import { copiedKeep, copiedOf } from './copied.ts'
 import { envRestore, envRetry, envScrub, envUnread } from './envKeys.ts'
 import { keysHeld, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
 import * as screensMod from './screens.ts'
@@ -960,7 +961,7 @@ function wsView(w: Workspace, c = projectConfig(w), proj = state.projects.find(p
     overlaps: collisions.get(w.id),
     check: checks.get(w.id),
     proof: proofs.get(w.id),
-    annotAt: annotAt.get(w.id),
+    annotAt: annotAt.get(w.id), copied: copiedOf(w.id), // copied.ts: copied files the checkout changed since
     // its storage folder's files and links, the viewer's keys
     artifacts: artifacts.get(w.id),
     links: links.get(w.id), canvas: canvases.get(w.id), // #8: its canvas's frames
@@ -3486,6 +3487,7 @@ export async function copyIncludes(proj: Project, ws: Workspace) {
         log(`copy into ${ws.id}: ${rel}: ${(e as Error).message}`)
       }
     }
+    copiedKeep(proj, ws, rels) // copied.ts: what it copied, for Update when the checkout's changes
   } catch (e) {
     log(`copy into ${ws.id}: ${(e as Error).message}`)
   }

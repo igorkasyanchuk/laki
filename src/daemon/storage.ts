@@ -161,7 +161,7 @@ export function storageOf(ws: Workspace) {
 }
 
 // a storage folder with files of its own (archive.ts' hasSaved, rmStorage's kept)
-export const storageFull = (ws: Workspace) => !!ws.storage && basename(ws.storage).includes(ws.id) && (() => { try { return readdirSync(ws.storage!).some(f => f !== 'proof' && f !== 'chats' && f !== 'opinion.json') } catch { return false } })() // the Proof card's folder, the chats kept (keepChats) and the last Second opinion (verify.ts): Laki's own record, not yours; they go with the rest
+export const storageFull = (ws: Workspace) => !!ws.storage && basename(ws.storage).includes(ws.id) && (() => { try { return readdirSync(ws.storage!).some(f => f !== 'proof' && f !== 'chats' && !f.startsWith('.laki-')) } catch { return false } })() // the Proof card's folder, the chats kept (keepChats) and the last Second opinion (verify.ts): Laki's own record, not yours; they go with the rest
 // C5: a deleted workspace's storage folder, only one Laki named (<…>-<id>): kept, unless drop (the delete's Also delete
 // its artifacts) or settings.keepStorage false, in <storage>/.kept/<its folder> with who it was (KEPT_META): Artifacts
 // of deleted workspaces (artifacts.ts keptList); its kept chats go (Laki's copy of the agent's), its proof stays. One

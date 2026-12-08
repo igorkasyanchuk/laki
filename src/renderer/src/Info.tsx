@@ -73,6 +73,7 @@ export type WsInfo = {
   from?: { id: string; name: string; tab?: { id: string; label: string } } // the workspace whose agent started it; tab: that agent's (creatorOf), while open
   started?: { id: string; name: string }[] // the ones its agents started
   client?: string // T1: the trusted client that started it (laki client)
+  copied?: { behind: string[]; diverged: string[] } // copied.ts: copied files (.env…) the checkout changed since
 }
 export type AutoKey = 'autoFix' | 'autoReview' | 'autoMerge' | 'autoLand'
 export type FixWhat = 'ci' | 'review' | 'conflict' // what prFix sends
@@ -290,6 +291,43 @@ export function PRStatus({ w, face, onOpen, onToggle, onMenu, conflicts, conflic
 }
 
 // a fact: its name, the value on one line (cut short, all of it in the tip), a copy button (and acts) on hover
+// copied files the checkout changed since they were copied (copied.ts): behind ones with Update; a diverged one (the
+// worktree's changed too) only with a yes, an .env's differing keys by name a click away
+export type KeyDiff = { added: string[]; removed: string[]; changed: string[] }
+export type CopiedApi = { update: (files?: string[]) => Promise<unknown>; keys: (file: string) => Promise<KeyDiff> }
+const ENVISH = /(^|\/)\.env[\w.-]*$|\.env$/
+function CopiedRow({ c, api }: { c: NonNullable<WsInfo['copied']>; api?: CopiedApi }) {
+  const [keys, setKeys] = useState<Record<string, KeyDiff>>({})
+  const [sure, setSure] = useState('')
+  const [err, setErr] = useState('')
+  const go = (p: Promise<unknown>) => (setErr(''), void p.then(() => setSure(''), (e: Error) => setErr(e.message)))
+  const keysOf = (f: string) => go(api!.keys(f).then(k => setKeys(x => ({ ...x, [f]: k }))))
+  const said = (k: KeyDiff) => [k.added.length && `only in the checkout: ${k.added.join(', ')}`, k.removed.length && `only here: ${k.removed.join(', ')}`, k.changed.length && `differ: ${k.changed.join(', ')}`].filter(Boolean).join(' · ') || 'the same keys'
+  return (
+    <>
+      {c.behind.length > 0 && (
+        <Row k="copied" tip="Copied in when the worktree was made; the project's checkout has changed them since" acts={api && <button type="button" className="link small" onClick={() => go(api.update())}>Update</button>}>
+          <span className="warn">Behind the checkout: </span>
+          <span className="mono">{c.behind.join(', ')}</span>
+        </Row>
+      )}
+      {c.diverged.map((f, i) => (
+        <Row key={f} k={i || c.behind.length ? '' : 'copied'} tip="Changed here and in the checkout since it was copied: Overwrite puts the checkout's over this one">
+          <span className="mono">{f}</span> <span className="muted">changed here and in the checkout</span>
+          {api && ENVISH.test(f) && !keys[f] && <button type="button" className="link small" onClick={() => keysOf(f)}> Keys</button>}
+          {keys[f] && <span className="muted small"> · {said(keys[f])}</span>}
+          {api && (sure === f ? (
+            <span className="small"> · Overwrite this one? <button type="button" className="link" onClick={() => go(api.update([f]))}>Overwrite</button> <button type="button" className="link" onClick={() => setSure('')}>Keep</button></span>
+          ) : (
+            <button type="button" className="link small" onClick={() => setSure(f)}> Overwrite…</button>
+          ))}
+        </Row>
+      ))}
+      {err && <span className="field-err">{err}</span>}
+    </>
+  )
+}
+
 function Row({ k, children, tip, copy, acts }: { k: string; children: ReactNode; tip?: string; copy?: () => void; acts?: ReactNode }) {
   return (
     <div className="info-row">
@@ -577,6 +615,7 @@ export function InfoTab(p: {
   spend?: () => Promise<SpendView> // Where it went (wsSpend): its tokens by source
   trim?: TrimApi // its Claude tabs' heavy tool outputs, cut from a fork (contextExcise)
   tabName?: (id: string) => string
+  copied?: CopiedApi // copied files the checkout changed: Update, an .env's keys (none: an older daemon)
 }) {
   const { w } = p
   return (
@@ -601,6 +640,7 @@ export function InfoTab(p: {
           <Row k="path" tip={w.path} copy={() => p.onCopy(w.path)}>
             <span className="mono">{shortPath(w.path)}</span>
           </Row>
+          {w.copied && <CopiedRow c={w.copied} api={p.copied} />}
           {!!p.sees?.length && p.onSees && (
             <Row k="sees" tip="The rule files and MCP servers each of its agents loads here">
               {p.sees.map((a, i) => (
