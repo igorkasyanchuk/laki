@@ -229,6 +229,11 @@
   The renderer: the status bar's *review waits* / *slow check* chip and a row's ⏳, each a menu (WsActions
   `stuckItems`: *Nudge reviewers*, `prAct` nudge; *Open the slow check*; neither, a team asked or a check with no link:
   the click opens the PR), first in the PR's ⋯ too.
+  Re-run (`prRerun` `{ ws, check? }`, API 283): a failed check's run again, `shared/types.ts` `runOf` from its link,
+  `gh run rerun <id> --failed -R <owner/repo>`; no check: every failed run of the head once (two jobs of one run: one
+  call); GitLab: `glab ci retry <job>` (`labJobOf`); an outside status (neither): refused with why, named in `outside`
+  when others ran. Under the project's Approve switch as prAct's `ci`; never an agent's, not Telegram's; a scan a second
+  later. Info's *Re-run* beside a failed check's *Log*, *Re-run failed checks* in both PR menus (WsActions' `pr.rerun`).
   GitLab (`gitlab.ts`, build prompt 1): `forgeOf` per project (its origin's host: gitlab.com, or one `glab auth status
   --hostname` accepts, asked once a daemon; anything else, a path too, GitHub's), then `glabPR`: `glab mr view <branch
   or !n> --output json` and its head pipeline's jobs (`glab api projects/:id/pipelines/<id>/jobs?per_page=100`, `jobsOf`) in the

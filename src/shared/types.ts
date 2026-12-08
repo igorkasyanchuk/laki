@@ -540,6 +540,7 @@ export const PR_PROMPTS: Record<FixWhat, string> = {
 }
 // a GitHub Actions check's job id, from its link (…/actions/runs/<run>/job/<id>): what gh run view --job takes; other CI: none
 export const jobOf = (url = '') => /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url)?.[1]
+export const runOf = (url = '') => /\/actions\/runs\/(\d+)/.exec(url)?.[1] // a GitHub Actions check's run (pr.ts prRerun)
 // the first GitHub PR a prompt names ("review https://github.com/o/r/pull/12"): the new workspace is named after it
 // and linked to it
 // a GitHub pull request's or issue's link: owner, repo, pull|issues, number (ghCard's, a terminal's hover card)
@@ -1903,7 +1904,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 282
+export const API = 283
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Re-run: a failed check's *Re-run* beside its *Log*, and *Re-run failed checks* in the PR menu (GitHub Actions runs, their failed jobs only; GitLab jobs)
 - Cache went cold: a muted line under a big Claude Code or Codex chat idle past its prompt cache, what the next message costs more, with *Trim and fork* or *New session*; Settings › Notifications turns it off
 - Where the time went: a Reader turn's card has a folded *Time* line, each command with its runs and seconds and the rest as one, with a hint when one command took over half; `laki spend <ws> --time`
 - Side panel: its tabs fit again as you change the text size, font or density in Appearance (a word no longer cut off)

@@ -59,7 +59,7 @@ export type ChromeIn = {
   pickKey: string
   picking: boolean
   placeName: (p: Place) => string
-  prAct: (w: WorkspaceView, act: PRAct, method?: MergeMethod) => Promise<void | false>
+  prAct: (w: WorkspaceView, act: PRAct, method?: MergeMethod, check?: string) => Promise<void | false>
   prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>
   gitOpAct: (w: WorkspaceView, how: 'resolve' | 'continue' | 'abort') => Promise<void>
   gitOpItems: (w: WorkspaceView) => MenuItem[]

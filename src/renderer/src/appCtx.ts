@@ -290,7 +290,7 @@ export type AppBase = {
   notices: Notice[]
   answerNotice: (n: Notice, choice?: string) => void
   pops: ShownPop[]
-  prAct: (w: WorkspaceView, act: PRAct, method?: MergeMethod) => Promise<void | false>
+  prAct: (w: WorkspaceView, act: PRAct, method?: MergeMethod, check?: string) => Promise<void | false>
   setAuto: (w: WorkspaceView, k: AutoKey, v: boolean) => Promise<void>
   previewed: Opened | null
   prFix: (w: WorkspaceView, what: FixWhat, job?: string) => Promise<boolean>

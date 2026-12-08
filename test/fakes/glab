@@ -16,6 +16,7 @@ case "$1 $2" in
     case "$*" in *resolved=true*) echo '{"notes":[{"resolvable":true,"resolved":true}]}' ;; *resolved=false*) echo '{"notes":[{"resolvable":true,"resolved":false}]}' ;; */notes\ -f\ body=*) echo '{"id":901}' ;; *) echo '{}' ;; esac ;;
   "api projects/:id/merge_requests/"*) i=${2#projects/:id/merge_requests/}; f "discussions-${i%%/*}.json" || echo '[]' ;;
   "api projects/:id/jobs/"*) i=${2#projects/:id/jobs/}; f "trace-${i%%/*}.txt" || { echo '404 Not Found' >&2; exit 1; } ;;
+  "ci retry") [ -f "$d/refuse" ] && { cat "$d/refuse" >&2; exit 1; }; echo ok ;; # prRerun: logged
   "issue view") f "issue-$3.json" || { echo '404 Not Found' >&2; exit 1; } ;;
   "issue list") f issues.json || echo '[]' ;;
   "api projects/:id/pipelines/"*) i=${2#projects/:id/pipelines/}; f "jobs-${i%%/*}.json" || echo '[]' ;;

@@ -653,7 +653,7 @@ function CommitView({ api, c, onBack }: { api: PanelApi; c: Commit; onBack: () =
   )
 }
 
-function ReviewTab(p: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onFix: (what: FixWhat) => void; onLog?: (c: Check) => void; onAct: (act: PRAct, method?: MergeMethod) => void; onLabel?: LabelApi }) {
+function ReviewTab(p: { w: WsInfo; api: PanelApi; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onFix: (what: FixWhat) => void; onLog?: (c: Check) => void; onAct: (act: PRAct, method?: MergeMethod, check?: string) => void; onLabel?: LabelApi }) {
   const pr = p.w.pr
   const [threads, err, reload] = useLoad(p.api.threads, `${p.w.id}#${pr?.number ?? ''}`, 60000)
   const said = (threads ?? []).filter(t => t.comments.length)
@@ -706,7 +706,7 @@ export function SidePanel(p: {
   onToggle: (k: AutoKey, v: boolean) => void
   onFix: (what: FixWhat) => void
   onLog?: (c: Check) => void // a failing check's log (Review's PR section)
-  onAct: (act: PRAct, method?: MergeMethod) => void
+  onAct: (act: PRAct, method?: MergeMethod, check?: string) => void
   onLabel?: LabelApi // the PR's labels (Review's PR section)
   root: FilesRoot // Files': the worktree, or the Artifacts
   onRoot: (r: FilesRoot) => void

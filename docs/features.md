@@ -232,7 +232,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   too, 👀 you commented), sent to the agent if you like; a failing check's log a click away; a PR that just sits (a review
   asked for a day ago with no answer, a check running over 2 hours) marked, with *Nudge reviewers* and *Open the slow
   check*; ship (commit, push, PR) in one step; merge
-  (squash, merge or rebase), approve, close or turn back into a draft from the app, or merge when green, and revert a merged one with a new PR, each allowed per project; a fork's CI that GitHub holds for approval shows as
+  (squash, merge or rebase), approve, close or turn back into a draft from the app, or merge when green, and revert a merged one with a new PR, each allowed per project; *Re-run* a failed check's GitHub Actions run (or GitLab job), or all of them from the PR menu; a fork's CI that GitHub holds for approval shows as
   waiting, with *Approve and run*; archived once merged, if you like. Each shows its author's picture (yours too); ⌘K and the sidebar's filter find a workspace by its PR's
   number, and a right click on the PR in the status bar copies its link or `#number`. GitLab too, through `glab`: a
   merge request's state, its pipeline as checks, Ship, merge, approve, close, draft and issues, its discussion threads

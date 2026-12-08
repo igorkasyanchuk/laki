@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
-import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
+import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
 import { agentOf, type At, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
@@ -1200,6 +1200,32 @@ async function approveRuns(ws: Workspace, pr: PR, head?: string): Promise<{ appr
   for (const id of ids) await exec(ws, 'gh', ['api', '-X', 'POST', `repos/${repoOfPr(pr.url)}/actions/runs/${id}/approve`], { timeout: 30000 }).catch(e => Promise.reject(new Error(ghSays(e, `PR #${pr.number}`))))
   void scanPRs(false, new Set([ws.id]))
   return { approved: ids.length }
+}
+
+// Re-run (Info's Re-run beside a failed check's Log, the PR menu's Re-run failed checks): a failed check's GitHub Actions
+// run again, its failed jobs only (gh run rerun --failed, -R the PR's repo), or with no check every failed run of the
+// head, each once; GitLab: glab ci retry each failed job. A check that isn't a run (an outside status) can't be: said.
+// Under the project's Approve switch, as Approve and run is (prAct's ci); a scan soon after, as a merge's
+export async function prRerun(o: { ws: string; check?: string }): Promise<{ runs: number; outside: string[] }> {
+  const ws = findWs(o.ws)
+  const pr = prs.get(ws.id)
+  if (!pr) throw new Error(`${ws.id} has no PR`)
+  if (!prAllows(state.projects.find(p => p.id === ws.project)?.config, 'approve')) throw new Error("re-running checks is off for this project: its settings' Pull requests (Approve)")
+  if (pr.state !== 'OPEN') throw new Error(`PR #${pr.number} is ${pr.state.toLowerCase()}`)
+  const failed = (pr.list ?? []).filter(c => c.state === 'fail' && (o.check === undefined || c.name === o.check))
+  if (!failed.length) throw new Error(o.check === undefined ? `PR #${pr.number} has no failed checks` : `${o.check} hasn't failed on PR #${pr.number}`)
+  const lab = isLab(pr)
+  const idOf = (url?: string) => (lab ? labJobOf(url) : runOf(url))
+  const ids = [...new Set(failed.map(c => idOf(c.url)).filter((x): x is string => !!x))]
+  const outside = failed.filter(c => !idOf(c.url)).map(c => c.name)
+  if (!ids.length) throw new Error(`${outside.join(', ')}: not ${lab ? 'a GitLab job' : 'a GitHub Actions run'}, so Laki can't re-run it: re-run it where it runs`)
+  const repo = repoOfPr(pr.url)
+  for (const id of ids)
+    if (lab) await exec(ws, 'glab', ['ci', 'retry', id], { timeout: 30000 }).catch(e => Promise.reject(new Error(glabSays(e, `job ${id}`))))
+    else await exec(ws, 'gh', ['run', 'rerun', id, '--failed', ...(repo ? ['-R', repo] : [])], { timeout: 30000 }).catch(e => Promise.reject(new Error(ghSays(e, `run ${id}`))))
+  wsLog(ws, `PR #${pr.number}: re-ran ${ids.length} failed ${lab ? 'job' : 'run'}${ids.length === 1 ? '' : 's'} (${ids.join(', ')})${outside.length ? `; not ${lab ? 'jobs' : 'runs'}: ${outside.join(', ')}` : ''}`)
+  setTimeout(() => void scanPRs(false, new Set([ws.id])), 1000)
+  return { runs: ids.length, outside }
 }
 
 // a merged PR undone: a new PR that reverts it, opened on the forge, nothing changed here. GitHub: its own Revert

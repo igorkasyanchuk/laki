@@ -265,6 +265,7 @@ export const GATES: Record<string, Gate> = {
   prDetach: { who: 'from', agent: 'own', remote: 'full' },
   prDiff: { who: 'from', agent: 'own', remote: 'answer', read: true },
   prDraft: { who: 'from', agent: 'own', remote: 'full' },
+  prRerun: { who: 'from', agent: { no: "re-run a PR's checks (Re-run is the user's: CI minutes)" }, remote: 'full' },
   prFile: { who: 'from', agent: 'own', remote: 'answer', read: true },
   prFiles: { who: 'from', agent: 'own', remote: 'answer', read: true },
   prFix: { who: 'from', agent: 'own', remote: 'full' },

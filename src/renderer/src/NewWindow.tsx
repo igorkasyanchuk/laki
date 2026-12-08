@@ -553,7 +553,7 @@ export function PanelWindow() {
           onToggle={(k, v) => appDo({ op: 'auto', ws, k, v })}
           onFix={what => appDo({ op: 'fix', ws, what })}
           onLog={check => appDo({ op: 'log', ws, check })}
-          onAct={(act, method) => appDo({ op: 'act', ws, act, method })}
+          onAct={(act, method, check) => appDo({ op: 'act', ws, act, method, check })}
           root={w.storage ? root : 'ws'}
           onRoot={setRoot}
           side={side && <SideChat key={side.id} tab={side} onSent={done} />}
@@ -565,7 +565,7 @@ export function PanelWindow() {
               onToggle={(k, v) => appDo({ op: 'auto', ws, k, v })}
               onFix={what => appDo({ op: 'fix', ws, what })}
               onLog={check => appDo({ op: 'log', ws, check })}
-              onAct={(act, method) => appDo({ op: 'act', ws, act, method })}
+              onAct={(act, method, check) => appDo({ op: 'act', ws, act, method, check })}
               onRename={() => appDo({ op: 'rename', ws })}
               onAttach={!w.pr && w.branch && !w.term ? () => appDo({ op: 'attach', ws }) : undefined}
               onCopy={text => void navigator.clipboard.writeText(text).then(() => done('Copied'))}

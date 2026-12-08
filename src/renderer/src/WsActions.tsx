@@ -167,10 +167,16 @@ export function wsActionsOf(r: WsActionsIn) {
     : pr.review === 'REVIEW_REQUIRED' ? { tone: 'warn', text: 'A review is required first' }
     : !pr.checks ? { tone: 'warn', text: 'No checks ran on it: nothing tested it' }
     : { tone: 'ok', text: 'Checks pass, no conflicts' }
-  const prAct = async (w: WorkspaceView, act: PRAct, method: MergeMethod = cfgOf(w)?.mergeMethod ?? 'squash') => {
+  const prAct = async (w: WorkspaceView, act: PRAct, method: MergeMethod = cfgOf(w)?.mergeMethod ?? 'squash', check?: string) => {
     const pr = w.pr
     if (!pr) return
     if (act === 'draft') return prDraft(w)
+    // Re-run: a failed check's run again (check), or every failed one; no confirm (CI runs again, nothing changes)
+    if (act === 'rerun')
+      return void call<{ runs: number; outside: string[] }>('prRerun', { ws: w.id, ...(check !== undefined && { check }) }).then(
+        r => toast(`Re-ran ${check ?? `${r.runs} failed ${r.runs === 1 ? 'run' : 'runs'}`} of ${prName(pr)}${r.outside.length ? ` (not ${r.outside.join(', ')}: re-run where it runs)` : ''}`, undefined, undefined, true),
+        () => {},
+      )
     // a merged one undone: a new PR that reverts it, then (if you like) a workspace on it, to merge it or fix forward
     if (act === 'revert') {
       if (!(await ask(`Revert ${prName(pr)}?`, { text: `${pr.title ?? ''}\nOpens a new ${pr.forge === 'gitlab' ? 'merge request' : 'pull request'} on ${forgeName(pr)} that undoes it. Nothing is merged until you merge that one.`.trim(), facts: prFacts(w), ok: 'Open the revert' }))) return
@@ -232,6 +238,7 @@ export function wsActionsOf(r: WsActionsIn) {
           ...(allows(w, 'merge') && !w.pr.draft ? [{ label: `${MERGE_WORDS[cfgOf(w)?.mergeMethod ?? 'squash']}…`, icon: 'pr', key: 'm', tip: `Merges it on ${F}, after you confirm`, run: () => prAct(w, 'merge') } as MenuItem] : []),
           ...(w.pr.mine || !allows(w, 'approve') ? [] : [{ label: 'Approve…', icon: 'check', key: 'a', good: true, tip: `Approves it on ${F} as you, after you confirm`, run: () => prAct(w, 'approve') } as MenuItem]),
           { label: w.pr.draft ? 'Ready for review' : 'Convert to draft', icon: w.pr.draft ? 'eye' : 'pencil', key: 'f', tip: w.pr.draft ? `Out of draft on ${F}: reviewers are asked` : `Back to a draft on ${F}: it went ready too early`, run: () => prDraft(w) } as MenuItem,
+          ...(w.pr.checks === 'fail' && allows(w, 'approve') && hasCap(view, 'pr.rerun') ? [{ label: 'Re-run failed checks', icon: 'refresh', tip: `Runs their failed jobs again on ${F}`, run: () => prAct(w, 'rerun') } as MenuItem] : []),
           ...(allows(w, 'close') ? [{ label: `Close ${K}…`, icon: 'x', danger: true, tip: `Closes it on ${F} without merging, after you confirm`, run: () => prAct(w, 'close') } as MenuItem] : []),
         ]
       : []),

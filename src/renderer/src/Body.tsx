@@ -329,7 +329,7 @@ export function bodyOf(app: AppCtx) {
               onToggle={(k, v) => setAuto(ws, k, v)}
               onFix={what => prFix(ws, what)}
               onLog={c => ciLog(ws, c)}
-              onAct={(act, method) => prAct(ws, act, method)}
+              onAct={(act, method, check) => prAct(ws, act, method, check)}
               onLabel={labelApi(ws)}
               root={artsIn === ws.id ? 'artifacts' : 'ws'}
               onRoot={(r: FilesRoot) => setArtsIn(r === 'artifacts' ? ws.id : null)}
@@ -342,7 +342,7 @@ export function bodyOf(app: AppCtx) {
                 onToggle={(k, v) => setAuto(ws, k, v)}
                 onFix={what => prFix(ws, what)}
                 onLog={c => ciLog(ws, c)}
-                onAct={(act, method) => prAct(ws, act, method)}
+                onAct={(act, method, check) => prAct(ws, act, method, check)}
                 onLabel={labelApi(ws)}
                 onRename={() => setDialog({ renameWs: ws.id })}
                 onAttach={attachable(ws) ? () => setDialog({ attachPr: ws.id }) : undefined}

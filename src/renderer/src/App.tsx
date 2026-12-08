@@ -1353,7 +1353,7 @@ export function App() {
       if (d.op === 'extDo') return void (x => x && widgetApi.do(x, d.cmd, d.label))(viewRef.current?.widgets?.find(x => x.id === d.id))
       const w = viewRef.current?.workspaces.find(x => x.id === d.ws)
       if (!w) return
-      if (d.op === 'act') void prAct(w, d.act, d.method)
+      if (d.op === 'act') void prAct(w, d.act, d.method, d.check)
       else if (d.op === 'fix') void prFix(w, d.what)
       else if (d.op === 'log') ciLog(w, d.check)
       else if (d.op === 'auto') void setAuto(w, d.k, d.v)

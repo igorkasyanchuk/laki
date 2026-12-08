@@ -118,6 +118,36 @@ test("a failing check's log: prLog's tail with its steps named, refused without 
   await assert.rejects(rig.rpc('prFix', { ws: ws.id, what: 'ci', job: '2' }), /that check isn't failing on PR #7 now/)
 })
 
+test("Re-run: a failed check's GitHub Actions run with --failed, every failed run once, an outside status said; the user's alone, under the Approve switch", async t => {
+  const rig = await world(t)
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const ran = (name: string, conclusion: string, url: string) => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion, detailsUrl: url })
+  const at = (run: number, job: number) => `https://github.com/o/r/actions/runs/${run}/job/${job}`
+  writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number: 7, state: 'OPEN', url: 'https://github.com/o/r/pull/7', headRefOid: 'abc', statusCheckRollup: [
+    ran('test', 'FAILURE', at(11, 1)), ran('lint', 'FAILURE', at(11, 2)), ran('e2e', 'TIMED_OUT', at(12, 3)), ran('build', 'SUCCESS', at(13, 4)),
+    { __typename: 'StatusContext', context: 'deploy', state: 'FAILURE', targetUrl: 'https://ci.invalid/9' },
+  ] }))
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  await until(async () => (await rig.rpc('state')).workspaces[0].pr?.checks === 'fail', 'PR scanned')
+  const reruns = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith('gh run rerun'))
+  assert.deepEqual(await rig.rpc('prRerun', { ws: ws.id, check: 'e2e' }), { runs: 1, outside: [] })
+  assert.deepEqual(reruns(), ['gh run rerun 12 --failed -R o/r'])
+  assert.deepEqual(await rig.rpc('prRerun', { ws: ws.id }), { runs: 2, outside: ['deploy'] }, 'test and lint are one run')
+  assert.deepEqual(reruns().slice(1), ['gh run rerun 11 --failed -R o/r', 'gh run rerun 12 --failed -R o/r'])
+  await assert.rejects(rig.rpc('prRerun', { ws: ws.id, check: 'deploy' }), /deploy: not a GitHub Actions run, so Laki can't re-run it/)
+  await assert.rejects(rig.rpc('prRerun', { ws: ws.id, check: 'build' }), /build hasn't failed on PR #7/)
+  const tab = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })
+  await assert.rejects(rig.rpc('prRerun', { ws: ws.id, from: { ws: ws.id, tab: tab.id } }), /it's the user's/)
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { approve: false } } })
+  await assert.rejects(rig.rpc('prRerun', { ws: ws.id }), /re-running checks is off for this project/)
+  writeFileSync(join(gh, 'refuse'), 'HTTP 403: Resource not accessible by integration')
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { approve: true } } })
+  await assert.rejects(rig.rpc('prRerun', { ws: ws.id, check: 'e2e' }), /403/)
+  assert.equal(reruns().length, 4, 'one call per run')
+})
+
 test('a re-run check counts by its newest run (a queued one is the newest), prRefresh scans now', async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

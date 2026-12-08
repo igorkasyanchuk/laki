@@ -56,7 +56,7 @@
   approve, close, merge, revert on unless false, `land` off unless true; the daemon refuses, the app hides); merge: `method`
   squash/merge/rebase, saved as the project's `mergeMethod`, revert: a MERGED one only, `prRevert`: GitHub's `revertPullRequest` through `gh api graphql` (the PR's id by `gh pr view --json id`), GitLab's `glabRevert` (a `revert-<sha>` branch, `commits/<sha>/revert`, `glab mr create`), `{ pr: { number, url, title } }` back; `deleteBranch`: `merge()`, `gh pr merge --<method>
   [--delete-branch] -R <host/owner/repo> -- <url>`: `-R` keeps gh off the worktree's git (no checkout, no local branch
-  deleted), then a scan a second later), `prLog` (`ws`, `job`: a GitHub Actions job id, `shared/types.ts` `jobOf` from a
+  deleted), then a scan a second later), `prRerun` (`ws`, `check?`: Re-run, scans.md's PRs), `prLog` (`ws`, `job`: a GitHub Actions job id, `shared/types.ts` `jobOf` from a
   check's link; refused without a PR): `failedLog`, `gh run view --job <id> --log-failed`'s last 80 lines, colors and
   gh's job, step and time out, a `▸ <step>` line where each step starts (`steps`; prFix's own has none), gh's failure
   as `gh couldn't read the log: <its first line>`; Info's and Review's *Log* on a failing check with a job (`Checks`

@@ -539,6 +539,7 @@ const api = {
   usageDays: async () => (usageScan(true), void hostScan(), (async u => ({ ...u, ai: await aiUsage(Date.now() - u.keep * 864e5) }))(metersMod.usageDays())), // the Usage page: tokens and $ by day, agent, model and workspace (every chat on this Mac: the machine scan, kept as it is now, a new one when due), and Laki AI's by what made each call
   commits: (p: { ws: string }) => filesMod.commits(p.ws), // the side panel's Commits: what the branch adds, each pushed or not
   commitDiff: (p: { ws: string; sha: string }) => filesMod.commitDiff(p.ws, p.sha),
+  prRerun: (p: In<typeof prMod.prRerun>) => prMod.prRerun({ ws: p.ws, ...(typeof p.check === 'string' && { check: p.check }) }), // { ws, check? }: a failed check's run again (none: every failed one)
   prDraft: (p: In<typeof prMod.prDraft>) => prMod.prDraft({ ws: p.ws, draft: p.draft === true }), // { ws, draft }: Convert to draft / Ready for review
   prLabels: (p: { ws: string }) => prMod.prLabels(p.ws),
   ghCard: (p: In<typeof prMod.ghCard>) => prMod.ghCard(p), // a GitHub PR's or issue's card: a link hovered in a terminal

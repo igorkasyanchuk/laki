@@ -2,7 +2,7 @@
 // switches that send failing CI or new review comments to the agent. App.tsx maps a
 // workspace to WsInfo.
 import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { type AgentDid, jobOf, tallyOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
+import { type AgentDid, jobOf, runOf, tallyOf, MERGE_METHODS, type MergeMethod, type PRLabel, type PRPerm, type PRStuck } from '../../shared/types'
 import { Folded } from './MarkdownView'
 import { ciBreak, ciShort, prName, prNo, shortPath } from './text'
 import { hhmm } from '../../shared/tray'
@@ -76,7 +76,7 @@ export type WsInfo = {
 }
 export type AutoKey = 'autoFix' | 'autoReview' | 'autoMerge' | 'autoLand'
 export type FixWhat = 'ci' | 'review' | 'conflict' // what prFix sends
-export type PRAct = 'approve' | 'close' | 'merge' | 'draft' | 'revert' | 'ci' // prAct: gh as you, after a confirm (draft: Convert to draft / Ready for review, none; ci: a fork's held runs, Approve and run)
+export type PRAct = 'approve' | 'close' | 'merge' | 'draft' | 'revert' | 'ci' | 'rerun' // rerun: prRerun, a check's (onAct's check) or every failed one; prAct: gh as you, after a confirm (draft: Convert to draft / Ready for review, none; ci: a fork's held runs, Approve and run)
 // the PR's labels: the repo's (prLabels), and one put on or taken off (prLabel)
 export type LabelApi = { list: () => Promise<PRLabel[]>; set: (name: string, on: boolean) => void }
 export const MERGE_WORDS: Record<MergeMethod, string> = { squash: 'Squash and merge', merge: 'Create a merge commit', rebase: 'Rebase and merge' }
@@ -319,8 +319,10 @@ const CK: Record<Check['state'], { order: number; word: string; icon: IconName }
 }
 const took = (s: number) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`)
 
-// onLog: a failing GitHub Actions check's Log button (other CI has no job to read)
-function Checks({ pr, onOpen, onLog }: { pr: PRInfo; onOpen: (url: string) => void; onLog?: (c: Check) => void }) {
+// onLog: a failing GitHub Actions check's Log button (other CI has no job to read); onRerun: its Re-run (a GitHub Actions
+// run's or a GitLab job's: an outside status has none)
+const rerunOk = (url?: string) => !!runOf(url) || /\/-\/jobs\/\d+/.test(url ?? '')
+function Checks({ pr, onOpen, onLog, onRerun }: { pr: PRInfo; onOpen: (url: string) => void; onLog?: (c: Check) => void; onRerun?: (c: Check) => void }) {
   const list = [...(pr.list ?? [])].sort((a, b) => CK[a.state].order - CK[b.state].order)
   const count = (s: Check['state']) => list.filter(c => c.state === s).length
   return (
@@ -340,12 +342,21 @@ function Checks({ pr, onOpen, onLog }: { pr: PRInfo; onOpen: (url: string) => vo
             {!!c.took && <span className="muted">{took(c.took)}</span>}
           </a>
         )
-        return c.state === 'fail' && onLog && jobOf(c.url) ? (
+        const log = onLog && jobOf(c.url)
+        const again = onRerun && rerunOk(c.url)
+        return c.state === 'fail' && (log || again) ? (
           <div key={i} className="pr-check-row">
             {row}
-            <button className="pr-send" data-tip="The end of its failed steps' log" onClick={() => onLog(c)}>
-              <Icon name="fileText" /> Log
-            </button>
+            {log && (
+              <button className="pr-send" data-tip="The end of its failed steps' log" onClick={() => onLog!(c)}>
+                <Icon name="fileText" /> Log
+              </button>
+            )}
+            {again && (
+              <button className="pr-send" data-tip="Run its failed jobs again" onClick={() => onRerun!(c)}>
+                <Icon name="refresh" /> Re-run
+              </button>
+            )}
           </div>
         ) : (
           row
@@ -364,7 +375,7 @@ const SEND: Record<FixWhat, [string, string]> = {
 
 // the PR: title, state, actions, its description, checks, and what the agent fixes (info panel, side panel)
 // threads: its open review threads (the side panel's), unknown in the info panel: Send review comments shows then
-export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, onAttach, onDetach, onLabel }: { w: WsInfo; threads?: number; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onFix: (what: FixWhat) => void; onLog?: (c: Check) => void; onAct: (act: PRAct, method?: MergeMethod) => void; onAttach?: () => void; onDetach?: () => void; onLabel?: LabelApi }) {
+export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, onAttach, onDetach, onLabel }: { w: WsInfo; threads?: number; onOpen: (url: string) => void; onToggle: (k: AutoKey, v: boolean) => void; onFix: (what: FixWhat) => void; onLog?: (c: Check) => void; onAct: (act: PRAct, method?: MergeMethod, check?: string) => void; onAttach?: () => void; onDetach?: () => void; onLabel?: LabelApi }) {
   const pr = w.pr
   const open = pr?.state === 'OPEN'
   const can = (k: PRPerm) => w.allow?.[k] ?? k !== 'land'
@@ -395,6 +406,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
         { label: 'Open its files', icon: 'diff', run: () => onOpen(`${pr.url}/files`) },
         ...(open ? [{ label: pr.draft ? 'Ready for review' : 'Convert to draft', icon: pr.draft ? 'eye' : 'pencil', sub: pr.draft ? 'Out of draft: reviewers are asked' : 'Back to a draft: it went ready too early', run: () => onAct('draft') } as MenuItem] : []),
         ...(onDetach ? [{ label: 'Not this workspace’s PR', icon: 'link', sub: w.prLinked ? 'Only related: its own PR, once opened, shows here' : 'Only related, kept off: its branch’s PR until you attach it again', run: onDetach } as MenuItem] : []),
+        ...(open && can('approve') && pr.checks === 'fail' && pr.list?.some(c => c.state === 'fail' && rerunOk(c.url)) ? [{ label: 'Re-run failed checks', icon: 'refresh', sub: 'Their failed jobs, each run once', run: () => onAct('rerun') } as MenuItem] : []),
         ...(open && can('close') ? [null, { label: 'Close pull request…', icon: 'x', danger: true, run: () => onAct('close') } as MenuItem] : []),
         ...(pr.state === 'MERGED' && can('revert') ? [null, { label: 'Revert…', icon: 'undo', sub: 'A new pull request that undoes this one', run: () => onAct('revert') } as MenuItem] : []),
       ]
@@ -518,7 +530,7 @@ export function PRSection({ w, threads, onOpen, onToggle, onFix, onLog, onAct, o
             </button>
           </div>
           {pr.body?.trim() && <Folded key={pr.url} text={pr.body.trim()} lines={6} html />}
-          {open && <Checks pr={pr} onOpen={onOpen} onLog={onLog} />}
+          {open && <Checks pr={pr} onOpen={onOpen} onLog={onLog} onRerun={can('approve') ? c => onAct('rerun', undefined, c.name) : undefined} />}
           {open && (
             <div className="pr-block">
               <h4>Let the agent fix</h4>
@@ -548,7 +560,7 @@ export function InfoTab(p: {
   onToggle: (k: AutoKey, v: boolean) => void
   onFix: (what: FixWhat) => void
   onLog?: (c: Check) => void // a failing check's log
-  onAct: (act: PRAct, method?: MergeMethod) => void
+  onAct: (act: PRAct, method?: MergeMethod, check?: string) => void
   onRename: () => void
   onAttach?: () => void // a git workspace on a branch, with no PR: Attach a PR…
   onCopy: (text: string) => void
