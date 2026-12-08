@@ -137,7 +137,7 @@ test("T1: a client from no tab and no terminal: added after Allow in the window,
   ]
   r = await loose(file, ['mcp'], msgs.map(m => JSON.stringify(m)).join('\n') + '\n')
   const res = Object.fromEntries(r.out.trim().split('\n').map(l => JSON.parse(l)).filter(m => m.id).map(m => [m.id, m]))
-  assert.deepEqual(res[2].result.tools.map((x: any) => x.name).sort(), ['laki_ask_agent', 'laki_diff', 'laki_new_tab', 'laki_new_workspace', 'laki_screen', 'laki_send', 'laki_state', 'laki_wait'])
+  assert.deepEqual(res[2].result.tools.map((x: any) => x.name).sort(), ['laki_ask_agent', 'laki_diff', 'laki_memory', 'laki_new_tab', 'laki_new_workspace', 'laki_schedules', 'laki_screen', 'laki_send', 'laki_state', 'laki_wait'])
   assert.equal(res[3].result.isError, undefined, res[3].result.content[0].text)
   assert.equal(res[4].result.isError, undefined, res[4].result.content[0].text)
   assert.match(res[5].result.content[0].text, /laki_archive isn't one of this client's tools/)

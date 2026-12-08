@@ -99,8 +99,14 @@ such an app with a capability of its own: a token that names it and says what it
   and its sends aren't your prompt history (`yours`, `agentSend`). `clientLine`: daemon.log gets `client <label>:
   <method> (<agentWhat>)` for each call that changed something or was refused (reads aren't logged, as agentLog).
 - **laki mcp.** For a client (`asClient`), `tools/list` and `tools/call` keep to `CLIENT_TOOLS` (`laki_state`,
-  `laki_screen`, `laki_wait`, `laki_diff`; `laki_new_workspace`, `laki_new_tab` with create; `laki_send`,
-  `laki_ask_agent` with send), its scopes asked once (`clientWho`), no `laki_more`, no extension tools.
+  `laki_screen`, `laki_wait`, `laki_diff`, `laki_memory`, `laki_schedules`; `laki_new_workspace`, `laki_new_tab` with
+  create; `laki_send`, `laki_ask_agent` with send), each with the scope it takes and every method its run calls
+  (`test/client-gates.test.ts` holds them to `CLIENT_READ` / `CLIENT_SCOPE` and to the run in shared/tools.ts: a tool
+  that goes through `kit()` isn't one). Its scopes (`clientWho`) are kept `LAKI_SCOPES_MS` (30 s, `scopesCache`), asked
+  again by the watch's look (every 5 s while a daemon runs) once that's gone, and at once after a refusal by scope or a
+  call to a tool it didn't list; an answer that differs sends `notifications/tools/list_changed` (a daemon that was
+  down at the start: create and send until it answers). No `laki_more`, no extension tools. Not `laki_find` or
+  `laki_script` (Laki AI's own set), nor `laki_limits`, `laki_prs` (their methods aren't a client's).
 - **Tests.** `test/clients.test.ts`: the store (hash only, modes, rotate and revoke); a detached process (setsid, no
   tab env) refused with no token, then `laki new` with a group, template and preset, Created by, the log line,
   refusals by scope, laki mcp's list and calls, a token in an agent's tab and the CLI in a shell tab (the tab wins),

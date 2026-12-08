@@ -3912,8 +3912,9 @@ app first still asks. In Recording mode a private workspace is none to a client,
 in daemon.log (`client Grok Bot: wsNew (project myrepo, preset claude, name test)`), with names and ids, never a prompt.
 
 `laki mcp` takes the same variables and lists only the tools its scopes allow (`laki_state`, `laki_screen`, `laki_wait`,
-`laki_diff`; `laki_new_workspace` and `laki_new_tab` with create; `laki_send` and `laki_ask_agent` with send), the rest
-refused by name. An MCP client's config:
+`laki_diff`, `laki_memory`, `laki_schedules`; `laki_new_workspace` and `laki_new_tab` with create; `laki_send` and
+`laki_ask_agent` with send), the rest refused by name; it asks for its scopes again every 30 seconds and tells the MCP
+client when its tools change. An MCP client's config:
 
 ```json
 { "mcpServers": { "laki": { "command": "laki", "args": ["mcp"], "env": { "LAKI_CLIENT_TOKEN_FILE": "/Users/you/.laki/clients/grok-bot.token" } } } }

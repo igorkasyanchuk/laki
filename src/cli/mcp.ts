@@ -78,16 +78,38 @@ const more: Tool = {
   },
 }
 // T1: a trusted client's laki mcp (conn.ts' asClient: its token outside a tab): only the tools its scopes allow, listed
-// and run; the rest refused here by name, as the daemon refuses their calls (main.ts' clientNo). Its scopes asked once
-// (clientWho; a restart sees new ones), else create and send. No extension tools
-const CLIENT_TOOLS: Record<string, string> = { laki_state: 'read', laki_screen: 'read', laki_wait: 'read', laki_diff: 'read', laki_new_workspace: 'create', laki_new_tab: 'create', laki_send: 'send', laki_ask_agent: 'send' }
+// and run; the rest refused here by name, as the daemon refuses their calls (main.ts' clientNo). Each one: the scope it
+// takes, then every daemon method its run calls (test/client-gates.test.ts holds them to gates.ts' CLIENT_READ and
+// CLIENT_SCOPE, and to its run in shared/tools.ts). No extension tools
+export const CLIENT_TOOLS: Record<string, [scope: string, ...methods: string[]]> = {
+  laki_state: ['read', 'state'], laki_screen: ['read', 'screen'], laki_wait: ['read', 'state'], laki_diff: ['read', 'diff'],
+  laki_memory: ['read', 'state'], laki_schedules: ['read', 'state'],
+  laki_new_workspace: ['create', 'wsNew', 'wsFan'], laki_new_tab: ['create', 'state', 'tabNew'],
+  laki_send: ['send', 'send'], laki_ask_agent: ['send', 'state', 'send'],
+}
+// its scopes (clientWho; none: create and send), kept ttl ms, asked again sooner after a refusal by scope (drop);
+// changed: told when an answer differs from the one before (tools/list_changed). Asked outside any one request
+// (asked.exit), so a cancelled call can't keep the fallback
+export function scopesCache(ask: () => Promise<string[]>, ttl: number, changed: () => void, now = Date.now) {
+  let kept: { at: number; p: Promise<string[]> } | undefined
+  let was: string | undefined
+  return {
+    get() {
+      if (kept && now() - kept.at < ttl) return kept.p
+      const p = ask()
+      kept = { at: now(), p }
+      void p.then(s => ((k => (was !== undefined && k !== was && changed(), (was = k)))([...s].sort().join(' '))))
+      return p
+    },
+    drop: () => void (kept = undefined),
+  }
+}
 const client = !!asClient()
-let scopes: Promise<string[]> | undefined
-// kept for the process: asked outside any one request (asked.exit), so a cancelled first call can't cache the fallback
-const clientScopes = () => (scopes ??= asked.exit(() => alive().then(up => (up ? conn<{ scopes: string[] } | null>('clientWho') : null)).then(c => c?.scopes ?? ['create', 'send'], () => ['create', 'send'])))
+const SCOPES_MS = Number(process.env.LAKI_SCOPES_MS) || 30_000
+const scopes = scopesCache(() => asked.exit(() => alive().then(up => (up ? conn<{ scopes: string[] } | null>('clientWho') : null)).then(c => c?.scopes ?? ['create', 'send'], () => ['create', 'send'])), SCOPES_MS, () => changed())
 const clientMay = async (name: string) => {
-  const need = CLIENT_TOOLS[name]
-  return need === 'read' || (!!need && (await clientScopes()).includes(need))
+  const need = CLIENT_TOOLS[name]?.[0]
+  return need === 'read' || (!!need && (await scopes.get()).includes(need))
 }
 const listed = async () => (client ? (await Promise.all(TOOLS.map(async t => ((await clientMay(t.name)) ? [t] : [])))).flat() : all ? TOOLS : [...TOOLS.filter(t => opened.has(toolGroup(t.name) ?? 'core')), more])
 
@@ -125,7 +147,7 @@ async function elicit(t: Tool, a: Record<string, unknown>) {
 }
 
 async function call(name: string, args: unknown) {
-  if (client && !(await clientMay(name))) throw new Error(`${name} isn't one of this client's tools: its scopes don't allow it (laki client ls, then laki client rotate <name> --scopes …)`)
+  if (client && !(await clientMay(name)) && (scopes.drop(), !(await clientMay(name)))) throw new Error(`${name} isn't one of this client's tools: its scopes don't allow it (laki client ls, then laki client rotate <name> --scopes …)`)
   if (name === 'laki_more' && !all) return String(await more.run(args ?? {})) // no daemon; its group's open before the next line is read
   const tool = TOOLS.find(t => t.name === name)
   if (!tool && name.startsWith('ext_')) {
@@ -136,7 +158,7 @@ async function call(name: string, args: unknown) {
   if (!tool) throw new Error(`no tool ${name}`)
   if (elicitHere(tool, (args ?? {}) as Record<string, unknown>)) await elicit(tool, (args ?? {}) as Record<string, unknown>)
   await (daemon ??= ensureDaemon().catch(e => ((daemon = undefined), Promise.reject(e))))
-  const r = await tool.run(args ?? {})
+  const r = await tool.run(args ?? {}).catch(e => Promise.reject(client && /takes the \w+ scope/.test(String((e as Error)?.message)) ? (scopes.drop(), e) : e)) // refused by its scopes: asked again
   return typeof r === 'string' ? r : JSON.stringify(r, null, 2)
 }
 
@@ -227,6 +249,7 @@ async function look(send: (o: object) => void, ext = true) {
   if (looking || !(await live())) return
   looking = true
   try {
+    if (client) await scopes.get() // its scopes, once ttl's gone: tools/list_changed when they moved
     if (ext) {
       const k = await extKey()
       if (extWas !== undefined && k !== extWas) changed()

@@ -33,3 +33,52 @@ test("T1: a client's methods: the reads, its scopes' own, nothing else even with
   assert.deepEqual(clientMethod('clientAdd', scopes), { scope: undefined })
   assert.deepEqual(clientMethod('nope', scopes), { scope: undefined }, 'an unknown name: no')
 })
+
+// laki mcp's tools for a trusted client (src/cli/mcp.ts CLIENT_TOOLS): each one's scope and the methods it names are
+// ones gates.ts lets a client with that scope call, and its run in shared/tools.ts calls no other (its own rpc('…') and
+// the helpers it goes through)
+test("T1: laki mcp's client tools: their scope and methods as gates.ts allows them, each run calling only those", async () => {
+  const { CLIENT_TOOLS } = await import('../src/cli/mcp.ts')
+  const { tools } = await import('../src/shared/tools.ts')
+  const { readFileSync } = await import('node:fs')
+  const names = new Set(tools(async () => ({}) as never).map(t => t.name))
+  const src = readFileSync(new URL('../src/shared/tools.ts', import.meta.url), 'utf8')
+  const HELPERS: Record<string, string[]> = { state: ['state'], askAgent: ['state', 'send'], waitTabs: ['state'] }
+  for (const [tool, [scope, ...ms]] of Object.entries(CLIENT_TOOLS)) {
+    assert.ok(names.has(tool), `${tool} is a tool`)
+    assert.ok(scope === 'read' || scopes.includes(scope), `${tool}: ${scope} is a scope`)
+    for (const m of ms) assert.ok(CLIENT_READ.has(m) || (scope !== 'read' && CLIENT_SCOPE[scope].includes(m)), `${tool}: a client with ${scope} may call ${m}`)
+    const at = src.indexOf(`\n    name: '${tool}',`)
+    const block = src.slice(at, src.indexOf('\n  },', at))
+    const calls = [...block.matchAll(/\brpc(?:Any)?\s*(?:<[^()]*?>)?\(\s*'(\w+)'/g)].map(x => x[1])
+    for (const [h, hm] of Object.entries(HELPERS)) if (new RegExp(`\\b${h}\\(rpc\\b`).test(block)) calls.push(...hm)
+    assert.ok(/\bkit\(/.test(block) === false, `${tool}: kit() calls more than it says`)
+    assert.deepEqual([...new Set(calls)].filter(m => !ms.includes(m)), [], `${tool}: its run calls only what it names`)
+    assert.ok(calls.length, `${tool}: its calls found`)
+  }
+})
+
+test('laki mcp scopesCache: kept ttl ms, asked again after (or after a drop), changed told only when the scopes move', async () => {
+  const { scopesCache } = await import('../src/cli/mcp.ts')
+  let t = 0
+  let asks = 0
+  let told = 0
+  const answers = [['create', 'send'], ['send', 'create'], ['cmd'], ['cmd']]
+  const c = scopesCache(async () => answers[asks++], 1000, () => told++, () => t)
+  const tick = () => new Promise(ok => setImmediate(ok))
+  assert.deepEqual(await c.get(), ['create', 'send'])
+  await c.get()
+  assert.equal(asks, 1, 'kept within ttl')
+  t = 1000
+  assert.deepEqual(await c.get(), ['send', 'create'])
+  await tick()
+  assert.equal(told, 0, 'the same scopes in another order: nothing to tell')
+  c.drop()
+  assert.deepEqual(await c.get(), ['cmd'])
+  await tick()
+  assert.equal(told, 1, 'moved: told once')
+  t = 2500
+  await c.get()
+  await tick()
+  assert.deepEqual([asks, told], [4, 1])
+})

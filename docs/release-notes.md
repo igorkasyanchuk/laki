@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A trusted client's `laki mcp` gets *laki_memory* and *laki_schedules*, and tells its MCP client when its tools change (its scopes asked again every 30 seconds)
 - Share my skills: Codex and Grok tabs get a list of your other agents' skills (name, what it's for, its SKILL.md) to read when one fits; the sandbox lets them read those folders
 - A message, an answer or a new workspace sent while Laki's daemon restarts (an update) waits up to 2 minutes and goes once it's back (*Reconnecting · n actions queued*); anything else says the daemon is reconnecting
 - Your skills: the load counts survive a restart, with when each skill last loaded; the ones not loaded in 30 days are marked, with what they cost every start
