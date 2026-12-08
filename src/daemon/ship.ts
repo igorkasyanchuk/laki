@@ -342,6 +342,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     void scanPRs().finally(() => {
       const pr = prs.get(ws.id)
       if (code === 0 && pr) void bodyKeep(ws, pr, made)
+      else void exec(ws, 'rm', ['-f', made]).catch(() => {}) // no PR to keep a body of: the mark goes
       widgetEvent('ship.done', { ok: code === 0, exit: code, ...(pr && { pr: { url: pr.url, number: pr.number } }), ...causeRun(o) }, ws.id, tab, causeEv(agent, o))
     })
   }

@@ -121,7 +121,8 @@ test("Ship on a host: a nested repo an agent made there is refused and its confi
   assert.equal(ended.code, 0, await rig.screen(tab.id))
   assert.equal(git(remote, 'ls-tree', '--name-only', ws.branch).trim().split('\n').includes('x.txt'), true)
   assert.equal(git(remote, 'ls-tree', ws.branch, 'sub'), '')
-  assert.deepEqual(readdirSync(join(rig.home, '.laki-host', readdirSync(join(rig.home, '.laki-host'))[0], 'turns')).sort(), [`${ws.id}.index`, `${ws.id}.ship`]) // Laki's indexes, in its folder there
+  const turns = () => readdirSync(join(rig.home, '.laki-host', readdirSync(join(rig.home, '.laki-host'))[0], 'turns')).sort().join(' ')
+  await until(() => turns() === `${ws.id}.index ${ws.id}.ship`, `Laki's indexes, in its folder there (the PR's mark gone after its scan): ${turns()}`)
   assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), new RegExp(`^gh pr create --fill --head ${ws.branch}$`, 'm')) // no --base: origin's main was never fetched
   assert.ok(!existsSync(ran), 'its config ran')
 })

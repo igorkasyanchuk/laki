@@ -301,7 +301,7 @@ test('scheduled tasks: the same workspace each run (its first run makes it), Con
   await rig.rpc('wsRm', { id: first.ws })
   const [remade] = await Promise.all([rig.rpc('scheduleRun', { id: s.id }), rig.rpc('scheduleSet', { id: s.id, prompt: 'nightly too' })])
   assert.equal(remade.ok, true, remade.what)
-  assert.notEqual(remade.ws, first.ws)
+  assert.match(remade.what, /^started in a new workspace/) // its id may be the old one's: the branch went with it (merged)
   assert.equal((await rig.rpc('state')).schedules[0].sameWs, remade.ws)
   // another where drops it, and Start fresh with it
   const moved = await rig.rpc('scheduleSet', { id: s.id, ws: 'new', fresh: false })

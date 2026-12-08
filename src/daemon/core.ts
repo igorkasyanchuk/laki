@@ -2841,7 +2841,7 @@ export async function tabMode(p: { tab?: unknown; mode?: unknown }) {
 // what's typed in a tab's Reader box and not sent: read (no text), or kept (debounced by the Reader), through restarts,
 // a closed tab (closeTab, tabReopen) and an archive; deleted with its tab. Yours alone: no agent reads or sets it
 export const DRAFT_MAX = 100_000
-export const wsOut = ({ secretOk: _, busy: _b, ...w }: Workspace) => ({ ...w, closed: w.closed?.map(({ draft: _, ...c }) => c) }) // a workspace as anyone is told of it: closed tabs' drafts and Ship's Not a secret hashes stay here
+export const wsOut = ({ secretOk: _, busy: _b, madeBranch: _m, ...w }: Workspace) => ({ ...w, closed: w.closed?.map(({ draft: _, ...c }) => c) }) // a workspace as anyone is told of it: closed tabs' drafts and Ship's Not a secret hashes stay here
 export function tabDraft(p: { tab?: unknown; text?: unknown }) {
   const t = findTab(String(p.tab ?? ''))
   if (p.text === undefined) return { text: t.draft ?? '' }
