@@ -87,6 +87,24 @@ test('no more any in src than test/any-baseline.txt', () => {
   assert.ok(n <= base, `${n} ": any" or "as any" in src, the baseline ${base}: remove the any you added (a real type, unknown, a narrower one), or raise test/any-baseline.txt to ${n} on purpose in the same commit`)
 })
 
+// E2: empty catches in the renderer ('.catch(() => {})', any spacing), held to test/quiet-catch-baseline.txt both ways:
+// a click's refusal shown nowhere is a bug; a background call's says why in a comment
+test('no more empty catches in the renderer than test/quiet-catch-baseline.txt', () => {
+  const src = new URL('../src/renderer/src/', import.meta.url).pathname
+  let n = 0
+  const walk = (d: string) => {
+    for (const f of readdirSync(d)) {
+      const p = join(d, f)
+      if (statSync(p).isDirectory()) walk(p)
+      else if (/\.tsx?$/.test(f)) n += readFileSync(p, 'utf8').match(/\.catch\(\s*\(\s*\)\s*=>\s*\{\s*\}\s*\)/g)?.length ?? 0
+    }
+  }
+  walk(src)
+  const base = Number(read('test/quiet-catch-baseline.txt').trim())
+  assert.ok(n <= base, `${n} empty catches in src/renderer/src, the baseline ${base}: a new empty catch in the renderer: tell the user (toast the error) or, for a background call, say why in a comment and raise test/quiet-catch-baseline.txt in the same commit`)
+  assert.ok(n >= base, `${n} empty catches in src/renderer/src, the baseline ${base}: fewer, good: lower test/quiet-catch-baseline.txt to ${n} in the same commit`)
+})
+
 // T14: the api table's handlers whose params are typed ((p: In<typeof fn>), or a shape of their own): their calls get
 // params and results checked. Never fewer than this floor (raise it as more are typed; lower it only on purpose)
 const TYPED_MIN = 453

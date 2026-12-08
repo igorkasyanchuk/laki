@@ -12,7 +12,7 @@ from it (limits, hooks).
 npm install                       # on Node 26.13.1 (.tool-versions: asdf); package.json's engines stay >=22.12
 npm run typecheck                 # tsc --noEmit
 npm run check                     # typecheck, then test:fast (~9 s): before a commit that touches src/; `npm run dmg` runs it first
-npm test                          # the build first (pretest, 2 s: the rig's daemon, CLI and hooks are out/main's, a third of the CPU; LAKI_TEST_SRC=1: from source), then node:test, every file, 4 at a time, the longest first (scripts/test-run.ts: node:test's run(), which keeps the order scripts/test-order.ts gives: no history first, then by median; node --test sorts by name): ~8 min on an 8-core Mac (460 s on 19 Nov 2026; from source on Node 23: 14 min), more beside other heavy work (it's CPU-bound on the 4 performance cores; 6 at a time was no quicker); cap a background run at 20 min
+npm test                          # the build first (pretest, 2 s: the rig's daemon, CLI and hooks are out/main's, a third of the CPU; LAKI_TEST_SRC=1: from source), then node:test, every file, 4 at a time, the longest first (scripts/test-run.ts: node:test's run(), which keeps the order scripts/test-order.ts gives: no history first, then by median; node --test sorts by name): ~8 min on an 8-core Mac (460 s on 19 Nov 2026), more beside other heavy work (CPU-bound: 6 at a time was no quicker); cap a background run at 20 min
 npm run test:release              # npm test, then each file that failed run once more alone: flaky ones pass, twice fails (scripts/test-rerun.ts; release.sh's)
 npm run test:one -- test/pr.test.ts   # only the files named; one test: -- --test-name-pattern='<words>' test/pr.test.ts
 npm run test:fast                 # the files that start no daemon (never call fresh()): ~7 s
@@ -44,9 +44,8 @@ npm run dev                       # Electron + renderer dev server on :5199
   windows) fail quietly or fall back. The AppImage's starter is AppImage's static type2 runtime
   (`build.toolsets.appimage`, electron-builder's `1.0.3`): no libfuse2, and on arm64 no `libz.so` (the old toolset's
   wanted both; Ubuntu has neither by default). Tried on Ubuntu 24.04 arm64 (a live session) with `--no-sandbox`.
-- The maintainer's own daemon may be running with real agents in it, in `~/.laki` or `~/.laki-electron` (from when
-  the app was called Laki Electron; `dataDir` in `src/shared/conn.ts` keeps an existing one). Never stop it and never
-  point tests at it.
+- The maintainer's daemon may run, real agents in it, in `~/.laki` or `~/.laki-electron` (an old name; `dataDir`
+  in `src/shared/conn.ts` keeps one): never stop it, never point tests at it.
 - Releasing: `docs/release.md` (checks, both builds, `scripts/pack-smoke.sh` once before each release);
   `scripts/release.sh` (`npm run release`, `docs/manual-release.md`) does all of it for macOS arm64/x64 and Linux
   arm64/x64 (Docker), signed and notarized when a Developer ID is in the Keychain (`--adhoc` otherwise), into
@@ -90,7 +89,7 @@ browser elsewhere ─ cloudflared ─ GET / ───▶   the built renderer (r
 
 ## Where the details are
 
-This file is the map. How each part works, and why it's so, is in `docs/dev/` (moved there word for word); read the one
+This file is the map. How each part works, and why it's so, is in `docs/dev/`; read the one
 for the part you change, and keep it up to date with the change.
 
 - [docs/dev/api.md](docs/dev/api.md): the daemon's API (`src/daemon/main.ts` `api`): each method over `/rpc` and the
@@ -137,7 +136,7 @@ for the part you change, and keep it up to date with the change.
 
 - **Keep it small.** Use node's stdlib plus the existing deps (Electron, node-pty, xterm and its addons,
   React, mermaid and KaTeX: the user's call, loaded only for a diagram or a formula; BlockNote, Mantine, React Flow and html-to-image: the user's
-  call, for specs, loaded only with the Specs page); no new dependencies. Fonts are bundled (`fonts/`: OFL, Hack MIT; each in `NOTICE.md`), never loaded from the web. Mark deliberate shortcuts with a `ponytail:` comment naming the limit; `npm run debt` lists them all by file (`--json` for tools, scripts/debt.ts; `--old`: by age, oldest first, the security files' marked, and `npm run dmg` prints the three oldest of those). Type holes are counted too: `test/docs.test.ts` (in test:fast) holds `: any` and `as any` in src to `test/any-baseline.txt`; remove the `any`, or raise the baseline on purpose in the same commit. No line in src/daemon, src/main or src/renderer/src is over 1,000 characters (`test/docs.test.ts`): break one between items, or a string with a line continuation (a backslash and a newline), so the build stays the same.
+  call, for specs, loaded only with the Specs page); no new dependencies. Fonts are bundled (`fonts/`: OFL, Hack MIT; each in `NOTICE.md`), never loaded from the web. Mark deliberate shortcuts with a `ponytail:` comment naming the limit; `npm run debt` lists them all by file (`--json` for tools, scripts/debt.ts; `--old`: by age, oldest first, the security files' marked, and `npm run dmg` prints the three oldest of those). Type holes are counted too: `test/docs.test.ts` (in test:fast) holds `: any` and `as any` in src to `test/any-baseline.txt`; remove the `any`, or raise the baseline on purpose in the same commit; so are the renderer's empty `.catch(() => {})` (`test/quiet-catch-baseline.txt`, both ways): toast a click's failure, say why for a background one. No line in src/daemon, src/main or src/renderer/src is over 1,000 characters (`test/docs.test.ts`): break one between items, or a string with a line continuation (a backslash and a newline), so the build stays the same.
 - **Never write** `~/.claude/settings.json` or `~/.codex/*`. Agents get settings and notify through
   flags only.
 - **The daemon only listens on 127.0.0.1**, behind the token and the Origin check. Keep both on any new
