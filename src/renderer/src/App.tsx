@@ -427,7 +427,7 @@ export function App() {
   const group = groups.find(g => tabsOf(g).includes(tab?.id ?? '')) ?? null
   const visible = tabsOf(group)
 
-  useEffect(() => void localStorage.setItem('laki.ws', JSON.stringify(ws?.id ?? null)), [ws?.id])
+  useEffect(() => void (localStorage.setItem('laki.ws', JSON.stringify(ws?.id ?? null)), ws?.pr && api.call('prRefresh', { ws: ws.id }).catch(() => {})), [ws?.id]) // its PR asked now (pr.ts prScanWs)
   // the selected workspace's row in sight, however it was picked (a bubble, a notification, ⌘J, a link): a list scrolled
   // away from it comes back to it, once (a folded one as it unfolds); one in sight doesn't move
   // scrollAsk: from outside the window (a bubble, a notification), the one selected already too

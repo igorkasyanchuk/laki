@@ -168,6 +168,26 @@ test('a re-run check counts by its newest run (a queued one is the newest), prRe
   assert.deepEqual(now.list.map((c: any) => `${c.name} ${c.state}`), ['test pass', 'lint pending'])
 })
 
+test('the workspace you pick: its PR asked at once, a quiet one too, not again within a moment of its last scan', async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_PICK_MS: '1500', LAKI_PR_SCAN_MS: '600000' } }) // no timer's scan meanwhile
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const pr = (number: number, conclusion: string) => writeFileSync(join(gh, 'pr.json'), JSON.stringify({ number, state: 'OPEN', url: `https://example.invalid/pr/${number}`, headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion }] }))
+  pr(8, 'FAILURE')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const prOf = async () => (await rig.rpc('state')).workspaces.find((w: { id: string }) => w.id === ws.id).pr
+  await until(async () => (await prOf())?.checks === 'fail', 'PR scanned')
+  await rig.rpc('prRefresh') // the same again: quiet now, the timer's scans skip it
+  pr(8, 'SUCCESS')
+  assert.deepEqual(await rig.rpc('prRefresh', { ws: ws.id }), { scanned: false }, 'just scanned')
+  await new Promise(r => setTimeout(r, 1600))
+  assert.deepEqual(await rig.rpc('prRefresh', { ws: ws.id }), { scanned: true })
+  assert.equal((await prOf()).checks, 'pass')
+  const local = (await rig.rpc('state')).workspaces.find((w: { kind: string }) => w.kind === 'local')
+  if (local) assert.deepEqual(await rig.rpc('prRefresh', { ws: local.id }), { scanned: false }, 'no PR: not asked')
+})
+
 test("gh failing (a rate limit, the network) keeps the PR shown; only gh's none drops it", async t => {
   const rig = await world(t)
   const gh = rig.env.FAKE_GH

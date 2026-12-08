@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The workspace you pick has its PR status asked at once, not at the next check
 - The menu bar's Inbox: *Allow N safe* answers the plain permission asks at once (never a risky or an always-allow one), and a *Filter* with four cards or more
 - Settings › Voice › *Sounds*: a soft chime as Fn or the talk key starts listening and a tick as it sends; never in Quiet
 - A shared MCP server's row in Settings shows whether it runs, its calls and failed ones, with *Restart*; one with no call in 30 minutes stops until the next

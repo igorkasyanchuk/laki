@@ -218,7 +218,10 @@
   minutes; until its reset, logged with Laki's own gh calls); a turn's end, a branch move and `prRefresh` ask at once.
   Every gh of Laki's is counted by kind (core.ts `ghCount`: `exec`'s, codespace.ts', `ghCard`'s; `ghSaid`), its log
   says the hour's each hour (`ghHour`). `LAKI_PR_BG=1` makes the tests' fast timer scan as the timer does (bg).
-  `prRefresh` (the status bar PR's right click, a workspace's *Refresh PR status*) is `scanPRs` now.
+  `prRefresh` (the status bar PR's right click, a workspace's *Refresh PR status*) is `scanPRs` now. `prRefresh { ws }`
+  (`prScanWs`; App asks it as you pick a workspace with a PR) is that one's scan at once, out of the timer's turn and
+  its quiet wait, unless it was scanned within `PICK_FRESH` (15 s; `LAKI_PR_PICK_MS` in tests); `scanOne` keeps one scan
+  per workspace at a time (the timer's and a pick's share it), so `autoPR` never sends twice.
   Stuck (#3, `stuckOf`; an open PR, not a draft): a check running past `settings.prStuckChecks` hours (`PR_STUCK_CHECKS`,
   2; its `startedAt`; the longest running) is `PR.stuck` `{ kind: 'checks', since, check, url }`, else a review asked
   for (`reviewRequests`, as `PR.asked`: users' logins) with no answer past `prStuckReview` hours (`PR_STUCK_REVIEW`, 24)

@@ -347,7 +347,7 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
   const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id) ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()
   if (quietAt.size > 500) quietAt.clear() // ponytail: archived ones' too; a clear costs each one scan
-  prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : Promise.all(scanned.map(scanPR)))).then(() => {
+  prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : Promise.all(scanned.map(scanOne)))).then(() => {
     prScan = null
     for (const q of state.mergeQueues ?? []) if (queueOn(q)) void queueStep(q.project) // each running queue's next step, on what this scan saw
     const again = prAgain
@@ -355,6 +355,21 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
     if (again) return scanPRs(false, again === true ? undefined : again)
   })
   return prScan
+}
+
+// one workspace's scan at a time: the timer's scan and a pick's (prScanWs) share the one running, so autoPR never sends twice
+const scanning = new Map<string, Promise<void>>()
+const scannedAt = new Map<string, number>()
+const scanOne = (ws: Workspace) => scanning.get(ws.id) ?? (p => (scanning.set(ws.id, p), p))(scanPR(ws).finally(() => (scanning.delete(ws.id), scannedAt.set(ws.id, Date.now()))))
+// the workspace you pick in the app (prRefresh { ws }): its PR asked now, out of the timer's turn and its quiet wait,
+// unless it was within PICK_FRESH. ponytail: the quota isn't asked, one gh call per pick
+const PICK_FRESH = Number(process.env.LAKI_PR_PICK_MS) || 15000 // tests: shorter
+export async function prScanWs(id: string) {
+  const ws = findWs(id)
+  const now = Date.now()
+  if (safeOn() || !(prs.has(ws.id) || ws.prUrl) || ws.archived || projectArchived(ws.project) || away(ws) || !(ws.host || existsSync(ws.path)) || now - (scannedAt.get(ws.id) ?? 0) < PICK_FRESH) return { scanned: false }
+  await scanOne(ws)
+  return { scanned: true }
 }
 
 // who approved and who asked for changes: each one's last say (a comment review after an approval keeps it; a

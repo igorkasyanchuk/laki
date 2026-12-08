@@ -208,6 +208,7 @@ const OPEN_NAMES: Record<string, string> = {
   resize: "the connection's own size of a tab it attached",
   detach: "the connection's own attach of a tab",
   widgetTools: "the extensions' tools a workspace's agents get: names, no data",
+  prRefresh: "a workspace's PR asked again now (as every one already is): nothing returned but whether it was",
 }
 test("S5: OPEN handlers that name a workspace or a tab are justified (OPEN_NAMES) or in FROM or CALLER", () => {
   const src = read('src/daemon/main.ts')

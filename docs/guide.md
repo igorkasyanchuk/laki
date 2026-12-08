@@ -1529,7 +1529,7 @@ knew in less context. The chat you were in stays as it was.
 **PRs.** Laki finds the PR of each workspace's branch with `gh` (logged in) every minute (Settings › *Pull requests*:
 1 to 30 minutes), and a couple of seconds after an agent's turn ends (its workspace's, at most every 20 seconds), so a
 PR the agent just opened shows up at once. A quiet PR (open, no check running) is asked every 5 minutes (*Check a
-quiet PR every*: 1 to 30): how soon the sidebar sees it merged, closed or reviewed. A branch with no PR yet is asked every 5 minutes. When GitHub turns `gh`
+quiet PR every*: 1 to 30): how soon the sidebar sees it merged, closed or reviewed. The workspace you pick has its PR asked at once. A branch with no PR yet is asked every 5 minutes. When GitHub turns `gh`
 away (its hourly rate limit, the network), each row keeps the PR it had, and Laki pauses its checks for 5 minutes. If an
 agent switches the workspace to another branch, Laki follows it (the status bar and the
 PR are that branch's). Hover a switch for what it does, how often it checks and how many tries it gets.
