@@ -27,3 +27,12 @@ and tried again a week on, thrown only to `gitTidy` (*Tidy now*: the user's, AGE
 Disk page's project row, `DiskUsage.projects[].git`): the git dir's `du`, `git count-objects -v`'s `count` (loose) and
 `packs`, `tidied`; `laki doctor` says each project over `LOOSE_MANY` (20,000) loose objects (`gitLoose`: count-objects
 alone; core's `gitTidyMod.loose`, main.ts sets it: core doesn't import gitTidy.ts).
+
+Branches (`branchTidy.ts`): `wsRm` (core) ends with `branchGone` unless the trash kept the workspace (`state.wsTrash` has
+its id; wsTrash.ts `drop` calls it as a record goes for good, not `untrash`'s): a worktree's branch Laki made
+(`ws.madeBranch`, set by wsNew's `-b`; one from before by the prefix rule: its project's own prefix or Settings',
+`laki/` unset; never an imported one's), on this Mac, merged (`merge-base --is-ancestor` into its base, or its PR
+merged), checked out in no worktree: `git branch -d`, a refusal logged and the branch left. `branchTidy` (the user's:
+Disk's *Clean up merged…*): per local project, `git branch --merged` into the checkout's HEAD and `origin/HEAD`, less
+the branches of its workspaces (archived ones too) and of the trash's records and any checked out, kept to the prefix
+rule (each with its rule); not dry, those (or `only`'s) deleted with `git branch -d`, `{ list, gone, kept }`.

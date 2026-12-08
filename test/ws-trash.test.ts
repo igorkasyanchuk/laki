@@ -139,3 +139,65 @@ test("trash: Restore keeps a tab's model, mode, queue and draft; its queue comes
   await new Promise(r => setTimeout(r, 500))
   assert.deepEqual((await rig.rpc('state')).tabs.find((x: any) => x.id === t2.id).queue, ['next one', 'then this'], 'held: not sent as it woke')
 })
+
+// branchTidy.ts: a merged branch Laki made goes with its workspace once that's gone for good (git branch -d); one with
+// work of its own, checked out elsewhere, or kept by the trash stays (the trash's goes as its record does)
+test('branches: a merged one Laki made goes with its workspace; unmerged, checked out elsewhere, or in the trash it stays', async t => {
+  const rig = await world(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, ...a], { env: rig.env, encoding: 'utf8' }).trim()
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const made = async (name: string, merge: boolean) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name })
+    writeFileSync(join(ws.path, `${name}.txt`), `${name}\n`)
+    g(ws.path, 'add', '-A')
+    g(ws.path, 'commit', '-qm', name)
+    if (merge) g(rig.repo, 'merge', '-q', '--no-ff', '-m', `merge ${name}`, ws.branch)
+    return ws
+  }
+  const head = (b: string) => hasRef(rig.repo, `refs/heads/${b}`)
+  const merged = await made('merged', true)
+  assert.equal(g(rig.repo, 'branch', '--show-current'), merged.base, 'merged into its base')
+  assert.equal((await rig.rpc('wsRm', { id: merged.id }))?.trashed, undefined)
+  assert.ok(!head(merged.branch), 'its branch went: Laki made it and its base has it')
+  await rig.rpc('settingsSet', { wsTrashDays: 0 }) // the trash off: its unpushed commit isn't kept there
+  const mine = await made('mine', false)
+  await rig.rpc('wsRm', { id: mine.id })
+  assert.ok(head(mine.branch), 'work of its own: kept (git branch -d would refuse it)')
+  const there = await made('there', true)
+  const elsewhere = join(rig.repo, '..', 'elsewhere')
+  g(rig.repo, 'worktree', 'add', '-q', '-f', elsewhere, there.branch)
+  await rig.rpc('wsRm', { id: there.id })
+  assert.ok(head(there.branch), 'checked out in another worktree: kept')
+  g(rig.repo, 'worktree', 'remove', '--force', elsewhere)
+  await rig.rpc('settingsSet', { wsTrashDays: 30 })
+  const kept = await made('kept', true)
+  writeFileSync(join(kept.path, 'draft.txt'), 'only here\n')
+  assert.equal((await rig.rpc('wsRm', { id: kept.id }))?.trashed, true)
+  assert.ok(head(kept.branch), 'in the trash: kept, Restore puts it back on it')
+  await rig.rpc('wsTrashTidy', { now: Date.now() + 31 * 86400e3 })
+  assert.ok(!head(kept.branch), 'gone for good past its days: its branch too')
+  assert.match(rig.out, new RegExp(`its branch ${merged.branch} deleted \\(merged into ${merged.base}; made by its workspace\\)`))
+})
+
+test("branches: Clean up merged… lists Laki's merged branches with no workspace, each with its rule; deletes them only", async t => {
+  const rig = await world(t)
+  const g = (...a: string[]) => execFileSync('git', ['-C', rig.repo, ...a], { env: rig.env, encoding: 'utf8' }).trim()
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'live' }) // merged (nothing on it yet), but a workspace's
+  const base = g('branch', '--show-current')
+  g('branch', 'laki/old', base)
+  g('branch', 'feature', base) // merged, but not Laki's
+  g('checkout', '-q', '-b', 'laki/wip')
+  writeFileSync(join(rig.repo, 'wip.txt'), 'wip\n')
+  g('add', '-A')
+  g('commit', '-qm', 'wip') // Laki's, unmerged
+  g('checkout', '-q', base)
+  const { list } = await rig.rpc('branchTidy', { dry: true })
+  assert.deepEqual(list, [{ project: p.id, branch: 'laki/old', rule: "starts with laki/ (Settings' prefix)" }])
+  const tab = (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).id
+  await assert.rejects(rig.rpc('branchTidy', { dry: false, from: { ws: ws.id, tab } }), /it's the user's/)
+  const r = await rig.rpc('branchTidy', { dry: false, only: list })
+  assert.deepEqual(r.gone.map((b: any) => b.branch), ['laki/old'])
+  assert.deepEqual(g('branch', '--format=%(refname:short)').split('\n').sort(), [base, 'feature', ws.branch, 'laki/wip'].sort())
+  assert.deepEqual((await rig.rpc('branchTidy', { dry: true })).list, [])
+})

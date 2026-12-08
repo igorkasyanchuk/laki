@@ -48,6 +48,8 @@ import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersi
 import { redact, transcriptOf } from './share.ts'
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
+import { branchGone } from './branchTidy.ts'
+import { busyLoad, worked } from './worked.ts'
 import { envRestore, envRetry, envScrub, envUnread } from './envKeys.ts'
 import { keysHeld, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
 import * as screensMod from './screens.ts'
@@ -1178,29 +1180,6 @@ function whenDone(agents: boolean) {
   }, doneWait())
   doneSoon = { act, at: Date.now() + doneWait(), timer }
   changed()
-}
-
-// when each workspace's agents worked (the last 50 stretches): comments under your name made then are the agent's.
-// The last one is kept on the workspace (ws.busy, saved as it opens and closes; load() reads it back, one still open
-// closed at the last save), so a comment the agent left just before a restart doesn't start a review round.
-// ponytail: only the last stretch outlives a restart; older ones' comments were seen (fix.mine) before it, unless Laki was down then
-const busy = new Map<string, { from: number; to?: number }[]>()
-function worked(ws: string, on: boolean) {
-  const w = busy.get(ws) ?? []
-  const open = w.length > 0 && w.at(-1)!.to === undefined
-  if (on && !open) busy.set(ws, [...w.slice(-49), { from: Date.now() }])
-  else if (!on && open) w.at(-1)!.to = Date.now()
-  else return
-  const x = state.workspaces.find(x => x.id === ws)
-  if (x) (x.busy = { ...busy.get(ws)!.at(-1)! }), save()
-}
-const busyLoad = (savedAt: number) => {
-  for (const w of state.workspaces) if (w.busy) busy.set(w.id, [{ from: w.busy.from, to: (w.busy.to ??= savedAt) }])
-}
-const SKEW = Number(process.env.LAKI_PR_SKEW_MS) || 10_000 // GitHub's clock and ours, and a gh call that ends as a permission prompt's wait does (tests' knob)
-export const agentSaid = (ws: string, at: string) => {
-  const t = Date.parse(at)
-  return (busy.get(ws) ?? []).some(b => t >= b.from - SKEW && t <= (b.to ?? Infinity) + SKEW)
 }
 
 // tabs: every pane on screen; tab: the focused one (older clients send only that)
@@ -3229,7 +3208,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
       // a base you have no branch of (a release branch): origin's, for the diff
       if (!(await has(`refs/heads/${base}`)) && (await has(`refs/remotes/origin/${base}`))) base = `origin/${base}`
     }
-    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr && { prUrl: pr.url }), ...((pr?.isCrossRepository || o.fork) && { fork: true }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
+    ws = { id, project: proj.id, path, ...(proj.host && { host: proj.host }), branch, base, kind: 'worktree', port: allocPort(), created: Date.now(), ...(pr ? { prUrl: pr.url } : { madeBranch: true }), ...((pr?.isCrossRepository || o.fork) && { fork: true }), ...(!want && { untitled: true }) } // untitled: ws-<tail>, named by its first prompt
     if (nonLatin(words)) {
       // named in Cyrillic (or another script): the sidebar shows it as written, its id and branch transliterated
       const shown = o.name?.trim() ? Array.from(o.name.trim()).slice(0, 60).join('') : taskTitle(o.prompt ?? '')
@@ -3589,16 +3568,19 @@ export function dropWs(ws: Workspace) {
   agentLogDrop(ws.id) // what its agents did (agentLog.ts)
 }
 
-// wsRm kills its tabs, runs teardown and removes the worktree; the branch stays.
+// wsRm kills its tabs, runs teardown and removes the worktree; its branch goes too when Laki made it and it's merged
+// (branchTidy.ts), unless the trash keeps the workspace (wsTrash.ts: its record goes later, and the branch then)
 export async function wsRm(ref: string, o: { dropArtifacts?: boolean } = {}) { // dropArtifacts (C5): Also delete its artifacts
   const ws = findWs(ref)
   // first: one left there is billed (a failure leaves the workspace, to try again); '': none for dropWs to delete
   if (ws.codespace) await cs.remove(ws.codespace).then(() => (ws.codespace = ''))
+  const prMerged = prs.get(ws.id)?.state === 'MERGED' // dropWs forgets it
   await teardown(ws)
   dropWs(ws)
   rmStorage(ws, o.dropArtifacts === true)
   save()
   changed()
+  if (!state.wsTrash?.some(r => r.id === ws.id && r.project === ws.project)) await branchGone(ws, { prMerged })
 }
 // what deleting a worktree workspace takes with it, for the app's question: its uncommitted paths (the folder goes), its
 // commits not in the base and, of those, the ones on no remote (the branch keeps them); a git that fails, or a local one,

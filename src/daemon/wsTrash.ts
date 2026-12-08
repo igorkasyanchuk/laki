@@ -16,6 +16,7 @@ import { HOME_ACCOUNT, isAgent, type Tab, TRASH_FAILED, type TrashedTab, WS_TRAS
 import { accountNamed, homeDir } from './accounts.ts'
 import { allocPort, changed, copyIncludes, dormant, findProject, git, hasRef, log, presetNamed, queued, save, state, uniqueWsId, worktreeAdd, wsLog, wsPeek } from './core.ts'
 import { archiveBack, archivedRef, archiveKeep } from './files.ts'
+import { branchGone } from './branchTidy.ts'
 import { asleep } from './resources.ts'
 import { transcriptOf } from './share.ts'
 
@@ -65,7 +66,7 @@ export async function trashKeep(ws: Workspace, o: { allowLose?: boolean } = {}):
 const kept = (t: Tab) => ({ ...(t.model && { model: t.model }), ...(t.effort && { effort: t.effort }), ...(t.perm !== undefined && { perm: t.perm }), ...(t.sandbox !== undefined && { sandbox: t.sandbox }), ...(t.fast !== undefined && { fast: t.fast }), ...(t.queue?.length && { queue: [...t.queue] }), ...(t.draft && { draft: t.draft }) })
 
 // a delete that failed after trashKeep (its worktree still there): its record and ref go again
-export const untrash = (id: string) => (r => r && drop([r]))(state.wsTrash?.find(x => x.id === id))
+export const untrash = (id: string) => (r => r && drop([r], false))(state.wsTrash?.find(x => x.id === id))
 
 export const wsTrashList = () => [...(state.wsTrash ?? [])].sort((a, b) => b.deletedAt - a.deletedAt)
 const recOf = (id: unknown) => {
@@ -113,12 +114,14 @@ export async function wsTrashRm(o: { id?: string; all?: boolean }) {
   await drop(gone)
   return gone.length
 }
-async function drop(gone: WsTrashed[]) {
+// forGood: the workspace gone for good now (past its days, deleted here): its branch too, merged and Laki's (branchTidy.ts)
+async function drop(gone: WsTrashed[], forGood = true) {
   if (!gone.length) return
   state.wsTrash = state.wsTrash?.filter(x => !gone.includes(x))
   for (const r of gone) {
     const repo = state.projects.find(p => p.id === r.project)?.path
     if (repo && existsSync(repo)) await repoGit(repo, ['update-ref', '-d', trashRef(r.id)]).catch(() => {})
+    if (forGood && !state.workspaces.some(w => w.project === r.project && w.branch === r.branch)) await branchGone({ id: r.id, project: r.project, branch: r.branch, base: r.base, kind: 'worktree' })
   }
   save()
   changed()

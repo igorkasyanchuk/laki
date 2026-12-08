@@ -139,6 +139,7 @@ export const GATES: Record<string, Gate> = {
   device: { who: 'from', agent: 'own', remote: 'no' }, // remote no: an app's window. An agent's look at other apps' windows: asked, none sandboxed or in Recording mode (main.ts windowAsk, boxNo)
   diagnostics: { who: 'from', agent: { no: 'read the diagnostics (they hold the logs)' }, remote: 'no' },
   diff: { who: 'from', agent: 'own', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: 'ws' } },
+  branchTidy: { who: 'from', agent: { no: "delete Laki's merged branches (the user does, in Settings › Resources)" }, remote: 'no' },
   diskTidy: { who: 'from', agent: { no: 'delete kept turns, storage folders or archives (the user does, in Settings › Resources)' }, remote: 'no' },
   diskUsage: { who: 'from', agent: { no: "read what takes room on the user's disk (Settings › Resources)" }, remote: 'answer', read: true },
   dndSet: { who: 'from', agent: { no: "silence the user's notifications (Do not disturb is theirs)" }, remote: 'full', telegram: 'answer' },

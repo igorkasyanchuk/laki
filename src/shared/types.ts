@@ -449,6 +449,7 @@ export type Workspace = {
   mcp?: Record<string, boolean> // #6: its MCP servers on or off over the default (daemon/wsTools.ts)
   skillsOff?: string[] // #6: skills its agents don't get
   suspended?: boolean // #7: its project's Suspend script ran as its agents slept; Resume runs as one wakes (after a restart too)
+  madeBranch?: true // its branch made by Laki (wsNew's -b, not a PR's checkout): deleted with it once merged (branchTidy.ts)
   imported?: boolean // a worktree made outside Laki (worktreeImport): a delete or archive leaves its folder to git worktree remove
   notesAt?: number // its Review tab's comments changed by the daemon (a sent one's turn ended: core.ts reviewNotesTurn): an open Review tab reads them again
   setupWait?: boolean // made while its project's .laki.json wasn't trusted: its copy and setup run as you trust it
@@ -1712,6 +1713,8 @@ export type GitTidied = { at: number; skipped?: string; failed?: string }
 export type GitFacts = { bytes?: number; loose: number; packs: number; tidied?: GitTidied }
 export type DiskUsage = { at: number; free?: number; backup?: { tm: boolean; spotlight: boolean } /* worktrees out of Time Machine, Spotlight (backup.ts) */; projects: { id: string; name: string; bytes: number; workspaces: DiskWs[]; git?: GitFacts }[] }
 export type DiskTidyWhat = 'turns' | 'storage' | 'archives'
+// Settings › Resources › Disk's Clean up merged… (daemon/branchTidy.ts): a branch of Laki's with no workspace, merged; rule: why it's Laki's
+export type MergedBranch = { project: string; branch: string; rule: string }
 // Ship's secret check (core.ts shipSecrets): a token-shaped string in a line it would commit: masked, never itself; hash
 // names it for "Not a secret" (ship's allowSecrets, remembered for that workspace)
 export type SecretFound = { file: string; line: number; kind: string; masked: string; hash: string }
@@ -1884,7 +1887,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 276
+export const API = 277
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 
 // the agent browser's open, click or fill (main's browse): what it caused. nav: the page it moved to; errors: the

@@ -98,6 +98,7 @@ import { wsFlowDraft } from './flowDraft.ts'
 import { voiceLocalFind } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
 import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy } from './wsTrash.ts'
+import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, AGENT_SETTINGS_OK, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_KEYS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
 import * as clientsMod from './clients.ts'
 clockSet(inRig()) // a test's daemon: LAKI_NOW, its clock (shared/clock.ts), before any tick reads it
@@ -677,6 +678,7 @@ const api = {
   wsSpend: (p: In<typeof metersMod.wsSpend>) => metersMod.wsSpend(p), // where a workspace's tokens went (shared/spend.ts): the user's; an agent's for its own workspace (agentNo)
   diskUsage: (p: { again?: unknown; from?: unknown } = {}) => resourcesMod.diskUsage({ again: p?.again === true }), // Settings › Resources › Disk, laki doctor --disk (kept 10 minutes)
   diskTidy: (p: In<typeof resourcesMod.diskTidy>) => resourcesMod.diskTidy(p ?? {}), // its three ways to make room; dry: what would go
+  branchTidy: ({ from: _, ...p }: In<typeof branchTidy> & { from?: unknown }) => branchTidy(p), // Settings › Resources › Disk: Laki's merged branches with no workspace; dry: the list
   gitTidy: ({ from: _, ...p }: In<typeof gitTidyMod.gitTidy>) => gitTidyMod.gitTidy({ project: p.project, asked: true }), // B8: Tidy now (the Disk page): the user's
   gitTidyTick: (p: { now?: number }) => gitTidyMod.gitTidyTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // weekly per project; tests move the clock
   ticketMint: (p: In<typeof ticketMint>) => ticketMint(p), // Touch ID's (shared/confirm.ts): main's own process only, after the prompt (call())

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A deleted workspace takes its branch with it once it's merged (never one with work of its own); Settings › Resources › Disk lists the merged branches left from before, *Clean up merged…*
 - Webhooks: a new *Anything else* hook is *Signed only* unless you untick it, with a ready `curl` example that signs a request; an unsigned one says its key goes in every request
 
 ## 0.84.0 · Dec 8, 2026

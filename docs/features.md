@@ -33,7 +33,7 @@ short version.
 - **Hook health**: when an agent's hooks don't reach Laki, its tab says so (asks and finishes then come from its screen
   only) with the likely cause, such as `"disableAllHooks": true` in a settings file; Settings › Agents & profiles shows
   each agent's last hook.
-- **Tidy on its own**: worktrees nobody touched for 3 to 30 days archived with Undo (off by default), never one with unsaved work or anything running. A deleted worktree with uncommitted files or unpushed commits keeps them 30 days: *Undo* on the delete, *Restore* in Settings › Resources › Deleted workspaces.
+- **Tidy on its own**: worktrees nobody touched for 3 to 30 days archived with Undo (off by default), never one with unsaved work or anything running. A deleted worktree with uncommitted files or unpushed commits keeps them 30 days: *Undo* on the delete, *Restore* in Settings › Resources › Deleted workspaces. A deleted workspace's branch goes too once it's merged (`git branch -d`, never one with work of its own or checked out elsewhere), and Settings › Resources › Disk's *Clean up merged…* lists Laki's merged branches left from before, to delete on OK.
 - **Race**: one prompt to several agents, a worktree each; compare them side by side and keep the best.
 - **Message several workspaces**: pick rows in the sidebar (⌘-click, ⇧-click), then *Message them*: one follow-up to
   each one's agent, each with its status and an ✕; the ones that fail stay with why. `laki send --to ws1,ws2 "…"` too.

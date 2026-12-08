@@ -1,6 +1,6 @@
 // Settings › Resources: Laki and each tab by memory and CPU, with their processes, and when idle agents sleep.
 // Settings.tsx re-exports it.
-import { DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type GitTidied, type KeptArts, type ProcUse, type Resources, SLEEP_AFTER, type TabView } from '../../shared/types'
+import { DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type MergedBranch, type GitTidied, type KeptArts, type ProcUse, type Resources, SLEEP_AFTER, type TabView } from '../../shared/types'
 import { type ReactNode, useEffect, useState } from 'react'
 import { BUDGET_DEFAULT } from '../../shared/browserBudget'
 import { Icon, Switch, act, ask } from './ui'
@@ -25,6 +25,7 @@ export type ResourcesApi = {
   kept?: KeptApi // C5: Artifacts of deleted workspaces
   trash?: TrashApi // Deleted workspaces (wsTrash.ts)
   gitNow?: (project: string) => Promise<unknown> // B8: a project's git tidied now (gitTidy)
+  branches?: (only?: { project: string; branch: string }[]) => Promise<{ list: MergedBranch[]; gone?: MergedBranch[]; kept?: (MergedBranch & { why: string })[] }> // Laki's merged branches with no workspace (branchTidy): none given, the list; else those deleted
 }
 export type TrashApi = { list: () => Promise<WsTrashed[]>; restore: (id: string) => Promise<unknown>; rm: (id?: string) => Promise<unknown>; project: (id: string) => string }
 export type KeptApi = { list: () => Promise<KeptArts[]>; rm: (dir?: string) => Promise<unknown>; open: (dir: string, file?: string) => Promise<unknown>; start: (k: KeptArts, file: string) => void; prompt?: (k: KeptArts, file: string) => void /* into the open workspace's agent's prompt */ }
@@ -266,7 +267,7 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget,
           {api.budgetSaid?.() && <div className="muted small">{api.budgetSaid()}</div>}
         </Group>
       )}
-      {api.disk && api.tidy && <Disk load={api.disk} tidy={api.tidy} gitNow={api.gitNow} weekly={gitTidy} onWeekly={onGitTidy} low={diskLow} onLow={onDiskLow} />}
+      {api.disk && api.tidy && <Disk load={api.disk} tidy={api.tidy} gitNow={api.gitNow} branches={api.branches} weekly={gitTidy} onWeekly={onGitTidy} low={diskLow} onLow={onDiskLow} />}
       {api.trash && <DeletedWorkspaces api={api.trash} />}
       {api.kept && <KeptArtifacts api={api.kept} />}
       <Group title="Idle agents" hint="An idle claude or codex you aren't looking at is ended to free its memory; its screen stays. Looking at it, a key or a message resumes the chat. Not one with a dev server listening under it, getting PR feedback, or on an SSH host. After a restart, one unused this long stays asleep until you open it." act={
@@ -298,7 +299,7 @@ const TIDY: [DiskTidyWhat, string, string][] = [
 ]
 // B8: a project's git: its .git, loose objects and packs, when it was last tidied (or why not)
 const tidiedWords = (t?: GitTidied) => (!t ? 'not tidied yet' : `${t.failed ? 'tidy failed' : t.skipped ? 'tidy skipped' : 'tidied'} ${new Date(t.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}`)
-function Disk({ load, tidy, gitNow, weekly, onWeekly, low, onLow }: { load: (again?: boolean) => Promise<DiskUsage>; tidy: (what: DiskTidyWhat, days: number, dry: boolean) => Promise<{ goes: string[] }>; gitNow?: (project: string) => Promise<unknown>; weekly?: boolean; onWeekly?: (on: boolean) => void; low?: number; onLow?: (gb: number) => void }) {
+function Disk({ load, tidy, gitNow, branches, weekly, onWeekly, low, onLow }: { load: (again?: boolean) => Promise<DiskUsage>; tidy: (what: DiskTidyWhat, days: number, dry: boolean) => Promise<{ goes: string[] }>; gitNow?: ResourcesApi['gitNow']; branches?: ResourcesApi['branches']; weekly?: boolean; onWeekly?: (on: boolean) => void; low?: number; onLow?: (gb: number) => void }) {
   const [tidying, setTidying] = useState('')
   const now = (project: string) => (setTidying(project), gitNow!(project).then(() => get(true), e => setErr(String(e?.message ?? e))).finally(() => setTidying('')))
   const [d, setD] = useState<DiskUsage | null>(null)
@@ -306,6 +307,17 @@ function Disk({ load, tidy, gitNow, weekly, onWeekly, low, onLow }: { load: (aga
   const [busy, setBusy] = useState(false)
   const get = (again?: boolean) => (setBusy(true), load(again).then(x => (setD(x), setErr('')), e => setErr(String(e?.message ?? e))).finally(() => setBusy(false)))
   useEffect(() => void get(), [])
+  // Laki's branches whose workspace is gone, merged (branchTidy): a count, then the list asked first, each with its rule
+  const [merged, setMerged] = useState<MergedBranch[] | null>(null)
+  const branchesGet = () => branches?.().then(r => setMerged(r.list), () => setMerged(null))
+  useEffect(() => void branchesGet(), [])
+  const branchesGo = async () => {
+    if (!branches || !merged?.length) return
+    const names = (b: MergedBranch) => `${b.branch} (${d?.projects.find(p => p.id === b.project)?.name ?? b.project}; ${b.rule})`
+    if (!(await ask(`Delete ${merged.length} merged ${merged.length === 1 ? 'branch' : 'branches'}?`, { text: `git branch -d, never one with work git calls unmerged: ${merged.slice(0, 12).map(names).join('; ')}${merged.length > 12 ? `; and ${merged.length - 12} more` : ''}.`, ok: 'Delete', danger: true }))) return
+    await branches(merged.map(({ project, branch }) => ({ project, branch }))).then(r => r.kept?.length && setErr(`Kept ${r.kept.map(k => `${k.branch}: ${k.why}`).join('; ')}`), e => setErr(String(e?.message ?? e)))
+    void branchesGet()
+  }
   const max = Math.max(1, ...(d?.projects.flatMap(p => p.workspaces.map(w => w.bytes)) ?? []))
   const go = async (what: DiskTidyWhat, label: string) => {
     const days = what === 'turns' ? 7 : what === 'archives' ? 30 : 0
@@ -364,6 +376,16 @@ function Disk({ load, tidy, gitNow, weekly, onWeekly, low, onLow }: { load: (aga
             ))}
             {!d.projects.length && <p className="muted small">No workspaces on this Mac yet.</p>}
           </div>
+          {!!merged?.length && (
+            <div className="disk-row disk-git" data-tip="Local branches that start with Laki's branch prefix, have no workspace (live, archived or deleted but kept) and are merged">
+              <span className="res-name muted small">
+                {merged.length} merged {merged.length === 1 ? 'branch' : 'branches'} of deleted workspaces
+              </span>
+              <button type="button" className="link small" onClick={() => void branchesGo()}>
+                Clean up merged…
+              </button>
+            </div>
+          )}
           <div className="disk-tidy">
             {TIDY.map(([what, label, hint]) => (
               <button key={what} type="button" data-tip={hint} onClick={() => void go(what, label)}>
