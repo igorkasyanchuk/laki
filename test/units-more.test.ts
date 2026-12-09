@@ -14,7 +14,7 @@ import { pickTests } from '../scripts/test-changed.ts'
 import { debtOf, SECURITY } from '../scripts/debt.ts'
 import { DATA_SECRETS } from '../src/daemon/dir.ts'
 import { fillTemplate as fillPrTemplate } from '../src/shared/prTemplate.ts'
-import { bgDoneOf, findHits, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
+import { bgDoneOf, findHits, paletteKey, foldersOf, fuzzyFiles, hunkNext, lastStep, shipPrimary, silentFor, toolSummary, midCut, pickProject, readerShown, retrying, retryText, reviewList, triggerAt } from '../src/renderer/src/text.ts'
 import { FIND, findKey, freshOf } from '../src/shared/settingsMap.ts'
 import { sendIs, setSendKey } from '../src/shared/keys.ts'
 import { repoOf } from '../src/daemon/codespace.ts'
@@ -2248,4 +2248,19 @@ test("docUrl: a release's doc at its own tag, a dev run's (no version: tests, np
   assert.equal(docUrl('docs/guide.md#cli', '0.85.0'), `${REPO}/blob/v0.85.0/docs/guide.md#cli`)
   assert.equal(docUrl('docs/guide.md'), `${REPO}/blob/main/docs/guide.md`, 'no __RELEASE__ here: main')
   assert.equal(docUrl('THIRD_PARTY_LICENSES.md', ''), `${REPO}/blob/main/THIRD_PARTY_LICENSES.md`)
+})
+
+test("⌘K's keys: ⇥ opens an item's actions whatever the width; with none, the preview; → at the text's end goes there; ⇧⇥ back", () => {
+  const o = { step: false, more: true, pane: true, atEnd: true }
+  assert.equal(paletteKey('Tab', false, o), 'actions', 'a wide window: its actions, not the preview')
+  assert.equal(paletteKey('Tab', false, { ...o, pane: false }), 'actions')
+  assert.equal(paletteKey('Tab', false, { ...o, more: false }), 'pane', 'no actions: the preview')
+  assert.equal(paletteKey('Tab', false, { ...o, more: false, pane: false }), undefined)
+  assert.equal(paletteKey('Tab', false, { ...o, step: true }), 'deeper')
+  assert.equal(paletteKey('Tab', true, o), 'back')
+  assert.equal(paletteKey('ArrowRight', false, o), 'pane')
+  assert.equal(paletteKey('ArrowRight', false, { ...o, atEnd: false }), undefined, 'mid-text: the caret moves')
+  assert.equal(paletteKey('ArrowRight', false, { ...o, pane: false }), undefined)
+  assert.equal(paletteKey('Escape', false, o), undefined, 'Esc closes: the Modal')
+  assert.equal(paletteKey('Escape', false, { ...o, step: true }), 'back')
 })

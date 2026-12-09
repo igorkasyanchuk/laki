@@ -1310,3 +1310,16 @@ export const autoColor = (id: string, colors: readonly string[]) => (c => c[[...
 export const ciShort = (t: CheckTally) => [t.fail && `${t.fail} failing`, t.pending && `${t.pending} running`].filter(Boolean).join(' · ')
 const CI_WORDS = [['pass', 'passed'], ['fail', 'failed'], ['pending', 'running'], ['skip', 'skipped'], ['cancelled', 'cancelled']] as const
 export const ciBreak = (t: CheckTally) => CI_WORDS.filter(([k]) => t[k]).map(([k, w]) => `${t[k]} ${w}`).join(' · ')
+
+// ⌘K's box: what a key does. ⇥ opens the picked item's actions (its menu deeper in a menu) wherever the preview is; with
+// no actions it goes to the preview's buttons (wide windows); → at the end of the typed text goes there too; ⇧⇥ back
+export type PaletteKey = 'down' | 'up' | 'enter' | 'back' | 'actions' | 'deeper' | 'pane'
+export function paletteKey(key: string, shift: boolean, o: { step: boolean; more: boolean; pane: boolean; atEnd: boolean }): PaletteKey | undefined {
+  if (key === 'ArrowDown') return 'down'
+  if (key === 'ArrowUp') return 'up'
+  if (key === 'Enter') return 'enter'
+  if (key === 'Tab' && shift) return 'back'
+  if (key === 'Tab') return o.step ? 'deeper' : o.more ? 'actions' : o.pane ? 'pane' : undefined
+  if (key === 'ArrowRight' && o.pane && !o.step && o.atEnd) return 'pane'
+  if (key === 'Escape' && o.step) return 'back'
+}

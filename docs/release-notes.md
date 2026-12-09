@@ -10,6 +10,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Bots (Labs): one kept to its projects can no longer change another project's notes, memory, scheduled tasks or workspaces by their ids, nor act where it names none of them
 - `laki mcp`: a tool of a group not opened yet says to call `laki_more` with its group first, as it isn't listed
 - A brainstorm's prototype pages no longer load fonts from Google: nothing on the web is reached when you open one
+- ⌘K: ⇥ opens the highlighted item's actions in a wide window too; → at the end of the text goes to the preview's buttons
 
 ## 0.88.0 · Dec 9, 2026
 

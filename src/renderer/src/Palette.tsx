@@ -7,7 +7,7 @@ import { desktopsOf } from '../../shared/desktops'
 import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, ScrollEdge } from './ui'
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
-import { type PalKind, paletteGroups, fuzzy, PAL_RECENT, needsSorted, prNo, rowFact } from './text'
+import { type PalKind, paletteGroups, paletteKey, fuzzy, PAL_RECENT, needsSorted, prNo, rowFact } from './text'
 import { Glyph, rollup } from './Glyph'
 import { copyDiagnostics, Modal } from './panels'
 import { type Action, wsName } from './appCtx'
@@ -157,13 +157,15 @@ export function Palette({ items, onClose, forName, view }: { items: PaletteItem[
           setI(0)
         }}
         onKeyDown={e => {
-          if (e.key === 'ArrowDown') setI(n => Math.min(n + 1, list.length - 1))
-          else if (e.key === 'ArrowUp') setI(n => Math.max(n - 1, 0))
-          else if (e.key === 'Enter') step ? runAct(list[i] as (typeof shown)[number]) : pick(list[i] as PaletteItem)
-          else if (e.key === 'Tab' && e.shiftKey) back()
-          else if (e.key === 'Tab' && pv) pane.current?.querySelector<HTMLButtonElement>('button')?.focus() // the preview's buttons (All actions: ⇥'s list)
-          else if (e.key === 'Tab') step ? runAct(list[i] as (typeof shown)[number], true) : (x => x?.more && into(x.label, x.more()))(list[i] as PaletteItem)
-          else if (e.key === 'Escape' && step) back()
+          const t = e.currentTarget
+          const k = paletteKey(e.key, e.shiftKey, { step: !!step, more: !step && !!(list[i] as PaletteItem | undefined)?.more, pane: !!pv, atEnd: t.selectionStart === t.value.length && t.selectionEnd === t.value.length })
+          if (k === 'down') setI(n => Math.min(n + 1, list.length - 1))
+          else if (k === 'up') setI(n => Math.max(n - 1, 0))
+          else if (k === 'enter') step ? runAct(list[i] as (typeof shown)[number]) : pick(list[i] as PaletteItem)
+          else if (k === 'back') back()
+          else if (k === 'deeper') runAct(list[i] as (typeof shown)[number], true)
+          else if (k === 'actions') (x => x?.more && into(x.label, x.more()))(list[i] as PaletteItem)
+          else if (k === 'pane') pane.current?.querySelector<HTMLButtonElement>('button')?.focus() // the preview's buttons
           else return
           e.preventDefault()
         }}
@@ -197,7 +199,7 @@ export function Palette({ items, onClose, forName, view }: { items: PaletteItem[
       )}
       </div>
       <div className="palette-foot muted">
-        {(step ? [['⏎', 'run'], ['⇧⇥', 'back'], ['Esc', 'back']] : [['⏎', 'open'], ['⇥', 'actions'], ['Esc', 'close']]).map(([k, w]) => (
+        {(step ? [['⏎', 'run'], ['⇧⇥', 'back'], ['Esc', 'back']] : [['⏎', 'open'], ['⇥', 'actions'], ...(pv ? [['→', 'preview']] : []), ['Esc', 'close']]).map(([k, w]) => (
           <span key={k}>
             <kbd>{k}</kbd> {w}
           </span>
