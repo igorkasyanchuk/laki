@@ -1103,6 +1103,7 @@ export function changed() {
     keepAwake('agents', agents)
     keepAwake('remote', remoteAwake()) // D8
     whenDone(agents)
+    ptyTurns()
     if (!clients.size) return void (sent = undefined) // nobody to send it to
     const snap = viewSnap(v)
     if (sentEqual(sent, snap)) return
@@ -2120,11 +2121,24 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
 // whose each is and its start's keys (LAKI_HOOK, LAKI_TAB_TOKEN: their files, tabKeysPut's, which live on), so its
 // hooks and laki calls are still its own. ptyAdopt, before restoreAll: every live one of a tab that's still here gets
 // its Session back, the mirror drawn from the host's buffer; the rest are ended. restoreAll leaves those tabs alone.
-// ponytail: a turn's state isn't kept: an adopted agent reads idle until its next hook (a tool call's says running)
-type PtyKept = Record<string, { id: string; hook: string; token: string }>
+// A turn under way (running, or waiting on the user) is kept too (status, turnAt: changed()'s ptyTurns, written only as
+// it changes), so an adopted agent mid-turn reads so until its Stop hook: its queue waits, workflows don't send
+type PtyKept = Record<string, { id: string; hook: string; token: string; status?: 'running' | 'waiting'; turnAt?: number }>
 const ptyFile = join(dir, 'pty.json')
 let ptyKept: PtyKept = {}
 const ptySave = () => writeAtomic(ptyFile, JSON.stringify(ptyKept), 0o600)
+function ptyTurns() {
+  let moved = false
+  for (const [id, k] of Object.entries(ptyKept)) {
+    const r = rt.get(id)
+    const status = r?.status === 'running' || r?.status === 'waiting' ? r.status : undefined
+    if (k.status === status) continue
+    moved = true
+    if (status) Object.assign(k, { status, turnAt: r!.turnFrom ?? k.turnAt ?? Date.now() })
+    else delete k.status, delete k.turnAt
+  }
+  if (moved) ptySave()
+}
 export async function ptyAdopt() {
   if (!state.settings?.ptyHost) return void (await ptyGone().catch(() => {})) // turned off since: nothing runs unseen
   try {
@@ -2149,6 +2163,7 @@ async function adoptPty(p: { id: string; pid: number; cols: number; rows: number
     const hp = new HostPty(p.id)
     const d = await hp.attach()
     spawnTab(tab, { adopt: { pty: hp, cols: p.cols, rows: p.rows, hook: k.hook, token: k.token } }).replay(d, hp.cutOff)
+    if (k.status) Object.assign(rtOf(tab.id), { status: k.status, ...(k.turnAt && { turnFrom: k.turnAt }) }) // mid-turn: till its hooks say otherwise
     hp.flow() // what it printed meanwhile: after its buffer
     tab.again = undefined // keepShells' (a stop that kept it): it still runs, nothing to bring back at a later start
     log(`${tab.id}: its terminal ${why} (pid ${p.pid})`)

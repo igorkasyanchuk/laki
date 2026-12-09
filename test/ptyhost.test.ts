@@ -329,6 +329,34 @@ test("a daemon killed mid-command starts again: the terminal still runs, its out
   await until(() => !running(pid2) && !existsSync(join(rig.data, 'pty.sock')), 'the host and its shell ended')
 })
 
+// an agent mid-turn as the daemon dies: pty.json keeps its turn, so the adopted tab reads running (not idle) and what
+// you send waits for its Stop, as before the crash
+test('a daemon killed mid-turn: the adopted agent stays running and holds what you send until its Stop hook', async t => {
+  const rig = await fresh(t)
+  await until(() => existsSync(join(rig.data, 'pty.sock')), 'the pty host')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'ag' })
+  const agent = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === w.id && x.kind === 'agent'), 'an agent')
+  const target = `${w.id}/${agent.id}`
+  await until(async () => (await rig.screen(target)).includes('> '), 'its prompt')
+  await rig.rpc('hook', { tab: agent.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  const kept = () => JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))[agent.id]
+  await until(() => kept()?.status === 'running', 'its turn kept')
+  assert.ok(kept().turnAt > 0)
+  const daemon = rig.info().pid
+  process.kill(daemon, 'SIGKILL')
+  await until(() => !running(daemon), 'the daemon gone')
+  await rig.start()
+  const status = async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === agent.id)?.status
+  assert.equal(await status(), 'running', 'still mid-turn')
+  assert.deepEqual(await rig.rpc('send', { target, text: 'after-the-restart', whenIdle: true }), { tab: agent.id, queued: 1 })
+  await sleep(300)
+  assert.ok(!(await rig.screen(target)).includes('after-the-restart'), 'held')
+  await rig.rpc('hook', { tab: agent.id, state: 'done', payload: { last_assistant_message: 'ok' } })
+  await until(async () => (await rig.screen(target)).includes('after-the-restart'), 'sent at its Stop')
+  await until(() => kept()?.status === undefined, 'its turn over in pty.json too')
+})
+
 // a lost connection to a pty host that still runs (a bad frame drops it; the rig's SIGUSR2 does it here): its tabs go
 // on, the lines printed meanwhile drawn once each, the same process; a host that dies ends them as before
 test('a dropped pty host connection: the tab goes on, its output whole, the same process; a dead host ends it', async t => {

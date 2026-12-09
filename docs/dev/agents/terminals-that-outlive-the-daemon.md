@@ -44,7 +44,9 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   rest are ended. `restoreAll` leaves adopted tabs alone; the others start again as before (resume). With the setting off,
   a host left from when it was on is quit (`ptyGone`): nothing runs unseen.
 - **Keys.** `LAKI_HOOK` and `LAKI_TAB_TOKEN` are per start and live in the program's environment, which survives:
-  `<data>/pty.json` (0600) keeps them by tab with the host's id, so hooks and `laki` calls stay the tab's own.
+  `<data>/pty.json` (0600) keeps them by tab with the host's id, so hooks and `laki` calls stay the tab's own, and a
+  turn under way (`status` running or waiting, `turnAt`: `ptyTurns` in changed()'s flush, written only as it changes),
+  so an adopted agent mid-turn reads so (its queue waits for its Stop, workflows don't send) instead of idle.
 - **Stops.** A crash, a kill, and `shutdown { keep: true }` (`laki stop --keep`, the app's restart of an older daemon
   after an update) leave the host's terminals running. A plain `laki stop`, *Quit Laki Completely* and SIGTERM end them
   and the host, as before.
@@ -66,8 +68,9 @@ node-pty's children belong to the daemon (session.ts), so a crash or a restart e
   daemon meets a host of 1 as any older one (above); a daemon of 1 is turned away by a host of 2.
 - **Tests.** `test/ptyhost.test.ts`: the protocol (no hello, a wrong secret: closed, nothing answered); a host that ends when idle; one of another version started again
   only when idle; a daemon killed mid-command and started again (the shell's output whole, an agent's hooks still
-  heard, the tab's token still good), `laki stop --keep`, a plain stop.
-- **Not built.** A turn's state across the restart (an adopted agent reads idle until its next hook); resizes in the
+  heard, the tab's token still good), `laki stop --keep`, a plain stop; one killed mid-turn: still running after, what
+  you send held till its Stop.
+- **Not built.** Resizes in the
   buffer (a replay is drawn at the size the pty has now); a terminal that ended while no daemon ran keeps only its
   tab (restored as before, its last output gone); SSH hosts' tabs go through the host like any other, untested.
   Default off until it has run a while.
