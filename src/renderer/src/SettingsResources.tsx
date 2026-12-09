@@ -442,7 +442,7 @@ function OwnWorkList({ load }: { load: () => Promise<OwnWork> }) {
         ) : (
           <>
             <p className="muted small">
-              {w.lastHour.length ? `The last full hour: ${sum(w.lastHour).toLocaleString('en')} started. ` : 'No full hour yet: this one so far. '}
+              {w.lastHour.length ? `The last full hour: ${sum(w.lastHour).toLocaleString('en')} started. ` : 'None in a last full hour: this one so far. '}
               Since {clock(w.since)}: {sum(w.now).toLocaleString('en')}.
             </p>
             <div className="disk-list">

@@ -40,6 +40,12 @@ test('desktops in the daemon: add, rename, a duplicate refused; remove moves its
   mkdirSync(other)
   const q = await rig.rpc('projectAdd', { path: other, desktop: work.id })
   assert.equal(q.desktop, work.id)
+  assert.equal((await rig.rpc('projectAdd', { path: other, desktop: 'main' })).desktop, work.id, 'added again: stays on its desktop')
+  const third = join(rig.home, 'third')
+  mkdirSync(third)
+  const r = await rig.rpc('projectAdd', { path: third, desktop: 'gone' })
+  assert.equal(r.desktop, undefined, 'a desktop gone meanwhile: none, still added')
+  await rig.rpc('projectDesktop', { id: r.id, desktop: work.id }) // off Main: its count below as it was
   await assert.rejects(rig.rpc('desktopRm', { id: 'main' }), /move its 1 project to which desktop\?/)
   await assert.rejects(rig.rpc('desktopRm', { id: 'main', to: 'main' }), /which desktop/)
   await assert.rejects(rig.rpc('projectDesktop', { id: p.id, desktop: 'nope' }), /no desktop nope/)

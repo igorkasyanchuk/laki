@@ -286,9 +286,9 @@ type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters
 const api = {
   ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
   state: (p: { byClient?: string; from?: unknown } | undefined, c) => (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view())), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
-  projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(await core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
-  projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(await core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
-  projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(await core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
+  projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(() => core.projectAdd(p.path, !core.agentCaller(p.from)), core.agentCaller(p.from) ? undefined : p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
+  projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
+  projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(() => core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
   briefList: (p: In<typeof briefsMod.briefList>) => briefsMod.briefList({ ws: p?.ws }), // Brief (Labs; briefs.ts)
   briefRead: (p: In<typeof briefsMod.briefRead>) => briefsMod.briefRead({ ws: p?.ws, id: p?.id }),
   briefSave: (p: In<typeof briefsMod.briefSave>) => briefsMod.briefSave({ ws: p?.ws, ...(p?.id !== undefined && { id: p.id }), title: p?.title, blocks: p?.blocks, markdown: p?.markdown }),

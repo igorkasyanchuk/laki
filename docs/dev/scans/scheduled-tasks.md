@@ -41,8 +41,9 @@ a wait: its tab pushes that itself). ponytail: a waiting run's notification may 
 
 Skip next run (`scheduleSkip`, API 291): `skip` is the task's next due time as asked (not for one on an event or after
 another task); `scheduleTick` takes that due run out first (a minute either way, `SKIP_SLACK`): logged *skipped (you
-asked)*, never `missed` nor caught up, its next time as usual. A due run later than it (its time changed) drops the
-stale skip and runs. The Scheduled page's ⏭ and ↶, its *(Wed skipped)*, the Calendar's struck occurrence; Laki AI's
+asked)*, never `missed` nor caught up, its next time as usual (the Mac asleep past the one after too: that one is
+missed or caught up as any). A due run later than it (its time changed) drops the stale skip and runs; `laki_schedule_set`
+sends a skip after its other changes, so a new time is the one skipped. The Scheduled page's ⏭ and ↶, its *(Wed skipped)*, the Calendar's struck occurrence; Laki AI's
 `laki_schedule_set`'s `skip`.
 
 A run the Mac slept through (T2): `missed` (a due time over `MISSED_AFTER` late): a task that `catches` (`missed`, unset:

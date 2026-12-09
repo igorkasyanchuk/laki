@@ -44,6 +44,14 @@ test('skip next run: that one skipped (you asked), the next runs; --undo restore
   assert.equal(w.runs.length, 3)
   assert.ok(!w.runs[0].skipped, w.runs[0].what)
 
+  // the Mac asleep past the skipped one and the one after: that one caught up as usual
+  const t4 = await task()
+  await rig.rpc('scheduleSkip', { id: s.id })
+  const day = 24 * 3600e3
+  await rig.rpc('scheduleTick', { now: t4.next + day + 3600e3 })
+  w = await v()
+  assert.deepEqual(w.runs.slice(0, 2).map((r: { at: number; skipped?: boolean }) => [r.at === t4.next, !!r.skipped]), [[false, false], [true, true]], JSON.stringify(w.runs.slice(0, 2)))
+
   // on an event: no next run to skip
   const ev = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'fix CI', trigger: { event: 'ci.failed' } })
   await assert.rejects(rig.rpc('scheduleSkip', { id: ev.id }), /runs on an event: no next run to skip/)

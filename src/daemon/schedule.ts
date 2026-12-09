@@ -1151,7 +1151,9 @@ export async function scheduleTick(now = clock()) {
   await lineTick(now)
   const gap = Math.max(0, state.settings?.scheduleStagger ?? 0) * 60e3 // T8: a project's tasks due together, this far apart
   const per = new Map<string, number>() // a project's due ones this tick so far
-  for (const { s, at } of due) {
+  for (const d of due) {
+    const s = d.s
+    let at = d.at
     if (!state.schedules?.some(x => x.id === s.id)) continue // deleted while an earlier one started
     if (s.skip !== undefined && at >= s.skip - SKIP_SLACK) {
       const asked = at <= s.skip + SKIP_SLACK // this one: skipped, never caught up; a later one: the skip went stale (its time changed)
@@ -1159,7 +1161,9 @@ export async function scheduleTick(now = clock()) {
       save()
       if (asked) {
         logRun({ id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, at), at, ok: true, skipped: true, what: 'skipped (you asked)' })
-        continue
+        const after = s.rule.once ? undefined : nextRun(s.rule, at) // the Mac asleep past the one after too: that one as usual (caught up)
+        if (after === undefined || after > now) continue
+        at = after
       }
     }
     if (now - at > MISSED_AFTER) missed(s, at, now)

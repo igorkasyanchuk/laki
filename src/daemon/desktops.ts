@@ -38,6 +38,10 @@ export function projectDesktop(o: { id: string; desktop: string }) {
   p.desktop = find(o.desktop).id
   return done(p)
 }
-// projectAdd's, projectNew's and projectClone's desktop (the window's current one): none, or one gone meanwhile (another
-// window deleted it), as it was: the project is added already
-export const desktopPut = (p: Project, desktop: unknown) => (desktopsOf(state.desktops).some(d => d.id === desktop) ? ((p.desktop = String(desktop)), done(p)) : p)
+// projectAdd's, projectNew's and projectClone's desktop (the window's current one), for a new project only: one added
+// again stays where it is (the window follows it there), and a desktop gone meanwhile (another window deleted it) is none
+export async function desktopPut(add: () => Promise<Project>, desktop: unknown) {
+  const had = new Set(state.projects.map(p => p.id))
+  const p = await add()
+  return !had.has(p.id) && desktopsOf(state.desktops).some(d => d.id === desktop) ? ((p.desktop = String(desktop)), done(p)) : p
+}
