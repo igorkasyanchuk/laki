@@ -1287,22 +1287,25 @@ export function worktreeAdd(proj: Project, ...args: string[]) {
   return worktreeDo(proj, async () => git(proj, ...((await own) ? [] : ['-c', 'checkout.workers=0']), 'worktree', 'add', ...args))
 }
 
-// Laki's own gh calls since the hour began, by kind (pr view, api graphql…): its log says how many each hour (ghHour),
-// and an extension's run that hits GitHub's rate limit says how many in its log (ghSaid). Every gh of yours shares
-// one quota (GraphQL: 5000 points an hour)
-const ghCalls = { since: Date.now(), by: new Map<string, number>() }
-export function ghCount(args: string[]) {
+// Laki's own gh calls since the hour began, by kind (pr view, api graphql…) and, where the caller says, why (the PR
+// scan's: timer, event, refresh, ship, start): its log says how many each hour (ghHour), and an extension's run that hits
+// GitHub's rate limit says how many in its log (ghSaid). Every gh of yours shares one quota (GraphQL: 5000 points an hour)
+const ghCalls = { since: Date.now(), by: new Map<string, number>(), why: new Map<string, Map<string, number>>() }
+export function ghCount(args: string[], why?: string) {
   const k = [args[0], args[1] && !args[1].startsWith('-') ? args[1].split('/')[0] : ''].filter(Boolean).join(' ')
   ghCalls.by.set(k, (ghCalls.by.get(k) ?? 0) + 1)
+  if (why) (m => m.set(why, (m.get(why) ?? 0) + 1))(ghCalls.why.get(k) ?? (ghCalls.why.set(k, new Map()), ghCalls.why.get(k)!))
 }
 export function ghSaid() {
   const all = [...ghCalls.by].sort((a, b) => b[1] - a[1])
   const n = all.reduce((t, [, c]) => t + c, 0)
-  return `${n} since ${new Date(ghCalls.since).toTimeString().slice(0, 5)}${n ? ` (${all.map(([k, c]) => `${k} ${c}`).join(', ')})` : ''}`
+  const whys = (k: string) => (m => (m?.size ? ` (${[...m].map(([w, c]) => `${w} ${c}`).join(', ')})` : ''))(ghCalls.why.get(k)) // 'pr view 61 (timer 12, event 40, refresh 9)'
+  return `${n} since ${new Date(ghCalls.since).toTimeString().slice(0, 5)}${n ? ` (${all.map(([k, c]) => `${k} ${c}${whys(k)}`).join(', ')})` : ''}`
 }
 export function ghHour() {
   if (ghCalls.by.size) log(`gh: Laki's own calls, ${ghSaid()}`)
   ghCalls.by.clear()
+  ghCalls.why.clear()
   ghCalls.since = Date.now()
 }
 
@@ -1321,8 +1324,8 @@ export function noNested(at: At, args: string[]) {
 }
 
 // a command in a folder: here, or on its SSH host (with the PATH its login shell has)
-export async function exec(at: At, cmd: string, args: string[], o: { timeout?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv /* this Mac's only */ } = {}) {
-  if (cmd === 'gh') ghCount(args)
+export async function exec(at: At, cmd: string, args: string[], { why, ...o }: { timeout?: number; maxBuffer?: number; env?: NodeJS.ProcessEnv /* this Mac's only */; why?: string /* a gh's reason (ghCount) */ } = {}) {
+  if (cmd === 'gh') ghCount(args, why)
   if (cmd === 'git') args = noNested(at, args)
   if (!at.host) return run(cmd, args, { cwd: at.path, maxBuffer: 64 << 20, ...o })
   const h = await hostUp(at.host)
@@ -2570,7 +2573,7 @@ export function wsSet(o: { waitingOn?: string | null; id: string; color?: string
   if (o.start) startPending(w, Date.now(), true)
   save()
   changed()
-  if (o.autoFix || o.autoReview || o.autoMerge || o.autoLand) scanPRs().catch(() => {}) // act on the PR as it is now (one scan at a time: no double sends)
+  if (o.autoFix || o.autoReview || o.autoMerge || o.autoLand) scanPRs(false, new Set([w.id])).catch(() => {}) // act on its PR as it is now (one scan at a time: no double sends)
   return w
 }
 
@@ -3244,7 +3247,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   void excludeWs(ws, proj) // out of Time Machine and Spotlight, as Settings say: never in its way; once it's one of the project's (spotMark counts its folder as Laki's)
   placeWs(ws, o.place)
   save()
-  if (ws.prUrl) void scanPRs() // its PR's status now, not at the minute's scan
+  if (ws.prUrl) void scanPRs(false, new Set([ws.id])) // its PR's status now, not at the minute's scan
   forward(ws)
   const cfg = projectConfig(ws)
   step(`${ws.id}: ${ws.kind} at ${ws.path}${ws.branch ? `, branch ${ws.branch}` : ''}, port ${ws.port}`)

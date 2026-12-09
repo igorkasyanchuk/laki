@@ -255,7 +255,9 @@ test("P2: three workspaces of one repo with open PRs cost one 'pr list' a timer 
   assert.deepEqual(v2.slice(0, 3), v.slice(0, 3), 'no view for the three in the list')
   assert.ok(v2[3] > v[3], 'the merged one: its own view')
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === wss[3].id).pr.state, 'MERGED')
-  // yours (Refresh): each its own view, no list
+  // Refresh (every workspace): the list too, no view for the three in it
+  const v3 = views(wss[0])
   await rig.rpc('prRefresh')
-  assert.equal(views(wss[0]), v2[0] + 1)
+  await sleep(600)
+  assert.equal(views(wss[0]), v3)
 })

@@ -1356,3 +1356,51 @@ test('autoReview: a review summary and a plain PR comment go once, each its own 
   await idle()
   assert.deepEqual([await count('please split the parser'), await count('Done: split it')], [once, 0])
 })
+
+// PR scans scoped to what changed: an attach or an approve asks that workspace's PR only; Refresh of every workspace asks a
+// project's open PRs in one gh pr list
+test("PR scans: attaching a PR to one of three workspaces, or approving one, costs one 'pr view'; Refresh one 'pr list'", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_SCAN_MS: '600000' } }) // no timer scan in the count
+  const gh = rig.env.FAKE_GH
+  mkdirSync(gh)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const wss: any[] = []
+  for (const name of ['a', 'b', 'c']) wss.push(await rig.rpc('wsNew', { project: p.id, preset: 'none', name }))
+  const prOf = (n: number, ws: any) => ({ number: n, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefName: ws.branch, mergeable: 'MERGEABLE', statusCheckRollup: [] })
+  wss.forEach((w, i) => writeFileSync(join(gh, `pr-${w.branch.replace(/\//g, '_')}.json`), JSON.stringify(prOf(i + 1, w))))
+  const prs = async () => (await rig.rpc('state')).workspaces.filter((w: any) => wss.some(x => x.id === w.id)).map((w: any) => w.pr?.number)
+  await until(async () => (await prs()).every(Boolean), 'every PR found (the start-up scan)')
+  const log = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n')
+  const views = () => log().filter(l => /^gh pr view \S+ --json number,state,/.test(l)).length
+  const lists = () => log().filter(l => l.startsWith('gh pr list --state open --limit 100 ')).length
+  const quiet = async () => { let n = -1; await until(async () => { const v = log().length; const same = v === n; n = v; await new Promise(r => setTimeout(r, 400)); return same }, 'gh quiet') }
+  await quiet()
+  // attach: its own view, not the other two's
+  writeFileSync(join(gh, 'prhead.json'), JSON.stringify({ number: 7, title: 'Seven', url: 'https://github.com/o/r/pull/7', headRefName: wss[0].branch, baseRefName: 'main', isCrossRepository: false }))
+  writeFileSync(join(gh, 'pr-https:__github.com_o_r_pull_7.json'), JSON.stringify(prOf(7, wss[0])))
+  let v = views()
+  await rig.rpc('prAttach', { ws: wss[0].id, pr: '7' })
+  await until(async () => (await prs())[0] === 7, 'scanned')
+  await quiet()
+  assert.equal(views() - v, 1, 'one pr view for an attach')
+  // approve: the same
+  v = views()
+  await rig.rpc('prAct', { ws: wss[1].id, act: 'approve' })
+  await quiet()
+  assert.equal(views() - v, 1, 'one pr view for an approve')
+  assert.match(readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh pr review --approve -- https:\/\/github\.com\/o\/r\/pull\/2/)
+  // Refresh (every workspace): the project's three open PRs in one list, no view
+  writeFileSync(join(gh, 'prlist.json'), JSON.stringify([prOf(7, wss[0]), prOf(2, wss[1]), prOf(3, wss[2])]))
+  const [v2, l] = [views(), lists()]
+  await rig.rpc('prRefresh')
+  await quiet()
+  assert.deepEqual([views() - v2, lists() - l], [0, 1])
+})
+
+test("the hourly gh line names why: each kind's reasons (timer, event, refresh…), the plain count for a call that gave none", async () => {
+  const { ghCount, ghSaid } = await import('../src/daemon/core.ts')
+  for (const why of ['timer', 'event', 'event', 'refresh']) ghCount(['pr', 'view', 'x'], why)
+  ghCount(['api', 'graphql', '-f', 'q'])
+  assert.match(ghSaid(), /pr view 4 \(timer 1, event 2, refresh 1\)/)
+  assert.match(ghSaid(), /api graphql 1(\)|,|$)/)
+})

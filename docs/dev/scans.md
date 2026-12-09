@@ -3,6 +3,7 @@
 Split by topic, word for word: read the file for the part you change, and keep it up to date with the change.
 
 - [Scans](scans/scans.md): issue.labeled (`inbound.ts` `issueTick`, 60 s):
+- [PR scans and switches](scans/prs.md): `gh pr view <branch>`, `scanPRs`, `prLists`, `autoPR`, `autoLand`, the merge queue;
 - [PR checks and descriptions](scans/pr-checks.md): Re-run (`prRerun`), Update description (`shipBody`), required checks (`requiredOf`);
 - [Disk (Settings › Resources)](scans/disk.md): `resources.ts` `diskScan`; Laki's own work (`toolStop.ts` `ownWork`):
 - [Scheduled tasks](scans/scheduled-tasks.md): `schedule.ts` `scheduleSet`, `scheduleTick` (every 30 s), `runSchedule`;

@@ -145,6 +145,8 @@ export function unrelate(w: Workspace, url: string) {
   const left = w.related?.filter(u => !sameRef(u, url))
   w.related = left?.length ? left : undefined
 }
+// a scan for one workspace's PR change (attach, detach): it, and each other one that follows a PR it moved (its branch's)
+const withPr = (w: Workspace, ...urls: (string | undefined)[]) => new Set([w.id, ...state.workspaces.filter(x => urls.some(u => sameRef(u, x.prUrl ?? prs.get(x.id)?.url))).map(x => x.id)])
 // its branch is on a remote (pushed, or gh pr checkout's): a local look before asking GitHub for the branch's PR
 const onRemote = (w: Workspace) => git(w, 'for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/*/${w.branch}`).then(Boolean, () => false)
 
@@ -262,7 +264,7 @@ export async function prAttach(o: { ws: string; pr: string }, said = false) {
   wsLog(w, `PR: #${pr.number} attached${w.prLinked ? `, only linked (its branch is ${head})` : ''}`)
   save()
   changed()
-  void scanPRs()
+  void scanPRs(false, withPr(w, was, pr.url))
   return { number: pr.number, url: pr.url, linked: !!w.prLinked }
 }
 
@@ -280,7 +282,7 @@ export function prDetach(o: { ws: string }) {
   wsLog(w, `PR: ${was} only related now${w.prOff ? ' (its branch\'s, kept off)' : ''}`)
   save()
   changed()
-  void scanPRs()
+  void scanPRs(false, withPr(w, was))
   return w
 }
 
@@ -303,6 +305,7 @@ export async function prFromSaid(ws: Workspace) {
 
 let prScan: Promise<void> | null = null
 let prAgain: Set<string> | true | undefined // asked mid-scan: those workspaces (true: all) again as it ends
+let againWhy: string | undefined // and the last one's reason
 // the timer's scans (bg) spare GitHub's GraphQL quota (5000 points an hour, shared with every other gh of yours, your
 // extensions' too): a branch gh found no PR for is asked again after NONE_EVERY, and none at all for LIMITED after gh
 // said rate limit. A quiet PR (the last scan found it as it was, nothing running: no pending check, its mergeability
@@ -359,10 +362,11 @@ export async function quotaLow(now: number) {
   log(`PR scan: GitHub's GraphQL quota has ${g.remaining} left, the timer's scans wait until ${new Date(quota.low).toTimeString().slice(0, 5)} (Laki's own gh calls ${ghSaid()})`)
   return true
 }
-export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
+// why: its gh calls' reason (ghCount): the timer's, else an event's unless the caller says (refresh, ship, start)
+export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'event'): Promise<void> {
   if (safeOn()) return Promise.resolve() // safe mode: no PR scan (safe.ts)
   if (prScan) {
-    if (!bg) prAgain = !only || prAgain === true ? true : new Set([...(prAgain ?? []), ...only]) // e.g. a ship just opened a PR
+    if (!bg) (prAgain = !only || prAgain === true ? true : new Set([...(prAgain ?? []), ...only])), (againWhy = why) // e.g. a ship just opened a PR
     return prScan
   }
   const now = Date.now()
@@ -376,28 +380,28 @@ export function scanPRs(bg = false, only?: Set<string>): Promise<void> {
   const scan = async () => {
     const spared = bg ? await Promise.all(scanned.map(ws => unpushed(ws, now).catch(() => false))) : []
     const go = scanned.filter((_, i) => !spared[i])
-    const listed = bg ? await prLists(go) : undefined // P2: a project's open PRs in one gh pr list
-    await Promise.all(go.map(ws => scanOne(ws, listed?.get(ws.id))))
+    const listed = bg || !only ? await prLists(go, why) : undefined // P2: a project's open PRs in one gh pr list
+    await Promise.all(go.map(ws => scanOne(ws, listed?.get(ws.id), why)))
   }
   prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : scan())).then(() => {
     prScan = null
     for (const q of state.mergeQueues ?? []) if (queueOn(q)) void queueStep(q.project) // each running queue's next step, on what this scan saw
     const again = prAgain
     prAgain = undefined
-    if (again) return scanPRs(false, again === true ? undefined : again)
+    if (again) return scanPRs(false, again === true ? undefined : again, againWhy)
   })
   return prScan
 }
 
-// P2: the timer's scan asks a project's open PRs in one gh pr list (its fields are pr view's: PR_FIELDS, and the head's
-// name) when two or more of its workspaces are scanned, not a gh pr view each: each gets its own by its URL,
+// P2: the timer's scan, and one of every workspace (Refresh, an import, a ship…), asks a project's open PRs in one gh pr
+// list (its fields are pr view's: PR_FIELDS, and the head's name) when two or more of its workspaces are scanned, not a gh pr view each: each gets its own by its URL,
 // else its branch (headRefName, one only, not a fork's: gh pr view <branch> takes this repo's heads only). One not in the list
 // (merged or closed since, linked to another repo's, the 101st), an SSH host's, a GitLab project's and one whose PR was
 // only guessed (prSaid: its branch's own may replace it) keep their own view; so does every one of a project whose list
 // failed, that scan, said once till a list works again. A project is one repository here: two projects of one repo list
-// each. Not for scans of yours (a turn's end, Refresh, the picked workspace): those view each
+// each. Not for a scan of some workspaces (a turn's end, an attach, the picked one): those view each
 const listFailed = new Set<string>()
-async function prLists(wss: Workspace[]) {
+async function prLists(wss: Workspace[], why?: string) {
   const got = new Map<string, unknown>()
   const by = new Map<string, Workspace[]>()
   for (const ws of wss) if (!ws.host && !ws.prSaid) (by.get(ws.project) ?? (by.set(ws.project, []), by.get(ws.project)!)).push(ws)
@@ -407,7 +411,7 @@ async function prLists(wss: Workspace[]) {
       if (!proj || proj.host || list.length < 2 || (await forgeOf(proj).catch(() => 'github')) !== 'github') return
       let open: { url?: string; headRefName?: string; isCrossRepository?: boolean }[]
       try {
-        open = JSON.parse((await exec(proj, 'gh', ['pr', 'list', '--state', 'open', '--limit', '100', '--json', `${PR_FIELDS},headRefName`], { timeout: 30000 })).stdout)
+        open = JSON.parse((await exec(proj, 'gh', ['pr', 'list', '--state', 'open', '--limit', '100', '--json', `${PR_FIELDS},headRefName`], { timeout: 30000, why })).stdout)
         if (!Array.isArray(open)) throw new Error("gh's answer isn't a list")
         listFailed.delete(id)
       } catch (e) {
@@ -427,7 +431,7 @@ async function prLists(wss: Workspace[]) {
 const scanning = new Map<string, Promise<void>>()
 const scannedAt = new Map<string, number>()
 // (a scan that throws is logged: one rejected would leave scanPRs' prScan set, and no PR scanned again)
-const scanOne = (ws: Workspace, listed?: unknown) => scanning.get(ws.id) ?? (p => (scanning.set(ws.id, p), p))(scanPR(ws, listed).catch(e => wsLog(ws, `PR scan: ${firstLine(e)}`)).finally(() => (scanning.delete(ws.id), scannedAt.set(ws.id, Date.now()))))
+const scanOne = (ws: Workspace, listed?: unknown, why?: string) => scanning.get(ws.id) ?? (p => (scanning.set(ws.id, p), p))(scanPR(ws, listed, why).catch(e => wsLog(ws, `PR scan: ${firstLine(e)}`)).finally(() => (scanning.delete(ws.id), scannedAt.set(ws.id, Date.now()))))
 // the workspace you pick in the app (prRefresh { ws }): its PR asked now, out of the timer's turn and its quiet wait,
 // unless it was within PICK_FRESH, or gh said rate limit (LIMITED) or the quota is low (quotaLow's last answer)
 const PICK_FRESH = Number(process.env.LAKI_PR_PICK_MS) || 15000 // tests: shorter
@@ -435,7 +439,7 @@ export async function prScanWs(id: string) {
   const ws = findWs(id)
   const now = Date.now()
   if (safeOn() || !(prs.has(ws.id) || ws.prUrl) || ws.archived || projectArchived(ws.project) || away(ws) || !(ws.host || existsSync(ws.path)) || now - (scannedAt.get(ws.id) ?? 0) < PICK_FRESH || now - limitedAt < LIMITED || now < quota.low) return { scanned: false }
-  await scanOne(ws)
+  await scanOne(ws, undefined, 'refresh')
   return { scanned: true }
 }
 
@@ -639,13 +643,13 @@ async function prOfJson(ws: Workspace, j: ReturnType<typeof JSON.parse>) { // as
 // failures mark its PR asOf that time; a good scan clears both
 const scanFails = new Map<string, { n: number; okAt?: number }>()
 const STALE_AFTER = 3
-async function scanPR(ws: Workspace, listed?: unknown) {
+async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
   if (ws.host) await hostSync(ws)
   // a worktree's primary PR guessed (prSaid: its prompt or its agent named it; not one you attached or asked for) gives
   // way to its branch's own, once the branch is pushed (a session that opens its own PR: that's the one to follow), and
   // goes to related. Not a local one's: the folder's branch isn't its own
   const lab = (await forgeOf(ws)) === 'gitlab' // a GitLab project's MR, through glab (gitlab.ts)
-  const own = !lab && ws.kind === 'worktree' && ws.prSaid && ws.prUrl && (await onRemote(ws)) ? await exec(ws, 'gh', ['pr', 'view', ws.branch, '--json', 'url'], { timeout: 20000 }).then(r => String(JSON.parse(r.stdout).url || '')).catch(() => '') : ''
+  const own = !lab && ws.kind === 'worktree' && ws.prSaid && ws.prUrl && (await onRemote(ws)) ? await exec(ws, 'gh', ['pr', 'view', ws.branch, '--json', 'url'], { timeout: 20000, why }).then(r => String(JSON.parse(r.stdout).url || '')).catch(() => '') : ''
   if (own) {
     const was = ws.prUrl!
     wsLog(ws, `PR: ${own} on ${ws.branch} now${sameRef(own, was) ? '' : `, ${was} only related`}`)
@@ -658,7 +662,7 @@ async function scanPR(ws: Workspace, listed?: unknown) {
   try {
     if (lab) pr = await glabPR(ws, checksOf)
     else {
-      const j = listed ?? JSON.parse((await exec(ws, 'gh', ['pr', 'view', ws.prUrl ?? ws.branch, '--json', PR_FIELDS], { timeout: 20000 })).stdout)
+      const j = listed ?? JSON.parse((await exec(ws, 'gh', ['pr', 'view', ws.prUrl ?? ws.branch, '--json', PR_FIELDS], { timeout: 20000, why })).stdout)
       pr = await prOfJson(ws, j)
     }
   } catch (e) {
@@ -1303,7 +1307,7 @@ export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' 
     await exec(ws, 'gh', args, { timeout: 30000 }).catch(e => {
       throw new Error(ghSays(e, `PR #${pr.number}`))
     })
-  void scanPRs()
+  void scanPRs(false, new Set([ws.id]))
   return {}
 }
 
@@ -1466,7 +1470,7 @@ export async function prLabel(o: { ws: string; label: string; on: boolean }) {
   const label = o.on ? (repoLabels.get(repo)?.list.find(l => l.name === name) ?? { name }) : undefined
   now.labels = label ? [...rest, { name, ...(label.color && { color: label.color }) }] : rest.length ? rest : undefined
   changed()
-  void scanPRs()
+  void scanPRs(false, new Set([ws.id]))
   return { labels: now.labels ?? [] }
 }
 

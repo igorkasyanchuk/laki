@@ -463,7 +463,7 @@ const api = {
   prDetach: (p: In<typeof prMod.prDetach>) => prMod.prDetach(p), // { ws }: its linked PR to related (not its own)
   phoneTick: () => phoneMod.phoneTick(), // answers from the phone now (tests: not every 5 s)
   prList: (p: In<typeof prMod.prList>) => prMod.prList(p), // Laki AI's laki_prs: a project's open PRs
-  prRefresh: (p?: { ws?: string }) => (p?.ws ? prMod.prScanWs(String(p.ws)) : prMod.scanPRs()), // every PR again now (the status bar's Refresh): one scan at a time, so autoPR never sends twice; { ws }: the one you picked, now
+  prRefresh: (p?: { ws?: string }) => (p?.ws ? prMod.prScanWs(String(p.ws)) : prMod.scanPRs(false, undefined, 'refresh')), // every PR again now (the status bar's Refresh): one scan at a time, so autoPR never sends twice; { ws }: the one you picked, now
   webhookTest: ({ from: _, ...p }: In<typeof phoneMod.webhookTest>) => (webhookOk(p.url), phoneMod.webhookTest(p)), // S5: yours only (AGENT_NO), and not your network's
   telegramSet: ({ from: _, ...p }: In<typeof tgMod.telegramSet>) => tgMod.telegramSet(p), // Settings › Telegram: the bot's token (getMe), its level and switches, Unpair; yours only (AGENT_NO, REMOTE_NO, no client's)
   telegramPair: () => tgMod.telegramPair(), // a one-time code for 10 minutes: its t.me link, for your window's QR only
@@ -2403,7 +2403,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('laterTick', Number(process.env.LAKI_LATER_MS) || 30_000, () => laterMod.laterTick(), { idle: 'keep' }) // Send later's due messages (later.ts)
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })
   const prMs = Number(process.env.LAKI_PR_SCAN_MS) // tests' pace; else each minute, scanning every settings.prScan minutes
-  ticks.register('prTick', prMs || 60000, () => (prMs ? prMod.scanPRs(process.env.LAKI_PR_BG === '1') : prMod.prTick()), { idle: 'slow' }) // LAKI_PR_BG: tests of the timer's own (bg) scans
+  ticks.register('prTick', prMs || 60000, () => (prMs ? prMod.scanPRs(process.env.LAKI_PR_BG === '1', undefined, 'timer') : prMod.prTick()), { idle: 'slow' }) // LAKI_PR_BG: tests of the timer's own (bg) scans
   ticks.register('diskTick', 30_000, () => void ((core.diskFullNow() || core.saveErrNow()) && core.save()), { idle: 'keep' }) // R4: a full disk (or any failed write): the state written once it works
   ticks.register('mcpAuthTick', Number(process.env.LAKI_MCP_AUTH_MS) || 20_000, () => mcpAuthTick(), { idle: 'slow' }) // an MCP server that needs a sign-in, read off a claude or codex tab's screen (mcpAuth.ts)
   ticks.register('loadTick', Number(process.env.LAKI_LOAD_MS) || 30_000, () => resourcesMod.loadTick(), { idle: 'slow' }) // #1: short on memory or overloaded
@@ -2451,7 +2451,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   setTimeout(() => void agentCliMod.agentVersionsTick(), 60e3).unref()
   inboundStart() // issue.labeled's poll, the webhook server (inbound.ts)
   ticks.register('tidy', 3600000, () => (core.imagesTidy(), core.storageTidy(), archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), secretsTidy(), turnsTidy(), metersMod.statusTidy())) // pasted images past settings.imageDays, storage folders' files past storageDays, archived workspaces past archivedDays, deleted extensions past 30 days
-  setTimeout(() => (archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), void scheduleMod.pendingTick(), core.state.settings?.bgRefresh !== false && !safeOn() && prMod.scanPRs().catch(() => {})), 2000)
+  setTimeout(() => (archiveMod.archivedTidy(), widgetTrashTidy(), flowTrashTidy(), void wsTrashTidy(), noteTrashTidy(), checkTidy(), void scheduleMod.pendingTick(), core.state.settings?.bgRefresh !== false && !safeOn() && prMod.scanPRs(false, undefined, 'start').catch(() => {})), 2000)
   // a test's daemon (the rig's LAKI_TEST_PARENT: its test process, which the CLI's autostart passes on too) goes with
   // it, so a test run killed midway leaves none behind
   const parent = Number(process.env.LAKI_TEST_PARENT)

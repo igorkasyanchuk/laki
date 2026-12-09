@@ -376,7 +376,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   sessions.get(tab.id)!.onExit = code => {
     changed()
     pushedMaybe(ws.id) // pushed: the timer's scans ask gh for its PR again
-    void scanPRs().finally(() => {
+    void scanPRs(false, undefined, 'ship').finally(() => {
       const pr = prs.get(ws.id)
       if (code === 0 && pr) void bodyKeep(ws, pr, made)
       else void exec(ws, 'rm', ['-f', made]).catch(() => {}) // no PR to keep a body of: the mark goes
