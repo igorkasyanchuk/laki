@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
-import { agentOf, type At, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
+import { agentOf, type At, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
@@ -940,7 +940,8 @@ function tellAgent(ws: Workspace, text: string) {
 
 // F8: Update (the status bar's ↓n): the base merged into the workspace's branch when that is clean (merge-tree said so:
 // git merge, no editor), else over to its agent, as the fix-conflicts switch says it; rebase: onto the base, put back
-// as it was when it stops. Never a fetch, never a push
+// as it was when it stops. Never a fetch, never a push; no hooks, no fsmonitor (SAFE_GIT: a repo's hooks would run as you,
+// outside any sandbox)
 // resolve, continue, abort: a paused rebase, merge, cherry-pick or revert (gitOps): its conflicted files to its agent, or
 // git <kind> --continue (no editor: GIT_EDITOR=true) or --abort, no hooks
 export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: string } }) {
@@ -962,7 +963,7 @@ export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: st
     gitGuard(ws, o.how === 'abort' ? 'aborted' : 'continued') // a planted rebase todo's exec line: before its git runs
     busy()
     // GIT_EDITOR, not core.editor: one in Laki's environment (started from your shell) wins over core.editor and would wait
-    await exec(ws, 'git', ['-c', 'core.hooksPath=/dev/null', op.kind, `--${o.how}`], { env: { ...process.env, GIT_EDITOR: 'true' }, timeout: 120_000 }).catch(e => {
+    await exec(ws, 'git', [...SAFE_GIT, op.kind, `--${o.how}`], { env: { ...process.env, GIT_EDITOR: 'true' }, timeout: 120_000 }).catch(e => {
       throw new Error(`git ${op.kind} --${o.how}: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
     }).finally(() => (void scanOps(), void scanStats())) // stopped again on the next commit's conflicts: shown now too
     wsLog(ws, `git ${what}: ${o.how === 'abort' ? 'aborted' : 'continued'}`)
@@ -972,8 +973,8 @@ export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: st
   gitGuard(ws, 'updated') // a planted rebase todo or submodule config: before its git runs
   if (o.how === 'rebase') {
     busy()
-    await git(ws, 'rebase', ws.base).catch(async e => {
-      await git(ws, 'rebase', '--abort').catch(() => {})
+    await git(ws, ...SAFE_GIT, 'rebase', ws.base).catch(async e => {
+      await git(ws, ...SAFE_GIT, 'rebase', '--abort').catch(() => {})
       throw new Error(`rebase onto ${ws.base} stopped (put back as it was): ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
     })
     wsLog(ws, `update: rebased onto ${ws.base}`)
@@ -982,8 +983,8 @@ export async function wsUpdate(o: { ws: string; how?: unknown; from?: { tab?: st
   }
   if ((await mergeClean(ws)) === false) return { ...tellAgent(ws, `This branch is behind ${ws.base}, and merging it in conflicts. Merge it in (git merge ${ws.base}; no rebase, no force push), resolve the conflicts keeping what both sides meant, run what you can locally, commit the merge, then say what you changed.` + (await conflictLines(ws))), told: true }
   busy()
-  await git(ws, 'merge', '--no-edit', ws.base).catch(async e => {
-    await git(ws, 'merge', '--abort').catch(() => {}) // merge-tree had no answer and it conflicts: put back as it was
+  await git(ws, ...SAFE_GIT, 'merge', '--no-edit', ws.base).catch(async e => {
+    await git(ws, ...SAFE_GIT, 'merge', '--abort').catch(() => {}) // merge-tree had no answer and it conflicts: put back as it was
     throw new Error(`merging ${ws.base} in: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`)
   })
   wsLog(ws, `update: merged ${ws.base} in`)

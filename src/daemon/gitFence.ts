@@ -6,6 +6,9 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { join, resolve } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
 
+// git Laki runs as you in a repo an agent wrote to: its hooks (a repo's own .git/hooks, core.hooksPath: husky's in its tree)
+// and fsmonitor (a program core.fsmonitor names) off. Remotes and their credentials as they are (fetch, push still work)
+export const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
 // a worktree's own folder: what git add, commit, switch, reset and merge write (each file and its lock), its reflog and
 // refs; not a rebase's or a cherry-pick's sequence (rebase-merge, sequencer: a todo's exec lines), which asks
 // ponytail: a git op writing elsewhere there fails in the sandbox and asks: git stash and git commit <paths> (a temp index

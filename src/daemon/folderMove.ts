@@ -8,9 +8,9 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import type { Project, Workspace } from '../shared/types.ts'
 import { changed, findProject, findWs, git, log, save, state, worktreeDo, wsLog } from './core.ts'
 import { brokenOf } from './files.ts'
+import { SAFE_GIT } from './gitFence.ts'
 import { broken } from './hosts.ts'
 
-const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
 const realOr = (p: string) => {
   try {
     return realpathSync(p)

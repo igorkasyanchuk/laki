@@ -14,7 +14,7 @@ import { existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Workspace } from '../shared/types.ts'
-import { changed, exec, findProject, findWs, git, gitGuard, prs, rtOf, save, send, state, tabsOf, tracked, wsLog, wsRm } from './core.ts'
+import { changed, exec, findProject, findWs, git, gitGuard, prs, SAFE_GIT, rtOf, save, send, state, tabsOf, tracked, wsLog, wsRm } from './core.ts'
 import { scanStats, splitPlan } from './files.ts'
 import { scanPRs } from './pr.ts'
 
@@ -73,11 +73,11 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
   // origin's when the local one is behind it (core's synced rule); offline or no origin: the local one as it is. A
   // followed parent's branch: the local one, just moved
   const remote = onto.startsWith('origin/') ? onto : `origin/${onto}`
-  if (!follow) await git(ws, 'fetch', '--quiet', 'origin', remote.slice('origin/'.length)).catch(() => {})
+  if (!follow) await git(ws, ...SAFE_GIT, 'fetch', '--quiet', 'origin', remote.slice('origin/'.length)).catch(() => {})
   const target = !follow && onto !== remote && (await has(remote)) && (await git(ws, 'merge-base', '--is-ancestor', onto, remote).then(() => true, () => false)) ? remote : onto
   if (!merges && !tip) throw new Error(`where ${ws.name ?? ws.id} left ${parent?.name ?? 'its parent'} isn't known: rebase it yourself (git rebase --onto ${onto} <its parent's last commit>)`)
   const stop = async (how: string, e: unknown) => {
-    await git(ws, how, '--abort').catch(() => {})
+    await git(ws, ...SAFE_GIT, how, '--abort').catch(() => {})
     const why = String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]
     const agent = tabsOf(ws.id).find(t => t.kind === 'agent' && tracked(t))
     if (!agent) throw new Error(`moving onto ${onto} conflicts (put back as it was): ${why}`)
@@ -86,7 +86,7 @@ export async function wsRestack(o: { ws: string; from?: { tab?: string } }, was?
     wsLog(ws, `restack: conflicts, over to ${agent.name}: ${why}`)
     return { toAgent: agent.id }
   }
-  const handed = merges ? await git(ws, 'merge', '--no-edit', target).then(() => undefined, e => stop('merge', e)) : await git(ws, 'rebase', '--onto', target, tip).then(() => undefined, e => stop('rebase', e))
+  const handed = merges ? await git(ws, ...SAFE_GIT, 'merge', '--no-edit', target).then(() => undefined, e => stop('merge', e)) : await git(ws, ...SAFE_GIT, 'rebase', '--onto', target, tip).then(() => undefined, e => stop('rebase', e))
   if (handed) return handed
   if (follow) (ws.parentTip = await has(parent!.branch)), (ws.parentBase = parent!.base) // its next Move onto's words: where the parent is now
   else {

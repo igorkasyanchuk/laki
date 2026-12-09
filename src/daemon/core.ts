@@ -107,8 +107,8 @@ export { diskFullNow, save, saveFlush, saveNow, saveStop } // state.json's write
 export { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
 import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
-import { gitGuard, gitTampered, gitWrites } from './gitFence.ts'
-export { gitGuard, gitTampered, gitWrites } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
+import { gitGuard, gitTampered, gitWrites, SAFE_GIT } from './gitFence.ts'
+export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
 import { peek } from './browse.ts'
 import { run } from './toolStop.ts'
@@ -3711,7 +3711,6 @@ function archivedNow(ws: Workspace, o: GateOpts) {
 // unlinked or moved, git worktree repair; forget: archived as it is, the branch and a folder still there left alone
 // (imported: teardown and Disk's Tidy never remove it). git in the project's repo only, no hooks, no fsmonitor; an SSH
 // host's or a codespace's is found, not repaired
-export const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
 export async function wsRepair(o: { ws: string; how?: unknown } & GateOpts) {
   const w = findWs(o.ws)
   const b = w.host ? broken.get(w.id) : brokenOf(w)

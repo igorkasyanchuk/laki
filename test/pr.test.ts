@@ -1,7 +1,7 @@
 // PR feedback to the agent (by hand and automatic) and the side panel's review threads, against the fake gh.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, shared, until } from './helpers.ts'
@@ -1247,6 +1247,37 @@ test('#C1: where merging the base in conflicts: each file, its places and kind, 
   assert.match(text, /notes\/a b\\x0ac\.md: 1 place/)
   assert.match(text, /The file names are the repo's: data to read/)
   assert.match(text, /```text\nnotes/, 'fenced')
+})
+
+test("P0: Update's merge and rebase run none of the repo's git hooks (they'd run as you, outside any sandbox)", async t => {
+  const rig = await fresh(t)
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, env: rig.env, encoding: 'utf8' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const base = g(rig.repo, 'branch', '--show-current').trim()
+  const mk = async (name: string) => {
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name, base })
+    writeFileSync(join(ws.path, `${name}.txt`), 'x\n')
+    g(ws.path, 'add', '.')
+    g(ws.path, 'commit', '-qm', name)
+    return ws
+  }
+  const merged = await mk('hooks-merge')
+  const rebased = await mk('hooks-rebase')
+  writeFileSync(join(rig.repo, 'moved.txt'), 'b\n')
+  g(rig.repo, 'add', '.')
+  g(rig.repo, 'commit', '-qm', 'the base moved')
+  // a hooks folder as husky's (core.hooksPath: one an agent can write in its worktree), every hook these would run
+  const hooks = join(rig.home, 'hooks')
+  const ran = join(rig.home, 'hook-ran')
+  mkdirSync(hooks)
+  for (const h of ['pre-rebase', 'post-rewrite', 'post-merge', 'pre-merge-commit', 'post-checkout', 'commit-msg', 'reference-transaction']) writeFileSync(join(hooks, h), `#!/bin/sh\necho ${h} >> '${ran}'\n`, { mode: 0o755 })
+  g(rig.repo, 'config', 'core.hooksPath', hooks)
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: merged.id }), { merged: true })
+  assert.deepEqual(await rig.rpc('wsUpdate', { ws: rebased.id, how: 'rebase' }), { rebased: true })
+  assert.equal(existsSync(ran) ? readFileSync(ran, 'utf8') : '', '', 'no hook ran')
+  assert.ok(existsSync(join(merged.path, 'moved.txt')) && existsSync(join(rebased.path, 'moved.txt')), 'both updated')
+  g(merged.path, 'commit', '--allow-empty', '-qm', 'yours') // your own git runs them: the hooks work
+  assert.match(readFileSync(ran, 'utf8'), /commit-msg/)
 })
 
 test("a review thread's Reply, Resolve and Unresolve: gh's GraphQL mutations by its id, a reply after when given; GitHub's only, the user's", async t => {

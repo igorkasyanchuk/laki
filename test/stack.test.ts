@@ -3,7 +3,7 @@
 // project's base, the parent's commits gone from its branch
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { nextStep, stackAbove } from '../src/shared/nextStep.ts'
@@ -56,8 +56,15 @@ test('stacked: on top of a workspace, its PR against the parent while open; pare
   const v = await rig.rpc('state')
   assert.deepEqual((s => [s?.id, s?.label])(nextStep(child, v.tabs)), ['restack', 'Move onto main'])
 
-  // the user's click: the parent's commit off its branch, its base main, its PR's base main, pushed again
+  // the user's click: the parent's commit off its branch, its base main, its PR's base main, pushed again; none of the
+  // repo's hooks run (P0: a hooks folder as husky's, one an agent can write; Ship's push keeps its own)
+  const hooks = join(rig.home, 'hooks')
+  const ran = join(rig.home, 'hook-ran')
+  mkdirSync(hooks)
+  for (const h of ['pre-rebase', 'post-rewrite', 'post-merge', 'pre-merge-commit', 'post-checkout', 'commit-msg']) writeFileSync(join(hooks, h), `#!/bin/sh\necho ${h} >> '${ran}'\n`, { mode: 0o755 })
+  git(rig.repo, 'config', 'core.hooksPath', hooks)
   const r = await rig.rpc('wsRestack', { ws: b.id })
+  assert.equal(existsSync(ran) ? readFileSync(ran, 'utf8') : '', '', 'no hook ran')
   assert.deepEqual(r, { base: 'main', pushed: true })
   const now = (await rig.rpc('state')).workspaces.find((w: any) => w.id === b.id)
   assert.equal(now.base, 'main')
