@@ -353,7 +353,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await item('Delete…', true)
       await answer('Main')
     }, async () => (v => v.desktops?.length === 1 && !v.projects.some(x => x.desktop && x.desktop !== 'main'))(await rpc<View>('state')) && (await has('.side-desk[aria-label^="Desktop: Main "]'))],
-    ['desktops-off', () => rpc('settingsSet', { desktops: false }), async () => !(await has('.side-desk'))],
+    // with only Main: a project's menu still has Move to desktop ›, its New desktop… makes one and moves it there
+    ['desktop-first', async () => {
+      const p = (await rpc<View>('state')).projects.find(x => !x.kind)!
+      await pick(`[data-row="project:${p.id}"] .project-head`, 'Move to desktop')
+      await waitFor(() => item('New desktop…'), 'New desktop in the submenu')
+      await item('New desktop…', true)
+      await waitFor(() => has('.ask-field input'), 'its name field')
+      await typeIn('.ask-field input', 'Home')
+      await answer('Create')
+    }, async () => (v => { const d = v.desktops?.find(x => x.name === 'Home'); return !!d && v.projects.find(x => !x.kind)?.desktop === d.id })(await rpc<View>('state'))],
+    ['desktops-off', async () => {
+      const d = (await rpc<View>('state')).desktops?.find(x => x.name === 'Home')
+      if (d) await rpc('desktopRm', { id: d.id, to: 'main' })
+      await rpc('settingsSet', { desktops: false })
+    }, async () => !(await has('.side-desk'))],
     // Q4: a waiting agent answered from its edge bubble: the bubbles shown (Laki behind another app), its circle's click
     // (main's pinGo, as floater-click: a synthetic pointer can't capture), the pinned card's first option
     ['bubble-answer', async () => {

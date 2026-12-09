@@ -62,8 +62,14 @@ export function desktopMenu(view: View, call: Call): MenuItem[] {
     { label: 'Delete…', icon: 'trash', danger: true, off: list.length < 2, tip: list.length < 2 ? 'There is always one desktop' : undefined, run: () => void (list.length > 1 && rm()) },
   ]
 }
-// a project's ⋯ Move to desktop ›: the others; moved away, it leaves this list (the open workspace's: the window follows)
-export const moveItems = (view: View, p: Project, call: Call): MenuItem[] =>
-  desktopsOf(view.desktops)
-    .filter(d => d.id !== desktopOf(p, view.desktops))
-    .map(d => ({ label: d.name, run: () => void call('projectDesktop', { id: p.id, desktop: d.id }).catch(toasted) }))
+// a project's ⋯ Move to desktop ›: the others, then New desktop… (made, the project moved there: with only the first
+// desktop, the way to a second); moved away, it leaves this list (the open workspace's: the window follows)
+const moveTo = (p: Project, call: Call, d: string) => call('projectDesktop', { id: p.id, desktop: d })
+export const moveItems = (view: View, p: Project, call: Call): MenuItem[] => {
+  const others = desktopsOf(view.desktops).filter(d => d.id !== desktopOf(p, view.desktops))
+  return [
+    ...others.map(d => ({ label: d.name, run: () => void moveTo(p, call, d.id).catch(toasted) })),
+    ...(others.length ? [null] : []),
+    { label: 'New desktop…', icon: 'plus', tip: `A desktop of its own for ${p.name}`, run: () => void askText('New desktop', { text: `${p.name} moves to it.`, placeholder: 'Work', ok: 'Create' }).then(n => void (n !== null && call('desktopAdd', { name: n }).then(d => moveTo(p, call, (d as Desktop).id)).catch(toasted))) },
+  ]
+}

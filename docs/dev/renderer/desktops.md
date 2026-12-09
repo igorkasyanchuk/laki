@@ -22,5 +22,6 @@ projectAdd, projectNew and projectClone, so every way of adding a project lands 
 button (an IconButton, layers, the current one's name in its tip; ToolGroup, before the filter) opens `desktopMenu`: each desktop (the current
 checked, its projects' count), New desktop… and Rename… (`askText`), Delete… (off with one: "There is always one
 desktop"; `choose` with a button per other desktop to move its projects to: ponytail, not a select). A project's ⋯
-*Move to desktop ›* (menus.ts, with two or more), ⌘K's *Desktop: <name>* and *New desktop…* (Palette.tsx). Tests:
+*Move to desktop ›* (menus.ts, desktops.tsx `moveItems`: the others, then *New desktop…*, which makes one and moves the
+project there, so it shows with only Main too), ⌘K's *Desktop: <name>* and *New desktop…* (Palette.tsx). Tests:
 `test/desktops.test.ts`, scripts/ui-smoke.ts' `desktops` … `desktops-off`.
