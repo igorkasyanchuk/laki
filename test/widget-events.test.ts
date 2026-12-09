@@ -385,7 +385,7 @@ test("an agent's event: an action handler asks first (Always kept), a fetch does
   assert.ok(!existsSync(join(home, 'act.log')), 'denied: not run')
   await emit()
   await rig.rpc('widgetToolAnswer', { req: (await ask()).req, allow: 'always' })
-  await until(() => existsSync(join(home, 'act.log')), 'allowed: run')
+  await until(() => existsSync(join(home, 'act.log')) && readFileSync(join(home, 'act.log'), 'utf8').includes('\n'), 'allowed: run') // >> makes the file before echo writes it
   assert.equal(readFileSync(join(home, 'act.log'), 'utf8').trim(), 'custom.x claude')
   await emit()
   await until(() => readFileSync(join(home, 'act.log'), 'utf8').trim().split('\n').length === 2, 'Always: run unasked')

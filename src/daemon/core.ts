@@ -3772,6 +3772,7 @@ export async function wsRestore(ref: string) {
   await archiveBack(ws).catch(e => wsLog(ws, `restore: its uncommitted files didn't come back (${(e as Error).message}): git has them at refs/laki/archived/${ws.id}`))
   ws.archived = false
   ws.archivedAt = undefined
+  broken.delete(ws.id) // a scan between archive's teardown and its archived flag marked it gone: away, wsPeek saw nothing and rm asked nothing
   delete ws.soon
   delete ws.csGoneAt
   delete ws.csSoon
