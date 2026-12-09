@@ -26,6 +26,7 @@ export type SchedulesApi = {
   branches(project: string): Promise<{ branches: string[]; main: string; current: string }> // a new workspace's base: the new-workspace page's list
   release?(run: string): Promise<unknown> // T4: a fork's held run, started (Run it)
   copy?(id: string): Promise<Schedule> // Duplicate: off, … (copy), no runs; the daemon's scheduleCopy (schedule.copy)
+  skip?(id: string, off?: boolean): Promise<Schedule> // Skip next run (off: Undo skip); scheduleSkip (schedule.skip)
   settings?(s: Pick<Settings, 'scheduleMaxMinutes' | 'scheduleAtOnce' | 'scheduleStagger' | 'scheduleSpread'>): Promise<unknown> // T8: every task's time limit, runs at once
 }
 
@@ -54,6 +55,8 @@ const NOTIFY: [TaskNotify, string, string][] = [['needs', 'Tell me when it needs
 // where a run goes: its words, its icon
 export const WHERE: [string, string, 'fork' | 'folder'][] = [['new', 'a new workspace each run', 'fork'], ['same', 'a new workspace, then the same one each run', 'fork'], ['parent', 'in the workspace of the run it follows', 'fork'], ['local-new', 'in its folder, a new session each run', 'folder'], ['local', 'in its folder, one session', 'folder']] // parent (T9): a task after another's only
 export const at = (t: number) => dayClock(t)
+// its next run is the one Skip next run took out (schedule.ts scheduleSkip: that due time, a minute either way)
+const skipping = (s: Schedule) => s.skip !== undefined && s.next !== undefined && Math.abs(s.next - s.skip) <= 60e3
 // how soon a run is: in 5 min, in 3 h, in 2 days
 export const soon = (t: number, now = Date.now()) => {
   const m = Math.max(0, Math.round((t - now) / 60000))
@@ -499,7 +502,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
                         <span>{s.on ? 'on events' : 'off'}</span>
                       ) : s.on && s.next ? (
                         <span className="sched-next" data-tip={s.starts ? `Due ${at(s.next)}; it starts ${clock(s.starts)}: tasks due at the same minute are spread (the menu by its time limit)` : at(s.next)}>
-                          {s.starts ? `${clock(s.next)}, starts ${clock(s.starts)} (spread)` : `next ${soon(s.next)}`}
+                          {s.starts ? `${clock(s.next)}, starts ${clock(s.starts)} (spread)` : skipping(s) ? `next ${(n => (n ? soon(n) : 'none'))(nextRun(s.rule, s.next + 60e3))} (${new Date(s.next).toLocaleDateString([], { weekday: 'short' })} skipped)` : `next ${soon(s.next)}`}
                         </span>
                       ) : (
                         <span>{s.rule.once && s.last ? 'ran' : 'off'}</span>
@@ -527,6 +530,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
                   </button>
                   <span className="sched-acts">
                     {busy.includes(s.id) ? <span className="btn-spin" role="status" aria-label="Starting" /> : <IconButton icon="run" title="Run now" onClick={() => run(s)} />}
+                    {api.skip && s.on && !s.after && !s.trigger && s.next !== undefined && (skipping(s) ? <IconButton icon="undo" title="Undo skip: its next run goes ahead" onClick={() => void api.skip!(s.id, true).catch(fail)} /> : <IconButton icon="skipForward" title="Skip next run: only that one, never caught up" onClick={() => void api.skip!(s.id).catch(fail)} />)}
                     {api.copy && <IconButton icon="copy" title="Duplicate: the same settings and schedule, named … (copy), off" onClick={() => void copy(s)} />}
                     <IconButton icon="archive" title="Archive: off the list, never runs; Archived below brings it back" onClick={() => void archive(s, true)} />
                   </span>

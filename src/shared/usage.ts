@@ -119,6 +119,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               to do (a skip is logged); {{check}}: what it found
   laki schedule on|off|run|copy|archive|restore|rm <id> [--force]  turn one on or off, run it now, duplicate it (off, … (copy)), archive or restore it, delete it
   laki schedule release <run>                 start a run held for your click (a fork's PR, on an event)
+  laki schedule skip <id> [--undo]            skip only its next run (never caught up); --undo: it runs after all
   laki flow [ls]                             workflows and their runs
   laki flow run <workflow> [project] <task> [--ws <ws|.>] [--dry] [--set name=value…] [--budget "30 min, $2"]  start a run (--ws: in a workspace you have, no new worktree; --dry: a PR, approve, merge said, not done; --set: its inputs; --budget: its working time and AI cost, past either it asks)
   laki flow run <workflow> [project] --event [<name>] [--event-json <file|->] [--ws <ws|.>] [--dry]  as if on an event (its on: unless named; the last one heard, else a sample in --ws; --dry: its variables and only when: tests first)
@@ -653,6 +654,7 @@ lock) is tried again 5 minutes on; an agent at its plan limit starts as it reset
   laki schedule add shop --when "weekdays at 7am" --only-if prs:failing "Fix the failing PRs: {{check}}"
   laki schedule add shop --on ci.failed --branch main "CI failed on main: {{event.url}}. Find why and open a PR with the fix"
   laki schedule add shop --after "Nightly deps" --where parent "Review what the last run changed"
+  laki schedule skip a1b2                      # not this Friday: the one after runs
   laki schedule log`,
   alert: `An important card on the user's screen (bottom right, over every app and Space, until they close it), only
 when they ask for one ("show me an important alert", "ask me with a Laki alert") or their instructions (CLAUDE.md,

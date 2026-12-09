@@ -1180,6 +1180,8 @@ run fails, saying so.
   in the sidebar. A name a workspace already has gets four random characters (*Nightly deps 05-10-k3x9*).
 - A task's row: its switch turns it off, a click on it edits it, ▷ runs it now, the copy button (or *Duplicate* in its
   form) makes a copy with the same settings, named *… (copy)* and off until you turn it on (`laki schedule copy <id>`),
+  ⏭ skips only its next run (the row says *next … (Wed skipped)*, the Calendar strikes it through; it's never caught
+  up; ↶ undoes it; `laki schedule skip <id> [--undo]`),
   the box archives it: it leaves the list
   and never runs (the toast's *Undo* brings it back). *Archived*, at the bottom when there are some, lists them: ↺
   restores one as it was (on ones run at their next time), the bin deletes it permanently (`laki schedule

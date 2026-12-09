@@ -39,6 +39,12 @@ each, and as the state changes, by the task's `notify` (unset `needs`: waiting o
 a `scheduled` event (App: a notification and a toast, Open goes to its tab) and `flowPhone(…, 'Scheduled')` (not for
 a wait: its tab pushes that itself). ponytail: a waiting run's notification may come twice (its tab's and the task's).
 
+Skip next run (`scheduleSkip`, API 291): `skip` is the task's next due time as asked (not for one on an event or after
+another task); `scheduleTick` takes that due run out first (a minute either way, `SKIP_SLACK`): logged *skipped (you
+asked)*, never `missed` nor caught up, its next time as usual. A due run later than it (its time changed) drops the
+stale skip and runs. The Scheduled page's ⏭ and ↶, its *(Wed skipped)*, the Calendar's struck occurrence; Laki AI's
+`laki_schedule_set`'s `skip`.
+
 A run the Mac slept through (T2): `missed` (a due time over `MISSED_AFTER` late): a task that `catches` (`missed`, unset:
 `catchup` for a rule of at most 2 times a day, else `skip`) gets `catchup: { due, until }`: the latest occurrence before
 now, until `catchUntil` (minutes after midnight, that day's after the due time) or its next time; past it, or a `skip`

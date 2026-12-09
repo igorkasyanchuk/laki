@@ -348,6 +348,20 @@ export function scheduleCopy(id: string): Schedule {
   return scheduleSet({ ...Object.fromEntries(SCHEDULE_IN.filter(k => old[k] !== undefined).map(k => [k, structuredClone(old[k])])), name, on: false })
 }
 
+// Skip next run (the page's ⋯, laki schedule skip): the run due at its next time doesn't happen, nor a catch-up of it
+// (scheduleTick: logged, the time after as usual); off: back. A task on an event or after another task has none to skip
+export function scheduleSkip(o: { id: string; off?: boolean }) {
+  const s = findSchedule(o.id)
+  if (o.off) return (s.skip !== undefined && (delete s.skip, save(), changed()), s)
+  if (s.trigger || s.after || s.next === undefined) throw new Error(`${titleOf(s)} runs ${s.trigger ? 'on an event' : s.after ? 'after another task' : 'at no time now'}: no next run to skip`)
+  s.skip = s.next
+  save()
+  changed()
+  log(`schedule ${s.id}: its run at ${new Date(s.next).toISOString()} skipped (you asked)`)
+  return s
+}
+const SKIP_SLACK = 60e3 // the due time it was asked at: a minute either way
+
 export function scheduleRm(id: string, dependents?: 'off') {
   const s = findSchedule(id)
   orphans(s, 'deleted', dependents) // T9
@@ -1139,6 +1153,15 @@ export async function scheduleTick(now = clock()) {
   const per = new Map<string, number>() // a project's due ones this tick so far
   for (const { s, at } of due) {
     if (!state.schedules?.some(x => x.id === s.id)) continue // deleted while an earlier one started
+    if (s.skip !== undefined && at >= s.skip - SKIP_SLACK) {
+      const asked = at <= s.skip + SKIP_SLACK // this one: skipped, never caught up; a later one: the skip went stale (its time changed)
+      delete s.skip
+      save()
+      if (asked) {
+        logRun({ id: randomUUID().slice(0, 8), schedule: s.id, project: s.project, name: runName(s, at), at, ok: true, skipped: true, what: 'skipped (you asked)' })
+        continue
+      }
+    }
     if (now - at > MISSED_AFTER) missed(s, at, now)
     else if (s.widget) void runSchedule(s, now) // a fetch may take minutes (an AI source's): the rest don't wait for it
     else {

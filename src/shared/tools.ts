@@ -1264,10 +1264,15 @@ export const skillTools = (rpc: Rpc): Tool[] => [
         keep: { type: 'number', description: 'its run workspaces kept, the newest (0: all)' },
         keep_tabs: { type: 'number', description: 'fresh: its run tabs kept, the newest (0: all)' },
         group: str("the Scheduled page's group it's under ('': none)"),
+        skip: { type: 'boolean', description: 'true: skip only its next run (never caught up); false: undo that' },
       },
       ['id'],
     ),
-    run: a => rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, prompt: a.prompt, name: a.name, preset: a.preset, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group }),
+    run: async a => {
+      // skip: Skip next run (scheduleSkip, its own method); alone, only that
+      const skipped = a.skip === undefined ? undefined : await rpc('scheduleSkip', { id: a.id, ...(a.skip === false && { off: true }) })
+      return skipped && !Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? skipped : rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, prompt: a.prompt, name: a.name, preset: a.preset, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group })
+    },
   },
   {
     name: 'laki_timer',

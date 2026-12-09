@@ -337,6 +337,7 @@ export const GATES: Record<string, Gate> = {
   scheduleRm: { who: 'from', agent: 'own', remote: 'full' },
   scheduleRun: { who: 'from', agent: { no: 'run a scheduled task now' }, remote: 'full' },
   scheduleSet: { who: 'from', agent: 'own', remote: 'no' }, // remote no: S11
+  scheduleSkip: { who: 'from', agent: 'ok', remote: 'answer' }, // its next run only, undone as easily: the phone's too; an agent may, as it may change tasks (scheduleSet), nothing of it to refuse
   screen: { who: 'from', agent: 'ok', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: 'target' } },
   screenLock: { who: 'from', agent: { no: 'say the Mac locked (remote access follows it)' }, remote: 'no' },
   scriptLogs: { who: 'from', agent: { no: "read every workspace's setup and teardown runs (development mode's)" }, remote: 'answer', read: true },

@@ -95,7 +95,9 @@ refuses an off one's `open`, `copy` and `say` with a toast), `widgetRm` (Setting
   no checks, as off and a group;
   a new one without ws or preset gets `new`, or `local` without git, and the default agent), `scheduleRm`,
   `scheduleRun` (now), `scheduleCopy` (`id`: its settings, `SCHEDULE_IN`, under a new id, named *… (copy)*, off, no
-  runs; an agent's refused), `scheduleTick` (`now`: tests move the clock), `eventTick` (T4, `now`), `scheduleRelease` (`run`:
+  runs; an agent's refused), `scheduleSkip` (`id`, `off?`: Skip next run, its `skip` the due time it had; scheduleTick logs
+  that run *skipped (you asked)*, a minute either way, never caught up; one on an event or after a task refused; `off`: Undo
+  skip), `scheduleTick` (`now`: tests move the clock), `eventTick` (T4, `now`), `scheduleRelease` (`run`:
   a held one, yours only); the CLI's `laki schedule`; T9: `scheduleSet`'s `after` (`{ task, when: 'done' | 'any',
   perDay? }`, or `when: "after <name>"`; not with `trigger` or times; `null` clears it) and `ws: 'parent'`; `scheduleRm`'s
   and archive's `dependents: 'off'` (the tasks after it turned off; without it a task others run after is refused);

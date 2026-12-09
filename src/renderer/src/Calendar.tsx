@@ -17,7 +17,7 @@ export type CalendarApi = {
   openWs(ws: string): void
   openSchedules(): void
 }
-type Item = { key: string; at: number; kind: 'task' | 'run' | 'reminder'; text: string; tip?: string; ok?: boolean; icon?: IconName; r?: Reminder; ws?: string; untimed?: boolean } // icon: a run's end (T1); untimed (T9): a task after another, on that one's day
+type Item = { key: string; at: number; kind: 'task' | 'run' | 'reminder'; text: string; tip?: string; ok?: boolean; icon?: IconName; r?: Reminder; ws?: string; untimed?: boolean; skipped?: boolean } // skipped: a task's run it won't do (Skip next run); icon: a run's end (T1); untimed (T9): a task after another, on that one's day
 
 const DAY = 86400000
 const MANY = 4 // a task with more times a day than this is one line for the day (every 30 minutes…)
@@ -44,7 +44,7 @@ export function occurrences(s: Schedule, from: number, to: number): Item[] {
   const out: Item[] = []
   for (const ats of timesOf(s.rule, from, to)) {
     if (ats.length > MANY) out.push({ key: `t:${s.id}:${dayOf(ats[0])}`, at: ats[0], kind: 'task', text: `${name} ×${ats.length}`, tip })
-    else for (const at of ats) out.push({ key: `t:${s.id}:${at}`, at, kind: 'task', text: name, tip })
+    else for (const at of ats) out.push({ key: `t:${s.id}:${at}`, at, kind: 'task', text: name, ...(s.skip !== undefined && Math.abs(at - s.skip) <= 60e3 ? { tip: `${tip} · skipped`, skipped: true } : { tip }) })
   }
   return out
 }
@@ -118,7 +118,7 @@ export function CalendarPage({ schedules, runs, reminders, waits = [], workspace
     api.add({ at: when.at, ...(when.every && { every: when.every }), text: form.text, ...(form.ws && { ws: form.ws }), ...(form.important && { important: true }) }).then(() => (setForm(null), setErr('')), e => setErr((e as Error).message))
   }
   const line = (i: Item) => (
-    <div key={i.key} className={`cal-item ${i.kind} ${i.r?.done ? 'done' : ''} ${i.kind === 'run' && !i.ok ? 'bad' : ''}`} data-tip={i.tip}>
+    <div key={i.key} className={`cal-item ${i.kind} ${i.r?.done ? 'done' : ''} ${i.skipped ? 'skipped' : ''} ${i.kind === 'run' && !i.ok ? 'bad' : ''}`} data-tip={i.tip}>
       {i.kind === 'reminder' ? (
         <button type="button" className="cal-tick" aria-pressed={!!i.r!.done} aria-label={i.r!.done ? 'Not done' : 'Done'} onClick={() => api.set({ id: i.r!.id, done: !i.r!.done }).catch(() => {})}>
           {i.r!.done && <Icon name="check" size={9} />}

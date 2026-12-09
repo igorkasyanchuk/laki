@@ -601,6 +601,7 @@ export function Pages({ app }: { app: AppCtx }) {
             run: id => api.call('scheduleRun', { id }),
             release: run => api.call('scheduleRelease', { run }),
             ...(hasCap(view, 'schedule.copy') && { copy: (id: string) => api.call<Schedule>('scheduleCopy', { id }) }),
+            ...(hasCap(view, 'schedule.skip') && { skip: (id: string, off?: boolean) => api.call<Schedule>('scheduleSkip', { id, ...(off && { off: true }) }) }),
             settings: o => api.call('settingsSet', o),
             flows: flowsOn ? () => api.call('flowList', {}) : undefined,
             branches: project => api.call('branches', { project }),
