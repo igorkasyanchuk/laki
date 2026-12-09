@@ -50,7 +50,7 @@ test("S16: an agent reads its own workspace's files, database and diff, a worker
   // the caller is the process's: the agent's own token, with no from said, is that agent all the same
   const said = join(rig.home, 'tab-token')
   await until(async () => (await rig.rpc('screen', { target: `${a.id}/${tab}` })).includes('> '), 'its prompt')
-  await rig.rpc('send', { target: `${a.id}/${tab}`, text: `run printenv LAKI_TAB_TOKEN > ${said}` })
+  await rig.rpc('send', { target: `${a.id}/${tab}`, text: `run cat "$LAKI_TAB_TOKEN_FILE" > ${said}` })
   const token = (await until(() => existsSync(said) && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string
   const post = async (method: string, params: object) => {
     const r = await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) })
@@ -115,7 +115,7 @@ test("S17: wsFork and prFix are an agent's own workspace's (its tab's token, no 
   const boxed = (await rig.rpc('tabNew', { ws: a.id, preset: 'claude', sandbox: true, perm: '' })).id
   const said = join(a.path, '.tab-token')
   await until(async () => (await rig.rpc('screen', { target: `${a.id}/${boxed}` })).includes('> '), 'its prompt')
-  await rig.rpc('send', { target: `${a.id}/${boxed}`, text: `run printenv LAKI_TAB_TOKEN > ${said}` })
+  await rig.rpc('send', { target: `${a.id}/${boxed}`, text: `run cat "$LAKI_TAB_TOKEN_FILE" > ${said}` })
   const token = (await until(() => existsSync(said) && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string
   const post = async (method: string, params: object) => {
     const r = await fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) })

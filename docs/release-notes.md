@@ -8,6 +8,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Safer: Update and Move onto run none of a repo's git hooks, and an agent can no longer edit a tab's queue or resume one Stop all held
 - When Laki can't save its state (a read-only disk, not just a full one), a bar says so, with *Retry save*, and it keeps trying every 30 seconds
 - A phone on Answer only no longer wakes a sleeping agent by looking at it, and in Recording mode a private workspace's terminal can't be opened from a phone
+- A sandboxed agent can no longer read another tab's keys: they're private files now, not in its environment
 - A worktree you locked (`git worktree lock`) is never deleted: deleting or archiving its workspace says it's locked and leaves everything as it was
 
 ## 0.87.0 · Dec 9, 2026

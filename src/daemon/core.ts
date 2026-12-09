@@ -98,7 +98,7 @@ import { SHELL_DIRS, SHELL_KINDS, shellKind, shellWord } from '../shared/shells.
 import { proxyDrop } from './netProxy.ts'
 import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
-import { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped, wrapSeen } from './wrapBox.ts'
+import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapped, wrapSeen } from './wrapBox.ts'
 import { diskFullNow, lastSaved, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
 import { agentCmd, memoryFirst, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
@@ -2039,7 +2039,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
   if (tab.preset === 'acp' && ws.host) throw new Error('ACP agents run on this Mac, not an SSH host')
   const viaHost = !!state.settings?.ptyHost && ptyTakes() && tab.preset !== 'acp' // R6: its terminal in the pty host, where it outlives this daemon
   const ptyId = `${tab.id}.${randomBytes(6).toString('hex')}`
-  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : o.cwd && statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory() ? o.cwd : ws.path, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && { LAKI_HOOK: hookKey, LAKI_TAB_TOKEN: tabToken }) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
+  const s = new Session(tab.id, file, args, { cwd: ws.host ? dir : o.cwd && statSync(o.cwd, { throwIfNoEntry: false })?.isDirectory() ? o.cwd : ws.path, env: childEnv(ws, tab, { ...o.env, ...argEnv, ...(file !== shell && !ws.host && { SHELL: file }) /* a picked shell's own: what it starts ($SHELL) is it too */, ...(!ws.host && tabKeysPut(tab.id, hookKey, tabToken)) }), ...lastSize, ...(o.adopt ? { cols: o.adopt.cols, rows: o.adopt.rows, pty: () => o.adopt!.pty } : tab.preset === 'acp' ? { pty: p => new AcpPty(tab.id, p, o.resume ? undefined : o.prompt, !!o.resume) } : viaHost && { pty: p => new HostPty(ptyId, p) }) })
   // R6: in the pty host, its start's keys are kept (pty.json, 0600) for the daemon that finds it there after this one
   if (s.pty instanceof HostPty) {
     const id = s.pty.id
@@ -2116,7 +2116,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
 }
 
 // R6: terminals that outlive the daemon (settings.ptyHost; docs/dev/agents.md). The pty host keeps them; pty.json says
-// whose each is and its start's keys (LAKI_HOOK, LAKI_TAB_TOKEN: in the program's environment, which lives on), so its
+// whose each is and its start's keys (LAKI_HOOK, LAKI_TAB_TOKEN: their files, tabKeysPut's, which live on), so its
 // hooks and laki calls are still its own. ptyAdopt, before restoreAll: every live one of a tab that's still here gets
 // its Session back, the mirror drawn from the host's buffer; the rest are ended. restoreAll leaves those tabs alone.
 // ponytail: a turn's state isn't kept: an adopted agent reads idle until its next hook (a tool call's says running)
@@ -2781,10 +2781,11 @@ export function closeTab(id: string, keep?: { cwd?: string }) {
   changed()
 }
 // a tab gone (closed, its workspace deleted, its start failed): its sandbox's settings file (netFile), its project's MCP
-// servers with their env (mcpFile), its proxy password (netProxy.ts)
+// servers with their env (mcpFile), its start's keys, its proxy password (netProxy.ts)
 function tabFilesGone(id: string) {
   rmSync(join(dir, 'net', `${id}.json`), { force: true })
   rmSync(join(dir, 'mcp', `${id}.json`), { force: true })
+  rmSync(keysDir(id), { recursive: true, force: true }) // its start's keys (wrapBox.ts tabKeysPut)
   for (const a of ['opencode', 'pi', 'claude', 'codex', 'grok']) rmSync(join(dir, a, 'notes', `${id.replace(/[^\w.-]/g, '')}.md`), { force: true }) // memoryFile's
   proxyDrop(id)
 }

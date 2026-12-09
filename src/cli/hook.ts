@@ -5,7 +5,7 @@
 // then what the daemon answered (a deny, a changed input) printed as claude's JSON; no answer: the call goes. And
 // claude's Elicitation (#1, state elicit: an MCP server's form or link): while its card waits, ELICIT_WAIT at most (the
 // agent waits for you either way); no answer, or the daemon gone: nothing printed, claude asks in its own dialog
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dataDir, rpc } from '../shared/conn.ts'
 
@@ -32,7 +32,13 @@ const gated = state === 'running' && (payload as { hook_event_name?: unknown })?
 const elicit = state === 'elicit'
 const wait = gated ? TOOL_WAIT : elicit ? ELICIT_WAIT : 700
 if (gated || elicit) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), wait + 100))
-const key = process.env.LAKI_HOOK // this tab's start's (core.ts spawnTab): the daemon takes a tab's state with it only
+// this tab's start's (core.ts spawnTab): the daemon takes a tab's state with it only. Its file's (LAKI_HOOK_FILE: an env is
+// any process's of yours to read, a file in Laki's data folder no sandbox's), else the env's (a tab an older Laki started)
+const key = process.env.LAKI_HOOK || (f => {
+  try {
+    return f ? readFileSync(f, 'utf8').trim() : undefined
+  } catch {} // gone: as none (laki hook never fails)
+})(process.env.LAKI_HOOK_FILE)
 // at: when this hook started (the process's start), so the daemon can tell one run in the background that comes late
 const said = await rpc('hook', { tab, state, payload, at: Math.round(performance.timeOrigin), ...(key && { key }) }, wait).catch(() => undefined)
 // a pipe's write past its buffer ends later (macOS): exit once it's out, a second at most

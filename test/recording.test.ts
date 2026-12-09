@@ -91,7 +91,7 @@ test("Recording mode: a private workspace's files, database, commits, artifacts 
   // the same with its tab's token and no from said (the process's caller: FROM)
   await until(async () => (await rig.rpc('screen', { target: `${a.id}/${tabA}` })).includes('> '), 'its prompt')
   const said = join(rig.home, 'tab-token')
-  await rig.rpc('send', { target: `${a.id}/${tabA}`, text: `run printenv LAKI_TAB_TOKEN > ${said}` })
+  await rig.rpc('send', { target: `${a.id}/${tabA}`, text: `run cat "$LAKI_TAB_TOKEN_FILE" > ${said}` })
   const token = (await until(() => existsSync(said) && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string
   const post = (method: string, params: object) => fetch(`http://127.0.0.1:${rig.info().port}/rpc`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ method, params }) }).then(r => r.json() as Promise<{ error?: string }>)
   for (const [m, q] of reads(b.id)) assert.equal((await post(m, q)).error, `no workspace ${b.id}`, `${m}: no from said`)

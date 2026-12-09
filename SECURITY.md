@@ -217,7 +217,7 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
 - The macOS wrapper sandbox (a profile's *Wrapper sandbox*) runs an agent that has no sandbox of its own, or has it
   off, under Apple's `sandbox-exec`: it writes only in its worktree, the git folder its commits write, temp folders, its
   storage folder and its own settings, and can't read `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gh`, your keychains,
-  other agents' settings or Laki's secret files. Every path goes in as a parameter, never into the profile's text. Its
+  other agents' settings or Laki's secret files (another tab's keys among them). Every path goes in as a parameter, never into the profile's text. Its
   *Network* on *Listed hosts* denies every connection but this Mac's, and its `HTTPS_PROXY` is a proxy in the daemon
   (127.0.0.1, a password per tab) that lets it reach only that list (the project's registries, GitHub, its model, what
   you allowed: only you can allow a host), on any port of a listed host (the list is hosts only; a port net.connect won't
@@ -306,8 +306,11 @@ a turn or a revert starts the count over. Only you change the globs; a phone can
   The view an agent or the remote page reads has no remote access link or PIN, phone webhook or env values. It can't import worktrees either (a delete removes their
   folder); an imported one's folder is removed only by `git worktree remove`, which checks it's that repo's.
 - A tab's state (its hooks: a turn's start and end, a tool call) is taken with that tab's own key (`LAKI_HOOK`, new each
-  start), or from a process of that tab or of none. The key is in the agent's environment, which another process of
-  yours can read: it keeps an agent from reporting another tab's turns by name, not a determined one.
+  start), or from a process of that tab or of none; its `laki` calls carry its own token (`LAKI_TAB_TOKEN`). Both are
+  0600 files in a folder of that tab's own in Laki's data folder (`tabkeys/<tab>`), only their paths in its environment
+  (`LAKI_HOOK_FILE`, `LAKI_TAB_TOKEN_FILE`): any process of yours reads another's environment (`ps eww`; no sandbox rule
+  stops that), while a sandboxed Claude Code (its `denyRead`) and a wrapped agent (its own folder only) can't read the
+  data folder. Codex's own sandbox reads every file, these too; an agent with no sandbox is you.
 - An extension that's on stays on when Laki AI rewrites it only from its own page chat (the extension's *Edit* chat,
   which an agent can't ask in). Changed anywhere else (Laki AI's other chats, an agent, an MCP client), it turns off,
   and loses network access, once what it runs changes.

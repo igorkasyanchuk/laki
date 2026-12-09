@@ -307,7 +307,7 @@ test("an agent can't set When everything is done or its like, import worktrees, 
     `curl -s -H 'Origin: app://laki' -H 'Authorization: Bearer ${token}' --data '${JSON.stringify({ method, params })}' http://127.0.0.1:${port}/rpc >> ${out}; echo >> ${out}`
   // its own tab's state with its own key, as its hooks send it (the env's, so in a script of its own)
   const own = join(rig.home, 'own-hook.sh')
-  writeFileSync(own, `curl -s -H 'Authorization: Bearer ${token}' --data "{\\"method\\":\\"hook\\",\\"params\\":{\\"tab\\":\\"$LAKI_TAB\\",\\"state\\":\\"running\\",\\"key\\":\\"$LAKI_HOOK\\"}}" http://127.0.0.1:${port}/rpc >> ${out}; echo >> ${out}\n`)
+  writeFileSync(own, `curl -s -H 'Authorization: Bearer ${token}' --data "{\\"method\\":\\"hook\\",\\"params\\":{\\"tab\\":\\"$LAKI_TAB\\",\\"state\\":\\"running\\",\\"key\\":\\"$(cat $LAKI_HOOK_FILE)\\"}}" http://127.0.0.1:${port}/rpc >> ${out}; echo >> ${out}\n`)
   await rig.rpc('settingsSet', { prBots: ['coderabbitai'], updateDelay: 3 })
   await rig.rpc('send', {
     target: `${ws.id}/${tab}`,
@@ -383,7 +383,7 @@ test("S12: an agent tab's token says who calls, from any process; the daemon's o
   const laki = [process.execPath, '--experimental-strip-types', '--no-warnings', fileURLToPath(new URL('../src/cli/main.ts', import.meta.url))].join(' ')
   const ls = join(rig.home, 'stale-ls')
   // its own token, and the CLI with one of a start that ended: the daemon's own instead, as before
-  await rig.rpc('send', { target: `${ws.id}/${tab}`, text: `run printenv LAKI_TAB_TOKEN > ${said}; LAKI_TAB_TOKEN=${'0'.repeat(64)} ${laki} ls > ${ls} 2>&1` })
+  await rig.rpc('send', { target: `${ws.id}/${tab}`, text: `run cat "$LAKI_TAB_TOKEN_FILE" > ${said}; LAKI_TAB_TOKEN_FILE= LAKI_TAB_TOKEN=${'0'.repeat(64)} ${laki} ls > ${ls} 2>&1` })
   const mine = (await until(() => existsSync(ls) && readFileSync(ls, 'utf8').length > 0 && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string
   assert.match(mine, /^[0-9a-f]{64}$/)
   assert.match(readFileSync(ls, 'utf8'), /\w/)
@@ -404,7 +404,7 @@ test("S12: an agent tab's token says who calls, from any process; the daemon's o
   const other = (await rig.rpc('tabNew', { ws: ws.id, preset: 'claude' })).id
   await until(async () => (await rig.screen(`${ws.id}/${other}`)).includes('> '), "the other's prompt")
   const said2 = join(rig.home, 'tab-token-2')
-  await rig.rpc('send', { target: `${ws.id}/${other}`, text: `run printenv LAKI_TAB_TOKEN > ${said2}` })
+  await rig.rpc('send', { target: `${ws.id}/${other}`, text: `run cat "$LAKI_TAB_TOKEN_FILE" > ${said2}` })
   const theirs = (await until(() => existsSync(said2) && readFileSync(said2, 'utf8').trim(), "the other's token")) as string
   assert.equal((await post(theirs, 'hook', { tab: other, state: 'running' })).error, undefined) // from no tab: the other's own
   const stolen = join(rig.home, 'stolen-out')

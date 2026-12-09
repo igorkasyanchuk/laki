@@ -277,7 +277,7 @@ test("a daemon killed mid-command starts again: the terminal still runs, its out
   const agent = await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.workspace === aw.id && x.kind === 'agent'), 'an agent')
   await until(async () => (await rig.screen(`${aw.id}/${agent.id}`)).includes('> '), 'its prompt')
   await until(async () => (await rig.rpc('state')).tabs.find((x: any) => x.id === shell.id)?.status !== undefined, 'the shell up')
-  await rig.rpc('input', { tab: shell.id, data: `echo "$$ $LAKI_TAB_TOKEN" > ${said}; for i in 1 2 3 4 5 6 7 8; do echo line-$i; sleep 0.4; done\r` })
+  await rig.rpc('input', { tab: shell.id, data: `echo "$$ $(cat "$LAKI_TAB_TOKEN_FILE")" > ${said}; for i in 1 2 3 4 5 6 7 8; do echo line-$i; sleep 0.4; done\r` })
   await until(async () => (await rig.screen(target)).includes('line-2'), 'its first lines')
   const [pid, token] = readFileSync(said, 'utf8').trim().split(' ')
   const kept = JSON.parse(readFileSync(join(rig.data, 'pty.json'), 'utf8'))

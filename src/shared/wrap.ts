@@ -54,7 +54,9 @@ export type WrapIn = {
 // it works in and reads of it back, then reads denied of secrets (each a -D parameter: subpath for a folder, literal for
 // a file name: .claude.json); a worktree that holds ~/.ssh still can't read it. net list: every connection out denied
 // (a unix socket's too: DNS, ssh-agent) but to this Mac's loopback, so a host is reached through Laki's proxy or not at all.
-// Whatever its net: no unix socket in the data folder (the pty host's: every terminal) nor the pty host's own, last so it wins
+// Whatever its net: no unix socket in the data folder (the pty host's: every terminal) nor the pty host's own, last so it wins.
+// No process-info rule: none covers another process's environment (sysctl's KERN_PROCARGS2: macOS 27, a deny-default
+// profile read it), and (deny process-info* (target others)) breaks lsof; a tab's keys are files instead (daemon/wrapBox.ts)
 export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
   const params: string[] = []
   const ref = (path: string, kind: 'subpath' | 'literal' | 'path-literal' = 'subpath') => {

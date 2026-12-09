@@ -517,7 +517,7 @@ test('laki mcp: resources (a diff, a plan, memory) and prompts (the templates); 
   const tab = (await until(() => rig.tab(ws.id))).id
   await until(async () => (await rig.rpc('screen', { target: `${ws.id}/${tab}` })).includes('> '), 'its prompt')
   const said = join(rig.home, 'tab-token')
-  await rig.rpc('send', { target: `${ws.id}/${tab}`, text: `run printenv LAKI_TAB_TOKEN > ${said}` })
+  await rig.rpc('send', { target: `${ws.id}/${tab}`, text: `run cat "$LAKI_TAB_TOKEN_FILE" > ${said}` })
   const token = (await until(() => existsSync(said) && readFileSync(said, 'utf8').trim(), 'its token', 60000)) as string // its agent's own: laki mcp with it is that agent
   delete rig.env.LAKI_TAB
   delete rig.env.LAKI_WORKSPACE

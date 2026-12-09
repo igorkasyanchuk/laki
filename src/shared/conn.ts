@@ -20,7 +20,23 @@ export type DaemonInfo = { port: number; token: string; pid: number }
 // runs, never starts one (ensureDaemon, laki daemon, laki serve): a sandboxed claude runs laki outside its sandbox, and
 // a LAKI_HOME of its own with a state.json it wrote would start a second daemon there, outside it. The launcher on PATH
 // pins LAKI_HOME to its daemon's; one pointed elsewhere finds no daemon there and fails
-export const inTab = () => 'LAKI_TAB' in process.env || 'LAKI_TAB_TOKEN' in process.env
+export const inTab = () => 'LAKI_TAB' in process.env || 'LAKI_TAB_TOKEN' in process.env || 'LAKI_TAB_TOKEN_FILE' in process.env
+// S12, P0: this tab's token: its file's (LAKI_TAB_TOKEN_FILE, 0600 in Laki's data folder: an environment is any process's of
+// yours to read, sysctl's KERN_PROCARGS2, and no Seatbelt rule stops it), else its env's (a tab an older Laki started).
+// Read as asked, never as this loads: the daemon and the app drop both from their env first
+const tokenRead = new Map<string, string>()
+export function tabToken(): string {
+  if (process.env.LAKI_TAB_TOKEN) return process.env.LAKI_TAB_TOKEN
+  const f = process.env.LAKI_TAB_TOKEN_FILE
+  if (!f) return ''
+  if (!tokenRead.has(f))
+    try {
+      tokenRead.set(f, readFileSync(f, 'utf8').trim())
+    } catch {
+      return '' // gone (its tab closed): as none
+    }
+  return tokenRead.get(f)!
+}
 export const NO_START = "Laki's daemon isn't running, and laki in a Laki tab never starts one: open Laki"
 
 let infoCache: { path: string; ino: number; mtime: number; size: number; info: DaemonInfo } | undefined
@@ -37,7 +53,7 @@ export function daemonInfo(): DaemonInfo | null {
     // a tab in the macOS wrapper sandbox (shared/wrap.ts) can't read daemon.json (the daemon's own token): its port is
     // in its env, its tab's token is its key (post's LAKI_TAB_TOKEN). Never outside a tab
     const port = Number(process.env.LAKI_DAEMON_PORT)
-    return inTab() && process.env.LAKI_TAB_TOKEN && Number.isInteger(port) && port > 0 ? { port, token: '', pid: 0 } : null
+    return inTab() && tabToken() && Number.isInteger(port) && port > 0 ? { port, token: '', pid: 0 } : null
   }
 }
 
@@ -95,7 +111,7 @@ delete process.env.LAKI_CLIENT_TOKEN
 delete process.env.LAKI_CLIENT_TOKEN_FILE
 let clientSaid = false
 // a client's calls, outside a tab and not the app's (its main, opened with one in its env, is the app): its token, or why it can't be used
-export const asClient = () => (client && !process.env.LAKI_TAB_TOKEN && !appMode ? client : undefined)
+export const asClient = () => (client && !tabToken() && !appMode ? client : undefined)
 
 async function post(method: string, params: any, timeoutMs: number, signal?: AbortSignal) {
   signal?.throwIfAborted()
@@ -103,7 +119,7 @@ async function post(method: string, params: any, timeoutMs: number, signal?: Abo
   if (!info) throw new Error('daemon not running')
   const own = asClient()
   if (own instanceof Error) throw own
-  if (client && process.env.LAKI_TAB_TOKEN && !clientSaid) (clientSaid = true), process.stderr.write("laki: in a Laki tab its own token is used, not the client's\n")
+  if (client && tabToken() && !clientSaid) (clientSaid = true), process.stderr.write("laki: in a Laki tab its own token is used, not the client's\n")
   // S1: a terminal Laki hasn't seen before: the daemon holds the call until you allow it in the window; say so here, and
   // wait as long as it does (a minute)
   const stop = new AbortController()
@@ -121,7 +137,7 @@ async function post(method: string, params: any, timeoutMs: number, signal?: Abo
   // S12: in a Laki tab, with that tab's token (LAKI_TAB_TOKEN, this start's): the daemon knows the caller by it. One
   // of a start that ended (its tab restarted under a process that lives on, another Laki's): the daemon's own, as before
   if (appMode && app?.pid && app.pid !== info.pid) await pair(info).catch(() => {}) // the app's daemon started again
-  const mine = process.env.LAKI_TAB_TOKEN || own || app?.token // a tab's first: a CLI in a tab is that tab's, whatever else it has
+  const mine = tabToken() || own || app?.token // a tab's first: a CLI in a tab is that tab's, whatever else it has
   try {
     let res = await send(mine || info.token)
     if (own && res.status === 401) throw new Error((await res.json().catch(() => ({}))).error || CLIENT_GONE) // T1: never daemon.json's instead

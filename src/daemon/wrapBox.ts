@@ -1,11 +1,12 @@
 // The macOS wrapper sandbox (a profile's wrap, shared/wrap.ts): moved out of core.ts as it was (test/docs.test.ts
 // CORE_MAX); core re-exports what other modules import from it. In core's cycle: nothing here reads another module's
 // binding as it loads (test/load-order.test.ts).
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { ptySock } from '../ptyhost/proto.ts'
 import { type Agent, isAccountAgent, isAgent, netList, type Tab } from '../shared/types.ts'
+import { writeAtomic } from '../shared/conn.ts'
 import { ownBoxOn, wrapProfile, wrapRefused } from '../shared/wrap.ts'
 import { accountEnv, accountFor } from './accounts.ts'
 import { changed, claudePlugin, gitWrites, hookFiles, localHooks, presetOf, q, rtOf, sandboxed, state } from './core.ts'
@@ -15,6 +16,26 @@ import { proxyFor, proxyUp } from './netProxy.ts'
 import { daemonPort } from './remote.ts'
 import { piDir } from './share.ts'
 import { sharedFor as skillsShared, shareOn } from './shareSkills.ts'
+
+// S12, P0: a tab's start's keys (its hooks' LAKI_HOOK, its laki calls' LAKI_TAB_TOKEN) in 0600 files of a folder of its
+// own, <data>/tabkeys/<tab>/, only their paths in its env (LAKI_HOOK_FILE, LAKI_TAB_TOKEN_FILE). An environment is any
+// process's of yours to read (sysctl's KERN_PROCARGS2, ps eww: a sandboxed tab read a sibling's token, then called as
+// it), and no Seatbelt rule stops that (process-info* doesn't cover it, and it breaks lsof); a file in Laki's data folder
+// is no sandboxed tab's to read but its own (wrapCmd's allowRead; claude's denyRead). Written each start, gone with the
+// tab (core's tabFilesGone), a folder for no tab there gone as the daemon starts. ponytail: codex's workspace-write
+// sandbox reads every file, these too
+export const keysDir = (tab: string) => join(dir, 'tabkeys', tab.replace(/[^\w.-]/g, ''))
+export function tabKeysPut(tab: string, hook: string, token: string): Record<string, string> {
+  const put = (name: string, v: string) => (f => (writeAtomic(f, v, 0o600), f))(join(keysDir(tab), name))
+  return { LAKI_HOOK_FILE: put('hook', hook), ...(token && { LAKI_TAB_TOKEN_FILE: put('token', token) }) }
+}
+export function tabKeysTidy(tabs: Set<string>) {
+  let names: string[] = []
+  try {
+    names = readdirSync(join(dir, 'tabkeys'))
+  } catch {}
+  for (const n of names) if (![...tabs].some(t => keysDir(t).endsWith(`/${n}`))) rmSync(join(dir, 'tabkeys', n), { recursive: true, force: true })
+}
 
 // the agent's command under sandbox-exec, its
 // profile made for this tab's worktree, every path realpath-ed and passed as a -D parameter (the line names env vars
@@ -61,7 +82,7 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
     tmp: [realOf('/tmp'), dirname(realOf(tmpdir()))],
     write: [...(ws.storage ? [realOf(ws.storage)] : []), ...(tab.preset === 'claude' ? [realOf(statusDir)] : []), ...(account ? [realOf(account)] : []), ...(tab.preset === 'pi' && env.PI_CODING_AGENT_DIR ? [realOf(piDir(env))] : [])], // Pi's agent folder where its profile or Settings put it (~/.pi's: AGENT_WRITES)
     data: realOf(dir), // S6: the whole folder, never a list of its secrets (one added later: trusted clients' tokens)
-    allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
+    allowRead: [...wrapReads(), join(dir, 'images', ws.id), join(dir, 'files', ws.id), ...keptNamed(env), join(dir, 'mcp', `${tab.id}.json`), keysDir(tab.id), ...['claude', 'codex', 'grok'].map(a => join(dir, a, 'notes', `${tab.id.replace(/[^\w.-]/g, '')}.md`)), ...(account ? [account] : []), ...(p => (p ? [p.path] : []))(state.projects.find(p => p.id === ws.project))].map(realOf), // its project's checkout: a repo in the data folder (the sample) has its git config there; its own --mcp-config (mcpFile) and Laki's note (core's memoryFile: claude's --append-system-prompt-file, codex's memory)
     net: presetOf(tab)?.net,
     skills: shareOn() ? skillsShared(tab.preset ?? '').map(s => realOf(s.path)) : [], // #5: Share my skills' folders (another agent's: denied otherwise)
     ptySock: realOf(ptySock()),

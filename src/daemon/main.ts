@@ -104,6 +104,7 @@ import { stackMove, stackNew, wsRestack, wsSplitApply } from './stack.ts'
 import { wsFlowDraft } from './flowDraft.ts'
 import { voiceLocalFind } from './voiceLocal.ts'
 import { omniSearch } from './omni.ts'
+import { tabKeysTidy } from './wrapBox.ts'
 import { trashKeep, untrash, wsTrashList, wsTrashRestore, wsTrashRm, wsTrashTidy } from './wsTrash.ts'
 import { branchTidy } from './branchTidy.ts'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, AGENT_SETTINGS_OK, ANSWER_NO, ANSWER_OK, CALLER, CLIENT_READ, CLIENT_SCOPE, CLIENT_WS, clientMethod, FROM, OPEN, READS, REMOTE_KEYS, REMOTE_NO, REMOTE_OK, TELEGRAM_OK } from './gates.ts'
@@ -234,6 +235,7 @@ policyTick() // a managed policy: before any tab starts again (spawnTab checks i
 core.writeHooks()
 ptyEarly(earlyHost)
 await core.ptyAdopt() // R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again
+tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
 core.restoreAll()
 flowResume() // workflow runs back at their blocks (safe mode: once you leave it, flowTick's)
