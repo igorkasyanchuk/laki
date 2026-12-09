@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki's own work (Settings › Resources): the programs Laki started itself in the last hour, git and gh by command
 - After a crash or a power cut, a shell tab comes back in its folder with what ran in it typed, and a running Run tab starts again
 - Skip next run: a scheduled task's ⏭ skips only that one (`laki schedule skip <id>`)
 - Commit trailers (a project's settings): lines like `Signed-off-by:` that Ship adds to its commits, shown in its sheet

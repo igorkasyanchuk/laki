@@ -142,6 +142,7 @@ export const GATES: Record<string, Gate> = {
   diff: { who: 'from', agent: 'own', remote: 'answer', read: true, telegram: 'answer', client: { scope: 'read', ws: 'ws' } },
   branchTidy: { who: 'from', agent: { no: "delete Laki's merged branches (the user does, in Settings › Resources)" }, remote: 'no' },
   diskTidy: { who: 'from', agent: { no: 'delete kept turns, storage folders or archives (the user does, in Settings › Resources)' }, remote: 'no' },
+  ownWork: { who: 'from', agent: { no: 'read what Laki itself runs (Settings › Resources)' }, remote: 'answer', read: true }, // no client: a client never gets what an agent can't (client-gates.test.ts)
   diskUsage: { who: 'from', agent: { no: "read what takes room on the user's disk (Settings › Resources)" }, remote: 'answer', read: true },
   dndSet: { who: 'from', agent: { no: "silence the user's notifications (Do not disturb is theirs)" }, remote: 'full', telegram: 'answer' },
   doctor: { who: 'open', agent: 'ok', remote: 'answer', read: true },

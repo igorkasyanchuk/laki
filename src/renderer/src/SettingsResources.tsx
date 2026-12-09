@@ -1,6 +1,7 @@
 // Settings › Resources: Laki and each tab by memory and CPU, with their processes, and when idle agents sleep.
 // Settings.tsx re-exports it.
 import { DISK_LOW, type WsTrashed, type DiskTidyWhat, type DiskUsage, type MergedBranch, type GitTidied, type KeptArts, type ProcUse, type Resources, SLEEP_AFTER, type TabView } from '../../shared/types'
+import type { OwnWork } from '../../shared/types'
 import { type ReactNode, useEffect, useState } from 'react'
 import { BUDGET_DEFAULT } from '../../shared/browserBudget'
 import { Icon, Switch, act, ask } from './ui'
@@ -20,6 +21,7 @@ export type ResourcesApi = {
   stop?: (what: string) => void // free one: the video, a widget, the preview, the bubbles, an agent browser
   stopOther?: (key: string) => Promise<unknown> // end one the daemon runs: Laki AI's ask, a tunnel, remote access
   widgetName: (id: string) => string
+  ownWork?: () => Promise<OwnWork> // Laki's own work: what it started, the last hour (loaded as the section opens)
   disk?: (again?: boolean) => Promise<DiskUsage> // Disk (diskUsage): measured as it opens, kept 10 minutes
   tidy?: (what: DiskTidyWhat, days: number, dry: boolean) => Promise<{ goes: string[] }>
   kept?: KeptApi // C5: Artifacts of deleted workspaces
@@ -268,6 +270,7 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget,
         </Group>
       )}
       {api.disk && api.tidy && <Disk load={api.disk} tidy={api.tidy} gitNow={api.gitNow} branches={api.branches} weekly={gitTidy} onWeekly={onGitTidy} low={diskLow} onLow={onDiskLow} />}
+      {api.ownWork && <OwnWorkList load={api.ownWork} />}
       {api.trash && <DeletedWorkspaces api={api.trash} />}
       {api.kept && <KeptArtifacts api={api.kept} />}
       <Group title="Idle agents" hint="An idle claude or codex you aren't looking at is ended to free its memory; its screen stays. Looking at it, a key or a message resumes the chat. Not one with a dev server listening under it, getting PR feedback, or on an SSH host. After a restart, one unused this long stays asleep until you open it." act={
@@ -422,6 +425,44 @@ function Disk({ load, tidy, gitNow, branches, weekly, onWeekly, low, onLow }: { 
 // Deleted workspaces: worktrees deleted with uncommitted files or unpushed commits, kept for Keep deleted workspaces'
 // days (Settings › General › Storage), newest first: Restore makes the worktree again on its branch with them; Delete
 // lets them go now, Delete all asked first
+// Laki's own work: the programs the daemon started itself (git, gh, lsof, ps…) in the last full hour, the 8 most, each
+// with a bar against the most (this hour's while none is full). Loaded as it opens, again on each open: never polled
+function OwnWorkList({ load }: { load: () => Promise<OwnWork> }) {
+  const [w, setW] = useState<OwnWork | null>(null)
+  const [err, setErr] = useState('')
+  const rows = w ? (w.lastHour.length ? w.lastHour : w.now).slice(0, 8) : []
+  const max = rows[0]?.[1] ?? 1
+  const sum = (l: [string, number][]) => l.reduce((n, [, c]) => n + c, 0)
+  return (
+    <Group title="Laki's own work" hint="Programs Laki started by itself (git, gh, lsof…) for its scans and checks. Not your agents' commands or your extensions'.">
+      <details className="sees-box" onToggle={e => e.currentTarget.open && (setErr(''), load().then(setW, x => setErr(String((x as Error)?.message ?? x))))}>
+        <summary>The last hour</summary>
+        {!w ? (
+          <p className="muted small">{err || 'Looking…'}</p>
+        ) : (
+          <>
+            <p className="muted small">
+              {w.lastHour.length ? `The last full hour: ${sum(w.lastHour).toLocaleString('en')} started. ` : 'No full hour yet: this one so far. '}
+              Since {clock(w.since)}: {sum(w.now).toLocaleString('en')}.
+            </p>
+            <div className="disk-list">
+              {rows.map(([name, n]) => (
+                <div key={name} className="disk-row">
+                  <span className="res-name">
+                    <span>{name}</span>
+                    <i className="res-bar" style={{ width: `${(n / max) * 100}%` }} />
+                  </span>
+                  <span className="num">{n.toLocaleString('en')}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </details>
+    </Group>
+  )
+}
+
 function DeletedWorkspaces({ api }: { api: TrashApi }) {
   const [list, setList] = useState<WsTrashed[] | null>(null)
   const [err, setErr] = useState('')

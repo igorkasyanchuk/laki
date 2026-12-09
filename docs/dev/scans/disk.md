@@ -50,3 +50,15 @@ now: the record moves on; a deleted source drops out; the worktree's copy delete
 `.env`-like one): the keys only in the checkout's, only the worktree's, or that differ, by name, never a value. Both
 the user's. Info's *copied* rows (Update; a diverged file's Keys and Overwrite… with a yes), the project page's *Update
 all n*.
+
+### Laki's own work (Settings › Resources)
+
+`toolStop.ts` `workCount`, in `run` (every execFile of the daemon's): each start counted by the program's basename, git
+and gh by their command too (the first argument past flags, `-c`/`-C` with theirs: `git status`, `gh pr`), in a Map for
+the hour (from the daemon's start, an hour at a time) and the last full hour's (none when an hour with no call came
+between); a Map's add, in a try: never a throw. An agent's commands run in its terminal and an extension's in
+widgetEvents' `spawn`: neither is counted. `ownWork` (API 292, cap `own.work`; the user's and a phone's read; not an
+agent's, so not a trusted client's either: a client never gets what an agent can't) returns `{ since, now, lastHour }`, each `[name, n][]`, most first. The page's *Laki's
+own work* card folds it: opened, it loads once (again on each open, never polled), the last full hour's 8 most with
+bars against the first (this hour's while none is full). core.ts' `ghCount` and `ghHour`'s log line stay as they were.
+Thresholds and hints: later. Test: `test/own-work.test.ts`.

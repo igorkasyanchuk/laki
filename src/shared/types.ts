@@ -1735,6 +1735,8 @@ export type DiskWs = { id: string; name: string; archived?: true; merged?: true;
 // B8: a project's git tidy (gitTidy.ts): when it last ran, skipped (why) or failed (why); its facts for the Disk page
 export type GitTidied = { at: number; skipped?: string; failed?: string }
 export type GitFacts = { bytes?: number; loose: number; packs: number; tidied?: GitTidied }
+// Laki's own work (ownWork, toolStop.ts): the programs it started this hour (since) and the last full hour, by name, most first
+export type OwnWork = { since: number; now: [string, number][]; lastHour: [string, number][] }
 export type DiskUsage = { at: number; free?: number; backup?: { tm: boolean; spotlight: boolean } /* worktrees out of Time Machine, Spotlight (backup.ts) */; projects: { id: string; name: string; bytes: number; workspaces: DiskWs[]; git?: GitFacts }[] }
 export type DiskTidyWhat = 'turns' | 'storage' | 'archives'
 // Settings › Resources › Disk's Clean up merged… (daemon/branchTidy.ts): a branch of Laki's with no workspace, merged; rule: why it's Laki's
@@ -1911,7 +1913,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 291
+export const API = 292
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

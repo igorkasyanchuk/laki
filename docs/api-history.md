@@ -298,3 +298,4 @@ needs no bump: `settingsSet` keeps any field.
 289: `shipDraft`'s `closes` ({ number, title }: the workspace's issue, of the repo its PR goes to; ship.ts `closesOf`): the Ship sheet's *Close #n when merged*; `ship`'s `close` (false: no Closes #n when no body is given; `laki ship --no-close`)
 290: `shipDraft`'s `trailers` (the project's Commit trailers, filled: what `ship` adds to the commit message; ship.ts `trailersOf`): the Ship sheet's + line under the message; `projectSet`'s `config.trailers` (up to five Token: value lines, else refused)
 291: `scheduleSkip { id, off? }` (Skip next run: the task's `skip`, the due time it had, logged *skipped (you asked)* and never caught up; `off`: Undo skip; cap `schedule.skip`) and the Schedule's `skip` in the view
+292: `ownWork` (Laki's own work: the programs the daemon started, by name, this hour and the last full hour; cap `own.work`)

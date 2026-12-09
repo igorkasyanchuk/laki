@@ -67,6 +67,7 @@ import * as tgMod from './telegram.ts'
 import { policy, policyTick } from './policy.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
+import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillSet } from './skill.ts'
@@ -688,6 +689,7 @@ const api = {
   agentCalls: () => agentCalls(), // what agents call: the last 7 days per method (calls, refused, errors, the last error), the tools none of whose methods they called (toolDays.ts); the user's
   prCosts: (p: In<typeof metersMod.prCosts>) => metersMod.prCosts(p), // Usage's cost per merged PR, for days
   wsSpend: (p: In<typeof metersMod.wsSpend>) => metersMod.wsSpend(p), // where a workspace's tokens went (shared/spend.ts): the user's; an agent's for its own workspace (agentNo)
+  ownWork: () => ownWork(), // Settings › Resources › Laki's own work: the programs it started, this hour and the last (toolStop.ts)
   diskUsage: (p: { again?: unknown; from?: unknown } = {}) => resourcesMod.diskUsage({ again: p?.again === true }), // Settings › Resources › Disk, laki doctor --disk (kept 10 minutes)
   diskTidy: (p: In<typeof resourcesMod.diskTidy>) => resourcesMod.diskTidy(p ?? {}), // its three ways to make room; dry: what would go
   branchTidy: ({ from: _, ...p }: In<typeof branchTidy> & { from?: unknown }) => branchTidy(p), // Settings › Resources › Disk: Laki's merged branches with no workspace; dry: the list

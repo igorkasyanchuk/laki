@@ -8,4 +8,31 @@ import { promisify } from 'node:util'
 export const toolStop = new AsyncLocalStorage<AbortSignal>()
 export const stopOf = (s?: AbortSignal | null) => (t => (s && t ? AbortSignal.any([s, t]) : (s ?? t)))((t => (t && !t.aborted ? t : undefined))(toolStop.getStore()))
 const execP = promisify(execFile)
-export const run = ((cmd: string, args?: readonly string[], o?: { signal?: AbortSignal }) => execP(cmd, args ?? [], { ...o, signal: stopOf(o?.signal) })) as unknown as typeof execP
+export const run = ((cmd: string, args?: readonly string[], o?: { signal?: AbortSignal }) => (workCount(cmd, args), execP(cmd, args ?? [], { ...o, signal: stopOf(o?.signal) }))) as unknown as typeof execP
+
+// Laki's own work (ownWork, Settings › Resources): each program run starts, by name (git and gh by their command too:
+// git status, gh pr), this hour's and the last full hour's; an hour from the daemon's start, then the next. An agent's
+// commands (its terminal) and an extension's (widgetEvents' spawn) start elsewhere: not counted. A Map's add, never a throw
+const HOUR = 3_600_000
+const work = { since: Date.now(), now: new Map<string, number>(), last: new Map<string, number>() }
+const roll = (at: number) => {
+  const n = Math.floor((at - work.since) / HOUR)
+  if (n < 1) return
+  work.last = n === 1 ? work.now : new Map() // an hour with none between: the last full hour had none
+  work.now = new Map()
+  work.since += n * HOUR
+}
+export function workCount(cmd: string, args: readonly string[] = [], at = Date.now()) {
+  try {
+    roll(at)
+    let k = cmd.slice(cmd.lastIndexOf('/') + 1)
+    if (k === 'git' || k === 'gh') {
+      let i = 0
+      while (i < args.length && args[i]?.startsWith('-')) i += /^-[cC]$/.test(args[i]) ? 2 : 1 // git -c x=y, -C dir
+      if (args[i]) k += ` ${args[i].slice(0, 40)}`
+    }
+    work.now.set(k, (work.now.get(k) ?? 0) + 1)
+  } catch {} // counting never stops a command
+}
+const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+export const ownWork = (at = Date.now()) => (roll(at), { since: work.since, now: top(work.now), lastHour: top(work.last) })

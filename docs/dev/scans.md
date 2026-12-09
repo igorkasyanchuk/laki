@@ -4,7 +4,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 
 - [Scans](scans/scans.md): issue.labeled (`inbound.ts` `issueTick`, 60 s):
 - [PR checks and descriptions](scans/pr-checks.md): Re-run (`prRerun`), Update description (`shipBody`), required checks (`requiredOf`);
-- [Disk (Settings › Resources)](scans/disk.md): `resources.ts` `diskScan`:
+- [Disk (Settings › Resources)](scans/disk.md): `resources.ts` `diskScan`; Laki's own work (`toolStop.ts` `ownWork`):
 - [Scheduled tasks](scans/scheduled-tasks.md): `schedule.ts` `scheduleSet`, `scheduleTick` (every 30 s), `runSchedule`;
 - [Notifications](scans/notifications.md): Out loud (Settings › Voice › *Speak asks*, *Speak when done*:
 - [Updates](scans/updates.md): `src/main/update.ts` (main) and `src/shared/update.ts` (pure, tested in `test/update.test.ts`;
