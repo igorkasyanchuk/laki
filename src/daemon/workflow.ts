@@ -35,6 +35,7 @@ import { chatCost, chatCostBefore } from './meters.ts'
 import { isolationEnv } from '../shared/isolation.ts'
 import { safeOn, safeSeen } from './safe.ts'
 import { hostScript, hostUp, live as hostLive, sshOpts } from './hosts.ts'
+import { fetchPublic, localUrl } from './netAddr.ts'
 
 const MAX_FILE = 256 << 10
 const FLOWS_KEPT = 100 // ended runs kept (live ones always)
@@ -1927,7 +1928,9 @@ function hookSend(b: Block, vars: Record<string, string>, envs: Record<string, s
     for (let n = 1; ; n++) {
       let res: Response | undefined
       try {
-        res = await fetch(url, { method, headers, body, signal, redirect: 'manual' }) // a 3xx is its answer: the body and headers go nowhere else
+        // a 3xx is its answer: the body and headers go nowhere else. A name: by the address it resolves to, never this
+        // Mac's, the LAN's or a cloud's metadata (fetchPublic); plain fetch only to a URL naming this Mac itself
+        res = localUrl(url) ? await fetch(url, { method, headers, body, signal, redirect: 'manual' }) : await fetchPublic(url, { method, headers, body, signal })
       } catch (e) {
         if (signal.aborted || n >= TRIES) throw e
       }

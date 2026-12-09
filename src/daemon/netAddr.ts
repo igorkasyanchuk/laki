@@ -7,6 +7,7 @@ import { lookup } from 'node:dns/promises'
 import { request } from 'node:https'
 import type { IncomingMessage } from 'node:http'
 import { BlockList, isIP, type Socket } from 'node:net'
+import { Readable } from 'node:stream'
 import { inRig } from './dir.ts'
 
 // loopback, private, link-local, CGNAT, unique local, unspecified ("this network"), multicast, documentation, Teredo
@@ -68,8 +69,11 @@ export const outVia: { get?: () => ProxyVia | undefined } = {}
 // Mac resolves to such an address refused too (one it can't resolve: the proxy may). The address the proxy itself
 // resolves isn't checked: accepted, as the proxy is the user's own choice of exit for Laki's requests (what it reaches
 // is what they chose it to reach), and pinning needs a lookup the proxy's network may not answer the same
-export async function getPublic(u: string, signal: AbortSignal, headers: Record<string, string>): Promise<IncomingMessage> {
+// send: another method and its body (a workflow's webhook: fetchPublic)
+export async function getPublic(u: string, signal: AbortSignal, headers: Record<string, string>, send: { method?: string; body?: string | Buffer } = {}): Promise<IncomingMessage> {
   const url = new URL(u)
+  const { method = 'GET', body } = send
+  if (body !== undefined) headers = { ...headers, 'content-length': String(Buffer.byteLength(body)) }
   if (url.protocol !== 'https:') throw new Error('https only')
   const via = outVia.get?.()
   if (via) {
@@ -77,17 +81,29 @@ export async function getPublic(u: string, signal: AbortSignal, headers: Record<
     const no = isIP(h) ? addrPrivate(h) : /(^|\.)localhost\.?$/i.test(h) || (await looks(h).catch(() => [])).some(a => addrPrivate(a.address))
     if (no) throw new Error(`${url.hostname} isn't on the internet`)
     return new Promise((ok, fail) => {
-      const req = request(url, { signal, headers, createConnection: ((_o: unknown, cb: (e: Error | null, s?: Socket) => void) => via.connect({ hostname: h, port: url.port, protocol: 'https:' }, cb)) as never }, ok)
+      const req = request(url, { method, signal, headers, createConnection: ((_o: unknown, cb: (e: Error | null, s?: Socket) => void) => via.connect({ hostname: h, port: url.port, protocol: 'https:' }, cb)) as never }, ok)
       req.on('error', e => fail(e.name === 'AbortError' ? e : via.fail(url.hostname, e)))
-      req.end()
+      req.end(body)
     })
   }
   const at = await publicAddr(url.hostname)
   return new Promise((ok, fail) => {
-    const req = request(url, { signal, headers, lookup: (_h, o, cb) => (o.all ? cb(null, [at]) : cb(null, at.address, at.family)) }, ok)
+    const req = request(url, { method, signal, headers, lookup: (_h, o, cb) => (o.all ? cb(null, [at]) : cb(null, at.address, at.family)) }, ok)
     req.on('error', fail)
-    req.end()
+    req.end(body)
   })
+}
+
+// a request to an https URL on the internet (getPublic: its name's every address checked, then that one connected to;
+// through the Outbound proxy when set), its answer as fetch's; no redirect followed (a 3xx is the answer)
+export async function fetchPublic(u: string, init: { method: string; headers: Record<string, string>; body?: string | Blob; signal: AbortSignal }): Promise<Response> {
+  const body = init.body instanceof Blob ? Buffer.from(await init.body.arrayBuffer()) : init.body
+  const res = await getPublic(u, init.signal, init.headers, { method: init.method, body })
+  const headers = new Headers()
+  for (let i = 0; i < res.rawHeaders.length; i += 2) headers.append(res.rawHeaders[i], res.rawHeaders[i + 1])
+  const none = [204, 205, 304].includes(res.statusCode ?? 0) // a Response with these has no body
+  if (none) res.resume()
+  return new Response(none ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), { status: res.statusCode, statusText: res.statusMessage, headers })
 }
 
 // getPublic, its redirects followed: at most 5, each to https and its address checked again as the first was (an

@@ -426,7 +426,7 @@ test('workflow decisions: a decision model’s answers, one it isn’t sure of a
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
   t.after(() => (srv.closeAllConnections(), srv.close()))
   const at = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
-  const rig = await fresh(t, { env: { LAKI_AI_API: at } })
+  const rig = await fresh(t, { env: { LAKI_AI_API: at, LAKI_TEST_DNS: JSON.stringify({ 'home.example': '127.0.0.1', 'meta.example': '169.254.169.254' }) } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { workflows: true })
   await rig.rpc('aiKey', { key: 'sk-or-v1-abc123' })
@@ -528,6 +528,13 @@ end: success
   assert.deepEqual([huge.exit, huge.vars['steps.h.output'].length], ['ok', 20000])
   const plain = await rig.rpc('flowTest', { block: { ...hook, url: 'http://example.com/hook' } })
   assert.deepEqual([plain.exit, /an https URL \(http only to this Mac\)/.test(JSON.stringify(plain))], ['error', true])
+  // a name goes by what it resolves to: this Mac's or a cloud's metadata address refused before any connection (the
+  // rig's resolver: LAKI_TEST_DNS)
+  for (const name of ['home.example', 'meta.example']) {
+    const no = await rig.rpc('flowTest', { block: { ...hook, url: `https://${name}:${new URL(at).port}/flaky` } })
+    assert.deepEqual([no.exit, no.why], ['error', `${name} isn't on the internet`])
+  }
+  assert.equal(flaky, 2, 'nothing reached this Mac')
   await assert.rejects(rig.rpc('flowTest', { block: { id: 'r', kind: 'run', cmd: 'true' } }), /Test sends an AI call/)
 
   // a scheduled task runs the workflow on its task; again while that run goes: skipped
