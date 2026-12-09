@@ -113,10 +113,13 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               frames, or one's HTML; shot: its PNG at its size, and any overflow;
                                               keep: as an artifact; export: all of them as one page (canvas.html)
   laki schedule [ls] | log                    scheduled tasks and their next runs | the last runs
-  laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --after <task> [--any] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] [--no-secrets] <prompt>
+  laki schedule add <project> --when "weekdays at 9am" | --at "*/20 9-17 * * 1-5" | --on ci.failed|pr.opened|pr.review|issue.opened|push [--branch b] [--label l] [--by others|me|any] | --on comment [--word fix] [--login a,b] [--reply] | --on webhook --hook <name> [--hook-event e] | --on away|back [--away 15m] [--wait 2m] | --after <task> [--any] [--preset p] [--where new|same|folder|folder-new|parent|<ws>] [--fresh] [--base <branch>] [--no-setup] [--name n] [--only-if commits|prs:failing|prs:review|prs:any|issues[:label]|limit:5h|week:<% left>|cmd:"…"] [--notify never|needs|always] [--missed skip|catchup] [--catch-until 10:00] [--keep-runs 5] [--keep-empty] [--no-secrets] <prompt>
                                               a prompt for an agent at those times; {{DD-MM-YY}} in the name or
                                               prompt is the run's date; --only-if: run only when there's something
-                                              to do (a skip is logged); {{check}}: what it found
+                                              to do (a skip is logged); {{check}}: what it found;
+                                              --on away: as you step away (locked, asleep or idle) for --away
+                                              (10m); --on back: as you're back from that long away, --wait (0-5m)
+                                              later; {{away.minutes}}, {{away.since}}, {{away.reason}}
   laki schedule on|off|run|copy|archive|restore|rm <id> [--force]  turn one on or off, run it now, duplicate it (off, … (copy)), archive or restore it, delete it
   laki schedule release <run>                 start a run held for your click (a fork's PR, on an event)
   laki schedule skip <id> [--undo]            skip only its next run (never caught up); --undo: it runs after all

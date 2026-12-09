@@ -1222,6 +1222,12 @@ run fails, saying so.
   with *its word* set) by you, or by a login you list, starts it (a review comment's file and lines go to the agent too); `{{event.body}}` is the comment's text after that, fenced as data. On a PR it runs in that
   PR's workspace (a fork's waits for *Run it*), and *replies with its answer* posts the agent's last answer back as a
   comment, by your gh, as its turn ends (`--on comment [--word fix] [--login a,b] [--reply]`).
+- *Or when I step away or come back*: *When I step away* runs it once you've been away *at least* its minutes (10
+  unset): the screen locked, the Mac asleep, or no input; once an away. *When I'm back* runs it as you're back (an
+  unlock or a key: a Mac that woke with nobody at it isn't back) from at least that long away, its *wait* (0 to 5
+  minutes) later, so a coffee break doesn't count. `{{away.minutes}}`, `{{away.since}}` and `{{away.reason}}` (lock,
+  idle or sleep) in the prompt say how long and why. The same gap and runs a day as any event's, so locking the Mac
+  ten times doesn't start ten runs (`--on away|back [--away 15m] [--wait 2m]`).
 - *Or after another task ends* (or type *after Nightly deps* as its time): a run as that task's run ends, at once:
   *when it ended done* (not failed, not waiting for you) or *however it ended*; 10 a day at most, and through the same
   queue, Only if, time limit and retries as any run. *In the workspace of the run it follows* (Where) goes on in that

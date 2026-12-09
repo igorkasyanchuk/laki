@@ -109,6 +109,16 @@ title fenced under `untrusted`'s line, never inline; none named: *What started i
 workspace linked to it (wsNew `linked`, guessed); no other PR is guessed from the prompt (wsNew `outside`: the title may name any). ponytail: an incoming webhook doesn't feed them yet; an SSH host's
 project isn't read.
 
+Away and back (#1, `trigger.event` `away` or `back`, in `HEARD`: any project an agent works in, never read from GitHub;
+`away` minutes, 10 unset, `wait` back's 0 to 5): `awayCheck` (main.ts' `presence`, with phone.ts' `presenceSet`; main's
+menu.ts sends it every 15 s, on lock and unlock, and on `resume` with `slept`, the `suspend` time). Away: locked, a wake's
+sleep, or `idle` past `AWAY_IDLE` (60 s), from its last input (now − idle, the earliest seen); back: unlocked with input
+in that minute, and after a wake input since it (`woke`), else a wake nobody touched would count. An away task runs once
+an away (`ran`) when it has lasted its minutes; a back task when the away it ended was that long, `wait` minutes after
+(the 15 s ticks; an away again first: none). The event goes through `onEvent` (its gap and runs a day); `TaskEventIn.away`
+fills `{{away.minutes}}`, `.since` (HH:MM), `.reason` (fence.ts `fillAway`; Run now: empty). ponytail: in memory, a
+daemon restart forgets an away under way. Tested in `test/schedule-away.test.ts`.
+
 A run's workspaces (T5, `ws: new` only): after a run starts, `keepTidy` archives the task's run workspaces past `keep`
 (unset 5, 0 all), oldest first, only when nothing is lost: wsArchive's `ifClean` (R1), no open PR, not pinned, no
 agent running or waiting; one tidy at a time per task (`tidying`); the rest are counted in `kept` (the row's *2 older runs kept: they have work*). `emptyGone`

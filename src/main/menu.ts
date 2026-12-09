@@ -121,11 +121,15 @@ app.on('browser-window-blur', () => setImmediate(handoffNow)) // another of Laki
 // daemon, as the app (its token); laki serve has no app, so none
 // #1: where you are, for holding phone pushes while you're at the Mac (phone.ts atMac): seconds since your last input and
 // the lock, every 15 s and as it locks or unlocks
-const presence = () => void rpc('presence', { idle: powerMonitor.getSystemIdleTime(), locked: powerMonitor.getSystemIdleState(1) === 'locked' }).catch(() => {})
+// a wake says when it slept (away and back's scheduled tasks: schedule.ts awayCheck)
+const presence = (more: { slept?: number } = {}) => void rpc('presence', { idle: powerMonitor.getSystemIdleTime(), locked: powerMonitor.getSystemIdleState(1) === 'locked', ...more }).catch(() => {})
+let slept: number | undefined
 app.whenReady().then(() => {
+  powerMonitor.on('suspend', () => (slept = Date.now()))
+  powerMonitor.on('resume', () => (presence(slept ? { slept } : {}), (slept = undefined)))
   powerMonitor.on('lock-screen', () => (void rpc('screenLock', { locked: true }).catch(() => {}), presence()))
   powerMonitor.on('unlock-screen', () => (void rpc('screenLock', { locked: false }).catch(() => {}), presence()))
-  setInterval(presence, 15_000)
+  setInterval(() => presence(), 15_000)
   presence()
 })
 app.whenReady().then(() => (screen.on('display-added', trayMenu), screen.on('display-removed', trayMenu), screen.on('display-metrics-changed', trayMenu))) // its sizes

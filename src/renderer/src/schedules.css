@@ -64,3 +64,5 @@
   @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .schedules > section > .sched-head::before { transition: opacity 0.2s; } }
 }
 .sched-near { color: var(--waiting); }
+/* #1 away and back's minutes: a number's width, not a word's */
+.sched-event .nw-chip .sched-mins { min-width: 3ch; max-width: 6ch; text-align: right; }

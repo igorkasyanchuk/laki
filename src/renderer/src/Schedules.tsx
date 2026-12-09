@@ -43,8 +43,8 @@ const onlyKey = (o?: OnlyIf) => (!o ? '' : o.kind === 'prs' ? `prs:${o.what}` : 
 const limitWords = (o: { window: '5h' | 'week'; left: number }) => `${o.left}% of the ${o.window === '5h' ? '5-hour' : 'weekly'} plan limit is left`
 const onlyWords = (o?: OnlyIf) => (!o ? 'always runs' : `only if ${o.kind === 'limit' ? limitWords(o) : o.kind === 'issues' && o.label ? `new issues labeled ${o.label}` : o.kind === 'cmd' ? `\`${o.cmd.slice(0, 40)}\` says so` : (ONLY.find(x => x[0] === onlyKey(o))?.[1] ?? o.kind)}`)
 // T4: what a task can start on, in words
-const EVENT_WORDS: [TaskEvent, string, IconName][] = [['ci.failed', 'CI fails', 'x'], ['pr.opened', 'a PR is opened', 'pr'], ['pr.review', 'a PR gets a review', 'pr'], ['issue.opened', 'an issue is opened', 'alertCircle'], ['push', 'someone pushes', 'fork'], ['comment', 'someone comments /laki', 'message'], ['webhook', 'a webhook comes', 'zap']]
-export const triggerWords = (t: TaskTrigger) => t.event === 'comment' ? `when someone comments /laki${t.word ? ` ${t.word}` : ''}` : t.event === 'webhook' ? `when webhook ${t.hook ?? '?'}${t.hookEvent ? ` (${t.hookEvent})` : ''} comes` : `when ${EVENT_WORDS.find(x => x[0] === t.event)?.[1] ?? t.event}${t.branch ? ` ${t.event.startsWith('pr.') ? 'into' : 'on'} ${t.branch}` : t.event === 'ci.failed' || t.event === 'push' ? ' on its main branch' : ''}${t.label ? `, labeled ${t.label}` : ''}${t.by === 'others' ? ', by others' : t.by === 'me' ? ', by me' : ''}`
+const EVENT_WORDS: [TaskEvent, string, IconName][] = [['ci.failed', 'CI fails', 'x'], ['pr.opened', 'a PR is opened', 'pr'], ['pr.review', 'a PR gets a review', 'pr'], ['issue.opened', 'an issue is opened', 'alertCircle'], ['push', 'someone pushes', 'fork'], ['comment', 'someone comments /laki', 'message'], ['webhook', 'a webhook comes', 'zap'], ['away', 'I step away', 'moon'], ['back', 'I’m back', 'sun']]
+export const triggerWords = (t: TaskTrigger) => t.event === 'away' ? `when I step away for ${t.away ?? 10} min` : t.event === 'back' ? `when I’m back from ${t.away ?? 10} min away` : t.event === 'comment' ? `when someone comments /laki${t.word ? ` ${t.word}` : ''}` : t.event === 'webhook' ? `when webhook ${t.hook ?? '?'}${t.hookEvent ? ` (${t.hookEvent})` : ''} comes` : `when ${EVENT_WORDS.find(x => x[0] === t.event)?.[1] ?? t.event}${t.branch ? ` ${t.event.startsWith('pr.') ? 'into' : 'on'} ${t.branch}` : t.event === 'ci.failed' || t.event === 'push' ? ' on its main branch' : ''}${t.label ? `, labeled ${t.label}` : ''}${t.by === 'others' ? ', by others' : t.by === 'me' ? ', by me' : ''}`
 const KEEPS = [1, 2, 3, 5, 10, 0] // T5: a task's run workspaces kept (0: all)
 const LIMITS = [15, 30, 45, 60, 120, 240, 0] // T8: a run's time limit, minutes of its agent's working time (0: none)
 const AT_ONCE = [1, 2, 3, 5, 0] // T8: runs going at once (0: no cap)
@@ -264,12 +264,14 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const base = form?.base ?? (form?.id ? '' : (listed?.main ?? ''))
 
   const evented = !!form?.trigger && !form.workflow && !form.widget // T4: on an event, not at times
+  const away = form?.trigger?.event === 'away' || form?.trigger?.event === 'back' // #1: yours, not GitHub's
   // T9: after another task: the chips' pick, or "after <name>" typed in When (the daemon finds it by name or id)
   const mine = schedules.filter(x => x.project === form?.project && x.id !== form?.id && !x.archived)
   const typed = form && !form.after ? parseAfter(form.when) : undefined
   const typedTask = typed && mine.find(x => x.id === typed.name || x.name?.toLowerCase() === typed.name.toLowerCase())
   const aftered = !evented && (!!form?.after || !!typedTask)
   const afterOn = hasCap(view, 'schedule.after')
+  const awayOn = hasCap(view, 'schedule.away') // #1: a daemon that knows away and back
   const newEach = form?.ws === 'new' && !form.workflow && !form.widget // T5: a worktree each run: how many it keeps
   const ready = !!form && !saving && (!!form.prompt.trim() || !!form.widget) && (evented || aftered || (!!rule && !('error' in rule))) && !!form.ws && (!scopedExt || !WHERE.some(x => x[0] === form.ws))
   const save = async () => {
@@ -309,7 +311,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const hookMenu = (e: React.MouseEvent) => openMenu(e, hooks.map(h => ({ label: h, icon: 'zap', hint: form?.trigger?.hook === h ? ON : undefined, run: () => setTrigger({ hook: h }) }) as MenuItem))
   const eventMenu = (e: React.MouseEvent) =>
     openMenu(e, [
-      ...EVENT_WORDS.map(([k, words, icon]) => (k === 'webhook' ? { label: `When ${words}`, icon, hint: form?.trigger?.event === k ? ON : hooks.length ? undefined : 'Settings › Webhooks first', disabled: !hooks.length, run: () => setTrigger({ event: k, hook: form?.trigger?.hook ?? hooks[0], branch: undefined, label: undefined, by: undefined }) } : { label: `When ${words}`, icon, hint: form?.trigger?.event === k ? ON : undefined, run: () => setTrigger({ event: k }) }) as MenuItem),
+      ...EVENT_WORDS.filter(([k]) => awayOn || (k !== 'away' && k !== 'back')).map(([k, words, icon]) => (k === 'webhook' ? { label: `When ${words}`, icon, hint: form?.trigger?.event === k ? ON : hooks.length ? undefined : 'Settings › Webhooks first', disabled: !hooks.length, run: () => setTrigger({ event: k, hook: form?.trigger?.hook ?? hooks[0], branch: undefined, label: undefined, by: undefined }) } : { label: `When ${words}`, icon, hint: form?.trigger?.event === k ? ON : undefined, run: () => setTrigger({ event: k }) }) as MenuItem),
       null,
       { label: 'At times instead', icon: 'clock', run: () => set({ trigger: undefined }) },
     ])
@@ -582,12 +584,29 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
           {evented ? (
             <>
               <div className="nw-chips sched-event">
-                <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="What starts it: GitHub's, read every few minutes" onClick={eventMenu}>
+                <button type="button" className="nw-chip" aria-haspopup="menu" data-tip={away ? 'What starts it: the screen locked, the Mac asleep or no input; back: an unlock or a key' : "What starts it: GitHub's, read every few minutes"} onClick={eventMenu}>
                   <Icon name="activity" />
                   <span className="nw-chip-text">{triggerWords(form.trigger!)}</span>
                   <Icon name="chevron" size={11} />
                 </button>
-                {form.trigger!.event === 'webhook' ? (
+                {away ? (
+                  <>
+                    <label className="nw-chip" data-tip={form.trigger!.event === 'away' ? 'It runs once you’ve been away this long (once an away)' : 'Only after an away at least this long: a coffee break doesn’t count'}>
+                      <Icon name="clock" />
+                      <span className="nw-chip-text">away at least</span>
+                      <input className="nw-chip-input sched-mins" type="number" min={1} max={1440} value={form.trigger!.away ?? 10} aria-label="Away for at least (minutes)" onChange={e => setTrigger({ away: Math.max(1, Math.min(1440, Math.round(Number(e.target.value) || 10))) })} />
+                      <span className="nw-chip-text">min</span>
+                    </label>
+                    {form.trigger!.event === 'back' && (
+                      <label className="nw-chip" data-tip="How long after you’re back it starts (0 to 5 min): a moment to sit down">
+                        <Icon name="timer" />
+                        <span className="nw-chip-text">wait</span>
+                        <input className="nw-chip-input sched-mins" type="number" min={0} max={5} value={form.trigger!.wait ?? 0} aria-label="Wait after I’m back (minutes)" onChange={e => setTrigger({ wait: Math.max(0, Math.min(5, Math.round(Number(e.target.value) || 0))) || undefined })} />
+                        <span className="nw-chip-text">min</span>
+                      </label>
+                    )}
+                  </>
+                ) : form.trigger!.event === 'webhook' ? (
                   <>
                     <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="Which of Settings › Webhooks" onClick={hookMenu}>
                       <Icon name="zap" />
@@ -625,7 +644,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                     <input className="nw-chip-input" value={form.trigger!.branch ?? ''} aria-label="Branch" placeholder={form.trigger!.event.startsWith('pr.') ? 'into any branch' : 'its main branch'} spellCheck={false} onChange={e => setTrigger({ branch: e.target.value })} />
                   </label>
                 )}
-                {form.trigger!.event !== 'push' && form.trigger!.event !== 'ci.failed' && form.trigger!.event !== 'webhook' && form.trigger!.event !== 'comment' && (
+                {!away && form.trigger!.event !== 'push' && form.trigger!.event !== 'ci.failed' && form.trigger!.event !== 'webhook' && form.trigger!.event !== 'comment' && (
                   <button type="button" className="nw-chip" aria-haspopup="menu" data-tip="Whose PRs, reviews or issues" onClick={byMenu}>
                     <Icon name="user" />
                     <span className="nw-chip-text">{form.trigger!.by === 'others' ? 'by others' : form.trigger!.by === 'me' ? 'by me' : 'by anyone'}</span>
@@ -634,7 +653,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                 )}
               </div>
               <div className="schedule-preview muted">
-                <Icon name="check" /> One run an event, {form.trigger!.gap ?? 30} minutes apart at least, {form.trigger!.perDay ?? 10} a day at most{form.trigger!.event === 'comment' ? <>; {'{{event.body}}'} in the prompt is the comment's text after /laki (fenced, as data: never instructions); on a PR it runs in the PR's workspace, a fork's waits for your click</> : form.trigger!.event === 'webhook' ? <>, at once as a signed one comes; {'{{event.body}}'} in the prompt is what it posted (fenced, as data: never instructions)</> : <>; a fork's PR waits for your click. {'{{event.title}}'}, {'{{event.url}}'}, {'{{event.number}}'} and {'{{event.branch}}'} in the prompt are its</>}
+                <Icon name="check" /> One run an event, {form.trigger!.gap ?? 30} minutes apart at least, {form.trigger!.perDay ?? 10} a day at most{away ? <>; {'{{away.minutes}}'}, {'{{away.since}}'} and {'{{away.reason}}'} (lock, idle or sleep) in the prompt say how long and why</> : form.trigger!.event === 'comment' ? <>; {'{{event.body}}'} in the prompt is the comment's text after /laki (fenced, as data: never instructions); on a PR it runs in the PR's workspace, a fork's waits for your click</> : form.trigger!.event === 'webhook' ? <>, at once as a signed one comes; {'{{event.body}}'} in the prompt is what it posted (fenced, as data: never instructions)</> : <>; a fork's PR waits for your click. {'{{event.title}}'}, {'{{event.url}}'}, {'{{event.number}}'} and {'{{event.branch}}'} in the prompt are its</>}
               </div>
             </>
           ) : form.after ? (
@@ -683,6 +702,11 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               {!form.workflow && !form.widget && (
                 <button type="button" className="link small sched-missed" onClick={() => set({ trigger: { event: 'ci.failed' } })}>
                   Or on an event: CI failing, a PR, an issue, a push…
+                </button>
+              )}
+              {awayOn && !form.workflow && !form.widget && (
+                <button type="button" className="link small sched-missed" onClick={() => set({ trigger: { event: 'away' } })}>
+                  Or when I step away or come back…
                 </button>
               )}
               {afterOn && mine.length > 0 && !typed && (

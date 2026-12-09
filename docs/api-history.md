@@ -301,3 +301,4 @@ needs no bump: `settingsSet` keeps any field.
 292: `ownWork` (Laki's own work: the programs the daemon started, by name, this hour and the last full hour; cap `own.work`)
 293: Desktops (Labs): `desktopAdd`, `desktopSet`, `desktopRm`, `projectDesktop`; `projectAdd`, `projectNew`, `projectClone` take `desktop`; the view's `desktops` and each project's `desktop` (cap `desktops`)
 294: Brief (Labs): `briefList`, `briefRead`, `briefSave`, `briefSent`, `briefUpload`, `briefFile`, `briefRm`; settings' `briefs` (cap `briefs`)
+295: Scheduled tasks on away and back: a trigger's `event` `away` or `back`, with `away` (minutes, 10 unset) and `wait` (back's, 0 to 5); `presence` takes `slept` (a wake's); `{{away.minutes}}`, `{{away.since}}`, `{{away.reason}}` in its prompt (cap `schedule.away`)

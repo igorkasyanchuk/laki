@@ -14,7 +14,7 @@ import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { addTab, branches, broadcast, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
-import { fillEvent, plain } from '../shared/fence.ts'
+import { fillAway, fillEvent, plain } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
 import { redact } from './share.ts'
@@ -319,8 +319,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   const trig = aft ? undefined : triggerOf(s.trigger, s) // after another task: its old event goes (one trigger a task)
   const what = (t?: TaskTrigger) => JSON.stringify([t?.event, t?.branch, t?.label])
   if (!trig || what(trig) !== what(old?.trigger)) delete s.marks, delete s.seen
-  if (trig?.event === 'webhook' && proj.kind) throw new Error(`on a webhook: ${proj.name} isn't a project an agent works in`) // heard by Laki, on every project
-  else if (trig && trig.event !== 'webhook' && (proj.kind || proj.git === false || (!proj.host && !onGitHub(proj.path)))) throw new Error(`on an event: ${proj.name} isn't a GitHub repository (its origin), so there's nothing to hear`)
+  if (trig && HEARD.includes(trig.event) && proj.kind) throw new Error(`on ${trig.event === 'webhook' ? 'a webhook' : `${trig.event}`}: ${proj.name} isn't a project an agent works in`) // heard by Laki, on every project
+  else if (trig && !HEARD.includes(trig.event) && (proj.kind || proj.git === false || (!proj.host && !onGitHub(proj.path)))) throw new Error(`on an event: ${proj.name} isn't a GitHub repository (its origin), so there's nothing to hear`)
   if (trig) Object.assign(s, { trigger: trig, when: '', rule: { days: [], times: [] } })
   else delete s.trigger
   if (aft) Object.assign(s, { after: aft, when: '', rule: { days: [], times: [] } })
@@ -551,7 +551,9 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
 // by that repo (-R, repos/<o>/<r>), git ls-remote and its runs' workspaces there as for any of its tasks. webhook: not
 // read but heard: a signed POST to one of Settings › Webhooks (inbound.ts) runs the tasks naming it at once
 // (scheduleHook), its body fenced as data
-export const EVENTS: TaskEvent[] = ['ci.failed', 'pr.opened', 'pr.review', 'issue.opened', 'push', 'webhook', 'comment']
+export const EVENTS: TaskEvent[] = ['ci.failed', 'pr.opened', 'pr.review', 'issue.opened', 'push', 'webhook', 'comment', 'away', 'back']
+// heard, not read from GitHub (on any project an agent works in): a webhook's POST, your away and back (awayCheck)
+const HEARD: TaskEvent[] = ['webhook', 'away', 'back']
 const EVENT_GAP = 30 // minutes between a task's runs (unset)
 const EVENT_DAY = 10 // runs a day at most (unset)
 const SEEN_KEPT = 50
@@ -570,11 +572,16 @@ function triggerOf(v: unknown, s: Schedule): TaskTrigger | undefined {
   if (o.by != null && o.by !== 'others' && o.by !== 'me' && o.by !== 'any') throw new Error('by whom? others, me or any')
   const num = (k: string, hi: number, what: string) => {
     if (o[k] == null) return undefined
-    if (!Number.isInteger(o[k]) || (o[k] as number) < (k === 'gap' ? 0 : 1) || (o[k] as number) > hi) throw new Error(what)
+    if (!Number.isInteger(o[k]) || (o[k] as number) < (k === 'gap' || k === 'wait' ? 0 : 1) || (o[k] as number) > hi) throw new Error(what)
     return o[k] as number
   }
   const gap = num('gap', 1440, 'minutes between its runs? 0 to 1440')
   const perDay = num('perDay', 100, 'runs a day at most? 1 to 100')
+  if (event === 'away' || event === 'back') {
+    const away = num('away', 1440, 'away for at least how many minutes? 1 to 1440')
+    const wait = event === 'back' ? num('wait', 5, 'wait how many minutes after you’re back? 0 to 5') : undefined
+    return { event, ...(away !== undefined && { away }), ...(wait && { wait }), ...(gap !== undefined && { gap }), ...(perDay !== undefined && { perDay }) }
+  }
   if (event === 'webhook') {
     const hook = text('hook')
     const names = (state.settings?.inHooks ?? []).map(h => h.name)
@@ -752,13 +759,58 @@ export function scheduleHook(name: string, event: string, body: unknown, project
   }
 }
 const HOOK_BODY = 8000 // a webhook's body in the prompt, at most
+
+// #1 away and back: where you are, by the app's presence (main's powerMonitor: every 15 s, as the Mac locks or unlocks,
+// and as it wakes, with when it slept): away while locked, asleep or with no input for AWAY_IDLE; back on an unlock or
+// a key (after a wake, input since it: a wake nobody touched isn't back). An away task runs once an away, once it has
+// lasted its minutes (trigger.away, 10 unset); a back task as you're back from at least that long away, its wait (0 to
+// 5 min) later, unless you're away again first. Each one's gap and runs a day, like every event's (onEvent).
+// ponytail: in memory: a daemon restart forgets an away under way
+type Away = { since: number; reason: 'lock' | 'idle' | 'sleep'; ran: Set<string> }
+const AWAY_IDLE = 60 // seconds with no input that start an away (a task's own minutes say when it runs)
+const AWAY_MIN = 10
+const REASON = { lock: 'locked', idle: 'idle', sleep: 'asleep' }
+let away: Away | undefined
+let back: (Away & { at: number }) | undefined
+let woke: number | undefined // the last wake: back needs input after it
+export function awayCheck(p: { idle?: unknown; locked?: unknown; slept?: unknown }, now = clock()) {
+  const idle = Math.max(0, Number(p.idle) || 0)
+  const locked = p.locked === true
+  const slept = typeof p.slept === 'number' && Number.isFinite(p.slept) && p.slept < now ? p.slept : undefined
+  if (slept !== undefined) {
+    woke = now
+    back = undefined
+    if (!away) away = { since: slept, reason: 'sleep', ran: new Set() }
+    else away.since = Math.min(away.since, slept)
+  }
+  const touched = !locked && idle < AWAY_IDLE && (woke === undefined || idle * 1000 < now - woke)
+  if (!away && !touched) (away = { since: now - idle * 1000, reason: locked ? 'lock' : 'idle', ran: new Set() }), (back = undefined)
+  else if (away && touched) (back = { ...away, at: now, ran: new Set() }), (away = undefined), (woke = undefined)
+  else if (away) away.since = Math.min(away.since, now - idle * 1000) // its last input, as the idle time says
+  if (back && now - back.at > 6 * 60e3) back = undefined // waits are 5 minutes at most
+  if (safeOn()) return
+  for (const s of state.schedules ?? []) {
+    const t = s.trigger
+    if ((t?.event !== 'away' && t?.event !== 'back') || !s.on || s.archived || projectArchived(s.project)) continue
+    const need = (t.away ?? AWAY_MIN) * 60e3
+    const a = t.event === 'away' ? away : back
+    if (!a || a.ran.has(s.id)) continue
+    const end = t.event === 'away' ? now : back!.at
+    if (end - a.since < need || (t.event === 'back' && now - back!.at < (t.wait ?? 0) * 60e3)) continue
+    a.ran.add(s.id)
+    const minutes = Math.round((end - a.since) / 60e3)
+    const words = t.event === 'away' ? `you stepped away (${REASON[a.reason]}) ${minutes} min ago` : `you're back after ${minutes} min away (${REASON[a.reason]})`
+    const ev: TaskEventIn = { id: `${t.event}:${a.since}`, kind: t.event, words, away: { minutes, since: a.since, reason: a.reason } }
+    void onEvent(s, ev, now).catch(e => log(`scheduled task ${s.id}: ${(e as Error).message}`))
+  }
+}
 // gh's args for a repo named (an SSH host's project: its folder isn't on this Mac): an API path's {owner}/{repo} filled,
 // else -R
 export const onRepo = (args: string[], repo?: string) => (!repo ? args : args[0] === 'api' ? ['api', args[1].replace('{owner}/{repo}', repo), ...args.slice(2)] : [...args, '-R', repo])
 const noRepo = new Set<string>() // host projects whose events can't be read, said once
 export async function eventTick(now = clock()) {
   if (safeOn()) return
-  const on = (state.schedules ?? []).filter(s => s.trigger && s.trigger.event !== 'webhook' && s.on && !s.archived && !projectArchived(s.project)) // a webhook's: heard, not read
+  const on = (state.schedules ?? []).filter(s => s.trigger && !HEARD.includes(s.trigger.event) && s.on && !s.archived && !projectArchived(s.project)) // a webhook's, away's, back's: heard, not read
   if (!on.length || eventBusy || (await quotaLow(now))) return
   eventBusy = true
   const memo = new Map<string, Promise<unknown>>()
@@ -979,7 +1031,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     return r
   }
   const stamped = stamp(s.prompt.replaceAll('{{check}}', check), now)
-  const prompt = o.event ? fillEvent(stamped, o.event) : stamped.replace(/\{\{event\.\w+\}\}/g, '') // Run now on an event's task: none
+  const prompt = o.event ? fillEvent(stamped, o.event) : fillAway(stamped).replace(/\{\{event\.\w+\}\}/g, '') // Run now on an event's task: none
   const late = r.what
   // a /laki comment on a PR: the PR's workspace (one linked to it, else a new one on its branch), for a task whose runs
   // go to a workspace; reply: its agent's answer goes back to the issue or PR as its turn ends
