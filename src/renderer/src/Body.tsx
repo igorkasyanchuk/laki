@@ -210,7 +210,7 @@ export function bodyOf(app: AppCtx) {
                           <SchedStrip
                             tasks={wsTasks(view?.schedules, view?.workspaces.find(x => x.id === t.workspace))}
                             menu={app.openMenu}
-                            onRun={s => void call('scheduleRun', { id: s.id }).then(() => toast(`Started ${s.name || 'the task'}`), fail)}
+                            onRun={s => void call<{ ok?: boolean; what?: string }>('scheduleRun', { id: s.id }).then(r => toast(r?.ok === false ? `${s.name || 'The task'} didn't start: ${r.what}` : `Started ${s.name || 'the task'}`), fail)}
                             onOn={(s, on) => void call('scheduleSet', { id: s.id, on }).catch(fail)}
                             onEdit={s => setDialog({ schedules: s.project, edit: s.id })}
                           />

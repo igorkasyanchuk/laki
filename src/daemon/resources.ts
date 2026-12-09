@@ -565,7 +565,7 @@ export async function diskTidy(o: { what?: unknown; days?: unknown; dry?: unknow
     // #2: build output of workspaces untouched that many days (buildOut.ts); bytes: what it frees
     const r = await buildSweep({ dry, days: o.days === undefined ? undefined : days, ...(typeof o.now === 'number' && { now }) })
     if (!dry && r.goes.length) disk = undefined
-    return { goes: r.goes.map(g => `${g.name} ${(g.bytes / 1e9).toFixed(1)} GB`), bytes: r.bytes }
+    return { goes: r.goes.map(g => `${g.name} ${g.bytes >= 1e9 ? `${(g.bytes / 1e9).toFixed(1)} GB` : `${Math.round(g.bytes / 1e6)} MB`}`), bytes: r.bytes }
   } else throw new Error('tidy what? turns, storage, archives or build')
   if (!dry && goes.length) (disk = undefined), save(), changed(), log(`disk: tidied ${what}: ${goes.length}`)
   return { goes }

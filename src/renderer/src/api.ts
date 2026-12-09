@@ -131,7 +131,7 @@ export const bridge: Bridge | undefined = (window as unknown as { laki?: Bridge 
 // #3: what a Browsers page or the Preview asks of you (main's pageAsk): HTTP auth's sign-in (again: the last one was
 // wrong), a prompt() (its message and default text) or Leave or Stay (its beforeunload); guest: its page's webContents id,
 // origin: where it is now
-export type PageAsk = { id: number; guest: number; origin: string; kind: 'login' | 'prompt' | 'leave'; host?: string; realm?: string; again?: boolean; url?: string; message?: string; value?: string }
+export type PageAsk = { id: number; guest: number; origin: string; kind: 'login' | 'prompt' | 'leave'; go?: () => unknown /* leave's: what Laki tried (pageNav.ts), again */; host?: string; realm?: string; again?: boolean; url?: string; message?: string; value?: string }
 export type Msg = { ev: string; [k: string]: any }
 
 // remote access's token, taken out of the address bar (and this page's history entry: Cloudflare's sign-in page, an

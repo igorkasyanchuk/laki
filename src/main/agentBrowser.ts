@@ -119,7 +119,8 @@ async function cdp(wc: Electron.WebContents) {
   return (method: string, params?: object) => d.sendCommand(method, params)
 }
 // a page whose beforeunload asks to stay (unsaved changes): leave (--leave) goes anyway; else the op stops there with
-// why, nothing done (Electron keeps the page and its load never ends: it would wait out its time)
+// why, nothing done (Electron keeps the page and its load never ends: it would wait out its time). ponytail: the op
+// raced away stays pending (its loadURL never settles): a closure per refused op, gone with its window
 const STAY = 'the page asked to stay (its unsaved changes): nothing done; --leave leaves it anyway'
 function guarded<T>(c: Electron.WebContents, leave: boolean | undefined, run: () => Promise<T>): Promise<T> {
   let f!: (e: Electron.Event) => void

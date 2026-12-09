@@ -48,7 +48,7 @@ test('build output: the idle worktree’s ignored build folders and DerivedData 
 
   await assert.rejects(rig.rpc('diskTidy', { what: 'build', from: { tab: bt } }), /an agent can't/)
   const dry = await rig.rpc('diskTidy', { what: 'build', dry: true, now })
-  const said = dry.goes.map((g: string) => g.replace(/ [\d.]+ GB$/, '')).sort()
+  const said = dry.goes.map((g: string) => g.replace(/ [\d.]+ [MG]B$/, '')).sort()
   assert.deepEqual(said, ["a deleted workspace: Xcode's DerivedData App-gone", "alpha: .next", "alpha: Xcode's DerivedData App-alpha", 'alpha: ios/build'].sort())
   assert.ok(existsSync(join(pa, '.next')), 'dry: nothing gone')
 

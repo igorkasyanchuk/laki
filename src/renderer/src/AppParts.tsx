@@ -19,7 +19,8 @@ import type { Dialog } from './appCtx'
 export function PageAsks() {
   const [asks, setAsks] = useState<PageAsk[]>([])
   // Leave or Stay after the page's own navigation (a link in it: nothing of Laki's to do again): no card, kept as before
-  useEffect(() => void bridge?.onPageAsk?.(a => (a.kind === 'leave' && !navTried(a.guest) ? void bridge?.pageAnswer?.(a.id, null) : setAsks(l => [...l, a])), id => setAsks(l => l.filter(x => x.id !== id))), [])
+  // (what Laki tried is taken as the ask comes: the card waits for you as long as it takes)
+  useEffect(() => void bridge?.onPageAsk?.(a => (go => (a.kind === 'leave' && !go ? void bridge?.pageAnswer?.(a.id, null) : setAsks(l => [...l, { ...a, go }])))(a.kind === 'leave' ? navTried(a.guest, true) : undefined), id => setAsks(l => l.filter(x => x.id !== id))), [])
   const a = asks[0]
   return a ? <PageAskCard key={a.id} ask={a} onDone={() => setAsks(l => l.filter(x => x.id !== a.id))} /> : null
 }
@@ -39,7 +40,7 @@ function PageAskCard({ ask, onDone }: { ask: PageAsk; onDone: () => void }) {
   const answer = (v: null | string | { user: string; pass: string }) => void (bridge?.pageAnswer?.(ask.id, v), onDone())
   const login = ask.kind === 'login'
   if (ask.kind === 'leave') {
-    const leave = () => void (bridge?.pageAnswer?.(ask.id, 'leave').then(() => navTried(ask.guest, true)?.()), onDone()) // past its ask this once, then what it tried again
+    const leave = () => void (bridge?.pageAnswer?.(ask.id, 'leave').then(() => ask.go?.()), onDone()) // past its ask this once, then what it tried again
     return (
       <form className="page-ask" role="alertdialog" aria-label="Leave this page?" style={{ left: at.left, top: at.top }} onKeyDown={e => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), answer(null))} onSubmit={e => (e.preventDefault(), leave())}>
         <b>Leave this page?</b>

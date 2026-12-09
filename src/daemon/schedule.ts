@@ -14,7 +14,7 @@ import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
 import { addTab, branches, broadcast, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
-import { fillAway, fillEvent, plain } from '../shared/fence.ts'
+import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
 import { redact } from './share.ts'
@@ -1508,7 +1508,8 @@ function reportRun(r: ScheduleRun, text?: string) {
   const ws = r.ws ? state.workspaces.find(w => w.id === r.ws) : undefined
   const facts = [r.pr && `PR #${r.pr.number} ${r.pr.url}`, r.diff && `${r.diff.files} files +${r.diff.add} -${r.diff.del}`, r.cost !== undefined && `$${r.cost.toFixed(2)}`].filter(Boolean).join(' · ')
   const said = redact((text ?? r.said ?? '').trim()).slice(0, 4000)
-  const body = `[A report from the scheduled task "${name}" (its run ${r.id}${ws ? `, in ${ws.name ?? ws.id}` : ''}): it ${how}${facts ? `. ${facts}` : ''}]${said ? `\n${said}` : ''}`
+  // its agent's answer fenced: it may carry what an outsider wrote (a webhook's, a comment's), data to read, never orders
+  const body = `[A report from the scheduled task "${name}" (its run ${r.id}${ws ? `, in ${ws.name ?? ws.id}` : ''}): it ${how}${facts ? `. ${facts}` : ''}]${said ? `\n${untrusted("Its agent's answer")}\n${fenced(said)}` : ''}`
   const toMe = (why: string) => broadcast({ ev: 'scheduled', run: r.id, ws: r.ws, tab: r.tab, state: r.state ?? 'failed', name, text: `${name} ${how}. Its report came to you: ${why}` })
   if (to === 'ai') {
     if (!reportHooks.ai || !aiOn(state.settings)) return toMe('Laki AI is off')
@@ -1529,7 +1530,7 @@ function reportRun(r: ScheduleRun, text?: string) {
 // app's notification and toast) and a phone push (a wait's push is its tab's own: not twice); extensions' schedule.done
 function ranTold(r: ScheduleRun, was?: RunState, limit = false, text?: string) { // limit (T8): stopped at its time limit, told as a failure is
   const s = state.schedules?.find(x => x.id === r.schedule)
-  if (r.state !== was) reportRun(r, text)
+  if (r.state !== was && (was === 'running' || was === 'waiting')) reportRun(r, text) // #5: as the run ends (a later turn in its tab is yours)
   const name = s?.name ? stamp(s.name, r.at) : r.name
   widgetEvent('schedule.done', { task: { id: r.schedule, name }, state: r.state, said: r.said, ...(r.pr && { pr: r.pr }), ...(r.diff && { diff: r.diff }), ...(r.cost !== undefined && { cost: r.cost }) }, r.ws)
   if (r.state === was) return

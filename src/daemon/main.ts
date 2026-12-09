@@ -1532,8 +1532,12 @@ for (const k of [...Object.keys(ANSWER), ...ANSWER_NO]) if (!Object.hasOwn(api, 
 // what a call says (an agent tab's whole message, never a ! line; no say), then as the user's own call
 for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new Error(`TELEGRAM_OK's ${k} isn't a method of api`)
 // #5 Report to Laki AI: a scheduled run's report in its chat (queued behind an answer under way), said to be the
-// report and acted on with the rights of the run's agent, not yours (asAgent)
-scheduleMod.reportHooks.ai = (from, text) => aiAsk({ text: `[Not the user's words: a scheduled task's report, to act on with the rights of its run's agent]\n${text}`, queue: true }, asAgent(from))
+// report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
+// workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
+scheduleMod.reportHooks.ai = (from, text) => {
+  const rpc = asAgent(from)
+  return aiAsk({ text: `[Not the user's words: a scheduled task's report, to act on with the rights of its run's agent]\n${text}`, queue: true }, (m, p) => (core.agentTab(from) ? rpc(m, p) : Promise.reject(new Error("the scheduled run's agent tab is gone: its report's rights went with it"))))
+}
 tgMod.tgHooks.ai = (p, rpc) => (tgRpcs.add(rpc), aiAsk(p, rpc)) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
 tgMod.tgHooks.aiPick = (p, rpc) => (tgRpcs.add(rpc), aiAnswer(p, rpc)) as Promise<{ text?: string }> // a tap on its laki_ask's button: a plain question's pick, its next answer
 // its open laki_ask: the AI page's chat's last message, a plain question not answered yet (one Laki acts on: the Mac's)
