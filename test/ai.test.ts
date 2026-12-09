@@ -584,12 +584,13 @@ test("ai: Laki's skill asks with options, writes memory, and removes only on the
   assert.deepEqual(await mem(), ['staging is on fly'])
   assert.equal((await rig.rpc('aiState')).chat.at(-1).text, 'Removed the memory “old note”.')
 
-  // a question left unanswered closes once you ask something else: its pick would come out of context
+  // a question left unanswered closes once you ask something else (answered in words): its pick would come out of context
   or.answers.push(call('c5', 'laki_ask', { question: 'Which?', options: ['x', 'y'] }), reply({ content: 'ok' }))
   await rig.rpc('aiAsk', { text: 'pick one' })
   const q3 = (await rig.rpc('aiState')).chat.at(-1).ask
   await rig.rpc('aiAsk', { text: 'never mind' })
-  await assert.rejects(rig.rpc('aiAnswer', { id: q3.id, n: 0 }), /a newer ask came since/)
+  await assert.rejects(rig.rpc('aiAnswer', { id: q3.id, n: 0 }), /answered already/)
+  assert.equal((await rig.rpc('aiState')).chat.find((x: any) => x.ask?.id === q3.id).ask.words, true)
 
   // the skill turned off: its tools go
   await rig.rpc('settingsSet', { ai: { on: true, skill: false } })
@@ -759,7 +760,7 @@ test('ai: several deleted or archived at one Yes: the ticked ones, each one’s 
   assert.deepEqual(m.ask.options, ['Yes, archive 2', 'No, keep them'])
   assert.equal((await rig.rpc('aiState')).chat.filter((x: any) => x.ask?.picked === undefined && x.ask?.act).length, 1, 'one question, not three')
 
-  // another ask meanwhile, a question of its own: the earlier one is still answered, each in any order
+  // another ask meanwhile, a question of its own: the earlier one closes (answered in words), never done after
   or.answers.push(calls(['laki_delete', { ids: [d.id, e.id] }]))
   await rig.rpc('aiAsk', { text: 'no wait: delete four and five' })
   const del = await last()
@@ -767,9 +768,8 @@ test('ai: several deleted or archived at one Yes: the ticked ones, each one’s 
   assert.deepEqual(await rig.rpc('aiAnswer', { id: del.ask.id, n: 0 }), { done: 1, failed: 1, kept: 0 })
   assert.deepEqual([await has(d.id), await has(e.id)], [false, true])
   assert.match((await last()).text, /^Deleted 1: four\.\n\n1 is still there:\n- five: not deleted: it has 1 uncommitted file now, more than you were shown: ask again$/)
-  assert.deepEqual(await rig.rpc('aiAnswer', { id: m.ask.id, n: 0 }), { done: 1, failed: 1, kept: 0 }, 'the archive asked before it: three archived, four is gone')
-  assert.equal(await has(c.id), false)
-  assert.match((await last()).text, /^Archived 1: three\. Archived in the sidebar brings them back\.\n\n1 is still there:\n- four: not archived: /)
+  await assert.rejects(rig.rpc('aiAnswer', { id: m.ask.id, n: 0 }), /answered already/, 'the archive asked before it: closed by the newer ask')
+  assert.equal(await has(c.id), true)
   assert.equal((await rig.rpc('aiState')).busy, false, 'at work only while it does them')
   // Stop while it does them: the one under way ends, the rest stay and say so
   const more = await Promise.all(['six', 'seven', 'eight', 'nine'].map(name => rig.rpc('wsNew', { project: p.id, preset: 'shell', name })))
@@ -794,7 +794,7 @@ test('ai: several deleted or archived at one Yes: the ticked ones, each one’s 
   await rig.rpc('aiAsk', { text: 'pick one' })
   const which = await last()
   await rig.rpc('aiAsk', { text: 'never mind' })
-  await assert.rejects(rig.rpc('aiAnswer', { id: which.ask.id, n: 0 }), /a newer ask came since/)
+  await assert.rejects(rig.rpc('aiAnswer', { id: which.ask.id, n: 0 }), /answered already/)
 })
 
 test('ai: a Yes to several that the daemon ended in the middle of says so on the rows it left', async t => {

@@ -32,7 +32,7 @@ test("schedule: a task for a bot asks its chat at its time, ends with its answer
   assert.equal(run.bot, bot.id)
   assert.equal(run.said, 'All 3 PRs are green.')
   const asked = (await chat()).chat.find((m: any) => m.laki)
-  assert.match(asked.text, /^\[Laki\] Scheduled: PR sweep\nCheck my PRs$/)
+  assert.match(asked.text, /^\[Routine: PR sweep\]\nCheck my PRs$/)
   assert.equal(or.hits.length, 1)
 
   // past its spend a day: skipped, saying why; no ask

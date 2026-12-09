@@ -170,7 +170,8 @@ Only the Mac calls Telegram (one long poll to `api.telegram.org`); no port opens
   an agent's reply, turns Do not disturb on or off, asks Laki AI a plain question; *Control* also starts a workspace
   (`wsNew`), stops one tab's turn (`stopAll` with its tab, never every turn at once: `/stop` and a card's ⏹) and merges
   a workspace's green PR (`prAct`'s merge only, no force: open, checks passed, GitHub would merge it, and confirmed twice
-  in the chat: what it merges, then *Merge #n*). Ship, any other PR action, archive or delete, settings, secrets,
+  in the chat: what it merges, then *Merge #n*); Laki AI or a bot asked there merges a green PR the same way
+  (`aiMerge`) and passes your own words from that message to an agent (`aiRelay`). Ship, any other PR action, archive or delete, settings, secrets,
   terminals and commands, remote access and anything behind Touch ID are never Telegram's. A message to an agent can't
   start with `!`.
 - **Limits and the log**: 50 messages and answers a minute, 10 new workspaces an hour; a tap or message older than two

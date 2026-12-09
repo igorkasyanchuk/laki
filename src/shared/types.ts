@@ -1332,7 +1332,30 @@ export type Bot = { id: string; name: string; icon?: string; color?: string; abo
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
   railPin?: number // on the rail, with pinned workspaces, specs and brainstorms (RAIL_PINS in all): when, their order
+  allow?: BotAllow[] // Without asking: what it does on its own word too (a routine, a green PR); delete never
+  wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
+  tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS at most
+  folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most
+  talk?: { closed?: true; to?: string[] } // closed: other bots may not message it; to: the bots it may message (none: every one)
+  sent?: { day: string; n: number } // its messages to other bots today (BOT_SENDS a day)
+  level?: BotLevel // what it may do itself (Laki only unless set): its CLI's own tools, asked or not, in Laki's sandbox
+  allowTools?: string[] // Always for this bot: a tool, or a command's first words (Bash(gh pr:*))
+  net?: string[] // Ask me and Full: the sites its sandbox reaches (none: all)
 }
+export const BOT_ALLOW = ['ship', 'merge', 'archive'] as const
+export type BotAllow = (typeof BOT_ALLOW)[number]
+export type BotWakeAt = { id: string; at: number; note: string }
+export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; ws?: string[]; at: number; doneAt?: number }
+export type BotFolder = { path: string; write?: true }
+export const BOT_LEVELS = ['laki', 'ask', 'full'] as const
+export type BotLevel = (typeof BOT_LEVELS)[number]
+export const BOT_WAKES = 10
+export const BOT_TASKS = 100
+export const BOT_FOLDERS = 10
+export const BOT_SENDS = 50 // a day, to other bots
+export const BOT_HOPS = 3 // a chain of hand-offs between bots
+// a question still waiting for the user: Restore, under an act done at once, is no question
+export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.ask.act?.kind !== 'restore'
 export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */ }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 20 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message; the Work tab's '<n> of 20'
@@ -1359,11 +1382,11 @@ export type AskExplained = { does: string; outside: boolean; undo: 'yes' | 'no' 
 export const AI_STEPS = 20
 export const AI_CONTEXT_MAX = 8000 // Your instructions' characters
 // the AI page's conversation: what you asked (images: their paths), its answers, each tool it ran, a failure
-export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */ }
+export type AiMsg = { role: 'user' | 'ai' | 'tool' | 'error'; text: string; at: number; images?: string[]; ask?: AiAsk; laki?: true /* a bot's wake-up: Laki's message of what happened in its workspaces (bots.ts), not yours */; from?: { bot: string; name: string } /* another bot's message (laki_bot_message) */; files?: string[] /* files it came with (paths) */ }
 // a question Laki AI asked (laki_ask, or before a removal): its options as buttons, picked: the answer given. act: what a
 // Yes removes: only the user's click does it (the daemon's aiAnswer), never the AI itself. perm: its agent asks to use a
 // tool (claude's permission prompt, ai.ts' aiPermission), answered while it works: AI_PERM's options
-export type AiAsk = { id: string; options: string[]; looks?: (AiLook | null)[]; picked?: string; act?: AiAct; perm?: boolean } // looks: each option drawn as it would look (an extension's chat)
+export type AiAsk = { id: string; options: string[]; looks?: (AiLook | null)[]; picked?: string; act?: AiAct; perm?: boolean; words?: true /* answered in words: the user typed instead */ } // looks: each option drawn as it would look (an extension's chat)
 // an option's look: a UI kit element over its own data (size: cells across × down; none: as a full view)
 export type AiLook = { ui: Record<string, unknown>; data?: unknown; size?: [number, number] }
 export const AI_PERM = ['Allow once', 'Always in this chat', 'Deny'] as const
@@ -1373,7 +1396,11 @@ export const AI_ACTS = ['memory', 'schedule', 'tab', 'todo', 'widget', 'run', 'p
 // (done, kept, or why not; … while it's being done)
 export type AiItem = { id: string; label: string; note?: string; text?: string; said?: string }
 export const AI_ITEMS = 50
-export type AiAct = { kind: (typeof AI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
+// the ones Laki puts up itself, never a model's laki_ask: a merge (text: its method), a merge when green, a ship (text: its
+// message), the user's words to an agent (relay; id: its tab, text: the words), a restore after an archive done at once, a
+// bot's routine (text: the schedule as JSON), a file deleted or moved in a bot's folder (text: JSON { op, to })
+export const AI_LAKI_ACTS = ['merge', 'automerge', 'ship', 'relay', 'restore', 'routine', 'file'] as const
+export type AiAct = { kind: (typeof AI_ACTS)[number] | (typeof AI_LAKI_ACTS)[number]; id: string; ids?: string[]; items?: AiItem[]; project?: string; label: string; hash?: string; text?: string } // hash: an extension's files as asked about (widgetTrust.ts filesHash): a Yes needs them still; text: run's command, profile's profiles
 // one ask's cost, in <data>/ai-calls.jsonl: tokens in and out, USD (OpenRouter's; claude -p's is Claude Code's own
 // estimate; codex: none), the tool calls it made (settings' steps: rounds of them)
 export type AiCall = { at: number; backend: AiBackend; model: string; in: number; out: number; cachedIn?: number; cost?: number; ms: number; tools: number; ok: boolean; ask: string; error?: string; from?: AiFrom } // cachedIn: of in, the tokens read from the provider's prompt cache (A3); from: what made it

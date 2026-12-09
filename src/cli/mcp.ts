@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { alive, asClient, ensureDaemon, rpcAny as byName } from '../shared/conn.ts' // T14: tools call by name
-import { aiRpc, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
+import { aiOnly, aiRpc, botOnly, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
 import { AGENT_VARS, API, type Template, templated, templatesFor, type View } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import type { TabPlan } from '../shared/todos.ts'
@@ -52,8 +52,8 @@ const permission: Tool = {
     return JSON.stringify(r.allow ? { behavior: 'allow', updatedInput: a.input ?? {} } : { behavior: 'deny', message: r.message ?? 'The user said no.' })
   },
 }
-// laki_bot_remember: a bot's chat's own (LAKI_AI_CHAT bot:<id>)
-const TOOLS = process.env.LAKI_PERM_EXT ? [permission] : [...tools(own, process.env.LAKI_WORKSPACE || undefined, process.env.LAKI_AI === '1' ? 'Laki AI' : undefined).filter(t => t.name !== 'laki_bot_remember' || process.env.LAKI_AI_CHAT?.startsWith('bot:')), ...(process.env.LAKI_AI_SKILL === '1' ? skillTools(own) : []), ...(process.env.LAKI_AI_PERM === '1' ? [permission] : [])]
+// the bot group: a bot's chat's own (LAKI_AI_CHAT bot:<id>); laki_pr_merge and laki_ship: Laki AI's (a bot's too)
+const TOOLS = process.env.LAKI_PERM_EXT ? [permission] : [...tools(own, process.env.LAKI_WORKSPACE || undefined, process.env.LAKI_AI === '1' ? 'Laki AI' : undefined).filter(t => (!botOnly(t.name) || process.env.LAKI_AI_CHAT?.startsWith('bot:')) && (!aiOnly(t.name) || process.env.LAKI_AI === '1')), ...(process.env.LAKI_AI_SKILL === '1' ? skillTools(own) : []), ...(process.env.LAKI_AI_PERM === '1' ? [permission] : [])]
 // what tools/list shows and tools/call runs (available, both): every tool with --all, LAKI_MCP_ALL=1, Laki AI's backends
 // and an extension's permission server; else the core group and laki_more, which opens a group for this connection
 // (tools/list_changed). A tool of a group not opened is refused by its name, saying which group to open: a client that

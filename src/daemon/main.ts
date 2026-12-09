@@ -12,7 +12,7 @@ import type { Socket } from 'node:net'
 import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
-import { aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
+import { aiAllow, aiMerge, aiRelay, aiShip, aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
 import { planChat } from '../shared/plans.ts'
 import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
@@ -311,6 +311,10 @@ const api = {
   botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean }, c) => (b => (botsMod.botHeard(b.id), aiAsk({ chat: botsMod.botChat(b.id), text: p?.text, images: p?.images, queue: p?.queue }, aiRpcOf(c))))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), // laki_bot_remember: a bot's chat's only (call() gives its bot)
+  botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Without asking, its own chat's; add only from the user's own message
+  aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
+  aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
+  aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card
   botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), // and its wake-ups: none until your next message
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
   desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),
@@ -494,7 +498,7 @@ const api = {
   reviewSteps: (p: In<typeof reviewSteps>) => reviewSteps(p), // R13: the Review tab's Walk through, by Laki AI; the user's and their phone's
   artifactHosts: (p: In<typeof artifactHosts>) => artifactHosts(p), // S18: what a report's page loads that its CSP blocks
   artifactAllow: (p: In<typeof artifactAllow>) => artifactAllow(p), // S18: Allow for this report
-  aiAsk: ({ from, laki: _, ...p }: In<typeof aiAsk> & { from?: Who }, c) => (core.agentCaller(from) ? aiAsk(byAgent(from!, p), asAgent(from!)) : (core.promptKeep(p.text), aiAsk(p, aiRpcOf(c)))), // a remote ask's tools: the phone's gates (REMOTE_NO, D7's level), a queued one's too (its own rpc) // Laki's own AI (yours: its text in your prompts' history): its tools call this API here; from: whoCalls'
+  aiAsk: ({ from, laki: _, origin: _o, sender: _s, ...p }: In<typeof aiAsk> & { from?: Who }, c) => (core.agentCaller(from) ? aiAsk(byAgent(from!, p), asAgent(from!)) : (core.promptKeep(p.text), aiAsk(p, aiRpcOf(c)))), // a remote ask's tools: the phone's gates (REMOTE_NO, D7's level), a queued one's too (its own rpc) // Laki's own AI (yours: its text in your prompts' history): its tools call this API here; from: whoCalls'
   aiUnqueue: (p: In<typeof aiUnqueue>) => aiUnqueue(p), // a message sent while it answered, taken back before it goes
   aiState: ({ from, ...p }: In<typeof aiState> & { from?: Who }) => (core.agentCaller(from) ? { ...aiState({ chat: agentChat(String(from?.tab)) }), calls: [], totals: aiTotals([]) } : aiState(p)), // an agent's: its own chat (S2), not yours, your calls or what they cost; chat: a spec's or brainstorm's (planChat), else the AI page's
   aiShot: ({ from, ...p }: In<typeof aiShot> & { from?: Who }) => aiShot(core.agentCaller(from) ? { ...p, chat: agentChat(String(from?.tab)) } : p), // the skill's laki_screenshot: the screen, an app's window or the simulator, only while Laki AI works; an agent's call: its own chat's, never yours
@@ -1381,6 +1385,7 @@ const takesFrom = (method: string) => FROM.has(method) || (RECORDED.has(method) 
 // and one sender's in a row stay one ask
 const localAi = (method: string, params: unknown) => call(method, params) as Promise<any>
 aiHooks.local = localAi // ai.ts: the queue it keeps across a restart runs with it
+aiHooks.tgControl = () => tgMod.levelAtLeast('control') // a message from Telegram at Control is the user's own word
 botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module is loaded
 core.envHooks.back = mcpShareEnvAgain // the Keychain gave a secret now: shared MCP servers started without it, again
 aiResume() // what you'd sent to the AI page's chat before a restart goes now
@@ -1981,7 +1986,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     const bot = params && typeof params === 'object' && typeof params.bot === 'string' && !client && !core.agentCaller(params.from) ? (params.bot as string) : undefined
     if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
     if (bot) botsMod.botScope(method, { ...params, bot })
-    if (method === 'botRemember') params = { ...params, bot } // its own memory: the bot whose chat calls (none: refused)
+    if (method === 'botRemember' || method === 'botAllow') params = { ...params, bot } // its own: the bot whose chat calls (none: refused)
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")
     params = ticketNo(method, params)

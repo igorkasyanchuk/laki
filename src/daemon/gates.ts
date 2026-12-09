@@ -72,9 +72,14 @@ export const GATES: Record<string, Gate> = {
   aiKey: { who: 'from', agent: { no: "read or set Laki AI's key" }, remote: 'no' },
   aiNew: { who: 'from', agent: 'ok', remote: 'answer' },
   aiOpen: { who: 'from', agent: { no: "open, delete or change the user's Laki AI chats" }, remote: 'answer' },
+  // Laki AI's and a bot's merge, ship and relay (ai.ts): only while its chat's turn works (asking), never an agent's; what
+  // they do goes through the turn's own rpc (prAct, ship, send: their gates, the phone's, Telegram's level)
+  aiMerge: { who: 'from', agent: { no: 'merge through Laki AI (merge it yourself as the user allows: laki ship, gh)' }, remote: 'answer', telegram: 'control' },
   aiOpenApp: { who: 'from', agent: 'ok', remote: 'no' }, // remote no: an app opened
   aiPermission: { who: 'open', agent: 'ok', remote: 'full' },
-  aiQuestion: { who: 'open', agent: 'ok', remote: 'full', telegram: 'answer' }, // telegram: Laki AI's laki_ask, a plain question only (never one Laki acts on, on Yes)
+  aiQuestion: { who: 'open', agent: 'ok', remote: 'full', telegram: 'answer' },
+  aiRelay: { who: 'from', agent: { no: "the user's words as theirs (Laki AI's): send your own" }, remote: 'answer', telegram: 'control' },
+  aiShip: { who: 'from', agent: { no: 'ship through Laki AI (laki ship is yours)' }, remote: 'answer' }, // telegram: Laki AI's laki_ask, a plain question only (never one Laki acts on, on Yes)
   aiShot: { who: 'from', agent: 'ok', remote: 'no' }, // remote no: an app's window
   aiState: { who: 'from', agent: 'ok', remote: 'answer', read: true },
   aiStop: { who: 'from', agent: 'ok', remote: 'answer' },
@@ -102,6 +107,7 @@ export const GATES: Record<string, Gate> = {
   branches: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   // Bots (Labs; bots.ts): the user's alone, never an agent's, a trusted client's or Telegram's; a phone at the AI page's level
   botAdd: { who: 'from', agent: { no: "make a bot (Bots: the user's assistants)" }, remote: 'full' },
+  botAllow: { who: 'from', agent: { no: "what a bot may do without asking (its own tool, laki_bot_allow)" }, remote: 'answer' },
   botAsk: { who: 'from', agent: { no: "give one of the user's bots a task" }, remote: 'answer' },
   botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },
   botRemember: { who: 'from', agent: { no: "a bot's memory (its own tool, laki_bot_remember)" }, remote: 'answer' }, // a bot's ask's own tool: its chat's rpc, yours or the phone's

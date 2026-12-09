@@ -7,7 +7,7 @@ import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
-import { AI_ACTS, AI_ITEMS, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { AI_ACTS, AI_ITEMS, BOT_ALLOW, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { WORKFLOW_FORMAT } from './workflow.ts'
@@ -26,15 +26,19 @@ export const mcpHints = (t: Pick<Tool, 'title' | 'does' | 'world'>) => ({ title:
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits', tools: ['laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits'] },
   sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, notices', tools: ['laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_ui', 'laki_script', 'laki_restore'] },
-  prs: { words: "pull requests: a workspace's PR, its draft, the PR list", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs'] },
+  prs: { words: "pull requests: a workspace's PR, its draft, the PR list; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
-  memory: { words: "Laki's memory and a project's notes; a bot's own", tools: ['laki_memory', 'laki_remember', 'laki_bot_remember', 'laki_memory_write', 'laki_notes_write'] },
+  memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
+  bot: { words: "a bot's own: its memory, what it may do without asking", tools: ['laki_bot_remember', 'laki_bot_allow'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
 }
+// a bot's chat's only (its group), and Laki AI's (a bot's too): laki mcp and ai.ts list them there alone
+export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
+export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay'
 export const toolGroup = (name: string) => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(name))
 export type Rpc = <T = any>(method: string, params?: any, timeoutMs?: number) => Promise<T> // the tools call names they're handed: conn.ts rpcAny (T14), not the typed rpc
 export const str = (description: string) => ({ type: 'string', description })
@@ -344,7 +348,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Message an agent',
     does: 'write', world: true,
     description: "Type a message into an agent's tab, as if the user typed it and pressed Enter. mode: queue (the default: after its turn, now when it's idle), steer (into its running turn, where the agent reads messages while it works; else its turn is stopped first) or interrupt (its turn stopped, then sent). The result says which happened. Agents only, and never into a question one asks the user. Another workspace's tab: the user is asked first.",
-    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'], description: 'queue (default), steer or interrupt' } }, ['target', 'text']),
+    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'], description: 'queue (default), steer or interrupt' }}, ['target', 'text']),
     run: async a => sentLine(await rpc('send', { target: a.target, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true }, 150000)), // another workspace's: the user is asked first
   },
   {
@@ -482,6 +486,38 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: `Only in a bot's chat (Bots): keep a line in your own memory, given to you at the start of every turn after your About: what the user asked you to remember, or how they want the work done. A line or two (${MEMORY_AUTO_LEN} characters at most); past ${MEMORY_MAX}, your oldest learned one goes. A project's memory is laki_memory_write.`,
     inputSchema: obj({ text: str('what to remember, the gist') }, ['text']),
     run: a => rpc('botRemember', { text: a.text }),
+  },
+  {
+    name: 'laki_bot_allow',
+    title: 'Without asking (a bot)',
+    does: 'write',
+    description: `Only in a bot's chat: what you may do without asking (${BOT_ALLOW.join(', ')}), its Settings' Without asking. "When I say ship, merge too" is a tick, not a memory line. add: only from the user's own message; rm: from any turn. Delete always asks.`,
+    inputSchema: obj({ add: { type: 'string', enum: [...BOT_ALLOW] }, rm: { type: 'string', enum: [...BOT_ALLOW] } }),
+    run: a => rpc('botAllow', { add: a.add, rm: a.add === undefined ? a.rm : undefined }),
+  },
+  {
+    name: 'laki_relay',
+    title: "The user's words to an agent (Laki AI)",
+    does: 'write', world: true,
+    description: "Laki AI and bots only, for what only a workspace's agent can do (a fix, a force-push it proposed, a migration): Laki types the user's own message from this turn into its prompt, verbatim, as theirs (once a message; a workspace you started or one their message names). card: true instead shows your text on one Send card, sent as theirs on Send. Never write that the user approved something: an agent rightly refuses a claim an AI wrote.",
+    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), card: { type: 'boolean', description: 'show text on a Send card' }, text: str('card: the exact words to show') }, ['target']),
+    run: a => rpc('aiRelay', { target: a.target, card: a.card === true, text: a.text }),
+  },
+  {
+    name: 'laki_pr_merge',
+    title: "Merge a workspace's PR (Laki AI)",
+    does: 'write', world: true,
+    description: "Laki AI and bots only: Laki merges a workspace's PR, as its status bar's Merge does (the project's Pull requests settings, the user's gates, the head its last scan saw). At once when the user's own message says so (or a bot's Without asking has merge); else the user gets one card. Failing checks: a merge-anyway card; running: merge when they pass. Never ask the workspace's agent to merge.",
+    inputSchema: obj({ ws: str("the workspace's id"), method: { type: 'string', enum: ['squash', 'merge', 'rebase'], description: "default: the project's last" } }, ['ws']),
+    run: a => rpc('aiMerge', { ws: a.ws, method: a.method }),
+  },
+  {
+    name: 'laki_ship',
+    title: 'Ship a workspace (Laki AI)',
+    does: 'write', world: true,
+    description: "Laki AI and bots only: Laki ships a workspace (commit, push, open its PR), as its Ship does, with its secret check and the user's gates. At once when the user's own message says so (or a bot's Without asking has ship); else one card. Held or a secret found: say it once in plain words, never retry.",
+    inputSchema: obj({ ws: str("the workspace's id"), message: str('the commit message (default: its name)') }, ['ws']),
+    run: a => rpc('aiShip', { ws: a.ws, message: a.message }),
   },
   {
     name: 'laki_screen',
@@ -1345,4 +1381,4 @@ const AI_BY = ['screen', 'browse', 'send', 'flowSave'] // said as Laki AI's: its
 // a write names it too: one that's on stays on only from its own page's chat (widget:<id>, the user's), else off
 // a bot's chat (bot:<id>): every call carries its id, so the daemon keeps it to its projects and marks what it starts (bots.ts)
 const botOf = (chat: string | undefined, p: unknown) => (chat?.startsWith('bot:') ? { ...(p && typeof p === 'object' ? p : {}), bot: chat.slice(4) } : p)
-export const aiRpc = (rpc: Rpc, chat?: string): Rpc => (method, params, ms) => (m => rpc(method, botOf(chat, AI_BY.includes(m) ? { ...params, by: 'ai' } : m === 'widgetWrite' || m === 'alertShow' ? { ...params, by: 'ai', chat } : chat !== undefined && (m === 'aiQuestion' || m === 'aiPermission' || m === 'aiShot' || m === 'aiOpenApp') ? { ...params, chat } : params), ms).then(r => (m === 'state' ? recorded(r) : r)))(oldName(method)) // by the old name: a namespaced one gets the same
+export const aiRpc = (rpc: Rpc, chat?: string): Rpc => (method, params, ms) => (m => rpc(method, botOf(chat, AI_BY.includes(m) ? { ...params, by: 'ai' } : m === 'widgetWrite' || m === 'alertShow' ? { ...params, by: 'ai', chat } : chat !== undefined && (m === 'aiQuestion' || m === 'aiPermission' || m === 'aiShot' || m === 'aiOpenApp' || m === 'aiMerge' || m === 'aiShip' || m === 'aiRelay') ? { ...params, chat } : params), ms).then(r => (m === 'state' ? recorded(r) : r)))(oldName(method)) // by the old name: a namespaced one gets the same

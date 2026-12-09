@@ -359,9 +359,9 @@ test('P2: a photo or a file in a reply is saved through Laki and its path goes t
 })
 
 test('P3: TELEGRAM_OK is the whole of what a chat can do: one Stop and a merge at Control; never Ship, archive, delete, settings, secrets, terminals, remote access', () => {
-  assert.deepEqual(Object.keys(TELEGRAM_OK).sort(), ['aiQuestion', 'answer', 'chatRead', 'chatSearch', 'diff', 'dndSet', 'prAct', 'screen', 'send', 'state', 'stopAll', 'voiceText', 'wsNew'])
+  assert.deepEqual(Object.keys(TELEGRAM_OK).sort(), ['aiMerge', 'aiQuestion', 'aiRelay', 'answer', 'chatRead', 'chatSearch', 'diff', 'dndSet', 'prAct', 'screen', 'send', 'state', 'stopAll', 'voiceText', 'wsNew'])
   for (const m of ['longStop', 'input', 'run', 'ship', 'wsArchive', 'wsRm', 'settingsSet', 'secretGive', 'remoteStart', 'telegramSet', 'tabNew', 'turnRewind']) assert.ok(!Object.hasOwn(TELEGRAM_OK, m), m)
-  assert.deepEqual([TELEGRAM_OK.wsNew, TELEGRAM_OK.stopAll, TELEGRAM_OK.prAct, TELEGRAM_OK.aiQuestion], ['control', 'control', 'control', 'answer'])
+  assert.deepEqual([TELEGRAM_OK.wsNew, TELEGRAM_OK.stopAll, TELEGRAM_OK.prAct, TELEGRAM_OK.aiQuestion, TELEGRAM_OK.aiMerge, TELEGRAM_OK.aiRelay], ['control', 'control', 'control', 'answer', 'control', 'control']) // Laki AI's merge and the user's words: Control, as the merge
 })
 
 test("Control: /stop a turn; a green PR's Merge asked twice on its card; the gate lets only a merge and one tab's Stop through; Laki AI's laki_ask as buttons", async t => {

@@ -1098,7 +1098,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       Object.assign(r, { bot: b.id, state: 'running' })
       r.what = `asked ${b.name}`
       const id = r.id
-      botHooks.ask!(b.id, `[Laki] Scheduled: ${s.name ? stamp(s.name, now) : r.name}\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id))).then(
+      botHooks.ask!(b.id, `[Routine: ${s.name ? stamp(s.name, now) : r.name}]\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id))).then(
         a => botEnded(id, a.text),
         e => botEnded(id, undefined, e),
       )
