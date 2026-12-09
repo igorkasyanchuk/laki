@@ -471,7 +471,7 @@ test('daemon start from the CLI: a big log is rotated first, a lock it cannot re
   assert.deepEqual(JSON.parse(r.out).projects, [])
   assert.equal(statSync(`${log}.1`).size, 10e6 + 1, 'the old log, kept once')
   const { pid, port } = rig.info()
-  assert.match(readFileSync(log, 'utf8'), new RegExp(`^\\S+ laki daemon on 127\\.0\\.0\\.1:${port} \\(pid ${pid}`))
+  assert.match(readFileSync(log, 'utf8'), new RegExp(`^\\S+ laki daemon on 127\\.0\\.0\\.1:${port} \\(pid ${pid}`, 'm')) // a line of its own: a slow save's line may come first (a loaded Mac)
   assert.ok(statSync(log).size < 10e3)
   assert.equal(readFileSync(lock, 'utf8'), String(pid), 'the new daemon’s')
   // no LAKI_PAGE: the built renderer's folder, or none in a checkout never built; a missing file is 404 either way
