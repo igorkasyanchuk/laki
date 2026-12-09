@@ -1,0 +1,7 @@
+# claude 2.1.340
+# captured 2026-12-09
+
+No conversation found with session ID: c62a5441-08b7-46f4-b958-7f8b1edec74b
+
+[process exited with code 1]
+[that chat can't be resumed · press Enter to start a new one]

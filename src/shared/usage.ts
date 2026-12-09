@@ -88,6 +88,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki screen shot [app] | windows            a screenshot of the iOS Simulator, or of an app's window (its PNG's path)
   laki screen tap <x> <y> | swipe <x1> <y1> <x2> <y2> | type <text> | describe
                                               the simulator's hands, in points (needs idb); describe: its elements
+  laki dev capture <ws>/<tab> <state>         a developer's: the tab's screen into test/fixtures/screens (Laki from source only)
   laki split [<ws>] --dry                                   a plan to split its diff into a stack of small ones: layers by imports, docs and config first, tests last (a plan only: nothing is changed)
   laki split [<ws>] --apply [--yes]                         make the plan: a stacked workspace per layer, each one commit on the one below, the last the same as its HEAD (committed first; asks unless --yes)
   laki diff <ws> [--uncommitted] | run <ws> [test|lint|format|deploy|setup] | ship <ws> -m <message> [--title <t>] [--body <b>] [--draft] [--base <branch>] [--reviewer a,org/team] [--files a,b] [--force] [--allow-secrets] [--proof|--no-proof] [--no-close] [--walk] | ship <ws> --update-body [--body <b>] [--replace]

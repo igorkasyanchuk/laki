@@ -1,0 +1,8 @@
+# codex 0.171.0
+# captured 2026-12-09
+
+ERROR: No saved session found with ID 8835fbfa-8067-4c02-9c5f-442657828a1a. Run `codex resume` without an ID to choose f
+rom existing sessions.
+
+[process exited with code 1]
+[that chat can't be resumed · press Enter to start a new one]

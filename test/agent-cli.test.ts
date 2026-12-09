@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { howOf, newestOf, older } from '../src/daemon/agentCli.ts'
+import { howOf, newestOf } from '../src/daemon/agentCli.ts'
+import { older, TESTED } from '../src/shared/agentTested.ts'
 import { fresh, until } from './helpers.ts'
 
 test('A9: how an agent CLI was installed, from where its command really is; versions compared', () => {
@@ -128,4 +129,36 @@ test("#A9b: Settings' Update delay holds back an agent CLI's version until it's 
   // Update now (the window asked once more): the exact version it showed
   const u = await rig.rpc('agentUpdate', { agent: 'opencode' })
   assert.equal(u.cmd, 'npm install -g opencode-ai@0.9.0')
+})
+
+// an installed CLI newer than Laki was checked with (shared/agentTested.ts TESTED): Versions' untested, laki doctor's ●
+// line (never a failure); laki dev capture: the rig's screens into its data folder, an agent refused
+test("an agent CLI newer than Laki was checked with: Versions' untested, doctor's info line; laki dev capture in the rig", async t => {
+  const rig = await fresh(t)
+  writeFileSync(join(rig.home, 'claude-version'), '99.0.0')
+  const list = await rig.rpc('agentVersions', { fresh: true })
+  const by = (id: string) => list.find((a: any) => a.id === id)
+  assert.deepEqual([by('claude').version, by('claude').untested], ['99.0.0', true])
+  assert.equal(by('codex').untested, undefined, 'its fake: no version past the one checked')
+  const d = await rig.rpc('doctor')
+  assert.deepEqual(d.agents.find((a: any) => a.id === 'claude'), { id: 'claude', found: true, signedIn: d.agents.find((a: any) => a.id === 'claude').signedIn, version: '99.0.0', untested: TESTED.claude })
+  const { doctorRows } = await import('../src/shared/types.ts')
+  assert.ok(doctorRows(d).some(([m, what]) => m === '●' && what === `claude 99.0.0 is newer than Laki was checked with (${TESTED.claude}): if it acts oddly in Laki, say so`))
+  const cli = await rig.cli('doctor')
+  assert.equal(cli.code === 1, doctorRows(d).some(([m]) => m === '✗'), 'the exit code as before: only a ✗ fails')
+  // laki dev capture: a shell's screen into the rig's own folder, headed; a state's name checked; an agent refused
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'sh' })
+  const sh = await rig.tab(ws.id, 'shell')
+  await rig.rpc('input', { tab: sh.id, data: 'echo captured-here\r' })
+  await until(async () => (await rig.screen(sh.id)).includes('captured-here\n'), 'its output')
+  await assert.rejects(rig.rpc('devCapture', { target: sh.id, state: 'Bad Name' }), /lowercase words joined by dashes/)
+  const r = await rig.rpc('devCapture', { target: sh.id, state: 'neutral' })
+  assert.equal(r.file, join(rig.data, 'screens-captured', 'shell-neutral-0.txt'))
+  const text = readFileSync(r.file, 'utf8')
+  assert.match(text, /^# shell 0\n# captured \d{4}-\d\d-\d\d\n/)
+  assert.ok(text.includes('captured-here'))
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const from = { ws: w.id, tab: (await until(() => rig.tab(w.id), 'its agent')).id }
+  await assert.rejects(rig.rpc('devCapture', { target: sh.id, state: 'neutral', from }), /an agent can't capture a screen fixture/)
 })

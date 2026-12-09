@@ -19,6 +19,7 @@ Split by topic, word for word: read the file for the part you change, and keep i
 - [Interrupts](agents/interrupts.md): Esc or ⌃C ends a Claude/Codex turn without any hook.
 - [Resume](agents/resume.md): Settings › Terminal › *Shell* (`settings.termShell`, core.ts `termShell`, `termShellOk`):
 - [Terminals that outlive the daemon (R6, `settings.ptyHost`; on for a new install, R9)](agents/terminals-that-outlive-the-daemon.md): node-pty's children belong to the daemon (session.ts), so a crash or a restart ends every turn.
+- [Screen fixtures](agents/screen-fixtures.md): Some agent states are read off the terminal by their words, not a hook (`src/shared/screens.ts`):
 - [OSC 7501 (shadow)](agents/osc-7501.md): An agent can say what it's doing through its own terminal:
 - [ACP agents (Labs, `daemon/acp.ts`)](agents/acp-agents.md): A command profile with `acp:
 - [Signed out (A2, C6: `daemon/signin.ts`)](agents/signed-out.md): A claude or codex turn that ends signed out (`signedOutIn`:

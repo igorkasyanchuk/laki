@@ -37,6 +37,11 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    dmg` prints a warning when the file is over 30 days old.
    It does the same for the README's stills when no commit has touched `docs/img` in 30 days (retake them with
    `LAKI_DEMO_RICH=1 npm run test:ui`).
+   Then `npm run agent:tested` (`scripts/agent-tested.ts`), once you've tried the agents' flows by hand or with test:ui
+   on the CLIs installed here (an Esc, a resume, an ask): `src/shared/agentTested.ts`' `TESTED` set to their versions,
+   for Versions' and laki doctor's *newer than Laki was checked with*. A reworded message: capture it
+   (`laki dev capture`, docs/dev/agents/screen-fixtures.md) and fix `src/shared/screens.ts`. `npm run dmg` warns while
+   an installed CLI is newer than `TESTED`.
 4. Build:
    ```bash
    npm run pack       # this Mac's architecture: dist/mac-arm64/Laki.app (Intel: dist/mac)

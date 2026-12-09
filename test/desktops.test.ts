@@ -28,7 +28,7 @@ test("desktops' status: by the Dock's rules, Terminals and Browsers aside, muted
   const now = Date.now()
   const desktops = [{ id: 'w', name: 'Work' }, { id: 'p', name: 'Personal' }]
   const projects = [{ id: 'a', desktop: 'w' }, { id: 'b', desktop: 'p' }, { id: 'c', desktop: 'p' }, { id: 't', kind: 'shells' }]
-  const workspaces = [{ id: 'a1', project: 'a' }, { id: 'b1', project: 'b' }, { id: 'b2', project: 'b', muted: true }, { id: 'c1', project: 'c', archived: true }, { id: 't1', project: 't' }]
+  const workspaces = [{ id: 'a1', project: 'a' }, { id: 'b1', project: 'b' }, { id: 'b2', project: 'b', muted: true }, { id: 'c1', project: 'c', archived: true }, { id: 't1', project: 't' }, { id: 'z1', project: 'z' }]
   const tab = (id: string, workspace: string, o: object) => ({ id, workspace, kind: 'agent', status: 'idle', ...o })
   const tabs = [
     tab('1', 'a1', { status: 'running' }),
@@ -41,6 +41,7 @@ test("desktops' status: by the Dock's rules, Terminals and Browsers aside, muted
     tab('8', 'c1', { status: 'waiting' }), // an archived one
     tab('9', 't1', { status: 'waiting' }), // Terminals: on no desktop of its own
     tab('10', 'b1', { status: 'waiting', snoozed: now + 60000 }), // snoozed
+    tab('11', 'z1', { status: 'waiting' }), // an archived project's (not in the view's projects)
   ]
   const v = { desktops, projects, workspaces, tabs, settings: {} } as unknown as View
   const st = desktopStatus(v, now)

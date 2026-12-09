@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Settings › Agents & profiles › Versions and laki doctor say when an installed agent is newer than the version Laki was checked with
 - Desktops (Labs): the desktop menu says which one asks you, finished or is working, and its button shows a dot when another desktop needs you
 - Safer: Update and Move onto run none of a repo's git hooks, and an agent can no longer edit a tab's queue or resume one Stop all held
 - When Laki can't save its state (a read-only disk, not just a full one), a bar says so, with *Retry save*, and it keeps trying every 30 seconds

@@ -98,6 +98,8 @@ import { SHELL_DIRS, SHELL_KINDS, shellKind, shellWord } from '../shared/shells.
 import { proxyDrop } from './netProxy.ts'
 import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
+import { ASKS, BUSY, CHAT_GONE, escEnded } from '../shared/screens.ts'
+import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapped, wrapSeen } from './wrapBox.ts'
 import { diskFullNow, lastSaved, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
 import { agentCmd, memoryFirst, promptLater, ungated } from './agentCmd.ts'
@@ -798,16 +800,8 @@ export const tabStatus = (id: string): Status => rt.get(id)?.status ?? 'idle'
 export const tracked = (t: Tab) => t.kind === 'agent' && (isAgent(t.preset) || t.preset === 'acp')
 // a hook, notify or plugin says when a turn ends (Runtime.hooked: one came); the rest by OSC 7501 or their screen
 const HOOKED = new Set(['claude', 'codex', 'opencode', 'pi'])
-// what an agent shows while it works, on screen or in its window title: a quiet screen without it means the turn is over
-const BUSY: Record<string, RegExp> = {
-  claude: /esc to interrupt/i,
-  codex: /esc to interrupt/i,
-  gemini: /esc to (cancel|interrupt)|thinking\.\.\./i, // agy's
-  grok: /^[^\n]* - (thinking|responding|running|compacting|waiting)\b/i, // its title (the first line): "⠋ - Thinking - <session> - grok"
-  opencode: /esc (again to )?interrupt/i,
-  pi: /esc to interrupt/i, // "Working... (esc to interrupt)"
-}
-const ASKS = /action required/i // grok's title while a permission prompt waits
+// BUSY: what an agent shows while it works, on screen or in its window title (shared/screens.ts, with the other words
+// read off a screen): a quiet screen without it means the turn is over; ASKS: grok's title while a permission prompt waits
 const QUIET = Number(process.env.LAKI_QUIET_MS) || 4000 // a turn with no hook: idle this long after its last output (tests' shorter)
 
 declare const __BUILT__: string | undefined // electron.vite.config.ts' define: the build's time (none run from source)
@@ -2167,9 +2161,7 @@ const ptyBack = async (p: { id: string; pid: number; cols: number; rows: number;
 ptyHooks({ changed, keep: ptyHeld, regained: () => void ptyList().then(async l => { for (const p of l) if (ptyLost(p.id) && ptyHeld().has(p.id)) await ptyBack(p) }).catch(e => log(`pty host: ${(e as Error).message}`)) })
 
 const RESUME_FAIL = 30000 // ms: a resume of a chat that isn't there fails at once
-// what claude --resume / codex resume print for a chat id they don't have.
-// ponytail: matched by message; a reworded message means Enter retries the dead id.
-const CHAT_GONE = /no (conversation|saved session|session|rollout)\b[^\n]*found|(conversation|session|thread)\b[^\n]*not found|invalid session identifier|session does not exist/i
+// CHAT_GONE (shared/screens.ts): what claude --resume / codex resume print for a chat id they don't have
 
 // why addTab would refuse an agent: checked before wsNew makes a worktree for it
 // an agent's laki new / laki tab (from, agentCaller): an agent of a preset or a shell, never a command it picks (--cmd,
@@ -4603,24 +4595,18 @@ export function input(id: string, data: string, c?: Client) {
   if (tab && tracked(tab) && (data === '\x1b' || data === '\x03')) interrupted(tab.id, s)
 }
 
-// Esc or ⌃C stops a turn, and no hook says so: idle once the screen shows "Interrupted" (claude's
-// "Interrupted · What should Claude do instead?", codex's "Conversation interrupted") or claude's "User declined to
-// answer questions" (an Esc on AskUserQuestion's menu). 15 lines: claude's input box, status line and mode line come
-// under it; so the line must sit below any line that says it still works (BUSY: an older one higher up is a past
-// turn's, opencode's first Esc only arms its second), and a waiting tab's menu must be gone.
-// ponytail: matched by message, like CHAT_GONE.
-const ESC_ENDED = /interrupted|declined to answer/i
+// Esc or ⌃C stops a turn, and no hook says so: idle once the screen shows it ended (shared/screens.ts escEnded:
+// "Interrupted", "declined to answer" below any line that says it still works). 15 lines: claude's input box, status
+// line and mode line come under it; and a waiting tab's menu must be gone
 function interrupted(id: string, s: Session) {
   const r = rtOf(id)
   if (r.status !== 'running' && r.status !== 'waiting') return
-  const busy = BUSY[state.tabs.find(t => t.id === id)?.preset ?? '']
+  const agent = state.tabs.find(t => t.id === id)?.preset
   const at = (r.escAt = Date.now())
   for (const ms of [300, 1000, 2500, 6000, 12000]) // a loaded Mac draws it late
     setTimeout(() => {
       if (r.escAt !== at || (r.status !== 'running' && r.status !== 'waiting')) return // a new turn since
-      const lines = s.screenText(15).split('\n')
-      const lastOf = (re?: RegExp) => (re ? lines.findLastIndex(l => re.test(l)) : -1)
-      if (lastOf(ESC_ENDED) <= lastOf(busy) || (r.status === 'waiting' && s.ask())) return
+      if (!escEnded(s.screenText(15), agent) || (r.status === 'waiting' && s.ask())) return
       r.status = 'idle'
       r.escAt = r.perm = r.held = r.permCmd = r.permCut = undefined // the ask is over, as every hook but a wait says (turn)
       changed()
@@ -5260,8 +5246,8 @@ export async function doctor(): Promise<Doctor> {
   const agents = await Promise.all(
     AGENTS.map(async id => {
       const found = onPath(agentBin(id))
-      const s = found ? await signedIn(id) : undefined
-      return { id, found, ...(s !== undefined && { signedIn: s }) }
+      const [s, version] = found ? await Promise.all([signedIn(id), run(agentBin(id), ['--version'], { timeout: 5000, env: { ...process.env, ...state.settings?.env } }).then(r => /\d+\.\d+\.\d+[\w.+-]*/.exec(r.stdout)?.[0], () => undefined)]) : []
+      return { id, found, ...(s !== undefined && { signedIn: s }), ...(newerThanTested(id, version) && { version, untested: TESTED[id] }) } // newer than Laki was checked with: an info line
     }),
   )
   const loose = (await Promise.all(state.projects.map(async p => ({ project: p.name, loose: (await gitTidyMod.loose?.(p)) ?? 0 })))).filter(x => x.loose > 0) // B8: over gitTidy.ts' LOOSE_MANY; count-objects only (no du)

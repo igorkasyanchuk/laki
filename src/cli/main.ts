@@ -1165,6 +1165,13 @@ async function main() {
       const r = await rpc('secretAsk', { label: rest.join(' '), ...(fieldArgs.length && { fields: fieldArgs }), from: caller() }, SECRET_WAIT + 30_000)
       return out(r, 'paths' in r ? JSON.stringify(r.paths) : r.path)
     }
+    case 'dev': {
+      // laki dev capture <ws>/<tab> <state>: a screen fixture for test/screens.test.ts (a daemon from source only: devCapture.ts)
+      const [op, target, name] = rest
+      if (op !== 'capture' || !target || !name) throw new Error('usage: laki dev capture <ws>/<tab> <state> (interrupted, chat-gone, declined, busy, neutral)')
+      const r: { file: string } = await rpc('devCapture', { target, state: name, from: caller() }, 30000)
+      return out(r, `wrote ${r.file}`)
+    }
     case 'screen': {
       // laki screen shot [app] | windows | tap <x> <y> | swipe <x1> <y1> <x2> <y2> | type <text> | describe: the iOS
       // Simulator and apps' windows (daemon/device.ts); anything else is a tab's screen. ponytail: a workspace named

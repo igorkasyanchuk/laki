@@ -56,7 +56,7 @@ ended with it), `bgGoneText` (a restart's words or sleep's). `tab.bgTold` keeps 
 never twice; the view leaves it out. A dormant tab gets it as it wakes (restoreNow then). ponytail: claude only; Update when idle doesn't wait for them (a dev
 server never ends).
 
-A resume of a chat claude or codex don't have (`CHAT_GONE`, their words on the screen as it exits) drops the tab's
+A resume of a chat claude or codex don't have (`CHAT_GONE`, shared/screens.ts: their words on the screen as it exits) drops the tab's
 `resumeId` (Enter starts a new chat) only when it exits within `RESUME_FAIL` (30 s) of starting: later, a chat's own
 words ("session not found") don't. In development mode `spawnTab`'s exit logs each agent's end to its workspace's log:
 the code, the seconds it ran, its last lines.

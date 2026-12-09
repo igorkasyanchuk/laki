@@ -20,6 +20,8 @@ echo "The oldest security shortcuts (npm run debt -- --old):" # never fails the 
 npm run -s debt -- --old 2> /dev/null | grep '  security  ' | head -3 || true
 # the price table (src/shared/prices.json, npm run prices): a warning past 30 days, never a failure
 node -e 'const d = require("./src/shared/prices.json").date; const n = Math.floor((Date.now() - Date.parse(d)) / 864e5); if (!(n <= 30)) console.log(`\x1b[33mWARNING: src/shared/prices.json is ${n} days old (${d}): npm run prices, then check its diff\x1b[0m`)' || true
+# the agents' CLIs installed here newer than Laki was checked with (src/shared/agentTested.ts, npm run agent:tested): a warning, never a failure
+node --experimental-strip-types --no-warnings scripts/agent-tested.ts --check || true
 # the README's stills (docs/img, the newest commit that touched it): a warning past 30 days, never a failure
 node -e 'const t = +require("child_process").execFileSync("git", ["log", "-1", "--format=%ct", "--", "docs/img"]); const n = Math.floor((Date.now() / 1e3 - t) / 86400); if (t && n > 30) console.log(`\x1b[33mWARNING: the README stills (docs/img) are ${n} days old: LAKI_DEMO_RICH=1 npm run test:ui, then commit them\x1b[0m`)' 2> /dev/null || true
 T=$(mktemp -d "${TMPDIR:-/tmp}/laki-dmg.XXXXXX")

@@ -11,6 +11,7 @@ import { AGENT_NAMES, type AgentCli, type Tab } from '../shared/types.ts'
 import { isCopilot, isCursor } from '../shared/install.ts'
 import { changed, log, presetOf, quickNew, run, save, sessions, spawnTab, state } from './core.ts'
 import { inRig } from './dir.ts'
+import { newerThanTested, older } from '../shared/agentTested.ts'
 
 // each CLI: its command, the npm package that carries it (its newest version; an npm install's update), its own
 // updater (installed by its own script: claude update…)
@@ -64,13 +65,6 @@ export function howOf(real: string, self?: string, version = 'latest'): { how: s
   const brew = /[/\\](Cellar|Caskroom)[/\\]([^/\\]+)[/\\]/.exec(real)
   if (brew) return { how: 'Homebrew', cmd: `brew upgrade ${brew[1] === 'Caskroom' ? '--cask ' : ''}${brew[2]}` }
   return { how: 'its installer', cmd: self }
-}
-// x.y.z (a pre-release's tail ignored): a < b
-export const older = (a: string, b: string) => {
-  const n = (v: string) => v.split(/[.+-]/).slice(0, 3).map(x => Number(x) || 0)
-  const [x, y] = [n(a), n(b)]
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]
-  return false
 }
 
 const NEWEST_KEPT = 6 * 3600e3
@@ -139,7 +133,7 @@ export async function agentVersions(p: { fresh?: boolean } = {}): Promise<AgentC
     const pinned = !!f.pkg // npm, bun, pnpm: the exact version; else its own updater's (no delay)
     const offer = nv && pinned ? offerAt(nv) : 0
     const cmd = pinned && nv ? (() => { try { return howOf(realpathSync(f.path!), f.c.self, nv.version).cmd } catch { return f.cmd } })() : f.cmd // gone since the scan: the scan's
-    return { id: f.c.id, name: f.c.name, ...(f.path && { path: f.path, version: f.version, how: f.how, cmd }), ...(nv && { newest: nv.version, ...(nv.at !== undefined && { newestAt: nv.at }) }), ...(offer > Date.now() && { offerAt: offer === Infinity ? -1 : offer }), ...(f.path && !pinned && delayDays() > 0 && { noDelay: true }), ...(running && { running }), ...(update && { update }) } as AgentCli
+    return { id: f.c.id, name: f.c.name, ...(f.path && { path: f.path, version: f.version, how: f.how, cmd }), ...(f.path && newerThanTested(f.c.id, f.version) && { untested: true }), ...(nv && { newest: nv.version, ...(nv.at !== undefined && { newestAt: nv.at }) }), ...(offer > Date.now() && { offerAt: offer === Infinity ? -1 : offer }), ...(f.path && !pinned && delayDays() > 0 && { noDelay: true }), ...(running && { running }), ...(update && { update }) } as AgentCli
   })
   const was = outdated.join()
   outdated = out.filter(a => a.version && a.newest && older(a.version, a.newest) && !a.offerAt && a.update?.state !== 'running').map(a => a.name) // too young for the delay: listed, not counted

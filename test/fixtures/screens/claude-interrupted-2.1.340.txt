@@ -1,0 +1,18 @@
+# claude 2.1.340
+# captured 2026-12-09
+Lighthouse keeper story
+  That winter was the worst in a decade. Storms came in off the Atlantic one after another, and Elias kept the logbook
+  the way he always had: wind speed, visibility, vessels sighted. Nobody would read it. He wrote it anyway, in small
+  slanted letters, as if someone might.
+
+  In January a fishing trawler called the Marigold lost power two miles out. Elias heard her distress call on the old
+  radio, crackling and half-swallowed by static. The coast guard was forty minutes away. The Marigold was drifting
+  toward the Teeth, a ridge of black rock that had sunk more ships than an
+
+∷ Interrupted · What should Claude do instead?
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  cl-int (laki/cl-int) [Opus 5.5]
+  ⏵⏵ auto mode on (shift+tab to cycle)

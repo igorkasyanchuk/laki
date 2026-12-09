@@ -4,6 +4,7 @@ import { accountMark, TAB_COLORS, type TgAi, type Account, type AccountAgent, ty
 import { useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel } from './voice'
 import { SILENCES } from '../../shared/talk'
+import { older, TESTED } from '../../shared/agentTested'
 import { api, bridge } from './api'
 import { Group, Says } from './SettingsKit'
 import { acctStyle, Ghosts, ask, askText, Icon, IconButton, Switch } from './ui'
@@ -1140,12 +1141,6 @@ export function WhatItSees({ agent, projects, project: first, onType }: { agent:
 // A9: Settings › Agents & profiles' Versions: each agent CLI installed, its version and the newest (npm's), how it was
 // installed; Update (or several picked: Update selected) runs its update in a terminal tab (Show opens it); a failed one
 // says its exit code and has Retry. Looked at as it opens, again every 3 s while one updates
-const olderThan = (a: string, b: string) => {
-  const n = (v: string) => v.split(/[.+-]/).slice(0, 3).map(x => Number(x) || 0)
-  const [x, y] = [n(a), n(b)]
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]
-  return false
-}
 export function AgentVersions({ openTab }: { openTab?: (tab: string) => void }) {
   const [list, setList] = useState<AgentCli[] | null>(null)
   const [err, setErr] = useState('')
@@ -1170,7 +1165,7 @@ export function AgentVersions({ openTab }: { openTab?: (tab: string) => void }) 
     setPicked([])
     void load()
   }
-  const out = (a: AgentCli) => !!(a.version && a.newest && olderThan(a.version, a.newest))
+  const out = (a: AgentCli) => !!(a.version && a.newest && older(a.version, a.newest))
   const can = (a: AgentCli) => !!a.path && !!a.cmd && a.update?.state !== 'running'
   if (!list) return <p className="muted small">{err || 'Looking at the installed agents…'}</p>
   return (
@@ -1189,6 +1184,7 @@ export function AgentVersions({ openTab }: { openTab?: (tab: string) => void }) 
                   <span className="mono">{a.version ?? '?'}</span>
                   {young(a) ? <span className="muted"> · <span className="mono">{a.newest}</span> is out, {age(a)}: {a.offerAt! > 0 ? `offered ${new Date(a.offerAt!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : 'held back (no date from the registry)'}</span> : out(a) ? <span className="warn"> → <span className="mono">{a.newest}</span> is out</span> : a.newest && a.version ? <span className="muted"> · up to date</span> : a.newest ? <span className="muted"> · the newest is {a.newest}</span> : <span className="muted"> · newest not known</span>}
                   <span className="muted"> · {a.how}</span>
+                  {a.untested && <> <span className="tag-soft" data-tip="Laki reads some of its states off the screen by their words: a newer version may word them differently">newer than Laki was checked with ({TESTED[a.id as Agent] ?? '?'})</span></>}
                   {a.noDelay && <span className="muted"> · its own updater: the Update delay doesn't apply</span>}
                 </span>
               )}
