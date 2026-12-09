@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.87.0 · Dec 9, 2026
 
 - Sidebar on the right (Settings › Layout): the rail and the sidebar move to the right edge and the side panel to the left, at once, nothing restarted
 - Settings › Resources › Disk can clear the build output of idle workspaces (ios/build, .next, target, Xcode's DerivedData), now or daily, so old worktrees stop filling the disk
