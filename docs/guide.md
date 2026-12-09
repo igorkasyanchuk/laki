@@ -1819,7 +1819,10 @@ on than fit, the least used (To-dos, Calendar, then Flows, Specs, Board) go into
 install's rail is Projects, Schedule, Workflows, My Desk, Notes, Terminal and *More* (Board, Browser), Schedule red, My
 Desk lime and AI pink. *Hide the rail* (its right click, Settings › Appearance › Rail) gives its column to the page:
 the pointer at the window's left edge slides it out over the page, and it goes as the pointer leaves; the edge counts
-what needs you meanwhile, and the pin at its foot docks it again. Settings ›
+what needs you meanwhile, and the pin at its foot docks it again. *Sidebar on the right* (Settings › Layout › Rail)
+puts the rail and the sidebar at the window's right edge and the side panel at the page's left, mirrored (the resize
+handles too; a hidden rail comes out from the right edge), at once: agents, terminals and the Preview go on as they
+were. The traffic lights stay at the top left (a phone's drawer stays on the left). Settings ›
 Appearance › Rail › *Its buttons* picks which show (the others go into ⋯ *More*) and, dragged, their order; a right
 click on a rail button gives its icon a color (a row of swatches; the first takes it off) or puts it into *More*, and *More*'s *Show them all on the rail* brings them back. Board and Schedule are pages
 over the list (only the rail stays); Video, Meme and Timer stay at the list's bottom, under its ⋯ (a video playing or a

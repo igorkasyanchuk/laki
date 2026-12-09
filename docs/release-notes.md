@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Sidebar on the right (Settings › Layout): the rail and the sidebar move to the right edge and the side panel to the left, at once, nothing restarted
 - Settings › Resources › Disk can clear the build output of idle workspaces (ios/build, .next, target, Xcode's DerivedData), now or daily, so old worktrees stop filling the disk
 - A scheduled task can report each run to an agent tab, Laki AI or the agent that made it, so a lead agent can act on it; Nothing to report stays quiet
 - Scheduled tasks can start when you step away (locked, asleep or idle) or when you're back, with {{away.minutes}} in the prompt

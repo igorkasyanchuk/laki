@@ -1132,6 +1132,7 @@ export type Settings = {
   widgetDev?: string[] // laki widget dev's folders: your own code, scanned first and watched
   widgetDevAgent?: string[] // of those, the ones an agent linked (N10): trusted as a repo's extensions; only widgetDev writes it
   railLabels?: boolean // the rail layout's words under its icons; off: icons only, a narrower rail (unset: off)
+  sideRight?: boolean // #9 Sidebar on the right: the rail and the sidebar at the window's right edge, the side panel at the page's left (renderer's .side-right: the row reversed, nothing remounts)
   railAutoHide?: boolean // Hide the rail: its column goes to the page, the pointer at the window's left edge slides it out over it (renderer's Chrome.tsx RailAuto)
   railShells?: boolean // the rail's Terminal button; off: Terminals is a project in Projects' list (unset: on)
   railBrowsers?: boolean // the rail's Browser button; off: Browsers is a project in Projects' list (unset: on)

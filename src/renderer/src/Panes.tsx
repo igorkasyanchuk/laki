@@ -204,7 +204,9 @@ export function PanelHandle({ onWidth, init }: { onWidth: (w: number) => void; i
         const panel = e.currentTarget.parentElement!
         const terms = panel.parentElement!.querySelector<HTMLElement>(':scope > .term-wrap')?.offsetWidth ?? 0
         const room = panel.offsetWidth + terms
-        onWidth(Math.round(Math.max(240, Math.min(room - 280, snapped(panel.getBoundingClientRect().right - e.clientX, room, [...(init > 1 ? [init] : []), ...PANEL_AT, ...THIRDS], e, DETENT)))))
+        const r = panel.getBoundingClientRect()
+        const w = panel.closest('.side-right') ? e.clientX - r.left : r.right - e.clientX // #9: the panel at the left, its handle on its right edge
+        onWidth(Math.round(Math.max(240, Math.min(room - 280, snapped(w, room, [...(init > 1 ? [init] : []), ...PANEL_AT, ...THIRDS], e, DETENT)))))
       }}
       onDoubleClick={() => onWidth(init)}
     />
@@ -213,14 +215,15 @@ export function PanelHandle({ onWidth, init }: { onWidth: (w: number) => void; i
 
 // the sidebar's right edge: drag to resize, double-click for the default width (a snap point too)
 // at: what's left of the sidebar (the layout's rail)
-export function SideHandle({ width, onWidth, init, at = 0 }: { width: number; onWidth: (w: number) => void; init: number; at?: number }) {
+// right (#9 Sidebar on the right): from the window's right edge, mirrored
+export function SideHandle({ width, onWidth, init, at = 0, right }: { width: number; onWidth: (w: number) => void; init: number; at?: number; right?: boolean }) {
   return (
     <div
       className="side-handle"
-      style={{ left: at + width }}
+      style={right ? { right: at + width } : { left: at + width }}
       data-tip="Drag to resize · double-click to reset"
       onPointerDown={grab}
-      onPointerMove={e => held(e) && onWidth(Math.round(Math.min(480, Math.max(160, snapped(e.clientX - at, 0, [init, ...SIDE_AT], e, DETENT)))))}
+      onPointerMove={e => held(e) && onWidth(Math.round(Math.min(480, Math.max(160, snapped((right ? innerWidth - e.clientX : e.clientX) - at, 0, [init, ...SIDE_AT], e, DETENT)))))}
       onDoubleClick={() => onWidth(init)}
     />
   )

@@ -700,7 +700,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await rpc('diskTidy', { what: 'build', days: 0 })
       await link('laki://settings/resources?spot=Disk')()
     }, async () => (await hasText('.disk-built', 'Freed')) && (await hasText('.disk-tidy', 'Build output of idle workspaces')) && hasText('.switch-row', 'Clear build output of idle workspaces')],
-    ['disk-build-off', () => click('.settings-page > .settings-head > button[aria-label="Close"]')(), async () => !(await has('.disk-built'))],
+    ['disk-build-off', async () => (await key('Escape')(), (await has('.disk-built')) && (await click('.settings-page[role=dialog] .settings-head button[aria-label^="Close"]')())), async () => !(await has('.disk-built'))],
+    // #9 Sidebar on the right: the rail right of the page, the side panel at its left, a terminal the same node after
+    ['side-right', async () => {
+      await js("document.querySelector('.pane.active .xterm')?.setAttribute('data-kept', '1')")
+      await rpc('settingsSet', { sideRight: true })
+    }, () => js<boolean>("(() => { const r = document.querySelector('.rail')?.getBoundingClientRect(), m = document.querySelector('.main')?.getBoundingClientRect(); return !!document.querySelector('.app.side-right') && !!r && !!m && r.left >= m.right - 1 && !!document.querySelector('.pane.active .xterm[data-kept]') })()")],
+    ['side-right-off', () => rpc('settingsSet', { sideRight: false }), () => js<boolean>("(() => { const r = document.querySelector('.rail')?.getBoundingClientRect(), m = document.querySelector('.main')?.getBoundingClientRect(); return !document.querySelector('.app.side-right') && !!r && !!m && r.right <= m.left + 1 && !!document.querySelector('.pane.active .xterm[data-kept]') })()")],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo
     ['base-stray', async () => {

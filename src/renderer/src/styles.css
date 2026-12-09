@@ -850,6 +850,22 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .tabbar > .side-show { margin: 0 6px 0 0; }
 .bare-bar { height: 40px; flex: none; display: flex; align-items: center; padding: 0 var(--sp-3); } /* the Welcome's top: no tab bar, the window's drag room (TabBar) */
 .electron.side-closed .bare-bar { padding-left: 76px; }
+/* #9 Sidebar on the right (Settings › Layout): the window's row reversed, the page's too (the side panel at its left),
+   so nothing remounts; the edges and handles mirrored. The traffic lights stay at the top left: the page's head clears them */
+.app.side-right { flex-direction: row-reverse; }
+.app.side-right .body { flex-direction: row-reverse; }
+.app.side-right :is(.rail, .sidebar) { border-right: none; border-left: 1px solid var(--line); }
+.app.side-right .side-panel { border-left: none; border-right: 1px solid var(--line); }
+.app.side-right .sp-handle { left: auto; right: -3px; }
+.app.side-right .side-handle { transform: translateX(50%); }
+.app.electron.side-right.rail-on .rail { border-left-color: transparent; }
+.app.electron.side-right.rail-on .rail::before { right: auto; left: -1px; }
+.app.electron.side-right .side-head { padding-left: var(--sp-3); }
+.app.electron.side-right :is(.tabbar, .bare-bar, .settings-head) { padding-left: 76px; }
+.app.side-right .rail-auto { left: auto; right: 0; transform: translateX(100%); }
+.app.side-right .rail-auto.out { transform: none; }
+.app.side-right .rail-edge { left: auto; right: 100%; }
+.app.side-right .rail-auto-pin { left: auto; right: calc(100% + var(--sp-1)); }
 .tab .x { display: inline-grid; place-items: center; background: none; border: none; padding: 0 var(--sp-2); min-width: 20px; min-height: 20px; color: var(--muted); visibility: hidden; }
 .tab:hover .x, .tab.sel .x { visibility: visible; }
 .tab:is(:hover, .sel) .x { color: color-mix(in srgb, currentColor 75%, transparent); } /* the tab's own text color: a look's bright or dark tab keeps it readable */
