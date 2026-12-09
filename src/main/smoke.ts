@@ -351,8 +351,9 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await click('.side-desk')()
       await waitFor(() => item('Delete…'), 'Delete in its menu')
       await item('Delete…', true)
-      await answer('Main')
-    }, async () => (v => v.desktops?.length === 1 && !v.projects.some(x => x.desktop && x.desktop !== 'main'))(await rpc<View>('state')) && (await has('.side-desk[aria-label^="Desktop: Main "]'))],
+    }, () => js<boolean>("[...document.querySelectorAll('.ask-field select option')].map(o => o.textContent).join() === 'Main' && !!document.querySelector('.ask-buttons button.primary')?.textContent?.includes('Move')")],
+    // its projects moved to the dropdown's pick (Main) by Move, Work gone
+    ['desktop-rm-move', () => answer('Move'), async () => (v => v.desktops?.length === 1 && !v.projects.some(x => x.desktop && x.desktop !== 'main'))(await rpc<View>('state')) && (await has('.side-desk[aria-label^="Desktop: Main "]'))],
     // with only Main: a project's menu still has Move to desktop ›, its New desktop… makes one and moves it there
     ['desktop-first', async () => {
       const p = (await rpc<View>('state')).projects.find(x => !x.kind)!

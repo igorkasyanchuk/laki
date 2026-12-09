@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Deleting a desktop asks where its projects go in a dropdown, then Move
 - Placeholder text in fields is fainter, so it no longer looks like a value you typed; New desktop's name field starts empty
 - A project's Move to desktop shows with only one desktop too: its New desktop… makes one and moves the project there
 - Restart the daemon takes one click, no second click to confirm

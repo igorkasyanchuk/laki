@@ -1087,7 +1087,7 @@ html .tip.tip-card { background: var(--panel); } /* solid (over a look's glass t
 .ask-check { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--sp-3); margin-top: 6px; font-size: var(--fs-3); cursor: var(--cur-act); }
 .ask-check input { width: auto; flex: none; margin: 0; }
 .ask-field { display: block; margin-top: 8px; }
-.ask-field input { width: 100%; }
+.ask-field :is(input, select) { width: 100%; }
 .ask-field textarea { width: 100%; resize: vertical; font: inherit; font-size: var(--fs-2); }
 .ask-facts dt .icon-svg { margin-right: 5px; vertical-align: -2px; }
 /* a fact's tone tints its icon; a chip is a pill before its value (a PR's Merged); the verdict sums them up over the facts */

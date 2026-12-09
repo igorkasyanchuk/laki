@@ -498,7 +498,7 @@ export function Switch({ on, onChange, tip, className = '', disabled, children }
 // buttons (a widget's modal), the index picked, -1 for none; check: a checkbox under the text, its on as it was left.
 type Choice = { label: string; primary?: boolean; danger?: boolean }
 type Check = { label: string; on: boolean }
-type Field = { value: string; placeholder?: string; multi?: boolean } // multi: a text box (Enter a new line, ⌘⏎ OK)
+type Field = { value: string; placeholder?: string; multi?: boolean; options?: { value: string; label: string }[] } // multi: a text box (Enter a new line, ⌘⏎ OK); options: a dropdown of them (askPick)
 // a line of ask's facts, under its text; icon: a name (Icon) or an emoji; tone: its icon's color (ok green, warn amber,
 // bad red); chip: a pill before the value in that tone (a PR's Merged); pr: a PR's state (Info's prState: open, draft,
 // merged, closed), its icon and chip in that state's color as everywhere else, over tone
@@ -521,6 +521,14 @@ export const askText = (title: string, o: { text?: string; ok?: string; placehol
     const field: Field = { value: o.value ?? '', placeholder: o.placeholder, multi: o.multi }
     if (!asker) return done(null)
     asker({ title, text: o.text, field, buttons: [{ label: o.ok ?? 'OK', primary: true }, { label: 'Cancel' }], done: i => done(i === 0 ? field.value : null) })
+  })
+// one of a few from a dropdown in the app's own dialog (where a deleted desktop's projects go): its value, or null for
+// Cancel, Esc or outside
+export const askPick = (title: string, o: { text?: string; ok?: string; options: { value: string; label: string }[] }) =>
+  new Promise<string | null>(done => {
+    const field: Field = { value: o.options[0]?.value ?? '', options: o.options }
+    if (!asker) return done(null)
+    asker({ title, text: o.text, field, buttons: [{ label: 'Cancel' }, { label: o.ok ?? 'OK', primary: true }], done: i => done(i === 1 ? field.value : null) })
   })
 // unchoose: closes the dialog choose showed with that tag, waiting or on screen, as none (-1: answered elsewhere, a
 // tool's notification) or as i (App's AWAY: a page opened over it)
@@ -556,7 +564,7 @@ export function AskHost() {
     if (cur.current && area && (e.metaKey || e.ctrlKey) && e.key === 'Enter') return (e.preventDefault(), e.stopImmediatePropagation(), close(cur.current.a.buttons.findIndex(b => b.primary))) // ⌘⏎ in its text box: OK
     if (!cur.current || e.metaKey || e.ctrlKey || e.altKey) return
     e.stopImmediatePropagation() // the keys are its: not App's, nor the page's under it (its Esc)
-    if (document.activeElement?.matches('.ask-field input, .ask-field textarea') && !['Escape', ...(area ? [] : ['Enter']), 'Tab'].includes(e.key)) return // typing in it (a text box's Enter: a new line)
+    if (document.activeElement?.matches('.ask-field input, .ask-field textarea, .ask-field select') && !['Escape', ...(area ? [] : ['Enter']), 'Tab'].includes(e.key)) return // typing in it (a text box's Enter: a new line), a dropdown's arrows
     e.preventDefault()
     const btns = [...(box.current?.querySelectorAll('button') ?? [])]
     const at = btns.indexOf(document.activeElement as HTMLButtonElement)
@@ -565,7 +573,7 @@ export function AskHost() {
     else if (e.key === ' ' && document.activeElement?.matches('.ask-check input')) (document.activeElement as HTMLInputElement).click()
     else if (e.key === 'Enter') close(at >= 0 ? at : cur.current.a.buttons.findIndex(b => b.primary))
     else if (e.key === 'Tab') {
-      const all = [...(box.current?.querySelectorAll<HTMLElement>('.ask-field input, .ask-field textarea, .ask-check input, button') ?? [])] // the checkbox too (Space toggles it)
+      const all = [...(box.current?.querySelectorAll<HTMLElement>('.ask-field input, .ask-field textarea, .ask-field select, .ask-check input, button') ?? [])] // the checkbox too (Space toggles it)
       const i = all.indexOf(document.activeElement as HTMLElement)
       all[(i + (e.shiftKey ? all.length - 1 : 1)) % all.length]?.focus()
     } else if (['ArrowLeft', 'ArrowRight'].includes(e.key)) btns[(at + (e.key === 'ArrowLeft' ? n - 1 : 1)) % n]?.focus()
@@ -587,7 +595,7 @@ export function AskHost() {
       window.removeEventListener('keydown', f, true)
     }
   }, [])
-  useEffect(() => void (el => (el?.focus(), el instanceof HTMLInputElement && el.select()))(box.current?.querySelector<HTMLElement>('.ask-field input, .ask-field textarea, button.primary')), [a]) // a line's value selected: typing replaces it (a rename)
+  useEffect(() => void (el => (el?.focus(), el instanceof HTMLInputElement && el.select()))(box.current?.querySelector<HTMLElement>('.ask-field input, .ask-field textarea, .ask-field select, button.primary')), [a]) // a line's value selected: typing replaces it (a rename)
   const root = useLayer() // a dialog open: inside it, over it (layer)
   if (!a) return null
   const el = (
@@ -619,7 +627,15 @@ export function AskHost() {
         )}
         {a.field && (
           <label className="ask-field">
-            {a.field.multi ? (
+            {a.field.options ? (
+              <select defaultValue={a.field.value} aria-label={a.text ?? a.title} onChange={e => (a.field!.value = e.target.value)}>
+                {a.field.options.map(o => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            ) : a.field.multi ? (
               <textarea defaultValue={a.field.value} placeholder={a.field.placeholder} rows={6} onChange={e => (a.field!.value = e.target.value)} />
             ) : (
               <input defaultValue={a.field.value} placeholder={a.field.placeholder} spellCheck={false} onChange={e => (a.field!.value = e.target.value)} />

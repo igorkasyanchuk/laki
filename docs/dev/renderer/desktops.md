@@ -21,7 +21,7 @@ or moving its project, switches the window there. Not filtered: Needs you, the I
 projectAdd, projectNew and projectClone, so every way of adding a project lands it here (a new project only: one added again stays on its own; the daemon ignores an agent's, and one gone meanwhile). The head's `.side-desk`
 button (an IconButton, layers, the current one's name in its tip; ToolGroup, before the filter) opens `desktopMenu`: each desktop (the current
 checked, its projects' count), New desktop… and Rename… (`askText`), Delete… (off with one: "There is always one
-desktop"; `choose` with a button per other desktop to move its projects to: ponytail, not a select). A project's ⋯
+desktop"; ui.tsx `askPick`: a dropdown of the other desktops for its projects, *Move*). A project's ⋯
 *Move to desktop ›* (menus.ts, desktops.tsx `moveItems`: the others, then *New desktop…*, which makes one and moves the
 project there, so it shows with only Main too), ⌘K's *Desktop: <name>* and *New desktop…* (Palette.tsx). Tests:
 `test/desktops.test.ts`, scripts/ui-smoke.ts' `desktops` … `desktops-off`.

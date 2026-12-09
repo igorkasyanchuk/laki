@@ -6,7 +6,7 @@ import { type Desktop, desktopOf, desktopsOf, onDesktop } from '../../shared/des
 import type { Project, View, WorkspaceView } from '../../shared/types'
 import { api } from './api'
 import { hasCap } from '../../shared/caps'
-import { ask, askText, choose, keep, load, type MenuItem, ON } from './ui'
+import { ask, askPick, askText, keep, load, type MenuItem, ON } from './ui'
 
 let cur: string = load('laki.desktop', '')
 const subs = new Set<() => void>()
@@ -50,9 +50,9 @@ export function desktopMenu(view: View, call: Call): MenuItem[] {
   const rm = async () => {
     const go = (to?: string) => call('desktopRm', { id: now.id, ...(to && { to }) }).then(() => to && desktopGo(to), toasted)
     if (!n) return void ((await ask(`Delete “${now.name}”?`, { text: 'It has no projects.', ok: 'Delete', danger: true })) && go(others[0].id))
-    // ponytail: a button per other desktop, not a select in the dialog; fine for a few desktops
-    const i = await choose(`Delete “${now.name}”?`, `Move its ${n} project${n === 1 ? '' : 's'} to:`, [...others.map(d => ({ label: d.name })), { label: 'Cancel', primary: true }])
-    if (others[i]) void go(others[i].id)
+    // where its projects go: a dropdown of the others, Move
+    const to = await askPick(`Delete “${now.name}”?`, { text: `Its ${n} project${n === 1 ? ' moves' : 's move'} to:`, ok: 'Move', options: others.map(d => ({ value: d.id, label: d.name })) })
+    if (to) void go(to)
   }
   return [
     ...list.map(d => ({ label: d.name, icon: 'layers' as const, hint: d.id === now.id ? ON : undefined, note: String(count(view, d)), run: () => desktopGo(d.id) })),
