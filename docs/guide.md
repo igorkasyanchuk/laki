@@ -2648,6 +2648,18 @@ extension for My Desk. It shows as a tile right away, dashed, with its made-up d
 *By Laki AI · off*: *Look* opens its page (what it runs, its settings), *Turn on* runs it. Ask the chat for changes
 and the tile follows; *Take it off My Desk* in a tile's ⋯ removes it.
 
+### Desktops
+
+Labs, off until Settings › General › Pages › *Desktops* turns it on. A desktop is a named set of projects (Personal,
+Work), not My Desk. The sidebar's top shows the one you're on: a click lists the desktops (the current one checked,
+each with its count of projects), *New desktop…*, *Rename…* and *Delete…* (its projects move to the desktop you pick;
+there is always one). The sidebar and the rail list the current desktop's projects only, in both views (by project and
+Recent); Terminals and Browsers show on every one, and the filter's project chips are this desktop's. A project you
+add (⌘O, a drop, Clone, New project) lands on the current desktop; its ⋯ *Move to desktop ›* moves it. Needs you, the
+Inbox, notifications, the Dock's count, ⌘K's search, Board, schedules and usage see every desktop: opening a
+workspace of another desktop from any of them switches the window there. ⌘K: *Desktop: <name>*, *New desktop…*. Each
+window keeps its own desktop. Off, every project is listed again; the desktops are kept.
+
 ### Notes
 
 The rail's Notes (⌘K too; Settings › General › *Pages* turns it off) opens your notes: one list for every

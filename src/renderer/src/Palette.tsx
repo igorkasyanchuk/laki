@@ -1,5 +1,7 @@
 // ⌘K: the palette (Palette) and what App puts in it (paletteItems: built as it shows, from what appCtx.ts says it reads)
 import type { AppCtx } from './appCtx'
+import { desktopGo, desktopNew, desktopNow, desktopsOn } from './desktops'
+import { desktopsOf } from '../../shared/desktops'
 import { type IconName, type MenuItem, Icon, IconButton, keep, load, ON, ProjectMark, act, ScrollEdge } from './ui'
 import { type ReactNode, useState, useMemo, useRef, useEffect, useId, useSyncExternalStore } from 'react'
 import { type Preview, type PreviewAct, previewOf } from './palettePreview'
@@ -265,6 +267,8 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   if (app.view?.dnd) a({ label: 'Quiet: end now', icon: 'moon', run: () => void call('dndSet', { off: true }).catch(() => {}) })
   else for (const c of quietChoices()) a({ label: `Quiet ${c.label}`, icon: 'moon', hint: 'no notifications', run: () => void call('dndSet', c.o).then(() => app.toast(`Quiet ${c.label}: a summary follows`)).catch(() => {}) })
   a({ id: 'clone', label: 'Clone a repository… (a URL, or owner/repo)', icon: 'github', run: () => setDialog('clone') })
+  if (desktopsOn(view)) for (const d of desktopsOf(view!.desktops)) if (d.id !== desktopNow(view).id) a({ label: `Desktop: ${d.name}`, icon: 'layers', hint: 'Desktops', run: () => desktopGo(d.id) })
+  if (desktopsOn(view)) a({ label: 'New desktop…', icon: 'layers', hint: 'Desktops', run: () => desktopNew(call as (m: string, o: object) => Promise<unknown>) })
   if (hasCap(view!, 'projectNew')) a({ id: 'newProject', label: 'New project… (an empty folder with git)', icon: 'filePlus', run: () => setDialog('newProject') })
   a({ label: 'Settings', icon: 'gear', hint: kh('settings'), run: () => setDialog('settings') })
   a({ id: 'themes', label: 'Themes: change how Laki looks', icon: 'palette', run: () => setDialog({ section: 'appearance', spot: 'Theme' }) }) // Settings › Appearance, at its Theme card, lit

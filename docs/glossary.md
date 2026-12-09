@@ -22,6 +22,7 @@ out of Help and Settings.
 | **Profile** | an agent with its args, env and model (Settings › Agents & profiles) | preset |
 | **Side panel** | the panel right of the panes (⌥⌘B): Info, Files, Changes, PR comments… | right panel, info panel |
 | **My Desk** | the page of extension tiles | the Desk |
+| **Desktop** | a named set of projects (Personal, Work), switched from the sidebar's top (Labs); not My Desk | space, profile |
 | **Collision radar** | where two worktrees (or the base) change the same lines; *Check overlaps* opens it | Overlaps (as a title) |
 | **Inbox** | the panel the menu bar icon's click opens (Menu bar click: Inbox) | popover, tray panel |
 | **Outside Laki** | a chat no Laki tab ran, counted on the Usage page by the folder it ran in | external, unmanaged |

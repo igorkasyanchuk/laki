@@ -43,6 +43,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     for (const at = Date.now(); !(await f()); await nap(100)) if (Date.now() - at > ms) throw new Error(`no ${what} after ${ms / 1000} s`)
   }
   const pick = async (sel: string, item: string) => (await waitFor(() => has(sel), sel), await ctx(sel), await waitFor(() => hasText('.menu-item', item), `${item} in the menu`), await clickText('.menu-item', item))
+  // a menu's item by its label, whole (Work, not Workflows), the last one drawn (a submenu's); go: click it
+  const item = (name: string, go = false) => js<boolean>(`(e => (e && ${go} && e.click(), !!e))([...document.querySelectorAll('.menu-item .menu-label > span:first-child')].filter(e => e.textContent === ${q(name)}).at(-1)?.closest('.menu-item'))`)
   const sayText = () => js<string>("document.getElementById('say')?.textContent ?? ''") // App's live region (announce.ts)
   let said = ''
   let second: BrowserWindow | undefined // Labs' New Window's (new-window)
@@ -303,6 +305,37 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await new Promise<void>(r => second!.webContents.once('did-finish-load', () => r()))
     }, async () => !!second && !second.isDestroyed() && (await second.webContents.executeJavaScript("!!document.querySelector('.sidebar .ws')", true)) && (await has('.sidebar .ws'))],
     ['new-window-closed', async () => (second?.close(), await rpc('settingsSet', { newWindow: false })), async () => !!second?.isDestroyed() && (await has('.sidebar .ws'))],
+    // Desktops (Labs): on; a desktop made from the head's menu (New desktop…, its name typed), the first project moved
+    // there from Main (its menu's Move to desktop ›), then Work deleted with its projects moved back to Main. An item by
+    // its name at the start, a capital after it (its key letter): Work, not the rail's Workflows
+    ['desktops', () => rpc('settingsSet', { desktops: true }), '.side-desk'],
+    ['desktop-new', async () => {
+      await click('.side-desk')()
+      await waitFor(() => item('New desktop…'), 'New desktop in its menu')
+      await item('New desktop…', true)
+      await waitFor(() => has('.ask-field input'), 'its name field')
+      await typeIn('.ask-field input', 'Work')
+      await answer('Create')
+    }, async () => !!(await rpc<View>('state')).desktops?.some(d => d.name === 'Work') && (await hasText('.side-desk', 'Work'))],
+    ['desktop-move', async () => {
+      await click('.side-desk')()
+      await waitFor(() => item('Main'), 'Main in its menu')
+      await item('Main', true)
+      const p = (await rpc<View>('state')).projects.find(x => !x.kind)!
+      await waitFor(() => has(`[data-row="project:${p.id}"] .project-head`), 'its project')
+      await pick(`[data-row="project:${p.id}"] .project-head`, 'Move to desktop')
+      await waitFor(() => item('Work'), 'Work in the submenu')
+      await item('Work', true)
+    }, async () => (v => { const d = v.desktops?.find(x => x.name === 'Work'); return !!d && v.projects.some(x => x.desktop === d.id) })(await rpc<View>('state'))],
+    ['desktop-rm', async () => {
+      if (!(await hasText('.side-desk', 'Work'))) (await click('.side-desk')(), await waitFor(() => item('Work'), 'Work in its menu'), await item('Work', true)) // the open workspace's project followed there, or not
+      await waitFor(() => hasText('.side-desk', 'Work'), 'Work as the current one')
+      await click('.side-desk')()
+      await waitFor(() => item('Delete…'), 'Delete in its menu')
+      await item('Delete…', true)
+      await answer('Main')
+    }, async () => (v => v.desktops?.length === 1 && !v.projects.some(x => x.desktop && x.desktop !== 'main'))(await rpc<View>('state')) && (await hasText('.side-desk', 'Main'))],
+    ['desktops-off', () => rpc('settingsSet', { desktops: false }), async () => !(await has('.side-desk'))],
     // Q4: a waiting agent answered from its edge bubble: the bubbles shown (Laki behind another app), its circle's click
     // (main's pinGo, as floater-click: a synthetic pointer can't capture), the pinned card's first option
     ['bubble-answer', async () => {

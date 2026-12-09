@@ -67,6 +67,7 @@ import * as tgMod from './telegram.ts'
 import { policy, policyTick } from './policy.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
+import * as desktopsMod from './desktops.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
@@ -284,9 +285,13 @@ type In<F extends (p: never, ...a: never[]) => unknown> = NonNullable<Parameters
 const api = {
   ping: (p: { caps?: unknown }) => (p.caps ? { pong: true, api: API, caps: CAPS, version: VERSION } : 'pong'), // plain: 'pong', as every CLI's alive() wants; version: A9's laki --version
   state: (p: { byClient?: string; from?: unknown } | undefined, c) => (v => (c && own.get(c)?.() ? v : masked(v)))((v => (p?.byClient && clientsMod.clientWho(p.byClient)?.projects ? onlyProjects(v, clientsMod.clientWho(p.byClient)!.projects!) : v))(core.agentCaller(p?.from) || p?.byClient ? recorded(core.view()) : core.view())), // T1: a trusted client's too, kept to its projects // S7: an agent's, in Recording mode: no private workspace (whoCalls asks who only then); S3: its secrets only to your own window (own)
-  projectAdd: (p: { path: string; from?: unknown }) => core.projectAdd(p.path, !core.agentCaller(p.from)), // an agent's: never out of the archive
-  projectClone: (p: { url: string; into?: string }) => core.projectClone(p.url, p.into), // U7: yours only (FROM, AGENT_NO)
-  projectNew: (p: { name: string; into?: string }) => core.projectNew(p.name, p.into), // #10: yours only, as projectClone
+  projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(await core.projectAdd(p.path, !core.agentCaller(p.from)), p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
+  projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(await core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
+  projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(await core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
+  desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
+  desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),
+  desktopRm: (p: In<typeof desktopsMod.desktopRm>) => desktopsMod.desktopRm({ id: p?.id, ...(p?.to !== undefined && { to: p.to }) }),
+  projectDesktop: (p: In<typeof desktopsMod.projectDesktop>) => desktopsMod.projectDesktop({ id: p?.id, desktop: p?.desktop }),
   projectRm: async (p: { id: string; from?: unknown; caller?: unknown }) => (await rmAsk(p, `remove the project ${core.findProject(String(p.id ?? '')).name}`, 'Its workspaces list, notes and settings in Laki go; the folder stays.'), core.projectRm(p.id)),
   projectArchive: (p: { project: string; on?: boolean }) => core.projectArchive({ project: p.project, on: p.on !== false }),
   updateIdle: (p: In<typeof core.updateWhenIdle>) => core.updateWhenIdle({ on: p.on, caller: p.caller }),

@@ -2,6 +2,7 @@
 // made), the timers and the foot (Sidebar), and what its rows are made of (sideOf: a workspace's row, a group's head,
 // the peek card App shows over everything). App renders them with what appCtx.ts says they read.
 import { ToolGroup } from './TabBar'
+import { desktopMenu, useDesktop } from './desktops'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
@@ -731,7 +732,13 @@ function treeKey(e: ReactKey<HTMLElement>) {
 }
 
 export function Sidebar({ app }: { app: AppCtx }) {
-  const { addMenu, busiest, dialog, find, lastAt, view, narrow, fitFoot, fold, folded, footButtons, found, groupMoves, histNav, kt, labels, listed, listOff, live, making, makingRows, needing, needNext, needsApi, newIn, newWord, onboard, onboardDone, openMenu, ownWidgets, pause, picked, pickedArchive, pickedMute, pickedRm, pickedWs, picking, pickKey, pins, plusMenu, projectActions, quickNew, rail, railBar, railKind, reminder, rows, sendTo, setDialog, setFind, setOnboard, setPicked, setPicking, setSideOpen, setStrip, setTimer, settings, setVideo, setWatch, shownRows, shows, sideOpen, sideStyle, sideW, staleMin, strip, termIn, termsOk, timerMenu, timers, toast, video, watches, wideBar, widgetApi, ws, wsRow } = app
+  const { addMenu, busiest, dialog, find, lastAt, view, narrow, fitFoot, fold, folded, footButtons, found, groupMoves, histNav, kt, labels, listed: allListed, listOff, live, making, makingRows, needing, needNext, needsApi, newIn, newWord, onboard, onboardDone, openMenu, ownWidgets, pause, picked, pickedArchive, pickedMute, pickedRm, pickedWs, picking, pickKey, pins: allPins, plusMenu, projectActions, quickNew, rail, railBar, railKind, reminder, rows, sendTo, setDialog, setFind, setOnboard, setPicked, setPicking, setSideOpen, setStrip, setTimer, settings, setVideo, setWatch, shownRows, shows, sideOpen, sideStyle, sideW, staleMin, strip, termIn, termsOk, timerMenu, timers, toast, video, watches, wideBar, widgetApi, ws, wsRow } = app
+  const call = app.call as (m: string, p: object) => Promise<unknown>
+  // Desktops (Labs): the current one's projects only (Terminals and Browsers on every one), the open workspace's followed
+  const dk = useDesktop(view, ws)
+  const listed = dk.shown(allListed)
+  const onHere = new Set(dk.shown(view.projects).map(p => p.id))
+  const pins = allPins.filter(w => onHere.has(w.project))
   const tree = useRef<HTMLDivElement>(null)
   useFlip(tree, '.project-ws, .needs-cards') // V18: a row that changes place glides there, within its project or Needs you
   // a stuck head's collapse: its section's top back in view (not the rows after it)
@@ -783,7 +790,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
   const away = listOff || !!strip
   // #9: Recent (the head's toggle): Projects' workspaces by when they last worked, not while filtering
   const recent = settings.sideView === 'recent' && !find && (!rail || railKind === 'projects')
-  const inRecent = (w: WorkspaceView) => !view.projects.find(p => p.id === w.project)?.kind && !hidWorker(w)
+  const inRecent = (w: WorkspaceView) => !view.projects.find(p => p.id === w.project)?.kind && !hidWorker(w) && onHere.has(w.project)
   // #8: Show › Workers off: a workspace an orchestrator's tab started (that tab still here) takes no row; the open one does
   const hidWorker = (w: WorkspaceView) => settings.hideWorkers === true && !!w.fromTab && w.id !== ws?.id && view.tabs.some(t => t.id === w.fromTab)
   return (
@@ -794,6 +801,11 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <span className="spacer" />
         {rail && railKind !== 'projects' && !find && <IconButton icon="chevronsLeft" title="Fold the list to a strip · right click: a strip on the right" onClick={() => setStrip(railKind, 'left')} onContextMenu={e => (e.preventDefault(), setStrip(railKind, 'right'))} />}
         <ToolGroup label="Sidebar" id="side">
+          {dk.on && (
+            <button type="button" className="ib side-desk" data-tip={`Desktop: ${dk.now.name} · click: switch, new, rename`} aria-haspopup="menu" onClick={e => openMenu(e, desktopMenu(view, call))}>
+              {dk.now.name}
+            </button>
+          )}
           <IconButton icon="filter" title={kt(find ? 'Stop filtering' : 'Filter the workspaces: by name, branch or PR; the ones that need you, working, with a PR', 'filter')} keyId="filter" on={!!find} onClick={() => setFind(f => (f ? null : { q: '' }))} />
           {(!rail || railKind === 'projects') && <IconButton icon={settings.sideView === 'recent' ? 'clock' : 'folder'} title={settings.sideView === 'recent' ? 'Recent: every workspace by when it last worked · click: by project' : 'By project · click: Recent, every workspace by when it last worked'} on={settings.sideView === 'recent'} onClick={() => void app.call('settingsSet', { sideView: settings.sideView === 'recent' ? 'projects' : 'recent' }).catch(() => {})} />}
           <IconButton icon="plus" title="Add a project, a terminal or a browser" tip={false} onClick={e => openMenu(e, addMenu())} />

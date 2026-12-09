@@ -1,0 +1,63 @@
+// Desktops (Labs, settings.desktops; shared/desktops.ts): the window's current desktop, kept as its selection is (read
+// at start, then this window's own: Labs' New Window has its own), the sidebar head's button and its menu, a project's
+// Move to desktop, ⌘K's. Off: none of it, every project listed, the desktops kept in the state
+import { useEffect, useSyncExternalStore } from 'react'
+import { type Desktop, desktopOf, desktopsOf, onDesktop } from '../../shared/desktops'
+import type { Project, View, WorkspaceView } from '../../shared/types'
+import { api } from './api'
+import { hasCap } from '../../shared/caps'
+import { ask, askText, choose, keep, load, type MenuItem, ON } from './ui'
+
+let cur: string = load('laki.desktop', '')
+const subs = new Set<() => void>()
+export const desktopGo = (id: string) => void (id !== cur && ((cur = id), keep('laki.desktop', id), subs.forEach(f => f())))
+const useCur = () => useSyncExternalStore(f => (subs.add(f), () => void subs.delete(f)), () => cur)
+export const desktopsOn = (v?: View | null) => v?.settings.desktops === true && hasCap(v, 'desktops') // an older daemon: none
+// the window's current one: unknown or none, the first
+export const desktopNow = (v?: View | null) => (l => l.find(d => d.id === cur) ?? l[0])(desktopsOf(v?.desktops))
+const count = (v: View, d: Desktop) => onDesktop(v.projects.filter(p => !p.kind), d.id, v.desktops).length
+
+// the sidebar's: on, the current one, the projects it lists; a new project lands on it (api.ts' desktop); a workspace
+// opened from another desktop (Needs you, a notification, a link, ⌘K, ⌘J) or its project moved: the window goes there
+export function useDesktop(view: View | null, ws?: WorkspaceView | null) {
+  useCur()
+  const on = desktopsOn(view)
+  const now = desktopNow(view)
+  useEffect(() => void (api.desktop = on ? now.id : undefined), [on, now.id])
+  const its = on && ws ? view?.projects.find(p => p.id === ws.project) : undefined
+  const there = its && !its.kind ? desktopOf(its, view?.desktops) : undefined
+  useEffect(() => void (there && desktopGo(there)), [ws?.id, there])
+  return { on, now, shown: <P extends Project>(ps: P[]) => (on ? onDesktop(ps, now.id, view?.desktops) : ps) }
+}
+
+type Call = (method: string, params: object) => Promise<unknown> // the app's: a failure toasted, then rejected
+const toasted = () => {}
+export const desktopNew = (call: Call) =>
+  void askText('New desktop', { text: 'A set of projects of its own (Personal, Work). New projects land on the one you are on.', placeholder: 'Work', ok: 'Create' }).then(n => void (n !== null && call('desktopAdd', { name: n }).then(d => desktopGo((d as Desktop).id), toasted)))
+
+// the head button's menu: each desktop (the current checked, its projects' count), then New, Rename, Delete
+export function desktopMenu(view: View, call: Call): MenuItem[] {
+  const list = desktopsOf(view.desktops)
+  const now = desktopNow(view)
+  const n = count(view, now)
+  const others = list.filter(d => d.id !== now.id)
+  const rm = async () => {
+    const go = (to?: string) => call('desktopRm', { id: now.id, ...(to && { to }) }).then(() => to && desktopGo(to), toasted)
+    if (!n) return void ((await ask(`Delete “${now.name}”?`, { text: 'It has no projects.', ok: 'Delete', danger: true })) && go(others[0].id))
+    // ponytail: a button per other desktop, not a select in the dialog; fine for a few desktops
+    const i = await choose(`Delete “${now.name}”?`, `Move its ${n} project${n === 1 ? '' : 's'} to:`, [...others.map(d => ({ label: d.name })), { label: 'Cancel', primary: true }])
+    if (others[i]) void go(others[i].id)
+  }
+  return [
+    ...list.map(d => ({ label: d.name, hint: d.id === now.id ? ON : undefined, note: String(count(view, d)), run: () => desktopGo(d.id) })),
+    null,
+    { label: 'New desktop…', icon: 'plus', run: () => desktopNew(call) },
+    { label: 'Rename…', icon: 'pencil', run: () => void askText(`Rename ${now.name}`, { value: now.name, ok: 'Rename' }).then(name => void (name !== null && call('desktopSet', { id: now.id, name }).catch(toasted))) },
+    { label: 'Delete…', icon: 'trash', danger: true, off: list.length < 2, tip: list.length < 2 ? 'There is always one desktop' : undefined, run: () => void (list.length > 1 && rm()) },
+  ]
+}
+// a project's ⋯ Move to desktop ›: the others; moved away, it leaves this list (the open workspace's: the window follows)
+export const moveItems = (view: View, p: Project, call: Call): MenuItem[] =>
+  desktopsOf(view.desktops)
+    .filter(d => d.id !== desktopOf(p, view.desktops))
+    .map(d => ({ label: d.name, run: () => void call('projectDesktop', { id: p.id, desktop: d.id }).catch(toasted) }))

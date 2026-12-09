@@ -215,6 +215,7 @@ class Api {
   locked = false // D6: the page waits for its unlock (a passkey device's): its state, once it comes, opens it as a new socket would
   code = '' // a quick tunnel's page: its connection's code (pins.ts confirmCode), the one the Mac's Allow card shows
   private caps: string[] = [] // the daemon's, from its last view
+  desktop?: string // Desktops (Labs, desktops.tsx): the window's current one, a new project's (projectAdd, -New, -Clone)
   private waits?: { id: string; status?: string; needAt?: number }[] // the last view's tabs: an outbox answer's ask (outbox.ts)
   private touch?: { touchId: true; presets?: Preset[]; agent?: string; telegram?: string; allowHeadless?: string[] } // Touch ID on (the last view's settings.touchId): CONFIRM's calls ask main first
 
@@ -379,7 +380,7 @@ class Api {
   call<K extends Method>(method: K, params?: ParamsOf<K>): Promise<Out<K>>
   call<T, K extends Method = Method>(method: K, params?: ParamsOf<K>): Promise<T>
   call(method: Method, p: unknown = {}): Promise<any> {
-    const params = p as Record<string, unknown>
+    const params = (this.desktop && /^project(Add|New|Clone)$/.test(method) && !(p as { desktop?: string }).desktop ? { ...(p as object), desktop: this.desktop } : p) as Record<string, unknown>
     // Touch ID (shared/confirm.ts): main asks, the ticket it gets goes with the call; no ticket, no call
     const what = bridge?.confirm && this.touch ? confirmOf(oldName(method), params, this.touch) : undefined
     if (what) return bridge!.confirm!(what).then(t => (t ? this.direct(method, { ...params, touchTicket: t }) : Promise.reject(new Error(`Not done: Touch ID didn't confirm it`)))).then(r => (what === 'headlessAllow' && this.touch && Array.isArray(params.allowHeadless) && (this.touch.allowHeadless = params.allowHeadless.map(String)), r)) // confirmed: Settings' save of the same list right after doesn't ask again

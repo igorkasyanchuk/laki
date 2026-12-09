@@ -1020,7 +1020,7 @@ export function view(): View {
     ...(n => n && { modelNeeds: n, claudeHas: claudeVersion() })(modelNeedsView()),
     ...(agentCliMod.outdated.length && { agentUpdates: agentCliMod.outdated }), // A9: a dot on Settings
     ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
-    projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))),
+    projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))), ...(state.desktops?.length && { desktops: state.desktops }), // Desktops (Labs)
     ...(shelved.size && {
       archivedProjects: state.projects.filter(p => p.archived).map(p => ({
         id: p.id, name: p.name, path: p.path, ...(p.host && { host: p.host }), archived: p.archived!,

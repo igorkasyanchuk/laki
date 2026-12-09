@@ -12,6 +12,7 @@ import { xterms } from './Term'
 import { hasCap } from '../../shared/caps'
 import type { Collision } from '../../shared/overlap'
 import { ROW_MARKS, rowMarkUsed, rowMarkSet } from './settingsBase'
+import { desktopsOn, moveItems } from './desktops'
 export function menusOf(app: AppBase) {
   const { accountsOf, apps, archive, artPage, attachable, byId, call, closeTabs, copy, copyTab, done, extItems, fail, floated, floatTab, flowMenu, fold, folded, forkWs, groupMoves, groups, inReader, isTerm, kh, laterCancel, laterChange, laterNow, mark, markUnread, newIn, newWord, openIn, openInItems, prMenu, projOf, rail, rawKind, readerOn, refreshPR, restore, rmItem, runMenu, selectTab, setArtView, setDialog, setGroups, setOverlapsAt, setRead, setSharing, settings, setWsId, showInfo, showPanel, sortItems, split, stepItem, tabByWs, termIn, termsOk, termWhere, toast, view } = app
   // a workspace's first agent tab; ● again on a tab, as if its turn ended unseen (until it's looked at again)
@@ -213,6 +214,7 @@ export function menusOf(app: AppBase) {
       ...(p.kind ? [] : [{ label: 'Open project page', icon: 'info', key: 'o', tip: 'Its notes, scheduled tasks, memory and settings', run: () => setDialog({ project: p.id }) } as MenuItem]),
       { label: 'Open in', icon: 'code', key: 'i', items: openInItems({ project: p.id }) },
       { label: 'Add a group', icon: 'sep', tip: 'A named head in its list: drop workspaces under it', run: () => setDialog({ sep: p.id }) },
+      ...(!p.kind && view && desktopsOn(view) && (view.desktops?.length ?? 0) > 1 ? [{ label: 'Move to desktop', icon: 'layers', items: moveItems(view, p, call as (m: string, o: object) => Promise<unknown>) } as MenuItem] : []), // Desktops (Labs)
       ...(p.kind || p.git === false || p.host ? [] : [{ label: 'Import worktrees…', icon: 'fork', tip: 'Worktrees of this repo made outside Laki, as workspaces', run: () => setDialog({ importWt: p.id }) } as MenuItem]),
       ...(p.kind || p.host ? [] : [{ label: 'Import chats…', icon: 'agent', tip: 'Claude Code and Codex chats in this project that no tab has open (a plain terminal\'s, a closed tab\'s), as tabs that pick them up', run: () => setDialog({ importChats: p.id }) } as MenuItem]),
       { label: folded.includes(p.id) ? 'Expand' : 'Collapse', icon: folded.includes(p.id) ? 'chevron' : 'chevronRight', run: () => fold(p.id) },

@@ -71,6 +71,9 @@ worktree archived when it's done, each agent block's permission mode, a deleted 
 on an event, the last one or a sample (`laki flow run --event`), questions answered from the phone, a run parked at a
 breakpoint pushed there with *Continue*, *Step* and *Stop*, and a budget of time and AI money per run (`budget: 60 min,
 $5`). *History…* shows what putting a version back would change, its commands, prompts and permissions marked.
+- **Desktops** (Labs, Settings › General › Pages): projects grouped into desktops (Personal, Work), the sidebar's top
+  switching them; each lists its own projects (Terminals and Browsers on every one), a new project lands on the one
+  you're on, a project's ⋯ *Move to desktop* moves it. Needs you, notifications and ⌘K still see every desktop.
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
 - **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
   answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes

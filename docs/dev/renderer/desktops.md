@@ -1,0 +1,26 @@
+### Desktops (Labs)
+
+`settings.desktops` (Labs, on only if true; not in `LABS`: the Labs master switch leaves it as it is, since it changes
+what the sidebar lists) and the daemon's `desktops` cap (API 293). Data: `state.desktops` (`{ id, name }[]`) and
+`Project.desktop`; `shared/desktops.ts` is the pure part both sides use: `desktopsOf` (none kept: one named Main, id
+`main`, written with the first change), `desktopOf` (a project of none, or of one gone: the first; nothing migrated),
+`onDesktop` (a desktop's projects, Terminals and Browsers on every one), `desktopName` (trimmed, 1 to 40, unique in any
+case). Daemon (`desktops.ts`, the user's alone: an agent, a client and Telegram refused; remote at Full, as
+`projectSet`): `desktopAdd { name }`, `desktopSet { id, name }`, `desktopRm { id, to? }` (its projects, archived ones
+too, moved to `to` first, required and another while it has any; never the last one), `projectDesktop { id, desktop }`
+(Terminals and Browsers refused: they're everywhere); `projectAdd`, `projectNew` and `projectClone` take `desktop`.
+The view's `desktops` (none until the first change).
+
+Window (`desktops.tsx`): the current desktop is the window's own, as its selection is: `localStorage['laki.desktop']`
+read at start, then a module store (`useSyncExternalStore`), so Labs' New Window keeps its own. Unknown or none: the
+first. `useDesktop` (Sidebar.tsx): `listed` and the rail's list, Recent's rows, Pinned and the filter's project chips
+show the current desktop's projects only; the open workspace's desktop is followed (an effect on its id and its
+project's desktop), so opening one of another desktop from Needs you, the Inbox, a notification, a link, ⌘K or ⌘J,
+or moving its project, switches the window there. Not filtered: Needs you, the Inbox, notifications, the Dock's count,
+⌘K's search, Board, schedules, usage. `api.desktop` (api.ts) is the current one while on: `call` adds it to
+projectAdd, projectNew and projectClone, so every way of adding a project lands it here. The head's `.side-desk`
+button (ToolGroup, before the filter; `styles.css` beside `.side-head`) opens `desktopMenu`: each desktop (the current
+checked, its projects' count), New desktop… and Rename… (`askText`), Delete… (off with one: "There is always one
+desktop"; `choose` with a button per other desktop to move its projects to: ponytail, not a select). A project's ⋯
+*Move to desktop ›* (menus.ts, with two or more), ⌘K's *Desktop: <name>* and *New desktop…* (Palette.tsx). Tests:
+`test/desktops.test.ts`, scripts/ui-smoke.ts' `desktops` … `desktops-off`.
