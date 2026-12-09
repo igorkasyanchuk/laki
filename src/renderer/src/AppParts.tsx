@@ -6,6 +6,7 @@ import { choose, Icon, keep as store, load, type Toast, unchoose } from './ui'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { API, type Settings, type TabView, type View } from '../../shared/types'
 import { api, bridge, type Msg, notify, type PageAsk, passkeyReady, passkeyUnlock } from './api'
+import { navTried } from './pageNav'
 import { askScope, optLabel } from '../../shared/ask'
 import icon from './icon.svg'
 import { Line, noteCut, noteWhole, saidTo } from './text'
@@ -17,7 +18,8 @@ import type { Dialog } from './appCtx'
 // card's state only while it's open, then goes to main and Chromium
 export function PageAsks() {
   const [asks, setAsks] = useState<PageAsk[]>([])
-  useEffect(() => void bridge?.onPageAsk?.(a => setAsks(l => [...l, a]), id => setAsks(l => l.filter(x => x.id !== id))), [])
+  // Leave or Stay after the page's own navigation (a link in it: nothing of Laki's to do again): no card, kept as before
+  useEffect(() => void bridge?.onPageAsk?.(a => (a.kind === 'leave' && !navTried(a.guest) ? void bridge?.pageAnswer?.(a.id, null) : setAsks(l => [...l, a])), id => setAsks(l => l.filter(x => x.id !== id))), [])
   const a = asks[0]
   return a ? <PageAskCard key={a.id} ask={a} onDone={() => setAsks(l => l.filter(x => x.id !== a.id))} /> : null
 }
@@ -36,6 +38,24 @@ function PageAskCard({ ask, onDone }: { ask: PageAsk; onDone: () => void }) {
   const at = r && r.width > 0 && r.height > 0 ? { left: r.left + r.width / 2, top: r.top + Math.min(r.height / 3, 160) } : { left: window.innerWidth / 2, top: window.innerHeight / 3 }
   const answer = (v: null | string | { user: string; pass: string }) => void (bridge?.pageAnswer?.(ask.id, v), onDone())
   const login = ask.kind === 'login'
+  if (ask.kind === 'leave') {
+    const leave = () => void (bridge?.pageAnswer?.(ask.id, 'leave').then(() => navTried(ask.guest, true)?.()), onDone()) // past its ask this once, then what it tried again
+    return (
+      <form className="page-ask" role="alertdialog" aria-label="Leave this page?" style={{ left: at.left, top: at.top }} onKeyDown={e => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), answer(null))} onSubmit={e => (e.preventDefault(), leave())}>
+        <b>Leave this page?</b>
+        <span className="page-ask-msg">Changes you made may not be saved.</span>
+        <div className="buttons">
+          <span className="spacer" />
+          <button type="button" autoFocus onClick={() => answer(null)}>
+            Stay
+          </button>
+          <button type="submit" className="primary">
+            Leave
+          </button>
+        </div>
+      </form>
+    )
+  }
   return (
     <form
       className="page-ask"

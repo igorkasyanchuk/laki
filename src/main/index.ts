@@ -190,6 +190,16 @@ app.on('web-contents-created', (_e, wc) => {
         else tried.delete(k), answer()
       })
     })
+    // Leave or Stay: a page whose beforeunload asks to stay (unsaved changes) is kept (Electron's default, a page you
+    // touched only: Chromium's rule) and Laki's card asks Leave this page? (a Browsers page's or the Preview's, one card
+    // a page). Leave: the app does again what it tried (its Back, Forward, Reload or an address: pageNav.ts), this once
+    // past the ask (leaving: 5 s)
+    if (guest.session === session.fromPartition(BROWSER) || guest.session === session.fromPartition(PREVIEW))
+      guest.on('will-prevent-unload', e => {
+        if (Date.now() - (leaving.get(guest.id) ?? 0) < 5000) return void (leaving.delete(guest.id), e.preventDefault())
+        if ((wc !== win?.webContents && !isMore(wc)) || [...asks.values()].some(a => a.guest === guest)) return
+        pageAsk(wc, guest, { kind: 'leave' }, v => void (v === 'leave' && leaving.set(guest.id, Date.now())))
+      })
     // F5: the Preview's Pick (⌥⌘P, Settings › Keys' previewPick) while its page has the focus: the app's, not the page's
     if (guest.session === session.fromPartition(PREVIEW))
       guest.on('before-input-event', (e, i) => {
@@ -230,11 +240,12 @@ app.on('web-contents-created', (_e, wc) => {
     })
   })
 })
-// #3: what a Browsers page or the Preview asks of you (a sign-in, a prompt()), each answered once in the app window's
+// #3: what a Browsers page or the Preview asks of you (a sign-in, a prompt(), Leave or Stay), each answered once in the app window's
 // card (page-answer: that window's only, a New Window's too; its id), or with nothing as its page goes. tried: the sign-ins just answered
 // (a second ask for the same host and realm within a minute says the last one was wrong)
 const PAGE_PRELOAD = fileURLToPath(new URL('../preload/page.cjs', import.meta.url))
 const tried = new Map<string, number>()
+const leaving = new Map<number, number>() // a page's Leave: its webContents id, when (Leave or Stay)
 type PageAnswer = null | string | { user?: unknown; pass?: unknown }
 const asks = new Map<number, { app: Electron.WebContents; guest: Electron.WebContents; done: (v: PageAnswer) => void }>()
 let askN = 0

@@ -535,6 +535,9 @@ selected workspace's PR is in the status bar.
     asks in the same kind of card (its message, its default text, *Cancel* and *OK*). Both in the Preview too. The
     password goes to that page's session only: Laki keeps no copy. The agent browser signs in nowhere: `laki browser
     open` on such a page says it needs a sign-in.
+  - A page with unsaved changes that asks to stay: *Back*, *Forward*, *Reload* or a typed address ask *Leave this
+    page?* (*Stay* or *Leave*), in the Preview too. The agent browser says the page asked to stay; `laki browser …
+    --leave` leaves it anyway.
   - Tabs are rows too: a middle click or ⌘-click on a link (or its right click › *Open Link in New Tab*) adds one
     under *Browsers* in the background, named after the site until you open it; a link that opens a new tab adds one
     and goes there; ⌘T or + in its tab bar opens an empty one, and ⌘W closes the page (its row goes, the next one

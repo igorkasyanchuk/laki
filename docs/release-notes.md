@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Browsers pages and the Preview: a page with unsaved changes asks Leave this page? when you go back, reload or type an address
 - A workspace's scheduled tasks on its tab: 2 scheduled · next 8:00, and a click to Run now, Pause or Edit
 - Several questions at once: Skip one you don't care about, see how many are answered and skipped, and Change a skipped one before you submit.
 - Spec in the tab bar (Labs): write an agent a page with checklists and diagrams and send it, instead of plain text. Settings › General › Pages

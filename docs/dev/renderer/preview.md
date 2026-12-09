@@ -46,6 +46,17 @@ from inside the page, main's `before-input-event` takes ⌘W and ⌘T from it an
 agent without Laki's and Electron's names; on accounts.google.com (main's `googleSignIn`, every webContents of the session: the page and a sign-in popup) Firefox's (`FIREFOX`, the request's header too, no `sec-ch-ua*`), which Google lets sign in; its rejected page opens the sign-in in your browser (`shell.openExternal`, its `continue`), a popup closed, and `BrowserPane` says so. `text.ts` `browserUrl` reads the address bar (a URL, a site, else a
 DuckDuckGo search).
 
+Leave or Stay: a Browsers page's or the Preview's page whose `beforeunload` asks to stay (only one you clicked or typed
+in: Chromium's rule) fires main's `will-prevent-unload`; Electron keeps the page, and main asks through `pageAsk`
+(`kind: 'leave'`, one open ask a page). AppParts' `PageAskCard`: *Leave this page? Changes you made may not be saved.*,
+*Stay* (focused; Esc too) and *Leave*: its `page-answer` 'leave' sets main's `leaving` (5 s), so the next
+`will-prevent-unload` of that page is let through (`preventDefault`), then the card does again what Laki's control
+tried (`pageNav.ts`: `navTry` wraps the toolbars' Back, Forward, Reload and address; `navTried`, the last 3 s). With
+none (a link in the page itself), the ask is answered with nothing and no card shows: the page stays, as before. The
+agent browser's ops run inside `guarded` (agentBrowser.ts): such a page fails the op with why (*the page asked to
+stay…; --leave leaves it anyway*) instead of waiting out its load; `--leave` (the op's `leave`) lets it go. Tested in
+ui-smoke (page-leave, page-stay, page-left) and `test/browse-leave.test.ts`.
+
 The agent browser (`browse` above) is main's: hidden `BrowserWindow`s per workspace, its tabs (`AgentWin.tabs`, ops on
 `at`'s; `AGENT_TABS` 5 at most; `tabs close` of the last leaves a blank one) (1280×800, a partition of
 its own, `AGENT_BROWSER`, in memory: S12, never the Preview's cookies; `PREVIEW_OK` permissions; sandboxed, no popups, navigation and redirects kept to local URLs), destroyed after 10 idle minutes; #4: each tab's page log (`PageLog`,

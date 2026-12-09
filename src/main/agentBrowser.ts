@@ -16,7 +16,7 @@ import { win } from './index.ts'
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[] } // expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
+type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean } // expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
@@ -118,7 +118,19 @@ async function cdp(wc: Electron.WebContents) {
   }
   return (method: string, params?: object) => d.sendCommand(method, params)
 }
+// a page whose beforeunload asks to stay (unsaved changes): leave (--leave) goes anyway; else the op stops there with
+// why, nothing done (Electron keeps the page and its load never ends: it would wait out its time)
+const STAY = 'the page asked to stay (its unsaved changes): nothing done; --leave leaves it anyway'
+function guarded<T>(c: Electron.WebContents, leave: boolean | undefined, run: () => Promise<T>): Promise<T> {
+  let f!: (e: Electron.Event) => void
+  const stayed = new Promise<never>((_, no) => (f = e => (leave ? e.preventDefault() : no(new Error(STAY)))))
+  c.on('will-prevent-unload', f)
+  return Promise.race([run(), stayed]).finally(() => c.off('will-prevent-unload', f))
+}
 async function browseOp(entry: AgentWin, r: Browse) {
+  return guarded(entry.tabs[entry.at].webContents, r.leave, () => browseIn(entry, r))
+}
+async function browseIn(entry: AgentWin, r: Browse) {
   entry.errors.length = entry.blocked.length = 0 // this op's only
   entry.signIn = undefined
   const wc = entry.tabs[entry.at].webContents

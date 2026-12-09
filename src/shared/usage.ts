@@ -99,7 +99,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki browser [<ws>] open [url|/path] | screenshot | click <css> | fill <css> <text> | text [--expect-url <url|/path>]
   laki browser [<ws>] hover <css> | press <key> | scroll [<css>] [--by <px>] [--to top|bottom] | select <css> <option> | check <css> [--off] | drag <css> <css>
   laki browser [<ws>] upload <css> <file>…    files from the workspace (or its artifacts) on an <input type=file>
-  laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h>
+  laki browser [<ws>] back | forward | reload | tabs [list | new <url> | select <n> | close <n>] | viewport desktop|laptop|tablet|phone|<w>x<h>  [--leave]
   laki browser [<ws>] console [--keep] | network [--failed] [--id <n>] [--keep]
                                               the page's console (every level) and requests; --id: one whole
   laki browser [<ws>] batch < steps           those ops in order, a line each from stdin; the first that fails stops it
@@ -487,7 +487,8 @@ Both show this page's (--keep: since its tab opened, 500 at most). Each op but s
 what it caused: → <url> when the page moved, blocked: (a popup or a link off localhost), console error: lines, and
 the text lines added (+) and gone (-), or (no changes). In a tab, <ws> is its own. --expect-url <url|/path> on any op
 but open: the page it's meant for (that address, or one under it); on any other page it's refused and nothing is
-done, so a page that moved meanwhile isn't typed into. batch runs ops from stdin in order in one call, a line each
+done, so a page that moved meanwhile isn't typed into. A page with unsaved changes that asks to stay (its "Leave
+this page?") stops an op that would leave it, nothing done; --leave leaves it anyway. batch runs ops from stdin in order in one call, a line each
 as you'd write it after laki browser (# a comment), 50 at most: a known flow (a login, a form) in seconds. Each prints
 what it caused; the first that fails stops it, saying its step and why (exit 1).
 

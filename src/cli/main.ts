@@ -84,6 +84,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && (args[0] === 'update' || args[0] === 'browser') && a === '--off') flags.off = true // laki update's and browser check's: no value
   else if (!textOnly && args[0] === 'browser' && a === '--to') flags.to = argv[++i] ?? '' // laki browser scroll's (top, bottom)
   else if (!textOnly && args[0] === 'browser' && (a === '--id' || a === '--failed')) a === '--id' ? (flags.id = argv[++i] ?? '') : (flags.failed = true) // laki browser network's
+  else if (!textOnly && args[0] === 'browser' && a === '--leave') flags.leave = true // laki browser's: past a page that asks to stay
   else if (!textOnly && args[0] === 'ship' && ['--title', '--body', '--files', '--draft'].includes(a)) a === '--draft' ? (flags.draft = true) : a === '--files' ? shipFiles.push(...(argv[++i] ?? '').split(',').filter(Boolean)) : (flags[k] = argv[++i] ?? '') // laki ship's only
   else if (!textOnly && args[0] === 'limits' && a === '--agent') flags.agent = argv[++i] ?? '' // laki limits' only
   else if (!textOnly && args[0] === 'limits' && a === '--use-reset') flags['use-reset'] = argv[i + 1] && !argv[i + 1].startsWith('-') ? argv[++i] : true // its account, else the default
@@ -746,7 +747,7 @@ async function main() {
           : op === 'console' || op === 'network' ? { keep: f.keep === true || undefined, ...(op === 'network' && { failed: f.failed === true || undefined, n: f.id === undefined ? undefined : Number(String(f.id).replace(/^#/, '')) }) }
           : op === 'tabs' ? { act: more[0] ?? 'list', ...(more[0] === 'new' ? { url: more[1] } : more[1] !== undefined && { n: Number(more[1]) }) }
           : {}
-        return { op, ...p, expect: typeof f['expect-url'] === 'string' ? f['expect-url'] : undefined } // refused, nothing done, when the page isn't that
+        return { op, ...p, expect: typeof f['expect-url'] === 'string' ? f['expect-url'] : undefined, ...(f.leave === true && { leave: true }) } // refused, nothing done, when the page isn't that; leave: past a page's stay
       }
       if (op === 'batch') {
         // a step a line from stdin, as its op's command after `laki browser` (words in "…" or '…'; # a comment)
@@ -755,7 +756,7 @@ async function main() {
           const words = [...l.matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)].map(m => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : (m[2] ?? m[3])))
           const f: Record<string, unknown> = {}
           const plain: string[] = []
-          for (let j = 0; j < words.length; j++) if (/^--(off|keep|failed)$/.test(words[j])) f[words[j].slice(2)] = true; else if (/^--(expect-url|to|by|id)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
+          for (let j = 0; j < words.length; j++) if (/^--(off|keep|failed|leave)$/.test(words[j])) f[words[j].slice(2)] = true; else if (/^--(expect-url|to|by|id)$/.test(words[j])) f[words[j].slice(2)] = words[++j] ?? ''; else plain.push(words[j])
           if (!ops.includes(plain[0])) throw new Error(`laki browser batch: step ${i + 1}: ${plain[0]} is no op (${ops.join(', ')})`)
           return stepOf(plain[0], plain.slice(1), f)
         })

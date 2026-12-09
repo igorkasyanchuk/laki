@@ -17,6 +17,7 @@ import type { NoteItem } from '../../daemon/notes'
 import { ago, type AutoKey, type Check, type FixWhat, type LabelApi, type PRAct, PRSection, type WsInfo } from './Info'
 import { type actionsFor, csvSep, fileTree, forgeName, prName, findFiles, parseCsv, parseSize, type Picked, pickPrompt, pickWords, previewAddr, previewUrl, type RunAction, SIZES, type Suggestion, toCsv } from './text'
 import { slideAgain } from './slide'
+import { navTry } from './pageNav'
 import { Ghosts, ask, askText, type FileAct, FileCard, Icon, IconButton, type IconName, keep, keyTip, load, type MenuItem, ON, useMenu, act, ScrollEdge } from './ui'
 
 export type { IssueView } from './Issue'
@@ -1145,7 +1146,7 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
     setErr('')
     setUrl(u)
     setAddr(previewAddr(u))
-    if (view.current && on(v => v.loadURL(u).catch(() => {})) === undefined) view.current.setAttribute('src', u) // a failure comes as did-fail-load
+    if (view.current && on(v => navTry(v, () => v.loadURL(u).catch(() => {}))) === undefined) view.current.setAttribute('src', u) // a failure comes as did-fail-load
   }
   const go = () => load(previewUrl(addr, port))
   useEffect(() => {
@@ -1221,9 +1222,9 @@ function PreviewTab({ w, api, onOpen }: { w: WsInfo; api: PanelApi; onOpen: (url
   return (
     <>
       <div className="sp-tools web-tools">
-        {bridge && <IconButton icon="back" title="Back" onClick={() => on(v => v.goBack())} />}
-        {bridge && <IconButton icon="forward" title="Forward" onClick={() => on(v => v.goForward())} />}
-        <IconButton icon="refresh" title="Reload" onClick={() => (setErr(''), parked ? setParked(false) : bridge ? on(v => v.reload()) : setN(x => x + 1))} />
+        {bridge && <IconButton icon="back" title="Back" onClick={() => on(v => navTry(v, () => v.goBack()))} />}
+        {bridge && <IconButton icon="forward" title="Forward" onClick={() => on(v => navTry(v, () => v.goForward()))} />}
+        <IconButton icon="refresh" title="Reload" onClick={() => (setErr(''), parked ? setParked(false) : bridge ? on(v => navTry(v, () => v.reload())) : setN(x => x + 1))} />
         <input value={addr} spellCheck={false} placeholder="localhost:3000/ · :5173 · example.com" data-tip="A path on this port (/x), another port (:5173), or any address" onChange={e => setAddr(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} onFocus={e => e.target.select()} />
         <IconButton icon="devices" title="Sizes: a phone's, a tablet's, HD…" on={sizes} onClick={() => (sizes && pickSize(null), setSizes(!sizes))} />
         {bridge && local && <IconButton icon="pick" className="web-pick-btn" title={picking ? 'Picking: click an element (Esc stops)' : keyTip('Pick an element, then say what to change: to the agent', 'previewPick')} on={!!picking} onClick={pick} />}

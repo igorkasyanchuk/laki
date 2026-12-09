@@ -1,6 +1,6 @@
 // npm run test:ui and test:sheet (--laki-smoke=<dir>, main's uiSmoke): the real window walked page by page, then the
 // risky flows, each step waited for and screenshotted; index.ts starts it once the window has loaded
-import { app, BrowserWindow, clipboard } from 'electron'
+import { app, BrowserWindow, clipboard, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,6 +9,7 @@ import { rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
+import { PREVIEW } from './guards.ts'
 
 // R8 --laki-smoke=<dir> (npm run test:ui): the real window walked page by page. Each step opens a page (its laki://
 // link, a click, a key), waits for something only that page draws, and fails on ui.tsx' Boundary (.boom) or an error
@@ -49,6 +50,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let said = ''
   let second: BrowserWindow | undefined // Labs' New Window's (new-window)
   const answer = async (button: string) => (await waitFor(() => hasText('.ask-box button', button), `the dialog's ${button}`), await clickText('.ask-box button', button))
+  const prev = () => webContents.getAllWebContents().find(x => x.getType() === 'webview' && x.session === session.fromPartition(PREVIEW))! // the Preview's page
   const named = async (n: string) => (await rpc<View>('state')).workspaces.find(x => x.name === n || x.id === n)!
   const row = (id: string) => `[data-row="ws:${id}"]`
   // a fake claude's tab up: its banner (the demo's scripted one, test/fakes/script.cjs, or the echo)
@@ -163,6 +165,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('[role=tab][aria-label="Preview"]'), 'the Preview tab')
       await click('[role=tab][aria-label="Preview"]')()
     }, '.web-tools .web-pick-btn'],
+    // Leave or Stay: the Preview's page asks to stay (a beforeunload, after a click there: Chromium's rule): Reload asks;
+    // Stay keeps the page, Leave reloads it
+    ['page-leave', async () => {
+      await prev().executeJavaScript("window.__stay = 1; addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = '' })", true)
+      await click('.web-tools button[aria-label="Reload"]')()
+    }, '.page-ask[aria-label="Leave this page?"]'],
+    ['page-stay', () => clickText('.page-ask button', 'Stay'), async () => !(await has('.page-ask')) && (await prev().executeJavaScript('window.__stay')) === 1],
+    ['page-left', async () => {
+      await click('.web-tools button[aria-label="Reload"]')()
+      await waitFor(() => has('.page-ask'), 'the ask again')
+      await clickText('.page-ask button', 'Leave')
+    }, async () => !(await has('.page-ask')) && (await prev().executeJavaScript('window.__stay').catch(() => 1)) === undefined],
     // L5: the side panel moved to its own window (its head's button): this window's panel goes, that one shows the
     // workspace's Changes (the app window's facts over BroadcastChannel); closed, the panel is back here
     ['panel-window', async () => {

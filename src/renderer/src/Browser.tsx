@@ -7,6 +7,7 @@
 // ⌘W and ⌘T do (main's before-input-event sends them as browser-key: App's keys, as if typed there). The camera: what's
 // in sight or the whole page (main's page-shot), copied or saved in Downloads.
 import type { WebviewTag } from 'electron'
+import { navTry } from './pageNav'
 import { useEffect, useRef, useState } from 'react'
 import { bridge } from './api'
 import { browserUrl } from './text'
@@ -96,16 +97,16 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
   const load = (u: string) => {
     setErr('')
     setBlank(false)
-    if (on(v => v.loadURL(u).catch(() => {})) === undefined) view.current?.setAttribute('src', u) // a failure comes as did-fail-load
+    if (on(v => navTry(v, () => v.loadURL(u).catch(() => {}))) === undefined) view.current?.setAttribute('src', u) // a failure comes as did-fail-load
   }
   const go = () => (u => u && load(u))(browserUrl(addr))
   const list = blank ? (servers ?? []) : []
   return (
     <div className={`browser-pane ${hidden ? 'hidden' : ''}`}>
       <div className="sp-tools web-tools">
-        <IconButton icon="back" title="Back" onClick={() => on(v => v.goBack())} />
-        <IconButton icon="forward" title="Forward" onClick={() => on(v => v.goForward())} />
-        <IconButton icon="refresh" title="Reload" onClick={() => (setErr(''), on(v => v.reload()))} />
+        <IconButton icon="back" title="Back" onClick={() => on(v => navTry(v, () => v.goBack()))} />
+        <IconButton icon="forward" title="Forward" onClick={() => on(v => navTry(v, () => v.goForward()))} />
+        <IconButton icon="refresh" title="Reload" onClick={() => (setErr(''), on(v => navTry(v, () => v.reload())))} />
         <input ref={input} value={addr} spellCheck={false} placeholder="Search, or type an address" onChange={e => setAddr(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()} onFocus={e => e.target.select()} />
         <IconButton icon="link" title="Open in your browser" onClick={() => addr && onOpen(browserUrl(addr))} />
         {bridge?.pageShot && (
