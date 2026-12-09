@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Safer: Update and Move onto run none of a repo's git hooks, and an agent can no longer edit a tab's queue or resume one Stop all held
+- A worktree you locked (`git worktree lock`) is never deleted: deleting or archiving its workspace says it's locked and leaves everything as it was
 
 ## 0.87.0 · Dec 9, 2026
 

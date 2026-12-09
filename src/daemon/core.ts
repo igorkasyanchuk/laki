@@ -107,7 +107,7 @@ export { diskFullNow, save, saveFlush, saveNow, saveStop } // state.json's write
 export { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
 import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
-import { gitGuard, gitTampered, gitWrites, SAFE_GIT } from './gitFence.ts'
+import { gitGuard, gitTampered, gitWrites, SAFE_GIT, worktreeLock } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
 import { peek } from './browse.ts'
@@ -3511,6 +3511,10 @@ function stopWs(ws: Workspace) {
     asleep.delete(t.id)
   }
 }
+// a worktree you locked (git worktree lock) is yours to keep: deleting or archiving it is refused before anything stops
+const lockNo = (ws: Workspace, lock = ws.kind === 'worktree' && !ws.host && ws.codespace === undefined ? worktreeLock(ws.path) : undefined) => {
+  if (lock !== undefined) throw new Error(`${ws.name ?? ws.id}'s worktree is locked${lock ? ` (${lock})` : ''}: nothing removed. Unlock it first: git worktree unlock ${ws.path}`)
+}
 async function teardown(ws: Workspace) {
   stopWs(ws)
   const cfg = projectConfig(ws)
@@ -3526,11 +3530,12 @@ async function teardown(ws: Workspace) {
     await run(shell, ['-lc', cfg.teardown], { cwd: ws.path, env: childEnv(ws, none), timeout: 60000 }).then(r => ran(0, ranOf(r)), e => ran(typeof e.code === 'number' ? e.code : null, ranOf(e)))
   if (ws.kind === 'worktree' && ws.codespace === undefined) {
     const proj = state.projects.find(p => p.id === ws.project)
-    if (proj) await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', ws.path)).catch(() => {})
+    // one locked since lockNo looked: git refuses, and its folder stays (a failure for any other reason, a submodule's: removed below)
+    if (proj) await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', ws.path)).catch((e: { stderr?: string }) => lockNo(ws, /locked working tree/.test(String(e.stderr)) ? '' : undefined))
     // what git didn't remove: only a folder Laki made. An imported one's is git's alone to remove, which checks it's
     // that repo's worktree (its .git file points back): .git/worktrees/<x>/gitdir, which any agent can write, may name
     // any folder of yours (~/Documents), and git worktree list then shows it
-    if (!ws.host) ws.imported || rmSync(ws.path, { recursive: true, force: true }) // ponytail: a locked one stays (git wants -f twice): your lock
+    if (!ws.host) ws.imported || rmSync(ws.path, { recursive: true, force: true })
     else if (ws.path.includes(`/.laki-host/${mac()}/worktrees/`)) await exec({ host: ws.host, path: '/' }, 'rm', ['-rf', '--', ws.path]).catch(() => {}) // only one Laki made
     // after the dir is gone: drops the registration a failed remove left, which would block re-adding the branch
     if (proj) await worktreeDo(proj, () => git(proj, 'worktree', 'prune')).catch(() => {})
@@ -3580,6 +3585,7 @@ export function dropWs(ws: Workspace) {
 // (branchTidy.ts), unless the trash keeps the workspace (wsTrash.ts: its record goes later, and the branch then)
 export async function wsRm(ref: string, o: { dropArtifacts?: boolean } = {}) { // dropArtifacts (C5): Also delete its artifacts
   const ws = findWs(ref)
+  lockNo(ws)
   // first: one left there is billed (a failure leaves the workspace, to try again); '': none for dropWs to delete
   if (ws.codespace) await cs.remove(ws.codespace).then(() => (ws.codespace = ''))
   const prMerged = prs.get(ws.id)?.state === 'MERGED' // dropWs forgets it
@@ -3673,6 +3679,7 @@ export const soonList = () => state.workspaces.filter(w => w.archived && w.soon)
 export async function wsArchive(ref: string, o: { ifClean?: boolean } & GateOpts = {}): Promise<{ dirty?: number; subs?: string[]; ignored?: string[]; held?: GateHeld[] } | undefined> {
   const ws = findWs(ref)
   if (ws.kind !== 'worktree') throw new Error('only worktree workspaces can be archived')
+  lockNo(ws)
   if (ws.codespace === '') throw new Error(making.has(ws.id) ? 'its codespace is still being made' : 'it has no codespace (making it failed): delete it')
   if (ws.host && ws.codespace === undefined) await hostUp(ws.host) // else teardown leaves the worktree there, and Restore fails on it
   if (o.ifClean && ws.codespace === undefined && (ws.host || existsSync(ws.path))) { // a stopped codespace keeps its files

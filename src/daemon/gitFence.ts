@@ -73,6 +73,15 @@ export function gitTampered(path: string): string | undefined {
     if (k) return `${f} sets ${k[1] ? `core.${k[1]}` : 'an include'} (a program git would run as you)`
   }
 }
+// a worktree's git worktree lock: its reason ('' when none given), undefined when it isn't locked (or isn't a worktree)
+export function worktreeLock(path: string): string | undefined {
+  try {
+    const d = gitDirs(path)
+    return d && d.own !== d.common && existsSync(join(d.own, 'locked')) ? readFileSync(join(d.own, 'locked'), 'utf8').trim() : undefined
+  } catch {
+    return
+  }
+}
 // what in a worktree's git folder an agent left that Ship or Update would run: refused, said where
 export function gitGuard(ws: Workspace, what: string) {
   const bad = ws.host ? undefined : gitTampered(ws.path)

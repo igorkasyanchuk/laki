@@ -70,6 +70,23 @@ test(".laki.json's trust: untrusted, its setup and env wait; trusting runs them;
   assert.equal((await proj()).cfgWait, undefined)
 })
 
+test("P0: a locked worktree's delete and archive are refused before anything stops; its files stay; unlocked, it goes", async t => {
+  const rig = await fresh(t)
+  const g = (...a: string[]) => execFileSync('git', a, { cwd: rig.repo, env: rig.env, encoding: 'utf8' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'locked' })
+  writeFileSync(join(ws.path, 'mine.txt'), 'not committed\n')
+  g('worktree', 'lock', '--reason', 'on a USB disk', ws.path)
+  await assert.rejects(rig.rpc('wsRm', { id: ws.id }), /locked \(on a USB disk\): nothing removed\. Unlock it first/)
+  await assert.rejects(rig.rpc('wsArchive', { id: ws.id }), /locked \(on a USB disk\)/)
+  assert.equal(readFileSync(join(ws.path, 'mine.txt'), 'utf8'), 'not committed\n')
+  const now = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id)
+  assert.ok(now && !now.archived, 'still there')
+  g('worktree', 'unlock', ws.path)
+  await rig.rpc('wsRm', { id: ws.id })
+  assert.equal(existsSync(ws.path), false)
+})
+
 test('development mode keeps what setup and teardown printed, after the workspace is deleted too', async t => {
   const rig = await fresh(t, { config: { setup: 'echo setting-up-now', teardown: 'echo tearing-down; echo oops >&2; exit 3' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
