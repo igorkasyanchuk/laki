@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Laki AI and bots run on Grok, Antigravity and OpenCode too, on your plan through their own CLIs, each with Laki's tools; a bot can run as any of your profiles, its account its own [Try it](laki://settings/ai?spot=Backends)
+- Bots (Labs) read like workspaces: rows with a status mark and the time, groups that fold, Pin to the top and to the rail, a Memory tab, Instructions (its rules), and its settings tidy behind ⋯
 - Settings › AI › Backends: every way Laki AI can run, whether it's ready (or why not), who pays, what Telegram may use, which bots use it, and a Test for each; `laki backends`
 - Safer: making a workspace's worktree runs none of the repo's git hooks, an SSH workspace's file preview no longer reads through a link out of the workspace, and a workflow's webhook never reaches this Mac or your network by a name
 - Recording mode hides a private project's specs and brainstorms, and the kept artifacts of its deleted workspaces; an agent reads and writes its own project's specs only

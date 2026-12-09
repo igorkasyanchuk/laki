@@ -2720,26 +2720,33 @@ window keeps its own desktop. Off, every project is listed again; the desktops a
 
 Labs, off until Settings › General › Pages › *Bots* turns it on; it needs Laki AI (Settings › AI). A bot is a named
 assistant you give tasks to: it starts workspaces, messages their agents and follows the work, through Laki AI's tools.
-The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://bots/<id>`) lists them: each one's icon,
-name, last words, *working* or *asks you*, and a dot for what you haven't read. *+ New bot* starts from a Maintainer, a
-Reviewer or a Release helper, or from nothing. A bot's **Chat** is a Laki AI chat of its own: your task, its tool calls,
-its answers and questions, Stop. Its **Settings**: name, icon, color, *About* (who it is and how it works, in its every
-prompt), *Runs with* (Settings › AI's backend or another, a model, an effort), *Projects* (ticked: it acts only there;
-none: every project), *Spend a day* (in dollars: past it, asks wait until tomorrow), *Memory* (what it keeps in mind: yours, and what it learned, marked *learned*: ask it to remember something and it
-keeps it there), On,
-and *Delete bot…* (its chat goes to the Trash; the workspaces it started stay). A workspace a bot started says
+The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://bots/<id>`) is a page of its own, read
+like the workspaces: its list has a row per bot as the sidebar's rows (a status mark: working, asks you, failed, news;
+its icon, name and last words, the time, a dot for what you haven't read), *Pinned* ones first, then the ones in no
+group, then each group under a head that folds (drag a row onto a head, ⌘-click to pick several; a group's ⋯ turns
+them all on or off). A row's right click has the bot's ⋯: *Settings*, *Move to group*, *Pin to the top*, *Pin to the
+rail* (its icon there with a dot while it works, asks or has news; the rail holds 5 pins in all, with workspaces,
+specs and brainstorms), *Turn off*, *Delete…* (its chat goes to the Trash; the workspaces it started stay). *+ New
+bot* starts from a Maintainer, a Reviewer or a Release helper (each with an About and Instructions to edit), or from
+nothing, its icon from the same picker as a project's. A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
+its tool calls, its answers and questions, Stop. **Memory** is what it keeps in mind: yours, and what it learned (ask
+it to remember something and it keeps it there), with *Keep it as yours* and Delete. ⋯ › **Settings** (Back to chat
+returns): *General* (name and icon, color, group, *About*: who it is and how it works; *Instructions*: its rules, how
+to report and what never to do, after About in its every prompt; its scheduled tasks; On), *Runs with* (Settings ›
+AI's backend or another, any of your profiles: its account; a model, an effort), *Limits* (*Projects*: ticked, it
+acts only there, none: every project; *Spend a day* in dollars: past it, asks wait until tomorrow). A workspace a bot started says
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small
 *Laki* line of what happened before its answer. It follows a workspace for 20 wake-ups at most (then it says so: *say
 continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification). Stop stops it
-following; your next message starts it again. Its **Work** tab lists the workspaces it started, by project: each
+following; your next message starts it again. Its **Workspaces** tab lists the workspaces it started, by project: each
 one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* or *Follow again* (your messages don't
-undo a Stop following there); the list of bots says how many each follows. After Laki restarts, a bot hears where
+undo a Stop following there). After Laki restarts, a bot hears where
 its workspaces stand (a turn that ended or asks you, a check, a PR) once its chat is free. A scheduled task can ask a
 bot: the form's *Run with* lists the bots after the agents; at its times the task goes to the bot's chat as a *Laki*
 line (after its work, as your message would), and the run ends with its answer, the first line its result. Past its
 spend a day, or with the bot off, the run is skipped, saying why; a deleted bot's tasks turn off (*its bot is gone*).
-Its Settings list its scheduled tasks with their next run (`laki schedule add --bot <name> "<when>" "<task>"`).
+Its Settings › General list its scheduled tasks with their next run (`laki schedule add --bot <name> "<when>" "<task>"`).
 A bot's question shows in Needs you and as a notification. Agents can't make, change or ask a bot, nor make a task
 that asks one or reports to one. Off, the rail's Bots goes and every ask is refused; the bots are kept.
 

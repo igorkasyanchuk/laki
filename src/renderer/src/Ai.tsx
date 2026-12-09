@@ -354,6 +354,7 @@ export function AiPage({
       }
       onClose={onClose}
       wide
+      flush
       esc={false} /* a page to stay on: Esc is the prompt's, never a close */
     >
       <div className="ai-page ai-split">

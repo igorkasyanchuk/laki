@@ -79,7 +79,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   you're on, a project's ⋯ *Move to desktop* moves it. Needs you, notifications and ⌘K still see every desktop.
 - **Bots** (Labs, Settings › General › Pages, with Laki AI on): named assistants you give tasks to (*Reviewer, look at
   web's open PRs*); each starts workspaces, messages their agents and follows the work, kept to the projects you tick,
-  with its own About, model, memory and spend a day. The rail's Bots: a chat each; its questions show in Needs you.
+  with its own About, Instructions, model or profile, memory and spend a day; a list like the workspaces' (groups,
+  pins to the top and the rail). The rail's Bots: a chat each; its questions show in Needs you.
 - **Notes and memory in the repo**: a project's switch keeps its notes and memory in `.laki/notes.md` and `.laki/memory.md`, shared through git; a worktree's agent reads its own branch's.
 - **Questions an agent moved past**: a project's switch keeps a question an agent asked and went on from before you
   answered under Needs you › *Unanswered* (14 days by default); a choice, or *Answer…* with your own words, still goes

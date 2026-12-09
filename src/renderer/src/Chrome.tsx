@@ -8,7 +8,7 @@ import { byOrder as extOrder, click as extClick, Glyph as ExtGlyph, inWs, type W
 import { Glyph } from './Glyph'
 import { ask, colorVar, Icon, IconButton, type IconName, type MenuItem, Num, ProjectMark, TAB_COLORS } from './ui'
 import { PRELOAD } from './Dialogs'
-import { type AchievementsKept, aiOn, botsOn, type MergeMethod, placesOf, type PlanKind, type PlanPin, type Project, RAIL_PINS, type Settings, type TabView, type View, type WidgetView, type WorkspaceView } from '../../shared/types'
+import { type AchievementsKept, aiOn, botsOn, type BotView, type MergeMethod, placesOf, type PlanKind, type PlanPin, type Project, RAIL_PINS, type Settings, type TabView, type View, type WidgetView, type WorkspaceView } from '../../shared/types'
 import { RAIL_ITEMS, railSorted, type RowMark, rowMarkOn } from './settingsBase'
 import { ciText, type FixWhat, type PRAct, prState, REVIEW } from './Info'
 import { type Action, botsOf, type Dialog, extOf, type Find, flowsOf, notesOf, type Place, type RailKind, settingsOf, specsOf, STATE_WORDS, STEP_ICON, tabGlyph, type Timer, type Watch, wsName } from './appCtx'
@@ -272,7 +272,7 @@ export function chromeOf(r: ChromeIn) {
     const was = settings.railPlans ?? []
     const had = was.find(x => samePlan(x, r))
     if (on && had?.title === r.title) return
-    if (on && !had && railPins.length + was.length >= RAIL_PINS) return toast(`The rail holds ${RAIL_PINS} pins: unpin one first`)
+    if (on && !had && railPins.length + was.length + botPins.length >= RAIL_PINS) return toast(`The rail holds ${RAIL_PINS} pins: unpin one first`)
     void call('settingsSet', { railPlans: on ? (had ? was.map(x => (x === had ? r : x)) : [...was, r]) : was.filter(x => x !== had) }).catch(fail)
   }
   const planButton = (p: PlanPin) => {
@@ -285,6 +285,22 @@ export function chromeOf(r: ChromeIn) {
           <Icon name={(p.kind === 'spec' ? 'spec' : 'bulb')} size={18} />
         </span>
         {railWords && <span className="rail-label">{p.title || 'Untitled'}</span>}
+      </button>
+    )
+  }
+  // bots pinned there (Bot.railPin, Bots on), after the specs, in the same 5 places: its icon and color, a dot while it
+  // works, asks or has news; a click opens it on the Bots page
+  const botPins = rail && botsHere ? (view.bots ?? []).filter(b => b.railPin).sort((a, b) => a.railPin! - b.railPin!).slice(0, Math.max(0, RAIL_PINS - railPins.length - planPins.length)) : []
+  const botButton = (b: BotView) => {
+    const says = b.state === 'asks' ? 'asks you' : b.state === 'working' ? 'working' : b.unread ? 'news' : b.off ? 'off' : 'idle'
+    const tip = `${b.name} · ${says} · right click: unpin, color`
+    return (
+      <button key={`bot:${b.id}`} type="button" className="rail-kind rail-pin nodrag" aria-current={botsOf(dialog)?.bots === b.id || undefined} aria-label={tip} data-tip={tip} onClick={e => (e.detail && e.currentTarget.blur(), setDialog({ bots: b.id }))} onContextMenu={e => (e.preventDefault(), openMenu(e, [{ label: 'Open', icon: 'robot', run: () => setDialog({ bots: b.id }) }, { label: 'Unpin from the rail', icon: 'pin', run: () => void call('botSet', { id: b.id, railPin: null }).catch(fail) }, { colors: TAB_COLORS, value: b.color, pick: c => void call('botSet', { id: b.id, color: c ?? null }).catch(fail) }]))}>
+        <span className="rail-icon" style={colorVar(b.color)}>
+          {b.icon && !isIconName(b.icon) ? <span className="rail-emoji">{b.icon}</span> : <Icon name={b.icon && isIconName(b.icon) ? b.icon : 'robot'} size={18} />}
+          {b.state !== 'idle' || b.unread ? <span className={`rail-dot${b.state === 'asks' ? ' bad' : ''}`} /> : null}
+        </span>
+        {railWords && <span className="rail-label">{b.name}</span>}
       </button>
     )
   }
@@ -431,9 +447,10 @@ export function chromeOf(r: ChromeIn) {
               { label: 'Customize the rail…', icon: 'gear', foot: true, run: () => setDialog({ section: 'layout', spot: 'Rail' }) },
             ]),
           )}
-        {(railPins.length > 0 || planPins.length > 0) && <span className="rail-sep" />}
+        {(railPins.length > 0 || planPins.length > 0 || botPins.length > 0) && <span className="rail-sep" />}
         {railPins.map(pinButton)}
         {planPins.map(planButton)}
+        {botPins.map(botButton)}
         <WidgetButtons widgets={ownWidgets} api={widgetApi} places={['rail']} look="rail" words={railWords} colors={railColors} />
         <span className="spacer" />
         {settings.devMode === true && railButton('picker', 'target', 'Pick', picking, `Pick an element: what it is, to copy into a prompt (development mode)${pickKey ? ` · ${pickKey}` : ''}`, () => setPicking(p => !p))}

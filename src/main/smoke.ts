@@ -163,8 +163,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const b = await rpc<{ id: string }>('botAdd', { name: 'Helper' })
       await rpc('wsNew', { project: (await rpc<View>('state')).projects.find(p => !p.kind)!.id, preset: 'none', name: 'bot-work', ...({ bot: b.id } as object) }) // as its tools' wsNew does (call() gives a bot's chat its bot)
       await link(`laki://bots/${b.id}`)()
-      await waitFor(() => hasText('.bots-page .seg button', 'Work 1'), 'its Work tab')
-      await clickText('.bots-page .seg button', 'Work')
+      await waitFor(() => hasText('.bots-page .seg button', 'Workspaces 1'), 'its Workspaces tab')
+      await clickText('.bots-page .seg button', 'Workspaces')
     }, async () => (await hasText('.bot-work-row', 'bot-work')) && (await hasText('.bot-work-row', 'of 20'))],
     ['workflows', async () => {
       const v = await rpc<View>('state') // bots-work's bot and its workspace gone: the bots step starts from none
@@ -705,7 +705,12 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => js<boolean>("document.querySelector('.ai-send')?.disabled === false"), 'its Send on')
       await click('.ai-send')()
     }, async () => (await hasText('.ai-thread', 'Look at the open PRs')) && hasText('.ai-thread', 'On it: one workspace in shop.')],
-    ['bot-rm', async () => (botAi?.close(), await clickText('.ai-bar [role=tab]', 'Settings'), await waitFor(() => hasText('.bot-form button', 'Delete bot'), 'Delete bot…'), await clickText('.bot-form button', 'Delete bot'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
+    // Bots' list like the sidebar's rows, no × and no room kept past the lights (Page's close, flush); pinned on top and
+    // on the rail; its Memory tab; ⋯ › Settings' tabs
+    ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
+    ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
+    ['bot-settings', async () => (await click('.bot-bar [aria-label^="Settings, group"]')(), await clickText('[role=menu] [role^=menuitem]', 'Settings')), async () => (await hasText('.bot-parts [role=tab]', 'Runs with')) && hasText('.bot-bar button', 'Back to chat')],
+    ['bot-rm', async () => (await click('.bot-bar [aria-label^="Settings, group"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
     ['bots-off', async () => (await click('[data-rail="bots"]')(), await rpc('settingsSet', { bots: false })), async () => !(await has('[data-rail="bots"]')) && !(await has('.bots-page'))],
     // several questions at once on Needs you's card: where you are and the count, Skip (the first passed: 1 skipped,
     // its Change), Change back to it; its tab closed after

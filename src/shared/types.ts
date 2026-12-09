@@ -1327,15 +1327,20 @@ export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings
 // Bots (Labs, settings.bots; daemon/bots.ts): named assistants you give tasks to, each a Laki AI chat of its own
 // ('bot:<id>') with its own backend, model, About and memory. projects: the ones its tools act in (none: every one); cap: its
 // spend a day in dollars (spent: today's); seen: when you last read its chat (newer: unread); off: its asks refused
-export type Bot = { id: string; name: string; icon?: string; color?: string; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number }
-export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true }
+export type Bot = { id: string; name: string; icon?: string; color?: string; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number
+  instructions?: string // its rules, the user's (botSystem: after About)
+  group?: string // the list's group (Grouped)
+  pinned?: number // Pinned, above the groups: when, their order
+  railPin?: number // on the rail, with pinned workspaces, specs and brainstorms (RAIL_PINS in all): when, their order
+}
+export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */ }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 20 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message; the Work tab's '<n> of 20'
-// the New bot dialog's starters: a name, an icon and an About to edit
-export const BOT_STARTERS: { name: string; icon: string; about: string }[] = [
-  { name: 'Maintainer', icon: '🛠', about: "I keep the projects I'm given in shape. Given a task, I start one workspace per project it touches, tell its agent exactly what to do, and follow it to a PR. I report a line per workspace: what was done, what's left, what needs you." },
-  { name: 'Reviewer', icon: '🔍', about: "I review work before you do. Given a PR or a workspace, I read its diff, ask its agent to fix what's wrong, and tell you in short what I found and what's still open. I never merge." },
-  { name: 'Release helper', icon: '🚀', about: 'I get releases ready. I look at what was merged since the last tag, start a workspace to write the release notes and bump the version, and list what still blocks the release. Shipping and tagging I leave to you.' },
+// the New bot dialog's starters: a name, an icon, an About and Instructions to edit
+export const BOT_STARTERS: { name: string; icon: string; about: string; rules?: string }[] = [
+  { name: 'Maintainer', icon: '🛠', about: "I keep the projects I'm given in shape. Given a task, I start one workspace per project it touches, tell its agent exactly what to do, and follow it to a PR. I report a line per workspace: what was done, what's left, what needs you.", rules: 'Report each workspace in one line: its project, what changed, its PR. Never merge or ship: ask me first.' },
+  { name: 'Reviewer', icon: '🔍', about: "I review work before you do. Given a PR or a workspace, I read its diff, ask its agent to fix what's wrong, and tell you in short what I found and what's still open. I never merge.", rules: 'Never approve or merge a PR yourself. List what\'s wrong, the most serious first, one line each.' },
+  { name: 'Release helper', icon: '🚀', about: 'I get releases ready. I look at what was merged since the last tag, start a workspace to write the release notes and bump the version, and list what still blocks the release. Shipping and tagging I leave to you.', rules: 'Never tag or publish a release: ask me first. List what still blocks it, one line each.' },
 ]
 // Settings › AI › From Telegram (settings.tgAi): Laki AI's backend for an ask from the Telegram chat. Unset: the Mac's
 // when it's OpenRouter or Your endpoint (their tools go through the chat's gate), none with a CLI's (AI_CLIS: claude,

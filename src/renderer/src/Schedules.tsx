@@ -82,7 +82,8 @@ type Draft = { form: Form; orig: string | null }
 // (folded ones kept in store). A row dragged onto a head goes into that group, the picked ones with it; ⌘-click picks a
 // row, ⇧-click a run of them: the bar turns them on or off or moves them; a right click on a row or a head does the same
 // for it. A group is only its rows' name: New group… names one as rows go into it
-export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMove, onTurn }: { items: T[]; keyOf: (t: T) => string; groupOf: (t: T) => string | undefined; onOf: (t: T) => boolean; row: (t: T) => React.ReactNode; store: string; what: string; onMove: (keys: string[], group: string) => void; onTurn: (keys: string[], on: boolean) => void }) {
+// rowMenu: one row's own right click (not picked with others), given its Move to group items (Bots: its ⋯'s)
+export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMove, onTurn, rowMenu }: { items: T[]; keyOf: (t: T) => string; groupOf: (t: T) => string | undefined; onOf: (t: T) => boolean; row: (t: T) => React.ReactNode; store: string; what: string; onMove: (keys: string[], group: string) => void; onTurn: (keys: string[], on: boolean) => void; rowMenu?: (key: string, move: MenuItem[]) => MenuItem[] }) {
   const [shut, setShut] = useState<string[]>(() => load<string[]>(store, []))
   const [picked, setPicked] = useState<string[]>([])
   const [over, setOver] = useState<string | null>(null)
@@ -134,7 +135,7 @@ export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMo
   const rowOf = (t: T) => {
     const k = keyOf(t)
     return (
-      <div key={k} className={`grp-row ${live.includes(k) ? 'picked' : ''}`} draggable onDragStart={e => (e.dataTransfer.setData('laki/row', k), (e.dataTransfer.effectAllowed = 'move'))} onClickCapture={e => click(e, k)} onContextMenu={e => keysMenu(e, live.includes(k) ? live : [k])}>
+      <div key={k} className={`grp-row ${live.includes(k) ? 'picked' : ''}`} draggable onDragStart={e => (e.dataTransfer.setData('laki/row', k), (e.dataTransfer.effectAllowed = 'move'))} onClickCapture={e => click(e, k)} onContextMenu={e => (rowMenu && !(live.includes(k) && live.length > 1) ? openMenu(e, rowMenu(k, moveItems([k]))) : keysMenu(e, live.includes(k) ? live : [k]))}>
         {row(t)}
       </div>
     )

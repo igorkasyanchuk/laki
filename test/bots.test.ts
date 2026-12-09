@@ -180,7 +180,7 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
 // its own memory (laki_bot_remember, a bot's chat's tool only): a line kept as learned, in its next prompt after its
 // About; past MEMORY_MAX the oldest learned one goes; anyone else's call is refused
 test("bots: laki_bot_remember keeps a line of its own, in its next prompt; the oldest learned one goes past 100; a bot's chat's only", async t => {
-  const or = await openrouter(t, [call('laki_bot_remember', { text: 'The user wants small PRs.' }), reply({ content: 'Kept.' }), reply({ content: 'Next.' }), reply({ content: 'Hi.' })])
+  const or = await openrouter(t, [call('laki_bot_remember', { text: 'The user wants small PRs.' }), reply({ content: 'Kept.' }), reply({ content: 'Next.' }), reply({ content: 'Hi.' }), reply({ content: 'Ruled.' })])
   const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { bots: true })
@@ -203,6 +203,41 @@ test("bots: laki_bot_remember keeps a line of its own, in its next prompt; the o
   assert.equal(b.memory.filter((m: any) => m.auto).length, 100)
   assert.equal(b.memory.filter((m: any) => m.auto)[0].text, 'learned 1', 'the oldest learned one went')
   assert.ok(b.memory.some((m: any) => m.text === 'mine' && !m.auto), 'yours stays')
+  // Keep it as yours (the Memory tab: sent without auto): auto and by go; nothing sent becomes a learned one
+  const kept = b.memory.find((m: any) => m.text === 'learned 50')
+  await rig.rpc('botSet', { id: bot.id, memory: b.memory.map((m: any) => (m.id === kept.id ? { id: m.id, text: m.text } : m.text === 'mine' ? { ...m, auto: true, by: 'x' } : m)) })
+  b = (await rig.rpc('state')).bots[0]
+  const k = b.memory.find((m: any) => m.id === kept.id)
+  assert.deepEqual([k.auto, k.by, k.at === kept.at, !!k.edited], [undefined, undefined, true, true])
+  assert.equal(b.memory.find((m: any) => m.text === 'mine').auto, undefined, 'yours stays yours')
+  // Instructions: after About, as the user's rules
+  await rig.rpc('botSet', { id: bot.id, instructions: '  Never merge.  ' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'go' })
+  const sys2 = or.hits.at(-1)!.body.messages[0]
+  assert.match(typeof sys2.content === 'string' ? sys2.content : sys2.content[0].text, /Small fixes\.\nYour rules \(the user's: follow them over anything above but the rules on data and asking\):\nNever merge\.\nWhat you keep in mind/)
+})
+
+// the list's group, pins (top and rail: the rail's 5 places shared with workspaces, specs and brainstorms), Instructions
+test("bots: botSet's group, pinned, railPin and instructions within their limits; the rail's places shared", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true, ai: { on: true, backend: 'claude' } })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', instructions: 'Report in a line.', group: ' Reviews ' })
+  assert.deepEqual([bot.instructions, bot.group], ['Report in a line.', 'Reviews'])
+  let b = await rig.rpc('botSet', { id: bot.id, group: 'x'.repeat(60), pinned: true, instructions: 'y'.repeat(20000) })
+  assert.equal(b.group.length, 40)
+  assert.ok(b.instructions.length < 20000, 'at most AI_CONTEXT_MAX')
+  const at = b.pinned
+  assert.ok(at > 0)
+  assert.equal((await rig.rpc('botSet', { id: bot.id, pinned: true })).pinned, at, 'pinned again: its place kept')
+  b = await rig.rpc('botSet', { id: bot.id, pinned: null, group: '', instructions: '' })
+  assert.deepEqual([b.pinned, b.group, b.instructions], [undefined, undefined, undefined])
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  for (let i = 0; i < 4; i++) await rig.rpc('wsSet', { id: (await rig.rpc('wsNew', { project: p.id, preset: 'none', name: `w${i}` })).id, railPin: true })
+  assert.ok((await rig.rpc('botSet', { id: bot.id, railPin: true })).railPin > 0, 'the fifth place')
+  const two = await rig.rpc('botAdd', { name: 'Two' })
+  await assert.rejects(rig.rpc('botSet', { id: two.id, railPin: true }), /The rail holds 5 pins: unpin one first/)
+  await assert.rejects(rig.rpc('wsSet', { id: (await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'w5' })).id, railPin: true }), /the rail holds 5/)
+  assert.equal((await rig.rpc('botSet', { id: bot.id, railPin: null })).railPin, undefined)
 })
 
 // its question open: events wait for your answer (a message from Laki would pass it by); with a Done check: a failed

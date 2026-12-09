@@ -1,28 +1,29 @@
 // Bots (Labs, settings.bots with Laki AI on; daemon/bots.ts; the rail's Bots, ⌘K, laki://bots/<id>): named assistants
-// you give tasks to. The list (each bot's icon, name, last words, state, an unread dot; + New bot), then the picked
-// one's Chat (Laki AI's thread for its chat 'bot:<id>': aiState, the ai event, botAsk), Work (the workspaces it started
-// and follows: botFollow) or Settings (botSet: name, icon, color, About, Runs with, Projects, Spend a day, Memory,
-// Delete). New bot: a starter's About to edit
+// you give tasks to, a page of their own like the workspaces: the list (Pinned, then by group: Grouped, each row a
+// workspace row's status mark, icon, name, last words, time, unread dot; its right click its ⋯), then the picked one's
+// tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
+// and follows, botFollow; Memory: MemoryList) and ⋯ (Settings, Move to group, pins, on or off, Delete). Settings: General,
+// Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type AiMsg, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { BackendPick } from './SettingsAgents'
+import { MemoryList } from './Project'
+import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { dayClock, prPill } from './text'
+import { clock, dayClock, prPill } from './text'
 import { PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, colorVar, Icon, IconButton, Page, Switch } from './ui'
+import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, type MenuItem, Page, Switch, useMenu } from './ui'
 import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
-const STATE = { working: 'working', asks: 'asks you' } as const
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
 const followed = (view: View, id: string) => view.workspaces.filter(w => w.fromBot?.id === id && !w.archived)
-const many = (n: number) => `${n} workspace${n === 1 ? '' : 's'}`
 
 export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'>; size?: number }) {
   return (
@@ -32,31 +33,76 @@ export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'>; 
   )
 }
 
+// a row's status mark, as a workspace row's (Glyph): working, asks you, failed, news since you looked, else idle
+const markOf = (b: BotView) => (b.state === 'working' ? 'running' : b.state === 'asks' ? 'waiting' : b.failed ? 'exited' : b.unread ? 'done' : 'idle')
+type Tab = 'chat' | 'work' | 'memory' | 'settings'
+// a row's time, as short as a sidebar row's: today's clock, else the day
+const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
+
 // at: a bot's id, 'new' (New bot), '' (the first one)
 export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View; onClose: () => void; onPick: (id: string) => void }) {
   const bots = view.bots ?? []
   const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : bots[0]))
-  const [tab, setTab] = useState<'chat' | 'work' | 'settings'>('chat')
+  const [tab, setTab] = useState<Tab>('chat')
+  const [err, setErr] = useState('')
+  const [menu, openMenu] = useMenu()
   const work = b ? followed(view, b.id).length : 0
+  const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
+  const groups = [...new Set(bots.map(x => x.group).filter((g): g is string => !!g))].sort((x, y) => x.localeCompare(y))
+  const moveTo = (keys: string[], g: string) => keys.forEach(id => void set(id, { group: g || null }))
+  const groupItems = (x: BotView): MenuItem[] => [
+    ...groups.filter(g => g !== x.group).map(g => ({ label: g, icon: 'folder', run: () => moveTo([x.id], g) }) as MenuItem),
+    ...(x.group ? [{ label: 'No group', icon: 'x', run: () => moveTo([x.id], '') } as MenuItem] : []),
+    { label: 'New group…', icon: 'plus', run: () => void askText('New group', { placeholder: 'Release, Reviews…', ok: 'Move' }).then(g => g?.trim() && moveTo([x.id], g.trim())) },
+  ]
+  const rm = (x: BotView) =>
+    void confirm(`Delete ${x.name}?`, { text: 'Its chat goes to the Trash. The workspaces it started stay.', ok: 'Delete', danger: true }).then(y => void (y && api.call('botRm', { id: x.id }).then(() => x.id === b?.id && onPick(''), fail(setErr))))
+  // its ⋯, and a row's right click
+  const botMenu = (x: BotView, move = groupItems(x)): MenuItem[] => [
+    { label: 'Settings', icon: 'gear', run: () => (onPick(x.id), setTab('settings')) },
+    { label: 'Move to group', icon: 'folder', items: move },
+    { label: x.pinned ? 'Unpin from the top' : 'Pin to the top', icon: 'pin', run: () => void set(x.id, { pinned: !x.pinned || null }) },
+    { label: x.railPin ? 'Unpin from the rail' : 'Pin to the rail', icon: 'pin', run: () => void set(x.id, { railPin: !x.railPin || null }) },
+    { label: x.off ? 'Turn on' : 'Turn off', icon: x.off ? 'run' : 'pause', run: () => void set(x.id, { off: !x.off }) },
+    null,
+    { label: 'Delete…', icon: 'trash', danger: true, run: () => rm(x) },
+  ]
+  const row = (x: BotView) => (
+    <button key={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => (onPick(x.id), tab === 'settings' && x.id !== b?.id && setTab('chat'))}>
+      <Glyph s={markOf(x)} />
+      <BotIcon b={x} size={12} />
+      <span className="bot-text">
+        <b>{x.name}</b>
+        <span className="muted small">{x.off ? 'off' : (x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
+      </span>
+      <span className="bot-end">
+        {x.at && <span className="muted small">{short(x.at)}</span>}
+        {x.unread && <span className="bot-dot" role="img" aria-label="unread" />}
+      </span>
+    </button>
+  )
+  const pinned = bots.filter(x => x.pinned).sort((x, y) => x.pinned! - y.pinned!)
   return (
-    <Page title="Bots" head={<b>Bots</b>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */}>
+    <Page title="Bots" head={<b>Bots</b>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
       <div className="ai-page ai-split bots-page">
         <aside className="ai-chats bots-list" aria-label="Bots">
           <button className="ai-new primary" onClick={() => onPick('new')}>
             <Icon name="plus" size={12} /> New bot
           </button>
-          {bots.map(x => (
-            <button key={x.id} className={`ai-chat bot-row${x.id === b?.id ? ' on' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => onPick(x.id)}>
-              <BotIcon b={x} />
-              <span className="bot-text">
-                <b>{x.name}</b>
-                <span className="muted small">{x.off ? 'off' : (x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
-              </span>
-              {x.state !== 'idle' && <span className={`bot-chip ${x.state}`}>{STATE[x.state]}</span>}
-              {(n => n > 0 && <span className="bot-chip">{many(n)}</span>)(followed(view, x.id).length)}
-              {x.unread && <span className="bot-dot" role="img" aria-label="unread" />}
-            </button>
-          ))}
+          {pinned.length > 0 && (
+            <div className="bots-pinned" aria-label="Pinned">
+              <div className="grp-head loose">
+                <Icon name="pin" size={12} />
+                <span className="grp-name">Pinned</span>
+              </div>
+              {pinned.map(x => (
+                <div key={x.id} onContextMenu={e => (e.preventDefault(), openMenu(e, botMenu(x)))}>
+                  {row(x)}
+                </div>
+              ))}
+            </div>
+          )}
+          <Grouped items={bots.filter(x => !x.pinned)} keyOf={x => x.id} groupOf={x => x.group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
         </aside>
         <div className="ai-main">
           {!b ? (
@@ -67,22 +113,44 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
             )
           ) : (
             <>
-              <div className="ai-bar">
+              <div className="ai-bar bot-bar">
                 <BotIcon b={b} />
                 <b>{b.name}</b>
-                <div className="seg" role="tablist">
-                  {(['chat', 'work', 'settings'] as const).map(k => (
-                    <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-                      {k === 'chat' ? 'Chat' : k === 'work' ? (work ? `Work ${work}` : 'Work') : 'Settings'}
-                    </button>
-                  ))}
-                </div>
+                {tab === 'settings' ? (
+                  <button type="button" className="small" onClick={() => setTab('chat')}>
+                    <Icon name="arrowLeft" size={12} /> Back to chat
+                  </button>
+                ) : (
+                  <div className="seg" role="tablist">
+                    {(['chat', 'work', 'memory'] as const).map(k => (
+                      <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+                        {k === 'chat' ? 'Chat' : k === 'work' ? (work ? `Workspaces ${work}` : 'Workspaces') : 'Memory'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <span className="grow" />
+                <IconButton icon="more" title="Settings, group, pins, on or off, delete" onClick={e => openMenu(e, botMenu(b))} />
               </div>
-              {tab === 'chat' ? <BotChat key={b.id} b={b} view={view} /> : tab === 'work' ? <BotWork key={b.id} b={b} view={view} /> : <BotSettings key={b.id} b={b} view={view} onGone={() => onPick('')} />}
+              {tab === 'chat' ? (
+                <BotChat key={b.id} b={b} view={view} />
+              ) : tab === 'work' ? (
+                <BotWork key={b.id} b={b} view={view} />
+              ) : tab === 'memory' ? (
+                <div className="ai-thread" key={b.id}>
+                  <div className="ai-col bot-mem-tab">
+                    <MemoryList memory={b.memory ?? []} save={m => api.call('botSet', { id: b.id, memory: m })} bot={b.name} />
+                  </div>
+                </div>
+              ) : (
+                <BotSettings key={b.id} b={b} view={view} groups={groups} />
+              )}
             </>
           )}
+          {err && <div className="ai-err">{err}</div>}
         </div>
       </div>
+      {menu}
     </Page>
   )
 }
@@ -237,9 +305,24 @@ function BotChat({ b, view }: { b: BotView; view: View }) {
 }
 
 const dayOf = (t: number) => (d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)(new Date(t))
-function BotSettings({ b, view, onGone }: { b: BotView; view: View; onGone: () => void }) {
+// the icon picker projects and My Desk use (iconItems: every icon, Emoji…, No icon), from a button showing it
+function IconPick({ b, onPick }: { b: Pick<BotView, 'icon' | 'color'>; onPick: (icon?: string) => void }) {
+  const [menu, openMenu] = useMenu()
+  return (
+    <>
+      <button type="button" className="bot-icon-pick" aria-label="Icon" data-tip="Its icon: one of Laki's, or an emoji" onClick={e => openMenu(e, iconItems(b.icon, onPick))}>
+        <BotIcon b={b} size={16} />
+        <Icon name="chevron" size={10} />
+      </button>
+      {menu}
+    </>
+  )
+}
+type Part = 'general' | 'runs' | 'limits'
+const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits']]
+function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: string[] }) {
   const [err, setErr] = useState('')
-  const [mem, setMem] = useState('')
+  const [part, setPart] = useState<Part>('general')
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
   const backend = b.backend ?? view.settings.ai?.backend ?? 'openrouter'
@@ -247,103 +330,111 @@ function BotSettings({ b, view, onGone }: { b: BotView; view: View; onGone: () =
   const projects = view.projects.filter(p => !p.kind)
   const mine = b.projects ?? []
   const spent = b.spent?.day === dayOf(Date.now()) ? b.spent.usd : 0
-  const rm = () =>
-    void confirm(`Delete ${b.name}?`, { text: 'Its chat goes to the Trash. The workspaces it started stay.', ok: 'Delete', danger: true }).then(y => void (y && api.call('botRm', { id: b.id }).then(onGone, fail(setErr))))
+  const tasks = (view.schedules ?? []).filter(s => s.askBot === b.id && !s.archived)
   return (
     <div className="ai-thread">
       <div className="ai-col bot-form">
-        <label>
-          <span>Name</span>
-          <input defaultValue={b.name} maxLength={40} onBlur={blur('name', b.name)} />
-        </label>
-        <label>
-          <span>Icon</span>
-          <input className="bot-emoji" defaultValue={b.icon ?? ''} placeholder="🤖" maxLength={16} title="An emoji, or an icon's name (robot, rocket…)" onBlur={blur('icon', b.icon)} />
-        </label>
-        <div className="bot-field">
-          <span>Color</span>
-          <div className="bot-colors" role="radiogroup" aria-label="Color">
-            {TAB_COLORS.map(c => (
-              <button key={c} type="button" role="radio" aria-checked={b.color === c} aria-label={c} className={`bot-color${b.color === c ? ' on' : ''}`} style={colorVar(c)} onClick={() => void set({ color: b.color === c ? null : c })} />
-            ))}
-          </div>
+        <div className="seg bot-parts" role="tablist" aria-label="Settings">
+          {PARTS.map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={part === k} className={part === k ? 'on' : ''} onClick={() => setPart(k)}>
+              {label}
+            </button>
+          ))}
         </div>
-        <label>
-          <span>About</span>
-          <textarea defaultValue={b.about} rows={6} placeholder="Who it is and how it works: what it does, how it reports, what it leaves to you" onBlur={blur('about', b.about)} />
-        </label>
-        <div className="bot-field">
-          <span>Runs with</span>
-          <div className="bot-runs">
-            <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
-            <input className="mono" defaultValue={b.model ?? ''} placeholder="its model (its profile's, else Settings › AI's)" onBlur={blur('model', b.model)} />
-            {efforts && (
-              <select value={b.effort ?? ''} onChange={e => void set({ effort: e.target.value || null })} aria-label="Effort">
-                <option value="">effort: Settings › AI's</option>
-                {efforts.map(x => (
-                  <option key={x} value={x}>
-                    {x}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        </div>
-        <div className="bot-field">
-          <span>Projects</span>
-          <div className="bot-projects">
-            {projects.map(p => (
-              <label key={p.id} className="bot-check">
-                <input type="checkbox" checked={mine.includes(p.id)} onChange={e => void set({ projects: e.target.checked ? [...mine, p.id] : mine.filter(x => x !== p.id) })} /> {p.name}
-              </label>
-            ))}
-            <span className="muted small">{mine.length ? 'It acts only in these.' : 'None ticked: it acts in every project.'}</span>
-          </div>
-        </div>
-        <label>
-          <span>Spend a day</span>
-          <span className="bot-cap">
-            $<input type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="no limit" onBlur={e => e.currentTarget.value !== String(b.cap ?? '') && void set({ cap: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
-            <span className="muted small">today ${spent.toFixed(2)}{backend === 'codex' ? ' (codex says no cost)' : ''}</span>
-          </span>
-        </label>
-        <div className="bot-field">
-          <span>Memory</span>
-          <div className="bot-memory">
-            {b.memory?.map(m => (
-              <div key={`${m.id}:${m.text}`} className="bot-mem">
-                {m.auto && <span className="muted small" data-tip="It kept this itself (laki_bot_remember)">learned</span>}
-                <input className="grow" defaultValue={m.text} aria-label="What it keeps in mind" onBlur={e => e.currentTarget.value.trim() !== m.text && void set({ memory: e.currentTarget.value.trim() ? b.memory!.map(x => (x.id === m.id ? { ...x, text: e.currentTarget.value } : x)) : b.memory!.filter(x => x.id !== m.id) })} />
-                <IconButton icon="x" title="Forget it" onClick={() => void set({ memory: b.memory!.filter(x => x.id !== m.id) })} />
+        {part === 'general' && (
+          <>
+            <div className="bot-field">
+              <span>Name and icon</span>
+              <div className="bot-runs">
+                <IconPick b={b} onPick={icon => void set({ icon: icon ?? null })} />
+                <input defaultValue={b.name} maxLength={40} aria-label="Name" onBlur={blur('name', b.name)} />
               </div>
-            ))}
-            <input value={mem} placeholder="Something it should keep in mind (Enter)" onChange={e => setMem(e.target.value)} onKeyDown={e => e.key === 'Enter' && mem.trim() && void set({ memory: [...(b.memory ?? []), { text: mem }] }).then(() => setMem(''))} />
-          </div>
-        </div>
-        {(tasks => (
+            </div>
+            <div className="bot-field">
+              <span>Color</span>
+              <div className="bot-colors" role="radiogroup" aria-label="Color">
+                {TAB_COLORS.map(c => (
+                  <button key={c} type="button" role="radio" aria-checked={b.color === c} aria-label={c} className={`bot-color${b.color === c ? ' on' : ''}`} style={colorVar(c)} onClick={() => void set({ color: b.color === c ? null : c })} />
+                ))}
+              </div>
+            </div>
+            <label>
+              <span>Group</span>
+              <input list="bot-groups" defaultValue={b.group ?? ''} maxLength={40} placeholder="none: pick one, or type a new name" onBlur={blur('group', b.group)} />
+              <datalist id="bot-groups">
+                {groups.map(g => (
+                  <option key={g} value={g} />
+                ))}
+              </datalist>
+            </label>
+            <label>
+              <span>About</span>
+              <textarea defaultValue={b.about} rows={5} placeholder="Who it is and how it works: what it does, what it leaves to you" onBlur={blur('about', b.about)} />
+            </label>
+            <label>
+              <span>Instructions</span>
+              <textarea defaultValue={b.instructions ?? ''} rows={5} placeholder="Its rules: how to report, what never to do, when to ask you first" onBlur={blur('instructions', b.instructions)} />
+            </label>
+            <div className="bot-field">
+              <span>Scheduled tasks</span>
+              <div className="bot-projects">
+                {tasks.map(s => (
+                  <button key={s.id} type="button" className="bot-work-open" onClick={() => openExternal(`laki://schedules?edit=${encodeURIComponent(s.id)}`)}>
+                    <Icon name="clock" size={12} />
+                    <b>{s.name || s.prompt.split('\n')[0]}</b>
+                    <span className="muted small bot-wakes">{s.on && s.next ? `next ${dayClock(s.next)}` : (s.pausedWhy ?? 'off')}</span>
+                  </button>
+                ))}
+                <span className="muted small">{tasks.length ? 'Each asks it in its chat at its times.' : 'None: Scheduled tasks › New, Run with › this bot.'}</span>
+              </div>
+            </div>
+            <Switch className="switch-row" on={!b.off} onChange={on => void set({ off: !on })}>
+              <span>On: it takes tasks</span>
+            </Switch>
+          </>
+        )}
+        {part === 'runs' && (
           <div className="bot-field">
-            <span>Scheduled tasks</span>
-            <div className="bot-projects">
-              {tasks.map(s => (
-                <button key={s.id} type="button" className="bot-work-open" onClick={() => openExternal(`laki://schedules?edit=${encodeURIComponent(s.id)}`)}>
-                  <Icon name="clock" size={12} />
-                  <b>{s.name || s.prompt.split('\n')[0]}</b>
-                  <span className="muted small bot-wakes">{s.on && s.next ? `next ${dayClock(s.next)}` : (s.pausedWhy ?? 'off')}</span>
-                </button>
-              ))}
-              <span className="muted small">{tasks.length ? 'Each asks it in its chat at its times.' : 'None: Scheduled tasks › New, Run with › this bot.'}</span>
+            <span>Runs with</span>
+            <div className="bot-runs">
+              <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
+              <input className="mono" defaultValue={b.model ?? ''} placeholder="its model (its profile's, else Settings › AI's)" aria-label="Model" onBlur={blur('model', b.model)} />
+              {efforts && (
+                <select value={b.effort ?? ''} onChange={e => void set({ effort: e.target.value || null })} aria-label="Effort">
+                  <option value="">effort: Settings › AI's</option>
+                  {efforts.map(x => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
-        ))((view.schedules ?? []).filter(s => s.askBot === b.id && !s.archived))}
-        <Switch className="switch-row" on={!b.off} onChange={on => void set({ off: !on })}>
-          <span>On: it takes tasks</span>
-        </Switch>
+        )}
+        {part === 'limits' && (
+          <>
+            <div className="bot-field">
+              <span>Projects</span>
+              <div className="bot-projects">
+                {projects.map(p => (
+                  <label key={p.id} className="bot-check">
+                    <input type="checkbox" checked={mine.includes(p.id)} onChange={e => void set({ projects: e.target.checked ? [...mine, p.id] : mine.filter(x => x !== p.id) })} /> {p.name}
+                  </label>
+                ))}
+                <span className="muted small">{mine.length ? 'It acts only in these.' : 'None ticked: it acts in every project.'}</span>
+              </div>
+            </div>
+            <label>
+              <span>Spend a day</span>
+              <span className="bot-cap">
+                $<input type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="no limit" onBlur={e => e.currentTarget.value !== String(b.cap ?? '') && void set({ cap: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
+                <span className="muted small">today ${spent.toFixed(2)}{backend === 'openrouter' || backend === 'endpoint' ? '' : ' (its plan: no cost shown)'}</span>
+              </span>
+            </label>
+          </>
+        )}
         {err && <div className="ai-err">{err}</div>}
-        <div>
-          <button type="button" className="danger" onClick={rm}>
-            Delete bot…
-          </button>
-        </div>
       </div>
     </div>
   )
@@ -353,8 +444,9 @@ function NewBot({ onMade, first }: { onMade: (id: string) => void; first: boolea
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('')
   const [about, setAbout] = useState('')
+  const [rules, setRules] = useState('')
   const [err, setErr] = useState('')
-  const make = () => api.call<BotView>('botAdd', { name, icon, about }).then(b => onMade(b.id), fail(setErr))
+  const make = () => api.call<BotView>('botAdd', { name, icon, about, instructions: rules }).then(b => onMade(b.id), fail(setErr))
   return (
     <div className="ai-thread">
       <div className="ai-col bot-form">
@@ -362,24 +454,27 @@ function NewBot({ onMade, first }: { onMade: (id: string) => void; first: boolea
         <p className="muted">{first ? 'A bot is an assistant you give tasks to by name: it starts workspaces, messages their agents and follows the work. ' : ''}Start from one of these, or from nothing.</p>
         <div className="bot-starters">
           {BOT_STARTERS.map(s => (
-            <button key={s.name} type="button" className={`bot-starter${name === s.name ? ' on' : ''}`} onClick={() => (setName(s.name), setIcon(s.icon), setAbout(s.about))}>
+            <button key={s.name} type="button" className={`bot-starter${name === s.name ? ' on' : ''}`} onClick={() => (setName(s.name), setIcon(s.icon), setAbout(s.about), setRules(s.rules ?? ''))}>
               <span className="bot-icon">{s.icon}</span>
               <b>{s.name}</b>
               <span className="muted small">{s.about.split('. ')[0]}.</span>
             </button>
           ))}
         </div>
-        <label>
-          <span>Name</span>
-          <input value={name} maxLength={40} placeholder="Helper" onChange={e => setName(e.target.value)} />
-        </label>
-        <label>
-          <span>Icon</span>
-          <input className="bot-emoji" value={icon} maxLength={16} placeholder="🤖" onChange={e => setIcon(e.target.value)} />
-        </label>
+        <div className="bot-field">
+          <span>Name and icon</span>
+          <div className="bot-runs">
+            <IconPick b={{ icon: icon || undefined }} onPick={i => setIcon(i ?? '')} />
+            <input value={name} maxLength={40} placeholder="Helper" aria-label="Name" onChange={e => setName(e.target.value)} />
+          </div>
+        </div>
         <label>
           <span>About</span>
-          <textarea value={about} rows={6} placeholder="Who it is and how it works: what it does, how it reports, what it leaves to you" onChange={e => setAbout(e.target.value)} />
+          <textarea value={about} rows={5} placeholder="Who it is and how it works: what it does, what it leaves to you" onChange={e => setAbout(e.target.value)} />
+        </label>
+        <label>
+          <span>Instructions</span>
+          <textarea value={rules} rows={4} placeholder="Its rules: how to report, what never to do, when to ask you first" onChange={e => setRules(e.target.value)} />
         </label>
         {err && <div className="ai-err">{err}</div>}
         <div>

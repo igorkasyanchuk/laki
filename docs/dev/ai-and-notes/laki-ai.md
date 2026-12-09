@@ -138,6 +138,8 @@ Q14: several in one question, and more of the Mac.
 each CLI and each of its profiles with env or another name, Pi as not ready: no MCP): ready or why not (not on PATH,
 no key, claude's or codex's account signed out by `accountView`, the last ACP failure), who pays, Telegram's rule (a
 CLI: `full`, `yes` at `tgAi: 'mac'`), who uses it (Laki AI, Telegram, each bot by `backend` and `preset`).
+`SettingsAgents.tsx` `BackendPick` (Settings › AI's Runs with, a bot's) lists those rows, one not ready disabled with
+its why; `BackendsTable` is Settings › AI › Backends, a Test each.
 `aiBackendTest { id }`: `aiOnce` through that row (`via`) asking it to say OK, `{ text, ms }`. A bot's `preset` must be
 a profile of its backend (`bots.ts` `patch`; a backend changed drops another agent's).
 Chats (`Thread`, `thread(id)`): `''` the AI page's (`<data>/ai-chat.json`), `plan:<project>/<kind>/<slug>` a spec's or

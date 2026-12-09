@@ -20,10 +20,14 @@ Your instructions (`userSystem`).
 **Methods** (main.ts; each the user's alone in `GATES`: no agent, trusted client or Telegram; a phone at the AI page's
 level, `botAsk` and `botStop` at answer, the rest at Full):
 
-- `botAdd { name, about?, icon?, color?, projects? }`: refused while Bots are off; a name taken gets ` 2`.
+- `botAdd { name, about?, instructions?, icon?, color?, group?, projects?, backend?, preset?, model? }`: refused while
+  Bots are off; a name taken gets ` 2`.
 - `botSet { id, … }`: every field checked first, all or nothing (`patch`): a color of `TAB_COLORS`, a backend of four,
   an effort of `EFFORTS`, projects that exist, a spend a day of 0.01 to 1000 dollars (null: none), the Memory list as
-  edited; `seen` (the page's, as it shows the chat) clears the unread mark.
+  edited (`memoryOf`: a learned item sent without `auto` drops `auto` and `by`: Keep it as yours; none is made a learned
+  one), `instructions` (`AI_CONTEXT_MAX`; `botSystem` puts it after About as the user's rules), `group` (40, `''`
+  clears), `pinned` and `railPin` (`true` stamps now, kept if set; `null` clears; a rail pin past `RAIL_PINS` refused:
+  "The rail holds 5 pins: unpin one first"); `seen` (the page's, as it shows the chat) clears the unread mark.
 - `botRm { id }`: its ask stopped and its chat forgotten (`ai.ts` `aiForget`), then its folder to the Trash
   (`archive.ts` `trashRoot`: `~/.Trash/bot-<name>-<time>/<id>` on a Mac, `<data>/trash` elsewhere). The workspaces it
   started stay, their Created by still naming it. A late write of its chat (an ask that was ending) is dropped
@@ -97,14 +101,24 @@ each bot chat's facts to `botFact`, which updates the view; one not opened since
 its file.
 
 **The page** (`Bots.tsx`, `bots.css`, lazy: `Dialogs.tsx` `PRELOAD.bots`; the dialog `{ bots: <id> | 'new' | '' }`,
-`appCtx.ts` `botsOf`; `laki://bots/<id>`): the list (its icon, name, last words or About's first line, a state chip, an
-unread dot; *+ New bot*), then the picked one's **Chat** (Ai.tsx's `turns`, `Tools`, `Message` and its composer:
-`botAsk` with `queue`) or **Settings** (name, icon, color, About, Runs with, Projects, Spend a day with today's, Memory,
-On, *Delete bot…* after a confirm). *New bot*: three starters (`BOT_STARTERS`: Maintainer, Reviewer, Release helper)
-fill in a name, an icon and an About to edit. The rail's *Bots* is a rail page like the others (`settingsBase.ts` `RAIL_ITEMS`, after AI's place: hidden,
+`appCtx.ts` `botsOf`; `laki://bots/<id>`; Page's `close={false}` (no ×) and `flush` (`.main[data-flush]`: frosted.css
+keeps no room past the traffic lights beside the rail, the head's padding does; the AI page too)): the list, rows as
+the sidebar's (`markOf`: the `Glyph` of working, asks, `failed` (its last message an error) or `unread`; its icon, name,
+last words or About's first line, `at`'s time, an unread dot), `pinned` ones first (*Pinned*, by when), then
+`Schedules.tsx` `Grouped` by `group` (folds in `laki.botGroups`, drags, ⌘-picks, on and off for a group; its `rowMenu`:
+a row's right click is the bot's ⋯), then the picked one's tab bar (**Chat**: Ai.tsx's `turns`, `Tools`, `Message`
+and its composer, `botAsk` with `queue`; **Workspaces**; **Memory**: `Project.tsx` `MemoryList` with `bot`, its words,
+no Compact) and ⋯ (`botMenu`: Settings, Move to group, Pin to the top, Pin to the rail, Turn off, Delete… after a
+confirm). **Settings** (Back to chat): General (`IconPick`: ui.tsx `iconItems` in a menu; name, color, group (a
+datalist of the groups, or a new name), About, Instructions, its scheduled tasks, On), Runs with (`BackendPick`,
+model, effort), Limits (Projects, Spend a day with today's). The rail (`Chrome.tsx` `botPins`, after the specs' pins,
+in `RAIL_PINS`' places: `core.ts` `railTaken` counts `railPin` bots while Bots are on): its icon and color, a dot while
+it works, asks or has news; a click opens it, a right click unpins or colors it. *New bot*: three starters
+(`BOT_STARTERS`: Maintainer, Reviewer, Release helper) fill in a name, an icon, an About and Instructions (`rules`) to
+edit. The rail's *Bots* is a rail page like the others (`settingsBase.ts` `RAIL_ITEMS`, after AI's place: hidden,
 ordered and folded in Settings › Appearance › Rail; its count: the ones asking you, else a dot for unread; a phone at
 answer has it, as the AI page; the foot's buttons without the rail too). ⌘K: *Bots*, *New bot…*, *Bot: <name>*.
 A bot that asks: a row in Needs you (`Needs.tsx` `BotAskRow`, *Open its chat*) and a notification named for it
 (`botAsks.ts` `useBotAsks`, once per ask; the ones asking as the window opens aren't said again). A workspace's Info and its tab
 bar's *Created by <bot>* (`TabBar.tsx`, as an agent's workers have) open its chat. Its icon: an emoji or an icon's
-name (`shared/icons.ts`). Memory: each line edited in place (emptied: gone), added with Enter, ✕ to forget.
+name (`shared/icons.ts`).

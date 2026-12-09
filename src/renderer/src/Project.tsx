@@ -242,7 +242,8 @@ function Specs({ specs }: { specs: NonNullable<ProjectApi['specs']> }) {
 // (auto-memory: laki memory add, MCP's laki_remember); the whole list is saved each time. global: Settings › Global
 // memory, the user's rules for every project (no learned ones)
 const newId = () => `m-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-export function MemoryList({ memory, save, global, compact, last }: { memory: Memory[]; save: (m: Memory[]) => Promise<unknown>; global?: boolean; compact?: CompactApi; last?: Project['compacted'] }) {
+// bot: a bot's name, its memory's words (Bots.tsx; no Compact)
+export function MemoryList({ memory, save, global, compact, last, bot }: { memory: Memory[]; save: (m: Memory[]) => Promise<unknown>; global?: boolean; compact?: CompactApi; last?: Project['compacted']; bot?: string }) {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState<CompactLogLine[] | null>(null)
@@ -272,12 +273,12 @@ export function MemoryList({ memory, save, global, compact, last }: { memory: Me
           rows={3}
           value={draft}
           aria-label="A new memory"
-          placeholder={global ? 'A rule for every project: how you like commits, tests to run, words to avoid… (Markdown)' : 'Something to keep about this project: a decision, a gotcha, who to ask… (Markdown)'}
+          placeholder={bot ? `Something ${bot} should keep in mind: how you like reports, who to ask… (Markdown)` : global ? 'A rule for every project: how you like commits, tests to run, words to avoid… (Markdown)' : 'Something to keep about this project: a decision, a gotcha, who to ask… (Markdown)'}
           onChange={e => setDraft(e.target.value)}
           onKeyDown={keys(add)}
         />
         <div className="row">
-          <span className="muted small grow">{full ? `${MEMORY_MAX} of yours at most: delete one to add another` : `Claude and Codex get these at every start${global ? ', in every project' : ' in this project'} · ⌘⏎ adds it`}</span>
+          <span className="muted small grow">{full ? `${MEMORY_MAX} of yours at most: delete one to add another` : bot ? `${bot} gets these with every ask · ⌘⏎ adds it` : `Claude and Codex get these at every start${global ? ', in every project' : ' in this project'} · ⌘⏎ adds it`}</span>
           <button className="primary" disabled={!draft.trim() || full} onClick={add}>
             Add
           </button>
@@ -294,8 +295,8 @@ export function MemoryList({ memory, save, global, compact, last }: { memory: Me
       {!global && (
         <>
       <div className="mem-head">
-        <b>Learned by agents</b>
-        <span className="muted small" data-tip={`Agents add what they learn about the project (laki memory add); past ${MEMORY_MAX}, the oldest goes`}>
+        <b>{bot ? `Learned by ${bot}` : 'Learned by agents'}</b>
+        <span className="muted small" data-tip={bot ? `It keeps what it learns about how you work (laki_bot_remember); past ${MEMORY_MAX}, the oldest goes` : `Agents add what they learn about the project (laki memory add); past ${MEMORY_MAX}, the oldest goes`}>
           {learned.length}/{MEMORY_MAX} · auto-memory
         </span>
         {compact && (
@@ -338,7 +339,7 @@ export function MemoryList({ memory, save, global, compact, last }: { memory: Me
           ))}
         </div>
       )}
-      {!learned.length && <p className="muted small">Nothing yet: agents add what they learn as they work here.</p>}
+      {!learned.length && <p className="muted small">{bot ? 'Nothing yet: it adds what it learns as it works.' : 'Nothing yet: agents add what they learn as they work here.'}</p>}
       {[...learned].reverse().map(m => item(m))}
         </>
       )}
