@@ -145,7 +145,7 @@ export function unrelate(w: Workspace, url: string) {
   const left = w.related?.filter(u => !sameRef(u, url))
   w.related = left?.length ? left : undefined
 }
-// a scan for one workspace's PR change (attach, detach): it, and each other one that follows a PR it moved (its branch's)
+// a scan for one workspace's PR change (attach, detach, approve, a label): it, and each other one that follows a PR it moved (its branch's)
 const withPr = (w: Workspace, ...urls: (string | undefined)[]) => new Set([w.id, ...state.workspaces.filter(x => urls.some(u => sameRef(u, x.prUrl ?? prs.get(x.id)?.url))).map(x => x.id)])
 // its branch is on a remote (pushed, or gh pr checkout's): a local look before asking GitHub for the branch's PR
 const onRemote = (w: Workspace) => git(w, 'for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/*/${w.branch}`).then(Boolean, () => false)
@@ -366,7 +366,7 @@ export async function quotaLow(now: number) {
 export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'event'): Promise<void> {
   if (safeOn()) return Promise.resolve() // safe mode: no PR scan (safe.ts)
   if (prScan) {
-    if (!bg) (prAgain = !only || prAgain === true ? true : new Set([...(prAgain ?? []), ...only])), (againWhy = why) // e.g. a ship just opened a PR
+    if (!bg) (againWhy = prAgain && againWhy !== why ? 'event' : why), (prAgain = !only || prAgain === true ? true : new Set([...(prAgain ?? []), ...only])) // e.g. a ship just opened a PR; asked for several reasons: an event's
     return prScan
   }
   const now = Date.now()
@@ -1307,7 +1307,7 @@ export async function prAct(o: { ws: string; act: 'approve' | 'close' | 'merge' 
     await exec(ws, 'gh', args, { timeout: 30000 }).catch(e => {
       throw new Error(ghSays(e, `PR #${pr.number}`))
     })
-  void scanPRs(false, new Set([ws.id]))
+  void scanPRs(false, withPr(ws, pr.url))
   return {}
 }
 
@@ -1470,7 +1470,7 @@ export async function prLabel(o: { ws: string; label: string; on: boolean }) {
   const label = o.on ? (repoLabels.get(repo)?.list.find(l => l.name === name) ?? { name }) : undefined
   now.labels = label ? [...rest, { name, ...(label.color && { color: label.color }) }] : rest.length ? rest : undefined
   changed()
-  void scanPRs(false, new Set([ws.id]))
+  void scanPRs(false, withPr(ws, pr.url))
   return { labels: now.labels ?? [] }
 }
 

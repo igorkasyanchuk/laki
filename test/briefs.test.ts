@@ -102,6 +102,10 @@ test("briefCheck: an agent ticks its spec's items by number or text; the user's 
   // undo; the user's own call, any workspace's
   assert.deepEqual(await rig.rpc('briefCheck', { ws: w.id, item: 2, done: false }), { done: 0, total: 4, item: '2. Add its icon' })
   assert.ok(doc().saved < Date.now() + 1 && doc().rev === 3)
+  // no workspace known (the user's, outside a tab): asked which; an item's text as a plain string (BlockNote's shorthand)
+  await assert.rejects(rig.rpc('briefCheck', { item: 1 }), /which workspace\?/)
+  const plain = await rig.rpc('briefSave', { ws: w.id, title: 'Plain', blocks: [{ id: 'p', type: 'checkListItem', content: 'one thing' }], markdown: '- [ ] one thing' })
+  assert.equal((await rig.rpc('briefCheck', { ws: w.id, id: plain.id, item: 'one' })).item, '1. one thing')
   // the CLI's words
   const cli = await rig.cli('spec', 'done', 'ship', '--ws', w.id)
   assert.equal(cli.out.trim(), '4. Ship: done (1/4)', JSON.stringify(cli))

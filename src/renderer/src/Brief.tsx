@@ -51,7 +51,7 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
       void b.call<Got>('briefRead', { ws, id }).then(g => {
         at.current = { id: g.id, path: g.path }
         titleRef.current = g.title
-        rev.current = g.rev ?? 0
+        rev.current = Math.max(rev.current, g.rev ?? 0) // a tick heard while it was read: kept
         setTitle(g.title)
         sent.current = g.sent && { at: g.sent.at, changed: g.modified > g.sent.at }
         setGot(g)
@@ -90,6 +90,7 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
       const r = await b.call<{ queued?: number }>('send', { target: agent.id, text: briefMessage(titleRef.current, at.current.path!, again), whenIdle: true })
       const s = await b.call<BriefItem>('briefSent', { ws, id: at.current.id, tab: agent.id })
       sent.current = s.sent && { at: s.sent.at, changed: false }
+      void briefsLoad(ws).catch(shown) // the tab bar's count (sent last) at once
       b.toast(r.queued ? `Sent to ${agent.name}: queued until it's free` : `Sent to ${agent.name}`)
       b.sent(agent.id)
     } catch {

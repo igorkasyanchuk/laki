@@ -296,7 +296,7 @@ const api = {
   briefList: (p: In<typeof briefsMod.briefList>) => briefsMod.briefList({ ws: p?.ws }), // Brief (Labs; briefs.ts)
   briefRead: (p: In<typeof briefsMod.briefRead>) => briefsMod.briefRead({ ws: p?.ws, id: p?.id }),
   briefSave: (p: In<typeof briefsMod.briefSave>) => briefsMod.briefSave({ ws: p?.ws, ...(p?.id !== undefined && { id: p.id }), title: p?.title, blocks: p?.blocks, markdown: p?.markdown, rev: p?.rev }),
-  briefCheck: (p: In<typeof briefsMod.briefCheck>) => briefsMod.briefCheck({ ws: p?.ws ?? core.agentCaller((p as Params).from), id: p?.id, item: p?.item, done: p?.done }), // laki spec done: an agent's in its own workspace (agentNo)
+  briefCheck: (p: In<typeof briefsMod.briefCheck>) => briefsMod.briefCheck({ ws: p?.ws || core.agentCaller((p as Params).from), id: p?.id, item: p?.item, done: p?.done }), // laki spec done: an agent's in its own workspace (agentNo)
   briefSent: (p: In<typeof briefsMod.briefSent>) => briefsMod.briefSent({ ws: p?.ws, id: p?.id, tab: p?.tab }),
   briefUpload: (p: In<typeof briefsMod.briefUpload>) => briefsMod.briefUpload({ ws: p?.ws, id: p?.id, name: p?.name, data: p?.data }),
   briefFile: (p: In<typeof briefsMod.briefFile>) => briefsMod.briefFile({ ws: p?.ws, id: p?.id, path: p?.path }),
@@ -1672,7 +1672,7 @@ function agentNo(method: string, p: Params) {
   else if (method === 'wsUpdate' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error('an agent can update its own workspace only')
   else if (method === 'wsFork' && core.agentCaller(p.from) && (me => (ref => (ws => (hiddenNo(me, ws, ref), ws.id !== me))(core.findWs(ref)))(String(p.id ?? '')))(core.agentCaller(p.from)!)) throw new Error('an agent can fork its own workspace only')
   else if (method === 'prFix' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can send its own workspace's PR fixes to its agent only (and a worker's it started)") // a prompt into another's agent
-  else if (method === 'briefCheck' && core.agentCaller(p.from) && p.ws !== undefined && core.findWs(String(p.ws)).id !== core.agentCaller(p.from)) throw new Error("an agent can tick its own workspace's spec only")
+  else if (method === 'briefCheck' && core.agentCaller(p.from) && p.ws && core.findWs(String(p.ws)).id !== core.agentCaller(p.from)) throw new Error("an agent can tick its own workspace's spec only")
   else if (method === 'wsSpend' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can read its own workspace's spend only")
   else if (OWN_READS.has(method) && core.agentCaller(p.from)) readsOwn(method, p, core.agentCaller(p.from)!)
   else if (method === 'logs' && core.agentCaller(p.from) && !String(p.key ?? '').startsWith('widget:') && !(k => k.startsWith('ws:') && (ref => ownWs(core.agentCaller(p.from)!, core.findWs(ref), ref))(k.slice(3)))(String(p.key ?? ''))) throw new Error("an agent can read its own workspace's log only (and a worker's it started)") // new (every wsNew's asks) neither; an unknown one: findWs' no workspace, as a hidden one's (hiddenNo)

@@ -46,7 +46,7 @@ const checks = (blocks: unknown, out: Blk[] = []): Blk[] => {
   }
   return out
 }
-const textOf = (c: unknown): string => (Array.isArray(c) ? c.map(i => (i?.type === 'link' ? textOf(i.content) : typeof i?.text === 'string' ? i.text : '')).join('') : '')
+const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map(i => (i?.type === 'link' ? textOf(i.content) : typeof i?.text === 'string' ? i.text : '')).join('') : '')
 const progressOf = (blocks: unknown) => (c => ({ done: c.filter(b => b.props?.checked === true).length, total: c.length }))(checks(blocks))
 const itemOf = (id: string, d: Doc): BriefItem => ({ id, title: d.title || id, modified: d.saved, ...(d.sent && { sent: d.sent }), ...(p => p.total && p)(progressOf(d.blocks)) })
 
@@ -113,7 +113,8 @@ const lastSent = (ws: string) => {
 // (main.ts agentNo), or the user's: brief.json's block, README.md's line, an open page told (ev brief: it ticks the box,
 // keeping what's typed). It never makes, renames or deletes one, nor touches another block
 export function briefCheck(o: { ws?: string; id?: string; item: string | number; done?: boolean }) {
-  const ws = findWs(String(o.ws ?? '')).id // main.ts: an agent's own when unset
+  if (!o.ws) throw new Error('which workspace? (laki spec … --ws <workspace>, or from its agent\'s tab)')
+  const ws = findWs(String(o.ws)).id // main.ts: an agent's own when unset
   const id = o.id === undefined || o.id === '' ? lastSent(ws) : String(o.id)
   const folder = folderOf(ws, id)
   const d = docOf(folder)
