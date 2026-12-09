@@ -20,6 +20,7 @@ import { askOfMsg, hidden, pickedFor, takeTap, tgDrop } from './phone.ts'
 import { activity, activityList, clip80 } from './remoteLog.ts'
 import { plainPush, type Push, pushText, tapOf } from './push.ts'
 import { redact } from './share.ts'
+import { SECRETS } from '../shared/secrets.ts'
 
 // the Bot API: Telegram's, or tests' fake on this Mac (LAKI_TELEGRAM_API, as fun.ts' LAKI_MEME_API)
 const API = () => (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(process.env.LAKI_TELEGRAM_API ?? '') ? process.env.LAKI_TELEGRAM_API! : 'https://api.telegram.org')
@@ -191,16 +192,26 @@ const fileText = (f?: string) => {
   }
 }
 // an Edit's ask (ask.ts permDiff's lines) for a phone's narrow screen: secrets masked first (the whole, so a key over
-// several lines goes too); each hunk (MultiEdit's, between …) numbered by its line in the file (file: its text before
+// several lines goes too, each of its lines kept as its mark and •••• so the numbers after it stay); each hunk (MultiEdit's, between …) numbered by its line in the file (file: its text before
 // the edit, where the hunk's old lines are; else from 1); the indent all lines share trimmed; kept lines past 2 from a
 // change folded (⋯); − and + marks; a line past TG_DIFF_W cut with …; at most TG_DIFF_LINES. One <pre>
-// ponytail: a key masked over several lines shifts the numbers after it
+// redact (share.ts), but a mask over several lines keeps them: the first as redact's, each after it its first character (a
+// diff's mark; a hunk's … as it is) and ••••
+export const redactLines = (t: string) =>
+  SECRETS.reduce(
+    (s, [re, to]) =>
+      s.replace(re, (m: string, ...g: unknown[]) => {
+        const first = to.replace(/\$(\d)/g, (_, i) => (typeof g[i - 1] === 'string' ? (g[i - 1] as string) : ''))
+        return [first, ...m.split('\n').slice(first.split('\n').length).map(l => (l === '…' ? l : `${l.slice(0, 1)}••••`))].join('\n')
+      }),
+    t,
+  )
 export const TG_DIFF_W = 40
 export const TG_DIFF_LINES = 30
 export function tgDiff(diff: string, file?: string): string {
   const hunks = (t: string) => t.split('\n').reduce<string[][]>((a, l) => (l === '…' ? a.push([]) : a.at(-1)!.push(l), a), [[]])
   const raw = hunks(diff)
-  const shown = hunks(redact(diff))
+  const shown = hunks(redactLines(diff))
   const foot = /^…\d+ more lines/.test(shown.at(-1)?.at(-1) ?? '') ? shown.at(-1)!.pop()! : ''
   type Row = { n?: number; m: string; t: string }
   const rows: Row[] = []
@@ -260,6 +271,11 @@ const sayIn = (m: { message_thread_id?: number }, text: string) => say(text, m.m
 // plain words there to its agent, gone with the workspace (deleteForumTopic). Off, or none made: the chat as it is
 export const topicsOn = () => !!state.telegram?.topics && !!state.telegram.bot?.topics
 const COLORS = [7322096, 16766590, 13338331, 9367192, 16749490, 16478047] // the six a topic's icon may be
+// a topic's icon: the nearest of the six to its workspace's color (its own, else its project's: TAB_COLORS' names, styles.css
+// --tc-*), none: one by its id
+const NEAR: Record<string, number> = { red: 16478047, orange: 16478047, brown: 16478047, yellow: 16766590, lime: 9367192, green: 9367192, teal: 7322096, blue: 7322096, gray: 7322096, purple: 13338331, pink: 16749490 }
+export const topicColor = (ws: { id: string; color?: string; project?: string }) =>
+  NEAR[ws.color ?? state.projects.find(p => p.id === ws.project)?.color ?? ''] ?? COLORS[[...ws.id].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length]
 const making = new Map<string, Promise<number | undefined>>() // a workspace's topic on its way: one, however many pushes
 async function threadOf(tab?: string) {
   const ws = tab && state.workspaces.find(w => w.id === state.tabs.find(t => t.id === tab)?.workspace)
@@ -269,7 +285,7 @@ async function threadOf(tab?: string) {
   if (!making.has(ws.id))
     making.set(
       ws.id,
-      out<{ message_thread_id: number }>('createForumTopic', { chat_id: chat(), name: cut(wsWordsOf(ws), 128), icon_color: COLORS[[...ws.id].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length] }) // ponytail: a color by its id, not its own color's nearest
+      out<{ message_thread_id: number }>('createForumTopic', { chat_id: chat(), name: cut(wsWordsOf(ws), 128), icon_color: topicColor(ws) })
         .then(
           r => {
             if (!state.workspaces.some(w => w.id === ws.id)) return void out('deleteForumTopic', { chat_id: chat(), message_thread_id: r.message_thread_id }).catch(() => {}) // gone meanwhile

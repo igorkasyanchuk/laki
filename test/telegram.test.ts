@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { AGENT_NO, clientMethod, REMOTE_NO, TELEGRAM_OK } from '../src/daemon/gates.ts'
 import { plainPush } from '../src/daemon/push.ts'
-import { esc, scrub, tgDiff, tgHtml } from '../src/daemon/telegram.ts'
+import { esc, redactLines, scrub, tgDiff, tgHtml, topicColor } from '../src/daemon/telegram.ts'
 import { permDiff } from '../src/shared/ask.ts'
 import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
 import { wsWords } from '../src/shared/types.ts'
@@ -104,6 +104,14 @@ test("Telegram: an Edit ask's diff, numbered and narrow, secrets masked; titles 
   assert.match(tgDiff(wide, `a\n  b\n  c\n  d\n  ${'z'.repeat(400)}\ng`), /^<pre>4 {3}d\n5 − z+…\n5 \+ short<\/pre>$/)
   const key = permDiff('Edit', { old_string: 'a', new_string: 'a\n-----BEGIN RSA PRIVATE KEY-----\nfakefakefake\n-----END RSA PRIVATE KEY-----' })!
   assert.doesNotMatch(tgDiff(key), /fakefake|BEGIN/)
+  // a key over several lines keeps them: the line after it still numbered as in the file
+  const after = permDiff('Edit', { old_string: 'a\nb', new_string: 'a\n-----BEGIN RSA PRIVATE KEY-----\nfakefakefake\n-----END RSA PRIVATE KEY-----\nb2' })!
+  assert.equal(tgDiff(after, 'a\nb\nc'), '<pre>1   a\n2 − b\n2 + ••••\n3 + ••••\n4 + ••••\n5 + b2</pre>')
+  assert.equal(redactLines('+Bearer\n+abcdefghijklmnopqrstuv\n+y'), '+Bearer\n••••\n+y', 'a line break in what it keeps: no line added')
+  // a topic's icon: the nearest of Telegram's six to its workspace's color, else its project's, else by its id
+  assert.equal(topicColor({ id: 'w', color: 'orange' }), 16478047)
+  assert.equal(topicColor({ id: 'w', color: 'teal' }), 7322096)
+  assert.ok([7322096, 16766590, 13338331, 9367192, 16749490, 16478047].includes(topicColor({ id: 'w', color: 'nope' })))
   // in a push: under its ask; titles only and none: no diff, nor its file read
   const p = { event: 'waiting', workspace: 'w', tab: 't', agent: 'claude', question: 'Edit: src/a.ts', diff: { text: d } } as const
   assert.match(tgHtml(p), /^<b>claude in w is waiting for you<\/b>\nEdit: src\/a\.ts\n<pre>/)

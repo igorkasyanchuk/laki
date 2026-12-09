@@ -183,7 +183,7 @@ and `answer` a sliding minute, `wsNew` a sliding hour; and logs each action or r
 `<data>/telegram-log.jsonl`; reads not; `telegramLog`, Settings › Telegram › *What Telegram did*), with pairing, Unpair,
 a level and a stop. P4: topics (`state.telegram.topics`, off by default; `telegramSet { topics: true }` asks `getMe` again
 and refuses until the bot's `has_topics_enabled`, BotFather's switch): a workspace's first push makes its topic in the
-private chat (`threadOf`: `createForumTopic`, its name, one of the six icon colors by its id; one at a time per
+private chat (`threadOf`: `createForumTopic`, its name, the nearest of the six icon colors to its color, its own else its project's (`topicColor`), by its id with none; one at a time per
 workspace, `making`), kept in `threads` (ws → `message_thread_id`); its pushes go there (`message_thread_id`), answers
 to a message in a topic go in it (`sayIn`); words in a topic that reply to nothing go to that workspace's first agent tab
 (`wsOfThread`), and `/screen` or `/diff` there with no name are that workspace's; `dropWs` (core) deletes it

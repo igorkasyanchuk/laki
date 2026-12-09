@@ -11,6 +11,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - `laki mcp`: a tool of a group not opened yet says to call `laki_more` with its group first, as it isn't listed
 - A brainstorm's prototype pages no longer load fonts from Google: nothing on the web is reached when you open one
 - ⌘K: ⇥ opens the highlighted item's actions in a wide window too; → at the end of the text goes to the preview's buttons
+- Telegram: a workspace's topic takes the nearest of Telegram's colors to the workspace's own, and an Edit's line numbers stay right after a masked key
 
 ## 0.88.0 · Dec 9, 2026
 
