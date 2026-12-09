@@ -79,6 +79,8 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   )
 }
 
+// refused before it asked (bots.ts botMay, ai.ts aiAsk): the text back in the box; any other failure its chat says
+const REFUSED = /^(Bots are off|Laki AI is off|Laki AI is busy|Laki AI works in|ask something|the AI is still|no OpenRouter API key|not connected|no bot |\d+ messages wait already)|( is off: turn it on| a day: more tomorrow)/
 function BotChat({ b, view }: { b: BotView; view: View }) {
   const chat = `bot:${b.id}`
   const [d, setD] = useState<ChatData>()
@@ -106,7 +108,7 @@ function BotChat({ b, view }: { b: BotView; view: View }) {
     setImages([])
     // refused before it asked (off, its spend a day, Laki AI off): said here, and back in the box
     api.call('botAsk', { id: b.id, text: sent.text, images: sent.images.map(i => i.path), queue: true }).catch(e => {
-      if (d?.chat.at(-1)?.text === e.message) return // it asked, and failed: the chat says so
+      if (!REFUSED.test(e.message)) return // it asked, and failed: the chat says so
       setErr(e.message)
       setText(sent.text)
       setImages(sent.images)
@@ -314,7 +316,7 @@ function NewBot({ onMade, first }: { onMade: (id: string) => void; first: boolea
         </label>
         <label>
           <span>Icon</span>
-          <input className="bot-emoji" value={icon} maxLength={8} placeholder="🤖" onChange={e => setIcon(e.target.value)} />
+          <input className="bot-emoji" value={icon} maxLength={16} placeholder="🤖" onChange={e => setIcon(e.target.value)} />
         </label>
         <label>
           <span>About</span>

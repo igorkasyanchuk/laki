@@ -605,6 +605,11 @@ export function Thumbs({ paths }: { paths: string[] }) {
 // removal, a run: ask.act) stays open until it's answered, so several are answered in any order
 export const openAsks = (chat?: AiMsg[]) => (last => new Set(chat?.flatMap((m, i) => (m.ask && (i > last || (m.ask.act && !m.ask.perm)) ? [m.ask.id] : []))))(chat ? chat.map(m => m.role).lastIndexOf('user') : -1)
 
+// a wake-up's events (its '- ' lines), not the quoted answers' own (inside a fence: shared/fence.ts, as long as it needs)
+const lakiLines = (text: string) => {
+  let fence = ''
+  return text.split('\n').filter(l => (fence ? (l === fence && (fence = ''), false) : (f => (f ? ((fence = f), false) : l.startsWith('- ')))(/^`{3,}/.exec(l)?.[0]))).map(l => l.slice(2).replace(/:$/, '')).join(' · ')
+}
 export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[]) => void }) {
   // several in one question (ask.act.items): a box each, all ticked; the text's first paragraph is the question (its
   // list, there for the model and the CLI, is drawn here as the boxes)
@@ -620,7 +625,7 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
     return (
       <details className="ai-laki">
         <summary>
-          <b>Laki</b> {m.text.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2).replace(/:$/, '')).join(' · ')}
+          <b>Laki</b> {lakiLines(m.text)}
         </summary>
         <Markdown src={m.text.split('\n').slice(1).join('\n')} chat />
       </details>

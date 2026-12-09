@@ -10,7 +10,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { move, readJson } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { AI_CONTEXT_MAX, type AiBackend, type AiMsg, aiOn, type Bot, type BotView, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, TAB_COLORS, type Workspace, wsShown } from '../shared/types.ts'
+import { AI_CONTEXT_MAX, type AiBackend, type AiMsg, aiOn, type Bot, type BotView, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, type Tab, TAB_COLORS, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { trashRoot } from './archive.ts'
 import { changed, checkEnds, checkHooks, findProject, findWs, log, prChanges, save, state, turnEnds, turnWaits } from './core.ts'
@@ -209,7 +209,7 @@ export function botsView(): BotView[] | undefined {
     const f = factOf(b.id)
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
-    const asks = f.msgs.slice(f.msgs.findLastIndex(m => m.role === 'user') + 1).some(m => !!m.ask && m.ask.picked === undefined)
+    const asks = asksYou(b.id)
     return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }) }
   })
 }
@@ -226,12 +226,15 @@ let wake: BotWake | undefined
 const pending = new Map<string, { ws: string; text: string }[]>() // bot id → its events, oldest first
 const lasts = new Map<string, string | undefined>() // a tab's last answer, held while its Done check runs
 const capSaid = new Map<string, string>() // bot id → the day it said its spend a day is reached
+const refusedSaid = new Map<string, string>() // bot id → the refusal it said last (no key…), once till one goes
 // a workspace it started and still follows (the bot there, on)
 function followed(id?: string) {
   const ws = state.workspaces.find(w => w.id === id && !w.archived)
   const b = ws?.fromBot && !ws.fromBot.stopped ? state.bots?.find(x => x.id === ws.fromBot!.id) : undefined
   return ws && b && !b.off ? { ws, b } : undefined
 }
+// a tab by its agent (claude, codex, a preset's name): its own name its title can change (an agent's words, never in Laki's)
+const agentOf = (tab: Tab) => (tab.kind === 'agent' && tab.preset) || 'its agent'
 const where = (ws: Workspace) => `${wsShown(ws)} (${state.projects.find(p => p.id === ws.project)?.name ?? ws.project})`
 function event(wsId: string | undefined, what: string, quoted?: string) {
   const f = followed(wsId)
@@ -248,23 +251,32 @@ export function botsWire(w: BotWake) {
   wake = w
   turnEnds.add((tab, o) => {
     if (!followed(tab.workspace)) return
-    if (checkHooks.will?.(tab)) return void lasts.set(tab.id, o.last) // its Done check tells (checkEnds)
-    event(tab.workspace, `${tab.name} ${o.limit ? 'hit its usage limit' : o.failed ? 'stopped on an error' : 'ended its turn'}${o.last ? '. Its last answer:' : ''}`, o.last)
+    if (!o.limit && !o.failed && checkHooks.will?.(tab)) return void lasts.set(tab.id, o.last) // its Done check tells (checkEnds): it runs on a clean end only
+    event(tab.workspace, `${agentOf(tab)} ${o.limit ? 'hit its usage limit' : o.failed ? 'stopped on an error' : 'ended its turn'}${o.last ? '. Its last answer:' : ''}`, o.last)
   })
-  turnWaits.add((tab, o) => event(tab.workspace, `${tab.name} asks the user (its tab waits):`, [o.question, ...o.options.map(x => `${x.n}. ${x.label}`)].join('\n')))
-  checkEnds.add((ws, tab, status, text) => {
-    const last = lasts.get(tab.id)
-    lasts.delete(tab.id)
-    const said = status === 'skipped' ? `${tab.name} ended its turn` : status === 'passed' ? `${tab.name} ended its turn and its Done check passed` : status === 'failed' ? `${tab.name}'s Done check failed (the agent works on it): ${text}` : `${tab.name}'s Done check failed again and is over to the user: ${text}`
-    event(ws.id, `${said}${last ? '. Its last answer:' : ''}`, last)
-  })
+  turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, [o.question, ...o.options.map(x => `${x.n}. ${x.label}`)].join('\n')))
+  // a tick later: a check said at once (settingUp) is said inside verify's turnEnds listener, before this one's lasts
+  checkEnds.add((ws, tab, status, text) =>
+    setImmediate(() => {
+      const last = lasts.get(tab.id)
+      lasts.delete(tab.id)
+      const a = agentOf(tab)
+      const out = status === 'failed' || status === 'over' ? text.trim() : ''
+      const said = status === 'skipped' ? `${a} ended its turn` : status === 'passed' ? `${a} ended its turn and its Done check passed` : status === 'failed' ? `${a}'s Done check failed (the agent works on it)` : `${a}'s Done check failed again and is over to the user`
+      const q = [out && `Check: ${out}`, last && `Answer: ${last}`].filter(Boolean).join('\n\n')
+      event(ws.id, `${said}${q ? `. Its ${out ? 'check output' : ''}${out && last ? ' and ' : ''}${last ? 'last answer' : ''}:` : ''}`, q)
+    }),
+  )
   prChanges.add((ws, ev, pr, extra) => {
     const n = `PR #${pr.number}`
     const names = (k: string) => (Array.isArray(extra[k]) ? (extra[k] as { name?: string }[]).map(x => x.name ?? x).join(', ') : '')
-    const what = { 'pr.opened': `${n} opened`, 'pr.checks.failed': `${n}'s checks failed: ${names('failing')}`, 'pr.checks.passed': `${n}'s checks passed`, 'pr.review': `${n}'s review: ${[names('approved') && `approved by ${names('approved')}`, names('changes') && `changes asked by ${names('changes')}`].filter(Boolean).join('; ') || 'changed'}`, 'pr.merged': `${n} merged`, 'pr.closed': `${n} closed` }[ev]
+    if (ev === 'pr.checks.failed') return event(ws.id, `${n}'s checks failed:`, names('failing')) // its CI's names: the repo's, quoted
+    const what = { 'pr.opened': `${n} opened`, 'pr.checks.passed': `${n}'s checks passed`, 'pr.review': `${n}'s review: ${[names('approved') && `approved by ${names('approved')}`, names('changes') && `changes asked by ${names('changes')}`].filter(Boolean).join('; ') || 'changed'}`, 'pr.merged': `${n} merged`, 'pr.closed': `${n} closed` }[ev]
     if (what) event(ws.id, what)
   })
 }
+// a question of its in its chat not answered: a message from Laki now would pass it by (its buttons grey)
+const asksYou = (id: string) => (m => m.slice(m.findLastIndex(x => x.role === 'user') + 1).some(x => !!x.ask && x.ask.picked === undefined))(factOf(id).msgs)
 // each bot with events whose chat is free (an ask's end calls it, ai.ts): one message from Laki; past its spend a day,
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
 export function botsWake() {
@@ -276,7 +288,7 @@ export function botsWake() {
       pending.delete(id)
       continue
     }
-    if (wake.busy(chat) || wake.full()) continue // its own end, or another chat's, calls this again
+    if (wake.busy(chat) || wake.full() || asksYou(id)) continue // its own end, or another chat's (your answer's too), calls this again
     try {
       botMay(b)
     } catch (e) {
@@ -303,11 +315,19 @@ export function botsWake() {
     const text = `[Laki] What happened in the workspaces you started. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}`
     wake.ask(chat, text).then(
       r => {
+        refusedSaid.delete(id)
         if (!/^\s*Done:/i.test(r.text ?? '')) return
         for (const ws of new Set(go.map(e => e.ws))) (fb => fb && (fb.stopped = true))(state.workspaces.find(w => w.id === ws)?.fromBot)
         save()
       },
-      e => log(`bot ${b.name}: wake-up: ${(e as Error).message}`),
+      e => {
+        const msg = (e as Error).message
+        log(`bot ${b.name}: wake-up: ${msg}`)
+        if (factOf(id).msgs.findLast(m => m.role === 'user')?.text === text) return // it asked, and failed: its chat says so
+        for (const ws of new Set(go.map(x => x.ws))) (fb => fb?.wakes && fb.wakes--)(state.workspaces.find(w => w.id === ws)?.fromBot) // refused before it asked (no key…): no wake spent
+        save()
+        if (refusedSaid.get(id) !== msg) refusedSaid.set(id, msg), wake?.say(chat, `I can't look at my workspaces: ${msg}`)
+      },
     )
   }
 }
