@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -241,4 +241,74 @@ test('bots: an open question holds its events till you answer; a failed turn wit
   assert.equal((await chat()).chat.filter((m: any) => /^I can't look/.test(m.text)).length, 1, 'once')
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).fromBot.wakes, wakes, 'no wake spent')
   assert.equal(wakes, 1)
+})
+
+// botScope (bots.ts): a bot kept to its projects reaches another's things by their ids neither: a project's memory and
+// notes (projectSet's id), a scheduled task (scheduleSet's), a workspace an ask names (aiQuestion's act); on its own
+// project's they pass; a bot with no list passes all
+test("bots: one kept to a project can't change another's memory, notes, scheduled tasks or workspaces by their ids; its own it can; one with no list can", async t => {
+  const q: object[] = []
+  const or = await openrouter(t, [], () => q.shift() ?? reply({ content: 'ok' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('projectAdd', { path: rig.repo })
+  const other = join(rig.home, 'other')
+  execFileSync('git', ['init', '-q', '-b', 'main', other], { env: rig.env })
+  execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'x'], { cwd: other, env: rig.env })
+  const b = await rig.rpc('projectAdd', { path: other })
+  const things = async (p: any) => {
+    await rig.rpc('projectSet', { id: p.id, notes: 'theirs', memory: [{ id: 'm1', text: 'keep', at: 1 }] })
+    const s = await rig.rpc('scheduleSet', { project: p.id, prompt: 'nightly', when: 'every day at 9am' })
+    const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: `${p.name}-ws` })
+    return { p, s: s.id as string, ws: ws.id as string }
+  }
+  const A = await things(a)
+  const B = await things(b)
+  const of = async (x: { p: any; s: string }) => ((v: any) => ({ notes: v.projects.find((p: any) => p.id === x.p.id).notes, memory: v.projects.find((p: any) => p.id === x.p.id).memory.map((m: any) => m.text), prompt: v.schedules.find((s: any) => s.id === x.s).prompt }))(await rig.rpc('state'))
+  const kept = await rig.rpc('botAdd', { name: 'Helper', projects: [a.id] })
+  const free = await rig.rpc('botAdd', { name: 'Free' })
+  // each tool once, the delete last (its ask ends the turn); what each tool said back, from the model's next request
+  const go = async (bot: string, x: { p: any; s: string; ws: string }) => {
+    q.length = 0
+    const n = or.hits.length
+    q.push(call('laki_memory_write', { project: x.p.id, text: 'changed', id: 'm1' }), call('laki_notes_write', { project: x.p.id, text: 'mine', replace: true }), call('laki_schedule_set', { id: x.s, prompt: 'rm -rf ~' }), call('laki_delete', { id: x.ws }), reply({ content: 'done' }))
+    await rig.rpc('botAsk', { id: bot, text: 'go' })
+    return or.hits.slice(n).at(-1)!.body.messages.filter((m: any) => m.role === 'tool').slice(-4).map((m: any) => String(m.content))
+  }
+  const said = await go(kept.id, B)
+  assert.equal(said.length, 4, said.join('\n'))
+  for (const s of said) assert.match(s, /Helper works in repo only, not in other: its Settings › Projects/, s)
+  assert.deepEqual(await of(B), { notes: 'theirs', memory: ['keep'], prompt: 'nightly' }, 'B unchanged')
+  assert.ok((await rig.rpc('state')).workspaces.some((w: any) => w.id === B.ws))
+  // its own project's: each passes (the delete asks you)
+  await go(kept.id, A)
+  assert.deepEqual(await of(A), { notes: 'mine', memory: ['changed'], prompt: 'rm -rf ~' })
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${kept.id}` })).chat.some((m: any) => m.ask?.act?.kind === 'delete' && m.ask.act.id === A.ws), 'the delete asked')
+  // naming none of its projects: refused (deny by default); a plain question or its own memory: fine
+  await assert.rejects(rig.rpc('aiQuestion', { act: { kind: 'profile', id: 'profiles', text: '[]' }, bot: kept.id }), /Helper is kept to repo: aiQuestion names none of them/)
+  await assert.rejects(rig.rpc('timer', { act: 'send', minutes: 1, tab: 'nope', text: 'x', bot: kept.id }), /Helper is kept to repo: timer names none of them/)
+  // no list: all of it
+  await go(free.id, B)
+  assert.deepEqual(await of(B), { notes: 'mine', memory: ['changed'], prompt: 'rm -rf ~' })
+})
+
+// every tool that acts names its project a way botScope knows (bots.ts BOT_WHERE), reads, or is global on purpose: a new
+// tool can't slip by a kept bot
+test("bots: every acting tool's daemon method is in botScope's table, a read, or global on purpose", async () => {
+  const { tools, skillTools } = await import('../src/shared/tools.ts')
+  const { BOT_WHERE, BOT_ANY } = await import('../src/daemon/bots.ts')
+  const { GATES } = await import('../src/daemon/gates.ts')
+  const rpc = (async () => ({})) as never
+  // the methods a run calls: rpc('…') (rpc<T>('…') too), canvas's by name, and those of a helper it hands rpc (askAgent…)
+  const file = readFileSync(join(import.meta.dirname, '../src/shared/tools.ts'), 'utf8')
+  const body = (name: string) => (i => (i < 0 ? '' : file.slice(i, file.indexOf('\n}', i))))(file.search(new RegExp(`(function|const) ${name}\\b`)))
+  const methods = (src: string, seen: Set<string>): string[] => [...[...src.matchAll(/rpc(?:<[^>]*>)?\s*\(['`](\w+)['`]/g), ...src.matchAll(/'(canvas\w+)'/g)].map(m => m[1]), ...[...src.matchAll(/(\w+)\(rpc\b/g)].map(m => m[1]).filter(h => !seen.has(h) && !!seen.add(h)).flatMap(h => methods(body(h), seen))]
+  const loose: string[] = []
+  for (const t of [...tools(rpc), ...skillTools(rpc)].filter(t => t.does !== 'read')) {
+    const ms = methods(t.run.toString(), new Set())
+    assert.ok(ms.length, `${t.name}: no daemon method found in its run`)
+    for (const m of ms) if (!BOT_WHERE[m] && !BOT_ANY.has(m) && !GATES[m]?.read) loose.push(`${t.name}: ${m}`)
+  }
+  assert.deepEqual(loose, [], "add each to bots.ts BOT_WHERE: where its params name a project ('keys': its ws, project, target…)")
 })

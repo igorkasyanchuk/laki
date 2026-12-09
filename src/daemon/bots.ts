@@ -15,6 +15,7 @@ import { fenced, untrusted } from '../shared/fence.ts'
 import { trashRoot } from './archive.ts'
 import { changed, checkEnds, checkHooks, findProject, findWs, log, prChanges, save, state, turnEnds, turnWaits } from './core.ts'
 import { dir } from './dir.ts'
+import { GATES } from './gates.ts'
 
 const BOT_CHAT = /^bot:([a-z0-9]{1,16})$/
 export const botChat = (id: string) => `bot:${id}`
@@ -128,9 +129,44 @@ export function botRm(o: { id: string }) {
   return done({ removed: b.id })
 }
 
-// a bot's tool call (its params' bot, main.ts): refused when it names a project, workspace or tab outside the bot's
-// projects. ponytail: what it reads (laki_state, a list) isn't cut down to them, only what it acts on
-export function botScope(p: Record<string, unknown>) {
+// a bot's tool call (its params' bot, main.ts), for a bot with Settings › Projects: refused when it names a project,
+// workspace, tab, schedule, reminder or to-do outside them, and (deny by default) when it acts and names none of them,
+// unless it reads (GATES' read) or is global on purpose (BOT_GLOBAL). Where a method names its project: its top-level
+// keys (KEYS; ids and lists, each item, an object's own keys too; id as a workspace, else a tab), or BOT_WHERE's way when
+// its id is a project's, a schedule's, a reminder's, or an ask's act holds it. test/bots.test.ts holds every tool that
+// acts (tools(), skillTools()) to BOT_WHERE. ponytail: what it reads (laki_state, a list) isn't cut down to them
+type At = { ws: (ref: unknown) => boolean; tab: (ref: unknown) => boolean; project: (ref: unknown) => void; schedule: (id: unknown) => void; reminder: (id: unknown) => void; todo: (id: unknown) => void; keys: (o: unknown) => void }
+type Where = 'keys' | ((p: Record<string, unknown>, at: At) => void)
+const each = (v: unknown, f: (x: unknown) => unknown) => (Array.isArray(v) ? v : [v]).forEach(x => typeof x === 'string' && x && f(x))
+const noId = (p: Record<string, unknown>) => (({ id: _, ids: __, ...rest }) => rest)(p)
+// an ask's act (aiQuestion: Yes / No on a removal, a command, an archive): its id by its kind, its ids and items, its project
+const actOf = (a: unknown, at: At) => {
+  if (!a || typeof a !== 'object') return
+  const x = a as { kind?: unknown; id?: unknown; ids?: unknown; items?: unknown; project?: unknown }
+  const one = ({ schedule: at.schedule, tab: at.tab, run: at.tab, todo: at.todo, archive: at.ws, delete: at.ws } as Record<string, (r: unknown) => unknown>)[String(x.kind)]
+  if (one) each([x.id, ...(Array.isArray(x.ids) ? x.ids : []), ...(Array.isArray(x.items) ? x.items.map(i => (i as { id?: unknown })?.id) : [])], one)
+  at.project(x.project) // a memory item's
+}
+export const BOT_WHERE: Record<string, Where> = {
+  projectSet: (p, at) => (at.project(p.id), at.keys(noId(p))), // laki_notes_write, laki_memory_write
+  scheduleSet: (p, at) => (each(p.id, at.schedule), at.keys(noId(p))),
+  scheduleSkip: (p, at) => each(p.id, at.schedule),
+  reminderSet: (p, at) => each(p.id, at.reminder),
+  reminderRm: (p, at) => each(p.id, at.reminder),
+  aiQuestion: (p, at) => actOf(p.act, at),
+  aiPermission: () => {}, // Laki AI's backend asking about a tool: the tool's own call is checked as it runs
+  ...Object.fromEntries(
+    ['wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowSave', 'flowStart', 'suggest', 'widgetEmit', 'canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, 'keys'] as const),
+  ),
+  // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
+  ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall'].map(m => [m, 'keys'] as const)),
+}
+// what a kept bot may do naming no project: its own memory, a card or notice to you, a plain question, a reminder or
+// timer of no workspace
+export const BOT_ANY = new Set(['botRemember', 'alertShow', 'noticeShow'])
+const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
+  BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
+export function botScope(method: string, p: Record<string, unknown>) {
   const b = findBot(p.bot)
   if (!b.projects?.length) return
   const got = new Set<string>()
@@ -142,17 +178,38 @@ export function botScope(p: Record<string, unknown>) {
     }
   }
   const tab = (ref: unknown) => (t => !!t && (ws(t.workspace), true))(state.tabs.find(t => t.id === ref))
-  const str = (k: string) => (typeof p[k] === 'string' && p[k] ? p[k] : undefined)
-  if (str('project') && str('project') !== '.')
-    try {
-      got.add(findProject(str('project')!).id)
-    } catch {} // the handler's own error
-  for (const k of ['ws', 'workspace', 'on']) if (str(k)) ws(str(k))
-  for (const k of ['target', 'tab']) if (str(k)) void (tab(str(k)) || ws(str(k)))
-  if (str('id')) void (ws(str('id')) || tab(str('id')))
-  const out = [...got].filter(x => !b.projects!.includes(x))
+  const project = (ref: unknown) => {
+    if (typeof ref === 'string' && ref && ref !== '.')
+      try {
+        got.add(findProject(ref).id)
+      } catch {} // the handler's own error
+  }
+  const target = (ref: unknown) => tab(ref) || ws(ref) || (typeof ref === 'string' && ref.includes('/') && (tab(ref.split('/')[1]) || ws(ref.split('/')[0]))) // <ws>/<tab>
+  const keys = (o: unknown, depth = 0): void => {
+    if (!o || typeof o !== 'object' || depth > 2) return
+    const r = o as Record<string, unknown>
+    each(r.project, project)
+    for (const k of ['ws', 'workspace', 'on', 'workspaces']) each(r[k], ws)
+    for (const k of ['target', 'targets', 'tab', 'tabs', 'refs']) each(r[k], target)
+    for (const k of ['id', 'ids']) each(r[k], x => ws(x) || tab(x))
+    for (const v of Object.values(r)) if (Array.isArray(v)) v.forEach(x => keys(x, depth + 1)) // presets: [{ ws }], items: [{ id }]
+  }
+  const at: At = {
+    ws,
+    tab,
+    project,
+    keys,
+    schedule: id => (x => x && (got.add(x.project), x.ws && ws(x.ws)))(state.schedules?.find(x => x.id === id)),
+    reminder: id => (x => x && (x.project && project(x.project), x.ws && ws(x.ws)))(state.reminders?.find(x => x.id === id)),
+    todo: id => (x => x && got.add(x.project))(state.todos?.find(x => x.id === id)),
+  }
+  const where = BOT_WHERE[method] ?? 'keys'
+  if (where === 'keys') keys(p)
+  else where(p, at)
   const names = (ids: string[]) => ids.map(x => state.projects.find(p => p.id === x)?.name ?? x).join(', ')
+  const out = [...got].filter(x => !b.projects!.includes(x))
   if (out.length) throw new Error(`${b.name} works in ${names(b.projects)} only, not in ${names(out)}: its Settings › Projects`)
+  if (!got.size && !GATES[method]?.read && !BOT_GLOBAL(method, p)) throw new Error(`${b.name} is kept to ${names(b.projects)}: ${method} names none of them`)
 }
 // laki_bot_remember (its chat's tool, call() gives the bot): a line of its own memory, auto (the user's are the Settings
 // tab's); MEMORY_MAX of them, the oldest auto one goes. ponytail: no compaction (memory.ts' is a project's: its repo's

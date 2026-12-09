@@ -188,8 +188,10 @@ Only the Mac calls Telegram (one long poll to `api.telegram.org`); no port opens
 ### Bots
 
 A bot (Labs) is a Laki AI chat with a name: it has Laki AI's tools and acts with them unattended once you give it a
-task. Its *Projects* keep what it acts on there: a call that names a project, workspace or tab outside them is refused
-by the daemon, not the prompt. What it reads (the state, lists) isn't cut down. Only you make, change, ask or delete
+task. Its *Projects* keep what it acts on there: a call that names a project, workspace, tab, scheduled task, reminder
+or to-do outside them (by any of its ids, an ask's too) is refused by the daemon, not the prompt, and so is one that acts
+and names none of them (an extension, an app, a secret), but for a plain question, a card to you, a reminder of no
+workspace and its own memory. What it reads (the state, lists) isn't cut down. Only you make, change, ask or delete
 a bot (no agent, trusted client or Telegram; from a phone at the AI page's level). Its *Spend a day* stops its asks once
 reached; codex exec reports no cost, so it isn't counted there. The CLI backends run in its own folder
 (`<data>/bots/<id>`, 0700), not a project's. Unasked, it acts only when something happens in a workspace it

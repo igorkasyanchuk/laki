@@ -7,6 +7,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - Safer: making a workspace's worktree runs none of the repo's git hooks, an SSH workspace's file preview no longer reads through a link out of the workspace, and a workflow's webhook never reaches this Mac or your network by a name
 - Recording mode hides a private project's specs and brainstorms, and the kept artifacts of its deleted workspaces; an agent reads and writes its own project's specs only
+- Bots (Labs): one kept to its projects can no longer change another project's notes, memory, scheduled tasks or workspaces by their ids, nor act where it names none of them
 - `laki mcp`: a tool of a group not opened yet says to call `laki_more` with its group first, as it isn't listed
 - A brainstorm's prototype pages no longer load fonts from Google: nothing on the web is reached when you open one
 

@@ -38,10 +38,17 @@ their gates keep an agent to its own chat.
 
 **Its tools carry its id** (`shared/tools.ts` `aiRpc`): every call from a `bot:` chat gets `bot: <id>`, through
 OpenRouter's loop and through `laki mcp` (`LAKI_AI_CHAT`) alike. `main.ts` `call` takes it off before the handler: an
-agent's or a trusted client's is dropped (none of theirs to claim); else `botScope` refuses a call that names a project,
-workspace or tab (`project`, `ws`, `workspace`, `on`, `target`, `tab`, `id`) outside the bot's projects (*Helper works in
-web only, not in api: its Settings › Projects*), and a `wsNew` or `wsFan` it made gets `Workspace.fromBot { id, name }`
-(`botMade`). `ponytail:` what it reads (`laki_state`, lists) isn't cut down to its projects, only what it acts on.
+agent's or a trusted client's is dropped (none of theirs to claim); else `botScope(method, params)` finds what the call
+names: its keys (`project`, `ws`, `workspace`, `on`, `workspaces`, `target`, `targets`, `tab`, `tabs`, `refs`; `id` and `ids`
+as a workspace, else a tab; `<ws>/<tab>`; each item of a list, an object's own keys too), or `BOT_WHERE`'s way for a method
+whose id is something else (`projectSet`: a project, laki_notes_write and laki_memory_write; `scheduleSet`,
+`scheduleSkip`: the task's project and workspace; `reminderSet`, `reminderRm`: the reminder's; `aiQuestion`: its act's id by
+kind, its ids and items, its project). One outside the bot's projects: *Helper works in web only, not in api: its Settings ›
+Projects*. None found, for a method not `read` in GATES: *Helper is kept to web: timer names none of them*, unless it's
+global on purpose (`BOT_ANY`: its memory, a card or notice to you; a plain `aiQuestion`; a reminder or timer of no
+workspace). A bot with no projects: as before. `test/bots.test.ts` reads every acting tool's run (and the helpers it
+hands rpc) and fails on a method that is in none of `BOT_WHERE`, `BOT_ANY` or GATES' reads. A `wsNew` or `wsFan` it made
+gets `Workspace.fromBot { id, name }` (`botMade`). `ponytail:` what it reads (`laki_state`, lists) isn't cut down to its projects, only what it acts on.
 
 **Following the work** (`bots.ts` `botsWire`, wired by main.ts once every module is loaded with ai.ts' `aiWake`):
 core's hooks for the moments a workspace changes: `turnEnds` (a turn's end, a usage limit, an error; a clean end with a Done

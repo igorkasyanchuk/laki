@@ -1964,7 +1964,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     // or a client's bot is dropped (none of theirs to claim)
     const bot = params && typeof params === 'object' && typeof params.bot === 'string' && !client && !core.agentCaller(params.from) ? (params.bot as string) : undefined
     if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
-    if (bot) botsMod.botScope({ ...params, bot })
+    if (bot) botsMod.botScope(method, { ...params, bot })
     if (method === 'botRemember') params = { ...params, bot } // its own memory: the bot whose chat calls (none: refused)
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")
     params = ticketNo(method, params)
