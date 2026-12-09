@@ -132,6 +132,19 @@ test("#5: a shared MCP server's Sandbox (macOS): it reads no file in Laki's data
   await until(() => !readdirSync(join(rig.data, 'run')).some(f => f.endsWith('.sb')), 'its profile file removed as it ended')
 })
 
+test('a shared MCP server added on a Mac with sandbox-exec is sandboxed unless turned off; one shared before keeps its setting', async t => {
+  const rig = await world(t)
+  const set = (o: object) => rig.rpc('settingsSet', { mcp: [{ name: 'boxed', command: process.execPath, args: ['-e', ''], shared: true, ...o }] })
+  const box = async () => (await rig.rpc('state')).settings.mcp[0].sandbox
+  await set({})
+  assert.equal(await box(), process.platform === 'darwin' ? true : undefined, 'new: on (a Mac)')
+  await set({ sandbox: false })
+  assert.equal(await box(), false, 'turned off: stays off')
+  await set({})
+  assert.equal(await box(), undefined, 'shared before, nothing said: as it was saved (Settings says Not sandboxed)')
+  await rig.rpc('settingsSet', { mcp: [] })
+})
+
 // a stdio MCP server that answers initialize, then on a call says a lot on stderr (a secret in it, its last line not
 // ended) and exits 3
 const LOUD = `let buf = ''

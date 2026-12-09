@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Workflows (Labs): an agent step's timeout starts when its prompt is typed in, not while it waits behind your message; a workflow's last events stay after a restart
 - An agent mid-turn when Laki restarts reads as working after it, so what you send still waits for its turn to end
 - Bots (Labs): a bot's Work tab lists the workspaces it started, each with its status, PR and wake-ups, and Stop following or Follow again; after a restart a bot hears where its workspaces stand
+- A shared MCP server you add on a Mac runs in macOS's sandbox by default (*Sandbox it* turns it off); one shared before says *Not sandboxed*
 - A tab started while the Keychain was locked says *Secrets unlocked · Restart* once it unlocks, and a shared MCP server restarts with its secrets on its own
 - Bots (Labs): a scheduled task can ask a bot at its times, and a task's run can report to a bot (`laki schedule add --bot`)
 

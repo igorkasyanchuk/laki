@@ -1621,7 +1621,7 @@ export function projectSet(ref: string, o: { keepRunning?: boolean; muted?: bool
       actions: actionsOk(o.config.actions),
       templates: templatesOk(o.config.templates),
       env: Object.keys(env).length ? env : undefined,
-      mcp: (m => (setTimeout(() => mcpShareStop(), 0), m))(mcpOk(o.config.mcp, p.config?.mcp, MASK, ENV_KEY)), // its MCP servers (shared/mcp.ts): main.ts refuses them to agents and remote access; #5: a shared one changed: its process stops
+      mcp: (m => (setTimeout(() => mcpShareStop(), 0), m))(mcpOk(o.config.mcp, p.config?.mcp, MASK, ENV_KEY, !!sandboxBin())), // its MCP servers (shared/mcp.ts): main.ts refuses them to agents and remote access; #5: a shared one changed: its process stops
       worktrees: typeof o.config.worktrees === 'string' && o.config.worktrees.trim() ? o.config.worktrees.trim().slice(0, 1000) : undefined,
       submodules: o.config.submodules === false ? false : undefined, // its new worktrees' submodules checked out (subsInit): on unless false
       branchPrefix: typeof o.config.branchPrefix === 'string' && o.config.branchPrefix.trim() ? o.config.branchPrefix.trim().slice(0, 60) : undefined, // as typed; one git wouldn't take: Settings' (branchPrefix)
@@ -2691,7 +2691,7 @@ export function settingsSet(o: Settings, own = false) {
   for (const [k, lo, hi] of [['pushAfter', 10, 3600], ['pushIdle', 30, 3600]] as const) if (o[k] !== undefined && !(Number.isInteger(o[k]) && o[k]! >= lo && o[k]! <= hi)) throw new Error(`${k}: whole seconds, ${lo} to ${hi}`)
   if ('backupEvery' in o && o.backupEvery !== undefined && o.backupEvery !== 'off' && o.backupEvery !== 'weekly') throw new Error(`Back up: weekly or off, not ${JSON.stringify(o.backupEvery)}`)
   if ('backupDir' in o && o.backupDir !== undefined) o = { ...o, backupDir: (d => { if (d && !(d.startsWith('/') || d === '~' || d.startsWith('~/'))) throw new Error("Back up into: a folder's full path (~ is home)"); return d || undefined })(String(o.backupDir).trim()) }
-  if ('mcp' in o) o = { ...o, mcp: mcpOk(o.mcp, state.settings?.mcp, MASK, ENV_KEY) } // #6: every project's MCP servers (a value sent back masked: the one kept)
+  if ('mcp' in o) o = { ...o, mcp: mcpOk(o.mcp, state.settings?.mcp, MASK, ENV_KEY, !!sandboxBin()) } // #6: every project's MCP servers (a value sent back masked: the one kept)
   if ('mcp' in o) setTimeout(() => mcpShareStop(), 0) // #5: a shared one no longer shared, or changed: its process stops
   if (o.whenDone != null && o.whenDone !== 'off' && !Object.hasOwn(WHEN_DONE_CMD, o.whenDone)) throw new Error(`When everything is done: sleep, lock, shutdown or off, not ${JSON.stringify(o.whenDone)}`)
   const dirs = (s?: Settings) => JSON.stringify([s?.widgetDirs ?? [], s?.widgetDev ?? [], s?.widgetDevAgent ?? []])

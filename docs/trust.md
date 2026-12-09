@@ -21,6 +21,9 @@ checked against it by `test/trust.test.ts`), how to check the build you run, and
 
 Laki never writes `~/.claude/settings.json`, `~/.codex/*` or `~/.pi`: agents get Laki's settings through command-line flags (Pi's extension too: `-e`, a file in Laki's data folder).
 The daemon listens on 127.0.0.1 only, behind its token and an Origin check ([SECURITY.md](../SECURITY.md)).
+On a Mac, an MCP server you share between agents (*One process for every agent*) runs in macOS's sandbox by default: it
+can't read `~/.ssh`, `~/.aws`, the Keychains, other agents' settings or Laki's data folder. Turn its *Sandbox it* off for one
+that signs in with those; one shared before this default says *Not sandboxed*.
 
 ## Every network destination
 

@@ -13,7 +13,8 @@ the daemon's and answered `application/json` (`mcp-session-id: laki-<tab>`), an 
 (`event: message`, one JSON-RPC message per `data:`), the server's `notifications/progress` for it (sent on with a token of
 the daemon's, `laki-<n>`, the agent's put back) and its `notifications/message` while it runs (only while it's the one such call running: a log line names
 no call, and could be another agent's), then the answer, and the stream ends (`test/mcp-share.test.ts`). The
-server's own requests are refused (-32601), its other notifications dropped (`tools/list_changed` logged). `sandbox` (a shared one's, macOS): its process
+server's own requests are refused (-32601), its other notifications dropped (`tools/list_changed` logged). `sandbox` (a shared one's, macOS; on for one made shared on a Mac with sandbox-exec and no `sandbox` sent, mcpOk's
+`boxNew`; `false` is the opt-out; unset, shared before that default: off, Settings' *Not sandboxed*): its process
 under `sandbox-exec` with shared/wrap.ts' `mcpProfile` (no read of `SECRET_HOME`, other agents' settings or a file in
 the data folder, no unix socket there), so a wrapped agent can't reach those through it; the profile, its paths
 written in, goes in `<data>/run/mcp-<hex>.sb` (0600) and `sandbox-exec -f` reads it, never `-p`/`-D` in argv (which

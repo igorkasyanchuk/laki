@@ -187,7 +187,7 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
               <textarea className="mono" rows={2} value={(s.args ?? []).join('\n')} aria-label="Arguments" placeholder="Arguments, one per line" spellCheck={false} onChange={e => set(i, { args: e.target.value.split('\n') })} />
               <EnvField value={s.env} placeholder="Its env: KEY=value, one per line (shown as •••• once saved)" onChange={env => set(i, { env })} />
               {/* #5: one process for every agent (daemon/mcpShare.ts), over HTTP on the daemon */}
-              <Switch className="switch-row" on={!!s.shared} onChange={on => set(i, { shared: on || undefined })}>
+              <Switch className="switch-row" on={!!s.shared} onChange={on => set(i, { shared: on || undefined, ...(on && s.sandbox === undefined && navigator.platform.startsWith('Mac') && { sandbox: true }) })}>
                 <Says title="One process for every agent" hint="Laki starts it once and every agent talks to it, instead of each agent starting its own copy: less memory and CPU with many agents. Off by default: a server that keeps state per session (a browser with its tabs, a login) may not suit sharing" />
               </Switch>
               {s.shared && logs && list.some(x => x.name === s.name && x.shared) && (
@@ -209,8 +209,9 @@ export function McpServers({ list = [], profiles, onChange, title = 'MCP servers
                 (l => (typeof l === 'string' ? <p className="err small">{l}</p> : <pre className="mono small mcp-logs">{l.lines.length ? l.lines.join('\n') : l.running ? 'Running; nothing on stderr yet' : 'Not started yet: it starts at an agent\'s first call'}</pre>))(shown[s.name])
               )}
               {s.shared && navigator.platform.startsWith('Mac') && (
-                <Switch className="switch-row" on={!!s.sandbox} onChange={on => set(i, { sandbox: on || undefined })}>
-                  <Says title="Sandbox it" hint="Its one process runs in macOS's sandbox: it can't read your keys and tokens (~/.ssh, ~/.aws, ~/.config/gh, the Keychains), other agents' settings or Laki's own data, so a sandboxed agent can't reach them through it. Off by default: a server that signs in with one of those (gh's) needs it off" />
+                <Switch className="switch-row" on={!!s.sandbox} onChange={on => set(i, { sandbox: on })}>
+                  <Says title="Sandbox it" hint="Its one process runs in macOS's sandbox: it can't read your keys and tokens (~/.ssh, ~/.aws, ~/.config/gh, the Keychains), other agents' settings or Laki's own data, so a sandboxed agent can't reach them through it. On for a new one: a server that signs in with one of those (gh's) needs it off" />
+                  {s.sandbox === undefined && list.some(x => x.name === s.name && x.shared) && <span className="tag warn" data-tip="Shared before the sandbox was the default: turn it on unless it signs in with your keys">Not sandboxed</span>}
                 </Switch>
               )}
             </>

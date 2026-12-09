@@ -1598,6 +1598,14 @@ test("shared/mcp: TOML strings, codex's -c lines, a profile's servers, what proj
   assert.deepEqual(mcpOk([{ name: ' a ', command: ' x ', args: ['1'], env: { T: '•••', N: 'new' } }], [{ name: 'a', command: 'x', env: { T: 'real' } }], '•••', ENV), [{ name: 'a', command: 'x', args: ['1'], env: { T: 'real', N: 'new' } }])
   assert.deepEqual(mcpOk([{ name: 'renamed', command: 'x', env: { T: '•••' } }], [{ name: 'a', command: 'x', env: { T: 'real' } }], '•••', ENV), [{ name: 'renamed', command: 'x' }]) // a mask with nothing behind it: dropped
   assert.equal(mcpOk([], undefined, '•••', ENV), undefined)
+  // boxNew: a server made shared now gets the sandbox; one shared before keeps unset (Settings: Not sandboxed); false stays
+  const shd = (o: object = {}) => [{ name: 's', command: 'x', shared: true, ...o }]
+  assert.equal(mcpOk(shd(), undefined, '•••', ENV, true)![0].sandbox, true, 'new')
+  assert.equal(mcpOk(shd(), [{ name: 's', command: 'x' }], '•••', ENV, true)![0].sandbox, true, 'made shared now')
+  assert.equal(mcpOk(shd(), [{ name: 's', command: 'x', shared: true }], '•••', ENV, true)![0].sandbox, undefined, 'shared before')
+  assert.equal(mcpOk(shd({ sandbox: false }), undefined, '•••', ENV, true)![0].sandbox, false, 'opted out')
+  assert.equal(mcpOk(shd(), undefined, '•••', ENV, false)![0].sandbox, undefined, 'no sandbox-exec')
+  assert.equal(mcpOk([{ name: 's', command: 'x' }], undefined, '•••', ENV, true)![0].sandbox, undefined, 'not shared')
   for (const [bad, why] of [[[{ name: 'a', command: 'x' }, { name: 'a', command: 'y' }], /twice/], [[{ name: 'a', url: 'ftp://x' }], /http/], [[{ name: 'a', command: 'x', env: { 'BAD-NAME': '1' } }], /env/], [[{ name: 'x'.repeat(41), command: 'x' }], /name/], ['nope', /a list/]] as const) assert.throws(() => mcpOk(bad, undefined, '•••', ENV), why)
 })
 
