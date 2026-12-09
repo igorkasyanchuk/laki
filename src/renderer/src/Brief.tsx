@@ -2,7 +2,7 @@
 // shared with Specs' chunk; a spec's look: plans.css). Its title and the page, saved 600 ms after a change and as it
 // closes (briefSave: brief.json, README.md from its Markdown; a new one's folder made at its first save). Send to
 // <agent>: saved first, then briefMessage's two lines through send (queued while the agent works, as a typed message),
-// then briefSent; one sent before and changed since says Brief updated. ⋯: Copy path, Show in Artifacts, Delete. Esc
+// then briefSent, the page closed and the agent's tab shown; one sent before and changed since says Brief updated. ⋯: Copy path, Show in Artifacts, Delete. Esc
 // closes and keeps it
 import type { Call } from '../../shared/api'
 import type { BriefItem } from '../../shared/brief'
@@ -15,7 +15,7 @@ import { ask, Icon, IconButton, Page, useMenu } from './ui'
 import './plans.css'
 
 type Got = BriefItem & { blocks: unknown[]; path: string }
-export type BriefApi = { call: Call; copy: (text: string) => Promise<void>; toast: (text: string) => void; artifacts: () => void }
+export type BriefApi = { call: Call; copy: (text: string) => Promise<void>; toast: (text: string) => void; artifacts: () => void; sent: (tab: string) => void /* closes it, the agent's tab shown */ }
 
 const fileData = (f: File) =>
   new Promise<string>((done, fail) => {
@@ -82,6 +82,7 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
       const s = await b.call<BriefItem>('briefSent', { ws, id: at.current.id, tab: agent.id })
       sent.current = s.sent && { at: s.sent.at, changed: false }
       b.toast(r.queued ? `Sent to ${agent.name}: queued until it's free` : `Sent to ${agent.name}`)
+      b.sent(agent.id)
     } catch {
       // toasted by call
     } finally {

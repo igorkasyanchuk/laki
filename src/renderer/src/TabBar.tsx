@@ -1,7 +1,8 @@
 // The tab bar: the workspace's tabs (TabList: over the terminals, or a strip beside them, settings.tabsAt), the
 // buttons after them, and the Layout menu (layoutOf). App renders them with what appCtx.ts says they read.
 import { BRIEF } from '../../shared/brief'
-import { briefMenu, briefsHere, briefsLoad, useBriefs } from './briefs'
+import { briefDelete, briefMenu, briefsHere, briefsLoad, useBriefs } from './briefs'
+import type { BriefItem } from '../../shared/brief'
 import type { AppBase, AppCtx } from './appCtx'
 import { type RoleLayout, type SavedLayout, type Role, fillRoles, tabsOf, toRoles, LAYOUT_PRESETS, allAgents } from '../../shared/layout'
 import { type PanelTab, RunButton } from './SidePanel'
@@ -276,7 +277,7 @@ export function toolbarHere(app: AppCtx): ToolbarItem[] {
 // button hidden, or its group folded for room (collapseOf, from the right, whole), is an item in ⋯. A right click on
 // the bar's empty room: Customize toolbar… (the sheet, ToolbarSheet.tsx)
 export function TabBar({ app }: { app: AppCtx }) {
-  const { readSwitch, devRunning, devTab, editorName, editScripts, inReader, kh, kt, layoutMenu, live, narrow, openInItems, openMenu, ownWidgets, panelShown, panelTab, project, run, runMenu, selectTab, sendLater, setDialog, setRead, setReveal, setSharing, setSideOpen, setWsId, settings, sideOpen, tab, tabsAt, toggleFull, togglePanel, view, widgetApi, ws, wsMore } = app
+  const { call, readSwitch, devRunning, devTab, editorName, editScripts, inReader, kh, kt, layoutMenu, live, narrow, openInItems, openMenu, ownWidgets, panelShown, panelTab, project, run, runMenu, selectTab, sendLater, setDialog, setRead, setReveal, setSharing, setSideOpen, setWsId, settings, sideOpen, tab, tabsAt, toggleFull, togglePanel, view, widgetApi, ws, wsMore } = app
   const bar = useRef<HTMLDivElement>(null)
   const [barW, setBarW] = useState(0)
   const briefs = useBriefs(ws?.id, tab?.kind === 'agent' && briefsHere(view, ws)) // Brief's menu: the list as last read
@@ -300,6 +301,7 @@ export function TabBar({ app }: { app: AppCtx }) {
   const inBar = new Set(groups.filter(g => !folded.has(g.id)).flatMap(g => g.ids))
   const page = !ws || ws.browser !== undefined || project?.kind === 'shells'
   const later = () => sendLater(tab?.kind === 'agent' ? tab.id : undefined)
+  const briefRm = (b: BriefItem) => ws && briefDelete(ws.id, b, call)
   const briefGo = (id?: string) => ws && setDialog({ brief: { ws: ws.id, tab: tab?.id, ...(id ? { id } : { made: Date.now() }) } })
   // each built-in button: the bar's, and its ⋯ item when it isn't there (hidden or folded)
   const BTN: Record<string, { node: () => ReactNode; item?: () => MenuItem }> = {
@@ -313,8 +315,8 @@ export function TabBar({ app }: { app: AppCtx }) {
     ship: { node: () => <IconButton icon="ship" title="Ship: commit, push, open a PR" onClick={() => setDialog('ship')} />, item: () => ({ label: 'Ship: commit, push, open a PR', icon: 'ship', run: () => setDialog('ship') }) },
     timer: { node: () => <IconButton icon="timer" title={`${kt('Send a message later', 'later')}: to an agent or Laki AI`} keyId="later" onClick={later} />, item: () => ({ label: 'Send a message later…', icon: 'timer', hint: kh('later'), run: later }) },
     brief: {
-      node: () => <IconButton icon="fileText" title={`${BRIEF}: send this agent a page`} className="tb-brief" onClick={e => (ws && void briefsLoad(ws.id).catch(stale), openMenu(e, briefMenu(briefs, briefGo), 'right'))} />,
-      item: () => ({ label: BRIEF, icon: 'fileText', items: briefMenu(briefs, briefGo) }),
+      node: () => <IconButton icon="fileText" title={`${BRIEF}: send this agent a page`} className="tb-brief" onClick={e => (ws && void briefsLoad(ws.id).catch(stale), openMenu(e, briefMenu(briefs, briefGo, briefRm), 'right'))} />,
+      item: () => ({ label: BRIEF, icon: 'fileText', items: briefMenu(briefs, briefGo, briefRm) }),
     },
   }
   // an extension's top bar button hidden or folded: in ⋯ as a phone has them (wsMore adds them itself when narrow)

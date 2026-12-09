@@ -397,7 +397,7 @@ export function Pages({ app }: { app: AppCtx }) {
         briefsHere(view, view.workspaces.find(w => w.id === b.ws)) &&
         (t => (
           <Lazy title={BRIEF} onClose={() => setDialog(null)}>
-            <BriefPage key={`${b.ws}/${b.id ?? b.made ?? ''}`} ws={b.ws} id={b.id} agent={t && { id: t.id, name: t.name }} api={{ call, copy, toast, artifacts: () => void (app.gallery !== b.ws && app.toggleArtifacts()) }} onClose={() => setDialog(null)} />
+            <BriefPage key={`${b.ws}/${b.id ?? b.made ?? ''}`} ws={b.ws} id={b.id} agent={t && { id: t.id, name: t.name }} api={{ call, copy, toast, artifacts: () => void (app.gallery !== b.ws && app.toggleArtifacts()), sent: tab => (setDialog(null), selectTab(tab)) }} onClose={() => setDialog(null)} />
           </Lazy>
         ))(view.tabs.find(t => t.id === b.tab && t.kind === 'agent') ?? view.tabs.find(t => t.workspace === b.ws && t.kind === 'agent')))(briefOf(dialog))}
       {dialog === 'todos' && todosOn && (

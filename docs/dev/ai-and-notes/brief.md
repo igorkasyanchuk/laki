@@ -26,7 +26,7 @@ id: a new folder), `briefSent { ws, id, tab }` (the window's mark after its send
 planRm: not to the Trash).
 
 **Window**: `briefs.tsx` (first load, small): `briefsHere`, each workspace's list as last read (`briefsLoad`,
-`useBriefs`: read again as the workspace or the setting changes, after each save), `briefMenu`. The tab bar's `brief`
+`useBriefs`: read again as the workspace or the setting changes, after each save), `briefMenu` (its Delete ›: `briefDelete`, a confirm, then briefRm). The tab bar's `brief`
 button (`toolbar.ts`, the Workspace group after the timer; TabBar.tsx `toolbarHere`: an agent's tab, not narrow, where
 `briefsHere`), its ⋯ item a submenu: *New brief…*, then the workspace's (title, when changed, *sent*). ⌘K: *New brief…*
 and *Briefs: <title>* for the open workspace (Dialogs.tsx reads the list as ⌘K opens). App's dialog `{ brief: { ws, tab?,
@@ -34,8 +34,8 @@ id? } }` (`appCtx.ts` `briefOf`) opens `Brief.tsx`, lazy (Dialogs.tsx' `BriefPag
 Specs chunk's SpecEditor; a spec's look: plans.css' `.plan`): the title, SpecEditor, saved 600 ms after a change, on
 the title's blur and as it closes (a new one's folder made at its first save, or as Send, a file or Copy path needs it).
 *Send to <agent>* (the tab it opened from, else the workspace's first agent's): saved, then `briefMessage`'s two lines
-through `send` (`whenIdle`: queued while the agent works, as a typed message), then `briefSent`; sent before and
-changed since: *Brief updated: …*. ⋯: Copy path (README.md's), Show in Artifacts (the workspace's gallery), Delete…. Esc
+through `send` (`whenIdle`: queued while the agent works, as a typed message), then `briefSent`, then the api's `sent`
+(Dialogs: the page closed, the agent's tab selected); sent before and changed since: *Spec updated: …*. ⋯: Copy path (README.md's), Show in Artifacts (the workspace's gallery), Delete…. Esc
 closes and keeps it. Agents: the laki skill (`skill.ts`, after the Spec sentence) and the message itself say what a
 `Brief: <path>/README.md` line means. Not here yet: agents writing one, watching README.md, Send later, a brief for
 several workspaces or `--to`, a CLI command, MCP tools. Tests: `test/briefs.test.ts`, scripts/ui-smoke.ts' `brief`.

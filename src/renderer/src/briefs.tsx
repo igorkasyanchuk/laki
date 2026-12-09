@@ -1,6 +1,7 @@
 // Brief (Labs, settings.briefs; shared/brief.ts): the window's part outside the editor (Brief.tsx, loaded as it opens):
 // where it applies, each workspace's list as last read (the tab bar's menu, its ⋯ item and ⌘K read it as they draw), the
 // menu. A workspace on an SSH host or in the cloud has none (briefList's notHere: its agent can't read this Mac's files)
+import type { Call } from '../../shared/api'
 import type { BriefItem } from '../../shared/brief'
 import { BRIEF, briefsOn } from '../../shared/brief'
 import { hasCap } from '../../shared/caps'
@@ -8,7 +9,7 @@ import type { View } from '../../shared/types'
 import { ago } from '../../shared/widget'
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from './api'
-import type { MenuItem } from './ui'
+import { ask, type MenuItem } from './ui'
 
 export type BriefAt = { ws: string; tab?: string; id?: string; made?: number } // App's dialog { brief }: tab, the agent Send goes to; made: a new one's (its own page each time)
 export const briefsHere = (view: View | undefined, ws?: { host?: string; project: string } | null) =>
@@ -26,8 +27,12 @@ export function useBriefs(ws: string | undefined, on: boolean) {
   useEffect(() => void (on && ws && briefsLoad(ws).catch(stale)), [ws, on])
   return briefsOf(ws)
 }
-// the tab bar's menu (and its ⋯ item's): New brief…, then the workspace's, newest first
-export const briefMenu = (list: BriefItem[], open: (id?: string) => void): MenuItem[] => [
+// one deleted, after its confirm: its folder and files, for good (as the page's ⋯ Delete…; call toasts a failure)
+export const briefDelete = (ws: string, b: BriefItem, call: Call) =>
+  void ask(`Delete "${b.title}"?`, { ok: 'Delete', danger: true, text: 'Its folder and its files go for good.' }).then(ok => void (ok && call('briefRm', { ws, id: b.id }).then(() => void briefsLoad(ws).catch(stale), stale)))
+// the tab bar's menu (and its ⋯ item's): New brief…, then the workspace's, newest first; Delete ›, each of them
+export const briefMenu = (list: BriefItem[], open: (id?: string) => void, rm?: (b: BriefItem) => void): MenuItem[] => [
   { label: `New ${BRIEF.toLowerCase()}…`, icon: 'filePlus', run: () => open() },
   ...list.map(b => ({ label: b.title, icon: 'fileText' as const, note: `${ago(b.modified)}${b.sent ? ' · sent' : ''}`, run: () => open(b.id) })),
+  ...(rm && list.length ? [null, { label: 'Delete', icon: 'trash' as const, danger: true, items: list.map(b => ({ label: b.title, icon: 'fileText' as const, run: () => rm(b) })) }] : []),
 ]

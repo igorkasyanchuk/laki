@@ -2653,10 +2653,12 @@ and the tile follows; *Take it off My Desk* in a tile's ⋯ removes it.
 Labs, off until Settings › General › Pages › *Spec in the tab bar* turns it on. A spec written here is a page for the
 agent in front of you in place of a plain prompt: headings, checklists, tables, pictures, code and diagrams, as a
 project's spec's page, but kept with the workspace. On an agent's tab, the tab bar's Spec button (or its ⋯ item) lists
-*New spec…* and the workspace's specs, newest first (when changed, *sent*); ⌘K has *New spec…* and *Specs: <title>*. The page saves as you type, in the workspace's storage folder
+*New spec…* and the workspace's specs, newest first (when changed, *sent*), and *Delete ›* any of them; ⌘K has *New
+spec…* and *Specs: <title>*. The page saves as you type, in the workspace's storage folder
 (`briefs/<name>/`: README.md, what the agent reads, and the files you paste or drop). *Send to <agent>* sends the agent
 two lines, the title and `Spec: <folder>/README.md (read it and the files beside it first, then do what it says; don't
-edit it)`, queued while it works as a typed message is; sent again after a change, the line says *Spec updated*. ⋯:
+edit it)`, queued while it works as a typed message is, then closes and shows the agent's tab; sent again after a
+change, the line says *Spec updated*. ⋯:
 *Copy path*, *Show in Artifacts*, *Delete…*. Esc closes it, kept. Not on a workspace on an SSH host or in the cloud
 (its agent can't read this Mac's files). Agents only read it: one changed by an agent isn't read back.
 
