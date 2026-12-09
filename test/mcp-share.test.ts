@@ -185,7 +185,7 @@ test('a shared MCP server: its stats (calls, failed ones, a mean time); stopped 
   assert.deepEqual([st.running, st.pid, st.calls, st.errors, typeof st.ms, st.last >= st.at], [true, first, 2, 1, 'number', true], 'its calls, not Laki’s own initialize')
   // idle past LAKI_MCP_IDLE_MS with nothing running: stopped; the next call starts it again, no initialize of the agent's
   await until(async () => !(await rig.rpc('mcpShareStats', {})).echo.running, 'stopped when idle', 10000)
-  assert.throws(() => process.kill(first, 0), 'its process gone')
+  await until(() => { try { process.kill(first, 0); return false } catch { return true } }, 'its process gone') // stopped is said as it's signalled: its exit may come a moment later
   assert.ok((await rig.rpc('mcpShareLogs', { name: 'echo' })).lines.some((l: string) => /Laki stopped it: no call in/.test(l)))
   const again = pidOf(await call({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pid', arguments: { n: 2 } } }))
   assert.notEqual(again, first)

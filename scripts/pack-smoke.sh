@@ -79,7 +79,7 @@ echo "a second start hands over"
 # an agent that asks in a workspace the window doesn't show: the app posts a notification (a finished turn doesn't on a
 # new install, as this one is: core's NEW_DEFAULTS)
 laki new repo --preset claude --name other --prompt "menu" > /dev/null
-for i in $(seq 100); do [ -s "$H/notify.log" ] && break; sleep 0.1; done
+for i in $(seq 300); do [ -s "$H/notify.log" ] && break; sleep 0.1; done # 30 s: an emulated x64 beside the arm64 tests took over 10
 echo "--- notifications:"; cat "$H/notify.log"
 sleep 0.5
 grep -i refused "$H/daemon.out" || echo "no refused connections"

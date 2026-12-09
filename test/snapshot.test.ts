@@ -187,7 +187,7 @@ test('attach: a newer attach of the same client wins; attached clients hear the 
   await until(() => s.exited, 'exit')
   assert.equal(s.exitCode, 128 + 15)
   assert.ok(sent.some(m => m.ev === 'exit' && m.code === 143))
-  assert.match(s.screenText(2), /process exited with code 143/)
+  await until(() => /process exited with code 143/.test(s.screenText(2)), 'its exit line on the screen') // the mirror's write lands a tick after exited
 })
 
 test("ask: claude's several questions, the current one read off its highlighted tab (inverse or a background)", async t => {
