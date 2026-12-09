@@ -18,7 +18,7 @@ test('briefs in the daemon: in the storage folder, a name of its own, files kept
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const tab = await until(() => rig.tab(w.id), 'its agent')
-  await assert.rejects(rig.rpc('briefList', { ws: w.id }), /Brief is off/)
+  await assert.rejects(rig.rpc('briefList', { ws: w.id }), /Spec in the tab bar is off/)
   await rig.rpc('settingsSet', { briefs: true })
   assert.deepEqual(await rig.rpc('briefList', { ws: w.id }), { list: [] })
   const blocks = [{ type: 'checkListItem', content: 'one' }]
@@ -35,7 +35,7 @@ test('briefs in the daemon: in the storage folder, a name of its own, files kept
   assert.match(up.path, /^files\/[a-z0-9]+-x\.png$/)
   assert.equal(readFileSync(join(a.path, up.path), 'utf8'), 'png')
   await assert.rejects(rig.rpc('briefFile', { ws: w.id, id: a.id, path: '../../../state.json' }), /not a path in the/)
-  await assert.rejects(rig.rpc('briefRead', { ws: w.id, id: '../x' }), /not a brief's name/)
+  await assert.rejects(rig.rpc('briefRead', { ws: w.id, id: '../x' }), /not a spec's name/)
   // README.md changed by someone else: the editor still gets brief.json's
   writeFileSync(join(a.path, 'README.md'), '# Theirs\n')
   const r = await rig.rpc('briefRead', { ws: w.id, id: a.id })

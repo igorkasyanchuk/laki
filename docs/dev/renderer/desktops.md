@@ -19,7 +19,7 @@ the open workspace's desktop is followed (an effect on its id and its project's 
 or moving its project, switches the window there. Not filtered: Needs you, the Inbox, notifications, the Dock's count,
 ⌘K's search, Board, schedules, usage. `api.desktop` (api.ts, set by `useDesktopSync`) is the current one while on: `call` adds it to
 projectAdd, projectNew and projectClone, so every way of adding a project lands it here (a new project only: one added again stays on its own; the daemon ignores an agent's, and one gone meanwhile). The head's `.side-desk`
-button (ToolGroup, before the filter; `styles.css` beside `.side-head`) opens `desktopMenu`: each desktop (the current
+button (an IconButton, layers, the current one's name in its tip; ToolGroup, before the filter) opens `desktopMenu`: each desktop (the current
 checked, its projects' count), New desktop… and Rename… (`askText`), Delete… (off with one: "There is always one
 desktop"; `choose` with a button per other desktop to move its projects to: ponytail, not a select). A project's ⋯
 *Move to desktop ›* (menus.ts, with two or more), ⌘K's *Desktop: <name>* and *New desktop…* (Palette.tsx). Tests:

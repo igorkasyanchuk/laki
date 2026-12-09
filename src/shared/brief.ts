@@ -1,8 +1,8 @@
-// Brief (Labs, settings.briefs; a working name: BRIEF is the one word the app shows): a page the user writes in the app
-// and sends to an agent as a message. Pure: the name, the setting, the message an agent gets (the same words the skill
-// has, so an agent without it, or started before, still knows what to do)
-export const BRIEF = 'Brief'
-export const BRIEFS = 'Briefs'
+// Brief (Labs, settings.briefs; shown as Spec: BRIEF is the one word the app shows, the code's name stays brief): a page
+// the user writes in the app and sends to an agent as a message. Pure: the name, the setting, the message an agent gets
+// (the same words the skill has, so an agent without it, or started before, still knows what to do)
+export const BRIEF = 'Spec'
+export const BRIEFS = 'Specs'
 export const briefsOn = (s?: { briefs?: boolean }) => s?.briefs === true
 // its message: the title, then where it is; again: sent before and changed since
 export const briefMessage = (title: string, folder: string, again = false) =>

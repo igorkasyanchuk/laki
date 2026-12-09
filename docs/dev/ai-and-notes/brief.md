@@ -2,8 +2,9 @@
 
 A page the user writes in the app and sends to an agent as a message, in place of a plain prompt. Off unless
 `settings.briefs` is true (Settings › General › *Pages*, beside New Window; in `AGENT_SETTINGS_NO`); the daemon's cap
-`briefs` (API 294). The name is a working one: `shared/brief.ts` `BRIEF` (and `BRIEFS`) is the one word the app shows, its
-labels and the message built from them. In this change agents only read a brief.
+`briefs` (API 294). The app shows it as *Spec* (Settings: *Spec in the tab bar*): `shared/brief.ts` `BRIEF` (and
+`BRIEFS`) is the one word shown, its labels and the message built from them; the code, the methods, the setting and the
+`briefs/` folder keep the name brief. In this change agents only read a brief.
 
 **Storage** (`daemon/briefs.ts`): a folder each in the workspace's storage folder (`storage.ts` `storageOf`),
 `<storage>/briefs/<slug>/`: `brief.json` (`{ title, blocks, saved, sent? }`: the editor's BlockNote blocks; `sent`: when

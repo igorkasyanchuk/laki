@@ -41,7 +41,7 @@ const toasted = () => {}
 export const desktopNew = (call: Call) =>
   void askText('New desktop', { text: 'A set of projects of its own (Personal, Work). New projects land on the one you are on.', placeholder: 'Work', ok: 'Create' }).then(n => void (n !== null && call('desktopAdd', { name: n }).then(d => desktopGo((d as Desktop).id), toasted)))
 
-// the head button's menu: each desktop (the current checked, its projects' count), then New, Rename, Delete
+// the head button's menu (its icon: layers, the current one's name in its tip): each desktop (the current checked, its projects' count), then New, Rename, Delete
 export function desktopMenu(view: View, call: Call): MenuItem[] {
   const list = desktopsOf(view.desktops)
   const now = desktopNow(view)
@@ -55,7 +55,7 @@ export function desktopMenu(view: View, call: Call): MenuItem[] {
     if (others[i]) void go(others[i].id)
   }
   return [
-    ...list.map(d => ({ label: d.name, hint: d.id === now.id ? ON : undefined, note: String(count(view, d)), run: () => desktopGo(d.id) })),
+    ...list.map(d => ({ label: d.name, icon: 'layers' as const, hint: d.id === now.id ? ON : undefined, note: String(count(view, d)), run: () => desktopGo(d.id) })),
     null,
     { label: 'New desktop…', icon: 'plus', run: () => desktopNew(call) },
     { label: 'Rename…', icon: 'pencil', run: () => void askText(`Rename ${now.name}`, { value: now.name, ok: 'Rename' }).then(name => void (name !== null && call('desktopSet', { id: now.id, name }).catch(toasted))) },

@@ -868,7 +868,6 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 .tool-group .widget-strip { margin: 0; height: 24px; } /* as high as the groups' buttons (.ib), so its capsule matches theirs */
 .tool-group .widget-strip .widget { border-radius: var(--r-in); }
 .side-head .tool-group { margin: 0; }
-.side-desk { display: inline-block; width: auto; max-width: 96px; padding: 0 var(--sp-3); font-size: var(--fs-1); line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* Desktops (Labs): the current one's name, a menu */
 /* Customize toolbar (ToolbarSheet.tsx) */
 .tb-sheet { display: flex; flex-direction: column; gap: var(--sp-4); min-height: 0; }
 .tb-preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-4); border-radius: var(--r-in); background: var(--side); }

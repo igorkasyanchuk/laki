@@ -5,7 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
-- Brief (Labs): send an agent a page with checklists and diagrams instead of plain text. Settings › General › Pages
+- Spec in the tab bar (Labs): write an agent a page with checklists and diagrams and send it, instead of plain text. Settings › General › Pages
 - Desktops (Labs): group projects into desktops and switch between them. Settings › General › Pages
 - Laki's own work (Settings › Resources): the programs Laki started itself in the last hour, git and gh by command
 - After a crash or a power cut, a shell tab comes back in its folder with what ran in it typed, and a running Run tab starts again

@@ -802,9 +802,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         {rail && railKind !== 'projects' && !find && <IconButton icon="chevronsLeft" title="Fold the list to a strip · right click: a strip on the right" onClick={() => setStrip(railKind, 'left')} onContextMenu={e => (e.preventDefault(), setStrip(railKind, 'right'))} />}
         <ToolGroup label="Sidebar" id="side">
           {dk.on && (
-            <button type="button" className="ib side-desk" data-tip={`Desktop: ${dk.now.name} · click: switch, new, rename`} aria-haspopup="menu" onClick={e => openMenu(e, desktopMenu(view, call))}>
-              {dk.now.name}
-            </button>
+            <IconButton icon="layers" className="side-desk" title={`Desktop: ${dk.now.name} · click: switch, new, rename`} onClick={e => openMenu(e, desktopMenu(view, call))} />
           )}
           <IconButton icon="filter" title={kt(find ? 'Stop filtering' : 'Filter the workspaces: by name, branch or PR; the ones that need you, working, with a PR', 'filter')} keyId="filter" on={!!find} onClick={() => setFind(f => (f ? null : { q: '' }))} />
           {(!rail || railKind === 'projects') && <IconButton icon={settings.sideView === 'recent' ? 'clock' : 'folder'} title={settings.sideView === 'recent' ? 'Recent: every workspace by when it last worked · click: by project' : 'By project · click: Recent, every workspace by when it last worked'} on={settings.sideView === 'recent'} onClick={() => void app.call('settingsSet', { sideView: settings.sideView === 'recent' ? 'projects' : 'recent' }).catch(() => {})} />}

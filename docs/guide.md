@@ -2648,22 +2648,22 @@ extension for My Desk. It shows as a tile right away, dashed, with its made-up d
 *By Laki AI · off*: *Look* opens its page (what it runs, its settings), *Turn on* runs it. Ask the chat for changes
 and the tile follows; *Take it off My Desk* in a tile's ⋯ removes it.
 
-### Brief
+### Spec in the tab bar
 
-Labs, off until Settings › General › Pages › *Brief* turns it on. A brief is a page you write for an agent in place of a
-plain prompt: headings, checklists, tables, pictures, code and diagrams, as a spec's page. On an agent's tab, the tab
-bar's Brief button (or its ⋯ item) lists *New brief…* and the workspace's briefs, newest first (when changed, *sent*);
-⌘K has *New brief…* and *Briefs: <title>*. The page saves as you type, in the workspace's storage folder
+Labs, off until Settings › General › Pages › *Spec in the tab bar* turns it on. A spec written here is a page for the
+agent in front of you in place of a plain prompt: headings, checklists, tables, pictures, code and diagrams, as a
+project's spec's page, but kept with the workspace. On an agent's tab, the tab bar's Spec button (or its ⋯ item) lists
+*New spec…* and the workspace's specs, newest first (when changed, *sent*); ⌘K has *New spec…* and *Specs: <title>*. The page saves as you type, in the workspace's storage folder
 (`briefs/<name>/`: README.md, what the agent reads, and the files you paste or drop). *Send to <agent>* sends the agent
-two lines, the title and `Brief: <folder>/README.md (read it and the files beside it first, then do what it says; don't
-edit it)`, queued while it works as a typed message is; sent again after a change, the line says *Brief updated*. ⋯:
+two lines, the title and `Spec: <folder>/README.md (read it and the files beside it first, then do what it says; don't
+edit it)`, queued while it works as a typed message is; sent again after a change, the line says *Spec updated*. ⋯:
 *Copy path*, *Show in Artifacts*, *Delete…*. Esc closes it, kept. Not on a workspace on an SSH host or in the cloud
-(its agent can't read this Mac's files). Agents only read a brief: one changed by an agent isn't read back.
+(its agent can't read this Mac's files). Agents only read it: one changed by an agent isn't read back.
 
 ### Desktops
 
 Labs, off until Settings › General › Pages › *Desktops* turns it on. A desktop is a named set of projects (Personal,
-Work), not My Desk. The sidebar's top shows the one you're on: a click lists the desktops (the current one checked,
+Work), not My Desk. The sidebar's top has a desktops button (its tip names the one you're on): a click lists the desktops (the current one checked,
 each with its count of projects), *New desktop…*, *Rename…* and *Delete…* (its projects move to the desktop you pick;
 there is always one). The sidebar and the rail list the current desktop's projects only, in both views (by project and
 Recent); Terminals and Browsers show on every one, and the filter's project chips are this desktop's. A project you

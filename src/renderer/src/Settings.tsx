@@ -1956,7 +1956,7 @@ export function SettingsPage(p: {
                   <Says title="New Window" hint="File › New Window (⌥⌘N): another window on the same projects, each with its own selection. Notifications, the Dock's count and links stay the first window's" />
                 </Switch>
                 <Switch className="switch-row" on={s.briefs === true} onChange={v => set({ briefs: v })}>
-                  <Says title={BRIEF} hint="Send an agent a page instead of plain text: checklists, tables, pictures, diagrams. Kept in the workspace's storage folder" />
+                  <Says title={`${BRIEF} in the tab bar`} hint="Send an agent a page instead of plain text: checklists, tables, pictures, diagrams. Kept in the workspace's storage folder" />
                 </Switch>
                 <Switch className="switch-row" on={s.desktops === true} onChange={v => set({ desktops: v })}>
                   <Says title="Desktops" hint="Group projects into desktops (Personal, Work) and switch between them from the sidebar's top" />

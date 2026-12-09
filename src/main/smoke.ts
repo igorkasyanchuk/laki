@@ -317,7 +317,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => has('.ask-field input'), 'its name field')
       await typeIn('.ask-field input', 'Work')
       await answer('Create')
-    }, async () => !!(await rpc<View>('state')).desktops?.some(d => d.name === 'Work') && (await hasText('.side-desk', 'Work'))],
+    }, async () => !!(await rpc<View>('state')).desktops?.some(d => d.name === 'Work') && (await has('.side-desk[aria-label^="Desktop: Work "]'))],
     ['desktop-move', async () => {
       await click('.side-desk')()
       await waitFor(() => item('Main'), 'Main in its menu')
@@ -329,13 +329,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await item('Work', true)
     }, async () => (v => { const d = v.desktops?.find(x => x.name === 'Work'); return !!d && v.projects.some(x => x.desktop === d.id) })(await rpc<View>('state'))],
     ['desktop-rm', async () => {
-      if (!(await hasText('.side-desk', 'Work'))) (await click('.side-desk')(), await waitFor(() => item('Work'), 'Work in its menu'), await item('Work', true)) // the open workspace's project followed there, or not
-      await waitFor(() => hasText('.side-desk', 'Work'), 'Work as the current one')
+      if (!(await has('.side-desk[aria-label^="Desktop: Work "]'))) (await click('.side-desk')(), await waitFor(() => item('Work'), 'Work in its menu'), await item('Work', true)) // the open workspace's project followed there, or not
+      await waitFor(() => has('.side-desk[aria-label^="Desktop: Work "]'), 'Work as the current one')
       await click('.side-desk')()
       await waitFor(() => item('Delete…'), 'Delete in its menu')
       await item('Delete…', true)
       await answer('Main')
-    }, async () => (v => v.desktops?.length === 1 && !v.projects.some(x => x.desktop && x.desktop !== 'main'))(await rpc<View>('state')) && (await hasText('.side-desk', 'Main'))],
+    }, async () => (v => v.desktops?.length === 1 && !v.projects.some(x => x.desktop && x.desktop !== 'main'))(await rpc<View>('state')) && (await has('.side-desk[aria-label^="Desktop: Main "]'))],
     ['desktops-off', () => rpc('settingsSet', { desktops: false }), async () => !(await has('.side-desk'))],
     // Q4: a waiting agent answered from its edge bubble: the bubbles shown (Laki behind another app), its circle's click
     // (main's pinGo, as floater-click: a synthetic pointer can't capture), the pinned card's first option
@@ -616,15 +616,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(async () => (await link(`laki://ws/${cf.id}?tab=${briefTab}`)(), await nap(300), hasText('.tab-list > .tab.sel', name)), 'its tab shown') // once the view has it
       await waitFor(() => has('.tb-brief'), 'the Brief button')
       await click('.tb-brief')()
-      await waitFor(() => item('New brief…'), 'New brief in its menu')
-      await item('New brief…', true)
+      await waitFor(() => item('New spec…'), 'New brief in its menu')
+      await item('New spec…', true)
       await waitFor(() => has('.brief .plan-title'), 'its title')
       await typeIn('.brief .plan-title', 'Check the login')
       await js("document.querySelector('.brief .bn-editor')?.focus()")
       for (const c of '[ ] works with SSO') (w.webContents.sendInputEvent({ type: 'char', keyCode: c }), await nap(20))
       await waitFor(() => has('.brief [data-content-type="checkListItem"]'), 'a checklist')
       await click('.brief .plan-actions .primary')()
-    }, async () => /Check the login/.test(await rpc<string>('screen', { target: briefTab, lines: 30 })) && /Brief: .*README\.md/.test((await rpc<string>('screen', { target: briefTab, lines: 30 })).replace(/\s*\n\s*/g, ''))],
+    }, async () => /Check the login/.test(await rpc<string>('screen', { target: briefTab, lines: 30 })) && /Spec: .*README\.md/.test((await rpc<string>('screen', { target: briefTab, lines: 30 })).replace(/\s*\n\s*/g, ''))],
     ['brief-closed', async () => (await key('Escape')(), await nap(300)), async () => !(await has('.brief')) && (await rpc<{ list: { title: string; sent?: unknown }[] }>('briefList', { ws: (await named('checkout-flow')).id })).list.some(b => b.title === 'Check the login' && !!b.sent)],
     ['brief-off', async () => (await rpc('tabClose', { id: briefTab }), await rpc('settingsSet', { briefs: false })), async () => !(await has('.tb-brief'))],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync

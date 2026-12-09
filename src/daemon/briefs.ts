@@ -19,7 +19,7 @@ const NOT_HERE = "on an SSH host or in the cloud: its agent can't read this Mac'
 
 // the workspace's briefs folder (made), or why there's none
 function rootOf(ws: string): string {
-  if (!briefsOn(state.settings)) throw new Error('Brief is off: turn it on in Settings › General › Pages')
+  if (!briefsOn(state.settings)) throw new Error(`${BRIEF} in the tab bar is off: turn it on in Settings › General › Pages`)
   const w = findWs(ws)
   const at = storageOf(w)
   if (!at) throw new Error(`${w.name ?? w.id} is ${NOT_HERE}`)
@@ -27,10 +27,10 @@ function rootOf(ws: string): string {
   return join(at, 'briefs')
 }
 const folderOf = (ws: string, id: unknown) => {
-  if (!SLUG.test(String(id))) throw new Error(`${String(id)}: not a brief's name`)
+  if (!SLUG.test(String(id))) throw new Error(`${String(id)}: not a ${BRIEF.toLowerCase()}'s name`)
   const root = rootOf(ws)
   const at = inside(root, String(id))
-  if (!existsSync(join(at, 'brief.json'))) throw new Error(`no brief ${String(id)}`)
+  if (!existsSync(join(at, 'brief.json'))) throw new Error(`no ${BRIEF.toLowerCase()} ${String(id)}`)
   return at
 }
 const docOf = (folder: string): Doc => (d => (d && Array.isArray(d.blocks) ? d : { title: '', blocks: [], saved: 0 }))(readJson(join(folder, 'brief.json')))
