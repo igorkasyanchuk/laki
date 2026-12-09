@@ -3,6 +3,10 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Safer: making a workspace's worktree runs none of the repo's git hooks, an SSH workspace's file preview no longer reads through a link out of the workspace, and a workflow's webhook never reaches this Mac or your network by a name
+
 ## 0.88.0 · Dec 9, 2026
 
 - Bots (Labs): named assistants that start workspaces for a task and follow them to the end. Settings › General › Pages

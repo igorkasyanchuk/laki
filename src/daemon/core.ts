@@ -1282,7 +1282,7 @@ export function worktreeAdd(proj: Project, ...args: string[]) {
   const key = `${proj.host ?? ''}:${proj.path}`
   let own = ownWorkers.get(key)
   if (!own) ownWorkers.set(key, (own = git(proj, 'config', '--get', 'checkout.workers').then(v => v !== '', () => false))) // unset: exit 1
-  return worktreeDo(proj, async () => git(proj, ...((await own) ? [] : ['-c', 'checkout.workers=0']), 'worktree', 'add', ...args))
+  return worktreeDo(proj, async () => git(proj, ...SAFE_GIT, ...((await own) ? [] : ['-c', 'checkout.workers=0']), 'worktree', 'add', ...args)) // no repo hook (post-checkout) nor fsmonitor runs
 }
 
 // Laki's own gh calls since the hour began, by kind (pr view, api graphql…) and, where the caller says, why (the PR

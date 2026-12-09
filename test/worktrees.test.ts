@@ -343,17 +343,22 @@ test('worktrees go to Settings’ folder (~: home), a folder per project, or the
   assert.deepEqual(ws.map((w: any) => w.path), [a.path, b.path, c.path])
 })
 
-test('git worktree add checks out with every core (checkout.workers=0) unless the project sets checkout.workers, a restore too', async t => {
+test('git worktree add checks out with every core (checkout.workers=0) unless the project sets checkout.workers, a restore too; no repo hook runs', async t => {
   const rig = await fresh(t)
   const log = join(rig.home, 'git.log')
   writeFileSync(join(rig.home, 'bin', 'git'), `#!/bin/sh\necho "$*" >> ${log}\nexec /usr/bin/git "$@"\n`, { mode: 0o755 })
   const adds = () => readFileSync(log, 'utf8').split('\n').filter(l => / worktree add /.test(` ${l}`))
+  const ran = join(rig.home, 'hook-ran')
+  writeFileSync(join(rig.repo, '.git/hooks/post-checkout'), `#!/bin/sh\necho post-checkout >> '${ran}'\n`, { mode: 0o755 })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
-  assert.match(adds()[0], /^-c checkout\.workers=0 worktree add /)
+  const SAFE = '-c core\\.fsmonitor=false -c core\\.hooksPath=/dev/null '
+  assert.match(adds()[0], new RegExp(`^${SAFE}-c checkout\\.workers=0 worktree add `))
+  assert.ok(existsSync(a.path) && !existsSync(ran), "the repo's post-checkout hook never ran")
   await rig.rpc('wsArchive', { id: a.id })
   await rig.rpc('wsRestore', { id: a.id })
-  assert.match(adds()[1], /^-c checkout\.workers=0 worktree add .* laki\//)
+  assert.match(adds()[1], new RegExp(`^${SAFE}-c checkout\\.workers=0 worktree add .* laki/`))
+  assert.ok(!existsSync(ran))
   // a repo whose own config says how many: git's word, no -c
   const own = join(rig.home, 'own')
   execFileSync('/usr/bin/git', ['init', '-q', '-b', 'main', own], { env: rig.env })
@@ -361,7 +366,7 @@ test('git worktree add checks out with every core (checkout.workers=0) unless th
   execFileSync('/usr/bin/git', ['-C', own, 'commit', '-q', '--allow-empty', '-m', 'init'], { env: rig.env })
   const q = await rig.rpc('projectAdd', { path: own })
   await rig.rpc('wsNew', { project: q.id, preset: 'none' })
-  assert.match(adds()[2], /^worktree add /)
+  assert.match(adds()[2], new RegExp(`^${SAFE}worktree add `))
 })
 
 test('worktrees made outside Laki: listed (not the repo, Laki\'s own or a detached one), imported as workspaces as they are', async t => {
