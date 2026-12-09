@@ -2,7 +2,7 @@
 // at start, then this window's own: Labs' New Window has its own), the sidebar head's button and its menu, a project's
 // Move to desktop, ⌘K's. Off: none of it, every project listed, the desktops kept in the state
 import { useEffect, useSyncExternalStore } from 'react'
-import { type Desktop, desktopOf, desktopsOf, onDesktop } from '../../shared/desktops'
+import { type Desktop, deskSaid, desktopOf, desktopsOf, desktopStatus, onDesktop } from '../../shared/desktops'
 import type { Project, View, WorkspaceView } from '../../shared/types'
 import { api } from './api'
 import { hasCap } from '../../shared/caps'
@@ -17,6 +17,13 @@ export const desktopsOn = (v?: View | null) => v?.settings.desktops === true && 
 // the window's current one: unknown or none, the first
 export const desktopNow = (v?: View | null) => (l => l.find(d => d.id === cur) ?? l[0])(desktopsOf(v?.desktops))
 const count = (v: View, d: Desktop) => onDesktop(v.projects.filter(p => !p.kind), d.id, v.desktops).length
+// the head button's dot and tip: another desktop has one that asks you or finished unseen ('Work · Personal: 1 asks you')
+export function desktopElsewhere(view: View) {
+  const now = desktopNow(view)
+  const st = desktopStatus(view)
+  const there = desktopsOf(view.desktops).filter(d => d.id !== now.id && (st[d.id].asks || st[d.id].done))
+  return { dot: there.length > 0, tip: [now.name, ...there.map(d => `${d.name}: ${deskSaid({ ...st[d.id], working: 0 })}`)].join(' · ') }
+}
 
 // the sidebar's: on, the current one, the projects it lists
 export function useDesktop(view: View | null) {
@@ -46,6 +53,7 @@ export function desktopMenu(view: View, call: Call): MenuItem[] {
   const list = desktopsOf(view.desktops)
   const now = desktopNow(view)
   const n = count(view, now)
+  const st = desktopStatus(view)
   const others = list.filter(d => d.id !== now.id)
   const rm = async () => {
     const go = (to?: string) => call('desktopRm', { id: now.id, ...(to && { to }) }).then(() => to && desktopGo(to), toasted)
@@ -55,7 +63,7 @@ export function desktopMenu(view: View, call: Call): MenuItem[] {
     if (to) void go(to)
   }
   return [
-    ...list.map(d => ({ label: d.name, icon: 'layers' as const, hint: d.id === now.id ? ON : undefined, note: String(count(view, d)), run: () => desktopGo(d.id) })),
+    ...list.map(d => ({ label: d.name, icon: 'layers' as const, hint: d.id === now.id ? ON : undefined, note: [String(count(view, d)), deskSaid(st[d.id])].filter(Boolean).join(' · '), run: () => desktopGo(d.id) })),
     null,
     { label: 'New desktop…', icon: 'plus', run: () => desktopNew(call) },
     { label: 'Rename…', icon: 'pencil', run: () => void askText(`Rename ${now.name}`, { value: now.name, ok: 'Rename' }).then(name => void (name !== null && call('desktopSet', { id: now.id, name }).catch(toasted))) },

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { desktopName, desktopOf, desktopsOf, onDesktop } from '../src/shared/desktops.ts'
+import { deskSaid, desktopName, desktopOf, desktopsOf, desktopStatus, onDesktop } from '../src/shared/desktops.ts'
+import type { View } from '../src/shared/types.ts'
 import { fresh, until } from './helpers.ts'
 
 test('desktops: none kept is one named Main; a project of none or of one gone is the first\'s; Terminals and Browsers on every one; names', () => {
@@ -21,6 +22,35 @@ test('desktops: none kept is one named Main; a project of none or of one gone is
   assert.equal(desktopName('work', list, 'b'), 'work', 'its own name, another case')
   assert.throws(() => desktopName('   ', list), /1 to 40 characters/)
   assert.throws(() => desktopName('x'.repeat(41), list), /1 to 40 characters/)
+})
+
+test("desktops' status: by the Dock's rules, Terminals and Browsers aside, muted and archived ones aside; the strongest said", () => {
+  const now = Date.now()
+  const desktops = [{ id: 'w', name: 'Work' }, { id: 'p', name: 'Personal' }]
+  const projects = [{ id: 'a', desktop: 'w' }, { id: 'b', desktop: 'p' }, { id: 'c', desktop: 'p' }, { id: 't', kind: 'shells' }]
+  const workspaces = [{ id: 'a1', project: 'a' }, { id: 'b1', project: 'b' }, { id: 'b2', project: 'b', muted: true }, { id: 'c1', project: 'c', archived: true }, { id: 't1', project: 't' }]
+  const tab = (id: string, workspace: string, o: object) => ({ id, workspace, kind: 'agent', status: 'idle', ...o })
+  const tabs = [
+    tab('1', 'a1', { status: 'running' }),
+    tab('2', 'a1', { status: 'running' }),
+    tab('3', 'b1', { status: 'waiting' }),
+    tab('4', 'b1', { done: true, needAt: now }), // finished, unseen
+    tab('5', 'b1', { done: true, needAt: now - 2 * 864e5 }), // probably done: counted nowhere
+    tab('6', 'b1', { status: 'waiting', muted: true }),
+    tab('7', 'b2', { status: 'waiting' }), // a muted workspace
+    tab('8', 'c1', { status: 'waiting' }), // an archived one
+    tab('9', 't1', { status: 'waiting' }), // Terminals: on no desktop of its own
+    tab('10', 'b1', { status: 'waiting', snoozed: now + 60000 }), // snoozed
+  ]
+  const v = { desktops, projects, workspaces, tabs, settings: {} } as unknown as View
+  const st = desktopStatus(v, now)
+  assert.deepEqual(st, { w: { projects: 1, asks: 0, done: 0, working: 2 }, p: { projects: 2, asks: 1, done: 1, working: 0 } })
+  assert.deepEqual([deskSaid(st.p), deskSaid(st.w), deskSaid({ projects: 1, asks: 2, done: 0, working: 0 }), deskSaid({ projects: 1, asks: 0, done: 3, working: 1 }), deskSaid({ projects: 0, asks: 0, done: 0, working: 0 })], ['1 asks you', '2 working', '2 ask you', '3 done', ''])
+  // Recording mode: a private project's asks are none
+  const rec = { ...v, settings: { recording: true }, projects: projects.map(p => (p.id === 'b' ? { ...p, private: true } : p)) } as unknown as View
+  assert.equal(desktopStatus(rec, now).p.asks, 0)
+  // none kept: one Main with every project
+  assert.deepEqual(Object.keys(desktopStatus({ ...v, desktops: undefined } as unknown as View, now)), ['main'])
 })
 
 test('desktops in the daemon: add, rename, a duplicate refused; remove moves its projects, never the last; an agent refused; a new project keeps its desktop across a restart', async t => {

@@ -2,7 +2,7 @@
 // made), the timers and the foot (Sidebar), and what its rows are made of (sideOf: a workspace's row, a group's head,
 // the peek card App shows over everything). App renders them with what appCtx.ts says they read.
 import { ToolGroup } from './TabBar'
-import { desktopMenu, useDesktop } from './desktops'
+import { desktopElsewhere, desktopMenu, useDesktop } from './desktops'
 import { PwaBar } from './pwa'
 import type { menusOf } from './menus'
 import type { WorkspaceView, GateHeld, Stat, Project, Sep, TabView, PR, View } from '../../shared/types'
@@ -802,7 +802,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         {rail && railKind !== 'projects' && !find && <IconButton icon="chevronsLeft" title="Fold the list to a strip · right click: a strip on the right" onClick={() => setStrip(railKind, 'left')} onContextMenu={e => (e.preventDefault(), setStrip(railKind, 'right'))} />}
         <ToolGroup label="Sidebar" id="side">
           {dk.on && (
-            <IconButton icon="layers" className="side-desk" title={`Desktop: ${dk.now.name} · click: switch, new, rename`} onClick={e => openMenu(e, desktopMenu(view, call))} />
+            (o => <IconButton icon="layers" className={`side-desk${o.dot ? ' dot' : ''}`} title={`Desktop: ${o.tip} · click: switch, new, rename`} onClick={e => openMenu(e, desktopMenu(view, call))} />)(desktopElsewhere(view))
           )}
           <IconButton icon="filter" title={kt(find ? 'Stop filtering' : 'Filter the workspaces: by name, branch or PR; the ones that need you, working, with a PR', 'filter')} keyId="filter" on={!!find} onClick={() => setFind(f => (f ? null : { q: '' }))} />
           {(!rail || railKind === 'projects') && <IconButton icon={settings.sideView === 'recent' ? 'clock' : 'folder'} title={settings.sideView === 'recent' ? 'Recent: every workspace by when it last worked · click: by project' : 'By project · click: Recent, every workspace by when it last worked'} on={settings.sideView === 'recent'} onClick={() => void app.call('settingsSet', { sideView: settings.sideView === 'recent' ? 'projects' : 'recent' }).catch(() => {})} />}
