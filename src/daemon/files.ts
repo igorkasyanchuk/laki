@@ -1171,13 +1171,18 @@ export function textOf(buf: Buffer, size: number) {
   return { size, text, cut: size > MAX_TEXT || undefined, lossy: (size <= MAX_TEXT && !Buffer.from(text).equals(buf)) || undefined }
 }
 
+// a file on an SSH host inside its workspace: inside() only read the path, so the shell checks where it leads, as
+// realpath does here: $F the file, $R the workspace; pwd -P follows its folders' links, the file itself is no link
+// (ponytail: a link inside the workspace is refused there too). Sets $f, the file by its real folder
+export const HOST_IN = 'r=$(cd "$R" && pwd -P) && d=$(cd "${F%/*}" && pwd -P) && f="$d/${F##*/}" && case "$f" in "$r"/*) [ -f "$f" ] && [ ! -L "$f" ] ;; *) false ;; esac'
+
 // fileRead on an SSH host: the same answers, read there (base64: text over ssh)
 async function hostFileRead(ws: Workspace, abs: string, rel: string, media?: boolean) {
   const av = MEDIA[extname(abs).slice(1).toLowerCase()]
   const mime = IMAGES[extname(abs).slice(1).toLowerCase()] ?? av
   const max = av ? (media ? 10 << 20 : 0) : mime ? 10 << 20 : MAX_TEXT // media: 10 MB here, its base64 within exec's 16 MB
-  const read = `[ -f "$1" ] || { echo "$3 isn't a file" >&2; exit 3; }; n=$(wc -c < "$1"); echo $n; if [ "$2" = text ] || [ "$n" -le "$4" ]; then head -c "$4" "$1" | base64; fi`
-  const { stdout } = await exec(ws, 'sh', ['-c', read, 'sh', abs, mime ? 'image' : 'text', rel, String(max)]).catch(e => {
+  const read = `[ -f "$1" ] || { echo "$3 isn't a file" >&2; exit 3; }; F=$1 R=$5; ${HOST_IN} || { echo "$3: not a file inside the workspace" >&2; exit 3; }; n=$(wc -c < "$f"); echo $n; if [ "$2" = text ] || [ "$n" -le "$4" ]; then head -c "$4" "$f" | base64; fi`
+  const { stdout } = await exec(ws, 'sh', ['-c', read, 'sh', abs, mime ? 'image' : 'text', rel, String(max), ws.path]).catch(e => {
     throw new Error(String(e.stderr || e.message).trim().split('\n').at(-1))
   })
   const nl = stdout.indexOf('\n')
@@ -1200,9 +1205,7 @@ export async function fileWrite(o: { ws: string; path: string; text: string; was
   const now = await fileRead({ ws: o.ws, path: o.path })
   if (!('text' in now) || now.cut || now.lossy) throw new Error(`${o.path} can't be edited here: open it in your editor`)
   if (!o.force && now.text !== o.was) throw new Error(`${o.path} changed since you opened it`)
-  // there: inside() only read the path, so the shell checks where it leads (pwd -P: its folders' links followed; the
-  // file itself no link), as realpath does here
-  if (ws.host) await sshIn(ws.host, `r=$(cd ${q(ws.path)} && pwd -P) && d=$(cd ${q(dirname(abs))} && pwd -P) && f="$d"/${q(basename(abs))} && case "$f" in "$r"/*) [ -f "$f" ] && [ ! -L "$f" ] ;; *) false ;; esac || { echo ${q(`${o.path}: not a file inside the workspace`)} >&2; exit 3; }; cat > "$f"`, o.text)
+  if (ws.host) await sshIn(ws.host, `F=${q(abs)} R=${q(ws.path)}; ${HOST_IN} || { echo ${q(`${o.path}: not a file inside the workspace`)} >&2; exit 3; }; cat > "$f"`, o.text)
   else writeAtomic(abs, o.text, SHARED) // R7: whole or not at all, its mode kept (a workspace's file)
   return { size: Buffer.byteLength(o.text) }
 }
