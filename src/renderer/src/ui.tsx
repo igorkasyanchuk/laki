@@ -866,7 +866,7 @@ export class Boundary extends Component<{ title?: string; onClose?: () => void; 
 }
 
 // The daemon outlives the app, so after an update it can be an older one that lacks what this app asks of
-// it. The status bar says so; restarting it (a second click to confirm) ends the agents, which resume.
+// it. The status bar says so; restarting it (one click: the bar says what it cuts off) ends the agents, which resume.
 // why: another Laki's daemon refused this window (the splash's: it never gets a view to show the bar)
 export function StaleDaemon({ restart, newer, why }: { restart: () => Promise<unknown>; newer?: boolean; why?: string }) {
   const [step, setStep] = useState<'' | 'busy'>('') // one click: the bar says what a restart cuts off
