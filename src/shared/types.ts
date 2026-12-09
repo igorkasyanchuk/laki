@@ -1309,17 +1309,25 @@ export function endpointOk(u: unknown): string {
   if (url.search || url.hash) throw new Error('Your endpoint: no ? or # in the URL')
   return url.href.replace(/\/+$/, '')
 }
-export type AiBackend = 'openrouter' | 'claude' | 'codex' | 'endpoint' // endpoint: Settings › AI › Your endpoint (settings.aiEndpoint)
+export type AiBackend = 'openrouter' | 'claude' | 'codex' | 'endpoint' | 'grok' | 'gemini' | 'opencode' // endpoint: Settings › AI › Your endpoint (settings.aiEndpoint); grok, gemini (Antigravity), opencode: their CLIs over ACP (daemon/aiAcp.ts)
+// each backend's name where one is picked (Settings › AI, a bot's Runs with, the call log)
+export const AI_BACKENDS: Record<AiBackend, string> = { openrouter: 'OpenRouter', claude: 'claude -p', codex: 'codex exec', endpoint: 'Your endpoint', grok: 'Grok (grok agent)', gemini: 'Antigravity (agy acp)', opencode: 'OpenCode (opencode acp)' }
+// the ones that run an agent's CLI on this Mac (your plan, your files): from Telegram only with Full access (tgBackend)
+export const AI_CLIS: AiBackend[] = ['claude', 'codex', 'grok', 'gemini', 'opencode']
+// Settings › AI › Backends' rows (the daemon's aiBackends): one per choice, an API backend or a profile of an agent (the
+// plain one named as its CLI); pays: per token, your plan, your server; telegram: yes, full (only with Full access), no;
+// usedBy: Laki AI, Telegram, each bot whose choice it is
+export type AiBackendRow = { id: string; backend: AiBackend | 'pi'; preset?: string; label: string; ready: boolean; why?: string; pays: 'tokens' | 'plan' | 'own'; telegram: 'yes' | 'full' | 'no'; usedBy: string[] }
 // preset: an agent preset of the backend's agent (claude, codex), its env for an account of its own
 // skill: Laki's skill for it (unset: on): more tools (PRs, projects' notes and memory, tabs and shells, actions, templates) and
 // asking you with options; hideCost: no $ on the AI page
-export type AiSettings = { show?: boolean; on?: boolean; backend?: AiBackend; preset?: string; models?: Partial<Record<AiBackend, string>>; fastModels?: Partial<Record<AiBackend, string>>; efforts?: Partial<Record<'claude' | 'codex', string>>; steps?: number; skill?: boolean; hideCost?: boolean; context?: string; float?: boolean; alerts?: boolean } // fastModels: the quick helpers' model per backend (Explain, Improve prompt, Read out, Prompt blame: ai.ts aiOnce's fast; unset: models'); alerts: it may send laki_alert on its own (off: only when you ask in the chat or Your instructions name alerts: ai.ts aiMayAlert); efforts: claude -p's --effort, codex's model_reasoning_effort (EFFORTS; unset: theirs); context: the user's own instructions, after the system prompt; float: the chat button in the corner (unset: on)
+export type AiSettings = { show?: boolean; on?: boolean; backend?: AiBackend; preset?: string; models?: Partial<Record<AiBackend, string>>; fastModels?: Partial<Record<AiBackend, string>>; efforts?: Partial<Record<AiBackend, string>>; steps?: number; skill?: boolean; hideCost?: boolean; context?: string; float?: boolean; alerts?: boolean } // fastModels: the quick helpers' model per backend (Explain, Improve prompt, Read out, Prompt blame: ai.ts aiOnce's fast; unset: models'); alerts: it may send laki_alert on its own (off: only when you ask in the chat or Your instructions name alerts: ai.ts aiMayAlert); efforts: claude -p's --effort, codex's model_reasoning_effort (EFFORTS; unset: theirs); context: the user's own instructions, after the system prompt; float: the chat button in the corner (unset: on)
 export const AI_MODEL = 'anthropic/claude-sonnet-5.5'
 export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings › AI: on unless turned off
 // Bots (Labs, settings.bots; daemon/bots.ts): named assistants you give tasks to, each a Laki AI chat of its own
 // ('bot:<id>') with its own backend, model, About and memory. projects: the ones its tools act in (none: every one); cap: its
 // spend a day in dollars (spent: today's); seen: when you last read its chat (newer: unread); off: its asks refused
-export type Bot = { id: string; name: string; icon?: string; color?: string; about: string; backend?: AiBackend; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number }
+export type Bot = { id: string; name: string; icon?: string; color?: string; about: string; backend?: AiBackend; preset?: string /* a profile of its backend's agent: its account, env, model and effort */; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number }
 export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 20 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message; the Work tab's '<n> of 20'
@@ -1330,15 +1338,15 @@ export const BOT_STARTERS: { name: string; icon: string; about: string }[] = [
   { name: 'Release helper', icon: '🚀', about: 'I get releases ready. I look at what was merged since the last tag, start a workspace to write the release notes and bump the version, and list what still blocks the release. Shipping and tagging I leave to you.' },
 ]
 // Settings › AI › From Telegram (settings.tgAi): Laki AI's backend for an ask from the Telegram chat. Unset: the Mac's
-// when it's OpenRouter or Your endpoint (their tools go through the chat's gate), none with claude or codex (their Read
-// and laki mcp act as you). mac: the Mac's own whatever it is, full access, turned on by a typed confirm (the user's:
+// when it's OpenRouter or Your endpoint (their tools go through the chat's gate), none with a CLI's (AI_CLIS: claude,
+// codex, grok, agy, opencode: their own tools and laki mcp act as you). mac: the Mac's own whatever it is, full access, turned on by a typed confirm (the user's:
 // AGENT_SETTINGS_NO, REMOTE_KEYS). Pure: test/units-more.test.ts
 export type TgAi = 'openrouter' | 'endpoint' | 'mac'
 export function tgBackend(s?: { ai?: AiSettings; tgAi?: TgAi }): AiBackend | undefined {
   const mac = s?.ai?.backend ?? 'openrouter'
   if (s?.tgAi === 'mac') return mac
   if (s?.tgAi === 'openrouter' || s?.tgAi === 'endpoint') return s.tgAi
-  return mac === 'claude' || mac === 'codex' ? undefined : mac
+  return AI_CLIS.includes(mac) ? undefined : mac
 }
 // an ask's command in plain words (the daemon's askExplain, the ? on an ask's card): what it does, a sentence; outside:
 // it reaches past the workspace's folder or the network; undo: whether what it changes can be put back
@@ -1935,7 +1943,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 305
+export const API = 306
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

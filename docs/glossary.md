@@ -20,6 +20,7 @@ out of Help and Settings.
 | **Race** | one prompt to several agents, a worktree each (Compare); `--race` (= `--fan`) | fan, fan-out |
 | **Agent** | Claude Code, Codex, Antigravity, Grok, OpenCode, Pi | preset |
 | **Profile** | an agent with its args, env and model (Settings › Agents & profiles) | preset |
+| **Backend** | what Laki AI or a bot runs on: OpenRouter, Your endpoint, an agent's CLI or one of your profiles (Settings › AI › Backends) | provider, engine |
 | **Side panel** | the panel right of the panes (⌥⌘B): Info, Files, Changes, PR comments… | right panel, info panel |
 | **My Desk** | the page of extension tiles | the Desk |
 | **Spec** | requirements for an agent to implement: a project's (Specs & Brainstorms), or one written from an agent tab's Spec button and sent to it (Labs, the code's brief); not a Canvas | brief, prompt page |

@@ -10,10 +10,10 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { move, readJson } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { AI_CONTEXT_MAX, type AiBackend, type AiMsg, aiOn, type Bot, type BotView, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { AI_BACKENDS, AI_CONTEXT_MAX, type AiBackend, type AiMsg, aiOn, type Bot, type BotView, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { trashRoot } from './archive.ts'
-import { changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, rtOf, save, sessions, state, turnEnds, turnWaits } from './core.ts'
+import { changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, rtOf, save, sessions, state, turnEnds, turnWaits } from './core.ts'
 import { chatRead } from './meters.ts'
 import { dir } from './dir.ts'
 import { GATES } from './gates.ts'
@@ -47,7 +47,7 @@ export function botSpend(chat: string, usd?: number) {
   save()
 }
 const done = <T>(r: T) => (save(), changed(), r)
-const BACKENDS: AiBackend[] = ['openrouter', 'claude', 'codex', 'endpoint']
+const BACKENDS = Object.keys(AI_BACKENDS) as AiBackend[]
 const line = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 // a name of its own (Helper, Helper 2…)
 const nameOf = (v: unknown, id?: string) => {
@@ -70,6 +70,15 @@ function patch(b: Bot, o: Record<string, unknown>) {
   if (o.backend !== undefined) {
     if (o.backend !== null && o.backend !== '' && !BACKENDS.includes(o.backend as AiBackend)) throw new Error(`a backend: ${BACKENDS.join(', ')}`)
     b.backend = (o.backend || undefined) as AiBackend | undefined
+    if (b.preset && presets().find(p => p.name === b.preset)?.agent !== b.backend) b.preset = undefined // another agent's profile: not this backend's
+  }
+  // a profile of its backend's agent: its account, env, model and effort (ai.ts presetOf)
+  if (o.preset !== undefined) {
+    const name = line(o.preset, 60)
+    const p = name ? presets().find(x => x.name === name) : undefined
+    if (name && !p) throw new Error(`no profile ${name}`)
+    if (p && p.agent !== b.backend) throw new Error(`${p.name} is a profile of ${p.agent}: pick ${AI_BACKENDS[p.agent as AiBackend] ?? p.agent} as its backend first`)
+    b.preset = p?.name
   }
   if (o.model !== undefined) b.model = line(o.model, 120) || undefined
   if (o.effort !== undefined) {
@@ -100,15 +109,15 @@ function memoryOf(v: unknown, was: Memory[] = []): Memory[] | undefined {
   return out.length ? out : undefined
 }
 
-export function botAdd(o: { name: string; about?: string; icon?: string; color?: string; projects?: string[] }): Bot {
+export function botAdd(o: { name: string; about?: string; icon?: string; color?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string }): Bot {
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
   const b: Bot = { id: randomUUID().replace(/-/g, '').slice(0, 8), name: '', about: '' }
-  patch(b, { name: o.name, about: o.about ?? '', icon: o.icon, color: o.color, ...(o.projects !== undefined && { projects: o.projects }) })
+  patch(b, { name: o.name, about: o.about ?? '', icon: o.icon, color: o.color, ...(o.projects !== undefined && { projects: o.projects }), ...(o.backend !== undefined && { backend: o.backend }), ...(o.preset !== undefined && { preset: o.preset }), ...(o.model !== undefined && { model: o.model }) })
   mkdirSync(botDir(b.id), { recursive: true, mode: 0o700 })
   ;(state.bots ??= []).push(b)
   return done(b)
 }
-export function botSet(o: { id: string; name?: string; about?: string; icon?: string | null; color?: string | null; backend?: AiBackend | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string }[]; off?: boolean; seen?: number }): Bot {
+export function botSet(o: { id: string; name?: string; about?: string; icon?: string | null; color?: string | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string }[]; off?: boolean; seen?: number }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   patch(next, o) // all or nothing: one bad value changes none

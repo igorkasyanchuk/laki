@@ -1931,6 +1931,11 @@ test("tgBackend: Laki AI's backend from Telegram: the Mac's API one, its own pic
   assert.equal(tgBackend({ ai: { backend: 'claude' }, tgAi: 'endpoint' }), 'endpoint')
   assert.equal(tgBackend({ ai: { backend: 'claude' }, tgAi: 'mac' }), 'claude', 'full access: as on the Mac')
   assert.equal(tgBackend({ ai: { backend: 'openrouter' }, tgAi: 'endpoint' }), 'endpoint')
+  for (const backend of ['grok', 'gemini', 'opencode'] as const) {
+    assert.equal(tgBackend({ ai: { backend } }), undefined, `${backend}: a CLI's, none unless picked`)
+    assert.equal(tgBackend({ ai: { backend }, tgAi: 'mac' }), backend)
+    assert.equal(tgBackend({ ai: { backend }, tgAi: 'openrouter' }), 'openrouter')
+  }
   assert.ok(!AGENT_SETTINGS_OK.has('tgAi') && REMOTE_KEYS.test('tgAi'), "the user's: no agent, no phone changes it")
 })
 

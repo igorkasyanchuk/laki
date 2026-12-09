@@ -8,7 +8,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { alive, daemonScript, dataDir, ensureDaemon, inTab, logTail, NO_START, rpc, rpcAny } from '../shared/conn.ts'
 import { diagRedact } from '../shared/secrets.ts'
-import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
+import { AGENTS, API, type AgentContext, skillNotes, type AgentUsage, type AiCredits, type Doctor, doctorRows, doctorText, creatorOf, SECRET_WAIT, ALERT_WAIT, type AiBackendRow, type AiCall, type AiMsg, type AiTotals, browseSays, cellsOf, DEVICE_OPS, eventOk, type Memory, type Plan, placesOf, REMOTE, type Remote, type Schedule, type ScheduleRun, type DiskUsage, type EventSent, type GateHeld, type OmniHit, type OmniKind, type Preset, type SecretFound, type View, type WidgetLogLine, type WidgetRuns, type WidgetPlace, type WidgetSize, type WidgetView, type Workspace } from '../shared/types.ts'
 import { FLAGS, helpFor, nearest, nearFlag, subsOf, USAGE } from '../shared/usage.ts'
 import { appOf } from '../shared/helper.ts'
 import { hhmm } from '../shared/tray.ts'
@@ -513,7 +513,7 @@ async function main() {
   // A6: no daemon started for a typo, a command's or one of its subcommands' (laki plan <project> is one word)
   if (!Object.hasOwn(FLAGS, cmd) && !Object.hasOwn(ALIAS, cmd)) unknown('', cmd)
   const base = ALIAS[cmd] ?? cmd
-  if (['widget', 'flow', 'schedule', 'project', 'preset', 'client'].includes(base) && rest[0] !== undefined && !subsOf(base).includes(rest[0])) unknown(base, rest[0])
+  if (['widget', 'flow', 'schedule', 'project', 'preset', 'client', 'backends'].includes(base) && rest[0] !== undefined && !subsOf(base).includes(rest[0])) unknown(base, rest[0])
   if (base === 'plan' && rest.length > 1 && !['ls', ...subsOf('plan')].includes(rest[0])) unknown('plan', rest[0])
   await ensureDaemon()
   switch (cmd) {
@@ -1623,6 +1623,16 @@ async function main() {
         return out(r, r.ok ? r.out || [r.toast, r.modal?.title, r.modal?.text].filter(Boolean).join('\n') || 'done' : `✗ ${r.error}`) // what the app would show
       }
       unknown('widget', sub)
+    }
+    case 'backends': {
+      if (rest[0] === 'test') {
+        if (!rest[1]) throw new Error('which? laki backends test <id> (laki backends lists them)')
+        const r = await rpc<{ text: string; ms: number }>('aiBackendTest', { id: rest[1] }, 600000)
+        return out(r, `${r.text} (${(r.ms / 1000).toFixed(1)} s)`)
+      }
+      const rows = await rpc<AiBackendRow[]>('aiBackends')
+      const tg = { yes: 'Telegram: yes', full: 'Telegram: Full access only', no: 'Telegram: no' }
+      return out(rows, rows.map(r => `${r.ready ? '✓' : '✗'} ${r.id.padEnd(22)} ${r.label}${r.ready ? '' : `: ${r.why}`}  (${r.pays === 'tokens' ? 'per token' : r.pays === 'plan' ? 'your plan' : 'your server'}, ${tg[r.telegram]})${r.usedBy.length ? `  used by ${r.usedBy.join(', ')}` : ''}`).join('\n'))
     }
     case 'ai': {
       const [sub] = rest

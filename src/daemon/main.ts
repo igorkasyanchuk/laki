@@ -12,7 +12,7 @@ import type { Socket } from 'node:net'
 import { basename, join } from 'node:path'
 import { WebSocketServer } from 'ws'
 import { chatImport, chatList } from './chats.ts'
-import { aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
+import { aiBackends, aiBackendTest, aiHooks, aiResume, aiWake, tgRpcs, askExplain, promptBlame, speakSum, reviewSteps, shipDraftAi, promptQuestions, promptImprove, agentChat, aiAnswer, aiCredits, aiUsage, aiAsk, aiHelp, aiOpenApp, aiShot, aiChatRm, aiChats, aiContinue, aiEndpointKey, aiEndpointTest, aiForget, aiImage, aiKey, aiNew, aiOpen, aiPermission, aiQuestion, aiState, aiStop, aiTick, aiUnqueue, studioChatRm, studioChats, voiceModels, voiceSuggest, voiceText, voiceWords } from './ai.ts'
 import { planChat } from '../shared/plans.ts'
 import { rotateLog, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
@@ -305,7 +305,7 @@ const api = {
   briefFile: (p: In<typeof briefsMod.briefFile>) => briefsMod.briefFile({ ws: p?.ws, id: p?.id, path: p?.path }),
   briefRm: (p: In<typeof briefsMod.briefRm>) => briefsMod.briefRm({ ws: p?.ws, id: p?.id }),
   devCapture: (p: { target?: unknown; state?: unknown; from?: unknown }) => devCapture(p), // laki dev capture: a screen fixture (from source only; devCapture.ts)
-  botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, icon: p?.icon, color: p?.color, projects: p?.projects }), // Bots (Labs; bots.ts)
+  botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, icon: p?.icon, color: p?.color, projects: p?.projects, backend: p?.backend, preset: p?.preset, model: p?.model }), // Bots (Labs; bots.ts)
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
   botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
   botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean }, c) => (b => (botsMod.botHeard(b.id), aiAsk({ chat: botsMod.botChat(b.id), text: p?.text, images: p?.images, queue: p?.queue }, aiRpcOf(c))))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
@@ -514,6 +514,8 @@ const api = {
   aiKey: (p: In<typeof aiKey>) => aiKey(p),
   aiEndpointKey: (p: In<typeof aiEndpointKey>) => aiEndpointKey(p),
   aiEndpointTest: () => aiEndpointTest(),
+  aiBackends: () => aiBackends(),
+  aiBackendTest: (p: In<typeof aiBackendTest>) => aiBackendTest(p),
   voiceWords: () => voiceWords(), // #V9: the phrases Laki Speech expects (main's talk key)
   voiceSuggest: () => voiceSuggest(), // #V9: Settings › Voice's Suggest: words for Your words
   voiceLocalFind: () => voiceLocalFind(), // Settings › Voice › Local: the Whisper found here, its model, or what's missing (voiceLocal.ts)

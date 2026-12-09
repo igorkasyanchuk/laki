@@ -11,7 +11,7 @@ import { plainPush } from '../src/daemon/push.ts'
 import { esc, redactLines, scrub, tgDiff, tgHtml, topicColor } from '../src/daemon/telegram.ts'
 import { permDiff } from '../src/shared/ask.ts'
 import { mdToTg, tgScreen } from '../src/shared/tgmd.ts'
-import { wsWords } from '../src/shared/types.ts'
+import { AI_BACKENDS, wsWords } from '../src/shared/types.ts'
 import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const TOKEN = '11111:fake-secret-fake-secret-fake-secret'
@@ -708,10 +708,17 @@ test('🤖 Laki AI from the chat: its tools only what the chat may do, its answe
   b.message('and now?')
   await until(() => b.of('sendMessage').some(c => /Pushes say only which workspace/.test(c.body.text)), 'titles only')
   await rig.rpc('telegramSet', { detail: 'full' })
-  await rig.rpc('settingsSet', { ai: { backend: 'claude' } })
-  b.message('and now?')
-  await until(() => b.of('sendMessage').some(c => /doesn't answer from Telegram/.test(c.body.text)), 'a CLI backend')
+  // every CLI backend (claude -p, codex exec, Grok, Antigravity, OpenCode) needs Full access, the refusal naming it
+  for (const backend of ['claude', 'codex', 'grok', 'gemini', 'opencode'] as const) {
+    await rig.rpc('settingsSet', { ai: { backend } })
+    b.message('and now?')
+    await until(() => b.of('sendMessage').some(c => c.body.text?.includes(`Laki AI on ${AI_BACKENDS[backend]} doesn't answer from Telegram: Settings › AI › From Telegram`)), `${backend}: refused`)
+  }
   assert.equal(or.hits.length, n, 'nothing asked')
+  // with Full access: as on the Mac (Grok over ACP)
+  await rig.rpc('settingsSet', { ai: { backend: 'grok' }, tgAi: 'mac' })
+  b.message('hello from the phone')
+  await until(() => b.of('sendMessage').some(c => /answer: [\s\S]*hello from the phone/.test(c.body.text ?? '')), 'full access: Grok answers')
   b.message('/talk off')
   await until(async () => !(await rig.rpc('state')).telegram.focus, 'stopped')
 })

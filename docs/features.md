@@ -344,6 +344,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
   the talk key can go to it from any app, your screen with it when you say so; it moves the window (a session, a page, full screen, a panel),
   opens a workspace in your editor, finds sessions by name or the last few and runs one command in several at one Yes;
   it tells you where a setting is, with a link that opens it;
-  on OpenRouter, claude -p / codex exec or your own OpenAI-compatible endpoint (a local server too), every ask's cost logged (shown or hidden).
+  on OpenRouter, claude -p / codex exec, Grok, Antigravity or OpenCode (over ACP, on your plan), any of your profiles,
+  or your own OpenAI-compatible endpoint (a local server too), every ask's cost logged (shown or hidden). Settings › AI
+  › Backends lists each: ready or why not, who pays, Telegram's rule, who uses it, a Test (`laki backends`).
 - **Keyboard and CLI**: ⌃⌥⌘L brings Laki forward from any app, ⌘K for everything (a preview of the highlighted item beside the list), ⌘⇧⏎ a tab full screen, ⌘+ / ⌘− one tab's text size, ⌘L send later; `laki` (also an MCP server: its core tools, more a group at a time; a workspace's diff and plan and a project's memory as resources, your templates as prompts) drives it all, agents included, with tab completion (`laki completion zsh|bash|fish`). Menus can be macOS's own (Settings › Layout).
 - **Trusted clients**: an app outside Laki (a desktop app's MCP server, a script) drives it with a token of its own (`laki client add "Grok Bot"`, allowed in Laki's window): a name on what it starts, scopes (new workspaces and messages to agents unless you add more), revoked at once. Ready-made setups (`--for mcp`, `raycast`, `launchd`, `shortcuts`, `script`): the narrowest scopes and the config to paste, naming the token's file.

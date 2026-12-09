@@ -2,19 +2,69 @@
 // fake ACP agent (Agent Client Protocol v1, newline-delimited JSON-RPC on stdio): initialize, session/new; a prompt
 // streams two updates (a message chunk, a tool call), asks one permission, then ends its turn with what was picked. A
 // prompt with "wait" in it waits for session/cancel instead (stopReason cancelled). Every message it gets goes to
-// $FAKE_ACP_LOG, a JSON line each
+// $FAKE_ACP_LOG, a JSON line each.
+// Laki AI's (a session/new or session/load given Laki's MCP server, or $FAKE_ACP_AI; daemon/aiAcp.ts): configOptions
+// with a model; session/load replays its chat (gone-…: not found); a prompt answers "answer: <text>", and with "laki" in
+// it calls laki_state through that server (asking a permission for it first) when it says "call laki", asks a permission
+// for a shell command of its own (picked: said) at "own tool", waits for session/cancel at "wait for it"; its result
+// carries usage. $FAKE_ACP_AUTH:
+// session/new fails as signed out (auth_required)
 const fs = require('fs')
 const log = m => fs.appendFileSync(process.env.FAKE_ACP_LOG || '/dev/null', JSON.stringify(m) + '\n')
 const out = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
 const update = (sessionId, update) => out({ method: 'session/update', params: { sessionId, update } })
 let n = 1000
-const asked = new Map() // a permission's id → its prompt's
+const asked = new Map() // a permission's id → its prompt's (or, Laki AI's, what to do on its answer)
 let waiting // a "wait" prompt's id
+let ai = !!process.env.FAKE_ACP_AI
+let laki // Laki's MCP server (session/new's)
+const models = { configOptions: [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: 'fake-a', options: [{ value: 'fake-a', name: 'Fake A' }, { value: 'fake-b', name: 'Fake B' }] }] }
+const ask = (sid, toolCall, then) => {
+  const id = ++n
+  asked.set(id, then)
+  out({ id, method: 'session/request_permission', params: { sessionId: sid, toolCall, options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' }] } })
+}
+const said = r => r?.outcome?.optionId ?? r?.outcome?.outcome
+async function aiTurn(m) {
+  const sid = m.params.sessionId
+  const text = m.params.prompt.filter(b => b.type === 'text').map(b => b.text).join('')
+  const pics = m.params.prompt.filter(b => b.type === 'image').length
+  update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `answer: ${text}${pics ? ` (${pics} images)` : ''}` } })
+  if (/wait for it/.test(text)) return void (waiting = m.id)
+  if (/call laki/.test(text) && laki) {
+    update(sid, { sessionUpdate: 'tool_call', toolCallId: 't2', title: 'laki_laki_state', kind: 'other', status: 'pending', rawInput: {} })
+    const r = await new Promise(ok => ask(sid, { toolCallId: 't2', title: 'laki_laki_state', kind: 'other', rawInput: {} }, ok))
+    const env = Object.fromEntries((laki.env ?? []).map(e => [e.name, e.value]))
+    const state = said(r) === 'allow-once' ? await require('./mcp.cjs')({ command: laki.command, args: laki.args, env }, 'laki_state', {}) : 'refused'
+    update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 't2', status: 'completed' })
+    const k = (() => { try { return `${JSON.parse(state).workspaces.length} workspaces` } catch { return state.slice(0, 80) } })()
+    update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ` (laki: ${k})` } })
+  }
+  if (/own tool/.test(text)) {
+    update(sid, { sessionUpdate: 'tool_call', toolCallId: 't3', title: 'rm -rf build', kind: 'execute', status: 'pending', rawInput: { command: 'rm -rf build' } })
+    const r = await new Promise(ok => ask(sid, { toolCallId: 't3', title: 'rm -rf build', kind: 'execute', rawInput: { command: 'rm -rf build' } }, ok))
+    update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ` (picked ${said(r)})` } })
+  }
+  out({ id: m.id, result: { stopReason: 'end_turn', usage: { inputTokens: 100, outputTokens: 10, cachedReadTokens: 40 } } })
+}
 require('readline').createInterface({ input: process.stdin }).on('line', line => {
   const m = JSON.parse(line)
   log(m)
-  if (m.method === 'initialize') return out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: {}, agentInfo: { name: 'fake-acp', title: 'Fake ACP' }, authMethods: [] } })
-  if (m.method === 'session/new') return out({ id: m.id, result: { sessionId: 'sess-acp-1' } })
+  if (m.method === 'initialize') return out({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: ai || undefined, promptCapabilities: { image: true } }, agentInfo: { name: 'fake-acp', title: 'Fake ACP' }, authMethods: [] } })
+  if (m.method === 'session/new' || m.method === 'session/load') {
+    laki = (m.params.mcpServers ?? []).find(s => s.name === 'laki')
+    ai ||= !!laki
+    if (process.env.FAKE_ACP_AUTH) return out({ id: m.id, error: { code: -32000, message: 'Authentication required' } })
+    if (m.method === 'session/load') {
+      if (m.params.sessionId.startsWith('gone-')) return out({ id: m.id, error: { code: -32002, message: 'Resource not found' } })
+      update(m.params.sessionId, { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'earlier ask' } })
+      update(m.params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'earlier answer' } })
+      return out({ id: m.id, result: ai ? models : {} })
+    }
+    return out({ id: m.id, result: { sessionId: 'sess-acp-1', ...(ai && models) } })
+  }
+  if (m.method === 'session/set_config_option') return out({ id: m.id, result: models })
+  if (m.method === 'session/prompt' && ai) return void aiTurn(m)
   if (m.method === 'session/prompt') {
     const sid = m.params.sessionId
     const text = m.params.prompt.map(b => b.text).join('')
@@ -29,6 +79,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
   if (m.id !== undefined && asked.has(m.id)) {
     const p = asked.get(m.id)
     asked.delete(m.id)
+    if (typeof p === 'function') return p(m.result)
     update('sess-acp-1', { sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed' })
     update('sess-acp-1', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ` (picked ${m.result?.outcome?.optionId ?? m.result?.outcome?.outcome})` } })
     return out({ id: p, result: { stopReason: 'end_turn' } })

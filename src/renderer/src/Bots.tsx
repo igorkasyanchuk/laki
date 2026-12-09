@@ -8,6 +8,7 @@ import { type AiMsg, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View,
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
+import { BackendPick } from './SettingsAgents'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
@@ -242,7 +243,7 @@ function BotSettings({ b, view, onGone }: { b: BotView; view: View; onGone: () =
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
   const backend = b.backend ?? view.settings.ai?.backend ?? 'openrouter'
-  const efforts = backend === 'claude' || backend === 'codex' ? EFFORTS[backend] : undefined
+  const efforts = backend === 'claude' || backend === 'codex' || backend === 'gemini' ? EFFORTS[backend] : undefined
   const projects = view.projects.filter(p => !p.kind)
   const mine = b.projects ?? []
   const spent = b.spent?.day === dayOf(Date.now()) ? b.spent.usd : 0
@@ -274,15 +275,8 @@ function BotSettings({ b, view, onGone }: { b: BotView; view: View; onGone: () =
         <div className="bot-field">
           <span>Runs with</span>
           <div className="bot-runs">
-            <select value={b.backend ?? ''} onChange={e => void set({ backend: e.target.value || null, effort: null })}>
-              <option value="">Settings › AI's ({BACKENDS[(view.settings.ai?.backend ?? 'openrouter') as keyof typeof BACKENDS]})</option>
-              {Object.entries(BACKENDS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <input className="mono" defaultValue={b.model ?? ''} placeholder="its model (Settings › AI's)" onBlur={blur('model', b.model)} />
+            <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
+            <input className="mono" defaultValue={b.model ?? ''} placeholder="its model (its profile's, else Settings › AI's)" onBlur={blur('model', b.model)} />
             {efforts && (
               <select value={b.effort ?? ''} onChange={e => void set({ effort: e.target.value || null })} aria-label="Effort">
                 <option value="">effort: Settings › AI's</option>

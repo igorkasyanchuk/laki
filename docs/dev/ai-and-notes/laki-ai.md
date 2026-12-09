@@ -120,6 +120,26 @@ Q14: several in one question, and more of the Mac.
   chat's, and `aiOnce`'s `laki_ask`) is the path of a 0600 JSON file, codex's `env` has `LAKI_TAB_TOKEN_FILE`, a 0600
   file `laki mcp` reads as it starts (unreadable: it exits, never your token); both `secretFile`s in `<data>/ai-run`
   (out of `home`, claude's cwd, whose Read takes it unasked), removed as the child ends, the folder emptied at a daemon's first;
+- `grok`, `gemini` (Antigravity), `opencode`: over ACP (`aiAcp.ts` `acpTurn`, `acp.ts`' protocol): `grok agent
+  --agent-profile <0600 file> --no-leader stdio` (the profile's front matter holds it to `search_tool, use_tool`, the MCP
+  tools; its body the system prompt), `agy acp --disable-telemetry` (session/new's `_meta.antigravity`: `eagerMcpServers`
+  `['laki']`, `systemPrompt.append`), `opencode acp` (env `OPENCODE_CONFIG_CONTENT`: `permission` bash, edit and webfetch
+  `ask` (`aiOnce`: `deny`), `instructions` a 0600 file). Laki's `laki mcp` goes in session/new's `mcpServers`, its env
+  (the chat, the token) there, never on argv. The session goes on by `session/load` (its replay dropped; a failed load
+  starts a new one, unless signed out); `acpChoose` sets the model and effort (`configOptions`, else `session/set_model`).
+  A Laki tool's permission (`lakiName`: `laki_laki_state`, `mcp_laki_…`, agy's `Run …`) is allowed (Laki's tools gate
+  themselves), another tool's asks in the chat as claude's does (`aiPermission`), none answered: rejected; Stop sends
+  `session/cancel` and answers a pending ask `cancelled`, then kills the group a second later. Usage from the prompt's
+  result (grok's `inputTokens` include the cached, agy's and opencode's don't); no cost (the user's plan). Errors say
+  what to do: not installed (not on PATH), not signed in (`SIGN_IN`: the command to run), ended with its code.
+  ponytail: agy's own tools run as its settings allow (no ACP field holds them); the upgrade is Laki's sandbox wrapper.
+  `acpFailed` keeps each backend and profile's last failure for `aiBackends` until a turn works.
+`aiBackends` (Settings › AI › Backends, `laki backends`): a row per choice (`AiBackendRow`: OpenRouter, Your endpoint,
+each CLI and each of its profiles with env or another name, Pi as not ready: no MCP): ready or why not (not on PATH,
+no key, claude's or codex's account signed out by `accountView`, the last ACP failure), who pays, Telegram's rule (a
+CLI: `full`, `yes` at `tgAi: 'mac'`), who uses it (Laki AI, Telegram, each bot by `backend` and `preset`).
+`aiBackendTest { id }`: `aiOnce` through that row (`via`) asking it to say OK, `{ text, ms }`. A bot's `preset` must be
+a profile of its backend (`bots.ts` `patch`; a backend changed drops another agent's).
 Chats (`Thread`, `thread(id)`): `''` the AI page's (`<data>/ai-chat.json`), `plan:<project>/<kind>/<slug>` a spec's or
 brainstorm's (`shared/plans.ts` `planChat`; `plans.ts` `planOfChat`: its folder's `.chat.json`, which `filesOf` hides and
 `planWrite` refuses), `widget:<id>` an extension page's (`Chat`, `widgetFiles.ts` `widgetChatFile`: `<data>/widget-data/widget:<id>.chat.json`;
@@ -139,7 +159,8 @@ messages, `resume`, `at`; `PAST_MAX`, 100: the oldest go); `aiChats` lists them 
 the title), `aiOpen` makes one the page's chat again (the one there shelved first; its `resume` too, so its claude or
 codex session goes on), `aiChatRm` deletes one.
 Both run in `<data>/ai` with `MCP_TOOL_TIMEOUT` 5 minutes (a `wsNew` takes a while), with Settings' env and, with
-`ai.preset` (Settings › AI's *Your agent presets*: a claude or codex preset), that preset's env over it (an account of
+`ai.preset` (Settings › AI's *Your agent presets*: a profile of the backend's agent; a bot's own `preset` for its chat,
+`presetOf`), that preset's env over it, its model and effort unless the chat sets them (an account of
 its own; its args are a tab's, not used); `resume` is kept per `sessionKey` (the agent and the preset). Each tool call is a `tool`
 message, shown in the conversation. `<data>/ai-chat.json` keeps the conversation (200 messages) and the CLI agents'
 sessions; `<data>/ai-calls.jsonl` a line per ask (`AiCall`: tokens, `cachedIn` (of them, read from the prompt cache: usage's `prompt_tokens_details.cached_tokens`, the Calls tab's and `laki ai log`'s *cached*), cost, tools, ms, ok, error, `from`: what made it, `AI_FROM`'s (a chat by its thread: the AI page's, a spec's, an agent's

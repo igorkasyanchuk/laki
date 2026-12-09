@@ -26,17 +26,17 @@ import { toolGate } from './widgetEvents.ts'
 
 export const ACP_VERSION = 1
 // no fs, no terminal, said outright: the schema's defaults (gemini 0.4's ACP refuses an initialize without fs)
-const NONE = { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
+export const NONE = { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
 const SAID_MAX = 400
-type Option = { optionId: string; name: string; kind?: string }
+export type Option = { optionId: string; name: string; kind?: string }
 // what Laki reads of the protocol's messages (the rest it passes over)
-type ToolCall = { toolCallId?: string; title?: string; kind?: string; status?: string; rawInput?: unknown }
-type Update = ToolCall & { sessionUpdate?: string; content?: { type?: string; text?: string }; entries?: { content?: string; status?: string }[]; configOptions?: ConfigOption[]; currentModeId?: string }
+export type ToolCall = { toolCallId?: string; title?: string; kind?: string; status?: string; rawInput?: unknown }
+export type Update = ToolCall & { sessionUpdate?: string; content?: { type?: string; text?: string }; entries?: { content?: string; status?: string }[]; configOptions?: ConfigOption[]; currentModeId?: string }
 type Choice = { value?: string; name?: string; description?: string }
 type ConfigOption = { id?: string; name?: string; category?: string; type?: string; currentValue?: string; options?: (Choice & { group?: string; options?: Choice[] })[] }
 type Models = { availableModels?: { modelId?: string; name?: string; description?: string }[]; currentModelId?: string }
-type Params = { update?: Update; toolCall?: ToolCall; options?: Partial<Option>[] }
-type Result = { protocolVersion?: number; agentInfo?: { name?: string; title?: string }; agentCapabilities?: { loadSession?: boolean }; authMethods?: { id?: string; name?: string }[]; sessionId?: string; stopReason?: string; configOptions?: ConfigOption[]; models?: Models }
+export type Params = { update?: Update; toolCall?: ToolCall; options?: Partial<Option>[] }
+export type Result = { protocolVersion?: number; agentInfo?: { name?: string; title?: string }; agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean } }; authMethods?: { id?: string; name?: string }[]; sessionId?: string; stopReason?: string; configOptions?: ConfigOption[]; models?: Models }
 
 // C6: the models an ACP agent offers (session/new's or session/load's answer, accounts.ts agentModels' too): a select of
 // category model in configOptions (thought_level's values: every model's efforts), else the older models list
@@ -51,15 +51,25 @@ export function acpModels(r?: Result): AgentModel[] {
   return (Array.isArray(r?.models?.availableModels) ? r.models.availableModels : []).flatMap(m => one(m?.modelId, m?.name, m?.description, r?.models?.currentModelId))
 }
 // a start's error that asks for a sign-in: ACP's auth_required (-32000), or its words
-const authNeeded = (e: Error & { code?: number }) => e.code === -32000 || /\bauth(?:entica|oriz|_required)|\blog ?in\b|\bsign ?in\b|unauthori[sz]ed|not logged/i.test(e.message)
-type Msg = { jsonrpc?: string; id?: number | string; method?: string; params?: Params; result?: unknown; error?: { code: number; message: string } }
+export const authNeeded = (e: Error & { code?: number }) => e.code === -32000 || /\bauth(?:entica|oriz|_required)|\blog ?in\b|\bsign ?in\b|unauthori[sz]ed|not logged/i.test(e.message)
+export type Msg = { jsonrpc?: string; id?: number | string; method?: string; params?: Params; result?: unknown; error?: { code: number; message: string } }
 
 const chats = new Map<string, { said: Said[]; v: number }>() // by tab: the Reader's (its last start's)
 // the Reader's chat of an ACP tab (meters.ts chatRead); none: not one
 export const acpChat = (tab: string) => chats.get(tab)
 
 // a permission's tool as Laki's rules and asks name it (Bash, Edit…: permOf, a project's auto-answer rules)
-const TOOLS: Record<string, string> = { execute: 'Bash', edit: 'Edit', delete: 'Edit', move: 'Edit', read: 'Read', search: 'Grep', fetch: 'WebFetch' }
+export const TOOLS: Record<string, string> = { execute: 'Bash', edit: 'Edit', delete: 'Edit', move: 'Edit', read: 'Read', search: 'Grep', fetch: 'WebFetch' }
+
+// a session's model and effort as it starts (a tab's, Laki AI's over ACP: aiAcp.ts): configOptions' model and
+// thought_level, else the older session/set_model; one it doesn't have throws
+export async function acpChoose(call: (method: string, params: unknown) => Promise<unknown>, sessionId: string, r?: Result, model?: string, effort?: string) {
+  const opts = Array.isArray(r?.configOptions) ? r.configOptions : []
+  const set = (cat: string, v?: string) => (o => (v && o?.id && o.currentValue !== v ? call('session/set_config_option', { sessionId, configId: o.id, value: v }) : undefined))(opts.find(o => o?.category === cat))
+  if (opts.some(o => o?.category === 'model')) await set('model', model)
+  else if (model && r?.models && r.models.currentModelId !== model) await call('session/set_model', { sessionId, modelId: model })
+  await set('thought_level', effort)
+}
 
 export class AcpPty implements Pty {
   pid: number
@@ -238,12 +248,8 @@ export class AcpPty implements Pty {
     const pr = t && presetOf(t)
     const model = t?.model || pr?.model?.trim()
     const effort = t?.effort || pr?.effort
-    const opts = Array.isArray(r?.configOptions) ? r.configOptions : []
-    const set = (cat: string, v?: string) => (o => (v && o?.id && o.currentValue !== v ? this.call('session/set_config_option', { sessionId, configId: o.id, value: v }) : undefined))(opts.find(o => o?.category === cat))
     try {
-      if (opts.some(o => o?.category === 'model')) await set('model', model)
-      else if (model && r?.models && r.models.currentModelId !== model) await this.call('session/set_model', { sessionId, modelId: model })
-      await set('thought_level', effort)
+      await acpChoose((m, p) => this.call(m, p), sessionId, r, model, effort)
     } catch (e) {
       this.print(`\x1b[90m${[model, effort].filter(Boolean).join(' · ')}: ${(e as Error).message}\x1b[0m\r\n`)
     }

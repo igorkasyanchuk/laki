@@ -170,6 +170,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki ai [--image png] <ask> | new | log     ask Laki's AI (Settings › AI) to work Laki: "what are my agents doing?",
                                               "review the 3 PRs in this screenshot" | a new conversation | its calls
                                               and cost; laki ai alone: the conversation
+  laki backends [--json] | test <id>          Laki AI's backends (Settings › AI › Backends): ready or why not, who
+                                              pays, Telegram's rule, who uses it | one short ask through one
   laki completion zsh|bash|fish               a completion script for your shell: eval it from your rc file (docs/guide.md)
   laki mcp [--all]                            Laki as an MCP server (stdio): claude mcp add laki -- laki mcp; its core
                                               tools listed, laki_more adds a group (--all, LAKI_MCP_ALL=1: every one)
@@ -718,6 +720,11 @@ Claude Code tabs).
   laki widget tools                             what the user's extensions let you do, each tool's input
   laki widget tool <id> <action> '{"query":"…"}'   in a tab, for its workspace; Laki may ask the user first
   laki widget check <id>`,
+  backends: `Laki AI's backends, a row per choice: OpenRouter, Your endpoint, and each agent's CLI and profile (claude -p,
+codex exec, Grok, Antigravity and OpenCode over ACP; Pi can't: no MCP). test asks one a short question.
+
+  laki backends
+  laki backends test preset:work`,
   ai: `Asks Laki AI (Settings › AI) to work Laki for you, as the user would ask it in the app.
 
   laki ai "what are my agents doing?"`,

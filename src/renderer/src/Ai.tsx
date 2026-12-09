@@ -4,7 +4,7 @@
 // and pays, what it spent, what it can do. Off, or OpenRouter without a key: a note.
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { AI_FROM, AI_MODEL, aiFromOf, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
+import { AI_BACKENDS, AI_FROM, AI_MODEL, aiFromOf, type AiBackend, type AiCall, type AiMsg, type AiPast, type AiSettings, type AiTotals } from '../../shared/types'
 import { api, bridge, openExternal } from './api'
 import { PART0, partClear, partNext, type Part, type PartEv } from '../../shared/aiPartial'
 import { ago } from './Info'
@@ -29,27 +29,30 @@ const EXAMPLES = [
   'Start a code review of the PR with the login form',
   'Take the PR from workspace ABC and start a new codex session to review it',
 ]
-export const BACKENDS = {
-  openrouter: 'OpenRouter',
-  claude: 'claude -p',
-  codex: 'codex exec',
-  endpoint: 'Your endpoint',
-} as const
+export const BACKENDS = AI_BACKENDS
+const PLAN = 'Runs on your plan through its CLI: no cost shown.'
 // how each one is paid for, the side panel's words
-const PAYS = {
+export const PAYS: Record<AiBackend, string> = {
   openrouter: 'Billed to your OpenRouter account by the tokens each ask uses. The cost here is the one OpenRouter reports.',
   claude:
     'Runs Claude Code in the background, on your Claude plan (or its API key). The cost is what claude says the tokens would cost; on a plan it counts toward its limits instead.',
   codex: "Runs Codex in the background, on your ChatGPT plan: it counts toward the plan's limits, so no cost is shown.",
   endpoint: 'Runs on your own OpenAI-compatible server (Settings › AI › Your endpoint): not priced here.',
-} as const
+  grok: PLAN,
+  gemini: PLAN,
+  opencode: PLAN,
+}
 // how its asks share a conversation, the side panel's words
-const SESSION = {
+const GOES_ON = 'One session for the whole chat: each ask goes on with it, so it remembers. New chat starts another.'
+const SESSION: Record<AiBackend, string> = {
   openrouter: 'Each ask sends the conversation so far (the last 20 asks and answers); the model looks things up again.',
   claude: 'One claude session for the whole chat: each ask goes on with it (--resume), so it remembers. New chat starts another.',
   codex: 'One codex thread for the whole chat: each ask goes on with it, so it remembers. New chat starts another.',
   endpoint: 'Each ask sends the conversation so far (the last 20 asks and answers); the model looks things up again.',
-} as const
+  grok: GOES_ON,
+  gemini: GOES_ON,
+  opencode: GOES_ON,
+}
 const CAN = ['See your workspaces, agents and PRs', 'Start workspaces and agent tabs', 'Send prompts to your agents', 'Attach PRs, schedule tasks', 'Make extensions (off until you turn them on)']
 // what Laki's skill adds (Settings › AI, on unless turned off)
 const SKILL_CAN = ["List your open PRs and others' in your repos", "Read and write a project's notes and memory", 'Rename and pin workspaces and tabs, open shells', 'Run your actions, start workspaces from templates', 'Ask you with options when unsure', 'Remove a memory item, task, tab or to-do once you say Yes', 'Archive or delete workspaces, several at once, once you say Yes', 'Take a screenshot of an app, the simulator or the screen and look at it', 'Open an app or a web address, start a project’s scripts', 'Answer how Laki works from its own guide']
@@ -407,7 +410,7 @@ export function AiPage({
                     <div key={c.at} className="ai-call" data-tip={c.error ? `Failed: ${c.error}` : c.ask}>
                       <span className={`ai-ok ${c.ok ? 'ok' : 'bad'}`} role="img" aria-label={c.ok ? 'ok' : 'failed'}><Icon name={c.ok ? 'check' : 'x'} size={12} /></span>
                       <span className="ai-ask">{c.ask || '(an image)'}</span>
-                      {cost && <span className="mono">{c.backend === 'codex' ? 'plan' : money(c.cost)}</span>}
+                      {cost && <span className="mono">{c.backend === 'codex' || c.backend === 'grok' || c.backend === 'gemini' || c.backend === 'opencode' ? 'plan' : money(c.cost)}</span>}
                       <span className="ai-meta">
                         {AI_FROM[aiFromOf(c)]} · {BACKENDS[c.backend]} · <span className="mono">{c.model}</span> · {tokens(c.in)}{c.cachedIn ? ` (${tokens(c.cachedIn)} cached)` : ''} → {tokens(c.out)} tokens · {(c.ms / 1000).toFixed(1)}s
                         · {ago(c.at)}

@@ -400,3 +400,22 @@ test("bots: every tool's daemon method is in botScope's table, a read, or global
   }
   assert.deepEqual(loose, [], "add each to bots.ts BOT_WHERE: where its params name a project ('keys': its ws, project, target…)")
 })
+
+test('bots: two bots on two claude profiles each get their own account env and session; a profile changed starts another session', async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true, env: { TEST_ACCOUNT: 'mine' }, presets: [{ name: 'claude', agent: 'claude' }, { name: 'work', agent: 'claude', env: { TEST_ACCOUNT: 'work' }, model: 'opus' }, { name: 'home', agent: 'claude', env: { TEST_ACCOUNT: 'home' } }], ai: { on: true, backend: 'openrouter' } })
+  const a = await rig.rpc('botAdd', { name: 'Worker', backend: 'claude', preset: 'work' })
+  const b = await rig.rpc('botAdd', { name: 'Homer', backend: 'claude', preset: 'home' })
+  const runs = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.args[0] === '-p')
+  await rig.rpc('botAsk', { id: a.id, text: 'one' })
+  await rig.rpc('botAsk', { id: b.id, text: 'two' })
+  const [ra, rb] = runs().slice(-2)
+  assert.deepEqual([ra.env.TEST_ACCOUNT, rb.env.TEST_ACCOUNT], ['work', 'home'])
+  assert.equal(ra.args[ra.args.indexOf('--model') + 1], 'opus', "the profile's model")
+  assert.ok(!rb.args.includes('--model'), 'none: its own')
+  await rig.rpc('botAsk', { id: a.id, text: 'three' })
+  assert.equal(runs().at(-1).args[runs().at(-1).args.indexOf('--resume') + 1], 'sess-p1', 'its session goes on')
+  await rig.rpc('botSet', { id: a.id, preset: 'home' })
+  await rig.rpc('botAsk', { id: a.id, text: 'four' })
+  assert.ok(!runs().at(-1).args.includes('--resume'), "another profile: another account's session")
+})

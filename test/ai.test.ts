@@ -1740,3 +1740,116 @@ test("ai: Stop ends a read tool's commands at once (laki_diff's git, SIGTERM), n
   await rig.rpc('aiAsk', { text: 'hi' })
   assert.equal(or.hits.at(-1)!.body.model, 'big/model')
 })
+
+// Laki AI over ACP (aiAcp.ts): Grok (grok agent stdio), Antigravity (agy acp), OpenCode (opencode acp) on the user's plan
+test("ai: Grok, Antigravity and OpenCode run Laki AI over ACP: Laki's tools by its MCP server (its env never on argv), each held as it can be, their sessions go on, usage, no cost", async t => {
+  const rig = await fresh(t)
+  const log = join(rig.home, 'acp.jsonl')
+  const acp = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [])
+  await rig.rpc('projectAdd', { path: rig.repo })
+  for (const [backend, bin] of [['grok', 'grok'], ['gemini', 'agy'], ['opencode', 'opencode']] as const) {
+    writeFileSync(log, '')
+    await rig.rpc('aiNew')
+    await rig.rpc('settingsSet', { env: { FAKE_ACP_LOG: log }, ai: { on: true, backend } })
+    assert.deepEqual(await rig.rpc('aiAsk', { text: 'call laki: how many?' }), { text: 'answer: call laki: how many? (laki: 0 workspaces)' })
+    const run = rig.fakeLog().filter(l => l.bin === bin && l.acp).at(-1)
+    const neu = acp().find(m => m.method === 'session/new').params
+    assert.equal(neu.mcpServers[0].name, 'laki')
+    assert.ok(neu.mcpServers[0].env.some((e: any) => e.name === 'LAKI_AI_CHAT'), "Laki's server, its env in session/new")
+    assert.ok(!run.args.join(' ').includes('LAKI_'), 'nothing of it on argv')
+    assert.equal(realpathSync(run.cwd), realpathSync(join(rig.data, 'ai')), "Laki AI's home, no project's")
+    if (backend === 'grok') {
+      assert.deepEqual([run.args[0], run.args[1], ...run.args.slice(3)], ['agent', '--agent-profile', '--no-leader', 'stdio'])
+      assert.equal(run.profile.mode, 0o600)
+      assert.match(run.profile.text, /^---\nname: laki-ai\n[\s\S]*tools: search_tool, use_tool\n---\nYou are Laki's assistant/, 'held to MCP tools; its body the instructions')
+      assert.ok(!existsSync(run.profile.path), 'gone as the turn ends')
+    }
+    if (backend === 'gemini') {
+      assert.deepEqual(run.args, ['acp', '--disable-telemetry'])
+      assert.deepEqual(neu._meta.antigravity.eagerMcpServers, ['laki'])
+      assert.match(neu._meta.antigravity.systemPrompt.append, /^You are Laki's assistant/)
+    }
+    if (backend === 'opencode') {
+      assert.deepEqual(JSON.parse(run.env.OPENCODE_CONFIG_CONTENT).permission, { bash: 'ask', edit: 'ask', webfetch: 'ask' })
+      assert.equal(run.instructions[0].mode, 0o600)
+      assert.match(run.instructions[0].text, /^You are Laki's assistant/)
+    }
+    const perm = acp().find(m => m.result?.outcome)
+    assert.equal(perm.result.outcome.optionId, 'allow-once', "a Laki tool's ask: allowed (Laki's tools gate themselves)")
+    let a = await rig.rpc('aiState')
+    assert.deepEqual(a.chat.slice(0, 3).map((m: any) => [m.role, m.text]), [['user', 'call laki: how many?'], ['tool', 'laki_state {}'], ['ai', 'answer: call laki: how many? (laki: 0 workspaces)']])
+    assert.deepEqual({ ...a.calls[0], at: 0, ms: 0 }, { at: 0, ms: 0, backend, model: 'fake-a', in: backend === 'grok' ? 100 : 140, out: 10, cachedIn: 40, tools: 1, ok: true, ask: 'call laki: how many?', from: 'chat' })
+    // the next ask goes on with its session; what it replays isn't this ask's answer
+    assert.deepEqual(await rig.rpc('aiAsk', { text: 'again' }), { text: 'answer: again' })
+    assert.equal(acp().find(m => m.method === 'session/load').params.sessionId, 'sess-acp-1')
+  }
+  // a profile: its env over Settings', its model; its own session
+  writeFileSync(log, '')
+  await rig.rpc('settingsSet', { env: { FAKE_ACP_LOG: log, TEST_GLOBAL: 'g', TEST_ACCOUNT: 'mine' }, presets: [{ name: 'grok', agent: 'grok' }, { name: 'gwork', agent: 'grok', env: { TEST_ACCOUNT: 'work' }, model: 'fake-b' }], ai: { on: true, backend: 'grok', preset: 'gwork' } })
+  await rig.rpc('aiAsk', { text: 'at work' })
+  assert.deepEqual(rig.fakeLog().filter(l => l.bin === 'grok' && l.acp).at(-1).env, { TEST_GLOBAL: 'g', TEST_ACCOUNT: 'work' })
+  assert.ok(!acp().some(m => m.method === 'session/load'), "the plain grok's session isn't the profile's")
+  assert.deepEqual(acp().find(m => m.method === 'session/set_config_option').params, { sessionId: 'sess-acp-1', configId: 'model', value: 'fake-b' })
+  assert.equal((await rig.rpc('aiState')).calls[0].model, 'fake-b')
+
+  // a tool of its own asks in the chat: Allow, Deny
+  await rig.rpc('aiNew')
+  await rig.rpc('settingsSet', { ai: { on: true, backend: 'opencode' } })
+  const perm = async () => (await until(async () => (await rig.rpc('aiState')).chat.find((m: any) => m.ask?.perm && m.ask.picked === undefined))) as any
+  let asking = rig.rpc('aiAsk', { text: 'an own tool please' })
+  let m = await perm()
+  assert.match(m.text, /May I use \*\*Bash\*\* on `rm -rf build`/)
+  await rig.rpc('aiAnswer', { id: m.ask.id, n: 0 })
+  assert.deepEqual(await asking, { text: 'answer: an own tool please (picked allow-once)' })
+  asking = rig.rpc('aiAsk', { text: 'an own tool again' })
+  m = await perm()
+  await rig.rpc('aiAnswer', { id: m.ask.id, n: 2 })
+  assert.deepEqual(await asking, { text: 'answer: an own tool again (picked reject-once)' })
+  // Stop: session/cancel, the ask stopped
+  writeFileSync(log, '')
+  asking = rig.rpc('aiAsk', { text: 'wait for it' })
+  await until(() => acp().some(m => m.method === 'session/prompt'))
+  await rig.rpc('aiStop')
+  await assert.rejects(asking, /stopped/)
+  await until(() => acp().some(m => m.method === 'session/cancel'), 'session/cancel sent')
+
+  // aiOnce (Backends' Test): no MCP server, its own tools denied (opencode's), an answer
+  writeFileSync(log, '')
+  const tested = await rig.rpc('aiBackendTest', { id: 'opencode' })
+  assert.match(tested.text, /^answer: Say OK/)
+  assert.deepEqual(acp().find(m => m.method === 'session/new').params.mcpServers, [])
+  assert.deepEqual(JSON.parse(rig.fakeLog().filter(l => l.bin === 'opencode' && l.acp).at(-1).env.OPENCODE_CONFIG_CONTENT).permission, { bash: 'deny', edit: 'deny', webfetch: 'deny' })
+  for (const id of ['grok', 'gemini']) assert.match((await rig.rpc('aiBackendTest', { id })).text, /^answer: Say OK/)
+
+  // plain errors: signed out (the row says so after), not installed
+  await rig.rpc('settingsSet', { env: { FAKE_ACP_LOG: log, FAKE_ACP_AUTH: '1' } })
+  await assert.rejects(rig.rpc('aiAsk', { text: 'hi' }), /^Error: opencode: not signed in: run `opencode auth login` in a terminal$/)
+  assert.match((await rig.rpc('aiBackends')).find((r: any) => r.id === 'opencode').why, /^at the last try: opencode: not signed in/)
+  await rig.rpc('settingsSet', { env: { FAKE_ACP_LOG: log }, presets: [{ name: 'nogrok', agent: 'grok', env: { PATH: join(rig.home, 'none') } }], ai: { on: true, backend: 'grok', preset: 'nogrok' } })
+  await assert.rejects(rig.rpc('aiAsk', { text: 'hi' }), /grok: not installed/)
+  await assert.rejects(rig.rpc('aiAsk', { text: 'hi' }), /grok: not installed/) // and again: nothing left waiting
+})
+
+test("aiBackends: a row per choice, ready or why not, who pays, Telegram's rule, who uses it (Laki AI, Telegram, each bot); botSet takes a profile of its backend only", async t => {
+  const rig = await fresh(t)
+  await rig.rpc('settingsSet', { bots: true, presets: [{ name: 'claude', agent: 'claude' }, { name: 'work', agent: 'claude', env: { X: '1' } }, { name: 'gwork', agent: 'grok', env: { X: '1' } }], ai: { on: true, backend: 'claude', preset: 'work' } })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const g = await rig.rpc('botAdd', { name: 'Grokker', backend: 'grok', preset: 'gwork' })
+  assert.equal(g.preset, 'gwork')
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, backend: 'codex', preset: 'work' }), /work is a profile of claude: pick claude -p as its backend first/)
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, preset: 'nope' }), /no profile nope/)
+  const rows: any[] = await rig.rpc('aiBackends')
+  const row = (id: string) => rows.find(r => r.id === id)
+  assert.deepEqual(rows.map(r => r.id), ['openrouter', 'endpoint', 'claude', 'preset:work', 'codex', 'grok', 'preset:gwork', 'gemini', 'opencode', 'pi'])
+  assert.deepEqual(row('openrouter'), { id: 'openrouter', backend: 'openrouter', label: 'OpenRouter', ready: false, why: 'no API key: Settings › AI', pays: 'tokens', telegram: 'yes', usedBy: [] })
+  assert.deepEqual(row('preset:work'), { id: 'preset:work', backend: 'claude', preset: 'work', label: 'work · claude -p', ready: false, why: 'not signed in (account: Default)', pays: 'plan', telegram: 'full', usedBy: ['Laki AI', 'Helper'] })
+  assert.deepEqual([row('grok').ready, row('grok').why], [true, undefined], 'on PATH, no failure yet')
+  assert.deepEqual(row('preset:gwork').usedBy, ['Grokker'])
+  assert.deepEqual([row('pi').ready, row('pi').why, row('pi').telegram], [false, "no MCP: it can't use Laki's tools", 'no'])
+  assert.equal(row('gemini').label, 'Antigravity (agy acp)')
+  // Full access from Telegram: the CLIs' rows say yes
+  await rig.rpc('settingsSet', { tgAi: 'mac' })
+  assert.equal((await rig.rpc('aiBackends')).find((r: any) => r.id === 'grok').telegram, 'yes')
+  // a backend changed: a profile of another agent goes
+  assert.equal((await rig.rpc('botSet', { id: g.id, backend: 'gemini' })).preset, undefined)
+})

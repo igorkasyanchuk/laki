@@ -16,9 +16,9 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
-import { type AskExplained, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { type AskExplained, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
-import { broadcast, cliArgv, clients, exec, findWs, git, memoryOf, modelCheck, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
+import { broadcast, cliArgv, clients, exec, findWs, git, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
 import { hidden } from './phone.ts'
 import { VOCAB_MAX, vocabFix, vocabOf, vocabSuggest, yourWords } from '../shared/vocab.ts'
 import { diff } from './files.ts'
@@ -29,7 +29,7 @@ import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkP
 import { dir, walkFile } from './dir.ts'
 import { keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import { execGroup, own } from './resources.ts'
-import { accountEnv, accountUsed } from './accounts.ts'
+import { accountEnv, accountUsed, accountView } from './accounts.ts'
 import { planGet, planOfChat } from './plans.ts'
 import { widgetChatFile, widgetCheck, widgetFiles, widgetHome, widgetLogs, widgetsView, widgetWhat } from './widgets.ts'
 import { widgetFormat } from '../shared/widgetGuide.ts'
@@ -40,6 +40,7 @@ import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
 import { botDir, botChatFile, botFact, botIdOf, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
+import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
 const chatPath = join(dir, 'ai-chat.json')
@@ -601,7 +602,7 @@ export function aiState(p: { chat?: string } = {}) {
 
 type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number }
 // r: what the ask spent so far, kept when it fails too
-type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; model?: string; effort?: string } // model, effort: a bot's own (over Settings › AI's)
+type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
 // Telegram's asks' rpc (main.ts tgHooks: telegram.ts' act): such an ask, queued too, takes Settings › AI › From
 // Telegram's backend (types.ts tgBackend), not the Mac's
 export const tgRpcs = new WeakSet<Rpc>()
@@ -625,8 +626,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     return { queued: t.queue.length }
   }
   refuseBusy(t)
-  const backend = tgRpcs.has(rpc) ? tgBackend(state.settings) : (bot?.backend ?? s.backend ?? 'openrouter')
-  if (!backend) throw new Error(`Laki AI on ${s.backend} doesn't answer from Telegram: Settings › AI › From Telegram picks its backend`)
+  const tg = tgRpcs.has(rpc)
+  const backend = tg ? tgBackend(state.settings) : (bot?.backend ?? s.backend ?? 'openrouter')
+  if (!backend) throw new Error(`Laki AI on ${AI_BACKENDS[s.backend ?? 'openrouter']} doesn't answer from Telegram: Settings › AI › From Telegram picks its backend (or Full access)`)
+  const pre = presetOf(bot?.backend && !tg ? bot.preset : s.preset, backend)
   if (backend === 'openrouter' && !hasKey()) throw new Error('no OpenRouter API key: Settings › AI')
   if (backend === 'endpoint') target(backend) // its URL and model set, before anything is said
   if (t.ended) fresh(t)
@@ -644,12 +647,13 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   t.asked = false
   t.shots = undefined
   const t0 = Date.now()
-  const r: Run = { text: '', model: bot?.model || (backend === 'endpoint' ? state.settings?.aiEndpoint?.model || backend : s.models?.[backend] || (backend === 'openrouter' ? AI_MODEL : backend)), calls: 0, in: 0, out: 0 }
+  const model = bot?.model || pre?.model?.trim() || (backend === 'endpoint' ? undefined : s.models?.[backend]) || undefined // the model order: the bot's, its profile's, Settings › AI's, the CLI's own
+  const r: Run = { text: '', model: model || (backend === 'endpoint' ? state.settings?.aiEndpoint?.model || backend : backend === 'openrouter' ? AI_MODEL : backend), calls: 0, in: 0, out: 0 }
   const where = typeof p.context === 'string' ? p.context.trim().slice(0, CONTEXT_MAX) : ''
-  const o: Opts = { backend, t, ask: where ? `${ask || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : ask, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, ...(bot && { model: bot.model, effort: bot.effort }) }
+  const o: Opts = { backend, t, ask: where ? `${ask || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : ask, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, preset: pre, model, effort: bot?.effort || pre?.effort || undefined }
   const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat' }
   try {
-    await (backend === 'claude' ? claude(o) : backend === 'codex' ? codex(o) : openrouter(o)) // openrouter: Your endpoint's too
+    await (backend === 'claude' ? claude(o) : backend === 'codex' ? codex(o) : isAcp(backend) ? acp(o) : openrouter(o)) // openrouter: Your endpoint's too
     call.ok = true
     if (r.text.trim() || !t.asked) say(t, 'ai', r.text || '(no answer)') // a question it asked is the answer
     return { text: r.text }
@@ -969,8 +973,8 @@ async function openrouter(o: Opts) {
 // one OpenRouter call (aiComplete, aiDecide: workflows' blocks, memory's compaction) waits 5 minutes at most, its
 // caller's stop too (LAKI_AI_WAIT_MS: tests' shorter)
 const waitOf = (signal?: AbortSignal) => abortAfter(Number(process.env.LAKI_AI_WAIT_MS) || 5 * 60_000, signal)
-export async function aiComplete(o: { model?: string; prompt: string; system?: string; temperature?: number; json?: boolean; signal?: AbortSignal; ask: string; from?: AiFrom }) {
-  const at = target(state.settings?.ai?.backend === 'endpoint' ? 'endpoint' : 'openrouter') // Your endpoint when it's Laki AI's; else OpenRouter (claude and codex: aiOnce)
+export async function aiComplete(o: { model?: string; prompt: string; system?: string; temperature?: number; json?: boolean; signal?: AbortSignal; ask: string; from?: AiFrom; backend?: 'openrouter' | 'endpoint' }) {
+  const at = target(o.backend ?? (state.settings?.ai?.backend === 'endpoint' ? 'endpoint' : 'openrouter')) // Your endpoint when it's Laki AI's; else OpenRouter (the CLIs: aiOnce); backend: Backends' Test
   if (at.or && !at.key) throw new Error('no OpenRouter API key: Settings › AI')
   const model = (at.or && o.model?.trim()) || at.model // a block's or compaction's model is an OpenRouter id: Your endpoint has its own
   const call: AiCall = { at: Date.now(), backend: at.or ? 'openrouter' : 'endpoint', model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120), ...(o.from && { from: o.from }) }
@@ -1011,20 +1015,21 @@ const CODEX_TOOLS = ['shell_tool', 'unified_exec', 'apps', 'browser_use', 'compu
 // that agent's model, effort, env and account, 10 minutes. perm (an extension's AI source or action, its id): the user's
 // own config too (its MCP servers; claude's tools: the ones it may use unasked, its other asks refused; codex's sandbox
 // read-only)
-export async function aiOnce(o: { prompt: string; system: string; ask: string; json?: boolean; fast?: boolean; preset?: Preset & { agent: 'claude' | 'codex' }; tools?: string; perm?: string; name?: string; stop?: string; signal?: AbortSignal; onCall?: (c: AiCall, answer: string) => void }): Promise<string> {
+export async function aiOnce(o: { prompt: string; system: string; ask: string; json?: boolean; fast?: boolean; preset?: Preset & { agent: 'claude' | 'codex' }; via?: { backend: AiBackend; preset?: string }; tools?: string; perm?: string; name?: string; stop?: string; signal?: AbortSignal; onCall?: (c: AiCall, answer: string) => void }): Promise<string> {
   const s = state.settings?.ai ?? {}
   const agent = !!o.preset // the preset's model, effort, env and account
   // perm: an extension's id, the user's own config: claude asks you for a tool it may not use unasked in the app, not in
   // a hook's (laki mcp's laki_permission beside the user's own servers: widgetTools.ts widgetPermission). Without it
   // nothing of the user's: what it reads (a diff an agent wrote) can't steer a tool
   const userCfg = !!o.perm
-  const backend: AiBackend = o.preset?.agent ?? s.backend ?? 'openrouter'
+  const backend: AiBackend = o.preset?.agent ?? o.via?.backend ?? s.backend ?? 'openrouter' // via: Settings › AI › Backends' Test
   const fast = (!agent && o.fast && s.fastModels?.[backend]?.trim()) || undefined // a quick helper's model (Settings › AI › Fast model)
-  if (backend === 'openrouter' || backend === 'endpoint') return (await aiComplete({ prompt: o.prompt, system: o.system, json: o.json, ask: o.ask, model: fast })).text // ponytail: no onCall (an extension's agent is claude or codex)
-  const pre = o.preset ?? presetOf(backend)
-  const model = agent ? o.preset!.model : fast || s.models?.[backend]
-  const effort = effortArgs(backend, agent ? (o.preset!.effort ?? '') : undefined)
+  if (backend === 'openrouter' || backend === 'endpoint') return (await aiComplete({ prompt: o.prompt, system: o.system, json: o.json, ask: o.ask, model: fast, ...(o.via && { backend }) })).text // ponytail: no onCall (an extension's agent is claude or codex)
+  const pre = o.preset ?? presetOf(o.via ? o.via.preset : s.preset, backend)
+  const model = agent ? o.preset!.model : fast || pre?.model?.trim() || s.models?.[backend]
   const call: AiCall = { at: Date.now(), backend, model: model || backend, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }
+  if (isAcp(backend)) return acpOnce(o, backend, call, pre, model, pre?.effort || s.efforts?.[backend])
+  const effort = effortArgs(backend, agent ? (o.preset!.effort ?? '') : pre?.effort)
   const cfg = userCfg && backend === 'claude' ? secretFile(JSON.stringify({ mcpServers: { laki_ask: mcpWith({ LAKI_PERM_EXT: o.perm! }) } }), 'json') : undefined
   const sys = backend === 'claude' ? sysArgs(o.system) : undefined // its instructions in a 0600 file when claude takes one (ps shows argv)
   const args =
@@ -1073,6 +1078,70 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
       logCall(call)
     } catch {}
   }
+}
+
+// aiOnce on grok, agy or opencode: a new session with no MCP servers (their own tools held off where they can be:
+// aiAcp.ts), one prompt, its text back; logged as aiOnce's
+async function acpOnce(o: Parameters<typeof aiOnce>[0], backend: 'grok' | 'gemini' | 'opencode', call: AiCall, pre: Preset | undefined, model?: string, effort?: string) {
+  mkdirSync(home, { recursive: true })
+  let answer = ''
+  try {
+    const d = await acpTurn({ backend, key: `${backend}:${pre?.name ?? ''}`, cwd: home, env: { ...process.env, ...state.settings?.env, ...pre?.env }, system: o.system, prompt: o.prompt, model, effort, signal: o.signal, timeout: 300_000, file: secretFile, rm: f => rmSync(f, { force: true }), name: o.name ?? `Laki AI · ${backend}` })
+    usageSkip(d.session)
+    Object.assign(call, { in: d.in, out: d.out, ...(d.cached && { cachedIn: d.cached }), ...(d.model && { model: d.model }) })
+    if (!d.text.trim()) throw new Error(`${backend}: no answer`)
+    call.ok = true
+    return (answer = d.text)
+  } catch (e) {
+    call.error = (e as Error).message
+    throw e
+  } finally {
+    call.ms = Date.now() - call.at
+    o.onCall?.(call, answer)
+    try {
+      logCall(call)
+    } catch {}
+  }
+}
+
+// Settings › AI › Backends (aiBackends): a row per choice, OpenRouter, Your endpoint, and each agent's CLI and profile
+// (a plain one, named as its agent with no env, is its CLI's row): ready or why not, who pays, Telegram's rule, and who
+// uses it (Laki AI, Telegram, each bot). The user's alone (gates.ts)
+const CLI_OF = { claude: 'claude', codex: 'codex', grok: 'grok', gemini: 'agy', opencode: 'opencode', pi: 'pi' } as const
+const rowOf = (backend: string, preset?: string) => (preset ? `preset:${preset}` : backend)
+export async function aiBackends(): Promise<AiBackendRow[]> {
+  const set = state.settings ?? {}
+  const mac = set.ai?.backend ?? 'openrouter'
+  const ai = rowOf(mac, presetOf(set.ai?.preset, mac)?.name)
+  const tg = tgBackend(set)
+  const tgRow = tg && state.telegram?.keyed && state.telegram.user ? (tg === mac ? ai : tg) : undefined
+  const botRow = (b: Bot) => (b.backend ? rowOf(b.backend, presetOf(b.preset, b.backend)?.name) : ai)
+  const used = (id: string) => [...(id === ai ? ['Laki AI'] : []), ...(id === tgRow ? ['Telegram'] : []), ...(set.bots ? (state.bots ?? []).filter(b => botRow(b) === id).map(b => b.name) : [])]
+  const rows: AiBackendRow[] = []
+  const add = (r: Omit<AiBackendRow, 'usedBy'>) => rows.push({ ...r, usedBy: used(r.id) })
+  add({ id: 'openrouter', backend: 'openrouter', label: AI_BACKENDS.openrouter, ready: hasKey(), ...(!hasKey() && { why: 'no API key: Settings › AI' }), pays: 'tokens', telegram: 'yes' })
+  const ep = set.aiEndpoint
+  add({ id: 'endpoint', backend: 'endpoint', label: AI_BACKENDS.endpoint, ready: !!(ep?.url && ep.model), ...(!(ep?.url && ep.model) && { why: 'no URL and model: Settings › AI › Your endpoint' }), pays: 'own', telegram: 'yes' })
+  for (const agent of Object.keys(CLI_OF) as (keyof typeof CLI_OF)[]) {
+    const cmd = CLI_OF[agent]
+    const label = agent === 'pi' ? 'Pi' : AI_BACKENDS[agent]
+    for (const p of [undefined, ...presets().filter(p => p.agent === agent && (p.name !== p.agent || Object.keys(p.env ?? {}).length))]) {
+      let why = !onPath(cmd) ? `${cmd}: not installed` : agent === 'pi' ? "no MCP: it can't use Laki's tools" : undefined
+      if (!why && (agent === 'claude' || agent === 'codex')) why = await accountView(agent, p?.account ?? accountUsed(agent)).then(v => (v.signedIn ? undefined : `not signed in (account: ${v.name})`), () => undefined)
+      if (!why && isAcp(agent)) why = (f => f && `at the last try: ${f}`)(acpFailed.get(`${agent}:${p?.name ?? ''}`))
+      add({ id: rowOf(agent, p?.name), backend: agent, ...(p && { preset: p.name }), label: p ? `${p.name} · ${label}` : label, ready: !why, ...(why && { why }), pays: 'plan', telegram: agent === 'pi' ? 'no' : set.tgAi === 'mac' ? 'yes' : 'full' })
+    }
+  }
+  return rows
+}
+// a row's Test: one short ask through it (aiOnce), its answer or its error
+export async function aiBackendTest(p: { id: string }): Promise<{ text: string; ms: number }> {
+  const r = (await aiBackends()).find(x => x.id === p.id)
+  if (!r) throw new Error(`no backend ${String(p.id)}`)
+  if (r.backend === 'pi') throw new Error(r.why ?? "Pi can't run Laki AI")
+  const at = Date.now()
+  const text = await aiOnce({ prompt: 'Say OK, and the name of the model you are.', system: 'Answer in one short line.', ask: 'Test', via: { backend: r.backend, preset: r.preset } })
+  return { text: text.trim().slice(0, 300), ms: Date.now() - at }
 }
 
 // Ask me first (the New workspace page, ⌥⏎): Laki AI's questions a task leaves open, before an agent starts on it; one
@@ -1396,21 +1465,19 @@ export function sysArgs(text: string): { args: string[]; file?: string } {
   return { args: ['--append-system-prompt-file', file], file }
 }
 
-// Settings › AI's preset of the agent (an account of its own: CLAUDE_CONFIG_DIR, CODEX_HOME…): its env, over Settings'
-// env as a tab of it gets; its args are a tab's, not used here
-const presetOf = (agent: AiBackend) => {
-  const name = state.settings?.ai?.preset
-  return name ? presets().find(p => p.name === name && p.agent === agent) : undefined
-}
-// its session goes with the preset: another one's account doesn't know it
-const sessionKey = (agent: AiBackend) => `${agent}:${presetOf(agent)?.name ?? ''}`
+// a chat's profile of its backend's agent (a bot's, else Settings › AI's: an account of its own: CLAUDE_CONFIG_DIR,
+// CODEX_HOME…): its env, over Settings' env as a tab of it gets, and its model and effort as defaults; its flags and args
+// are a tab's, not used here
+export const presetOf = (name: string | undefined, agent: AiBackend) => (name ? presets().find(p => p.name === name && p.agent === agent) : undefined)
+// its session goes with the profile: another one's account doesn't know it
+const sessionKey = (o: Opts) => `${o.backend}:${o.preset?.name ?? ''}`
 
 // an agent's CLI, its JSON lines to `line`; it fails with the last of what it printed to stderr
 function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void) {
   const cwd = (id => (id ? botDir(id) : home))(botIdOf(o.t.id)) // a bot's: its own folder
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
   return new Promise<void>((resolve, reject) => {
-    const env = { ...process.env, ...state.settings?.env, ...presetOf(cmd)?.env, ...((cmd === 'claude' || cmd === 'codex') && accountEnv(presetOf(cmd)?.account ?? accountUsed(cmd))), MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
+    const env = { ...process.env, ...state.settings?.env, ...o.preset?.env, ...((cmd === 'claude' || cmd === 'codex') && accountEnv(o.preset?.account ?? accountUsed(cmd))), MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
     const c = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     o.spawned(c)
     own(c, `Laki AI · ${cmd}`, 'ai')
@@ -1446,8 +1513,8 @@ const effortArgs = (backend: 'claude' | 'codex', own?: string) => {
 
 // claude -p: only Read (a screenshot: its folder added when there is one, it runs elsewhere) and the laki tools; stream-json shows each tool call as it happens
 async function claude(o: Opts) {
-  const model = o.model || state.settings?.ai?.models?.claude
-  const sk = sessionKey('claude')
+  const model = o.model
+  const sk = sessionKey(o)
   const resume = o.t.resume
   const prompt = o.images.length ? `${o.ask}\n\nImages (read them): ${o.images.join(' ')}` : o.ask
   const cfg = secretFile(JSON.stringify({ mcpServers: { laki: mcpServer(o.t.id, true) } }), 'json')
@@ -1483,8 +1550,8 @@ async function claude(o: Opts) {
 
 // codex exec, read-only, only the laki tools (a long wsNew: 5 minutes); resume goes on with its thread
 async function codex(o: Opts) {
-  const model = o.model || state.settings?.ai?.models?.codex
-  const sk = sessionKey('codex')
+  const model = o.model
+  const sk = sessionKey(o)
   const resume = o.t.resume
   const m = mcpServer(o.t.id)
   const toml = (v: unknown) => JSON.stringify(v) // a TOML basic string or array of them reads as JSON does
@@ -1531,6 +1598,48 @@ async function codex(o: Opts) {
     for (const f of [tokenFile, mineFile]) if (f) rmSync(f, { force: true })
   }
   if (failed) throw new Error(failed)
+}
+
+// grok, agy or opencode over ACP (aiAcp.ts): Laki's tools by `laki mcp` (its tab token in the server's env, never
+// argv), in the bot's folder or Laki AI's home; a tool not Laki's asks in the chat (aiPermission); its chat goes on
+// (session/load). No cost: the plan pays
+async function acp(o: Opts) {
+  if (!isAcp(o.backend)) return
+  const sk = sessionKey(o)
+  const cwd = (id => (id ? botDir(id) : home))(botIdOf(o.t.id))
+  mkdirSync(cwd, { recursive: true, mode: 0o700 })
+  const r = o.r
+  const lines = new Map<string, AiMsg>() // a tool call's line in the chat, by its id: its update names it better (grok's use_tool)
+  const d = await acpTurn({
+    backend: o.backend,
+    key: sk,
+    cwd,
+    env: { ...process.env, ...state.settings?.env, ...o.preset?.env },
+    system: system(o.t),
+    prompt: o.ask || 'See the image.',
+    images: o.images,
+    mcp: mcpServer(o.t.id),
+    session: o.t.resume[sk],
+    model: o.model,
+    effort: o.effort,
+    signal: o.signal,
+    file: secretFile,
+    rm: f => rmSync(f, { force: true }),
+    name: `Laki AI · ${o.backend}`,
+    onText: text => void (r.text = text),
+    onTool: (id, name, input) => {
+      const text = `${name} ${JSON.stringify(input ?? {})}`.slice(0, 2000)
+      const had = lines.get(id)
+      if (had) return void (had.text !== text && ((had.text = text), changed(o.t)))
+      r.calls++
+      say(o.t, 'tool', text)
+      lines.set(id, o.t.chat.at(-1)!)
+    },
+    permission: async (tool, input) => (await aiPermission({ tool, input, chat: o.t.id })).allow,
+  })
+  o.t.resume[sk] = d.session
+  usageSkip(d.session) // its own files' count (agentUsage.ts): the call log has it
+  Object.assign(r, { text: d.text, in: d.in, out: d.out, ...(d.cached && { cached: d.cached }), ...(d.model && { model: d.model }) })
 }
 
 // ---------- asking the user (the skill's laki_ask, laki_remove and laki_extension_on)

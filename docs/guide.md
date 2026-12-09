@@ -1135,11 +1135,23 @@ for, what it spent today and this month (also in Settings › AI), and what it c
   yours: a claude or codex profile with its env and account (none: the agent's default account), each with a session
   of its own. *Effort* (beside the model) sets how hard it thinks: low to max for claude, minimal to xhigh for codex
   (unset: the agent's default); memory compaction uses it too.
+- **Grok**, **Antigravity** or **OpenCode**: the agent's own CLI over ACP (`grok agent stdio`, `agy acp`, `opencode
+  acp`), on your plan, in `<data>/ai`, with `laki mcp` given to its session (its token never on the command line),
+  going on with its session ask after ask. Grok is held to Laki's tools; OpenCode asks you in the chat before a shell
+  command, an edit or a fetch (Allow, Deny); Antigravity's own tools run as its settings allow. Not signed in or not
+  installed: the error says what to run (`grok login`, `agy`, `opencode auth login`). No cost shown (your plan's);
+  tokens are logged. A profile of the agent runs it with that profile's env, model and effort.
 - **Your endpoint**: any OpenAI-compatible server with tool calls, a local one (Ollama, LM Studio, llama.cpp's server)
   or a provider's: its URL (https, or http on this Mac only, no user or password in it), model and key (none for a
   local server; kept in `ai-endpoint-key`, 0600, as OpenRouter's is; a redirect is never followed; an empty URL turns it off). The same tools and conversation as OpenRouter;
   not priced. *Test* asks it to say OK. Workflows' AI call blocks and memory compaction go there too; Voice and
   decision blocks stay on OpenRouter. Only you set it (not an agent, not over remote access); a team's policy can lock it.
+
+Settings › AI › *Backends* lists every choice, a row each (OpenRouter, Your endpoint, each agent's CLI and each of
+your profiles that has env or a name of its own): *Ready* or why not (not installed, no key, signed out, the last
+error), who pays (tokens, your plan, your server), whether Telegram may use it (an agent's CLI only at *Full access*),
+and who uses it (Laki AI, Telegram, each bot); *Test* asks it to say OK and shows how long it took. Pi isn't one: it has
+no MCP, so it can't use Laki's tools. A bot's *Runs with* picks from the same list.
 
 *Steps* (unset: 20) caps the rounds of tool calls one ask may make. *Keep pasted images* (Settings › AI › *Pasted
 images*: 30 days unless changed) is how long Laki keeps what you paste into its chats and new workspaces' prompts, files you attach too. *Show costs ($)* (Settings › AI › Spending, on by
@@ -3860,6 +3872,7 @@ laki widget tool <id> <action> [json] [--ws <ws>]       # call one (asked first 
 laki ai "what are my agents doing?"                     # ask Laki AI (Settings › AI): it acts, then answers
 laki ai --image prs.png "review each of these PRs"      # with a screenshot
 laki ai | ai log | ai new                               # the conversation | each call's tokens and cost | start over
+laki backends | backends test preset:work                # Laki AI's backends: ready or why not, who pays | one asked
 laki open                                               # the app
 laki version                                            # this CLI's version; with the daemon running, its version and API too
 laki mcp                                                # an MCP server on stdio (below); --all: every tool listed

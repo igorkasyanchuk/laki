@@ -65,6 +65,8 @@ export const GATES: Record<string, Gate> = {
   aiCredits: { who: 'from', agent: { no: "read Laki AI's OpenRouter credits and spend (the user's)" }, remote: 'answer', read: true },
   aiEndpointKey: { who: 'from', agent: { no: "set Laki AI's endpoint key" }, remote: 'no' },
   aiEndpointTest: { who: 'from', agent: { no: "call Laki AI's endpoint with the user's key" }, remote: 'no' },
+  aiBackends: { who: 'from', agent: { no: "list Laki AI's backends (the user's Settings)" }, remote: 'no' },
+  aiBackendTest: { who: 'from', agent: { no: "ask a backend with the user's plan or key" }, remote: 'no' },
   aiHelp: { who: 'open', agent: 'ok', remote: 'full' },
   aiImage: { who: 'from', agent: { no: "read a picture from the user's Laki AI chats" }, remote: 'answer', read: true },
   aiKey: { who: 'from', agent: { no: "read or set Laki AI's key" }, remote: 'no' },

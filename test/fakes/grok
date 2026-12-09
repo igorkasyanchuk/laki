@@ -1,6 +1,18 @@
 #!/usr/bin/env node
 // fake grok: records its args, answers each prompt (no hooks: Laki reads its screen and title), then goes quiet;
 // "ask…" waits on a permission prompt (its title says Action Required) until y
+// Laki AI over ACP (daemon/aiAcp.ts): `grok agent … stdio` speaks ACP as the acp-agent fake does, its args and env logged
+if (process.argv[2] === 'agent' && process.argv.at(-1) === 'stdio') {
+  const fs = require('fs')
+  const prof = (i => (i >= 0 ? process.argv[i + 3] : undefined))(process.argv.slice(2).indexOf('--agent-profile'))
+  const st = p => { try { return { path: p, mode: fs.statSync(p).mode & 0o777, text: fs.readFileSync(p, 'utf8') } } catch { return null } }
+  const cfg = process.env.OPENCODE_CONFIG_CONTENT
+  fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'grok', acp: true, args: process.argv.slice(2), cwd: process.cwd(), env: { TEST_GLOBAL: process.env.TEST_GLOBAL, TEST_ACCOUNT: process.env.TEST_ACCOUNT, OPENCODE_CONFIG_CONTENT: cfg }, ...(prof && { profile: st(prof) }), ...(cfg && { instructions: (JSON.parse(cfg).instructions ?? []).map(st) }) }) + '\n')
+  process.env.FAKE_ACP_AI = '1'
+  require('./acp-agent')
+  return
+}
+
 const fs = require('fs')
 const args = process.argv.slice(2)
 // agentCmd's codexMemory: the user's memory in a 0600 file named in --rules, its mode and text logged

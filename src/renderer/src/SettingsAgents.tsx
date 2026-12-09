@@ -1,6 +1,6 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
-import { accountMark, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, EFFORTS, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
+import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, EFFORTS, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
 import { useEffect, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel } from './voice'
 import { SILENCES } from '../../shared/talk'
@@ -24,7 +24,97 @@ const AI_HOW: [AiBackend, string][] = [
   ['claude', 'Claude Code in the background (claude -p), on your Claude plan or its API key'],
   ['codex', 'Codex in the background (codex exec), on your ChatGPT plan'],
   ['endpoint', 'Your own OpenAI-compatible server (a local one, or a provider): its URL, model and key below; not priced'],
+  ['grok', 'Grok in the background (grok agent over ACP), on your SuperGrok or X plan: held to Laki’s tools'],
+  ['gemini', 'Antigravity in the background (agy acp), on your Google plan: its own tools run as its settings allow'],
+  ['opencode', 'OpenCode in the background (opencode acp), on its own sign-in: its shell, edits and fetches ask you first'],
 ]
+const MODEL_HINT: Partial<Record<AiBackend, string>> = { claude: 'its default: sonnet, opus, haiku…', codex: 'its default: gpt-5.6-sol…', grok: 'its default: grok-4.7…', gemini: 'its default: gemini-4-neon…', opencode: 'its default: opencode/…' }
+const PAID = { tokens: 'paid per token with your key', plan: 'on your plan, through its CLI: no cost shown', own: 'on your own server: not priced' } as const
+const TG = { yes: 'answers from Telegram', full: 'from Telegram only with Full access (Settings › AI › From Telegram)', no: 'not from Telegram' } as const
+// what a backend row says under a picker: ready or why not, who pays, Telegram's rule
+const rowSays = (r: AiBackendRow) => `${r.ready ? 'Ready' : r.why}; ${PAID[r.pays]}; ${TG[r.telegram]}.`
+// a backend and profile picked from aiBackends' rows (Settings › AI › Runs with, a bot's): the API ones, then each agent's
+// CLI and profiles; one not ready stays listed, greyed with why. inherit: a first row for none (a bot's: as Settings › AI)
+export function BackendPick({ value, onPick, inherit, label = 'Backend' }: { value: { backend?: AiBackend; preset?: string }; onPick: (v: { backend?: AiBackend; preset?: string }) => void; inherit?: string; label?: string }) {
+  const [rows, setRows] = useState<AiBackendRow[]>([])
+  useEffect(() => void api.call('aiBackends').then(setRows, () => setRows([])), [])
+  const id = value.backend ? (value.preset ? `preset:${value.preset}` : value.backend) : ''
+  const row = rows.find(r => r.id === id)
+  const groups = [...new Set(rows.map(r => r.backend))].filter(b => b !== 'openrouter' && b !== 'endpoint')
+  const opt = (r: AiBackendRow) => (
+    <option key={r.id} value={r.id} disabled={(!r.ready && r.id !== id) || r.backend === 'pi'}>
+      {r.ready ? r.label : `${r.label} · ${r.why}`}
+    </option>
+  )
+  return (
+    <>
+      <label>
+        {label}
+        <select value={id} onChange={e => (r => onPick(r && r.backend !== 'pi' ? { backend: r.backend, preset: r.preset } : {}))(rows.find(x => x.id === e.target.value))}>
+          {inherit !== undefined && <option value="">{inherit}</option>}
+          {!row && id && <option value={id}>{value.preset ?? BACKENDS[value.backend!]}</option>}
+          {rows.filter(r => r.backend === 'openrouter' || r.backend === 'endpoint').map(opt)}
+          {groups.map(g => (
+            <optgroup key={g} label={g === 'pi' ? 'Pi' : BACKENDS[g]}>
+              {rows.filter(r => r.backend === g).map(opt)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {row && <p className="muted small">{rowSays(row)}</p>}
+    </>
+  )
+}
+// Settings › AI › Backends: every row, why it's ready or not, who pays, Telegram's rule, who uses it; Test asks it
+function BackendsTable() {
+  const [rows, setRows] = useState<AiBackendRow[]>([])
+  const [said, setSaid] = useState<Record<string, string>>({})
+  const load = () => api.call('aiBackends').then(setRows, (e: Error) => setSaid({ '': e.message }))
+  useEffect(() => void load(), [])
+  const test = (id: string) => {
+    setSaid(x => ({ ...x, [id]: 'Asking…' }))
+    api.call('aiBackendTest', { id }).then(
+      r => (setSaid(x => ({ ...x, [id]: `${r.text} (${(r.ms / 1000).toFixed(1)} s)` })), load()),
+      (e: Error) => (setSaid(x => ({ ...x, [id]: e.message })), load()),
+    )
+  }
+  return (
+    <div className="nt-wrap">
+      {said[''] && <p className="muted small">{said['']}</p>}
+      <table className="nt-table">
+        <thead>
+          <tr>
+            <th>Backend</th>
+            <th>Status</th>
+            <th>Paid</th>
+            <th>Telegram</th>
+            <th>Used by</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.id}>
+              <th scope="row">
+                {r.label}
+                {said[r.id] && <div className="muted small">{said[r.id]}</div>}
+              </th>
+              <td>{r.ready ? 'Ready' : r.why}</td>
+              <td>{r.pays === 'tokens' ? 'Per token' : r.pays === 'plan' ? 'Your plan' : 'Your server'}</td>
+              <td>{r.telegram === 'yes' ? 'Yes' : r.telegram === 'full' ? 'Full access only' : 'No'}</td>
+              <td>{r.usedBy.join(', ') || '—'}</td>
+              <td>
+                <button type="button" disabled={r.backend === 'pi' || said[r.id] === 'Asking…'} onClick={() => test(r.id)}>
+                  Test
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 // the OpenRouter key's field: Laki AI's and Voice's cloud share one key, in a file only you can read (never shown again)
 const KEY_HINT = "Kept in a file only you can read, in Laki's data folder: never in its settings, never shown again. Laki AI and Voice share it"
 function OpenRouterKey({ has, save, label = 'OpenRouter API key', hint = 'sk-or-v1-…' }: { has?: boolean; save: (key: string) => Promise<{ key: boolean }>; label?: string; hint?: string }) {
@@ -523,13 +613,8 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
   const [st, setSt] = useState<{ key: boolean; endpointKey?: boolean; totals: AiTotals }>()
   useEffect(() => void api.state().then(setSt, () => {}), [])
   const backend = ai.backend ?? 'openrouter'
-  // the agents' presets, but the plain ones (claude, codex as they are: the options above them)
-  const mine = presets.filter(p => (p.agent === 'claude' || p.agent === 'codex') && (p.name !== p.agent || Object.keys(p.env ?? {}).length))
-  const preset = backend !== 'openrouter' ? mine.find(p => p.name === ai.preset && p.agent === backend) : undefined
-  const pick = (v: string) => {
-    const p = v.startsWith('preset:') ? mine.find(x => x.name === v.slice(7)) : undefined
-    onChange({ ...ai, backend: (p?.agent ?? v) as AiBackend, preset: p?.name })
-  }
+  const preset = presets.find(p => p.name === ai.preset && p.agent === backend)
+  const cli = AI_CLIS.includes(backend)
   const sum = (k: 'today' | 'month', label: string) => (
     <div>
       <b>{money(st?.totals[k].cost ?? 0)}</b>
@@ -567,29 +652,11 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
       </Group>
       <Group title="Runs with">
         <div className="grid2">
-          <label>
-            Backend
-            <select value={preset ? `preset:${preset.name}` : backend} onChange={e => pick(e.target.value)}>
-              {AI_HOW.map(([id]) => (
-                <option key={id} value={id}>
-                  {BACKENDS[id]}
-                </option>
-              ))}
-              {mine.length > 0 && (
-                <optgroup label="Your profiles">
-                  {mine.map(p => (
-                    <option key={p.name} value={`preset:${p.name}`}>
-                      {p.name} · {BACKENDS[p.agent as AiBackend]}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </label>
+          <BackendPick value={{ backend, preset: ai.preset }} onPick={v => onChange({ ...ai, backend: v.backend, preset: v.preset })} />
         </div>
         <p className="muted small">
           {preset
-            ? `Your profile ${preset.name}: ${BACKENDS[backend]} on its account (none: the default) with its env${Object.keys(preset.env ?? {}).length ? ` (${Object.keys(preset.env!).join(', ')})` : ''}. Its model, effort and flags are a tab's, not used here.`
+            ? `Your profile ${preset.name}: ${BACKENDS[backend]} on its account (none: the default) with its env${Object.keys(preset.env ?? {}).length ? ` (${Object.keys(preset.env!).join(', ')})` : ''}; its model and effort are the defaults below. Its flags are a tab's, not used here.`
             : AI_HOW.find(x => x[0] === backend)?.[1]}
           {(backend === 'claude' || backend === 'codex') && !preset && ' Another account: a profile on it (Agents & profiles), then pick it here; none: the default account.'}
         </p>
@@ -606,10 +673,10 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
               if (typed?.trim().toUpperCase() === 'FULL ACCESS') onTgAi('mac')
             }}
           >
-            <option value="">{backend === 'claude' || backend === 'codex' ? "Doesn't answer" : `As here (${BACKENDS[backend]})`}</option>
+            <option value="">{cli ? "Doesn't answer" : `As here (${BACKENDS[backend]})`}</option>
             <option value="openrouter">{BACKENDS.openrouter}</option>
             <option value="endpoint">{BACKENDS.endpoint}</option>
-            {(backend === 'claude' || backend === 'codex' || tgAi === 'mac') && <option value="mac">{`${BACKENDS[backend]}, as here: full access…`}</option>}
+            {(cli || tgAi === 'mac') && <option value="mac">{`${BACKENDS[backend]}, as here: full access…`}</option>}
           </select>
           <Says title="From Telegram" hint={tgAi === 'mac' ? `Full access: Laki AI from your Telegram chat runs as on this Mac (${BACKENDS[backend]}), with your rights and files` : "Laki AI's backend for asks from your Telegram chat (Settings › Telegram): OpenRouter or Your endpoint act only as far as the chat's level lets them, starting new work at Control"} />
         </label>
@@ -618,7 +685,7 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
           <input
             className="mono"
             value={ai.models?.[backend] ?? ''}
-            placeholder={backend === 'openrouter' ? AI_MODEL : backend === 'claude' ? 'its default: sonnet, opus, haiku…' : 'its default: gpt-5.6-sol…'}
+            placeholder={preset?.model ? `the profile's: ${preset.model}` : backend === 'openrouter' ? AI_MODEL : (MODEL_HINT[backend] ?? 'its default')}
             spellCheck={false}
             onChange={e => onChange({ ...ai, models: { ...ai.models, [backend]: e.target.value.trim() || undefined } })}
           />
@@ -634,11 +701,11 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
           />
           <Says title="Fast model" hint="For the quick helpers: Explain, Improve prompt, Read out and Prompt blame. Empty: Model" />
         </label>}
-        {(backend === 'claude' || backend === 'codex') && (
+        {(backend === 'claude' || backend === 'codex' || backend === 'gemini') && (
           <label>
             Effort
             <select value={ai.efforts?.[backend] ?? ''} onChange={e => onChange({ ...ai, efforts: { ...ai.efforts, [backend]: e.target.value || undefined } })}>
-              <option value="">Its default</option>
+              <option value="">{preset?.effort ? `The profile's (${preset.effort})` : 'Its default'}</option>
               {(EFFORTS[backend] ?? []).map(x => (
                 <option key={x} value={x}>
                   {x}
@@ -652,6 +719,9 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
             A model id from openrouter.ai/models, one that can call tools (and read images, for screenshots).
           </p>
         )}
+      </Group>
+      <Group title="Backends" hint="Every way Laki AI can run: ready or why not, who pays, whether it answers from Telegram, and who uses it (Laki AI, Telegram, your bots). Test asks it one short question">
+        <BackendsTable />
       </Group>
       {backend === 'openrouter' && (
         <Group title="OpenRouter API key" hint={KEY_HINT}>
