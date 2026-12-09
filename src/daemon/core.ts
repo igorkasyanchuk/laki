@@ -103,7 +103,7 @@ import { ASKS, BUSY, CHAT_GONE, escEnded } from '../shared/screens.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapped, wrapSeen } from './wrapBox.ts'
 import { diskFullNow, lastSaved, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
-import { agentCmd, memoryFirst, promptLater, ungated } from './agentCmd.ts'
+import { agentCmd, mcpOf, memoryFirst, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
@@ -207,7 +207,7 @@ export const presetOf = (t: Tab) => presetNamed(t.profile ?? t.preset)
 export let state: State = { projects: [], workspaces: [], tabs: [] }
 priceYours.of = () => state.settings?.prices // your model prices (Settings › Usage) over Laki's, wherever priceOf runs in the daemon
 export const sessions = new Map<string, Session>()
-export type Runtime = { stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
+export type Runtime = { staleSecrets?: true /* started before the Keychain gave a secret its env has (envAgain): Restart tab */; stuck?: TabStuck /* #3: why this worker can't go on (stuck.ts) */; bgHold?: { at: number; tell: () => void } /* a done held for its background work (bgHold.ts) */; stretchAt?: number /* its turn's start, kept past its end (stuck's key) */; retryFrom?: number /* retrying an API error since */; endAt?: number /* its last turn's end */; loopSeen?: LoopSeen; loop?: TabLoop; loopLet?: boolean /* the same command failing (shared/loop.ts): this turn's failures, its mark, Let it work's (none till the turn ends) */; inTool?: number /* claude's PreToolUse to its PostToolUse: a tool call under way (cap.ts waits for its end) */; held?: string /* F15: the always-ask glob its ask touches (no rule answers it) */; goalEnd?: GoalState | 'cleared' /* A1: the goal that
   stopped, for its held turn end's words (goalTick) */; signedOut?: SignedOut /* A2, C6: signin.ts */; mcpAuth?: McpAuth /* an MCP server that needs a sign-in (mcpAuth.ts) */; boxed?: Boxed /* a command its sandbox stopped this turn
   (sandboxStop) */; marks?: (TurnMark & { data: unknown })[] /* P5: its turns' chips (widgetEvents' turnMark) */; turnFrom?: number; waitFrom?: number; aliasPerm?: string /* aliasPermOf's, as it started */;
   waited?: number /* the turn's working time, by its hooks' at (turnTook) */; allowed?: { at: number; tool: string; what: string; rule: string }[] /* F14: asks a
@@ -427,7 +427,34 @@ export function envAgain(now = Date.now(), force = false) {
   if (!envUnread() || (!force && now - envTried < ENV_AGAIN)) return
   envTried = now
   const r = envRetry(state)
-  if (r.got) log(`env: ${r.got} secret value${r.got > 1 ? 's' : ''} read from the Keychain now${r.left ? `, ${r.left} still not` : ''}`), changed()
+  if (!r.got) return
+  log(`env: ${r.got} secret value${r.got > 1 ? 's' : ''} read from the Keychain now${r.left ? `, ${r.left} still not` : ''}`)
+  // the live tabs whose env has one of them (each started without it): Restart tab; shared MCP servers whose env
+  // changed: started again (main.ts' envHooks.back: mcpShare)
+  for (const t of state.tabs) if ((s => s && !s.exited)(sessions.get(t.id)) && r.keys.some(k => keyIn(t, k))) rtOf(t.id).staleSecrets = true
+  envHooks.back?.()
+  changed()
+}
+export const envHooks: { back?: () => void } = {}
+// a secret's key (envKeys.ts spots) in a tab's env: global, its project's, its profile's, an MCP server its agent has
+function keyIn(t: Tab, k: string) {
+  const ws = state.workspaces.find(w => w.id === t.workspace)
+  const mcp = (name: string) => t.kind === 'agent' && mcpOf(t).some(m => m.name === name)
+  let m: RegExpExecArray | null
+  if ((m = /^env:project:([^:]+):mcp:(.+):[^:]+$/.exec(k))) return ws?.project === m[1] && mcp(m[2])
+  if ((m = /^env:project:([^:]+):[^:]+$/.exec(k))) return ws?.project === m[1]
+  if ((m = /^env:profile:(.+):[^:]+$/.exec(k))) return t.kind === 'agent' && (t.profile ?? t.preset) === m[1]
+  if ((m = /^env:mcp:(.+):[^:]+$/.exec(k))) return mcp(m[1])
+  return /^env:[^:]+$/.test(k)
+}
+// Restart tab (the tab bar's, on staleSecrets): started again now with them, an agent's chat resumed; a turn at work or
+// a question open: not now (it says so)
+export function secretsRestart(p: { tab: string }) {
+  const t = findTab(p.tab)
+  if (rtOf(t.id).status !== 'idle' || asking(t.id)) throw new Error(`${t.name} is at work: restart it once it's done`)
+  spawnTab(t, { resume: t.kind === 'agent' })
+  changed()
+  return { ok: true }
 }
 const ENV_AGAIN = Number(process.env.LAKI_ENV_AGAIN_MS) || 60_000
 onKeys(() => envAgain(Date.now(), true)) // a wrapped value the app unwrapped now (keychain.ts): its tabs' env filled at once
@@ -889,6 +916,7 @@ function tabView(t: Tab, status: Status): TabView {
     ...(r.held && waiting && { held: r.held }),
     ...(t.draft && { drafted: true }),
     ...(uncovered(t) && { ungated: true }),
+    ...(r.staleSecrets && status !== 'exited' && { staleSecrets: true }),
     ...(signedOut && { signedOut }),
     ...(mcpAuth && { mcpAuth }),
     ...(r.failed && idle && !r.signedOut && { failed: r.failed }),
@@ -2082,6 +2110,7 @@ export function spawnTab(tab: Tab, o: SpawnOpts = {}) {
     }, 300)
   }
   r.status = o.prompt && !o.resume ? 'running' : 'idle'
+  delete r.staleSecrets // started now: with what the Keychain gives
   if (o.prompt && !o.resume) prompted.set(s, born) // hookTick: a prompt it was given
   r.since = undefined // a turn started by a prompt, not by Enter (input): it always notifies
   r.done = false

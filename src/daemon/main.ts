@@ -37,7 +37,7 @@ import * as baseSyncMod from './baseSync.ts'
 import * as askStreak from './askStreak.ts'
 import { signIn } from './signin.ts'
 import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
-import { mcpShareHttp, mcpShareLogs, mcpShareRestart, mcpShareStats, mcpShareStop } from './mcpShare.ts'
+import { mcpShareEnvAgain, mcpShareHttp, mcpShareLogs, mcpShareRestart, mcpShareStats, mcpShareStop } from './mcpShare.ts'
 import * as shipMod from './ship.ts'
 import * as archiveMod from './archive.ts'
 import * as laterMod from './later.ts'
@@ -425,6 +425,7 @@ const api = {
   wsRepair: (p: In<typeof core.wsRepair>) => core.wsRepair(p), // { ws, how: recreate | relink | forget }: T13, a broken worktree (the view's broken)
   tabBell: (p: In<typeof core.tabBell>) => core.tabBell(p), // { id (a tab or a target) | ws, on }: T16's one-time bell (the user's, a phone's too)
   tabUnbox: (p: In<typeof core.tabUnbox>) => core.tabUnbox(p), // { tab }: a command its sandbox stopped (the view's boxed): restarted once without it, its chat resumed
+  secretsRestart: (p: In<typeof core.secretsRestart>) => core.secretsRestart({ tab: String(p?.tab ?? '') }), // a tab started before the Keychain gave a secret its env has (the view's staleSecrets)
   gateRestart: (p: In<typeof core.gateRestart>) => core.gateRestart({ tab: p.tab }), // S8: claude tabs started before a tool gate was on, the idle ones again (resumed)
   tabMode: (p: In<typeof core.tabMode>) => core.tabMode(p), // { tab, mode }: a running claude's permission mode, ⇧⇥ pressed for it
   hookList: () => hookList(), // Settings › Webhooks (inbound.ts)
@@ -1379,6 +1380,7 @@ const takesFrom = (method: string) => FROM.has(method) || (RECORDED.has(method) 
 const localAi = (method: string, params: unknown) => call(method, params) as Promise<any>
 aiHooks.local = localAi // ai.ts: the queue it keeps across a restart runs with it
 botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module is loaded
+core.envHooks.back = mcpShareEnvAgain // the Keychain gave a secret now: shared MCP servers started without it, again
 aiResume() // what you'd sent to the AI page's chat before a restart goes now
 setImmediate(() => botsMod.botsCatchUp()) // Bots: where their workspaces stand, what the restart dropped (a tick after the tabs' restore)
 const remoteAi = new WeakMap<core.Conn, typeof localAi>()

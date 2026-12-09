@@ -194,6 +194,7 @@ export const GATES: Record<string, Gate> = {
   flowVarSet: { who: 'from', agent: { no: "change a workflow run's variables (the user does, while it's paused)" }, remote: 'full' },
   flowWaitEnd: { who: 'from', agent: { no: "continue or cancel a workflow run's wait (the user does, from the run)" }, remote: 'full' },
   folderMove: { who: 'from', agent: { no: "change a project's or a worktree's folder (the user does, from its card)" }, remote: 'no' },
+  secretsRestart: { who: 'from', agent: { no: 'restart a tab (the user does, from its tab bar)' }, remote: 'full' },
   gateRestart: { who: 'from', agent: { no: 'restart tabs to put them under a tool gate (the user does, from the extension or the tab)' }, remote: 'full' },
   ghCard: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   gitTidy: { who: 'from', agent: { no: "tidy a project's git (the user does: Settings › Resources › Disk, Tidy now)" }, remote: 'no' },

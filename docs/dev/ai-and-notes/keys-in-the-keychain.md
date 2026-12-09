@@ -52,7 +52,11 @@ same way (account `env:<NAME>`, `env:profile:<name>:<NAME>`, `env:project:<id>:<
 so childEnv, scripts, ai.ts and the rest read it as before: `load()` fills each null from the store (`envRestore`; one
 the store didn't give: `''` in memory, still null on disk, never removed, until set again or read: `envRetry`, core's
 `envAgain` as an app window connects or comes to the front, `LAKI_ENV_AGAIN_MS` apart (a minute), keychain.ts asking
-again past `LAKI_KEYCHAIN_RETRY_MS`; the view's `envUnread` counts the ones still missing), `save()` stores what's new
+again past `LAKI_KEYCHAIN_RETRY_MS`; the view's `envUnread` counts the ones still missing; the ones read then: each live
+tab whose env has one, global, its project's, its profile's or an MCP server's its agent has (`keyIn`), marked
+`staleSecrets` (the tab bar's *Secrets unlocked · Restart*: `secretsRestart`, an idle one started again, an agent's chat
+resumed; a start clears it), and a shared MCP server running without its own started again with it
+(`mcpShareEnvAgain`, by `envHooks.back`: its id is its env's, so an agent with the old URL is marked too)), `save()` stores what's new
 or changed and removes what's gone (`envStash`: a `security` call only on a change; one you save through settingsSet or
 projectSet was written before it by `envPreWrap`, keychain.ts `keyWriteSafe`: wrapped first while an app window can, the
 two saves in their order, main.ts `inTurn`), then writes the copy with them

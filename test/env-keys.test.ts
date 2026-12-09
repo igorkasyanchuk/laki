@@ -166,6 +166,46 @@ test('a secret by its value (DATABASE_URL with a password) leaves state.json too
   assert.ok(!onDisk(rig.data).includes('fake_db_pass'), 'still not in state.json')
 })
 
+test("the Keychain gives secrets after Laki started: tabs started without them say so (staleSecrets) and Restart gives them; a shared MCP server started without its own starts again with it", async t => {
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1', LAKI_KEYCHAIN_RETRY_MS: '1', LAKI_ENV_AGAIN_MS: '1' } })
+  writeFileSync(join(rig.home, 'bin', 'security'), SECURITY, { mode: 0o755 })
+  const server = join(rig.home, 'mcp.cjs')
+  const starts = join(rig.home, 'starts.txt')
+  // a stdio MCP server: each start a line saying whether it has its token (never the value)
+  writeFileSync(server, `require('fs').appendFileSync(process.argv[2], (process.env.MCP_TOKEN ? 'with' : 'without') + '\\n'); let b = ''
+process.stdin.on('data', d => { b += d; let i; while ((i = b.indexOf('\\n')) >= 0) { const m = JSON.parse(b.slice(0, i)); b = b.slice(i + 1)
+  if (m.id !== undefined) process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: m.method === 'initialize' ? { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 's', version: '1' } } : { tools: [] } }) + '\\n') } })`)
+  writeFileSync(starts, '')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { env: { GH_TOKEN: SECRETS[0] }, mcp: [{ name: 'tok', command: process.execPath, args: [server, starts], env: { MCP_TOKEN: 'mcp_fake_secret_five' }, shared: true }] })
+  await rig.stop()
+  writeFileSync(join(rig.home, 'security-fails'), '')
+  await rig.start()
+  assert.equal((await rig.rpc('state')).envUnread, 2)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const sh = await rig.rpc('tabNew', { ws: ws.id })
+  const run = await until(() => rig.fakeLog().filter(l => l.bin === 'claude' && l.args.includes('--mcp-config')).at(-1), 'claude up')
+  const tok = JSON.parse(readFileSync(run.args[run.args.indexOf('--mcp-config') + 1], 'utf8')).mcpServers.tok
+  const init = await fetch(tok.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', authorization: tok.headers.Authorization }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '1' } } }) })
+  assert.equal(init.status, 200)
+  await until(() => readFileSync(starts, 'utf8') === 'without\n', 'started without its token')
+  const view = async () => (await rig.rpc('state')).tabs as { id: string; staleSecrets?: true }[]
+  assert.ok(!(await view()).some(x => x.staleSecrets), 'none stale while the Keychain gave nothing')
+  // the Keychain answers: the server again at once, with it; both tabs say Restart
+  rmSync(join(rig.home, 'security-fails'))
+  await rig.connect()
+  await until(async () => (await rig.rpc('state')).envUnread === undefined, 'read again')
+  await until(() => readFileSync(starts, 'utf8') === 'without\nwith\n', 'the shared server started again with its token')
+  const agent = await rig.tab(ws.id)
+  assert.deepEqual((await view()).filter(x => x.staleSecrets).map(x => x.id).sort(), [agent.id, sh.id].sort())
+  assert.ok(!rig.out.includes('mcp_fake_secret_five') && !rig.out.includes(SECRETS[0]), 'never in the log')
+  await rig.rpc('secretsRestart', { tab: sh.id })
+  assert.ok(!(await view()).find(x => x.id === sh.id)!.staleSecrets, 'started again: not stale')
+  await rig.rpc('send', { target: sh.id, text: 'echo "[$GH_TOKEN]"' })
+  await until(async () => (await rig.screen(sh.id)).includes(`[${SECRETS[0]}]`), 'the restarted shell has it')
+  assert.ok((await view()).find(x => x.id === agent.id)!.staleSecrets, 'the agent still says so')
+})
+
 test("kcWarm: a start asks the Keychain for its values together (KC_AT_ONCE at a time, async), not one sync spawn each", async t => {
   const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1' } })
   writeFileSync(join(rig.home, 'bin', 'security'), SECURITY, { mode: 0o755 })

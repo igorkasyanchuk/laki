@@ -125,6 +125,21 @@ export function mcpShareStats(p: { project?: string } = {}): Record<string, McpS
   }))
 }
 // Settings' Restart: stopped (a call running gets an error, as at any end) and started again now
+// the Keychain gave a secret now (core's envAgain): a running server started without it (its env, so its id, changed)
+// stopped and started again as it is now; one with no call yet starts at its first
+export function mcpShareEnvAgain() {
+  const now = new Map(allShared().map(s => [idOf(s), s]))
+  for (const [id, c] of kids) {
+    if (now.has(id)) continue
+    if (c.p.exitCode === null) c.p.kill()
+    kids.delete(id)
+    log(`mcp share ${c.name}: restarted, a secret of its env read now`)
+    const s = [...now.values()].find(x => x.name === c.name)
+    if (!s || live(idOf(s))) continue
+    logLine(idOf(s), s, '(Laki restarted it: a secret of its env came from the Keychain)')
+    child(s)
+  }
+}
 export function mcpShareRestart(p: { name: string; project?: string }) {
   const s = sharedNamed(p)
   const c = kids.get(idOf(s))

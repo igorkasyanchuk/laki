@@ -107,7 +107,7 @@ export function tabTip(ts: TabView[], o: TabTipOf) {
 }
 
 export function TabList({ app }: { app: AppCtx }) {
-  const { accountsOf, byId, call, costsOn, ctxLook, ctxOn, group, groups, kt, narrow, newTabActions, openMenu, openReview, quickNew, reviewOn, reviewSeen, reviewTab, selectGroup, settings, statKey, ws } = app
+  const { accountsOf, byId, call, costsOn, toast, ctxLook, ctxOn, group, groups, kt, narrow, newTabActions, openMenu, openReview, quickNew, reviewOn, reviewSeen, reviewTab, selectGroup, settings, statKey, ws } = app
   const reviewDot = reviewTab && !reviewOn && reviewSeen[ws!.id] !== undefined && reviewSeen[ws!.id] !== statKey
   const keyOff = reviewTab ? 1 : 0 // the review's tab takes ⌘1
   // over the terminals: as many tabs as fit at --tab-min each, the rest behind +n (fitTabs); the selected one always
@@ -188,6 +188,11 @@ export function TabList({ app }: { app: AppCtx }) {
             {ts.some(retrying) && <span className="tab-compact">Retrying…</span>}
             {ts.some(t => t.drafted) && <span className="tab-compact" data-tip="Typed in its box and not sent">Draft</span>}
             {ts.some(t => t.ungated) && <span className="tab-compact" data-tip="Started before a tool gate was on: its tool calls aren't checked until it starts again (the extension's page: Restart the idle ones)">No gate</span>}
+            {ts.some(t => t.staleSecrets) && ( // a secret came from the Keychain after it started: Restart starts it with it
+              <span className="tab-compact ws-mark" role="button" data-tip="A secret it uses came from the Keychain after it started. Click to restart it with it (an agent resumes its chat)" onPointerDown={e => e.stopPropagation()} {...act(e => (e.stopPropagation(), ts.filter(t => t.staleSecrets).forEach(t => void call('secretsRestart', { tab: t.id }).catch((er: Error) => toast(er.message)))))}>
+                Secrets unlocked · Restart
+              </span>
+            )}
             {ts.filter(t => t.alias).map(t => <span key={t.id} className="tab-alias">@{t.alias}</span> /* laki name: what other agents call it */)}
             {settings.progressAt !== 'sidebar' && ts.map(t => t.progress && <span key={t.id} className="tab-pct" style={{ '--p': `${t.progress.pct}%` } as CSSProperties}>{t.progress.pct}%</span>)}
             {settings.timers && <TurnTime tabs={ts} />}

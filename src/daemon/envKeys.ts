@@ -135,8 +135,9 @@ export function envScrub(text: string) {
 // the ones the store didn't give as Laki started (the Keychain locked or not answering), asked again (keychain.ts: a
 // minute after the last try): each one it gives now filled in. core's envAgain, as an app window connects or comes to
 // the front, throttled. left: still unread (the view's envUnread)
-export function envRetry(s: S): { got: number; left: number } {
+export function envRetry(s: S): { got: number; left: number; keys: string[] } {
   let got = 0
+  const keys: string[] = []
   for (const p of spots(s)) {
     if (!unread.has(p.key)) continue
     const v = keyRead(p.key, fileOf(p.key))
@@ -144,9 +145,10 @@ export function envRetry(s: S): { got: number; left: number } {
     p.at[p.field] = v
     stored.set(p.key, v)
     unread.delete(p.key)
+    keys.push(p.key)
     got++
   }
-  return { got, left: unread.size }
+  return { got, left: unread.size, keys }
 }
 export const envUnread = () => unread.size
 // the outbound proxy's value the store didn't give (outProxy.ts: its requests fail then, never direct)
