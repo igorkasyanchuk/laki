@@ -476,6 +476,16 @@ test('D7: answer only: what a phone may do at each level, set on the Mac only, i
   // what it may: read, an agent's message, a new agent, a name and a pin, a reminder
   for (const [m, p] of [['state', {}], ['screen', { target: agent }], ['diff', { ws: ws.id }], ['send', { target: agent, text: 'hi', whenIdle: true }], ['voiceText', { text: 'hi' }], ['wsSet', { id: ws.id, name: 'from the phone', pinned: true }], ['reminderAdd', { text: 'look', at: Date.now() + 3600e3 }]] as const)
     assert.doesNotMatch((await far(m, p)).error ?? '', /answer only/, m)
+  // a terminal's stream (attach): read, never a wake (tabWake is Full's) nor its queries' answers; in Recording mode a
+  // private workspace's is none, as a missing one
+  await until(() => rig.rpc('tabSleep', { tab: agent }).catch(() => false), 'asleep', 15000)
+  assert.equal((await c.call('attach', { tab: agent, cols: 80, rows: 24 })).responder, false)
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === agent).asleep, true, 'still asleep')
+  await rig.rpc('settingsSet', { recording: true })
+  await rig.rpc('projectSet', { id: pr.id, private: true })
+  await assert.rejects(c.call('attach', { tab: shell, cols: 80, rows: 24 }), new RegExp(`no session ${shell}`))
+  await rig.rpc('projectSet', { id: pr.id, private: false })
+  await rig.rpc('settingsSet', { recording: false })
   const made = await far('wsNew', { project: pr.id, preset: 'claude', prompt: 'a task', place: 'top' })
   assert.ok(made.result?.id, `a new agent: ${made.error}`)
   // its level is the Mac's to set

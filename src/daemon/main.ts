@@ -2277,20 +2277,25 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
       }
       if (m.method === 'attach') {
         const sock = local.get(c)
+        // S7: in Recording mode a private workspace's terminal is none to a socket whose view hides it (a phone's, an
+        // agent's): no stream, no snapshot, no wake, the error a missing one gets (nothing tells it's there)
+        if (core.state.settings?.recording && asAgent() && core.recHidden(core.state.tabs.find(t => t.id === m.params?.tab)?.workspace ?? '')) return c.send({ id: m.id, error: `no session ${m.params?.tab}` })
+        // D7: answer only reads a terminal (SECURITY.md): never wakes it (tabWake is Full's), never answers its queries
+        const answer = !!c.remote && remoteMod.levelOf(c.device) === 'answer'
         try {
           if (sock) await crossAsk(await whoCalls(sock, 'attach', { target: m.params?.tab }, undefined, apps.has(c)), 'screen') // another workspace's terminal: asked, as a screen read
         } catch (e) {
           return c.send({ id: m.id, error: (e as Error).message })
         }
         try {
-          resourcesMod.wake(m.params?.tab) // a look wakes an agent put to sleep
+          if (!answer) resourcesMod.wake(m.params?.tab) // a look wakes an agent put to sleep
         } catch (e) {
           log('wake', e) // its folder gone: the old screen, which says so
         }
         const s = core.sessions.get(m.params?.tab)
         if (!s) return c.send({ id: m.id, error: `no session ${m.params?.tab}` })
         if (m.params.cols) core.resize(s.tab, m.params.cols, m.params.rows)
-        const ro = m.params.ro === true // K1: an extension's terminal shown only: no keys, no replies
+        const ro = m.params.ro === true || answer // K1: an extension's terminal shown only: no keys, no replies
         return s.attach(
           c,
           m.params.cols,

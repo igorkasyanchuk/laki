@@ -147,7 +147,8 @@ service worker's own call, as the page starts: refused while the device is locke
 *Answer only* (Settings › Remote access, for a link's page and each device as it pairs; Devices › *Answer only* for
 each one) lets a phone read everything Laki shows, answer asks, message an agent (now or later), start a new workspace
 or agent on a profile, ask Laki AI, and set reminders and timers, and nothing else: no typing in a terminal, no message to a shell, no merge, ship, archive or delete, no
-command, no mode that never asks, no settings. It's an allowlist the daemon checks on every call (a method no one has
+command, no mode that never asks, no settings. A terminal it shows is read only: an agent put to sleep stays asleep, and it never
+answers the terminal's queries. In Recording mode a private workspace's terminal isn't there for a phone at either level. It's an allowlist the daemon checks on every call (a method no one has
 classified is refused; the daemon won't start with one), set on the Mac only. Laki AI asked from such a phone acts with
 the phone's rights, not the Mac's. A message to an agent can't start with `!` (the agents' shell mode). The agent
 itself still works in its own mode: what you ask it to do, and the asks you allow from the phone, it does as it would on
