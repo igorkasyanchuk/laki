@@ -199,7 +199,7 @@ export async function artifactPick(p: { ws?: unknown }): Promise<ArtPick[]> {
     const files = await Promise.all((await walkFiles(w.storage!)).map(path => stat(join(w.storage!, path)).then(st => ({ path, size: st.size, at: st.mtimeMs }), () => null)))
     out.push(...files.filter(x => !!x).filter(x => !x.path.startsWith('proof/')).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: w.name ?? w.id, where: (w === here ? 'here' : 'other') as ArtPick['where'] })))
   }
-  for (const k of await keptList()) if (!(k.project && state.settings?.recording && state.projects.find(x => x.id === k.project)?.private)) out.push(...k.files.map(f => ({ path: join(k.path, f.path), name: f.path, size: f.size, at: k.deleted, from: k.name, where: 'deleted' as const })))
+  for (const k of await keptList()) out.push(...k.files.map(f => ({ path: join(k.path, f.path), name: f.path, size: f.size, at: k.deleted, from: k.name, where: 'deleted' as const })))
   const rank = { here: 0, other: 1, deleted: 2 }
   return out.sort((a, b) => rank[a.where] - rank[b.where] || b.at - a.at).slice(0, PICK_MAX)
 }
@@ -221,7 +221,8 @@ export async function keptList(): Promise<KeptArts[]> {
       return { dir, path: at, id: String(meta.id ?? dir), name: String(meta.name ?? dir), ...(typeof meta.project === 'string' && { project: meta.project }), ...(typeof meta.branch === 'string' && { branch: meta.branch }), deleted: Number(meta.deleted) || st?.mtimeMs || 0, files: files.sort((a, b) => b.at - a.at).slice(0, 200).map(({ path, size }) => ({ path, size })), n: files.length, bytes: files.reduce((k, f) => k + f.size, 0) }
     }),
   )
-  return out.filter(k => k.n > 0).sort((a, b) => b.deleted - a.deleted)
+  // Recording mode: a private project's none, as its workspaces
+  return out.filter(k => k.n > 0 && !(k.project && state.settings?.recording && state.projects.find(x => x.id === k.project)?.private)).sort((a, b) => b.deleted - a.deleted)
 }
 // one kept folder deleted, or all of them (Delete all)
 export async function keptRm(p: { dir?: unknown; all?: unknown }) {

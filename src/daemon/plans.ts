@@ -106,11 +106,17 @@ function planOf(project: string, kind: PlanKind, s: string, folder: string, doc 
   return { project, kind, slug: s, title, at: Math.max(mtime(join(folder, 'spec.json')), mtime(join(folder, 'README.md'))), path: folder, files: filesOf(folder).length, ...(boxes.length && { steps: [boxes.filter(b => !b.includes('[ ]')).length, boxes.length] as [number, number] }) }
 }
 
+// Recording mode: a private project's specs are none (its list, one opened, a file of it), as its workspaces are
+const veiled = (project: string) => !!state.settings?.recording && !!state.projects.find(p => p.id === project)?.private
+const unveiled = (o: Ref) => {
+  if (veiled(findProject(o.project).id)) throw new Error(`no ${o.kind} ${o.slug} in ${o.project}`)
+}
+
 export function planList(o: { project?: string } = {}): Plan[] {
   on()
   const out: Plan[] = []
   for (const p of o.project ? [findProject(o.project)] : state.projects) {
-    if (!p.plans) continue
+    if (!p.plans || veiled(p.id)) continue
     for (const kind of PLAN_KINDS) {
       const at = join(p.plans, FOLDER[kind])
       for (const e of existsSync(at) ? readdirSync(at, { withFileTypes: true }) : []) if (e.isDirectory() && SLUG.test(e.name)) out.push(planOf(p.id, kind, e.name, join(at, e.name)))
@@ -141,6 +147,7 @@ export function freshSlug(parent: string, title: string, fallback: string) {
 // one to open: the editor's doc, README.md (outside: newer than the doc, or no doc: the editor loads it), its files
 export function planGet(o: Ref) {
   on()
+  unveiled(o)
   const folder = folderOf(o)
   const doc = docOf(folder)
   const markdown = read(join(folder, 'README.md')) ?? ''
@@ -218,6 +225,7 @@ export function planFileRm(o: Ref & { path: string }) {
 // a file of it: text (2 MB at most), an image as a data URL (10 MB), else its size
 export function planFile(o: Ref & { path: string }) {
   on()
+  unveiled(o)
   return fileIn(folderOf(o), o.path)
 }
 // a file in folder (a plan's, a brief's), its path checked
@@ -237,10 +245,15 @@ export function planUpload(o: Ref & { name: string; data: string }) {
   return uploadIn(folderOf(o), o.name, o.data)
 }
 // a pasted or dropped file into folder's files/ (a plan's, a brief's): its name made safe, its path checked
+export const UPLOAD_MAX = 10 << 20
 export function uploadIn(folder: string, name0: unknown, data: unknown) {
   const name = String(name0 ?? '').replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(-80) || 'file'
   const path = `files/${Date.now().toString(36)}-${name}`
-  writeAtomic(inside(folder, path), Buffer.from(String(data ?? ''), 'base64'), SHARED)
+  const b64 = String(data ?? '')
+  if (b64.length > Math.ceil(UPLOAD_MAX / 3) * 4 + 4) throw new Error('a file up to 10 MB') // before it's decoded
+  const buf = Buffer.from(b64, 'base64')
+  if (buf.length > UPLOAD_MAX) throw new Error('a file up to 10 MB')
+  writeAtomic(inside(folder, path), buf, SHARED)
   return { path }
 }
 

@@ -1626,6 +1626,7 @@ function readsOwn(method: string, p: Params, me: string) {
   if ((p.ws !== undefined || p.tab === undefined) && !check(String(p.ws ?? ''), core.findWs(String(p.ws ?? '')))) throw no()
   if (p.tab !== undefined && !check(String(p.tab), core.findWs(core.findTab(String(p.tab)).workspace))) throw no()
 }
+const PLAN_OWN = new Set(['planEdit', 'planFile', 'planFileRm', 'planGet', 'planList', 'planNew', 'planRm', 'planSave', 'planUndo', 'planUpload', 'planWrite'])
 function agentNo(method: string, p: Params) {
   if (method === 'input') text(p.data, 'data')
   if (method === 'send') text(p.text, 'text')
@@ -1678,6 +1679,12 @@ function agentNo(method: string, p: Params) {
     // S2: its own workspace's files (it writes those itself anyway), never git's own: another's is the user's to change
     if (core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can change files in its own workspace only (ask the user)")
     if (GIT_PATH.test(String(p.path ?? ''))) throw new Error("an agent can't change a workspace's .git through Laki")
+  }
+  else if (PLAN_OWN.has(method) && core.agentCaller(p.from)) {
+    // its own project's specs and brainstorms only (none named: planList's are its own project's)
+    const mine = core.findWs(core.agentCaller(p.from)!).project
+    if (method === 'planList' && p.project === undefined) p.project = mine
+    else if (core.findProject(String(p.project ?? '')).id !== mine) throw new Error("an agent can read and write its own project's specs only")
   }
   else if ((method === 'fileSave' || method === 'imageSave') && core.agentCaller(p.from) && p.ws !== undefined && p.ws !== core.agentCaller(p.from)) throw new Error("an agent can keep a file in its own workspace's folder only") // none: _global (laki new --image)
   else if (method === 'wsUpdate' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error('an agent can update its own workspace only')

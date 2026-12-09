@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { blocksToMarkdown, containerOf, diagramToText, layoutDiagram, liftDiagrams, normalizeDiagram, readmeBody, restoreBlocks, SEQ } from '../src/renderer/src/specmd.ts'
 import { brainstormPrompt, PLAN_ASKS, PLAN_CHAT_IDLE, PLAN_TEMPLATES, planChat, planTemplates, specPrompt } from '../src/shared/plans.ts'
-import { fresh } from './helpers.ts'
+import { fresh, until } from './helpers.ts'
 
 test('specs and brainstorms: on unless turned off, folders outside the repo, the editor’s save, files, agents’ output', async t => {
   const rig = await fresh(t)
@@ -97,6 +98,38 @@ test('specs and brainstorms: on unless turned off, folders outside the repo, the
   await assert.rejects(rig.rpc('planGet', { project: p.id, kind: 'spec', slug: s.slug }), /off/)
   writeFileSync(join(s.path, 'p.html'), '<p>x</p>')
   assert.equal((await fetch(`http://127.0.0.1:${port}/plan/${p.id}/spec/${s.slug}/p.html?key=${other}`)).status, 404)
+})
+
+test("specs: Recording mode hides a private project's, an upload is 10 MB at most, an agent's are its own project's", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const s = await rig.rpc('planNew', { project: p.id, kind: 'spec', title: 'Mine' })
+  const ref = { project: p.id, kind: 'spec', slug: s.slug }
+  // Recording mode: none of a private project's, listed or opened
+  await rig.rpc('projectSet', { id: p.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.deepEqual(await rig.rpc('planList', {}), [])
+  await assert.rejects(rig.rpc('planGet', ref), /no spec mine in/)
+  await rig.rpc('settingsSet', { recording: false })
+  assert.equal((await rig.rpc('planList', {})).length, 1)
+  await rig.rpc('projectSet', { id: p.id, private: false })
+  // an upload past 10 MB: refused before it's written
+  await assert.rejects(rig.rpc('planUpload', { ...ref, name: 'big.bin', data: Buffer.alloc((10 << 20) + 1).toString('base64') }), /a file up to 10 MB/)
+  // an agent: its own project's only (none named: its own project's list)
+  const other = join(rig.home, 'other')
+  mkdirSync(other)
+  execFileSync('git', ['init', '-q', '-b', 'main', other], { env: rig.env })
+  execFileSync('git', ['-C', other, 'commit', '-q', '--allow-empty', '-m', 'init'], { env: rig.env })
+  const q = await rig.rpc('projectAdd', { path: other })
+  const ws = await rig.rpc('wsNew', { project: q.id, preset: 'claude', name: 'elsewhere' })
+  const from = { ws: ws.id, tab: (await until(() => rig.tab(ws.id))).id }
+  for (const [m, extra] of [['planGet', {}], ['planSave', { blocks: [] }], ['planUpload', { name: 'x.png', data: 'eA==' }], ['planEdit', { text: 'x' }]] as const) await assert.rejects(rig.rpc(m, { ...ref, ...extra, from }), /its own project's specs only/, m)
+  await assert.rejects(rig.rpc('planList', { project: p.id, from }), /its own project's specs only/)
+  assert.deepEqual(await rig.rpc('planList', { from }), [], "its own project's: none yet")
+  const its = await rig.rpc('planNew', { project: q.id, kind: 'spec', title: 'Its own', from })
+  assert.deepEqual((await rig.rpc('planList', { from })).map((x: any) => x.slug), [its.slug])
+  assert.match((await rig.rpc('planGet', { project: q.id, kind: 'spec', slug: its.slug, from })).markdown, /# Its own/)
+  assert.equal((await rig.rpc('planList', {})).length, 2, 'you: every project')
 })
 
 test('specs over MCP: list, read, new and write; the prompts name the folder', async t => {

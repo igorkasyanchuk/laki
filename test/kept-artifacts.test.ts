@@ -22,6 +22,13 @@ test("C5: a deleted workspace's artifacts are kept, listed, opened and deleted; 
   assert.equal(kept.length, 1)
   assert.deepEqual([kept[0].id, kept[0].name, kept[0].project, kept[0].n, kept[0].files.map((f: any) => f.path).sort()], [one.id, one.name ?? one.id, p.id, 2, ['report.md', 'shots/login.png']])
   assert.equal(readFileSync(join(kept[0].path, 'report.md'), 'utf8'), '# Done')
+  // Recording mode: a private project's are none
+  await rig.rpc('projectSet', { id: p.id, private: true })
+  await rig.rpc('settingsSet', { recording: true })
+  assert.deepEqual(await rig.rpc('keptList'), [])
+  await rig.rpc('settingsSet', { recording: false })
+  assert.equal((await rig.rpc('keptList')).length, 1)
+  await rig.rpc('projectSet', { id: p.id, private: false })
   // open a file (macOS's open, the fake's log), or its folder; nothing outside it
   await rig.rpc('keptOpen', { dir: kept[0].dir, file: 'report.md' })
   await rig.rpc('keptOpen', { dir: kept[0].dir })

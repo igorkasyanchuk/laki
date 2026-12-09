@@ -6,7 +6,9 @@ On unless `settings.specs` is false (`shared/types.ts` `specsOn`, Settings › G
 the repo and its worktrees, `<data>/plans/<project>/specs|brainstorms/<slug>/` (the project's folder: `Project.plans`,
 `<name>-<id>` or `<id>`, made with the first; kept when the project goes): `spec.json` (`{ title, blocks }`, BlockNote's),
 `README.md` (`# title` and the blocks as Markdown, `specmd.ts` `blocksToMarkdown`, headings a level down; what agents
-read), `files/` (pasted and dropped files, a diagram's PNG: `planUpload`) and anything else (a brainstorm's output).
+read), `files/` (pasted and dropped files, a diagram's PNG: `planUpload`, 10 MB each, `UPLOAD_MAX`) and anything else (a brainstorm's output).
+An agent's `plan*` calls are its own project's (main.ts `PLAN_OWN`: `planList` with none named lists its own); in
+Recording mode a private project's are none (`planList`, `planGet`, `planFile`; Settings' kept artifacts too).
 `planGet`'s `outside`: README.md newer than spec.json by a second, or no spec.json (a new one: `planNew` writes only
 README.md, its title and `text`: a template's (`settings.planTemplates`, unset: `PLAN_TEMPLATES`, Feature and Idea) or
 none, empty); the page then loads README.md (`readmeBody`, `tryParseMarkdownToBlocks`), or asks

@@ -6,6 +6,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 ## Next
 
 - Safer: making a workspace's worktree runs none of the repo's git hooks, an SSH workspace's file preview no longer reads through a link out of the workspace, and a workflow's webhook never reaches this Mac or your network by a name
+- Recording mode hides a private project's specs and brainstorms, and the kept artifacts of its deleted workspaces; an agent reads and writes its own project's specs only
 
 ## 0.88.0 · Dec 9, 2026
 
