@@ -3894,69 +3894,8 @@ export async function shellCwd(wsRef: string, tabId: unknown): Promise<string | 
   return run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', String(s.pty.pid)], { timeout: 2000 }).then(r => String(r.stdout).split('\n').find(l => l[0] === 'n')?.slice(1), () => undefined)
 }
 
-// keepShells' folder for a crash too (it keeps nothing on one): each local shell's, every minute (main.ts' ticks; one
-// lsof for all, as keepShells'), saved only when one moved; restoreNow starts it there
-export async function shellCwds() {
-  const live = state.tabs.flatMap(t => (s => (t.kind === 'shell' && s && !s.exited && !state.workspaces.find(w => w.id === t.workspace)?.host ? [[t, s.pty.pid] as const] : []))(sessions.get(t.id)))
-  if (!live.length) return
-  const cwd = new Map<number, string>()
-  let at = 0
-  if (process.platform === 'linux') for (const [, p] of live) cwd.set(p, (() => { try { return readlinkSync(`/proc/${p}/cwd`) } catch { return '' } })())
-  else for (const l of String((await run('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', live.map(([, p]) => p).join(',')], { timeout: 5000 }).catch(e => e)).stdout ?? '').split('\n')) l[0] === 'p' ? (at = +l.slice(1)) : l[0] === 'n' && cwd.set(at, l.slice(1)) // lsof exits 1 when one's gone: its stdout still has the rest
-  let moved = false
-  for (const [t, p] of live) (c => c && c !== t.again?.cwd && ((t.again = { ...t.again, cwd: c }), (moved = true)))(cwd.get(p))
-  if (moved) save()
-}
-
 // ps's lines (pid, then the rest) by pid
-const psRows = (text: string) => new Map(text.split('\n').flatMap(l => (m => (m ? [[+m[1], m[2].trim()] as const] : []))(/^\s*(\d+)\s+(.*)$/.exec(l))))
-
-// keepShells, as the daemon stops (an update, a restart): each local shell's folder and the program in front of it,
-// for its next start (restoreAll). A Run tab still running starts again.
-// ponytail: only on a shutdown (a crash or kill -9 keeps nothing), not on a host (its PTY runs ssh)
-export function keepShells() {
-  const live = state.tabs.flatMap(t => {
-    const s = sessions.get(t.id)
-    return (t.kind === 'shell' || t.kind === 'dev') && s && !s.exited && !state.workspaces.find(w => w.id === t.workspace)?.host ? [[t, s.pty.pid] as const] : []
-  })
-  for (const [t] of live) if (t.kind === 'dev') t.again = { run: true }
-  const shells = live.filter(([t]) => t.kind === 'shell')
-  if (shells.length) {
-    const out = (cmd: string, args: string[]) => {
-      try {
-        return execFileSync(cmd, args, { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })
-      } catch (e) {
-        return String((e as { stdout?: unknown })?.stdout ?? '') // ps exits 1 when one's gone
-      }
-    }
-    const fg = psRows(out('ps', ['-o', 'pid=,tpgid=', '-p', shells.map(([, p]) => p).join(',')]))
-    const front = new Map(shells.map(([t, p]) => [t.id, Number(fg.get(p)) > 0 ? Number(fg.get(p)) : p])) // the program in front, or the shell
-    const pids = [...new Set(front.values())].join(',')
-    const args = psRows(out('ps', ['-o', 'pid=,args=', '-p', pids]))
-    const cwd = new Map<number, string>()
-    let at = 0
-    for (const l of out('lsof', ['-a', '-d', 'cwd', '-Fn', '-p', pids]).split('\n')) l[0] === 'p' ? (at = +l.slice(1)) : l[0] === 'n' && cwd.set(at, l.slice(1))
-    for (const [t, p] of shells) {
-      const f = front.get(t.id)!
-      t.again = { cwd: cwd.get(f), ...(f !== p && args.get(f) && rerun(f, args.get(f)!)) }
-    }
-  }
-  save() // each agent's usedAt too
-}
-
-// how a program comes back: an agent resumes its chat (claude by its session file, else its last chat in that folder;
-// codex its last chat there) and runs; anything else is typed for you to run with ⏎: a deploy caught mid-way mustn't
-// run twice on its own. A node shim's line is its name again (node /opt/homebrew/bin/npm run dev: npm run dev)
-// ponytail: the other agents are typed as they were, a prompt they started with too
-export function rerun(pid: number, args: string): { cmd: string; run?: boolean } {
-  const agent = agentRuns(args)
-  if (agent === 'claude') {
-    const id: unknown = readJson(join(homedir(), '.claude', 'sessions', `${pid}.json`))?.sessionId // claude's own, read only
-    return { cmd: typeof id === 'string' && /^[\w-]+$/.test(id) ? `claude --resume ${id}` : 'claude --continue', run: true }
-  }
-  if (agent === 'codex') return { cmd: 'codex resume --last', run: true } // its newest chat in this folder
-  return { cmd: args.replace(/^\S*\b(node|bun|deno)\s+\/\S*\/([\w-]+)(?=\s|$)/, '$2') }
-}
+export const psRows = (text: string) => new Map(text.split('\n').flatMap(l => (m => (m ? [[+m[1], m[2].trim()] as const] : []))(/^\s*(\d+)\s+(.*)$/.exec(l))))
 
 // types what a shell ran back into it once its prompt is up (it printed, then quiet for half a second; 10 s at most)
 function bringBack(s: Session, cmd: string, run: boolean) {

@@ -25,14 +25,18 @@ oldest first; a tracked agent whose `usedAt` (a tab's: made, or `turn()`'s every
 `USED_SAVE` (a minute) behind, so a crash or a dead battery finds the agents used lately; `keepShells` saves it at shutdown) is older than `sleepAfter` is `dormant`: queued, never started by `nextRestore`, only by `restoreNow`, its view
 `asleep` without `queued`; `RESTORE_GAP` 2.5 s apart, a shell's a tenth; the view's `queued`, the tab's tooltip; `restoreNow` for one a look, a key or a message wakes,
 and every one of a workspace a window shows, `setView` (a workspace restored from the trash, wsTrash.ts, gets its agent
-tabs back the same way, dormant); `LAKI_RESTORE_GAP` 0: all at once, tests'; shutdown clears it). Shells come back with what ran in them: `keepShells`, in `main.ts`'s
+tabs back the same way, dormant); `LAKI_RESTORE_GAP` 0: all at once, tests'; shutdown clears it). Shells come back with what ran in them (`shells.ts`): `keepShells`, in `main.ts`'s
 `shutdown` before the sessions are killed, gives each local shell tab `again` (state.json): its front program's
-folder (`lsof -d cwd`) and `rerun`'s command; a crash keeps none of that, so `shellCwds` (a tick, every minute) notes each local shell's own folder in `again` too, saved only when one moved. An agent resumes and runs: claude by `~/.claude/sessions/<pid>.json`'s
+folder (`lsof -d cwd`; Linux `/proc`) and `rerun`'s command. For a crash or a power cut (the daemon and the pty host
+gone), `shellCwds` (a tick, every minute, `LAKI_SHELL_CWDS_MS`) keeps the same through the same code (`frontsOf`: one
+`ps` for the terminals' foreground groups, one for their args, one `lsof`), a live Run tab's `{ run: true }` too: a
+program gone since (back at the prompt) drops `cmd` and `run`, the folder stays; a Run tab that ended drops it; saved
+only when one changed. A terminal the pty host kept (`adoptPty`) clears its `again`, so it never starts twice. An agent resumes and runs: claude by `~/.claude/sessions/<pid>.json`'s
 `sessionId` (read only), else `--continue`; codex `resume --last` (its newest chat in that folder). Anything else is
 typed, no Enter; a node shim's line is its name again (`node /…/bin/npm run dev` is `npm run dev`). A live Run tab
 gets `again` `{ run: true }`, and `restoreAll` keeps it. `restoreAll` starts the shell in that folder, then `bringBack`
-types it once the prompt is up (it printed, then 500 ms quiet; 10 s at most) under a dim note. A crash keeps nothing,
-and neither does a host. A shell tab's screen (#S1, `screens.ts`): `screensSave` every `LAKI_SCREEN_SAVE_MS` (5 min) for a
+types it once the prompt is up (it printed, then 500 ms quiet; 10 s at most) under a dim note. A crash keeps what the
+last minute's pass saw; a host keeps nothing. A shell tab's screen (#S1, `screens.ts`): `screensSave` every `LAKI_SCREEN_SAVE_MS` (5 min) for a
 shell whose `lastOutput` moved since its last save, and with `all` in `shutdown`, writes `Session.saved()` (the serialize
 addon's text, colors and scrollback, no modes; none while the alternate screen is up) to `<data>/screens/<tab>.txt`,
 0600 (the folder 0700, in `DATA_SECRETS`), its last `SCREEN_MAX` (200 KB) bytes, from the first line after the cut

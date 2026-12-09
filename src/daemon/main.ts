@@ -67,6 +67,7 @@ import * as tgMod from './telegram.ts'
 import { policy, policyTick } from './policy.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
+import * as shellsMod from './shells.ts'
 import { ticketTick } from './tickets.ts'
 import { agentCommands, refreshSkills, skillAudit, skills, skillSet } from './skill.ts'
 import { accountAdd, accountRm, accountSet, accountViews, agentModels, quotaSourceRm, quotaSourceSet, quotaToken, usageReset, usageWho } from './accounts.ts'
@@ -2386,7 +2387,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('unansweredTick', 2000, () => unansweredTick()) // questions an agent moved past, for Needs you › Unanswered (only projects with it on)
   ticks.register('hookTick', 30000, () => core.hookTick(), { idle: 'slow' }) // hooks not heard: a tab's strip says so
   ticks.register('shellTick', 2000, core.shellTick, { idle: 'pause' })
-  ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, core.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
+  ticks.register('shellCwds', Number(process.env.LAKI_SHELL_CWDS_MS) || 60_000, shellsMod.shellCwds, { idle: 'pause' }) // a crash's next start: each shell in its folder (none moves while you're away)
   ticks.register('sleepTick', 60000, () => resourcesMod.sleepTick(), { idle: 'slow' })
   ticks.register('longTurnTick', 60000, () => longTurnTick())
   ticks.register('ticketTick', Number(process.env.LAKI_TICKET_TICK_MS || 30000), () => ticketTick(), { idle: 'slow' }) // linked tickets: each due workspace's script
@@ -2450,7 +2451,7 @@ function shutdown(keep: unknown = false) {
   widgetsStop() // dev mode's watchers
   core.queued.clear() // a restart's tabs not started yet: none starts now (each keeps its `again` for the next start)
   try {
-    core.keepShells() // what the shells run, for the next start
+    shellsMod.keepShells() // what the shells run, for the next start
   } catch (e) {
     log('keeping shells', e) // the stop goes on
   }

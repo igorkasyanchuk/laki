@@ -155,7 +155,7 @@ test("a new shell beside a shell tab starts in that shell's folder; its folder n
   assert.equal(await at('in.txt'), realpathSync(join(sub, 'in.txt')))
   assert.equal(await at('deep/in.txt'), realpathSync(join(sub, 'in.txt')))
   assert.equal(await at('nope.txt'), undefined)
-  // core's shellCwds: the shell's folder in state.json as it moves (restoreNow's cwd after a crash)
+  // shells.ts' shellCwds: the shell's folder in state.json as it moves (restoreNow's cwd after a crash)
   const noted = () => (JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs as { id: string; again?: { cwd?: string } }[]).find(x => x.id === shell.id)?.again?.cwd
   await until(() => noted()?.endsWith('/deep'), 'its folder noted')
   const t2 = await rig.rpc('tabNew', { ws: w.id, cwdOf: shell.id })
@@ -168,6 +168,37 @@ test("a new shell beside a shell tab starts in that shell's folder; its folder n
   await rig.rpc('input', { tab: t3.id, data: 'pwd\r' })
   await until(async () => (await rig.screen(t3.id)).split('$').length > 2, 'pwd done')
   assert.equal((await rig.screen(t3.id)).includes('/deep'), false)
+})
+
+// shellCwds for a power cut: the daemon and the pty host gone at once (SIGKILL), nothing kept as they stop; the last
+// minute's pass knew the shell's folder and what ran in front: it's back there, the command typed, not run
+test("a crash and a dead pty host: a shell comes back in its folder with what ran in it typed (not run); back at the prompt, the command goes", async t => {
+  const rig = await fresh(t, { env: { LAKI_SHELL_CWDS_MS: '300' } })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'sh' })
+  const shell = await until(() => rig.tab(w.id, 'shell'), 'the shell tab')
+  await until(async () => (await rig.screen(shell.id)).includes('$'), 'its prompt')
+  mkdirSync(join(w.path, 'deep'))
+  const kept = () => (JSON.parse(readFileSync(join(rig.data, 'state.json'), 'utf8')).tabs as { id: string; again?: { cwd?: string; cmd?: string; run?: boolean } }[]).find(x => x.id === shell.id)?.again
+  // back at the prompt after a program: its cmd goes, the folder stays
+  await rig.rpc('input', { tab: shell.id, data: 'cd deep && sleep 2\r' })
+  await until(() => kept()?.cmd === 'sleep 2', 'sleep 2 noted')
+  await until(() => kept() && !kept()!.cmd && kept()!.cwd?.endsWith('/deep'), 'its cmd gone once it ended')
+  await rig.rpc('input', { tab: shell.id, data: 'sleep 300\r' })
+  await until(() => kept()?.cmd === 'sleep 300', 'sleep 300 noted')
+  assert.equal(kept()!.run, undefined, 'typed, never run on its own')
+  const host = Number(/## Pty host\n[^\n]*pid (\d+)/.exec(await rig.rpc('diagnostics'))?.[1])
+  assert.ok(host > 0, 'the pty host runs')
+  const daemon = rig.info().pid
+  process.kill(daemon, 'SIGKILL')
+  process.kill(host, 'SIGKILL')
+  const gone = (pid: number) => { try { return process.kill(pid, 0), false } catch { return true } }
+  await until(() => gone(daemon) && gone(host), 'both gone')
+  await rig.start()
+  await until(async () => (s => s.includes('this was running here') && /\$ sleep 300\s*$/.test(s.trimEnd() + ' '))(await rig.screen(shell.id)), 'sleep 300 typed back')
+  // not run: ^U clears the line, pwd runs at once, in deep
+  await rig.rpc('input', { tab: shell.id, data: '\x15pwd\r' })
+  await until(async () => (await rig.screen(shell.id)).trimEnd().split('\n').some(l => l.endsWith('/deep')), 'pwd in deep, nothing running')
 })
 
 test('an archived project: out of the view with its workspaces, its shells closed, no new workspace in it; back as it was', async t => {

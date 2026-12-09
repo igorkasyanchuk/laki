@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- After a crash or a power cut, a shell tab comes back in its folder with what ran in it typed, and a running Run tab starts again
 - Skip next run: a scheduled task's ⏭ skips only that one (`laki schedule skip <id>`)
 - Commit trailers (a project's settings): lines like `Signed-off-by:` that Ship adds to its commits, shown in its sheet
 - Ship's PR title starts with the linked ticket's key (`ENG-412: …`), so Linear or Jira links the PR; the commit message stays plain
