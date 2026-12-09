@@ -741,7 +741,7 @@ async function archiveMerged(ws: Workspace, pr: PR) {
   if ((await git(ws, 'rev-list', '--count', `${pr.head}..HEAD`).catch(() => '?')) !== '0') return wsLog(ws, 'archive on merge: no, commits past the PR\'s head') // unpushed (or git can't tell)
   ws.autoArchived = pr.number // before: wsArchive saves it
   const r = await wsArchive(ws.id, { ifClean: true, by: 'auto' }).catch(e => {
-    ws.autoArchived = undefined // failed: the next scan tries again
+    if (!/worktree is locked/.test((e as Error).message)) ws.autoArchived = undefined // failed: the next scan tries again (a locked one: your lock, not again for this PR)
     throw e
   })
   if (r?.dirty) return void ((ws.autoArchived = undefined), wsLog(ws, `archive on merge: no, ${unsavedWhy(r)}`))

@@ -395,7 +395,7 @@ test('Needs you and ⌘J: waiting oldest first, fresh finishes newest first, sta
 
 test("S6: DATA_SECRETS hides the MCP share key, hook deliveries, starts, tool days and the rotated log from a sandboxed claude; debt's SECURITY names their files", () => {
   const hidden = (name: string) => DATA_SECRETS.some(g => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`).test(name))
-  for (const f of ['mcp-share.key', 'hook-deliveries.json', 'starts.json', 'tool-days.json', 'daemon.log', 'daemon.log.1', 'daemon.log.2', 'state.json.123.ab12cd34.tmp']) assert.ok(hidden(f), f)
+  for (const f of ['mcp-share.key', 'hook-deliveries.json', 'starts.json', 'tool-days.json', 'daemon.log', 'daemon.log.1', 'daemon.log.2', 'state.json.123.ab12cd34.tmp', 'tabkeys', 'bots']) assert.ok(hidden(f), f)
   for (const f of ['src/daemon/mcpShare.ts', 'src/shared/osc52.ts', 'src/daemon/safe.ts']) assert.ok(SECURITY.has(f) && existsSync(new URL(`../${f}`, import.meta.url)), f)
 })
 

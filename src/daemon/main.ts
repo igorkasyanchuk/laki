@@ -125,6 +125,8 @@ const inTurn = <T>(f: () => Promise<T>) => {
 delete process.env.LAKI_WORKSPACE
 delete process.env.LAKI_TAB
 delete process.env.LAKI_TAB_TOKEN_FILE // S13: Laki AI's codex's laki mcp's
+delete process.env.LAKI_HOOK // nor its hooks' key: a laki hook from what the daemon starts would be that tab's
+delete process.env.LAKI_HOOK_FILE
 delete process.env.LAKI_TAB_TOKEN // S12: nor that tab's: what the daemon starts (Laki AI's laki mcp, the pty host) would call as its agent
 delete process.env.LAKI_APP_TOKEN // S1: nor the app's (a test's CLI has it), whatever this daemon's starter had
 delete process.env.LAKI_CLIENT_TOKEN // T1: nor a trusted client's (a CLI it ran started this daemon): never in an agent's or a shell's env

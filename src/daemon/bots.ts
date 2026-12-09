@@ -252,7 +252,7 @@ export function botsWire(w: BotWake) {
   wake = w
   turnEnds.add((tab, o) => {
     if (!followed(tab.workspace)) return
-    if (!o.limit && !o.failed && checkHooks.will?.(tab)) return void lasts.set(tab.id, o.last) // its Done check tells (checkEnds): it runs on a clean end only
+    if (!o.limit && !o.failed && checkHooks.will?.(tab) && tab.goalRun?.state !== 'working') return void lasts.set(tab.id, o.last) // its Done check tells (checkEnds): it runs on a clean end only, never on a goal's tab (verify.ts wants)
     event(tab.workspace, `${agentOf(tab)} ${o.limit ? 'hit its usage limit' : o.failed ? 'stopped on an error' : 'ended its turn'}${o.last ? '. Its last answer:' : ''}`, o.last)
   })
   turnWaits.add((tab, o) => event(tab.workspace, `${agentOf(tab)} asks the user (its tab waits):`, [o.question, ...o.options.map(x => `${x.n}. ${x.label}`)].join('\n')))

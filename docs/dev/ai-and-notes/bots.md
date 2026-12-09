@@ -45,7 +45,7 @@ web only, not in api: its Settings › Projects*), and a `wsNew` or `wsFan` it m
 
 **Following the work** (`bots.ts` `botsWire`, wired by main.ts once every module is loaded with ai.ts' `aiWake`):
 core's hooks for the moments a workspace changes: `turnEnds` (a turn's end, a usage limit, an error; a clean end with a Done
-check to follow (`checkHooks.will`): its answer is held for it, a tick later), `turnWaits` (the agent asks the user), `checkEnds` (verify.ts
+check to follow (`checkHooks.will`, not a goal's tab: the goal checks it, no Done check runs): its answer is held for it, a tick later), `turnWaits` (the agent asks the user), `checkEnds` (verify.ts
 `say`: passed, failed, over to you) and `prChanges` (pr.ts `prEvents`, the extensions' pr.* events: opened, checks
 failed or passed, a review, merged, closed). Only for a workspace with `fromBot`, its bot there and on, Bots on: an event
 line (the workspace's name in quotes, a line: an agent may rename it; the project by name; the tab by its agent (`agentOf`: its title is the agent's words), what
