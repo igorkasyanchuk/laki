@@ -14,7 +14,7 @@ import { bulkGroups, bulkOk, bulkPick, groupAsks, optLabel } from '../../shared/
 import { api } from './api'
 import { ElicitStrip } from './Elicit'
 import { wsName } from './appCtx'
-import { AskArgs, AskCmd, AskDiff, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
+import { AskArgs, AskCmd, AskDiff, AskSteps, Choice, choiceProps, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
@@ -484,7 +484,7 @@ function NeedCard({ t, w, api, next, newest, stale, shown, show, err }: Need & {
           {t.held && <div className="muted small">Asked because it touches {t.held}</div>}
           {err && <div className="need-err small">For all didn't answer this one: {err}</div>}
           {t.boxed && api.unbox && <Boxed t={t} unbox={api.unbox} netAllow={api.netAllow} />}
-          {t.ask?.steps && api.keys && <div className="need-steps muted small">One of several questions: ← → (the card focused) go between them</div>}
+          {t.ask?.steps && api.keys && <AskSteps ask={t.ask} keys={d => api.keys!(t, d)} />}
           {x.button && (
             // a command: as it runs, and the ? for Laki AI's words on it
             <div className="need-cmd" onClick={stop}>

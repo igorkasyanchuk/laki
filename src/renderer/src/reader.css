@@ -17,7 +17,7 @@
 .rd-fold { max-height: 10lh; overflow: hidden; } /* Reader's long message, folded (Reader.tsx You: measured) */
 .rd-fold[data-over] { mask-image: linear-gradient(to bottom, #000 55%, transparent); } /* the fade only when it overflows */
 .rd-more { display: block; margin-top: 4px; font-size: var(--fs-2); }
-.rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-steps { font-variant-numeric: tabular-nums; } .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
+.rd-agent { overflow-wrap: anywhere; } .rd-agent .md { padding: 0; max-width: none; line-height: 1.55; color: var(--fg); } /* the agent's prose: open and in full ink, apart from its tool runs */ .rd-agent .md > :first-child { margin-top: 0; } .rd-agent .md > :last-child { margin-bottom: 0; }
 .rd-tool { font-size: var(--fs-2); color: var(--muted); }
 .rd-tool-pill { display: inline-block; max-width: calc(100% - 40px); vertical-align: middle; padding: 1px var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: color-mix(in srgb, var(--panel) 70%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; } /* a run of tool calls in a few words; the live one shimmers; its counts line up */
 .rd-tool-fail { color: var(--error); }
@@ -33,7 +33,6 @@
 .rd-found-name { color: var(--accent-ink); }
 .rd-working { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-3); }
 .rd-tool.fail summary { color: var(--error); }
-.rd-steps { display: flex; align-items: center; gap: var(--sp-4); color: var(--muted); } .rd-steps .link { padding: 0 var(--sp-2); font-size: var(--fs-4); }
 .rd-hidden { align-self: flex-start; padding: 0; font-size: var(--fs-2); }
 .rd-new { display: flex; align-items: center; gap: var(--sp-4); margin: 6px 0; } .rd-new::before, .rd-new::after { content: ''; flex: 1; border-top: 1px dashed var(--line); }
 /* the Reader at a glance: your prompt a tinted bubble lit along its top edge, a run of tool calls on a quiet rail at its

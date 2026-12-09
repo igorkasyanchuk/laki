@@ -9,6 +9,15 @@ the label too; the bar comes back while the full review or a phone's panel cover
 `Notification` `actions`; main calls `answer` itself, `pick` first / last, so a closed window doesn't matter). `answer`
 needs the tab waiting and takes one at a time (a second after its Enter too). A waiting tab's output has its menu read
 again 300 ms later (`spawnTab`'s `onOutput`), and a view goes out when it isn't the ask the last pushed view gave (`askKey`, set in `changed`).
+Several questions at once (claude's AskUserQuestion: a line of tabs over the menu, `← ☒ Database ☐ Auth ✔ Submit →`):
+`steps`, `qs` (`stepsOf`: each tab's name and `done` for a ticked box; Submit, the review tab, isn't one) and `cur`, the
+current one (`Session.ask` → `stepsLit`: that line's highlighted cells, inverse or a background color, matched by
+`stepAt`; Submit: `qs.length`; nothing highlighted: none). `Session.ask` reads a hooked agent's screen as lines with
+the rows the terminal wrapped joined again (`logical`): the tabs line of a narrow tab is one line. Diff.tsx `AskSteps` (Needs you's card, the Reader's): ← →,
+*2 of 4 · 1 answered, 1 skipped* (skipped: one before `cur` with no answer), *Skip* (→, as its own TUI skips
+one: no answer, it decides that one itself) and each skipped one's *Change* (← back to it, a key each 60 ms). Claude
+reviews the answers on its Submit tab before they go, so a skip can be changed there too. Tested in `test/ask.test.ts`
+and `test/snapshot.test.ts`.
 A choice that grants a standing permission (`askScope(choice, agent)`: claude's *don't ask again for: npm init \**,
 *always allow access to src/*, *allow all edits*; codex's and gemini's equivalents) is drawn with its rule on its own
 line, whole, in the mono font (Diff.tsx `Choice`, `choiceProps`; ask.ts' and floater.ts' `scoped`): in Needs you, the

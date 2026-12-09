@@ -8,7 +8,7 @@
 import pty from '@lydell/node-pty'
 import headless from '@xterm/headless'
 import serializeAddon from '@xterm/addon-serialize'
-import { askOf } from '../shared/ask.ts'
+import { askOf, STEPS, stepAt } from '../shared/ask.ts'
 import type { Ask } from '../shared/types.ts'
 import { PROGRAM_REPLY, ProgramRecords } from './program.ts'
 
@@ -330,7 +330,39 @@ export class Session {
   // a waiting agent's menu on screen (askOf); typing: one under the shown cursor is a prompt being typed, not a menu
   // (a shell tab's agent, whose status is read off its screen; a hooked one's wait is its hook's)
   ask(typing = false): Ask | undefined {
-    return askOf(this.screenText(16), typing ? this.cursorLine(16) : undefined)
+    if (typing) return askOf(this.screenText(16), this.cursorLine(16))
+    const rows = this.logical(16) // a line the terminal wrapped (claude's question tabs on a narrow tab) is one again
+    const a = askOf(rows.map(r => r.text).join('\n'))
+    const cur = a?.qs && stepAt(this.stepsLit(rows), a.qs)
+    if (cur !== undefined) a!.cur = cur
+    return a
+  }
+  // the bottom `lines` rows as lines, a row the terminal wrapped joined to the one before it: each line's text and rows
+  private logical(lines: number): { text: string; rows: number[] }[] {
+    const b = this.term.buffer.active
+    let end = b.length
+    while (end > 0 && !b.getLine(end - 1)?.translateToString(true).trim()) end--
+    const out: { text: string; rows: number[] }[] = []
+    for (let i = Math.max(0, end - lines); i < end; i++) {
+      const l = b.getLine(i)
+      const last = out.at(-1)
+      if (l?.isWrapped && last) (last.text += l.translateToString(true)), last.rows.push(i)
+      else out.push({ text: l?.translateToString(true) ?? '', rows: [i] })
+    }
+    return out
+  }
+  // claude's question tabs line (the lowest on screen): the text it highlights (inverse or a background color), the
+  // current tab's; none: ''
+  private stepsLit(lines: { text: string; rows: number[] }[]): string {
+    const b = this.term.buffer.active
+    const cell = b.getNullCell()
+    const tabs = lines.filter(l => STEPS.test(l.text)).at(-1)
+    let lit = ''
+    for (const r of tabs?.rows ?? []) {
+      const line = b.getLine(r)
+      for (let x = 0; line && x < line.length; x++) if (line.getCell(x, cell) && (cell.isInverse() || cell.getBgColorMode() !== 0)) lit += cell.getChars() || ' '
+    }
+    return lit
   }
 
   // all of it, the scrollback too, each wrapped line joined again: a tab's Copy contents

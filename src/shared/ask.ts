@@ -9,7 +9,25 @@ const OPTION = /^\s*([❯›>▶●→])?\s*(\d{1,2})[.)]\s+(\S.*?)\s*$/
 const RULE = /^[\s─━═╌╍┄┅╭╮╰╯┌┐└┘├┤┬┴┼-]*$/ // a box's top or bottom: no words
 // claude's questions asked at once (AskUserQuestion with several): a line of their tabs over the menu, ← first and →
 // last (←  ☐ Database  ☐ Auth  ✔ Submit  →); ←/→ go between them
-const STEPS = /^\s*←.*(☐|☒|☑|✔|✓|□|■|Submit).*→\s*$/ // a box or Submit in it: not just any line with arrows
+export const STEPS = /^\s*←.*(☐|☒|☑|✔|✓|□|■|Submit).*→\s*$/ // a box or Submit in it: not just any line with arrows
+// its questions: each one's name (its tab) and whether it has an answer (a ticked box); Submit, the review tab, isn't one
+export function stepsOf(line: string): { label: string; done?: true }[] {
+  const out: { label: string; done?: true }[] = []
+  for (const part of line.trim().replace(/^←\s*|\s*→$/g, '').split(/\s{2,}/)) {
+    const m = /^([☐☒☑✔✓□■])\s*(\S.*)$/.exec(part.trim())
+    if (m && !/^Submit$/i.test(m[2])) out.push({ label: m[2].slice(0, 40), ...(!/[☐□]/.test(m[1]) && { done: true as const }) })
+  }
+  return out
+}
+// the one its tabs line shows as current, from that line's highlighted text (session.ts reads it off the terminal's
+// cells: inverse or a background color): its index in qs, qs.length for Submit; none highlighted or no match: undefined
+export function stepAt(lit: string, qs: { label: string }[]): number | undefined {
+  const h = lit.replace(/[☐☒☑✔✓□■]/g, '').trim()
+  if (!h) return
+  if (/^Submit$/i.test(h)) return qs.length
+  const i = qs.findIndex(q => q.label === h.slice(0, 40))
+  return i < 0 ? undefined : i
+}
 export function askOf(text: string, cursor?: number): Ask | undefined {
   const lines = text.split('\n').map(raw => raw.replace(/^[\s│|]+|[\s│|]+$/g, ' '))
   let opts: Ask['options'] = []
@@ -25,7 +43,8 @@ export function askOf(text: string, cursor?: number): Ask | undefined {
     else if (n !== opts.length + 1) return // not the next one: some other numbered line
     opts.push({ n, label: m[3].slice(0, 80) })
     if (m[1]) at = n
-    if (opts.length >= 2 && at) (best = { options: [...opts], at, ...(q => q && { question: q })(questionAt(lines, first)), ...(lines.slice(Math.max(0, first - 8), first).some(l => STEPS.test(l)) && { steps: true }) }), (bestAt = first)
+    const tabs = lines.slice(0, first).filter(l => STEPS.test(l)).at(-1) // anywhere above: its Submit tab lists every answer first
+    if (opts.length >= 2 && at) (best = { options: [...opts], at, ...(q => q && { question: q })(questionAt(lines, first)), ...(tabs !== undefined && { steps: true, ...(q => q.length > 0 && { qs: q })(stepsOf(tabs)) }) }), (bestAt = first)
   })
   return cursor !== undefined && cursor >= bestAt ? undefined : best
 }

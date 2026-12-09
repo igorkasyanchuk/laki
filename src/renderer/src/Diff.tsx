@@ -642,6 +642,40 @@ export function AskArgs({ ask }: { ask: Ask }) {
   )
 }
 
+// claude's several questions on one card (Ask.steps): ← and →, which one of how many, how many answered and skipped
+// (one behind the current with no answer), Skip (→ with no answer, as its own TUI skips one: it decides that one
+// itself) and each skipped one's Change (← back to it, a key each 60 ms apart: a TUI reads a burst as one key). Its tabs unread (an older daemon): the line as before
+export function AskSteps({ ask, keys }: { ask: Ask; keys: (data: string) => void }) {
+  const qs = ask.qs ?? []
+  const cur = ask.cur
+  const review = cur !== undefined && cur >= qs.length
+  const skipped = cur === undefined ? [] : qs.flatMap((q, i) => (i < cur && !q.done ? [i] : []))
+  const done = qs.filter(q => q.done).length
+  const where = review ? 'Your answers' : cur !== undefined ? `${cur + 1} of ${qs.length}` : `${qs.length} questions`
+  return (
+    <div className="ask-steps small" onClick={e => e.stopPropagation()}>
+      <span className="ask-steps-nav">
+        <button type="button" className="link" aria-label="The question before" onClick={() => keys('\x1b[D')}>←</button>
+        <span>{qs.length ? `${where} · ${done} answered${skipped.length ? `, ${skipped.length} skipped` : ''}` : 'One of several questions: ← → go between them, your answers stay'}</span>
+        <button type="button" className="link" aria-label="The next question" onClick={() => keys('\x1b[C')}>→</button>
+        {qs.length > 0 && !review && (
+          <button type="button" className="link" data-tip="No answer to this one: on to the next (it decides this one itself)" onClick={() => keys('\x1b[C')}>
+            Skip
+          </button>
+        )}
+      </span>
+      {skipped.map(i => (
+        <span key={i} className="ask-skipped">
+          Skipped: {qs[i].label}
+          <button type="button" className="link" onClick={() => Array.from({ length: cur! - i }, (_, k) => setTimeout(() => keys('\x1b[D'), k * 60))}>
+            Change
+          </button>
+        </span>
+      ))}
+    </div>
+  )
+}
+
 // a Bash ask's whole command, its lines as written, when its line isn't all of it ("cut short" past the 2,000
 // characters it carries), and the folder it runs in, amber when that's outside the workspace (permOf's cmd, cwd, out)
 export function AskCmd({ ask }: { ask: Ask }) {

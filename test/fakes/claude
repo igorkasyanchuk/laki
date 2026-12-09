@@ -158,6 +158,19 @@ const MENU0 = ['Yes', "Yes, and don't ask again for rm commands", 'No, and tell 
 let MENU = MENU0
 const QUIZ = ['Red', 'Green', 'Blue']
 let menu = 0
+// "quizzes": AskUserQuestion with three questions, as the real one draws them: a line of tabs over the menu (the
+// current one inverse, a ticked box once answered), ← → between them, ↑↓ Enter answers one and goes on; the Submit
+// tab's menu sends them (Stop) or Cancel ends it
+const QS = [['Database', 'Which database?', ['Postgres', 'SQLite']], ['Auth', 'Which auth?', ['Passkeys', 'Magic link']], ['Cache', 'Which cache?', ['Redis', 'None']]]
+let quiz = null // { at, sel, got: [answer or undefined] }
+const drawQuiz = () => {
+  const tab = (t, i) => (i === quiz.at ? `\x1b[7m${t}\x1b[27m` : t)
+  const tabs = [...QS.map(([l], i) => tab(`${quiz.got[i] ? '☒' : '☐'} ${l}`, i)), tab('✔ Submit', QS.length)].join('  ')
+  const q = QS[quiz.at]
+  const opts = q ? q[2] : ['Submit answers', 'Cancel']
+  const head = q ? [q[1]] : ['Review your answers', ...QS.map(([, w], i) => ` ● ${w} ${quiz.got[i] ? `→ ${quiz.got[i]}` : '(skipped)'}`), '', 'Ready to submit your answers?']
+  process.stdout.write(`\x1b[2J\x1b[H←  ${tabs}  →\r\n\r\n${head.join('\r\n')}\r\n\r\n${opts.map((o, i) => `${i === quiz.sel ? '❯' : ' '} ${i + 1}. ${o}`).join('\r\n')}\r\n`)
+}
 const drawMenu = () => process.stdout.write(MENU.map((m, i) => `\x1b[2K${i + 1 === menu ? '❯' : ' '} ${i + 1}. ${m}`).join('\r\n') + '\r\n')
 const turn = text => {
   hook('UserPromptSubmit', { prompt: text, ...(/^(todo|planmode|apierror|continue|needlogin)/.test(text) && { hook_event_name: 'UserPromptSubmit' }) })
@@ -181,6 +194,7 @@ const turn = text => {
     process.stdout.write(`${pl.tool_name}\r\n\r\nDo you want to proceed?\r\n`); menu = 1; drawMenu(); return
   }
   // "quiz": AskUserQuestion's menu, asked through PermissionRequest (an Esc declines it: no hook, as the real one)
+  if (text.startsWith('quizzes')) { hook('PermissionRequest', { hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: { questions: QS.map(([, question]) => ({ question })) } }); quiz = { at: 0, sel: 0, got: [] }; return drawQuiz() }
   if (text.startsWith('quiz')) { hook('PermissionRequest', { hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Which color?' }] } }); process.stdout.write('Which color?\r\n'); MENU = QUIZ; menu = 1; drawMenu(); return }
   // "menuno": a menu of Yes and a plain No (no tell-why choice), as another agent's
   if (text.startsWith('menuno')) { process.stdout.write('Bash command\r\n\r\n  rm -rf build\r\n\r\nDo you want to proceed?\r\n'); MENU = ['Yes', 'No']; menu = 1; drawMenu(); hook('Notification', { message: 'Claude needs your permission to use Bash' }); return }
@@ -250,6 +264,22 @@ process.stdin.on('data', d => {
     s = s.replaceAll('\x1b[Z', '')
     if (!process.env.FAKE_NO_MODES) (mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length]), drawFoot()
     if (!s) return
+  }
+  if (quiz) {
+    for (const k of s.match(/\x1b[[O][ABCD]|\r/g) ?? []) {
+      const n = QS[quiz.at] ? QS[quiz.at][2].length : 2
+      if (k.endsWith('D')) (quiz.at = Math.max(0, quiz.at - 1)), (quiz.sel = 0)
+      else if (k.endsWith('C')) (quiz.at = Math.min(QS.length, quiz.at + 1)), (quiz.sel = 0)
+      else if (k.endsWith('A') || k.endsWith('B')) quiz.sel = Math.max(0, Math.min(n - 1, quiz.sel + (k.endsWith('B') ? 1 : -1)))
+      else if (QS[quiz.at]) (quiz.got[quiz.at] = QS[quiz.at][2][quiz.sel]), quiz.at++, (quiz.sel = 0)
+      else {
+        const said = quiz.sel === 0 ? `answered: ${QS.map(([l], i) => `${l}=${quiz.got[i] ?? 'skipped'}`).join(', ')}` : 'cancelled'
+        quiz = null
+        process.stdout.write(`\x1b[2J\x1b[H${said}\r\n> `)
+        return hook('Stop', { last_assistant_message: said })
+      }
+    }
+    return drawQuiz()
   }
   if (menu && s === '\x1b') {
     // Esc on a menu ends the turn with no hook, as the real one: AskUserQuestion's says it declined, a permission

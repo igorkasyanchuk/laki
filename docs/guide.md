@@ -2401,7 +2401,9 @@ rate limit, an overloaded server), the Reader says so under the chat: its try, t
 *Retrying…*. A running turn with nothing new in its chat for 15 seconds says so over the box: *Thinking · 23s · last:
 Read cart.ts*, its dot breathing, and *Stop (Esc)* (or Esc in the empty box) stops the turn as Esc in its terminal.
 When Claude Code asks several questions at once, ← and → (outside a text field) go between them on the
-Reader's card and the Needs you card, your answers kept, as in its terminal.
+Reader's card and the Needs you card, your answers kept, as in its terminal. The card says where you are and how many
+are answered (*2 of 4 · 1 answered, 1 skipped*); *Skip* leaves a question unanswered for Claude to decide, and
+each skipped one has *Change* to go back to it. Nothing is sent until you submit on its last tab.
 
 A turn that changed files gets a card under its last answer: *Edited 3 files +42 −7*, the files (a click on the count
 folds them), *Review* (the side panel's Changes on *This turn*: only that turn's diff) and *Undo* (asked first: the files

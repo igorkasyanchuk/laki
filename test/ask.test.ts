@@ -1,7 +1,7 @@
 // a waiting agent's menu, read off its screen (shared/ask.ts): the Allow / Deny buttons and notification actions
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type AllowRule, allowRuleOf, alwaysAskOf, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, risky, ruleFrom, rulePattern, sayable, standing, streakOf } from '../src/shared/ask.ts'
+import { type AllowRule, allowRuleOf, alwaysAskOf, askOf, askScope, bulkGroups, bulkOk, bulkPick, denyOf, groupAsks, hotkeyAnswer, optLabel, risky, ruleFrom, rulePattern, sayable, standing, stepAt, stepsOf, streakOf } from '../src/shared/ask.ts'
 
 test('ask: menus of claude, codex and gemini; not an answer’s numbered list', () => {
   const claude = [
@@ -54,6 +54,17 @@ test("ask: claude's several questions at once (its ← tabs → line over the me
   assert.equal(askOf(screen)?.steps, true)
   assert.equal(askOf(screen)?.question, 'Which database?')
   assert.equal(askOf('Which database?\n❯ 1. Postgres\n  2. SQLite')?.steps, undefined) // one question: none
+  assert.deepEqual(askOf(screen)?.qs, [{ label: 'Database' }, { label: 'Auth' }]) // Submit isn't one
+})
+
+test('ask: several questions: each one answered or not, the current one from its highlighted tab, Submit last', () => {
+  assert.deepEqual(stepsOf('←  ☒ Database  ☐ Auth  ✔ Submit  →'), [{ label: 'Database', done: true }, { label: 'Auth' }])
+  assert.deepEqual(stepsOf('← ✔ Two words  □ Deploy target  Submit →'), [{ label: 'Two words', done: true }, { label: 'Deploy target' }])
+  const qs = stepsOf('←  ☒ Database  ☐ Auth  ☐ Cache  ✔ Submit  →')
+  assert.equal(stepAt(' ☐ Auth ', qs), 1)
+  assert.equal(stepAt('✔ Submit', qs), 3) // the review tab: past the last
+  assert.equal(stepAt('', qs), undefined) // nothing highlighted: unknown
+  assert.equal(stepAt('Database  Auth', qs), undefined) // more than one: unknown
 })
 
 test('ask: a line with arrows alone (an answer’s “← previous · next →”) is no question tabs', () => {

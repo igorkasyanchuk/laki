@@ -189,3 +189,24 @@ test('attach: a newer attach of the same client wins; attached clients hear the 
   assert.ok(sent.some(m => m.ev === 'exit' && m.code === 143))
   assert.match(s.screenText(2), /process exited with code 143/)
 })
+
+test("ask: claude's several questions, the current one read off its highlighted tab (inverse or a background)", async t => {
+  const s = new Session('k', '/bin/sh', ['-c', 'sleep 30'], { cwd: '/tmp', env: process.env as any, cols: 60, rows: 12 })
+  t.after(() => s.kill())
+  const menu = '\r\n\r\nWhich auth?\r\n\r\n❯ 1. Passkeys\r\n  2. Magic link\r\n'
+  s.term.write(`←  ☒ Database  \x1b[7m☐ Auth\x1b[27m  ☐ Cache  ✔ Submit  →${menu}`)
+  await s.flushed()
+  assert.deepEqual([s.ask()?.cur, s.ask()?.qs?.map(q => q.done ?? false)], [1, [true, false, false]])
+  s.term.write(`\x1b[2J\x1b[H←  ☒ Database  ☐ Auth  ☐ Cache  \x1b[48;5;24m✔ Submit\x1b[49m  →${menu}`)
+  await s.flushed()
+  assert.equal(s.ask()?.cur, 3, 'Submit: past the last')
+  s.term.write(`\x1b[2J\x1b[H←  ☒ Database  ☐ Auth  ☐ Cache  ✔ Submit  →${menu}`)
+  await s.flushed()
+  assert.equal(s.ask()?.cur, undefined, 'none highlighted: unknown')
+  // a narrow tab: the terminal wraps the tabs line onto two rows, read as one
+  const n = new Session('n', '/bin/sh', ['-c', 'sleep 30'], { cwd: '/tmp', env: process.env as any, cols: 30, rows: 12 })
+  t.after(() => n.kill())
+  n.term.write(`\u2190  \u2612 Database  \u2610 Auth  \x1b[7m\u2610 Cache\x1b[27m  \u2714 Submit  \u2192${menu}`)
+  await n.flushed()
+  assert.deepEqual([n.ask()?.steps, n.ask()?.qs?.length, n.ask()?.cur], [true, 3, 2])
+})

@@ -5,7 +5,7 @@
 // an answer, a laki-ui block drawn with the UI kit (UiBlock). The terminal stays attached under it: Terminal brings
 // it back as it was
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { AskCmd, AskDiff, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
+import { AskCmd, AskDiff, AskSteps, Choice, choiceProps, DiffFind, useExplain, useSayWhy } from './Diff'
 import { ProofList } from './Proof'
 import type { SpendView } from './Spend'
 import { Glyph } from './Glyph'
@@ -526,13 +526,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
           <AskCmd ask={tab.ask} />
           {explain.line}
           <span className="muted">{tab.ask.question || `${tab.name} asks:`}</span>
-          {tab.ask.steps && api.keys && (
-            <span className="rd-steps small">
-              <button type="button" className="link" aria-label="The question before" onClick={() => api.keys!(tab.id, '\x1b[D')}>←</button>
-              One of several questions: ← → go between them, your answers stay
-              <button type="button" className="link" aria-label="The next question" onClick={() => api.keys!(tab.id, '\x1b[C')}>→</button>
-            </span>
-          )}
+          {tab.ask.steps && api.keys && <AskSteps ask={tab.ask} keys={d => api.keys!(tab.id, d)} />}
           {tab.ask.diff && <AskDiff key={tab.ask.what} diff={tab.ask.diff} />}
           <div className="rd-opts" onKeyDown={e => void (why.key(e) || explain.key(e))}>
             {tab.ask.options.map(o => (

@@ -55,6 +55,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const claudeUp = (id: string) => waitFor(async () => /fake claude|Welcome to Claude Code/.test(await rpc<string>('screen', { target: id, lines: 10 })), 'its claude started', 15000)
   let briefTab = '' // Brief's flow: its claude tab
   let briefName = ''
+  let quizTab = '' // several questions' (the fake claude's quizzes)
   const fakeLog = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(process.env.HOME ?? '', 'fake.log'))
   const ws: Record<string, View['workspaces'][number]> = {}
   let before = 0 // the quick bar's step: workspaces before it sends
@@ -637,6 +638,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await answer('Delete')
     }, async () => (await rpc<{ list: unknown[] }>('briefList', { ws: (await named('checkout-flow')).id })).list.length === 0],
     ['brief-off', async () => (await rpc('tabClose', { id: briefTab }), await rpc('settingsSet', { briefs: false })), async () => !(await has('.tb-brief'))],
+    // several questions at once on Needs you's card: where you are and the count, Skip (the first passed: 1 skipped,
+    // its Change), Change back to it; its tab closed after
+    ['ask-steps', async () => {
+      const cf = await named('checkout-flow')
+      quizTab = (await rpc<{ id: string }>('tabNew', { ws: cf.id, preset: 'claude', prompt: 'quizzes' })).id
+    }, () => hasText('.ask-steps', '1 of 3 · 0 answered')],
+    ['ask-skip', () => clickText('.ask-steps button', 'Skip'), async () => (await hasText('.ask-steps', '2 of 3 · 0 answered, 1 skipped')) && (await hasText('.ask-skipped', 'Skipped: Database'))],
+    ['ask-change', () => clickText('.ask-skipped button', 'Change'), () => hasText('.ask-steps', '1 of 3 · 0 answered')],
+    ['ask-steps-off', () => rpc('tabClose', { id: quizTab }), async () => !(await has('.ask-steps'))],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo
     ['base-stray', async () => {
