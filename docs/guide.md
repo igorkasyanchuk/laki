@@ -309,7 +309,7 @@ In a folder you own, it updates itself (Settings › Updates): the release's App
 against the release's `SHA256SUMS.txt`, and put in under the same name on *Restart to update*, the one before kept as
 `<name>.previous` for *Go back*. In a folder you can't write, *Download* opens the release page and you replace it
 (your data stays).
-Laki's head is the window's title bar there: drag its bars to move the window, double-click their empty room to maximize, its edges resize it, and its own minimize, maximize and close buttons sit at the top right (close quits, as before). Settings › Appearance › Window › *Use the system's title bar* puts your desktop's back above it, from the next start.
+Laki's head is the window's title bar there: drag its bars to move the window, double-click their empty room to maximize, its edges resize it, and its own minimize, maximize and close buttons sit at the top right (close quits, as before). Settings › Layout › Window › *Use the system's title bar* puts your desktop's back above it, from the next start.
 
 On a server with no screen, `./Laki-*.AppImage --headless --tailscale` runs Laki for a browser instead of a window:
 [headless.md](headless.md).
@@ -500,7 +500,7 @@ selected workspace's PR is in the status bar.
   for it). The tab you were on is the one the next opens on.
 - **Project memory** has two lists of 100 each. *Yours*: add with ⌘⏎, edit, delete. *Learned by agents*
   (auto-memory): what agents found worth keeping as they worked there (an approach that works, a gotcha, a
-  convention), each with when and who added it; past 50 the oldest goes, and the pin keeps one as yours. Claude and
+  convention), each with when and who added it; past 100 the oldest goes, and the pin keeps one as yours. Claude and
   Codex get both lists at every start in the project (after Settings › *Global memory*), with how to add to them (unless the preset's *Tell it about
   Laki* is off); other agents read them with `laki memory`. Edits reach a session at its next start. *Compact now*
   sends the learned list (never yours) to Laki AI's model: duplicates merged, overlaps joined, stale ones dropped;
@@ -666,7 +666,7 @@ selected workspace's PR is in the status bar.
   permission mode, model, effort and base branch: with its agent picked, that agent's own models (each by its name, its
   id kept), the efforts the model takes and the agent's permission modes; `laki new --group` starts them too) and *Remove group* (its workspaces stay).
 - A workspace with a PR shows its author's GitHub picture before the PR mark (yours on your own). Settings ›
-  Appearance › *GitHub pictures* off: none are loaded.
+  Layout › *GitHub pictures* off: none are loaded.
 
 **Tabs and panes**, tmux style: a tab holds one terminal or several, split side by side or stacked.
 - ＋ in the tab bar (⌘⇧N from the keyboard) opens a new tab: shell (⌘T), one of your profiles (claude, codex, gemini, …) or a command.
@@ -824,7 +824,7 @@ tab (the last place you clicked), ⌘F finds words in the diff's lines instead, 
 (editor, Preview), workspace (Ship, Send later), your extensions', then ⋯ and Run; a group left with one button joins
 the next. When the bar is narrow, whole groups
 fold into ⋯ from the right. *Customize toolbar…* (a right click on the bar's empty room, View › Customize Toolbar…, or
-Settings › Appearance) picks which show and their order (Space shows or hides one, ⌥↑ ⌥↓ move it); a hidden one is in
+Settings › Theme & type) picks which show and their order (Space shows or hides one, ⌥↑ ⌥↓ move it); a hidden one is in
 ⋯, its key and ⌘K still work. Full screen, Layout and Share live view can be added; ⋯ and Run always stay.
 Tabs that don't fit go behind a *+n* button (its mark is the most urgent of them: waiting, then stopped, then
 working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach them all, and a tab dropped on *+n* goes last.
@@ -1817,7 +1817,7 @@ and report through the laki skill (Settings › Agent skill) or MCP's `laki_prog
 *Terminals* or *Browsers* off: no button, and that project is in Projects' list). With labels on and more pages turned
 on than fit, the least used (To-dos, Calendar, then Flows, Specs, Board) go into a ⋯ *More* menu on the rail. A new
 install's rail is Projects, Schedule, Workflows, My Desk, Notes, Terminal and *More* (Board, Browser), Schedule red, My
-Desk lime and AI pink. *Hide the rail* (its right click, Settings › Appearance › Rail) gives its column to the page:
+Desk lime and AI pink. *Hide the rail* (its right click, Settings › Layout › Rail) gives its column to the page:
 the pointer at the window's left edge slides it out over the page, and it goes as the pointer leaves; the edge counts
 what needs you meanwhile, and the pin at its foot docks it again. *Sidebar on the right* (Settings › Layout › Rail)
 puts the rail and the sidebar at the window's right edge and the side panel at the page's left, mirrored (the resize

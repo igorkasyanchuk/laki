@@ -304,3 +304,10 @@ test("SECURITY.md: no method TELEGRAM_OK allows is called never Telegram's", () 
     assert.equal(said, undefined, `SECURITY.md says "${said}" is never Telegram's, but TELEGRAM_OK allows ${m} (${TELEGRAM_OK[m]})`)
   }
 })
+
+// the guide's project memory numbers are the code's (shared/types.ts MEMORY_MAX: each list, the learned one's oldest going past it)
+test('guide: project memory as MEMORY_MAX says', async () => {
+  const { MEMORY_MAX } = await import('../src/shared/types.ts')
+  const guide = read('docs/guide.md')
+  assert.ok(guide.includes(`two lists of ${MEMORY_MAX} each`) && guide.includes(`past ${MEMORY_MAX} the oldest goes`), `docs/guide.md: Project memory's lists are ${MEMORY_MAX} each`)
+})

@@ -197,7 +197,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki client revoke <name>                   its token stops working at once, its file goes
   laki client log <name> [--refused]          what it did, newest first (a read's line counts its calls in 5 minutes); calls with a token Laki doesn't know
   --json prints machine-readable output; an option the command doesn't have is refused (did you mean…?);
-  after -- every word is text: laki send ws -- --not-an-option`
+  after -- every word is text: laki send ws -- --not-an-option; plans, presets, flows, widgets: plan, preset, flow, widget`
 
 
 // A4: each command's options, read off its lines of USAGE (a line that names more, \`rm <ws> … | archive <ws>\`, gives
