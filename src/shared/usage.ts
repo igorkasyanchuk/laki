@@ -7,7 +7,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki doctor [--json]                        what Laki needs, checked: git, gh, the agents, hooks; a fix for each (exit 1: one failed)
   laki doctor --fix [--json]                  the safe repairs first: outdated skills and laki command rewritten, stale worktree links relinked; each said
   laki doctor --bundle [--out <file>]         diagnostics for a bug report: versions, the doctor, counts, the logs' ends (redacted)
-  laki doctor --disk [--json]                 what each workspace takes on disk (worktree, dependencies, kept turns, storage, archives), and the free space
+  laki doctor --disk [--json]                 what each workspace takes on disk (worktree, dependencies, kept turns, storage, archives), the free space, and the build output of idle workspaces that could go
   laki open                                   open the app
   laki ls [--json]                            projects, workspaces, tabs and their status
   laki limits [--agent claude] [--json]       how much of each agent's plan is used, and when it resets

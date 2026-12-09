@@ -1403,6 +1403,7 @@ function cfgRead(p: Project): { c: ProjectConfig; h: string } {
   return r
 }
 export const fileCfg = (p: Project) => cfgRead(p).c
+export const trustedCfg = (p: Project): ProjectConfig => (({ c, h }) => (h === p.trusted ? c : {}))(cfgRead(p)) // what of it Laki may act on
 // a repo's prompt templates: .laki/prompts/*.md in the main checkout (a team reviews them in PRs), each a template named by
 // its front matter's name: (else the file's name), its text the rest; REPO_PROMPTS_MAX files of PROMPT_MAX bytes at most
 export const REPO_PROMPTS = join('.laki', 'prompts')
@@ -1621,7 +1622,7 @@ function prAllowOk(a: unknown): PRAllow | undefined {
 // Settings' root with a folder per project, else <data>/worktrees/<project>. ~ is the home folder. A host's stay
 // in its ~/.laki-host (ponytail: no folder of choice there). Workspaces keep their path: a change moves none
 export const tilde = (p: string) => p.replace(/^~(?=\/|$)/, homedir())
-function worktreesOf(proj: Project) {
+export function worktreesOf(proj: Project) {
   const own = proj.config?.worktrees?.trim()
   const root = typeof state.settings?.worktrees === 'string' ? state.settings.worktrees.trim() : ''
   return own ? resolve(proj.path, tilde(own)) : root ? join(resolve(homedir(), tilde(root)), proj.id) : join(dir, 'worktrees', proj.id)

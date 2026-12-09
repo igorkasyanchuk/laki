@@ -752,18 +752,22 @@ async function archiveMerged(ws: Workspace, pr: PR) {
 // (touchedAt). Only one that loses nothing and stops nothing: why one stays goes to its log, once per reason.
 // ponytail: this Mac's worktrees only; a host that's down would be waited for at every tick
 const idleKept = new Map<string, string>()
-const lastTouch = (ws: Workspace, now: number) =>
+export const lastTouch = (ws: Workspace, now: number) =>
   tabsOf(ws.id).reduce((at, t) => {
     const s = sessions.get(t.id)
     return Math.max(at, t.usedAt ?? 0, s?.attachedClients().length ? now : (s?.lookedAt ?? 0))
   }, Math.max(ws.created, ws.touchedAt ?? 0))
 function idleKeep(ws: Workspace) {
-  const tabs = tabsOf(ws.id)
   if (ws.pinned || ws.railPin) return 'pinned'
   if (ws.important) return 'marked important'
   if (ws.pending) return 'its agent starts later'
   if (state.settings?.archiveIdleKeepPR !== false && prs.get(ws.id)?.state === 'OPEN') return 'it has an open PR'
   if (state.settings?.archiveIdleKeepPR !== false && state.settings?.bgRefresh === false && !prs.has(ws.id)) return "its PR isn't known (background refresh is off)"
+  return busyWhy(ws)
+}
+// something at work in it (archive when idle's, and clearing build output's: buildOut.ts)
+export function busyWhy(ws: Workspace) {
+  const tabs = tabsOf(ws.id)
   if (tabs.some(t => t.queue?.length)) return 'a message is queued'
   if (tabs.some(t => tracked(t) && rtOf(t.id).status !== 'idle' && sessions.get(t.id) && !sessions.get(t.id)!.exited)) return 'an agent is at work'
   if (tabs.some(t => { const a = shellAgents.get(t.id); return a && a.status !== 'idle' })) return 'an agent is at work in a terminal'

@@ -2,7 +2,7 @@
 // risky flows, each step waited for and screenshotted; index.ts starts it once the window has loaded
 import { app, BrowserWindow, clipboard, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
 import { rpc } from '../shared/conn.ts'
@@ -684,6 +684,23 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => item(`checkout-flow › ${t.name}`, true), 'its tab')
     }, () => hasText('.sched-form [data-field="reportTo"]', 'reports to checkout-flow ›')],
     ['sched-off', async () => (await rpc('scheduleRm', { id: schedId }), await click('.settings-page > .settings-head > button[aria-label="Close"]')()), async () => !(await has('.sched-pill')) && !(await has('.sched-form'))],
+    // #2: build output of idle workspaces: a .next (git-ignored, a day old) in each worktree, a sweep, Settings ›
+    // Resources › Disk's line, its button and its switch
+    ['disk-build', async () => {
+      const v = await rpc<View>('state')
+      const repo = v.projects.find(p => !p.kind)!.path
+      const common = spawnSync('git', ['-C', repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim()
+      appendFileSync(join(common, 'info', 'exclude'), '\n.next/\n')
+      const old = (Date.now() - 86400e3) / 1000
+      for (const w of v.workspaces.filter(x => x.kind === 'worktree' && !x.archived && existsSync(x.path))) {
+        mkdirSync(join(w.path, '.next', 'cache'), { recursive: true })
+        writeFileSync(join(w.path, '.next', 'cache', 'build.bin'), Buffer.alloc(3 << 20))
+        for (const f of ['.next/cache/build.bin', '.next/cache', '.next']) utimesSync(join(w.path, f), old, old)
+      }
+      await rpc('diskTidy', { what: 'build', days: 0 })
+      await link('laki://settings/resources?spot=Disk')()
+    }, async () => (await hasText('.disk-built', 'Freed')) && (await hasText('.disk-tidy', 'Build output of idle workspaces')) && hasText('.switch-row', 'Clear build output of idle workspaces')],
+    ['disk-build-off', () => click('.settings-page > .settings-head > button[aria-label="Close"]')(), async () => !(await has('.disk-built'))],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo
     ['base-stray', async () => {

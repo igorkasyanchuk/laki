@@ -321,6 +321,7 @@ export const FIND: [string, string, string?][] = [
   ['achievements', 'Show achievements', 'trophy trophies badges unlock tour learn gamification'],
   ['resources', 'Memory', 'ram cpu usage processes monitor activity heavy slow'],
   ['resources', 'Disk', 'disk space storage size du node_modules worktrees free tidy clean room gigabytes full'],
+  ['resources', 'Clear build output of idle workspaces', 'build output derived data xcode ios android next target clean disk space idle worktrees daily'],
   ['resources', 'Warn when the disk has under', 'disk low space free warning notice filling full gigabytes threshold'],
   ['resources', 'Deleted workspaces', 'deleted workspace trash undo restore bring back worktree uncommitted unpushed commits removed'],
   ['resources', 'Artifacts of deleted workspaces', 'kept artifacts deleted workspace removed storage files restore screenshots reports trash'],

@@ -3555,8 +3555,15 @@ or its path, opens it, or shows it in Finder. The strip's ⋯ has *Show in
   the free space on the volume. It's measured as you open it (`du`, at low priority, two folders at a time) and kept
   10 minutes; *Measure again* does it now. Three buttons make room, each naming what goes first: *Kept turns over 7
   days old* (workspaces with no turn running), *Storage of merged archives* (to the trash) and *Archives over 30 days
-  old* (as the archive age setting deletes them: what's their own goes to the trash after a day's notice). Nothing
-  outside Laki's own data and the worktrees it made. `laki doctor --disk` prints it. Before it's full: every few
+  old* (as the archive age setting deletes them: what's their own goes to the trash after a day's notice), and *Build
+  output of idle workspaces*: in the worktrees Laki made that nobody touched for 3 days, with no agent, dev server or
+  program at work, the build folders git ignores (`ios/build`, `android/app/build`, `.next`, `.nuxt`, `.svelte-kit`,
+  `.turbo`, `target`; a project's `.laki.json` `buildOutput: ["ios/build", ".next"]` lists its own) not written in those
+  3 days, and Xcode's DerivedData of those worktrees and of deleted ones; never a link out of the worktree, a tracked
+  folder or a shared cache (Gradle, CocoaPods, Xcode's module cache). The next build makes them again. *Clear build
+  output of idle workspaces* (off unless you turn it on) does it daily, and a line says what the last one freed. Nothing
+  outside Laki's own data and the worktrees it made. `laki doctor --disk` prints it, with what the build output button
+  would free. Before it's full: every few
   minutes Laki looks at each disk that holds a worktree (or its data); under *Warn when the disk has under* (5 GB free
   unless set; *Never* turns it off) a notice says so once, and *Make room…* opens this page; it's quiet again once the
   disk has twice that. Each project's line under it says

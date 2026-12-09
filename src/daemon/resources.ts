@@ -16,6 +16,7 @@ import { bgTell, broadcast, changed, CLONE_DIRS, findTab, findWs, log, machine, 
 import { syncBranches } from './pr.ts'
 import { ranOf, scriptLog } from './scriptLogs.ts'
 import { gitFacts } from './gitTidy.ts'
+import { buildSweep } from './buildOut.ts'
 import { Session } from './session.ts'
 import { widgetEvent } from './widgets.ts'
 import type { turnsDrop, turnsKept } from './turns.ts'
@@ -485,8 +486,9 @@ const gitUse = (repo: string, ...refs: string[]) =>
 // paths (cliPath) are wrong and the packaged daemon dies as it starts (test/load-order.test.ts)
 export const turnsOf: { kept?: typeof turnsKept; drop?: typeof turnsDrop } = {}
 export function diskUsage(o: { again?: boolean } = {}): Promise<DiskUsage> {
-  if (disk && !o.again && Date.now() - disk.at < DISK_KEEP) return Promise.resolve(disk.data)
-  return (diskNow ??= diskScan().then(d => ((disk = { at: d.at, data: d }), d)).finally(() => (diskNow = undefined)))
+  const built = (d: DiskUsage): DiskUsage => (state.buildFreed ? { ...d, built: state.buildFreed } : d) // #2: as it is now, not as measured
+  if (disk && !o.again && Date.now() - disk.at < DISK_KEEP) return Promise.resolve(built(disk.data))
+  return (diskNow ??= diskScan().then(d => ((disk = { at: d.at, data: d }), d)).finally(() => (diskNow = undefined))).then(built)
 }
 export async function diskScan(): Promise<DiskUsage> {
   const turnsKept = turnsOf.kept ?? (() => ({ turns: [] as { ended: number }[] }))
@@ -559,7 +561,12 @@ export async function diskTidy(o: { what?: unknown; days?: unknown; dry?: unknow
     const due = state.workspaces.filter(w => w.archived && (w.archivedAt ?? now) < before)
     goes.push(...due.map(named)) // what's its own (uncommitted changes, a storage folder) to the trash after a day's notice, as archivedTidy does
     if (!dry && due.length) await archivedTidy(now).then(() => archivedTidy(now, days)) // after an hourly one under way, which would take this call (archivedTidy shares one run)
-  } else throw new Error('tidy what? turns, storage or archives')
+  } else if (what === 'build') {
+    // #2: build output of workspaces untouched that many days (buildOut.ts); bytes: what it frees
+    const r = await buildSweep({ dry, days: o.days === undefined ? undefined : days, ...(typeof o.now === 'number' && { now }) })
+    if (!dry && r.goes.length) disk = undefined
+    return { goes: r.goes.map(g => `${g.name} ${(g.bytes / 1e9).toFixed(1)} GB`), bytes: r.bytes }
+  } else throw new Error('tidy what? turns, storage, archives or build')
   if (!dry && goes.length) (disk = undefined), save(), changed(), log(`disk: tidied ${what}: ${goes.length}`)
   return { goes }
 }

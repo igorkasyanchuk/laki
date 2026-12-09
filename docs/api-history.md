@@ -303,3 +303,4 @@ needs no bump: `settingsSet` keeps any field.
 294: Brief (Labs): `briefList`, `briefRead`, `briefSave`, `briefSent`, `briefUpload`, `briefFile`, `briefRm`; settings' `briefs` (cap `briefs`)
 295: Scheduled tasks on away and back: a trigger's `event` `away` or `back`, with `away` (minutes, 10 unset) and `wait` (back's, 0 to 5); `presence` takes `slept` (a wake's); `{{away.minutes}}`, `{{away.since}}`, `{{away.reason}}` in its prompt (cap `schedule.away`)
 296: Report to (scheduled tasks): a task's `reportTo` (`me`, `ai`, `maker` or an agent tab's id; unset: its maker if `madeBy`, else me) and `madeBy` (the agent tab whose scheduleSet made it, never set by a caller); a run's end goes there as a message (cap `schedule.report`)
+297: Build output of idle workspaces: `diskTidy` `build` (its `goes` and `bytes`; days 3 unset), `diskUsage`'s `built` (the last sweep: at, bytes, ws), settings' `buildClean` (daily), `.laki.json` `buildOutput` (cap `disk.build`)

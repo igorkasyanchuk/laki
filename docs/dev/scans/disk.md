@@ -15,6 +15,18 @@ as it's archived, or the PR seen merged) with a storage folder of their own (`st
 (a noticed one keeps its `soon.days` for the hourly run). `dry` says what would go, by name. Both are the user's
 (AGENT_NO); a phone reads `diskUsage` (REMOTE_OK, ANSWER), never `diskTidy`. The page: SettingsResources.tsx `Disk`.
 
+Build output of idle workspaces (#2, buildOut.ts): `diskTidy` `build` (`days` unset: `BUILD_DAYS`, 3; also `bytes`),
+`buildTick` (hourly, once a day with `settings.buildClean` true; in AGENT_SETTINGS_NO), `laki doctor --disk` (dry).
+`buildSweep`: this Mac's live worktrees, not archived or a project's archived, untouched `days` (pr.ts `lastTouch`,
+archive when idle's) with nothing at work (pr.ts `busyWhy`: a queue, an agent, a busy terminal, a dev server or port, a
+workflow). Each of `BUILD_OUT`, or the trusted `.laki.json` `buildOutput` (`trustedCfg`: relative, no `..`, 20 at most),
+that `lstat`s as a folder, `realpath`s to itself under the worktree's realpath (no link on its way), wasn't written in
+`days` (its own and its entries' mtime: ponytail, not deeper) and `git check-ignore` prints. DerivedData
+(`~/Library/Developer/Xcode/DerivedData/*`, not `ModuleCache.noindex` or `SymbolCache.noindex`): its `info.plist`
+`WorkspacePath` (XML by a regex, else `plutil`) in an idle worktree, or under a project's `worktreesOf` and gone. Before
+each `rm`, its workspace's `busyWhy` again. `state.buildFreed` (at, bytes, ws) is `diskUsage`'s `built`, the page's
+line. One sweep at a time (`going`). Tested in `test/build-out.test.ts`.
+
 A project's git, weekly (B8, gitTidy.ts): `gitTidyTick` (hourly, `settings.gitTidy` unless false) takes the first
 project due (`TIDY_DAYS`, 7, since its `tidied.at`, or never; git, not Terminals or Browsers, not archived) that isn't
 busy (an agent of it running, a workspace of it in `making` or its setup running, a tidy of it going), one a tick.

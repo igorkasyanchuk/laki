@@ -1105,7 +1105,10 @@ async function main() {
         if (json) return out(d)
         const gb = (b: number) => (b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(1)} GB` : `${Math.round(b / (1 << 20))} MB`)
         const lines = d.projects.flatMap(p => [`${p.name}  ${gb(p.bytes)}`, ...p.workspaces.map(w => `  ${w.name}${w.archived ? ' (archived)' : ''}  ${gb(w.bytes)}  ${w.parts.map(x => `${x.name ?? x.what} ${gb(x.bytes)}${x.shared ? ' (may be shared)' : ''}`).join(', ')}`)])
-        return console.log([...lines, ...(d.free !== undefined ? [`free on this volume: ${gb(d.free)}`] : [])].join('\n') || 'nothing measured')
+        // #2: what clearing build output of idle workspaces would free (Settings › Resources › Disk's button), never done here
+        const b: { goes: string[]; bytes?: number } | undefined = await rpc('diskTidy', { what: 'build', dry: true, from: caller() }, 600000).catch(() => undefined)
+        const built = b?.goes.length ? [`build output of idle workspaces: ${gb(b.bytes ?? 0)} could go (Settings › Resources › Disk)`, ...b.goes.map(g => `  ${g}`)] : []
+        return console.log([...lines, ...(d.free !== undefined ? [`free on this volume: ${gb(d.free)}`] : []), ...built].join('\n') || 'nothing measured')
       }
       // #29: --fix, the safe repairs first (daemon doctorFix: each one it made, a line), then the doctor as it is after
       const fixed: string[] | undefined = flags.fix ? await rpc('doctorFix', { from: caller() }, 120000) : undefined

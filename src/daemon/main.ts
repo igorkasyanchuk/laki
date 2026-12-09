@@ -32,6 +32,7 @@ import * as uninstallMod from './uninstall.ts'
 import * as screensMod from './screens.ts'
 import * as backupMod from './dataBackup.ts'
 import * as gitTidyMod from './gitTidy.ts'
+import * as buildMod from './buildOut.ts'
 import * as baseSyncMod from './baseSync.ts'
 import * as askStreak from './askStreak.ts'
 import { signIn } from './signin.ts'
@@ -704,7 +705,7 @@ const api = {
   wsSpend: (p: In<typeof metersMod.wsSpend>) => metersMod.wsSpend(p), // where a workspace's tokens went (shared/spend.ts): the user's; an agent's for its own workspace (agentNo)
   ownWork: () => ownWork(), // Settings › Resources › Laki's own work: the programs it started, this hour and the last (toolStop.ts)
   diskUsage: (p: { again?: unknown; from?: unknown } = {}) => resourcesMod.diskUsage({ again: p?.again === true }), // Settings › Resources › Disk, laki doctor --disk (kept 10 minutes)
-  diskTidy: (p: In<typeof resourcesMod.diskTidy>) => resourcesMod.diskTidy(p ?? {}), // its three ways to make room; dry: what would go
+  diskTidy: (p: In<typeof resourcesMod.diskTidy>) => resourcesMod.diskTidy(p ?? {}), // its four ways to make room (build: #2); dry: what would go
   branchTidy: ({ from: _, ...p }: In<typeof branchTidy> & { from?: unknown }) => branchTidy(p), // Settings › Resources › Disk: Laki's merged branches with no workspace; dry: the list
   gitTidy: ({ from: _, ...p }: In<typeof gitTidyMod.gitTidy>) => gitTidyMod.gitTidy({ project: p.project, asked: true }), // B8: Tidy now (the Disk page): the user's
   gitTidyTick: (p: { now?: number }) => gitTidyMod.gitTidyTick(process.env.LAKI_TEST_PARENT ? p?.now : undefined), // weekly per project; tests move the clock
@@ -2395,6 +2396,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('mcpAuthTick', Number(process.env.LAKI_MCP_AUTH_MS) || 20_000, () => mcpAuthTick(), { idle: 'slow' }) // an MCP server that needs a sign-in, read off a claude or codex tab's screen (mcpAuth.ts)
   ticks.register('loadTick', Number(process.env.LAKI_LOAD_MS) || 30_000, () => resourcesMod.loadTick(), { idle: 'slow' }) // #1: short on memory or overloaded
   ticks.register('simSweep', Number(process.env.LAKI_SIM_SWEEP_MS) || 60_000, () => simSweep(), { idle: 'keep' }) // #6: devices nobody uses, to sleep (while nobody looks above all)
+  ticks.register('buildTick', Number(process.env.LAKI_BUILD_TICK_MS) || 3_600_000, () => buildMod.buildTick(), { idle: 'keep' }) // #2: build output of idle workspaces, daily with settings.buildClean on
   ticks.register('diskLowTick', Number(process.env.LAKI_DISK_LOW_MS) || 5 * 60_000, () => resourcesMod.diskLowTick(), { idle: 'slow' }) // before it's full: a notice once a low spell (tests' shorter)
   ticks.register('dndTick', 20_000, () => core.dndTick(), { idle: 'keep' }) // U8: Do not disturb ends on time, its digest shown
   ticks.register('logTick', 1_800_000, () => void rotateLog(join(dir, 'daemon.log'), true), { idle: 'keep', unref: true }) // R3: past 10 MB while it runs too (copied to .1, then cut: stdout stays open on it), not only at its start

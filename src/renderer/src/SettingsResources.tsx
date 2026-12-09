@@ -24,6 +24,7 @@ export type ResourcesApi = {
   ownWork?: () => Promise<OwnWork> // Laki's own work: what it started, the last hour (loaded as the section opens)
   disk?: (again?: boolean) => Promise<DiskUsage> // Disk (diskUsage): measured as it opens, kept 10 minutes
   tidy?: (what: DiskTidyWhat, days: number, dry: boolean) => Promise<{ goes: string[] }>
+  build?: boolean // #2: the daemon clears build output (diskTidy 'build', settings.buildClean)
   kept?: KeptApi // C5: Artifacts of deleted workspaces
   trash?: TrashApi // Deleted workspaces (wsTrash.ts)
   gitNow?: (project: string) => Promise<unknown> // B8: a project's git tidied now (gitTidy)
@@ -80,7 +81,7 @@ function ResGraph() {
   )
 }
 
-export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget, onBrowserBudget, gitTidy, onGitTidy, diskLow, onDiskLow }: { api: ResourcesApi; sleepAfter: number; onSleepAfter: (min: number) => void; browserBudget: number; onBrowserBudget?: (mb: number) => void; gitTidy?: boolean; onGitTidy?: (on: boolean) => void; diskLow?: number; onDiskLow?: (gb: number) => void }) {
+export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget, onBrowserBudget, gitTidy, onGitTidy, diskLow, onDiskLow, buildClean, onBuildClean }: { api: ResourcesApi; sleepAfter: number; onSleepAfter: (min: number) => void; browserBudget: number; onBrowserBudget?: (mb: number) => void; gitTidy?: boolean; onGitTidy?: (on: boolean) => void; diskLow?: number; onDiskLow?: (gb: number) => void; buildClean?: boolean; onBuildClean?: (on: boolean) => void }) {
   const [r, setR] = useState<Resources | null>(null)
   const [named, setNamed] = useState<{ pid: number; name: string; stop?: string }[]>([])
   const [open, setOpen] = useState<string | null>(null) // the row whose processes show
@@ -269,7 +270,7 @@ export function ResourcesSection({ api, sleepAfter, onSleepAfter, browserBudget,
           {api.budgetSaid?.() && <div className="muted small">{api.budgetSaid()}</div>}
         </Group>
       )}
-      {api.disk && api.tidy && <Disk load={api.disk} tidy={api.tidy} gitNow={api.gitNow} branches={api.branches} weekly={gitTidy} onWeekly={onGitTidy} low={diskLow} onLow={onDiskLow} />}
+      {api.disk && api.tidy && <Disk load={api.disk} tidy={api.tidy} gitNow={api.gitNow} branches={api.branches} weekly={gitTidy} onWeekly={onGitTidy} low={diskLow} onLow={onDiskLow} build={api.build} daily={buildClean} onDaily={onBuildClean} />}
       {api.ownWork && <OwnWorkList load={api.ownWork} />}
       {api.trash && <DeletedWorkspaces api={api.trash} />}
       {api.kept && <KeptArtifacts api={api.kept} />}
@@ -299,10 +300,12 @@ const TIDY: [DiskTidyWhat, string, string][] = [
   ['turns', 'Kept turns over 7 days old', 'of workspaces with no turn running'],
   ['storage', 'Storage of merged archives', 'archived workspaces whose PR merged: their storage folders to the trash'],
   ['archives', 'Archives over 30 days old', "deleted as Settings' archive age would; what's their own goes to the trash after a day's notice"],
+  ['build', 'Build output of idle workspaces', "ios/build, .next, target… that git ignores, and Xcode's DerivedData, of Laki's worktrees untouched 3 days with nothing at work: rebuilt on the next build"],
 ]
+const day = (at: number) => new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })
 // B8: a project's git: its .git, loose objects and packs, when it was last tidied (or why not)
 const tidiedWords = (t?: GitTidied) => (!t ? 'not tidied yet' : `${t.failed ? 'tidy failed' : t.skipped ? 'tidy skipped' : 'tidied'} ${new Date(t.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}`)
-function Disk({ load, tidy, gitNow, branches, weekly, onWeekly, low, onLow }: { load: (again?: boolean) => Promise<DiskUsage>; tidy: (what: DiskTidyWhat, days: number, dry: boolean) => Promise<{ goes: string[] }>; gitNow?: ResourcesApi['gitNow']; branches?: ResourcesApi['branches']; weekly?: boolean; onWeekly?: (on: boolean) => void; low?: number; onLow?: (gb: number) => void }) {
+function Disk({ load, tidy, gitNow, branches, weekly, onWeekly, low, onLow, build, daily, onDaily }: { build?: boolean; daily?: boolean; onDaily?: (on: boolean) => void; load: (again?: boolean) => Promise<DiskUsage>; tidy: (what: DiskTidyWhat, days: number, dry: boolean) => Promise<{ goes: string[] }>; gitNow?: ResourcesApi['gitNow']; branches?: ResourcesApi['branches']; weekly?: boolean; onWeekly?: (on: boolean) => void; low?: number; onLow?: (gb: number) => void }) {
   const [tidying, setTidying] = useState('')
   const now = (project: string) => (setTidying(project), gitNow!(project).then(() => get(true), e => setErr(String(e?.message ?? e))).finally(() => setTidying('')))
   const [d, setD] = useState<DiskUsage | null>(null)
@@ -323,7 +326,7 @@ function Disk({ load, tidy, gitNow, branches, weekly, onWeekly, low, onLow }: { 
   }
   const max = Math.max(1, ...(d?.projects.flatMap(p => p.workspaces.map(w => w.bytes)) ?? []))
   const go = async (what: DiskTidyWhat, label: string) => {
-    const days = what === 'turns' ? 7 : what === 'archives' ? 30 : 0
+    const days = what === 'turns' ? 7 : what === 'archives' ? 30 : what === 'build' ? 3 : 0
     const goes = await tidy(what, days, true).then(x => x.goes, e => void setErr(String(e?.message ?? e)))
     if (!goes) return
     if (!goes.length) return setErr(`${label}: nothing to tidy`)
@@ -390,12 +393,17 @@ function Disk({ load, tidy, gitNow, branches, weekly, onWeekly, low, onLow }: { 
             </div>
           )}
           <div className="disk-tidy">
-            {TIDY.map(([what, label, hint]) => (
+            {TIDY.filter(([what]) => what !== 'build' || build).map(([what, label, hint]) => (
               <button key={what} type="button" data-tip={hint} onClick={() => void go(what, label)}>
                 {label}
               </button>
             ))}
           </div>
+          {build && d.built && (
+            <p className="muted small disk-built">
+              {d.built.bytes ? `Freed ${gb(d.built.bytes)} of build output from ${d.built.ws} ${d.built.ws === 1 ? 'workspace' : 'workspaces'}` : 'No build output to clear'} · {day(d.built.at)}
+            </p>
+          )}
           {onLow && (
             <label className="row" data-tip="Each disk a worktree is on, every few minutes: under this, a notice once (Make room… comes here), quiet again once it has twice that">
               Warn when the disk has under
@@ -409,6 +417,11 @@ function Disk({ load, tidy, gitNow, branches, weekly, onWeekly, low, onLow }: { 
                 <option value={0}>Never</option>
               </select>
             </label>
+          )}
+          {onDaily && (
+            <Switch className="switch-row" on={!!daily} onChange={onDaily}>
+              <Says title="Clear build output of idle workspaces" hint="Daily: ios/build, .next, target… (or .laki.json's buildOutput) that git ignores, and Xcode's DerivedData, of worktrees untouched 3 days with nothing at work there" />
+            </Switch>
           )}
           {onWeekly && (
             <Switch className="switch-row" on={weekly !== false} onChange={onWeekly}>
