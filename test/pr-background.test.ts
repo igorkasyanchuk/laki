@@ -227,6 +227,41 @@ test('P1: a branch on no remote is still asked once every UNPUSHED_EVERY (a PR o
   assert.ok(views() - n >= 1 && views() - n <= 3, `asked every 1.5 s: ${views() - n}`)
 })
 
+// P3: a branch on a remote with no PR: the timer asks gh again only once its remote head moves, or UNPUSHED_EVERY on;
+// an event (a pick) asks at once
+test("P3: a pushed branch with no PR: one 'pr view' over ten timer scans, one more as its remote head moves and after UNPUSHED_EVERY; a pick finds a new PR at once", async t => {
+  const rig = await fresh(t, { env: { LAKI_PR_BG: '1', LAKI_PR_SCAN_MS: '200', LAKI_PR_NONE_MS: '300', LAKI_PR_UNPUSHED_MS: '3000', LAKI_PR_PICK_MS: '1' } })
+  mkdirSync(rig.env.FAKE_GH)
+  writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), 'no pull requests found')
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const views = () => readFileSync(rig.env.FAKE_LOG, 'utf8').split('\n').filter(l => l.startsWith(`gh pr view ${ws.branch} `)).length
+  const remote = join(rig.home, 'remote.git')
+  execFileSync('git', ['init', '-q', '--bare', remote])
+  const push = () => {
+    execFileSync('git', ['-C', ws.path, 'push', '-q', remote, `${ws.branch}:${ws.branch}`])
+    execFileSync('git', ['-C', ws.path, 'fetch', '-q', remote, `+refs/heads/${ws.branch}:refs/remotes/origin/${ws.branch}`]) // as a push to origin leaves it
+  }
+  push()
+  await sleep(2500) // the start-up scan and wsNew's
+  const n = await until(() => views() || 0, 'its first view')
+  await sleep(2000) // ~10 timer scans
+  t.diagnostic(`pr view over 10 scans: ${views() - n}`)
+  assert.equal(views(), n, 'none again for the same head')
+  writeFileSync(join(ws.path, 'more.txt'), 'x\n')
+  execFileSync('git', ['-C', ws.path, 'add', '-A'])
+  execFileSync('git', ['-C', ws.path, 'commit', '-qm', 'more'])
+  push()
+  await until(() => views() === n + 1, 'asked as its head moved', 3000)
+  await sleep(1500)
+  assert.equal(views(), n + 1, 'once')
+  await until(() => views() === n + 2, 'asked again UNPUSHED_EVERY on', 4000)
+  // a PR opened on GitHub for it: a pick (an event) finds it at once
+  writeFileSync(join(rig.env.FAKE_GH, `pr-${ws.branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 7, state: 'OPEN', url: 'https://github.com/o/r/pull/7', headRefName: ws.branch, mergeable: 'MERGEABLE', statusCheckRollup: [] }))
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.number === 7, 'its PR found')
+})
+
 // P2: the timer's scan asks a project's open PRs in one gh pr list when two or more of its workspaces are scanned; one
 // not in the list (merged since) keeps its own gh pr view
 test("P2: three workspaces of one repo with open PRs cost one 'pr list' a timer scan and no 'pr view'; a merged one its own view", async t => {

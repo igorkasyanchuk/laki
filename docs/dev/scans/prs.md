@@ -13,8 +13,12 @@ From scans.md (pr.ts): how a workspace's PR is found and kept current, what each
   the sidebar's PR mark dimmed (`.stale`, the plan's old numbers' rule), *as of HH:MM, GitHub isn't answering* in its
   tip and card (Info `prStale`); the merge queue holds its item at *checking* and Telegram's Merge isn't offered. No
   switch acts on it anyway: `autoPR` runs after a good scan only, and a good scan clears both. The timer's scans
-  (`scanPRs(true)`) skip a branch gh found none for within `NONE_EVERY` (5 minutes; `LAKI_PR_NONE_MS`), a worktree with no PR
-  known whose branch is on no remote (P1, `unpushed`: `onRemote`, one local `git for-each-ref`; an SSH host's answer kept
+  (`scanPRs(true)`) skip a branch gh found none for within `NONE_EVERY` (5 minutes; `LAKI_PR_NONE_MS`), and past it one
+  on a remote whose head there hasn't moved since that answer (P3, `noneAt`'s `head`: `remoteHead`,
+  `refs/remotes/*/<branch>`'s sha) for `UNPUSHED_EVERY`; where its project's list answered (under 100) without it and a
+  view already said none for that head, no view either (`known`: the first miss views, a merged or closed PR is only
+  there); a worktree with no PR
+  known whose branch is on no remote (P1, `spare`: `remoteHead`, one local `git for-each-ref`; an SSH host's answer kept
   `HOST_FRESH`, 5 minutes, read with its branch: no ssh a minute) but once every `UNPUSHED_EVERY` (30 minutes;
   `LAKI_PR_UNPUSHED_MS`: a PR opened for it elsewhere), GitLab's the same, until a push is seen (`onRemote`; Ship's
   end and a turn's, `pushedMaybe`, and a branch move clear the mark), all of them for `LIMITED` (5

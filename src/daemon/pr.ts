@@ -148,7 +148,9 @@ export function unrelate(w: Workspace, url: string) {
 // a scan for one workspace's PR change (attach, detach, approve, a label): it, and each other one that follows a PR it moved (its branch's)
 const withPr = (w: Workspace, ...urls: (string | undefined)[]) => new Set([w.id, ...state.workspaces.filter(x => urls.some(u => sameRef(u, x.prUrl ?? prs.get(x.id)?.url))).map(x => x.id)])
 // its branch is on a remote (pushed, or gh pr checkout's): a local look before asking GitHub for the branch's PR
-const onRemote = (w: Workspace) => git(w, 'for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/*/${w.branch}`).then(Boolean, () => false)
+// its branch's head on a remote (refs/remotes/<remote>/<branch>, one local git): its sha, '' on none
+const remoteHead = (w: Workspace) => git(w, 'for-each-ref', '--count=1', '--format=%(objectname)', `refs/remotes/*/${w.branch}`).catch(() => '')
+const onRemote = (w: Workspace) => remoteHead(w).then(Boolean)
 
 // a host's worktree at each PR scan: its branch (git there; syncBranches reads a HEAD file here) and its project's
 // .laki.json. ponytail: a minute behind, not 5 s; a host's local workspace never moves
@@ -310,13 +312,16 @@ let againWhy: string | undefined // and the last one's reason
 // extensions' too): a branch gh found no PR for is asked again after NONE_EVERY, and none at all for LIMITED after gh
 // said rate limit. A quiet PR (the last scan found it as it was, nothing running: no pending check, its mergeability
 // known) is asked again after settings.prQuiet minutes (PR_QUIET), a merged or closed one's after SHUT; and none while the quota is under FLOOR. A
-// turn's end, a branch move, a push and Refresh PR ask at once
+// turn's end, a branch move, a push and Refresh PR ask at once. A branch on a remote that gh found no PR for (noneAt:
+// when, and its remote head then) is asked by the timer only once that head moved (a push), or UNPUSHED_EVERY on (a PR
+// opened elsewhere for an unmoved branch); a project's list that answered without it spares the view of a head one
+// view already said none for (the first miss views: a merged or closed PR is only there)
 const NONE_EVERY = Number(process.env.LAKI_PR_NONE_MS) || 5 * 60000 // tests' shorter
 const LIMITED = 5 * 60000
 const quietMs = () => (state.settings?.prQuiet || PR_QUIET) * 60000
 const SHUT = 30 * 60000
 const FLOOR = 1000
-const noneAt = new Map<string, number>()
+const noneAt = new Map<string, { at: number; head: string }>()
 const quietAt = new Map<string, number>()
 let limitedAt = 0
 // P1: a worktree's branch on no remote (never pushed) has no PR to find: the timer's scans skip gh (and glab) for it,
@@ -326,22 +331,27 @@ let limitedAt = 0
 const UNPUSHED_EVERY = Number(process.env.LAKI_PR_UNPUSHED_MS) || 30 * 60000 // tests' shorter
 const HOST_FRESH = 5 * 60000
 const unpushedAt = new Map<string, number>() // since when gh is spared, the next ask UNPUSHED_EVERY on
-const remoteSaid = new Map<string, { at: number; on: boolean }>() // a host's onRemote
+const remoteSaid = new Map<string, { at: number; head: string }>() // a host's remoteHead
 export const pushedMaybe = (id: string) => void (unpushedAt.delete(id), remoteSaid.delete(id))
-async function unpushed(ws: Workspace, now: number) {
-  if (ws.prUrl || prs.has(ws.id) || ws.kind !== 'worktree') return false
+// the timer's: whether gh is spared for it this scan, and its remote head (its list's rule, below)
+async function spare(ws: Workspace, now: number): Promise<{ spared: boolean; head?: string }> {
+  if (ws.prUrl || prs.has(ws.id) || ws.kind !== 'worktree') return { spared: false }
   const kept = ws.host ? remoteSaid.get(ws.id) : undefined
-  let on = kept && (kept.on || now - kept.at < HOST_FRESH) ? kept.on : undefined // on a remote: till a move or a push clears it
-  if (on === undefined) {
+  let head = kept && now - kept.at < HOST_FRESH ? kept.head : undefined
+  if (head === undefined) {
     if (ws.host) await hostSync(ws)
-    on = await onRemote(ws)
-    if (ws.host) remoteSaid.set(ws.id, { at: now, on })
+    head = await remoteHead(ws)
+    if (ws.host) remoteSaid.set(ws.id, { at: now, head })
   }
-  if (on) return unpushedAt.delete(ws.id), false
+  if (head) {
+    unpushedAt.delete(ws.id)
+    const none = noneAt.get(ws.id)
+    return { spared: !!none && none.head === head && now - none.at < UNPUSHED_EVERY, head }
+  }
   const since = unpushedAt.get(ws.id)
-  if (since !== undefined && now - since < UNPUSHED_EVERY) return true
+  if (since !== undefined && now - since < UNPUSHED_EVERY) return { spared: true }
   unpushedAt.set(ws.id, now)
-  return since === undefined // first seen: spared; UNPUSHED_EVERY on: asked once
+  return { spared: since === undefined } // first seen: spared; UNPUSHED_EVERY on: asked once
 }
 const quiet = (ws: Workspace, now: number) => (t => t !== undefined && now - t < (/^(MERGED|CLOSED)$/.test(prs.get(ws.id)?.state ?? '') ? SHUT : quietMs()))(quietAt.get(ws.id))
 // GitHub's GraphQL quota left: gh api rate_limit (it costs none), asked at most every QUOTA_EVERY; under FLOOR, the
@@ -374,14 +384,18 @@ export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'ev
   void csRefresh()
   for (const m of [scanFails, requiredAt, scannedAt, unpushedAt, remoteSaid]) for (const id of m.keys()) if (!state.workspaces.some(w => w.id === id)) m.delete(id) // removed ones'
   // workspaces in parallel: each gh call may take seconds
-  const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id) ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
+  const scanned = state.workspaces.filter(ws => (!only || only.has(ws.id)) && !ws.archived && !projectArchived(ws.project) && !away(ws) && (ws.kind === 'worktree' || ws.prUrl) && (ws.host || existsSync(ws.path)) && !(bg && !ws.prUrl && now - (noneAt.get(ws.id)?.at ?? 0) < NONE_EVERY) && !(bg && quiet(ws, now)))
   if (!scanned.length) return Promise.resolve()
   if (quietAt.size > 500) quietAt.clear() // ponytail: archived ones' too; a clear costs each one scan
   const scan = async () => {
-    const spared = bg ? await Promise.all(scanned.map(ws => unpushed(ws, now).catch(() => false))) : []
-    const go = scanned.filter((_, i) => !spared[i])
+    const looks = bg ? await Promise.all(scanned.map(ws => spare(ws, now).catch(() => ({ spared: false, head: undefined })))) : []
+    const go = scanned.filter((_, i) => !looks[i]?.spared)
+    const heads = new Map(scanned.map((ws, i) => [ws.id, looks[i]?.head]))
     const listed = bg || !only ? await prLists(go, why) : undefined // P2: a project's open PRs in one gh pr list
-    await Promise.all(go.map(ws => scanOne(ws, listed?.get(ws.id), why)))
+    // the timer's: its list answered without it, a view already said none for this head: none again, no view
+    const known = (ws: Workspace) => bg && !listed?.got.has(ws.id) && listed?.answered.has(ws.project) && !!heads.get(ws.id) && noneAt.get(ws.id)?.head === heads.get(ws.id)
+    for (const ws of go.filter(known)) noneAt.set(ws.id, { at: now, head: heads.get(ws.id)! })
+    await Promise.all(go.filter(ws => !known(ws)).map(ws => scanOne(ws, listed?.got.get(ws.id), why)))
   }
   prScan = (bg ? quotaLow(now) : Promise.resolve(false)).then(low => (low ? undefined : scan())).then(() => {
     prScan = null
@@ -403,6 +417,7 @@ export function scanPRs(bg = false, only?: Set<string>, why = bg ? 'timer' : 'ev
 const listFailed = new Set<string>()
 async function prLists(wss: Workspace[], why?: string) {
   const got = new Map<string, unknown>()
+  const answered = new Set<string>() // the projects whose list came
   const by = new Map<string, Workspace[]>()
   for (const ws of wss) if (!ws.host && !ws.prSaid) (by.get(ws.project) ?? (by.set(ws.project, []), by.get(ws.project)!)).push(ws)
   await Promise.all(
@@ -414,6 +429,7 @@ async function prLists(wss: Workspace[], why?: string) {
         open = JSON.parse((await exec(proj, 'gh', ['pr', 'list', '--state', 'open', '--limit', '100', '--json', `${PR_FIELDS},headRefName`], { timeout: 30000, why })).stdout)
         if (!Array.isArray(open)) throw new Error("gh's answer isn't a list")
         listFailed.delete(id)
+        if (open.length < 100) answered.add(id) // the 101st may be one's: not an answer for those left out
       } catch (e) {
         if (!listFailed.has(id)) listFailed.add(id), log(`PR scan: gh pr list for ${proj.name}: ${firstLine(e)}: each workspace's own gh pr view this time`)
         return
@@ -424,7 +440,7 @@ async function prLists(wss: Workspace[], why?: string) {
       }
     }),
   )
-  return got
+  return { got, answered }
 }
 
 // one workspace's scan at a time: the timer's scan and a pick's (prScanWs) share the one running, so autoPR never sends twice
@@ -681,7 +697,7 @@ async function scanPR(ws: Workspace, listed?: unknown, why?: string) {
     }
     scanFails.delete(ws.id)
     prSeen.set(ws.id, null) // none: the next one found is pr.opened
-    noneAt.set(ws.id, Date.now())
+    noneAt.set(ws.id, { at: Date.now(), head: ws.kind === 'worktree' ? await remoteHead(ws) : '' })
     if (prs.delete(ws.id)) changed()
     if (!ws.prUrl && !lab) await prFromSaid(ws)
     return
