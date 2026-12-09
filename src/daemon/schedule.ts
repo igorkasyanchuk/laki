@@ -13,7 +13,7 @@ import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { addTab, branches, broadcast, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { addTab, branches, broadcast, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, SAFE_GIT, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { fenced, fillAway, fillEvent, plain, untrusted } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
@@ -520,7 +520,7 @@ async function onlyIfCheck(s: Schedule, now: number): Promise<{ skip?: string; c
   const since = state.runs?.find(r => r.schedule === s.id && r.ok && !r.skipped && r.tab)?.at ?? 0 // its last run that started an agent
   if (o.kind === 'commits') {
     const base = s.base || (await branches(p.id)).main || 'HEAD'
-    await git(p, 'fetch', '--quiet', 'origin', base).catch(() => {}) // none (no origin, offline): the local branch as it is
+    await git(p, ...SAFE_GIT, 'fetch', '--quiet', 'origin', base).catch(() => {}) // none (no origin, offline): the local branch as it is
     const head = await git(p, 'rev-parse', '--verify', '--quiet', `origin/${base}^{commit}`).catch(() => git(p, 'rev-parse', '--verify', `${base}^{commit}`))
     if (s.lastHead && head === s.lastHead) return { skip: `no new commits on ${base}`, check: '' }
     return { head, check: head.slice(0, 12) }

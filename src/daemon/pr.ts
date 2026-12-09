@@ -1560,7 +1560,7 @@ async function queueStep(project: string) {
       if (pr.behind) {
         set('updating')
         const base = ws.base.replace(/^origin\//, '')
-        await git(ws, 'fetch', 'origin', base).catch(() => '')
+        await git(ws, ...SAFE_GIT, 'fetch', 'origin', base).catch(() => '')
         if ((await mergeClean(ws)) === false) return stop(`it's behind ${base}, and merging ${base} in conflicts`)
         const up = await wsUpdate({ ws: ws.id }).then(() => '', e => (e as Error).message)
         if (up) return stop(`it's behind ${base}: ${up}`)
@@ -1627,7 +1627,7 @@ export async function prFile(ref: string, path: string) {
   if (typeof path !== 'string' || !path || path.startsWith('/') || path.startsWith('-') || path.split('/').includes('..')) throw new Error('a path in the repo')
   const has = () => git(ws, 'cat-file', '-e', `${pr.head}^{commit}`).then(() => true, () => false)
   if (!(await has())) {
-    await exec(ws, 'git', ['fetch', '--no-tags', '--quiet', 'origin', isLab(pr) ? `merge-requests/${pr.number}/head` : `pull/${pr.number}/head`], { timeout: 60000 }).catch(() => {})
+    await exec(ws, 'git', [...SAFE_GIT, 'fetch', '--no-tags', '--quiet', 'origin', isLab(pr) ? `merge-requests/${pr.number}/head` : `pull/${pr.number}/head`], { timeout: 60000 }).catch(() => {})
     if (!(await has())) throw new Error(`PR #${pr.number}'s head isn't in this clone (git fetch it)`)
   }
   const show = `${pr.head}:${path}`

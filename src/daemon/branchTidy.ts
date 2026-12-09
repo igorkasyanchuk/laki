@@ -9,6 +9,7 @@
 import type { MergedBranch, Project, Workspace } from '../shared/types.ts'
 import { prefixOk } from '../shared/types.ts'
 import { git, hasRef, log, ownPrefix, prs, state } from './core.ts'
+import { SAFE_GIT } from './gitFence.ts'
 
 const local = (p?: Project): p is Project => !!p && !p.host && !p.kind && p.git !== false
 // the prefix rule: Settings' prefix (laki/ unset), and the project's own when it has one
@@ -39,7 +40,7 @@ export async function branchGone(ws: Pick<Workspace, 'id' | 'project' | 'branch'
     const prMerged = o.prMerged || !!ws.merged || !!ws.mergedAt || prs.get(ws.id)?.state === 'MERGED'
     const inBase = await git(p, 'merge-base', '--is-ancestor', `refs/heads/${ws.branch}`, ws.base).then(() => true, () => false)
     if (!inBase && !prMerged) return // work of its own: kept, quietly (Settings › Resources lists only merged ones)
-    await git(p, 'branch', '-d', ws.branch).then(
+    await git(p, ...SAFE_GIT, 'branch', '-d', ws.branch).then(
       () => log(`${ws.id}: its branch ${ws.branch} deleted (${inBase ? `merged into ${ws.base}` : 'its PR merged'}; ${rule})`),
       e => log(`${ws.id}: git branch -d ${ws.branch} refused, kept: ${String(e?.stderr || e?.message || e).trim().split('\n')[0]}`),
     )
@@ -67,7 +68,7 @@ export async function branchTidy(o: { dry?: boolean; only?: { project: string; b
   const kept: (MergedBranch & { why: string })[] = []
   for (const b of list.filter(x => !want || want.has(`${x.project}\0${x.branch}`))) {
     const p = state.projects.find(x => x.id === b.project)!
-    await git(p, 'branch', '-d', b.branch).then(
+    await git(p, ...SAFE_GIT, 'branch', '-d', b.branch).then(
       () => gone.push(b),
       e => kept.push({ ...b, why: String(e?.stderr || e?.message || e).trim().split('\n')[0] }),
     )

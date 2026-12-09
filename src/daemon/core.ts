@@ -3070,7 +3070,7 @@ async function synced(proj: Project, base: string, step: (text: string) => void)
   if (!how || proj.git === false) return base
   const name = base.replace(/^origin\//, '')
   if (!name || name === 'HEAD' || name.startsWith('-') || /^[0-9a-f]{40}$/.test(name)) return base // -…: git would read it as an option; a commit by its full name (turnFork's): nothing of origin's to fetch
-  const ok = (args: string[]) => exec(proj, 'git', args, { timeout: 60000 }).then(() => true, e => (step(`git ${args.join(' ')}: ${firstLine(e)}`), false)) // a minute at most: a slow remote never holds the workspace up long
+  const ok = (args: string[]) => exec(proj, 'git', [...SAFE_GIT, ...args], { timeout: 60000 }).then(() => true, e => (step(`git ${args.join(' ')}: ${firstLine(e)}`), false)) // a minute at most: a slow remote never holds the workspace up long
   if (how === 'ff' && name === base && (await ok(['fetch', '--quiet', 'origin', `${name}:${name}`]))) return step(`${name} fast-forwarded to origin's`), base
   if (!(await ok(['fetch', '--quiet', 'origin', name]))) return base
   if (!(await hasRef(proj, `refs/remotes/origin/${name}`))) return base
@@ -3512,8 +3512,9 @@ function stopWs(ws: Workspace) {
   }
 }
 // a worktree you locked (git worktree lock) is yours to keep: deleting or archiving it is refused before anything stops
+// (an imported one's folder is never deleted: git refuses, its record goes)
 const lockNo = (ws: Workspace, lock = ws.kind === 'worktree' && !ws.host && ws.codespace === undefined ? worktreeLock(ws.path) : undefined) => {
-  if (lock !== undefined) throw new Error(`${ws.name ?? ws.id}'s worktree is locked${lock ? ` (${lock})` : ''}: nothing removed. Unlock it first: git worktree unlock ${ws.path}`)
+  if (lock !== undefined && !ws.imported) throw new Error(`${ws.name ?? ws.id}'s worktree is locked${lock ? ` (${lock})` : ''}: nothing removed. Unlock it first: git worktree unlock ${ws.path}`)
 }
 async function teardown(ws: Workspace) {
   stopWs(ws)

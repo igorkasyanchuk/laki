@@ -63,6 +63,9 @@ export const saveStop = () => {
 // the last write failed: the state, compact, where it may still fit (beside state.json, else the temp folder), said loudly
 function rescue() {
   const why = diskFull ? 'the disk is full' : `${saveErr?.code}: ${saveErr?.message}`
+  try {
+    envStash(state) // the failed write may have stopped before it: a secret set since then goes to the Keychain, not the dump
+  } catch {}
   for (const to of [`${statePath}.unsaved-${Date.now()}.json`, join(tmpdir(), `laki-state-unsaved-${process.pid}-${Date.now()}.json`)])
     try {
       writeFileSync(to, envJson(state), { mode: 0o600, flag: 'wx' })

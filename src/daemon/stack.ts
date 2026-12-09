@@ -188,7 +188,7 @@ export async function wsSplitApply(o: { ws: string; layers?: unknown }, make: (p
       await git(ws, 'reset', '--hard', '-q', c) // the one below already moved: stackNew's parentTip is its commit
     }
   } catch (e) {
-    for (const x of made.reverse()) await wsRm(x.id).then(() => git(findProject(x.project), 'branch', '-D', x.branch)).catch(() => {})
+    for (const x of made.reverse()) await wsRm(x.id).then(() => git(findProject(x.project), ...SAFE_GIT, 'branch', '-D', x.branch)).catch(() => {})
     throw new Error(`split stopped, what it made taken back: ${(e as Error).message}`)
   }
   wsLog(w, `split into ${made.length} stacked workspaces: ${made.map(x => x.name ?? x.id).join(', ')}`)
