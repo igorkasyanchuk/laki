@@ -166,7 +166,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.bots-page .seg button', 'Work 1'), 'its Work tab')
       await clickText('.bots-page .seg button', 'Work')
     }, async () => (await hasText('.bot-work-row', 'bot-work')) && (await hasText('.bot-work-row', 'of 20'))],
-    ['workflows', async () => (await rpc('settingsSet', { bots: false }), await click('[data-rail="workflows"]')()), '.wf-page, .sched-empty'],
+    ['workflows', async () => {
+      const v = await rpc<View>('state') // bots-work's bot and its workspace gone: the bots step starts from none
+      for (const b of v.bots ?? []) await rpc('botRm', { id: b.id })
+      for (const w of v.workspaces.filter(x => x.name === 'bot-work')) await rpc('wsRm', { id: w.id, allowLose: true })
+      await rpc('settingsSet', { bots: false })
+      await click('[data-rail="workflows"]')()
+    }, '.wf-page, .sched-empty'],
     // place more: an extension's item in the foot's ⋯ menu, with Video, Meme and Timer (ui-smoke.ts' Docs)
     ['more-menu', click('.foot-more'), () => hasText('.menu-item', 'Docs')],
     ['palette', async () => (await key('Escape')(), await key('k', true)()), '.palette-input'],
