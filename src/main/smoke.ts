@@ -55,7 +55,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const claudeUp = (id: string) => waitFor(async () => /fake claude|Welcome to Claude Code/.test(await rpc<string>('screen', { target: id, lines: 10 })), 'its claude started', 15000)
   let briefTab = '' // Brief's flow: its claude tab
   let briefName = ''
-  let quizTab = '' // several questions' (the fake claude's quizzes)
+  let quizTab = ''
+  let schedId = '' // a task that runs in checkout-flow: its tab's pill // several questions' (the fake claude's quizzes)
   const fakeLog = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(process.env.HOME ?? '', 'fake.log'))
   const ws: Record<string, View['workspaces'][number]> = {}
   let before = 0 // the quick bar's step: workspaces before it sends
@@ -647,6 +648,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['ask-skip', () => clickText('.ask-steps button', 'Skip'), async () => (await hasText('.ask-steps', '2 of 3 · 0 answered, 1 skipped')) && (await hasText('.ask-skipped', 'Skipped: Database'))],
     ['ask-change', () => clickText('.ask-skipped button', 'Change'), () => hasText('.ask-steps', '1 of 3 · 0 answered')],
     ['ask-steps-off', () => rpc('tabClose', { id: quizTab }), async () => !(await has('.ask-steps'))],
+    // a workspace's scheduled tasks on its agent tab: the pill, its menu (each task: Run now, Pause, Edit), Pause
+    // ('Paused'), Edit (the Schedule page on its form); the task removed after
+    ['sched-pill', async () => {
+      const cf = await named('checkout-flow')
+      schedId = (await rpc<{ id: string }>('scheduleSet', { project: cf.project, preset: 'claude', ws: cf.id, prompt: 'Check the build', when: 'every day at 8am', name: 'Morning check' })).id
+      const t = (await rpc<View>('state')).tabs.find(x => x.workspace === cf.id && x.kind === 'agent')!
+      await link(`laki://ws/${cf.id}?tab=${t.id}`)()
+    }, () => hasText('.sched-pill', '1 scheduled · next')],
+    ['sched-menu', click('.sched-pill'), async () => (await item('Morning check', true)) && (await waitFor(() => item('Pause'), 'Pause'), true)],
+    ['sched-pause', async () => (await click('.sched-pill')(), await waitFor(() => item('Morning check', true), 'its row'), await waitFor(() => item('Pause', true), 'Pause')), () => hasText('.sched-pill', '1 scheduled · Paused')], // the menu anew: the screenshot's blur closes it
+    ['sched-edit', async () => (await click('.sched-pill')(), await waitFor(() => item('Morning check', true), 'its row'), await waitFor(() => item('Edit…', true), 'Edit')), '.sched-form'],
+    ['sched-off', async () => (await rpc('scheduleRm', { id: schedId }), await click('.settings-page > .settings-head > button[aria-label="Close"]')()), async () => !(await has('.sched-pill')) && !(await has('.sched-form'))],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo
     ['base-stray', async () => {

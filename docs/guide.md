@@ -1247,6 +1247,9 @@ run fails, saying so.
 - Groups: a task's right click › *Move to group* › *New group…* names one; drag a task onto a group's head to move it
   there, a click on the head folds it, its ⋯ turns all of them on or off, renames or ungroups it. ⌘-click picks tasks
   (⇧-click a run of them): the bar under the list turns them on or off or moves them. The Workflows page has the same.
+- On its tab: a workspace that tasks run in each time (that workspace, *the same one each run*, or the project's folder)
+  has a line under its agent tabs' terminal: *2 scheduled · next 8:00* (*Paused* when all are off). A click lists them,
+  each with its next run: *Run now*, *Pause* or *Resume*, and *Edit…* (this page, on its form).
 
 **Usage** (the ring's popup › *By day and model*, or ⌘K): tokens and ≈ cost at the API's list prices a day, for the
 last 7, 30 or 90 days or a *Custom* range (a first and a last day: a project phase, the month between two invoices), from every Claude Code, Codex, Grok, OpenCode and Antigravity chat on this Mac (Settings › Usage ›

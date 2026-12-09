@@ -1423,6 +1423,10 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .signin-strip.in .queue-head > .icon-svg, .signin-strip.in .queue-what { color: var(--done); }
 .goal-strip .queue-head > .icon-svg, .ws-goal { color: var(--running); } /* A1: a tab's /goal (panels.tsx GoalStrip, its marks) */
 .goal-strip .goal-state { font-weight: 600; white-space: nowrap; }
+/* a workspace's scheduled tasks on its agent tabs (panels.tsx SchedStrip): the whole head opens their menu */
+.sched-pill { width: 100%; border: 0; border-radius: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.sched-pill:hover, .sched-pill:focus-visible { color: var(--fg); background: var(--hover); }
+.sched-pill > .icon-svg:first-child { color: var(--accent); }
 .goal-strip.paused .queue-head > .icon-svg, .goal-strip.budget .queue-head > .icon-svg, .goal-strip.limit .queue-head > .icon-svg, .goal-strip.blocked .queue-head > .icon-svg, .ws-goal.paused, .ws-goal.budget, .ws-goal.limit, .ws-goal.blocked { color: var(--waiting); }
 .goal-strip.reached .queue-head > .icon-svg { color: var(--done); }
 .goal-strip.failed .queue-head > .icon-svg { color: var(--error); }

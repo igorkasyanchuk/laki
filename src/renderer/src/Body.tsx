@@ -7,7 +7,7 @@ import { clipHash, pasteAsks } from '../../shared/osc52'
 import type { Clipped } from '../../shared/osc52'
 import { Backdrop } from './Backdrop'
 import { BrowserPane } from './Browser'
-import { BranchStrip, CheckStrip, GitOpStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
+import { BranchStrip, CheckStrip, GitOpStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, SchedStrip, wsTasks, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
 import { Glyph as ExtGlyph, inWs, status as extStatus, WidgetBody, WidgetPanel } from './Widgets'
 import { type DbRows, edited, type FileContent, FilePreview, fileNoteText, type FilesRoot, SidePanel } from './SidePanel'
 import type { ReviewNote } from '../../shared/reviewNotes'
@@ -206,6 +206,15 @@ export function bodyOf(app: AppCtx) {
                         <GoalStrip tab={t} onCmd={cmd => void call('send', { target: t.id, text: cmd }).catch(fail)} onOwn={a => void call(a === 'clear' ? 'goalClear' : 'goalSet', { tab: t.id, ...(a === 'resume' && { resume: true }) }).catch(fail)} />
                         {!hookHid.includes(t.id) && <HookStrip tab={t} onCopy={copy} onHide={() => setHookHid(h => [...h, t.id])} />}
                         {/* Send later's for this tab: its timers, also over the sidebar's foot */}
+                        {t.kind === 'agent' && (
+                          <SchedStrip
+                            tasks={wsTasks(view?.schedules, view?.workspaces.find(x => x.id === t.workspace))}
+                            menu={app.openMenu}
+                            onRun={s => void call('scheduleRun', { id: s.id }).then(() => toast(`Started ${s.name || 'the task'}`), fail)}
+                            onOn={(s, on) => void call('scheduleSet', { id: s.id, on }).catch(fail)}
+                            onEdit={s => setDialog({ schedules: s.project, edit: s.id })}
+                          />
+                        )}
                         <LaterStrip tab={t} later={timers.filter(x => x.then === 'send' && x.tab === t.id)} onNow={ring} onEdit={x => setDialog({ sendLater: t.workspace, edit: x })} onCancel={x => setTimer(x, () => null)} />
                       </>
                     ))(byId(id))

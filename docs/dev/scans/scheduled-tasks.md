@@ -28,6 +28,12 @@ than `MISSED_AFTER`, 30 minutes, late), goes to `state.runs` (the last 200; the 
 every due task on before it runs any, so a slow worktree isn't started twice. Removing a project removes its tasks; a
 gone or archived workspace is a failed run.
 
+On its tab: panels.tsx `SchedStrip`, a pane foot strip on a workspace's agent tabs (Body.tsx), for its tasks
+(`wsTasks`: not archived, `ws` or `sameWs` that workspace, or `local` for the project's local one): *2 scheduled · next
+8:00* (`next` the soonest of those on; all off: *Paused*); a click is a menu, each task's `next` beside its name, *Run
+now* (`scheduleRun`), *Pause* / *Resume* (`scheduleSet` `{ id, on }`), *Edit…* (the page's dialog `{ schedules, edit }`:
+`SchedulesPage` `edit`, that task's form). App's `paneDeps` has their JSON, so the foot draws again when one changes.
+
 How a run ended (T1): a run that started an agent is `state: 'running'`; `runOutcomes` (main.ts, as the daemon starts:
 not as the module loads, load-order.test) adds to core's `turnEnds` (1.5 s later: its usage meter is read by then) and
 `turnWaits`; `runEnded` finds the run of that tab (`runOfTab`: its first day, `OUTCOME_MS`) and sets `state` (done,

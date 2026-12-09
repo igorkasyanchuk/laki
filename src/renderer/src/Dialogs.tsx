@@ -602,9 +602,10 @@ export function Pages({ app }: { app: AppCtx }) {
       )}
       {schedulesFor !== undefined && (
         <SchedulesPage
-          key={schedulesFor /* another project's menu: its filter */}
+          key={`${schedulesFor}/${(dialog && typeof dialog === 'object' && 'schedules' in dialog && dialog.edit) || ''}` /* another project's menu: its filter; a task's Edit: its form */}
           project={schedulesFor}
           make={!!dialog && typeof dialog === 'object' && 'schedules' in dialog && !!dialog.make}
+          edit={dialog && typeof dialog === 'object' && 'schedules' in dialog ? dialog.edit : undefined}
           view={view}
           onSeen={id => (setRunsSeen(id), localStorage.setItem('laki.runsSeen', JSON.stringify(id)))}
           onClose={() => setDialog(null)}

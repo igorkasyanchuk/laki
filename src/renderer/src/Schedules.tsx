@@ -192,7 +192,7 @@ export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMo
 }
 
 // project: the filter it opens with (a project's ⋯ menu); onSeen: the newest run, once all projects' runs show (the clock's dot)
-export function SchedulesPage({ view, api, project: start = '', make, onSeen, onClose }: { view: View; api: SchedulesApi; project?: string; make?: boolean /* open on a new task's form (a draft of yours first) */; onSeen?: (run: string) => void; onClose: () => void }) {
+export function SchedulesPage({ view, api, project: start = '', make, edit: editId, onSeen, onClose }: { view: View; api: SchedulesApi; project?: string; make?: boolean /* open on a new task's form (a draft of yours first) */; edit?: string /* open on that task's form */; onSeen?: (run: string) => void; onClose: () => void }) {
   const [picked, setPicked] = useState(start) // a project's tasks and runs; '': all
   const only = view.projects.length > 1 && view.projects.some(p => p.id === picked) ? picked : '' // a removed project, or the only one: all
   const all = (view.schedules ?? []).filter(s => !only || s.project === only)
@@ -293,6 +293,7 @@ export function SchedulesPage({ view, api, project: start = '', make, onSeen, on
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
     if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important })
   }
+  useEffect(() => void ((s => s && edit(s))(editId ? view.schedules?.find(x => x.id === editId) : undefined)), [])
   // T6: Fix on a task that's off after failing: its form, at the field that broke
   const [spot, setSpot] = useState<{ id: string; field: string }>() // the task's form, once it's open (a discard ask may come first)
   const fix = (s: Schedule) => (edit(s), setSpot({ id: s.id, field: s.pausedField === 'widget' || s.pausedField === 'workflow' ? 'preset' : (s.pausedField ?? 'prompt') }))

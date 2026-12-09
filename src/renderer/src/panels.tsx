@@ -8,7 +8,7 @@ import { opLeft, opWords } from '../../shared/nextStep'
 import { hasCap } from '../../shared/caps'
 import { version } from '../../../package.json'
 import { COPILOT_INSTALL, CURSOR_INSTALL, INSTALL } from '../../shared/install'
-import { type ArtPick, type GitOp, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
+import { type ArtPick, type GitOp, type Schedule, type WorkspaceView, forgeLabel, forgeRefsIn, type Suggestion, GOAL_SAYS, REPO, docUrl, AGENT_NAMES, type AgentModel, type AgentUsage, type CheckRun, type Doctor, type Agent, FAST, SANDBOX, SANDBOX_NO, sandboxOff, HOME_ACCOUNT, EFFORTS, isAgent, LIMIT_AGENTS, PERMS, permInArgs, type LogLine, MODELS, type ScriptRun, prIn, planLeft, resetOf, usageOld, usageRow, type TabView, USAGE_AT, type View } from '../../shared/types'
 import { capOf } from '../../shared/agentCaps'
 import { api, bridge, fileOf, openExternal, openKeptLink } from './api'
 import icon from './icon.svg'
@@ -3541,6 +3541,38 @@ export function PlanStrip({ tab, onAnswer, onSend }: { tab: TabView; onAnswer: (
           )}
         </>
       )}
+    </div>
+  )
+}
+
+// a workspace's scheduled tasks (the ones that run in it each time: in that workspace, its same one, or the project's
+// folder for its local one), on its agent tabs: '2 scheduled · next 8:00', all off: 'Paused'; a click lists each with
+// its next run, Run now, Pause or Resume, Edit (the Schedule page on its form). None: nothing
+export const wsTasks = (tasks: Schedule[] | undefined, w: WorkspaceView | undefined) =>
+  !w ? [] : (tasks ?? []).filter(s => !s.archived && (s.ws === w.id || s.sameWs === w.id || (s.ws === 'local' && w.kind === 'local' && s.project === w.project)))
+const nextShort = (t: number, now = Date.now()) => (new Date(t).toDateString() === new Date(now).toDateString() ? clock(t) : t - now < 6 * 864e5 ? `${new Date(t).toLocaleDateString([], { weekday: 'short' })} ${clock(t)}` : dayClock(t))
+export function SchedStrip({ tasks, menu, onRun, onOn, onEdit }: { tasks: Schedule[]; menu: (e: React.MouseEvent, items: MenuItem[]) => void; onRun: (s: Schedule) => void; onOn: (s: Schedule, on: boolean) => void; onEdit: (s: Schedule) => void }) {
+  if (!tasks.length) return null
+  const next = Math.min(...tasks.filter(s => s.on && s.next).map(s => s.next!))
+  const says = `${tasks.length} scheduled · ${tasks.every(s => !s.on) ? 'Paused' : Number.isFinite(next) ? `next ${nextShort(next)}` : 'none due'}`
+  const items = (): MenuItem[] =>
+    tasks.map(s => ({
+      label: s.name || s.prompt.split('\n')[0].slice(0, 60),
+      icon: 'clock',
+      note: !s.on ? 'Paused' : s.next ? `next ${nextShort(s.next)}` : 'none due', // beside its name: a menu low in the window drops a sub line
+      items: [
+        { label: 'Run now', icon: 'run', run: () => onRun(s) },
+        s.on ? { label: 'Pause', icon: 'pause', run: () => onOn(s, false) } : { label: 'Resume', icon: 'playCircle', run: () => onOn(s, true) },
+        { label: 'Edit…', icon: 'pencil', run: () => onEdit(s) },
+      ],
+    }))
+  return (
+    <div className="queue-strip sched-strip" data-dock="bottom" role="region" aria-label="Scheduled tasks here">
+      <button type="button" className="queue-head sched-pill" data-tip="Its scheduled tasks: Run now, Pause, Edit" onClick={e => menu(e, items())}>
+        <Icon name="clock" size={13} />
+        <span className="queue-what">{says}</span>
+        <Icon name="chevron" size={12} />
+      </button>
     </div>
   )
 }

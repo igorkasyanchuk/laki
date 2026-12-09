@@ -13,7 +13,7 @@ import { setSecretHint } from './secretHint'
 import { maskSecrets } from '../../shared/secrets'
 import { DOCK_ICONS, dockPng } from './dock'
 import { ago, ciText, prState, REVIEW, showAvatars } from './Info'
-import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand } from './panels'
+import { Loading, type NewWsParams, type Shot, SnapSkeleton, videoCommand, wsTasks } from './panels'
 import type { AppInfo, SkillInfo } from './Settings'
 import { designTraits, FONT_SIZE, isSection, PAGE_ZOOMS } from './settingsBase' // E8: not the Settings page, which loads as it opens
 import { PICKER_KEY } from './Picker'
@@ -1963,7 +1963,7 @@ export function App() {
   const turnLive = (ws: string) => new Proxy({} as TurnApi, { get: (_, k) => (paneNow.current.turnApi(ws) as Record<string | symbol, unknown>)[k] })
   // what a pane's body and foot draw from (Panes' deps): its tab, its workspace, the settings and state they read
   const workerParentIds = useMemo(() => new Set(live.map(w => w.fromTab).filter((x): x is string => !!x)), [live])
-  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : ''])(tabById.get(id))
+  const paneDeps = (id: string) => (t => [t, t ? wsById.get(t.workspace) : undefined, settings, view?.presets, view?.widgets, view?.managed, view?.caps, view?.api, theme, dialog, reviewOn, readerOn, readMode[id], narrow, finds[id], zooms[id], fontSize, floated.includes(id), id === tab?.id, transparent(), noBar, full, checkHid, hookHid, timers.some(x => x.then === 'send' && x.tab === id) ? timers : null, workerParentIds.has(id) ? JSON.stringify(workerAsks(id)) : '', t?.kind === 'agent' ? JSON.stringify(wsTasks(view?.schedules, wsById.get(t.workspace))) : ''])(tabById.get(id)) // its scheduled tasks' pill (SchedStrip)
   const restore = (id: string) => call('wsRestore', { id }).then(() => showNew(id))
   const newWs = (projectId?: string, init?: Partial<NewWsParams>) => {
     setNewFor(projectId)
