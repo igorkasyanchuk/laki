@@ -38,5 +38,6 @@ export function projectDesktop(o: { id: string; desktop: string }) {
   p.desktop = find(o.desktop).id
   return done(p)
 }
-// projectAdd's, projectNew's and projectClone's desktop (the window's current one): none, as it was
-export const desktopPut = (p: Project, desktop: unknown) => (desktop === undefined || desktop === null || desktop === '' ? p : ((p.desktop = find(desktop).id), done(p)))
+// projectAdd's, projectNew's and projectClone's desktop (the window's current one): none, or one gone meanwhile (another
+// window deleted it), as it was: the project is added already
+export const desktopPut = (p: Project, desktop: unknown) => (desktopsOf(state.desktops).some(d => d.id === desktop) ? ((p.desktop = String(desktop)), done(p)) : p)

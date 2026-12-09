@@ -11,23 +11,29 @@ import { ask, askText, choose, keep, load, type MenuItem, ON } from './ui'
 let cur: string = load('laki.desktop', '')
 const subs = new Set<() => void>()
 export const desktopGo = (id: string) => void (id !== cur && ((cur = id), keep('laki.desktop', id), subs.forEach(f => f())))
-const useCur = () => useSyncExternalStore(f => (subs.add(f), () => void subs.delete(f)), () => cur)
+const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
+const useCur = () => useSyncExternalStore(subscribe, () => cur)
 export const desktopsOn = (v?: View | null) => v?.settings.desktops === true && hasCap(v, 'desktops') // an older daemon: none
 // the window's current one: unknown or none, the first
 export const desktopNow = (v?: View | null) => (l => l.find(d => d.id === cur) ?? l[0])(desktopsOf(v?.desktops))
 const count = (v: View, d: Desktop) => onDesktop(v.projects.filter(p => !p.kind), d.id, v.desktops).length
 
-// the sidebar's: on, the current one, the projects it lists; a new project lands on it (api.ts' desktop); a workspace
-// opened from another desktop (Needs you, a notification, a link, ⌘K, ⌘J) or its project moved: the window goes there
-export function useDesktop(view: View | null, ws?: WorkspaceView | null) {
+// the sidebar's: on, the current one, the projects it lists
+export function useDesktop(view: View | null) {
   useCur()
   const on = desktopsOn(view)
   const now = desktopNow(view)
+  return { on, now, shown: <P extends Project>(ps: P[]) => (on ? onDesktop(ps, now.id, view?.desktops) : ps) }
+}
+// the window's, from Dialogs (always there; the sidebar isn't while hidden): a new project lands on the current one
+// (api.ts' desktop); a workspace opened from another desktop (Needs you, a notification, a link, ⌘K, ⌘J) or its project
+// moved: the window goes there
+export function useDesktopSync(view: View | null, ws?: WorkspaceView | null) {
+  const { on, now } = useDesktop(view)
   useEffect(() => void (api.desktop = on ? now.id : undefined), [on, now.id])
   const its = on && ws ? view?.projects.find(p => p.id === ws.project) : undefined
   const there = its && !its.kind ? desktopOf(its, view?.desktops) : undefined
   useEffect(() => void (there && desktopGo(there)), [ws?.id, there])
-  return { on, now, shown: <P extends Project>(ps: P[]) => (on ? onDesktop(ps, now.id, view?.desktops) : ps) }
 }
 
 type Call = (method: string, params: object) => Promise<unknown> // the app's: a failure toasted, then rejected

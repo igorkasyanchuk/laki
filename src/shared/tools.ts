@@ -1269,9 +1269,9 @@ export const skillTools = (rpc: Rpc): Tool[] => [
       ['id'],
     ),
     run: async a => {
-      // skip: Skip next run (scheduleSkip, its own method); alone, only that
-      const skipped = a.skip === undefined ? undefined : await rpc('scheduleSkip', { id: a.id, ...(a.skip === false && { off: true }) })
-      return skipped && !Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? skipped : rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, prompt: a.prompt, name: a.name, preset: a.preset, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group })
+      // skip: Skip next run (scheduleSkip, its own method), after any other change (a new time moves the run it skips)
+      const set = a.skip === undefined || Object.keys(a).some(x => x !== 'id' && x !== 'skip' && a[x] !== undefined) ? await rpc('scheduleSet', { id: a.id, on: a.on, when: a.when, prompt: a.prompt, name: a.name, preset: a.preset, ws: a.where, fresh: a.fresh, base: a.base, noSetup: a.no_setup, workflow: a.workflow, notify: a.notify, missed: a.missed, maxMinutes: a.max_minutes, keep: a.keep, keepTabs: a.keep_tabs, group: a.group }) : undefined
+      return a.skip === undefined ? set : rpc('scheduleSkip', { id: a.id, ...(a.skip === false && { off: true }) })
     },
   },
   {

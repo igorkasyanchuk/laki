@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts'
-import { type BriefItem, briefsOn } from '../shared/brief.ts'
+import { BRIEF, type BriefItem, briefsOn } from '../shared/brief.ts'
 import { findWs, state } from './core.ts'
 import { fileIn, freshSlug, inside, uploadIn } from './plans.ts'
 import { storageOf } from './storage.ts'
@@ -64,7 +64,7 @@ export function briefSave(o: { ws: string; id?: string; title: string; blocks: u
   const folder = o.id === undefined ? inside(root, id) : folderOf(o.ws, id)
   const was = o.id === undefined ? undefined : docOf(folder)
   write(folder, { title, blocks: o.blocks, saved: Date.now(), ...(was?.sent && { sent: was.sent }) })
-  writeAtomic(join(folder, 'README.md'), `# ${title || 'Brief'}\n\n${String(o.markdown ?? '').trim()}\n`, SHARED)
+  writeAtomic(join(folder, 'README.md'), `# ${title || BRIEF}\n\n${String(o.markdown ?? '').trim()}\n`, SHARED)
   return { id, path: folder }
 }
 // sent to that tab now (the window sent it through send): when and where

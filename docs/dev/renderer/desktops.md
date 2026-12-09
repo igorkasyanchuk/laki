@@ -14,11 +14,11 @@ The view's `desktops` (none until the first change).
 Window (`desktops.tsx`): the current desktop is the window's own, as its selection is: `localStorage['laki.desktop']`
 read at start, then a module store (`useSyncExternalStore`), so Labs' New Window keeps its own. Unknown or none: the
 first. `useDesktop` (Sidebar.tsx): `listed` and the rail's list, Recent's rows, Pinned and the filter's project chips
-show the current desktop's projects only; the open workspace's desktop is followed (an effect on its id and its
-project's desktop), so opening one of another desktop from Needs you, the Inbox, a notification, a link, ⌘K or ⌘J,
+show the current desktop's projects only. `useDesktopSync` (Dialogs.tsx: always there, the sidebar isn't while hidden):
+the open workspace's desktop is followed (an effect on its id and its project's desktop), so opening one of another desktop from Needs you, the Inbox, a notification, a link, ⌘K or ⌘J,
 or moving its project, switches the window there. Not filtered: Needs you, the Inbox, notifications, the Dock's count,
-⌘K's search, Board, schedules, usage. `api.desktop` (api.ts) is the current one while on: `call` adds it to
-projectAdd, projectNew and projectClone, so every way of adding a project lands it here. The head's `.side-desk`
+⌘K's search, Board, schedules, usage. `api.desktop` (api.ts, set by `useDesktopSync`) is the current one while on: `call` adds it to
+projectAdd, projectNew and projectClone, so every way of adding a project lands it here (the daemon ignores an agent's, and one gone meanwhile). The head's `.side-desk`
 button (ToolGroup, before the filter; `styles.css` beside `.side-head`) opens `desktopMenu`: each desktop (the current
 checked, its projects' count), New desktop… and Rename… (`askText`), Delete… (off with one: "There is always one
 desktop"; `choose` with a button per other desktop to move its projects to: ponytail, not a select). A project's ⋯

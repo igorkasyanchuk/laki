@@ -734,8 +734,8 @@ function treeKey(e: ReactKey<HTMLElement>) {
 export function Sidebar({ app }: { app: AppCtx }) {
   const { addMenu, busiest, dialog, find, lastAt, view, narrow, fitFoot, fold, folded, footButtons, found, groupMoves, histNav, kt, labels, listed: allListed, listOff, live, making, makingRows, needing, needNext, needsApi, newIn, newWord, onboard, onboardDone, openMenu, ownWidgets, pause, picked, pickedArchive, pickedMute, pickedRm, pickedWs, picking, pickKey, pins: allPins, plusMenu, projectActions, quickNew, rail, railBar, railKind, reminder, rows, sendTo, setDialog, setFind, setOnboard, setPicked, setPicking, setSideOpen, setStrip, setTimer, settings, setVideo, setWatch, shownRows, shows, sideOpen, sideStyle, sideW, staleMin, strip, termIn, termsOk, timerMenu, timers, toast, video, watches, wideBar, widgetApi, ws, wsRow } = app
   const call = app.call as (m: string, p: object) => Promise<unknown>
-  // Desktops (Labs): the current one's projects only (Terminals and Browsers on every one), the open workspace's followed
-  const dk = useDesktop(view, ws)
+  // Desktops (Labs): the current one's projects only (Terminals and Browsers on every one)
+  const dk = useDesktop(view)
   const listed = dk.shown(allListed)
   const onHere = new Set(dk.shown(view.projects).map(p => p.id))
   const pins = allPins.filter(w => onHere.has(w.project))

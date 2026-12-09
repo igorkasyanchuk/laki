@@ -123,6 +123,7 @@ export function planList(o: { project?: string } = {}): Plan[] {
 export function planNew(o: { project: string; kind: PlanKind; title?: string; text?: string }): Plan {
   on()
   const title = String(o.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || (o.kind === 'brainstorm' ? 'Untitled brainstorm' : 'Untitled spec')
+  if (!PLAN_KINDS.includes(o.kind)) throw new Error(`kind: spec or brainstorm, not ${o.kind}`)
   const s = freshSlug(join(rootOf(o.project, true).root!, FOLDER[o.kind]), title, o.kind)
   const folder = folderOf({ ...o, slug: s }, true)
   writeAtomic(join(folder, 'README.md'), `# ${title}\n\n${typeof o.text === 'string' && o.text.trim() ? `${o.text.trim()}\n` : ''}`, SHARED)

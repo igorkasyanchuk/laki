@@ -242,9 +242,9 @@ export function TabStrip({ app }: { app: AppCtx }) {
   )
 }
 
+const stale = () => {} // Brief's menu shows the list as last read; a new read that fails: the next open tries again
 // a row of buttons as one group (role group, its name): a capsule each; the tab bar's toolbar and the sidebar's top
 // row follow the one rule (toolbar.ts' groups)
-const stale = () => {} // the menu shows the list as last read; a new read that fails: the next open tries again
 export const ToolGroup = ({ label, id, children }: { label: string; id?: string; children: ReactNode }) => (
   <div className="actions capsule nodrag tool-group" role="group" aria-label={label} data-g={id}>
     {children}
@@ -300,7 +300,7 @@ export function TabBar({ app }: { app: AppCtx }) {
   const inBar = new Set(groups.filter(g => !folded.has(g.id)).flatMap(g => g.ids))
   const page = !ws || ws.browser !== undefined || project?.kind === 'shells'
   const later = () => sendLater(tab?.kind === 'agent' ? tab.id : undefined)
-  const briefGo = (id?: string) => ws && setDialog({ brief: { ws: ws.id, tab: tab?.id, ...(id && { id }) } })
+  const briefGo = (id?: string) => ws && setDialog({ brief: { ws: ws.id, tab: tab?.id, ...(id ? { id } : { made: Date.now() }) } })
   // each built-in button: the bar's, and its ⋯ item when it isn't there (hidden or folded)
   const BTN: Record<string, { node: () => ReactNode; item?: () => MenuItem }> = {
     reader: { node: () => readSwitch(tab?.id), item: () => ({ label: tab && inReader(tab.id) ? 'Show as terminal' : 'Show as Reader', icon: 'bookOpen', run: () => tab && setRead(tab.id, inReader(tab.id) ? 'term' : 'reader') }) },

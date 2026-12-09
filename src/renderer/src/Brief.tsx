@@ -55,11 +55,17 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
     dirty.current = false
     const d = doc.current
     saving.current = saving.current.catch(shown).then(() =>
-      b.call<{ id: string; path: string }>('briefSave', { ws, ...(at.current.id && { id: at.current.id }), title: titleRef.current, blocks: d.blocks, markdown: d.markdown }).then(r => {
-        at.current = r
-        if (sent.current) sent.current.changed = true
-        void briefsLoad(ws).catch(shown)
-      }),
+      b.call<{ id: string; path: string }>('briefSave', { ws, ...(at.current.id && { id: at.current.id }), title: titleRef.current, blocks: d.blocks, markdown: d.markdown }).then(
+        r => {
+          at.current = r
+          if (sent.current) sent.current.changed = true
+          void briefsLoad(ws).catch(shown)
+        },
+        e => {
+          dirty.current = true // not saved: the next save, Send or the close tries again
+          throw e
+        },
+      ),
     )
     return saving.current
   }
@@ -115,7 +121,7 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
             />
             <div className="row plan-actions">
               <button className="primary" disabled={!agent || sending || !ready} data-tip={agent ? `Saved, then its path sent to ${agent.name} as a message: it reads the page and the files beside it` : 'No agent in this workspace to send it to'} onClick={() => void send()}>
-                <Icon name="send" /> {agent ? `Send to ${agent.name}` : 'Send'}
+                <Icon name="send" /> {agent ? `Send to ${agent.name.length > 24 ? `${agent.name.slice(0, 23)}…` : agent.name}` : 'Send'}
               </button>
               <IconButton icon="more" title="More" onClick={more} />
             </div>

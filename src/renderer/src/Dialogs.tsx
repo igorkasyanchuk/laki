@@ -8,6 +8,7 @@ import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
 import { type AppCtx, backWord, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
 import { briefsHere, useBriefs } from './briefs'
+import { useDesktopSync } from './desktops'
 import type { AccountsApi, SkillInfo } from './Settings'
 import { FONT_SIZE } from './settingsBase'
 import { api, bridge, openExternal } from './api'
@@ -396,7 +397,7 @@ export function Pages({ app }: { app: AppCtx }) {
         briefsHere(view, view.workspaces.find(w => w.id === b.ws)) &&
         (t => (
           <Lazy title={BRIEF} onClose={() => setDialog(null)}>
-            <BriefPage key={b.id ?? ''} ws={b.ws} id={b.id} agent={t && { id: t.id, name: t.name }} api={{ call, copy, toast, artifacts: () => void (app.gallery !== b.ws && app.toggleArtifacts()) }} onClose={() => setDialog(null)} />
+            <BriefPage key={`${b.ws}/${b.id ?? b.made ?? ''}`} ws={b.ws} id={b.id} agent={t && { id: t.id, name: t.name }} api={{ call, copy, toast, artifacts: () => void (app.gallery !== b.ws && app.toggleArtifacts()) }} onClose={() => setDialog(null)} />
           </Lazy>
         ))(view.tabs.find(t => t.id === b.tab && t.kind === 'agent') ?? view.tabs.find(t => t.workspace === b.ws && t.kind === 'agent')))(briefOf(dialog))}
       {dialog === 'todos' && todosOn && (
@@ -734,6 +735,7 @@ export function Pages({ app }: { app: AppCtx }) {
 export function Dialogs({ app }: { app: AppCtx }) {
   const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
   useBriefs(ws?.id, dialog === 'palette' && briefsHere(view, ws)) // ⌘K's Briefs: <title>, read as it opens
+  useDesktopSync(view, ws) // Desktops (Labs): a new project's desktop, the open workspace's followed
   // a chat search's hit: its tab in the Reader at that message; a closed tab's: its workspace, ⇧⌘T to reopen it
   const openHit = (h: ChatHit) => {
     if (!h.tab || !view.tabs.some(t => t.id === h.tab)) return void (setWsId(h.ws), toast(`${h.name} is closed: ⇧⌘T reopens it`))

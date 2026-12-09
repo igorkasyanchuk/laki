@@ -271,7 +271,7 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   a({ id: 'clone', label: 'Clone a repository… (a URL, or owner/repo)', icon: 'github', run: () => setDialog('clone') })
   if (desktopsOn(view)) for (const d of desktopsOf(view!.desktops)) if (d.id !== desktopNow(view).id) a({ label: `Desktop: ${d.name}`, icon: 'layers', hint: 'Desktops', run: () => desktopGo(d.id) })
   if (ws && briefsHere(view, ws)) {
-    const brief = (id?: string) => setDialog({ brief: { ws: ws.id, ...(tab?.workspace === ws.id && { tab: tab.id }), ...(id && { id }) } })
+    const brief = (id?: string) => setDialog({ brief: { ws: ws.id, ...(tab?.workspace === ws.id && { tab: tab.id }), ...(id ? { id } : { made: Date.now() }) } })
     a({ label: `New ${BRIEF.toLowerCase()}…`, icon: 'filePlus', hint: BRIEF, run: () => brief() })
     for (const b of briefsOf(ws.id)) a({ label: `${BRIEFS}: ${b.title}`, icon: 'fileText', hint: b.sent ? 'sent' : BRIEF, run: () => brief(b.id) })
   }
