@@ -38,4 +38,20 @@ through `send` (`whenIdle`: queued while the agent works, as a typed message), t
 (Dialogs: the page closed, the agent's tab selected); sent before and changed since: *Spec updated: …*. ⋯: Copy path (README.md's), Show in Artifacts (the workspace's gallery), Delete…. Esc
 closes and keeps it. Agents: the laki skill (`skill.ts`, after the Spec sentence) and the message itself say what a
 `Brief: <path>/README.md` line means. Not here yet: agents writing one, watching README.md, Send later, a brief for
-several workspaces or `--to`, a CLI command, MCP tools. Tests: `test/briefs.test.ts`, scripts/ui-smoke.ts' `brief`.
+several workspaces or `--to`. Tests: `test/briefs.test.ts`, smoke.ts' `brief` and `brief-progress`.
+
+**Progress** (`briefCheck`, `laki spec done|undo <n|text> [--ws] [--spec]`, MCP `laki_spec_done`; API 300): an agent
+ticks an item of its own workspace's spec (GATES agent `own`: main.ts agentNo refuses another workspace's; its ws unset:
+its own), the user any. `id` unset: the one sent last (`sent.at`). `item`: a number among the checklist's items in
+document order, nested ones counted (`checks`, as specmd.ts writes them), or the start of an item's text (case aside;
+one whose whole text it is wins; two or more: refused, each named with its number). It sets the block's `checked` in
+brief.json (`saved` as it was: not *Spec updated* on the next Send), records it in `ticks` (block id → [checked, rev])
+under a new `rev`, flips README.md's line in place (`flip`: the nth `- [ ]`/`- [x]` outside a code fence; the daemon
+can't write Markdown from blocks, specmd.ts is the renderer's; a paragraph that starts like one makes the counts differ
+and the line is left: a `ponytail:`), and broadcasts `{ ev: 'brief', ws, id, block, checked, rev, done, total }`. It
+never makes, renames or deletes one, nor touches another block. `briefList`'s and `briefRead`'s items carry `done` and
+`total` (a checklist only), briefRead `rev`. The window: briefs.tsx reloads a list it holds on the event; `briefNow`
+gives the tab bar's Spec button its label (`2/3`, the sent-last one while items are open) and tip; the menu's rows say
+`done/total ·`. An open page (Brief.tsx) keeps the `rev` it heard of (briefRead's, then each event's) and gives
+SpecEditor the `tick`: `updateBlock` on that block, not an edit (no save, what's typed kept), onReady with the doc.
+`briefSave`'s `rev`: a tick with a higher one (a page that missed it) is set again on the saved blocks and README.md.

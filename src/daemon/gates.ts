@@ -304,6 +304,7 @@ export const GATES: Record<string, Gate> = {
   briefSent: { who: 'from', agent: { no: 'mark a brief sent' }, remote: 'full' },
   briefUpload: { who: 'from', agent: { no: "add a file to a brief" }, remote: 'full' },
   briefRm: { who: 'from', agent: { no: 'delete a brief' }, remote: 'full' },
+  briefCheck: { who: 'from', agent: 'own', remote: 'full' }, // laki spec done: an item of a spec's checklist, its own workspace's (agentNo)
   devCapture: { who: 'from', agent: { no: "capture a screen fixture (laki dev capture: a developer's)" }, remote: 'no' },
   desktopAdd: { who: 'from', agent: { no: 'add a desktop (Desktops: the sidebar is the user\'s)' }, remote: 'full' },
   desktopSet: { who: 'from', agent: { no: 'rename a desktop' }, remote: 'full' },

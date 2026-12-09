@@ -233,7 +233,8 @@ lists, reads and writes them (the laki-specs skill: brainstorming with the user,
 \`laki_plan_edit\` (\`laki plan edit\`) changes the spec itself when they ask, or ticks a step you finished.
 A spec sent from an agent tab's Spec button lives in the workspace's storage folder (\`Spec: <storage>/briefs/<name>/README.md\`,
 or \`Spec updated: …\` for a new version), not a project's specs: read it and the files beside it first, do what it
-says, and leave its folder as it is (\`laki plan\` doesn't list it).
+says; mark an item done with \`laki spec done <n|text>\` (\`laki_spec_done\` over MCP; \`undo\` for not done) and don't
+edit its files (\`laki plan\` doesn't list it).
 
 Project memory: what Laki keeps about a project for every session in it, the user's items and what agents learned
 (50 each). \`laki memory .\` reads it (claude and codex get it at their start already); when you learn something

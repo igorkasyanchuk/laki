@@ -2678,11 +2678,19 @@ project's spec's page, but kept with the workspace. On an agent's tab, the tab b
 *New spec…* and the workspace's specs, newest first (when changed, *sent*), and *Delete ›* any of them; ⌘K has *New
 spec…* and *Specs: <title>*. The page saves as you type, in the workspace's storage folder
 (`briefs/<name>/`: README.md, what the agent reads, and the files you paste or drop). *Send to <agent>* sends the agent
-two lines, the title and `Spec: <folder>/README.md (read it and the files beside it first, then do what it says; don't
-edit it)`, queued while it works as a typed message is, then closes and shows the agent's tab; sent again after a
-change, the line says *Spec updated*. ⋯:
+two lines, the title and `Spec: <folder>/README.md (read it and the files beside it first, then do what it says; mark an
+item done with laki spec done <n|text>; don't edit the files)`, queued while it works as a typed message is, then closes
+and shows the agent's tab; sent again after a change, the line says *Spec updated*. ⋯:
 *Copy path*, *Show in Artifacts*, *Delete…*. Esc closes it, kept. Not on a workspace on an SSH host or in the cloud
-(its agent can't read this Mac's files). Agents only read it: one changed by an agent isn't read back.
+(its agent can't read this Mac's files). Agents read it and tick its checklist, nothing else: `laki spec done 2` (its
+number, nested items counted) or `laki spec done "add the t"` (the start of its text; two that start so: refused, both
+named), `laki spec undo …` for not done; `laki_spec_done` over MCP. The Spec button then says how far along the one sent
+last is (*2/3*, the title in its tip) while items are open, its menu each one's; an open page ticks the box as it comes,
+keeping what you type, and a save from a page that hadn't heard of it keeps it.
+```bash
+laki spec done 2                     # the Spec sent last to this workspace: its 2nd item done
+laki spec undo "add the test" --spec login-fix   # one of another Spec, by its folder's name, not done again
+```
 
 ### Desktops
 
@@ -3756,6 +3764,8 @@ laki doctor --bundle | pbcopy                           # diagnostics for a bug 
 laki doctor --disk                                      # what each workspace takes on disk, and the free space (Settings › Resources › Disk)
 laki skills audit [--project shop]                      # every agent's skills: size, ~tokens, the large ones and ones only one agent has
 laki progress 40 "writing the tests"                    # in an agent's tab: its estimate, shown on the tab
+laki spec done 2                                        # in an agent's tab: an item of the Spec sent to it done (undo: not)
+laki dev capture <ws>/<tab> interrupted                 # a developer's, Laki from source: the tab's screen as a test fixture
 path=$(laki secret "Stripe test key")                   # in an agent's tab: you type it on a masked card; it gets a 0600 file's path
 laki secret "QA sign-in" --field email:plain --field password   # several on one card: {"email": path, …}
 laki alert "Ship it?" --choice Ship --choice Wait       # an important card on your screen; prints your pick

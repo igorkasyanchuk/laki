@@ -1,7 +1,7 @@
 // The tab bar: the workspace's tabs (TabList: over the terminals, or a strip beside them, settings.tabsAt), the
 // buttons after them, and the Layout menu (layoutOf). App renders them with what appCtx.ts says they read.
 import { BRIEF } from '../../shared/brief'
-import { briefDelete, briefMenu, briefsHere, briefsLoad, useBriefs } from './briefs'
+import { briefDelete, briefMenu, briefNow, briefsHere, briefsLoad, useBriefs } from './briefs'
 import type { BriefItem } from '../../shared/brief'
 import type { AppBase, AppCtx } from './appCtx'
 import { type RoleLayout, type SavedLayout, type Role, fillRoles, tabsOf, toRoles, LAYOUT_PRESETS, allAgents } from '../../shared/layout'
@@ -315,7 +315,7 @@ export function TabBar({ app }: { app: AppCtx }) {
     ship: { node: () => <IconButton icon="ship" title="Ship: commit, push, open a PR" onClick={() => setDialog('ship')} />, item: () => ({ label: 'Ship: commit, push, open a PR', icon: 'ship', run: () => setDialog('ship') }) },
     timer: { node: () => <IconButton icon="timer" title={`${kt('Send a message later', 'later')}: to an agent or Laki AI`} keyId="later" onClick={later} />, item: () => ({ label: 'Send a message later…', icon: 'timer', hint: kh('later'), run: later }) },
     brief: {
-      node: () => <IconButton icon="fileText" title={`${BRIEF}: send this agent a page`} className="tb-brief" onClick={e => (ws && void briefsLoad(ws.id).catch(stale), openMenu(e, briefMenu(briefs, briefGo, briefRm), 'right'))} />,
+      node: () => (n => <IconButton icon="fileText" title={n ? `${BRIEF}: ${n.tip}` : `${BRIEF}: send this agent a page`} label={n?.label} className="tb-brief" onClick={e => (ws && void briefsLoad(ws.id).catch(stale), openMenu(e, briefMenu(briefs, briefGo, briefRm), 'right'))} />)(briefNow(briefs)),
       item: () => ({ label: BRIEF, icon: 'fileText', items: briefMenu(briefs, briefGo, briefRm) }),
     },
   }

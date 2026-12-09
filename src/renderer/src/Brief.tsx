@@ -8,13 +8,14 @@ import type { Call } from '../../shared/api'
 import type { BriefItem } from '../../shared/brief'
 import { BRIEF, briefMessage } from '../../shared/brief'
 import { useEffect, useRef, useState } from 'react'
+import { api } from './api'
 import { briefsLoad } from './briefs'
 import { SpecEditor } from './SpecEditor'
 import { shortPath } from './text'
 import { ask, Icon, IconButton, Page, useMenu } from './ui'
 import './plans.css'
 
-type Got = BriefItem & { blocks: unknown[]; path: string }
+type Got = BriefItem & { blocks: unknown[]; path: string; rev?: number }
 export type BriefApi = { call: Call; copy: (text: string) => Promise<void>; toast: (text: string) => void; artifacts: () => void; sent: (tab: string) => void /* closes it, the agent's tab shown */ }
 
 const fileData = (f: File) =>
@@ -38,11 +39,19 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const saving = useRef<Promise<unknown>>(Promise.resolve())
   const sent = useRef<{ at: number; changed: boolean } | undefined>(undefined) // when it was sent, and whether it changed since
+  const rev = useRef(0) // the agent's ticks heard of (briefCheck's rev): a save keeps the ones it hadn't
+  const [tick, setTick] = useState<{ block: string; checked: boolean }>()
+  useEffect(() => api.on(m => {
+    if (m.ev !== 'brief' || m.ws !== ws || m.id !== at.current.id || typeof m.block !== 'string') return
+    rev.current = Math.max(rev.current, Number(m.rev) || 0)
+    setTick({ block: m.block, checked: m.checked === true })
+  }), [])
   useEffect(() => {
     if (id)
       void b.call<Got>('briefRead', { ws, id }).then(g => {
         at.current = { id: g.id, path: g.path }
         titleRef.current = g.title
+        rev.current = g.rev ?? 0
         setTitle(g.title)
         sent.current = g.sent && { at: g.sent.at, changed: g.modified > g.sent.at }
         setGot(g)
@@ -55,7 +64,7 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
     dirty.current = false
     const d = doc.current
     saving.current = saving.current.catch(shown).then(() =>
-      b.call<{ id: string; path: string }>('briefSave', { ws, ...(at.current.id && { id: at.current.id }), title: titleRef.current, blocks: d.blocks, markdown: d.markdown }).then(
+      b.call<{ id: string; path: string }>('briefSave', { ws, ...(at.current.id && { id: at.current.id }), title: titleRef.current, blocks: d.blocks, markdown: d.markdown, rev: rev.current }).then(
         r => {
           at.current = r
           if (sent.current) sent.current.changed = true
@@ -139,6 +148,7 @@ export default function BriefPage({ ws, id, agent, api: b, onClose }: { ws: stri
               }}
               onChange={(blocks, markdown) => ((doc.current = { blocks, markdown }), later())}
               onReady={d => void (doc.current = d)}
+              tick={tick}
             />
           )}
         </div>

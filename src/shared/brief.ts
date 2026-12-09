@@ -4,7 +4,10 @@
 export const BRIEF = 'Spec'
 export const BRIEFS = 'Specs'
 export const briefsOn = (s?: { briefs?: boolean }) => s?.briefs === true
+// how an agent ticks an item (laki spec done; laki_spec_done over MCP): its message's and the skill's words
+export const BRIEF_DONE = 'laki spec done <n|text>'
 // its message: the title, then where it is; again: sent before and changed since
 export const briefMessage = (title: string, folder: string, again = false) =>
-  `${title.replace(/\s+/g, ' ').trim() || BRIEF}\n${again ? `${BRIEF} updated` : BRIEF}: ${folder}/README.md (read it and the files beside it first, then do what it says; don't edit it)`
-export type BriefItem = { id: string; title: string; modified: number; sent?: { at: number; tab: string } }
+  `${title.replace(/\s+/g, ' ').trim() || BRIEF}\n${again ? `${BRIEF} updated` : BRIEF}: ${folder}/README.md (read it and the files beside it first, then do what it says; mark an item done with ${BRIEF_DONE}; don't edit the files)`
+// done, total: its checklist's items ticked and all of them (none: no checklist)
+export type BriefItem = { id: string; title: string; modified: number; sent?: { at: number; tab: string }; done?: number; total?: number }

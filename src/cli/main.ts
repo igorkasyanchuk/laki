@@ -879,6 +879,15 @@ async function main() {
       const line = (m: Memory) => `${m.id}  ${new Date(m.at).toISOString().slice(0, 10)}  ${m.text.replace(/\s*\n\s*/g, ' ')}`
       return out(mem, [`${p.name}: yours`, ...mem.filter(m => !m.auto).map(line), '', 'learned by agents', ...mem.filter(m => m.auto).map(line)].join('\n'))
     }
+    case 'spec': {
+      // laki spec done|undo <n|text> [--ws <ws>] [--spec <id>]: an item of the Spec sent last to this workspace (the tab
+      // bar's, briefs.ts) ticked or not; its number or the start of its text
+      const [verb, ...item] = rest
+      if ((verb !== 'done' && verb !== 'undo') || !item.length) throw new Error('usage: laki spec done|undo <n|text>')
+      const ws = (typeof flags.ws === 'string' && flags.ws) || process.env.LAKI_WORKSPACE
+      const r = await rpc('briefCheck', { ...(ws && { ws }), ...(typeof flags.spec === 'string' && { id: flags.spec }), item: item.join(' '), done: verb === 'done', from: caller() })
+      return out(r, `${r.item}: ${verb === 'done' ? 'done' : 'not done'} (${r.done}/${r.total})`)
+    }
     case 'plan':
     case 'plans': {
       // specs and brainstorms (the laki-specs skill's): laki plan [ls] [<project>|.] | read <project>|. <kind> <slug> [file]

@@ -48,6 +48,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki memory add <project>|. <text> [--mine] remember something lasting about it (an agent's; --mine: yours, not in an agent's tab)
   laki memory rm <project>|. <id>             forget one agents learned
   laki plan [<project>|.]                     the user's specs and brainstorms (kind, slug, title, folder)
+  laki spec done <n|text> [--ws <ws>] [--spec <id>]   an item of the Spec sent last to this workspace done: its number or the start of its text
+  laki spec undo <n|text>                     one not done again
   laki plan read <project>|. <kind> <slug> [file]   one's README.md and files, or one file's text (kind: spec, brainstorm)
   laki plan new <project>|. <kind> "<title>" [text|-]   write a new one for the user (text: its Markdown; -: stdin)
   laki plan write <project>|. <kind> <slug> <file> [text|-]   a file beside one (ideas.md, a prototype); never README.md

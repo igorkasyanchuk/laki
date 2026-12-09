@@ -140,7 +140,9 @@ const scheme = () => (getComputedStyle(document.documentElement).colorScheme.inc
 // initial: spec.json's blocks, or README.md's text (an agent's, or a new one's headings) parsed; keep: the blocks it
 // had before README.md changed, so what came back the same stays itself (specmd.ts restoreBlocks: drawings, attachments)
 // onReady: what it holds as it opens (a title change saves it before any edit)
-export function SpecEditor({ initial, files, onReady, onChange, placeholders }: { initial: { blocks?: unknown[]; markdown?: string; keep?: unknown[] }; files: SpecFiles; onReady?: (d: { blocks: unknown[]; markdown: string }) => void; onChange: (blocks: unknown[], markdown: string) => void; placeholders?: Record<string, string> }) {
+// tick: a check-list item set from outside (a Spec's briefCheck), in place: not an edit, what's typed kept; onReady hears
+// the document after it
+export function SpecEditor({ initial, files, onReady, onChange, placeholders, tick }: { initial: { blocks?: unknown[]; markdown?: string; keep?: unknown[] }; files: SpecFiles; onReady?: (d: { blocks: unknown[]; markdown: string }) => void; onChange: (blocks: unknown[], markdown: string) => void; placeholders?: Record<string, string>; tick?: { block: string; checked: boolean } }) {
   const editor = useCreateBlockNote({
     schema,
     ...(placeholders && { dictionary: { ...en, placeholders: { ...en.placeholders, ...placeholders } } }), // an empty block's words (To-dos': not BlockNote's "List")
@@ -174,6 +176,15 @@ export function SpecEditor({ initial, files, onReady, onChange, placeholders }: 
     })
     else ready()
   }, [editor])
+  useEffect(() => {
+    const b = tick && editor.getBlock(tick.block)
+    if (!tick || !b || (b.props as { checked?: boolean }).checked === tick.checked) return
+    loading.current = true
+    editor.updateBlock(b, { props: { checked: tick.checked } } as never)
+    loading.current = false
+    last.current = JSON.stringify(editor.document)
+    onReady?.({ blocks: editor.document, markdown: blocksToMarkdown(editor.document as Block[]) })
+  }, [tick])
   // BlockNote fires onChange on a remount too: only a real edit saves
   last.current ??= JSON.stringify(editor.document)
   const changed = () => {

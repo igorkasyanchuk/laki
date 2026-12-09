@@ -9,8 +9,8 @@ import { BRIEF, briefMessage } from '../src/shared/brief.ts'
 import { fresh, until } from './helpers.ts'
 
 test('brief: its message, sent first and sent again changed', () => {
-  assert.equal(briefMessage('  Fix   the login ', '/s/briefs/fix'), `Fix the login\n${BRIEF}: /s/briefs/fix/README.md (read it and the files beside it first, then do what it says; don't edit it)`)
-  assert.equal(briefMessage('', '/s/briefs/x', true), `${BRIEF}\n${BRIEF} updated: /s/briefs/x/README.md (read it and the files beside it first, then do what it says; don't edit it)`)
+  assert.equal(briefMessage('  Fix   the login ', '/s/briefs/fix'), `Fix the login\n${BRIEF}: /s/briefs/fix/README.md (read it and the files beside it first, then do what it says; mark an item done with laki spec done <n|text>; don't edit the files)`)
+  assert.equal(briefMessage('', '/s/briefs/x', true), `${BRIEF}\n${BRIEF} updated: /s/briefs/x/README.md (read it and the files beside it first, then do what it says; mark an item done with laki spec done <n|text>; don't edit the files)`)
 })
 
 test('briefs in the daemon: in the storage folder, a name of its own, files kept in files/, brief.json read back, the user\'s alone, gone with the workspace', async t => {
@@ -56,4 +56,53 @@ test('briefs in the daemon: in the storage folder, a name of its own, files kept
   // the workspace removed: its briefs go with its storage folder
   await rig.rpc('wsRm', { id: w.id, dropArtifacts: true })
   assert.ok(!existsSync(a.path))
+})
+
+// briefCheck (laki spec done): an agent ticks an item of the spec it was sent, by number or text, nested ones counted;
+// brief.json's block and README.md's line; an ambiguous text refused naming both; another workspace's refused; the
+// user's later save from a page that hadn't heard of it keeps the tick
+test("briefCheck: an agent ticks its spec's items by number or text; the user's later save keeps them; another workspace's refused", async t => {
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const w = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'two' })
+  const tab = await until(() => rig.tab(w.id), 'its agent')
+  const tab2 = await until(() => rig.tab(other.id), 'its agent')
+  await rig.rpc('settingsSet', { briefs: true })
+  const item = (id: string, text: string, children: unknown[] = []) => ({ id, type: 'checkListItem', props: { checked: false }, content: [{ type: 'text', text, styles: {} }], children })
+  const blocks = [{ id: 'h', type: 'heading', props: { level: 2 }, content: [{ type: 'text', text: 'Steps', styles: {} }], children: [] }, item('a', 'Add the button', [item('a1', 'Add its icon')]), item('b', 'Add the test'), item('c', 'Ship')]
+  const md = '## Steps\n\n- [ ] Add the button\n  - [ ] Add its icon\n- [ ] Add the test\n- [ ] Ship'
+  const s = await rig.rpc('briefSave', { ws: w.id, title: 'Buttons', blocks, markdown: md })
+  await rig.rpc('briefSent', { ws: w.id, id: s.id, tab: tab.id })
+  const from = { ws: w.id, tab: tab.id }
+  const doc = () => JSON.parse(readFileSync(join(s.path, 'brief.json'), 'utf8'))
+  const readme = () => readFileSync(join(s.path, 'README.md'), 'utf8')
+  // by number (nested counted: 2 is the icon), no id: the one sent last, no ws: the agent's own
+  assert.deepEqual(await rig.rpc('briefCheck', { item: 2, from }), { done: 1, total: 4, item: '2. Add its icon' })
+  assert.equal(doc().blocks[1].children[0].props.checked, true)
+  assert.match(readme(), /\n {2}- \[x\] Add its icon\n/)
+  assert.equal((await rig.rpc('briefList', { ws: w.id })).list[0].done, 1)
+  // by text: "add the t" is one; "add" starts three, refused naming them; one whose whole text it is wins
+  assert.equal((await rig.rpc('briefCheck', { ws: w.id, item: 'add the t', from })).item, '3. Add the test')
+  await assert.rejects(rig.rpc('briefCheck', { ws: w.id, item: 'Add', from }), /"Add" starts 3 items of Buttons: 1\. Add the button; 2\. Add its icon; 3\. Add the test: give its number/)
+  await assert.rejects(rig.rpc('briefCheck', { ws: w.id, item: 9, from }), /no item 9: Buttons has 4/)
+  assert.match(readme(), /- \[ \] Add the button\n {2}- \[x\] Add its icon\n- \[x\] Add the test\n- \[ \] Ship/)
+  // another workspace's: refused for its agent; the user may
+  await assert.rejects(rig.rpc('briefCheck', { ws: w.id, id: s.id, item: 4, from: { ws: other.id, tab: tab2.id } }), /an agent can tick its own workspace's spec only/)
+  await assert.rejects(rig.rpc('briefCheck', { ws: other.id, item: 1, from: { ws: other.id, tab: tab2.id } }), /no spec sent in this workspace yet/)
+  // the user's save from a page opened before the ticks (rev 0): they stay, in brief.json and README.md
+  await rig.rpc('briefSave', { ws: w.id, id: s.id, title: 'Buttons', blocks, markdown: md + '\n\nMore.', rev: 0 })
+  assert.deepEqual([doc().blocks[1].children[0].props.checked, doc().blocks[2].props.checked], [true, true])
+  assert.match(readme(), /- \[x\] Add the test\n- \[ \] Ship\n\nMore\.\n$/)
+  // one that had heard of them (rev 2) unticks: the user's
+  const un = structuredClone(doc().blocks)
+  un[2].props.checked = false
+  await rig.rpc('briefSave', { ws: w.id, id: s.id, title: 'Buttons', blocks: un, markdown: md.replace('  - [ ] Add its icon', '  - [x] Add its icon'), rev: 2 })
+  assert.equal(doc().blocks[2].props.checked, false)
+  // undo; the user's own call, any workspace's
+  assert.deepEqual(await rig.rpc('briefCheck', { ws: w.id, item: 2, done: false }), { done: 0, total: 4, item: '2. Add its icon' })
+  assert.ok(doc().saved < Date.now() + 1 && doc().rev === 3)
+  // the CLI's words
+  const cli = await rig.cli('spec', 'done', 'ship', '--ws', w.id)
+  assert.equal(cli.out.trim(), '4. Ship: done (1/4)', JSON.stringify(cli))
 })

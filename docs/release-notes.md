@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Spec (Labs): an agent ticks its Spec's checklist as it works (`laki spec done 2`), and the Spec button says how far along it is (2/3)
 - Settings › Agents & profiles › Versions and laki doctor say when an installed agent is newer than the version Laki was checked with
 - Desktops (Labs): the desktop menu says which one asks you, finished or is working, and its button shows a dot when another desktop needs you
 - Safer: Update and Move onto run none of a repo's git hooks, and an agent can no longer edit a tab's queue or resume one Stop all held

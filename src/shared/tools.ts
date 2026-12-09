@@ -29,7 +29,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
-  specs: { words: 'specs and brainstorms', tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit'] },
+  specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
@@ -707,6 +707,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       ['project', 'kind', 'slug'],
     ),
     run: a => rpc('planEdit', { project: a.project, kind: a.kind, slug: a.slug, edits: a.edits, text: a.text, title: a.title }),
+  },
+  {
+    name: 'laki_spec_done',
+    title: "Tick a Spec's item",
+    does: 'write',
+    description: "Mark an item of the Spec the user sent you (a message 'Spec: <folder>/README.md') done, or not done again (done: false): its number among the checklist's items in order (nested ones counted) or the start of its text. The user sees it ticked. Never edit a Spec's files.",
+    inputSchema: obj({ item: str('its number (1 up) or the start of its text'), done: { type: 'boolean', description: 'false: not done again (default true)' }, spec: str("the Spec's folder name (default: the one sent last)") }, ['item']),
+    run: async a => (r => `${r.item}: ${a.done === false ? 'not done' : 'done'} (${r.done}/${r.total})`)(await rpc('briefCheck', { ws: process.env.LAKI_WORKSPACE, item: String(a.item ?? ''), done: a.done !== false, ...(a.spec && { id: a.spec }) })),
   },
   // workflows (turned off in Settings › General › Pages: the daemon says so)
   {

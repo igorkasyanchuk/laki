@@ -655,9 +655,15 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await js("document.querySelector('.brief .bn-editor')?.focus()")
       for (const c of '[ ] works with SSO') (w.webContents.sendInputEvent({ type: 'char', keyCode: c }), await nap(20))
       await waitFor(() => has('.brief [data-content-type="checkListItem"]'), 'a checklist')
+      for (const type of ['keyDown', 'char', 'keyUp'] as const) w.webContents.sendInputEvent({ type, keyCode: 'Return' })
+      await nap(100)
+      for (const c of 'works offline') (w.webContents.sendInputEvent({ type: 'char', keyCode: c }), await nap(20))
+      await waitFor(() => js<boolean>("document.querySelectorAll('.brief [data-content-type=\"checkListItem\"]').length === 2"), 'two items')
       await click('.brief .plan-actions .primary')()
     }, async () => /Check the login/.test(await rpc<string>('screen', { target: briefTab, lines: 30 })) && /Spec: .*README\.md/.test((await rpc<string>('screen', { target: briefTab, lines: 30 })).replace(/\s*\n\s*/g, ''))],
     ['brief-closed', () => nap(300), async () => !(await has('.brief')) && (await hasText('.tab-list > .tab.sel', briefName)) && (await rpc<{ list: { title: string; sent?: unknown }[] }>('briefList', { ws: (await named('checkout-flow')).id })).list.some(b => b.title === 'Check the login' && !!b.sent)],
+    // the agent ticks its first item (briefCheck, as laki spec done 1): the Spec button says 1/2
+    ['brief-progress', async () => (await rpc('briefCheck', { ws: (await named('checkout-flow')).id, item: 1 })), () => js<boolean>("document.querySelector('.tb-brief .ib-label')?.textContent === '1/2'")],
     // its menu's Delete ›: the one there, after its confirm (its row in the submenu, the last of that name)
     ['brief-rm', async () => {
       await click('.tb-brief')()

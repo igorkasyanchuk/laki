@@ -20,6 +20,9 @@ const subs = new Set<() => void>()
 const stale = () => {} // a list not read now (the daemon away, the setting just off): the last one stays
 export const briefsLoad = (ws: string) => api.call<{ list: BriefItem[] }>('briefList', { ws }).then(r => (lists.set(ws, r.list), subs.forEach(f => f()), r.list))
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
+api.on(m => void (m.ev === 'brief' && lists.has(m.ws) && briefsLoad(m.ws).catch(stale))) // an agent ticked an item (briefCheck): the count again
+// the tab bar's count: the spec sent last while it has items open ('2/3'), with its title for the tip
+export const briefNow = (list: BriefItem[]) => (b => (b?.total && (b.done ?? 0) < b.total ? { label: `${b.done ?? 0}/${b.total}`, tip: `${b.title}: ${b.done ?? 0} of ${b.total} done` } : undefined))(list.filter(b => b.sent).sort((a, b) => b.sent!.at - a.sent!.at)[0])
 export const briefsOf = (ws?: string) => (ws && lists.get(ws)) || []
 // the list of ws, read again as it applies (the workspace or the setting changes)
 export function useBriefs(ws: string | undefined, on: boolean) {
@@ -33,6 +36,6 @@ export const briefDelete = (ws: string, b: BriefItem, call: Call) =>
 // the tab bar's menu (and its ⋯ item's): New brief…, then the workspace's, newest first; Delete ›, each of them
 export const briefMenu = (list: BriefItem[], open: (id?: string) => void, rm?: (b: BriefItem) => void): MenuItem[] => [
   { label: `New ${BRIEF.toLowerCase()}…`, icon: 'filePlus', run: () => open() },
-  ...list.map(b => ({ label: b.title, icon: 'fileText' as const, note: `${ago(b.modified)}${b.sent ? ' · sent' : ''}`, run: () => open(b.id) })),
+  ...list.map(b => ({ label: b.title, icon: 'fileText' as const, note: `${b.total ? `${b.done ?? 0}/${b.total} · ` : ''}${ago(b.modified)}${b.sent ? ' · sent' : ''}`, run: () => open(b.id) })),
   ...(rm && list.length ? [null, { label: 'Delete', icon: 'trash' as const, danger: true, items: list.map(b => ({ label: b.title, icon: 'fileText' as const, run: () => rm(b) })) }] : []),
 ]
