@@ -21,7 +21,7 @@ Build output of idle workspaces (#2, buildOut.ts): `diskTidy` `build` (`days` un
 archive when idle's) with nothing at work (pr.ts `busyWhy`: a queue, an agent, a busy terminal, a dev server or port, a
 workflow). Each of `BUILD_OUT`, or the trusted `.laki.json` `buildOutput` (`trustedCfg`: relative, no `..`, 20 at most),
 that `lstat`s as a folder, `realpath`s to itself under the worktree's realpath (no link on its way), wasn't written in
-`days` (its own and its entries' mtime: ponytail, not deeper) and `git check-ignore` prints. DerivedData
+`days` (its own and its entries' mtime: ponytail, not deeper) and `git check-ignore` prints, with no tracked file in it (`git ls-files`: one added with -f keeps its folder). DerivedData
 (`~/Library/Developer/Xcode/DerivedData/*`, not `ModuleCache.noindex` or `SymbolCache.noindex`): its `info.plist`
 `WorkspacePath` (XML by a regex, else `plutil`) in an idle worktree, or under a project's `worktreesOf` and gone. Before
 each `rm`, its workspace's `busyWhy` again. `state.buildFreed` (at, bytes, ws) is `diskUsage`'s `built`, the page's

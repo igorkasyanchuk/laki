@@ -56,6 +56,7 @@
    that much higher */
 [data-look='frosted'] .app[data-dz].electron.list-off .page-body { margin-top: -3px; padding-top: 3px; }
 [data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .sidebar, [data-look='frosted'] .app[data-dz].electron.rail-on.strip-left .side-strip { margin-left: var(--f-gap); border-radius: var(--f-r); }
+[data-look='frosted'] .app[data-dz].electron.side-right.rail-on:not(.list-off, .strip-right, .strip-left) .sidebar { margin-left: 0; margin-right: var(--f-gap); } /* #9: the gap stays between the rail and the list */
 [data-look='frosted'] .app[data-dz].electron.rail-on.list-off:not(.strip-left) .main { margin-left: var(--f-clear); }
 [data-look='frosted'] .app[data-dz]:is(.list-off, .strip-right) .rail { border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
 [data-look='frosted'] .app[data-dz] .side-strip { border: 1px solid var(--f-edge); background: var(--side); box-shadow: inset 0 1px 0 var(--f-hi); } /* Terminals' and Browsers' strip: the rail's panel goes on (left), or a panel of its own (right) */

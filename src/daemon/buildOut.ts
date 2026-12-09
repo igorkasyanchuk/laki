@@ -3,7 +3,7 @@
 // Only in Laki's worktrees on this Mac, untouched BUILD_DAYS (pr.ts lastTouch: a turn, a look, a commit) with nothing at
 // work there (pr.ts busyWhy: an agent, a queued message, a program in a terminal, a dev server, a workflow). Each of
 // BUILD_OUT (or the trusted .laki.json's buildOutput) that is a real folder (no link on its way) inside the worktree,
-// git ignores, and wasn't written in BUILD_DAYS (ponytail: its own time and its entries', not every file under it).
+// git ignores (with no tracked file in it), and wasn't written in BUILD_DAYS (ponytail: its own time and its entries', not every file under it).
 // Xcode's DerivedData: a folder whose info.plist WorkspacePath is in one of those idle worktrees, or under a project's
 // worktree folder (core.ts worktreesOf) and gone (a deleted workspace's), not written in BUILD_DAYS; shared caches
 // (ModuleCache.noindex, Gradle's, CocoaPods') never. Each sweep's result: state.buildFreed (the Disk page's line)
@@ -53,7 +53,11 @@ async function wsOut(w: Workspace, before: number): Promise<{ rel: string; path:
   // git's own ignore rules (a tracked folder isn't ignored): what it prints is what it ignores
   const out = await run('git', ['-C', root, 'check-ignore', '--', ...found.map(r => `${r}/`)]).then(r => r.stdout, (e: { stdout?: string }) => e.stdout ?? '')
   const ign = new Set(out.split('\n').map(s => s.trim().replace(/\/$/, '')).filter(Boolean))
-  return found.filter(r => ign.has(r)).map(rel => ({ rel, path: join(root, rel) }))
+  // a folder with a tracked file in it (one added past .gitignore with -f) stays: its changes would go with it; git
+  // failing: all stay
+  const tracked = await run('git', ['-C', root, 'ls-files', '-z', '--', ...found]).then(r => r.stdout.split('\0').filter(Boolean), () => undefined)
+  if (!tracked) return []
+  return found.filter(r => ign.has(r) && !tracked.some(f => f.startsWith(`${r}/`))).map(rel => ({ rel, path: join(root, rel) }))
 }
 // Xcode's DerivedData of Laki's worktrees: idle ones' and gone ones'
 async function derived(idle: Workspace[], before: number): Promise<BuildGoes[]> {

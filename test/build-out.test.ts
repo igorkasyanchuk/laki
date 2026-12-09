@@ -2,6 +2,7 @@
 // list, inside the worktree (never a link out of it), not written in 3 days, not where an agent works; Xcode's
 // DerivedData of an idle worktree and of a deleted one, never another app's or the shared caches
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -25,13 +26,15 @@ test('build output: the idle worktree’s ignored build folders and DerivedData 
   }
   const outside = join(rig.home, 'outside')
   for (const root of [pa, pb]) {
-    writeFileSync(join(root, '.gitignore'), 'ios/build/\n.next/\nandroid/\n.turbo/\n')
+    writeFileSync(join(root, '.gitignore'), 'ios/build/\n.next/\nandroid/\n.turbo/\n.svelte-kit/\n')
     make(join(root, 'ios/build'))
     make(join(root, '.next'))
     make(join(root, 'target')) // not ignored: stays
     make(join(root, '.turbo'), (now - 3600e3) / 1000) // written an hour before the sweep: stays
   }
   make(outside)
+  make(join(pa, '.svelte-kit')) // ignored, but a file in it tracked (git add -f): stays
+  execFileSync('git', ['-C', pa, 'add', '-f', '.svelte-kit/out.o'])
   mkdirSync(join(pa, 'android'), { recursive: true })
   symlinkSync(outside, join(pa, 'android/build')) // a link out of the worktree: stays, and what it points to
   // DerivedData: alpha's, a deleted workspace's (under the project's worktree folder), another app's, the shared cache
@@ -54,7 +57,7 @@ test('build output: the idle worktree’s ignored build folders and DerivedData 
 
   await rig.rpc('diskTidy', { what: 'build', now })
   for (const gone of [join(pa, 'ios/build'), join(pa, '.next'), join(dd, 'App-alpha'), join(dd, 'App-gone')]) assert.equal(existsSync(gone), false, gone)
-  for (const kept of [join(pa, 'target'), join(pa, '.turbo'), join(pa, 'android/build'), join(outside, 'out.o'), join(pb, 'ios/build'), join(pb, '.next'), join(dd, 'Other-app'), join(dd, 'ModuleCache.noindex'), join(pa, '.gitignore')]) assert.ok(existsSync(kept), kept)
+  for (const kept of [join(pa, '.svelte-kit/out.o'), join(pa, 'target'), join(pa, '.turbo'), join(pa, 'android/build'), join(outside, 'out.o'), join(pb, 'ios/build'), join(pb, '.next'), join(dd, 'Other-app'), join(dd, 'ModuleCache.noindex'), join(pa, '.gitignore')]) assert.ok(existsSync(kept), kept)
   const d = await rig.rpc('diskUsage', { again: true })
   assert.equal(d.built.ws, 2, 'alpha and the deleted one')
   assert.ok(d.built.bytes > 0)
