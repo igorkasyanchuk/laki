@@ -101,6 +101,7 @@ export const GATES: Record<string, Gate> = {
   // Bots (Labs; bots.ts): the user's alone, never an agent's, a trusted client's or Telegram's; a phone at the AI page's level
   botAdd: { who: 'from', agent: { no: "make a bot (Bots: the user's assistants)" }, remote: 'full' },
   botAsk: { who: 'from', agent: { no: "give one of the user's bots a task" }, remote: 'answer' },
+  botFollow: { who: 'from', agent: { no: "change what one of the user's bots follows" }, remote: 'full' },
   botRemember: { who: 'from', agent: { no: "a bot's memory (its own tool, laki_bot_remember)" }, remote: 'answer' }, // a bot's ask's own tool: its chat's rpc, yours or the phone's
   botRm: { who: 'from', agent: { no: "delete one of the user's bots" }, remote: 'full' },
   botSet: { who: 'from', agent: { no: "change one of the user's bots" }, remote: 'full' },

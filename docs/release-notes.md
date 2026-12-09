@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Telegram: a workspace's topic takes the nearest of Telegram's colors to the workspace's own, and an Edit's line numbers stay right after a masked key
 - Workflows (Labs): an agent step's timeout starts when its prompt is typed in, not while it waits behind your message; a workflow's last events stay after a restart
 - An agent mid-turn when Laki restarts reads as working after it, so what you send still waits for its turn to end
+- Bots (Labs): a bot's Work tab lists the workspaces it started, each with its status, PR and wake-ups, and Stop following or Follow again; after a restart a bot hears where its workspaces stand
 
 ## 0.88.0 · Dec 9, 2026
 

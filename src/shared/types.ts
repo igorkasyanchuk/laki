@@ -512,7 +512,7 @@ export type Workspace = {
   fromTab?: string // …and that agent's tab (the one that ran laki new): Created by on the worker, its asks in that tab
   suggests?: Suggestion[] // #5: tasks its agents suggested (laki suggest, daemon/suggest.ts): the open ones' cards, the answered kept to refuse again
   client?: string // T1: the trusted client (an app outside Laki: laki client) that started it, by its name then: Created by
-  fromBot?: { id: string; name: string; wakes?: number; stopped?: true } // Bots: the bot that started it (its tools' wsNew), by its name then: Created by, a click to its chat. wakes: the times its events woke the bot (bots.ts WAKE_MAX); stopped: followed no more (the limit, Stop, Done:) until your next message to it
+  fromBot?: { id: string; name: string; wakes?: number; stopped?: true; unfollowed?: true } // Bots: the bot that started it (its tools' wsNew), by its name then: Created by, a click to its chat. wakes: the times its events woke the bot (bots.ts WAKE_MAX); stopped: followed no more (the limit, Stop, Done:) until your next message to it; unfollowed: you stopped following it here (the bot's Work tab), your messages don't bring it back, Follow again does
   autoArchived?: number // the merged PR it was archived for (settings.archiveMerged): once, so an Undo stays
   touchedAt?: number // settings.archiveIdle's: the last look it saw, or when it was restored (ms)
   fork?: boolean // a fork's PR (or a fork of one): its .laki.json isn't read, the repo's is
@@ -1322,6 +1322,7 @@ export const aiOn = (s?: { ai?: AiSettings }) => s?.ai?.on !== false // Settings
 export type Bot = { id: string; name: string; icon?: string; color?: string; about: string; backend?: AiBackend; model?: string; effort?: string; projects?: string[]; cap?: number; spent?: { day: string; usd: number }; memory?: Memory[]; off?: true; seen?: number }
 export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
+export const WAKE_MAX = 20 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message; the Work tab's '<n> of 20'
 // the New bot dialog's starters: a name, an icon and an About to edit
 export const BOT_STARTERS: { name: string; icon: string; about: string }[] = [
   { name: 'Maintainer', icon: '🛠', about: "I keep the projects I'm given in shape. Given a task, I start one workspace per project it touches, tell its agent exactly what to do, and follow it to a PR. I report a line per workspace: what was done, what's left, what needs you." },
@@ -1934,7 +1935,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 302
+export const API = 303
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

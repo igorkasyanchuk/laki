@@ -309,6 +309,7 @@ const api = {
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
   botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
   botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean }, c) => (b => (botsMod.botHeard(b.id), aiAsk({ chat: botsMod.botChat(b.id), text: p?.text, images: p?.images, queue: p?.queue }, aiRpcOf(c))))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
+  botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), // laki_bot_remember: a bot's chat's only (call() gives its bot)
   botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), // and its wake-ups: none until your next message
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
@@ -1376,6 +1377,7 @@ const localAi = (method: string, params: unknown) => call(method, params) as Pro
 aiHooks.local = localAi // ai.ts: the queue it keeps across a restart runs with it
 botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module is loaded
 aiResume() // what you'd sent to the AI page's chat before a restart goes now
+setImmediate(() => botsMod.botsCatchUp()) // Bots: where their workspaces stand, what the restart dropped (a tick after the tabs' restore)
 const remoteAi = new WeakMap<core.Conn, typeof localAi>()
 const aiRpcOf = (c?: core.Conn) => (!c?.remote ? localAi : (remoteAi.get(c) ?? (r => (remoteAi.set(c, r), r))((method: string, params: unknown) => call(method, params, c) as Promise<any>)))
 const asAgent = (from: Params) => (method: string, params: Params) => {

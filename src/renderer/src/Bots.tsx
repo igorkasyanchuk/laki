@@ -1,15 +1,18 @@
 // Bots (Labs, settings.bots with Laki AI on; daemon/bots.ts; the rail's Bots, ⌘K, laki://bots/<id>): named assistants
 // you give tasks to. The list (each bot's icon, name, last words, state, an unread dot; + New bot), then the picked
-// one's Chat (Laki AI's thread for its chat 'bot:<id>': aiState, the ai event, botAsk) or Settings (botSet: name, icon,
-// color, About, Runs with, Projects, Spend a day, Memory, Delete). New bot: a starter's About to edit
+// one's Chat (Laki AI's thread for its chat 'bot:<id>': aiState, the ai event, botAsk), Work (the workspaces it started
+// and follows: botFollow) or Settings (botSet: name, icon, color, About, Runs with, Projects, Spend a day, Memory,
+// Delete). New bot: a starter's About to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type AiMsg, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View } from '../../shared/types'
+import { type AiMsg, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
-import { api } from './api'
+import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
-import { linkWorkspaces } from './links'
+import { Glyph, rollup, SAID } from './Glyph'
+import { linkWorkspaces, wsLink } from './links'
+import { prPill } from './text'
 import { PromptInput, useDraft } from './PromptInput'
 import { ask as confirm, colorVar, Icon, IconButton, Page, Switch } from './ui'
 import './bots.css'
@@ -17,6 +20,8 @@ import './bots.css'
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
 const STATE = { working: 'working', asks: 'asks you' } as const
 const fail = (set: (e: string) => void) => (e: Error) => set(e.message)
+const followed = (view: View, id: string) => view.workspaces.filter(w => w.fromBot?.id === id && !w.archived)
+const many = (n: number) => `${n} workspace${n === 1 ? '' : 's'}`
 
 export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'>; size?: number }) {
   return (
@@ -30,7 +35,8 @@ export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'>; 
 export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View; onClose: () => void; onPick: (id: string) => void }) {
   const bots = view.bots ?? []
   const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : bots[0]))
-  const [tab, setTab] = useState<'chat' | 'settings'>('chat')
+  const [tab, setTab] = useState<'chat' | 'work' | 'settings'>('chat')
+  const work = b ? followed(view, b.id).length : 0
   return (
     <Page title="Bots" head={<b>Bots</b>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */}>
       <div className="ai-page ai-split bots-page">
@@ -46,6 +52,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
                 <span className="muted small">{x.off ? 'off' : (x.last ?? x.about.split('\n')[0]) || 'no task yet'}</span>
               </span>
               {x.state !== 'idle' && <span className={`bot-chip ${x.state}`}>{STATE[x.state]}</span>}
+              {(n => n > 0 && <span className="bot-chip">{many(n)}</span>)(followed(view, x.id).length)}
               {x.unread && <span className="bot-dot" role="img" aria-label="unread" />}
             </button>
           ))}
@@ -63,19 +70,62 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
                 <BotIcon b={b} />
                 <b>{b.name}</b>
                 <div className="seg" role="tablist">
-                  {(['chat', 'settings'] as const).map(k => (
+                  {(['chat', 'work', 'settings'] as const).map(k => (
                     <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-                      {k === 'chat' ? 'Chat' : 'Settings'}
+                      {k === 'chat' ? 'Chat' : k === 'work' ? (work ? `Work ${work}` : 'Work') : 'Settings'}
                     </button>
                   ))}
                 </div>
               </div>
-              {tab === 'chat' ? <BotChat key={b.id} b={b} view={view} /> : <BotSettings key={b.id} b={b} view={view} onGone={() => onPick('')} />}
+              {tab === 'chat' ? <BotChat key={b.id} b={b} view={view} /> : tab === 'work' ? <BotWork key={b.id} b={b} view={view} /> : <BotSettings key={b.id} b={b} view={view} onGone={() => onPick('')} />}
             </>
           )}
         </div>
       </div>
     </Page>
+  )
+}
+
+// Work: the workspaces it started and follows, by project: each one's status (the sidebar row's mark and word), its PR,
+// its wake-ups (WAKE_MAX) or stopped; a click opens it; Stop following, Follow again (botFollow)
+function BotWork({ b, view }: { b: BotView; view: View }) {
+  const [err, setErr] = useState('')
+  const mine = followed(view, b.id)
+  if (!mine.length) return <p className="muted bot-work-none">It follows the workspaces it starts: none yet.</p>
+  const follow = (ws: string, on: boolean) => (setErr(''), api.call('botFollow', { id: b.id, ws, on }).catch(fail(setErr)))
+  return (
+    <div className="bot-work">
+      {view.projects
+        .filter(p => mine.some(w => w.project === p.id))
+        .map(p => (
+          <section key={p.id} aria-label={p.name}>
+            <h4 className="muted small">{p.name}</h4>
+            {mine
+              .filter(w => w.project === p.id)
+              .map(w => {
+                const fb = w.fromBot!
+                const off = !!(fb.stopped || fb.unfollowed)
+                const st = rollup(view.tabs.filter(t => t.workspace === w.id))
+                const pill = w.pr && prPill(w.pr)
+                return (
+                  <div key={w.id} className="bot-work-row">
+                    <button className="bot-work-open" onClick={() => openExternal(wsLink(w.id))}>
+                      <Glyph s={st} />
+                      <b>{wsName(w)}</b>
+                      <span className="muted small">{SAID[st]}</span>
+                      {pill && <span className={`ws-pill t-${pill.tone}`}>{pill.text}</span>}
+                      <span className="muted small bot-wakes">{off ? 'stopped' : `${fb.wakes ?? 0} of ${WAKE_MAX}`}</span>
+                    </button>
+                    <button className="small" onClick={() => void follow(w.id, off)}>
+                      {off ? 'Follow again' : 'Stop following'}
+                    </button>
+                  </div>
+                )
+              })}
+          </section>
+        ))}
+      {err && <div className="ai-err">{err}</div>}
+    </div>
   )
 }
 

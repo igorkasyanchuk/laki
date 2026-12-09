@@ -157,7 +157,16 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // Usage: the demo's chat outside Laki (scripts/demo.ts) by model, its scan asked first
     ['usage', async () => (await key('Escape')(), calWas === false && (await rpc('settingsSet', { calendar: false })), await rpc('usageDays'), await link('laki://usage')()), '.usage-table'],
     ['ai', link('laki://ai'), '.ai-page'],
-    ['workflows', click('[data-rail="workflows"]'), '.wf-page, .sched-empty'],
+    // Bots' Work tab: a bot's workspace listed under its project (Bots on for this step, off after)
+    ['bots-work', async () => {
+      await rpc('settingsSet', { bots: true })
+      const b = await rpc<{ id: string }>('botAdd', { name: 'Helper' })
+      await rpc('wsNew', { project: (await rpc<View>('state')).projects.find(p => !p.kind)!.id, preset: 'none', name: 'bot-work', ...({ bot: b.id } as object) }) // as its tools' wsNew does (call() gives a bot's chat its bot)
+      await link(`laki://bots/${b.id}`)()
+      await waitFor(() => hasText('.bots-page .seg button', 'Work 1'), 'its Work tab')
+      await clickText('.bots-page .seg button', 'Work')
+    }, async () => (await hasText('.bot-work-row', 'bot-work')) && (await hasText('.bot-work-row', 'of 20'))],
+    ['workflows', async () => (await rpc('settingsSet', { bots: false }), await click('[data-rail="workflows"]')()), '.wf-page, .sched-empty'],
     // place more: an extension's item in the foot's ⋯ menu, with Video, Meme and Timer (ui-smoke.ts' Docs)
     ['more-menu', click('.foot-more'), () => hasText('.menu-item', 'Docs')],
     ['palette', async () => (await key('Escape')(), await key('k', true)()), '.palette-input'],

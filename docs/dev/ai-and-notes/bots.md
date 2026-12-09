@@ -73,6 +73,15 @@ starts with `Done:` (botSystem asks for one when the task is done) stops followi
 says it in a notification (`botAsks.ts`); Stop (`botStop`: `botQuiet`) drops its events and stops following all of
 them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0. botSystem tells it a
 wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
+After a restart (the queue is memory only): `botsCatchUp`, a tick after `aiResume` and from `botHeard` when the bot had a
+question open, reads where each workspace it follows stands from the state (a pty-host-kept tab mid-turn reads running:
+none for it; a tab waiting on its user, an error, an ended turn with its last words, the Done check, the PR) and queues
+one `stand` line each, skipping one with events already queued; a message of only those heads `Where your workspaces
+stand`. The Work tab (Bots.tsx `BotWork`) lists the view's workspaces with its `fromBot`, by project: the sidebar
+row's mark and word (Glyph.tsx `rollup`, `SAID`), its PR's pill (`prPill`), `<wakes> of WAKE_MAX` (shared) or stopped,
+a click to it; `botFollow { id, ws, on }` (the user's alone) sets `fromBot.unfollowed` (its queued events dropped; your
+messages don't clear it, unlike `stopped`) or clears it with `stopped` and `wakes`. The bots list says how many it
+follows.
 
 **Its own memory** (`laki_bot_remember { text }`, `shared/tools.ts`; listed only in a bot's chat: ai.ts `toolsFor`,
 `laki mcp`'s `LAKI_AI_CHAT`): `botRemember`, whose `bot` call() gives (a call with none, an agent's or a client's:

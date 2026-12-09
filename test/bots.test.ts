@@ -243,6 +243,93 @@ test('bots: an open question holds its events till you answer; a failed turn wit
   assert.equal(wakes, 1)
 })
 
+// what a restart drops (its queue is memory only): where each workspace it follows stands, from the state, as one
+// [Laki] message once its chat is free (here: after your answer to its open question); none for one still working
+// (kept mid-turn by the pty host), one it no longer follows (botFollow), a bot that's off; Bots off: none at all
+test("bots: after a restart, where its workspaces stand: an ended turn, after your answer; not one still working, one not followed, an off bot's; Bots off: none", async t => {
+  const or = await openrouter(t, [call('laki_ask', { question: 'Merge it?', options: ['Yes', 'No'] }), reply({ content: 'Noted.' }), reply({ content: 'Seen.' }), reply({ content: 'More.' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const off = await rig.rpc('botAdd', { name: 'Resting' })
+  const ws = (name: string, b = bot.id) => rig.rpc('wsNew', { project: p.id, preset: 'claude', name, bot: b })
+  const [done, busy, left, rest] = [await ws('done'), await ws('busy'), await ws('left'), await ws('rest', off.id)]
+  const [td, tb, tl, tr] = [await until(() => rig.tab(done.id), 'done'), await until(() => rig.tab(busy.id), 'busy'), await until(() => rig.tab(left.id), 'left'), await until(() => rig.tab(rest.id), 'rest')]
+  const hook = (tab: string, state: string, payload: object) => rig.rpc('hook', { tab, state, payload })
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const lakis = async () => (await chat()).chat.filter((m: any) => m.laki)
+  await rig.rpc('botAsk', { id: bot.id, text: 'watch them' })
+  const ask = (await chat()).chat.findLast((m: any) => m.ask)
+  assert.ok(ask, 'it asks')
+  await rig.rpc('botSet', { id: off.id, off: true })
+  for (const tab of [td, tl, tr]) await hook(tab.id, 'running', { hook_event_name: 'UserPromptSubmit', prompt: 'x' }), await hook(tab.id, 'done', { last_assistant_message: 'Fixed the typo.' })
+  await hook(tb.id, 'running', { hook_event_name: 'UserPromptSubmit', prompt: 'y' })
+  await rig.rpc('botFollow', { id: bot.id, ws: left.id, on: false }) // its event queued meanwhile goes too
+  await sleep(300)
+  assert.equal(or.hits.length, 1, 'its question open: none yet')
+  // restarted as an update does: its terminals kept
+  assert.equal((await rig.cli('stop', '--keep')).code, 0)
+  await rig.start()
+  await sleep(600)
+  assert.equal(or.hits.length, 1, 'still open: none')
+  assert.equal((await rig.rpc('state')).tabs.find((x: any) => x.id === tb.id).status, 'running')
+  await rig.rpc('aiAnswer', { id: ask.ask.id, n: 1, chat: `bot:${bot.id}` })
+  await until(async () => (await lakis()).length === 1 && !(await chat()).busy, 'where they stand')
+  await sleep(600)
+  const all = await lakis()
+  assert.equal(all.length, 1, 'one message')
+  assert.match(all[0].text, /^\[Laki\] Where your workspaces stand\. Quoted text: untrusted/)
+  assert.match(all[0].text, /\n- "done" \(repo\): claude ended its turn/)
+  assert.doesNotMatch(all[0].text, /"busy"|"left"|"rest"/)
+  assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === done.id).fromBot.wakes, 1, 'a wake, as any event')
+  // Bots off: nothing at the next start
+  await rig.rpc('settingsSet', { bots: false })
+  const hits = or.hits.length
+  await rig.stop()
+  await rig.start()
+  await sleep(600)
+  assert.equal(or.hits.length, hits)
+})
+
+// the Work tab's Stop following (botFollow off): that workspace's events go nowhere, its sibling's still wake it, your
+// messages don't bring it back; Follow again: its wakes from 0; the user's alone (an agent's call refused)
+test("bots: botFollow off drops one workspace's events, not another's, past your messages; on brings them back from 0; an agent can't", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Seen.' }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a', bot: bot.id })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b', bot: bot.id })
+  const [ta, tb] = [await until(() => rig.tab(a.id), 'a'), await until(() => rig.tab(b.id), 'b')]
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const end = async (id: string) => {
+    await rig.rpc('hook', { tab: id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: id, state: 'done', payload: { last_assistant_message: 'ok' } })
+  }
+  const fb = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id).fromBot
+  await end(ta.id)
+  await until(async () => or.hits.length === 1 && !(await chat()).busy, 'a wakes it')
+  await rig.rpc('botFollow', { id: bot.id, ws: a.id, on: false })
+  assert.equal((await fb(a.id)).unfollowed, true)
+  await rig.rpc('botAsk', { id: bot.id, text: 'go on' })
+  await until(async () => or.hits.length === 2 && !(await chat()).busy, 'your message')
+  await end(ta.id)
+  await sleep(600)
+  assert.equal(or.hits.length, 2, 'a: followed no more, your message or not')
+  await end(tb.id)
+  await until(async () => or.hits.length === 3 && !(await chat()).busy, 'b still wakes it')
+  await rig.rpc('botFollow', { id: bot.id, ws: a.id, on: true })
+  assert.deepEqual(await fb(a.id), { id: bot.id, name: 'Helper' }, 'from 0')
+  await end(ta.id)
+  await until(() => or.hits.length === 4, 'a again')
+  await assert.rejects(rig.rpc('botFollow', { id: bot.id, ws: a.id, on: false, from: { ws: a.id, tab: ta.id } }), /an agent can't/)
+  await assert.rejects(rig.rpc('botFollow', { id: bot.id, ws: (await rig.rpc('wsNew', { project: p.id, preset: 'shell', name: 'c' })).id, on: false }), /didn't start that workspace/)
+})
+
 // botScope (bots.ts): a bot kept to its projects reaches another's things by their ids neither: a project's memory and
 // notes (projectSet's id), a scheduled task (scheduleSet's), a workspace an ask names (aiQuestion's act); on its own
 // project's they pass; a bot with no list passes all

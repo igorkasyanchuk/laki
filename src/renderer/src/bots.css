@@ -12,6 +12,16 @@
 .bot-chip.asks { color: var(--waiting); background: color-mix(in srgb, var(--waiting) 16%, transparent); }
 .bot-dot { flex: none; width: var(--sp-3); height: var(--sp-3); border-radius: 50%; background: var(--accent); }
 .bots-gone { padding: var(--sp-6); }
+/* Work: the workspaces it follows, by project */
+.bot-work { display: flex; flex-direction: column; gap: var(--sp-5); padding: var(--sp-5); overflow: auto; }
+.bot-work > section { display: flex; flex-direction: column; gap: var(--sp-2); }
+.bot-work h4 { margin: 0; font-weight: 600; }
+.bot-work-none { padding: var(--sp-6); }
+.bot-work-row { display: flex; align-items: center; gap: var(--sp-3); }
+.bot-work-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: none; border-radius: var(--r-m); background: none; color: var(--fg); text-align: left; }
+.bot-work-open:hover { background: var(--hover); }
+.bot-work-open > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-wakes { margin-left: auto; }
 /* Settings and New bot: a label over each field */
 .bot-form { gap: var(--sp-5); }
 .bot-form > label, .bot-field { display: flex; flex-direction: column; gap: var(--sp-2); }

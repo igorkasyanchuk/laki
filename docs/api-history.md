@@ -309,3 +309,4 @@ needs no bump: `settingsSet` keeps any field.
 300: `briefCheck` (`laki spec done|undo`, MCP `laki_spec_done`): an item of a Spec's checklist done or not, an agent's in its own workspace; `briefList`'s and `briefRead`'s `done` and `total`, `briefRead`'s `rev`; `briefSave`'s `rev` (a tick it hadn't heard of kept); the `brief` event
 301: `botAdd`, `botSet`, `botRm`, `botAsk`, `botStop` (Bots, Labs: `settings.bots`), the view's `bots` (each one's `state`, `last`, `unread`), `Workspace.fromBot`; Laki AI's chat `bot:<id>` (`aiState`, `aiAnswer`, `aiUnqueue`); a tool call's `bot` (kept to its projects)
 302: Bots' wake-ups: a bot chat's message with `laki` (Laki's, of what happened in the workspaces it started), `Workspace.fromBot`'s `wakes` and `stopped`
+303: `botFollow { id, ws, on }` (the bot page's Work tab: Stop following, Follow again), `Workspace.fromBot.unfollowed`; `WAKE_MAX` in shared/types.ts; bots' catch-up after a restart (`Where your workspaces stand`)
