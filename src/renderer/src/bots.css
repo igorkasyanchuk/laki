@@ -1,0 +1,33 @@
+/* Bots' page (Bots.tsx): out of the window's first load, it loads with the page (npm run size); ai.css' parts under it */
+.bot-icon { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: var(--fs-3); line-height: 1; color: var(--tab-c, var(--accent-ink)); background: color-mix(in srgb, var(--tab-c, var(--accent)) 16%, transparent); }
+.ai-hello > .bot-icon { width: 44px; height: 44px; font-size: var(--fs-5); }
+.bots-list .bot-row { flex-direction: row; align-items: center; gap: var(--sp-3); }
+.bot-row.on { background: var(--sel); color: var(--fg); }
+.bot-row:hover:not(.on) { background: var(--hover); }
+.bot-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.bot-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-text > b { color: var(--fg); font-weight: 600; }
+.bot-chip { flex: none; padding: 1px var(--sp-2); border-radius: var(--r-pill); font-size: var(--fs-1); color: var(--muted); background: var(--hover); }
+.bot-chip.working { color: var(--running); background: color-mix(in srgb, var(--running) 14%, transparent); }
+.bot-chip.asks { color: var(--waiting); background: color-mix(in srgb, var(--waiting) 16%, transparent); }
+.bot-dot { flex: none; width: var(--sp-3); height: var(--sp-3); border-radius: 50%; background: var(--accent); }
+.bots-gone { padding: var(--sp-6); }
+/* Settings and New bot: a label over each field */
+.bot-form { gap: var(--sp-5); }
+.bot-form > label, .bot-field { display: flex; flex-direction: column; gap: var(--sp-2); }
+.bot-form > label > span:first-child, .bot-field > span:first-child { font-size: var(--fs-2); font-weight: 600; color: var(--muted); }
+.bot-form textarea { resize: vertical; font: inherit; }
+.bot-emoji { width: 72px; text-align: center; }
+.bot-colors { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.bot-color { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--tab-c); }
+.bot-color.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--tab-c); }
+.bot-runs, .bot-cap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.bot-runs > input { flex: 1; min-width: 160px; }
+.bot-cap > input { width: 96px; }
+.bot-projects, .bot-memory { display: flex; flex-direction: column; gap: var(--sp-2); }
+.bot-check { display: flex; align-items: center; gap: var(--sp-2); }
+.bot-check > input { flex: none; width: auto; margin: 0; }
+.bot-mem { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-m); }
+.bot-starters { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-3); }
+.bot-starter { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--fg); text-align: left; }
+.bot-starter:hover, .bot-starter.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }

@@ -21,7 +21,7 @@ export const soonSay: { fn?: (ws: Workspace) => void } = {} // main.ts': the not
 const DAY = 86400e3
 const CS_SOON = 7 * DAY
 const TRASH_DAYS = 30 // Linux's trash folder (Laki's own): what's in it this long goes, as workflows' trash
-const trashRoot = () => (process.platform === 'darwin' ? join(homedir(), '.Trash') : join(dir, 'trash'))
+export const trashRoot = () => (process.platform === 'darwin' ? join(homedir(), '.Trash') : join(dir, 'trash'))
 // C5: lost when the workspace is deleted: settings.keepStorage false (unset: its storage goes to the kept artifacts)
 const storageLost = (ws: Workspace) => state.settings?.keepStorage === false && storageFull(ws)
 const repoOf = (ws: Workspace) => (ws.host ? '' : (state.projects.find(p => p.id === ws.project)?.path ?? ''))

@@ -8,10 +8,10 @@ import { byOrder as extOrder, click as extClick, Glyph as ExtGlyph, inWs, type W
 import { Glyph } from './Glyph'
 import { ask, colorVar, Icon, IconButton, type IconName, type MenuItem, Num, ProjectMark, TAB_COLORS } from './ui'
 import { PRELOAD } from './Dialogs'
-import { type AchievementsKept, aiOn, type MergeMethod, placesOf, type PlanKind, type PlanPin, type Project, RAIL_PINS, type Settings, type TabView, type View, type WidgetView, type WorkspaceView } from '../../shared/types'
+import { type AchievementsKept, aiOn, botsOn, type MergeMethod, placesOf, type PlanKind, type PlanPin, type Project, RAIL_PINS, type Settings, type TabView, type View, type WidgetView, type WorkspaceView } from '../../shared/types'
 import { RAIL_ITEMS, railSorted, type RowMark, rowMarkOn } from './settingsBase'
 import { ciText, type FixWhat, type PRAct, prState, REVIEW } from './Info'
-import { type Action, type Dialog, extOf, type Find, flowsOf, notesOf, type Place, type RailKind, settingsOf, specsOf, STATE_WORDS, STEP_ICON, tabGlyph, type Timer, type Watch, wsName } from './appCtx'
+import { type Action, botsOf, type Dialog, extOf, type Find, flowsOf, notesOf, type Place, type RailKind, settingsOf, specsOf, STATE_WORDS, STEP_ICON, tabGlyph, type Timer, type Watch, wsName } from './appCtx'
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { counted, nextStep, stackAbove, type Step } from '../../shared/nextStep'
@@ -202,6 +202,12 @@ export function chromeOf(r: ChromeIn) {
   const toNotes = () => setDialog(d => (notesOf(d) ? null : { note: '' }))
   const toAi = () => setDialog(d => (d === 'ai' ? null : 'ai'))
   const AI_TIP = 'AI: ask Laki to start, check and steer your agents'
+  // Bots (Labs, with Laki AI on): after AI; its dot: one asks you or said something you haven't read
+  const botsHere = botsOn(settings)
+  const toBots = () => setDialog(d => (botsOf(d) ? null : { bots: '' }))
+  const botsAsk = (view?.bots ?? []).filter(b => b.state === 'asks').length
+  const botsMark = botsHere && (botsAsk || view?.bots?.some(b => b.unread)) ? <span className={`rail-dot${botsAsk ? ' bad' : ''}`} /> : undefined
+  const BOTS_TIP = `Bots: your assistants${botsAsk ? ` · ${botsAsk} ${botsAsk === 1 ? 'asks' : 'ask'} you` : ''}`
   const toSettings = () => setDialog(d => (settingsOf(d) ? null : 'settings'))
   const BOARD_TIP = 'Board: every workspace by where it is, and to-dos'
   const achHidden = achKept.hidden ?? []
@@ -316,8 +322,8 @@ export function chromeOf(r: ChromeIn) {
   // the tab bar's ⋯: One next step first; on a phone, the top bar's extensions too (no room for their strip), each as
   // its button's click
   const wsMore = (extra: MenuItem[] = []): MenuItem[] => [...(ws ? stepItem(ws) : []), ...extra, ...(narrow && ws?.kind === 'worktree' && !(stepsOn && stepOf(ws)?.id === 'ship') ? [{ label: 'Ship: commit, push, open a PR', icon: 'ship', run: () => setDialog('ship') } as MenuItem] : []), ...(tops => (narrow && tops.length ? [...wsActions, { head: 'Extensions' }, ...tops.map(w => ({ label: w.name, sub: w.label ?? w.badge, run: () => extClick(w, widgetApi) }))] : wsActions))(ownWidgets.filter(w => w.on && placesOf(w).includes('top')))]
-  const onPage = schedulesFor !== undefined || dialog === 'board' || dialog === 'achievements' || (dialog === 'calendar' && calOn) || (dialog === 'desk' && deskOn) || (notesOn && !!notesOf(dialog)) || (todosOn && dialog === 'todos') || (dialog === 'bird' && settings.birdView !== false) || dialog === 'ai' || !!specsOf(dialog) || !!flowsOf(dialog) || settingsOf(dialog) // the rail's lit button: the page over the main area, else the list's kind
-  const listOff = rail && sideOpen && (schedulesFor !== undefined || dialog === 'board' || (calOn && dialog === 'calendar') || (deskOn && dialog === 'desk') || (notesOn && !!notesOf(dialog)) || (todosOn && dialog === 'todos') || dialog === 'ai' || (specsOn && !!specsOf(dialog)) || (flowsOn && !!flowsOf(dialog))) // the rail's Schedule and Board: a page over all but the rail
+  const onPage = schedulesFor !== undefined || dialog === 'board' || dialog === 'achievements' || (dialog === 'calendar' && calOn) || (dialog === 'desk' && deskOn) || (notesOn && !!notesOf(dialog)) || (todosOn && dialog === 'todos') || (dialog === 'bird' && settings.birdView !== false) || dialog === 'ai' || (botsHere && !!botsOf(dialog)) || !!specsOf(dialog) || !!flowsOf(dialog) || settingsOf(dialog) // the rail's lit button: the page over the main area, else the list's kind
+  const listOff = rail && sideOpen && (schedulesFor !== undefined || dialog === 'board' || (calOn && dialog === 'calendar') || (deskOn && dialog === 'desk') || (notesOn && !!notesOf(dialog)) || (todosOn && dialog === 'todos') || dialog === 'ai' || (botsHere && !!botsOf(dialog)) || (specsOn && !!specsOf(dialog)) || (flowsOn && !!flowsOf(dialog))) // the rail's Schedule and Board: a page over all but the rail
   // the list as a strip: a name each, written down it (no filter, a page over it or a phone: the list)
   const strip = rail && sideOpen && !listOff && !find && railKind !== 'projects' ? strips[railKind] : undefined
   const stripMenu = (at: 'left' | 'right'): MenuItem[] => [
@@ -367,11 +373,12 @@ export function chromeOf(r: ChromeIn) {
     ...(todosOn ? [{ key: 'todos', icon: 'listChecks' as const, label: 'To-dos', on: dialog === 'todos', tip: 'To-dos: your checklist', run: toTodos }] : []),
     ...(calOn ? [{ key: 'calendar', icon: 'calendar' as const, label: 'Calendar', on: dialog === 'calendar', tip: `Calendar: scheduled tasks and reminders${calSoon ? ` · ${calSoon} rang` : ''}`, run: toCal, n: calSoon }] : []),
     ...RAIL.slice(1).filter(([k]) => railOf(k) === k).map(kind => ({ key: kind[0], kind })),
+    ...(botsHere ? [{ key: 'bots', icon: 'robot' as const, label: 'Bots', on: !!botsOf(dialog), tip: BOTS_TIP, run: toBots, mark: botsMark, n: botsAsk }] : []),
   ]
   // the user's order and the ones they put into More (Settings › Appearance › Rail), then the ones that don't fit
   const railHide = settings.railHide ?? []
   // D7: a phone at answer only: the pages whose work it may do (the Board's and the Calendar's reminders, Laki AI)
-  const railOk = (x: { key: string }) => view.remote?.level !== 'answer' || ['board', 'calendar', 'ai'].includes(x.key)
+  const railOk = (x: { key: string }) => view.remote?.level !== 'answer' || ['board', 'calendar', 'ai', 'bots'].includes(x.key)
   const railShown = railSorted(railPages.filter(railOk), settings.railOrder).filter(x => !railHide.includes(x.key))
   const over = (o => (o.length > 1 ? o : []))(railWords && railShown.length + 1 > RAIL_FIT ? RAIL_MORE.filter(k => railShown.some(x => x.key === k)).slice(0, railShown.length + 1 - (RAIL_FIT - 1)) : []) // one alone: More would save no room
   const railKept = railShown.filter(x => !over.includes(x.key))
@@ -455,6 +462,7 @@ export function chromeOf(r: ChromeIn) {
               {specsOn && <IconButton icon="spec" title={SPECS_TIP} label={words ? 'Specs' : undefined} on={!!specsOf(dialog)} onClick={toSpecs} />}
               {flowsOn && <IconButton icon="flow" title={FLOWS_TIP} label={words ? 'Workflows' : undefined} on={!!flowsOf(dialog)} className={flowsAsk ? 'dot' : ''} onClick={toFlows} />}
               {aiOn(settings) && !bar && <IconButton icon="ai" title={AI_TIP} label={words ? 'AI' : undefined} on={dialog === 'ai'} onClick={toAi} />}
+              {botsHere && <IconButton icon="robot" title={BOTS_TIP} label={words ? 'Bots' : undefined} on={!!botsOf(dialog)} className={botsMark ? 'dot' : ''} onClick={toBots} />}
             </>
           )}
           {/* Video, Meme and Timer under ⋯ (each still off in Settings › Appearance); one in use shows as its own button */}

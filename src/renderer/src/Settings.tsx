@@ -310,6 +310,7 @@ export type AppSettings = Paint & {
   newWindow?: boolean // Labs: File › New Window (main's moreWin); off unless true
   briefs?: boolean // Labs: Brief (briefs.tsx, Brief.tsx); off unless true
   desktops?: boolean // Labs: Desktops (desktops.tsx); off unless true
+  bots?: boolean // Labs: Bots (Bots.tsx); off unless true, and Laki AI on
   fun?: boolean // the sidebar foot's smiley, Meme (unset: on)
   videoButton?: boolean // the foot's YouTube button (unset: on)
   timerButton?: boolean // the foot's timers button (unset: on)
@@ -1956,6 +1957,9 @@ export function SettingsPage(p: {
                 </Switch>
                 <Switch className="switch-row" on={s.newWindow === true} onChange={v => set({ newWindow: v })}>
                   <Says title="New Window" hint="File › New Window (⌥⌘N): another window on the same projects, each with its own selection. Notifications, the Dock's count and links stay the first window's" />
+                </Switch>
+                <Switch className="switch-row" on={s.bots === true} onChange={v => set({ bots: v })}>
+                  <Says title="Bots" hint={`Named assistants you give tasks to: each starts workspaces, messages their agents and follows the work. Shows the rail's Bots${aiOn(s) ? '' : '. Needs Laki AI, which is off: Settings › AI'}`} />
                 </Switch>
                 <Switch className="switch-row" on={s.briefs === true} onChange={v => set({ briefs: v })}>
                   <Says title={`${BRIEF} in the tab bar`} hint="Send an agent a page instead of plain text: checklists, tables, pictures, diagrams. Kept in the workspace's storage folder" />

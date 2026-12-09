@@ -170,6 +170,7 @@ export function sideOf(app: AppBase & ReturnType<typeof menusOf>) {
   // ⌘J: the next tab that needs you (waiting first, then done unseen; the Dock's count), around
   // the Needs you list's cards: answered as main's notification actions do (answer refuses a menu that changed)
   const needsApi: NeedsApi = {
+    botOpen: id => setDialog({ bots: id }), // Bots (Labs): one that asks you
     unanswered: (id, o) => call('unanswered', { id, ...o }), // Needs you › Unanswered (unanswered.ts)
     flowOn: f => call('flowPause', { id: f.id, source: f.source, project: f.project, on: true }).catch(e => toast((e as Error).message)), // a paused workflow's card: on again, it leaves
     flowRun: f => setDialog({ workflows: '', ...(f.run ? { run: f.run } : { wf: { id: f.id, source: f.source, ...(f.project && { project: f.project }) } }) }),
@@ -864,7 +865,7 @@ export function Sidebar({ app }: { app: AppCtx }) {
         <ScrollEdge glass />
         {find && !found && <div className="empty-side muted">No workspace matches.</div>}
         {!find && (!rail || railKind === 'projects') && settings.needsList !== false && (
-          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
+          <NeedsList items={needsSorted(needing, staleMin).flatMap(t => (w => (w ? [{ t, w }] : []))(live.find(w => w.id === t.workspace)))} unanswered={(view.unanswered ?? []).flatMap(u => (w => (w ? [{ ...u, w }] : []))(live.find(w => w.id === u.ws)))} paused={view.pausedFlows} bots={view.bots?.filter(b => b.state === 'asks')} waiting={secretWaits(view)} gone={view.workspaces.filter(w => w.archived && w.csSoon)} shut={folded.includes('needs')} onFold={() => fold('needs')} api={needsApi} next={needNext?.id} staleAfter={staleMin} />
         )}
         {pins.length > 0 && (
           <div className="project pinned">

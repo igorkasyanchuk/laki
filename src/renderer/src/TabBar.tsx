@@ -339,7 +339,12 @@ export function TabBar({ app }: { app: AppCtx }) {
           <Icon name="agent" size={12} /> Created by <b>{by?.label ?? wsName(f)}</b>
         </button>
       ))(creatorOf(ws, view.tabs)))(live.find(x => x.id === ws.from))}
-      {ws && !narrow && !ws.from && ws.client && (
+      {ws && !narrow && !ws.from && ws.fromBot && (
+        <button type="button" className="nodrag created-by" data-tip={`A bot started this workspace (Bots): ${ws.fromBot.name} · a click opens its chat`} onClick={() => setDialog({ bots: ws.fromBot!.id })}>
+          <Icon name="robot" size={12} /> Created by <b>{ws.fromBot.name}</b>
+        </button>
+      )}
+      {ws && !narrow && !ws.from && !ws.fromBot && ws.client && (
         <span className="nodrag created-by" data-tip={`A trusted client started this workspace (laki client): ${ws.client}`}>
           <Icon name="agent" size={12} /> Created by <b>{ws.client}</b>
         </span>

@@ -45,6 +45,7 @@ import { STARTER_DROPPED } from './starterEnv.ts'
 import { pictureIn } from './picture.ts'
 import { clientName } from './clients.ts'
 import * as agentCliMod from './agentCli.ts'
+import { botsView } from './bots.ts'
 import { accountEnv, accountFor, accountIds, accountNamed, accounts, claudeVersion, effortsSaid, homeDir, loginCmd, modelNeedsView, modelRefused } from './accounts.ts'
 import { redact, transcriptOf } from './share.ts'
 import { diagRedact as redactDiag } from '../shared/secrets.ts'
@@ -1014,7 +1015,7 @@ export function view(): View {
     ...(n => n && { modelNeeds: n, claudeHas: claudeVersion() })(modelNeedsView()),
     ...(agentCliMod.outdated.length && { agentUpdates: agentCliMod.outdated }), // A9: a dot on Settings
     ...(state.backupLast && { backupLast: state.backupLast }), // #B2: Settings › General › Backup's last one
-    projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))), ...(state.desktops?.length && { desktops: state.desktops }), // Desktops (Labs)
+    projects: state.projects.filter(p => !p.archived).map(p => projectView(p, p.kind ? undefined : cfgOf(p.id))), ...(state.desktops?.length && { desktops: state.desktops }), ...(b => b && { bots: b })(botsView()), // Desktops, Bots (Labs)
     ...(shelved.size && {
       archivedProjects: state.projects.filter(p => p.archived).map(p => ({
         id: p.id, name: p.name, path: p.path, ...(p.host && { host: p.host }), archived: p.archived!,

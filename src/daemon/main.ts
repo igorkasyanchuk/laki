@@ -70,6 +70,7 @@ import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
 import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
+import * as botsMod from './bots.ts'
 import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
@@ -302,6 +303,11 @@ const api = {
   briefFile: (p: In<typeof briefsMod.briefFile>) => briefsMod.briefFile({ ws: p?.ws, id: p?.id, path: p?.path }),
   briefRm: (p: In<typeof briefsMod.briefRm>) => briefsMod.briefRm({ ws: p?.ws, id: p?.id }),
   devCapture: (p: { target?: unknown; state?: unknown; from?: unknown }) => devCapture(p), // laki dev capture: a screen fixture (from source only; devCapture.ts)
+  botAdd: (p: In<typeof botsMod.botAdd>) => botsMod.botAdd({ name: p?.name, about: p?.about, icon: p?.icon, color: p?.color, projects: p?.projects }), // Bots (Labs; bots.ts)
+  botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
+  botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
+  botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean }, c) => aiAsk({ chat: botsMod.botChat(botsMod.findBot(p?.id).id), text: p?.text, images: p?.images, queue: p?.queue }, aiRpcOf(c)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
+  botStop: (p: { id?: string }) => aiStop({ chat: botsMod.botChat(botsMod.findBot(p?.id).id) }),
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
   desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),
   desktopRm: (p: In<typeof desktopsMod.desktopRm>) => desktopsMod.desktopRm({ id: p?.id, ...(p?.to !== undefined && { to: p.to }) }),
@@ -1942,6 +1948,11 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   let ran = false // its method began: a throw after is its error, before it a gate's refusal (toolDays.ts)
   try {
     if (sock) agentNo(method, params ?? {})
+    // a bot's tool call (tools.ts aiRpc's bot): kept to its projects, what it starts marked its own (bots.ts); an agent's
+    // or a client's bot is dropped (none of theirs to claim)
+    const bot = params && typeof params === 'object' && typeof params.bot === 'string' && !client && !core.agentCaller(params.from) ? (params.bot as string) : undefined
+    if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
+    if (bot) botsMod.botScope({ ...params, bot })
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")
     params = ticketNo(method, params)
     if (sock && method === 'hook') await hookWho(sock, params ?? {}, known, app)
@@ -1956,6 +1967,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
       ran = true
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
+      if (bot && (method === 'wsNew' || method === 'wsFan')) for (const w of [r].flat() as { id?: string }[]) botsMod.botMade(w, bot)
     } finally {
       running.splice(running.lastIndexOf(method), 1)
       left?.()

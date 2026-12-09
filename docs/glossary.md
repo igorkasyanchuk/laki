@@ -23,6 +23,7 @@ out of Help and Settings.
 | **Side panel** | the panel right of the panes (⌥⌘B): Info, Files, Changes, PR comments… | right panel, info panel |
 | **My Desk** | the page of extension tiles | the Desk |
 | **Spec** | requirements for an agent to implement: a project's (Specs & Brainstorms), or one written from an agent tab's Spec button and sent to it (Labs, the code's brief); not a Canvas | brief, prompt page |
+| **Bot** | a named assistant on Laki AI you give tasks to, with its own chat, projects and spend a day (Labs) | agent (that's a tab's CLI), assistant |
 | **Desktop** | a named set of projects (Personal, Work), switched from the sidebar's top (Labs); not My Desk | space, profile |
 | **Collision radar** | where two worktrees (or the base) change the same lines; *Check overlaps* opens it | Overlaps (as a title) |
 | **Inbox** | the panel the menu bar icon's click opens (Menu bar click: Inbox) | popover, tray panel |

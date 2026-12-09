@@ -11,7 +11,7 @@ import { type PalKind, paletteGroups, fuzzy, PAL_RECENT, needsSorted, prNo, rowF
 import { Glyph, rollup } from './Glyph'
 import { copyDiagnostics, Modal } from './panels'
 import { type Action, wsName } from './appCtx'
-import { aiOn, HOME_ACCOUNT, AGENT_NAMES, type View } from '../../shared/types'
+import { aiOn, botsOn, HOME_ACCOUNT, AGENT_NAMES, type View } from '../../shared/types'
 const LAB_PAGES = [['calendar', 'Calendar', 'calendar'], ['todoList', 'To-dos', 'listChecks'], ['specs', 'Specs & Brainstorms', 'spec']] as const
 import { cmdMap, keyShow } from '../../shared/keys'
 import { opLeft, opWords, reviewQueue } from '../../shared/nextStep'
@@ -299,6 +299,11 @@ export function paletteItems(app: AppCtx): PaletteItem[] {
   for (const [k, label, icon] of LAB_PAGES) if (settings[k] === false) a({ label: `Turn on ${label} (Labs)`, icon, hint: 'Settings › General › Pages', run: () => void call('settingsSet', { [k]: true }).catch(() => {}) })
   for (const [k, label, icon] of [['workflows', 'Workflows', 'flow'], ['desk', 'My Desk', 'desk'], ['notes', 'Notes', 'note']] as const) if (settings[k] === false) a({ label: `Turn on ${label}`, icon, hint: 'Settings › General › Pages', run: () => void call('settingsSet', { [k]: true }).catch(() => {}) }) // core, not Labs: still found here once off
   if (aiOn(settings)) a({ id: 'ai', label: 'Laki AI: ask Laki to work your agents, and what it cost', icon: 'ai', run: () => setDialog('ai') })
+  if (botsOn(settings)) {
+    a({ label: 'Bots: your assistants', icon: 'robot', run: () => setDialog({ bots: '' }) })
+    a({ label: 'New bot…', icon: 'plus', run: () => setDialog({ bots: 'new' }) })
+    for (const b of view?.bots ?? []) a({ label: `Bot: ${b.name}`, icon: 'robot', hint: b.state === 'asks' ? 'asks you' : b.state === 'working' ? 'working' : undefined, run: () => setDialog({ bots: b.id }) })
+  }
   a({ label: "Release notes: what's new in Laki", icon: 'file', run: () => setDialog({ section: 'notes' }) })
   for (const w of view?.widgets ?? []) if (w.on && w.full && (!w.project || w.project === ws?.project)) a({ label: `Extension: ${w.name}`, icon: 'panel', run: () => setDialog({ widget: w.id }) })
   a({ id: 'extensions', label: 'Extensions (plugins): settings, reload, delete', icon: 'panel', run: () => setDialog({ section: 'widgets' }) })

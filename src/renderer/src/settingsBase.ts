@@ -3,7 +3,7 @@
 import { smoothMs } from './text'
 import type { FontWeight } from '@xterm/xterm'
 import { SECTIONS } from '../../shared/settingsMap'
-import { aiOn, type Design, flowsOn, specsOn } from '../../shared/types'
+import { aiOn, botsOn, type Design, flowsOn, specsOn } from '../../shared/types'
 import type { AppSettings } from './Settings'
 import type { IconName } from './ui'
 
@@ -83,7 +83,7 @@ export const isSection = (id: string) => SECTIONS.some(x => x.id === id)
 
 // the rail's buttons after Projects (Settings › Appearance › Rail, Slack's way: which show, in what order; the rest
 // go into its ⋯ More): key, words, icon; when: what has it there at all. AI stays at the rail's foot
-export type RailHas = { specs?: boolean; workflows?: boolean; desk?: boolean; notes?: boolean; todoList?: boolean; calendar?: boolean; railShells?: boolean; railBrowsers?: boolean; ai?: { on?: boolean } }
+export type RailHas = { specs?: boolean; workflows?: boolean; desk?: boolean; notes?: boolean; todoList?: boolean; calendar?: boolean; railShells?: boolean; railBrowsers?: boolean; ai?: { on?: boolean }; bots?: boolean }
 export const RAIL_ITEMS: { key: string; label: string; icon: IconName; when?: (s: RailHas) => boolean }[] = [
   { key: 'board', label: 'Board', icon: 'board' },
   { key: 'schedules', label: 'Schedule', icon: 'clock' },
@@ -96,6 +96,7 @@ export const RAIL_ITEMS: { key: string; label: string; icon: IconName; when?: (s
   { key: 'shells', label: 'Terminal', icon: 'terminal', when: s => s.railShells !== false },
   { key: 'browsers', label: 'Browser', icon: 'globe', when: s => s.railBrowsers !== false },
   { key: 'ai', label: 'AI', icon: 'ai', when: s => aiOn(s) },
+  { key: 'bots', label: 'Bots', icon: 'robot', when: s => botsOn(s) }, // Labs: a rail page like the others, after AI's place
 ]
 // in the order set (one not in it, a page turned on since: after them, in RAIL_ITEMS' order)
 export const railSorted = <T extends { key: string }>(xs: T[], order: string[] = []) => {

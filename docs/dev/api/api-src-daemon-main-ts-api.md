@@ -68,3 +68,9 @@ agents call* (SettingsAgents.tsx `AgentCalls`). Tested in `test/tool-days.test.t
   `scheduleTick`, `pendingTick`, `widgetTick` run now. MainArea.tsx's banner: *Turn on without* and the name, per
   suspect, *Turn everything on* (Laki's window only: over remote access it says to turn it on from the Mac). Tested in
   `test/safe.test.ts`.
+- Bots (Labs, API 301; `docs/dev/ai-and-notes/bots.md`): `botAdd { name, about?, icon?, color?, projects? }`,
+  `botSet { id, … }` (all or nothing), `botRm { id }` (its folder to the Trash), `botAsk { id, text, images?, queue? }`
+  (Laki AI's `aiAsk` on its chat `bot:<id>`), `botStop { id }`: the user's alone (an agent, a trusted client, Telegram:
+  refused; a phone: `botAsk`, `botStop` at answer). A tool call's `bot` (`shared/tools.ts`, a bot's chat) is taken off
+  before the handler: an agent's or a client's dropped, else `bots.ts` `botScope` keeps it to the bot's projects, and
+  a workspace its `wsNew` or `wsFan` makes gets `fromBot`. Tested in `test/bots.test.ts`.

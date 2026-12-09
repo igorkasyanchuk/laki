@@ -13,6 +13,7 @@ export type Link =
   | { to: 'watch' }
   | { to: 'achievements' }
   | { to: 'ai' }
+  | { to: 'bots'; id?: string } // laki://bots[/<id>]: Bots, on that bot's chat (Labs)
   | { to: 'about' }
   | { to: 'onboard' }
   | { to: 'desk' }
@@ -63,6 +64,8 @@ export function parseLink(url: string): Link | null {
       return { to: 'achievements' }
     case 'ai':
       return { to: 'ai' }
+    case 'bots':
+      return { to: 'bots', ...(arg && { id: arg }) }
     case 'about':
       return { to: 'about' }
     case 'onboard':

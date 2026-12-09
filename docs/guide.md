@@ -2704,6 +2704,20 @@ Inbox, notifications, the Dock's count, ⌘K's search, Board, schedules and usag
 workspace of another desktop from any of them switches the window there. ⌘K: *Desktop: <name>*, *New desktop…*. Each
 window keeps its own desktop. Off, every project is listed again; the desktops are kept.
 
+### Bots
+
+Labs, off until Settings › General › Pages › *Bots* turns it on; it needs Laki AI (Settings › AI). A bot is a named
+assistant you give tasks to: it starts workspaces, messages their agents and follows the work, through Laki AI's tools.
+The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://bots/<id>`) lists them: each one's icon,
+name, last words, *working* or *asks you*, and a dot for what you haven't read. *+ New bot* starts from a Maintainer, a
+Reviewer or a Release helper, or from nothing. A bot's **Chat** is a Laki AI chat of its own: your task, its tool calls,
+its answers and questions, Stop. Its **Settings**: name, icon, color, *About* (who it is and how it works, in its every
+prompt), *Runs with* (Settings › AI's backend or another, a model, an effort), *Projects* (ticked: it acts only there;
+none: every project), *Spend a day* (in dollars: past it, asks wait until tomorrow), *Memory* (what it keeps in mind), On,
+and *Delete bot…* (its chat goes to the Trash; the workspaces it started stay). A workspace a bot started says
+*created by <bot>* in its Info, a click to its chat. A bot's question shows in Needs you and as a notification. Agents
+can't make, change or ask a bot. Off, the rail's Bots goes and every ask is refused; the bots are kept.
+
 ### Notes
 
 The rail's Notes (⌘K too; Settings › General › *Pages* turns it off) opens your notes: one list for every

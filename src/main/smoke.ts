@@ -3,6 +3,8 @@
 import { app, BrowserWindow, clipboard, session, webContents } from 'electron'
 import { card, floater, floats, pinGo, pinned, setFront, talk, talkW } from './floater.ts'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
 import { rpc } from '../shared/conn.ts'
@@ -58,6 +60,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let briefTab = '' // Brief's flow: its claude tab
   let briefName = ''
   let quizTab = ''
+  let botAi: Server | undefined // Bots' flow: a fake OpenAI-compatible server on this Mac (Your endpoint), its one answer
   let schedId = '' // a task that runs in checkout-flow: its tab's pill // several questions' (the fake claude's quizzes)
   const fakeLog = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(process.env.HOME ?? '', 'fake.log'))
   const ws: Record<string, View['workspaces'][number]> = {}
@@ -674,6 +677,21 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await answer('Delete')
     }, async () => (await rpc<{ list: unknown[] }>('briefList', { ws: (await named('checkout-flow')).id })).list.length === 0],
     ['brief-off', async () => (await rpc('tabClose', { id: briefTab }), await rpc('settingsSet', { briefs: false })), async () => !(await has('.tb-brief'))],
+    // Bots (Labs): the rail's Bots on an empty list: New bot; a starter fills it in, made: its row and its chat's hello;
+    // its Settings' Delete bot… after its confirm; off: the rail's button and the page go
+    ['bots', async () => (await rpc('settingsSet', { bots: true }), await waitFor(() => has('[data-rail="bots"]'), "the rail's Bots"), await click('[data-rail="bots"]')()), () => hasText('.bots-page h2', 'New bot')],
+    ['bot-new', async () => (await clickText('.bot-starter', 'Reviewer'), await waitFor(() => js<boolean>("document.querySelector('.bot-form input')?.value === 'Reviewer'"), 'the starter filled in'), await clickText('.bot-form button', 'Make the bot')), async () => (await hasText('.bot-row', 'Reviewer')) && hasText('.ai-hello h2', 'Give Reviewer a task')],
+    ['bot-chat', async () => {
+      botAi = createServer((q, r) => void q.resume().on('end', () => r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'fake', choices: [{ message: { content: 'On it: one workspace in shop.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }))))
+      await new Promise<void>(ok => botAi!.listen(0, '127.0.0.1', ok))
+      await rpc('settingsSet', { aiEndpoint: { url: `http://127.0.0.1:${(botAi.address() as AddressInfo).port}/v1`, model: 'fake' } })
+      await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, backend: 'endpoint' })
+      await js(`(e => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(e, 'Look at the open PRs'); e.dispatchEvent(new Event('input', { bubbles: true })) })(document.querySelector('.ai-composer textarea'))`)
+      await waitFor(() => js<boolean>("document.querySelector('.ai-send')?.disabled === false"), 'its Send on')
+      await click('.ai-send')()
+    }, async () => (await hasText('.ai-thread', 'Look at the open PRs')) && hasText('.ai-thread', 'On it: one workspace in shop.')],
+    ['bot-rm', async () => (botAi?.close(), await clickText('.ai-bar [role=tab]', 'Settings'), await waitFor(() => hasText('.bot-form button', 'Delete bot'), 'Delete bot…'), await clickText('.bot-form button', 'Delete bot'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
+    ['bots-off', async () => (await click('[data-rail="bots"]')(), await rpc('settingsSet', { bots: false })), async () => !(await has('[data-rail="bots"]')) && !(await has('.bots-page'))],
     // several questions at once on Needs you's card: where you are and the count, Skip (the first passed: 1 skipped,
     // its Change), Change back to it; its tab closed after
     ['ask-steps', async () => {

@@ -74,6 +74,7 @@ export type WsInfo = {
   from?: { id: string; name: string; tab?: { id: string; label: string } } // the workspace whose agent started it; tab: that agent's (creatorOf), while open
   started?: { id: string; name: string }[] // the ones its agents started
   client?: string // T1: the trusted client that started it (laki client)
+  fromBot?: { id: string; name: string } // Bots: the bot that started it
   copied?: { behind: string[]; diverged: string[] } // copied.ts: copied files (.env…) the checkout changed since
 }
 export type AutoKey = 'autoFix' | 'autoReview' | 'autoMerge' | 'autoLand'
@@ -690,7 +691,14 @@ export function InfoTab(p: {
             </Row>
           ))}
           {w.created ? <Row k="created" tip={new Date(w.created).toLocaleString()}>{ago(w.created)}</Row> : null}
-          {!w.from && w.client && <Row k="created by" tip="A trusted client (an app outside Laki: laki client) started this one">{w.client}</Row>}
+          {!w.from && w.fromBot && (
+            <Row k="created by" tip="A bot started this one (Bots): a click opens its chat">
+              <a href="#" onClick={e => (e.preventDefault(), p.onOpen(`laki://bots/${encodeURIComponent(w.fromBot!.id)}`))}>
+                {w.fromBot.name}
+              </a>
+            </Row>
+          )}
+          {!w.from && !w.fromBot && w.client && <Row k="created by" tip="A trusted client (an app outside Laki: laki client) started this one">{w.client}</Row>}
           {w.from && (
             <Row k="created by" tip={`Its agent started this one: ${w.from.tab ? `${w.from.tab.label} in ` : ''}${w.from.name}`}>
               <a href="#" onClick={e => (e.preventDefault(), w.from!.tab && p.onTab ? p.onTab(w.from!.id, w.from!.tab.id) : p.onWs?.(w.from!.id))}>

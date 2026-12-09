@@ -185,6 +185,15 @@ Only the Mac calls Telegram (one long poll to `api.telegram.org`); no port opens
   the bot; it doesn't make them the paired user, so they can't answer an ask or start anything in Laki. If it leaks,
   revoke it in @BotFather and connect the new one.
 
+### Bots
+
+A bot (Labs) is a Laki AI chat with a name: it has Laki AI's tools and acts with them unattended once you give it a
+task. Its *Projects* keep what it acts on there: a call that names a project, workspace or tab outside them is refused
+by the daemon, not the prompt. What it reads (the state, lists) isn't cut down. Only you make, change, ask or delete
+a bot (no agent, trusted client or Telegram; from a phone at the AI page's level). Its *Spend a day* stops its asks once
+reached; codex exec reports no cost, so it isn't counted there. The CLI backends run in its own folder
+(`<data>/bots/<id>`, 0700), not a project's.
+
 ### Auto-answer rules
 
 A project's auto-answer rules (Settings › the project, or *Always allow in this project* on an ask's card) answer a

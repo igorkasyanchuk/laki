@@ -6,14 +6,15 @@ import { BRIEF } from '../../shared/brief'
 import { ToolbarSheet } from './ToolbarSheet'
 import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
-import { type AppCtx, backWord, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
+import { type AppCtx, backWord, botsOf, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
 import { briefsHere, useBriefs } from './briefs'
 import { useDesktopSync } from './desktops'
 import type { AccountsApi, SkillInfo } from './Settings'
 import { FONT_SIZE } from './settingsBase'
 import { api, bridge, openExternal } from './api'
+import { useBotAsks } from './botAsks'
 import type { OwnWork } from '../../shared/types'
-import { type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
+import { type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
 import { type AgentUsage, UsagePage, type UsageAi, type UsageDay } from './Usage'
 import type { ScoreDay } from '../../shared/scores'
 import { ask, type MenuItem, Icon } from './ui'
@@ -72,6 +73,7 @@ export const PRELOAD = {
   help: () => import('./Help'),
   project: () => import('./Project'),
   ai: () => import('./Ai'),
+  bots: () => import('./Bots'),
   board: () => import('./Board'),
   schedules: () => import('./Schedules'),
   watch: () => import('./Watch'),
@@ -92,6 +94,7 @@ const UiKitPage = lazyPage(() => PRELOAD.uikit().then(m => m.UiKitPage), 'UI kit
 const HelpPage = lazyPage(() => PRELOAD.help().then(m => m.HelpPage), 'Help')
 const ProjectPage = lazyPage(() => PRELOAD.project().then(m => m.ProjectPage), 'Project')
 const AiPage = lazyPage(() => PRELOAD.ai().then(m => m.AiPage), 'Laki AI')
+const BotsPage = lazyPage(() => PRELOAD.bots().then(m => m.BotsPage), 'Bots')
 const BoardPage = lazyPage(() => PRELOAD.board().then(m => m.BoardPage), 'Board')
 const SchedulesPage = lazyPage(() => PRELOAD.schedules().then(m => m.SchedulesPage), 'Scheduled')
 const WatchPage = lazyPage(() => PRELOAD.watch().then(m => m.WatchPage), 'Watch')
@@ -464,6 +467,7 @@ export function Pages({ app }: { app: AppCtx }) {
           }}
         />
       ))(view.projects.find(x => x.id === dialog.project && !x.kind))}
+      {(b => b && botsOn(settings) && <BotsPage at={b.bots} view={view} onClose={() => setDialog(null)} onPick={id => setDialog({ bots: id })} />)(botsOf(dialog))}
       {dialog === 'ai' && <AiPage settings={settings.ai ?? {}} workspaces={aiNames} onClose={() => setDialog(null)} onSettings={spot => setDialog({ section: 'ai', ...(spot && { spot }) })} onLater={text => setDialog({ sendLater: ws?.id ?? '', to: 'ai', text, back: 'ai' })} inserts={extInserts(hereCtx())} complete={completeOf(view, { project: extWs(ws)?.project })} />}
       {(o =>
         o &&
@@ -738,6 +742,7 @@ export function Dialogs({ app }: { app: AppCtx }) {
   const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
   useBriefs(ws?.id, dialog === 'palette' && briefsHere(view, ws)) // ⌘K's Briefs: <title>, read as it opens
   useDesktopSync(view, ws) // Desktops (Labs): a new project's desktop, the open workspace's followed
+  useBotAsks(view, id => setDialog({ bots: id })) // Bots (Labs): one that asks you, a notification
   // a chat search's hit: its tab in the Reader at that message; a closed tab's: its workspace, ⇧⌘T to reopen it
   const openHit = (h: ChatHit) => {
     if (!h.tab || !view.tabs.some(t => t.id === h.tab)) return void (setWsId(h.ws), toast(`${h.name} is closed: ⇧⌘T reopens it`))

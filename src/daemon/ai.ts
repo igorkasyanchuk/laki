@@ -38,6 +38,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
+import { botDir, botChatFile, botFact, botIdOf, botMay, botOf, botSpend, botSystem } from './bots.ts'
 
 const keyPath = join(dir, 'ai-key')
 const chatPath = join(dir, 'ai-chat.json')
@@ -130,8 +131,9 @@ const system = (t: Thread) => [lakiSystem(), userSystem(t)].filter(Boolean).join
 const lakiSystem = () => [SYSTEM, skilled() && SKILL].filter(Boolean).join('\n')
 const userSystem = (t: Thread) => {
   const own = String(state.settings?.ai?.context ?? '').trim().slice(0, CONTEXT_MAX)
-  const plan = t.id && !t.id.startsWith('widget:') && !AGENT_CHAT.test(t.id) ? planOfChat(t.id) : undefined
-  return [plan && aboutPlan(plan), t.about, own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n')
+  const bot = botOf(t.id) // a bot's chat: who it is (bots.ts), its About and memory
+  const plan = t.id && !bot && !t.id.startsWith('widget:') && !AGENT_CHAT.test(t.id) ? planOfChat(t.id) : undefined
+  return [bot && botSystem(bot), plan && aboutPlan(plan), t.about, own && `The user's own instructions for you (follow them, within the rules above):\n${own}`].filter(Boolean).join('\n')
 }
 // its README.md as it is at each ask (the user edits it as they talk), so a question that doesn't name it is still
 // about it; its files by name (laki_plan_read's file reads one)
@@ -400,7 +402,8 @@ function asking(chat?: string) {
   return thread(id)
 }
 function thread(id = ''): Thread {
-  const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : planOfChat(id).file // a spec's gone, or off: that says so, each time
+  if (id.startsWith('bot:') && !botOf(id)) throw new Error(`no bot ${id.slice(4)}`)
+  const file = !id ? chatPath : id.startsWith('widget:') ? widgetChatFile(id) : AGENT_CHAT.test(id) ? join(dir, `ai-agent-${id.slice(6)}.json`) : botIdOf(id) ? botChatFile(botIdOf(id)!) : planOfChat(id).file // a spec's gone, or off: that says so, each time
   const known = threads.get(id)
   if (known) return known
   const j = readJson<{ chat?: unknown; resume?: Thread['resume']; at?: unknown; ended?: number; queued?: unknown; sum?: Partial<Sum> }>(file) ?? {}
@@ -411,7 +414,7 @@ function thread(id = ''): Thread {
   for (const m of t.chat) if (m.ask?.perm && m.ask.picked === undefined) m.ask.picked = 'Not answered' // its agent ended with the daemon
   // a Yes to several the daemon ended in the middle of: the one under way, and the ones it never got to, say so
   for (const m of t.chat) if (m.ask?.picked !== undefined) for (const i of m.ask.act?.items ?? []) if (!i.said || i.said === '…') i.said = i.said ? 'not known: Laki quit meanwhile' : 'not done: Laki quit meanwhile'
-  if (id && !t.ended && t.chat.length && Date.now() - t.at > PLAN_CHAT_IDLE) t.ended = t.at + PLAN_CHAT_IDLE // ran out while the daemon wasn't looking
+  if (id && !botIdOf(id) && !t.ended && t.chat.length && Date.now() - t.at > PLAN_CHAT_IDLE) t.ended = t.at + PLAN_CHAT_IDLE // ran out while the daemon wasn't looking (a bot's never ends)
   threads.set(id, t)
   if (t.queue?.length) setImmediate(() => !busy.has(t.id) && drain(t)) // what you'd sent before a restart: it goes now
   return t
@@ -422,11 +425,12 @@ function changed(t: Thread) {
   t.chat = t.chat.slice(-KEEP)
   const queued = t.queue?.filter(q => q.rpc === aiHooks.local).map(({ text, images, context }) => ({ text, images, ...(context && { context }) }))
   try {
-    writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued?.length && { queued }) }), 0o600) // R7: whole or not at all
+    if (!botIdOf(t.id) || botOf(t.id)) writeAtomic(t.file, JSON.stringify({ chat: t.chat, resume: t.resume, at: t.at, ended: t.ended, ...(t.sum && { sum: t.sum }), ...(queued?.length && { queued }) }), 0o600) // R7: whole or not at all; a deleted bot's: its folder is in the Trash
   } catch {}
   const p = parts.get(t.id)
   if (p) p.sent = undefined // the windows clear their partial (aiPartial.ts partClear): the next one whole
   broadcast({ ev: 'ai', of: t.id, chat: t.chat, busy: busy.has(t.id), ended: t.ended, queue: queueOf(t), seenFrom: seenFrom(t) })
+  botFact(t.id, busy.has(t.id), t.chat) // a bot's: its state and last line in the view (bots.ts)
 }
 // A7: a streaming answer's text to the windows: its first event, every 50th and the first after its chat changed the
 // whole ({ seq, partial }), the rest what was added ({ seq, add }); seq goes up per chat for the daemon's life, so a
@@ -570,7 +574,7 @@ export function aiContinue(p: { chat?: string }) {
 // every 10 minutes (now: tests move the clock): a spec's or brainstorm's chat unused PLAN_CHAT_IDLE ends, its ask stopped
 export function aiTick(now = Date.now()) {
   for (const t of threads.values())
-    if (t.id && !t.ended && t.chat.length && now - t.at > PLAN_CHAT_IDLE) {
+    if (t.id && !botIdOf(t.id) && !t.ended && t.chat.length && now - t.at > PLAN_CHAT_IDLE) {
       const working = busy.has(t.id)
       if (working) busy.get(t.id)!()
       t.ended = now
@@ -596,7 +600,7 @@ export function aiState(p: { chat?: string } = {}) {
 
 type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number }
 // r: what the ask spent so far, kept when it fails too
-type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend }
+type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; model?: string; effort?: string } // model, effort: a bot's own (over Settings › AI's)
 // Telegram's asks' rpc (main.ts tgHooks: telegram.ts' act): such an ask, queued too, takes Settings › AI › From
 // Telegram's backend (types.ts tgBackend), not the Mac's
 export const tgRpcs = new WeakSet<Rpc>()
@@ -611,6 +615,8 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   const images = (p.images ?? []).filter(imageOk)
   if (!ask && !images.length) throw new Error('ask something')
   const t = thread(p.chat)
+  const bot = botOf(t.id)
+  if (bot) botMay(bot) // off, or past its spend a day: nothing goes, queued neither
   if (p.queue && busy.has(t.id)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
     t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc })
@@ -618,7 +624,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     return { queued: t.queue.length }
   }
   refuseBusy(t)
-  const backend = tgRpcs.has(rpc) ? tgBackend(state.settings) : (s.backend ?? 'openrouter')
+  const backend = tgRpcs.has(rpc) ? tgBackend(state.settings) : (bot?.backend ?? s.backend ?? 'openrouter')
   if (!backend) throw new Error(`Laki AI on ${s.backend} doesn't answer from Telegram: Settings › AI › From Telegram picks its backend`)
   if (backend === 'openrouter' && !hasKey()) throw new Error('no OpenRouter API key: Settings › AI')
   if (backend === 'endpoint') target(backend) // its URL and model set, before anything is said
@@ -637,10 +643,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   t.asked = false
   t.shots = undefined
   const t0 = Date.now()
-  const r: Run = { text: '', model: backend === 'endpoint' ? state.settings?.aiEndpoint?.model || backend : s.models?.[backend] || (backend === 'openrouter' ? AI_MODEL : backend), calls: 0, in: 0, out: 0 }
+  const r: Run = { text: '', model: bot?.model || (backend === 'endpoint' ? state.settings?.aiEndpoint?.model || backend : s.models?.[backend] || (backend === 'openrouter' ? AI_MODEL : backend)), calls: 0, in: 0, out: 0 }
   const where = typeof p.context === 'string' ? p.context.trim().slice(0, CONTEXT_MAX) : ''
-  const o: Opts = { backend, t, ask: where ? `${ask || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : ask, images, rpc, signal: ctl.signal, spawned: c => (child = c), r }
-  const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : t.id ? 'specs' : 'chat' }
+  const o: Opts = { backend, t, ask: where ? `${ask || 'See the image.'}\n\n[Where the user is in Laki as they ask this: ${where}]` : ask, images, rpc, signal: ctl.signal, spawned: c => (child = c), r, ...(bot && { model: bot.model, effort: bot.effort }) }
+  const call: AiCall = { at: t0, backend, model: r.model, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: ask.slice(0, 120), from: t.id.startsWith('widget:') ? 'extensions' : AGENT_CHAT.test(t.id) ? 'agents' : bot ? 'bots' : t.id ? 'specs' : 'chat' }
   try {
     await (backend === 'claude' ? claude(o) : backend === 'codex' ? codex(o) : openrouter(o)) // openrouter: Your endpoint's too
     call.ok = true
@@ -654,6 +660,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, tools: r.calls, ms: Date.now() - t0 })
     busy.delete(t.id)
+    botSpend(t.id, r.cost) // a bot's spend a day
     for (const p of perms.values()) if (p.chat === t.id) p.done(-1) // its agent is gone: nothing waits on them
     try {
       logCall(call)
@@ -861,7 +868,7 @@ const QUIET_MS = Number(process.env.LAKI_AI_QUIET_MS) || 120_000
 async function openrouter(o: Opts) {
   const s = state.settings?.ai ?? {}
   const at = target(o.backend) // OpenRouter, or Your endpoint (Telegram's may differ from the Mac's)
-  const model = at.model
+  const model = o.model || at.model
   const mark = at.or && cachesByMark(model)
   const list = toolsFor(o.rpc, o.t.id)
   const fns = list.map((t, i) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema }, ...(mark && i === list.length - 1 && { cache_control: EPHEMERAL }) }))
@@ -1390,10 +1397,11 @@ const sessionKey = (agent: AiBackend) => `${agent}:${presetOf(agent)?.name ?? ''
 
 // an agent's CLI, its JSON lines to `line`; it fails with the last of what it printed to stderr
 function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void) {
-  mkdirSync(home, { recursive: true })
+  const cwd = (id => (id ? botDir(id) : home))(botIdOf(o.t.id)) // a bot's: its own folder
+  mkdirSync(cwd, { recursive: true, mode: 0o700 })
   return new Promise<void>((resolve, reject) => {
     const env = { ...process.env, ...state.settings?.env, ...presetOf(cmd)?.env, ...((cmd === 'claude' || cmd === 'codex') && accountEnv(presetOf(cmd)?.account ?? accountUsed(cmd))), MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
-    const c = spawn(cmd, args, { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const c = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     o.spawned(c)
     own(c, `Laki AI · ${cmd}`, 'ai')
     let out = ''
@@ -1428,13 +1436,13 @@ const effortArgs = (backend: 'claude' | 'codex', own?: string) => {
 
 // claude -p: only Read (a screenshot: its folder added when there is one, it runs elsewhere) and the laki tools; stream-json shows each tool call as it happens
 async function claude(o: Opts) {
-  const model = state.settings?.ai?.models?.claude
+  const model = o.model || state.settings?.ai?.models?.claude
   const sk = sessionKey('claude')
   const resume = o.t.resume
   const prompt = o.images.length ? `${o.ask}\n\nImages (read them): ${o.images.join(' ')}` : o.ask
   const cfg = secretFile(JSON.stringify({ mcpServers: { laki: mcpServer(o.t.id, true) } }), 'json')
   const sys = sysArgs(system(o.t))
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', '--tools', 'Read', ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude'), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', '--tools', 'Read', ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
   const r = o.r
   let failed = ''
   try {
@@ -1465,7 +1473,7 @@ async function claude(o: Opts) {
 
 // codex exec, read-only, only the laki tools (a long wsNew: 5 minutes); resume goes on with its thread
 async function codex(o: Opts) {
-  const model = state.settings?.ai?.models?.codex
+  const model = o.model || state.settings?.ai?.models?.codex
   const sk = sessionKey('codex')
   const resume = o.t.resume
   const m = mcpServer(o.t.id)
@@ -1490,7 +1498,7 @@ async function codex(o: Opts) {
     '-c', `mcp_servers.laki.env=${env}`,
     '-c', 'mcp_servers.laki.tool_timeout_sec=300',
     ...(model ? ['-m', model] : []),
-    ...effortArgs('codex'),
+    ...effortArgs('codex', o.effort),
     ...o.images.flatMap(i => ['-i', i]),
     '--',
     o.ask || 'See the image.',

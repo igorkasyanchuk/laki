@@ -98,6 +98,12 @@ export const GATES: Record<string, Gate> = {
   blame: { who: 'from', agent: 'own', remote: 'answer', read: true },
   branchCard: { who: 'from', agent: { no: "keep a workspace's branch change or switch back (the user's, on its card)" }, remote: 'no' },
   branches: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  // Bots (Labs; bots.ts): the user's alone, never an agent's, a trusted client's or Telegram's; a phone at the AI page's level
+  botAdd: { who: 'from', agent: { no: "make a bot (Bots: the user's assistants)" }, remote: 'full' },
+  botAsk: { who: 'from', agent: { no: "give one of the user's bots a task" }, remote: 'answer' },
+  botRm: { who: 'from', agent: { no: "delete one of the user's bots" }, remote: 'full' },
+  botSet: { who: 'from', agent: { no: "change one of the user's bots" }, remote: 'full' },
+  botStop: { who: 'from', agent: { no: "stop one of the user's bots" }, remote: 'answer' },
   browse: { who: 'open', agent: 'ok', remote: 'full' },
   browseDone: { who: 'open', agent: 'ok', remote: 'full' },
   browserGateLog: { who: 'from', agent: { no: "read the agent browser's decisions (the user's, in Settings)" }, remote: 'no' },
@@ -546,7 +552,7 @@ export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projec
 // the user's (each a reason: what runs, as whom and where; what's kept or deleted; what reaches a model, the network or
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
-export const AGENT_SETTINGS_NO = new Set('buildClean wsTrashDays promptTyped chatKeepDays browserGate browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
+export const AGENT_SETTINGS_NO = new Set('bots buildClean wsTrashDays promptTyped chatKeepDays browserGate browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
 accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter webhook inHooks continueOnError bgHold coldHint outProxy allowHeadless longTurn costWarn cap dayCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
