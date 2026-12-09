@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.88.0 · Dec 9, 2026
 
 - Bots (Labs): named assistants that start workspaces for a task and follow them to the end. Settings › General › Pages
 - Spec (Labs): an agent ticks its Spec's checklist as it works (`laki spec done 2`), and the Spec button says how far along it is (2/3)
