@@ -722,5 +722,5 @@ test('laki send <ws> - and laki new --prompt -: the text from stdin; nothing on 
   assert.match(r.err, /nothing to start with: stdin is empty/)
   r = await rig.cliIn('x'.repeat((1 << 20) + 1), 'send', 'piped', '-')
   assert.equal(r.code, 1)
-  assert.match(r.err, /laki send … -: 1\.0 MB on stdin, 1 MB at most/)
+  assert.match(r.err, /laki send … -: 1,025 KB on stdin, 1 MB \(1,024 KB\) at most/)
 })

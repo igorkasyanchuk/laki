@@ -32,7 +32,11 @@ export function fillTemplate(template: string, summary: string): string {
 // after one blank line; a body that already says it (close, closes, closed, fix, fixes, fixed, resolve… #n) as it is
 export const closesSaid = (body: string, n: number) => new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?\\s+#${n}(?!\\d)`, 'i').test(body)
 export const withCloses = (body: string, n: number) => (closesSaid(body, n) ? body : `${body.trimEnd()}${body.trim() ? '\n\n' : ''}Closes #${n}`)
-export const withoutCloses = (body: string, n: number) => body.replace(new RegExp(`(\\n\\n)?Closes #${n}$`), '') // the sheet's tick off: the line it put there
+// the issue's repo is one of these remotes' (as git reads it, as set): host and whole path alike (a GitLab subgroup's
+// too), any case. ponytail: an SSH alias (git@github-work:o/r) isn't its host: no match, no Closes
+const remoteAt = (u: string) => (m => m && `${m[1]}/${m[2]}`.toLowerCase())(/^(?:[a-z][\w+.-]*:\/\/)?(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?[:/]\/?(.+?)(?:\.git)?\/?$/i.exec(u.trim()))
+export const issueOfRemote = (issueUrl: string, remotes: string[]) => (is => !!is && remotes.some(u => remoteAt(u) === `${is[1]}/${is[2]}`.toLowerCase()))(/^https?:\/\/([^/]+)\/(.+?)\/(?:-\/)?issues\/\d+\/?$/i.exec(issueUrl))
+export const withoutCloses = (body: string, n: number) => body.replace(new RegExp(`(\\n\\n)?^Closes #${n}[ \\t]*$`, 'm'), '') // the sheet's tick off: the line it put there, wherever it is now (Add what Laki checked goes after it)
 
 // commit trailers (a project's Commit trailers, .laki.json's trailers): Token: value lines, five at most; a value may
 // have {{…}} agent variables (types.ts AGENT_VARS, {{agent}}: its display name), filled as Ship commits

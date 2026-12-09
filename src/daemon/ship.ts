@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { CODEOWNERS_AT, codeowners, ownersOf } from '../shared/codeowners.ts'
 import { LOCKFILE } from '../shared/overlap.ts'
-import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, TRAILER, TRAILERS_MAX, withCloses, withTrailers } from '../shared/prTemplate.ts'
+import { fillTemplate as fillPrTemplate, MR_TEMPLATES, PR_TEMPLATES, TEMPLATE_MAX, issueOfRemote, TRAILER, TRAILERS_MAX, withCloses, withTrailers } from '../shared/prTemplate.ts'
 import { tabAgent } from '../shared/install.ts'
 import { PROOF_HEAD, proofMd } from '../shared/proof.ts'
 import { AGENT_NAMES, fillTemplate, type GateHeld, type PR, type SecretFound, type Tab, taskTitle, type Workspace } from '../shared/types.ts'
@@ -161,7 +161,8 @@ async function shipWords(ws: Workspace) {
     ? fillPrTemplate(template, [last && cut(last, 2500), first && `Task: ${cut(first, 1500)}`].filter(Boolean).join('\n\n'))
     : [first && `## Task\n\n${cut(first, 1500)}`, last && `## Summary\n\n${cut(last, 2500)}`].filter(Boolean).join('\n\n')
   const key = ticketOf(ws.id)?.key
-  const keyed = !!key && findProject(ws.project).config?.ticketTitle !== false && ![title, ws.branch ?? ''].some(s => s.toLowerCase().includes(key.toLowerCase()))
+  const has = key && new RegExp(`(^|[^a-z0-9])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`, 'i') // the key whole: ENG-41 isn't in eng-412-fix
+  const keyed = !!has && findProject(ws.project).config?.ticketTitle !== false && ![title, ws.branch ?? ''].some(s => has.test(s))
   return { title, pr: keyed ? `${key}: ${title}` : title, body, template: !!template }
 }
 
@@ -169,16 +170,15 @@ async function shipWords(ws: Workspace) {
 // else origin; GitHub's or GitLab's): its PR closes it when merged (prTemplate.ts withCloses). Another repo's: none, as
 // GitHub wants owner/repo#n there, yours to write. Both the remote's URL as git reads it (insteadOf) and as set
 async function closesOf(ws: Workspace) {
-  const is = ws.issue && /^https?:\/\/([^/]+)\/(.+?)\/(?:-\/)?issues\/\d+\/?$/i.exec(ws.issue.url)
-  if (!is) return
+  if (!ws.issue) return
   const picked = /^remote\.(.+)\.gh-resolved /m.exec(await git(ws, 'config', '--get-regexp', '^remote\\..*\\.gh-resolved$').catch(() => ''))?.[1] ?? 'origin'
   const urls = await Promise.all([git(ws, 'remote', 'get-url', picked).catch(() => ''), git(ws, 'config', '--get', `remote.${picked}.url`).catch(() => '')])
-  return urls.some(u => cs.repoOf(u)?.toLowerCase() === `${is[1]}/${is[2]}`.toLowerCase()) ? { number: ws.issue!.number, title: ws.issue!.title } : undefined
+  return issueOfRemote(ws.issue.url, urls) ? { number: ws.issue.number, title: ws.issue.title } : undefined
 }
 
 // the commit's trailers (prTemplate.ts withTrailers): the project's Commit trailers, else a trusted .laki.json's (its
 // odd lines left out), each value's {{…}} filled as an action's are ({{agent}}: the workspace's agent's name, Claude
-// Code…); one that fills to more than a line, out. They reach git inside $LAKI_MSG, never a shell line
+// Code…); one that fills to more than a line, or keeps a {{…}} with no value, out. They reach git inside $LAKI_MSG, never a shell line
 function trailersOf(ws: Workspace) {
   const own = findProject(ws.project).config?.trailers
   const lines = own ?? (l => (Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string').map(x => x.trim()).filter(x => TRAILER.test(x)).slice(0, TRAILERS_MAX) : []))(projectConfig(ws).trailers)
@@ -186,7 +186,7 @@ function trailersOf(ws: Workspace) {
   const tab = state.tabs.find(t => t.workspace === ws.id && t.kind === 'agent')
   const ag = tab && tabAgent(tab, presets())
   const vars = { ...wsVars(ws, tab), agent: ag ? AGENT_NAMES[ag] : undefined }
-  return lines.map(l => fillTemplate(l, vars)).filter(l => TRAILER.test(l))
+  return lines.map(l => fillTemplate(l, vars)).filter(l => TRAILER.test(l) && !/\{\{[^}]*\}\}/.test(l)) // a variable with no value here ({{agent}}: no agent tab; {{pr}}: none yet): the line out
 }
 
 // Ship's secret check: findSecrets over the lines the commit adds (HEAD to its tree), file by file; not a deleted file,

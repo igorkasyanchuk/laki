@@ -116,7 +116,7 @@ async function dashText(what: string, none: string) {
   const t = (await stdinText()).replace(/\n+$/, '')
   if (!t.trim()) throw new Error(none)
   const n = Buffer.byteLength(t)
-  if (n > TEXT_MAX) throw new Error(`${what} -: ${(n / TEXT_MAX).toFixed(1)} MB on stdin, 1 MB at most (put it in a file and send its path)`)
+  if (n > TEXT_MAX) throw new Error(`${what} -: ${Math.ceil(n / 1024).toLocaleString('en')} KB on stdin, 1 MB (1,024 KB) at most (put it in a file and send its path)`)
   return t
 }
 const out = (v: unknown, text?: string) => console.log(json || text === undefined ? JSON.stringify(v, null, 2) : text)

@@ -61,7 +61,12 @@ test("Update description: an unchanged diff offers nothing, a grown one does; a 
 })
 
 test('Closes #n: a workspace from an issue of its repo ships a body ending in it; --no-close, a body that says fixes #42 and another repo\'s issue add none', async t => {
-  const { closesSaid, withCloses, withoutCloses } = await import('../src/shared/prTemplate.ts')
+  const { closesSaid, issueOfRemote, withCloses, withoutCloses } = await import('../src/shared/prTemplate.ts')
+  assert.equal(withoutCloses(`${withCloses('Words', 42)}\n\n## Checked by Laki\n\nok`, 42), 'Words\n\n## Checked by Laki\n\nok', 'the line out with the proof after it')
+  assert.equal(withoutCloses('Closes #420', 42), 'Closes #420')
+  assert.ok(issueOfRemote('https://gitlab.com/acme/web/shop/-/issues/5', ['git@gitlab.com:acme/web/shop.git']), "a GitLab subgroup's")
+  assert.ok(issueOfRemote('https://github.com/O/R/issues/5', ['https://github.com/o/r', 'x']))
+  assert.ok(!issueOfRemote('https://github.com/o/r/issues/5', ['git@github.com:o/r2.git', '/tmp/remote.git']))
   assert.equal(withCloses('## Task\n\nFix it\n', 42), '## Task\n\nFix it\n\nCloses #42')
   assert.equal(withCloses('', 42), 'Closes #42')
   for (const said of ['Fixes #42', 'this resolved #42.', 'closes: #42', 'CLOSE #42']) assert.ok(closesSaid(said, 42), said)
@@ -107,10 +112,12 @@ test("the ticket's key in Ship's PR title: drafted, not when the branch has it, 
   await rig.rpc('projectSet', { id: p.id, config: { ticket } })
   const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'Fix the login' })
   const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'eng-412-fix' })
+  const c = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'eng-4120-x' }) // another key's branch
   assert.match(b.branch, /eng-412-fix/)
   await rig.rpc('wsSet', { id: b.id, name: 'Fix it' }) // its branch keeps the key
-  for (const w of [a, b]) await until(async () => (await rig.rpc('state')).workspaces.find((x: { id: string; ticket?: unknown }) => x.id === w.id && x.ticket), 'its ticket', 8000)
-  for (const w of [a, b]) writeFileSync(join(w.path, 'x.txt'), 'x\n')
+  for (const w of [a, b, c]) await until(async () => (await rig.rpc('state')).workspaces.find((x: { id: string; ticket?: unknown }) => x.id === w.id && x.ticket), 'its ticket', 8000)
+  for (const w of [a, b, c]) writeFileSync(join(w.path, 'x.txt'), 'x\n')
+  assert.equal((await rig.rpc('shipDraft', { ws: c.id })).title, 'ENG-412: eng-4120-x', 'ENG-412 whole, not in eng-4120')
   const da = await rig.rpc('shipDraft', { ws: a.id })
   assert.deepEqual([da.title, da.message], ['ENG-412: fix-the-login', 'fix-the-login'])
   assert.equal((await rig.rpc('shipDraft', { ws: b.id })).title, 'Fix it')
@@ -130,7 +137,7 @@ test("commit trailers: a project's lines end Ship's commit once, {{agent}} fille
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await assert.rejects(rig.rpc('projectSet', { id: p.id, config: { trailers: ['Signed off by Ana'] } }), /commit trailer "Signed off by Ana"\? one line, Token: value/)
   await assert.rejects(rig.rpc('projectSet', { id: p.id, config: { trailers: ['A: 1', 'B: 2', 'C: 3', 'D: 4', 'E: 5', 'F: 6'] } }), /5 at most/)
-  await rig.rpc('projectSet', { id: p.id, config: { trailers: [so, 'Co-Authored-By: {{agent}} <noreply@example.com>', ''] } })
+  await rig.rpc('projectSet', { id: p.id, config: { trailers: [so, 'Co-Authored-By: {{agent}} <noreply@example.com>', 'Refs: {{nope}}', ''] } }) // a variable with no value: that line out
   const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'tr' })
   const tab = await until(async () => (await rig.rpc('state')).tabs.find((x: { workspace: string; kind: string }) => x.workspace === ws.id && x.kind === 'agent'), 'its agent')
   const all = [so, 'Co-Authored-By: Claude Code <noreply@example.com>']
