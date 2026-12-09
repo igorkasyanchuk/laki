@@ -1679,6 +1679,7 @@ function agentNo(method: string, p: Params) {
     if (core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error("an agent can change files in its own workspace only (ask the user)")
     if (GIT_PATH.test(String(p.path ?? ''))) throw new Error("an agent can't change a workspace's .git through Laki")
   }
+  else if ((method === 'fileSave' || method === 'imageSave') && core.agentCaller(p.from) && p.ws !== undefined && p.ws !== core.agentCaller(p.from)) throw new Error("an agent can keep a file in its own workspace's folder only") // none: _global (laki new --image)
   else if (method === 'wsUpdate' && core.agentCaller(p.from) && core.findWs(String(p.ws ?? '')).id !== core.agentCaller(p.from)) throw new Error('an agent can update its own workspace only')
   else if (method === 'wsFork' && core.agentCaller(p.from) && (me => (ref => (ws => (hiddenNo(me, ws, ref), ws.id !== me))(core.findWs(ref)))(String(p.id ?? '')))(core.agentCaller(p.from)!)) throw new Error('an agent can fork its own workspace only')
   else if (method === 'prFix' && core.agentCaller(p.from) && !ownWs(core.agentCaller(p.from)!, core.findWs(String(p.ws ?? '')), String(p.ws ?? ''))) throw new Error("an agent can send its own workspace's PR fixes to its agent only (and a worker's it started)") // a prompt into another's agent

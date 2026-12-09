@@ -2,7 +2,7 @@
 // timers, the view's sends (remote access: api-remote.test.ts; workspaces and projects: api-workspaces.test.ts)
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join } from 'node:path'
@@ -437,6 +437,14 @@ test('files: any kind, its name kept (its last part, readable, never out of its 
   assert.equal(statSync(await c.call('fileSave', { name: 'big.bin', data: Buffer.alloc(25 << 20).toString('base64') })).size, 25 << 20)
   await assert.rejects(c.call('fileSave', { name: 'big.bin', data: Buffer.alloc((25 << 20) + 1).toString('base64') }), /a file up to 25 MB/)
   c.close()
+  // a folder's 200 MB (a sparse file here): no room until old ones go
+  const full = join(files, '_global', `${Date.now()}-full`)
+  mkdirSync(full)
+  writeFileSync(join(full, 'huge.bin'), '')
+  truncateSync(join(full, 'huge.bin'), 200 << 20)
+  await assert.rejects(rig.rpc('fileSave', { name: 'one.txt', data: b64('x') }), /no room: this workspace keeps 200 MB of pasted files at most/)
+  rmSync(full, { recursive: true })
+  await rig.rpc('fileSave', { name: 'one.txt', data: b64('x') })
 })
 
 test("daemon start: its starter's GIT_DIR, FORCE_COLOR and npm_* are left out (STARTER_ENV): a workspace's git is its own, a tab gets neither, doctor names them", async t => {

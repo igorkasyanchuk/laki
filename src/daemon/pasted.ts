@@ -3,7 +3,7 @@
 // (test/docs.test.ts CORE_MAX); core re-exports them. In core's cycle: nothing here reads another module's binding as it
 // loads (test/load-order.test.ts)
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { FILE_MAX, IMAGE_DAYS } from '../shared/types.ts'
 import { state } from './core.ts'
@@ -34,6 +34,25 @@ export function imagesTidy() {
   }
   for (const sub of ['images', 'files']) tidy(join(dir, sub), true)
 }
+// what one workspace's folder (or _global) may hold, pictures and files each: past it a save is refused until old ones
+// go (imagesTidy). Its files' sizes, one level down (a file's own folder)
+export const KEEP_MAX = 200 << 20
+function roomIn(d: string, add: number) {
+  let used = 0
+  const walk = (at: string, deep: boolean) => {
+    for (const f of (() => {
+      try {
+        return readdirSync(at, { withFileTypes: true })
+      } catch {
+        return []
+      }
+    })())
+      if (f.isDirectory()) deep && walk(join(at, f.name), false)
+      else if (f.isFile()) used += statSync(join(at, f.name), { throwIfNoEntry: false })?.size ?? 0
+  }
+  walk(d, true)
+  if (used + add > KEEP_MAX) throw new Error(`no room: this workspace keeps ${KEEP_MAX >> 20} MB of pasted files at most (older ones go after the days in Settings › AI)`)
+}
 export function imageSave(o: { data: string; ext?: string; ws?: string }) {
   const ext = ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(o.ext ?? '') ? o.ext : 'png'
   const buf = Buffer.from(o.data, 'base64')
@@ -41,6 +60,7 @@ export function imageSave(o: { data: string; ext?: string; ws?: string }) {
   const images = keepIn('images', o.ws)
   mkdirSync(images, { recursive: true, mode: 0o700 })
   imagesTidy()
+  roomIn(images, buf.length)
   const path = join(images, `${Date.now()}-${randomUUID().slice(0, 6)}.${ext}`)
   writeFileSync(path, buf)
   return path
@@ -59,6 +79,7 @@ export function fileSave(o: { name: string; data: string; ws?: string }) {
   const buf = typeof o?.data === 'string' ? Buffer.from(o.data, 'base64') : null
   if (!buf || buf.length > FILE_MAX) throw new Error('a file up to 25 MB')
   imagesTidy()
+  roomIn(keepIn('files', o.ws), buf.length)
   const at = join(keepIn('files', o.ws), `${Date.now()}-${randomUUID().slice(0, 6)}`)
   mkdirSync(at, { recursive: true, mode: 0o700 })
   const path = join(at, fileName(o.name))

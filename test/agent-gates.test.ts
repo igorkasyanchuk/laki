@@ -33,6 +33,12 @@ test("S2: an agent's rm asks the user; files and tabs are its own workspace's; n
   await rig.rpc('fileNew', { ws: one.id, path: 'notes.txt', from })
   assert.ok(existsSync(join(one.path, 'notes.txt')))
   await rig.rpc('fileNew', { ws: two.id, path: 'yours.txt' }) // yours: anywhere
+  // a pasted picture or file: kept in its own workspace's folder, or none (_global), never another's
+  const png = Buffer.from('png').toString('base64')
+  for (const m of ['imageSave', 'fileSave']) await assert.rejects(rig.rpc(m, { data: png, name: 'x.png', ws: two.id, from }), /its own workspace's folder only/, m)
+  assert.ok((await rig.rpc('imageSave', { data: png, ws: one.id, from })).includes(`/images/${one.id}/`))
+  assert.ok((await rig.rpc('fileSave', { data: png, name: 'x.png', from })).includes('/files/_global/'))
+  assert.ok((await rig.rpc('imageSave', { data: png, ws: two.id })).includes(`/images/${two.id}/`), 'you: any')
   // tabs, shares, a file by its default app
   await assert.rejects(rig.rpc('tabClose', { id: tab2, from }), /its own workspace only/)
   await assert.rejects(rig.rpc('shareStart', { tab: tab2, from }), /an agent can't share a tab's page/)

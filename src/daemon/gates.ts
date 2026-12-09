@@ -158,7 +158,7 @@ export const GATES: Record<string, Gate> = {
   failDismiss: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   fileNew: { who: 'from', agent: 'own', remote: 'full' },
   fileRead: { who: 'from', agent: 'own', remote: 'answer', read: true },
-  fileSave: { who: 'open', agent: 'ok', remote: 'full' },
+  fileSave: { who: 'from', agent: 'own', remote: 'full' }, // an agent's: its own workspace's folder, or none (_global)
   fileSearch: { who: 'from', agent: 'own', remote: 'answer', read: true },
   fileSearchAll: { who: 'from', agent: { no: "search every workspace's files (its own: fileSearch)" }, remote: 'answer', read: true },
   fileUndo: { who: 'from', agent: 'own', remote: 'full' },
@@ -208,7 +208,7 @@ export const GATES: Record<string, Gate> = {
   hunkRedo: { who: 'from', agent: 'own', remote: 'full' },
   hunkUndo: { who: 'from', agent: 'own', remote: 'full' },
   imageRead: { who: 'from', agent: { no: "read a picture anywhere on this Mac (the hover card's; its own files: fileRead)" }, remote: 'no' },
-  imageSave: { who: 'open', agent: 'ok', remote: 'answer' },
+  imageSave: { who: 'from', agent: 'own', remote: 'answer' }, // an agent's: its own workspace's folder, or none (_global)
   input: { who: 'from', agent: 'own', remote: 'full' },
   issueComment: { who: 'from', agent: { no: 'comment on an issue as you' }, remote: 'full' },
   issueList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
