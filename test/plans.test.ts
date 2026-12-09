@@ -85,6 +85,7 @@ test('specs and brainstorms: on unless turned off, folders outside the repo, the
   const res = await fetch(`${url}?key=${widgetKey}`)
   assert.equal(res.status, 200)
   assert.match(res.headers.get('content-security-policy')!, /^sandbox allow-scripts; default-src 'none'/)
+  assert.ok(!/https?:/.test(res.headers.get('content-security-policy')!), 'no origin on the web: no font from Google either')
   assert.match(await res.text(), /<p>cards<\/p>/)
   assert.equal((await fetch(`http://127.0.0.1:${port}/plan/${p.id}/brainstorm/${b.slug}/..%2f..%2fspecs%2fexport-as-csv%2fREADME.html?key=${widgetKey}`)).status, 404)
 

@@ -28,8 +28,8 @@ an agent's way to draw into the text: `DIAGRAM_IN_DOC`) out for a marker line, `
 diagram block and puts back every old block whose Markdown came back the same (`keyOf`: a drawing with its places and
 picture, an attachment, colors), so only what changed is new. `laki_plan_read` gives the doc's drawings as JSON
 (`diagrams`) to change one from. `planFileRm`: one file of it gone (the page's trash; an agent's asks: `rmAsk`). `inside` keeps paths in the folder, links followed. `GET /plan/<project>/<kind>/<slug>/<file>.html?key=<planGet's key>`
-(`planPage`): a prototype with a JS widget page's CSP (sandboxed, inline scripts and styles, Google Fonts, data:/https
-images; nothing out).
+(`planPage`): a prototype with a JS widget page's CSP (sandboxed, inline scripts and styles, data: images and fonts;
+nothing out, no web font: test/trust.test.ts).
 
 The renderer's `Specs.tsx` (`SpecsPage`, App's `lazy` import with its `SpecEditor.tsx`, `diagram.tsx` and `plans.css`:
 BlockNote, Mantine and React Flow load only as it opens; meanwhile App's `Waiting`, the page's frame, as for Workflows:

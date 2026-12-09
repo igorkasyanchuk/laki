@@ -14,7 +14,7 @@ export const BRAINSTORM_OUTPUT = `Explore the idea, don't build it. Write what y
 - mind-map.diagram.json: the idea as a mindmap: a topic node for it, a branch for each option, its main points as idea nodes under them;
 - when the question is what to do next: priorities.diagram.json (a matrix: every candidate an item in its quadrant) and roadmap.diagram.json (a roadmap: the items under Now, Next, Later);
 - <name>.diagram.json for each diagram that helps (a flow, a sequence, an architecture, states, a data model, a breakdown tree, screens, a wireframe): Laki draws and edits them, as in a spec. ${DIAGRAM_FORMAT}
-- prototype-<option>.html: one self-contained page per option (inline <style> and <script>, fonts from Google Fonts at most, no other requests), clickable where the interaction is the idea, with a short note on top: which option, what changes, what it takes; in the product's look (its colors, fonts and real names, not lorem ipsum);
+- prototype-<option>.html: one self-contained page per option (inline <style> and <script>, the system's fonts, no requests: the page can't load anything from the web), clickable where the interaction is the idea, with a short note on top: which option, what changes, what it takes; in the product's look (its colors, fonts and real names, not lorem ipsum);
 Ask the user when the direction depends on them.`
 
 // how to brainstorm with the user (the laki-specs skill's, Laki AI's brainstorm chats'): the method of obra/superpowers'

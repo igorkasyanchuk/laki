@@ -32,3 +32,9 @@ test('trust: every https host in src/ is on docs/trust.md', () => {
 test('trust: README, SECURITY.md and About link to it', () => {
   for (const [f, link] of [['README.md', '(docs/trust.md)'], ['SECURITY.md', '(docs/trust.md)'], ['src/renderer/src/panels.tsx', 'docs/trust.md']]) assert.ok(readFileSync(join(root, f), 'utf8').includes(link), `${f} links to docs/trust.md`)
 })
+
+// fonts are bundled (AGENTS.md): no page Laki serves loads one from a web font service, whatever it was asked to
+test('trust: no web font service in src/', () => {
+  const found = [...hostsIn(join(root, 'src'))].filter(([h]) => /^fonts\.(googleapis|gstatic)\.com$|(^|\.)typekit\.net$|^use\.fontawesome\.com$/.test(h))
+  assert.deepEqual(found, [])
+})

@@ -289,8 +289,8 @@ export function planRm(o: Ref) {
 }
 
 // GET /plan/<project>/<kind>/<slug>/<file>.html?key=…: a prototype's page in the app's sandboxed frame, with the CSP
-// a JS widget's page has (an origin of its own, inline scripts and styles, images as data:, fonts from Google's; no
-// requests out: not even an image, which would carry its URL's key): it never reaches the app, the daemon or the user's files
+// a JS widget's page has (an origin of its own, inline scripts and styles, images and fonts as data:, else the system's
+// fonts; no requests out: not even an image, which would carry its URL's key, nor a font from the web): it never reaches the app, the daemon or the user's files
 export function planPage(path: string, query: URLSearchParams): { code: number; headers: Record<string, string>; body: string } {
   const bad = (code: number, body: string) => ({ code, headers: { 'content-type': 'text/plain' }, body })
   const m = /^\/plan\/([\w.-]+)\/(spec|brainstorm)\/([\w-]+)\/(.+\.html?)$/.exec(path)
@@ -314,7 +314,7 @@ export function planPage(path: string, query: URLSearchParams): { code: number; 
     code: 200,
     headers: {
       'content-type': 'text/html; charset=utf-8',
-      'content-security-policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; img-src data:; font-src data: https://fonts.gstatic.com",
+      'content-security-policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:",
       'cache-control': 'no-store',
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
