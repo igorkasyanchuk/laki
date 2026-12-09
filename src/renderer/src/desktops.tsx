@@ -39,7 +39,7 @@ export function useDesktopSync(view: View | null, ws?: WorkspaceView | null) {
 type Call = (method: string, params: object) => Promise<unknown> // the app's: a failure toasted, then rejected
 const toasted = () => {}
 export const desktopNew = (call: Call) =>
-  void askText('New desktop', { text: 'A set of projects of its own (Personal, Work). New projects land on the one you are on.', placeholder: 'Work', ok: 'Create' }).then(n => void (n !== null && call('desktopAdd', { name: n }).then(d => desktopGo((d as Desktop).id), toasted)))
+  void askText('New desktop', { text: 'A set of projects of its own (Personal, Work). New projects land on the one you are on.', ok: 'Create' }).then(n => void (n !== null && call('desktopAdd', { name: n }).then(d => desktopGo((d as Desktop).id), toasted)))
 
 // the head button's menu (its icon: layers, the current one's name in its tip): each desktop (the current checked, its projects' count), then New, Rename, Delete
 export function desktopMenu(view: View, call: Call): MenuItem[] {
@@ -70,6 +70,6 @@ export const moveItems = (view: View, p: Project, call: Call): MenuItem[] => {
   return [
     ...others.map(d => ({ label: d.name, run: () => void moveTo(p, call, d.id).catch(toasted) })),
     ...(others.length ? [null] : []),
-    { label: 'New desktop…', icon: 'plus', tip: `A desktop of its own for ${p.name}`, run: () => void askText('New desktop', { text: `${p.name} moves to it.`, placeholder: 'Work', ok: 'Create' }).then(n => void (n !== null && call('desktopAdd', { name: n }).then(d => moveTo(p, call, (d as Desktop).id)).catch(toasted))) },
+    { label: 'New desktop…', icon: 'plus', tip: `A desktop of its own for ${p.name}`, run: () => void askText('New desktop', { text: `${p.name} moves to it.`, ok: 'Create' }).then(n => void (n !== null && call('desktopAdd', { name: n }).then(d => moveTo(p, call, (d as Desktop).id)).catch(toasted))) },
   ]
 }

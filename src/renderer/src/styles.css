@@ -88,7 +88,7 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-::placeholder { color: var(--muted); opacity: 1; } /* a hint, readable on every theme (the browser's grey isn't on some) */
+::placeholder { color: color-mix(in srgb, var(--muted) 80%, transparent); opacity: 1; } /* a hint, fainter than a typed value and than muted text, readable on every theme (the browser's grey isn't on some): --muted at 80%, test/contrast.test.ts' 3:1 floor */
 body { background: var(--app-bg, var(--bg)); color: var(--fg); font: var(--fs-3)/1.4 var(--ui-font); font-optical-sizing: auto; overflow: hidden; -webkit-font-smoothing: antialiased; } /* SF's (and a variable font's) optical sizes: tighter display cuts for titles, open text ones below */
 /* Settings › Appearance › Background image (themes.ts): the theme's background on the canvas, the picture over it under its
    veil (--bg-veil: how much of the theme covers it), blurred past its edges; everything else over it */
@@ -1004,7 +1004,6 @@ code.var { font: 0.92em var(--mono); color: var(--accent-ink); background: color
 /* { filter }'s box on top, foot items under a line at the bottom (their icon at the end) */
 .menu-filter { flex: none; margin: 1px 1px 6px; padding: var(--sp-4) var(--sp-5); background: color-mix(in srgb, var(--bg) 55%, transparent); border: 1px solid var(--line); border-radius: var(--r-l); color: var(--fg); font-size: var(--fs-3); outline: none; }
 .menu-filter:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-.menu-filter::placeholder { color: var(--muted); }
 .menu-none { padding: var(--sp-5) var(--sp-4); color: var(--muted); font-size: var(--fs-2); text-align: center; }
 .menu-foot { flex: none; margin: var(--mp) calc(0px - var(--mp)) calc(0px - var(--mp)); padding: var(--mp); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 22%, transparent); }
 .menu-item.foot { color: var(--muted); }

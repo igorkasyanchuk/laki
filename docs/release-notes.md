@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Placeholder text in fields is fainter, so it no longer looks like a value you typed; New desktop's name field starts empty
 - A project's Move to desktop shows with only one desktop too: its New desktop… makes one and moves the project there
 - Restart the daemon takes one click, no second click to confirm
 - Sidebar on the right (Settings › Layout): the rail and the sidebar move to the right edge and the side panel to the left, at once, nothing restarted
