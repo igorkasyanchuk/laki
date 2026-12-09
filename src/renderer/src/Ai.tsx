@@ -615,6 +615,16 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
   const answered = m.ask?.picked !== undefined
   const tick = (id: string, on: boolean) => setOff(s => (x => (on ? x.delete(id) : x.add(id), x))(new Set(s)))
   if (m.role === 'error') return <div className="ai-msg ai-error">{m.text}</div>
+  // a bot's wake-up (Bots): Laki's small line of what happened, the whole of it (the quoted answers) a click away
+  if (m.laki)
+    return (
+      <details className="ai-laki">
+        <summary>
+          <b>Laki</b> {m.text.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2).replace(/:$/, '')).join(' · ')}
+        </summary>
+        <Markdown src={m.text.split('\n').slice(1).join('\n')} chat />
+      </details>
+    )
   if (m.role === 'user')
     return (
       <div className="ai-msg ai-user">

@@ -1,15 +1,20 @@
-// Bots (Labs): a bot that comes to ask you something (the view's bots, its state turning asks): a notification named
-// for it, its click opens its chat. The ones asking as the window opens are taken as known, not said again
+// Bots (Labs): a bot that comes to ask you something (the view's bots, its state turning asks), or says a task is done
+// (a last line that starts with Done:, bots.ts): a notification named for it, its click opens its chat. What the
+// window finds as it opens is taken as known, not said again
 import { useEffect, useRef } from 'react'
 import type { View } from '../../shared/types'
 import { notify } from './api'
 
 export function useBotAsks(view: View | null, open: (id: string) => void) {
-  const was = useRef<Set<string> | null>(null)
+  const was = useRef<Map<string, { asks: boolean; last?: string }> | null>(null)
   useEffect(() => {
     if (!view) return
-    const now = new Set((view.bots ?? []).filter(b => b.state === 'asks').map(b => b.id))
-    if (was.current) for (const b of view.bots ?? []) if (now.has(b.id) && !was.current.has(b.id)) notify(`${b.name} asks you`, b.last ?? 'It waits for your answer', '', () => open(b.id), view.settings.notifySound)
+    const now = new Map((view.bots ?? []).map(b => [b.id, { asks: b.state === 'asks', last: b.last }]))
+    for (const b of was.current ? (view.bots ?? []) : []) {
+      const before = was.current!.get(b.id)
+      if (b.state === 'asks' && !before?.asks) notify(`${b.name} asks you`, b.last ?? 'It waits for your answer', '', () => open(b.id), view.settings.notifySound)
+      else if (b.last !== before?.last && /^Done:/i.test(b.last ?? '') && b.state === 'idle') notify(`${b.name}: done`, b.last!.replace(/^Done:\s*/i, ''), '', () => open(b.id), view.settings.notifySound)
+    }
     was.current = now
   }, [view?.bots])
 }

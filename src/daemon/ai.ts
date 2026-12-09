@@ -38,7 +38,8 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botDir, botChatFile, botFact, botIdOf, botMay, botOf, botSpend, botSystem } from './bots.ts'
+import { botDir, botChatFile, botFact, botIdOf, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
+import type { BotWake } from './bots.ts'
 
 const keyPath = join(dir, 'ai-key')
 const chatPath = join(dir, 'ai-chat.json')
@@ -447,7 +448,7 @@ function partOut(id: string, text: string) {
 }
 const partOf = (t: Thread) => (p => (busy.has(t.id) && p?.sent !== undefined ? { seq: p.seq, partial: p.sent } : undefined))(parts.get(t.id))
 const queueOf = (t: Thread) => t.queue?.map(q => q.text || `(${q.images.length} image${q.images.length === 1 ? '' : 's'})`) ?? []
-const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[]) => (t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }) }), changed(t))
+const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }) }), changed(t))
 const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
 
 export function aiNew(p: { chat?: string } = {}) {
@@ -608,7 +609,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // chat: a spec's or brainstorm's (planChat), else the AI page's; one that ended starts again, empty
 // context: where the user is as they ask (the floating chat's: the page, workspace and tab), for the model only: the
 // conversation keeps their words alone
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */ }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -639,7 +640,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     busy.delete(t.id)
     throw e
   }
-  say(t, 'user', ask, images)
+  say(t, 'user', ask, images, p.laki)
   t.asked = false
   t.shots = undefined
   const t0 = Date.now()
@@ -666,7 +667,16 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
       logCall(call)
     } catch {}
     drain(t)
+    setImmediate(botsWake) // a bot's events waiting for this chat, or for a free one of AI_AT_ONCE: after drain's own
   }
+}
+// Bots' wake-ups (bots.ts botsWire, main.ts: after every module's load): one turn of its chat with Laki's message, on the
+// Mac's rpc (its tools kept to its projects)
+export const aiWake: BotWake = {
+  ask: (chat, text) => (aiHooks.local ? aiAsk({ chat, text, laki: true }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
+  busy: chat => busy.has(chat),
+  full: () => busy.size >= AI_AT_ONCE,
+  say: (chat, text) => say(thread(chat), 'ai', text),
 }
 // what was sent while it worked (an ask, a Yes to several): the first sender's in a row as one ask, with that sender's
 // rpc (one caller's: main.ts aiRpcOf), the rest after it ends; refused before it asked (Laki AI off, too many chats at

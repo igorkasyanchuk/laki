@@ -192,7 +192,9 @@ task. Its *Projects* keep what it acts on there: a call that names a project, wo
 by the daemon, not the prompt. What it reads (the state, lists) isn't cut down. Only you make, change, ask or delete
 a bot (no agent, trusted client or Telegram; from a phone at the AI page's level). Its *Spend a day* stops its asks once
 reached; codex exec reports no cost, so it isn't counted there. The CLI backends run in its own folder
-(`<data>/bots/<id>`, 0700), not a project's.
+(`<data>/bots/<id>`, 0700), not a project's. Unasked, it acts only when something happens in a workspace it
+started (a turn's end, an ask, a Done check, its PR): one turn with Laki AI's tools and rights, the agent's words given
+to it fenced and marked as data; at most 20 a workspace, within its spend a day; Stop or off ends them.
 
 ### Auto-answer rules
 

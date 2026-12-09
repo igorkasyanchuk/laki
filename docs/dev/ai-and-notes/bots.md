@@ -43,6 +43,25 @@ workspace or tab (`project`, `ws`, `workspace`, `on`, `target`, `tab`, `id`) out
 web only, not in api: its Settings › Projects*), and a `wsNew` or `wsFan` it made gets `Workspace.fromBot { id, name }`
 (`botMade`). `ponytail:` what it reads (`laki_state`, lists) isn't cut down to its projects, only what it acts on.
 
+**Following the work** (`bots.ts` `botsWire`, wired by main.ts once every module is loaded with ai.ts' `aiWake`):
+core's hooks for the moments a workspace changes: `turnEnds` (a turn's end, a usage limit, an error; with a Done check
+to follow (`checkHooks.will`), its answer is held for it), `turnWaits` (the agent asks the user), `checkEnds` (verify.ts
+`say`: passed, failed, over to you) and `prChanges` (pr.ts `prEvents`, the extensions' pr.* events: opened, checks
+failed or passed, a review, merged, closed). Only for a workspace with `fromBot`, its bot there and on, Bots on: an event
+line (the workspace and project by name, what happened, the agent's words fenced as `shared/fence.ts` `fenced`, up to
+400 characters) queued for the bot (`EVENTS_MAX` 20, the oldest go), then `botsWake`: a bot whose chat is free and with a
+free one of `AI_AT_ONCE` gets one turn (`aiAsk` with `laki`, on the Mac's rpc: its tools kept to its projects as
+always) with them all as one message, `[Laki] …` and `untrusted('Quoted text')` first; several while it worked: one.
+An ask's end calls `botsWake` again (after `drain`'s own, so your queued message goes first). The message is a user
+message with `laki` (`AiMsg`): the chat draws it as a small *Laki* line, the whole of it a click away (Ai.tsx `Message`,
+ai.css `.ai-laki`). Limits, all the daemon's: `botMay` first (off, Bots or Laki AI off: the events dropped; past its
+spend a day: said once that day, `I stop following my workspaces until then`, and dropped); `WAKE_MAX` (20) wake-ups a
+workspace (`fromBot.wakes`), then `I stop following <workspace>: say continue` and `fromBot.stopped`; an answer that
+starts with `Done:` (botSystem asks for one when the task is done) stops following its workspaces too, and the window
+says it in a notification (`botAsks.ts`); Stop (`botStop`: `botQuiet`) drops its events and stops following all of
+them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0. botSystem tells it a
+wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
+
 **The view** (`core.ts` `view`, `bots.ts` `botsView`): `View.bots`, while Bots and Laki AI are on: each bot with its
 `state` (`working` while its ask runs, `asks` while a question since the user's last message is unanswered, else
 `idle`), `last` (its last answer or error, 140 characters) and `unread` (a message after `seen`). `ai.ts` `changed` gives

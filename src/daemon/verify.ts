@@ -17,7 +17,7 @@ import { basename, join } from 'node:path'
 import { effortsSaid } from './accounts.ts'
 import { CHECK_STEPS, type CheckRun, type CheckStepName, checkOk, type Goal, type GoalState, type DoneCheck, type Preset, type Proof, type ProofFacts, type Tab, type Workspace } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
-import { broadcast, changed, checkHooks, checks, git, plainEnv, presets, projectConfig, proofs, q, ring, save, send, settingUp, shell, state, storageOf, streakReset, tabStatus, tracked, turnEnds, turnStarts, wsLog } from './core.ts'
+import { broadcast, changed, checkEnds, checkHooks, checks, git, plainEnv, presets, projectConfig, proofs, q, ring, save, send, settingUp, shell, state, storageOf, streakReset, tabStatus, tracked, turnEnds, turnStarts, wsLog } from './core.ts'
 import { hostScript, hostUp, slot, sshOpts } from './hosts.ts'
 import { redact } from './share.ts'
 import { dir } from './dir.ts'
@@ -365,6 +365,7 @@ export function proofShot(o: { ws: string; turn: number; png: string }) {
 // the app's notification (the turn's own waited for it: checkHooks.will), a phone push when it's over to you
 function say(ws: Workspace, tab: Tab, status: 'skipped' | 'passed' | 'failed' | 'over', text: string) {
   if (status !== 'skipped') wsLog(ws, `check: ${status}: ${text}`)
+  for (const f of checkEnds) f(ws, tab, status, text)
   const bell = status !== 'failed' && ring(tab) // T16: a turn whose check failed works again: its next end rings it
   broadcast({ ev: 'check', ws: ws.id, tab: tab.id, status, text, ...(bell && { bell }) })
   if (status === 'over') phone(tab, 'waiting', `${tab.name}: ${text}`, bell)

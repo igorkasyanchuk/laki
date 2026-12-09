@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { LOCKFILE } from '../shared/overlap.ts' // a lock file, regenerated rather than merged by hand
 import { type Check, tallyOf, type GitOp, type Tab, fillTemplate, PR_STUCK_CHECKS, PR_STUCK_REVIEW, type PRStuck, type FixWhat, type MergeQueue, type GhCard, GH_LINK, jobOf, runOf, MERGE_METHODS, type MergeMethod, newReview, type PR, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_TRIES, prAllows, type PRFix, type PRLabel, refsIn, type Workspace } from '../shared/types.ts'
-import { agentOf, type At, broadcast, busyShells, changed, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
+import { agentOf, type At, broadcast, busyShells, changed, prChanges, exec, findProject, findWs, projectArchived, firstLine, gated, type GateOpts, ghCount, ghSaid, ghSays, git, gitGuard, log, SAFE_GIT, ports, prHead, prs, rtOf, run, saidTried, save, send, sessions, shellAgents, state, tabsOf, tracked, unsavedWhy, wsArchive, wsLog } from './core.ts'
 import { agentSaid } from './worked.ts'
 import { FLOW_ENDED } from '../shared/workflow.ts'
 import { fenced } from '../shared/fence.ts'
@@ -723,7 +723,7 @@ function prEvents(ws: Workspace, pr: PR) {
   const now: Seen = { number: pr.number, state: pr.state, failHead: pr.checks === 'fail' ? pr.head : same ? was.failHead : undefined, passHead: pr.checks === 'pass' ? pr.head : same ? was.passHead : undefined, approved: pr.approved ?? [], changes: pr.changes ?? [] }
   prSeen.set(ws.id, now)
   if (was === undefined) return
-  const fire = (e: Parameters<typeof widgetEvent>[0], extra: Record<string, unknown> = {}) => widgetEvent(e, { pr: { number: pr.number, url: pr.url, title: pr.title, draft: !!pr.draft }, ...extra }, ws.id)
+  const fire = (e: Parameters<typeof widgetEvent>[0], extra: Record<string, unknown> = {}) => (widgetEvent(e, { pr: { number: pr.number, url: pr.url, title: pr.title, draft: !!pr.draft }, ...extra }, ws.id), prChanges.forEach(f => f(ws, e, pr, extra))) // and Bots' (bots.ts)
   if (!same) fire('pr.opened')
   if (now.failHead && now.failHead !== (same ? was.failHead : undefined)) fire('pr.checks.failed', { failing: (pr.list ?? []).filter(c => c.state === 'fail').slice(0, 50).map(c => ({ name: c.name, url: c.url })) })
   if (now.passHead && now.passHead !== (same ? was.passHead : undefined)) fire('pr.checks.passed')
