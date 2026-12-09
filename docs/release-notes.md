@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A phone on Answer only no longer wakes a sleeping agent by looking at it, and in Recording mode a private workspace's terminal can't be opened from a phone
 - A sandboxed agent can no longer read another tab's keys: they're private files now, not in its environment
 - A worktree you locked (`git worktree lock`) is never deleted: deleting or archiving its workspace says it's locked and leaves everything as it was
+- `laki rm` right after a Restore no longer misses the workspace's uncommitted files: it says what would go, as ever
 
 ## 0.87.0 · Dec 9, 2026
 

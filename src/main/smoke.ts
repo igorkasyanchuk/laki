@@ -420,7 +420,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const repo = (await rpc<View>('state')).projects.find(p => p.id === ws.dark.project)!.path
       const r = spawnSync('git', ['-C', repo, '-c', 'user.name=Laki', '-c', 'user.email=smoke@example.invalid', 'commit', '--allow-empty', '-qm', 'On main meanwhile'], { encoding: 'utf8' })
       if (r.status !== 0) throw new Error(`git commit on main: ${r.stderr}`)
-      await waitFor(async () => (await named('dark-mode')).stat?.behind === 1, 'dark-mode 1 behind main', 30000) // the stat scan's 10 s: in the act, not the check's 8
+      await waitFor(async () => (await named('dark-mode')).stat?.behind === 1, 'dark-mode 1 behind main', 60000) // the stat scan's 10 s, every 5th tick idle (a Mac untouched 10 minutes: a release's): in the act, not the check's 8
     }, async () => (await named('dark-mode')).stat?.behind === 1],
     ['ship-update', async () => {
       // the sheet opened again (the bubble steps' tab focus can close the last one meanwhile)
