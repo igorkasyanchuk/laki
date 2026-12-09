@@ -51,7 +51,7 @@ function roomIn(d: string, add: number) {
       else if (f.isFile()) used += statSync(join(at, f.name), { throwIfNoEntry: false })?.size ?? 0
   }
   walk(d, true)
-  if (used + add > KEEP_MAX) throw new Error(`no room: this workspace keeps ${KEEP_MAX >> 20} MB of pasted files at most (older ones go after the days in Settings › AI)`)
+  if (used + add > KEEP_MAX) throw new Error(`no room: ${basename(d) === '_global' ? 'pasted files of no workspace keep' : 'this workspace keeps'} ${KEEP_MAX >> 20} MB at most (older ones go after the days in Settings › AI)`)
 }
 export function imageSave(o: { data: string; ext?: string; ws?: string }) {
   const ext = ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(o.ext ?? '') ? o.ext : 'png'

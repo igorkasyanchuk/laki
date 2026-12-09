@@ -196,13 +196,13 @@ const fileText = (f?: string) => {
 // the edit, where the hunk's old lines are; else from 1); the indent all lines share trimmed; kept lines past 2 from a
 // change folded (⋯); − and + marks; a line past TG_DIFF_W cut with …; at most TG_DIFF_LINES. One <pre>
 // redact (share.ts), but a mask over several lines keeps them: the first as redact's, each after it its first character (a
-// diff's mark; a hunk's … as it is) and ••••
+// diff's mark; a hunk's … and the foot's …n more lines as they are) and ••••
 export const redactLines = (t: string) =>
   SECRETS.reduce(
     (s, [re, to]) =>
       s.replace(re, (m: string, ...g: unknown[]) => {
         const first = to.replace(/\$(\d)/g, (_, i) => (typeof g[i - 1] === 'string' ? (g[i - 1] as string) : ''))
-        return [first, ...m.split('\n').slice(first.split('\n').length).map(l => (l === '…' ? l : `${l.slice(0, 1)}••••`))].join('\n')
+        return [first, ...m.split('\n').slice(first.split('\n').length).map(l => (l.startsWith('…') ? l : `${l.slice(0, 1)}••••`))].join('\n')
       }),
     t,
   )

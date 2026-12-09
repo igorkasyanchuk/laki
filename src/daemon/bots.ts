@@ -154,16 +154,18 @@ export const BOT_WHERE: Record<string, Where> = {
   reminderSet: (p, at) => each(p.id, at.reminder),
   reminderRm: (p, at) => each(p.id, at.reminder),
   aiQuestion: (p, at) => actOf(p.act, at),
-  aiPermission: () => {}, // Laki AI's backend asking about a tool: the tool's own call is checked as it runs
+  flowSave: (p, at) => at.project(p.project), // its id is the workflow's (yours: no project, refused)
   ...Object.fromEntries(
-    ['wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowSave', 'flowStart', 'suggest', 'widgetEmit', 'canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, 'keys'] as const),
+    ['wsNew', 'wsFan', 'wsSet', 'wsRestore', 'tabNew', 'tabSet', 'send', 'input', 'stopAll', 'layoutMove', 'run', 'quickNew', 'briefCheck', 'browse', 'openIn', 'prAttach', 'prDraft', 'memoryAdd', 'todoAdd', 'reminderAdd', 'timer', 'planEdit', 'planNew', 'planWrite', 'flowStart', 'suggest', 'widgetEmit'].map(m => [m, 'keys'] as const),
   ),
+  ...Object.fromEntries(['canvasPut', 'canvasRm', 'canvasShot', 'canvasKeep', 'canvasExport'].map(m => [m, (p: Record<string, unknown>, at: At) => each(p.ws, at.ws)] as const)), // its frames' ids aren't workspaces
   // naming no project (this Mac's apps, a simulator, Laki's update, a secret, extensions): a kept bot's refused
   ...Object.fromEntries(['device', 'aiOpenApp', 'updateIdle', 'secretAsk', 'widgetSet', 'widgetWrite', 'widgetToolCall'].map(m => [m, 'keys'] as const)),
 }
 // what a kept bot may do naming no project: its own memory, a card or notice to you, a plain question, a reminder or
-// timer of no workspace
-export const BOT_ANY = new Set(['botRemember', 'alertShow', 'noticeShow'])
+// timer of no workspace; its backend's permission ask (the tool's own call is checked as it runs), and reads GATES
+// doesn't mark (a screenshot, Laki's guide, an extension's check)
+export const BOT_ANY = new Set(['botRemember', 'alertShow', 'noticeShow', 'aiPermission', 'aiShot', 'aiHelp', 'widgetCheck'])
 const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
   BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
 export function botScope(method: string, p: Record<string, unknown>) {

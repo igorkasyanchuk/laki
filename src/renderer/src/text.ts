@@ -1319,7 +1319,7 @@ export function paletteKey(key: string, shift: boolean, o: { step: boolean; more
   if (key === 'ArrowUp') return 'up'
   if (key === 'Enter') return 'enter'
   if (key === 'Tab' && shift) return 'back'
-  if (key === 'Tab') return o.step ? 'deeper' : o.more ? 'actions' : o.pane ? 'pane' : undefined
+  if (key === 'Tab') return o.step ? 'deeper' : !o.more && o.pane ? 'pane' : 'actions' // none: kept in the box
   if (key === 'ArrowRight' && o.pane && !o.step && o.atEnd) return 'pane'
   if (key === 'Escape' && o.step) return 'back'
 }

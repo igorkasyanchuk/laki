@@ -45,8 +45,10 @@ whose id is something else (`projectSet`: a project, laki_notes_write and laki_m
 `scheduleSkip`: the task's project and workspace; `reminderSet`, `reminderRm`: the reminder's; `aiQuestion`: its act's id by
 kind, its ids and items, its project). One outside the bot's projects: *Helper works in web only, not in api: its Settings ›
 Projects*. None found, for a method not `read` in GATES: *Helper is kept to web: timer names none of them*, unless it's
-global on purpose (`BOT_ANY`: its memory, a card or notice to you; a plain `aiQuestion`; a reminder or timer of no
-workspace). A bot with no projects: as before. `test/bots.test.ts` reads every acting tool's run (and the helpers it
+global on purpose (`BOT_ANY`: its memory, a card or notice to you; its backend's `aiPermission`; reads GATES doesn't mark:
+`aiShot`, `aiHelp`, `widgetCheck`; a plain `aiQuestion`; a reminder or timer of no workspace). `flowSave` goes by its
+project only and a canvas call by its ws (their ids aren't workspaces: `findWs` takes a prefix). A bot with no projects:
+as before. `test/bots.test.ts` reads every tool's run (and the helpers it
 hands rpc) and fails on a method that is in none of `BOT_WHERE`, `BOT_ANY` or GATES' reads. A `wsNew` or `wsFan` it made
 gets `Workspace.fromBot { id, name }` (`botMade`). `ponytail:` what it reads (`laki_state`, lists) isn't cut down to its projects, only what it acts on.
 

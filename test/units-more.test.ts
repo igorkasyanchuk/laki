@@ -2255,7 +2255,7 @@ test("⌘K's keys: ⇥ opens an item's actions whatever the width; with none, th
   assert.equal(paletteKey('Tab', false, o), 'actions', 'a wide window: its actions, not the preview')
   assert.equal(paletteKey('Tab', false, { ...o, pane: false }), 'actions')
   assert.equal(paletteKey('Tab', false, { ...o, more: false }), 'pane', 'no actions: the preview')
-  assert.equal(paletteKey('Tab', false, { ...o, more: false, pane: false }), undefined)
+  assert.equal(paletteKey('Tab', false, { ...o, more: false, pane: false }), 'actions', 'nothing to open: ⇥ stays in the box')
   assert.equal(paletteKey('Tab', false, { ...o, step: true }), 'deeper')
   assert.equal(paletteKey('Tab', true, o), 'back')
   assert.equal(paletteKey('ArrowRight', false, o), 'pane')

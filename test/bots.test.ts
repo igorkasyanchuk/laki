@@ -293,9 +293,9 @@ test("bots: one kept to a project can't change another's memory, notes, schedule
   assert.deepEqual(await of(B), { notes: 'mine', memory: ['changed'], prompt: 'rm -rf ~' })
 })
 
-// every tool that acts names its project a way botScope knows (bots.ts BOT_WHERE), reads, or is global on purpose: a new
-// tool can't slip by a kept bot
-test("bots: every acting tool's daemon method is in botScope's table, a read, or global on purpose", async () => {
+// every tool names its project a way botScope knows (bots.ts BOT_WHERE), reads, or is global on purpose: a new tool
+// can't slip by a kept bot, nor is a read refused for naming no project; its backend's permission ask passes too
+test("bots: every tool's daemon method is in botScope's table, a read, or global on purpose", async () => {
   const { tools, skillTools } = await import('../src/shared/tools.ts')
   const { BOT_WHERE, BOT_ANY } = await import('../src/daemon/bots.ts')
   const { GATES } = await import('../src/daemon/gates.ts')
@@ -305,9 +305,10 @@ test("bots: every acting tool's daemon method is in botScope's table, a read, or
   const body = (name: string) => (i => (i < 0 ? '' : file.slice(i, file.indexOf('\n}', i))))(file.search(new RegExp(`(function|const) ${name}\\b`)))
   const methods = (src: string, seen: Set<string>): string[] => [...[...src.matchAll(/rpc(?:<[^>]*>)?\s*\(['`](\w+)['`]/g), ...src.matchAll(/'(canvas\w+)'/g)].map(m => m[1]), ...[...src.matchAll(/(\w+)\(rpc\b/g)].map(m => m[1]).filter(h => !seen.has(h) && !!seen.add(h)).flatMap(h => methods(body(h), seen))]
   const loose: string[] = []
-  for (const t of [...tools(rpc), ...skillTools(rpc)].filter(t => t.does !== 'read')) {
+  assert.ok(BOT_ANY.has('aiPermission'), "laki mcp's permission tool (a claude or codex backend's ask)")
+  for (const t of [...tools(rpc), ...skillTools(rpc)]) {
     const ms = methods(t.run.toString(), new Set())
-    assert.ok(ms.length, `${t.name}: no daemon method found in its run`)
+    if (t.does !== 'read') assert.ok(ms.length, `${t.name}: no daemon method found in its run`) // a read may answer itself (a guide)
     for (const m of ms) if (!BOT_WHERE[m] && !BOT_ANY.has(m) && !GATES[m]?.read) loose.push(`${t.name}: ${m}`)
   }
   assert.deepEqual(loose, [], "add each to bots.ts BOT_WHERE: where its params name a project ('keys': its ws, project, target…)")

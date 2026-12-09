@@ -11,7 +11,7 @@ checked against it by `test/trust.test.ts`), how to check the build you run, and
 | Your code | Your repositories and the worktrees Laki makes for them (`~/.laki/worktrees/<project>/…`, or the folder you pick in Settings or the project's). Laki uploads none of it; `git push` and `gh` send what you ship |
 | Laki's state: projects, workspaces, tabs, settings, workflows' runs, the queue | The data folder, `~/.laki` (`$LAKI_HOME` when set; `~/.laki-electron` from older installs): `state.json`, `daemon.json` (the daemon's port and token, 0600) |
 | Terminals' scrollback, kept turns, pasted images, notes, specs, prompts | The data folder: `turns/`, `images/`, `notes/`, `plans/`, `prompts.json`, `files/`, `storage/` |
-| Your workflows, extensions and their data | The data folder: `workflows/` (with `workflow-history/`, `workflow-trash/`), `widgets/`, `widget-data/`; a project's own in its repo's `.laki/` |
+| Your workflows, extensions and their data | The data folder: `workflows/` (with `workflow-history/`, `workflow-trash/`, and `workflow-events.json`: each workflow's last events, 0600), `widgets/`, `widget-data/`; a project's own in its repo's `.laki/` |
 | Agents' transcripts | Where each agent writes them (`~/.claude/projects/…`, `~/.codex/sessions/…`, `~/.pi/agent/sessions/…`): Laki reads them for the context and cost meters and the Reader, never copies them elsewhere |
 | Today's and each day's token use and cost | The data folder: `usage-today.json`, `usage-days.json` |
 | Laki AI's chats and its call log | The data folder: `ai-chats/`, `ai-chat.json`, `ai-calls.jsonl` |
