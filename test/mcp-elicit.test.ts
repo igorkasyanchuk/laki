@@ -9,7 +9,7 @@ import { fresh, until } from './helpers.ts'
 type Rig = Awaited<ReturnType<typeof fresh>>
 // a fake MCP client over stdio: what it got, in order; its questions (elicitation/create) by their turn
 function client(rig: Rig, t: { after: (f: () => void) => void }, caps: object = { elicitation: {} }) {
-  const p = rig.cliProc('mcp')
+  const p = rig.cliProc('mcp', '--all') // laki_reminder: the schedule group's, listed
   t.after(() => p.kill()) // a failed step leaves none running
   const got: any[] = []
   createInterface({ input: p.stdout }).on('line', l => got.push(JSON.parse(l)))

@@ -5,6 +5,8 @@ skill tells agents to use first: state, new workspace, send, screen, wait, diff,
 sessions, prs, schedule, widgets, specs, flows, memory, browser, settings. `laki mcp` (`cli/mcp.ts`) lists the core
 group and `laki_more({ group })`, whose description has a line per group; a call opens that group for the connection
 (answered at once, no daemon: open before the next line is read) and sends `notifications/tools/list_changed`
-(`capabilities.tools.listChanged`). `tools/call` takes every tool, listed or not, for a client that never lists again.
+(`capabilities.tools.listChanged`). `tools/call` runs what `tools/list` would list (`available`, one predicate): a tool of a
+group not opened is refused, its error naming the `laki_more` group to open; a client that never lists again runs it once
+that call opened it. A trusted client's are its scopes' (`clientMay`), no groups.
 `laki mcp --all`, `LAKI_MCP_ALL=1`, Laki AI's own backends (`LAKI_AI=1`: claude -p, codex exec) and an extension's
 permission server list everything, as before. `ext_*` tools (the user's extensions') stay listed.

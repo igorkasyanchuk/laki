@@ -358,18 +358,19 @@ test('laki mcp: blank lines, bad JSON, ping, an unknown tool, a string answer, t
   assert.equal(JSON.parse(by[8].result.content[0].text).id, 'plain', 'no presets: one workspace')
 })
 
-test('laki mcp: the core tools and laki_more; a group on ask, with list_changed; any tool by its name; --all and LAKI_MCP_ALL list them all', async t => {
+test('laki mcp: the core tools and laki_more; a group on ask, with list_changed; a closed group\'s tool refused by its name until then; --all and LAKI_MCP_ALL list them all', async t => {
   const rig = await fresh(t)
   const names = (m: any) => m.result.tools.map((x: any) => x.name).filter((n: string) => !n.startsWith('ext_')) as string[]
   const list = (id: number) => ({ jsonrpc: '2.0', id, method: 'tools/list' })
-  const { all, by } = await mcp(rig, [{ jsonrpc: '2.0', id: 1, method: 'initialize' }, list(2), tool(3, 'laki_schedules'), tool(4, 'laki_more', { group: 'prs' }), list(5), tool(6, 'laki_more', { group: 'nope' })])
+  const { all, by } = await mcp(rig, [{ jsonrpc: '2.0', id: 1, method: 'initialize' }, list(2), tool(3, 'laki_schedules'), tool(4, 'laki_more', { group: 'prs' }), list(5), tool(6, 'laki_more', { group: 'nope' }), tool(7, 'laki_more', { group: 'schedule' }), tool(8, 'laki_schedules')])
   assert.deepEqual(by[1].result.capabilities.tools, { listChanged: true })
   const any = (async () => ({})) as never
   const plain = tools(any).map(x => x.name) // laki mcp's (Laki AI's skill tools aside)
   assert.deepEqual(names(by[2]).sort(), [...GROUPS.core.tools.filter(n => plain.includes(n)), 'laki_more'].sort(), 'the core group and laki_more')
-  assert.ok(!by[3].result.isError, `an unlisted tool runs: ${by[3].result.content[0].text}`)
+  assert.deepEqual([by[3].result.isError, by[3].result.content[0].text], [true, 'laki_schedules is in the schedule group: call laki_more with group "schedule" first, then laki_schedules'], 'an unlisted tool: refused, as it is listed')
+  assert.ok(!by[8].result.isError, `its group opened, it runs: ${by[8].result.content[0].text}`)
   assert.equal(by[4].result.content[0].text, 'prs: laki_attach_pr, laki_pr_draft')
-  assert.equal(all.filter(m => m.method === 'notifications/tools/list_changed').length, 1)
+  assert.equal(all.filter(m => m.method === 'notifications/tools/list_changed').length, 2)
   assert.ok(names(by[5]).includes('laki_pr_draft') && !names(by[5]).includes('laki_schedules'), 'the group asked for, no other')
   assert.equal(by[6].result.isError, true)
   const every = (m: any) => assert.ok(names(m).includes('laki_workflow_run') && !names(m).includes('laki_more'))

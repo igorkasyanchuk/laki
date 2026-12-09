@@ -179,9 +179,10 @@ test('tools: laki mcp lists ext_ tools only with a daemon running, and routes ca
   await on(rig, 'g')
   const msgs = (...m: object[]) => m.map((x, i) => JSON.stringify({ jsonrpc: '2.0', id: i + 1, ...x })).join('\n') + '\n'
   const mcp = async (...m: object[]) => (await rig.cliIn(msgs(...m), 'mcp')).out.trim().split('\n').map(l => JSON.parse(l)).sort((a, b) => a.id - b.id) // tool calls answer as they end
-  let got = await mcp({ method: 'tools/list' }, { method: 'tools/call', params: { name: 'ext_g_echo', arguments: { text: 'yo' } } }, { method: 'tools/call', params: { name: 'laki_extension_call', arguments: { tool: 'g.echo', input: { text: 'there' } } } }, { method: 'tools/call', params: { name: 'laki_extension_tools', arguments: {} } })
+  let got = await mcp({ method: 'tools/list' }, { method: 'tools/call', params: { name: 'ext_g_echo', arguments: { text: 'yo' } } }, { method: 'tools/call', params: { name: 'laki_more', arguments: { group: 'widgets' } } }, { method: 'tools/call', params: { name: 'laki_extension_call', arguments: { tool: 'g.echo', input: { text: 'there' } } } }, { method: 'tools/call', params: { name: 'laki_extension_tools', arguments: {} } })
+  got = got.filter(m => m.id !== undefined && m.id !== 3) // laki_more's answer and its list_changed
   const names = got[0].result.tools.map((x: any) => x.name)
-  assert.ok(names.includes('ext_g_echo') && names.includes('ext_g_hi') && !names.includes('laki_extension_call'), names.join()) // laki_extension_call: the widgets group's (laki_more), called by its name below
+  assert.ok(names.includes('ext_g_echo') && names.includes('ext_g_hi') && !names.includes('laki_extension_call'), names.join()) // laki_extension_call: the widgets group's, opened by laki_more below
   assert.deepEqual(got[0].result.tools.find((x: any) => x.name === 'ext_g_echo').inputSchema, { type: 'object', properties: { text: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } }, required: [] })
   assert.equal(got[1].result.content[0].text.trim(), 'echo yo')
   assert.equal(got[2].result.content[0].text.trim(), 'echo there')

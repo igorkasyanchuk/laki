@@ -134,6 +134,7 @@ test("T1: a client from no tab and no terminal: added after Allow in the window,
     { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'laki_send', arguments: { target: ws.id, text: 'and now?' } } },
     { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'laki_archive', arguments: { ws: ws.id } } },
     { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'laki_state', arguments: {} } },
+    { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'laki_schedules', arguments: {} } }, // the schedule group's: its scopes decide, no laki_more
   ]
   r = await loose(file, ['mcp'], msgs.map(m => JSON.stringify(m)).join('\n') + '\n')
   const res = Object.fromEntries(r.out.trim().split('\n').map(l => JSON.parse(l)).filter(m => m.id).map(m => [m.id, m]))
@@ -142,6 +143,7 @@ test("T1: a client from no tab and no terminal: added after Allow in the window,
   assert.equal(res[4].result.isError, undefined, res[4].result.content[0].text)
   assert.match(res[5].result.content[0].text, /laki_archive isn't one of this client's tools/)
   assert.equal(res[6].result.isError, undefined)
+  assert.equal(res[7].result.isError, undefined, res[7].result.content[0].text)
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === 'from-mcp')?.client, 'Grok Bot')
 
   // its token read by an agent in its tab: that agent's call (S12's rule), not the client's

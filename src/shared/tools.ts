@@ -21,7 +21,7 @@ import { widgetFormat } from './widgetGuide.ts'
 export type Tool = { name: string; title: string; does: 'read' | 'write' | 'delete'; world?: true; asks?: (a: Record<string, unknown>) => boolean; description: string; inputSchema: object; max?: number; run: (a: any) => Promise<unknown> }
 export const mcpHints = (t: Pick<Tool, 'title' | 'does' | 'world'>) => ({ title: t.title, annotations: { title: t.title, readOnlyHint: t.does === 'read', destructiveHint: t.does === 'delete', openWorldHint: !!t.world } })
 // laki mcp's groups: what tools/list shows at first (core: what the laki skill tells agents to use first), the rest
-// a laki_more({ group }) away (mcp.ts); every tool runs by its name, listed or not. --all, LAKI_MCP_ALL=1 and Laki AI's
+// a laki_more({ group }) away (mcp.ts); a tool runs only once its group is open, as it's listed. --all, LAKI_MCP_ALL=1 and Laki AI's
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits', tools: ['laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits'] },

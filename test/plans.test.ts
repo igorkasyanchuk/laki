@@ -139,6 +139,7 @@ test('specs over MCP: list, read, new and write; the prompts name the folder', a
   await rig.rpc('settingsSet', { specs: true })
   const call = (id: number, name: string, args: object) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
   const msgs = [
+    call(0, 'laki_more', { group: 'specs' }),
     call(1, 'laki_plan_new', { project: p.id, kind: 'brainstorm', title: 'Dark mode', text: 'Should it follow the OS?' }),
     call(2, 'laki_plan_write', { project: p.id, kind: 'brainstorm', slug: 'dark-mode', path: 'ideas.md', text: '# Two ways' }),
     call(3, 'laki_plans', {}),

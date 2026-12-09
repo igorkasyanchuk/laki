@@ -54,9 +54,10 @@ const permission: Tool = {
 }
 // laki_bot_remember: a bot's chat's own (LAKI_AI_CHAT bot:<id>)
 const TOOLS = process.env.LAKI_PERM_EXT ? [permission] : [...tools(own, process.env.LAKI_WORKSPACE || undefined, process.env.LAKI_AI === '1' ? 'Laki AI' : undefined).filter(t => t.name !== 'laki_bot_remember' || process.env.LAKI_AI_CHAT?.startsWith('bot:')), ...(process.env.LAKI_AI_SKILL === '1' ? skillTools(own) : []), ...(process.env.LAKI_AI_PERM === '1' ? [permission] : [])]
-// what tools/list shows: every tool with --all, LAKI_MCP_ALL=1, Laki AI's backends and an extension's permission server;
-// else the core group and laki_more, which adds a group for this connection (tools/list_changed). Any tool still runs by
-// its name, listed or not: a client that never lists again
+// what tools/list shows and tools/call runs (available, both): every tool with --all, LAKI_MCP_ALL=1, Laki AI's backends
+// and an extension's permission server; else the core group and laki_more, which opens a group for this connection
+// (tools/list_changed). A tool of a group not opened is refused by its name, saying which group to open: a client that
+// never lists again still runs it once laki_more named it. A trusted client's: its scopes decide (clientMay), no groups
 let all = process.env.LAKI_MCP_ALL === '1' || process.env.LAKI_AI === '1' || !!process.env.LAKI_PERM_EXT
 const opened = new Set(['core'])
 let changed = () => {}
@@ -112,7 +113,8 @@ const clientMay = async (name: string) => {
   const need = CLIENT_TOOLS[name]?.[0]
   return need === 'read' || (!!need && (await scopes.get()).includes(need))
 }
-const listed = async () => (client ? (await Promise.all(TOOLS.map(async t => ((await clientMay(t.name)) ? [t] : [])))).flat() : all ? TOOLS : [...TOOLS.filter(t => opened.has(toolGroup(t.name) ?? 'core')), more])
+const available = (name: string) => all || client || opened.has(toolGroup(name) ?? 'core')
+const listed = async () => (client ? (await Promise.all(TOOLS.map(async t => ((await clientMay(t.name)) ? [t] : [])))).flat() : all ? TOOLS : [...TOOLS.filter(t => available(t.name)), more])
 
 // MCP elicitation: a tool that deletes or overwrites (does 'delete', narrowed by its asks) called outside a Laki tab, by a
 // client that said it can (initialize's capabilities.elicitation), is put to the user in that client first: the daemon
@@ -157,6 +159,7 @@ async function call(name: string, args: unknown) {
     return extCall(own, t.tool, args ?? {}, process.env.LAKI_WORKSPACE || undefined, process.env.LAKI_AI === '1' ? 'Laki AI' : undefined)
   }
   if (!tool) throw new Error(`no tool ${name}`)
+  if (!available(name)) throw new Error(`${name} is in the ${toolGroup(name)} group: call laki_more with group "${toolGroup(name)}" first, then ${name}`)
   if (elicitHere(tool, (args ?? {}) as Record<string, unknown>)) await elicit(tool, (args ?? {}) as Record<string, unknown>)
   await (daemon ??= ensureDaemon().catch(e => ((daemon = undefined), Promise.reject(e))))
   const r = await tool.run(args ?? {}).catch(e => Promise.reject(client && /takes the \w+ scope/.test(String((e as Error)?.message)) ? (scopes.drop(), e) : e)) // refused by its scopes: asked again
