@@ -42,13 +42,13 @@
 [data-look='frosted'] .app[data-dz].electron .rail::before { display: none; }
 /* the Mac app: as the Cards designs, the traffic lights' row (main/index.ts lights(), --lights-h) on the window, the
    rail, the list and Terminals' strip cards under it, a gap apart, so no edge or corner meets the window's buttons: the
-   list's head row (its button, its tools) up in that row past the lights (80px from the window's edge, they end at
-   74px), out of its card. A page beside the rail is a card from the top, its head level with the lights, so it starts
+   list's head row (its button, its tools) up in that row past the lights (they end 82px from the window's edge, 8
+   more than the classic 74: its button at 84px, its glyph the lights' own gap past them), out of its card. A page beside the rail is a card from the top, its head level with the lights, so it starts
    past them (--f-clear) */
 [data-look='frosted'] .app[data-dz].electron { --f-clear: max(var(--f-gap), calc(80px - var(--f-gap) - var(--rail-w, 68px))); }
 [data-look='frosted'] .app[data-dz].electron .rail { margin-top: var(--lights-h); padding-top: var(--sp-4); border-right: 1px solid var(--f-edge); border-radius: var(--f-r); }
 [data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .sidebar { margin-top: var(--lights-h); }
-[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .side-head { margin: calc(-1px - var(--lights-h)) 0 var(--sp-2); padding-left: max(var(--sp-3), calc(80px - 2 * var(--f-gap) - var(--rail-w, 68px))); }
+[data-look='frosted'] .app[data-dz].electron.rail-on:not(.list-off, .strip-right, .strip-left) .side-head { margin: calc(-1px - var(--lights-h)) 0 var(--sp-2); padding-left: max(var(--sp-3), calc(84px - 2 * var(--f-gap) - var(--rail-w, 68px))); }
 [data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left { margin-top: var(--lights-h); padding-top: var(--sp-4); } /* its first button level with the rail's */
 [data-look='frosted'] .app[data-dz].electron.rail-on .side-strip.left .strip-drag { height: var(--sp-1); margin-bottom: 0; }
 /* every page's first row on that line too (the Board's columns, the Calendar's bar, My Desk's tabs), as the AI page's
