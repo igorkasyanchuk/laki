@@ -251,7 +251,7 @@ test('a cloud workspace: a codespace made in the background, an SSH host of its 
   await rig.rpc('csKeep', { ws: ws.id })
   const kept = await cloud(ws.id)
   assert.deepEqual([kept.csSoon, kept.csState, Math.abs(kept.csGoneAt - Date.now() - 14 * DAY) < 60e3], [undefined, 'Shutdown', true])
-  await rig.rpc('archivedTidy', { now: Date.now() + 8 * DAY })
+  for (let i = 0; i < 2; i++) await rig.rpc('archivedTidy', { now: Date.now() + 8 * DAY }) // twice: a tick's tidy in flight takes the first, at its own now
   assert.equal((await cloud(ws.id)).csSoon, true, 'its own 14 days: within a week again')
   await rig.rpc('wsRestore', { id: ws.id })
   assert.deepEqual((w => [w.csSoon, w.csGoneAt])(await cloud(ws.id)), [undefined, undefined], 'restored: no longer')
