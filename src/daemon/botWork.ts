@@ -1,0 +1,335 @@
+// Bots' own work (Part 3 of Bots): its check-ins (laki_bot_wake), its task list (laki_bot_tasks), the workspaces it
+// started (laki_bot_workspaces), messages to another bot (laki_bot_message), its routines (laki_bot_routine), the folders
+// it may read or write (laki_bot_files, laki_bot_read, laki_bot_write) and the files it keeps (laki_bot_artifact; the
+// Artifacts tab's botArtifacts). Each tool is its own chat's: call() gives its bot (main.ts), GATES keeps agents out.
+// Every path is realpath'd and must stay inside the bot's folder or one of its folders: no symlink gets out
+import { randomUUID } from 'node:crypto'
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { now } from '../shared/clock.ts'
+import { parseAt, parseWhen } from '../shared/when.ts'
+import { type Bot, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
+import { aiCard, aiTurn } from './ai.ts'
+import { artifactList } from './artifacts.ts'
+import { trashRoot } from './archive.ts'
+import { botChat, botDir, botMay, botReport, botRun, findBot } from './bots.ts'
+import { changed, checks, findWs, prOf, rtOf, save, state } from './core.ts'
+import { keepIn } from './pasted.ts'
+
+const done = <T>(r: T) => (save(), changed(), r)
+const line = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
+const dayOf = (t: number) => (d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)(new Date(t))
+// the bot whose chat calls (main.ts gives it); none: an agent's or the window's call, refused
+function mine(bot: unknown): Bot {
+  if (typeof bot !== 'string' || !bot) throw new Error("only in a bot's chat")
+  return findBot(bot)
+}
+
+// ---------- check-ins: a one-off wake-up at its time, into its chat as Laki's line (bots.ts botReport, as a workspace's
+// event is); BOT_WAKES at most. Listed in the Tasks tab with Cancel (botSet wakes)
+export function botWake(o: { bot?: string; in?: string; at?: string; note?: string; cancel?: string }) {
+  const b = mine(o.bot)
+  if (o.cancel) {
+    b.wakes = b.wakes?.filter(w => w.id !== o.cancel)
+    if (!b.wakes?.length) delete b.wakes
+    return done({ wakes: b.wakes ?? [] })
+  }
+  if (o.in === undefined && o.at === undefined) return { wakes: b.wakes ?? [] }
+  const at = parseAt(o.at ?? `in ${String(o.in).replace(/^in /, '')}`, now())
+  if (typeof at !== 'number') throw new Error(at.error)
+  if (at <= now()) throw new Error('a time to come')
+  const note = line(o.note, 300)
+  if (!note) throw new Error('what to look at then (note)')
+  if ((b.wakes?.length ?? 0) >= BOT_WAKES) throw new Error(`${BOT_WAKES} check-ins at most: cancel one first`)
+  b.wakes = [...(b.wakes ?? []), { id: randomUUID().slice(0, 8), at, note }].sort((x, y) => x.at - y.at)
+  return done({ wake: b.wakes.find(w => w.note === note && w.at === at), at: new Date(at).toISOString() })
+}
+// schedule.ts' tick (botHooks.tick): each check-in due goes to its chat; done tasks past 30 days drop off
+export function botsTick(t = now()) {
+  let moved = false
+  for (const b of state.bots ?? []) {
+    const due = b.wakes?.filter(w => w.at <= t) ?? []
+    if (due.length) {
+      b.wakes = b.wakes!.filter(w => w.at > t)
+      if (!b.wakes.length) delete b.wakes
+      for (const w of due) botReport(b.id, `Your check-in: ${w.note}`)
+      moved = true
+    }
+    const old = b.tasks?.filter(x => x.state === 'done' && (x.doneAt ?? x.at) < t - 30 * 86400e3) ?? []
+    if (old.length) (b.tasks = b.tasks!.filter(x => !old.includes(x))), (moved = true)
+  }
+  if (moved) save(), changed()
+}
+
+// ---------- its own task list: open, waiting (on an agent, a review, you), done
+export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown }) {
+  const b = mine(o.bot)
+  const list = (b.tasks ??= [])
+  const op = o.op ?? 'list'
+  if (op === 'list') return { tasks: list }
+  const st = o.state === undefined ? undefined : (['open', 'waiting', 'done'] as const).find(x => x === o.state)
+  if (o.state !== undefined && !st) throw new Error('a state: open, waiting or done')
+  const ws = o.ws === undefined ? undefined : (Array.isArray(o.ws) ? o.ws : [o.ws]).map(x => findWs(String(x)).id)
+  if (op === 'add') {
+    const text = line(o.text, 300)
+    if (!text) throw new Error('the task (text)')
+    if (list.length >= BOT_TASKS) throw new Error(`${BOT_TASKS} tasks at most: mark some done`)
+    const x: BotTask = { id: randomUUID().slice(0, 8), text, state: st ?? 'open', at: now(), ...(ws?.length && { ws }) }
+    list.push(x)
+    return done({ task: x })
+  }
+  const x = list.find(x => x.id === o.id)
+  if (!x) throw new Error(`no task ${String(o.id)}: laki_bot_tasks list`)
+  if (op === 'done') Object.assign(x, { state: 'done', doneAt: now() })
+  else if (op === 'set') {
+    if (o.text !== undefined) x.text = line(o.text, 300) || x.text
+    if (st) Object.assign(x, { state: st, doneAt: st === 'done' ? now() : undefined })
+    if (ws) x.ws = ws.length ? ws : undefined
+  } else throw new Error('op: add, set, done or list')
+  return done({ task: x })
+}
+// ---------- the workspaces it started, in one call: each one's project, its agents' state, its PR with checks, its Done
+// check, its last line (the Workspaces tab shows the same)
+export function botWorkspaces(o: { bot?: string }) {
+  const b = mine(o.bot)
+  return state.workspaces
+    .filter(w => w.fromBot?.id === b.id)
+    .map(w => {
+      const tabs = state.tabs.filter(t => t.workspace === w.id && t.kind === 'agent')
+      const pr = prOf(w.id)
+      const last = tabs.map(t => rtOf(t.id).last).findLast(Boolean)
+      return { id: w.id, name: wsShown(w), project: state.projects.find(p => p.id === w.project)?.name ?? w.project, ...(w.archived && { archived: true }), agents: tabs.map(t => rtOf(t.id).status), ...(pr && { pr: { number: pr.number, state: pr.state, checks: pr.checks || 'none' } }), ...(checks.get(w.id) && { check: checks.get(w.id)!.status }), ...(last && { last: line(last, 300) }), following: !w.fromBot!.stopped && !w.fromBot!.unfollowed }
+    })
+}
+
+// ---------- messages to another bot: into its chat as from this one (queued behind its work), never the user's word; its
+// answer back as Laki's line, or (wait) as the tool's result. BOT_HOPS hand-offs, BOT_SENDS a day, its talk settings
+const WAIT_MS = 10 * 60e3
+export async function botMessage(o: { bot?: string; to?: string; text?: string; wait?: boolean; files?: unknown }) {
+  const from = mine(o.bot)
+  const turn = aiTurn(botChat(from.id))
+  const k = String(o.to ?? '').trim().toLowerCase()
+  const to = state.bots?.find(b => b.id === o.to) ?? state.bots?.find(b => b.name.toLowerCase() === k)
+  if (!to) throw new Error(`no bot ${String(o.to)}: a bot's name (${(state.bots ?? []).filter(b => b !== from).map(b => b.name).join(', ') || 'none other'})`)
+  if (to.id === from.id) throw new Error('not to yourself')
+  if (from.talk?.to && !from.talk.to.includes(to.id)) throw new Error(`${from.name} may message only ${from.talk.to.map(id => state.bots?.find(b => b.id === id)?.name ?? id).join(', ') || 'no bot'}: its Settings › General`)
+  if (to.talk?.closed) throw new Error(`${to.name} takes no messages from other bots: its Settings › General`)
+  if (turn.hops >= BOT_HOPS) throw new Error('too many hand-offs: ask the user')
+  const day = dayOf(now())
+  const n = from.sent?.day === day ? from.sent.n : 0
+  if (n >= BOT_SENDS) throw new Error(`${BOT_SENDS} messages to other bots today: more tomorrow`)
+  botMay(to) // off, past its spend a day: the sender's told why
+  const text = String(o.text ?? '').trim().slice(0, 4000)
+  if (!text) throw new Error('what to say (text)')
+  const files = filesTo(from, botFrom(to, from), o.files)
+  from.sent = { day, n: n + 1 }
+  save()
+  const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
+  const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: turn.hops + 1, files })
+  if (o.wait) {
+    let timer: NodeJS.Timeout | undefined
+    const r = await Promise.race([p, new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error(`${to.name} didn't answer in 10 minutes: its answer comes as Laki's line`)), WAIT_MS)))]).finally(() => clearTimeout(timer))
+    return { from: to.name, answer: r.text ?? '(no answer)' }
+  }
+  p.then(
+    r => botReport(from.id, `From ${to.name}:`, r.text?.trim() || '(no answer)'),
+    e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`),
+  )
+  return { sent: to.name, note: `${to.name} has it; its answer comes to you as a message from Laki ([From ${to.name}]).` }
+}
+
+// ---------- folders (bots.ts foldersOf checks each as it's set)
+const expand = (p: string) => (p === '~' || p.startsWith('~/') ? join(homedir(), p.slice(1)) : p)
+const within = (root: string, p: string) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep)
+// a path of its: inside one of its folders (write: a Read & write one) or its own folder, after realpath (one not there
+// yet: its parent's); relative: to its first folder
+function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean } = {}) {
+  const raw = expand(String(p ?? '').trim())
+  if (!raw) throw new Error('a path')
+  const abs = isAbsolute(raw) ? raw : join(b.folders?.[0]?.path ?? botDir(b.id), raw)
+  let real: string
+  try {
+    real = realpathSync(abs)
+  } catch {
+    real = join(realpathSync(dirname(abs)), basename(abs)) // a new file: its folder's real path
+  }
+  const roots = [...(b.folders ?? []).filter(f => !o.write || f.write).map(f => f.path), ...(o.own ? [realpathSync(botDir(b.id))] : [])]
+  if (!roots.some(r => within(r, real))) throw new Error(`${raw}: not in ${o.write ? 'a Read & write folder' : 'its folders'} of ${b.name}'s (its Settings › Folders)`)
+  if (within(realpathSync(botDir(b.id)), real) && relative(realpathSync(botDir(b.id)), real).split(sep)[0] === '.vault') throw new Error('not its vault')
+  return real
+}
+const SKIP = new Set(['node_modules', '.git', '.vault', 'dist', 'out', '.next', 'target'])
+const READ_MAX = 256 << 10
+export function botFiles(o: { bot?: string; folder?: string; path?: string; pattern?: string; op?: string; to?: string }) {
+  const b = mine(o.bot)
+  if (!b.folders?.length) throw new Error(`${b.name} has no folders: its Settings › Folders`)
+  const op = o.op ?? (o.pattern ? 'search' : 'list')
+  if (op === 'delete' || op === 'move') {
+    const from = pathIn(b, o.path, { write: true })
+    const to = op === 'move' ? pathIn(b, o.to, { write: true }) : undefined
+    if (!existsSync(from)) throw new Error(`no ${o.path}`)
+    return aiCard(botChat(b.id), op === 'delete' ? `Delete ${from}? It goes to the Trash.` : `Move ${from} to ${to}?`, [op === 'delete' ? 'Yes, delete it' : 'Yes, move it', "No, don't"], { kind: 'file', id: b.id, label: `${op === 'delete' ? 'deleted' : 'moved'} ${basename(from)}`, text: JSON.stringify({ op, path: from, to }) })
+  }
+  const root = o.folder ? pathIn(b, o.folder) : o.path ? pathIn(b, o.path) : b.folders[0].path
+  if (op === 'list') {
+    const names = readdirSync(root, { withFileTypes: true }).slice(0, 500)
+    return { folder: root, entries: names.map(d => `${d.name}${d.isDirectory() ? '/' : ''}`) }
+  }
+  if (op !== 'search') throw new Error('op: list, search, delete or move')
+  const pat = String(o.pattern ?? '').toLowerCase()
+  if (!pat) throw new Error('what to search for (pattern)')
+  const hits: string[] = []
+  const walk = (d: string, depth: number) => {
+    if (depth > 8 || hits.length >= 100) return
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (hits.length >= 100) return
+      const p = join(d, e.name)
+      if (e.isSymbolicLink() || SKIP.has(e.name)) continue
+      if (e.isDirectory()) walk(p, depth + 1)
+      else if (e.name.toLowerCase().includes(pat)) hits.push(relative(root, p))
+      else if (e.isFile() && statSync(p).size < READ_MAX) {
+        const lines = readFileSync(p, 'utf8').split('\n')
+        const i = lines.findIndex(l => l.toLowerCase().includes(pat))
+        if (i >= 0) hits.push(`${relative(root, p)}:${i + 1}: ${line(lines[i], 160)}`)
+      }
+    }
+  }
+  walk(root, 0)
+  return { folder: root, hits }
+}
+export function botRead(o: { bot?: string; path?: string }) {
+  const b = mine(o.bot)
+  const p = pathIn(b, o.path, { own: true })
+  if (lstatSync(p).isDirectory()) throw new Error(`${o.path} is a folder: laki_bot_files`)
+  const size = statSync(p).size
+  return { path: p, size, text: readFileSync(p, 'utf8').slice(0, READ_MAX), ...(size > READ_MAX && { cut: `the first ${READ_MAX >> 10} KB of ${size >> 10} KB` }) }
+}
+export function botWrite(o: { bot?: string; path?: string; text?: string }) {
+  const b = mine(o.bot)
+  const p = pathIn(b, o.path, { write: true })
+  const text = String(o.text ?? '')
+  if (text.length > FILE_MAX) throw new Error('too big')
+  mkdirSync(dirname(p), { recursive: true })
+  writeFileSync(p, text)
+  return { wrote: p, bytes: Buffer.byteLength(text) }
+}
+// the user's Yes to a delete or a move (ai.ts aiAnswer's file act): the paths checked again, a delete to the Trash
+export function botFileAct(o: { id?: string; op?: string; path?: string; to?: string }) {
+  const b = findBot(o.id)
+  const from = pathIn(b, o.path, { write: true })
+  if (o.op === 'move') {
+    const to = pathIn(b, o.to, { write: true })
+    if (existsSync(to)) throw new Error(`${to} is there already`)
+    renameSync(from, to)
+    return { moved: to }
+  }
+  if (o.op !== 'delete') throw new Error('op: delete or move')
+  const bin = join(trashRoot(), `bot-file-${Date.now()}`)
+  mkdirSync(bin, { recursive: true, mode: 0o700 })
+  renameSync(from, join(bin, basename(from)))
+  return { trashed: from }
+}
+
+// ---------- artifacts: the files a bot keeps (<its folder>/artifacts), from text or a file of its folders or artifacts;
+// files another bot sent it under from/<sender>/<day>/
+const artDir = (id: string) => join(botDir(id), 'artifacts')
+const safeName = (v: unknown) => basename(String(v ?? '')).replace(/[^\w.@ -]+/g, '-').replace(/^[-.]+/, '').slice(0, 120)
+export function botArtifact(o: { bot?: string; name?: string; text?: string; path?: string }) {
+  const b = mine(o.bot)
+  const name = safeName(o.name ?? (o.path ? basename(String(o.path)) : ''))
+  if (!name) throw new Error('a file name (name)')
+  mkdirSync(artDir(b.id), { recursive: true, mode: 0o700 })
+  const to = join(artDir(b.id), name)
+  if (o.path !== undefined) {
+    const from = pathIn(b, o.path, { own: true })
+    if (statSync(from).size > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
+    copyFileSync(from, to)
+  } else {
+    const text = String(o.text ?? '')
+    if (!text) throw new Error('what to save (text, or a path)')
+    if (Buffer.byteLength(text) > FILE_MAX) throw new Error(`over ${FILE_MAX >> 20} MB`)
+    writeFileSync(to, text)
+  }
+  return done({ saved: to })
+}
+// the Artifacts tab: its own files (newest first), then each workspace's it started (artifactList), marked where from
+export async function botArtifacts(o: { id?: string }) {
+  const b = findBot(o.id)
+  const own: { path: string; name: string; size: number; at: number; from: string }[] = []
+  const walk = (d: string, rel = '') => {
+    for (const e of existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []) {
+      if (e.isSymbolicLink()) continue
+      const p = join(d, e.name)
+      if (e.isDirectory()) walk(p, join(rel, e.name))
+      else if (own.length < 500) (st => own.push({ path: p, name: join(rel, e.name), size: st.size, at: st.mtimeMs, from: rel.startsWith(`from${sep}`) ? `from ${rel.split(sep)[1]}` : b.name }))(statSync(p))
+    }
+  }
+  walk(artDir(b.id))
+  const theirs = await Promise.all(
+    state.workspaces
+      .filter(w => w.fromBot?.id === b.id && w.storage)
+      .map(async w => (await artifactList(w.id).catch(() => [])).map(f => ({ path: join(w.storage!, f.path), name: f.path, size: f.size, at: f.at, from: wsShown(w), ws: w.id }))),
+  )
+  return [...own.sort((x, y) => y.at - x.at), ...theirs.flat().sort((x, y) => y.at - x.at)].slice(0, 500)
+}
+export function botArtifactRm(o: { id?: string; path?: string }) {
+  const b = findBot(o.id)
+  const root = realpathSync(artDir(b.id))
+  const p = realpathSync(String(o.path ?? ''))
+  if (!within(root, p) || p === root) throw new Error('only its own artifacts')
+  const bin = join(trashRoot(), `bot-artifact-${Date.now()}`)
+  mkdirSync(bin, { recursive: true, mode: 0o700 })
+  renameSync(p, join(bin, basename(p)))
+  return done({ trashed: p })
+}
+
+// ---------- files with a message: copies, never links (ponytail: a big file is copied each time), from its artifacts, its
+// folders or files sent to it; FILES_MAX a send, each at most FILE_MAX; a page's folder goes whole
+const FILES_MAX = 10
+const botFrom = (to: Bot, from: Bot) => join(artDir(to.id), 'from', safeName(from.name) || from.id, new Date(now()).toISOString().slice(0, 10))
+export function filesTo(b: Bot, into: string, v: unknown): string[] {
+  if (v === undefined || v === null || (Array.isArray(v) && !v.length)) return []
+  const list = (Array.isArray(v) ? v : [v]).map(String)
+  if (list.length > FILES_MAX) throw new Error(`${FILES_MAX} files a send at most`)
+  const from = list.map(p => pathIn(b, p, { own: true }))
+  for (const f of from) if (!statSync(f).isDirectory() && statSync(f).size > FILE_MAX) throw new Error(`${basename(f)}: over ${FILE_MAX >> 20} MB`)
+  mkdirSync(into, { recursive: true, mode: 0o700 })
+  return from.map(f => {
+    const to = join(into, `${Date.now().toString(36)}-${basename(f)}`)
+    if (statSync(f).isDirectory()) cpSync(f, to, { recursive: true, dereference: false, filter: s => !lstatSync(s).isSymbolicLink() })
+    else copyFileSync(f, to)
+    return to
+  })
+}
+// a bot's laki_send with files (main.ts call()): copied where a prompt box's attached files go, their paths after the text
+export function botSendFiles(bot: string, target: unknown, files: unknown) {
+  const b = findBot(bot)
+  const ref = String(target ?? '')
+  const ws = state.workspaces.find(w => w.id === ref.split('/')[0]) ?? state.workspaces.find(w => w.id === state.tabs.find(t => t.id === ref)?.workspace)
+  const paths = filesTo(b, keepIn('files', ws?.id), files)
+  return paths.length ? `\n\n${paths.join('\n')}` : ''
+}
+
+// ---------- routines: a bot's scheduled tasks (schedule.ts askBot), set up when asked; add, set and rm at the user's Yes
+// (the routine act, ai.ts aiAnswer: scheduleSet as the user)
+export function botRoutine(o: { bot?: string; op?: string; id?: string; name?: string; prompt?: string; when?: string; project?: string }) {
+  const b = mine(o.bot)
+  const mineOf = () => (state.schedules ?? []).filter(s => s.askBot === b.id)
+  const op = o.op ?? 'list'
+  if (op === 'list') return mineOf().map(s => ({ id: s.id, name: s.name, prompt: s.prompt, when: s.when, on: s.on, ...(s.next && { next: new Date(s.next).toISOString() }) }))
+  const old = o.id ? mineOf().find(s => s.id === o.id) : undefined
+  if ((op === 'set' || op === 'rm') && !old) throw new Error(`no routine ${String(o.id)} of ${b.name}'s: laki_bot_routine list`)
+  if (op === 'rm') return aiCard(botChat(b.id), `Remove ${b.name}'s routine “${old!.name || old!.prompt}”?`, ['Yes, remove it', 'No, keep it'], { kind: 'routine', id: b.id, label: `“${old!.name || old!.prompt}”`, text: JSON.stringify({ rm: old!.id }) })
+  if (op !== 'add' && op !== 'set') throw new Error('op: add, set, rm or list')
+  const when = o.when !== undefined ? line(o.when, 120) : old?.when
+  const prompt = o.prompt !== undefined ? String(o.prompt).trim().slice(0, 4000) : old?.prompt
+  if (!prompt) throw new Error('what to do each time (prompt)')
+  if (!when) throw new Error('when (every weekday at 9am)')
+  const rule = parseWhen(when)
+  if ('error' in rule) throw new Error(rule.error)
+  const name = line(o.name, 80) || old?.name || line(prompt, 40)
+  const project = o.project ?? old?.project ?? b.projects?.[0]
+  const r = { ...(old && { id: old.id }), name, prompt, when, ...(project && { project }) }
+  return aiCard(botChat(b.id), `${old ? 'Change' : 'Add'} ${b.name}'s routine “${name}”: ${when}, “${line(prompt, 200)}”?`, [old ? 'Yes, change it' : 'Yes, add it', "No, don't"], { kind: 'routine', id: b.id, label: `“${name}”`, text: JSON.stringify(r) })
+}

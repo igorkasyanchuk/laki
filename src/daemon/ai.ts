@@ -377,7 +377,7 @@ export function aiMayAlert(chat?: string) {
 
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
-type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc } // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number } // hops: the bot hand-offs this turn came through // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -612,7 +612,7 @@ export const tgRpcs = new WeakSet<Rpc>()
 // conversation keeps their words alone
 // origin: who sent it when not the user (Laki's wake-up, a routine, another bot: sender, its name): the turn isn't the user's
 // own (t.own: what only their word allows, merge, ship, an archive at once, a relay of their words, a standing permission)
-export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[] }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
+export async function aiAsk(p: { text?: string; images?: string[]; chat?: string; context?: string; queue?: boolean; laki?: boolean /* a bot's wake-up (bots.ts) */; origin?: string; sender?: { bot: string; name: string }; files?: string[]; hops?: number }, rpc: Rpc): Promise<{ text?: string; queued?: number }> {
   const s = state.settings?.ai ?? {}
   if (!aiOn(state.settings)) throw new Error('Laki AI is off: Settings › AI')
   const ask = (p.text ?? '').trim()
@@ -655,7 +655,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   }
   say(t, 'user', ask, images, p.laki)
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
-  Object.assign(t, { own: !from, said: from ? undefined : ask, relayed: false, rpc })
+  Object.assign(t, { own: !from, said: from ? undefined : ask, relayed: false, rpc, hops: p.sender ? Math.max(1, Number(p.hops) || 1) : 0 })
   t.asked = false
   t.shots = undefined
   const t0 = Date.now()
@@ -693,7 +693,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
 // Bots' wake-ups (bots.ts botsWire, main.ts: after every module's load): one turn of its chat with Laki's message, on the
 // Mac's rpc (its tools kept to its projects)
 export const aiWake: BotWake = {
-  ask: (chat, text, origin) => (aiHooks.local ? aiAsk({ chat, text, laki: true, origin }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
+  ask: (chat, text, o) => (aiHooks.local ? aiAsk({ chat, text, laki: !o?.sender, ...o }, aiHooks.local) : Promise.reject(new Error('the Mac\'s rpc isn\'t set yet'))),
   busy: chat => busy.has(chat),
   full: () => busy.size >= AI_AT_ONCE,
   say: (chat, text) => say(thread(chat), 'ai', text),
@@ -1919,6 +1919,18 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
       say(t, 'ai', `Restored ${act.label}.`)
       return { restored: true }
     }
+    if (act.kind === 'routine') {
+      const r = JSON.parse(act.text ?? '{}') as { rm?: string } & Record<string, unknown>
+      if (r.rm) await rpc('scheduleRm', { id: r.rm })
+      else await rpc('scheduleSet', { ...r, askBot: act.id })
+      say(t, 'ai', `${r.rm ? 'Removed' : 'Saved'} the routine ${act.label}.`)
+      return { done: true }
+    }
+    if (act.kind === 'file') {
+      await rpc('botFileAct', { id: act.id, ...JSON.parse(act.text ?? '{}') })
+      say(t, 'ai', `Done: ${act.label}.`)
+      return { done: true }
+    }
     if (act.kind === 'merge' || act.kind === 'automerge' || act.kind === 'ship' || act.kind === 'relay') {
       say(t, 'ai', await lakiDoes(act, rpc))
       return { done: true }
@@ -2100,7 +2112,10 @@ async function archiveAct(a: AiAct, rpc: Rpc) {
 // keep every check of theirs (the project's Pull requests, the user's gates, the head the scan saw, a secret), on the
 // turn's own rpc (the window's, Telegram's at its level)
 const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${pr.title ? ` “${pr.title.length > 80 ? `${pr.title.slice(0, 79)}…` : pr.title}”` : ''}`
-const mayNow = (t: Thread, what: BotAllow) => !!t.own || !!botOf(t.id)?.allow?.includes(what)
+const mayNow = (t: Thread, what: BotAllow) => !!t.own || (!!botOf(t.id)?.allow?.includes(what) && !t.hops) // another bot's ask: the user's Yes still
+// a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
+export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0 }))(asking(chat))
+export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
 const turnRpc = (t: Thread) => t.rpc ?? aiHooks.local!
 export async function aiMerge(p: { ws?: string; method?: string; chat?: string }) {
   const t = asking(p.chat)

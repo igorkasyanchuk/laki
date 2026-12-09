@@ -7,7 +7,7 @@ import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
-import { AI_ACTS, AI_ITEMS, BOT_ALLOW, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { AI_ACTS, AI_ITEMS, BOT_ALLOW, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { WORKFLOW_FORMAT } from './workflow.ts'
@@ -32,7 +32,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
-  bot: { words: "a bot's own: its memory, what it may do without asking", tools: ['laki_bot_remember', 'laki_bot_allow'] },
+  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots", tools: ['laki_bot_remember', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
 }
@@ -348,8 +348,8 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     title: 'Message an agent',
     does: 'write', world: true,
     description: "Type a message into an agent's tab, as if the user typed it and pressed Enter. mode: queue (the default: after its turn, now when it's idle), steer (into its running turn, where the agent reads messages while it works; else its turn is stopped first) or interrupt (its turn stopped, then sent). The result says which happened. Agents only, and never into a question one asks the user. Another workspace's tab: the user is asked first.",
-    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'], description: 'queue (default), steer or interrupt' }}, ['target', 'text']),
-    run: async a => sentLine(await rpc('send', { target: a.target, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true }, 150000)), // another workspace's: the user is asked first
+    inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), text: str('the message'), mode: { type: 'string', enum: ['queue', 'steer', 'interrupt'], description: 'queue (default), steer or interrupt' }, files: { type: 'array', items: { type: 'string' }, description: "a bot's only: files of its artifacts or folders, copied where the agent reads them (their paths after the text)" } }, ['target', 'text']),
+    run: async a => sentLine(await rpc('send', { target: a.target, text: a.text, mode: ['steer', 'interrupt'].includes(String(a.mode)) ? a.mode : 'queue', agent: true, ...(Array.isArray(a.files) && a.files.length && { files: a.files }) }, 150000)), // another workspace's: the user is asked first
   },
   {
     name: 'laki_suggest',
@@ -502,6 +502,78 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Laki AI and bots only, for what only a workspace's agent can do (a fix, a force-push it proposed, a migration): Laki types the user's own message from this turn into its prompt, verbatim, as theirs (once a message; a workspace you started or one their message names). card: true instead shows your text on one Send card, sent as theirs on Send. Never write that the user approved something: an agent rightly refuses a claim an AI wrote.",
     inputSchema: obj({ target: str('a workspace id (its agent) or <ws>/<tab>'), card: { type: 'boolean', description: 'show text on a Send card' }, text: str('card: the exact words to show') }, ['target']),
     run: a => rpc('aiRelay', { target: a.target, card: a.card === true, text: a.text }),
+  },
+  {
+    name: 'laki_bot_wake',
+    title: 'A check-in (a bot)',
+    does: 'write',
+    description: `Only in a bot's chat: a check-in later, into your chat as Laki's line with your note ("in 2h: look at PR #17's checks"). in: 30m, 2h, 3d; or at: tomorrow at 9am, fri at 5pm. ${BOT_WAKES} at most; cancel: one's id; none given: the list.`,
+    inputSchema: obj({ in: str('how long from now: 30m, 2h, 3d'), at: str('or when: tomorrow at 9am'), note: str('what to look at then'), cancel: str("a check-in's id to cancel") }),
+    run: a => rpc('botWake', { in: a.in, at: a.at, note: a.note, cancel: a.cancel }),
+  },
+  {
+    name: 'laki_bot_tasks',
+    title: 'Its tasks (a bot)',
+    does: 'write',
+    description: `Only in a bot's chat: your own task list (the user sees it in your Tasks tab): add one, set its text or state (open, waiting, done), mark it done, list them. ${BOT_TASKS} at most; done ones drop off after 30 days.`,
+    inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'list'] }, id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" } }, ['op']),
+    run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, ws: a.ws }),
+  },
+  {
+    name: 'laki_bot_workspaces',
+    title: 'Its workspaces (a bot)',
+    does: 'read',
+    description: "Only in a bot's chat: the workspaces you started, in one call: each one's project, its agents' state, its PR with its checks, its Done check, its last line, whether you follow it.",
+    inputSchema: obj({}),
+    run: () => rpc('botWorkspaces', {}),
+  },
+  {
+    name: 'laki_bot_message',
+    title: 'Message another bot',
+    does: 'write',
+    description: `Only in a bot's chat: a message to another of the user's bots (to: its name), queued behind its work; a colleague's request, never the user's word. Without wait its answer comes to you as Laki's line; with wait this call returns it (10 minutes at most). files: copies of your artifacts or folders' files (10 at most). ${BOT_HOPS} hand-offs in a chain, ${BOT_SENDS} messages a day.`,
+    inputSchema: obj({ to: str("the bot's name"), text: str('what you ask or tell it'), wait: { type: 'boolean', description: 'wait for its answer' }, files: { type: 'array', items: { type: 'string' }, description: 'paths to send along' } }, ['to', 'text']),
+    run: a => rpc('botMessage', { to: a.to, text: a.text, wait: a.wait === true, files: a.files }, 11 * 60e3),
+  },
+  {
+    name: 'laki_bot_routine',
+    title: 'Its routines (a bot)',
+    does: 'write',
+    description: "Only in a bot's chat: your routines, scheduled tasks that ask you (every weekday at 9am: a report on open PRs). add and set (name, prompt, when, project) and rm put up a card: the user's Yes saves it; list shows them.",
+    inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'rm', 'list'] }, id: str('set, rm: its id'), name: str('a short name'), prompt: str('what you do each time'), when: str('every weekday at 9am, every friday at 4pm'), project: str('a project id (default: your first)') }, ['op']),
+    run: a => rpc('botRoutine', { op: a.op, id: a.id, name: a.name, prompt: a.prompt, when: a.when, project: a.project }),
+  },
+  {
+    name: 'laki_bot_files',
+    title: 'Its folders (a bot)',
+    does: 'write',
+    description: "Only in a bot's chat: the folders the user gave you (its Settings › Folders): list one (path: a folder in them), search by name or text (pattern), or delete or move a file (Read & write folders only: a card, done at the user's Yes; a delete goes to the Trash).",
+    inputSchema: obj({ op: { type: 'string', enum: ['list', 'search', 'delete', 'move'] }, folder: str('which folder (default: the first)'), path: str('a file or folder in them'), pattern: str('search: words in a name or a line'), to: str('move: where to') }),
+    run: a => rpc('botFiles', { op: a.op, folder: a.folder, path: a.path, pattern: a.pattern, to: a.to }),
+  },
+  {
+    name: 'laki_bot_read',
+    title: 'Read a file (a bot)',
+    does: 'read',
+    description: "Only in a bot's chat: a text file in your folders or your own artifacts (256 KB at most).",
+    inputSchema: obj({ path: str('the file') }, ['path']),
+    run: a => rpc('botRead', { path: a.path }),
+  },
+  {
+    name: 'laki_bot_write',
+    title: 'Write a file (a bot)',
+    does: 'write',
+    description: "Only in a bot's chat: write a text file in a Read & write folder of yours (made, or replaced). A project's code goes through a workspace's agent, never here.",
+    inputSchema: obj({ path: str('the file'), text: str('its whole text') }, ['path', 'text']),
+    run: a => rpc('botWrite', { path: a.path, text: a.text }),
+  },
+  {
+    name: 'laki_bot_artifact',
+    title: 'Keep a file (a bot)',
+    does: 'write',
+    description: "Only in a bot's chat: save a file to your Artifacts (the user sees them in your Artifacts tab): a report, a summary, a page (text and name), or a copy of a file of your folders (path).",
+    inputSchema: obj({ name: str('its file name: report.md, week.html'), text: str('its text'), path: str('or a file to copy') }, ['name']),
+    run: a => rpc('botArtifact', { name: a.name, text: a.text, path: a.path }),
   },
   {
     name: 'laki_pr_merge',

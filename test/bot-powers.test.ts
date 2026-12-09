@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, openrouter, reply, until } from './helpers.ts'
@@ -131,4 +131,115 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   await until(() => lastMsg(or.hits.at(-1)).includes("not the user's own message"), 'refused from a routine')
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
   assert.ok(!(await chat()).slice(before).some((m: any) => m.role === 'ai'), 'Nothing new: no answer shown')
+})
+
+// Its own work (3.1–3.6): check-ins at their time, tasks round-trip, the workspaces it started; another bot's message
+// (async, wait, hops, the day's cap, an off one, who may message whom); routines at the user's Yes; folders kept inside
+// (a symlink out refused, a write in a Read folder refused, delete only at the Yes); artifacts merged with its
+// workspaces'; files copied to another bot
+test('bot powers: check-ins, tasks, its workspaces; messages between bots; routines at the Yes; folders and artifacts kept inside', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const a = await rig.rpc('botAdd', { name: 'Alpha' })
+  const b = await rig.rpc('botAdd', { name: 'Beta' })
+  const chatOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
+  const tool = (id: string) => (name: string, args: object) => rig.rpc(name, { ...args, bot: id }) // as its chat's tool would (call() gives its bot)
+  const A = tool(a.id)
+  // its tools outside its chat's turn: refused (only while its ask works) or an agent's: no
+  await assert.rejects(rig.rpc('botWake', { in: '1h', note: 'x' }), /only in a bot's chat/)
+
+  // a check-in: fires once at its time, as Laki's line
+  const w = await A('botWake', { in: '2h', note: "look at PR #17's checks" })
+  await assert.rejects(A('botWake', { in: '-1h', note: 'x' }), /what time\?|a time to come/)
+  assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === a.id).wakes.length, 1)
+  or.answers.push(reply({ content: 'Checked.' }))
+  await rig.rpc('scheduleTick', { now: Date.parse(w.at) + 1000 })
+  await until(async () => (await chatOf(a.id)).some((m: any) => m.laki && /Your check-in: look at PR #17's checks/.test(m.text)), 'its check-in')
+  await until(async () => (await chatOf(a.id)).at(-1)?.text === 'Checked.', 'answered')
+  assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === a.id).wakes, undefined, 'once')
+
+  // tasks round-trip; the Tasks tab's edits through botSet
+  const task = (await A('botTasks', { op: 'add', text: 'Review PR #17' })).task
+  await A('botTasks', { op: 'set', id: task.id, state: 'waiting' })
+  assert.equal((await A('botTasks', { op: 'list' })).tasks[0].state, 'waiting')
+  await rig.rpc('botSet', { id: a.id, tasks: [{ id: task.id, text: 'Review PR #17 again', state: 'done' }] })
+  assert.deepEqual((await A('botTasks', {})).tasks.map((x: any) => [x.text, x.state]), [['Review PR #17 again', 'done']])
+  // its workspaces: the ones it started
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one', bot: a.id })
+  await rig.rpc('botFollow', { id: a.id, ws: ws.id, on: false }) // its events wake it no more: each turn here is the test's
+  await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'other' })
+  assert.deepEqual((await A('botWorkspaces', {})).map((x: any) => x.id), [ws.id])
+
+  // a message to another bot: async (its answer back as Laki's line), wait (its answer returned), never the user's word
+  or.answers.push(call('laki_bot_message', { to: 'beta', text: 'What do you see?', wait: true }), reply({ content: 'I see three PRs.' }), reply({ content: 'Beta sees three PRs.' }))
+  await rig.rpc('botAsk', { id: a.id, text: 'ask Beta' })
+  assert.equal((await chatOf(a.id)).at(-1).text, 'Beta sees three PRs.')
+  const got = (await chatOf(b.id)).find((m: any) => m.role === 'user')
+  assert.deepEqual([got.text, got.from], ['What do you see?', { bot: a.id, name: 'Alpha' }])
+  assert.match(text(or.hits.at(-2)!.body.messages.at(-1)), /^\[This is not the user's message: it is from Alpha \(another bot\)\.\]/)
+  // who may message whom; an off one; itself; Beta closed
+  await rig.rpc('botSet', { id: b.id, talk: { closed: true } })
+  or.answers.push(call('laki_bot_message', { to: 'Beta', text: 'hi' }), reply({ content: 'It takes none.' }))
+  await rig.rpc('botAsk', { id: a.id, text: 'tell Beta hi' })
+  assert.match(lastMsg(or.hits.at(-1)), /Beta takes no messages from other bots/)
+  await rig.rpc('botSet', { id: b.id, talk: null, off: true })
+  or.answers.push(calls(['laki_bot_message', { to: 'Beta', text: 'hi' }], ['laki_bot_message', { to: 'Alpha', text: 'me' }]), reply({ content: 'No.' }))
+  await rig.rpc('botAsk', { id: a.id, text: 'again' })
+  assert.match(text(or.hits.at(-1)!.body.messages.at(-2)), /Beta is off/)
+  assert.match(lastMsg(or.hits.at(-1)), /not to yourself/)
+  await rig.rpc('botSet', { id: b.id, off: false })
+  // hand-offs: a chain stops at 3 (Alpha → Beta → Gamma → Delta, whose own is refused)
+  await rig.rpc('botAdd', { name: 'Gamma' })
+  await rig.rpc('botAdd', { name: 'Delta' })
+  or.answers.push(call('laki_bot_message', { to: 'Beta', text: 'pass it on', wait: true }), call('laki_bot_message', { to: 'Gamma', text: 'pass it on', wait: true }), call('laki_bot_message', { to: 'Delta', text: 'pass it on', wait: true }), call('laki_bot_message', { to: 'Alpha', text: 'once more' }), reply({ content: 'D.' }), reply({ content: 'G.' }), reply({ content: 'B.' }), reply({ content: 'A.' }))
+  await rig.rpc('botAsk', { id: a.id, text: 'start a chain' })
+  assert.ok(or.hits.some(h => lastMsg(h).includes('too many hand-offs: ask the user')), 'the fourth hand-off refused')
+  assert.equal((await chatOf(a.id)).at(-1).text, 'A.')
+
+  // a routine: its card; the user's Yes saves it as a task asking the bot
+  or.answers.push(call('laki_bot_routine', { op: 'add', name: 'PR report', prompt: 'Report on open PRs', when: 'every weekday at 9am', project: p.id }))
+  await rig.rpc('botAsk', { id: a.id, text: 'every weekday at 9 tell me about open PRs' })
+  const card = (await chatOf(a.id)).at(-1)
+  assert.match(card.text, /^Add Alpha's routine “PR report”: every weekday at 9am, “Report on open PRs”\?$/)
+  assert.ok(!(await rig.rpc('state')).schedules.some((s: any) => s.askBot === a.id), 'nothing until the Yes')
+  await rig.rpc('aiAnswer', { chat: `bot:${a.id}`, id: card.ask.id, n: 0 })
+  assert.equal((await rig.rpc('state')).schedules.find((s: any) => s.askBot === a.id).name, 'PR report')
+
+  // folders: checked as they're set; reads, searches and writes inside; a symlink out and a Read folder's write refused
+  const docs = join(rig.home, 'docs')
+  const out = join(rig.home, 'out')
+  mkdirSync(join(docs, 'sub'), { recursive: true })
+  mkdirSync(out)
+  writeFileSync(join(docs, 'sub', 'plan.md'), '# Plan\nship the totals fix\n')
+  writeFileSync(join(rig.home, 'secret.txt'), 'nope')
+  symlinkSync(join(rig.home, 'secret.txt'), join(docs, 'leak.txt'))
+  await assert.rejects(rig.rpc('botSet', { id: a.id, folders: [{ path: rig.data }] }), /not Laki's data folder/)
+  await assert.rejects(rig.rpc('botSet', { id: a.id, folders: [{ path: '/' }] }), /not that one/)
+  await rig.rpc('botSet', { id: a.id, folders: [{ path: docs }, { path: out, write: true }] })
+  assert.deepEqual((await A('botFiles', { op: 'search', pattern: 'totals' })).hits, ['sub/plan.md:2: ship the totals fix'])
+  assert.match((await A('botRead', { path: 'sub/plan.md' })).text, /^# Plan/)
+  await assert.rejects(A('botRead', { path: 'leak.txt' }), /not in its folders/)
+  await assert.rejects(A('botWrite', { path: join(docs, 'x.md'), text: 'x' }), /not in a Read & write folder/)
+  await A('botWrite', { path: join(out, 'notes.md'), text: 'hello' })
+  assert.equal(readFileSync(join(out, 'notes.md'), 'utf8'), 'hello')
+  // delete: a card; the file goes only at the Yes
+  or.answers.push(call('laki_bot_files', { op: 'delete', path: join(out, 'notes.md') }))
+  await rig.rpc('botAsk', { id: a.id, text: 'delete notes.md' })
+  const del = (await chatOf(a.id)).at(-1)
+  assert.ok(existsSync(join(out, 'notes.md')))
+  await rig.rpc('aiAnswer', { chat: `bot:${a.id}`, id: del.ask.id, n: 0 })
+  assert.ok(!existsSync(join(out, 'notes.md')), 'to the Trash at the Yes')
+
+  // artifacts: its own, newest first, then its workspaces'; files copied to another bot
+  await A('botArtifact', { name: 'report.md', text: '# Week' })
+  await assert.rejects(A('botArtifact', { name: 'x', path: join(rig.home, 'secret.txt') }), /not in its folders/)
+  const arts = await rig.rpc('botArtifacts', { id: a.id })
+  assert.deepEqual(arts.map((x: any) => [x.name, x.from]), [['report.md', 'Alpha']])
+  or.answers.push(call('laki_bot_message', { to: 'Beta', text: 'see the report', files: [join(rig.data, 'bots', a.id, 'artifacts', 'report.md')] }), reply({ content: 'Sent.' }), reply({ content: 'Read it.' }))
+  await rig.rpc('botAsk', { id: a.id, text: 'send Beta the report' })
+  await until(async () => (await rig.rpc('botArtifacts', { id: b.id })).some((x: any) => x.from === 'from Alpha'), 'a copy in its Artifacts')
+  await assert.rejects(rig.rpc('botArtifactRm', { id: b.id, path: join(rig.home, 'secret.txt') }), /only its own artifacts/)
 })

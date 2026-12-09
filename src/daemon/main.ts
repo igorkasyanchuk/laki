@@ -71,6 +71,9 @@ import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, i
 import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
 import * as botsMod from './bots.ts'
+import * as botWork from './botWork.ts'
+// a bot's own tools' methods: call() gives them the bot whose chat calls
+const BOT_OWN = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact'])
 import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
@@ -312,6 +315,20 @@ const api = {
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), // laki_bot_remember: a bot's chat's only (call() gives its bot)
   botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Without asking, its own chat's; add only from the user's own message
+  // a bot's own tools (botWork.ts; call() gives its bot): check-ins, tasks, its workspaces, another bot, routines, folders, artifacts
+  botWake: (p: In<typeof botWork.botWake>) => botWork.botWake(p),
+  botTasks: (p: In<typeof botWork.botTasks>) => botWork.botTasks(p),
+  botWorkspaces: (p: In<typeof botWork.botWorkspaces>) => botWork.botWorkspaces(p),
+  botMessage: (p: In<typeof botWork.botMessage>) => botWork.botMessage(p),
+  botRoutine: (p: In<typeof botWork.botRoutine>) => botWork.botRoutine(p),
+  botFiles: (p: In<typeof botWork.botFiles>) => botWork.botFiles(p),
+  botRead: (p: In<typeof botWork.botRead>) => botWork.botRead(p),
+  botWrite: (p: In<typeof botWork.botWrite>) => botWork.botWrite(p),
+  botArtifact: (p: In<typeof botWork.botArtifact>) => botWork.botArtifact(p),
+  // the user's: a delete or move in a bot's folder at their Yes, its Artifacts tab's list and delete
+  botFileAct: (p: In<typeof botWork.botFileAct>) => botWork.botFileAct(p),
+  botArtifacts: (p: In<typeof botWork.botArtifacts>) => botWork.botArtifacts(p),
+  botArtifactRm: (p: In<typeof botWork.botArtifactRm>) => botWork.botArtifactRm(p),
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card
@@ -1570,6 +1587,7 @@ Object.assign(scheduleMod.botHooks, {
   ask: botsMod.botRun,
   stop: (id: string) => void aiStop({ chat: botsMod.botChat(id) }),
   report: botsMod.botReport,
+  tick: botWork.botsTick,
 } satisfies typeof scheduleMod.botHooks)
 scheduleMod.reportHooks.ai = (from, text) => {
   const rpc = asAgent(from)
@@ -1986,7 +2004,8 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     const bot = params && typeof params === 'object' && typeof params.bot === 'string' && !client && !core.agentCaller(params.from) ? (params.bot as string) : undefined
     if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
     if (bot) botsMod.botScope(method, { ...params, bot })
-    if (method === 'botRemember' || method === 'botAllow') params = { ...params, bot } // its own: the bot whose chat calls (none: refused)
+    if (BOT_OWN.has(method)) params = { ...params, bot } // its own: the bot whose chat calls (none: refused)
+    if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped
     if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")
     params = ticketNo(method, params)

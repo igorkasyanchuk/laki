@@ -194,7 +194,7 @@ function archiveSet(s: Schedule, on: boolean) {
 // Bots (bots.ts, wired by main.ts): a task's bot (askBot, a name or an id; '' or none: no bot), only while Bots are on;
 // why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
 // report's line for it (false: it's gone or off)
-export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean } = {}
+export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean; tick?: (now: number) => void } = {}
 function botOf(s: { askBot?: string | null }) {
   if (!s.askBot) return void delete (s as Schedule).askBot
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
@@ -1254,6 +1254,7 @@ export function startPending(w: Workspace, now = clock(), asked = false) {
 // the next time; then one catch-up waiting, if any (several that woke together go a tick, 30 s, apart)
 export async function scheduleTick(now = clock()) {
   if (safeOn()) return // safe mode: due ones wait until you turn everything on (safe.ts)
+  botHooks.tick?.(now) // Bots' check-ins due (botWork.ts)
   // every due one moves on first: a tick while a run is still starting (a worktree takes a while) doesn't start it again
   const spread = spreadOf(state.schedules ?? []) // by their due times, before they move on
   const due = (state.schedules ?? []).filter(s => s.on && !s.archived && s.next !== undefined && s.next <= now).map(s => ({ s, at: s.next! }))
