@@ -970,6 +970,7 @@ export type Settings = {
   usageNote?: boolean // R4: the one-time note in Settings › Resources that plan limits moved to the agents' own numbers
   seenVersion?: string // U13: the version whose What's new card was closed (a new install: its own; '': from before U13, the next version's shows)
   newWindow?: boolean // Labs: File › New Window (⌥⌘N), another app window (main's moreWin); off unless true
+  briefs?: boolean // Labs: Brief (shared/brief.ts), a page sent to an agent; off unless true
   desktops?: boolean // Labs: Desktops, projects grouped into desktops (Personal, Work), the sidebar's head switching them; off unless true
   labs?: boolean // Settings › General › Pages' Labs switch: LABS' pages and buttons all at once (core.ts load: a new install starts with false and each of them off)
   specs?: boolean // Settings › General › Pages: Specs & Brainstorms, on unless false (specsOn)
@@ -1916,7 +1917,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 293
+export const API = 294
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

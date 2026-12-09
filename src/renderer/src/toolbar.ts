@@ -3,6 +3,7 @@
 // and how many tabs fit before a +n button (fitTabs). ⋯ and Run are fixed: never in the list, never hidden. Pure
 // (test/units-more.test.ts). ponytail: groups keep their order (view, open, workspace, extensions); the list orders
 // the buttons within each
+import { BRIEF } from '../../shared/brief.ts'
 import type { IconName } from './ui'
 
 export type ToolGroupId = 'view' | 'open' | 'workspace' | 'ext'
@@ -23,6 +24,7 @@ export const TOOLBAR_ITEMS: ToolbarItem[] = [
   { id: 'share', title: 'Share live view', icon: 'share', group: 'open', off: true },
   { id: 'ship', title: 'Ship', icon: 'ship', group: 'workspace' },
   { id: 'timer', title: 'Send a message later', icon: 'timer', group: 'workspace' },
+  { id: 'brief', title: `${BRIEF} (Labs)`, icon: 'fileText', group: 'workspace' }, // shown only while Labs' Brief is on (TabBar's toolbarHere)
 ]
 
 // shown: in the order set, an unknown id dropped, one new since `seen` (a later version's, an extension's) at its

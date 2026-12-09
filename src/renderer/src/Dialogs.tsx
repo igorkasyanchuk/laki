@@ -2,10 +2,12 @@
 // schedulesFor…) says: Pages, in the main area (Settings, Help, the AI page, the board, New workspace…), and Dialogs,
 // over everything (Ship, Check overlaps, the timers', renames, a project's notes…). App renders them with what
 // appCtx.ts says they read.
+import { BRIEF } from '../../shared/brief'
 import { ToolbarSheet } from './ToolbarSheet'
 import type { Call, ParamsOf } from '../../shared/api'
 import { reviewFileGo } from './reviewFile'
-import { type AppCtx, backWord, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
+import { type AppCtx, backWord, briefOf, type Dialog, extKey, extOf, flowsOf, notesOf, specsOf, wsName } from './appCtx'
+import { briefsHere, useBriefs } from './briefs'
 import type { AccountsApi, SkillInfo } from './Settings'
 import { FONT_SIZE } from './settingsBase'
 import { api, bridge, openExternal } from './api'
@@ -46,6 +48,7 @@ const remoteLog = () => api.call<{ at: number; device?: string; line: string }[]
 const SpecsPage = lazy(() => import('./Specs')) // BlockNote, Mantine and React Flow with it: loaded as it opens, so on by default costs nothing until then
 const WorkflowsPage = lazy(() => import('./Workflows').then(m => ({ default: m.WorkflowsPage }))) // loaded as it opens
 const NotesPage = lazy(() => import('./Notes')) // BlockNote with it: loaded as it opens
+const BriefPage = lazy(() => import('./Brief')) // Labs; BlockNote with it: loaded as it opens
 const TodoListPage = lazy(() => import('./TodoList')) // experimental, and BlockNote with it: loaded as it opens
 // what a lazy page shows while its code loads (the first open): its frame, not the workspace under it for a moment;
 // its code failing to load, or the page throwing, its own message (Boundary), the window kept
@@ -388,6 +391,14 @@ export function Pages({ app }: { app: AppCtx }) {
             <NotesPage id={o.note} api={{ call: api.call.bind(api) as Call, ...(hasCap(view, 'note.restore') && { undo: (text: string, undo: () => void) => done(text, undo) }) }} onOpen={note => setDialog({ note })} onClose={() => setDialog(null)} />
           </Lazy>
         ))(notesOf(dialog))}
+      {(b =>
+        b &&
+        briefsHere(view, view.workspaces.find(w => w.id === b.ws)) &&
+        (t => (
+          <Lazy title={BRIEF} onClose={() => setDialog(null)}>
+            <BriefPage key={b.id ?? ''} ws={b.ws} id={b.id} agent={t && { id: t.id, name: t.name }} api={{ call, copy, toast, artifacts: () => void (app.gallery !== b.ws && app.toggleArtifacts()) }} onClose={() => setDialog(null)} />
+          </Lazy>
+        ))(view.tabs.find(t => t.id === b.tab && t.kind === 'agent') ?? view.tabs.find(t => t.workspace === b.ws && t.kind === 'agent')))(briefOf(dialog))}
       {dialog === 'todos' && todosOn && (
         <Lazy title="To-dos" onClose={() => setDialog(null)}>
           <TodoListPage api={{ call: api.call.bind(api) as Call }} onClose={() => setDialog(null)} />
@@ -722,6 +733,7 @@ export function Pages({ app }: { app: AppCtx }) {
 // the dialogs over everything (and the keys overlay, between them as it always was)
 export function Dialogs({ app }: { app: AppCtx }) {
   const { addTimer, byId, call, notesOn, specsOn, reviewGo, checking, copy, dialog, done, earn, extInserts, gated, prAct, setAuto, hereCtx, live, narrow, newTab, newWs, overlapsAt, panelApi, prFix, projOf, radarKey, radarOf, restart, selectTab, setDialog, setOverlapsAt, setRadarHid, setSideOpen, setTimer, settings, setVideo, setWsId, showNew, tab, timers, toast, touch, view, ws, setRead, restore, updateWs } = app
+  useBriefs(ws?.id, dialog === 'palette' && briefsHere(view, ws)) // ⌘K's Briefs: <title>, read as it opens
   // a chat search's hit: its tab in the Reader at that message; a closed tab's: its workspace, ⇧⌘T to reopen it
   const openHit = (h: ChatHit) => {
     if (!h.tab || !view.tabs.some(t => t.id === h.tab)) return void (setWsId(h.ws), toast(`${h.name} is closed: ⇧⌘T reopens it`))

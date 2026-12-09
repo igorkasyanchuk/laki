@@ -300,3 +300,4 @@ needs no bump: `settingsSet` keeps any field.
 291: `scheduleSkip { id, off? }` (Skip next run: the task's `skip`, the due time it had, logged *skipped (you asked)* and never caught up; `off`: Undo skip; cap `schedule.skip`) and the Schedule's `skip` in the view
 292: `ownWork` (Laki's own work: the programs the daemon started, by name, this hour and the last full hour; cap `own.work`)
 293: Desktops (Labs): `desktopAdd`, `desktopSet`, `desktopRm`, `projectDesktop`; `projectAdd`, `projectNew`, `projectClone` take `desktop`; the view's `desktops` and each project's `desktop` (cap `desktops`)
+294: Brief (Labs): `briefList`, `briefRead`, `briefSave`, `briefSent`, `briefUpload`, `briefFile`, `briefRm`; settings' `briefs` (cap `briefs`)

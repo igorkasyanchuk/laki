@@ -67,6 +67,7 @@ import * as tgMod from './telegram.ts'
 import { policy, policyTick } from './policy.ts'
 import * as ticks from './ticks.ts'
 import { hookAdd, hookExpose, hookKey, hookList, hookRm, hookSecret, hookStop, inboundStart } from './inbound.ts'
+import * as briefsMod from './briefs.ts'
 import * as desktopsMod from './desktops.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
@@ -288,6 +289,13 @@ const api = {
   projectAdd: async (p: { path: string; desktop?: string; from?: unknown }) => desktopsMod.desktopPut(await core.projectAdd(p.path, !core.agentCaller(p.from)), p.desktop), // an agent's: never out of the archive; desktop: the window's current one (Desktops)
   projectClone: async (p: { url: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(await core.projectClone(p.url, p.into), p.desktop), // U7: yours only (FROM, AGENT_NO)
   projectNew: async (p: { name: string; into?: string; desktop?: string }) => desktopsMod.desktopPut(await core.projectNew(p.name, p.into), p.desktop), // #10: yours only, as projectClone
+  briefList: (p: In<typeof briefsMod.briefList>) => briefsMod.briefList({ ws: p?.ws }), // Brief (Labs; briefs.ts)
+  briefRead: (p: In<typeof briefsMod.briefRead>) => briefsMod.briefRead({ ws: p?.ws, id: p?.id }),
+  briefSave: (p: In<typeof briefsMod.briefSave>) => briefsMod.briefSave({ ws: p?.ws, ...(p?.id !== undefined && { id: p.id }), title: p?.title, blocks: p?.blocks, markdown: p?.markdown }),
+  briefSent: (p: In<typeof briefsMod.briefSent>) => briefsMod.briefSent({ ws: p?.ws, id: p?.id, tab: p?.tab }),
+  briefUpload: (p: In<typeof briefsMod.briefUpload>) => briefsMod.briefUpload({ ws: p?.ws, id: p?.id, name: p?.name, data: p?.data }),
+  briefFile: (p: In<typeof briefsMod.briefFile>) => briefsMod.briefFile({ ws: p?.ws, id: p?.id, path: p?.path }),
+  briefRm: (p: In<typeof briefsMod.briefRm>) => briefsMod.briefRm({ ws: p?.ws, id: p?.id }),
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
   desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),
   desktopRm: (p: In<typeof desktopsMod.desktopRm>) => desktopsMod.desktopRm({ id: p?.id, ...(p?.to !== undefined && { to: p.to }) }),

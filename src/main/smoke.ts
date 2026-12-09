@@ -53,6 +53,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   const row = (id: string) => `[data-row="ws:${id}"]`
   // a fake claude's tab up: its banner (the demo's scripted one, test/fakes/script.cjs, or the echo)
   const claudeUp = (id: string) => waitFor(async () => /fake claude|Welcome to Claude Code/.test(await rpc<string>('screen', { target: id, lines: 10 })), 'its claude started', 15000)
+  let briefTab = '' // Brief's flow: its claude tab
   const fakeLog = () => (f => (existsSync(f) ? readFileSync(f, 'utf8') : ''))(join(process.env.HOME ?? '', 'fake.log'))
   const ws: Record<string, View['workspaces'][number]> = {}
   let before = 0 // the quick bar's step: workspaces before it sends
@@ -604,6 +605,28 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     }, () => js<boolean>("(f => f.length === 3 && f.every(e => e.getBoundingClientRect().width > 20))([...document.querySelectorAll('.cv-frame')])")],
     ['canvas-menu', () => ctx('.cv-frame:nth-child(3)'), () => hasText('.menu-item', 'Keep as artifact')],
     ['canvas-keep', async () => (await clickText('.menu-item', 'Keep as artifact'), await js("localStorage.setItem('laki.panelW', '340')")), () => hasText('.cv-say', 'Kept as landing.html')],
+    // Brief (Labs), late (its claude tab would be one more to answer in the bubble steps): on; a new claude tab's tab bar Brief button, New brief…, a title and a checklist typed (BlockNote's
+    // [ ] rule, keys as a person types them), Send: the fake claude echoes the two lines; Esc closes it, kept
+    ['brief', async () => {
+      await rpc('settingsSet', { briefs: true })
+      const cf = await named('checkout-flow')
+      briefTab = (await rpc<{ id: string }>('tabNew', { ws: cf.id, preset: 'claude' })).id
+      await claudeUp(briefTab)
+      const name = (await rpc<View>('state')).tabs.find(t => t.id === briefTab)!.name
+      await waitFor(async () => (await link(`laki://ws/${cf.id}?tab=${briefTab}`)(), await nap(300), hasText('.tab-list > .tab.sel', name)), 'its tab shown') // once the view has it
+      await waitFor(() => has('.tb-brief'), 'the Brief button')
+      await click('.tb-brief')()
+      await waitFor(() => item('New brief…'), 'New brief in its menu')
+      await item('New brief…', true)
+      await waitFor(() => has('.brief .plan-title'), 'its title')
+      await typeIn('.brief .plan-title', 'Check the login')
+      await js("document.querySelector('.brief .bn-editor')?.focus()")
+      for (const c of '[ ] works with SSO') (w.webContents.sendInputEvent({ type: 'char', keyCode: c }), await nap(20))
+      await waitFor(() => has('.brief [data-content-type="checkListItem"]'), 'a checklist')
+      await click('.brief .plan-actions .primary')()
+    }, async () => /Check the login/.test(await rpc<string>('screen', { target: briefTab, lines: 30 })) && /Brief: .*README\.md/.test((await rpc<string>('screen', { target: briefTab, lines: 30 })).replace(/\s*\n\s*/g, ''))],
+    ['brief-closed', async () => (await key('Escape')(), await nap(300)), async () => !(await has('.brief')) && (await rpc<{ list: { title: string; sent?: unknown }[] }>('briefList', { ws: (await named('checkout-flow')).id })).list.some(b => b.title === 'Check the login' && !!b.sent)],
+    ['brief-off', async () => (await rpc('tabClose', { id: briefTab }), await rpc('settingsSet', { briefs: false })), async () => !(await has('.tb-brief'))],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo
     ['base-stray', async () => {

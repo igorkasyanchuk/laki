@@ -1,0 +1,10 @@
+// Brief (Labs, settings.briefs; a working name: BRIEF is the one word the app shows): a page the user writes in the app
+// and sends to an agent as a message. Pure: the name, the setting, the message an agent gets (the same words the skill
+// has, so an agent without it, or started before, still knows what to do)
+export const BRIEF = 'Brief'
+export const BRIEFS = 'Briefs'
+export const briefsOn = (s?: { briefs?: boolean }) => s?.briefs === true
+// its message: the title, then where it is; again: sent before and changed since
+export const briefMessage = (title: string, folder: string, again = false) =>
+  `${title.replace(/\s+/g, ' ').trim() || BRIEF}\n${again ? `${BRIEF} updated` : BRIEF}: ${folder}/README.md (read it and the files beside it first, then do what it says; don't edit it)`
+export type BriefItem = { id: string; title: string; modified: number; sent?: { at: number; tab: string } }

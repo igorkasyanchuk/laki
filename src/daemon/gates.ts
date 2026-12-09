@@ -297,6 +297,13 @@ export const GATES: Record<string, Gate> = {
   projectNew: { who: 'from', agent: { no: 'make a new project folder on this Mac (the user does: New project)' }, remote: 'no' },
   projectRm: { who: 'from', agent: 'own', remote: 'full' },
   projectSet: { who: 'from', agent: 'own', remote: 'full' },
+  briefList: { who: 'from', agent: { no: "read the user's briefs (Brief: theirs to send)" }, remote: 'answer', read: true },
+  briefRead: { who: 'from', agent: { no: "read a brief in the editor (its README.md is yours to read)" }, remote: 'answer', read: true },
+  briefFile: { who: 'from', agent: { no: "read a brief's file through Laki (read it in its folder)" }, remote: 'answer', read: true },
+  briefSave: { who: 'from', agent: { no: 'write a brief (the user writes it)' }, remote: 'full' },
+  briefSent: { who: 'from', agent: { no: 'mark a brief sent' }, remote: 'full' },
+  briefUpload: { who: 'from', agent: { no: "add a file to a brief" }, remote: 'full' },
+  briefRm: { who: 'from', agent: { no: 'delete a brief' }, remote: 'full' },
   desktopAdd: { who: 'from', agent: { no: 'add a desktop (Desktops: the sidebar is the user\'s)' }, remote: 'full' },
   desktopSet: { who: 'from', agent: { no: 'rename a desktop' }, remote: 'full' },
   desktopRm: { who: 'from', agent: { no: 'delete a desktop' }, remote: 'full' },
@@ -537,7 +544,7 @@ export const AGENT_SETTINGS_OK = new Set('theme themeAuto clock updateDot projec
 // the user's attention; keys and answers; secrets): Global memory, workflows' variables, the storage and worktree
 // folders, notifications among them
 export const AGENT_SETTINGS_NO = new Set('wsTrashDays promptTyped chatKeepDays browserGate browserAllow shareSkills systemBar pushAtMac pushAfter pushIdle backupEvery backupDir backupOffered artifactHosts diskLow foldAfter gitTidy touchId termShell editor editors customCss editorCmd agent branchPrefix copyOnSelect editKeys fileClick notify needsList staleAfter ownAvatar avatars notifyOn waitRows edgeGlow dockBounce usageAt scheduleMaxMinutes scheduleAtOnce scheduleStagger scheduleSpread notifySound needsSound quietMinutes timerAlert timerSound presets hideSecrets hideSecretsAsked voiceNote secretHint sandboxNew \
-accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
+accounts accountUse mcpApps limitFallback limitFallbackPaused templates actions env tunnelMails tunnel usage usageAll prices quotaSources usageNote seenVersion labs newWindow desktops briefs specs workflows birdView calendar desk notes todoList cloud simulator emuWindow history planTemplates remoteMail remoteIdleOff remoteWhen remoteAwake remoteAuth remoteHost remoteTries remoteTsPin remoteFunnel remotePasskey remotePinFallback remoteIdle remoteHandoff remotePush \
 remoteLevel remoteWrong remoteDeviceDays diffStat doneCheck readerTools sendKey nextStep livePlan radar fullReview aiEndpoint menuBarClick hoverFocus closeNoAsk storageDir keepStorage storageDays tmExclude spotlightExclude worktrees syncBase prPrompts prScan prQuiet prStuckReview prStuckChecks bgRefresh keepAwake turnsKept turnChanges nextPrompt whenDone copyIgnored copyUntracked cloneDeps ptyHost ptyHostAsked spareWorktree \
 archivedDays prTries prBots browserBudget sleepAfter webhook inHooks continueOnError bgHold coldHint outProxy allowHeadless longTurn costWarn cap dayCap mcp archiveMerged archiveIdle archiveIdleKeepPR menuBar trayState floater floaterRecent floaterRecentHours floaterVoiceTo floaterMax floaterCards hideFloats floaterDone floaterAt floaterFollow islandOn notchWidth floaterNew floaterMenu widgetDirs widgetDev widgetDevAgent imageDays artifactsIn memory memoryCompact workHours flowVars progress \
 keys cmdKeys pickerKey hotkeyOn hotkey shotAsk shotKey quickOn quickKey allowOn allowKey denyOn denyKey tellOn tellKey talkOn talkTo talkKey talkCards talkConvo talkHold tgAi updateCheck recording background modelEfforts favModels favFolded simSleep simBudget updateDelay devMode widgetAgent widgetLogs widgetHours ai voice achievements statusBridge loginAsked frostedAsked termClip'.split(' '))

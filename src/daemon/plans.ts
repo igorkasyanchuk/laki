@@ -48,8 +48,8 @@ function folderOf(o: Ref, make = false) {
   return at
 }
 
-// a path in the plan's folder, links followed (as core's inside does for a workspace)
-function inside(folder: string, rel: string) {
+// a path in the plan's folder, links followed (as core's inside does for a workspace); a brief's too (briefs.ts)
+export function inside(folder: string, rel: string) {
   const abs = resolve(folder, String(rel ?? ''))
   if (abs.startsWith(folder + sep))
     try {
@@ -123,12 +123,18 @@ export function planList(o: { project?: string } = {}): Plan[] {
 export function planNew(o: { project: string; kind: PlanKind; title?: string; text?: string }): Plan {
   on()
   const title = String(o.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || (o.kind === 'brainstorm' ? 'Untitled brainstorm' : 'Untitled spec')
-  const base = slug(title) || o.kind
-  let s = base
-  for (let n = 2; existsSync(folderOf({ ...o, slug: s }, true)); n++) s = `${base}-${n}`
+  const s = freshSlug(join(rootOf(o.project, true).root!, FOLDER[o.kind]), title, o.kind)
   const folder = folderOf({ ...o, slug: s }, true)
   writeAtomic(join(folder, 'README.md'), `# ${title}\n\n${typeof o.text === 'string' && o.text.trim() ? `${o.text.trim()}\n` : ''}`, SHARED)
   return planOf(findProject(o.project).id, o.kind, s, folder)
+}
+
+// a new folder's name in parent: its title's slug (fallback: none), made unique with a number (a brief's too)
+export function freshSlug(parent: string, title: string, fallback: string) {
+  const base = slug(title) || fallback
+  let s = base
+  for (let n = 2; existsSync(join(parent, s)); n++) s = `${base}-${n}`
+  return s
 }
 
 // one to open: the editor's doc, README.md (outside: newer than the doc, or no doc: the editor loads it), its files
@@ -211,9 +217,13 @@ export function planFileRm(o: Ref & { path: string }) {
 // a file of it: text (2 MB at most), an image as a data URL (10 MB), else its size
 export function planFile(o: Ref & { path: string }) {
   on()
-  const abs = inside(folderOf(o), o.path)
+  return fileIn(folderOf(o), o.path)
+}
+// a file in folder (a plan's, a brief's), its path checked
+export function fileIn(folder: string, path: string) {
+  const abs = inside(folder, path)
   const st = statSync(abs)
-  if (!st.isFile()) throw new Error(`${o.path} isn't a file`)
+  if (!st.isFile()) throw new Error(`${path} isn't a file`)
   const mime = IMAGES[extname(abs).slice(1).toLowerCase()]
   if (mime) return st.size > 10 << 20 ? { size: st.size } : { size: st.size, image: `data:${mime};base64,${readFileSync(abs).toString('base64')}` }
   const buf = readFileSync(abs).subarray(0, MAX_TEXT)
@@ -223,10 +233,13 @@ export function planFile(o: Ref & { path: string }) {
 // what's pasted, dropped or drawn in the editor (base64): files/<random>-<name>, the path for its block
 export function planUpload(o: Ref & { name: string; data: string }) {
   on()
-  const folder = folderOf(o)
-  const name = String(o.name ?? '').replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(-80) || 'file'
+  return uploadIn(folderOf(o), o.name, o.data)
+}
+// a pasted or dropped file into folder's files/ (a plan's, a brief's): its name made safe, its path checked
+export function uploadIn(folder: string, name0: unknown, data: unknown) {
+  const name = String(name0 ?? '').replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(-80) || 'file'
   const path = `files/${Date.now().toString(36)}-${name}`
-  writeAtomic(inside(folder, path), Buffer.from(String(o.data ?? ''), 'base64'), SHARED)
+  writeAtomic(inside(folder, path), Buffer.from(String(data ?? ''), 'base64'), SHARED)
   return { path }
 }
 

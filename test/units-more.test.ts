@@ -1532,8 +1532,8 @@ test('toolbarOf: the default when unset; hidden ones for ⋯; an unknown id drop
   const later = [{ id: 'a' }, { id: 'e' }, { id: 'b' }, { id: 'c', off: true }, { id: 'd' }]
   assert.deepEqual(toolbarOf(['a', 'd'], later, ['a', 'b', 'c', 'd']).shown, ['a', 'e', 'd'])
   assert.deepEqual(toolbarOf(['a', 'd'], later, ['a', 'b', 'c', 'd', 'e']).shown, ['a', 'd'])
-  // today's bar by default: Reader, the side panel, Open in, Preview, Ship, the timer; ⋯ and Run aren't items
-  assert.deepEqual(toolbarOf(undefined, TOOLBAR_ITEMS).shown, ['reader', 'panel', 'editor', 'preview', 'ship', 'timer'])
+  // today's bar by default: Reader, the side panel, Open in, Preview, Ship, the timer, Brief (where Labs' Brief is on: toolbarHere); ⋯ and Run aren't items
+  assert.deepEqual(toolbarOf(undefined, TOOLBAR_ITEMS).shown, ['reader', 'panel', 'editor', 'preview', 'ship', 'timer', 'brief'])
   assert.ok(!TOOLBAR_ITEMS.some(x => x.id === 'run' || x.id === 'more'))
   // groups fold into ⋯ from the right, whole
   const gs = [{ id: 'view', n: 2 }, { id: 'open', n: 2 }, { id: 'workspace', n: 2 }]

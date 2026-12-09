@@ -1,6 +1,7 @@
 // What App's parts read of App: menus.ts, keydown.ts, Palette.tsx, TabBar.tsx, Sidebar.tsx and Dialogs.tsx. App builds
 // it each render, after `if (!view)` (so `view` is there), from its own state and helpers: all state and every hook
 // stay in App, and a part destructures what it uses. A new field: its type here, then its name in App's `appBase`.
+import type { BriefAt } from './briefs'
 import type { Call } from '../../shared/api'
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 import type { ExtTab } from './Extension'
@@ -48,7 +49,7 @@ export type Dialog = null | 'toolbar' | 'chats' | 'scriptLogs' | 'new' | 'projec
   | { phoneAt: string; name: string } /* Continue on phone: the link (pwa.ts continueLink) and what it opens */ | { wsTools: string } | { sep: string;
   id?: string } | { logs: string; title: string; back?: Dialog } | { attachPr: string } | { importWt: string } | { importChats: string } | { ciLog: string;
   job: string; name: string; url?: string } | { notes: string } | { project: string; tab?: ProjectTab } | { specs: string; of?: string; kind?: PlanKind;
-  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string }
+  slug?: string; templates?: boolean } | { workflows: string; run?: string; start?: FlowStartAt; wf?: FlowSel; nav?: string; draft?: { id: string; text: string } /* Save as a workflow's: opened unsaved */ } | { note: string } | { brief: BriefAt }
 // the rail layout's kinds (Settings › Appearance › Layout)
 export type RailKind = 'projects' | 'shells' | 'browsers'
 // a place back and forward go to (settings.history): a page (or none: the workspace view) and the workspace selected
@@ -110,6 +111,7 @@ export const settingsOf = (d: Dialog) => d === 'settings' || (typeof d === 'obje
 // the Specs page: specs is a project's id, '' all; kind and slug, the one to open
 export const specsOf = (d: Dialog) => (d && typeof d === 'object' && 'specs' in d ? d : undefined)
 // the Notes page: note, the one open ('': the first)
+export const briefOf = (d: Dialog) => (d && typeof d === 'object' && 'brief' in d ? d.brief : undefined)
 export const notesOf = (d: Dialog) => (d && typeof d === 'object' && 'note' in d ? d : undefined)
 // the Workflows page: run, the run to open
 export const flowsOf = (d: Dialog) => (d && typeof d === 'object' && 'workflows' in d ? d : undefined)

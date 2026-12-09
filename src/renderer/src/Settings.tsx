@@ -1,6 +1,7 @@
 // The app's settings, a page of its own (⌘,): saved as you change them. The daemon keeps
 // the settings. The sections' parts are SettingsKit.tsx (Says, Group, Scope), SettingsAgents.tsx,
 // SettingsProject.tsx, SettingsConnect.tsx, SettingsResources.tsx and SettingsExtensions.tsx, which it re-exports.
+import { BRIEF } from '../../shared/brief'
 import type { Call } from '../../shared/api'
 import { BrowserGate, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
 import type { OpenFrom } from '../../shared/whatsOpen'
@@ -306,6 +307,7 @@ export type AppSettings = Paint & {
   dockIcon?: string // the Dock's icon while Laki runs (dock.ts DOCK_ICONS; unset: the app's own)
   labs?: boolean // Pages' Labs switch: LABS, all at once
   newWindow?: boolean // Labs: File › New Window (main's moreWin); off unless true
+  briefs?: boolean // Labs: Brief (briefs.tsx, Brief.tsx); off unless true
   desktops?: boolean // Labs: Desktops (desktops.tsx); off unless true
   fun?: boolean // the sidebar foot's smiley, Meme (unset: on)
   videoButton?: boolean // the foot's YouTube button (unset: on)
@@ -1952,6 +1954,9 @@ export function SettingsPage(p: {
                 </Switch>
                 <Switch className="switch-row" on={s.newWindow === true} onChange={v => set({ newWindow: v })}>
                   <Says title="New Window" hint="File › New Window (⌥⌘N): another window on the same projects, each with its own selection. Notifications, the Dock's count and links stay the first window's" />
+                </Switch>
+                <Switch className="switch-row" on={s.briefs === true} onChange={v => set({ briefs: v })}>
+                  <Says title={BRIEF} hint="Send an agent a page instead of plain text: checklists, tables, pictures, diagrams. Kept in the workspace's storage folder" />
                 </Switch>
                 <Switch className="switch-row" on={s.desktops === true} onChange={v => set({ desktops: v })}>
                   <Says title="Desktops" hint="Group projects into desktops (Personal, Work) and switch between them from the sidebar's top" />

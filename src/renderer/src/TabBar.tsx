@@ -1,5 +1,7 @@
 // The tab bar: the workspace's tabs (TabList: over the terminals, or a strip beside them, settings.tabsAt), the
 // buttons after them, and the Layout menu (layoutOf). App renders them with what appCtx.ts says they read.
+import { BRIEF } from '../../shared/brief'
+import { briefMenu, briefsHere, briefsLoad, useBriefs } from './briefs'
 import type { AppBase, AppCtx } from './appCtx'
 import { type RoleLayout, type SavedLayout, type Role, fillRoles, tabsOf, toRoles, LAYOUT_PRESETS, allAgents } from '../../shared/layout'
 import { type PanelTab, RunButton } from './SidePanel'
@@ -242,6 +244,7 @@ export function TabStrip({ app }: { app: AppCtx }) {
 
 // a row of buttons as one group (role group, its name): a capsule each; the tab bar's toolbar and the sidebar's top
 // row follow the one rule (toolbar.ts' groups)
+const stale = () => {} // the menu shows the list as last read; a new read that fails: the next open tries again
 export const ToolGroup = ({ label, id, children }: { label: string; id?: string; children: ReactNode }) => (
   <div className="actions capsule nodrag tool-group" role="group" aria-label={label} data-g={id}>
     {children}
@@ -250,7 +253,7 @@ export const ToolGroup = ({ label, id, children }: { label: string; id?: string;
 
 // the toolbar's buttons that apply here, as toolbar.ts items (an extension's top bar ones too, by `ext:<id>`)
 export function toolbarHere(app: AppCtx): ToolbarItem[] {
-  const { onePane, readSwitch, canLater, narrow, ownWidgets, project, tab, ws } = app
+  const { onePane, readSwitch, canLater, narrow, ownWidgets, project, tab, view, ws } = app
   const page = !ws || ws.browser !== undefined || project?.kind === 'shells' // a page or a terminal: no files, PR, preview or scripts
   const can: Record<string, boolean> = {
     reader: !!(onePane && readSwitch(tab?.id)),
@@ -262,6 +265,7 @@ export function toolbarHere(app: AppCtx): ToolbarItem[] {
     share: !!tab && !tab.share && !narrow,
     ship: !page && ws?.kind === 'worktree' && !narrow,
     timer: !page && canLater && !narrow,
+    brief: !page && !narrow && tab?.kind === 'agent' && briefsHere(view, ws),
   }
   const ext = ownWidgets.filter(w => w.on && placesOf(w).includes('top') && w.here !== null).map(w => ({ id: `ext:${w.id}`, title: w.name, icon: 'panel' as const, group: 'ext' as const }))
   return [...TOOLBAR_ITEMS.filter(x => can[x.id]), ...ext]
@@ -275,6 +279,7 @@ export function TabBar({ app }: { app: AppCtx }) {
   const { readSwitch, devRunning, devTab, editorName, editScripts, inReader, kh, kt, layoutMenu, live, narrow, openInItems, openMenu, ownWidgets, panelShown, panelTab, project, run, runMenu, selectTab, sendLater, setDialog, setRead, setReveal, setSharing, setSideOpen, setWsId, settings, sideOpen, tab, tabsAt, toggleFull, togglePanel, view, widgetApi, ws, wsMore } = app
   const bar = useRef<HTMLDivElement>(null)
   const [barW, setBarW] = useState(0)
+  const briefs = useBriefs(ws?.id, tab?.kind === 'agent' && briefsHere(view, ws)) // Brief's menu: the list as last read
   const [tabMin, setTabMin] = useState(120) // styles.css --tab-min, as TabList reads it
   useLayoutEffect(() => {
     const el = bar.current
@@ -295,6 +300,7 @@ export function TabBar({ app }: { app: AppCtx }) {
   const inBar = new Set(groups.filter(g => !folded.has(g.id)).flatMap(g => g.ids))
   const page = !ws || ws.browser !== undefined || project?.kind === 'shells'
   const later = () => sendLater(tab?.kind === 'agent' ? tab.id : undefined)
+  const briefGo = (id?: string) => ws && setDialog({ brief: { ws: ws.id, tab: tab?.id, ...(id && { id }) } })
   // each built-in button: the bar's, and its ⋯ item when it isn't there (hidden or folded)
   const BTN: Record<string, { node: () => ReactNode; item?: () => MenuItem }> = {
     reader: { node: () => readSwitch(tab?.id), item: () => ({ label: tab && inReader(tab.id) ? 'Show as terminal' : 'Show as Reader', icon: 'bookOpen', run: () => tab && setRead(tab.id, inReader(tab.id) ? 'term' : 'reader') }) },
@@ -306,6 +312,10 @@ export function TabBar({ app }: { app: AppCtx }) {
     share: { node: () => tab && <IconButton icon="share" title="Share live view…" onClick={() => setSharing(tab.id)} />, item: () => ({ label: 'Share live view…', icon: 'share', run: () => tab && setSharing(tab.id) }) },
     ship: { node: () => <IconButton icon="ship" title="Ship: commit, push, open a PR" onClick={() => setDialog('ship')} />, item: () => ({ label: 'Ship: commit, push, open a PR', icon: 'ship', run: () => setDialog('ship') }) },
     timer: { node: () => <IconButton icon="timer" title={`${kt('Send a message later', 'later')}: to an agent or Laki AI`} keyId="later" onClick={later} />, item: () => ({ label: 'Send a message later…', icon: 'timer', hint: kh('later'), run: later }) },
+    brief: {
+      node: () => <IconButton icon="fileText" title={`${BRIEF}: send this agent a page`} className="tb-brief" onClick={e => (ws && void briefsLoad(ws.id).catch(stale), openMenu(e, briefMenu(briefs, briefGo), 'right'))} />,
+      item: () => ({ label: BRIEF, icon: 'fileText', items: briefMenu(briefs, briefGo) }),
+    },
   }
   // an extension's top bar button hidden or folded: in ⋯ as a phone has them (wsMore adds them itself when narrow)
   const extOut = narrow ? [] : ownWidgets.filter(w => !inBar.has(`ext:${w.id}`) && here.some(x => x.id === `ext:${w.id}`))

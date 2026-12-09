@@ -2648,6 +2648,18 @@ extension for My Desk. It shows as a tile right away, dashed, with its made-up d
 *By Laki AI · off*: *Look* opens its page (what it runs, its settings), *Turn on* runs it. Ask the chat for changes
 and the tile follows; *Take it off My Desk* in a tile's ⋯ removes it.
 
+### Brief
+
+Labs, off until Settings › General › Pages › *Brief* turns it on. A brief is a page you write for an agent in place of a
+plain prompt: headings, checklists, tables, pictures, code and diagrams, as a spec's page. On an agent's tab, the tab
+bar's Brief button (or its ⋯ item) lists *New brief…* and the workspace's briefs, newest first (when changed, *sent*);
+⌘K has *New brief…* and *Briefs: <title>*. The page saves as you type, in the workspace's storage folder
+(`briefs/<name>/`: README.md, what the agent reads, and the files you paste or drop). *Send to <agent>* sends the agent
+two lines, the title and `Brief: <folder>/README.md (read it and the files beside it first, then do what it says; don't
+edit it)`, queued while it works as a typed message is; sent again after a change, the line says *Brief updated*. ⋯:
+*Copy path*, *Show in Artifacts*, *Delete…*. Esc closes it, kept. Not on a workspace on an SSH host or in the cloud
+(its agent can't read this Mac's files). Agents only read a brief: one changed by an agent isn't read back.
+
 ### Desktops
 
 Labs, off until Settings › General › Pages › *Desktops* turns it on. A desktop is a named set of projects (Personal,

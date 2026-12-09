@@ -231,6 +231,8 @@ lists, reads and writes them (the laki-specs skill: brainstorming with the user,
 (\`laki mcp\`): \`laki_plans\` lists them, \`laki_plan_read\` reads one, \`laki_plan_new\` writes a new one for the user,
 \`laki_plan_write\` puts a file beside one (ideas, a prototype, a diagram); never README.md or spec.json, the user's:
 \`laki_plan_edit\` (\`laki plan edit\`) changes the spec itself when they ask, or ticks a step you finished.
+A message naming a brief (\`Brief: <path>/README.md\`, or \`Brief updated: …\` for a new version) is a page the
+user wrote for you in Laki: read it and the files beside it first, then do what it says, and leave its folder as it is.
 
 Project memory: what Laki keeps about a project for every session in it, the user's items and what agents learned
 (50 each). \`laki memory .\` reads it (claude and codex get it at their start already); when you learn something
