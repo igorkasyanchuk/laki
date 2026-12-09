@@ -405,7 +405,12 @@ checkHooks.will = tab => wants(tab) || tab.goalRun?.state === 'working' // A1b: 
 checkHooks.prompt = (tab, prompt) => goalPrompt(tab, prompt)
 turnStarts.add(tab => void (proofs.get(tab.workspace)?.tab === tab.id && proofs.delete(tab.workspace) && changed())) // its next turn: the card was the last one's
 turnEnds.add((tab, o) => {
-  if (!o.limit && !o.failed && wants(tab)) void check(tab).catch(e => wsLog({ id: tab.workspace }, `check: ${(e as Error).message}`))
+  if (!o.limit && !o.failed && wants(tab))
+    void check(tab).catch(e => {
+      wsLog({ id: tab.workspace }, `check: ${(e as Error).message}`)
+      const ws = state.workspaces.find(w => w.id === tab.workspace)
+      if (ws) for (const f of checkEnds) f(ws, tab, 'skipped', '') // the turn's end still told (Bots wait for it)
+    })
   if (tab.goalRun?.state === 'working') void goalEnd(tab, o).catch(e => wsLog({ id: tab.workspace }, `goal: ${(e as Error).message}`))
 })
 

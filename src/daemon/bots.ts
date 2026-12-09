@@ -235,7 +235,8 @@ function followed(id?: string) {
 }
 // a tab by its agent (claude, codex, a preset's name): its own name its title can change (an agent's words, never in Laki's)
 const agentOf = (tab: Tab) => (tab.kind === 'agent' && tab.preset) || 'its agent'
-const where = (ws: Workspace) => `${wsShown(ws)} (${state.projects.find(p => p.id === ws.project)?.name ?? ws.project})`
+// its name in quotes, a line: an agent may rename its workspace, a PR's title may stand for it (quoted text, not Laki's)
+const where = (ws: Workspace) => `${JSON.stringify(line(wsShown(ws), 80))} (${state.projects.find(p => p.id === ws.project)?.name ?? ws.project})`
 function event(wsId: string | undefined, what: string, quoted?: string) {
   const f = followed(wsId)
   if (!f || state.settings?.bots !== true) return
@@ -321,6 +322,7 @@ export function botsWake() {
         save()
       },
       e => {
+        if (!state.bots?.some(x => x.id === id)) return // deleted meanwhile (botRm): nothing to say, nowhere
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up: ${msg}`)
         if (factOf(id).msgs.findLast(m => m.role === 'user')?.text === text) return // it asked, and failed: its chat says so

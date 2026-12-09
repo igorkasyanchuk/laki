@@ -48,7 +48,7 @@ core's hooks for the moments a workspace changes: `turnEnds` (a turn's end, a us
 check to follow (`checkHooks.will`): its answer is held for it, a tick later), `turnWaits` (the agent asks the user), `checkEnds` (verify.ts
 `say`: passed, failed, over to you) and `prChanges` (pr.ts `prEvents`, the extensions' pr.* events: opened, checks
 failed or passed, a review, merged, closed). Only for a workspace with `fromBot`, its bot there and on, Bots on: an event
-line (the workspace and project by name, the tab by its agent (`agentOf`: its title is the agent's words), what
+line (the workspace's name in quotes, a line: an agent may rename it; the project by name; the tab by its agent (`agentOf`: its title is the agent's words), what
 happened, the agent's words, a check's output and its CI's check names fenced as `shared/fence.ts` `fenced`, up to
 400 characters) queued for the bot (`EVENTS_MAX` 20, the oldest go), then `botsWake`: a bot whose chat is free, with no question of its
 open (`asksYou`: Laki's message would pass it by; your answer's turn ends and wakes it) and with a free one of
