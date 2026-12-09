@@ -5,10 +5,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
-- Deleting a desktop asks where its projects go in a dropdown, then Move
-- Placeholder text in fields is fainter, so it no longer looks like a value you typed; New desktop's name field starts empty
-- A project's Move to desktop shows with only one desktop too: its New desktop… makes one and moves the project there
-- Restart the daemon takes one click, no second click to confirm
 - Sidebar on the right (Settings › Layout): the rail and the sidebar move to the right edge and the side panel to the left, at once, nothing restarted
 - Settings › Resources › Disk can clear the build output of idle workspaces (ios/build, .next, target, Xcode's DerivedData), now or daily, so old worktrees stop filling the disk
 - A scheduled task can report each run to an agent tab, Laki AI or the agent that made it, so a lead agent can act on it; Nothing to report stays quiet
@@ -27,6 +23,14 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A button or command that fails says why
 - `laki send <ws> -` and `laki new … --prompt -` take the text from stdin: `npm test 2>&1 | laki send a1b2 -`
 - Notifications turned off for Laki in macOS: Settings › Notifications says so, with *Open System Settings*, and a toast tells you once
+- Deleting a desktop asks where its projects go in a dropdown, then Move
+- Placeholder text in fields is fainter, so it no longer looks like a value you typed; New desktop's name field starts empty
+- A project's Move to desktop shows with only one desktop too: its New desktop… makes one and moves the project there
+- Restart the daemon takes one click, no second click to confirm
+
+## 0.86.0 · Dec 8, 2026
+
+- Upkeep: test and release fixes, nothing new to try
 
 ## 0.85.0 · Dec 8, 2026
 
