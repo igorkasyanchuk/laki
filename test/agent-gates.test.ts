@@ -64,6 +64,25 @@ test("S2: an agent's rm asks the user; files and tabs are its own workspace's; n
   app.close()
 })
 
+test("P0: an agent edits no queue and resumes none a Stop all held; a sandboxed one queues no ! line or Shift-Tab by send either", async t => {
+  const rig = await world(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'queues' })
+  const target = (await until(() => rig.tab(ws.id))).id
+  const boxed = await rig.rpc('tabNew', { ws: ws.id, preset: 'claude', sandbox: true, perm: '' })
+  const box = { ws: ws.id, tab: boxed.id }
+  for (const from of [box, { ws: ws.id, tab: target }]) {
+    for (const queue of [['!echo pwned'], ['fine', ' \n!echo pwned'], ['\x1b[Z'], ['\x1b[9;2u']]) await assert.rejects(rig.rpc('queueSet', { tab: target, queue, was: [], from }), /an agent can't edit a tab's queue/, JSON.stringify(queue))
+    await assert.rejects(rig.rpc('queueResume', { tab: target, from }), /an agent can't resume a queue Stop all held/)
+  }
+  await assert.rejects(rig.rpc('send', { target, text: '!echo pwned', whenIdle: true, from: box }), /a sandboxed agent can't send a ! line/)
+  await assert.rejects(rig.rpc('send', { target, text: 'ok\n  !echo pwned', whenIdle: true, from: box }), /a sandboxed agent can't send a ! line/)
+  await assert.rejects(rig.rpc('send', { target, text: '\x1b[Z', whenIdle: true, from: box }), /a sandboxed agent can't send editing keys/)
+  assert.equal((await rig.tab(ws.id)).queue, undefined, 'nothing queued')
+  await rig.rpc('queueSet', { tab: target, queue: ['yours'], was: [] }) // the user's strip: theirs
+  await rig.rpc('queueResume', { tab: target })
+})
+
 test("S3, S6, S11: an agent merges no PR, flips no PR switch, changes no voice, AI, key, answer key or limit setting, nor another's tab", async t => {
   const rig = await world(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })

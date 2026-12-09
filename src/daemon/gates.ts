@@ -317,8 +317,8 @@ export const GATES: Record<string, Gate> = {
   pushSub: { who: 'from', agent: { no: "turn a phone's notifications on or off (its page does)" }, remote: 'answer' }, // M4: a paired device's own sealed socket only (main.ts sockDevice)
   queueClear: { who: 'from', agent: 'ok', remote: 'full' },
   queueNow: { who: 'from', agent: 'own', remote: 'full' },
-  queueResume: { who: 'from', agent: 'ok', remote: 'full' },
-  queueSet: { who: 'from', agent: 'ok', remote: 'full' },
+  queueResume: { who: 'from', agent: { no: 'resume a queue Stop all held (the user does, in its strip)' }, remote: 'full' }, // what Stop all held is theirs to let go
+  queueSet: { who: 'from', agent: { no: "edit a tab's queue (the user's, in its strip; laki send queues a message, checked as it's sent)" }, remote: 'full' }, // a list typed in later: no bangNo, boxNo or Shift-Tab check
   quickNew: { who: 'from', agent: 'own', remote: 'full' },
   quotaSourceRm: { who: 'from', agent: { no: 'remove a quota source' }, remote: 'no' },
   quotaSourceSet: { who: 'from', agent: { no: 'add or change a quota source (a URL Laki asks with a token of yours)' }, remote: 'no' },
