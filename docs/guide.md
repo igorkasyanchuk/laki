@@ -2713,7 +2713,8 @@ name, last words, *working* or *asks you*, and a dot for what you haven't read. 
 Reviewer or a Release helper, or from nothing. A bot's **Chat** is a Laki AI chat of its own: your task, its tool calls,
 its answers and questions, Stop. Its **Settings**: name, icon, color, *About* (who it is and how it works, in its every
 prompt), *Runs with* (Settings › AI's backend or another, a model, an effort), *Projects* (ticked: it acts only there;
-none: every project), *Spend a day* (in dollars: past it, asks wait until tomorrow), *Memory* (what it keeps in mind), On,
+none: every project), *Spend a day* (in dollars: past it, asks wait until tomorrow), *Memory* (what it keeps in mind: yours, and what it learned, marked *learned*: ask it to remember something and it
+keeps it there), On,
 and *Delete bot…* (its chat goes to the Trash; the workspaces it started stay). A workspace a bot started says
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small

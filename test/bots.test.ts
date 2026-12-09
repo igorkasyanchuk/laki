@@ -176,3 +176,31 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   await sleep(600)
   assert.equal(or.hits.length, 25)
 })
+
+// its own memory (laki_bot_remember, a bot's chat's tool only): a line kept as learned, in its next prompt after its
+// About; past MEMORY_MAX the oldest learned one goes; anyone else's call is refused
+test("bots: laki_bot_remember keeps a line of its own, in its next prompt; the oldest learned one goes past 100; a bot's chat's only", async t => {
+  const or = await openrouter(t, [call('laki_bot_remember', { text: 'The user wants small PRs.' }), reply({ content: 'Kept.' }), reply({ content: 'Next.' }), reply({ content: 'Hi.' })])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper', about: 'Small fixes.' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'remember: I like small PRs' })
+  const names = (i: number) => or.hits[i].body.tools.map((x: any) => x.function.name)
+  assert.ok(names(0).includes('laki_bot_remember'))
+  let b = (await rig.rpc('state')).bots[0]
+  assert.deepEqual(b.memory.map((m: any) => [m.text, m.auto, m.by]), [['The user wants small PRs.', true, 'Helper']])
+  await rig.rpc('botAsk', { id: bot.id, text: 'next' })
+  const sys = or.hits[2].body.messages[0]
+  assert.match(typeof sys.content === 'string' ? sys.content : sys.content[0].text, /Small fixes\.\nWhat you keep in mind \(your memory, oldest first\):\n- The user wants small PRs\./)
+  await rig.rpc('aiAsk', { text: 'hi' })
+  assert.ok(!names(3).includes('laki_bot_remember'), "the AI page's chat: not its tool")
+  await assert.rejects(rig.rpc('botRemember', { text: 'x' }), /only in a bot's chat/)
+  for (let i = 1; i < 100; i++) await rig.rpc('botRemember', { text: `learned ${i}`, bot: bot.id })
+  await rig.rpc('botSet', { id: bot.id, memory: [...(await rig.rpc('state')).bots[0].memory, { text: 'mine' }] })
+  await rig.rpc('botRemember', { text: 'learned 100', bot: bot.id })
+  b = (await rig.rpc('state')).bots[0]
+  assert.equal(b.memory.filter((m: any) => m.auto).length, 100)
+  assert.equal(b.memory.filter((m: any) => m.auto)[0].text, 'learned 1', 'the oldest learned one went')
+  assert.ok(b.memory.some((m: any) => m.text === 'mine' && !m.auto), 'yours stays')
+})

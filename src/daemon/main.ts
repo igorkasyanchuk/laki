@@ -307,6 +307,7 @@ const api = {
   botSet: ({ from: _, ...p }: In<typeof botsMod.botSet>) => botsMod.botSet(p),
   botRm: (p: In<typeof botsMod.botRm>) => (b => (aiForget(botsMod.botChat(b.id)), botsMod.botRm({ id: b.id })))(botsMod.findBot(p?.id)), // its ask stopped, its chat forgotten, then its folder to the Trash
   botAsk: (p: { id?: string; text?: string; images?: string[]; queue?: boolean }, c) => (b => (botsMod.botHeard(b.id), aiAsk({ chat: botsMod.botChat(b.id), text: p?.text, images: p?.images, queue: p?.queue }, aiRpcOf(c))))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
+  botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), // laki_bot_remember: a bot's chat's only (call() gives its bot)
   botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), // and its wake-ups: none until your next message
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
   desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),
@@ -1954,6 +1955,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     const bot = params && typeof params === 'object' && typeof params.bot === 'string' && !client && !core.agentCaller(params.from) ? (params.bot as string) : undefined
     if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
     if (bot) botsMod.botScope({ ...params, bot })
+    if (method === 'botRemember') params = { ...params, bot } // its own memory: the bot whose chat calls (none: refused)
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")
     params = ticketNo(method, params)
     if (sock && method === 'hook') await hookWho(sock, params ?? {}, known, app)

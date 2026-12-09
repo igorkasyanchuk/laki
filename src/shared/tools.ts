@@ -31,7 +31,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   widgets: { words: 'extensions (widgets): list, read, write, check, logs, events, their tools', tools: ['laki_extensions', 'laki_extension_set', 'laki_extension_guide', 'laki_extension_read', 'laki_extension_write', 'laki_extension_check', 'laki_extension_logs', 'laki_extension_emit', 'laki_extension_tools', 'laki_extension_call', 'laki_extension_on'] },
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
-  memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
+  memory: { words: "Laki's memory and a project's notes; a bot's own", tools: ['laki_memory', 'laki_remember', 'laki_bot_remember', 'laki_memory_write', 'laki_notes_write'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
 }
@@ -474,6 +474,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
       const m = await rpc('memoryAdd', { project, text: a.text, tab: process.env.LAKI_TAB })
       return { ok: true, id: m.id }
     },
+  },
+  {
+    name: 'laki_bot_remember',
+    title: 'Remember (a bot)',
+    does: 'write',
+    description: `Only in a bot's chat (Bots): keep a line in your own memory, given to you at the start of every turn after your About: what the user asked you to remember, or how they want the work done. A line or two (${MEMORY_AUTO_LEN} characters at most); past ${MEMORY_MAX}, your oldest learned one goes. A project's memory is laki_memory_write.`,
+    inputSchema: obj({ text: str('what to remember, the gist') }, ['text']),
+    run: a => rpc('botRemember', { text: a.text }),
   },
   {
     name: 'laki_screen',

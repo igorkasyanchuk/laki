@@ -52,7 +52,8 @@ const permission: Tool = {
     return JSON.stringify(r.allow ? { behavior: 'allow', updatedInput: a.input ?? {} } : { behavior: 'deny', message: r.message ?? 'The user said no.' })
   },
 }
-const TOOLS = process.env.LAKI_PERM_EXT ? [permission] : [...tools(own, process.env.LAKI_WORKSPACE || undefined, process.env.LAKI_AI === '1' ? 'Laki AI' : undefined), ...(process.env.LAKI_AI_SKILL === '1' ? skillTools(own) : []), ...(process.env.LAKI_AI_PERM === '1' ? [permission] : [])]
+// laki_bot_remember: a bot's chat's own (LAKI_AI_CHAT bot:<id>)
+const TOOLS = process.env.LAKI_PERM_EXT ? [permission] : [...tools(own, process.env.LAKI_WORKSPACE || undefined, process.env.LAKI_AI === '1' ? 'Laki AI' : undefined).filter(t => t.name !== 'laki_bot_remember' || process.env.LAKI_AI_CHAT?.startsWith('bot:')), ...(process.env.LAKI_AI_SKILL === '1' ? skillTools(own) : []), ...(process.env.LAKI_AI_PERM === '1' ? [permission] : [])]
 // what tools/list shows: every tool with --all, LAKI_MCP_ALL=1, Laki AI's backends and an extension's permission server;
 // else the core group and laki_more, which adds a group for this connection (tools/list_changed). Any tool still runs by
 // its name, listed or not: a client that never lists again

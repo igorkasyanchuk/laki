@@ -62,6 +62,13 @@ says it in a notification (`botAsks.ts`); Stop (`botStop`: `botQuiet`) drops its
 them. Your next message to it (`botAsk`: `botHeard`) follows them again, the counts from 0. botSystem tells it a
 wake-up may message that workspace's agent and read state, and start no new workspace unless the task asked for more.
 
+**Its own memory** (`laki_bot_remember { text }`, `shared/tools.ts`; listed only in a bot's chat: ai.ts `toolsFor`,
+`laki mcp`'s `LAKI_AI_CHAT`): `botRemember`, whose `bot` call() gives (a call with none, an agent's or a client's:
+refused). A line (`MEMORY_AUTO_LEN`) with `auto` and `by` the bot's name; past `MEMORY_MAX` learned ones, the oldest
+learned goes (yours stay: the Settings tab's, `MEMORY_MAX` of them, edited as a list there with the learned ones marked).
+botSystem tells it to keep what the user asks it to remember with it; every prompt has the memory after its About.
+`ponytail:` no compaction: memory.ts' is a project's (its repo's file, its log, its run), so the oldest going is the bound.
+
 **The view** (`core.ts` `view`, `bots.ts` `botsView`): `View.bots`, while Bots and Laki AI are on: each bot with its
 `state` (`working` while its ask runs, `asks` while a question since the user's last message is unanswered, else
 `idle`), `last` (its last answer or error, 140 characters) and `unread` (a message after `seen`). `ai.ts` `changed` gives

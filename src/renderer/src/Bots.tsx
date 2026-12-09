@@ -266,6 +266,7 @@ function BotSettings({ b, view, onGone }: { b: BotView; view: View; onGone: () =
           <div className="bot-memory">
             {b.memory?.map(m => (
               <div key={m.id} className="bot-mem">
+                {m.auto && <span className="muted small" data-tip="It kept this itself (laki_bot_remember)">learned</span>}
                 <input className="grow" defaultValue={m.text} aria-label="What it keeps in mind" onBlur={e => e.currentTarget.value.trim() !== m.text && void set({ memory: e.currentTarget.value.trim() ? b.memory!.map(x => (x.id === m.id ? { ...x, text: e.currentTarget.value } : x)) : b.memory!.filter(x => x.id !== m.id) })} />
                 <IconButton icon="x" title="Forget it" onClick={() => void set({ memory: b.memory!.filter(x => x.id !== m.id) })} />
               </div>
