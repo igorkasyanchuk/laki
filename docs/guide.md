@@ -4126,7 +4126,7 @@ the code, rebuild (`npm run pack`) and reopen the app.
 
 Either way, the running daemon stays the
 old build until it restarts. When the app relies on something that daemon lacks, a yellow bar at the top says
-*Restart Laki's daemon* (close Settings or any page over it to see it): click *Restart the daemon*, then again to confirm. Or run `laki stop` and open the app. Agents
+*Restart Laki's daemon* (close Settings or any page over it to see it): click *Restart the daemon* (one click). Or run `laki stop` and open the app. Agents
 come back resumed (`claude --resume`, `codex resume`, `agy --conversation=<id>` (the id it printed as it exited, else `agy -c`), `grok --resume`, `opencode --session`), a
 few seconds apart so the Mac stays quick; the rest wait dimmed (*asleep*), and the workspace you open starts at once.
 An agent unused for longer than Settings › Resources' *Sleep idle agents after* (8 hours unless you change it; *Never*: all come

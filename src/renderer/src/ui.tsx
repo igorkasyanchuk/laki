@@ -853,11 +853,11 @@ export class Boundary extends Component<{ title?: string; onClose?: () => void; 
 // it. The status bar says so; restarting it (a second click to confirm) ends the agents, which resume.
 // why: another Laki's daemon refused this window (the splash's: it never gets a view to show the bar)
 export function StaleDaemon({ restart, newer, why }: { restart: () => Promise<unknown>; newer?: boolean; why?: string }) {
-  const [step, setStep] = useState<'' | 'sure' | 'busy'>('')
+  const [step, setStep] = useState<'' | 'busy'>('') // one click: the bar says what a restart cuts off
   const [err, setErr] = useState('') // why it didn't restart: said, not swallowed
   useEffect(() => {
     if (!step) return
-    const t = setTimeout(() => setStep(''), step === 'sure' ? 5000 : 15000) // busy: unless the new daemon answers first (this goes)
+    const t = setTimeout(() => setStep(''), 15000) // unless the new daemon answers first (this goes)
     return () => clearTimeout(t)
   }, [step])
   // a bar across the top of the main area: easy to miss in the status bar, and what's new fails until it's done
@@ -868,8 +868,8 @@ export function StaleDaemon({ restart, newer, why }: { restart: () => Promise<un
         <b>Restart Laki's daemon.</b> {why ? `It won't take this window: ${why}.` : newer ? "It's from a later Laki than this app (you went back), so the two may not fit until it restarts." : "It's older than this app, so what's new in it fails until it restarts."} Every agent stops and resumes; a turn in
         progress is cut off.{err && <span className="stale-err"> It didn't restart: {err}</span>}
       </span>
-      <button disabled={step === 'busy'} onClick={() => (step === 'sure' ? (setStep('busy'), setErr(''), restart().catch((e: Error) => (setStep(''), setErr(e.message)))) : setStep('sure'))}>
-        {step === 'busy' ? 'Restarting…' : step === 'sure' ? 'Click again to restart' : 'Restart the daemon'}
+      <button disabled={step === 'busy'} onClick={() => (setStep('busy'), setErr(''), restart().catch((e: Error) => (setStep(''), setErr(e.message))))}>
+        {step === 'busy' ? 'Restarting…' : 'Restart the daemon'}
       </button>
     </div>
   )
