@@ -662,7 +662,7 @@ const api = {
   view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
   watchLimits: (p: { now?: number }) => core.watchLimits(p.now), // tests move the clock
-  scheduleSet: ({ from, ...p }: In<typeof scheduleMod.scheduleSet>) => scheduleMod.scheduleSet(core.agentCaller(from) ? { ...p, on: false } : p), // an agent's: off, until you turn it on (M5)
+  scheduleSet: ({ from, madeBy: _, ...p }: In<typeof scheduleMod.scheduleSet>) => scheduleMod.scheduleSet(core.agentCaller(from) ? { ...p, on: false, ...(!p.id && { madeBy: core.agentTab(from)?.id }) } : p), // an agent's: off, until you turn it on (M5); a new one's maker (#5 Report to's default), never the caller's to say
   scheduleRm: async (p: { id: string; dependents?: 'off'; from?: unknown }) => (await rmAsk(p, `remove the scheduled task ${String(p.id ?? '')}`, 'It runs no more.'), scheduleMod.scheduleRm(p.id, p.dependents)),
   scheduleRun: (p: { id: string; from?: unknown }) => (notAgent(p, 'run a scheduled task now'), scheduleMod.scheduleRun(p.id)),
   scheduleCopy: (p: { id: string }) => scheduleMod.scheduleCopy(p?.id), // Duplicate: off, … (copy), no runs
@@ -1530,6 +1530,9 @@ for (const k of [...Object.keys(ANSWER), ...ANSWER_NO]) if (!Object.hasOwn(api, 
 // Telegram's (telegram.ts tgHooks.call): only TELEGRAM_OK's methods, at the level each needs, with ANSWER's checks of
 // what a call says (an agent tab's whole message, never a ! line; no say), then as the user's own call
 for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new Error(`TELEGRAM_OK's ${k} isn't a method of api`)
+// #5 Report to Laki AI: a scheduled run's report in its chat (queued behind an answer under way), said to be the
+// report and acted on with the rights of the run's agent, not yours (asAgent)
+scheduleMod.reportHooks.ai = (from, text) => aiAsk({ text: `[Not the user's words: a scheduled task's report, to act on with the rights of its run's agent]\n${text}`, queue: true }, asAgent(from))
 tgMod.tgHooks.ai = (p, rpc) => (tgRpcs.add(rpc), aiAsk(p, rpc)) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
 tgMod.tgHooks.aiPick = (p, rpc) => (tgRpcs.add(rpc), aiAnswer(p, rpc)) as Promise<{ text?: string }> // a tap on its laki_ask's button: a plain question's pick, its next answer
 // its open laki_ask: the AI page's chat's last message, a plain question not answered yet (one Laki acts on: the Mac's)

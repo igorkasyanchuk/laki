@@ -6,14 +6,14 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
-import { flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
+import { aiOn, flowsOn, HOME_ACCOUNT, isAgent, LIMIT_AGENTS, type OnlyIf, type Project, type TaskEvent, type TaskEventIn, type TaskMarks, type TaskTrigger, type Pending, type PendingView, type Reminder, REMINDERS_MAX, type RunState, type Schedule, type ScheduleRun, type Tab, type TaskAfter, type Todo, USAGE_AT, type UsageWindow, resetOf, type Workspace } from '../shared/types.ts'
 import { nextRun, parseAfter, parseAt, parseWhen, partsOf, stamp, whenOf, wsTitle } from '../shared/when.ts'
 import { type Block as FlowBlock, FLOW_ENDED, inputVals } from '../shared/workflow.ts'
 import { accountFor, usageWho } from './accounts.ts'
 import { lockedNotice } from './alerts.ts'
 import { capOver, dayOver } from './cap.ts'
 import { keysLocked, onKeys, wrapping } from './keychain.ts'
-import { addTab, branches, broadcast, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
+import { addTab, branches, broadcast, resolveTarget, byTab, cfgWait, changed, clients, closeTab, findProject, findWs, firstLine, ghCount, git, input, log, onGitHub, presetNamed, prOf, projectArchived, run, save, send, slug, state, tabStatus, tabsOf, tail, tracked, turnEnds, turnWaits, wsArchive, wsLog, wsNew } from './core.ts'
 import { fillAway, fillEvent, plain } from '../shared/fence.ts'
 import { quotaLow } from './pr.ts'
 import { repoOf } from './inbound.ts'
@@ -171,8 +171,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important'>>
-const SCHEDULE_IN = ['name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important'>>
+const SCHEDULE_IN = ['reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -279,6 +279,18 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   }
   s.prompt = s.prompt?.trim() ?? ''
   if (!s.prompt && !ext) throw new Error(s.workflow ? 'what should the workflow work on? (its task)' : 'the prompt is empty')
+  // #5 Report to: me (unset for yours), ai, maker (unset for an agent's: madeBy, set as it's made) or an agent's tab
+  // (its id, name or ws/name: core's resolveTarget)
+  if (old) s.madeBy = old.madeBy // its maker as it was made, never edited
+  else if (s.madeBy != null && !state.tabs.some(t => t.id === s.madeBy)) delete s.madeBy
+  if (s.reportTo === null || s.reportTo === '') delete s.reportTo
+  else if (s.reportTo !== undefined && !['me', 'ai', 'maker'].includes(s.reportTo)) {
+    const t = (() => { try { return resolveTarget(String(s.reportTo).replace(/^@/, '')) } catch { return undefined } })()
+    if (!t || !tracked(t)) throw new Error(`report to ${s.reportTo}? me, ai, maker (the agent that made it) or an agent's tab`)
+    s.reportTo = t.id
+  }
+  if (s.reportTo === 'maker' && !s.madeBy) throw new Error('report to its maker? no agent made this task: me, ai or an agent tab')
+  if (s.reportTo === (s.madeBy ? 'maker' : 'me')) delete s.reportTo // the default
   // T1: Tell me (unset: when it needs you or fails)
   if (s.notify != null && !['never', 'needs', 'always'].includes(s.notify)) throw new Error('tell you? never, needs (when it needs you or fails) or always')
   if (!s.notify || s.notify === 'needs') delete s.notify
@@ -1027,6 +1039,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     settle(s, r, o, now)
     widgetEvent('schedule.ran', { task: { id: s.id, name: s.name ?? runName(s, now) }, ok: r.ok, what: r.what }, r.ws)
     logRun(r)
+    if (!r.skipped && !/^skipped\b/.test(r.what)) reportRun(r) // #5: a start that failed goes too (a skip says nothing)
     afterEnded(r) // T9: a failed start is an end (any)
     return r
   }
@@ -1449,7 +1462,7 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) 
   Object.assign(r, { state: st, endedAt, ...(said && { said }), ...(pr?.number && { pr: { number: pr.number, url: pr.url } }), ...(u && { tokens: u.tokens, ...(u.cost !== undefined && { cost: u.cost }) }), ...(d && { diff: { add: d.add, del: d.del, files: d.files } }) })
   save()
   changed()
-  ranTold(r, was)
+  ranTold(r, was, false, text)
   const s = state.schedules?.find(x => x.id === r.schedule)
   if (s && st !== was && !r.asked) {
     if (st === 'failed' && !limit) failedRun(s, `its agent ended on an error${said ? `: ${said}` : ''}`) // T6: counts; a wait or a plan limit doesn't
@@ -1479,10 +1492,44 @@ export function scheduleFlowEnded(id: string, status: string, why: string) {
   afterEnded(r) // T9
   lineNext() // T8
 }
+// #5 Report to: a run's end (done, waiting, failed, stopped) as a message to an agent's tab (queued behind its turn,
+// a sleeping one woken: core's send) or to Laki AI (its chat, queued, with the rights of the run's agent:
+// reportHooks.ai, main.ts'); me (a task you made, unset): Tell me's notification as ever. A run whose answer starts
+// "Nothing to report" stays quiet; a target that's gone (or Laki AI off) comes to you instead, saying why
+export const reportHooks: { ai?: (from: { ws?: string; tab?: string }, text: string) => Promise<unknown> } = {}
+const QUIET = /^\W*nothing to report\b/i
+function reportRun(r: ScheduleRun, text?: string) {
+  const s = state.schedules?.find(x => x.id === r.schedule)
+  const to = s && (s.reportTo ?? (s.madeBy ? 'maker' : 'me'))
+  if (!s || !to || to === 'me' || (r.ok && (r.state === undefined || r.state === 'running'))) return
+  if (r.ok && r.state === 'done' && QUIET.test(text ?? r.said ?? '')) return
+  const name = s.name ? stamp(s.name, r.at) : r.name
+  const how = !r.ok ? `didn't start: ${r.what}` : r.state === 'waiting' ? 'waits for an answer' : r.state === 'failed' ? 'failed' : r.state === 'stopped' ? 'stopped at its time limit' : 'is done'
+  const ws = r.ws ? state.workspaces.find(w => w.id === r.ws) : undefined
+  const facts = [r.pr && `PR #${r.pr.number} ${r.pr.url}`, r.diff && `${r.diff.files} files +${r.diff.add} -${r.diff.del}`, r.cost !== undefined && `$${r.cost.toFixed(2)}`].filter(Boolean).join(' · ')
+  const said = redact((text ?? r.said ?? '').trim()).slice(0, 4000)
+  const body = `[A report from the scheduled task "${name}" (its run ${r.id}${ws ? `, in ${ws.name ?? ws.id}` : ''}): it ${how}${facts ? `. ${facts}` : ''}]${said ? `\n${said}` : ''}`
+  const toMe = (why: string) => broadcast({ ev: 'scheduled', run: r.id, ws: r.ws, tab: r.tab, state: r.state ?? 'failed', name, text: `${name} ${how}. Its report came to you: ${why}` })
+  if (to === 'ai') {
+    if (!reportHooks.ai || !aiOn(state.settings)) return toMe('Laki AI is off')
+    if (!r.tab) return toMe('Laki AI takes the report of an agent’s run')
+    return void reportHooks.ai({ ws: r.ws, tab: r.tab }, body).catch(e => toMe(`Laki AI didn't take it (${firstLine(e)})`))
+  }
+  const id = to === 'maker' ? s.madeBy : to
+  const tab = state.tabs.find(t => t.id === id)
+  if (!tab || state.workspaces.find(w => w.id === tab.workspace)?.archived) return toMe(`${to === 'maker' ? 'the agent that made it' : 'its agent tab'} is gone`)
+  if (tab.id === r.tab) return // its own run's tab: it has it already
+  try {
+    send({ target: tab.id, text: body, whenIdle: true })
+  } catch (e) {
+    toMe(`${tab.name}: ${firstLine(e)}`)
+  }
+}
 // told as it changes (Tell me: needs, unset: when it waits or failed; always: done too; never): a `scheduled` event (the
 // app's notification and toast) and a phone push (a wait's push is its tab's own: not twice); extensions' schedule.done
-function ranTold(r: ScheduleRun, was?: RunState, limit = false) { // limit (T8): stopped at its time limit, told as a failure is
+function ranTold(r: ScheduleRun, was?: RunState, limit = false, text?: string) { // limit (T8): stopped at its time limit, told as a failure is
   const s = state.schedules?.find(x => x.id === r.schedule)
+  if (r.state !== was) reportRun(r, text)
   const name = s?.name ? stamp(s.name, r.at) : r.name
   widgetEvent('schedule.done', { task: { id: r.schedule, name }, state: r.state, said: r.said, ...(r.pr && { pr: r.pr }), ...(r.diff && { diff: r.diff }), ...(r.cost !== undefined && { cost: r.cost }) }, r.ws)
   if (r.state === was) return

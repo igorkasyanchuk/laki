@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A scheduled task can report each run to an agent tab, Laki AI or the agent that made it, so a lead agent can act on it; Nothing to report stays quiet
 - Scheduled tasks can start when you step away (locked, asleep or idle) or when you're back, with {{away.minutes}} in the prompt
 - Browsers pages and the Preview: a page with unsaved changes asks Leave this page? when you go back, reload or type an address
 - A workspace's scheduled tasks on its tab: 2 scheduled · next 8:00, and a click to Run now, Pause or Edit

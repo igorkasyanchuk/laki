@@ -676,6 +676,13 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // #1: its form on away (Or when I step away…: 10 min unset), then back (its wait)
     ['sched-away', () => clickText('.sched-form .sched-missed', 'Or when I step away'), () => hasText('.sched-form .sched-event', 'when I step away for 10 min')],
     ['sched-back', async () => (await click('.sched-form .sched-event .nw-chip[aria-haspopup="menu"]')(), await waitFor(() => item('When I’m back', true), 'When I’m back')), () => has('.sched-form [aria-label="Wait after I’m back (minutes)"]')],
+    // #5: Report to: an agent tab picked from its chip's menu
+    ['sched-report', async () => {
+      const cf = await named('checkout-flow')
+      const t = (await rpc<View>('state')).tabs.find(x => x.workspace === cf.id && x.kind === 'agent')!
+      await click('.sched-form [data-field="reportTo"]')()
+      await waitFor(() => item(`checkout-flow › ${t.name}`, true), 'its tab')
+    }, () => hasText('.sched-form [data-field="reportTo"]', 'reports to checkout-flow ›')],
     ['sched-off', async () => (await rpc('scheduleRm', { id: schedId }), await click('.settings-page > .settings-head > button[aria-label="Close"]')()), async () => !(await has('.sched-pill')) && !(await has('.sched-form'))],
     // #5: the local main one commit ahead of origin's (its remote ref set a commit back): New workspace says so, Sync
     // moves it to main-backup and main to origin's, with Undo

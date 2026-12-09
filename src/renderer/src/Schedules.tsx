@@ -4,6 +4,7 @@
 import { secretLabel } from '../../shared/env'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskEvent, TaskNotify, TaskTrigger, View } from '../../shared/types'
+import { aiOn, wsShown } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import { ago } from '../../shared/widget'
@@ -70,7 +71,7 @@ const SAMPLES: [string, string, string, string][] = [
   ['Update dependencies', `every monday at 8:${MM}`, 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
   ['Check the nightly build', `every day at 7:${MM}`, 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
 ]
-type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean; important?: boolean } // important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
+type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean; important?: boolean; reportTo?: string; madeBy?: string } // reportTo, madeBy (#5): where a run's end goes (unset: its maker, else you); important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
 // keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
 // a changed form as the page closed (Esc, ✕, a click elsewhere), and what it was as it opened: back as the page opens
 // again, until it's saved or discarded
@@ -192,6 +193,32 @@ export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMo
 }
 
 // project: the filter it opens with (a project's ⋯ menu); onSeen: the newest run, once all projects' runs show (the clock's dot)
+// #5 Report to: each run's end (done, waiting, failed) as a message to an agent's tab or Laki AI; unset: the agent
+// that made the task, else you (Tell me's notification). A run that says "Nothing to report" stays quiet
+function ReportChip({ view, form, set, openMenu }: { view: View; form: Form; set: (f: Partial<Form>) => void; openMenu: ReturnType<typeof useMenu>[1] }) {
+  const to = form.reportTo ?? (form.madeBy ? 'maker' : 'me')
+  const named = (id?: string) => (t => t && `${(w => (w ? wsShown(w) : '?'))(view.workspaces.find(w => w.id === t.workspace))} › ${t.name}`)(view.tabs.find(t => t.id === id))
+  const word = to === 'me' ? 'reports to you' : to === 'ai' ? 'reports to Laki AI' : to === 'maker' ? `reports to ${named(form.madeBy) ?? 'the agent that made it'}` : `reports to ${named(to) ?? 'a tab that’s gone'}`
+  const live = new Set(view.workspaces.filter(w => !w.archived).map(w => w.id))
+  const mine = new Set(view.workspaces.filter(w => w.project === form.project).map(w => w.id)) // its project's first
+  const tabs = view.tabs.filter(t => t.kind === 'agent' && live.has(t.workspace) && t.id !== form.madeBy).sort((a, b) => +mine.has(b.workspace) - +mine.has(a.workspace)).slice(0, 20) // ponytail: 20 agent tabs; any: laki schedule add --report-to
+  const row = (v: string, label: string, sub: string, icon: string): MenuItem => ({ label, sub, icon, hint: to === v ? ON : undefined, run: () => set({ reportTo: v }) }) as MenuItem
+  const items: MenuItem[] = [
+    { head: 'Each run’s end goes to' } as MenuItem,
+    row('me', 'Just me', 'Tell me says when', 'user'),
+    ...(aiOn(view.settings) ? [row('ai', 'Laki AI', 'Its chat, to act on with the run’s rights', 'ai')] : []),
+    ...(form.madeBy ? [row('maker', 'The agent that made it', named(form.madeBy) ?? 'Gone: it comes to you', 'robot')] : []),
+    ...tabs.map(t => row(t.id, named(t.id)!, 'Queued after its turn; a sleeping one wakes', 'agent')),
+  ]
+  return (
+    <button type="button" className="nw-chip" data-field="reportTo" aria-haspopup="menu" data-tip="Where each run’s end goes: an agent tab (a lead) or Laki AI can act on it. “Nothing to report” stays quiet" onClick={e => openMenu(e, items)}>
+      <Icon name={to === 'me' ? 'user' : to === 'ai' ? 'ai' : 'agent'} />
+      <span className="nw-chip-text">{word}</span>
+      <Icon name="chevron" size={11} />
+    </button>
+  )
+}
+
 export function SchedulesPage({ view, api, project: start = '', make, edit: editId, onSeen, onClose }: { view: View; api: SchedulesApi; project?: string; make?: boolean /* open on a new task's form (a draft of yours first) */; edit?: string /* open on that task's form */; onSeen?: (run: string) => void; onClose: () => void }) {
   const [picked, setPicked] = useState(start) // a project's tasks and runs; '': all
   const only = view.projects.length > 1 && view.projects.some(p => p.id === picked) ? picked : '' // a removed project, or the only one: all
@@ -272,6 +299,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const aftered = !evented && (!!form?.after || !!typedTask)
   const afterOn = hasCap(view, 'schedule.after')
   const awayOn = hasCap(view, 'schedule.away') // #1: a daemon that knows away and back
+  const reportOn = hasCap(view, 'schedule.report') // #5: Report to
   const newEach = form?.ws === 'new' && !form.workflow && !form.widget // T5: a worktree each run: how many it keeps
   const ready = !!form && !saving && (!!form.prompt.trim() || !!form.widget) && (evented || aftered || (!!rule && !('error' in rule))) && !!form.ws && (!scopedExt || !WHERE.some(x => x[0] === form.ws))
   const save = async () => {
@@ -280,6 +308,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     setErr('')
     await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, onLowBattery: form.onLowBattery || null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
       important: !evented && !form.after && !form.widget && form.important ? true : null,
+      ...(reportOn && { reportTo: form.reportTo ?? null }),
       noSecrets: form.noSecrets ? true : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
     setSaving(false)
   }
@@ -293,7 +322,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     // the project's local workspace is its folder; one that's gone: what Where's menu offers, not an id it lacks
     const w = view.workspaces.find(x => x.id === s.ws && x.project === s.project && !x.archived)
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
-    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important })
+    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important, reportTo: s.reportTo, madeBy: s.madeBy })
   }
   useEffect(() => void ((s => s && edit(s))(editId ? view.schedules?.find(x => x.id === editId) : undefined)), [])
   // T6: Fix on a task that's off after failing: its form, at the field that broke
@@ -796,6 +825,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               <span className="nw-chip-text">{form.notify === 'never' ? 'never tells you' : form.notify === 'always' ? 'tells you always' : 'tells you when it needs you'}</span>
               <Icon name="chevron" size={11} />
             </button>
+            {reportOn && <ReportChip view={view} form={form} set={set} openMenu={openMenu} />}
           </div>
         </section>
         <section className="sched-field">

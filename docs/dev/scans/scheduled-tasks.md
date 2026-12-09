@@ -44,6 +44,15 @@ is `done` or `failed` at once. `ranTold`: extensions' `schedule.done` (`task`, `
 each, and as the state changes, by the task's `notify` (unset `needs`: waiting or failed; `always`: done too; `never`)
 a `scheduled` event (App: a notification and a toast, Open goes to its tab) and `flowPhone(…, 'Scheduled')` (not for
 a wait: its tab pushes that itself). ponytail: a waiting run's notification may come twice (its tab's and the task's).
+Report to (#5, `reportTo`: `me`, `ai`, `maker` or an agent tab's id, resolved from a name by `resolveTarget` as it's
+saved; unset: `maker` when `madeBy`, else `me`): `madeBy` is set by main.ts' `scheduleSet` for a new task an agent's
+call made (`agentTab(from)`), never taken from the caller, and kept as it was on an edit. `reportRun` (from `ranTold`,
+as the state changes, with the answer's whole text; and as a start fails, not a skip) sends `[A report from the
+scheduled task "…" (its run …, in …): it is done. PR … · n files +a -d · $c]` and the answer (redacted, 4,000) by core's
+`send` with `whenIdle` (queued after its turn; asleep: woken) to the tab, not the run's own; `ai`: `reportHooks.ai`
+(main.ts: `aiAsk` queued, by `asAgent` of the run's tab: its rights, not yours). Done with an answer that starts
+`Nothing to report` (QUIET): nothing. Its tab gone (or its workspace archived), Laki AI off, or the send refused: a
+`scheduled` event to you, *Its report came to you: why*. Tested in `test/schedule-report.test.ts`.
 
 Skip next run (`scheduleSkip`, API 291): `skip` is the task's next due time as asked (not for one on an event or after
 another task); `scheduleTick` takes that due run out first (a minute either way, `SKIP_SLACK`): logged *skipped (you

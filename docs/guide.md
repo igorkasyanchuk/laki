@@ -1200,6 +1200,11 @@ run fails, saying so.
   and cost), ◆ waiting for you, ✗ failed; a click goes to its workspace. *Tell me* on the form: when it needs you or
   fails (the default), always, or never: a notification (and a phone push, if set). The Calendar shows the same.
   `laki schedule log` has it too (`--json`: every field).
+- *Reports to* on the form: where each run's end goes (done, waiting, failed, with its last answer, PR, diff and
+  cost): *Just me* (Tell me's notification), *Laki AI* (its chat, which can act on it with the run's agent's rights),
+  *the agent that made it* or any agent tab (a lead, say), as a message queued after its turn (a sleeping one wakes).
+  A task an agent made reports to it unless you pick another; yours, to you. A run whose answer starts *Nothing to
+  report* stays quiet. A tab that's gone: the report comes to you, saying so (`--report-to me|ai|maker|<tab>`).
 - *Only if* on the form (an agent's task): run only when there's something to do: new commits on its base since its
   last run, a PR with failing checks, one waiting for review or any open PR, new issues (with a label), or a command
   of yours (in the project folder, 60 s: exit 0 runs it). A skipped run is logged (muted; *Hide skipped* folds them)

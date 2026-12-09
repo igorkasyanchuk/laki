@@ -232,8 +232,9 @@ const turn = text => {
   setTimeout(() => {
     if (!busy) return
     busy = false
-    const said = script ? script.summary || 'Done.' : `answer: ${text}`
-    process.stdout.write(script ? `⏺ ${said}\r\n\r\n> ` : `answer: ${text}\r\n> `)
+    // "verbatim <words>": its last answer is those words alone (a run's report: Nothing to report)
+    const said = script ? script.summary || 'Done.' : text.startsWith('verbatim ') ? text.slice(9) : `answer: ${text}`
+    process.stdout.write(script ? `⏺ ${said}\r\n\r\n> ` : `${text.startsWith('verbatim ') ? said : `answer: ${text}`}\r\n> `)
     // "team…": an agent team's lead, its turn over with a teammate at work (background_tasks), that one idle
     // FAKE_TEAM_MS on (TeammateIdle, as claude 2.1.337 sends it)
     if (text.startsWith('team')) {
