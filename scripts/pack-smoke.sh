@@ -80,7 +80,15 @@ echo "a second start hands over"
 # new install, as this one is: core's NEW_DEFAULTS)
 laki new repo --preset claude --name other --prompt "menu" > /dev/null
 for i in $(seq 300); do [ -s "$H/notify.log" ] && break; sleep 0.1; done # 30 s: an emulated x64 beside the arm64 tests took over 10
-echo "--- notifications:"; cat "$H/notify.log"
+echo "--- notifications:"
+# an emulated Linux (x64 on Apple silicon: Rosetta or qemu) has the emulator as every process's /proc/<pid>/exe: the
+# daemon's peer check (clients.ts progOf) can't see the app is Laki, gives it no token, and no window means no
+# notification. Said and skipped there; a real x64 machine checks it
+emulated() { [ "$(uname)" = Linux ] || return 1; sleep 3 & local p=$! e; e=$(readlink "/proc/$p/exe"); kill $p 2> /dev/null; [ "$e" != "$(readlink -f "$(command -v sleep)")" ]; }
+if [ -s "$H/notify.log" ]; then cat "$H/notify.log"
+elif emulated; then echo "skipped: emulated (a process's exe is $(sleep 3 & readlink /proc/$!/exe)): the app gets no token here"
+else echo "none in 30 s"; laki ls; laki screen other | tail -n 15; echo "--- app:"; tail -n 30 "$H/app.out"; echo "--- daemon:"; tail -n 30 "$LAKI_HOME/daemon.log"; exit 1
+fi
 sleep 0.5
 grep -i refused "$H/daemon.out" || echo "no refused connections"
 # About's licenses: a bundled package (react) and a shipped one (ws, npm ls's)
