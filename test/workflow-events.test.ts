@@ -1,6 +1,6 @@
 // Workflows on events: custom and agents' events, loops cut at HOPS_MAX, only when, a repo's workflows, a try with an event.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { check, hints, parse, toFile } from '../src/shared/workflow.ts'
@@ -322,6 +322,10 @@ test('try it with an event: the last one heard, else a sample; its variables and
   assert.deepEqual((await item()).events.map((e: any) => [e.event, e.ws, e.why]), [['custom.ship', ws.id, 'only when: event.data.y equals "go" doesn\'t hold']])
   tr = await rig.rpc('flowEvent', { id: 'ship', project: p.id })
   assert.deepEqual([tr.from, tr.vars['event.data.y'], tr.last.ws, tr.start], ['last', 'later', 'here', false])
+  // kept in <data>/workflow-events.json (0600), each why redacted, and back after a restart
+  const kept = join(rig.home, 'data', 'workflow-events.json')
+  assert.equal(statSync(kept).mode & 0o777, 0o600)
+  assert.deepEqual(Object.values(JSON.parse(readFileSync(kept, 'utf8'))).flat().map((e: any) => e.event), ['custom.ship'])
   assert.equal((await rig.rpc('flowEvent', { id: 'ship', project: p.id, use: 'sample' })).from, 'sample', 'a sample when asked')
 
   // a try that holds: started as the event would be, in the event's workspace, {{event.…}} filled, its trigger a try
@@ -353,6 +357,10 @@ test('try it with an event: the last one heard, else a sample; its variables and
   assert.match(dry.out, /^custom\.ship \(the last one heard\)$/m)
   assert.match(dry.out, /^✗ only when: event\.data\.y equals "go"$/m)
   assert.match(dry.out, /^it doesn't start: only when/m)
+  // its last events back after a restart (the payloads heard aren't)
+  await rig.stop()
+  await rig.start()
+  assert.deepEqual((await item()).events.map((e: any) => [e.event, e.why]), [['custom.ship', 'only when: event.data.y equals "go" doesn\'t hold']])
 })
 
 test("a worktree workflow on workspace.new, or on tab.new with a setup script, never starts itself on its own run's worktree", async t => {

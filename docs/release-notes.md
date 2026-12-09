@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - A brainstorm's prototype pages no longer load fonts from Google: nothing on the web is reached when you open one
 - ⌘K: ⇥ opens the highlighted item's actions in a wide window too; → at the end of the text goes to the preview's buttons
 - Telegram: a workspace's topic takes the nearest of Telegram's colors to the workspace's own, and an Edit's line numbers stay right after a masked key
+- Workflows (Labs): an agent step's timeout starts when its prompt is typed in, not while it waits behind your message; a workflow's last events stay after a restart
 
 ## 0.88.0 · Dec 9, 2026
 

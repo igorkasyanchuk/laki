@@ -299,7 +299,8 @@ export function flowRm(o: Ref & { by?: 'agent' }) {
   markAgent(k, false)
   if (state.flowStats?.[k]) delete state.flowStats[k], save() // its runs' tally goes with it (a restore starts over)
   if (state.flowTrust?.[k]) flowTrustDrop([k], state.flowTrust), save() // a project's: its trust too (restored, it's asked again)
-  lastEvents.delete(k), skipped.delete(k), told.delete(k)
+  if (lastEvents.delete(k)) eventsKeep()
+  skipped.delete(k), told.delete(k)
   flowFiles.at = Date.now()
   changed()
   return { ok: true, trash: basename(t) }
@@ -1208,8 +1209,8 @@ function agent(r: FlowRun, b: Block) {
   } else {
     tab = addTab(ws.id, { preset, prompt, model: b.model, effort: b.effort, perm, fast, forkOf, name: key === `run:${preset}` ? undefined : blockName(b), agent: r.by, ...cause(r) })
     const mode = permWords(perm ?? profileOf(preset)?.perm, fast ?? profileOf(preset)?.fast, ag)
-    // R8: over a spend cap its prompt waits in the new tab's queue (core's spawnTab), as one sent to a busy tab does.
-    // ponytail: the block's timeout counts that wait too (a queued prompt has no clock of its own to stop)
+    // R8: over a spend cap its prompt waits in the new tab's queue (core's spawnTab), as one sent to a busy tab does
+    // (the block's timeout starts once it's typed in: agentTick)
     queued = capOver(ws.id) && !!tab.queue?.includes(prompt) // not promptTyped's own moment in the queue
     say(r, `${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${forkOf ? ' (the last run’s chat, forked)' : ''}${action ? ` · ${action.name}` : ''}${queued ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
   }
@@ -1227,17 +1228,13 @@ type AgentWait = Extract<FlowWait, { kind: 'agent' }>
 const quiet = new Map<string, { sig: string; at: number }>() // by run: its agent's screen as the stall check last saw it, and since when
 function agentTick(r: FlowRun, b: Block, w: AgentWait, now: number) {
   const min = b.timeout ?? AGENT_TIMEOUT
-  const used = (w.used ?? 0) + now - (w.since ?? r.at ?? now)
   const t = tabOf(w.tab)
-  const queued = w.queued !== undefined && !!t?.queue?.includes(w.queued)
-  if (used > min * 60000) {
-    const no = () => leave(r, b, 'error', `no answer after ${min} min`)
-    if (!queued) return esc(r, b, w.tab, no)
-    unqueue(w.tab, w.queued) // still behind your turn: ours goes, yours goes on
-    return no()
-  }
+  // still in its tab's queue (behind your turn, over a spend cap): its clock starts once it's typed in
+  if (w.queued !== undefined && t?.queue?.includes(w.queued)) return void ((w.since = now), quiet.delete(r.id))
+  const used = (w.used ?? 0) + now - (w.since ?? r.at ?? now)
+  if (used > min * 60000) return esc(r, b, w.tab, () => leave(r, b, 'error', `no answer after ${min} min`))
   const s = sessions.get(w.tab)
-  if (queued || !s || s.exited || tabStatus(w.tab) !== 'running') return void quiet.delete(r.id)
+  if (!s || s.exited || tabStatus(w.tab) !== 'running') return void quiet.delete(r.id)
   // silent: its screen, less the working line (claude's and codex's tick every second) and numbers, the same since
   const sig = s.screenText(40).split('\n').filter(l => !/esc to interrupt/i.test(l)).join('\n').replace(/\d+/g, '')
   const q = quiet.get(r.id)
@@ -1586,7 +1583,10 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         ok({ ...g, ...(cost !== undefined && { cost }) })
       }
       const late = () => (escDrawn(tab.id), done({ exit: 'error', why: `no answer after ${min} min`, vars: {} }))
-      const wind = (ms: number) => (clearTimeout(clock), (clock = setTimeout(late, Math.min(ms, 2 ** 31 - 1))), clock.unref()) // setTimeout's most: past it, it would fire at once
+      const wind = (ms: number, f = late) => (clearTimeout(clock), (clock = setTimeout(f, Math.min(ms, 2 ** 31 - 1))), clock.unref()) // setTimeout's most: past it, it would fire at once
+      // its clock starts as its prompt is typed in: while that waits in its tab's queue (behind your turn, over a spend
+      // cap), looked at again every 5 s
+      const go = (): void => void (queued !== undefined && tabOf(tab.id)?.queue?.includes(queued) ? wind(5000, go) : wind(min * 60000))
       wind(min * 60000)
       const stop = () => {
         if (closing) return // Laki stops, the run doesn't: its tab and r.parAt stay for the restart
@@ -1605,6 +1605,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
             return done({ exit: 'error', why: (e as Error).message, vars: {} })
           }
           sent = true
+          go()
           say(finish ? `${blockName(b)}: its chat resumed in ${tab.name}: told to finish the step${queued ? ' (queued: it was busy)' : ''}` : `${blockName(b)}: a new chat in ${tab.name} after the restart: the whole prompt again`, text)
         }
         type()
@@ -1613,6 +1614,7 @@ function agentSend(r: FlowRun, par: Block, b: Block, ws: Workspace, vars: Record
         const mode = permWords(perm ?? profileOf(preset)?.perm, b.fast || profileOf(preset)?.fast, ag)
         if (capOver(ws.id) && tab.queue?.includes(prompt)) queued = prompt // R8: not promptTyped's own moment in the queue
         say(`${blockName(b)}: a new ${preset} tab, ${tab.name}${mode ? ` (${mode})` : ''}${queued ? ' (its prompt waits: over the spend cap)' : ''}`, prompt)
+        go()
       }
       let ending = false // its end taken: done once core's deliver is past
       parEnds.set(tab.id, o => {
@@ -2628,14 +2630,27 @@ function fromEvent(wf: WorkflowItem, name: string, payload: Record<string, unkno
   return fails instanceof Promise ? fails.then(rest) : rest(fails)
 }
 // heard since Laki started (ponytail: in memory, a restart forgets them): the newest payload of each event per project
-// (flowEvent's "the last one"), and each workflow's last FLOW_HEARD outcomes (its settings' Last events)
+// (flowEvent's "the last one"); each workflow's last FLOW_HEARD outcomes (its settings' Last events), the newest
+// EVENTS_KEPT of them all kept in <data>/workflow-events.json (0600, each why redacted) and read back as Laki starts
 const FLOW_HEARD = 5
+const EVENTS_KEPT = 50
 const HEARD_MAX = 200 // custom.<name> takes any name (an agent's emit too): past this, the oldest go
 const heard = new Map<string, { at: number; payload: Record<string, unknown> }>()
-const lastEvents = new Map<string, FlowHeard[]>()
+const eventsFile = join(dir, 'workflow-events.json')
+const lastEvents = new Map<string, FlowHeard[]>(Object.entries(readJson<Record<string, FlowHeard[]>>(eventsFile) ?? {}).filter(([, l]) => Array.isArray(l)))
+function eventsKeep() {
+  const out: Record<string, FlowHeard[]> = {}
+  for (const [k, e] of [...lastEvents].flatMap(([k, l]) => l.map(e => [k, e] as const)).sort((a, b) => b[1].at - a[1].at).slice(0, EVENTS_KEPT)) (out[k] ??= []).push({ ...e, ...(e.why && { why: redact(e.why) }) })
+  try {
+    writeAtomic(eventsFile, JSON.stringify(out))
+  } catch (err) {
+    log(`workflow events: not kept: ${(err as Error).message}`)
+  }
+}
 function note(wf: WorkflowItem, e: FlowHeard, again = false) { // again: one already noted, its run or why since
   const k = agentKey(wf.source, wf.id, wf.project)
   if (!again) lastEvents.set(k, [e, ...(lastEvents.get(k) ?? [])].slice(0, FLOW_HEARD))
+  eventsKeep()
   flowFiles.heard = Date.now() // the Workflows page reads the list again
   changed()
   return e

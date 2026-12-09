@@ -51,7 +51,8 @@ bypassPermissions using one. The run's event is its trigger's (`event <name>`, `
 
 Events (`eventHooks.flows`, after the setting): `heard` keeps each project's newest payload of each event (`HEARD_MAX` 200, the oldest go), `lastEvents`
 each workflow's last `FLOW_HEARD` (5) outcomes (`FlowHeard`: at, event, ws, run or why; the item's `events`, its settings'
-*Last 5 events*), in memory (`note`, and `refused`'s skip, bump `flowFiles.heard`: the view's `flowHeard`, the page's). `fromEvent(wf, name, payload, ws, o)`, one path for a real
+*Last 5 events*), the newest `EVENTS_KEPT` (50) of them all kept in `<data>/workflow-events.json` (0600, each why
+`redact`ed: `eventsKeep`, at each `note` and a workflow's delete) and read back as the daemon starts (`note`, and `refused`'s skip, bump `flowFiles.heard`: the view's `flowHeard`, the page's). `fromEvent(wf, name, payload, ws, o)`, one path for a real
 event and a try: the project's file read again, no workspace, problems, `byAgent` and `untrusted` (both unless `editor`;
 a real one's untrusted calls `refused`), hops, paused (not a try's), an agent's event, its own run, `only when:`, one
 live run per workspace, `here`'s live workspace; its start (`trigger` `event <name>` or `try <name>`, `evWs`, `hops`,

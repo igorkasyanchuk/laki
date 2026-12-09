@@ -158,15 +158,19 @@ test('workflow runs: a block past its max asks you, Try again or Stop; at once; 
   assert.match((await rig.cli('flow', 'show', run.id)).out, /^Fails: x  stopped\n\nStart → next: started$/m)
 })
 
-test('workflow runs: a prompt queued behind your message waits for its own turn; this turn’s answer only', async t => {
-  const rig = await fresh(t, { env: { FAKE_TURN_MS: '1200' } })
+test('workflow runs: a prompt queued behind your message waits for its own turn, its timeout from when it’s typed in; this turn’s answer only', async t => {
+  const rig = await fresh(t, { env: { FAKE_TURN_MS: '2500' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { workflows: true })
-  await rig.rpc('flowSave', { id: 'two', text: '# Two\nruns in: main\n\n## start\ninput: task\nnext: one\n\n## one\nagent: claude\n> first\nnext: two\n\n## two\nagent: claude\n> second\nnext: e\n\n## e\nend: success\n' })
+  await rig.rpc('flowSave', { id: 'two', text: '# Two\nruns in: main\n\n## start\ninput: task\nnext: one\n\n## one\nagent: claude\n> first\nnext: two\n\n## two\nagent: claude\ntimeout: 1\n> second\nnext: e\n\n## e\nend: success\n' })
   const run = await rig.rpc('flowStart', { workflow: 'two', project: p.id, task: 'x' })
   const tab = await until(async () => (await rig.rpc('flowGet', { id: run.id })).tabs.one, 'one’s tab')
   // yours, while its first turn works: typed in first, so two's prompt waits behind it
   assert.deepEqual(await rig.rpc('send', { target: tab, text: 'mine', whenIdle: true }), { tab, queued: 1 })
+  // two's prompt behind yours: its minute doesn't run while it waits
+  await until(async () => (x => x.cur === 'two' && x.wait?.queued)(await rig.rpc('flowGet', { id: run.id })), 'two queued')
+  await rig.rpc('flowTick', { now: Date.now() + 5 * 60000 })
+  assert.equal((await rig.rpc('flowGet', { id: run.id })).status, 'running', 'not timed out while queued')
   const r = await until(async () => {
     const x = await rig.rpc('flowGet', { id: run.id })
     return x.status === 'done' && x
