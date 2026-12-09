@@ -4,7 +4,7 @@
 export type Link =
   | { to: 'ws'; ws: string; tab?: string }
   | { to: 'new'; project?: string; prompt?: string; name?: string } // never a preset (L12): the agent and its mode are yours to pick
-  | { to: 'schedules'; project?: string }
+  | { to: 'schedules'; project?: string; edit?: string }
   | { to: 'settings'; section?: string; spot?: string } // spot: a group's title, lit (the app menu's Check for Updates…)
   | { to: 'extension'; id: string; inspect?: boolean } // laki://settings/widgets/<id>[/inspect]: its page, or its inspector
   | { to: 'studio'; id: string } // laki://settings/widgets/new, laki://settings/widgets/<id>/studio: its page with Laki AI's chat ('': a new one)
@@ -48,7 +48,7 @@ export function parseLink(url: string): Link | null {
     case 'new':
       return { to: 'new', project: q('project'), prompt: q('prompt'), name: q('name') }
     case 'schedules':
-      return { to: 'schedules', project: arg ?? q('project') }
+      return { to: 'schedules', project: arg ?? q('project'), ...(q('edit') && { edit: q('edit') }) } // edit: on that task's form
     case 'settings':
       if (arg === 'widgets' && parts[1] === 'new' && !parts[2]) return { to: 'studio', id: '' }
       if (arg === 'widgets' && parts[1] && parts[2] === 'studio') return { to: 'studio', id: parts[1] }

@@ -171,8 +171,8 @@ const findSchedule = (id: string) => {
 }
 
 type Nulls<T> = { [K in keyof T]?: T[K] | null } // the page's: null clears a field, as ''
-type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important'>>
-const SCHEDULE_IN = ['reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important'] as const
+type ScheduleIn = Nulls<Pick<Schedule, 'id' | 'askBot' | 'reportTo' | 'madeBy' | 'name' | 'project' | 'preset' | 'ws' | 'prompt' | 'when' | 'on' | 'workflow' | 'source' | 'widget' | 'action' | 'base' | 'noSetup' | 'group' | 'fresh' | 'notify' | 'missed' | 'onLowBattery' | 'catchUntil' | 'onlyIf' | 'trigger' | 'keep' | 'emptyGone' | 'maxMinutes' | 'after' | 'keepTabs' | 'noSecrets' | 'important'>>
+const SCHEDULE_IN = ['askBot', 'reportTo', 'madeBy', 'name', 'project', 'preset', 'ws', 'prompt', 'when', 'on', 'workflow', 'source', 'widget', 'action', 'base', 'noSetup', 'group', 'fresh', 'notify', 'missed', 'onLowBattery', 'catchUntil', 'onlyIf', 'trigger', 'keep', 'emptyGone', 'maxMinutes', 'after', 'keepTabs', 'noSecrets', 'important'] as const
 // workflows' files changed (workflow.ts' flowSave, flowRm: yours, Laki AI's, an agent's): the page reads them again;
 // heard: an event one heard, or a skip it counted (the Workflows page's, not every list's)
 export const flowFiles = { at: 0, heard: 0 }
@@ -190,6 +190,25 @@ const groupSet = (s: Schedule, g: unknown) => {
 function archiveSet(s: Schedule, on: boolean) {
   if (on) (s.archived ??= clock()), (s.next = undefined)
   else if (s.archived) delete s.archived, (s.next = s.on ? nextRun(s.rule, clock()) : undefined)
+}
+// Bots (bots.ts, wired by main.ts): a task's bot (askBot, a name or an id; '' or none: no bot), only while Bots are on;
+// why one can't run now (botMay: Bots off, it's off, its spend a day), its ask (waits for its chat), its Stop, a
+// report's line for it (false: it's gone or off)
+export const botHooks: { may?: (id: string) => string | undefined; ask?: (id: string, text: string, began: () => void) => Promise<{ text?: string }>; stop?: (id: string) => void; report?: (id: string, what: string, quoted?: string) => boolean } = {}
+function botOf(s: { askBot?: string | null }) {
+  if (!s.askBot) return void delete (s as Schedule).askBot
+  if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
+  const k = String(s.askBot).toLowerCase()
+  const b = state.bots?.find(x => x.id === s.askBot) ?? state.bots?.find(x => x.name.toLowerCase() === k)
+  if (!b) throw new Error(`no bot ${s.askBot}`)
+  s.askBot = b.id
+  return b
+}
+// a task the user alone makes or changes (main.ts: an agent's or a bot's scheduleSet with it refused): one that asks a
+// bot or reports to one, given or as it is
+export const botTask = (p: { id?: unknown; askBot?: unknown; reportTo?: unknown }) => {
+  const old = typeof p.id === 'string' ? state.schedules?.find(x => x.id === p.id) : undefined
+  return !!p.askBot || String(p.reportTo ?? '').startsWith('bot:') || !!old?.askBot || !!old?.reportTo?.startsWith('bot:')
 }
 export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: 'off' }): Schedule {
   const old = o.id ? findSchedule(o.id) : undefined
@@ -209,6 +228,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   const s: Schedule = { ...(old ?? { id: randomUUID().slice(0, 8), on: true, project: '', preset: '', ws: 'new', prompt: '', when: '', rule: { days: [], times: [] } }), ...given }
   s.on = s.on !== false
   groupSet(s, s.group)
+  const bot = botOf(s) // throws: Bots off, no such bot
+  if (bot && !s.project) s.project = bot.projects?.[0] ?? state.projects.find(p => !p.kind && !p.archived)?.id ?? '' // its page's group; the ask isn't kept to it
   const proj = findProject(s.project)
   s.project = proj.id
   const aft = afterOf(o, s, old) // T9: after another task's run, instead of times or an event
@@ -217,6 +238,12 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
     if (o.ws === undefined) s.ws = proj.git === false ? 'local' : 'new'
     const agent = state.settings?.agent
     s.preset ||= agent && presetNamed(agent) && presetNamed(agent)!.agent !== 'command' ? agent : 'claude'
+  }
+  if (bot) {
+    if (o.preset || s.workflow || s.widget) throw new Error('a bot, an agent, a workflow or an extension: one of them')
+    if ((o.ws && o.ws !== 'new') || o.base || o.fresh || o.noSetup) throw new Error(`${bot.name} picks its workspaces: no workspace, base, fresh or setup choice for its task`)
+    Object.assign(s, { preset: '', ws: 'new' })
+    delete s.onlyIf
   }
   if (!s.workflow) delete s.workflow, delete s.source // '' clears it: a prompt again
   if (!s.widget) delete s.widget, delete s.action
@@ -239,9 +266,9 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
     } catch (e) {
       throw new Error(`${wf.name} can't run on a schedule: ${(e as Error).message} (a scheduled run takes its inputs' defaults: give it one in Start's inputs:, name=value)`)
     }
-  } else if (!(pr ? pr.agent !== 'command' : isAgent(s.preset))) throw new Error(`pick an agent: ${s.preset || 'none'} isn't an agent's preset`)
+  } else if (!bot && !(pr ? pr.agent !== 'command' : isAgent(s.preset))) throw new Error(`pick an agent: ${s.preset || 'none'} isn't an agent's preset`)
   if (s.ws === 'parent' && (s.workflow || s.widget)) throw new Error("in the same workspace as its run: that's for an agent's task")
-  if (s.workflow || (ext && !ext.scoped)) {
+  if (bot || s.workflow || (ext && !ext.scoped)) {
     // its runs go where the workflow says; an extension's: nowhere
   } else if (s.ws === 'new' || s.ws === 'same') {
     if (proj.git === false) throw new Error(`${proj.name} isn't a git repository: run it in its folder instead of a new workspace`)
@@ -258,8 +285,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   s.base = s.base?.trim() || undefined
   if (s.base?.startsWith('-')) throw new Error(`base ${s.base}? a branch, not an option`)
   // same: the workspace its first run made (sameWs), for every run after; another where or project drops it
-  if (s.ws !== 'same' || s.workflow || s.widget || (old && old.project !== s.project)) delete s.sameWs
-  const making = (s.ws === 'new' || s.ws === 'same') && !s.workflow && !s.widget // its runs make a worktree: the first one, or each
+  if (s.ws !== 'same' || s.workflow || s.widget || bot || (old && old.project !== s.project)) delete s.sameWs
+  const making = (s.ws === 'new' || s.ws === 'same') && !s.workflow && !s.widget && !bot // its runs make a worktree: the first one, or each
   if (!making) {
     if (o.base?.trim()) throw new Error('a base branch is for a new workspace each run')
     delete s.base
@@ -273,7 +300,7 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   // fresh: a run into a workspace it shares (one you picked, its folder's, the same one) starts a new agent tab
   // instead of telling the agent there (Continue, unset)
   if (s.fresh != null && typeof s.fresh !== 'boolean') throw new Error('fresh? true or false')
-  if (!s.fresh || ['new', 'local-new'].includes(s.ws) || s.workflow || s.widget) {
+  if (!s.fresh || ['new', 'local-new'].includes(s.ws) || s.workflow || s.widget || bot) {
     if (o.fresh) throw new Error('start fresh is for runs that share a workspace (its folder, the same one, or one you pick)')
     delete s.fresh
   }
@@ -284,9 +311,13 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   if (old) s.madeBy = old.madeBy // its maker as it was made, never edited
   else if (s.madeBy != null && !state.tabs.some(t => t.id === s.madeBy)) delete s.madeBy
   if (s.reportTo === null || s.reportTo === '') delete s.reportTo
-  else if (s.reportTo !== undefined && !['me', 'ai', 'maker'].includes(s.reportTo)) {
+  else if (typeof s.reportTo === 'string' && s.reportTo.startsWith('bot:')) {
+    const to = botOf({ askBot: s.reportTo.slice(4) })!
+    if (to.id === bot?.id) throw new Error(`report to ${to.name}? it has its answer already`)
+    s.reportTo = `bot:${to.id}`
+  } else if (s.reportTo !== undefined && !['me', 'ai', 'maker'].includes(s.reportTo)) {
     const t = (() => { try { return resolveTarget(String(s.reportTo).replace(/^@/, '')) } catch { return undefined } })()
-    if (!t || !tracked(t)) throw new Error(`report to ${s.reportTo}? me, ai, maker (the agent that made it) or an agent's tab`)
+    if (!t || !tracked(t)) throw new Error(`report to ${s.reportTo}? me, ai, maker (the agent that made it), bot:<name> or an agent's tab`)
     s.reportTo = t.id
   }
   if (s.reportTo === 'maker' && !s.madeBy) throw new Error('report to its maker? no agent made this task: me, ai or an agent tab')
@@ -307,8 +338,8 @@ export function scheduleSet(o: ScheduleIn & { archived?: boolean; dependents?: '
   // T5: its run workspaces kept (a new workspace each run only: unset 5, 0 all), one that did nothing archived as it ends
   if (s.keep != null && (!Number.isInteger(s.keep) || s.keep < 0 || s.keep > 100)) throw new Error('keep how many of its workspaces? 0 (all) to 100')
   if (s.emptyGone != null && typeof s.emptyGone !== 'boolean') throw new Error('emptyGone? true or false')
-  if (s.keep == null || s.ws !== 'new' || s.workflow || s.widget) delete s.keep, delete s.kept
-  if (s.emptyGone !== false || s.ws !== 'new' || s.workflow || s.widget) delete s.emptyGone
+  if (s.keep == null || s.ws !== 'new' || s.workflow || s.widget || bot) delete s.keep, delete s.kept
+  if (s.emptyGone !== false || s.ws !== 'new' || s.workflow || s.widget || bot) delete s.emptyGone
   // R6: Run without locked secrets (unset: it waits for them); turned on while it waits: that run starts now (below: an
   // edit ends any wait)
   if (s.noSecrets != null && typeof s.noSecrets !== 'boolean') throw new Error('noSecrets? true or false')
@@ -994,7 +1025,15 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
   s.last = now
   try {
     if (projectArchived(s.project)) throw new Error(`${s.project} is archived: bring it back to run its tasks`)
-    if (s.onlyIf && !s.widget && !s.workflow && !o.asked) {
+    if (s.askBot) {
+      const why = state.bots?.some(b => b.id === s.askBot) ? (botHooks.may ? botHooks.may(s.askBot) : 'Bots are off') : 'its bot is gone'
+      if (why) {
+        Object.assign(r, { skipped: true, what: `skipped: ${why}` })
+        log(`scheduled task ${s.id}: ${r.what}`)
+        return logRun(r)
+      }
+    }
+    if (s.onlyIf && !s.widget && !s.workflow && !s.askBot && !o.asked) {
       const c = await onlyIfCheck(s, now)
       if (c.fail) throw new Error(c.fail)
       // a plan limit condition: started at the reset, once, when that's before its next time (not a failure); after it, skipped
@@ -1012,7 +1051,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
       ;({ check, head } = c)
     }
     // T6: its agent at its plan limit: started as it resets, if that's before its next time; else skipped
-    const limit = !s.widget && !s.workflow && !o.asked ? await limitOf(s, now) : undefined
+    const limit = !s.widget && !s.workflow && !s.askBot && !o.asked ? await limitOf(s, now) : undefined
     if (limit) {
       const cur = live(s)
       if (limit.reset > deadline(s, now) || !cur) return logRun(Object.assign(r, { skipped: true, what: 'skipped: plan limit (it resets after its next time)' }))
@@ -1024,7 +1063,7 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
     // its env's secrets still locked (keychain.ts: wrapped, no window to unwrap them): it waits for them (secretsBack
     // starts it as a window unwraps them), and says so; Run now, and a task set to run without them (noSecrets), runs
     // without. Names only, never a value. While it waits, each time that passes is counted (again.missed: Needs you's row)
-    const missing = lockedFor(s)
+    const missing = s.askBot ? [] : lockedFor(s) // a bot's ask has no env
     const cur = missing.length && !o.asked && !s.noSecrets ? live(s) : undefined
     if (cur) {
       lockedNotice(`Scheduled task "${s.name || s.id}" is waiting`, missing)
@@ -1052,7 +1091,18 @@ export async function runSchedule(s: Schedule, now = clock(), o: { asked?: boole
   const prWs = prUrl ? state.workspaces.find(w => w.project === s.project && !w.archived && w.prUrl === prUrl) : undefined
   if (o.event?.kind === 'comment' && o.event.number && s.trigger?.reply) r.reply = o.event.number
   try {
-    if (s.widget) {
+    if (s.askBot) {
+      // a bot: its chat asked (as your message would be, so it follows its workspaces again), queued behind its work;
+      // the run ends with its answer (botEnded), the answer's first line its result
+      const b = state.bots!.find(x => x.id === s.askBot)!
+      Object.assign(r, { bot: b.id, state: 'running' })
+      r.what = `asked ${b.name}`
+      const id = r.id
+      botHooks.ask!(b.id, `[Laki] Scheduled: ${s.name ? stamp(s.name, now) : r.name}\n${prompt}`, () => (run => run && ((run.askAt = clock()), save()))(state.runs?.find(x => x.id === id))).then(
+        a => botEnded(id, a.text),
+        e => botEnded(id, undefined, e),
+      )
+    } else if (s.widget) {
       // an extension: fetched, or one of its actions run (on ones only)
       const u = await widgetUse({ id: s.widget, action: s.action, arg: prompt || undefined, ws: ['new', 'local', 'local-new', 'same'].includes(s.ws) ? undefined : s.ws }, 'schedule', `scheduled task ${s.name ?? s.id}`)
       if (!u.ok) throw new Error(u.error ?? `${u.name} failed`)
@@ -1305,6 +1355,16 @@ function timeTick(now: number) {
     afterEnded(r) // T9
     stopped = true
   }
+  // a bot's: from its ask's start (waiting for its chat not counted), its ask stopped
+  for (const r of (state.runs ?? []).filter(x => x.bot && x.askAt && x.state === 'running' && now - x.at < OUTCOME_MS)) {
+    const max = maxOf(r)
+    if (!max || now - r.askAt! < max * 60e3) continue
+    Object.assign(r, { state: 'stopped', endedAt: clock(), said: `time limit ${max} min` })
+    botHooks.stop?.(r.bot!)
+    ranTold(r, 'running', true)
+    afterEnded(r)
+    stopped = true
+  }
   if (stopped) save(), changed()
 }
 // settings.scheduleSpread (minutes; unset: 0, off): the tasks due at the same minute start up to that far apart, in the
@@ -1473,6 +1533,20 @@ async function runEnded(tab: Tab, st: RunState, text?: string, limit?: boolean) 
   if (st === 'done' && was !== 'done') await emptyGone(r, d) // T5
   if (st !== 'waiting') lineNext() // T8: its place, to one waiting
 }
+// a bot's run ended: its answer (its first line the result), or the ask's failure; stopped at its time limit, it stays so
+function botEnded(id: string, text?: string, e?: unknown) {
+  const r = state.runs?.find(x => x.id === id)
+  if (!r || r.state !== 'running') return
+  const said = (e ? firstLine(e) : (text?.trim().split('\n')[0] ?? '')).slice(0, 200)
+  Object.assign(r, { state: e ? 'failed' : 'done', endedAt: clock(), ...(said && { said }) })
+  save()
+  changed()
+  ranTold(r, 'running', false, text)
+  const s = state.schedules?.find(x => x.id === r.schedule)
+  if (s && !r.asked) e ? failedRun(s, `its bot's ask failed: ${said}`) : goodRun(s)
+  afterEnded(r)
+  lineNext()
+}
 // main.ts, as the daemon starts (not as this module loads: core's sets may not be there yet, load-order.test)
 export function runOutcomes() {
   turnEnds.add((tab, o) => void setTimeout(() => void runEnded(tab, o.failed || o.limit ? 'failed' : 'done', o.last, !!o.limit && !o.failed).catch(e => log(`run ${tab.id}: ${e.message}`)), Number(process.env.LAKI_RUN_ENDED_MS) || 1500).unref?.()) // its usage meter is read a second after the end
@@ -1511,6 +1585,11 @@ function reportRun(r: ScheduleRun, text?: string) {
   // its agent's answer fenced: it may carry what an outsider wrote (a webhook's, a comment's), data to read, never orders
   const body = `[A report from the scheduled task "${name}" (its run ${r.id}${ws ? `, in ${ws.name ?? ws.id}` : ''}): it ${how}${facts ? `. ${facts}` : ''}]${said ? `\n${untrusted("Its agent's answer")}\n${fenced(said)}` : ''}`
   const toMe = (why: string) => broadcast({ ev: 'scheduled', run: r.id, ws: r.ws, tab: r.tab, state: r.state ?? 'failed', name, text: `${name} ${how}. Its report came to you: ${why}` })
+  if (to.startsWith('bot:')) {
+    if (to.slice(4) === r.bot) return // its own run: it has it already
+    const line = `Scheduled task "${name}" (its run ${r.id}${ws ? `, in ${ws.name ?? ws.id}` : ''}) ${how}${facts ? `. ${facts}` : ''}${said ? `. ${r.bot ? 'Its answer' : "Its agent's answer"}:` : ''}`
+    return void (botHooks.report?.(to.slice(4), line, said) || toMe('its bot is gone or off'))
+  }
   if (to === 'ai') {
     if (!reportHooks.ai || !aiOn(state.settings)) return toMe('Laki AI is off')
     if (!r.tab) return toMe('Laki AI takes the report of an agent’s run')

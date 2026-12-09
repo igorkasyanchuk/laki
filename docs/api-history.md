@@ -310,3 +310,4 @@ needs no bump: `settingsSet` keeps any field.
 301: `botAdd`, `botSet`, `botRm`, `botAsk`, `botStop` (Bots, Labs: `settings.bots`), the view's `bots` (each one's `state`, `last`, `unread`), `Workspace.fromBot`; Laki AI's chat `bot:<id>` (`aiState`, `aiAnswer`, `aiUnqueue`); a tool call's `bot` (kept to its projects)
 302: Bots' wake-ups: a bot chat's message with `laki` (Laki's, of what happened in the workspaces it started), `Workspace.fromBot`'s `wakes` and `stopped`
 303: `botFollow { id, ws, on }` (the bot page's Work tab: Stop following, Follow again), `Workspace.fromBot.unfollowed`; `WAKE_MAX` in shared/types.ts; bots' catch-up after a restart (`Where your workspaces stand`)
+304: scheduled tasks for bots: `Schedule.askBot` (scheduleSet, by name or id; a run asks its chat, `ScheduleRun.bot`, `askAt`), `reportTo` `bot:<id>` (a line in its chat), an agent's or a bot's scheduleSet with either refused; cap `schedule.bot`; `laki://schedules?edit=<id>`

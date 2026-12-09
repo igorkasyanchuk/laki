@@ -1202,9 +1202,9 @@ run fails, saying so.
   `laki schedule log` has it too (`--json`: every field).
 - *Reports to* on the form: where each run's end goes (done, waiting, failed, with its last answer, PR, diff and
   cost): *Just me* (Tell me's notification), *Laki AI* (its chat, which can act on it with the run's agent's rights),
-  *the agent that made it* or any agent tab (a lead, say), as a message queued after its turn (a sleeping one wakes).
+  *the agent that made it*, a bot (Bots: a line in its chat, to act on) or any agent tab (a lead, say), as a message queued after its turn (a sleeping one wakes).
   A task an agent made reports to it unless you pick another; yours, to you. A run whose answer starts *Nothing to
-  report* stays quiet. A tab that's gone: the report comes to you, saying so (`--report-to me|ai|maker|<tab>`).
+  report* stays quiet. A tab that's gone: the report comes to you, saying so (`--report-to me|ai|maker|bot:<name>|<tab>`).
 - *Only if* on the form (an agent's task): run only when there's something to do: new commits on its base since its
   last run, a PR with failing checks, one waiting for review or any open PR, new issues (with a label), or a command
   of yours (in the project folder, 60 s: exit 0 runs it). A skipped run is logged (muted; *Hide skipped* folds them)
@@ -2720,8 +2720,16 @@ and *Delete bot…* (its chat goes to the Trash; the workspaces it started stay)
 agent's turn ending, asking you, a failed Done check, its PR's checks or review wake it, and the chat shows a small
 *Laki* line of what happened before its answer. It follows a workspace for 20 wake-ups at most (then it says so: *say
 continue*), stops at its spend a day, and says *Done:* once when the task is done (a notification). Stop stops it
-following; your next message starts it again. A bot's question shows in Needs you and as a notification. Agents
-can't make, change or ask a bot. Off, the rail's Bots goes and every ask is refused; the bots are kept.
+following; your next message starts it again. Its **Work** tab lists the workspaces it started, by project: each
+one's status, PR and wake-ups (*n of 20*), a click to it, and *Stop following* or *Follow again* (your messages don't
+undo a Stop following there); the list of bots says how many each follows. After Laki restarts, a bot hears where
+its workspaces stand (a turn that ended or asks you, a check, a PR) once its chat is free. A scheduled task can ask a
+bot: the form's *Run with* lists the bots after the agents; at its times the task goes to the bot's chat as a *Laki*
+line (after its work, as your message would), and the run ends with its answer, the first line its result. Past its
+spend a day, or with the bot off, the run is skipped, saying why; a deleted bot's tasks turn off (*its bot is gone*).
+Its Settings list its scheduled tasks with their next run (`laki schedule add --bot <name> "<when>" "<task>"`).
+A bot's question shows in Needs you and as a notification. Agents can't make, change or ask a bot, nor make a task
+that asks one or reports to one. Off, the rail's Bots goes and every ask is refused; the bots are kept.
 
 ### Notes
 

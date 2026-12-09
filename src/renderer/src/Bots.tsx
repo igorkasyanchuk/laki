@@ -12,7 +12,7 @@ import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
 import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
-import { prPill } from './text'
+import { dayClock, prPill } from './text'
 import { PromptInput, useDraft } from './PromptInput'
 import { ask as confirm, colorVar, Icon, IconButton, Page, Switch } from './ui'
 import './bots.css'
@@ -326,6 +326,21 @@ function BotSettings({ b, view, onGone }: { b: BotView; view: View; onGone: () =
             <input value={mem} placeholder="Something it should keep in mind (Enter)" onChange={e => setMem(e.target.value)} onKeyDown={e => e.key === 'Enter' && mem.trim() && void set({ memory: [...(b.memory ?? []), { text: mem }] }).then(() => setMem(''))} />
           </div>
         </div>
+        {(tasks => (
+          <div className="bot-field">
+            <span>Scheduled tasks</span>
+            <div className="bot-projects">
+              {tasks.map(s => (
+                <button key={s.id} type="button" className="bot-work-open" onClick={() => openExternal(`laki://schedules?edit=${encodeURIComponent(s.id)}`)}>
+                  <Icon name="clock" size={12} />
+                  <b>{s.name || s.prompt.split('\n')[0]}</b>
+                  <span className="muted small bot-wakes">{s.on && s.next ? `next ${dayClock(s.next)}` : (s.pausedWhy ?? 'off')}</span>
+                </button>
+              ))}
+              <span className="muted small">{tasks.length ? 'Each asks it in its chat at its times.' : 'None: Scheduled tasks › New, Run with › this bot.'}</span>
+            </div>
+          </div>
+        ))((view.schedules ?? []).filter(s => s.askBot === b.id && !s.archived))}
         <Switch className="switch-row" on={!b.off} onChange={on => void set({ off: !on })}>
           <span>On: it takes tasks</span>
         </Switch>

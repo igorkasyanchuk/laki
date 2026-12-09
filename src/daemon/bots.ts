@@ -122,6 +122,8 @@ export function botRm(o: { id: string }) {
   const b = findBot(o.id)
   state.bots = state.bots!.filter(x => x.id !== b.id)
   facts.delete(b.id)
+  // its scheduled tasks: off, saying why, never deleted (a report to it comes to you: reportRun)
+  for (const s of state.schedules ?? []) if (s.askBot === b.id) Object.assign(s, { on: false, next: undefined, pausedWhy: 'its bot is gone', pausedField: 'askBot' })
   if (existsSync(botDir(b.id))) {
     const to = join(trashRoot(), `bot-${b.name.replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(0, 40) || b.id}-${Date.now()}`)
     mkdirSync(to, { recursive: true, mode: 0o700 })
@@ -284,6 +286,25 @@ export type BotWake = { ask: (chat: string, text: string) => Promise<{ text?: st
 let wake: BotWake | undefined
 const pending = new Map<string, { ws: string; text: string; stand?: true }[]>() // bot id → its events, oldest first (stand: a catch-up's)
 const lasts = new Map<string, string | undefined>() // a tab's last answer, held while its Done check runs
+// scheduled tasks' asks (schedule.ts askBot), by bot, oldest first: each waits for its chat (free, a free one of
+// AI_AT_ONCE, no question of its open), before its events
+const asks = new Map<string, { text: string; began: () => void; ok: (r: { text?: string }) => void; no: (e: Error) => void }[]>()
+export function botRun(id: string, text: string, began: () => void) {
+  findBot(id)
+  return new Promise<{ text?: string }>((ok, no) => {
+    asks.set(id, [...(asks.get(id) ?? []), { text, began, ok, no }])
+    setImmediate(botsWake)
+  })
+}
+// a scheduled run's report (schedule.ts reportTo 'bot:<id>'): one line of its own, no workspace's; false: gone or off
+export function botReport(id: string, what: string, quoted?: string) {
+  const b = state.bots?.find(x => x.id === id)
+  if (!b || b.off || state.settings?.bots !== true) return false
+  const q = quoted?.trim() ? `\n${fenced(quoted.trim().length > QUOTE_MAX ? `${quoted.trim().slice(0, QUOTE_MAX)}…` : quoted.trim())}` : ''
+  pending.set(id, [...(pending.get(id) ?? []), { ws: '', text: `- ${what}${q}` }].slice(-EVENTS_MAX))
+  setImmediate(botsWake)
+  return true
+}
 const capSaid = new Map<string, string>() // bot id → the day it said its spend a day is reached
 const refusedSaid = new Map<string, string>() // bot id → the refusal it said last (no key…), once till one goes
 // a workspace it started and still follows (the bot there, on)
@@ -377,6 +398,20 @@ const asksYou = (id: string) => (m => m.slice(m.findLastIndex(x => x.role === 'u
 // said once that day; past WAKE_MAX for a workspace, one line and that one followed no more
 export function botsWake() {
   if (!wake) return
+  for (const [id, list] of asks) {
+    const chat = botChat(id)
+    if (!state.bots?.some(x => x.id === id)) {
+      asks.delete(id)
+      for (const a of list) a.no(new Error('its bot is gone'))
+      continue
+    }
+    if (wake.busy(chat) || wake.full() || asksYou(id)) continue
+    const a = list.shift()!
+    if (!list.length) asks.delete(id)
+    botHeard(id) // as your message: it follows its workspaces again
+    a.began()
+    wake.ask(chat, a.text).then(a.ok, a.no)
+  }
   for (const [id, evs] of pending) {
     const b = state.bots?.find(x => x.id === id)
     const chat = botChat(id)
@@ -394,8 +429,8 @@ export function botsWake() {
       continue
     }
     pending.delete(id)
-    const go: typeof evs = []
-    for (const ws of new Set(evs.map(e => e.ws))) {
+    const go = evs.filter(e => !e.ws) // a report: no workspace's
+    for (const ws of new Set(evs.flatMap(e => (e.ws ? [e.ws] : [])))) {
       const fb = state.workspaces.find(w => w.id === ws)?.fromBot
       if (!fb || fb.stopped || fb.unfollowed || fb.id !== id) continue
       if ((fb.wakes ?? 0) >= WAKE_MAX) {
@@ -408,7 +443,7 @@ export function botsWake() {
     }
     save()
     if (!go.length) continue
-    const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : 'What happened in the workspaces you started'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}`
+    const text = `[Laki] ${go.every(e => e.stand) ? 'Where your workspaces stand' : go.every(e => e.ws) ? 'What happened in the workspaces you started' : 'What happened'}. ${untrusted('Quoted text')}\n${go.map(e => e.text).join('\n')}`
     wake.ask(chat, text).then(
       r => {
         refusedSaid.delete(id)
@@ -421,7 +456,7 @@ export function botsWake() {
         const msg = (e as Error).message
         log(`bot ${b.name}: wake-up: ${msg}`)
         if (factOf(id).msgs.findLast(m => m.role === 'user')?.text === text) return // it asked, and failed: its chat says so
-        for (const ws of new Set(go.map(x => x.ws))) (fb => fb?.wakes && fb.wakes--)(state.workspaces.find(w => w.id === ws)?.fromBot) // refused before it asked (no key…): no wake spent
+        for (const ws of new Set(go.flatMap(x => (x.ws ? [x.ws] : [])))) (fb => fb?.wakes && fb.wakes--)(state.workspaces.find(w => w.id === ws)?.fromBot) // refused before it asked (no key…): no wake spent
         save()
         if (refusedSaid.get(id) !== msg) refusedSaid.set(id, msg), wake?.say(chat, `I can't look at my workspaces: ${msg}`)
       },

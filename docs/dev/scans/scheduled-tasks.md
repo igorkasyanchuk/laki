@@ -54,6 +54,20 @@ scheduled task "…" (its run …, in …): it is done. PR … · n files +a -d 
 `Nothing to report` (QUIET): nothing. Its tab gone (or its workspace archived), Laki AI off, or the send refused: a
 `scheduled` event to you, *Its report came to you: why*. Tested in `test/schedule-report.test.ts`.
 
+Bots (`askBot`, API 304, cap `schedule.bot`; Bots on): a task asks a bot instead of an agent, a workflow or an
+extension (one of them; `botOf` takes a name or an id, keeps the id; preset `''`, ws `new`, no base, fresh, noSetup,
+onlyIf; no project: the bot's first one, else the first, only for the page's grouping). Not `bot`: main.ts call()
+reads a call's `bot` as a bot's own tool call. `runSchedule` skips it, saying why (`botHooks.may`: bots.ts `botMay`,
+Bots off, it's off, its spend a day; *its bot is gone*), never an error loop; else `botHooks.ask` (bots.ts `botRun`:
+queued by bot, `botsWake` starts it before its events once its chat is free, `botHeard` as your message would) with
+`[Laki] Scheduled: <name>` then the prompt, `laki` (aiWake). The run (`bot`, `askAt` as its ask begins) ends in
+`botEnded` with the answer's first line, or failed with why; maxMinutes counts from `askAt` and stops its ask
+(`botHooks.stop`: aiStop). `reportTo` `bot:<id>` (a name resolved; not its own bot): `botHooks.report` (bots.ts
+`botReport`: one event line of no workspace's, fenced, in the next `[Laki] What happened`); gone or off: to you.
+A deleted bot's tasks: off, `pausedWhy` *its bot is gone*, `pausedField` `askBot` (Fix opens Run with). An agent's
+(`scheduleSet`) or a bot's (call()) scheduleSet with either, given or on the task as it is (`botTask`), is refused.
+The bot's Settings list its tasks (`laki://schedules?edit=<id>`). Tested in `test/schedule-bot.test.ts`.
+
 Skip next run (`scheduleSkip`, API 291): `skip` is the task's next due time as asked (not for one on an event or after
 another task); `scheduleTick` takes that due run out first (a minute either way, `SKIP_SLACK`): logged *skipped (you
 asked)*, never `missed` nor caught up, its next time as usual (the Mac asleep past the one after too: that one is

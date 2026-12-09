@@ -1148,7 +1148,7 @@ export function App() {
       setNewFor(proj(l.project))
       setNewInit({ prompt: l.prompt, name: l.name, ...(l.prompt && { linked: true }) })
       setDialog('new')
-    } else if (l?.to === 'schedules') setDialog({ schedules: proj(l.project) ?? '' })
+    } else if (l?.to === 'schedules') setDialog({ schedules: proj(l.project) ?? '', ...(l.edit && { edit: l.edit }) })
     else if (l?.to === 'settings') setDialog(l.section && isSection(l.section) ? { section: l.section, ...(l.spot && { spot: l.spot }) } : 'settings')
     else if (l?.to === 'studio') setDialog({ extension: l.id, back: { section: 'widgets' } })
     else if (l?.to === 'extension') view.widgets?.some(w => w.id === l.id) ? setDialog({ extension: l.id, back: { section: 'widgets' }, ...(l.inspect && { tab: 'data' as const }) }) : toast(`No extension ${l.id}`)

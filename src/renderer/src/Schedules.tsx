@@ -4,7 +4,7 @@
 import { secretLabel } from '../../shared/env'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { OnlyIf, Schedule, ScheduleRun, Settings, TaskAfter, TaskEvent, TaskNotify, TaskTrigger, View } from '../../shared/types'
-import { aiOn, wsShown } from '../../shared/types'
+import { aiOn, botsOn, wsShown } from '../../shared/types'
 import { hasCap } from '../../shared/caps'
 import type { WorkflowItem } from '../../shared/workflow'
 import { ago } from '../../shared/widget'
@@ -71,7 +71,7 @@ const SAMPLES: [string, string, string, string][] = [
   ['Update dependencies', `every monday at 8:${MM}`, 'codex', 'Update the dependencies to their latest minor versions, run the tests, and open a PR with what changed.'],
   ['Check the nightly build', `every day at 7:${MM}`, 'claude', "Check last night's CI run on the main branch; if it failed, find why and propose a fix."],
 ]
-type Form = { id?: string; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean; important?: boolean; reportTo?: string; madeBy?: string } // reportTo, madeBy (#5): where a run's end goes (unset: its maker, else you); important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
+type Form = { id?: string; askBot?: string /* a bot asked instead of an agent (Bots) */; name: string; project: string; preset: string; ws: string; prompt: string; when: string; workflow?: string; source?: Schedule['source']; widget?: string; action?: string; base?: string; noSetup?: boolean; fresh?: boolean; notify?: TaskNotify; missed?: 'skip' | 'catchup'; onLowBattery?: boolean; catchUntil?: number; onlyIf?: OnlyIf; trigger?: TaskTrigger; after?: TaskAfter; keep?: number; emptyGone?: boolean; maxMinutes?: number; keepTabs?: number; noSecrets?: boolean; important?: boolean; reportTo?: string; madeBy?: string } // reportTo, madeBy (#5): where a run's end goes (unset: its maker, else you); important: on its minute, never spread; noSecrets (R6): it never waits for locked Keychain secrets
 // keepTabs: Start fresh's tabs kept (schedule.ts freshTidy); after (T9): as another task's run ends; maxMinutes (T8); trigger (T4): on an event instead of times; keep, emptyGone (T5); notify (T1), missed and catchUntil (T2), onlyIf (T3): the task's // workflow: a run of it, prompt its task; widget: an extension fetched, or its action run (prompt: its argument); base: a new workspace's (unset on a new task: the repo's main, as the new-workspace page's; '': its checkout); noSetup: its worktree without the setup script
 // a changed form as the page closed (Esc, ✕, a click elsewhere), and what it was as it opened: back as the page opens
 // again, until it's saved or discarded
@@ -198,7 +198,9 @@ export function Grouped<T>({ items, keyOf, groupOf, onOf, row, store, what, onMo
 function ReportChip({ view, form, set, openMenu }: { view: View; form: Form; set: (f: Partial<Form>) => void; openMenu: ReturnType<typeof useMenu>[1] }) {
   const to = form.reportTo ?? (form.madeBy ? 'maker' : 'me')
   const named = (id?: string) => (t => t && `${(w => (w ? wsShown(w) : '?'))(view.workspaces.find(w => w.id === t.workspace))} › ${t.name}`)(view.tabs.find(t => t.id === id))
-  const word = to === 'me' ? 'reports to you' : to === 'ai' ? 'reports to Laki AI' : to === 'maker' ? `reports to ${named(form.madeBy) ?? 'the agent that made it'}` : `reports to ${named(to) ?? 'a tab that’s gone'}`
+  const bots = hasCap(view, 'schedule.bot') && botsOn(view.settings) ? (view.bots ?? []) : [] // Bots: one line in a bot's chat
+  const botName = (id: string) => view.bots?.find(b => `bot:${b.id}` === id)?.name
+  const word = to === 'me' ? 'reports to you' : to === 'ai' ? 'reports to Laki AI' : to === 'maker' ? `reports to ${named(form.madeBy) ?? 'the agent that made it'}` : to.startsWith('bot:') ? `reports to ${botName(to) ?? 'a bot that’s gone'}` : `reports to ${named(to) ?? 'a tab that’s gone'}`
   const live = new Set(view.workspaces.filter(w => !w.archived).map(w => w.id))
   const mine = new Set(view.workspaces.filter(w => w.project === form.project).map(w => w.id)) // its project's first
   const tabs = view.tabs.filter(t => t.kind === 'agent' && live.has(t.workspace) && t.id !== form.madeBy).sort((a, b) => +mine.has(b.workspace) - +mine.has(a.workspace)).slice(0, 20) // ponytail: 20 agent tabs; any: laki schedule add --report-to
@@ -208,11 +210,12 @@ function ReportChip({ view, form, set, openMenu }: { view: View; form: Form; set
     row('me', 'Just me', 'Tell me says when', 'user'),
     ...(aiOn(view.settings) ? [row('ai', 'Laki AI', 'Its chat, to act on with the run’s rights', 'ai')] : []),
     ...(form.madeBy ? [row('maker', 'The agent that made it', named(form.madeBy) ?? 'Gone: it comes to you', 'robot')] : []),
+    ...bots.filter(b => b.id !== form.askBot).map(b => row(`bot:${b.id}`, b.name, 'A line in its chat, to act on', 'robot')),
     ...tabs.map(t => row(t.id, named(t.id)!, 'Queued after its turn; a sleeping one wakes', 'agent')),
   ]
   return (
     <button type="button" className="nw-chip" data-field="reportTo" aria-haspopup="menu" data-tip="Where each run’s end goes: an agent tab (a lead) or Laki AI can act on it. “Nothing to report” stays quiet" onClick={e => openMenu(e, items)}>
-      <Icon name={to === 'me' ? 'user' : to === 'ai' ? 'ai' : 'agent'} />
+      <Icon name={to === 'me' ? 'user' : to === 'ai' ? 'ai' : to.startsWith('bot:') ? 'robot' : 'agent'} />
       <span className="nw-chip-text">{word}</span>
       <Icon name="chevron" size={11} />
     </button>
@@ -278,8 +281,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const rule = form?.when.trim() && !parseAfter(form.when) ? parseWhen(form.when) : null // T9's "after <task>": not a time
   const fail = (e: unknown) => setErr((e as Error).message)
   const first = rule && !('error' in rule) ? nextRun(rule, Date.now()) : undefined // the next run: what the names preview
-  const makes = !form?.workflow && !form?.widget && (form?.ws === 'new' || form?.ws === 'local-new' || form?.ws === 'same') // a row of its own each run (same: its first), named (a workflow's runs: as it names them)
-  const shares = !!form && !form.workflow && !form.widget && !!form.ws && form.ws !== 'new' && form.ws !== 'local-new' // its runs share a workspace: Continue or Start fresh
+  const makes = !form?.workflow && !form?.widget && !form?.askBot && (form?.ws === 'new' || form?.ws === 'local-new' || form?.ws === 'same') // a row of its own each run (same: its first), named (a workflow's runs: as it names them)
+  const shares = !!form && !form.workflow && !form.widget && !form.askBot && !!form.ws && form.ws !== 'new' && form.ws !== 'local-new' // its runs share a workspace: Continue or Start fresh
   // a new worktree each run (same: its first) starts off a branch: the project's list, its main on a new task (the new-workspace page's)
   const offBranch = makes && form?.ws !== 'local-new'
   const skip = offBranch && !!form?.noSetup && !!project?.hasSetup // each run's worktree without the setup script (the where menu's)
@@ -300,13 +303,17 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const afterOn = hasCap(view, 'schedule.after')
   const awayOn = hasCap(view, 'schedule.away') // #1: a daemon that knows away and back
   const reportOn = hasCap(view, 'schedule.report') // #5: Report to
-  const newEach = form?.ws === 'new' && !form.workflow && !form.widget // T5: a worktree each run: how many it keeps
+  const botOn = hasCap(view, 'schedule.bot') // Bots: a task that asks a bot
+  const bots = botOn && botsOn(view.settings) ? (view.bots ?? []) : []
+  const botName = (id: string) => view.bots?.find(b => b.id === id)?.name ?? 'a bot that’s gone'
+  const newEach = form?.ws === 'new' && !form.workflow && !form.widget && !form.askBot // T5: a worktree each run: how many it keeps
   const ready = !!form && !saving && (!!form.prompt.trim() || !!form.widget) && (evented || aftered || (!!rule && !('error' in rule))) && !!form.ws && (!scopedExt || !WHERE.some(x => x[0] === form.ws))
   const save = async () => {
     if (!form || !ready) return
     setSaving(true)
     setErr('')
-    await api.set({ ...form, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, onLowBattery: form.onLowBattery || null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
+    const asks = { ...(botOn && { askBot: form.askBot ?? '' }), ...(form.askBot && { preset: null, ws: 'new' }) } // a bot's: no agent, it picks its workspaces
+    await api.set({ ...form, ...asks, name: form.name.trim() || undefined, workflow: form.workflow ?? '', widget: form.widget ?? '', action: form.action ?? '', base: offBranch ? base : '', noSetup: skip, fresh: shares && !!form.fresh, notify: form.notify ?? 'needs', missed: form.missed ?? null, onLowBattery: form.onLowBattery || null, catchUntil: form.catchUntil ?? null, onlyIf: !form.workflow && !form.widget ? (form.onlyIf ?? null) : null, trigger: evented ? form.trigger : null, ...(afterOn && { after: !evented && form.after ? form.after : null }), when: evented || (form.after && !evented) ? '' : form.when, ws: form.ws === 'parent' && !aftered ? where0(form.project) : form.ws, keep: newEach ? (form.keep ?? null) : null, emptyGone: newEach && form.emptyGone === false ? false : null, maxMinutes: !form.workflow && !form.widget ? (form.maxMinutes ?? null) : null, keepTabs: shares && form.fresh ? (form.keepTabs ?? null) : null,
       important: !evented && !form.after && !form.widget && form.important ? true : null,
       ...(reportOn && { reportTo: form.reportTo ?? null }),
       noSecrets: form.noSecrets ? true : null }).then(() => setForm(null), fail) // '': a prompt again; no base; false: with the setup script; null: unset
@@ -322,12 +329,12 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
     // the project's local workspace is its folder; one that's gone: what Where's menu offers, not an id it lacks
     const w = view.workspaces.find(x => x.id === s.ws && x.project === s.project && !x.archived)
     const ws = ['new', 'same', 'parent', 'local', 'local-new'].includes(s.ws) ? s.ws : w ? (w.kind === 'local' ? 'local' : w.id) : where0(s.project)
-    if (form?.id !== s.id) open({ id: s.id, name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important, reportTo: s.reportTo, madeBy: s.madeBy })
+    if (form?.id !== s.id) open({ id: s.id, ...(s.askBot && { askBot: s.askBot }), name: s.name ?? '', project: s.project, preset: s.preset, ws, prompt: s.prompt, when: s.when, base: s.base ?? '', noSetup: s.noSetup, fresh: s.fresh, ...(s.workflow && { workflow: s.workflow, source: s.source }), ...(s.widget && { widget: s.widget, action: s.action }), notify: s.notify, missed: s.missed, onLowBattery: s.onLowBattery, catchUntil: s.catchUntil, onlyIf: s.onlyIf, trigger: s.trigger, after: s.after, keep: s.keep, emptyGone: s.emptyGone, maxMinutes: s.maxMinutes, keepTabs: s.keepTabs, noSecrets: s.noSecrets, important: s.important, reportTo: s.reportTo, madeBy: s.madeBy })
   }
   useEffect(() => void ((s => s && edit(s))(editId ? view.schedules?.find(x => x.id === editId) : undefined)), [])
   // T6: Fix on a task that's off after failing: its form, at the field that broke
   const [spot, setSpot] = useState<{ id: string; field: string }>() // the task's form, once it's open (a discard ask may come first)
-  const fix = (s: Schedule) => (edit(s), setSpot({ id: s.id, field: s.pausedField === 'widget' || s.pausedField === 'workflow' ? 'preset' : (s.pausedField ?? 'prompt') }))
+  const fix = (s: Schedule) => (edit(s), setSpot({ id: s.id, field: s.pausedField === 'widget' || s.pausedField === 'workflow' || s.pausedField === 'askBot' ? 'preset' : (s.pausedField ?? 'prompt') }))
   useEffect(() => {
     if (!spot || form?.id !== spot.id) return
     const el = document.querySelector<HTMLElement>(`.sched-form [data-field="${spot.field}"]`)
@@ -463,7 +470,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
   const pickExt = (id: string, action?: string) => {
     const sc = extOf(id)?.scope === 'workspace'
     const ws = sc ? (wsOf(form!.project).some(w => w.id === form!.ws) ? form!.ws : (wsOf(form!.project)[0]?.id ?? '')) : form!.ws // per workspace: one of its own
-    set({ widget: id, action, workflow: undefined, source: undefined, ws })
+    set({ widget: id, action, askBot: undefined, workflow: undefined, source: undefined, ws })
   }
   const agentMenu = (e: React.MouseEvent) =>
     form &&
@@ -471,8 +478,9 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
       e,
       [
         { head: 'Agent' },
-        ...(agents.includes(form.preset) ? agents : [...agents, form.preset]).map(a => ({ label: a, icon: 'agent', hint: !form.workflow && !form.widget && form.preset === a ? ON : undefined, run: () => set({ preset: a, workflow: undefined, source: undefined, widget: undefined, action: undefined }) }) as MenuItem), // its own, if switched off since
-        ...(runnable.length ? [null, { head: 'Workflow' }, ...runnable.map(w => ({ label: w.name, sub: w.source === 'project' ? 'the project’s' : 'yours', icon: 'flow', hint: form.workflow === w.id ? ON : undefined, run: () => set({ workflow: w.id, source: w.source === 'project' ? 'project' : 'yours', widget: undefined, action: undefined }) }) as MenuItem)] : []),
+        ...(agents.includes(form.preset) ? agents : [...agents, form.preset]).map(a => ({ label: a, icon: 'agent', hint: !form.workflow && !form.widget && !form.askBot && form.preset === a ? ON : undefined, run: () => set({ preset: a, askBot: undefined, workflow: undefined, source: undefined, widget: undefined, action: undefined }) }) as MenuItem), // its own, if switched off since
+        ...(bots.length ? [null, { head: 'Bot' }, ...bots.map(b => ({ label: b.name, sub: 'it picks its workspaces', icon: 'robot', hint: form.askBot === b.id ? ON : undefined, run: () => set({ askBot: b.id, workflow: undefined, source: undefined, widget: undefined, action: undefined }) }) as MenuItem)] : []),
+        ...(runnable.length ? [null, { head: 'Workflow' }, ...runnable.map(w => ({ label: w.name, sub: w.source === 'project' ? 'the project’s' : 'yours', icon: 'flow', hint: form.workflow === w.id ? ON : undefined, run: () => set({ workflow: w.id, source: w.source === 'project' ? 'project' : 'yours', askBot: undefined, widget: undefined, action: undefined }) }) as MenuItem)] : []),
         ...(exts.length ? [null, { head: 'Extension' }, ...exts.map(x => ({ label: x.name, sub: x.on ? undefined : 'off: runs once it’s on', icon: 'panel', hint: form.widget === x.id ? ON : undefined, items: [...(x.every !== undefined ? [{ label: 'Fetch it', sub: 'its data, now', icon: 'refresh', hint: form.widget === x.id && !form.action ? ON : undefined, run: () => pickExt(x.id) } as MenuItem] : []), ...(x.actions ?? []).map(a => ({ label: a, sub: 'one of its actions', icon: 'run', hint: form.widget === x.id && form.action === a ? ON : undefined, run: () => pickExt(x.id, a) }) as MenuItem)] }) as MenuItem)] : []),
       ],
       'right',
@@ -544,7 +552,9 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
                       {s.queued !== undefined && <span className="tag warn" data-tip={s.notBefore ? `Due ${clock(s.queued)}, it starts ${clock(s.notBefore)} (${soon(s.notBefore)}): spread or staggered, in Every task` : 'Every run going at once is taken: it starts as one ends'}>{(b => (b ? `queued behind ${b}` : 'queued'))(behind(s))}</span>}
                       {near.has(s.id) && s.on && <span className="tag sched-near" data-tip={`Due within 5 minutes of ${near.get(s.id)!.map(titleOf).join(', ')}: their agents start together`}>near {titleOf(near.get(s.id)![0])}{near.get(s.id)!.length > 1 ? ` +${near.get(s.id)!.length - 1}` : ''}</span>}
                       <span className="tag">{nameOf(s.project)}</span>
-                      {s.workflow ? (
+                      {s.askBot ? (
+                        <span className="tag">bot: {botName(s.askBot)}</span>
+                      ) : s.workflow ? (
                         <span className="tag">workflow: {flowName(s.workflow)}</span>
                       ) : s.widget ? (
                         <span className="tag">{s.name ? `extension: ${extName(s.widget, s.action)}` : 'extension'}</span>
@@ -600,8 +610,8 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
             <div className="prompt-tools">
               <span className="prompt-tools-end">
                 <button type="button" className="nw-pick" data-field="preset" aria-haspopup="menu" data-tip="The agent that gets it, a workflow that runs it, or an extension to fetch" onClick={agentMenu}>
-                  <Icon name={form.workflow ? 'flow' : form.widget ? 'panel' : 'agent'} />
-                  <span>{form.workflow ? flowName(form.workflow) : form.widget ? extName(form.widget, form.action) : form.preset}</span>
+                  <Icon name={form.askBot ? 'robot' : form.workflow ? 'flow' : form.widget ? 'panel' : 'agent'} />
+                  <span>{form.askBot ? botName(form.askBot) : form.workflow ? flowName(form.workflow) : form.widget ? extName(form.widget, form.action) : form.preset}</span>
                   <Icon name="chevron" size={11} />
                 </button>
               </span>
@@ -754,7 +764,7 @@ export function SchedulesPage({ view, api, project: start = '', make, edit: edit
               <span className="nw-chip-text">{project?.name}</span>
               <Icon name="chevron" size={11} />
             </button>
-            {!form.workflow && (!form.widget || scopedExt) && (
+            {!form.workflow && !form.askBot && (!form.widget || scopedExt) && (
               <button type="button" className="nw-chip" data-field="ws" aria-haspopup="menu" data-tip={form.ws.startsWith('local') && project ? `Where each run goes: ${project.path}` : 'Where each run goes'} onClick={whereMenu}>
                 <Icon name={WHERE.find(x => x[0] === form.ws)?.[2] ?? 'terminal'} />
                 <span className="nw-chip-text">{where(form.ws)}{skip ? ', no setup' : ''}</span>

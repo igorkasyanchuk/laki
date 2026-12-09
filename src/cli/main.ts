@@ -39,7 +39,7 @@ const choices: string[] = [] // laki alert's --choice, again and again
 const fieldArgs: string[] = [] // laki secret's --field name[:plain], again and again (#7)
 const shipFiles: string[] = [] // laki ship's --files a,b (again and again): only those committed
 const wsRefs: string[] = [] // laki events' --ws, again and again
-const VALUED = new Set(['on', 'away', 'report-to', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
+const VALUED = new Set(['on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
 const BOOL = new Set(['update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
@@ -1275,6 +1275,10 @@ async function main() {
       }
       if (sub === 'add') {
         if (flags.at !== undefined && flags.when === undefined) flags.when = flags.at // --at: a cron expression (or words), the same field
+        // --bot <name>: its chat asked at those times (Bots); no project needed (--project groups it), the when may come first
+        const bot = typeof flags.bot === 'string' ? flags.bot : undefined
+        if (bot) words.unshift(...(id === undefined ? [] : [id]))
+        if (bot && flags.when === undefined && !flags.on && !flags.after && words.length > 1) flags.when = words.shift()!
         if (typeof flags.after === 'string') flags.when = `after ${flags.after}${flags.any ? ', any' : ''}` // T9: its name or id, the daemon finds it
         if (!flags.when && !flags.on) throw new Error('when? laki schedule add <project> --when "weekdays at 9am" (or --at "*/20 9-17 * * 1-5") <prompt>, on an event: --on ci.failed, or after a task: --after <task> [--any]')
         const str = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined)
@@ -1292,7 +1296,7 @@ async function main() {
         const until = typeof flags['catch-until'] === 'string' ? /^(\d{1,2}):(\d{2})$/.exec(flags['catch-until'].trim()) : null
         if (flags['catch-until'] && !until) throw new Error('--catch-until? a time of day: 10:00')
         const v = (f: string) => (typeof flags[f] === 'string' ? (flags[f] as string) : undefined) // VALUED's: a string each
-        const s = await rpc('scheduleSet', { ...(v('report-to') && { reportTo: v('report-to') }), project: id, when: v('when'), preset: v('preset'), ws: where, base: v('base'), noSetup: !!flags['no-setup'] || undefined, fresh: !!flags.fresh || undefined, name: v('name'), prompt: v('prompt') || words.join(' '), ...(onlyIf && { onlyIf }), ...(flags.notify && { notify: v('notify') as Schedule['notify'] }), ...(flags.missed && { missed: v('missed') as Schedule['missed'] }), ...(until && { catchUntil: Number(until[1]) * 60 + Number(until[2]) }), ...(trigger && { trigger }), ...(keepRuns !== undefined && { keep: Number(keepRuns) }), ...(flags['keep-empty'] && { emptyGone: false }), ...(flags['no-secrets'] && { noSecrets: true }) })
+        const s = await rpc('scheduleSet', { ...(v('report-to') && { reportTo: v('report-to') }), ...(bot ? { askBot: bot, project: v('project') } : { project: id, preset: v('preset'), ws: where }), when: v('when'), base: v('base'), noSetup: !!flags['no-setup'] || undefined, fresh: !!flags.fresh || undefined, name: v('name'), prompt: v('prompt') || words.join(' '), ...(onlyIf && { onlyIf }), ...(flags.notify && { notify: v('notify') as Schedule['notify'] }), ...(flags.missed && { missed: v('missed') as Schedule['missed'] }), ...(until && { catchUntil: Number(until[1]) * 60 + Number(until[2]) }), ...(trigger && { trigger }), ...(keepRuns !== undefined && { keep: Number(keepRuns) }), ...(flags['keep-empty'] && { emptyGone: false }), ...(flags['no-secrets'] && { noSecrets: true }) })
         return out(s, line(s))
       }
       if (sub === 'on' || sub === 'off') return out(await rpc('scheduleSet', { id, on: sub === 'on' }), `${id} ${sub}`)

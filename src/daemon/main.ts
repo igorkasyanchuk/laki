@@ -678,7 +678,10 @@ const api = {
   view: (p: Parameters<typeof core.setView>[1], c) => c && (core.setView(c, p), alertsSeen(c), !c.remote && p?.focused && core.envAgain()), // the Keychain unlocked meanwhile: what it didn't give at start
   detach: (p: { tab: string }, c) => c && core.sessions.get(p.tab)?.detach(c),
   watchLimits: (p: { now?: number }) => core.watchLimits(p.now), // tests move the clock
-  scheduleSet: ({ from, madeBy: _, ...p }: In<typeof scheduleMod.scheduleSet>) => scheduleMod.scheduleSet(core.agentCaller(from) ? { ...p, on: false, ...(!p.id && { madeBy: core.agentTab(from)?.id }) } : p), // an agent's: off, until you turn it on (M5); a new one's maker (#5 Report to's default), never the caller's to say
+  scheduleSet: ({ from, madeBy: _, ...p }: In<typeof scheduleMod.scheduleSet>) => {
+    if (core.agentCaller(from) && scheduleMod.botTask(p)) throw new Error("an agent can't make or change a task that asks a bot or reports to one: the user does")
+    return scheduleMod.scheduleSet(core.agentCaller(from) ? { ...p, on: false, ...(!p.id && { madeBy: core.agentTab(from)?.id }) } : p)
+  }, // an agent's: off, until you turn it on (M5); a new one's maker (#5 Report to's default), never the caller's to say
   scheduleRm: async (p: { id: string; dependents?: 'off'; from?: unknown }) => (await rmAsk(p, `remove the scheduled task ${String(p.id ?? '')}`, 'It runs no more.'), scheduleMod.scheduleRm(p.id, p.dependents)),
   scheduleRun: (p: { id: string; from?: unknown }) => (notAgent(p, 'run a scheduled task now'), scheduleMod.scheduleRun(p.id)),
   scheduleCopy: (p: { id: string }) => scheduleMod.scheduleCopy(p?.id), // Duplicate: off, … (copy), no runs
@@ -1552,6 +1555,13 @@ for (const k of Object.keys(TELEGRAM_OK)) if (!Object.hasOwn(api, k)) throw new 
 // #5 Report to Laki AI: a scheduled run's report in its chat (queued behind an answer under way), said to be the
 // report and acted on with the rights of the run's agent, not yours (asAgent); once that tab is gone (an empty run's
 // workspace archived) each call is refused: a gone tab's call would be no agent's, so the user's
+// Bots' scheduled tasks (schedule.ts askBot, reportTo 'bot:<id>')
+Object.assign(scheduleMod.botHooks, {
+  may: (id: string) => { try { botsMod.botMay(botsMod.findBot(id)) } catch (e) { return (e as Error).message } },
+  ask: botsMod.botRun,
+  stop: (id: string) => void aiStop({ chat: botsMod.botChat(id) }),
+  report: botsMod.botReport,
+} satisfies typeof scheduleMod.botHooks)
 scheduleMod.reportHooks.ai = (from, text) => {
   const rpc = asAgent(from)
   return aiAsk({ text: `[Not the user's words: a scheduled task's report, to act on with the rights of its run's agent]\n${text}`, queue: true }, (m, p) => (core.agentTab(from) ? rpc(m, p) : Promise.reject(new Error("the scheduled run's agent tab is gone: its report's rights went with it"))))
@@ -1968,6 +1978,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
     if (bot) botsMod.botScope(method, { ...params, bot })
     if (method === 'botRemember') params = { ...params, bot } // its own memory: the bot whose chat calls (none: refused)
+    if (bot && method === 'scheduleSet' && scheduleMod.botTask(params ?? {})) throw new Error("a bot can't make or change a task that asks a bot or reports to one: the user does") // nor schedule itself
     if (method === 'ticketMint' && !(app && sock && (inRig() || (process.platform === 'darwin' && (await core.appPeer(sock.remotePort ?? 0)))))) throw new Error("only Laki's app makes a Touch ID ticket, as it asks for Touch ID")
     params = ticketNo(method, params)
     if (sock && method === 'hook') await hookWho(sock, params ?? {}, known, app)
