@@ -859,6 +859,7 @@ const api = {
     core.save()
     core.changed()
   },
+  saveRetry: () => ({ saved: core.saveNow(), ...(core.saveErrNow() && { error: core.saveErrNow() }), ...(core.diskFullNow() && { diskFull: core.diskFullNow() }) }), // the window's Retry save: state.json now
   saveBurst: async (p: { n?: number }) => { // a test's: n saves in a row, the writes they made (stateSave.ts' debounce)
     if (!inRig()) throw new Error("a test's daemon only")
     const was = saveWrites()
@@ -2396,7 +2397,7 @@ server.listen(Number(process.env.LAKI_PORT || 0), '127.0.0.1', () => {
   ticks.register('scanPorts', Number(process.env.LAKI_PORT_SCAN_MS || 5000), resourcesMod.scanPorts, { idle: 'slow' })
   const prMs = Number(process.env.LAKI_PR_SCAN_MS) // tests' pace; else each minute, scanning every settings.prScan minutes
   ticks.register('prTick', prMs || 60000, () => (prMs ? prMod.scanPRs(process.env.LAKI_PR_BG === '1') : prMod.prTick()), { idle: 'slow' }) // LAKI_PR_BG: tests of the timer's own (bg) scans
-  ticks.register('diskTick', 30_000, () => void (core.diskFullNow() && core.save()), { idle: 'keep' }) // R4: a full disk: the state written once there's room
+  ticks.register('diskTick', 30_000, () => void ((core.diskFullNow() || core.saveErrNow()) && core.save()), { idle: 'keep' }) // R4: a full disk (or any failed write): the state written once it works
   ticks.register('mcpAuthTick', Number(process.env.LAKI_MCP_AUTH_MS) || 20_000, () => mcpAuthTick(), { idle: 'slow' }) // an MCP server that needs a sign-in, read off a claude or codex tab's screen (mcpAuth.ts)
   ticks.register('loadTick', Number(process.env.LAKI_LOAD_MS) || 30_000, () => resourcesMod.loadTick(), { idle: 'slow' }) // #1: short on memory or overloaded
   ticks.register('simSweep', Number(process.env.LAKI_SIM_SWEEP_MS) || 60_000, () => simSweep(), { idle: 'keep' }) // #6: devices nobody uses, to sleep (while nobody looks above all)

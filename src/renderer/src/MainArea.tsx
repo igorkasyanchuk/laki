@@ -95,6 +95,15 @@ export function mainOf(app: AppCtx) {
             <button onClick={() => setDialog({ section: 'resources' })}>What Laki holds</button>
           </div>
         )}
+        {connected && view.saveErr && !view.diskFull && (
+          <div className="stale-bar" role="alert">
+            <Icon name="alertCircle" size={16} />
+            <span>
+              <b>Laki can't save its state.</b> {view.saveErr.message}. It keeps it in memory and tries again every 30 seconds. Don't quit Laki until it's saved.
+            </span>
+            <button onClick={() => void api.call<{ saved: boolean; error?: { message: string } }>('saveRetry').then(r => toast(r.saved ? 'Saved' : `Still not saved: ${r.error?.message ?? 'the disk is full'}`), fail)}>Retry save</button>
+          </div>
+        )}
         {connected && view.newerData && (
           <div className="stale-bar" role="alert">
             <Icon name="alertCircle" size={16} />

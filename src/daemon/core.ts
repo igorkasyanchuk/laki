@@ -99,11 +99,11 @@ import { proxyDrop } from './netProxy.ts'
 import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
 import { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped, wrapSeen } from './wrapBox.ts'
-import { diskFullNow, lastSaved, save, saveFlush, saveNow, saveStop } from './stateSave.ts'
+import { diskFullNow, lastSaved, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
 import { agentCmd, memoryFirst, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
-export { diskFullNow, save, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
+export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
 import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
@@ -1044,7 +1044,7 @@ export function view(): View {
     ...(flowsOn(state.settings) && { flows: state.flows?.map(flowView), flowFiles: flowFiles.at, flowHeard: flowFiles.heard }),
     ...(flowsOn(state.settings) && (p => p.length && { pausedFlows: p })(pausedFlows(state.flowStats))),
     api: API,
-    ...(diskFullNow() && { diskFull: diskFullNow() }),
+    ...(diskFullNow() && { diskFull: diskFullNow() }), ...(saveErrNow() && { saveErr: saveErrNow() }),
     ...(machine.load && { load: { ...machine.load, heavy: machine.load.heavy.filter(h => !recHidden(h.ws)) } }), // Recording mode: a private one's name not in its menu
     ...(envUnread() && { envUnread: envUnread() }), ...(keysLocked().length && { secretsLocked: keysLocked() }), ...(keysHeld().length && { secretsHeld: keysHeld() }), // names only (keychain.ts)
     ...(state.secretsKept?.length && { secretsKept: state.secretsKept }),

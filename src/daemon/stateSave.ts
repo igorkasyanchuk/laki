@@ -8,8 +8,12 @@
 // before a restore's staged state.json moves in: none after) and a crash's (uncaughtException). Each write's time:
 // over SLOW_MS, counted and logged once a minute at most with the worst. ponytail: a kill -9 or a power cut within
 // SAVE_MS of a change loses that change (the RPCs that changed it already wrote)
+// A write that fails never throws: saveNow says false, the view says why (diskFull, else saveErr), main.ts' diskTick tries
+// again every 30 s and the window's Retry save (saveRetry) at once. A last write that fails at shutdown: said on stderr,
+// and the state dumped beside state.json (else in the temp folder) for you to put back by hand
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { syncDir } from '../shared/conn.ts'
 import { STATE_V } from '../shared/update.ts'
@@ -30,6 +34,9 @@ export const saveWrites = () => writes // a test's count (main.ts' saveBurst, a 
 // works. Any other error is thrown as before. <data>/test-disk-full: a test's full disk (a rig's daemon only)
 let diskFull: { free: number } | undefined
 export const diskFullNow = () => diskFull
+// P0: every other failure (a read-only disk, EACCES, EIO): kept in memory as a full disk is, said in the view
+let saveErr: { code: string; message: string } | undefined
+export const saveErrNow = () => saveErr
 const slow = { n: 0, worst: 0, told: 0 }
 
 export function save() {
@@ -48,16 +55,30 @@ export const saveFlush = () => void (pending && saveNow())
 // shutdown's: the last one now, none after (a restore's state.json moves in as the daemon ends)
 export const saveStop = () => {
   try {
-    saveFlush()
+    if ((pending || diskFull || saveErr) && !saveNow()) rescue()
   } finally {
     stopped = true // a failed last write too: nothing after it writes over a restore's state.json
   }
 }
+// the last write failed: the state, compact, where it may still fit (beside state.json, else the temp folder), said loudly
+function rescue() {
+  const why = diskFull ? 'the disk is full' : `${saveErr?.code}: ${saveErr?.message}`
+  for (const to of [`${statePath}.unsaved-${Date.now()}.json`, join(tmpdir(), `laki-state-unsaved-${process.pid}-${Date.now()}.json`)])
+    try {
+      writeFileSync(to, envJson(state), { mode: 0o600, flag: 'wx' })
+      const said = `Laki: state.json not saved as it stopped (${why}). What it held is in ${to}: put it back as ${statePath} once that folder is writable`
+      log(said), process.stderr.write(`${said}\n`)
+      return
+    } catch {}
+  const lost = `Laki: state.json not saved as it stopped (${why}), and no copy could be written: what changed since the last save is lost`
+  log(lost), process.stderr.write(`${lost}\n`)
+}
 
-export function saveNow() {
+// true: on disk. false: not (diskFull or saveErr says why; changed() once as it starts failing), kept in memory
+export function saveNow(): boolean {
   clearTimeout(pending)
   pending = undefined
-  if (stopped) return
+  if (stopped) return false
   const t0 = performance.now()
   savedAt = Date.now()
   try {
@@ -82,15 +103,17 @@ export function saveNow() {
     syncDir(dir) // R7: the rename on disk too
     writes++
   } catch (e) {
-    if (!['ENOSPC', 'EDQUOT'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e
-    const first = !diskFull
-    diskFull = { free: freeBytes(dir) ?? 0 }
-    if (first) log('state not saved: the disk is full (kept in memory, tried again every 30 s)'), changed()
-    return
+    const code = (e as NodeJS.ErrnoException).code ?? 'error'
+    const first = !diskFull && !saveErr
+    if (['ENOSPC', 'EDQUOT'].includes(code)) (diskFull = { free: freeBytes(dir) ?? 0 }), (saveErr = undefined)
+    else (saveErr = { code, message: String((e as Error).message).split('\n')[0].slice(0, 200) }), (diskFull = undefined)
+    if (first) log(`state not saved: ${diskFull ? 'the disk is full' : saveErr!.message} (kept in memory, tried again every 30 s)`), changed()
+    return false
   } finally {
     took(performance.now() - t0)
   }
-  if (diskFull) (diskFull = undefined), log('state saved again: the disk has room'), changed()
+  if (diskFull || saveErr) (diskFull = saveErr = undefined), log('state saved again'), changed()
+  return true
 }
 
 function took(ms: number) {
