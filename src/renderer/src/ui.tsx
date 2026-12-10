@@ -836,18 +836,33 @@ export function useToTop(): [(e: { target: EventTarget }) => void, ReactNode] {
 // What a throw while drawing leaves (React unmounts everything under the nearest boundary): a page's (title, onClose)
 // keeps the rest of the window, the root's says so over it all; Reload (⌘R) loads the build again: a lazy page whose
 // code is gone (a newer build behind remote access) needs it
-export class Boundary extends Component<{ title?: string; onClose?: () => void; children: ReactNode }, { error?: Error }> {
-  state: { error?: Error } = {}
+// #7: the app's update bridge, for a page that failed to load because a new version replaced this one on disk
+const updater = (window as unknown as { laki?: { update?: (op: 'state' | 'install') => Promise<{ replaced?: string } | null> } }).laki?.update
+export class Boundary extends Component<{ title?: string; onClose?: () => void; children: ReactNode }, { error?: Error; replaced?: string }> {
+  state: { error?: Error; replaced?: string } = {}
   static getDerivedStateFromError(error: Error) {
     return { error }
   }
   componentDidCatch(error: Error) {
     console.error('Laki:', error)
+    updater?.('state').then(s => s?.replaced && this.setState({ replaced: s.replaced }), () => {}) // no bridge (a browser): the error as it is
   }
   render() {
-    const { error } = this.state
+    const { error, replaced } = this.state
     if (!error) return this.props.children
-    const body = (
+    const body = replaced ? (
+      <div className="boom">
+        <Icon name="download" size={22} />
+        <b>Laki was updated to {replaced}</b>
+        <span className="muted small">Restart to finish the update{this.props.title ? ` and open ${this.props.title}` : ''}. Your agents keep running.</span>
+        <div className="row">
+          <button className="primary" onClick={() => void updater?.('install')}>
+            Restart
+          </button>
+          {this.props.onClose && <button onClick={() => (this.setState({ error: undefined }), this.props.onClose!())}>Close</button>}
+        </div>
+      </div>
+    ) : (
       <div className="boom">
         <Icon name="alertCircle" size={22} />
         <b>{this.props.title ? `${this.props.title} couldn't open` : 'Laki hit an error'}</b>

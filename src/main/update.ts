@@ -7,9 +7,9 @@
 import { app, autoUpdater, net, session } from 'electron'
 import type { Session } from 'electron'
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { backOf, feedName, proxyOf, proxyWhy, RELEASES, type Release, releaseOf, UPDATE_EVERY, type UpdateState, verdict } from '../shared/update.ts'
 import type { UpdateProxy } from '../shared/update.ts'
 import { localFeed } from './updateFeed.ts'
@@ -277,5 +277,22 @@ export function updater(send: (s: UpdateState) => void) {
     every = setInterval(() => void check(true), UPDATE_EVERY)
   }
 
-  return { state: () => (lookBack(), s), check, download, install, skip, pass, auto, back }
+  // #7: this bundle replaced while it runs (brew upgrade --cask, a dmg copied over): its Info.plist as it started, looked
+  // at as the window comes forward and before a page loads (state); a newer one: Restart (install) opens it. A Mac's
+  // packaged app only (ponytail: a Linux deb or rpm's binary the same way when there is one)
+  const plist = join(dirname(process.execPath), '..', 'Info.plist')
+  const plistAt = app.isPackaged && process.platform === 'darwin' ? (() => { try { return statSync(plist).mtimeMs } catch { return 0 } })() : 0
+  function replaced() {
+    if (!plistAt || s.replaced) return
+    try {
+      if (statSync(plist).mtimeMs === plistAt) return
+      const v = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(readFileSync(plist, 'utf8'))?.[1]
+      if (v && v !== s.version) set({ replaced: v, found: true }) // found: the app's toast, once
+    } catch {} // mid-copy: the next look
+  }
+  async function installOrRestart() {
+    if (s.replaced) return relaunch(process.execPath), s
+    return install()
+  }
+  return { state: () => (lookBack(), replaced(), s), check, download, install: installOrRestart, skip, pass, auto, back, replaced }
 }

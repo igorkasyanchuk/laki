@@ -244,11 +244,14 @@ Homebrew:
 
 ```bash
 brew install --cask igorkasyanchuk/laki/laki    # Laki.app in /Applications
-brew upgrade --cask laki                        # a new version (quit Laki first)
+brew upgrade --cask laki                        # a new version (Laki offers Restart)
 brew uninstall --cask laki                      # --zap also removes its settings; ~/.laki stays
 ```
 
 The tap is [igorkasyanchuk/homebrew-laki](https://github.com/igorkasyanchuk/homebrew-laki); each release updates it.
+An upgrade (or a new Laki.app copied over the old) while Laki runs: it notices as its window comes forward and says
+*Laki was updated to 0.89.0 · Restart*; Restart opens the new version, your agents keep running. A page that couldn't
+load because of it offers the same Restart.
 Homebrew installs the app only: the `laki` command comes from Settings › General › *Developer* › *Install the laki
 command*. `~/.laki` holds
 your workspaces' worktrees and Laki's state, so no uninstall removes it: delete it yourself once nothing in it matters.

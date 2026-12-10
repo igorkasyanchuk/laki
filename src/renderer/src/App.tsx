@@ -1675,7 +1675,7 @@ export function App() {
   }, [idleAsk, upd, view])
   useEffect(() => {
     void bridge?.update?.('state').then(x => setUpd(s => s ?? x)) // an event that came first is newer
-    return bridge?.onUpdate?.(s => (setUpd(s), void (s.found && s.latest && toast(`Laki ${s.latest.version} is out`, () => setDialog({ section: 'general', spot: 'Updates' }), "See what's new"))))
+    return bridge?.onUpdate?.(s => (setUpd(s), void (s.found && (s.replaced ? toast(`Laki was updated to ${s.replaced}`, () => void bridge!.update!('install'), 'Restart') : s.latest && toast(`Laki ${s.latest.version} is out`, () => setDialog({ section: 'general', spot: 'Updates' }), "See what's new")))))
   }, [])
   // a rail of kinds (Slack's) beside a list of the one picked; a phone keeps the one drawer
   const rail = !narrow && !bare

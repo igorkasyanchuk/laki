@@ -742,6 +742,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll())
 // autoUpdater's before-quit-for-update, not app's before-quit, ahead of closing the windows, whose close would only hide them
 export const updates = updater(s => win?.webContents.send('update', s))
 autoUpdater.on('before-quit-for-update', () => (quitting = true))
+app.on('browser-window-focus', () => updates.replaced()) // #7: a bundle copied over this one
 ipcMain.handle('update', (e, op: unknown) =>
   !from(e) ? null : op === 'check' ? updates.check() : op === 'download' ? updates.download() : op === 'install' ? updates.install() : op === 'skip' ? updates.skip() : op === 'pass' ? updates.pass() : op === 'unpass' ? updates.pass(false) : updates.state(),
 )

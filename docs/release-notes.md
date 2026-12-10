@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Laki replaced while it runs (brew upgrade --cask laki, a dmg copied over it): it says so and offers Restart, and a page that couldn't load because of it offers Restart instead of an error
 - ⌘Z brings back a picture or file you removed from a prompt box, where it was; ⇧⌘Z removes it again
 - Text pasted or dropped into a prompt box loses its hidden characters (they can carry instructions you can't see), and the box says how many; Keep them puts them back. `laki send` from another agent is cleaned too
 - Bots: Settings is a tab of its own (out of ⋯), and the rail's Bots opens on the bot you had last
