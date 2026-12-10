@@ -205,6 +205,9 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 ## Terminals, hosts and browsers
 
+- **Sign-ins from your browser**: Chrome, Arc, Brave, Edge, Safari or Firefox's cookies, for every site or a few, into
+  Laki's Browsers and the Preview (a Browser page's ⋯, Settings › Security, `laki browser import`), so staging and admin
+  pages are signed in before an agent tests them; Google's stay put, the agent browser keeps none.
 - **The page's console and requests, for agents**: `laki browser console` prints the agent browser's console, every
   level; `laki browser network --failed` its 4xx, 5xx and failed requests, `--id 14` one request's headers and bodies,
   so an agent reads why a form's POST failed. Cookies, Authorization headers and a body's passwords, tokens and keys

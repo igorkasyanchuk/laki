@@ -8,13 +8,14 @@
 // in sight or the whole page (main's page-shot), copied or saved in Downloads.
 import type { WebviewTag } from 'electron'
 import { navTry } from './pageNav'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { bridge } from './api'
 import { browserUrl } from './text'
 import type { DevServer } from './text'
 import { IconButton, useMenu } from './ui'
 
 const shown = (u: string) => (u === 'about:blank' ? '' : u)
+const SignIns = lazy(() => import('./SignIns').then(m => ({ default: m.SignIns }))) // #2: loaded as it opens
 
 // #9: a new, empty page lists the dev servers running in your workspaces (text.ts devServers); a click opens one here
 function DevServers({ list, go }: { list: DevServer[]; go: (port: number) => void }) {
@@ -42,6 +43,7 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
   const [addr, setAddr] = useState(shown(url))
   const [blank, setBlank] = useState(!shown(url)) // nothing loaded yet: the dev servers instead
   const [menu, openMenu] = useMenu()
+  const [signIns, setSignIns] = useState(false)
   const shot = (whole: boolean, save: boolean) => {
     const id = on(v => v.getWebContentsId()) as number | undefined
     if (!id || !bridge?.pageShot) return onShot?.({ error: 'Nothing loaded yet' })
@@ -127,8 +129,10 @@ export function BrowserPane({ url, hidden, onPage, onOpen, onShot, onGuest, serv
           />
         )}
         {bridge && <IconButton icon="code" title="Developer tools (or right click › Inspect Element)" onClick={() => on(v => (v.isDevToolsOpened() ? v.closeDevTools() : v.openDevTools()))} />}
+        {bridge?.cookieImport && <IconButton icon="more" title="More" onClick={e => openMenu(e, [{ label: 'Import sign-ins from your browser…', icon: 'download', key: 'i', run: () => setSignIns(true) }])} />}
       </div>
       {menu}
+      {signIns && <Suspense fallback={null}><SignIns onClose={() => setSignIns(false)} /></Suspense>}
       {err && <div className="warn small pad">{err}</div>}
       {google && <div className="warn small pad">Google won’t sign in inside Laki’s browser: it opened in your own browser instead.</div>}
       {!bridge && <div className="muted small pad">The browser runs in the app. <button className="small" onClick={() => addr && onOpen(browserUrl(addr))}>Open it in this browser</button></div>}

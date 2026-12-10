@@ -21,6 +21,7 @@ import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFil
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import './agentBrowser.ts' // its IPC (browse): registered as it loads
+import { browsersFound, cookiesOf, electronCookie } from './cookies.ts'
 import { fnCut, guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
 import { addCard, type Card, cards, cardWin, dropCards, sendCards } from './cards.ts'
@@ -746,6 +747,24 @@ app.on('browser-window-focus', () => updates.replaced()) // #7: a bundle copied 
 ipcMain.handle('update', (e, op: unknown) =>
   !from(e) ? null : op === 'check' ? updates.check() : op === 'download' ? updates.download() : op === 'install' ? updates.install() : op === 'skip' ? updates.skip() : op === 'pass' ? updates.pass() : op === 'unpass' ? updates.pass(false) : updates.state(),
 )
+// #2: another browser's sign-ins (cookies.ts) into Laki's Browsers, the Preview, or both; the app window only (Settings ›
+// Browsers, a Browser page's ⋯, laki browser import once you said yes). The agent browser keeps none (S12: localhost,
+// in memory). The count back, never a cookie
+ipcMain.handle('cookie-browsers', e => (from(e) && mac ? browsersFound() : []))
+ipcMain.handle('cookie-import', async (e, o: { from?: unknown; profile?: unknown; sites?: unknown; to?: unknown }) => {
+  if (!from(e)) return null
+  if (!mac) throw new Error('Importing sign-ins is for a Mac')
+  if (typeof o?.from !== 'string' || (o.profile !== undefined && typeof o.profile !== 'string') || (o.sites !== undefined && !(Array.isArray(o.sites) && o.sites.every(s => typeof s === 'string')))) throw new Error('Import from which browser?')
+  const to = o.to === 'preview' ? [PREVIEW] : o.to === 'both' ? [BROWSER, PREVIEW] : [BROWSER]
+  const { cookies, google } = await cookiesOf({ from: o.from, profile: o.profile as string | undefined, sites: o.sites as string[] | undefined })
+  let failed = 0
+  const sites = new Set<string>()
+  for (const p of to)
+    for (const c of cookies)
+      await session.fromPartition(p).cookies.set(electronCookie(c)).then(() => sites.add(c.domain.replace(/^(\.|www\.)/, '')), () => failed++)
+  for (const p of to) await session.fromPartition(p).cookies.flushStore()
+  return { cookies: cookies.length, sites: sites.size, google, failed }
+})
 // Settings' Check for updates and Update delay (days)
 // #G1: Go back to the kept version (back.ts): its checks, the swap, a relaunch; '' when it went, else why not
 ipcMain.handle('update-back', async e => (backAsk(sender(e), !!win && e.sender === win.webContents, devOrigin) ? updates.back() : 'Only the app window can do that'))

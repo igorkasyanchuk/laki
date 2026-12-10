@@ -112,6 +112,9 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               a hidden browser on the workspace's localhost (the app must be open);
                                               screenshot prints a PNG's path; in a tab, <ws> is its own;
                                               --expect-url: refused, nothing done, unless it's on that page
+  laki browser import --from chrome|arc|brave|edge|safari|firefox [--profile <name>] [--sites a.com,b.com] [--to browser|preview|both]
+                                              another browser's sign-ins (its cookies) into Laki's Browsers and
+                                              the Preview; Laki's window asks you first, Google's stay
   laki canvas [<ws>] put <name> [file] [--size phone|tablet|laptop|desktop|<w>x<h>] [--title t] [--at x,y]
   laki canvas [<ws>] read [name] | rm <name>… | shot <name> | keep <name> | export
                                               HTML frames at real sizes, side by side (the side panel's Canvas tab):

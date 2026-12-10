@@ -5286,7 +5286,7 @@ export async function accountLogin(p: { id: string; agent: string }) {
 // ---------- the agent browser, timers, the first-run checks, dev server, ship
 
 // the agent browser and the sidebar's timers (browse.ts), as other modules import them from here
-export { BROWSE_OPS, browse, type BrowseIn, browseDone, TIMER_ACTS, timer } from './browse.ts'
+export { BROWSE_OPS, browse, type BrowseIn, browseDone, browserImport, TIMER_ACTS, timer } from './browse.ts'
 
 // the first-run screen's checks
 export async function doctor(): Promise<Doctor> {

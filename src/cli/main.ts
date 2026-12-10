@@ -736,6 +736,13 @@ async function main() {
     case 'browser': {
       // laki browser [ws] <op> …: open, screenshot, click, fill, text, hover, press, scroll, select, check, drag, back,
       // forward, reload, tabs; in a tab, its workspace
+      if (rest[0] === 'import') {
+        // #2: another browser's sign-ins into Laki's Browsers and the Preview; the app's window asks you first
+        const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(s => s.trim()).filter(Boolean) : undefined)
+        if (typeof flags.from !== 'string') throw new Error('usage: laki browser import --from chrome|arc|brave|edge|safari|firefox [--profile <name>] [--sites a.com,b.com] [--to browser|preview|both]')
+        const r = await rpc('browserImport', { from: flags.from, profile: typeof flags.profile === 'string' ? flags.profile : undefined, sites: list(flags.sites), to: typeof flags.to === 'string' ? flags.to : undefined }, 310000)
+        return out(r, `${r.cookies} cookies from ${r.sites} sites${r.google ? ' · Google sign-ins skipped' : ''}${r.failed ? ` · ${r.failed} failed` : ''}`)
+      }
       const ops = ['open', 'screenshot', 'click', 'fill', 'text', 'hover', 'press', 'scroll', 'select', 'check', 'drag', 'back', 'forward', 'reload', 'tabs', 'viewport', 'console', 'network', 'upload']
       const [ws, op, ...more] = [...ops, 'batch'].includes(rest[0]) && process.env.LAKI_WORKSPACE ? [process.env.LAKI_WORKSPACE, ...rest] : rest
       if (!ws || ![...ops, 'batch'].includes(op)) throw new Error(`usage: laki browser [ws] ${ops.join(' | ')} | batch … [--expect-url <url|/path>] (laki help browser)`)

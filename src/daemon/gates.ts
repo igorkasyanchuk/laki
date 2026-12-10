@@ -136,6 +136,7 @@ export const GATES: Record<string, Gate> = {
   botStop: { who: 'from', agent: { no: "stop one of the user's bots" }, remote: 'answer' },
   browse: { who: 'open', agent: 'ok', remote: 'full' },
   browseDone: { who: 'open', agent: 'ok', remote: 'full' },
+  browserImport: { who: 'open', agent: 'ok', remote: 'no' }, // #2: the app's window asks you first
   browserGateLog: { who: 'from', agent: { no: "read the agent browser's decisions (the user's, in Settings)" }, remote: 'no' },
   canvasExport: { who: 'from', agent: 'own', remote: 'full' },
   canvasKeep: { who: 'from', agent: 'own', remote: 'full' },

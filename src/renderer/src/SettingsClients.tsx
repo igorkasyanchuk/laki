@@ -5,8 +5,8 @@
 // Terminals (S1): the terminals you allowed to act as you (core.ts termList), each with Revoke (its next call asks again);
 // the one Laki's daemon was started from shows as started Laki and stays. What's open (shared/whatsOpen.ts): everything
 // that can reach Laki from outside the window, the riskiest first, each with the one button that closes it.
-import { useEffect, useState } from 'react'
-import { api } from './api'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { api, bridge } from './api'
 import { Group } from './SettingsKit'
 import { Ghosts, ask, IconButton } from './ui'
 import { RECIPE_IDS, RECIPES } from '../../shared/clientRecipes'
@@ -227,6 +227,21 @@ export function WhatsOpen({ view, settings, openSec }: { view: OpenFrom; setting
           ))}
         </ul>
       )}
+    </Group>
+  )
+}
+
+// #2: another browser's sign-ins into Laki's Browsers and the Preview (SignIns.tsx: loaded as it opens)
+const SignIns = lazy(() => import('./SignIns').then(m => ({ default: m.SignIns })))
+export function SignInsGroup() {
+  const [open, setOpen] = useState(false)
+  if (!bridge?.cookieImport) return null
+  return (
+    <Group title="Sign-ins" hint="The sites you're signed in to in Chrome, Arc, Brave, Edge, Safari or Firefox, signed in in Laki's Browsers and the Preview too: their cookies, copied once">
+      <div className="row">
+        <button onClick={() => setOpen(true)}>Import from your browser…</button>
+      </div>
+      {open && <Suspense fallback={null}><SignIns onClose={() => setOpen(false)} /></Suspense>}
     </Group>
   )
 }

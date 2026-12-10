@@ -3,7 +3,7 @@
 // SettingsProject.tsx, SettingsConnect.tsx, SettingsResources.tsx and SettingsExtensions.tsx, which it re-exports.
 import { BRIEF } from '../../shared/brief'
 import type { Call } from '../../shared/api'
-import { BrowserGate, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
+import { BrowserGate, SignInsGroup, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
 import type { OpenFrom } from '../../shared/whatsOpen'
 import { FitAddon } from '@xterm/addon-fit'
 import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '../../shared/settingsMap'
@@ -3071,6 +3071,7 @@ export function SettingsPage(p: {
               <TrustedClients showWorkspaces={p.clients.show} copy={p.clients.copy} />
               <Terminals />
               <BrowserGate mode={s.browserGate} allow={s.browserAllow} onMode={browserGate => set({ browserGate })} onAllow={browserAllow => set({ browserAllow })} />
+              <SignInsGroup />
               <HeadlessSecrets held={p.secrets?.held ?? []} locked={p.secrets?.locked ?? []} allow={s.allowHeadless ?? []} project={id => p.projects?.find(x => x.id === id)?.name ?? id} onAllow={allowHeadless => set({ allowHeadless })} confirm={s.touchId && bridge?.confirm ? allowHeadless => api.call('settingsSet', { allowHeadless }) : undefined} />
             </>
           )}

@@ -538,6 +538,15 @@ selected workspace's PR is in the status bar.
     asks in the same kind of card (its message, its default text, *Cancel* and *OK*). Both in the Preview too. The
     password goes to that page's session only: Laki keeps no copy. The agent browser signs in nowhere: `laki browser
     open` on such a page says it needs a sign-in.
+  - *Import sign-ins from your browser…* (a Browser page's ⋯, or Settings › Security › *Sign-ins*): pick Chrome, Arc,
+    Brave, Edge, Safari or Firefox (and its profile), every site or a few (`stripe.com, staging.example.com`), and
+    whether they go to the Browsers, the Preview or both; the sites you're signed in to there are signed in here too,
+    so you don't log in to staging or an admin page again before an agent tests it. Their cookies are copied once,
+    never written to a file of Laki's or a log. A Chromium browser keeps their key in your Keychain: macOS asks you
+    first. Safari's need Full Disk Access for Laki. Google's sign-ins stay where they are (Google signs out a session
+    that moves), and the agent browser keeps none. It ends with a line such as *312 cookies from 41 sites · Google
+    sign-ins skipped*, and *Retry* when some failed. `laki browser import --from chrome --profile Work --sites
+    stripe.com` does it from a terminal or an agent, once you say yes in Laki's window.
   - A page with unsaved changes that asks to stay: *Back*, *Forward*, *Reload* or a typed address ask *Leave this
     page?* (*Stay* or *Leave*), in the Preview too. The agent browser says the page asked to stay; `laki browser …
     --leave` leaves it anyway.
@@ -3898,6 +3907,7 @@ laki browser fix-the-login hover "nav .menu" | press Meta+K | scroll --to bottom
 laki browser fix-the-login drag ".card" "#done" | back | forward | reload | tabs [list | new /admin | select 2 | close 2]
 laki browser fix-the-login upload "input[name=avatar]" test/fixtures/avatar.png   # files from the workspace into a file input
 laki browser fix-the-login batch < steps.txt              # those ops in order, a line each; stops at the first that fails
+laki browser import --from chrome --profile Work --sites stripe.com   # Chrome's sign-ins into Laki's Browsers and the Preview (you say yes first)
 laki browser fix-the-login console [--keep] | network [--failed] [--id 14] [--keep]   # the page's console, its requests
 laki canvas put signup-1 signup.html [--size phone|tablet|laptop|desktop|390x844] [--title t] [--at x,y]   # a frame on the Canvas (stdin too)
 laki canvas read [name] | rm <name>… | shot <name> | keep <name> | export   # the frames | a PNG at its size, and any overflow | an artifact | canvas.html

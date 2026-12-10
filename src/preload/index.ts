@@ -82,6 +82,8 @@ contextBridge.exposeInMainWorld('laki', {
   // updates (main's update.ts): its state, or check, download, install; Settings' auto checks; the state as it changes
   update: (op: 'state' | 'check' | 'download' | 'install' | 'skip' | 'pass' | 'unpass'): Promise<object | null> => ipcRenderer.invoke('update', op),
   updateAuto: (on: boolean, days?: number, proxy?: string) => ipcRenderer.send('update-auto', on, days, proxy),
+  cookieBrowsers: (): Promise<object[]> => ipcRenderer.invoke('cookie-browsers'), // #2: the browsers on this Mac and their profiles
+  cookieImport: (o: object): Promise<object | null> => ipcRenderer.invoke('cookie-import', o), // #2: their sign-ins into Laki's
   updateBack: (): Promise<string> => ipcRenderer.invoke('update-back'), // #G1: Go back: '' as it relaunches, else why not
   onUpdate: (cb: (s: object) => void) => {
     const f = (_e: unknown, s: object) => cb(s)

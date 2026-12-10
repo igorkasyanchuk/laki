@@ -301,6 +301,16 @@ export function useDaemon(a: DaemonCtx) {
         if (viewRef.current?.settings?.aiGlow !== false && !document.documentElement.classList.contains('away')) setGlow({ tab: shownTabs.current.includes(m.tab) ? m.tab : undefined, n: Date.now() })
       } else if (m.ev === 'uninstalled') {
         bridge?.uninstalled?.(!!m.cask) // B3: the app goes with it (main asks: to the Trash)
+      } else if (m.ev === 'cookieImport' && bridge?.cookieImport) {
+        // #2: laki browser import: yours to allow here first, then main reads and sets them; the counts back to the daemon
+        const { req: id, from, profile, sites, to } = m
+        const where = to === 'preview' ? 'the Preview' : to === 'both' ? "Laki's Browsers and the Preview" : "Laki's Browsers"
+        choose(`Import ${from}'s sign-ins?`, `laki browser import asks to copy ${sites?.length ? `the cookies of ${sites.join(', ')}` : 'every site’s cookies'} from ${from}${profile ? ` (${profile})` : ''} into ${where}.`, [{ label: 'Import', primary: true }, { label: 'Not now' }])
+          .then(i => (i === 0 ? bridge!.cookieImport!({ from, profile, sites, to }) : Promise.reject(new Error('You said no'))))
+          .then(
+            result => api.call('browseDone', { id, ok: true, result }),
+            e => api.call('browseDone', { id, ok: false, error: String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }),
+          ).catch(e => console.warn('Laki: the import’s answer didn’t reach the daemon', e)) // it gave up after 5 minutes, or went
       } else if (m.ev === 'browse' && bridge?.browse) {
         // the agent browser (laki browser): main drives a hidden window; its answer goes back to the daemon
         const { req: id, ev: _, ...r } = m // req: an event with an id would be taken for a reply

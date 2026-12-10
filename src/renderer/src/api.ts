@@ -91,6 +91,8 @@ type Bridge = {
   privacyPane?(which: 'microphone' | 'screen'): void // System Settings › Privacy & Security's pane
   quickHeight?(h: number): void // its window as tall as the page
   update?(op: 'state' | 'check' | 'download' | 'install' | 'skip' | 'pass' | 'unpass'): Promise<UpdateState | null> // main's update.ts
+  cookieBrowsers?(): Promise<{ id: string; name: string; profiles: { dir: string; name: string }[] }[]> // #2: the browsers on this Mac, their profiles
+  cookieImport?(o: { from: string; profile?: string; sites?: string[]; to?: 'browser' | 'preview' | 'both' }): Promise<{ cookies: number; sites: number; google: number; failed: number } | null> // #2: their sign-ins into Laki's
   updateBack?(): Promise<string> // #G1: Go back to the kept version: '' as the app relaunches, else why not
   updateAuto?(on: boolean, days?: number, proxy?: string): void // Settings' Check for updates (at launch, then every 4 hours), Update delay and Outbound proxy
   onUpdate?(cb: (s: UpdateState) => void): () => void // its state as it changes; the function stops listening

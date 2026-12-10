@@ -318,3 +318,4 @@ needs no bump: `settingsSet` keeps any field.
 309: `projectSkills` (a project's Settings › Skills: `Project.skills`, deny and allow), new workspaces start with its skills off (and its trusted `.laki.json`'s `skills`); `wsTools`' `skillsOff: null` goes back to the project's
 310: a bot's Without asking is all of ship, merge and archive unless the user turned it off (`Bot.allow` unset: all, `[]`: none; `botAllowed`); `botSet`'s `allow: null` goes back to all
 311: a bot's Never ask (`Bot.never`, `botSet`'s `never`, `laki_bot_allow`'s `never`) in place of 310's Without asking (`Bot.allow`, `botAllowed` gone): ship, merge and archive at once on a bot's own turn; never ask: no questions, its cards Yes as the turn ends
+312: `browserImport` (`laki browser import`: another browser's sign-ins into Laki's Browsers or the Preview, the app's `cookieImport` event asks first, answered with `browseDone`)

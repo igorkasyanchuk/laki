@@ -52,6 +52,25 @@ export async function browse(p: BrowseIn) {
   if (p.op !== 'screenshot') return r.result
   return { url: r.result.url, path: imageSave({ data: r.result.png, ext: 'png', ws: ws.id }), ...(r.result.viewport && { viewport: r.result.viewport }) }
 }
+// #2: laki browser import: another browser's sign-ins into Laki's Browsers or the Preview, done by the app (main's
+// cookie-import) once you say yes in its window; the counts back, never a cookie
+export const IMPORT_FROM = ['chrome', 'arc', 'brave', 'edge', 'chromium', 'safari', 'firefox']
+export async function browserImport(p: { from: string; profile?: string; sites?: string[]; to?: string }) {
+  if (!IMPORT_FROM.includes(p.from)) throw new Error(`laki browser import --from: ${IMPORT_FROM.join(', ')}`)
+  if (p.to !== undefined && !['browser', 'preview', 'both'].includes(p.to)) throw new Error('laki browser import --to: browser, preview or both')
+  if ((p.profile !== undefined && typeof p.profile !== 'string') || (p.sites !== undefined && !(Array.isArray(p.sites) && p.sites.every(s => typeof s === 'string')))) throw new Error('laki browser import: --profile <name>, --sites a.com,b.com')
+  const host = [...clients].reverse().find(c => c.view?.browse)
+  if (!host) throw new Error("importing sign-ins needs Laki's window: open the app on this Mac")
+  const id = randomUUID()
+  const r = await new Promise<{ ok: boolean; result?: unknown; error?: string }>(done => {
+    const t = setTimeout(() => (browsing.delete(id), done({ ok: false, error: 'no answer in Laki’s window in 5 minutes' })), 300_000) // yours to allow, then macOS's Keychain
+    browsing.set(id, { done: r => (clearTimeout(t), browsing.delete(id), done(r)) })
+    host.send({ ev: 'cookieImport', req: id, from: p.from, profile: p.profile, sites: p.sites, to: p.to ?? 'both' })
+  })
+  if (!r.ok) throw new Error(r.error || 'the import failed')
+  return r.result as { cookies: number; sites: number; google: number; failed: number }
+}
+
 // the app's answer to a browse or a timer event, by its req
 export function browseDone(p: { id: string; ok: boolean; result?: unknown; error?: string }) {
   browsing.get(p.id)?.done(p)
