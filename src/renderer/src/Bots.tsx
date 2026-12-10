@@ -2,7 +2,7 @@
 // you give tasks to, a page of their own like the workspaces: the list (Pinned, then by group: Grouped, each row a
 // workspace row's status mark, icon, name, last words, time, unread dot; its right click its ⋯), then the picked one's
 // tabs (Chat: Laki AI's thread for its chat 'bot:<id>', aiState, the ai event, botAsk; Workspaces: the ones it started
-// and follows, botFollow; Memory: MemoryList) and ⋯ (Settings, Move to group, pins, on or off, Delete). Settings: General,
+// and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type AiMsg, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
@@ -37,7 +37,7 @@ export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'>; 
 // a row's status mark, as a workspace row's (Glyph): working, asks you, failed, news since you looked, else idle
 const markOf = (b: BotView) => (b.state === 'working' ? 'running' : b.state === 'asks' ? 'waiting' : b.failed ? 'exited' : b.unread ? 'done' : 'idle')
 type Tab = 'chat' | 'tasks' | 'routines' | 'work' | 'arts' | 'memory' | 'settings'
-const TABS: [Exclude<Tab, 'settings'>, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['routines', 'Routines'], ['work', 'Workspaces'], ['arts', 'Artifacts'], ['memory', 'Memory']]
+const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['routines', 'Routines'], ['work', 'Workspaces'], ['arts', 'Artifacts'], ['memory', 'Memory'], ['settings', 'Settings']]
 // a row's time, as short as a sidebar row's: today's clock, else the day
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
 
@@ -50,7 +50,9 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const bots = view.bots ?? []
   const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
   const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
-  const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : bots[0]))
+  // the rail's Bots (no id): the one you had last, else the first; kept as you pick one
+  const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : (bots.find(x => x.id === kept('laki.botLast', '')) ?? bots[0])))
+  useEffect(() => void (b && keep('laki.botLast', b.id)), [b?.id])
   const [tab, setTab] = useState<Tab>('chat')
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
@@ -68,7 +70,6 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
     void confirm(`Delete ${x.name}?`, { text: 'Its chat goes to the Trash. The workspaces it started stay.', ok: 'Delete', danger: true }).then(y => void (y && api.call('botRm', { id: x.id }).then(() => x.id === b?.id && onPick(''), fail(setErr))))
   // its ⋯, and a row's right click
   const botMenu = (x: BotView, move = groupItems(x)): MenuItem[] => [
-    { label: 'Settings', icon: 'gear', run: () => (onPick(x.id), setTab('settings')) },
     { label: 'Move to group', icon: 'folder', items: move },
     { label: x.pinned ? 'Unpin from the top' : 'Pin to the top', icon: 'pin', run: () => void set(x.id, { pinned: !x.pinned || null }) },
     { label: x.railPin ? 'Unpin from the rail' : 'Pin to the rail', icon: 'pin', run: () => void set(x.id, { railPin: !x.railPin || null }) },
@@ -77,7 +78,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
     { label: 'Delete…', icon: 'trash', danger: true, run: () => rm(x) },
   ]
   const row = (x: BotView) => (
-    <button key={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => (onPick(x.id), tab === 'settings' && x.id !== b?.id && setTab('chat'))}>
+    <button key={x.id} className={`bot-row${x.id === b?.id ? ' on' : ''}${x.off ? ' off' : ''}`} aria-current={x.id === b?.id || undefined} onClick={() => onPick(x.id)}>
       <Glyph s={markOf(x)} />
       <BotIcon b={x} size={12} />
       <span className="bot-text">
@@ -141,21 +142,15 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
               <div className="ai-bar bot-bar">
                 <BotIcon b={b} />
                 <b>{b.name}</b>
-                {tab === 'settings' ? (
-                  <button type="button" className="small" onClick={() => setTab('chat')}>
-                    <Icon name="arrowLeft" size={12} /> Back to chat
-                  </button>
-                ) : (
-                  <div className="seg" role="tablist">
-                    {TABS.map(([k, label]) => (
-                      <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-                        {k === 'work' && work ? `${label} ${work}` : k === 'tasks' && openTasks ? `${label} ${openTasks}` : label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div className="seg" role="tablist">
+                  {TABS.map(([k, label]) => (
+                    <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+                      {k === 'work' && work ? `${label} ${work}` : k === 'tasks' && openTasks ? `${label} ${openTasks}` : label}
+                    </button>
+                  ))}
+                </div>
                 <span className="grow" />
-                <IconButton icon="more" title="Settings, group, pins, on or off, delete" onClick={e => openMenu(e, botMenu(b))} />
+                <IconButton icon="more" title="Group, pins, on or off, delete" onClick={e => openMenu(e, botMenu(b))} />
               </div>
               {tab === 'chat' ? (
                 <BotChat key={b.id} b={b} view={view} onVault={v => ((vaultFill.v = v), setTab('settings'))} />

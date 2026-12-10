@@ -2727,14 +2727,14 @@ The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://
 like the workspaces: its list has a row per bot as the sidebar's rows (a status mark: working, asks you, failed, news;
 its icon, name and last words, the time, a dot for what you haven't read), *Pinned* ones first, then the ones in no
 group, then each group under a head that folds (drag a row onto a head, ⌘-click to pick several; a group's ⋯ turns
-them all on or off); drag its right edge to resize it (a double-click: back to its width). A row's right click has the bot's ⋯: *Settings*, *Move to group*, *Pin to the top*, *Pin to the
+them all on or off); drag its right edge to resize it (a double-click: back to its width). A row's right click has the bot's ⋯: *Move to group*, *Pin to the top*, *Pin to the
 rail* (its icon there with a dot while it works, asks or has news; the rail holds 5 pins in all, with workspaces,
-specs and brainstorms), *Turn off*, *Delete…* (its chat goes to the Trash; the workspaces it started stay). *+ New
+specs and brainstorms), *Turn off*, *Delete…* (its chat goes to the Trash; the workspaces it started stay). The rail's Bots opens on the one you had last. *+ New
 bot* starts from a Maintainer, a Reviewer or a Release helper (each with an About and Instructions to edit), or from
 nothing, its icon from the same picker as a project's. A bot's tabs: **Chat** is a Laki AI chat of its own: your task,
 its tool calls, its answers and questions, Stop. **Memory** is what it keeps in mind: yours, and what it learned (ask
-it to remember something and it keeps it there), with *Keep it as yours* and Delete. ⋯ › **Settings** (Back to chat
-returns): *General* (name and icon, color, group, *About*: who it is and how it works; *Instructions*: its rules, how
+it to remember something and it keeps it there), with *Keep it as yours* and Delete. **Settings**, its last tab:
+*General* (name and icon, color, group, *About*: who it is and how it works; *Instructions*: its rules, how
 to report and what never to do, after About in its every prompt; its scheduled tasks; On), *Runs with* (Settings ›
 AI's backend or another, any of your profiles: its account; a model, an effort), *Limits* (*Projects*: ticked, it
 acts only there, none: every project; *Spend a day* in dollars: past it, asks wait until tomorrow). A workspace a bot started says
