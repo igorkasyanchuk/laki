@@ -47,13 +47,14 @@ draft to the public releases repo: [manual-release.md](manual-release.md).
    npm run pack       # this Mac's architecture: dist/mac-arm64/Laki.app (Intel: dist/mac)
    npm run pack:x64   # the Intel app from an Apple silicon Mac: dist/mac/Laki.app
    ```
-   A disk image to hand out: `npm run dmg` (`scripts/dmg.sh`) runs `npm run check` and the dependency audit (step 3),
-   bumps the minor version (`npm version minor`, no tag; put back on any failure), builds once and walks the real
-   window on that build (`npm run test:ui`: it shows on your screen for about half a minute; a failure stops it, the
-   version as it was, its screenshots in `dist/ui-smoke`; `LAKI_SKIP_UI=1` skips it, loudly), holds the window's first load to its budget
-   (`npm run size`: package.json's `lakiSize`, 3% allowed; `-- --write` raises it on purpose), builds the unpacked app
-   (`electron-builder --dir`), runs `scripts/pack-smoke.sh` on it (step 5; from a shell that isn't a terminal, under
-   `script -q`, its log's tail shown when it fails), and only then writes `dist/release/Laki-<version>-arm64.dmg`
+   A disk image to hand out: `npm run dmg` (`scripts/dmg.sh`) runs `npm run check` and the dependency audit (step 3)
+   at once (both to the end, both exit codes said), bumps the minor version (`npm version minor`, no tag; put back on
+   any failure), builds once, holds the window's first load to its budget (`npm run size`: package.json's `lakiSize`,
+   3% allowed; `-- --write` sets it on purpose), builds the unpacked app (`electron-builder --dir`), then at once walks
+   the real window on that build (`npm run test:ui`: it shows on your screen for about half a minute; its log's tail and
+   screenshots in `dist/ui-smoke` when it fails; `LAKI_SKIP_UI=1` skips it, loudly) and runs `scripts/pack-smoke.sh`
+   on the app (step 5; under `script -q`, its log's tail shown when it fails), each in a temp HOME and LAKI_HOME of its
+   own; both joined, either failing stops it with the version as it was, and only then writes `dist/release/Laki-<version>-arm64.dmg`
    from that same app (`--prepackaged`): what was tested is what ships (its own folder: a running
    `dist/mac-arm64/Laki.app` and its daemon stay as they are). A failed step stops it with no dmg, the version and the
    release notes as they were, and no smoke daemon left. `LAKI_SKIP_SMOKE=1` skips the smoke and says so loudly (a

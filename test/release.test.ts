@@ -50,11 +50,11 @@ test('the dependency audit (scripts/audit.ts auditOf): a high production advisor
   assert.deepEqual(auditOf(npm, [{ ...old, package: 'qs', until: '2027-01-01' }], now).fail.length, 1, 'an allowance is for its package')
 })
 
-test('the window is a gate: release.sh and dmg.sh run npm run test:ui before signing or packaging, LAKI_SKIP_UI=1 skips it loudly', () => {
+test('the window is a gate: release.sh runs npm run test:ui before signing, dmg.sh beside pack-smoke before the dmg, LAKI_SKIP_UI=1 skips it loudly', () => {
   const release = readFileSync(join(root, 'scripts/release.sh'), 'utf8')
   const dmg = readFileSync(join(root, 'scripts/dmg.sh'), 'utf8')
-  for (const [name, s, before] of [['release.sh', release, 'npx electron-builder --mac dmg zip'], ['dmg.sh', dmg, 'npx electron-builder --mac --dir']] as const) {
-    const ui = s.indexOf('npm run test:ui ||')
+  for (const [name, s, at, before] of [['release.sh', release, 'npm run test:ui ||', 'npx electron-builder --mac dmg zip'], ['dmg.sh', dmg, 'npm run test:ui >', 'npx electron-builder --mac dmg']] as const) {
+    const ui = s.indexOf(at)
     assert.ok(ui > 0, `${name} runs npm run test:ui, its failure stopping it`)
     assert.ok(ui < s.indexOf(before), `${name}: test:ui before ${before}`)
     assert.match(s, /"\$\{LAKI_SKIP_UI:-\}" = 1 \]; then\n\s+(loud "|printf '\\n\\033\[1;31m!!! )LAKI_SKIP_UI=1: the window is NOT smoke-tested/, `${name}: LAKI_SKIP_UI=1 skips it, loudly`)
@@ -62,8 +62,14 @@ test('the window is a gate: release.sh and dmg.sh run npm run test:ui before sig
     assert.match(s, /dist\/ui-smoke/, `${name} says where the screenshots are`)
   }
   assert.ok(release.indexOf('npm run build\n') < release.indexOf('npm run test:ui ||'), 'release.sh: the build first')
-  assert.ok(dmg.indexOf('npm run check') < dmg.indexOf('npm run test:ui ||'), 'dmg.sh: after check')
-  assert.ok(dmg.indexOf('npx electron-vite build') < dmg.indexOf('npm run test:ui ||'), 'dmg.sh: built before it')
+  assert.ok(dmg.indexOf('npm run check') < dmg.indexOf('npm run test:ui >'), 'dmg.sh: after check')
+  assert.ok(dmg.indexOf('npx electron-builder --mac --dir') < dmg.indexOf('npm run test:ui >'), 'dmg.sh: on the build it packed')
+  // dmg.sh: the walk in the background beside pack-smoke, both joined and either failing stops it, before the dmg
+  const join2 = dmg.indexOf('wait "$UI" || UI_CODE=$?')
+  assert.ok(dmg.indexOf('UI=$!') < dmg.indexOf('bash scripts/pack-smoke.sh "$2"') && dmg.indexOf('bash scripts/pack-smoke.sh "$2"') < join2, 'dmg.sh: test:ui runs while pack-smoke does')
+  assert.ok(join2 < dmg.indexOf('[ "$UI_CODE" = 0 ] && [ "$SMOKE_CODE" = 0 ] || exit 1') && dmg.indexOf('|| exit 1') < dmg.indexOf('npx electron-builder --mac dmg'), 'dmg.sh: both joined before the dmg')
+  // the checks and the audit at once, both exit codes judged
+  assert.ok(dmg.indexOf('npm run -s audit:deps > "$T/audit.log" 2>&1 &') < dmg.indexOf('npm run check || CHECK_CODE=$?') && dmg.indexOf('wait "$AUDIT" || AUDIT_CODE=$?') > dmg.indexOf('npm run check || CHECK_CODE=$?'), 'dmg.sh: audit:deps beside check')
   // dmg.sh builds once: the version and the notes move first (undo puts them back on a failure), then the walk on that build
   assert.equal(dmg.match(/npx electron-vite build/g)?.length, 1, 'dmg.sh: one build')
   assert.ok(dmg.indexOf('trap undo EXIT') < dmg.indexOf('npm version minor') && dmg.indexOf('scripts/notes.ts') < dmg.indexOf('npx electron-vite build'), 'dmg.sh: the bump undone on a failure, before the build')
