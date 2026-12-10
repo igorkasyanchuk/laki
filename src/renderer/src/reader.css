@@ -106,3 +106,9 @@
 .reader-scroll .rd-agent { margin-inline: calc((100% - 100cqi) / 2); padding-inline: calc((100cqi - 100%) / 2); }
 .rd-agent .md > :is(.md-code, .md-table, .mermaid, .md-math) { position: relative; left: 50%; translate: -50% 0; width: max-content; min-width: 100%; max-width: min(100cqi - 40px, 1080px); box-sizing: border-box; }
 .reader-scroll .md-code-head { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--fg) 4%, var(--bg)); }
+/* Frosted: an agent's question a card of its own over the Reader (an accent rim, a tint, a lift) where a line was, its
+   tool calls' output a squircle, a run's pill lit under the pointer and ringed on the keyboard's focus */
+[data-look='frosted'] .rd-ask { width: calc(100% - 2 * var(--sp-5)); margin-bottom: var(--sp-3); border: 1px solid color-mix(in oklch, var(--accent) 30%, var(--line)); border-radius: var(--r-xl); background: color-mix(in oklch, var(--accent) 5%, var(--panel)); box-shadow: inset 0 1px 0 var(--f-hi), var(--lift-2); }
+[data-look='frosted'] .rd-tool > summary:hover .rd-tool-pill { background: var(--f-fill-up); color: var(--fg); }
+[data-look='frosted'] .rd-tool > summary:focus-visible { outline: none; } [data-look='frosted'] .rd-tool > summary:focus-visible .rd-tool-pill { box-shadow: 0 0 0 2px var(--f-ring); }
+@supports (corner-shape: squircle) { [data-look='frosted'] :is(.rd-ask, .rd-tool pre) { corner-shape: squircle; } }

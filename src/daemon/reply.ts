@@ -17,7 +17,7 @@ export async function screenReply(target: string, lines?: number, by?: string): 
     }
   })()
   const text = said
-    .slice(said.findLastIndex(x => x.who === 'you') + 1) // the answer to your last message, each part of it
+    .slice(said.findLastIndex(x => x.who === 'you' || x.who === 'new') + 1) // the answer to your last message, each part of it (a new session's own: none yet, its screen)
     .filter(x => x.who === 'agent')
     .map(x => x.text)
     .join('\n\n')

@@ -32,6 +32,8 @@ export const swipeAct = (s: Swipe, has: SwipeActs, dragging = false): SwipeAct |
 // Electron has no haptic binding, and macOS' NSHapticFeedbackManager plays only for the frontmost app's own process
 // (osascript or a helper as laki-speech can't); a native addon would, a new dependency (docs/dev/renderer.md)
 export const swipeDetent = (was: SwipeAct | undefined, now: SwipeAct | undefined) => was !== now
+// the let-go's spring back: a quick flick's settles at once, a slow one's softly; v: the row's px/ms over its last moves
+export const settleMs = (v: number) => Math.round(Math.min(320, Math.max(140, 320 - Math.abs(v) * 120)))
 // #26: the row's kick as it crosses one, px for a frame then back: out the way it goes as an action arms or a second
 // one passes it, a smaller one back as it lets go of one; 0: no crossing
 const RANK: Record<SwipeAct, number> = { left: 1, right: 1, left2: 2 }
@@ -62,6 +64,11 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
     let at = { x: 0, y: 0 }
     let ate = false // a finger's swipe: the click its lift makes isn't one
     let armedWas: SwipeAct | undefined // what a let-go ran at the last move: swipeDetent
+    let [speed, movedAt, dxWas] = [0, 0, 0] // settleMs': the row's px/ms at its last move, and when
+    const track = (t: number) => {
+      if (movedAt && t > movedAt) speed = (s!.dx - dxWas) / (t - movedAt)
+      ;[movedAt, dxWas] = [t, s!.dx]
+    }
     const html = document.documentElement
     const still = () => html.dataset.motion === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches
     const dragging = () => !!document.querySelector('[data-lifted]')
@@ -69,7 +76,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
       const r = t instanceof Element ? t.closest<HTMLElement>('[data-row^="ws:"], [data-swipe-tab]') : null
       const a = r && list.contains(r) && !dragging() ? of.current(r) : undefined
       if (!r || !a || !Object.values(a).some(Boolean)) return false
-      ;[row, acts, box, s, armedWas] = [r, a, r.getBoundingClientRect(), { dx: 0, dy: 0 }, undefined]
+      ;[row, acts, box, s, armedWas, speed, movedAt, dxWas] = [r, a, r.getBoundingClientRect(), { dx: 0, dy: 0 }, undefined, 0, 0, 0]
       return true
     }
     const paint = () => {
@@ -115,7 +122,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
       strip?.remove()
       strip = null
       if (r) {
-        r.style.transition = still() ? 'none' : 'transform var(--t-spring-soft) var(--spring-soft)' // it springs back
+        r.style.transition = still() ? 'none' : `transform ${settleMs(performance.now() - movedAt < SWIPE_IDLE + 100 ? speed : 0)}ms var(--spring-soft)` // it springs back, as fast as it was let go (a wheel's ends SWIPE_IDLE after its last move)
         r.style.setProperty('--swipe', '0px')
         delete r.dataset.rowSwipe
         setTimeout(() => r.dataset.rowSwipe === undefined && ['transform', 'transition', '--swipe'].forEach(p => r.style.removeProperty(p)), 400)
@@ -129,6 +136,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
         if (e.timeStamp - vAt < 300 || !begin(e.target)) return // a scroll under way never becomes a swipe
       }
       s = swipeMove(s!, -e.deltaX, -e.deltaY) // the row follows the fingers
+      track(e.timeStamp)
       if (s.lock === 'y' || dragging()) return end(false)
       paint()
       clearTimeout(idle)
@@ -138,6 +146,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
     const move = (e: PointerEvent) => {
       if (!s || e.pointerId !== pid) return
       s = swipeMove({ dx: 0, dy: 0, lock: s.lock }, e.clientX - at.x, e.clientY - at.y)
+      track(e.timeStamp)
       if (s.lock === 'y' || dragging()) return end(false)
       if (s.lock === 'x') paint()
     }

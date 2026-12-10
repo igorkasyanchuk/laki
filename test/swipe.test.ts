@@ -2,7 +2,7 @@
 // the first action, past the second the second (left only), an up-and-down move ignored, a drag cancelling it
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { detentKick, type Swipe, swipeAct, swipeMove, swipeShown, SWIPE_ARM, SWIPE_ARM2 } from '../src/renderer/src/swipe.ts'
+import { detentKick, settleMs, type Swipe, swipeAct, swipeMove, swipeShown, SWIPE_ARM, SWIPE_ARM2 } from '../src/renderer/src/swipe.ts'
 import { slideMs } from '../src/renderer/src/slide.ts'
 
 const all = { left: () => {}, left2: () => {}, right: () => {} }
@@ -77,4 +77,12 @@ test("#26: a slide's time by how far it goes in items: 190 ms to the next, 340 m
   assert.equal(slideMs(360, 60), 340)
   assert.equal(slideMs(2000, 60), 340, 'far: never slower')
   assert.equal(slideMs(100, 0), 340, 'no size: by px, clamped')
+})
+
+test("a let-go's spring back: a quick flick settles at once (140 ms), a slow one softly (320 ms at rest), either way", () => {
+  assert.equal(settleMs(0), 320)
+  assert.equal(settleMs(3), 140)
+  assert.equal(settleMs(-3), 140, 'to the left as fast')
+  assert.equal(settleMs(0.5), 260)
+  assert.ok(settleMs(0.2) > settleMs(1))
 })

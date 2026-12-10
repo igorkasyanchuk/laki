@@ -2,7 +2,7 @@
 // its +/− and its diff a click away), on the right the commit's and the PR's words (shipDraft's to start: no model
 // asked) and the PR's switches; a line on top with what to know first (Done check, Collision radar, behind its base)
 import type { Call } from '../../shared/api'
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SecretFound, WorkspaceView } from '../../shared/types'
 import type { SplitLayer } from '../../shared/split'
 import { DiffRows, diffByFile, type FileDiff, lineClass, NO_DIFF, RiskMark } from './Diff'
@@ -68,6 +68,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const [det, setDetNow] = useState<Detent>(() => (x => (DETENTS.includes(x) ? x : 'full'))(kept<Detent>('laki.shipDetent', 'full')))
   const setDet = (x: Detent) => (setDetNow(x), keep('laki.shipDetent', x))
   const stepDet = (by: number) => setDet(DETENTS[Math.min(2, Math.max(0, DETENTS.indexOf(det) + by))])
+  const grabY = useRef<number | null>(null) // the grabber's press: where it went down
   // X9b: Split into stack… (over SPLIT_FROM files changed): the plan's layers shown first, then Make n workspaces (wsSplitApply)
   const [split, setSplit] = useState<SplitLayer[] | 'busy' | null>(null)
   const [pick, setPick] = useState<BodyPick | null>(null) // Update description's draft against the PR's, until a yes
@@ -165,6 +166,16 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   return (
     <Modal title={title} onClose={onClose} wide sheet modeless={det === 'peek'} className={`ship-sheet ship-${det}`}>
       <div className="ship" onKeyDown={e => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? (e.preventDefault(), !primaryOff && primary()) : e.altKey && /^Arrow(Up|Down)$/.test(e.key) && !(e.target as HTMLElement).closest('textarea, input') && (e.preventDefault(), stepDet(e.key === 'ArrowUp' ? 1 : -1)))}>
+        <div
+          role="button"
+          tabIndex={0}
+          className="ship-grab"
+          aria-label="Toggle sheet height"
+          data-tip="Click: Half or Full · drag down or up"
+          onPointerDown={e => ((grabY.current = e.clientY), e.currentTarget.setPointerCapture(e.pointerId))}
+          onPointerUp={e => (dy => ((grabY.current = null), dy === undefined ? undefined : Math.abs(dy) < 12 ? setDet(det === 'full' ? 'half' : 'full') : stepDet(dy > 0 ? -1 : 1)))(grabY.current === null ? undefined : e.clientY - grabY.current)}
+          onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && !e.metaKey && !e.ctrlKey && !e.altKey && (e.preventDefault(), setDet(det === 'full' ? 'half' : 'full'))} // ⌘↩ still ships
+        />
         <div className="seg ship-det" role="group" aria-label="Sheet size (⌥↑ ⌥↓)">
           {DETENTS.map(x => (
             <button key={x} type="button" className={det === x ? 'on' : ''} aria-pressed={det === x} onClick={() => setDet(x)}>

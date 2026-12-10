@@ -841,7 +841,8 @@ working): a click lists them; the selected tab always shows, ⌘1…⌘9 reach t
   with care (a migration, auth, a lockfile, deletes: the same as the Review tab's, from the diff, no model); on the right the commit message, the PR's
   title and body (from the workspace's name, its first prompt and the agent's last answer, no model asked), its base
   branch and reviewers (on GitHub, the repo's CODEOWNERS owners of what it changes to start, you left out: take out any),
-  and *Draft*, *Merge when green*, *Send CI failures to the agent*. Its size, at the top (⌥↑ ⌥↓; kept as you leave it): *Full*, *Half*, or
+  and *Draft*, *Merge when green*, *Send CI failures to the agent*. Its size, at the top (⌥↑ ⌥↓,
+  or its grabber: a click for Half or Full, a drag down or up; kept as you leave it): *Full*, *Half*, or
   *Peek*, a strip with the title, whether anything looks like a secret, the reviewers and its main button, what's under it
   (the Review tab) still in sight, scrolling and taking clicks. An agent's ship asks those owners too, and no one else. A line on top says how the
   Done check went, the Collision radar's overlaps (a click opens *Check overlaps* over the sheet) and how far behind its

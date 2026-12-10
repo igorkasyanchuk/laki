@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Frosted: the glass rim's colors follow your theme's accent; the Reader's question is a card of its own; Ship's sheet has a grabber (click: Half or Full; drag down or up); a swiped row springs back as fast as you let it go; the auto-hide rail springs; a window in the background fades its chrome and drops the workspace tints
 - Frosted in light themes: shadows take the theme's own color (no blue cast) and the tab bar's and status bar's capsules get a fine edge against a pale desktop; Settings' headings and hints wrap evenly
 - Peek on a finished agent's card in the menu bar's Inbox and the island: its last answer and the files it changed most, without leaving the app you're in
 - Hold Fn to talk ends cleanly when a menu opens or the window hides, instead of recording on; Follow active display looks at the pointer less often while it's still or the Mac is idle

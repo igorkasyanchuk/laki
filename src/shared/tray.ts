@@ -160,7 +160,7 @@ export const PEEK_FILES = 5
 export type Peek = { summary: string; files: { path: string; add: number; del: number }[] }
 export function peekOf(last: string | undefined, c: TurnChanges | undefined, hidden = false): Peek | undefined {
   if (hidden) return
-  const t = maskSecrets((last ?? '').replace(/\s+/g, ' ').trim()) // masked whole, then cut: never half a secret left bare
+  const t = maskSecrets((last ?? '').slice(0, 4000).replace(/\s+/g, ' ').trim()) // masked, then cut: never half a secret left bare (a private key's block too: masked to the end); its head only, each render
   const summary = t.length > PEEK_MAX ? `${t.slice(0, PEEK_MAX - 1).trimEnd()}…` : t
   const files = [...(c?.files ?? [])].sort((a, b) => b.add + b.del - (a.add + a.del)).slice(0, PEEK_FILES).map(f => ({ path: f.path, add: f.add, del: f.del }))
   return summary || files.length ? { summary, files } : undefined

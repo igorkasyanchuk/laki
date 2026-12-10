@@ -255,8 +255,11 @@ ipcMain.on('new-window-on', (e, on: unknown) => from(e) && !isMore(e.sender) && 
 // View's Hide Sidebar or Show Sidebar, as the app window's sidebar is (sidebar-state: shown or not)
 let sideShown = true
 ipcMain.on('sidebar-state', (e, on: unknown) => from(e) && !isMore(e.sender) && typeof on === 'boolean' && on !== sideShown && ((sideShown = on), appMenu()))
+// a menu of the bar opened while Fn is down: its hold ends (floater.ts fnCut); macOS says it of each menu, not of the
+// bar. ponytail: the top menus only, a submenu opens from one of them
+const fnHooked = (m: Menu) => (m.items.forEach(i => i.submenu?.on('menu-will-show', fnCut)), m)
 export const appMenu = () => Menu.setApplicationMenu(
-  Menu.buildFromTemplate([
+  fnHooked(Menu.buildFromTemplate([
     {
       label: app.name,
       submenu: [
@@ -352,5 +355,5 @@ export const appMenu = () => Menu.setApplicationMenu(
         { label: 'Get Started Again…', click: () => openLink('laki://onboard') }, // the first steps, after Don't show again too
       ],
     },
-  ]).on('menu-will-show', fnCut), // the menu bar opened while Fn is down: its hold ends (floater.ts fnCut)
+  ])),
 )
