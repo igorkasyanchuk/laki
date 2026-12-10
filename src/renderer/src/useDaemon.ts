@@ -314,7 +314,7 @@ export function useDaemon(a: DaemonCtx) {
       } else if (m.ev === 'browse' && bridge?.browse) {
         // the agent browser (laki browser): main drives a hidden window; its answer goes back to the daemon
         const { req: id, ev: _, ...r } = m // req: an event with an id would be taken for a reply
-        bridge.browse(r).then(
+        bridge.browse({ ...r, live: viewRef.current?.settings?.agentLive !== false }).then( // #1 Live view's frame after it
           result => api.call('browseDone', { id, ok: true, result }),
           e => api.call('browseDone', { id, ok: false, error: String((e as Error).message).replace(/^Error invoking remote method 'browse': (Error: )?/, '') }),
         ).catch(() => {})

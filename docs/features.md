@@ -106,6 +106,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 - **Per-workspace tools**: ⋯ › Workspace › *Tools…* picks the MCP servers and skills a workspace's agents get; workers
   take their lead's. *Share my skills between agents* gives one agent's skills to Claude Code and Pi tabs too, and a list of them to Codex and Grok; the
   skills' audit under it shows each skill's token cost, the agents that see it, its loads (kept 90 days) and when one last loaded it, the ones not loaded in 30 days and what they cost each start, and a name two folders share.
+- **Watch the agent browser**: a card with the page after each of an agent's `laki browser` steps (passwords blurred),
+  *Take over* and *Give back*, and its last steps to go through with ← →.
 - **Risky browser steps ask first**: an agent's `laki browser` click that would pay, send, delete or change an account
   waits for *Allow once*, *Always on this site* or *Deny*, with a log in Settings › Security.
 - **Scheduled tasks spread out**: *Spread tasks due together by up to N min* starts the tasks due at the same minute a

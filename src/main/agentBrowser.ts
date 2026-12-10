@@ -16,12 +16,12 @@ import { win } from './index.ts'
 // the agent browser (laki browser, MCP's laki_browser): hidden windows per workspace (its tabs, AGENT_TABS at most) in
 // the preview's session, kept to this Mac's localhost as the preview is, gone after 10 idle minutes; ops come from the
 // daemon through the renderer
-type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean } // expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
+type Browse = { gate?: GateMode; allow?: boolean; ws: string; home: string; op: string; url?: string; selector?: string; text?: string; expect?: string; to?: string; key?: string; px?: number; edge?: string; off?: boolean; act?: string; n?: number; size?: Size; failed?: boolean; keep?: boolean; files?: string[]; leave?: boolean; live?: boolean } // live: #1's frame after it; expect: --expect-url's; size: viewport's; failed, keep: network's and console's; files: upload's, the copies the daemon made of checked files (files.ts uploadFiles)
 type Size = { w: number; h: number }
 // errors, blocked: what the page did during an op (its answer's), 20 of each; turn: the op before (one at a time: two
 // at once would mix their clicks and their reports); tabs: its windows, at the one ops go to
 // size: laki browser viewport's, every tab's (unset: 1280×800)
-type AgentWin = { signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size }
+type AgentWin = { held?: boolean /* #1: Take over: the window is yours, ops refused */; signIn?: string /* #3: a host that asked for HTTP auth this op (refused: none is typed here) */; tabs: BrowserWindow[]; at: number; idle?: ReturnType<typeof setTimeout>; errors: string[]; blocked: string[]; turn: Promise<unknown>; size?: Size }
 const AGENT_TABS = 5 // ponytail: five tabs per workspace; a sixth is refused
 export const agentWins = new Map<string, AgentWin>()
 export const agentEnd = (a: AgentWin) => (clearTimeout(a.idle), a.tabs.forEach(w => !w.isDestroyed() && w.destroy()))
@@ -89,6 +89,7 @@ function agentTab(a: AgentWin) {
 }
 ipcMain.handle('browse', async (e, r: Browse) => {
   if (e.sender !== win?.webContents) throw new Error('not the app window')
+  if (agentWins.get(r.ws)?.held) throw new Error('the user has the page (Take over in Laki): try again once they give it back')
   let a = agentWins.get(r.ws)
   if (!a) agentWins.set(r.ws, (a = { tabs: [], at: 0, errors: [], blocked: [], turn: Promise.resolve() }))
   const entry = a
@@ -104,7 +105,37 @@ ipcMain.handle('browse', async (e, r: Browse) => {
     return browseOp(entry, r)
   })
   entry.turn = go.catch(() => {})
+  if (r.live && !['tabs', 'console', 'network'].includes(r.op)) void go.then(() => frame(entry, r), () => frame(entry, r, true))
   return go
+})
+// #1 Live view: the page after each op, a small JPEG for the app window's card (AgentLive.tsx), passwords and card
+// numbers blurred first (a style of its own, gone after); nothing kept here. Take over (agent-hold): the window shown
+// for you, ops refused until Give back or you close it
+const MASK = 'input[type=password], input[autocomplete^="cc-"], input[name*="card" i], input[name*="cvc" i], input[name*="cvv" i] { filter: blur(8px) !important; }'
+const opLine = (r: Browse) => [r.op, r.url ?? r.selector, r.op === 'fill' ? '…' : r.key ?? r.text].filter(Boolean).join(' ').slice(0, 120) // a fill's text: not shown
+async function frame(a: AgentWin, r: Browse, failed = false) {
+  const w = a.tabs[a.at]
+  if (!w || w.isDestroyed() || !win) return
+  try {
+    const wc = w.webContents
+    const key = await wc.insertCSS(MASK)
+    await wc.executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))', true).catch(() => {})
+    const img = await wc.capturePage()
+    void wc.removeInsertedCSS(key).catch(() => {})
+    if (!img.isEmpty()) win.webContents.send('agent-frame', { ws: r.ws, op: opLine(r), failed, url: wc.getURL(), at: Date.now(), jpeg: img.resize({ width: 640 }).toJPEG(70).toString('base64') })
+  } catch {} // a page on its way out: no picture of this one
+}
+ipcMain.handle('agent-hold', (e, ws: unknown, on: unknown) => {
+  if (e.sender !== win?.webContents || typeof ws !== 'string') return false
+  const a = agentWins.get(ws)
+  const w = a?.tabs[a.at]
+  if (!a || !w || w.isDestroyed()) return false
+  a.held = on === true
+  if (!a.held) return w.hide(), true
+  w.once('close', ev => void (a.held && (ev.preventDefault(), w.hide(), (a.held = false), win?.webContents.send('agent-frame', { ws, held: false })))) // closed: given back
+  w.show()
+  w.focus()
+  return true
 })
 // trusted input (hover, press, drag): Chromium's own events through the DevTools protocol, the page told it has the
 // focus (a hidden window has none, and keys go to the focused element)

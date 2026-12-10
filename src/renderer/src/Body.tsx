@@ -7,6 +7,7 @@ import { clipHash, pasteAsks } from '../../shared/osc52'
 import type { Clipped } from '../../shared/osc52'
 import { Backdrop } from './Backdrop'
 import { BrowserPane } from './Browser'
+import { AgentLive } from './AgentLive'
 import { BranchStrip, CheckStrip, GitOpStrip, GoalStrip, HookStrip, InstallStrip, LaterStrip, McpStrip, SchedStrip, wsTasks, PlanStrip, QueueStrip, Ready, SecretStrip, SetupStrip, ShowStrip, SignInStrip, SuggestStrip, StarLaki, Welcome, WorkersDock } from './panels'
 import { Glyph as ExtGlyph, inWs, status as extStatus, WidgetBody, WidgetPanel } from './Widgets'
 import { type DbRows, edited, type FileContent, FilePreview, fileNoteText, type FilesRoot, SidePanel } from './SidePanel'
@@ -122,6 +123,7 @@ export function bodyOf(app: AppCtx) {
         <div className={`body${settings.panelAt === 'bottom' || settings.panelAt === 'auto' ? ` panel-${settings.panelAt}` : ''}`} style={{ '--panel-h': `${load('laki.panelH', PANEL_H)}px` } as CSSProperties}>
           {tabsAt === 'left' && <TabStrip app={app} />}
           <div className="term-wrap" data-review={reviewOn && ws ? '' : undefined}>
+            {ws && settings.agentLive !== false && <AgentLive ws={ws.id} /> /* #1 Live view */}
             {group ? (
               <Panes
                 head={readSwitch}

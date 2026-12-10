@@ -158,6 +158,11 @@ changing it: [AGENTS.md](../AGENTS.md).
   `--id 14`: one request's headers and bodies), so an agent sees why a form's POST returned 500 instead of guessing.
   Both show the page it's on (`--keep`: since its tab opened, 500 at most); cookies, Authorization headers and a
   body's passwords, tokens and keys show as *[redacted]*.
+  - *Live view*: while an agent drives it, a card in the corner of its workspace's terminals shows the page after each
+    step, the step (`click "button[type=submit]"`) and how long ago; password and card fields are blurred in it.
+    *Take over* opens the page's window for you, and the agent's steps are turned down (*the user has the page*) until
+    *Give back* or you close that window. 10 s after the last step it folds to a pill (*Agent browser · 9 steps*);
+    ◀ ▶ or ← → go through the steps. Settings › Security › *Agent browser* › *Live view* turns it off.
 - **MCP and links**: `laki mcp` gives any MCP client (Claude Code, Codex…) Laki's tools; `laki://` links open
   a workspace, a tab or a page of the app.
 - **Board**: every workspace in a column by what it needs next (Working, Answer, Review, Fix, Merge, Done: the sidebar's rules), and to-dos

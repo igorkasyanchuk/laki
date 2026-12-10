@@ -176,6 +176,7 @@ export type AppSettings = Paint & {
   storageDays?: number // a storage folder's file not changed for this many days goes (unset: STORAGE_DAYS; 0: never)
   tabsAt?: 'top' | 'bottom' | 'left' | 'right' // where the tabs are (unset: top)
   panelAt?: 'right' | 'bottom' | 'auto' // #4: the side panel's place (unset: right)
+  agentLive?: boolean // #1: the agent browser's Live view (unset: on)
   finishedRows?: boolean // Needs you's finished turns as rows
   projectBadges?: boolean // #5: badges (a repo's picture, two letters) for projects with no icon; on unless false
   density?: 'compact' | 'regular' | 'roomy' // space and control heights (themes.ts)
@@ -3070,7 +3071,7 @@ export function SettingsPage(p: {
               {p.clients.view && <WhatsOpen view={p.clients.view} settings={s} openSec={openSec} />}
               <TrustedClients showWorkspaces={p.clients.show} copy={p.clients.copy} />
               <Terminals />
-              <BrowserGate mode={s.browserGate} allow={s.browserAllow} onMode={browserGate => set({ browserGate })} onAllow={browserAllow => set({ browserAllow })} />
+              <BrowserGate mode={s.browserGate} allow={s.browserAllow} onMode={browserGate => set({ browserGate })} onAllow={browserAllow => set({ browserAllow })} live={s.agentLive !== false} onLive={on => set({ agentLive: on ? undefined : false })} />
               <SignInsGroup />
               <HeadlessSecrets held={p.secrets?.held ?? []} locked={p.secrets?.locked ?? []} allow={s.allowHeadless ?? []} project={id => p.projects?.find(x => x.id === id)?.name ?? id} onAllow={allowHeadless => set({ allowHeadless })} confirm={s.touchId && bridge?.confirm ? allowHeadless => api.call('settingsSet', { allowHeadless }) : undefined} />
             </>

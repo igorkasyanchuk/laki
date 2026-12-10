@@ -94,3 +94,12 @@ path again (guards.ts `uploadsOk`: a regular file whose real path is inside its 
 `test/main-guards.test.ts`), then the selector is an `input[type=file]`, enabled,
 `multiple` for more than one, then `DOM.setFileInputFiles` on it (by `objectId`, through `cdp`), and answers the names
 the input then holds (`BrowseDid.uploaded`). The page sees real `input` and `change` events.
+
+
+#1 Live view: the renderer sends `live` with each op it forwards (`settings.agentLive`, on unless false); after an op
+(not tabs, console or network) main's `frame` blurs password and card fields with a style of its own (`MASK`, removed
+after), captures the page, and sends a 640px JPEG on `agent-frame` with the op's line (a fill's text left out), its
+URL, and whether it failed. AgentLive.tsx keeps the last 40 per workspace in memory (a run after 10 quiet minutes
+starts afresh) and draws the card in `.term-wrap`'s corner. `agent-hold` (Take over) sets `AgentWin.held`, shows the
+window and refuses ops (*the user has the page*) until Give back, or the window's close, which hides it instead and
+says `held: false`.

@@ -8,7 +8,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, bridge } from './api'
 import { Group } from './SettingsKit'
-import { Ghosts, ask, IconButton } from './ui'
+import { Ghosts, ask, IconButton, Switch } from './ui'
 import { RECIPE_IDS, RECIPES } from '../../shared/clientRecipes'
 import { RISK_WORDS, whatsOpen } from '../../shared/whatsOpen'
 import type { OpenClient, OpenFrom, OpenRow } from '../../shared/whatsOpen'
@@ -250,11 +250,14 @@ export function SignInsGroup() {
 // the recent decisions
 type GateLog = { at: number; ws: string; site: string; kind: string; what: string; why: string; op: string; decision: string }
 const DECIDED: Record<string, string> = { once: 'allowed once', always: 'allowed, always on this site', allowed: 'allowed (always on this site)', denied: 'denied' }
-export function BrowserGate({ mode, allow, onMode, onAllow }: { mode?: string; allow?: string[]; onMode: (m: 'off' | 'risky' | 'forms' | undefined) => void; onAllow: (l: string[] | undefined) => void }) {
+export function BrowserGate({ mode, allow, onMode, onAllow, live, onLive }: { mode?: string; allow?: string[]; onMode: (m: 'off' | 'risky' | 'forms' | undefined) => void; onAllow: (l: string[] | undefined) => void; live: boolean; onLive: (on: boolean) => void }) {
   const [log, setLog] = useState<GateLog[]>()
   useEffect(() => void api.call<GateLog[]>('browserGateLog').then(setLog, () => setLog([])), [])
   return (
     <Group title="Agent browser" hint="Before an agent's step in laki browser that looks consequential (pay, send or post, delete, change an account), a card asks you: Allow once, Always on this site, Deny. A denial tells the agent not to try again and to ask you">
+      <Switch className="switch-row" on={live} onChange={onLive}>
+        Live view <span className="muted small">a card with the page after each of an agent's steps, Take over and its last steps</span>
+      </Switch>
       <label className="row">
         Ask first
         <select value={mode ?? 'risky'} onChange={e => onMode(e.target.value === 'risky' ? undefined : (e.target.value as 'off' | 'forms'))}>

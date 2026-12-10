@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Live view of the agent browser: a card shows the page after each of an agent's steps, Take over gives you the page, ← → go through its last steps
 - An agent on an SSH host can finish an MCP sign-in: click its link in the tab and the page's callback to localhost reaches the host instead of a dead page
 - Import sign-ins from Chrome, Arc, Brave, Edge, Safari or Firefox (a Browser page's ⋯, Settings › Security, or laki browser import): the sites you're signed in to there are signed in in Laki's Browsers and the Preview too
 - Settings › Appearance › Side panel: Bottom puts Changes, Files, Review and the Preview under the terminals (a portrait monitor), Auto does it while the window is taller than wide; its height is kept on its own

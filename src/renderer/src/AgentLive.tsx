@@ -1,0 +1,84 @@
+// #1 Live view: while an agent drives the agent browser (laki browser), the page after each op in a card in the corner
+// of its workspace's terminals (main's agent-frame: passwords and card numbers blurred), the op and how long ago; Take
+// over shows its window for you (its ops refused meanwhile), Give back hides it again. 10 s after the last op the card
+// folds to a pill; ◀ ▶ (or ← →) step through the turn's frames. Settings › Security › Agent browser › Live view.
+// ponytail: frames in memory, the last 40 per workspace, a new run of ops after 10 quiet minutes starts afresh
+import { useEffect, useState } from 'react'
+import { type AgentFrame, bridge } from './api'
+import { Elapsed, IconButton } from './ui'
+
+const KEEP = 40
+const frames = new Map<string, AgentFrame[]>()
+const heard = new Set<(f: AgentFrame) => void>()
+bridge?.onAgentFrame?.(f => {
+  if (f.jpeg) {
+    const l = frames.get(f.ws) ?? []
+    const fresh = !l.length || (f.at ?? 0) - (l.at(-1)!.at ?? 0) > 10 * 60e3
+    frames.set(f.ws, [...(fresh ? [] : l), f].slice(-KEEP))
+  }
+  heard.forEach(h => h(f))
+})
+
+export function AgentLive({ ws }: { ws: string }) {
+  const [, redraw] = useState(0)
+  const [open, setOpen] = useState(false) // the card, else the pill
+  const [gone, setGone] = useState(false) // ✕: until the next op
+  const [at, setAt] = useState<number | null>(null) // a step looked back at; null: the latest
+  const [held, setHeld] = useState(false)
+  const [over, setOver] = useState(false)
+  const list = frames.get(ws) ?? []
+  useEffect(() => {
+    const h = (f: AgentFrame) => {
+      if (f.ws !== ws) return
+      if (f.held === false) setHeld(false)
+      if (!f.jpeg) return
+      setOpen(true)
+      setGone(false)
+      setAt(null)
+      redraw(n => n + 1)
+    }
+    heard.add(h)
+    return () => void heard.delete(h)
+  }, [ws])
+  const last = list.at(-1)?.at
+  useEffect(() => {
+    if (!open || over || held || at !== null) return
+    const t = setTimeout(() => setOpen(false), Math.max(0, (last ?? 0) + 10_000 - Date.now()))
+    return () => clearTimeout(t)
+  }, [open, over, held, at, last])
+  if (!list.length || gone) return null
+  const i = at ?? list.length - 1
+  const f = list[i]
+  const step = (d: number) => setAt(Math.max(0, Math.min(list.length - 1, i + d)))
+  const hold = () => void bridge?.agentHold?.(ws, !held).then(ok => ok ? setHeld(!held) : !held && setHeld(false), () => setHeld(false))
+  if (!open)
+    return (
+      <button className="agent-live-pill" onClick={() => setOpen(true)} data-tip="The agent browser: its last steps">
+        Agent browser · {list.length} {list.length === 1 ? 'step' : 'steps'}
+      </button>
+    )
+  return (
+    <div className="agent-live" role="region" aria-label="The agent browser, live" tabIndex={0} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}
+      onKeyDown={e => (e.key === 'ArrowLeft' ? (e.preventDefault(), step(-1)) : e.key === 'ArrowRight' ? (e.preventDefault(), step(1)) : undefined)}>
+      <div className="al-head">
+        <b>Agent browser</b>
+        <span className="muted al-url">{f.url?.replace(/^https?:\/\//, '')}</span>
+        <IconButton icon="x" title="Hide until its next step" onClick={() => setGone(true)} />
+      </div>
+      <img src={`data:image/jpeg;base64,${f.jpeg}`} alt={`The agent browser on ${f.url}`} />
+      <div className={`al-op ${f.failed ? 'bad' : ''}`}>
+        <code>{f.op}</code>
+        {f.failed ? ' · failed' : ''} · <Elapsed since={f.at ?? Date.now()} /> ago
+      </div>
+      <div className="al-foot">
+        <button className={held ? 'primary' : ''} onClick={hold} data-tip={held ? "The page goes back to the agent: its next step can run" : "The page's window is yours: the agent's steps are turned down until you give it back"}>
+          {held ? 'Give back' : 'Take over'}
+        </button>
+        <span className="grow" />
+        <IconButton icon="back" title="Step before (←)" disabled={i === 0} onClick={() => step(-1)} />
+        <span className="muted small">{i + 1}/{list.length}</span>
+        <IconButton icon="forward" title="Step after (→)" disabled={i === list.length - 1} onClick={() => step(1)} />
+      </div>
+    </div>
+  )
+}

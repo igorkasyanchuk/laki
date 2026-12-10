@@ -17,6 +17,7 @@ import { backoffMs, onResume, PROBE_MS } from './reconnect'
 
 // a notification's button: a waiting agent's choice (n, and its words: refused if the menu changed), or a pick
 export type NotifyAction = { text: string; scope?: string /* a standing permission's choice in full (shared/ask.ts askScope): the on-screen card draws its rule */; reply?: boolean /* U15: a free-text question's Reply field (macOS), not a button */; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: 'once' | 'always' | 'deny' }; alert?: { id: string; choice: string } } // tool: an extension's tool call's answer (widgetToolAnswer)
+export type AgentFrame = { ws: string; op?: string; failed?: boolean; url?: string; at?: number; jpeg?: string; held?: false } // held: false, its window closed while yours
 type Bridge = {
   title?: (text: string, hide?: string[], doc?: { path?: string; dirty?: boolean }) => void // this window's title (main: win-title, shared/title.ts); doc: winTitle.ts'
   kcWrapOk?: () => Promise<boolean> // keychain.ts: main wraps the Keychain's values (safeStorage, a Developer ID build)
@@ -91,6 +92,8 @@ type Bridge = {
   privacyPane?(which: 'microphone' | 'screen'): void // System Settings › Privacy & Security's pane
   quickHeight?(h: number): void // its window as tall as the page
   update?(op: 'state' | 'check' | 'download' | 'install' | 'skip' | 'pass' | 'unpass'): Promise<UpdateState | null> // main's update.ts
+  agentHold?(ws: string, on: boolean): Promise<boolean> // #1: Take over (the agent browser's window yours, its ops refused), Give back
+  onAgentFrame?(cb: (f: AgentFrame) => void): () => void // #1: the page after each agent browser op (Live view)
   cookieBrowsers?(): Promise<{ id: string; name: string; profiles: { dir: string; name: string }[] }[]> // #2: the browsers on this Mac, their profiles
   cookieImport?(o: { from: string; profile?: string; sites?: string[]; to?: 'browser' | 'preview' | 'both' }): Promise<{ cookies: number; sites: number; google: number; failed: number } | null> // #2: their sign-ins into Laki's
   updateBack?(): Promise<string> // #G1: Go back to the kept version: '' as the app relaunches, else why not
