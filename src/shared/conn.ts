@@ -148,7 +148,7 @@ async function post(method: string, params: any, timeoutMs: number, signal?: Abo
     clearTimeout(hint)
     signal?.removeEventListener('abort', end)
   }
-  if (body.error) throw new Error(body.error)
+  if (body.error) throw Object.assign(new Error(body.error), { answered: true as const }) // the daemon's own no (laki hook keeps only what it never heard: R2)
   return body.result
 }
 
