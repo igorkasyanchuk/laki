@@ -5,7 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
-- Haptics: on a Force Touch trackpad, a light tap as a swipe arms its action, a split snaps to a third or a half, and you Allow an ask (Settings › Appearance › Haptics)
+- Haptics: on a Force Touch trackpad, a light tap as a swipe arms its action, a split snaps to a third or a half, and you Allow an ask (Settings › Layout › Haptics)
 - Frosted: with full glass, menus, dialogs and ⌘K blur what's under them again (no more near-solid sheets); the tab bar's capsules share one height and centerline; the rim takes your theme's accent and lights up under the pointer on dialogs and cards; buttons and tab names sit on their optical middle
 - Workflows: Simulate works out a case from the event, shows its path on the canvas and fades the blocks it skipped; events saved as fixtures in `.laki/workflows/fixtures`; Compare with… puts two runs side by side
 - The tab bar's loop rail: where a worktree is in Agent › Check › Review › Ship › PR, and a click to each stage (Customize toolbar hides it)

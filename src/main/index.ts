@@ -740,16 +740,17 @@ async function hotAnswer(allow: boolean) {
 app.on('will-quit', () => (globalShortcut.unregisterAll(), haptics?.stdin?.end()))
 // the trackpad's taps (native/laki-haptic.swift, after-pack.cjs beside the app's binary): one helper, started on the
 // first tap and kept till Laki quits (no start per tap), a word a line on its stdin. None (Linux, a dev run, a build
-// without swiftc): nothing, quietly. Settings › Appearance › Haptics is the renderer's (haptic.ts)
+// without swiftc): nothing, quietly. Settings › Layout › Haptics is the renderer's (haptic.ts)
 const hapticAt = join(dirname(process.execPath), 'laki-haptic')
 let haptics: ChildProcess | null = null
 ipcMain.on('haptic', (e, kind: unknown) => {
   const k = from(e) ? hapticOf(kind, { mac, bin: existsSync(hapticAt) ? hapticAt : undefined }) : undefined
   if (!k) return
-  if (!haptics || haptics.exitCode !== null || haptics.killed) {
+  if (!haptics) {
     const p = (haptics = spawn(hapticAt, [], { stdio: ['pipe', 'ignore', 'ignore'] }))
-    p.on('error', () => haptics === p && (haptics = null))
-    p.stdin?.on('error', () => {}) // gone meanwhile: the next tap starts another
+    const gone = () => haptics === p && (haptics = null) // ended, crashed (a signal) or never started: the next tap starts another
+    p.on('error', gone).on('exit', gone)
+    p.stdin?.on('error', () => {}) // gone meanwhile: its exit clears it
   }
   haptics.stdin?.write(`${k}\n`)
 })

@@ -1,5 +1,5 @@
 // a Force Touch trackpad's tap (main's laki-haptic, macOS's app only): a swipe's action arming, a split's snap, an
-// Allow. Settings › Appearance › Haptics (on unless false: App's setHaptics); none in a browser or off a Mac (no bridge)
+// Allow. Settings › Layout › Haptics (on unless false: App's setHaptics); none in a browser or off a Mac (no bridge)
 export type Haptic = 'alignment' | 'levelChange' | 'generic'
 let on = true
 export const setHaptics = (v: boolean) => void (on = v)

@@ -4118,9 +4118,9 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
   :where(.rail-count, .ws-pill, .ws-plan, .lp-state, .nw-send-n, .ws-sep.tinted .ws-name) { text-box: trim-both cap alphabetic; }
   .rail-count, .ws-pill, .ws-plan, .lp-state, .nw-send-n { padding-block: calc((1lh - 1cap) / 2); }
   .ws-sep.tinted .ws-name { padding-block: calc(var(--sp-1) + (1lh - 1cap) / 2); }
-  /* a row's buttons (a dialog's, Settings'), a tab's name and the status bar's cost pill too: each keeps its height (the
+  /* a row's plain buttons (a dialog's, Settings': no class or .primary, blocks; a flex one, .ib, ignores the trim), a tab's name and the status bar's cost pill too: each keeps its height (the
      trim given back as padding, 4px and more past a cap: room for a descender, Ї's or Й's mark, under a tab's clip) */
-  :is(.row, .row-buttons) > button { text-box: trim-both cap alphabetic; padding-block: calc(var(--sp-2) + (1lh - 1cap) / 2); }
+  :is(.row, .row-buttons) > button:is(:not([class]), .primary) { text-box: trim-both cap alphabetic; padding-block: calc(var(--sp-2) + (1lh - 1cap) / 2); }
   :is(.tab .mid > span, .status .sb-cost) { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); }
 }
 

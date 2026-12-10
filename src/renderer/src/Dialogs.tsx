@@ -11,7 +11,7 @@ import { briefsHere, useBriefs } from './briefs'
 import { useDesktopSync } from './desktops'
 import type { AccountsApi, SkillInfo } from './Settings'
 import { FONT_SIZE } from './settingsBase'
-import { api, bridge, openExternal } from './api'
+import { allowTap, api, bridge, openExternal } from './api'
 import { useBotAsks } from './botAsks'
 import type { OwnWork } from '../../shared/types'
 import { type WsTrashed, AGENT_NAMES, type ChatHit, type OmniHit, type OmniKind, type Schedule, type AccountView, type Account, type WorkspaceView, aiOn, botsOn, prAllows, type ProjectConfig, type Doctor, type Resources, type ScriptRun, type LogLine, type CompactLogLine, type DiskTidyWhat, type DiskUsage, type MergedBranch, type KeptArts, type GateHeld, type Project, prIn, type SecretFound, type Sep, rowsOf, type TabView } from '../../shared/types'
@@ -559,7 +559,7 @@ export function Pages({ app }: { app: AppCtx }) {
                 await call('mergeQueueStart', { wss: ws.map(w => w.id) })
             },
             queueStop: project => void call('mergeQueueStop', { project }),
-            answer: (tab, n, label) => void call('answer', { tab, n, label }).catch(() => (w => toast('It asks something else now: open it', w ? () => (setWsId(w), setDialog(null)) : undefined, 'Open'))(byId(tab)?.workspace)), // #7: the map's Needs you (a label moved on: refused)
+            answer: (tab, n, label) => void (allowTap(label), call('answer', { tab, n, label })).catch(() => (w => toast('It asks something else now: open it', w ? () => (setWsId(w), setDialog(null)) : undefined, 'Open'))(byId(tab)?.workspace)), // #7: the map's Needs you (a label moved on: refused)
             open: (id, from) => cardMorph(from, () => (setWsId(id), setDialog(null)), () => document.querySelector<HTMLElement>('.main > .body'), 'board-card'), // the card grows into the workspace
             start: t => {
               // a folder's own workspace has its session already: another one beside it, for this prompt

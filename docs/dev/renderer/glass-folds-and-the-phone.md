@@ -58,7 +58,7 @@
   ended, Laki AI's guess first, none while it works or asks, never a `!` command), and the remote page's outbox inline at
   the end of the chat, *Sending…* or *Queued offline* with Cancel (outbox.ts `sending`); the strip (OutboxStrip.tsx)
   leaves those out while that Reader shows.
-- **Haptics** (haptic.ts, Settings › Appearance › Haptics, on unless off; macOS's app only): a swipe's action arming
+- **Haptics** (haptic.ts, Settings › Layout › Haptics, on unless off; macOS's app only): a swipe's action arming
   (swipe.ts: levelChange, once per crossing), a split or a panel onto a snap point (ui.tsx `snapped`: alignment), an
   ask's Allow or Yes (App's and the tab bar's answer, Needs you's Allow all: generic). Main plays them through
   laki-haptic (native/laki-haptic.swift, after-pack.cjs beside laki-speech): one helper, started on the first tap and

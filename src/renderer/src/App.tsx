@@ -1794,7 +1794,7 @@ export function App() {
     const pattern = await askText(`Always allow ${a.tool} in ${p.name}?`, { text: a.tool === 'Bash' ? 'Any agent here running a command that starts with this (or matches its *) is allowed without asking. Never a risky command (rm -rf, sudo, a force push…), one chained with ; && | or one outside the worktree. Edit or remove it in Settings › the project.' : 'Any agent here doing this to a path that matches it (* and ** as in a glob) is allowed without asking, inside the worktree only. Edit or remove it in Settings › the project.', value: ruleFrom(a), ok: 'Always allow' })
     if (!pattern?.trim()) return
     await call('projectSet', { id: p.id, allow: [...(p.allow ?? []), { tool: a.tool, pattern: pattern.trim(), addedAt: Date.now() }] })
-    await call('answer', { tab: t.id, n: first.n, label: first.label }).catch(() => {})
+    await (allowTap(first.label), call('answer', { tab: t.id, n: first.n, label: first.label })).catch(() => {}) // allowTap: the trackpad taps (haptic.ts)
   }
   // P3: Edit layout (⌘K, Settings › Extensions): Widgets.tsx' store while it's on, Done or Esc ends it (a resize's Esc
   // its own)
