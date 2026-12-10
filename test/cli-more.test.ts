@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fixtureWidgets, fresh, type Rig, until } from './helpers.ts'
-import { GROUPS, skillTools, toolGroup, tools } from '../src/shared/tools.ts'
+import { ALWAYS_LOAD, GROUPS, skillTools, toolGroup, tools } from '../src/shared/tools.ts'
 import { BACKUP_KEEP, DATA_SECRETS } from '../src/daemon/dir.ts'
 
 const cliPath = fileURLToPath(new URL('../src/cli/main.ts', import.meta.url))
@@ -387,6 +387,12 @@ test('laki mcp: the core tools and laki_more; a group on ask, with list_changed;
   rig.env.LAKI_MCP_ALL = '1'
   const e = await mcp(rig, [{ jsonrpc: '2.0', id: 1, method: 'initialize' }, list(2)])
   every(e.by[2])
+  // the key tools, up front for agy (its alwaysLoad; the rest by its call_mcp_tool): each listed one of ALWAYS_LOAD and
+  // no other, the core group's all there; their schemas under 24 KB together (a bot's own group's and Laki AI's too)
+  for (const x of e.by[2].result.tools) assert.equal(x._meta?.['antigravity/alwaysLoad'] === true, ALWAYS_LOAD.has(x.name), `${x.name}: alwaysLoad`)
+  assert.ok(GROUPS.core.tools.filter(n => n !== 'laki_ask').every(n => e.by[2].result.tools.some((x: any) => x.name === n && x._meta)))
+  const size = [...tools(any), ...skillTools(any)].filter(x => ALWAYS_LOAD.has(x.name)).reduce((n, x) => n + JSON.stringify({ name: x.name, description: x.description, inputSchema: x.inputSchema }).length, 0)
+  assert.ok(size <= 24 << 10, `ALWAYS_LOAD's schemas: ${size} bytes, over 24 KB`)
   assert.deepEqual(e.by[1].result.capabilities.tools, { listChanged: true }, "the extensions' tools still change (test/mcp.test.ts)")
   delete rig.env.LAKI_MCP_ALL
   // every tool has a group

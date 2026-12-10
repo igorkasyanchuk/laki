@@ -1766,7 +1766,7 @@ test("ai: Grok, Antigravity and OpenCode run Laki AI over ACP: Laki's tools by i
     }
     if (backend === 'gemini') {
       assert.deepEqual(run.args, ['acp', '--disable-telemetry'])
-      assert.deepEqual(neu._meta.antigravity.eagerMcpServers, ['laki'])
+      assert.equal(neu._meta.antigravity.eagerMcpServers, undefined, "Laki's key tools load up front by laki mcp's alwaysLoad; the rest by call_mcp_tool")
       assert.match(neu._meta.antigravity.systemPrompt.append, /^You are Laki's assistant/)
     }
     if (backend === 'opencode') {
@@ -1852,4 +1852,18 @@ test("aiBackends: a row per choice, ready or why not, who pays, Telegram's rule,
   assert.equal((await rig.rpc('aiBackends')).find((r: any) => r.id === 'grok').telegram, 'yes')
   // a backend changed: a profile of another agent goes
   assert.equal((await rig.rpc('botSet', { id: g.id, backend: 'gemini' })).preset, undefined)
+})
+
+// A part 2: the models agy (and grok, opencode) says it has, for Laki AI's and a bot's model fields: its initialize and
+// session/new (accounts.ts acpBuiltIn), kept a day as claude's are; a model it hasn't: the turn's error names its ids
+test("ai: agentModels for Antigravity asks agy over ACP and keeps the answer; a model it hasn't fails the turn naming the ones it has", async t => {
+  const rig = await fresh(t)
+  const starts = () => rig.fakeLog().filter(l => l.bin === 'agy' && l.acp).length
+  const l = await rig.rpc('agentModels', { agent: 'gemini' })
+  assert.deepEqual(l.map((m: any) => [m.id, m.name, !!m.def]), [['fake-a', 'Fake A', true], ['fake-b', 'Fake B', false]])
+  assert.deepEqual(rig.fakeLog().filter(l => l.bin === 'agy' && l.acp).at(-1).args, ['acp', '--disable-telemetry'])
+  await rig.rpc('agentModels', { agent: 'gemini' })
+  assert.equal(starts(), 1, 'kept: not asked again')
+  await rig.rpc('settingsSet', { ai: { on: true, backend: 'gemini', models: { gemini: 'fake-z' } } })
+  await assert.rejects(rig.rpc('aiAsk', { text: 'hi' }), /fake-z: no model fake-z \(its models: fake-a, fake-b\)/)
 })

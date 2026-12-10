@@ -122,12 +122,15 @@ Q14: several in one question, and more of the Mac.
   (out of `home`, claude's cwd, whose Read takes it unasked), removed as the child ends, the folder emptied at a daemon's first;
 - `grok`, `gemini` (Antigravity), `opencode`: over ACP (`aiAcp.ts` `acpTurn`, `acp.ts`' protocol): `grok agent
   --agent-profile <0600 file> --no-leader stdio` (the profile's front matter holds it to `search_tool, use_tool`, the MCP
-  tools; its body the system prompt), `agy acp --disable-telemetry` (session/new's `_meta.antigravity`: `eagerMcpServers`
-  `['laki']`, `systemPrompt.append`), `opencode acp` (env `OPENCODE_CONFIG_CONTENT`: `permission` bash, edit and webfetch
+  tools; its body the system prompt), `agy acp --disable-telemetry` (session/new's `_meta.antigravity`: `systemPrompt.append`;
+  Laki's key tools, shared/tools.ts' `ALWAYS_LOAD`, up front by `laki mcp`'s tools/list `_meta` `antigravity/alwaysLoad`,
+  their schemas under 24 KB together; the rest agy loads as it needs them, by its `call_mcp_tool`), `opencode acp` (env `OPENCODE_CONFIG_CONTENT`: `permission` bash, edit and webfetch
   `ask` (`aiOnce`: `deny`), `instructions` a 0600 file). Laki's `laki mcp` goes in session/new's `mcpServers`, its env
   (the chat, the token) there, never on argv. The session goes on by `session/load` (its replay dropped; a failed load
-  starts a new one, unless signed out); `acpChoose` sets the model and effort (`configOptions`, else `session/set_model`).
-  A Laki tool's permission (`lakiName`: `laki_laki_state`, `mcp_laki_…`, agy's `Run …`) is allowed (Laki's tools gate
+  starts a new one, unless signed out); `acpChoose` sets the model and effort (`configOptions`, else `session/set_model`); one it hasn't fails the turn naming
+  the ids it has.
+  A Laki tool's permission (`lakiName`: `laki_laki_state`, `mcp_laki_…`, agy's `Run …`, agy's `call_mcp_tool` of the
+  `laki` server: its `ToolName`, its input `Arguments`) is allowed (Laki's tools gate
   themselves), another tool's asks in the chat as claude's does (`aiPermission`), none answered: rejected; Stop sends
   `session/cancel` and answers a pending ask `cancelled`, then kills the group a second later. Usage from the prompt's
   result (grok's `inputTokens` include the cached, agy's and opencode's don't); no cost (the user's plan). Errors say

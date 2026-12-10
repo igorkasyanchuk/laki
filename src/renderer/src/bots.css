@@ -44,6 +44,7 @@
 .bot-color.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--tab-c); }
 .bot-runs, .bot-cap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .bot-runs > input { flex: 1; min-width: 160px; }
+.bot-runs > .small { flex-basis: 100%; } /* ModelInput's word on what was typed: a line of its own */
 .bot-cap > input { width: 96px; }
 .bot-projects, .bot-memory { display: flex; flex-direction: column; gap: var(--sp-2); }
 .bot-check { display: flex; align-items: center; gap: var(--sp-2); }

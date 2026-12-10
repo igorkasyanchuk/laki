@@ -2316,3 +2316,17 @@ test("⌘K's keys: ⇥ opens an item's actions whatever the width; with none, th
   assert.equal(paletteKey('Escape', false, o), undefined, 'Esc closes: the Modal')
   assert.equal(paletteKey('Escape', false, { ...o, step: true }), 'back')
 })
+
+// A part 2: a model typed into Laki AI's or a bot's model field (ModelInput): its id, its name, a word of its name
+test('modelOf: an id, a name or words of one (case aside) is that model; none: not one it lists', async () => {
+  const { modelOf } = await import('../src/shared/types.ts')
+  const said = [{ id: 'gemini-4-neon', name: 'Gemini 4 Neon' }, { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' }, { id: 'gemini-pro-orchestrator-neon', name: 'Orchestrator (Neon)' }]
+  assert.equal(modelOf(said, 'Neon')?.id, 'gemini-4-neon', 'the first whose name has it')
+  assert.equal(modelOf(said, ' gemini 4 CARBON ')?.id, 'gemini-4-carbon')
+  assert.equal(modelOf(said, 'GEMINI-4-CARBON')?.id, 'gemini-4-carbon')
+  assert.equal(modelOf(said, 'orchestrator (neon)')?.id, 'gemini-pro-orchestrator-neon')
+  assert.equal(modelOf(said, 'neo'), undefined, 'a part of a word: none')
+  assert.equal(modelOf(said, '('), undefined)
+  assert.equal(modelOf(undefined, 'Neon'), undefined)
+  assert.equal(modelOf(said, ''), undefined)
+})

@@ -6,6 +6,10 @@
 // The spike (10 Dec 2026: grok 1.0.106, agy 1.5.27, opencode 1.19.6, this Mac):
 //   - each lists and calls Laki's tools from a stdio server (grok through its use_tool, `laki__<tool>`; agy as
 //     `mcp_laki_<tool>`; opencode `laki_<tool>`): no HTTP endpoint needed, nor agy's --process-per-session
+//   - agy 1.5.28 (11 Dec): a tool whose tools/list entry has _meta "antigravity/alwaysLoad" (laki mcp's, shared/tools.ts
+//     ALWAYS_LOAD) is loaded up front, `mcp_laki_<tool>`, kind other; the rest lazily: it reads the tool's schema from a
+//     file of its own (~/.gemini/antigravity-cli/mcp/laki/<tool>.json, agy's write), then call_mcp_tool (kind execute,
+//     rawInput { Arguments, ServerName: 'laki', ToolName }). session/new's _meta.antigravity.eagerMcpServers isn't needed
 //   - their own tools run as their own settings say: a user's always-approve sends no session/request_permission at all.
 //     grok: an agent profile (--agent-profile, a 0600 file of Laki's) with `tools: search_tool, use_tool` holds it to
 //     MCP tools, its body the system prompt (session/new's _meta.rules works too). opencode: OPENCODE_CONFIG_CONTENT's
@@ -20,26 +24,33 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { createInterface } from 'node:readline'
-import { ACP_VERSION, acpChoose, authNeeded, type Msg, NONE, type Option, type Params, type Result, type ToolCall, TOOLS, type Update } from './acp.ts'
+import { ACP_VERSION, acpChoose, acpModels, authNeeded, type Msg, NONE, type Option, type Params, type Result, type ToolCall, TOOLS, type Update } from './acp.ts'
 import { killGroup, own } from './resources.ts'
 
 export const ACP_CMD = { grok: 'grok', gemini: 'agy', opencode: 'opencode' } as const
 export type AcpBackend = keyof typeof ACP_CMD
+// each one's ACP server with no profile or settings of Laki's: accounts.ts' model list (initialize, session/new)
+export const ACP_LIST: Record<AcpBackend, string[]> = { grok: ['agent', '--no-leader', 'stdio'], gemini: ['acp', '--disable-telemetry'], opencode: ['acp'] }
 export const isAcp = (b?: string): b is AcpBackend => !!b && Object.hasOwn(ACP_CMD, b)
 const SIGN_IN: Record<AcpBackend, string> = { grok: 'run `grok login` in a terminal', gemini: 'run `agy` in a terminal and sign in', opencode: 'run `opencode auth login` in a terminal' }
 // each backend and profile's last failure (`<backend>:<profile>`), for aiBackends' status; a turn that works clears it
 export const acpFailed = new Map<string, string>()
 
-// a Laki tool's call: its name without the server's prefix (grok's laki__, agy's mcp_laki_, opencode's laki_); never
-// one of the agent's own (a shell command named like one: its kind says execute)
+// a Laki tool's call: its name without the server's prefix (grok's laki__, agy's mcp_laki_, opencode's laki_), or
+// agy's call_mcp_tool of one on the laki server (a tool it loads lazily); never one of the agent's own (a shell command
+// named like one: its kind says execute, and it names no server)
 const LAKI = /^(?:Run )?(?:mcp_)?laki_{1,2}(laki_\w+)$/
+const rawOf = (tc: ToolCall) => (tc.rawInput && typeof tc.rawInput === 'object' ? (tc.rawInput as Record<string, unknown>) : {})
+const lazy = (raw: Record<string, unknown>) => raw.ServerName === 'laki' && typeof raw.ToolName === 'string' && /^laki_\w+$/.test(raw.ToolName)
 export function lakiName(tc: ToolCall): string | undefined {
+  const raw = rawOf(tc)
+  if (lazy(raw)) return raw.ToolName as string
   if (tc.kind && tc.kind !== 'other') return undefined
-  const raw = tc.rawInput && typeof tc.rawInput === 'object' ? (tc.rawInput as { tool_name?: unknown }) : {}
   return LAKI.exec(String(typeof raw.tool_name === 'string' ? raw.tool_name : (tc.title ?? '')).trim())?.[1]
 }
 const inputOf = (tc: ToolCall) => {
-  const raw = tc.rawInput && typeof tc.rawInput === 'object' ? (tc.rawInput as Record<string, unknown>) : {}
+  const raw = rawOf(tc)
+  if (lazy(raw)) return raw.Arguments && typeof raw.Arguments === 'object' ? raw.Arguments : {}
   const { toolSummary: _, tool_name: __, ...rest } = raw
   return raw.tool_input && typeof raw.tool_input === 'object' ? raw.tool_input : rest
 }
@@ -188,7 +199,7 @@ function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): 
       const init = await call('initialize', { protocolVersion: ACP_VERSION, clientCapabilities: NONE, clientInfo: { name: 'laki', title: 'Laki', version: '1' } })
       if (init?.protocolVersion !== ACP_VERSION) throw new Error(`it speaks ACP ${init?.protocolVersion ?? '?'}; Laki speaks ${ACP_VERSION}`)
       const mcpServers = o.mcp ? [{ name: 'laki', command: o.mcp.command, args: o.mcp.args, env: Object.entries(o.mcp.env).map(([name, value]) => ({ name, value })) }] : []
-      const _meta = o.backend === 'gemini' ? { antigravity: { ...(o.mcp && { eagerMcpServers: ['laki'] }), systemPrompt: { append: o.system } } } : undefined
+      const _meta = o.backend === 'gemini' ? { antigravity: { systemPrompt: { append: o.system } } } : undefined // Laki's key tools: laki mcp's alwaysLoad
       const at = { cwd: o.cwd, mcpServers, ...(_meta && { _meta }) }
       let s: Result | undefined
       if (o.session && init.agentCapabilities?.loadSession) {
@@ -208,7 +219,8 @@ function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): 
         if (!sid) throw new Error('no session')
       }
       await acpChoose(call, sid, s, o.model, o.effort).catch((e: Error) => {
-        throw new Error(`${[o.model, o.effort].filter(Boolean).join(' · ')}: ${e.message}`)
+        const ids = acpModels(s).map(m => m.id) // what it has, by the ids its model field takes
+        throw new Error(`${[o.model, o.effort].filter(Boolean).join(' · ')}: ${e.message}${ids.length ? ` (its models: ${ids.slice(0, 12).join(', ')}${ids.length > 12 ? '…' : ''})` : ''}`)
       })
       const img = !!init.agentCapabilities?.promptCapabilities?.image
       const images = (o.images ?? []).map(p => (img && MIME[extname(p).toLowerCase()] ? { type: 'image', data: readFileSync(p).toString('base64'), mimeType: MIME[extname(p).toLowerCase()] } : undefined))

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { alive, asClient, ensureDaemon, rpcAny as byName } from '../shared/conn.ts' // T14: tools call by name
-import { aiOnly, aiRpc, botOnly, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
+import { aiOnly, aiRpc, ALWAYS_LOAD, botOnly, extCall, GROUPS, mcpHints, obj, type Rpc, skillTools, str, toolGroup, type Tool, tools } from '../shared/tools.ts'
 import { AGENT_VARS, API, type Template, templated, templatesFor, type View } from '../shared/types.ts'
 import { stamp } from '../shared/when.ts'
 import type { TabPlan } from '../shared/todos.ts'
@@ -361,7 +361,7 @@ async function answer(m: any): Promise<object | undefined> {
       const shown = listed() // the groups open now, before any wait: a laki_more read after this line opens its group after it
       const ext = extNames(client ? [] : await extTools())
       extWas = [...ext.keys()].sort().join(' ') // what this client has now: watch's next change from here
-      return { tools: [...(await shown).map(({ run, max, title, does, world, asks, ...t }) => ({ ...t, ...mcpHints({ title, does, world }) })), ...[...ext].map(([name, t]) => ({ name, description: `${t.name}: ${t.description}${t.agents ? `\n\n${t.agents}` : ''}`, inputSchema: t.input, ...mcpHints({ title: t.name, does: 'delete', world: true }) }))] }
+      return { tools: [...(await shown).map(({ run, max, title, does, world, asks, ...t }) => ({ ...t, ...mcpHints({ title, does, world }), ...(ALWAYS_LOAD.has(t.name) && { _meta: { 'antigravity/alwaysLoad': true } }) })), ...[...ext].map(([name, t]) => ({ name, description: `${t.name}: ${t.description}${t.agents ? `\n\n${t.agents}` : ''}`, inputSchema: t.input, ...mcpHints({ title: t.name, does: 'delete', world: true }) }))] }
     }
     case 'resources/list':
       return { resources: await resources() }

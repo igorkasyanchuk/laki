@@ -35,7 +35,10 @@ tried with the fakes in `test/fakes/acp-agent`, `test/fakes/cursor-agent` and Ge
 a fresh install's list when `cursor-agent` is on PATH (core's `presets`) and in Settings' *Add a profile for…*. Its
 models (`accounts.ts` `agentModels` with `agent: 'acp'`: `acpAsk` runs its command, `initialize` and a `session/new` in
 the home folder, `acp.ts` `acpModels` reads the model select and `thought_level`'s efforts, kept a day, 5 minutes after
-none) fill the new-workspace page's model and effort menus (panels.tsx `acpPro`); `tabSpec` takes a model and effort
+none) fill the new-workspace page's model and effort menus (panels.tsx `acpPro`). Laki AI's own ACP backends are asked
+the same way (`acpBuiltIn`: `agy acp --disable-telemetry`, `grok agent --no-leader stdio`, `opencode acp`; aiAcp.ts
+`ACP_LIST`), for Settings › AI's and a bot's model field (SettingsAgents.tsx `ModelInput`: a datalist, a name typed
+swapped for its id as it's left, shared/types.ts `modelOf`; a model's efforts its Effort menu); `tabSpec` takes a model and effort
 for an `acp` tab (its effort unchecked: the agent's own to refuse, said on the tab). Its skills go to `~/.cursor/skills` (skill.ts `AGENTS`; its
 MCP server: `~/.cursor/mcp.json`'s `mcpServers`, shown to paste). Not installed: the tab's 127, *Install in a terminal*
 (`CURSOR_INSTALL`).

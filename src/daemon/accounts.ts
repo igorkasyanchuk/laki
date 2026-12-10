@@ -19,6 +19,7 @@ import { asked, claudeCred, codexUseReset, keychainService, othersWho, quotaForg
 import { alertShow } from './alerts.ts'
 import { older, tooOld } from './limits.ts'
 import { ACP_VERSION, acpModels } from './acp.ts'
+import { ACP_CMD, ACP_LIST, type AcpBackend, isAcp } from './aiAcp.ts'
 
 export const ENV: Record<AccountAgent, string> = { claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME' }
 // the agent's own folder: what a session without an account's env uses
@@ -210,7 +211,8 @@ export function loginCmd(id: string, agent: AccountAgent) {
   return a ? `${ENV[a.agent]}=${q(a.dir)} ${login}` : login
 }
 
-// The models an agent says it has, for the model menus (the new-workspace page's, Settings' profiles): claude's
+// The models an agent says it has, for the model menus (the new-workspace page's, Settings' profiles, Laki AI's and a
+// bot's model; agy, grok and opencode: acpBuiltIn): claude's
 // initialize handshake (stream-json, no prompt: nothing goes to a model, its hooks off, no session kept) and codex's
 // app-server model/list, each with its efforts; a gateway's or custom models come with them. Per account (the
 // profile's, else the one in use), kept a day; none said, or a failure (not installed, an older version, signed out):
@@ -223,6 +225,7 @@ export const effortsSaid = new Map<string, Set<string>>() // by agent: every eff
 export function agentModels(o: { agent?: string; preset?: string }): Promise<AgentModel[]> {
   const agent = o.agent
   if (agent === 'command' || agent === 'acp') return acpAsk(presetNamed(o.preset))
+  if (isAcp(agent)) return acpBuiltIn(agent, presetNamed(o.preset))
   if (agent !== 'claude' && agent !== 'codex') return Promise.resolve([])
   const pre = presetNamed(o.preset)
   const acct = pre?.account ?? accountUsed(agent)
@@ -254,12 +257,17 @@ export function agentModels(o: { agent?: string; preset?: string }): Promise<Age
 // offers (acp.ts acpModels), kept as claude's and codex's are. ponytail: the session it opens stays in the agent's history
 function acpAsk(pre?: Preset): Promise<AgentModel[]> {
   if (!pre?.acp || !pre.cmd) return Promise.resolve([])
-  const key = `acp:${pre.cmd}:${JSON.stringify(pre.env ?? {})}`
+  return acpList(`acp:${pre.cmd}:${JSON.stringify(pre.env ?? {})}`, process.env.SHELL || '/bin/sh', ['-lc', pre.cmd], pre.env)
+}
+// Laki AI's own ACP backends (aiAcp.ts ACP_CMD: agy, grok, opencode; a profile of one: its env) asked as an ACP profile
+// is, for Laki AI's and a bot's model fields. ponytail: agy's session/new is a conversation in its history, as above
+const acpBuiltIn = (b: AcpBackend, pre?: Preset) => acpList(`acp:${b}:${JSON.stringify(pre?.env ?? {})}`, ACP_CMD[b], ACP_LIST[b], pre?.env)
+function acpList(key: string, cmd: string, args: string[], more?: Record<string, string>): Promise<AgentModel[]> {
   const had = modelsSeen.get(key)
   if (had && Date.now() - had.at < (had.short ? MODELS_RETRY : MODELS_KEPT)) return had.list
-  const env = { ...process.env, ...state.settings?.env, ...pre.env } as NodeJS.ProcessEnv
+  const env = { ...process.env, ...state.settings?.env, ...more } as NodeJS.ProcessEnv
   const seen: { at: number; list: Promise<AgentModel[]>; short?: boolean } = { at: Date.now(), list: Promise.resolve([]) }
-  seen.list = asked(process.env.SHELL || '/bin/sh', ['-lc', pre.cmd], env, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: ACP_VERSION, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'laki', version: '1' } } }, { jsonrpc: '2.0', id: 2, method: 'session/new', params: { cwd: homedir(), mcpServers: [] } }], m => (m?.id === 2 ? (m.error ? [] : acpModels(m.result)) : undefined))
+  seen.list = asked(cmd, args, env, [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: ACP_VERSION, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'laki', version: '1' } } }, { jsonrpc: '2.0', id: 2, method: 'session/new', params: { cwd: homedir(), mcpServers: [] } }], m => (m?.id === 2 ? (m.error ? [] : acpModels(m.result)) : undefined))
     .then(l => ((seen.short = !l.length) && (seen.at = Date.now()), l))
     .catch(e => ((seen.short = true), (seen.at = Date.now()), Promise.reject(e)))
   modelsSeen.set(key, seen)

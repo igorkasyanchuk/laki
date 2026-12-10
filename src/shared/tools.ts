@@ -36,6 +36,10 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
 }
+// the tools an agent that loads MCP tools lazily (agy) gets up front: tools/list's _meta "antigravity/alwaysLoad" (laki
+// mcp); the rest it finds and calls by agy's call_mcp_tool (daemon/aiAcp.ts). Their schemas stay under 24 KB together
+// (test/cli-more.test.ts): each one here is context in every turn
+export const ALWAYS_LOAD = new Set([...GROUPS.core.tools, 'laki_new_tab', 'laki_stop', 'laki_find', 'laki_project', ...GROUPS.bot.tools])
 // a bot's chat's only (its group), and Laki AI's (a bot's too): laki mcp and ai.ts list them there alone
 export const botOnly = (name: string) => GROUPS.bot.tools.includes(name)
 export const aiOnly = (name: string) => name === 'laki_pr_merge' || name === 'laki_ship' || name === 'laki_relay'

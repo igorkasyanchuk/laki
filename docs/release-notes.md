@@ -14,6 +14,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Ship: the secret check reads the branch's own commits too (a key added, then taken out, is still in its history), names a text file too big to read, and commits exactly what it checked, even while the agent keeps working
 - Keys still in a plain file (from before the Keychain, or one it refused) move into it as Laki starts; one that can't shows in Settings › Security with Try again, and in laki doctor
 - Backups carry your bots (their chats, Activity and artifacts), never their vault's secrets: those stay on this Mac, by name in the backup
+- Laki AI and bots on Antigravity get Laki's key tools up front (the rest as they need them), and the Model field lists what agy, Grok and OpenCode have: type a name (Neon) and it takes the id
 
 ## 0.90.0 · Dec 10, 2026
 

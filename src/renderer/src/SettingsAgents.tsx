@@ -1,7 +1,7 @@
 // Settings' agent sections: AI (Laki AI's backend, model, key, spending), Voice, the agent skill, and each agent's
 // accounts in Agents & profiles. Settings.tsx re-exports it.
-import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AiSettings, type AiTotals, type Doctor, EFFORTS, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
-import { useEffect, useRef, useState } from 'react'
+import { accountMark, AI_CLIS, type AiBackendRow, TAB_COLORS, type TgAi, type Account, type AccountAgent, type AccountView, type Agent, type AgentCli, type AgentContext, AGENT_NAMES, skillNotes, type AgentUsage, AI_CONTEXT_MAX, MEMORY_HOW, AI_MODEL, AI_STEPS, type AiBackend, type AgentModel, modelOf, type AiSettings, type AiTotals, type Doctor, EFFORTS, HOME_ACCOUNT, IMAGE_DAYS, type Preset, VOICE_MODEL, type VoiceModel, type VoiceSettings } from '../../shared/types'
+import { useEffect, useId, useRef, useState } from 'react'
 import { heardText, micTest, TEST_MS, useLevel } from './voice'
 import { SILENCES } from '../../shared/talk'
 import { older, TESTED } from '../../shared/agentTested'
@@ -35,6 +35,57 @@ const TG = { yes: 'answers from Telegram', full: 'from Telegram only with Full a
 const rowSays = (r: AiBackendRow) => `${r.ready ? 'Ready' : r.why}; ${PAID[r.pays]}; ${TG[r.telegram]}.`
 // a backend and profile picked from aiBackends' rows (Settings › AI › Runs with, a bot's): the API ones, then each agent's
 // CLI and profiles; one not ready stays listed, greyed with why. inherit: a first row for none (a bot's: as Settings › AI)
+export { modelOf }
+// a model field (Laki AI's, a bot's): the models its agent says it has (agentModels: claude, codex, agy, grok, opencode;
+// a profile's by its account and env) in a datalist, each name beside its id; a name typed (case aside, or words of one:
+// Neon) is swapped for its id as the field is left; one it doesn't list is kept as typed, said so. None said (OpenRouter,
+// an endpoint, not installed, signed out): as typed, never in the way
+export function useModels(agent?: string, preset?: string) {
+  const [said, setSaid] = useState<AgentModel[]>()
+  useEffect(() => {
+    setSaid(undefined)
+    if (!agent || agent === 'openrouter' || agent === 'endpoint') return
+    let on = true
+    void api.call<AgentModel[]>('agentModels', { agent, preset }).then(
+      l => on && setSaid(l),
+      () => on && setSaid([]),
+    )
+    return () => void (on = false)
+  }, [agent, preset])
+  return said
+}
+export function ModelInput({ said, value, placeholder, onSave }: { said?: AgentModel[]; value?: string; placeholder: string; onSave: (model: string) => void }) {
+  const list = useId()
+  const [v, setV] = useState(value ?? '')
+  useEffect(() => setV(value ?? ''), [value])
+  const t = v.trim()
+  const m = modelOf(said, t)
+  return (
+    <>
+      <input
+        className="mono"
+        value={v}
+        list={list}
+        placeholder={placeholder}
+        aria-label="Model"
+        spellCheck={false}
+        onChange={e => setV(e.target.value)}
+        onBlur={() => {
+          const next = m?.id ?? t
+          setV(next)
+          if (next !== (value ?? '')) onSave(next)
+        }}
+      />
+      <datalist id={list}>
+        {(said ?? []).map(x => (
+          <option key={x.id} value={x.id} label={x.name !== x.id ? x.name : undefined} />
+        ))}
+      </datalist>
+      {t && said?.length ? m ? m.id !== t && <span className="muted small">{`${m.name} (${m.id})`}</span> : <span className="warn small">{`Not one it lists, kept as typed. It has: ${said.slice(0, 8).map(x => x.id).join(', ')}${said.length > 8 ? '…' : ''}`}</span> : null}
+    </>
+  )
+}
+
 export function BackendPick({ value, onPick, inherit, label = 'Backend' }: { value: { backend?: AiBackend; preset?: string }; onPick: (v: { backend?: AiBackend; preset?: string }) => void; inherit?: string; label?: string }) {
   const [rows, setRows] = useState<AiBackendRow[]>([])
   useEffect(() => void api.call('aiBackends').then(setRows, () => setRows([])), [])
@@ -615,6 +666,9 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
   const backend = ai.backend ?? 'openrouter'
   const preset = presets.find(p => p.name === ai.preset && p.agent === backend)
   const cli = AI_CLIS.includes(backend)
+  const said = useModels(backend, preset?.name)
+  // the model's own efforts (its typed one, else the profile's, else its default), else the agent's; none: no menu
+  const efforts = (backend === 'openrouter' || backend === 'endpoint' ? undefined : ((m => m?.efforts)(modelOf(said, ai.models?.[backend] ?? preset?.model ?? '') ?? said?.find(x => x.def)) ?? EFFORTS[backend as keyof typeof EFFORTS])) ?? []
   const sum = (k: 'today' | 'month', label: string) => (
     <div>
       <b>{money(st?.totals[k].cost ?? 0)}</b>
@@ -682,12 +736,11 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
         </label>
         {backend !== 'endpoint' && <label>
           Model
-          <input
-            className="mono"
-            value={ai.models?.[backend] ?? ''}
+          <ModelInput
+            said={said}
+            value={ai.models?.[backend]}
             placeholder={preset?.model ? `the profile's: ${preset.model}` : backend === 'openrouter' ? AI_MODEL : (MODEL_HINT[backend] ?? 'its default')}
-            spellCheck={false}
-            onChange={e => onChange({ ...ai, models: { ...ai.models, [backend]: e.target.value.trim() || undefined } })}
+            onSave={v => onChange({ ...ai, models: { ...ai.models, [backend]: v || undefined } })}
           />
         </label>}
         {backend !== 'endpoint' && <label>
@@ -701,12 +754,12 @@ export function AiSection({ tgAi, onTgAi, api, ai, glow, onGlow, next, onNext, p
           />
           <Says title="Fast model" hint="For the quick helpers: Explain, Improve prompt, Read out and Prompt blame. Empty: Model" />
         </label>}
-        {(backend === 'claude' || backend === 'codex' || backend === 'gemini') && (
+        {efforts.length > 0 && (
           <label>
             Effort
             <select value={ai.efforts?.[backend] ?? ''} onChange={e => onChange({ ...ai, efforts: { ...ai.efforts, [backend]: e.target.value || undefined } })}>
               <option value="">{preset?.effort ? `The profile's (${preset.effort})` : 'Its default'}</option>
-              {(EFFORTS[backend] ?? []).map(x => (
+              {efforts.map(x => (
                 <option key={x} value={x}>
                   {x}
                 </option>

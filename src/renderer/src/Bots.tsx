@@ -10,7 +10,7 @@ import type { AiMsg, BotAct, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
-import { BackendPick } from './SettingsAgents'
+import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
 import { MemoryList } from './Project'
 import { BotArtifacts, BotCost, BotFolders, BotPermissions, BotRoutines, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
@@ -413,7 +413,8 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
   const set = (o: object) => (setErr(''), api.call('botSet', { id: b.id, ...o }).catch(fail(setErr)))
   const blur = (k: string, was: unknown) => (e: { currentTarget: { value: string } }) => e.currentTarget.value.trim() !== String(was ?? '') && void set({ [k]: e.currentTarget.value })
   const backend = b.backend ?? view.settings.ai?.backend ?? 'openrouter'
-  const efforts = backend === 'claude' || backend === 'codex' || backend === 'gemini' ? EFFORTS[backend] : undefined
+  const said = useModels(backend, b.preset)
+  const efforts = (m => m?.efforts ?? EFFORTS[backend as keyof typeof EFFORTS])(modelOf(said, b.model ?? '') ?? said?.find(x => x.def)) // the model's own (ModelInput), else the agent's
   const projects = view.projects.filter(p => !p.kind)
   const mine = b.projects ?? []
   const tasks = (view.schedules ?? []).filter(s => s.askBot === b.id && !s.archived)
@@ -518,8 +519,8 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             <span>Runs with</span>
             <div className="bot-runs">
               <BackendPick label="" value={{ backend: b.backend, preset: b.preset }} inherit={`As Settings › AI (${view.settings.ai?.preset ?? BACKENDS[view.settings.ai?.backend ?? 'openrouter']})`} onPick={v => void set({ backend: v.backend ?? null, preset: v.preset ?? null, effort: null })} />
-              <input className="mono" defaultValue={b.model ?? ''} placeholder="its model (its profile's, else Settings › AI's)" aria-label="Model" onBlur={blur('model', b.model)} />
-              {efforts && (
+              <ModelInput said={said} value={b.model} placeholder="its model (its profile's, else Settings › AI's)" onSave={model => void set({ model })} />
+              {!!efforts?.length && (
                 <select value={b.effort ?? ''} onChange={e => void set({ effort: e.target.value || null })} aria-label="Effort">
                   <option value="">effort: Settings › AI's</option>
                   {efforts.map(x => (

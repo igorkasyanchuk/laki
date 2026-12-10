@@ -7,7 +7,8 @@
 // with a model; session/load replays its chat (gone-…: not found); a prompt answers "answer: <text>", and with "laki" in
 // it calls laki_state through that server (asking a permission for it first) when it says "call laki", asks a permission
 // for a shell command of its own (picked: said) at "own tool", waits for session/cancel at "wait for it"; its result
-// carries usage. $FAKE_ACP_AUTH:
+// carries usage; as agy ($FAKE_ACP_AGY), laki_state is a lazy tool's call: call_mcp_tool's shape (kind execute,
+// rawInput { Arguments, ServerName, ToolName }), as agy 1.5.28 sends one. $FAKE_ACP_AUTH:
 // session/new fails as signed out (auth_required)
 const fs = require('fs')
 const log = m => fs.appendFileSync(process.env.FAKE_ACP_LOG || '/dev/null', JSON.stringify(m) + '\n')
@@ -32,8 +33,9 @@ async function aiTurn(m) {
   update(sid, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `answer: ${text}${pics ? ` (${pics} images)` : ''}` } })
   if (/wait for it/.test(text)) return void (waiting = m.id)
   if (/call laki/.test(text) && laki) {
-    update(sid, { sessionUpdate: 'tool_call', toolCallId: 't2', title: 'laki_laki_state', kind: 'other', status: 'pending', rawInput: {} })
-    const r = await new Promise(ok => ask(sid, { toolCallId: 't2', title: 'laki_laki_state', kind: 'other', rawInput: {} }, ok))
+    const tc = process.env.FAKE_ACP_AGY ? { toolCallId: 't2', title: 'MCP Tool laki_state', kind: 'execute', rawInput: { Arguments: {}, ServerName: 'laki', ToolName: 'laki_state' } } : { toolCallId: 't2', title: 'laki_laki_state', kind: 'other', rawInput: {} }
+    update(sid, { sessionUpdate: 'tool_call', status: 'pending', ...tc })
+    const r = await new Promise(ok => ask(sid, tc, ok))
     const env = Object.fromEntries((laki.env ?? []).map(e => [e.name, e.value]))
     const state = said(r) === 'allow-once' ? await require('./mcp.cjs')({ command: laki.command, args: laki.args, env }, 'laki_state', {}) : 'refused'
     update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 't2', status: 'completed' })
@@ -63,6 +65,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', line =>
     }
     return out({ id: m.id, result: { sessionId: 'sess-acp-1', ...(ai && models) } })
   }
+  if (m.method === 'session/set_config_option' && m.params.configId === 'model' && !models.configOptions[0].options.some(o => o.value === m.params.value)) return out({ id: m.id, error: { code: -32602, message: `no model ${m.params.value}` } })
   if (m.method === 'session/set_config_option') return out({ id: m.id, result: models })
   if (m.method === 'session/prompt' && ai) return void aiTurn(m)
   if (m.method === 'session/prompt') {

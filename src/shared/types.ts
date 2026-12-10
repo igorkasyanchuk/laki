@@ -22,6 +22,15 @@ export const agentBin = (a: Agent) => (a === 'gemini' ? 'agy' : a) // its comman
 export const EFFORTS: Partial<Record<Agent, string[]>> = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high', 'xhigh'], gemini: ['low', 'medium', 'high', 'xhigh', 'max'], pi: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'] }
 // a model an agent says it has (accounts.ts agentModels): its id for --model, its name and words, its efforts
 export type AgentModel = { id: string; name: string; sub?: string; efforts?: string[]; def?: boolean }
+// a model typed into a model field (SettingsAgents' ModelInput): by its id, its name, else the first whose name has the
+// words typed (Neon: Gemini 4 Neon), case aside; none: not one it lists
+const modelWords = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9.]+/g, ' ').trim()} `
+export function modelOf(said: AgentModel[] | undefined, typed: string): AgentModel | undefined {
+  const t = typed.trim().toLowerCase()
+  if (!t || !said) return undefined
+  const w = modelWords(t)
+  return said.find(m => m.id.toLowerCase() === t) ?? said.find(m => m.name.toLowerCase() === t) ?? (w.trim() ? said.find(m => modelWords(m.name).includes(w)) : undefined)
+}
 export const MODELS: Partial<Record<Agent, string[]>> = { claude: ['fable', 'opus', 'sonnet', 'haiku'] }
 // how freely an agent acts (unset: its own default, which asks): claude's --permission-mode; codex's sandbox and
 // approvals, agy's --mode in the same spirit. Each with what the new-workspace page says of it
@@ -2008,7 +2017,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 317
+export const API = 318
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined
