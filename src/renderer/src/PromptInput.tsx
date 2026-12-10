@@ -5,7 +5,7 @@
 // tools (the caller's pickers) on the right. App.tsx passes in how the daemon saves an image and how dictation starts.
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { type ImproveAt, useImprove } from './Improve'
-import { type ActionFile, type ArtPick, FILE_MAX, type Template, templatesFor, type View } from '../../shared/types'
+import { type ActionFile, type ArtPick, FILE_MAX, stripHidden, type Template, templatesFor, type View } from '../../shared/types'
 import { ArtPicker } from './ArtPick'
 import { sendIs } from '../../shared/keys'
 import { maskSecrets } from '../../shared/secrets'
@@ -357,10 +357,9 @@ export function PromptInput(p: {
   }
   const paste = (e: ClipboardEvent) => {
     if (take(filesOf(e.clipboardData.items))) return e.preventDefault()
-    const t = e.clipboardData.getData('text/plain')
-    if (!p.saveFile || !longPaste(t)) return // text pastes as usual
-    e.preventDefault()
-    void pasteKeep(t)
+    const { text: t, removed } = hidden.clean(e.clipboardData.getData('text/plain'))
+    if (p.saveFile && longPaste(t)) return e.preventDefault(), void pasteKeep(t)
+    if (removed) e.preventDefault(), document.execCommand('insertText', false, t) // as typed: the box's own undo has it
   }
   // #10: a long paste kept as a file, a chip after the others (was: the one it replaces, edited)
   const pasteKeep = async (t: string, was?: Img) => {
@@ -374,6 +373,7 @@ export function PromptInput(p: {
     }
     p.onBusy?.(--saving.current > 0)
   }
+  const hidden = useHiddenPaste(box, p.value, (was, now) => (i => i && void pasteKeep(was, i))(p.images.find(i => i.text === now)))
   const pasteOpen = (i: Img) => void askText('Pasted text', { multi: true, value: i.text, ok: 'Save' }).then(t => t !== null && t !== i.text && (t.trim() ? pasteKeep(t, i) : p.onImages(x => x.filter(y => y !== i))))
   // handled here: the default prevented tells the window's own drop (folders become projects) to keep out. A folder is
   // its path, typed in at the cursor (quoted), as a terminal's drop: never read
@@ -381,7 +381,9 @@ export function PromptInput(p: {
     const all = Array.from(e.dataTransfer.items).flatMap(i => (f => (f ? [{ f, dir: !!i.webkitGetAsEntry()?.isDirectory }] : []))(i.kind === 'file' ? i.getAsFile() : null))
     const dirs = all.filter(x => x.dir).map(x => x.f)
     if (dirs.length) bridge?.pathOf ? insertText(`${dirs.map(f => pathText(bridge!.pathOf!(f))).join(' ')} `) : setErr(`${dirs[0].name}: a folder; drop the files in it`)
-    if (take(all.filter(x => !x.dir).map(x => x.f)) || dirs.length) e.preventDefault()
+    if (take(all.filter(x => !x.dir).map(x => x.f)) || dirs.length) return e.preventDefault()
+    const dropped = hidden.clean(e.dataTransfer.getData('text/plain')) // text dragged in: its hidden characters go too
+    if (dropped.removed) e.preventDefault(), box.current?.focus(), document.execCommand('insertText', false, dropped.text)
   }
   const mic = (cloud || p.dictate) && (
     <span className="mic-split">
@@ -431,6 +433,7 @@ export function PromptInput(p: {
   )
   return (
     <div className="prompt-input" onDragOver={e => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={drop}>
+      {hidden.line}
       <textarea
         ref={box}
         rows={p.rows ?? 4}
@@ -609,4 +612,39 @@ function VoiceHistory({ list }: { list: string[] }) {
       ))}
     </div>
   )
+}
+
+// #6: a paste's hidden characters (stripHidden: tag characters, zero-width ones, direction marks) gone, and a line over
+// the box says how many; Keep them puts that paste back as it was (in the box, else chip(was, now): a long paste's chip).
+// Gone once the box is empty (sent)
+export function useHiddenPaste(box: RefObject<HTMLTextAreaElement | null>, value: string, chip?: (was: string, now: string) => void) {
+  const [hid, setHid] = useState<{ n: number; was: string; now: string } | null>(null)
+  useEffect(() => void (!value && setHid(null)), [value])
+  const clean = (t: string) => {
+    const c = stripHidden(t)
+    setHid(c.removed ? { n: c.removed, was: t, now: c.text } : null)
+    return c
+  }
+  const keepThem = () => {
+    const el = box.current
+    const at = hid && el ? el.value.lastIndexOf(hid.now) : -1
+    if (hid && el && at >= 0 && hid.now) el.focus(), el.setSelectionRange(at, at + hid.now.length), document.execCommand('insertText', false, hid.was)
+    else if (hid) chip?.(hid.was, hid.now)
+    setHid(null)
+  }
+  const line = hid && (
+    <div className="paste-hidden" role="status">
+      <Icon name="shield" size={12} />
+      <span>
+        {hid.n} hidden character{hid.n === 1 ? '' : 's'} removed: they can carry instructions you can't see
+      </span>
+      <button type="button" className="link" onClick={keepThem}>
+        Keep them
+      </button>
+      <button type="button" className="link muted" aria-label="Dismiss" onClick={() => setHid(null)}>
+        ✕
+      </button>
+    </div>
+  )
+  return { clean, line }
 }

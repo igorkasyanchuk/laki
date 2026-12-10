@@ -2538,6 +2538,12 @@ readable, and a click on the chip's name shows it to read or edit (emptied, it g
 goes in where you pasted. ⇧⌘V (Edit › Paste and Match Style) pastes it as text, as before; a paste with a secret in it
 stays text too, so its line can pass it as a secret.
 
+Text pasted or dropped into a prompt box (or the Reader's) loses its hidden characters: Unicode tag characters,
+zero-width spaces and direction marks, which can carry instructions you can't see. A line over the box says how many
+went (*29 hidden characters removed*); *Keep them* puts the paste back as it was. What the text needs stays: a joiner
+inside an emoji or between Persian or Indic letters, a flag's own characters. Text dropped on a workspace row or the
+island, and `laki send` from another agent, are cleaned the same way.
+
 While Claude Code compacts a long chat, its tab and row say *Compacting…*.
 
 **Subagents and background tasks**: while a Claude Code chat has subagents at work or commands left running in the

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Text pasted or dropped into a prompt box loses its hidden characters (they can carry instructions you can't see), and the box says how many; Keep them puts them back. `laki send` from another agent is cleaned too
 - Bots: Settings is a tab of its own (out of ⋯), and the rail's Bots opens on the bot you had last
 - Bots ship, merge green PRs and archive on their own, from a routine or a check-in too; Settings › General › Never ask me (or "never ask me" in its chat) stops a bot asking at all: it decides by its instructions and memory
 - Bots: the list beside a bot's chat resizes: drag its edge (double-click: back to its width; ← → when focused); kept

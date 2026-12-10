@@ -18,7 +18,7 @@ import type { SpeechLine } from '../../shared/speech'
 import { spokenMode } from '../../shared/ask'
 import { AI_TO, CONVO_IDLE_MS, convoEnd, endpoint, type Ep, NOTE_TO, TODO_TO, type Route, routeOf, spokenAnswer, type RouteTab, type TalkFlow, talkDefault, talkingOver, talkName, talkNext, talkTime, VOICE_MAX_MS, VOICE_SHORT_MS, FLAT, levelOf, QUIET_MS, quietSay } from '../../shared/talk'
 import { personalOutput } from '../../shared/speak'
-import { HIDDEN, voiceFix } from '../../shared/types'
+import { HIDDEN, stripHidden, voiceFix } from '../../shared/types'
 import { outputLabel, utter, watchOutput } from './say'
 import { recordMic, wavB64 } from './voiceRec'
 import { earcon } from './earcon'
@@ -358,7 +358,7 @@ else {
         if (r?.path) paths.push(r.path)
       }
     }
-    const text = paths.length ? '' : (e.dataTransfer.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#')) ?? '') || e.dataTransfer.getData('text/plain')
+    const text = stripHidden(paths.length ? '' : (e.dataTransfer.getData('text/uri-list').split('\n').find(l => l && !l.startsWith('#')) ?? '') || e.dataTransfer.getData('text/plain')).text // #6: its hidden characters gone
     if (paths.length || text.trim()) bridge?.drop(t.dataset.tab ?? '+', { ...(text.trim() && { text }), paths })
   }
   // hidden (Laki in front): the circle under the mouse then isn't under it as it comes back

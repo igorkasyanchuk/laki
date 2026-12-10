@@ -1,7 +1,7 @@
 import type { Call, Method, ParamsOf } from '../../shared/api'
 import { unloadStep } from '../../shared/browserBudget'
 import { type CSSProperties, type Dispatch, lazy, type SetStateAction, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { earconsOn, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
+import { earconsOn, stripHidden, voiceRecords, type AchievementsKept, type Agent, type ArtPick, AGENT_NAMES, aiOn, botsOn, flowsOn as flowsOnIn, HOME_ACCOUNT, isAccountAgent, type Project, recorded, rowsOf, type Sep, specsOn as specsOnIn, type Stat, type StudioChat, type TabView, type TurnKept, veiled, type View, type WidgetView, type WorkspaceView, type WsSort } from '../../shared/types'
 import { ruleFrom } from '../../shared/ask'
 import { stamp } from '../../shared/when'
 import { newsSince, type UpdateState } from '../../shared/update'
@@ -1051,7 +1051,7 @@ export function App() {
         toast(`${f.name}: ${(e as Error).message}, not sent`)
       }
     }
-    let msg = withPaths(text, paths)
+    let msg = withPaths((c => (c.removed && toast(`${c.removed} hidden characters removed from the dropped text`), c.text))(stripHidden(text)), paths) // #6
     if (!msg.trim()) return
     const agent = dropAgent(w)
     const names = files.map(x => x.f?.name).filter(Boolean).join(', ') || clip(text, 40)

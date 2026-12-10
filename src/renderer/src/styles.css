@@ -1558,6 +1558,7 @@ html[data-motion='none'] .lift { transform: none; }
 .prompt-tools { display: flex; align-items: center; gap: var(--sp-2); }
 /* a pasted secret's line (secretHint.tsx): its kind, the value masked, Send as it is, Pass as a secret */
 .secret-hint { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); color: var(--waiting); }
+.paste-hidden { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); font-size: var(--fs-1); color: var(--waiting); } /* #6: hidden characters removed from a paste (PromptInput useHiddenPaste) */
 .secret-hint code { color: var(--fg); }
 .secret-hint.armed { color: var(--error); }
 .secret-hint-what { min-width: 0; }

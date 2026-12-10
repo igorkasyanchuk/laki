@@ -18,7 +18,7 @@ import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { uiBehave, WIDGET_CSS } from '../../shared/widget'
 import { isElement, uiCheck, uiHtml } from '../../shared/widgetUi'
-import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, useComplete, usePromptHistory } from './PromptInput'
+import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, useComplete, useHiddenPaste, usePromptHistory } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
 import { OpinionButton } from './Opinion'
@@ -153,6 +153,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   const v = useRef<number>(undefined)
   const scroll = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const hidden = useHiddenPaste(box, text) // #6: a paste's hidden characters
   const [histMenu, history] = usePromptHistory(box, setText) // ↑ in the empty box: your prompts
   const at = useComplete(box, api.mentions && { key: tab.id, mentions: () => api.mentions!(tab) }, setText) // @ a workspace or project
   // the mic, as the prompt box's (PromptInput): Voice's cloud records into this box (a click starts, the next writes it
@@ -564,6 +565,7 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
             )}
           </div>
         )}
+        {hidden.line}
         <form className="rd-box capsule" data-run={running ? '' : undefined} ref={fabOver} onSubmit={e => (e.preventDefault(), send())}>
           {tab.mode && (
             <button type="button" className={`rd-chip rd-mode${tab.mode === 'bypassPermissions' ? ' danger' : ''}`} data-tip={tab.modeUnknown ? `Claude's footer isn't on screen (a menu, a transcript view or a narrow pane hides it). Last seen: ${modeLabel(tab.mode)}` : 'Its permission mode: change it without restarting'} onClick={e => openMenu(e, modeItems(tab, m => api.setMode(tab.id, m).catch(() => {})))}>
@@ -589,8 +591,8 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
             onBlur={at.blur} {...at.aria}
             onPaste={e => {
               // #10: a long paste kept as a file (as a prompt box's chip), its path in at the caret; ⇧⌘V: as text
-              const t = e.clipboardData.getData('text/plain')
-              if (!longPaste(t)) return
+              const { text: t, removed } = hidden.clean(e.clipboardData.getData('text/plain'))
+              if (!longPaste(t)) return void (removed && (e.preventDefault(), document.execCommand('insertText', false, t))) // as typed: its undo has it
               e.preventDefault()
               const el = e.currentTarget
               const [a, b, was] = [el.selectionStart, el.selectionEnd, el.value]
