@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- `laki screen <ws> --reply` (and laki_screen's reply): an agent's whole last answer from its chat, however long, where a TUI's screen (Grok, Antigravity) shows only its end
 - Laki AI and bots run on Grok, Antigravity and OpenCode too, on your plan through their own CLIs, each with Laki's tools; a bot can run as any of your profiles, its account its own [Try it](laki://settings/ai?spot=Backends)
 - Bots (Labs) read like workspaces: rows with a status mark and the time, groups that fold, Pin to the top and to the rail, a Memory tab, Instructions (its rules), and its settings tidy behind ⋯
 - Bots (Labs): what each one costs in Usage and its Limits (its asks and its workspaces'), its Spend a day over both, and a vault of tokens no AI sees, used only in requests Laki makes to the sites you list; `laki bot`

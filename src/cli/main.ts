@@ -1201,7 +1201,9 @@ async function main() {
         const text = op === 'shot' ? r.path : op === 'windows' ? (r as { id: number; app: string; title: string }[]).map(w => `${w.app}${w.title ? `  ${w.title}` : ''}`).join('\n') : op === 'describe' ? JSON.stringify(r, null, 2) : 'ok'
         return out(r, text)
       }
-      const text = await rpc('screen', { target: rest[0], lines: Number(flags.lines) || 30 }, 150000)
+      // --reply: the agent's whole last answer from its chat, not cut to its screen (an alternate-screen TUI's)
+      if (flags.reply) return (r => out(r, r.text))(await rpc<{ text: string; source: string }>('screen', { target: rest[0], lines: Number(flags.lines) || 30, reply: true }, 150000))
+      const text = await rpc<string>('screen', { target: rest[0], lines: Number(flags.lines) || 30 }, 150000)
       return out(text, text)
     }
     case 'diff': {

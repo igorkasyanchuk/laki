@@ -3857,6 +3857,7 @@ laki secret "QA sign-in" --field email:plain --field password   # several on one
 laki alert "Ship it?" --choice Ship --choice Wait       # an important card on your screen; prints your pick
 laki notice "fix-login is ready" --to fix-login         # a card in Laki's window, on any page; Open goes to fix-login
 laki screen fix-the-login/claude
+laki screen fix-the-login --reply                       # its agent's whole last answer, from its chat (a TUI's screen cuts a long one)
 laki split [fix-the-login] --dry   # (in a Laki tab: its own workspace) a plan to split its diff into a stack of small ones: up to 5 layers by imports (each builds on the ones before), docs and config first, tests last, none under 40 changed lines; nothing is changed
 laki split [fix-the-login] --apply # makes it: a stacked workspace per layer (no agent, setup skipped), each branch one commit on the one below, the last one the same as its HEAD (checked first); it must be committed; asks unless --yes; Ship opens each one's PR on the one below
 laki diff fix-the-login [--uncommitted] | run fix-the-login | ship fix-the-login -m "Fix redirect"
