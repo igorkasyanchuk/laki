@@ -435,7 +435,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       const repo = (await rpc<View>('state')).projects.find(p => p.id === ws.dark.project)!.path
       const r = spawnSync('git', ['-C', repo, '-c', 'user.name=Laki', '-c', 'user.email=smoke@example.invalid', 'commit', '--allow-empty', '-qm', 'On main meanwhile'], { encoding: 'utf8' })
       if (r.status !== 0) throw new Error(`git commit on main: ${r.stderr}`)
-      await waitFor(async () => (await named('dark-mode')).stat?.behind === 1, 'dark-mode 1 behind main', 60000) // the stat scan's 10 s, every 5th tick idle (a Mac untouched 10 minutes: a release's): in the act, not the check's 8
+      await waitFor(async () => (await named('dark-mode')).stat?.behind === 1, 'dark-mode 1 behind main', 120_000) // the stat scan's 10 s, every 5th tick idle (a Mac untouched 10 minutes: a release's; once past 60 s): in the act, not the check's 8
     }, async () => (await named('dark-mode')).stat?.behind === 1],
     ['ship-update', async () => {
       // the sheet opened again (the bubble steps' tab focus can close the last one meanwhile)
@@ -709,8 +709,8 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     // on the rail; its Memory tab; ⋯ › Settings' tabs
     ['bot-pins', async () => (botAi?.close(), await rpc('botSet', { id: (await rpc<View>('state')).bots![0].id, pinned: true, railPin: true }), await waitFor(() => has('.rail-pin[aria-label^="Reviewer"]'), 'its rail pin')), () => js<boolean>("!!document.querySelector('.bots-pinned .bot-row .glyph') && !document.querySelector('.settings-page[aria-label=\"Bots\"] > .settings-head [aria-label^=\"Close\"]') && document.querySelector('.main')?.dataset.flush === ''")],
     ['bot-memory', () => clickText('.bot-bar [role=tab]', 'Memory'), () => has('.bot-mem-tab .mem-new textarea')],
-    ['bot-settings', async () => (await click('.bot-bar [aria-label^="Settings, group"]')(), await clickText('[role=menu] [role^=menuitem]', 'Settings')), async () => (await hasText('.bot-parts [role=tab]', 'Runs with')) && hasText('.bot-bar button', 'Back to chat')],
-    ['bot-rm', async () => (await click('.bot-bar [aria-label^="Settings, group"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
+    ['bot-settings', () => clickText('.bot-bar [role=tab]', 'Settings'), () => hasText('.bot-parts [role=tab]', 'Runs with')], // a tab of its own
+    ['bot-rm', async () => (await click('.bot-bar [aria-label^="Group, pins"]')(), await clickText('[role=menu] [role^=menuitem]', 'Delete'), await answer('Delete')), async () => !(await rpc<View>('state')).bots?.length],
     ['bots-off', async () => (await click('[data-rail="bots"]')(), await rpc('settingsSet', { bots: false })), async () => !(await has('[data-rail="bots"]')) && !(await has('.bots-page'))],
     // several questions at once on Needs you's card: where you are and the count, Skip (the first passed: 1 skipped,
     // its Change), Change back to it; its tab closed after
