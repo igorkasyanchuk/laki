@@ -31,7 +31,7 @@ import { continueLink, shortcutOf } from '../../shared/pwa'
 import { takeShare } from './pwa'
 import { sayStore } from './announce'
 import { badgeOf, counted, heard, needsTab, waitsElsewhere } from '../../shared/nextStep'
-import { bounceOf, dockProgress, inboxOf, NEEDS, quietSummary, stateOf } from '../../shared/tray'
+import { bounceOf, dockProgress, inboxOf, NEEDS, peekOf, quietSummary, stateOf } from '../../shared/tray'
 import { flushDraft, type ReaderApi, readable } from './Reader'
 import type { Heavy, SpendView } from './Spend'
 import { turnNext } from './Diff'
@@ -710,7 +710,8 @@ export function App() {
     return () => clearTimeout(t)
   }, [resetAt])
   const dockBar = view ? dockProgress(view) : -1 // U15: a Ship or a workflow run at work: the Dock's progress bar
-  const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain')) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
+  const peekHidden = (project: string) => !!view?.settings.recording && !view.projects.some(p => p.id === project && !p.private) // Peek's: none for a private project's in Recording mode (its view drops them already)
+  const inboxItems = view && view.settings.menuBarClick === 'inbox' ? inboxOf(view, id => waits.current.get(id), aiOn(view.settings) && hasCap(view, 'ask.explain'), peekHidden) : undefined // the menu bar's Inbox (tray.ts): a command's ? as the cards' (useDaemon)
   // the Inbox's Today line (costs on, not in Recording mode): its click opens Usage
   const inboxSum = inboxItems && view ? { ...(view.today && view.settings.costs !== false && !view.settings.recording && { today: `Today $${view.today.cost.toFixed(2)}` }), ...(view.dnd && { quiet: view.dnd }) } : undefined // quiet: its Quiet buttons'
   const trayKey = JSON.stringify([trayItems, view?.settings.menuBar, view?.settings.recording, trayInfo && [trayInfo.state, trayInfo.working, trayInfo.blocked], trayQuiet, dockBar, inboxItems, inboxSum])
@@ -858,7 +859,7 @@ export function App() {
   // the island's cards (floaterAt notch) and the reply window: the agent, since when it needs you, its menu, its last
   // answer and how long its turn took (runs: each tab's last turn start, as the view gave it while it ran)
   for (const t of view?.tabs ?? []) if (t.runAt) turnAt.current[t.id] = t.runAt
-  const islandOf = (t: TabView) => ({ agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }) })
+  const islandOf = (t: TabView) => ({ ...(t.done && (p => p && { peek: p })(peekOf(t.last, t.changes, peekHidden(view?.workspaces.find(w => w.id === t.workspace)?.project ?? '')))), agent: t.preset ?? t.name, at: t.needAt, ...(t.status === 'waiting' && t.ask && { ask: t.ask }), ...(t.last && { answer: t.last.slice(0, 2000) }), ...(t.done && t.needAt && turnAt.current[t.id] && { took: t.needAt - turnAt.current[t.id] }) })
   const talkOn = fs?.talkOn === true && fs?.voice?.on !== false && (voiceRecords(fs?.voice) || fs?.voice?.talkEngine === 'mac') // Q2: the talk key: its pill needs the cloud engine, or this Mac's (Laki Speech)
   // Settings' Recent sessions too: the workspaces whose agent worked last, one bubble each, after the ones at work
   // (finished ones you haven't seen first, then by when; one idle longer than floaterRecentHours drops out)

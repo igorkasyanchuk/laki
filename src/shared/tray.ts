@@ -5,6 +5,7 @@ import { askScope, bulkOk, bulkPick, optLabel } from './ask.ts'
 import { counted, heard } from './nextStep.ts'
 import type { Card } from '../main/cards.ts'
 import type { DigestRow, TabView, TurnChanges, View } from './types.ts'
+import { maskSecrets } from './secrets.ts'
 
 export const TRAY_STATES = ['idle', 'working', 'waiting', 'blocked'] as const
 export type TrayState = (typeof TRAY_STATES)[number]
@@ -126,11 +127,11 @@ export function trayBitmap(state: TrayState, o: { quiet?: boolean; drop?: boolea
 // at: the ask's own time (Ask.at): which ask a card is, as a tab asks one after another (an explanation is that ask's)
 // safe: one Allow N safe may answer (shared/ask.ts bulkOk, as Needs you's Allow all: a plain yes … no, nothing risky, no
 // secret or plan, none outside its worktree unless it's sandboxed; with its time, so main knows it's the same ask)
-export type InboxItem = { tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; at?: number; safe?: true }
+export type InboxItem = { peek?: Peek; tab: string; title: string; body: string; kind: 'ask' | 'working' | 'done'; options?: { n: number; label: string; scope?: string }[]; diff?: string; explain?: boolean; at?: number; safe?: true }
 export const INBOX_ASKS = 9
 export const INBOX_WORKING = 3
 export const INBOX_DONE = 3
-export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: string) => string | undefined = () => undefined, explain = false): InboxItem[] {
+export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: string) => string | undefined = () => undefined, explain = false, hidden: (project: string) => boolean = () => false): InboxItem[] {
   const ws = new Map(view.workspaces.map(w => [w.id, w]))
   const tabs = view.tabs.filter(t => t.kind === 'agent' && !t.muted && ws.has(t.workspace) && !ws.get(t.workspace)!.muted && !ws.get(t.workspace)!.archived)
   const title = (t: TabView) => (w => `${w.name || w.id} · ${t.name}`.slice(0, 90))(ws.get(t.workspace)!)
@@ -147,10 +148,32 @@ export function inboxOf(view: Pick<View, 'tabs' | 'workspaces'>, said: (tab: str
     .filter(t => t.done && t.status !== 'running' && t.status !== 'waiting')
     .sort((a, b) => (b.needAt ?? 0) - (a.needAt ?? 0))
     .slice(0, INBOX_DONE)
-    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }) }))
+    .map((t): InboxItem => ({ tab: t.id, title: title(t), body: (t.progress?.note || 'Finished').replace(/\s+/g, ' ').slice(0, 120), kind: 'done', ...(t.changes && t.changes.n > 0 && { diff: changesText(t.changes) }), ...((p => p && { peek: p })(peekOf(t.last, t.changes, hidden(ws.get(t.workspace)!.project)))) }))
   return [...asks, ...working, ...done]
 }
 
+// Peek (the Inbox's finished card, the island's): its last answer in a line, any secret's shape masked, cut to
+// PEEK_MAX, and its turn's PEEK_FILES files with the most lines changed; hidden (Recording mode, a private project's):
+// none. The pages show it as text (textContent), never as HTML
+export const PEEK_MAX = 240
+export const PEEK_FILES = 5
+export type Peek = { summary: string; files: { path: string; add: number; del: number }[] }
+export function peekOf(last: string | undefined, c: TurnChanges | undefined, hidden = false): Peek | undefined {
+  if (hidden) return
+  const t = maskSecrets((last ?? '').replace(/\s+/g, ' ').trim()) // masked whole, then cut: never half a secret left bare
+  const summary = t.length > PEEK_MAX ? `${t.slice(0, PEEK_MAX - 1).trimEnd()}…` : t
+  const files = [...(c?.files ?? [])].sort((a, b) => b.add + b.del - (a.add + a.del)).slice(0, PEEK_FILES).map(f => ({ path: f.path, add: f.add, del: f.del }))
+  return summary || files.length ? { summary, files } : undefined
+}
+// main's check of a page's Peek (inboxCards)
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
+export function peekOk(p: unknown): Peek | undefined {
+  if (!p || typeof p !== 'object') return
+  const o = p as { summary?: unknown; files?: unknown }
+  const files = (Array.isArray(o.files) ? o.files : []).slice(0, PEEK_FILES).flatMap(f => (f && typeof f.path === 'string' ? [{ path: f.path.slice(0, 300), add: num(f.add), del: num(f.del) }] : []))
+  const summary = typeof o.summary === 'string' ? o.summary.slice(0, PEEK_MAX) : ''
+  return summary || files.length ? { summary, files } : undefined
+}
 // a finished turn's files for its Inbox card (above its Reply): a line in all, then one a file, the first 12
 // ponytail: names and counts only (the view has no hunks); a snippet would need the daemon's git diff per turn
 export const changesText = (c: TurnChanges) => {
@@ -166,7 +189,7 @@ export function inboxCards(items: unknown, was: Card[] = []): Card[] {
     if (!i || typeof i !== 'object' || typeof i.tab !== 'string') return []
     const ask = i.kind === 'ask'
     const actions = ask && Array.isArray(i.options) ? i.options.slice(0, 9).filter((o: { n?: unknown; label?: unknown }) => Number.isInteger(o?.n) && typeof o.label === 'string').map((o: { n: number; label: string; scope?: unknown }) => ({ text: o.label.slice(0, 80), n: o.n, label: o.label, ...(typeof o.scope === 'string' && o.scope && { scope: o.scope.slice(0, 600) }) })) : []
-    const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : i.kind === 'done' ? 'ok' : 'info', ...(i.kind === 'done' && { reply: true }), at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...((ask || i.kind === 'done') && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }), ...(ask && Number.isFinite(i.at) && i.safe === true && { safe: true }) }
+    const c: Card = { key: `inbox:${i.tab}`, tab: i.tab.slice(0, 80), ask, tone: ask ? 'ask' : i.kind === 'done' ? 'ok' : 'info', ...(i.kind === 'done' && { reply: true }), ...(i.kind === 'done' && (p => p && { peek: p })(peekOk(i.peek))), at: Date.now(), title: str(i.title, 90), body: str(i.body, 300), actions, ...((ask || i.kind === 'done') && str(i.diff, 4000) && { diff: str(i.diff, 4000) }), ...(ask && i.explain === true && { explain: true }), ...(ask && Number.isFinite(i.at) && { askAt: i.at }), ...(ask && Number.isFinite(i.at) && i.safe === true && { safe: true }) }
     const old = c.explain && c.askAt ? was.find(x => x.key === c.key && x.askAt === c.askAt && x.said) : undefined // the same ask's, a ? under way too: its answer finds it (ask-explain)
     return [old ? { ...c, said: old.said } : c]
   })

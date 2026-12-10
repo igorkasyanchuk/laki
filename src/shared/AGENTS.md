@@ -33,7 +33,7 @@ What this folder's files are. Read the root [AGENTS.md](../../AGENTS.md) first: 
 | `src/shared/artPick.ts` | #3, Comment on an HTML artifact: `ART_PICK`, the picker main.ts' `artifactPage` adds on `?pick=1` (a hover outline; a click numbers a part and posts its selector, markup and words to the viewer), `pickOf` (the viewer's check of that message), `artNotes` (the message for the agent) |
 | `src/shared/caps.ts` | namespaced method names (`RPC_NAMES`: `note.list` → `noteList`, resolved first in main.ts' `call()`; `oldName`), the daemon's `CAPS` (the view's `caps`, `ping { caps: true }`) and `hasCap` (an older daemon by `CAP_SINCE`'s API numbers): `docs/rpc-namespaces.md` |
 | `src/shared/types.ts` | view types shared by daemon, CLI and renderer |
-| `src/shared/tray.ts` | Q8: the menu bar icon's state (`stateOf`: idle, working, waiting, blocked), its tooltip and title, its four template pictures (`trayBitmap`) |
+| `src/shared/tray.ts` | Q8: the menu bar icon's state (`stateOf`: idle, working, waiting, blocked), its tooltip and title, its four template pictures (`trayBitmap`); the Inbox's items (`inboxOf`, `inboxCards`) and a finished one's Peek (`peekOf`, `peekOk`) |
 | `src/shared/loop.ts` | an agent failing the same command: `loopFeed` counts a turn's Bash calls (3 in a row or 5 in a turn, same first 200 characters of error), `loopCmd` normalizes the command |
 | `src/shared/osc52.ts` | OSC 52, a program's copy: `osc52` parses `<targets>;<base64>` into the text for the clipboard, or none (a read, too big, bad base64) |
 | `src/shared/nextStep.ts` | One next step: what a workspace needs from you now, from its tabs, check and PR |

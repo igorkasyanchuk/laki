@@ -11,6 +11,7 @@ import './floater.css'
 import { askScope, optLabel, permVerb } from '../../shared/ask'
 import { dotsText, pinWhat, plainLines, replyOf, tookText, turnRing } from '../../shared/island'
 import type { FlowChip } from '../../shared/island'
+import type { Peek } from '../../shared/tray'
 import type { Ask } from '../../shared/types'
 import { base64, dropText, initials, noteWhole, wavOf } from './text'
 import type { SpeechLine } from '../../shared/speech'
@@ -39,7 +40,7 @@ function scoped(b: HTMLElement, n: number, text: string, agent?: string) {
   b.title = text
   b.setAttribute('aria-label', text)
 }
-export type Float = { started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
+export type Float = { peek?: Peek /* a finished one's (tray.ts peekOf): the island's Peek */; started?: number; usual?: number /* a working one's turn (ms): its ring */; plan?: [number, number] /* its plan's done and total: a ring of its own, over the turn's */; tab: string; name: string; project: string; status: 'running' | 'waiting' | 'idle' | 'done'; color?: string; last?: string; perm?: { tool: string; what: string }; branch?: string; agents?: string; pr?: { state: string; text: string; meta: string }; lines?: string[]; chip?: string /* its diff and its agents' cost: +12 −3 · $0.42 (App.tsx floatChip) */; agent?: string; at?: number; ask?: Ask; answer?: string; took?: number }
 type Colors = Record<string, string>
 type Drop = { text?: string; paths: string[] } // Q9: what was dropped on a bubble: text or a link, files' and pictures' paths
 type Floats = { items: Float[]; colors: Colors; style?: string; still?: boolean; add?: boolean; menu?: 'stack' | 'card'; doneAlert?: boolean; ai?: boolean; at?: 'edge' | 'notch'; flow?: FlowChip }
@@ -608,7 +609,8 @@ function islandPage() {
   }
   const btn = (text: string, cls: string, on: () => void) => Object.assign(el('button', text, cls) as HTMLButtonElement, { onclick: on })
   const say = (to: HTMLElement, text: string) => ((to.textContent = text), to.classList.add('bad'), fit())
-  bridge?.onIsland((c, colors, top) => {
+  const onIsland = (c: IslandCard, colors: Colors, top: number) => {
+    islandDraw = () => onIsland(c, colors, top)
     paint(colors)
     box.classList.toggle('flush', top > 0) // a notch: one shape with the pill, its top clear of the notch
     box.style.setProperty('--top', `${top}px`)
@@ -660,13 +662,31 @@ function islandPage() {
     } else {
       parts.push(head(f, f.took ? `done in ${tookText(f.took)}` : 'done'))
       parts.push(el('div', plainLines(f.answer, 2).join('\n') || 'Finished', 'i-answer'))
+      if (f.peek && peeked.has(f.tab)) parts.push(peekEl(f.peek))
       parts.push(replyBox(f, note, fit, draft))
     }
     const foot = el('div', '', 'i-foot')
-    foot.append(...(f.status === 'done' ? [btn('Review changes', '', () => bridge?.open(f.tab, 'changes'))] : []), btn('Open tab', '', () => bridge?.open(f.tab)), dots)
+    // Peek: its last answer in a line and its top files, in the card (no focus taken); open ones stay open while it shows
+    const peek = f.status === 'done' && f.peek ? [btn(peeked.has(f.tab) ? 'Less' : 'Peek', '', () => (peeked.has(f.tab) ? peeked.delete(f.tab) : peeked.add(f.tab), islandDraw()))] : []
+    foot.append(...peek, ...(f.status === 'done' ? [btn('Review changes', '', () => bridge?.open(f.tab, 'changes'))] : []), btn('Open tab', '', () => bridge?.open(f.tab)), dots)
     box.replaceChildren(...parts, note, foot)
     fit()
-  })
+  }
+  bridge?.onIsland(onIsland)
+}
+// Peek's (the island's finished card): the tabs shown open, and its box: the last answer in a line, then the top files,
+// all as text
+const peeked = new Set<string>()
+let islandDraw = () => {}
+function peekEl(p: Peek) {
+  const box = el('div', '', 'i-peek')
+  if (p.summary) box.append(el('div', p.summary, 'i-peek-said'))
+  for (const f of p.files) {
+    const row = el('div', '', 'i-peek-file')
+    row.append(el('span', f.path, 'i-peek-path'), el('span', `+${f.add}`, 'a'), el('span', `−${f.del}`, 'd'))
+    box.append(row)
+  }
+  return box
 }
 // a command ask's ? (E): Laki AI's words for what it will do (main's island-explain: the daemon's askExplain), under the
 // command, as the ask card's (ask.ts explainEl); kept for that command while its card shows again. It answers nothing

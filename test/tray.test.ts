@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'
-import { bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
+import { PEEK_FILES, PEEK_MAX, peekOf, bounceOf, changesText, dockProgress, hhmm, INBOX_ASKS, INBOX_DONE, INBOX_WORKING, inboxCards, inboxOf, quietChoices, quietLets, quietSummary, stateOf, TRAY_PX, TRAY_STATES, trayBitmap, trayTip, trayTitle } from '../src/shared/tray.ts'
 
 const tab = (o: object) => ({ id: Math.random().toString(36).slice(2), workspace: 'w1', kind: 'agent', status: 'idle', done: false, ...o }) as any
 const view = (tabs: any[], workspaces: any[] = [{ id: 'w1' }]) => ({ tabs, workspaces }) as any
@@ -246,4 +246,29 @@ test("quietUntil: today's time within a day; past it, the day too (laki quiet on
   const now = Date.UTC(2026, 11, 1, 12)
   assert.equal(quietUntil(now + 3600e3, now), `until ${hhmm(now + 3600e3)}`)
   assert.match(quietUntil(now + 7 * 864e5, now), new RegExp(`^until \\S+ ${hhmm(now + 7 * 864e5).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))
+})
+
+test("Peek: the last answer in a line, a secret's shape masked, cut to 240; the top 5 files by lines changed; none for a private project's in Recording mode; main's check keeps it text", () => {
+  const files = [1, 50, 3, 40, 2, 30, 9].map((n, i) => ({ path: `src/f${i}.ts`, status: 'M', add: n, del: 1 }))
+  const c = { at: 1, add: 135, del: 7, n: 7, files } as any
+  const long = `Done.\n\n<script>alert(1)</script> key sk-ant-api03-${'a'.repeat(40)} ${'word '.repeat(80)}`
+  const p = peekOf(long, c)!
+  assert.equal(p.summary.length, PEEK_MAX)
+  assert.ok(p.summary.endsWith('…') && !p.summary.includes('\n'))
+  assert.ok(p.summary.includes('<script>alert(1)</script>'), 'as written: the pages show it by textContent, never as HTML')
+  assert.ok(!p.summary.includes('a'.repeat(40)), 'the key masked')
+  assert.deepEqual(p.files.map(f => f.path), ['src/f1.ts', 'src/f3.ts', 'src/f5.ts', 'src/f6.ts', 'src/f2.ts'])
+  assert.equal(p.files.length, PEEK_FILES)
+  assert.equal(peekOf('short', undefined)!.summary, 'short')
+  assert.equal(peekOf(long, c, true), undefined, 'hidden: nothing of it')
+  assert.equal(peekOf('', undefined), undefined)
+  // inboxOf: a finished one's Peek, none for a hidden project's
+  const view = { workspaces: [{ id: 'w1', project: 'p1', name: 'one' }, { id: 'w2', project: 'secret', name: 'two' }], tabs: [{ id: 't1', workspace: 'w1', kind: 'agent', name: 'claude', status: 'idle', done: true, needAt: 2, last: 'Fixed it', changes: c }, { id: 't2', workspace: 'w2', kind: 'agent', name: 'claude', status: 'idle', done: true, needAt: 1, last: 'Private words', changes: c }] } as any
+  const items = inboxOf(view, undefined, false, p => p === 'secret')
+  assert.equal(items.find(i => i.tab === 't1')!.peek!.summary, 'Fixed it')
+  assert.equal(items.find(i => i.tab === 't2')!.peek, undefined)
+  // main's check: a page's peek cut and typed, junk dropped
+  const [card] = inboxCards([{ tab: 't1', kind: 'done', title: 'x', body: 'y', peek: { summary: 'z'.repeat(999), files: [{ path: 'a', add: -3, del: 'x' }, null, { path: 7 }] } }])
+  assert.deepEqual(card.peek, { summary: 'z'.repeat(PEEK_MAX), files: [{ path: 'a', add: 0, del: 0 }] })
+  assert.equal(inboxCards([{ tab: 't1', kind: 'ask', title: 'x', body: 'y', peek: { summary: 'z' } }])[0].peek, undefined, "an ask's: none")
 })

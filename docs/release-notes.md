@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Peek on a finished agent's card in the menu bar's Inbox and the island: its last answer and the files it changed most, without leaving the app you're in
 - Hold Fn to talk ends cleanly when a menu opens or the window hides, instead of recording on; Follow active display looks at the pointer less often while it's still or the Mac is idle
 - A project's Settings › Skills: the skills its new workspaces start without, or all the ones unused in 30 days at a click; a `.laki.json` can set them too (`skills.deny`, `skills.allow`)
 - `laki screen <ws> --reply` (and laki_screen's reply): an agent's whole last answer from its chat, however long, where a TUI's screen (Grok, Antigravity) shows only its end
