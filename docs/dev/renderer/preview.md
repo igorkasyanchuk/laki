@@ -99,7 +99,8 @@ the input then holds (`BrowseDid.uploaded`). The page sees real `input` and `cha
 #1 Live view: the renderer sends `live` with each op it forwards (`settings.agentLive`, on unless false); after an op
 (not tabs, console or network) main's `frame` blurs password and card fields with a style of its own (`MASK`, removed
 after), captures the page, and sends a 640px JPEG on `agent-frame` with the op's line (a fill's text left out), its
-URL, and whether it failed. AgentLive.tsx keeps the last 40 per workspace in memory (a run after 10 quiet minutes
+URL, and whether it failed. The frame runs in the window's op queue, so the next op never sees the mask, held to 3 s
+(a page stuck on an alert doesn't hold up the next op). AgentLive.tsx keeps the last 40 per workspace in memory (a run after 10 quiet minutes
 starts afresh) and draws the card in `.term-wrap`'s corner. `agent-hold` (Take over) sets `AgentWin.held`, shows the
 window and refuses ops (*the user has the page*) until Give back, or the window's close, which hides it instead and
-says `held: false`.
+says `held: false`; while held the 10-minute idle never closes the window under you.
