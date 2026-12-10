@@ -55,7 +55,7 @@ test('briefs in the daemon: in the storage folder, a name of its own, files kept
   assert.ok(!existsSync(b.path))
   // the workspace removed: its briefs go with its storage folder
   await rig.rpc('wsRm', { id: w.id, dropArtifacts: true })
-  assert.ok(!existsSync(a.path))
+  await until(() => !existsSync(a.path), 'its briefs gone') // rmStorage's rm is async: a loaded machine (Linux in Docker) saw it still there
 })
 
 // briefCheck (laki spec done): an agent ticks an item of the spec it was sent, by number or text, nested ones counted;
