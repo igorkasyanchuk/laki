@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- The tab bar's loop rail: where a worktree is in Agent › Check › Review › Ship › PR, and a click to each stage (Customize toolbar hides it)
 - New session and Trim and fork take what you'd typed in the Reader's box (and its attached files) to the new tab
 - `laki mcp`: a long `laki_wait`, `laki_browser` or `laki_ask` tells the client it's still working (MCP progress), and laki_state's and laki_wait's answers come as structured data too
 - Webhooks: a new "Anything else" hook is signed (the secret never travels, a copy runs nothing), and Expose to the internet asks first while a hook takes its key alone

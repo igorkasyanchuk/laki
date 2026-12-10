@@ -22,6 +22,7 @@ export const TOOLBAR_ITEMS: ToolbarItem[] = [
   { id: 'editor', title: 'Open in…', icon: 'code', group: 'open' },
   { id: 'preview', title: 'Preview', icon: 'globe', group: 'open' },
   { id: 'share', title: 'Share live view', icon: 'share', group: 'open', off: true },
+  { id: 'loop', title: 'Loop: Agent → Check → Review → Ship → PR', icon: 'flow', group: 'workspace' }, // TabBar.tsx LoopRail: drawn on its own, before the capsules
   { id: 'ship', title: 'Ship', icon: 'ship', group: 'workspace' },
   { id: 'timer', title: 'Send a message later', icon: 'timer', group: 'workspace' },
   { id: 'brief', title: `${BRIEF} (Labs)`, icon: 'fileText', group: 'workspace' }, // shown only while Labs' Brief is on (TabBar's toolbarHere)
