@@ -26,9 +26,10 @@
 // each, so the start doesn't wait on one sync spawn per name; keyRead takes a warmed answer once (keyWrite drops it).
 // ponytail: a name not warmed is still a sync spawn on its first read (a few ms; 5 s at worst)
 import { execFile, spawnSync } from 'node:child_process'
-import { readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
+import type { KeyLeft } from '../shared/types.ts'
 import { writeAtomic } from '../shared/conn.ts'
 import { dir, inRig } from './dir.ts'
 
@@ -209,3 +210,24 @@ export function setHeadless(names: unknown): string[] | undefined {
 // the diagnostics' line: where each key read or written so far is kept
 export const keysWhere = () => (keychainOn() ? `the Keychain${wrapper ? ' (wrapped by the app)' : " (not wrapped: no Laki window that can, a Developer ID build's)"}${where.size ? `: ${[...where].map(([k, w]) => `${k} in ${w}`).join(', ')}` : ''}` : 'files (0600)')
 const RETRY = () => Number(process.env.LAKI_KEYCHAIN_RETRY_MS) || 60_000
+
+// a key's files, each module's (keyFiles, at its import: [its name, its file]); keySweep (main.ts as the state loads,
+// and Settings › Security's Try again): each file still there moved into the Keychain as keyRead moves one (the file
+// gone only once the Keychain reads the value back), so no key waits in plain text for its first read. One that
+// stays: named in the view and laki doctor (keysLeft: its name, its file, why; never its value). An empty one: no key
+const listers: (() => [string, string][])[] = []
+export const keyFiles = (f: () => [string, string][]) => void listers.push(f)
+let left: KeyLeft[] = []
+export const keysLeft = () => left
+export function keySweep(): KeyLeft[] {
+  left = []
+  if (!keychainOn()) return left
+  for (const [name, path] of listers.flatMap(f => { try { return f() } catch { return [] } })) {
+    const v = fileOf(path)
+    if (!v) continue
+    kept.delete(name) // read from its file again: the one to keep
+    keyRead(name, path)
+    if (existsSync(path)) left.push({ name, file: relative(dir, path), why: !ONE_LINE.test(v) ? 'it has more than one line' : retry.has(name) ? "the Keychain didn't answer" : "the Keychain didn't take it" })
+  }
+  return left
+}

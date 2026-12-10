@@ -13,7 +13,7 @@ import type { Bot } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
 import { botChat, botDir, findBot } from './bots.ts'
 import { changed, save, state } from './core.ts'
-import { keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
+import { keyFiles, keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
 import { hookPort } from './inbound.ts'
 import { fetchPublic } from './netAddr.ts'
@@ -33,6 +33,7 @@ const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 const item = (b: Bot, name: string) => `bot:${b.id}:${name}`
 const fileOf = (b: Bot, name: string) => join(botDir(b.id), '.vault', name)
 const valueOf = (b: Bot, name: string) => keyRead(item(b, name), fileOf(b, name))
+keyFiles(() => (state.bots ?? []).flatMap(b => (b.vault ?? []).map(v => [item(b, v.name), fileOf(b, v.name)] as [string, string]))) // keychain.ts keySweep's
 const sitesOf = (v: unknown) => {
   const list = (Array.isArray(v) ? v : String(v ?? '').split(/[\s,]+/)).map(s => String(s).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')).filter(Boolean)
   if (!list.length) throw new Error('the sites it may go to (api.github.com): at least one')

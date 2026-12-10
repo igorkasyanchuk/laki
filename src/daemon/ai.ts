@@ -29,7 +29,7 @@ import { voiceLocalText } from './voiceLocal.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkPrompt, WALK_SYSTEM } from '../shared/walk.ts'
 import { dir, walkFile } from './dir.ts'
-import { keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
+import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import { execGroup, own } from './resources.ts'
 import { type Bridge, mcpBridge } from './mcpBridge.ts'
 import { accountEnv, accountUsed, accountView } from './accounts.ts'
@@ -73,6 +73,7 @@ const api = () => {
 // its calls aren't priced
 const endpointKeyPath = join(dir, 'ai-endpoint-key')
 const readEndpointKey = () => keyRead('endpoint', endpointKeyPath)
+keyFiles(() => [['openrouter', keyPath], ['endpoint', endpointKeyPath]]) // keychain.ts keySweep's
 export async function aiEndpointKey(o: { key?: string | null }) {
   const key = o.key?.trim()
   if (!key) return keyWrite('endpoint', endpointKeyPath, ''), { key: false }

@@ -11,7 +11,7 @@ import { BASIC, FIND, findKey, freshOf, isBasic, SECTIONS, spotSection } from '.
 import { Terminal } from '@xterm/xterm'
 import { type CSSProperties, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { WaitKind } from '../../shared/ask'
-import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
+import { CHAT_KEEP_DAYS, prefixOk, voiceRecords, WS_TRASH_DAYS, BACKUP_DIR, type Cap, type CostWarn, type KeyLeft, type TgAi, LABS, ACCOUNT_AGENTS, FOLD_AFTER, type SecretKept, STORAGE_DAYS, type AccountAgent, type HookSeen, type AccountView, type AchievementsKept, type Agent, AGENT_NAMES, AGENTS, type AgentUsage, aiOn, type Design, type NamedTunnel, type AiSettings, COMPACT_DAYS, EFFORTS, FAST, SANDBOX, SANDBOX_NO, sandboxOff, NET_OK, NET_NO, type Net, type FixWhat, flowsOn, HOME_ACCOUNT, isAccountAgent, type Memory, MEMORY_MAX, MODELS, type NotifyKind, type OwnPrice, type QuotaSource, permInArgs, PERMS, PR_BOTS, PR_PROMPTS, PR_QUIET, PR_SCAN, PR_STUCK_CHECKS, PR_STUCK_REVIEW, PR_TRIES, type Preset, type PRMarks, type ProjectLook, REMOTE_TRIES, type SideLook, type SideStyle, SLEEP_AFTER, specsOn, type TelegramView, type VoiceSettings, type Webhook, type WhenDone } from '../../shared/types'
 import { COPILOT, CURSOR, isCopilot, isCursor } from '../../shared/install'
 import { ago } from '../../shared/widget'
 import { exportable, importable, type RunAction, STALE_AFTER, type Template } from './text'
@@ -37,7 +37,7 @@ import type { AllowRule } from '../../shared/ask'
 import type { McpServer } from '../../shared/mcp'
 import { ActionsField, ARGS_EG, ENV_VARS, EnvField, FolderField, KeptSecrets, type McpFound, type McpLogs, McpServers, type McpShare, type McpShareStat, type ProjectConfig, type ProjectInfo, ProjectSection, type Scripts, TemplatesField, VarChips } from './SettingsProject'
 import { type AccountsApi, AccountsBlock, AgentCalls, AgentVersions, type AiApi, AiSection, type SkillApi, SkillAudit, SkillSection, TalkEngine, VoiceSection, WhatItSees } from './SettingsAgents'
-import { HeadlessSecrets, hookOf, type RemoteApi, RemoteSection, type SimApi, SimSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
+import { HeadlessSecrets, hookOf, KeysLeft, type RemoteApi, RemoteSection, type SimApi, SimSection, TelegramSection, type TunnelCheck, TunnelsSection, WebhookSection, WebhooksSection } from './SettingsConnect'
 import { ChipsInput, type WidgetsApi, WidgetsSection } from './SettingsExtensions'
 import { type ResourcesApi, ResourcesSection } from './SettingsResources'
 import { NotifySection } from './SettingsNotify'
@@ -627,7 +627,7 @@ export function SettingsPage(p: {
   ptyHostOff?: string // R9: why new terminals run in the daemon (view.ptyHostOff)
   ptyInDaemon?: number // and how many of them a restart of it stops
   backupLast?: { at: number; file: string; bytes: number } // #B2: the last weekly backup (view.backupLast)
-  secrets?: { held?: string[]; locked?: string[] } // Security › With Laki closed: the Keychain's names (view.secretsHeld, secretsLocked)
+  secrets?: { held?: string[]; locked?: string[]; left?: KeyLeft[] } // Security › With Laki closed: the Keychain's names (view.secretsHeld, secretsLocked); left: key files still in plain text (secretsLeft)
   clients?: { show: (label: string) => void; copy: (text: string) => void; view?: OpenFrom } // T12: Security › Trusted clients (the app's window: a client's list is yours); view: What's open's
   onUpdateIdle?: (on: boolean) => void
   projectFile?: (id: string) => Promise<ProjectConfig> // its .laki.json
@@ -2589,6 +2589,7 @@ export function SettingsPage(p: {
               <Terminals />
               <BrowserGate mode={s.browserGate} allow={s.browserAllow} onMode={browserGate => set({ browserGate })} onAllow={browserAllow => set({ browserAllow })} live={s.agentLive !== false} onLive={on => set({ agentLive: on ? undefined : false })} />
               <SignInsGroup />
+              {!!p.secrets?.left?.length && <KeysLeft left={p.secrets.left} call={p.call} />}
               <HeadlessSecrets held={p.secrets?.held ?? []} locked={p.secrets?.locked ?? []} allow={s.allowHeadless ?? []} project={id => p.projects?.find(x => x.id === id)?.name ?? id} onAllow={allowHeadless => set({ allowHeadless })} confirm={s.touchId && bridge?.confirm ? allowHeadless => api.call('settingsSet', { allowHeadless }) : undefined} />
             </>
           )}

@@ -14,7 +14,7 @@ import { AI_BACKENDS, type ChatHit, type Tab, type Telegram, type TelegramView, 
 import { LIMITS, limitsOf } from './clients.ts'
 import { changed, fileSave, imageSave, log, prs, resolveTarget, rtOf, save, sessions, state, tracked } from './core.ts'
 import { dir } from './dir.ts'
-import { keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapping } from './keychain.ts'
+import { keyFiles, keyRead, keysLocked, keyUnread, keyWrite, keyWriteSafe, wrapping } from './keychain.ts'
 import { lockedNotice } from './alerts.ts'
 import { askOfMsg, hidden, pickedFor, takeTap, tgDrop } from './phone.ts'
 import { activity, activityList, clip80 } from './remoteLog.ts'
@@ -31,6 +31,7 @@ const PAIR_MS = Number(process.env.LAKI_TG_PAIR_MS) || 10 * 60_000 // tests' sho
 const KEY = 'telegram'
 const keyFile = () => join(dir, 'telegram-token')
 const token = () => keyRead(KEY, keyFile())
+keyFiles(() => [[KEY, keyFile()]]) // keychain.ts keySweep's
 const T = (): Telegram => (state.telegram ??= {})
 const RANK: Record<TgLevel, number> = { notify: 0, answer: 1, control: 2 }
 export const levelOf = (t = state.telegram): TgLevel => (t?.level && Object.hasOwn(RANK, t.level) ? t.level : 'answer')

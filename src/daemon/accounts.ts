@@ -5,12 +5,12 @@
 // item).
 import { execFile } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { readJson } from '../shared/conn.ts'
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { type Account, ACCOUNT_AGENTS, accountMark, TAB_COLORS, type AgentModel, type AccountAgent, type AccountView, AGENT_NAMES, HOME_ACCOUNT, isAccountAgent, type Preset, QUOTA_MAX, type QuotaSource, type Tab } from '../shared/types.ts'
-import { keyRead, keySave, keyWrite } from './keychain.ts'
+import { keyFiles, keyRead, keySave, keyWrite } from './keychain.ts'
 import { localUrl } from './netAddr.ts'
 import { changed, log, presetNamed, presetOf, q, rt, save, state, watchLimits } from './core.ts'
 import { dir } from './dir.ts'
@@ -309,6 +309,7 @@ export const claudeVersion = () => has.v
 // and token, kept by keychain.ts as quota-<id> (the Keychain, else a 0600 file), never in state.json, a log or the view
 // (settings.quotaSources' token: true, one kept); token '' removes it, none keeps it. The user's only (gates.ts)
 const quotaKey = (id: string) => [`quota-${id}`, join(dir, `quota-${id}.key`)] as const
+keyFiles(() => readdirSync(dir).flatMap(f => (m => (m ? [[...quotaKey(m[1])] as [string, string]] : []))(/^quota-(q[0-9a-f]{8})\.key$/.exec(f)))) // keychain.ts keySweep's
 export const quotaToken = (id: string) => (/^q[0-9a-f]{8}$/.test(id) ? keyRead(...quotaKey(id)) : '')
 export function quotaSourceSet(p: { id?: unknown; name?: unknown; url?: unknown; token?: unknown }): QuotaSource {
   const list = state.settings?.quotaSources ?? []

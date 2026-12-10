@@ -5,7 +5,7 @@
 // issueMark and settings.inHooks; the secrets by keychain.ts (`hook:<name>`: the Keychain where it's on, else
 // <data>/hooks/<name>, 0600; a file there from before is moved in as it's read).
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ import { dir } from './dir.ts'
 import { ghLogin, quotaLow } from './pr.ts'
 import { scheduleHook } from './schedule.ts'
 import { hookPublish } from './remote.ts'
-import { keyRead, keySave, keysLocked, keyWrite } from './keychain.ts'
+import { keyFiles, keyRead, keySave, keysLocked, keyWrite } from './keychain.ts'
 import { register } from './ticks.ts'
 import { listened, widgetEvent } from './widgetEvents.ts'
 
@@ -145,6 +145,7 @@ const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
 const secretsDir = () => join(dir, 'hooks')
 export const hookKey = (name: string) => `hook:${name}` // its Keychain item (kcWarm's too: main.ts)
 // a hook's name only: never a path out of <data>/hooks
+keyFiles(() => readdirSync(secretsDir()).filter(n => NAME.test(n)).map(n => [hookKey(n), join(secretsDir(), n)])) // keychain.ts keySweep's
 const secretOf = (name: string) => (NAME.test(name) ? keyRead(hookKey(name), join(secretsDir(), name)) : undefined)
 const hooks = (): InHook[] => (Array.isArray(state.settings?.inHooks) ? state.settings!.inHooks! : [])
 let server: Server | undefined

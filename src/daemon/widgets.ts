@@ -24,7 +24,7 @@ import { aiOnce } from './ai.ts'
 import { alertShow } from './alerts.ts'
 import { hidden } from './phone.ts'
 import { dir, realOf } from './dir.ts'
-import { keyRead, keySave, keyUnread } from './keychain.ts'
+import { keyFiles, keyRead, keySave, keyUnread } from './keychain.ts'
 import { agentCaller, annotAt, broadcast, sessions, git, ghSaid, imageSave, within, changed, cliArgv, cliEnv, clients, devKeep, devLog, plainEnv, prOf, presets, procs, q, rt, state, tabStatus, wsVars } from './core.ts'
 import { headOf } from './pr.ts'
 import { diff, inside, stats } from './files.ts'
@@ -178,6 +178,7 @@ export function writeStore(id: string, s: Store) {
 // <data>/widget-secrets.json, 0600): never in the store, state.json, the view or an export; only its fetch's and
 // actions' env (and a script's config) get it
 const secretsPath = () => join(dir, 'widget-secrets.json')
+keyFiles(() => [['widget-secrets', secretsPath()]]) // keychain.ts keySweep's
 let secRaw: string | undefined
 let secObj: Record<string, Record<string, string>> = {}
 const readSecrets = (): Record<string, Record<string, string>> => {

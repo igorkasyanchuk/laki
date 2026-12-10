@@ -13,7 +13,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { secretLooking, secretValue } from '../shared/env.ts'
 import { dir } from './dir.ts'
-import { keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
+import { keyFiles, keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 
 type Holder = Record<string, unknown>
 type Spot = { key: string; at: Holder; field: string }
@@ -66,7 +66,10 @@ export const envNames = (s: unknown) => {
 }
 // load: each null filled from the store; a value still in state.json (from before, or a restored v1 backup) moved into
 // it (keychain.ts reads it back), and the caller saves at once so it leaves the file. true: something moved
+let loaded: S | undefined
+keyFiles(() => (loaded ? spots(loaded) : []).map(p => [p.key, fileOf(p.key)])) // keychain.ts keySweep's: the state's, as it loaded
 export function envRestore(s: S): boolean {
+  loaded = s
   let moved = false
   for (const p of spots(s)) {
     const v = p.at[p.field]

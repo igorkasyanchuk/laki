@@ -65,4 +65,13 @@ its dated copies are saved without it at once (`scrubCopies`). `laki backup` wri
 `secrets` names them and says the values stay in this Mac's Keychain (on another Mac: set each again). A diagnostics
 bundle and the logs never have a value (`keysWhere`'s names), the view only in your own window (main.ts' `masked`).
 
+**The sweep** (keychain.ts `keySweep`, `keyFiles`): each module that keeps a key in a file registers its names and files
+(ai.ts' `ai-key` and `ai-endpoint-key`, telegram.ts, widgets.ts, accounts.ts' quota keys, inbound.ts' webhooks,
+botVault.ts' vaults, envKeys.ts' env values, secrets.ts' kept secrets). As the daemon starts (main.ts, after the state
+loads) and with Keychain on, each file still there goes into the Keychain as `keyRead` moves one: the file removed only
+once the Keychain reads the value back. One that stays (the Keychain refused or didn't answer, a value of more than one
+line) is the view's `secretsLeft` and `laki doctor`'s row (`KeyLeft`: name, file in the data folder, why; never a
+value), Settings › Security's *Keys in plain text* with Try again (`keySweep {}`: the user's, never an agent's or a
+phone's; it answers `{ left }`) (`test/keychain.test.ts`).
+
 **The queue** (ai.ts `Queued`): what you send while an ask works waits on its chat and goes as the answer ends (`drain`, its sender's rpc). The Mac's (`aiHooks.local`, main.ts' `localAi`) are kept in the chat's file as `queued` (text, images, context; never the rpc) and go as it loads again (`thread`'s load; `aiResume` for the AI page's chat as the daemon starts; another chat as it's opened); shutdown's `aiStop({ quit })` leaves them waiting (`drain` sends nothing then; an RPC's `aiStop` never sets `quit`). A phone's or Telegram's aren't kept: their gates end with their socket. `test/ai.test.ts`.

@@ -1,6 +1,6 @@
 // Settings' connect sections: phone pushes, Telegram, tunnels, remote access and the simulators. Settings.tsx re-exports it.
 import type { Call, ParamsOf } from '../../shared/api'
-import { ANSWER_WHY, answerOk, type InHook, type NamedTunnel, type SimCheck, type SimDev, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
+import { ANSWER_WHY, answerOk, type InHook, type KeyLeft, type NamedTunnel, type SimCheck, type SimDev, type TelegramView, type TgLevel, type Webhook, webhookUrl } from '../../shared/types'
 import { pinPrint } from '../../shared/pins'
 import { secretLabel } from '../../shared/env'
 import { hookCurl } from '../../shared/clientRecipes'
@@ -1265,6 +1265,31 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
         {!!st?.hooks.length && !st.via && (
           <button type="button" className="link small" disabled={busy} onClick={() => expose(true, 'tailscale')}>
             Expose with Tailscale Funnel instead
+          </button>
+        )}
+        {err && <p className="warn small">{err}</p>}
+      </div>
+    </Group>
+  )
+}
+
+// Settings › Security: key files keychain.ts keySweep couldn't move into the Keychain (view.secretsLeft): each one's file
+// and why, never its value; Try again sweeps once more (keySweep)
+export function KeysLeft({ left, call }: { left: KeyLeft[]; call?: Call }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const again = () => call && (setBusy(true), setErr(''), call('keySweep', {}).then(r => r.left.length && setErr(`Still in plain text: ${r.left.map(k => `${k.file} (${k.why})`).join(', ')}`), (e: Error) => setErr(e.message)).finally(() => setBusy(false)))
+  return (
+    <Group title="Keys in plain text" hint="Laki keeps its keys in the Keychain; these are still files in its data folder, readable by any program of yours.">
+      <div className="setting-box">
+        {left.map(k => (
+          <p key={k.name} className="warn small">
+            <span className="mono">{k.file}</span>: {k.why}
+          </p>
+        ))}
+        {call && (
+          <button type="button" disabled={busy} onClick={again}>
+            {busy ? 'Trying…' : 'Try again'}
           </button>
         )}
         {err && <p className="warn small">{err}</p>}

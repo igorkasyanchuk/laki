@@ -2,11 +2,13 @@
 
 Split by topic, word for word: read the file for the part you change, and keep it up to date with the change.
 
-- [API (1 of 4)](api/api-src-daemon-main-ts-api.md): `src/daemon/main.ts` `api`:
-- [API (2 of 4)](api/api-when-everything-is-done-settings.md): when everything is done (`settings.whenDone`:
-- [API (3 of 4)](api/api-expose-to-the-world.md): expose to the world: `cloudflared` (its version, none when missing;
+- [API (1 of 6)](api/api-src-daemon-main-ts-api.md): `src/daemon/main.ts` `api`:
+- [API (2 of 6)](api/api-when-everything-is-done-settings.md): when everything is done (`settings.whenDone`:
+- [API (3 of 6)](api/api-backup-and-restore.md): Backup and restore (dataBackup.ts:
+- [API (4 of 6)](api/api-expose-to-the-world.md): expose to the world: `cloudflared` (its version, none when missing;
+- [API (5 of 6)](api/api-widgets-and-schedules.md): widgets (below):
 - [Split](api/split.md): `splitPlan` (laki split --dry) and `wsSplitApply` (--apply, Ship's Split into stack…):
-- [API (4 of 4)](api/api-the-agent-browser.md): the agent browser: `browse` (`ws`, `op`:
+- [API (6 of 6)](api/api-the-agent-browser.md): the agent browser: `browse` (`ws`, `op`:
 - [main.ts' guards, asks and search, in modules of their own](api/main-ts-guards-asks-and-search-in.md): `wsGuard.ts`: the sockets' and sealed calls' guards;
 - [MCP](api/mcp.md): `src/cli/mcp.ts`, `laki mcp`:
 - [Per-tab tokens (S12)](api/per-tab-tokens.md): `whoCalls` names a caller by its socket's process (`peerOf`);

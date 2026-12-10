@@ -11,7 +11,7 @@ import { join, sep } from 'node:path'
 import { SECRET_WAIT } from '../shared/types.ts'
 import { broadcast, changed, log, rtOf, save, slug, state, storageOf, storageRoot, tracked } from './core.ts'
 import { dir as dataDir } from './dir.ts'
-import { keyRead, keySave, keyWrite } from './keychain.ts'
+import { keyFiles, keyRead, keySave, keyWrite } from './keychain.ts'
 import { phone } from './phone.ts'
 
 const SECRET_HOURS = 24
@@ -41,6 +41,7 @@ const norm = (label: string) => slug(label) || 'secret'
 const scopeOf = (scope: string) => (scope === '*' ? '_all' : scope) // _: no project's id (a slug) has it
 // the file's name joins them with a dot, which no slug has: shop + api-key and shop-api + key are two files
 const keyOf = (k: { scope: string; label: string }) => ({ name: `secret:${scopeOf(k.scope)}:${norm(k.label)}`, file: join(dataDir, 'secrets', `${scopeOf(k.scope)}.${norm(k.label)}`) })
+keyFiles(() => (state.secretsKept ?? []).map(k => (x => [x.name, x.file] as [string, string])(keyOf(k)))) // keychain.ts keySweep's
 export const keptFor = (project: string | undefined, label: string) =>
   (l => (project && l.find(k => k.scope === project && norm(k.label) === norm(label))) || l.find(k => k.scope === '*' && norm(k.label) === norm(label)))(state.secretsKept ?? [])
 function keep(scope: string, label: string, value: string) {

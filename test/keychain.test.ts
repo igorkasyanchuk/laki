@@ -3,10 +3,11 @@
 // read with Laki closed (settings.allowHeadless) is kept plain in the Keychain and read with no window, wrapped again
 // once taken out. Through the daemon, on the fake security (test/fakes/keychain-security, LAKI_KEYCHAIN=1)
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { AGENT_SETTINGS_NO, REMOTE_KEYS } from '../src/daemon/gates.ts'
+import { doctorRows, doctorText } from '../src/shared/types.ts'
 import { connect, fresh, until } from './helpers.ts'
 
 const SECURITY = readFileSync(new URL('./fakes/keychain-security', import.meta.url), 'utf8')
@@ -77,4 +78,32 @@ test('With Laki closed (settings.allowHeadless): kept plain in the Keychain, rea
   assert.equal((await rig.rpc('stateOwn')).settings.allowHeadless, undefined)
   win.ws.close()
   assert.ok(AGENT_SETTINGS_NO.has('allowHeadless') && REMOTE_KEYS.test('allowHeadless'), "the user's alone: no agent, no remote page changes it")
+})
+
+// keychain.ts keySweep: a key's file still in plain text as the daemon starts goes into the Keychain then (not at its
+// first read), removed once the Keychain reads it back; one that can't: in the view and laki doctor by name, file and
+// why (never its value), Settings › Security's Try again (keySweep: the user's, never an agent's) moves it later
+test('key files in plain text: moved into the Keychain as the daemon starts; one it refuses named (never its value), Try again moves it', async t => {
+  const rig = await fresh(t, { env: { LAKI_KEYCHAIN: '1' } })
+  writeFileSync(join(rig.home, 'bin', 'security'), SECURITY, { mode: 0o755 })
+  await rig.stop()
+  const KEY = 'sk-or-fake-plain-key', EP = 'fake-endpoint-key'
+  writeFileSync(join(rig.data, 'ai-key'), `${KEY}\n`, { mode: 0o600 })
+  writeFileSync(join(rig.data, 'ai-endpoint-key'), `${EP}\n`, { mode: 0o600 })
+  writeFileSync(join(rig.data, 'telegram-token'), 'fake-line-one\nfake-line-two\n', { mode: 0o600 }) // two lines: security -i takes one
+  writeFileSync(join(rig.home, 'security-fails'), '')
+  await rig.start()
+  const v = await rig.rpc('stateOwn')
+  assert.deepEqual(v.secretsLeft.map((k: any) => [k.name, k.file, k.why]).sort(), [['endpoint', 'ai-endpoint-key', "the Keychain didn't take it"], ['openrouter', 'ai-key', "the Keychain didn't take it"], ['telegram', 'telegram-token', 'it has more than one line']])
+  assert.match(doctorText(doctorRows(await rig.rpc('doctor'))), /3 keys in plain text, not in the Keychain: .*ai-key \(the Keychain didn't take it\)[^]*fix: Settings › Security: Try again/)
+  assert.ok(existsSync(join(rig.data, 'ai-key')), 'kept while the Keychain refuses it')
+  // the Keychain back: Try again moves them; the file gone only once it's there
+  rmSync(join(rig.home, 'security-fails'))
+  const r = await rig.rpc('keySweep', {})
+  assert.deepEqual(r.left.map((k: any) => k.name), ['telegram'])
+  assert.equal(existsSync(join(rig.data, 'ai-key')), false)
+  assert.equal(existsSync(join(rig.data, 'ai-endpoint-key')), false)
+  assert.equal(readFileSync(join(rig.home, 'keychain', 'Laki AI__openrouter'), 'utf8'), KEY)
+  assert.deepEqual((await rig.rpc('stateOwn')).secretsLeft.map((k: any) => k.name), ['telegram'])
+  for (const said of [JSON.stringify(await rig.rpc('stateOwn')), JSON.stringify(await rig.rpc('doctor')), rig.out]) for (const s of [KEY, EP, 'fake-line-one']) assert.equal(said.includes(s), false, 'never a value')
 })

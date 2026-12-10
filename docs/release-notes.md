@@ -12,6 +12,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - The wrapper sandbox (and a shared MCP server's) can't read cloud and cluster sign-ins (~/.kube, gcloud, Azure, 1Password's CLI), registry passwords (~/.npmrc, ~/.netrc, ~/.docker/config.json…) or browsers' cookies
 - Bots at Ask me and Full: their tools' socket takes only the turn's own key, so another process that finds it gets nothing
 - Ship: the secret check reads the branch's own commits too (a key added, then taken out, is still in its history), names a text file too big to read, and commits exactly what it checked, even while the agent keeps working
+- Keys still in a plain file (from before the Keychain, or one it refused) move into it as Laki starts; one that can't shows in Settings › Security with Try again, and in laki doctor
 
 ## 0.90.0 · Dec 10, 2026
 

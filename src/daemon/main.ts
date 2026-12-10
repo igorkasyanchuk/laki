@@ -93,7 +93,7 @@ import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideS
 import { alertAnswer, alertMacOnly, alertShow, alertsLoad, alertsSeen, noticesTo } from './alerts.ts'
 import { capRaises, capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
-import { kcWarm, keychainOn, setHeadless, setWrapper, wrapping } from './keychain.ts'
+import { kcWarm, keychainOn, keySweep, setHeadless, setWrapper, wrapping } from './keychain.ts'
 import { envNames, envPreWrap } from './envKeys.ts'
 import { elicitAnswer } from './elicit.ts'
 import { projectSkills, wsTools } from './wsTools.ts'
@@ -238,7 +238,7 @@ core.adoptLoginPath(!!process.env.LAKI_FROM_APP) // the app's: its login shell's
 // the Keychain's values read together, not one sync spawn each as the state loads; the state only parsed here (readJson
 // would set an unreadable one aside before core.load's own handling of it)
 if (keychainOn()) await (st => kcWarm([...envNames(st), ...(Array.isArray(st?.settings?.inHooks) ? st.settings.inHooks.map((h: { name?: unknown }) => hookKey(String(h?.name))) : []), 'openrouter', 'endpoint', 'widget-secrets', 'telegram']))((() => { try { return JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')) } catch {} })()) // webhooks' secrets too
-core.load()
+core.load(); keySweep() // key files still in plain text: into the Keychain now (keychain.ts), not at their first read
 const BORN = inRig() ? structuredClone(core.state) : undefined // testReset's: the state this test daemon started with
 alertsLoad() // the notices kept, and what waited as the last daemon went (alerts.ts)
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
@@ -322,7 +322,7 @@ const api = {
   botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Never ask, its own chat's; on only from the user's own message
   // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run;
   // call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
-  ...botWork.botWorkApi, ...vaultMod.vaultApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
+  ...botWork.botWorkApi, ...vaultMod.vaultApi, ...fixtureApi, keySweep: () => (left => (core.changed(), { left }))(keySweep()), // fixtureApi: a workflow's fixtures (workflow.ts); keySweep: Settings › Security's Try again
   botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way

@@ -323,3 +323,4 @@ needs no bump: `settingsSet` keeps any field.
 314: `botActs` (a bot's Activity tab: what it did on its own, `BotAct`, newest first, 100 a page) and `BotView.actsToday`
 315: `hookAdd` makes a key hook signed unless `signed: false`; `hookExpose` refuses while a key hook isn't signed, unless `unsigned: true`
 316: `flowFixtures`, `flowFixtureSave` (a project's `.laki/workflows/fixtures`), `flowEvent`'s `fixture` and `simulate`, `flowTrace`; a simulation works out a choice's or a case's way when its values are known
+317: `keySweep` (Settings › Security's Try again: key files still in plain text into the Keychain, `{ left: KeyLeft[] }`); the view's `secretsLeft`, `Doctor.keysLeft`

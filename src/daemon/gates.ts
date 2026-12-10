@@ -248,6 +248,7 @@ export const GATES: Record<string, Gate> = {
   issueComment: { who: 'from', agent: { no: 'comment on an issue as you' }, remote: 'full' },
   issueList: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   issueView: { who: 'from', agent: { no: "read an issue's whole thread (anyone's words: it reaches an agent fenced, by Send to the agent)" }, remote: 'answer', read: true },
+  keySweep: { who: 'from', agent: { no: "move Laki's key files into the Keychain (Settings › Security does)" }, remote: 'no' },
   kcWrapped: { who: 'from', agent: { no: "answer a Keychain value's wrap (Laki's window does)" }, remote: 'no' },
   kcWrapper: { who: 'from', agent: { no: "wrap the Keychain's values (Laki's window does)" }, remote: 'no' },
   keptList: { who: 'open', agent: 'ok', remote: 'answer' },
