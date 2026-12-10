@@ -406,7 +406,8 @@ test("an agent's event: an action handler asks first (Always kept), a fetch does
   // MCP's emit, with no LAKI_TAB: an agent's
   const msgs = [
     { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
-    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'laki_extension_emit', arguments: { name: 'viamcp' } } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'laki_more', arguments: { group: 'widgets' } } }, // laki_extension_emit: the widgets group's, opened first
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'laki_extension_emit', arguments: { name: 'viamcp' } } },
   ]
   const r = await rig.cliIn(msgs.map(m => JSON.stringify(m)).join('\n') + '\n', 'mcp')
   assert.equal(r.code, 0, r.err)
