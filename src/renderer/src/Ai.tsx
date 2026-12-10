@@ -16,6 +16,7 @@ import { ask as confirm, BigPic, closeTo, escapes, Icon, IconButton, openFrom, P
 import type { UiSpec } from '../../shared/widgetUi'
 import { CELL_W, KitBody } from './Widgets'
 import './ai.css'
+import { clock, dayClock } from './text'
 
 type AiData = { chat: AiMsg[]; busy: boolean; queue?: string[]; seenFrom?: number; key: boolean; calls: AiCall[]; totals: AiTotals; partial?: PartEv } // queue: what you sent while it answered, the next ask as it ends; seenFrom: A8, the first message the model still sees (its at), when older ones are left out
 
@@ -614,7 +615,15 @@ const lakiLines = (text: string) => {
   let fence = ''
   return text.split('\n').filter(l => (fence ? (l === fence && (fence = ''), false) : (f => (f ? ((fence = f), false) : l.startsWith('- ')))(/^`{3,}/.exec(l)?.[0]))).map(l => l.slice(2).replace(/:$/, '')).join(' · ')
 }
-export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[]) => void }) {
+// stamp (a bot's chat): its time above it as the pointer is over it (today's: the time; before: the day too), the full
+// date in its tip
+const Stamp = ({ at }: { at: number }) => (
+  <time className="ai-at" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>
+    {new Date(at).toDateString() === new Date().toDateString() ? clock(at) : dayClock(at)}
+  </time>
+)
+export function Message({ m, link, busy, onPick, stamp }: { m: AiMsg; link: (text: string) => string; busy: boolean; onPick: (id: string, n: number, only?: string[]) => void; stamp?: boolean }) {
+  const at = stamp && m.at > 0 ? <Stamp at={m.at} /> : null
   // several in one question (ask.act.items): a box each, all ticked; the text's first paragraph is the question (its
   // list, there for the model and the CLI, is drawn here as the boxes)
   const items = m.ask?.act?.items
@@ -632,12 +641,19 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
     vault && n === 0
       ? void (({ name, note, sites }: { name: string; note?: string; sites: string[] }) => api.call('botVaultSet', { id: vault.id, name, note, sites, value: secret, body: inBody }))(JSON.parse(vault.text ?? '{}')).then(() => (setSecret(''), onPick(m.ask!.id, 0)), (e: Error) => setVaultErr(e.message))
       : onPick(m.ask!.id, n, items && n === 0 && off.size ? ticked.map(i => i.id) : undefined)
-  if (m.role === 'error') return <div className="ai-msg ai-error">{m.text}</div>
+  if (m.role === 'error')
+    return (
+      <div className="ai-msg ai-error">
+        {at}
+        {m.text}
+      </div>
+    )
   // a bot's wake-up (Bots): Laki's small line of what happened, the whole of it (the quoted answers) a click away
   if (m.laki)
     return (
       <details className="ai-laki">
         <summary>
+          {at}
           <b>Laki</b> {lakiLines(m.text)}
         </summary>
         <Markdown src={m.text.split('\n').slice(1).join('\n')} chat />
@@ -646,6 +662,7 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
   if (m.role === 'user')
     return (
       <div className="ai-msg ai-user">
+        {at}
         {m.text}
         {!!m.images?.length && <Thumbs paths={m.images} />}
       </div>
@@ -656,6 +673,7 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
         <Icon name="ai" size={13} />
       </span>
       <div className="ai-body">
+        {at}
         <Markdown src={src} chat />
         {!!m.images?.length && <Thumbs paths={m.images} /> /* a screenshot it took (laki_screenshot) */}
         {items && (
