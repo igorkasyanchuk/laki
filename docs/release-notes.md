@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- A window Laki's daemon keeps turning away waits longer each time and stops after 10 tries, with Retry
 - Agents: an update or restart in the middle of a turn keeps that turn's changes card and Undo
 - Agents: a turn's end or question that came while Laki was restarting is no longer lost: Laki takes it as it's back
 - Bots: each request with a vault secret shows in the bot's Activity (where it went, which secret, how it ended; never the value), and Settings › Vault says when each secret was last used

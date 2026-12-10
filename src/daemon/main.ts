@@ -2263,7 +2263,7 @@ server.on('upgrade', (req: IncomingMessage, socket, head) => {
           if (!p.tab && p.term && !core.termOk(p.term)) return void termAsk(p.term).then(go, (e: Error) => (ws.off('message', keep), refusedWs(`${at} (a terminal not allowed)`), ws.close(4403, e.message.slice(0, 120))))
           go()
         },
-        () => (ws.off('message', keep), refusedWs(`${at} (${core.WHO})`), ws.close(4401, core.WHO)),
+        (e: Error & { pid?: number }) => void otherLaki(e.pid).then(other => (ws.off('message', keep), refusedWs(`${at} (${other ?? core.WHO})`), ws.close(4401, core.WHO))), // R8: another Laki's window: its bundle's path
       )
     }
     if (device) devSocks.set(ws, device), ws.once('close', () => devSocks.delete(ws))

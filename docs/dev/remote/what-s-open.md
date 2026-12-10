@@ -20,4 +20,7 @@ turns visible or the network comes back (`visibilitychange`, `online`, one resum
 stuck connecting socket reconnects now, the backoff's wait (`backoffMs`: 1, 2, 4, 8, 10 s) dropped and its count reset;
 an open, sealed one is pinged and dropped as closed (its close's own cleanup: waiting calls fail, the outbox keeps what it
 holds for the next view) when no answer comes in `PROBE_MS` (1.5 s: iOS Safari keeps a frozen tab's socket OPEN); one
-mid-handshake (the E2E salt, a passkey's lock) is left to finish. `test/reconnect.test.ts`.
+mid-handshake (the E2E salt, a passkey's lock) is left to finish. The Mac's window (R8) backs off too, 1, 2, 4… up to
+60 s, for each connect in a row that never opened (closed before open, or main's `refused`), and stops after `GIVE_UP`
+(10, `nextTry`): the splash says so with Retry (`Api.retryNow`; a Restart of another Laki's daemon calls it too), and its
+`focus` tries again. The daemon's refused-socket line names the other Laki's bundle (main.ts `otherLaki`). `test/reconnect.test.ts`.

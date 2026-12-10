@@ -208,7 +208,7 @@ test('T1: a client never answers an ask, sends no control keys, forces nothing; 
   assert.ok(!existsSync(join(ws.path, 'pwned')))
   // no force, whatever its scopes; no cloud workspace
   const shipper = await add('Shipper', 'create,ship,remove,cmd,send')
-  assert.match((await shipper('prAct', { ws: ws.id, act: 'merge', force: true })).error, /Shipper can't override a gate or the secret check: no trusted client can/)
+  assert.match((await shipper('prAct', { ws: ws.id, act: 'merge', force: true })).error, /Shipper can't override a gate, the secret check or the hook check: no trusted client can/)
   assert.match((await shipper('wsRm', { id: ws.id, force: true })).error, /can't override a gate/)
   assert.match((await shipper('wsNew', { project: p.id, name: 'cloud', codespace: '' })).error, /can't start a cloud workspace/)
   // Recording mode: a private workspace is none to it, by any id, in a missing one's words

@@ -13,7 +13,7 @@ import { confirmOf } from '../../shared/confirm'
 import type { Preset } from '../../shared/types'
 import { baseKey, type Channel, channel, fromB64, keyGet, keyPut } from './e2e'
 import { confirmCode } from '../../shared/pins'
-import { backoffMs, onResume, PROBE_MS } from './reconnect'
+import { nextTry, onResume, PROBE_MS } from './reconnect'
 
 // a notification's button: a waiting agent's choice (n, and its words: refused if the menu changed), or a pick
 export type NotifyAction = { text: string; scope?: string /* a standing permission's choice in full (shared/ask.ts askScope): the on-screen card draws its rule */; reply?: boolean /* U15: a free-text question's Reply field (macOS), not a button */; stop?: boolean; n?: number; label?: string; pick?: 'first' | 'last'; tool?: { req: string; allow: 'once' | 'always' | 'deny' }; alert?: { id: string; choice: string } } // tool: an extension's tool call's answer (widgetToolAnswer)
@@ -227,6 +227,21 @@ class Api {
 
   private fails = 0 // connects in a row that never opened
   private retry: ReturnType<typeof setTimeout> | undefined // the backoff's next connect
+  gaveUp = false // R8: the Mac's window stopped trying (nextTry): retry() or its focus starts again
+  // the next connect after a miss, or none: the splash says why (refused: another Laki's words, its Restart with them)
+  private later(remote: boolean, refused?: string) {
+    clearTimeout(this.retry)
+    const ms = nextTry(this.fails, remote)
+    if (ms !== undefined) return void (this.retry = setTimeout(() => this.connect(), ms))
+    this.gaveUp = true
+    this.emit({ ev: 'problem', text: refused ?? `Laki's daemon didn't take this window ${this.fails} times in a row, so it stopped trying. Click the window to try again, or quit Laki and open it again.` })
+  }
+  retryNow() {
+    this.gaveUp = false
+    this.fails = 0
+    clearTimeout(this.retry)
+    void this.connect()
+  }
   private pinned = false // the remote page: no PIN asked for (or given)
 
   async connect() {
@@ -243,7 +258,7 @@ class Api {
       }
       // another Laki's daemon refused this app (main's pairing): no socket it would only close, the splash says why with
       // its Restart; asked again in a while (restarted there, or by that Restart)
-      if (to.refused) return this.emit({ ev: 'problem', text: to.refused }), clearTimeout(this.retry), void (this.retry = setTimeout(() => this.connect(), 3000))
+      if (to.refused) return this.emit({ ev: 'problem', text: to.refused }), this.fails++, this.later(false, to.refused)
       const ws = new WebSocket(to.url)
       this.ws = ws
       this.ch = undefined
@@ -327,13 +342,12 @@ class Api {
         if (!opened) this.fails++
         // the remote page waits longer each time (up to 10 s), not a retry a second, and asks why after a second miss
         // (meanwhile: an answer after a reconnect says nothing)
-        clearTimeout(this.retry)
-        this.retry = setTimeout(() => this.connect(), backoffMs(this.fails, !!to.remote))
+        this.later(!!to.remote)
         if (to.remote && this.fails >= 2) void whyNot(to.token).then(text => !this.connected && this.emit({ ev: 'problem', text }))
       }
     } catch {
-      clearTimeout(this.retry)
-      this.retry = setTimeout(() => this.connect(), 1000)
+      this.fails++
+      this.later(!bridge)
     }
   }
 
@@ -357,6 +371,7 @@ class Api {
     }
     clearTimeout(this.retry)
     this.fails = 0
+    this.gaveUp = false
     if (ws && ws.readyState !== WebSocket.CLOSED) {
       const closed = ws.onclose
       ws.onclose = null
@@ -440,7 +455,7 @@ class Api {
 
 export const api = new Api()
 // the Mac's window: its outbox keeps a send, an answer or a new workspace while the daemon reconnects (outbox.ts OUT_DESK)
-if (bridge) outDesk()
+if (bridge) outDesk(), window.addEventListener('focus', () => api.gaveUp && api.retryNow()) // R8: stopped trying (later): clicked into, it tries again
 // a phone's page (no bridge) back from the background, or the network back: the socket checked at once (Api.resume)
 if (!bridge && typeof document !== 'undefined') {
   void outLoad() // what a page before this one kept for the Mac (outbox.ts' IndexedDB): shown now, sent once unlocked and back
