@@ -380,7 +380,7 @@ export function PromptInput(p: {
   const gone = useRef<Step[]>([])
   const back = useRef<Step[]>([])
   const ours = useRef(false)
-  useEffect(() => void (ours.current ? (ours.current = false) : !p.images.length && ((gone.current = []), (back.current = []))), [p.images])
+  useEffect(() => void (ours.current ? (ours.current = false) : !p.images.length && ((gone.current = []), (back.current = []), hidden.reset())), [p.images]) // sent: the hidden-characters line goes too
   const unchip = (i: Img) => {
     gone.current.push({ i, at: p.images.indexOf(i), v: box.current?.value ?? p.value })
     back.current = []
@@ -659,6 +659,7 @@ export function useHiddenPaste(box: RefObject<HTMLTextAreaElement | null>, value
     else if (hid) chip?.(hid.was, hid.now)
     setHid(null)
   }
+  const reset = () => setHid(null)
   const line = hid && (
     <div className="paste-hidden" role="status">
       <Icon name="shield" size={12} />
@@ -673,5 +674,5 @@ export function useHiddenPaste(box: RefObject<HTMLTextAreaElement | null>, value
       </button>
     </div>
   )
-  return { clean, line }
+  return { clean, line, reset }
 }

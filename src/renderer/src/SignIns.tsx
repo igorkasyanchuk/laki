@@ -1,6 +1,6 @@
 // #2: Import sign-ins: another browser's cookies (Chrome, Arc, Brave, Edge, Safari, Firefox) into Laki's Browsers and
 // the Preview (main's cookie-import); from Settings › Browsers and a Browser page's ⋯. The counts back, never a cookie
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { bridge } from './api'
 import { Backdrop, Icon, IconButton } from './ui'
 
@@ -18,15 +18,17 @@ export function SignIns({ onClose }: { onClose: () => void }) {
   const [to, setTo] = useState<To>('both')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ text: string; err?: boolean; again?: boolean } | null>(null)
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
     bridge?.cookieBrowsers?.().then(
       f => (setFound(f), setPick(p => p || (f[0] ? `${f[0].id}\t${f[0].profiles[0].dir}` : ''))),
       e => (setFound([]), setSaid({ text: (e as Error).message, err: true })),
     )
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), onClose())
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close.current())
     window.addEventListener('keydown', esc, true) // before the page under it
     return () => window.removeEventListener('keydown', esc, true)
-  }, [onClose])
+  }, []) // once: its parents pass a new onClose each render
   const go = async () => {
     const [from, profile] = pick.split('\t')
     setBusy(true)

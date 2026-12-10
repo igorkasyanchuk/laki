@@ -3,12 +3,12 @@
 // Fakes in a temp folder only: never a real browser's files
 import assert from 'node:assert/strict'
 import { createCipheriv, createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { binaryCookies, chromiumKey, chromiumValue, electronCookie, forSite, GOOGLE, sqlRows } from '../src/main/cookies.ts'
+import { binaryCookies, chromiumKey, chromiumValue, electronCookie, forSite, GOOGLE, profileOf, sqlRows } from '../src/main/cookies.ts'
 
 const seal = (plain: Buffer, pass: string) => {
   const c = createCipheriv('aes-128-cbc', chromiumKey(pass), Buffer.alloc(16, ' '))
@@ -88,4 +88,22 @@ test("what Electron's cookies.set takes: a host-only cookie has no domain, SameS
   assert.equal(d.domain, '.example.com')
   assert.equal(d.sameSite, 'unspecified')
   assert.equal('expirationDate' in d, false) // a session cookie
+})
+
+test('a profile by its folder or its name (--profile Work), else the first; an unknown one names the others', () => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-home-')) // a fake home: never yours
+  const was = process.env.HOME
+  try {
+    process.env.HOME = home
+    const chrome = join(home, 'Library/Application Support/Google/Chrome')
+    for (const d of ['Default', 'Profile 1']) (mkdirSync(join(chrome, d), { recursive: true }), writeFileSync(join(chrome, d, 'Cookies'), ''))
+    writeFileSync(join(chrome, 'Local State'), JSON.stringify({ profile: { info_cache: { Default: { name: 'Personal' }, 'Profile 1': { name: 'Work' } } } }))
+    assert.equal(profileOf('chrome', 'Work'), 'Profile 1')
+    assert.equal(profileOf('chrome', 'profile 1'), 'Profile 1')
+    assert.equal(profileOf('chrome'), 'Default')
+    assert.throws(() => profileOf('chrome', 'Play'), /no profile Play: Personal, Work/)
+  } finally {
+    process.env.HOME = was
+    rmSync(home, { recursive: true, force: true })
+  }
 })

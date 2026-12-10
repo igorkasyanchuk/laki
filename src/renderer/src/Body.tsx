@@ -120,10 +120,10 @@ export function bodyOf(app: AppCtx) {
     else done(`Archived ${gone.length}`, undo)
   }
   return (
-        <div className={`body${settings.panelAt === 'bottom' || settings.panelAt === 'auto' ? ` panel-${settings.panelAt}` : ''}`} style={{ '--panel-h': `${load('laki.panelH', PANEL_H)}px` } as CSSProperties}>
+        <div className={`body${!narrow && (settings.panelAt === 'bottom' || settings.panelAt === 'auto') ? ` panel-${settings.panelAt}` : ''}`} style={{ '--panel-h': `${load('laki.panelH', PANEL_H)}px` } as CSSProperties}>
           {tabsAt === 'left' && <TabStrip app={app} />}
           <div className="term-wrap" data-review={reviewOn && ws ? '' : undefined}>
-            {ws && settings.agentLive !== false && <AgentLive ws={ws.id} /> /* #1 Live view */}
+            {ws && settings.agentLive !== false && <AgentLive key={ws.id} ws={ws.id} /> /* #1 Live view: its own per workspace */}
             {group ? (
               <Panes
                 head={readSwitch}

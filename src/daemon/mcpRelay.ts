@@ -75,6 +75,7 @@ export async function mcpRelay(p: { tab?: unknown; url?: unknown }) {
   t.unref()
   const done = (kill = false) => (clearTimeout(t), server.close(), kill && server.closeAllConnections(), relays.get(s.port)?.server === server && relays.delete(s.port))
   await new Promise<void>((ok, no) => server.once('error', no).listen(s.port, '127.0.0.1', () => ok())).catch(e => {
+    clearTimeout(t)
     throw new Error(`localhost:${s.port} is taken on this Mac (${(e as NodeJS.ErrnoException).code}): the sign-in's callback can't reach ${host}`)
   })
   relays.set(s.port, { server, state: s.state, done })

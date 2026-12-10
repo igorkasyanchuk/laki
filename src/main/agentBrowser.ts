@@ -104,8 +104,8 @@ ipcMain.handle('browse', async (e, r: Browse) => {
     entry.at = Math.min(entry.at, entry.tabs.length - 1)
     return browseOp(entry, r)
   })
-  entry.turn = go.catch(() => {})
-  if (r.live && !['tabs', 'console', 'network'].includes(r.op)) void go.then(() => frame(entry, r), () => frame(entry, r, true))
+  // #1: its frame before the next op (that op's own screenshot never sees the mask); the answer doesn't wait for it
+  entry.turn = r.live && !['tabs', 'console', 'network'].includes(r.op) ? go.then(() => frame(entry, r), () => frame(entry, r, true)) : go.catch(() => {})
   return go
 })
 // #1 Live view: the page after each op, a small JPEG for the app window's card (AgentLive.tsx), passwords and card
@@ -125,6 +125,7 @@ async function frame(a: AgentWin, r: Browse, failed = false) {
     if (!img.isEmpty()) win.webContents.send('agent-frame', { ws: r.ws, op: opLine(r), failed, url: wc.getURL(), at: Date.now(), jpeg: img.resize({ width: 640 }).toJPEG(70).toString('base64') })
   } catch {} // a page on its way out: no picture of this one
 }
+const closing = new WeakSet<BrowserWindow>() // a window whose close gives the page back
 ipcMain.handle('agent-hold', (e, ws: unknown, on: unknown) => {
   if (e.sender !== win?.webContents || typeof ws !== 'string') return false
   const a = agentWins.get(ws)
@@ -132,7 +133,7 @@ ipcMain.handle('agent-hold', (e, ws: unknown, on: unknown) => {
   if (!a || !w || w.isDestroyed()) return false
   a.held = on === true
   if (!a.held) return w.hide(), true
-  w.once('close', ev => void (a.held && (ev.preventDefault(), w.hide(), (a.held = false), win?.webContents.send('agent-frame', { ws, held: false })))) // closed: given back
+  if (!closing.has(w)) closing.add(w), w.on('close', ev => void (a.held && (ev.preventDefault(), w.hide(), (a.held = false), win?.webContents.send('agent-frame', { ws, held: false })))) // closed: given back
   w.show()
   w.focus()
   return true

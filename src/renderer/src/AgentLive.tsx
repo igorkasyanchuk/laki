@@ -10,7 +10,9 @@ import { Elapsed, IconButton } from './ui'
 const KEEP = 40
 const frames = new Map<string, AgentFrame[]>()
 const heard = new Set<(f: AgentFrame) => void>()
+const holding = new Set<string>() // the workspaces whose page you took over (main's AgentWin.held)
 bridge?.onAgentFrame?.(f => {
+  if (f.held === false) holding.delete(f.ws)
   if (f.jpeg) {
     const l = frames.get(f.ws) ?? []
     const fresh = !l.length || (f.at ?? 0) - (l.at(-1)!.at ?? 0) > 10 * 60e3
@@ -24,7 +26,7 @@ export function AgentLive({ ws }: { ws: string }) {
   const [open, setOpen] = useState(false) // the card, else the pill
   const [gone, setGone] = useState(false) // ✕: until the next op
   const [at, setAt] = useState<number | null>(null) // a step looked back at; null: the latest
-  const [held, setHeld] = useState(false)
+  const [held, setHeld] = useState(() => holding.has(ws))
   const [over, setOver] = useState(false)
   const list = frames.get(ws) ?? []
   useEffect(() => {
@@ -47,10 +49,10 @@ export function AgentLive({ ws }: { ws: string }) {
     return () => clearTimeout(t)
   }, [open, over, held, at, last])
   if (!list.length || gone) return null
-  const i = at ?? list.length - 1
+  const i = Math.min(at ?? list.length - 1, list.length - 1)
   const f = list[i]
   const step = (d: number) => setAt(Math.max(0, Math.min(list.length - 1, i + d)))
-  const hold = () => void bridge?.agentHold?.(ws, !held).then(ok => ok ? setHeld(!held) : !held && setHeld(false), () => setHeld(false))
+  const hold = () => void bridge?.agentHold?.(ws, !held).then(ok => (h => (h ? holding.add(ws) : holding.delete(ws), setHeld(h)))(ok ? !held : false), () => (holding.delete(ws), setHeld(false)))
   if (!open)
     return (
       <button className="agent-live-pill" onClick={() => setOpen(true)} data-tip="The agent browser: its last steps">

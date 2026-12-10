@@ -757,13 +757,13 @@ ipcMain.handle('cookie-import', async (e, o: { from?: unknown; profile?: unknown
   if (typeof o?.from !== 'string' || (o.profile !== undefined && typeof o.profile !== 'string') || (o.sites !== undefined && !(Array.isArray(o.sites) && o.sites.every(s => typeof s === 'string')))) throw new Error('Import from which browser?')
   const to = o.to === 'preview' ? [PREVIEW] : o.to === 'both' ? [BROWSER, PREVIEW] : [BROWSER]
   const { cookies, google } = await cookiesOf({ from: o.from, profile: o.profile as string | undefined, sites: o.sites as string[] | undefined })
-  let failed = 0
+  const failed = new Set<number>() // a cookie refused in either: once
   const sites = new Set<string>()
   for (const p of to)
-    for (const c of cookies)
-      await session.fromPartition(p).cookies.set(electronCookie(c)).then(() => sites.add(c.domain.replace(/^(\.|www\.)/, '')), () => failed++)
+    for (const [i, c] of cookies.entries())
+      await session.fromPartition(p).cookies.set(electronCookie(c)).then(() => sites.add(c.domain.replace(/^(\.|www\.)/, '')), () => failed.add(i))
   for (const p of to) await session.fromPartition(p).cookies.flushStore()
-  return { cookies: cookies.length, sites: sites.size, google, failed }
+  return { cookies: cookies.length, sites: sites.size, google, failed: failed.size }
 })
 // Settings' Check for updates and Update delay (days)
 // #G1: Go back to the kept version (back.ts): its checks, the swap, a relaunch; '' when it went, else why not

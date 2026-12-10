@@ -79,7 +79,7 @@ export function chromiumValue(hex: string, key: Buffer, version: number): string
 const fromChromium = (us: number) => (us > 0 ? us / 1e6 - 11644473600 : undefined)
 
 export async function chromiumCookies(id: string, profile: string, password?: string): Promise<Cookie[]> {
-  const c = CHROMIUMS[id]
+  const c = Object.hasOwn(CHROMIUMS, id) ? CHROMIUMS[id] : undefined
   if (!c) throw new Error(`${id}? one of ${[...Object.keys(CHROMIUMS), 'safari', 'firefox'].join(', ')}`)
   const file = cookieFile(join(sup(), c[1], profile))
   if (!file || /(^|\/)\.\.(\/|$)/.test(profile)) throw new Error(`${c[0]} has no profile ${profile}`)
@@ -164,8 +164,17 @@ export const electronCookie = (c: Cookie) => ({
 })
 
 // the import's cookies, those of the sites asked for that haven't expired, Google's counted apart
+// a profile by its folder or its name (laki browser import --profile Work), else the browser's first
+export function profileOf(from: string, profile?: string) {
+  const b = browsersFound().find(x => x.id === from)
+  const want = profile?.trim().toLowerCase()
+  const p = !want ? b?.profiles[0] : b?.profiles.find(x => x.dir.toLowerCase() === want) ?? b?.profiles.find(x => x.name.toLowerCase() === want)
+  if (!p && want) throw new Error(`${b?.name ?? from} has no profile ${profile}${b ? `: ${b.profiles.map(x => x.name).join(', ')}` : ''}`)
+  return p?.dir
+}
 export async function cookiesOf(o: { from: string; profile?: string; sites?: string[] }) {
-  const all = o.from === 'safari' ? safariCookies() : o.from === 'firefox' ? await firefoxCookies(o.profile ?? '') : await chromiumCookies(o.from, o.profile || 'Default')
+  const profile = o.from === 'safari' ? '' : profileOf(o.from, o.profile)
+  const all = o.from === 'safari' ? safariCookies() : o.from === 'firefox' ? await firefoxCookies(profile ?? '') : await chromiumCookies(o.from, profile || 'Default')
   const sites = (o.sites ?? []).map(s => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, '')).filter(Boolean)
   const now = Date.now() / 1000
   const live = all.filter(c => (!c.expires || c.expires > now) && forSite(c.domain, sites))
