@@ -77,6 +77,7 @@ What this folder's files are. Read the root [AGENTS.md](../../../AGENTS.md) firs
 | `src/renderer/src/Canvas.tsx` | #8: the side panel's Canvas tab (SidePanel loads it as it opens, `canvas.css` with it): a workspace's HTML frames at real sizes, pan and zoom, double-click to use one live, right click › Keep as artifact |
 | `src/renderer/src/Issue.tsx` | #1: the side panel's Issue tab (loaded as it opens, `issue.css` with it): the GitHub issue or PR a workspace was started from (SidePanel's `ghIssueOf`), its comments, Comment as you, Send to the agent (fenced) |
 | `src/renderer/src/dock.ts` | Settings › Appearance › Dock icon: the mark and `icons/*.svg`, drawn to a PNG for main's `dock-icon` IPC (`app.dock.setIcon`; kept as userData's `dock-icon.png`, set as the next start begins) |
+| `src/renderer/src/drafts.ts` | The Reader box's unsent text per tab (`keepDraft`, `flushDraft`), and `carryDraft`: New session and Trim and fork take it to the new tab |
 | `src/renderer/src/Reader.tsx` | Reader view: an agent tab's chat as a conversation, its ask as buttons, a box that sends |
 | `src/renderer/src/Achievements.tsx` | Achievements' page (the status bar's trophy, ⌘K, Settings › Achievements, laki://achievements): the list by group, each with what to do and Show me (App's achGo), unlocked ones dated; a card's ✕ hides it, Hidden shows those again |
 | `src/renderer/src/App.tsx` | the window: the daemon's view (api.ts), the sidebar, the main area (MainArea.tsx), the dialogs (Dialogs.tsx), the keys and the pages; most of what it draws is in the files below |

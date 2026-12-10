@@ -18,6 +18,8 @@ import { api as daemon, bridge, daemonBase, openExternal } from './api'
 import { cloudVoice, useVoice, voiceStart, voiceStop } from './voice'
 import { uiBehave, WIDGET_CSS } from '../../shared/widget'
 import { isElement, uiCheck, uiHtml } from '../../shared/widgetUi'
+import { drafts, draftsDue, keepDraft } from './drafts'
+export { carryDraft, flushDraft } from './drafts' // App's, with the Reader's other names
 import { historyKey, keepFile, linesOf, longPaste, pastedFile, plainKey, useComplete, useHiddenPaste, usePromptHistory } from './PromptInput'
 import { useSecretHint } from './secretHint'
 import { useImprove } from './Improve'
@@ -81,22 +83,6 @@ export function readerJump(tab: string, to: { who: string; text: string; at?: nu
   dispatchEvent(new CustomEvent('laki-reader-jump', { detail: tab }))
 }
 
-// the Reader's box, per tab: here at once (a switch of tabs), in the daemon a moment after you stop typing
-const drafts = new Map<string, string>()
-const draftsDue = new Map<string, { at: ReturnType<typeof setTimeout>; go: () => Promise<unknown> }>()
-function keepDraft(id: string, text: string, save: ReaderApi['draft']) {
-  drafts.set(id, text)
-  clearTimeout(draftsDue.get(id)?.at)
-  const go = () => (draftsDue.delete(id), save(id, text).catch(() => {}))
-  draftsDue.set(id, { at: setTimeout(go, 600), go })
-}
-// now, not in a moment: a tab about to close keeps what was just typed (the daemon moves its draft to ⇧⌘T's list)
-export function flushDraft(id: string) {
-  const due = draftsDue.get(id)
-  if (!due) return
-  clearTimeout(due.at)
-  return due.go()
-}
 export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: ReaderApi; active: boolean; look?: ReaderLook }) {
   const [big, setBig] = useState<{ src: string; alt: string } | null>(null) // a message's picture, large
   // U2: the AI button (App's .ai-fab-wrap, by the main area's bottom right) goes up over this box, not onto its Send;
@@ -145,6 +131,11 @@ export function Reader({ tab, api, active, look = {} }: { tab: TabView; api: Rea
   useEffect(() => {
     if (text !== kept.current) keepDraft(tab.id, (kept.current = text), api.draft)
   }, [text, tab.id, api.draft])
+  useEffect(() => {
+    const carried = (e: Event) => (e as CustomEvent<string>).detail === tab.id && ((kept.current = ''), setText('')) // its draft went to a new tab (carryDraft)
+    addEventListener('laki-draft-carried', carried)
+    return () => removeEventListener('laki-draft-carried', carried)
+  }, [tab.id])
   useEffect(() => {
     if (tab.drafted && !drafts.get(tab.id) && !draftsDue.has(tab.id)) void api.draft(tab.id).then(r => r.text && setText(now => now || ((kept.current = r.text!), r.text!))).catch(() => {}) // after a restart, or a tab brought back
   }, [tab.id]) // eslint-disable-line
