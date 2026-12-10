@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BOT_STARTERS, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
+import { BOT_STARTERS, BOT_WIP, EFFORTS, TAB_COLORS, WAKE_MAX } from '../../shared/types'
 import type { AiMsg, BotAct, BotView, View } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
@@ -194,6 +194,7 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
   const follow = (ws: string, on: boolean) => (setErr(''), api.call('botFollow', { id: b.id, ws, on }).catch(fail(setErr)))
   return (
     <div className="bot-work">
+      <p className="muted small bot-work-wip">{`${b.working ?? 0} of ${b.wip ?? BOT_WIP} working`}</p>
       {view.projects
         .filter(p => mine.some(w => w.project === p.id))
         .map(p => (
@@ -552,6 +553,10 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               <span className="bot-cap">
                 $<input type="number" min={0.01} max={1000} step={0.5} defaultValue={b.cap ?? ''} placeholder="no limit" onBlur={e => e.currentTarget.value !== String(b.cap ?? '') && void set({ cap: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
               </span>
+            </label>
+            <label>
+              <span>Workspaces at once</span>
+              <input type="number" min={1} max={10} step={1} defaultValue={b.wip ?? BOT_WIP} title="Its own workspaces with an agent at work or asking: one more waits (yours never count)" onBlur={e => e.currentTarget.value !== String(b.wip ?? BOT_WIP) && void set({ wip: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) })} />
             </label>
             <BotCost b={b} />
           </>

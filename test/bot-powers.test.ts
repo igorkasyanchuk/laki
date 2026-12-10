@@ -524,3 +524,32 @@ test("bot powers: a task's done waits on its workspace's agent, open PR and chec
   assert.equal(acts[0].kind, 'task')
   assert.equal(acts[0].label, `${why} ("Bump deps" marked done anyway)`)
 })
+
+// R14: Workspaces at once (Bot.wip, 3 unset): its own workspaces with an agent at work or asking; one more is refused
+// with how many, no queue; it goes once one is idle. The user's own never count
+test('bot powers: workspaces at once holds its wsNew and wsFan; idle frees one; the user\'s own never count', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Builder', projects: [p.id] })
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, wip: 11 }), /1 to 10/)
+  await rig.rpc('botSet', { id: bot.id, wip: 1 })
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: bot.id, botKey: BOT_KEY })
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'yours' }) // the user's: at work, not counted
+  const yours = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(mine.id)), 'its agent up')
+  await rig.rpc('hook', { tab: yours.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  const ws = await A('wsNew', { project: p.id, preset: 'claude', name: 'one' })
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent up')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await assert.rejects(A('wsNew', { project: p.id, preset: 'claude', name: 'two' }), /1 of 1 are working: wait for one, or raise it in Limits/)
+  assert.equal((await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).working, 1)
+  await rig.rpc('botSet', { id: bot.id, wip: 2 })
+  await assert.rejects(A('wsFan', { project: p.id, presets: ['claude', 'codex'] }), /1 of 2 are working/) // a race of two: both counted
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop' } })
+  await rig.rpc('botSet', { id: bot.id, wip: 1 })
+  const two = await A('wsNew', { project: p.id, preset: 'claude', name: 'two' })
+  assert.ok(two.id)
+  assert.ok(await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'yours too' })) // the user's: never held
+})

@@ -1383,7 +1383,9 @@ export type Bot = { id: string; name: string; icon?: string; color?: string; abo
   capToday?: { day: string; add?: number; told?: true; over?: number } // its Spend a day today (cap.ts botTick): raised by add, the 80% notice told, over since
   rotate?: BotRotate // R11: a fresh chat on its own (botWork.ts botRotate)
   rotatedAt?: number // its last fresh chat
+  wip?: number // R14: Workspaces at once (1 to 10; unset: BOT_WIP): its own with an agent at work or asking (bots.ts botWip)
 }
+export const BOT_WIP = 3
 // R11: a bot's fresh chat: daily at a local HH:MM, after its chat's turns, at a % of its context (a 200k window);
 // summarize: its chat summed up into one learned memory line first
 export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
@@ -1399,7 +1401,7 @@ export const BOT_SENDS = 50 // a day, to other bots
 export const BOT_HOPS = 3 // a chain of hand-offs between bots
 // a question still waiting for the user: Restore, under an act done at once, is no question
 export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.ask.act?.kind !== 'restore'
-export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */ }
+export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */; working?: number /* R14: its workspaces with an agent at work or asking */ }
 // a bot's Activity (daemon/botActs.ts): what it did on a turn that was not the user's own message; origin: 'wake-up',
 // 'check-in', 'routine: <name>', 'another bot: <name>', 'Telegram'; auto: a card Never ask answered Yes
 // http: S14, a laki_bot_http that used a vault secret (botVault.ts): what, where (the path, never a query), which secrets by

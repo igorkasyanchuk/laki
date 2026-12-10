@@ -241,3 +241,8 @@ R13: a bot's own done (`botTasks` op `done`, or `set` to `done`) waits while the
 agent of its `ws` at work or asking, their PR `OPEN` as the daemon last read it, a check-in whose note names the task's
 id or text); `force` with a `why` of 20 characters marks it anyway, kept in its Activity (`kind: 'task'`). The Tasks
 tab's tick (`botSet tasks`) is never held.
+
+R14: Workspaces at once (`Bot.wip`, 1 to 10, `BOT_WIP` 3 when unset; Settings › Limits): `botScope` refuses a bot's
+`wsNew` (one more) or `wsFan` (one per preset) once its own workspaces (`fromBot`, not archived) with an agent at work
+or asking (`botWorking`) would pass it: "n of max are working", never queued (a check-in waits for one). The user's own
+workspaces never count. `botsView`'s `working` is the Work tab's "n of max working".

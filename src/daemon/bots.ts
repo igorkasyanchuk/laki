@@ -18,7 +18,7 @@ import { proxyFor } from './netProxy.ts'
 import { ptySock } from '../ptyhost/proto.ts'
 import { move, readJson } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
-import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_LEVELS, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotView, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
+import { type Agent, AI_BACKENDS, AI_CONTEXT_MAX, askOpen, BOT_LEVELS, BOT_WIP, type BotLevel, BOT_FOLDERS, type BotFolder, type BotTask, type AiBackend, type AiMsg, aiOn, type Bot, type BotView, EFFORTS, MEMORY_AUTO_LEN, MEMORY_MAX, type Memory, RAIL_PINS, type Tab, TAB_COLORS, WAKE_MAX, type Workspace, wsShown } from '../shared/types.ts'
 import { fenced, untrusted } from '../shared/fence.ts'
 import { trashRoot } from './archive.ts'
 import { agentTab, changed, checkEnds, checkHooks, checks, findProject, findWs, log, prChanges, prOf, presets, railTaken, rtOf, save, sessions, state, turnEnds, turnWaits } from './core.ts'
@@ -159,6 +159,18 @@ function patch(b: Bot, o: Record<string, unknown>) {
   }
   if (o.seen !== undefined) b.seen = Number(o.seen) || now()
   if (o.rotate !== undefined) b.rotate = rotateOf(o.rotate)
+  if (o.wip !== undefined) {
+    const n = o.wip === null || o.wip === '' ? undefined : Number(o.wip)
+    if (n !== undefined && !(Number.isInteger(n) && n >= 1 && n <= 10)) throw new Error('workspaces at once: 1 to 10')
+    b.wip = n
+  }
+}
+// R14: Workspaces at once (Bot.wip, BOT_WIP when unset): its own workspaces (fromBot) with an agent at work or asking.
+// A wsNew or wsFan past it is refused, never queued (a check-in waits for one); the user's own workspaces never count
+export const botWorking = (id: string) => state.workspaces.filter(w => w.fromBot?.id === id && !w.archived && state.tabs.some(t => t.workspace === w.id && t.kind === 'agent' && (s => s === 'running' || s === 'waiting')(rtOf(t.id).status))).length
+function botWip(b: Bot, more: number) {
+  const n = botWorking(b.id), max = b.wip ?? BOT_WIP
+  if (n + more > max) throw new Error(`${n} of ${max} are working: wait for one, or raise it in Limits`)
 }
 // R11: Fresh chat (botWork.ts botRotate): daily at HH:MM, after 1 to 1000 turns, at 10 to 95% of its context; none of
 // them (null, never): never
@@ -268,15 +280,15 @@ function memoryOf(v: unknown, was: Memory[] = []): Memory[] | undefined {
   return out.length ? out : undefined
 }
 
-export function botAdd(o: { name: string; about?: string; instructions?: string; icon?: string; color?: string; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string }): Bot {
+export function botAdd(o: { name: string; about?: string; instructions?: string; icon?: string; color?: string; group?: string; projects?: string[]; backend?: AiBackend; preset?: string; model?: string; wip?: number }): Bot {
   if (state.settings?.bots !== true) throw new Error('Bots are off: Settings › General › Pages')
   const b: Bot = { id: randomUUID().replace(/-/g, '').slice(0, 8), name: '', about: '' }
-  patch(b, { name: o.name, about: o.about ?? '', icon: o.icon, color: o.color, ...(o.instructions !== undefined && { instructions: o.instructions }), ...(o.group !== undefined && { group: o.group }), ...(o.projects !== undefined && { projects: o.projects }), ...(o.backend !== undefined && { backend: o.backend }), ...(o.preset !== undefined && { preset: o.preset }), ...(o.model !== undefined && { model: o.model }) })
+  patch(b, { name: o.name, about: o.about ?? '', icon: o.icon, color: o.color, ...(o.instructions !== undefined && { instructions: o.instructions }), ...(o.group !== undefined && { group: o.group }), ...(o.projects !== undefined && { projects: o.projects }), ...(o.backend !== undefined && { backend: o.backend }), ...(o.preset !== undefined && { preset: o.preset }), ...(o.model !== undefined && { model: o.model }), ...(o.wip !== undefined && { wip: o.wip }) })
   mkdirSync(botDir(b.id), { recursive: true, mode: 0o700 })
   ;(state.bots ??= []).push(b)
   return done(b)
 }
-export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null }): Bot {
+export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null; wip?: number | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   patch(next, o) // all or nothing: one bad value changes none
@@ -343,6 +355,7 @@ const BOT_GLOBAL = (method: string, p: Record<string, unknown>) =>
   BOT_ANY.has(method) || (method === 'aiQuestion' && p.act === undefined) || ((method === 'reminderAdd' || method === 'timer') && p.ws === undefined && p.tab === undefined) || ((method === 'reminderSet' || method === 'reminderRm') && (r => !!r && !r.ws && !r.project)(state.reminders?.find(r => r.id === p.id)))
 export function botScope(method: string, p: Record<string, unknown>) {
   const b = findBot(p.bot)
+  if (method === 'wsNew' || method === 'wsFan') botWip(b, method === 'wsFan' && Array.isArray(p.presets) ? p.presets.length : 1)
   if (!b.projects?.length || p.project === botChat(b.id)) return // its own pages (plans.ts)
   const got = new Set<string>()
   const ws = (ref: unknown) => {
@@ -460,7 +473,7 @@ export function botsView(): BotView[] | undefined {
     const said = f.msgs.findLast(m => m.role === 'ai' || m.role === 'error')
     const last = f.msgs.at(-1)
     const asks = asksYou(b.id)
-    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }) }
+    return { ...b, state: f.busy ? 'working' : asks ? 'asks' : 'idle', ...(said && { last: line(said.text, 140) }), ...(last && { at: last.at }), ...(last?.role === 'error' && { failed: true as const }), ...(b.capToday?.over && b.capToday.day === dayOf(now()) && { over: true as const }), ...(last && last.role !== 'user' && last.at > (b.seen ?? 0) && { unread: true as const }), ...(actsToday(b.id) && { actsToday: actsToday(b.id) }), ...((n => n && { working: n })(botWorking(b.id))) }
   })
 }
 
