@@ -2,7 +2,7 @@
 // of its workspace's terminals (main's agent-frame: passwords and card numbers blurred), the op and how long ago; Take
 // over shows its window for you (its ops refused meanwhile), Give back hides it again. 10 s after the last op the card
 // folds to a pill; ◀ ▶ (or ← →) step through the turn's frames. Settings › Security › Agent browser › Live view.
-// ponytail: frames in memory, the last 40 per workspace, a new run of ops after 10 quiet minutes starts afresh
+// ponytail: frames in memory, the last 40 per workspace (an hour quiet: dropped), a new run of ops after 10 quiet minutes starts afresh
 import { useEffect, useState } from 'react'
 import { type AgentFrame, bridge } from './api'
 import { Elapsed, IconButton } from './ui'
@@ -17,6 +17,7 @@ bridge?.onAgentFrame?.(f => {
     const l = frames.get(f.ws) ?? []
     const fresh = !l.length || (f.at ?? 0) - (l.at(-1)!.at ?? 0) > 10 * 60e3
     frames.set(f.ws, [...(fresh ? [] : l), f].slice(-KEEP))
+    for (const [ws, x] of frames) if ((f.at ?? 0) - (x.at(-1)?.at ?? 0) > 60 * 60e3) frames.delete(ws) // quiet an hour: gone
   }
   heard.forEach(h => h(f))
 })

@@ -215,7 +215,7 @@ export function PanelHandle({ onWidth, init }: { onWidth: (w: number) => void; i
 }
 // #4: the side panel under the terminals (Body.tsx' panel-bottom, or panel-auto in a portrait window): its top edge sets
 // its height, 160px at least, the terminals keeping 120px; kept apart from its width
-const PANEL_H = 320
+export const PANEL_H = 320
 const under = (h: Element) => !!h.parentElement?.matches('.side-panel') && !!h.closest('.body.panel-bottom, html.portrait .body.panel-auto') // the file preview's edge stays a width
 function panelH(h: Element, px: number) {
   const body = h.closest<HTMLElement>('.body')!

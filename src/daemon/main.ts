@@ -383,7 +383,7 @@ const api = {
   suggestAnswer: (p: In<typeof suggestAnswer>) => suggestAnswer(p), // its card's Start, Dismiss, and Edit first's workspace made (started): yours
   browse: (p: In<typeof core.browse>) => gatedBrowse(p), // #8: a risky step asks first (browserGate.ts)
   browserGateLog: () => gateLog(), // #8: Settings › Browsers' recent decisions
-  browserImport: (p: In<typeof core.browserImport>) => core.browserImport(p), // #2: laki browser import (the app asks you first)
+  browserImport: ({ from, by: _, ...p }: In<typeof core.browserImport> & { from?: unknown }) => core.browserImport({ ...p, by: (ws => ws && wsShown(core.state.workspaces.find(w => w.id === ws) ?? { id: ws }))(core.agentCaller(from)) }), // #2: laki browser import (the app asks you first; an agent's: its workspace named)
   timer: (p: In<typeof core.timer>) => core.timer(p),
   browseDone: (p: In<typeof core.browseDone>) => core.browseDone(p),
   wsRestore: async (p: { id: string; from?: unknown; caller?: string }) => (await restoreAsk(p), core.wsRestore(p.id).then(core.wsOut)), // an agent's: a worker's it started, else asked
@@ -542,7 +542,7 @@ const api = {
   voiceModels: () => voiceModels(), // Q11: OpenRouter's speech-to-text models and prices now (its public list), kept an hour
   send: async (p: Parameters<typeof core.send>[0] & { mode?: string; from?: unknown; by?: string; byClient?: string }) => {
     text(p.text, 'text')
-    if (p.from) p.text = stripHidden(p.text).text // #6: another agent's words lose what can't be seen (a paste's do in the box)
+    if (p.from) p.text = stripHidden(p.text.replace(/\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[@-_])/g, '')).text // #6: another agent's words lose what can't be seen (a paste's do in the box), its colors whole
     const mode = p.mode as (typeof core.SEND_MODES)[number] | undefined // #4: laki send --queue/--steer/--interrupt
     if (mode !== undefined && !core.SEND_MODES.includes(mode)) throw new Error(`mode: ${core.SEND_MODES.join(', ')}`)
     agentSend(p)
@@ -1994,7 +1994,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
   if (method === 'clientAnswer' && !app) throw new Error("only Laki's window allows a trusted client") // T1: as termAnswer's
   if (method === 'remoteQuickAnswer' && !app) throw new Error("only Laki's window allows a remote access page") // quickAsk
   if ((method === 'kcWrapper' || method === 'kcWrapped') && !app) throw new Error("only Laki's window wraps the Keychain's values") // its token only
-  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'allowTools', 'net'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites and Without asking: its Settings")
+  if (method === 'botSet' && !app && params && typeof params === 'object' && ['level', 'folders', 'allow', 'never', 'allowTools', 'net'].some(k => k in params)) throw new Error("only Laki's window sets a bot's level, folders, sites and Never ask: its Settings")
   if ((method === 'botVaultSet' || method === 'botVaultRm') && !app) throw new Error("only Laki's window changes a bot's vault: its Settings › Vault") // 4.2: no agent, bot, CLI or remote access
   if (client && sock) params = await clientCalls(sock, method, params, client)
   else if (sock) params = await whoCalls(sock, method, params, known, app)

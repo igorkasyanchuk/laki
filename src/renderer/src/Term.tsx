@@ -243,8 +243,8 @@ export function Term({
     const tracked = () => term.modes.mouseTrackingMode !== 'none'
     const ours = (e: MouseEvent) => e.metaKey || !tracked() || !bridge
     // #8: a sign-in link whose callback is this machine's localhost: on an SSH host's tab the daemon catches it here
-    // for the host first (mcpRelay.ts), then it opens
-    const openLink = (uri: string) => void (/[?&]redirect_uri=http(%3A|:)(%2F|\/){2}(localhost|127\.0\.0\.1)/i.test(uri) ? api.call('mcpRelay', { tab, url: uri }).catch(e => void ask("This sign-in can't finish on the host", { text: (e as Error).message, ok: 'OK' })) : Promise.resolve()).finally(() => openExternal(uri))
+    // for the host first (mcpRelay.ts), then it opens; a phone's browser can't take it: no relay there
+    const openLink = (uri: string) => void (bridge && /[?&]redirect_uri=http(%3A|:)(%2F|\/){2}(localhost|127\.0\.0\.1)/i.test(uri) ? api.call('mcpRelay', { tab, url: uri }).catch(e => void ask("This sign-in can't finish on the host", { text: (e as Error).message, ok: 'OK' })) : Promise.resolve()).finally(() => openExternal(uri))
     term.element?.querySelector('.xterm-screen')?.addEventListener('mousedown', e => {
       const m = e as MouseEvent
       if (!m.metaKey || m.button !== 0 || !over || !tracked()) return

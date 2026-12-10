@@ -100,6 +100,7 @@ ipcMain.handle('browse', async (e, r: Browse) => {
     agentEnd(entry)
   }, 10 * 60e3)
   const go = entry.turn.then(() => {
+    if (entry.held) throw new Error('the user has the page (Take over in Laki): try again once they give it back') // queued before Take over
     entry.tabs = entry.tabs.filter(w => !w.isDestroyed()) // closed by Stop (Resources) or a crash
     if (!entry.tabs.length) agentTab(entry)
     entry.at = Math.min(entry.at, entry.tabs.length - 1)

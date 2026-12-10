@@ -18,7 +18,7 @@ import { sbSay } from './StatusBar'
 import { bulkAnswer } from './Needs'
 import { InfoTab } from './Info'
 import type { KeyDiff } from './Info'
-import { PanelHandle, Panes } from './Panes'
+import { PANEL_H, PanelHandle, Panes } from './Panes'
 import { Reader } from './Reader'
 import { SideChat } from './SideChat'
 import type { Heavy, SpendView } from './Spend'
@@ -80,7 +80,6 @@ function pasteGuard(tab: string, text: string, from: (id: string) => TabView | u
 const conflictsOf = (w: { stat?: { conflicts?: unknown[]; conflictsMore?: number } }) => (w.stat?.conflicts?.length ?? 0) + (w.stat?.conflictsMore ?? 0)
 // #4: a window taller than wide (html.portrait), for Settings' Side panel: Auto (CSS: the panel under the terminals, moved
 // by its class alone, nothing remounted); its height there kept apart from its width (Panes' PanelHandle)
-export const PANEL_H = 320
 const portrait = matchMedia('(orientation: portrait)')
 const portraitMark = () => document.documentElement.classList.toggle('portrait', portrait.matches)
 portraitMark()

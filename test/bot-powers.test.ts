@@ -50,6 +50,13 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   assert.match(lastUser(or.hits.at(-2)), /^\[This is not the user's message: it is from a routine\.\]\n\[Routine: Merger\]/)
   assert.ok(!(await chat()).some((m: any) => m.ask && m.ask.picked === undefined), 'no card')
 
+  // the same words from a workspace's agent (laki bot ask in its tab): a hand-off, so the user's card, no merge
+  or.answers.push(call('laki_pr_merge', { ws: ws.id }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'merge it', from: { ws: ws.id, tab: tab.id } })
+  assert.match((await chat()).at(-1).text, /^Merge PR #17 “Bump deps”\? Its checks passed\.$/)
+  assert.equal(merges(), 2)
+  await ask('no')
+
   // failing checks: a merge-anyway card; a typed "no" closes it. Running: merge when they pass sets Merge when green
   pr(check('FAILURE'))
   await rig.rpc('prRefresh', { ws: ws.id })

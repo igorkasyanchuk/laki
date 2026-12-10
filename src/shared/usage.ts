@@ -181,7 +181,7 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot [ls]                               your bots (Labs: Settings › General › Pages): state, backend, last words
   laki bot new <name> [--about t] [--instructions t] [--backend id] [--profile name] [--icon i] [--group g]
   laki bot set <name> [--about t] [--instructions t] [--backend id] [--profile name] [--group g] [--pin|--unpin] [--rail|--no-rail]
-                                              its level, folders, sites and Without asking: in the app (its Settings)
+                                              its level, folders, sites and Never ask: in the app (its Settings)
   laki bot ask <name> <text>                  hand it a task, its answer back; from an agent's tab: that workspace's
                                               message, never yours
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
@@ -737,7 +737,7 @@ Claude Code tabs).
   laki widget check <id>`,
   bot: `Your bots (Labs: Settings › General › Pages, with Laki AI on): named assistants you give tasks to. Each runs on a
 backend of Laki AI's (laki backends), starts workspaces and follows the work. A message from an agent's tab is that
-workspace's request, never the user's word. Its level, folders, sites, vault and Without asking are set in the app.
+workspace's request, never the user's word. Its level, folders, sites, vault and Never ask are set in the app.
 
   laki bot new Reviewer --about "Reviews web's open PRs" --backend claude
   laki bot ask Reviewer "look at web's open PRs"

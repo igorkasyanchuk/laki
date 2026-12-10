@@ -303,11 +303,11 @@ export function useDaemon(a: DaemonCtx) {
         bridge?.uninstalled?.(!!m.cask) // B3: the app goes with it (main asks: to the Trash)
       } else if (m.ev === 'cookieImport') {
         // #2: laki browser import: yours to allow here first, then main reads and sets them; the counts back to the daemon
-        const { req: id, from: browser, profile, sites, to } = m
+        const { req: id, from: browser, profile, sites, to, by } = m
         const from = `${browser}`.replace(/^./, c => c.toUpperCase()) // chrome: Chrome
         if (!bridge?.cookieImport) return void api.call('browseDone', { id, ok: false, error: 'importing sign-ins is for Laki on a Mac' }).catch(e => console.warn('Laki: the import’s answer didn’t reach the daemon', e))
         const where = to === 'preview' ? 'the Preview' : to === 'both' ? "Laki's Browsers and the Preview" : "Laki's Browsers"
-        choose(`Import ${from}'s sign-ins?`, `laki browser import asks to copy ${sites?.length ? `the cookies of ${sites.join(', ')}` : 'every site’s cookies'} from ${from}${profile ? ` (${profile})` : ''} into ${where}.`, [{ label: 'Import', primary: true }, { label: 'Not now' }])
+        choose(`Import ${from}'s sign-ins?`, `${by ? `The agent in ${by} asks` : 'laki browser import asks'} to copy ${sites?.length ? `the cookies of ${sites.join(', ')}` : 'every site’s cookies'} from ${from}${profile ? ` (${profile})` : ''} into ${where}.`, [{ label: 'Import', primary: true }, { label: 'Not now' }])
           .then(i => (i === 0 ? bridge!.cookieImport!({ from: browser, profile, sites, to }) : Promise.reject(new Error('You said no'))))
           .then(
             result => api.call('browseDone', { id, ok: true, result }),
