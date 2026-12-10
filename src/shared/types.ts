@@ -1397,7 +1397,9 @@ export const askOpen = (m: AiMsg) => !!m.ask && m.ask.picked === undefined && m.
 export type BotView = Bot & { state: 'idle' | 'working' | 'asks'; last?: string; unread?: true; at?: number /* its last message's */; failed?: true /* its last turn ended on an error */; over?: true /* past its Spend a day */; actsToday?: number /* its Activity since local midnight */ }
 // a bot's Activity (daemon/botActs.ts): what it did on a turn that was not the user's own message; origin: 'wake-up',
 // 'check-in', 'routine: <name>', 'another bot: <name>', 'Telegram'; auto: a card Never ask answered Yes
-export type BotAct = { at: number; kind: 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file'; ws?: string; project?: string; label: string; origin: string; auto?: true }
+// http: S14, a laki_bot_http that used a vault secret (botVault.ts): what, where (the path, never a query), which secrets by
+// name, how it ended; never a value, a header or a body
+export type BotAct = { at: number; kind: 'merge' | 'ship' | 'archive' | 'relay' | 'send' | 'message' | 'routine' | 'file' | 'vault-http'; ws?: string; project?: string; label: string; origin: string; auto?: true; http?: { method: string; host: string; path: string; names: string[]; status: number | 'refused'; why?: string; redirects: number } }
 export const botsOn = (s?: { bots?: boolean; ai?: AiSettings }) => s?.bots === true && aiOn(s)
 export const WAKE_MAX = 20 // a bot's wake-ups a workspace (bots.ts), then one line and no more until your message; the Work tab's '<n> of 20'
 // the New bot dialog's starters: a name, an icon, an About and Instructions to edit

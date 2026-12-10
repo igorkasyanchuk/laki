@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots: each request with a vault secret shows in the bot's Activity (where it went, which secret, how it ended; never the value), and Settings › Vault says when each secret was last used
 - Extensions: a tool gate with "failClosed": true denies a call when it fails or Laki doesn't answer (restarting), instead of letting it go
 - Ship: Not a secret holds for that file only: the same key in another file is still stopped, saying where you allowed it
 - Ship stops when the branch changed a git hook it would run as you (.husky, a hooks folder in the repo), and runs or skips them only at your yes

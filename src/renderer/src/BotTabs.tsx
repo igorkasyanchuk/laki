@@ -200,9 +200,10 @@ export const vaultFill: { v?: string } = {}
 export function BotVault({ b }: { b: BotView }) {
   const [err, setErr] = useState('')
   const [where, setWhere] = useState('')
+  const [last, setLast] = useState<Record<string, { at: number; host: string }>>({}) // S14: each secret's last use
   const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; body?: boolean; old?: true } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
   useEffect(() => void (vaultFill.v = undefined), [])
-  useEffect(() => void api.call('botVault', { id: b.id }).then(r => setWhere(r.where), fail(setErr)), [b.id, b.vault?.length])
+  useEffect(() => void api.call('botVault', { id: b.id }).then(r => (setWhere(r.where), setLast(Object.fromEntries(r.secrets.flatMap(s => (s.last ? [[s.name, s.last]] : []))))), fail(setErr)), [b.id, b.vault?.length, b.actsToday])
   const save = () =>
     form &&
     (setErr(''),
@@ -215,7 +216,7 @@ export function BotVault({ b }: { b: BotView }) {
         <div key={v.name} className="bot-routine">
           <span className="bot-text">
             <b className="mono">{v.name}</b>
-            <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body'].filter(Boolean).join(' · ')}</span>
+            <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body', last[v.name] ? `last used ${dayClock(last[v.name].at)} at ${last[v.name].host}` : 'not used yet'].filter(Boolean).join(' · ')}</span>
           </span>
           <button className="link small" onClick={() => setForm({ name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', body: !!v.body, old: true })}>
             Replace

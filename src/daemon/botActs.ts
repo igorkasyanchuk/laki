@@ -1,7 +1,8 @@
 // A bot's Activity (Bots' Activity tab): what it did on a turn that was not the user's own message (a wake-up, a
 // check-in, a routine, another bot's ask, Telegram below Control), one line each in <data>/bots/<id>/acts.jsonl (0600,
 // the newest ACTS_MAX kept), newest first. The user's own word isn't logged: the chat has it. ai.ts botDid writes,
-// botsView's actsToday counts (from memory, the file read once a bot); the folder goes to the Trash with the bot
+// botsView's actsToday counts (from memory, the file read once a bot); the folder goes to the Trash with the bot.
+// S14: every laki_bot_http with a vault secret is one too (botVault.ts), the user's own turn's as well
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { BotAct } from '../shared/types.ts'
@@ -57,6 +58,12 @@ export function botAct(id: string, a: Omit<BotAct, 'at'>) {
   changed()
 }
 
+// S14: each secret's last use (a request that went, not one refused): when and to which host, Settings › Vault's line
+export function vaultLast(id: string) {
+  const out: Record<string, { at: number; host: string }> = {}
+  for (const a of read(id)) if (a.kind === 'vault-http' && a.http && a.http.status !== 'refused') for (const n of a.http.names) out[n] = { at: a.at, host: a.http.host }
+  return out
+}
 // the Activity tab's page: newest first, PAGE at most, before a time; Recording mode drops a private project's rows
 export function botActs(p: { id?: string; before?: number; limit?: number }) {
   const b = state.bots?.find(x => x.id === p.id)

@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { now } from '../shared/clock.ts'
 import type { Bot } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
+import { botAct, vaultLast } from './botActs.ts'
 import { botChat, botDir, findBot } from './bots.ts'
 import { changed, save, state } from './core.ts'
 import { keyFiles, keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
@@ -82,7 +83,8 @@ export function vaultDrop(b: Bot) {
 // laki_bot_vault (its own) and Settings › Vault (the window's): names, notes, sites and May go in the body; never a value
 export function botVault(o: { id?: string; bot?: string }) {
   const b = findBot(o.bot ?? o.id)
-  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body }) => ({ name, ...(note && { note }), sites, at, ...(body && { body }) })), where: keysWhere() }
+  const last = vaultLast(b.id) // S14: Settings › Vault's last use
+  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body }) => ({ name, ...(note && { note }), sites, at, ...(body && { body }), ...(last[name] && { last: last[name] }) })), where: keysWhere() }
 }
 
 // laki_bot_vault_ask: a masked card in its chat (Ai.tsx: the value typed there goes to botVaultSet, the window's, with
@@ -116,51 +118,74 @@ export async function botHttp(o: { bot?: string; method?: string; url?: string; 
   if (body && body.length > 1 << 20) throw new Error('a body of 1 MB at most')
   const refs = (list: string[]) => list.flatMap(s => [...s.matchAll(VAULT_REF)].map(m => m[1]))
   const used = new Set([...refs(Object.values(headers)), ...refs([body ?? ''])])
-  if ([...Object.keys(headers), String(o.url ?? '')].some(s => HAS_REF.test(s))) throw new Error('a secret goes in a header or the body, never the address')
-  for (const n of used) if (!b.vault?.some(v => v.name === n)) throw new Error(`no secret ${n} in its vault: the user adds it (Settings › Vault)`)
-  for (const n of new Set(refs([body ?? '']))) if (!b.vault!.find(v => v.name === n)!.body) throw new Error(`${n} goes in a header only, not the body: the user allows it there (Settings › Vault › May go in the body)`)
-  const check = (raw: string) => {
-    let u: URL
-    try {
-      u = new URL(raw)
-    } catch {
-      throw new Error(`not an address: ${raw}`)
-    }
-    const host = u.host.toLowerCase()
-    const local = LOCAL.has(u.hostname)
-    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('https only (http for this Mac)')
-    if (local && !u.port) throw new Error(`${u.hostname} with its port: this Mac's sites go by port`)
-    if (local && [daemonPort, proxyPort(), hookPort(), sharePort()].includes(Number(u.port))) throw new Error(`${host} is Laki's own: never a bot's site`)
-    const allowed = (v: NonNullable<Bot['vault']>[number]) => v.sites.includes(host) || (!local && v.sites.includes(u.hostname))
-    if (!b.vault?.some(allowed)) throw new Error(local && b.vault?.some(v => v.sites.includes(u.hostname)) ? `${host}: its vault lists ${u.hostname} without a port, and this Mac's sites go by port: the user lists ${host} (Settings › Vault)` : `${u.hostname} is none of its vault's sites: the user lists them (Settings › Vault)`)
-    for (const n of used) if (!allowed(b.vault!.find(v => v.name === n)!)) throw new Error(`${n} is not for ${u.hostname}: its sites are ${b.vault!.find(v => v.name === n)!.sites.join(', ')}`)
-    return u
+  // S14: one with a secret named anywhere (the address too) goes in its Activity, sent or refused: its method, host and
+  // path (no query or hash), the names, the status or why not, its redirects; scrubbed of every secret's three forms
+  const named = [...new Set([...used, ...refs([String(o.url ?? ''), ...Object.keys(headers)])])]
+  let hops = 0
+  const audit = (status: number | 'refused', at: string, why?: string) => {
+    if (!named.length) return
+    const u = URL.canParse(at) ? new URL(at) : undefined
+    const http = { method, host: scrub(b, u?.host ?? ''), path: scrub(b, u?.pathname ?? ''), names: named, status, ...(why && { why: scrub(b, why).slice(0, 200) }), redirects: hops }
+    botAct(b.id, { kind: 'vault-http', label: `${method} ${http.host}${http.path} with ${named.join(', ')}: ${status === 'refused' ? `refused, ${http.why}` : status}${hops ? ` (${hops} redirect${hops === 1 ? '' : 's'})` : ''}`, origin: aiTurn(botChat(b.id)).own ? 'your message' : 'on its own', http })
   }
-  const fill = (s: string) => s.replace(VAULT_REF, (_, n: string) => {
-    const v = valueOf(b, n)
-    if (!v) throw new Error(`${n} can't be read now (the Keychain didn't answer, or Laki's window isn't open to unwrap it)`)
-    return v
-  })
-  let url = check(String(o.url ?? ''))
-  let sent: { method: string; headers: Record<string, string>; body?: string } = { method, headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, fill(v)])), ...(body !== undefined && { body: fill(body) }) }
-  const ctl = AbortSignal.any([AbortSignal.timeout(HTTP_MS), ...(signal ? [signal] : [])])
-  let r: Response
-  for (let hop = 0; ; hop++) {
-    r = LOCAL.has(url.hostname) ? await fetch(url, { ...sent, redirect: 'manual', signal: ctl }) : await fetchPublic(url.toString(), { ...sent, signal: ctl }) // no redirect followed by either: each hop checked here
-    const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
-    if (!to) break
-    await r.body?.cancel()
-    if (hop >= REDIRECTS) throw new Error(`more than ${REDIRECTS} redirects`)
-    try {
-      url = check(new URL(to, url).toString())
-    } catch (e) {
-      throw new Error(`a redirect off its site, not followed: ${scrub(b, (e as Error).message)}`) // its Location may echo a value
-    }
-    // a 303, or a 301 or 302 after a POST: on as a GET, without the body (as a browser does)
-    if (sent.method !== 'HEAD' && (r.status === 303 || ((r.status === 301 || r.status === 302) && sent.method === 'POST'))) sent = { method: 'GET', headers: sent.headers }
+  let last = String(o.url ?? '')
+  try {
+    const r = await httpGo()
+    audit(r.status, last)
+    return r
+  } catch (e) {
+    audit('refused', last, (e as Error).message)
+    throw e
   }
-  const text = sent.method === 'HEAD' ? '' : await capped(r, MAX_TEXT)
-  return { status: r.status, url: scrub(b, url.toString()), type: r.headers.get('content-type') ?? '', body: scrub(b, text), via: `${sent.method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
+  async function httpGo() {
+    if ([...Object.keys(headers), String(o.url ?? '')].some(s => HAS_REF.test(s))) throw new Error('a secret goes in a header or the body, never the address')
+    for (const n of used) if (!b.vault?.some(v => v.name === n)) throw new Error(`no secret ${n} in its vault: the user adds it (Settings › Vault)`)
+    for (const n of new Set(refs([body ?? '']))) if (!b.vault!.find(v => v.name === n)!.body) throw new Error(`${n} goes in a header only, not the body: the user allows it there (Settings › Vault › May go in the body)`)
+    const check = (raw: string) => {
+      let u: URL
+      try {
+        u = new URL(raw)
+      } catch {
+        throw new Error(`not an address: ${raw}`)
+      }
+      const host = u.host.toLowerCase()
+      const local = LOCAL.has(u.hostname)
+      if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('https only (http for this Mac)')
+      if (local && !u.port) throw new Error(`${u.hostname} with its port: this Mac's sites go by port`)
+      if (local && [daemonPort, proxyPort(), hookPort(), sharePort()].includes(Number(u.port))) throw new Error(`${host} is Laki's own: never a bot's site`)
+      const allowed = (v: NonNullable<Bot['vault']>[number]) => v.sites.includes(host) || (!local && v.sites.includes(u.hostname))
+      if (!b.vault?.some(allowed)) throw new Error(local && b.vault?.some(v => v.sites.includes(u.hostname)) ? `${host}: its vault lists ${u.hostname} without a port, and this Mac's sites go by port: the user lists ${host} (Settings › Vault)` : `${u.hostname} is none of its vault's sites: the user lists them (Settings › Vault)`)
+      for (const n of used) if (!allowed(b.vault!.find(v => v.name === n)!)) throw new Error(`${n} is not for ${u.hostname}: its sites are ${b.vault!.find(v => v.name === n)!.sites.join(', ')}`)
+      return u
+    }
+    const fill = (s: string) => s.replace(VAULT_REF, (_, n: string) => {
+      const v = valueOf(b, n)
+      if (!v) throw new Error(`${n} can't be read now (the Keychain didn't answer, or Laki's window isn't open to unwrap it)`)
+      return v
+    })
+    let url = check(last)
+    let sent: { method: string; headers: Record<string, string>; body?: string } = { method, headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, fill(v)])), ...(body !== undefined && { body: fill(body) }) }
+    const ctl = AbortSignal.any([AbortSignal.timeout(HTTP_MS), ...(signal ? [signal] : [])])
+    let r: Response
+    for (let hop = 0; ; hop++) {
+      r = LOCAL.has(url.hostname) ? await fetch(url, { ...sent, redirect: 'manual', signal: ctl }) : await fetchPublic(url.toString(), { ...sent, signal: ctl }) // no redirect followed by either: each hop checked here
+      const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
+      if (!to) break
+      await r.body?.cancel()
+      if (hop >= REDIRECTS) throw new Error(`more than ${REDIRECTS} redirects`)
+      try {
+        hops++
+        last = new URL(to, url).toString()
+        url = check(last)
+      } catch (e) {
+        throw new Error(`a redirect off its site, not followed: ${scrub(b, (e as Error).message)}`) // its Location may echo a value
+      }
+      // a 303, or a 301 or 302 after a POST: on as a GET, without the body (as a browser does)
+      if (sent.method !== 'HEAD' && (r.status === 303 || ((r.status === 301 || r.status === 302) && sent.method === 'POST'))) sent = { method: 'GET', headers: sent.headers }
+    }
+    const text = sent.method === 'HEAD' ? '' : await capped(r, MAX_TEXT)
+    return { status: r.status, url: scrub(b, url.toString()), type: r.headers.get('content-type') ?? '', body: scrub(b, text), via: `${sent.method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
+  }
 }
 // an answer read only as far as it's kept (a huge one never fills the daemon's memory): max characters, 4 bytes each at most
 async function capped(r: Response, max: number) {

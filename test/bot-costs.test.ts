@@ -129,12 +129,24 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   assert.equal(items().length, 1, 'a Keychain item')
 
   // laki_bot_http: filled in for its site, the answer scrubbed (as it is and in base64); a tool line without the value
-  or.answers.push(call('laki_bot_http', { url: `http://127.0.0.1:${port}/echo`, headers: { Authorization: 'Bearer {{vault:GH_TOKEN}}' } }), reply({ content: 'Got it.' }))
+  or.answers.push(call('laki_bot_http', { url: `http://127.0.0.1:${port}/echo?q=keep-out#h`, headers: { Authorization: 'Bearer {{vault:GH_TOKEN}}' } }), reply({ content: 'Got it.' }))
   await rig.rpc('botAsk', { id: bot.id, text: 'who am I on GitHub?' })
   await idle()
   assert.equal(seen.at(-1)!.auth, `Bearer ${SECRET}`, 'the site got it')
   assert.match(toolSaid(), /\\"got\\":\\"Bearer \[vault:GH_TOKEN\]\\"/)
   assert.match(toolSaid(), /\\"b64\\":\\"\[vault:GH_TOKEN\]\\"/)
+  // S14: one line in its Activity (the user's own turn too): method, host, path without its query, the name, the status
+  const vaultActs = async () => (await rig.rpc('botActs', { id: bot.id })).acts.filter((a: any) => a.kind === 'vault-http')
+  let va = await vaultActs()
+  assert.deepEqual(va.map((a: any) => [a.http.method, a.http.host, a.http.path, a.http.names, a.http.status, a.http.redirects]), [['GET', `127.0.0.1:${port}`, '/echo', ['GH_TOKEN'], 200, 0]])
+  assert.ok(!JSON.stringify(va).includes('keep-out'), 'no query')
+  const used = (await rig.rpc('botVault', { id: bot.id })).secrets.find((s: any) => s.name === 'GH_TOKEN').last
+  assert.deepEqual([used.host, used.at], [`127.0.0.1:${port}`, va[0].at], "Settings › Vault's last use")
+  // one with no secret: none
+  or.answers.push(call('laki_bot_http', { url: `http://127.0.0.1:${port}/echo` }), reply({ content: 'ok' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'plain' })
+  await idle()
+  assert.equal((await vaultActs()).length, 1, 'no secret: not logged')
   // a redirect on its site is followed; off it, not; another host, plain http to one not local, the address: refused
   const refused = async (args: object, why: RegExp) => {
     or.answers.push(call('laki_bot_http', args), reply({ content: 'ok' }))
@@ -153,6 +165,9 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   await refused({ url: `http://localhost:${port}/echo`, headers: hdr }, /localhost is none of its vault's sites/)
   await refused({ url: 'http://example.com/', headers: hdr }, /https only/)
   await refused({ url: `http://127.0.0.1:${port}/{{vault:GH_TOKEN}}` }, /never the address/)
+  va = await vaultActs()
+  assert.ok(va.some((a: any) => a.http.status === 'refused' && /localhost is none of its vault's sites/.test(a.http.why)), 'a refused one: refused, why')
+  assert.ok(va.some((a: any) => a.http.status === 200 && a.http.redirects === 1), "a redirect on its site: counted")
   // never this Mac, a LAN or a cloud's metadata by a name or an address (the name's every address checked, that one
   // connected to); this Mac's only by the port listed, never Laki's own; a bare localhost isn't a site
   await assert.rejects(rig.rpc('botVaultSet', { id: bot.id, name: 'LOCAL', sites: ['localhost'], value: SECRET }), /localhost with its port \(localhost:3000\)/)
@@ -192,7 +207,8 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   // the window's alone
   for (const m of ['botVaultSet', 'botVaultRm'] as const) assert.deepEqual([GATES[m].remote, typeof GATES[m].agent], ['no', 'object'])
   // the value: in no chat, AI call, log, the model's requests or Laki's files
-  const all = [JSON.stringify(await chat()), JSON.stringify(or.hits), rig.out, readFileSync(join(rig.data, 'state.json'), 'utf8')]
+  const all = [JSON.stringify(await chat()), JSON.stringify(or.hits), rig.out, readFileSync(join(rig.data, 'state.json'), 'utf8'), readFileSync(join(rig.data, 'bots', bot.id, 'acts.jsonl'), 'utf8')]
+  for (const form of [encodeURIComponent(SECRET), Buffer.from(SECRET).toString('base64')]) assert.ok(!all.at(-1)!.includes(form), 'its Activity: no encoded form either')
   const calls = join(rig.data, 'ai-calls.jsonl')
   if (existsSync(calls)) all.push(readFileSync(calls, 'utf8'))
   for (const s of all) assert.ok(!s.includes(SECRET), 'never written or sent')
