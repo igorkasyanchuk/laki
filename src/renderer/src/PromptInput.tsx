@@ -373,6 +373,32 @@ export function PromptInput(p: {
     }
     p.onBusy?.(--saving.current > 0)
   }
+  // #10: a chip's ✕ is an undo step: ⌘Z puts it back where it was once the text is as it was then (your typing since
+  // undone first, by the box's own undo), ⇧⌘Z takes it off again. Its file stays kept; the steps go once the box's
+  // chips are cleared by anything else (sent)
+  type Step = { i: Img; at: number; v: string }
+  const gone = useRef<Step[]>([])
+  const back = useRef<Step[]>([])
+  const ours = useRef(false)
+  useEffect(() => void (ours.current ? (ours.current = false) : !p.images.length && ((gone.current = []), (back.current = []))), [p.images])
+  const unchip = (i: Img) => {
+    gone.current.push({ i, at: p.images.indexOf(i), v: box.current?.value ?? p.value })
+    back.current = []
+    ours.current = true
+    p.onImages(x => x.filter(y => y !== i))
+    box.current?.focus()
+  }
+  const chipUndo = (e: KeyboardEvent) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'z') return false
+    const [from, to] = e.shiftKey ? [back, gone] : [gone, back]
+    const top = from.current.at(-1)
+    if (!top || top.v !== (box.current?.value ?? p.value)) return false
+    e.preventDefault()
+    to.current.push(from.current.pop()!)
+    ours.current = true
+    p.onImages(x => (e.shiftKey ? x.filter(y => y.path !== top.i.path) : x.some(y => y.path === top.i.path) ? x : [...x.slice(0, top.at), top.i, ...x.slice(top.at)]))
+    return true
+  }
   const hidden = useHiddenPaste(box, p.value, (was, now) => (i => i && void pasteKeep(was, i))(p.images.find(i => i.text === now)))
   const pasteOpen = (i: Img) => void askText('Pasted text', { multi: true, value: i.text, ok: 'Save' }).then(t => t !== null && t !== i.text && (t.trim() ? pasteKeep(t, i) : p.onImages(x => x.filter(y => y !== i))))
   // handled here: the default prevented tells the window's own drop (folders become projects) to keep out. A folder is
@@ -447,6 +473,7 @@ export function PromptInput(p: {
         onPaste={paste}
         onKeyDown={(e: KeyboardEvent) => {
           plainKey(e)
+          if (chipUndo(e)) return
           if (cmp.key(e)) return
           if (historyKey(e, !p.value)) return e.preventDefault(), history() // an empty box: your prompts
           if (e.key === 'Enter' && (e.metaKey || (p.enter && sendIs(e) && !e.nativeEvent.isComposing))) e.preventDefault(), hint.guard(() => p.onSubmit?.()) // a chat's: Settings › Keys › Send with; a pasted secret's line first (secretHint)
@@ -464,7 +491,7 @@ export function PromptInput(p: {
             i.url ? (
               <div key={i.path} className="prompt-image" data-tip={i.path}>
                 <img src={i.url} alt="" />
-                <button type="button" aria-label="Remove" onClick={() => p.onImages(x => x.filter(y => y !== i))}>
+                <button type="button" aria-label="Remove" onClick={() => unchip(i)}>
                   ×
                 </button>
                 {bridge?.drawOn && (
@@ -474,7 +501,7 @@ export function PromptInput(p: {
                 )}
               </div>
             ) : (
-              <FileChip key={i.path} path={i.path} size={i.size} far={i.far} lines={i.text === undefined ? undefined : linesOf(i.text)} onOpen={i.text === undefined ? undefined : () => pasteOpen(i)} onRemove={() => p.onImages(x => x.filter(y => y !== i))} />
+              <FileChip key={i.path} path={i.path} size={i.size} far={i.far} lines={i.text === undefined ? undefined : linesOf(i.text)} onOpen={i.text === undefined ? undefined : () => pasteOpen(i)} onRemove={() => unchip(i)} />
             ),
           )}
         </div>
