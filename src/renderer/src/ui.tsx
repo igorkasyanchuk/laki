@@ -1,5 +1,6 @@
 // Small shared UI: line icons (16px, currentColor), icon buttons, tooltips, popup and context menus,
 // rows dragged into a new order.
+import { haptic } from './haptic'
 import { Component, Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as KE, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
 import { flipMoves } from './flip'
 import { EMOJIS, emojiOf, ICONS, iconLook, type IconLook, type IconName, iconOf, iconPx, isIconName, onIconLook } from '../../shared/icons'
@@ -683,6 +684,7 @@ export function snapped(px: number, total: number, points: number[], e: { altKey
   const to = e.altKey ? px : snap(px, total, points, near)
   if (to !== px === onPoint) return to
   onPoint = to !== px
+  if (onPoint) haptic('alignment') // onto a snap point: the trackpad taps (haptic.ts)
   const html = document.documentElement
   html.dataset.glide = ''
   clearTimeout(glideT)

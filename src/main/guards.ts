@@ -43,6 +43,15 @@ export const confirmAsk = (s: Sender, isWin: boolean, what: unknown, devOrigin =
 // a double click on the title bar's empty room, as macOS's own (System Settings › Desktop & Dock › Double-click a
 // window's title bar to): AppleActionOnDoubleClick's Minimize, None, else zoom (Maximize, Fill, unset)
 export const dblClickAction = (pref: unknown): 'minimize' | 'none' | 'zoom' => (pref === 'Minimize' ? 'minimize' : pref === 'None' ? 'none' : 'zoom')
+// macOS 26's Liquid Glass under a window, in place of the vibrancy material: Darwin 25 (macOS 26) and up, an Electron
+// that has it (api) and Reduce transparency off; anything else keeps the vibrancy and the looks' own alpha (Glass ›
+// Strength's Clear, Regular, Tinted). The page then marks html.mac26-glass (themes.ts) so Frosted adds no blur of its own
+export const nativeGlass = (o: { platform: string; release: string; reduced: boolean; api: boolean }) => o.platform === 'darwin' && (Number.parseInt(o.release, 10) || 0) >= 25 && !o.reduced && o.api
+// a haptic IPC's word for laki-haptic (main's haptic): a known one, on a Mac whose build has the helper; else nothing
+// (Linux, a dev run, a build without swiftc), quietly
+export const HAPTICS = ['alignment', 'levelChange', 'generic'] as const
+export type Haptic = (typeof HAPTICS)[number]
+export const hapticOf = (kind: unknown, o: { mac: boolean; bin?: string }): Haptic | undefined => (o.mac && !!o.bin && HAPTICS.find(k => k === kind)) || undefined
 export const pageIs = (url: string | undefined, page: string) => !!url && URL.canParse(url) && new URL(url).searchParams.get('window') === page
 
 // C10: a file dragged out of the app (main's drag-out): its real path (links followed) inside one of roots (a

@@ -7,7 +7,7 @@ import { stamp } from '../../shared/when'
 import { newsSince, type UpdateState } from '../../shared/update'
 import { version as appVersion } from '../../../package.json'
 import { Outbox } from './OutboxStrip'
-import { api, bridge, daemonBase, type Msg, notify, openExternal, reportView, setQuiet } from './api'
+import { allowTap, api, bridge, daemonBase, type Msg, notify, openExternal, reportView, setHaptics, setQuiet } from './api'
 import { usePanelHost } from './panelWin'
 import { setSecretHint } from './secretHint'
 import { maskSecrets } from '../../shared/secrets'
@@ -816,7 +816,7 @@ export function App() {
   imagesVia(view?.imgKey && base !== null ? u => `${base}/img?k=${view.imgKey}&u=${encodeURIComponent(u)}` : undefined)
   showAvatars(view?.settings.avatars !== false)
   setSecretHint(view?.settings.secretHint) // a pasted secret's line in the prompt boxes (secretHint.tsx)
-  setQuiet(!!view?.dnd) // U8: Quiet: api.ts notify sends nothing but an important ask's card and laki alert's
+  ;(setQuiet(!!view?.dnd), setHaptics(view?.settings?.haptics !== false)) // haptic.ts: the trackpad's taps. U8: Quiet: api.ts notify sends nothing but an important ask's card and laki alert's
   // as it ends: one notification of what its digest card holds, a click opens Needs you (not for a card a restart found
   // waiting; the daemon keeps no digest when nothing happened)
   const openNeeds = () => (setSideOpen(true), setFolded(f => f.filter(x => x !== 'needs'))) // the sidebar (a phone's drawer), its Needs you unfolded
@@ -1943,7 +1943,7 @@ export function App() {
     ...(!view?.managed?.allowRules && { alwaysAllow: t => void alwaysAllow(t).catch(() => {}) }),
     ...(aiOn(view?.settings) && hasCap(view, 'ask.explain') && { explain: tab => call('askExplain', { tab }) }), // a command ask's ?: Laki AI's words for it
     ...(aiOn(view?.settings) && hasCap(view, 'prompt.improve') && { improve: true as const }), // ✨ in its box: Improve my prompt
-    answer: (tab, n, label, say) => void call('answer', { tab, n, label, ...(say && { say }) }).catch(() => {}), // say: No, and say why; label: a menu changed meanwhile (the next of several questions) isn't answered by it (call's toast says so)
+    answer: (tab, n, label, say) => void (allowTap(label), call('answer', { tab, n, label, ...(say && { say }) }).catch(() => {})), // say: No, and say why; label: a menu changed meanwhile (the next of several questions) isn't answered by it (call's toast says so)
     review: () => ((turnNext.on = true), window.dispatchEvent(new CustomEvent('laki-scope', { detail: 'turn' })), showPanel('changes')), // Changes open already: the event; else turnNext as it mounts
     undo: t =>
       void ask(`Undo ${t.name}'s last turn?`, { text: `${t.changes!.n} file${t.changes!.n === 1 ? '' : 's'} back as they were before it: ${t.changes!.files.slice(0, 4).map(f => f.path).join(', ')}${t.changes!.n > 4 ? '…' : ''}. Files it made are removed. Nothing is committed.`, ok: 'Undo', danger: true }).then(ok => void (ok && call<{ files: number }>('turnUndo', { tab: t.id }).then(r => done(`${r.files} file${r.files === 1 ? '' : 's'} back as before the turn`), () => {}))),

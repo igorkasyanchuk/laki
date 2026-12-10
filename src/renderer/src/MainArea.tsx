@@ -1,6 +1,7 @@
 // the main area's children above the status bar: full screen's exit, the tab bar, the banners (an old daemon, a hung
 // one, trouble, a broken worktree, a full disk, newer data, when done, old skills), Laki AI's glow, the lock and passkey
 // cards, What's new, the body, the ask bar, a phone's key bar, the tab strip at the bottom, the pages; App's, from AppCtx
+import { allowTap } from './haptic'
 import type { AppCtx } from './appCtx'
 import { AskWrap } from './Diff'
 import { BarChoices, KeyBar, newerDaemon, PeekGlow, staleDaemon, UnlockForm, WHEN_DONE_WORDS } from './AppParts'
@@ -182,7 +183,7 @@ export function mainOf(app: AppCtx) {
             ) : (
               <span className="muted">{tab.name} asks:</span>
             )}
-            <BarChoices tab={tab} answer={(n, label, say) => void call('answer', { tab: tab.id, n, label, ...(say && { say }) }).catch(() => {})} />
+            <BarChoices tab={tab} answer={(n, label, say) => void (allowTap(label), call('answer', { tab: tab.id, n, label, ...(say && { say }) }).catch(() => {}))} />
             {tab.held ? (
               <span className="muted small" data-tip="Settings › the project › Always ask for: no rule answers it">
                 Asked because it touches {tab.held}

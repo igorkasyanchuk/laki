@@ -542,6 +542,7 @@ type Card = { diff?: string; ask?: boolean; alert?: string; tone?: 'ok' | 'bad' 
 // (their cards: tray.ts quietLets)
 let quiet = false
 export const setQuiet = (on: boolean) => void (quiet = on)
+export { allowTap, setHaptics } from './haptic' // App's, through this import (its lines are counted)
 export function notify(title: string, body: string, tab: string, onClick: () => void, sound?: string, actions?: NotifyAction[], card?: Card, speak?: string) {
   if (quiet && !quietLets(card)) return
   if (bridge) return bridge.notify(title, body, tab, sound, actions, card, quiet ? undefined : speak)

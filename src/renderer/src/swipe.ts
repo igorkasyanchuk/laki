@@ -6,6 +6,7 @@
 // has no room). A vertical scroll under way never turns into one, and the list's own scrolling stays; a row being
 // dragged (ui.tsx useRowDrag's lift: data-lifted) cancels it. Motion: None: off. Every action is in the row's menu too
 import { useEffect, useRef } from 'react'
+import { haptic } from './haptic.ts'
 
 export const SWIPE_LOCK = 10 // px that settle a move's direction (Phone.tsx' drawer's)
 export const SWIPE_ARM = 64
@@ -28,9 +29,7 @@ export const swipeAct = (s: Swipe, has: SwipeActs, dragging = false): SwipeAct |
   dragging || s.lock !== 'x' ? undefined : s.dx <= -SWIPE_ARM2 && has.left2 ? 'left2' : s.dx <= -SWIPE_ARM && has.left ? 'left' : s.dx >= SWIPE_ARM && has.right ? 'right' : undefined
 // a detent as the row moves: what a let-go would run changed (an action armed, a second one past it, or back short of
 // them): once per crossing, never again while it stays on the same side of a threshold; the strip gives a little
-// (useRowSwipe's paint). ponytail: no haptic plays it:
-// Electron has no haptic binding, and macOS' NSHapticFeedbackManager plays only for the frontmost app's own process
-// (osascript or a helper as laki-speech can't); a native addon would, a new dependency (docs/dev/renderer.md)
+// (useRowSwipe's paint), and a Force Touch trackpad taps as an action arms (haptic.ts: levelChange)
 export const swipeDetent = (was: SwipeAct | undefined, now: SwipeAct | undefined) => was !== now
 // the let-go's spring back: a quick flick's settles at once, a slow one's softly; v: the row's px/ms over its last moves
 export const settleMs = (v: number) => Math.round(Math.min(320, Math.max(140, 320 - Math.abs(v) * 120)))
@@ -98,7 +97,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
       Object.assign(strip.style, { visibility: 'visible', justifyContent: x < 0 ? 'flex-end' : 'flex-start', clipPath: x < 0 ? `inset(0 0 0 ${box.width - w}px)` : `inset(0 ${box.width - w}px 0 0)`, background: `color-mix(in srgb, ${COLOR[side]} ${armed ? 34 : 12}%, transparent)`, opacity: armed ? '1' : '0.7' })
       const word = strip.firstElementChild as HTMLElement
       word.textContent = SWIPE_SAYS[side]
-      // its detent, seen: the strip's word pops as an action arms (no haptic: swipeDetent's note)
+      // its detent, seen and felt: the strip's word pops as an action arms, the trackpad taps (haptic.ts)
       const now = swipeAct(s!, acts)
       // and the row's kick (detentKick, a rubber band's give over --swipe: translate, not its transform), the word's pill
       // (set as it crosses: the strip and its word are new each swipe)
@@ -106,6 +105,7 @@ export function useRowSwipe(ref: { current: HTMLElement | null }, actsOf: (row: 
         Object.assign(word.style, now ? { padding: '2px 10px', borderRadius: '999px', background: `color-mix(in srgb, ${COLOR[side]} 40%, transparent)` } : { padding: '', borderRadius: '', background: '' })
         const kick = detentKick(armedWas, now, s!.dx)
         armedWas = now
+        if (now) haptic('levelChange')
         if (!still()) {
           r.animate([{ translate: `${kick}px 0` }, { translate: '0 0' }], { duration: 140, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.3)' })
           if (now) word.animate([{ scale: '1' }, { scale: '1.2' }, { scale: '0.96' }, { scale: '1' }], { duration: 220, easing: 'ease-out' })

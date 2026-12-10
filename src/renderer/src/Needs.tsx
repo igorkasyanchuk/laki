@@ -6,6 +6,7 @@
 // isn't a shell's), Seen clears its ●; Earlier's Seen all clears them all. Each card's chevron shows or hides that
 // detail (open but for a stale one); anywhere else on a card opens the tab, whatever its state. With a card focused,
 // 1–9 answer and Enter opens.
+import { haptic } from './haptic'
 import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { Ask, AskExplained, BotView, Schedule, TabView, Unanswered, View, WorkspaceView } from '../../shared/types'
 import { capSpent, capText } from '../../shared/types'
@@ -109,6 +110,7 @@ export async function bulkAnswer(ts: TabView[], allow: boolean, o: { view: View;
     await api.call('answer', pick ? { tab: t.id, n: pick.n, label: pick.label } : { tab: t.id, pick: allow ? 'first' : 'last' }).catch(() => failed.push(`${nameOf(t)} · ${t.name}`))
   }
   const word = allow ? 'Allowed' : 'Denied'
+  if (allow && failed.length < ts.length) haptic('generic') // the trackpad taps (haptic.ts)
   if (failed.length) o.toast(`${word} ${ts.length - failed.length}; not answered (it asks something else now): ${failed.join(', ')}`)
   else o.done(`${word} ${ts.length}`)
 }

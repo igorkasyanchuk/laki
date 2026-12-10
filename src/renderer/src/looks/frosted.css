@@ -306,7 +306,7 @@
    panel, over its own blur: its text keeps AA on a dark or a light wallpaper), the rim lit at the top left, a shade
    inside its bottom edge and a soft ambient shadow under it. Reduce transparency: the flat panel, no blur, as before */
 [data-look='frosted'] { --panel-blur: var(--surface-blur); --overlay-blur: blur(18px) saturate(1.45); }
-html.glass-full[data-look='frosted'] { --panel-blur: none; }
+html:is(.glass-full, .mac26-glass)[data-look='frosted'] { --panel-blur: none; } /* mac26-glass: macOS 26's own glass under the window (main's nativeGlass): no CSS blur over it either */
 @media (prefers-contrast: more) { [data-look='frosted'] { --overlay-blur: none; } } /* solid, as every glass is there */
 @media (prefers-reduced-transparency: no-preference) {
   html.glass-full[data-look='frosted'] { --gf-fill: linear-gradient(180deg, color-mix(in srgb, var(--panel) 84%, light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.07))) 0%, color-mix(in srgb, var(--panel) 78%, transparent) 45%, color-mix(in srgb, var(--panel) 82%, transparent) 100%);

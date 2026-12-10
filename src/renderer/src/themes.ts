@@ -1152,6 +1152,7 @@ const asked = (q: string) => !!globalThis.matchMedia?.(q).matches
 export const blurred = (o: Paint) => !asked(LESS_CLEAR) && (!!o.glass || material(o) || ((o.sideClear ?? 0) > 0 && !(macApp() && o.translucent === false)))
 // V5: Settings › Appearance › Translucent sidebar (on unless false; macOS's app only, the Classic design, not with glass
 // or Reduce transparency): the sidebar and the rail over macOS's sidebar material, the main area a card on it (html.material)
+export const mac26Glass = (o: Paint) => !!o.glass && !!(globalThis as { laki?: { nativeGlass?: boolean } }).laki?.nativeGlass && !asked(LESS_CLEAR) // main's nativeGlass: Darwin 25+, an Electron with the material
 export const macApp = () => !!(globalThis as { laki?: unknown }).laki && /Mac/.test(globalThis.navigator?.userAgent ?? '')
 export const material = (o: Paint) => !o.glass && o.translucent !== false && (!o.design || o.design === 'classic') && macApp() && !asked(LESS_CLEAR) // a Design frames the window its own way
 export const MATERIAL = 85 // its tint of the sidebar's color (%): the wallpaper only tints it
@@ -1419,6 +1420,7 @@ export function applyTheme(p: string | Paint = '', solid = false) {
   // full glass: the main area see-through over the window's native blur too (Window over 0), where a backdrop-filter
   // flickers (styles.css, components.css turn theirs off); Window at 0: the sidebar alone, the main area opaque, blurs kept
   root.classList.toggle('glass-full', !!o.glass && app && glassWin(o) > 0)
+  root.classList.toggle('mac26-glass', mac26Glass(o)) // macOS 26's own glass under the window: Frosted blurs nothing over it (looks/frosted.css)
   // a background picture (glass shows the desktop instead): behind everything, the surfaces over it see-through
   const bg = !o.glass && !!o.background?.file && bgImage ? o.background : undefined
   root.classList.toggle('has-bg', !!bg)

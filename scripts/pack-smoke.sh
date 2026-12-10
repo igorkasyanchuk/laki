@@ -39,6 +39,13 @@ if [ "$(uname)" = Darwin ]; then
   else
     echo "laki-speech: not in this build (no swiftc at pack): the talk key has Cloud only"
   fi
+  HAPTIC="$APP/Contents/MacOS/laki-haptic" # the trackpad's taps (native/laki-haptic.swift)
+  if [ -x "$HAPTIC" ]; then
+    "$HAPTIC" --version 2>/dev/null | grep -q '"version"' || { echo "laki-haptic doesn't print its version: $HAPTIC"; exit 1; }
+    echo "laki-haptic: $("$HAPTIC" --version 2>/dev/null)"
+  else
+    echo "laki-haptic: not in this build (no swiftc at pack): no trackpad taps"
+  fi
 fi
 laki() { ELECTRON_RUN_AS_NODE=1 "$NODEBIN" "$RES/cli.js" "$@"; }
 ELECTRON_RUN_AS_NODE=1 "$NODEBIN" "$RES/daemon.js" > "$H/daemon.out" 2>&1 &

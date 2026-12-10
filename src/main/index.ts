@@ -4,11 +4,11 @@
 import './single.ts' // first: a second start ends there, before the rest of main loads
 import { app, autoUpdater, BrowserWindow, safeStorage, type BrowserWindowConstructorOptions, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, nativeTheme, net, Notification, protocol, screen, session, ShareMenu, shell, systemPreferences, Tray, webContents } from 'electron'
 import { OSC52_MAX } from '../shared/osc52.ts'
-import { execFile, spawnSync } from 'node:child_process'
+import { type ChildProcess, execFile, spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
-import { homedir, userInfo } from 'node:os'
-import { basename, isAbsolute, join } from 'node:path'
+import { homedir, release, userInfo } from 'node:os'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { appToken, daemonInfo, dataDir, ensureDaemon, freshDaemon, logLine, NODE_API, pairRefused, pidRunning, pingStep, rpc, stopDaemon, writeAtomic } from '../shared/conn.ts'
 import { appOf, helperBin } from '../shared/helper.ts'
@@ -17,7 +17,7 @@ import { keyFor } from '../shared/keys.ts'
 import { veiled, type View } from '../shared/types.ts'
 import { bulkPick, hotkeyAnswer } from '../shared/ask.ts'
 import { CONFIRM, type ConfirmWhat } from '../shared/confirm.ts'
-import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
+import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFile, appPage as isAppPage, backAsk, BROWSER, confirmAsk, dblClickAction, hapticOf, nativeGlass, dragOk, externalOf, fromApp as senderOk, fromTokenPage, pageIs, PREVIEW, web, webviewOk, showAtLaunch, titleOf } from './guards.ts'
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import './agentBrowser.ts' // its IPC (browse): registered as it loads
@@ -516,7 +516,7 @@ const winOpts = (own: boolean): Electron.BrowserWindowConstructorOptions => ({
       nodeIntegration: false,
       sandbox: true,
       webviewTag: true, // the preview pane; will-attach-webview locks it down
-      additionalArguments: own ? ['--laki-own-head'] : [], // the preload's winBtn: the renderer draws the buttons
+      additionalArguments: [...(own ? ['--laki-own-head'] : []), ...(glassNative() ? ['--laki-native-glass'] : [])], // the preload's winBtn: the renderer draws the buttons; nativeGlass: html.mac26-glass
     },
   })
 // what an app window's page may do: a site or a mail link out to their apps, nothing opened or navigated in it
@@ -737,7 +737,22 @@ async function hotAnswer(allow: boolean) {
     }, HOT_MS),
   }
 }
-app.on('will-quit', () => globalShortcut.unregisterAll())
+app.on('will-quit', () => (globalShortcut.unregisterAll(), haptics?.stdin?.end()))
+// the trackpad's taps (native/laki-haptic.swift, after-pack.cjs beside the app's binary): one helper, started on the
+// first tap and kept till Laki quits (no start per tap), a word a line on its stdin. None (Linux, a dev run, a build
+// without swiftc): nothing, quietly. Settings › Appearance › Haptics is the renderer's (haptic.ts)
+const hapticAt = join(dirname(process.execPath), 'laki-haptic')
+let haptics: ChildProcess | null = null
+ipcMain.on('haptic', (e, kind: unknown) => {
+  const k = from(e) ? hapticOf(kind, { mac, bin: existsSync(hapticAt) ? hapticAt : undefined }) : undefined
+  if (!k) return
+  if (!haptics || haptics.exitCode !== null || haptics.killed) {
+    const p = (haptics = spawn(hapticAt, [], { stdio: ['pipe', 'ignore', 'ignore'] }))
+    p.on('error', () => haptics === p && (haptics = null))
+    p.stdin?.on('error', () => {}) // gone meanwhile: the next tap starts another
+  }
+  haptics.stdin?.write(`${k}\n`)
+})
 
 // updates (./update.ts): its state to the app window as it changes. Installing quits for good: quitAndInstall emits
 // autoUpdater's before-quit-for-update, not app's before-quit, ahead of closing the windows, whose close would only hide them
@@ -897,6 +912,11 @@ ipcMain.on('full-screen', (e, on: boolean) => {
   win.setFullScreen(on || !!focusFull)
   if (!on) focusFull = null
 })
+// macOS 26's Liquid Glass (guards.ts nativeGlass): GLASS_API says this Electron has the material.
+// ponytail: false, Electron 45 has none (no NSGlassEffectView in its framework, no vibrancy type for it): the vibrancy
+// below stays; an Electron that adds it: its check here, the 'glass' IPC's setVibrancy and floater.ts popGlass its call
+const GLASS_API = false
+const glassNative = () => nativeGlass({ platform: process.platform, release: release(), reduced: nativeTheme.prefersReducedTransparency, api: GLASS_API })
 // Glass (Settings › Appearance): macOS's blur behind the page, whose backgrounds go see-through; the translucent
 // sidebar's (side): the sidebar material under the sidebar and the rail, the main area a card over it
 // the title bar's empty room double clicked (the tab bar's, a page's head): what macOS's setting says, as a native title bar does

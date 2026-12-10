@@ -29,7 +29,9 @@
 - **Two blurs** (Frosted): `--panel-blur` (the page's floats; none in glass-full, where a CSS blur over the window's
   native one costs the compositor and flickers) and `--overlay-blur` (`blur(18px) saturate(1.45)`: menus, dialogs, ⌘K,
   toasts and the Reader's box, kept in glass-full over a 78–84% fill, so they read as glass, not a 90% sheet). Reduce
-  transparency and Increase contrast: solid, no blur.
+  transparency and Increase contrast: solid, no blur. `html.mac26-glass` (themes.ts `mac26Glass`, the preload's
+  `nativeGlass` from main's `--laki-native-glass`: guards.ts `nativeGlass`, Darwin 25+, Reduce transparency off and an
+  Electron with a Liquid Glass material, GLASS_API: none yet, Electron 45 included) takes `--panel-blur` away too.
 - **Concentric capsules** (Frosted, the tab bar): `--cap-h` 32px, `--cap-pad` 3px, `--cap-item-h` (the one less twice
   the other), `--cap-lift`: the tabs, the button groups, the Terminal / Reader switch and the loop rail one height on
   one centerline, each item a pill inside a pill.
@@ -56,7 +58,12 @@
   ended, Laki AI's guess first, none while it works or asks, never a `!` command), and the remote page's outbox inline at
   the end of the chat, *Sending…* or *Queued offline* with Cancel (outbox.ts `sending`); the strip (OutboxStrip.tsx)
   leaves those out while that Reader shows.
-- **Haptics: not shipped.** Electron has no haptic binding, and NSHapticFeedbackManager plays only for the frontmost
-  app's own process: osascript or a helper as laki-speech can't, a native addon would (a new dependency). The swipe's
-  detent (swipe.ts `swipeDetent`: once per crossing) shows instead: the strip's word gives a little as an action arms.
+- **Haptics** (haptic.ts, Settings › Appearance › Haptics, on unless off; macOS's app only): a swipe's action arming
+  (swipe.ts: levelChange, once per crossing), a split or a panel onto a snap point (ui.tsx `snapped`: alignment), an
+  ask's Allow or Yes (App's and the tab bar's answer, Needs you's Allow all: generic). Main plays them through
+  laki-haptic (native/laki-haptic.swift, after-pack.cjs beside laki-speech): one helper, started on the first tap and
+  kept till quit, a word a line on its stdin (guards.ts `hapticOf`: a known word, a Mac, the helper there; else nothing).
+  Electron has no haptic binding; NSHapticFeedbackManager may play only for the frontmost app's own process, so on a
+  macOS that holds to that a helper's taps are dropped, quietly (a native addon would, a new dependency). The strip's
+  word still gives a little as an action arms.
 - **Continue on phone** (pwa.ts `continueLink`, `spotOf`): docs/dev/remote.md.

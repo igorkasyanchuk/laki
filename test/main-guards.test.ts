@@ -278,3 +278,57 @@ test("uploadsOk: only regular files whose real path is inside Laki's uploads fol
   assert.throws(() => uploadsOk([], root), /which files/)
   assert.throws(() => uploadsOk([join(root, 'u-1', 'a.png')], join(top, 'gone')), /uploads folder isn't there/)
 })
+
+test("nativeGlass: macOS 26's Liquid Glass only on Darwin 25+, with the material and without Reduce transparency; mac26Glass: the page's mark", async () => {
+  const { nativeGlass } = await import('../src/main/guards.ts')
+  const on = { platform: 'darwin', release: '25.0.0', reduced: false, api: true }
+  assert.equal(nativeGlass(on), true)
+  assert.equal(nativeGlass({ ...on, release: '27.2.0' }), true)
+  for (const off of [{ release: '24.6.0' }, { release: '' }, { platform: 'linux' }, { platform: 'win32' }, { reduced: true }, { api: false }]) assert.equal(nativeGlass({ ...on, ...off }), false, JSON.stringify(off)) // macOS 15, Linux, Reduce transparency, an Electron without it: the vibrancy and the alpha tokens
+  const { mac26Glass, GLASS_LEVELS } = await import('../src/renderer/src/themes.ts')
+  const g = globalThis as { laki?: unknown }
+  const was = g.laki
+  try {
+    g.laki = { nativeGlass: true }
+    assert.equal(mac26Glass({ glass: true }), true)
+    assert.equal(mac26Glass({ glass: false }), false, 'no glass: no mark')
+    g.laki = { nativeGlass: false }
+    assert.equal(mac26Glass({ glass: true }), false, "main's flag off: Clear, Regular, Tinted's alpha as before")
+    g.laki = undefined
+    assert.equal(mac26Glass({ glass: true }), false, 'a browser: none')
+  } finally {
+    g.laki = was
+  }
+  assert.deepEqual(GLASS_LEVELS, { clear: 56, regular: 72, tinted: 88 }, 'the fallback tokens kept')
+  const css = readFileSync(new URL('../src/renderer/src/looks/frosted.css', import.meta.url), 'utf8')
+  assert.match(css, /html:is\(\.glass-full, \.mac26-glass\)\[data-look='frosted'\] \{ --panel-blur: none; \}/, 'no CSS blur over the native glass')
+})
+
+test("haptics: main's hapticOf plays a known word on a Mac with the helper, nothing on Linux or without it; the renderer's haptic a no-op without the bridge or off", async () => {
+  const { hapticOf, HAPTICS } = await import('../src/main/guards.ts')
+  for (const k of HAPTICS) assert.equal(hapticOf(k, { mac: true, bin: '/x/laki-haptic' }), k)
+  assert.equal(hapticOf('generic', { mac: false, bin: '/x/laki-haptic' }), undefined, 'Linux: nothing')
+  assert.equal(hapticOf('generic', { mac: true }), undefined, 'no helper in this build: nothing')
+  for (const bad of ['', 'buzz', 'generic\nlevelChange', undefined, 3, {}]) assert.equal(hapticOf(bad, { mac: true, bin: '/x/laki-haptic' }), undefined, String(bad))
+  const { haptic, allowTap, setHaptics, hapticOk } = await import('../src/renderer/src/haptic.ts')
+  const g = globalThis as { laki?: unknown }
+  const was = g.laki
+  const sent: string[] = []
+  try {
+    g.laki = undefined
+    assert.equal(hapticOk(), false)
+    assert.doesNotThrow(() => haptic('generic'), 'a browser, Linux: no bridge, nothing')
+    g.laki = { haptic: (k: string) => sent.push(k) }
+    haptic('alignment')
+    allowTap('Yes, and don’t ask again')
+    allowTap('No')
+    allowTap(undefined)
+    setHaptics(false)
+    haptic('levelChange')
+    allowTap('Allow')
+    assert.deepEqual(sent, ['alignment', 'generic'], 'off in Settings: none')
+  } finally {
+    setHaptics(true)
+    g.laki = was
+  }
+})

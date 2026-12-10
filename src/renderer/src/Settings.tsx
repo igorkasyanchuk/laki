@@ -1,6 +1,7 @@
 // The app's settings, a page of its own (⌘,): saved as you change them. The daemon keeps
 // the settings. The sections' parts are SettingsKit.tsx (Says, Group, Scope), SettingsAgents.tsx,
 // SettingsProject.tsx, SettingsConnect.tsx, SettingsResources.tsx and SettingsExtensions.tsx, which it re-exports.
+import { hapticOk } from './haptic'
 import { BRIEF } from '../../shared/brief'
 import type { Call } from '../../shared/api'
 import { BrowserGate, SignInsGroup, Terminals, TrustedClients, WhatsOpen } from './SettingsClients'
@@ -126,6 +127,7 @@ export type AppSettings = Paint & {
   fontFamily?: string
   copyOnSelect?: boolean
   rowSwipe?: boolean // two fingers across a row: Snooze, Archive, Seen (swipe.ts; unset: on on a Mac)
+  haptics?: boolean // the trackpad's taps (haptic.ts; unset: on)
   termClip?: 'ask' | 'all' | 'never' // OSC 52: a program's copy to the clipboard (Body's clipCopy; unset: ask, shells only)
   termPictures?: boolean // a terminal's recent pictures as chips (unset: on)
   editKeys?: boolean // ⌘← ⌘→ ⌘⌫ ⌥← ⌥→ as macOS editors have them (unset: on)
@@ -2036,6 +2038,7 @@ export function SettingsPage(p: {
               <Switch className="switch-row" on={s.rowSwipe ?? /Mac/.test(navigator.userAgent)} onChange={on => set({ rowSwipe: on })}>
                 <Says title="Swipe on rows" hint="Two fingers across a workspace's row or a Needs you card: left Snooze (an hour), further left Archive, right Seen. Every one is in the row's menu too. Not with Motion: None" />
               </Switch>
+              {hapticOk() && <Switch className="switch-row" on={s.haptics !== false} onChange={on => set({ haptics: on })}><Says title="Haptics" hint="A light tap on a Force Touch trackpad as a swipe arms its action, a split snaps to a third or a half, and you Allow an ask" /></Switch>}
               <div className="field">
                 <div className="seg side-styles" role="radiogroup" aria-label="Sidebar style">
                   {SIDE_STYLES.map(([k, name, what]) => (

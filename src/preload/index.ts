@@ -48,6 +48,8 @@ contextBridge.exposeInMainWorld('laki', {
   accent: (): Promise<string | null> => ipcRenderer.invoke('accent'), // V9: macOS's accent color, #rrggbb (null off a Mac)
   onAccent: (cb: (c: string | null) => void) => void ipcRenderer.on('accent', (_e, c: string | null) => cb(c)), // as it changes
   glass: (on: boolean, light?: boolean, float?: boolean, side?: boolean) => ipcRenderer.send('glass', on, light, float, side), // the window's blur behind see-through backgrounds
+  ...(process.platform === 'darwin' && { haptic: (kind: string) => ipcRenderer.send('haptic', kind) }), // the trackpad's tap (main's laki-haptic): renderer haptic.ts
+  nativeGlass: process.argv.includes('--laki-native-glass'), // macOS 26's Liquid Glass under the window (main's glassNative): themes.ts' html.mac26-glass
   // Linux: the window's own head (main's ownHead: no system frame), its three buttons; systemBar: Settings' switch for the next start
   ...(process.platform !== 'darwin' && process.argv.includes('--laki-own-head') && { winBtn: (act: 'min' | 'max' | 'close') => ipcRenderer.send('win-btn', act), winMaxed: (): Promise<boolean> => ipcRenderer.invoke('win-maxed'), onWinMaxed: (cb: (on: boolean) => void) => void ipcRenderer.on('win-maxed', (_e, on: boolean) => cb(on === true)) }),
   ...(process.platform === 'linux' && { systemBar: (on: boolean) => ipcRenderer.send('system-bar', on) }),
