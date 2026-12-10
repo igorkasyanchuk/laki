@@ -227,3 +227,12 @@ so (`sitesOf` refuses a bare one), and never Laki's own (`remote.ts` `daemonPort
 **CLI** (`laki bot`): ls, new, set, ask (an agent's: `origin` its workspace, `botHeard` not called), tasks, routines,
 artifacts, workspaces, vault, on, off, rm; `laki plan --bot <name>` (`bot:<id>`: the user's terminal too, never an
 agent's, a client's or remote access). `botSet`'s level, folders, sites and Never ask: the window's alone (call()).
+
+R11, Fresh chat (`Bot.rotate`: `at` HH:MM daily, `turns`, `context` %, `summarize`; bots.ts `rotateOf` checks each): `botWork.ts`
+`botRotate` weighs it with each tick (`botsTick`) and as each of its turns ends (ai.ts' finally), only while the chat is free
+(`aiChatNow`: not busy, nothing queued, no open ask, a user message in it); context is its last ask's input tokens
+(`Thread.lastIn`, cached too) of a 200k window. `summarize`: one `aiOnce` on its backend (its cost: `botSpend`, `onCall`,
+now also for OpenRouter's) of at most 200 words, kept by `botRemember` as one learned line (1,600 characters). Then
+`aiRotate` writes the chat to `<bot>/chats/<ISO>.json` (0600) and starts a fresh one with its line *A fresh chat (why).
+Open tasks: n.*; `rotatedAt` on the bot. Previous chats: `botChats { id, name? }` (the list, or one), `botChatRm`
+(GATES: the user's; a name matches `CHATS_RE`, never a path).

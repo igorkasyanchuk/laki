@@ -325,3 +325,4 @@ needs no bump: `settingsSet` keeps any field.
 316: `flowFixtures`, `flowFixtureSave` (a project's `.laki/workflows/fixtures`), `flowEvent`'s `fixture` and `simulate`, `flowTrace`; a simulation works out a choice's or a case's way when its values are known
 317: `keySweep` (Settings › Security's Try again: key files still in plain text into the Keychain, `{ left: KeyLeft[] }`); the view's `secretsLeft`, `Doctor.keysLeft`
 318: `agentModels` for Laki AI's ACP backends (`agent`: `gemini`, `grok`, `opencode`, a profile's env by `preset`): agy's, grok's and opencode's own models and efforts (Settings › AI's and a bot's model field, `ModelInput`)
+319: `botChats`, `botChatRm` (a bot's Previous chats) and `Bot.rotate` (R11: Fresh chat); `ship`'s `allowHooks` and its `{ hooks }` (S8: a changed git hook stops it); `botVault`'s `last` (S14: each secret's last request)

@@ -44,6 +44,7 @@ import { explainWhat } from '../shared/ask.ts'
 import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { botAct } from './botActs.ts'
+import { botRotate } from './botWork.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -382,7 +383,7 @@ export function aiMayAlert(chat?: string) {
 
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
-type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */; lastIn?: number /* its last ask's input tokens: R11's context */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -456,6 +457,25 @@ const partOf = (t: Thread) => (p => (busy.has(t.id) && p?.sent !== undefined ? {
 const queueOf = (t: Thread) => t.queue?.map(q => q.text || `(${q.images.length} image${q.images.length === 1 ? '' : 's'})`) ?? []
 const say = (t: Thread, role: AiMsg['role'], text: string, images?: string[], laki?: boolean) => (t.chat.push({ role, text, at: (t.at = Date.now()), ...(images?.length && { images }), ...(laki && { laki: true as const }) }), changed(t))
 const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefined), (t.at = Date.now()), (t.allowed = undefined), (t.sum = undefined))
+
+// R11: a bot's chat as botRotate weighs it; aiRotate: the chat it ends kept in <bot>/chats/<when>.json (Previous chats),
+// then a fresh one that starts with seed (its own line: Laki's words of what's left)
+export function aiChatNow(chat: string) {
+  const t = thread(chat)
+  const c = t.chat
+  return { busy: busy.has(t.id), queued: !!t.queue?.length, asks: c.slice(c.findLastIndex(m => m.role === 'user') + 1).some(askOpen), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, text: c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
+}
+export function aiRotate(chat: string, seed: string) {
+  const t = thread(chat)
+  if (busy.has(t.id) || t.queue?.length || !t.chat.length) return false
+  const d = join(dirname(t.file), 'chats')
+  mkdirSync(d, { recursive: true, mode: 0o700 })
+  writeAtomic(join(d, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`), JSON.stringify({ chat: t.chat, at: t.at }), 0o600)
+  fresh(t)
+  t.lastIn = undefined
+  say(t, 'ai', seed)
+  return true
+}
 
 export function aiNew(p: { chat?: string } = {}) {
   const t = thread(p.chat)
@@ -691,6 +711,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     throw new Error(msg)
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, tools: r.calls, ms: Date.now() - t0 })
+    if (r.in) t.lastIn = r.in + (r.cached ?? 0)
     busy.delete(t.id)
     const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])
     t.autoYes = undefined
@@ -703,6 +724,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     } catch {}
     drain(t)
     setImmediate(botsWake) // a bot's events waiting for this chat, or for a free one of AI_AT_ONCE: after drain's own
+    if (botIdOf(t.id)) setImmediate(() => void botRotate(botIdOf(t.id)!)) // R11: a fresh chat, if it's due and the chat free
   }
 }
 // Bots' wake-ups (bots.ts botsWire, main.ts: after every module's load): one turn of its chat with Laki's message, on the
@@ -1055,7 +1077,7 @@ export async function aiOnce(o: { prompt: string; system: string; ask: string; j
   const userCfg = !!o.perm
   const backend: AiBackend = o.preset?.agent ?? o.via?.backend ?? s.backend ?? 'openrouter' // via: Settings › AI › Backends' Test
   const fast = (!agent && o.fast && s.fastModels?.[backend]?.trim()) || undefined // a quick helper's model (Settings › AI › Fast model)
-  if (backend === 'openrouter' || backend === 'endpoint') return (await aiComplete({ prompt: o.prompt, system: o.system, json: o.json, ask: o.ask, model: fast, ...(o.via && { backend }) })).text // ponytail: no onCall (an extension's agent is claude or codex)
+  if (backend === 'openrouter' || backend === 'endpoint') return (r => (o.onCall?.({ at: Date.now(), backend, model: r.model ?? backend, in: 0, out: 0, ms: 0, tools: 0, ok: true, ask: o.ask.slice(0, 120), cost: r.cost }, r.text), r.text))(await aiComplete({ prompt: o.prompt, system: o.system, json: o.json, ask: o.ask, model: fast, ...(o.via && { backend }) })) // onCall: its cost (R11's summary); ai-calls.jsonl has the rest
   const pre = o.preset ?? presetOf(o.via ? o.via.preset : s.preset, backend)
   const model = agent ? o.preset!.model : fast || pre?.model?.trim() || s.models?.[backend]
   const call: AiCall = { at: Date.now(), backend, model: model || backend, in: 0, out: 0, ms: 0, tools: 0, ok: false, ask: o.ask.slice(0, 120) }

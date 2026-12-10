@@ -42,7 +42,7 @@ const shipFiles: string[] = [] // laki ship's --files a,b (again and again): onl
 const wsRefs: string[] = [] // laki events' --ws, again and again
 const VALUED = new Set(['about', 'instructions', 'backend', 'profile', 'icon', 'on', 'away', 'report-to', 'bot', 'mcp', 'no-mcp', 'no-skill', 'why', 'withdraw', 'hook', 'hook-event', 'login', 'word', 'cap', 'after', 'project', 'scopes', 'projects', 'expires', 'limits', 'for', 'write', 'net', 'out', 'wait', 'base', 'preset', 'cmd', 'prompt', 'name', 'lines', 'm', 'message', 'when', 'where', 'model', 'effort', 'perm', 'template', 'action', 'group', 'issue', 'pr', 'link', 'fan', 'race', 'tab', 'image', 'ws', 'off', 'kind', 'dir', 'place', 'size', 'every', 'view', 'hide', 'seen', 'level', 'budget', 'at', 'expect-url', 'timeout', 'only-if', 'notify', 'missed', 'catch-until', 'on', 'branch', 'label', 'by', 'keep-runs'])
 const list = (v: unknown) => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : []) // a flag's comma list (laki new --mcp a,b)
-const BOOL = new Set(['update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time'])
+const BOOL = new Set(['update-body', 'replace', 'bind', 'apply', 'any', 'reply', 'dry-run', 'yes', 'data', 'worktrees', 'keep-artifacts', 'delete-artifacts', 'wrap', 'no-wrap', 'refused', 'simulate', 'bundle', 'keep', 'json', 'local', 'when-idle', 'queue', 'steer', 'interrupt', 'fresh', 'important', 'full', 'dry', 'mine', 'list', 'no-run', 'no-setup', 'merge', 'force', 'after-limit', 'uncommitted', 'fast', 'sandbox', 'no-sandbox', 'detach', 'keep-empty', 'allow-secrets', 'allow-hooks', 'no-hooks', 'disk', 'proof', 'no-proof', 'no-close', 'undo', 'walk', 'no-secrets', 'fix', 'time', 'summarize'])
 // A4: an option the command doesn't have (USAGE's lines: usage.ts FLAGS) is refused with the nearest it has, before any
 // daemon call: \`laki new app --promt x\` would start an agent with no prompt. A command whose words are free text takes
 // options before its text only (TEXT_AFTER: the words before it); after "--" everything is text
@@ -98,6 +98,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (!textOnly && args[0] === 'secret' && a === '--field') fieldArgs.push(argv[++i] ?? '') // laki secret's only
   else if (!textOnly && args[0] === 'canvas' && a === '--title') flags.title = argv[++i] ?? '' // laki canvas put's
   else if (!textOnly && args[0] === 'usage' && (a === '--from' || a === '--to')) flags[k] = argv[++i] ?? '' // laki usage's days
+  else if (!textOnly && args[0] === 'bot' && a === '--fresh') flags.fresh = argv[++i] ?? '' // laki bot set's (R11): when, not laki tab's --fresh
   else if (!textOnly && args[0] === 'show' && (a === '--open' || a === '--title')) a === '--open' ? opens.push(argv[++i] ?? '') : (flags.title = argv[++i] ?? '') // laki show's only
   else if (!textOnly && ['preset', 'presets'].includes(args[0]) && ['--agent', '--args', '--account', '--env', '--system'].includes(a)) a === '--env' ? envs.push(argv[++i] ?? '') : (flags[k] = argv[++i] ?? '') // laki preset's only
   else if (!textOnly && ['widget', 'widgets'].includes(args[0]) && args[1] === 'logs' && (a === '-n' || a === '-f')) flags[k] = a === '-n' ? (argv[++i] ?? '') : true // laki widget logs' only: elsewhere they're words
@@ -1667,7 +1668,12 @@ async function main() {
       }
       const { b, v } = await named()
       if (sub === 'set') {
-        const r = await rpc('botSet', { id: b.id, ...opts, ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
+        // R11: --fresh daily@04:00 | turns:40 | context:70 | never (several: comma between), --summarize with it
+        const fresh = str('fresh')?.split(',').map(x => x.trim()).filter(Boolean)
+        const bad = fresh?.find(x => !/^(daily@\d\d:\d\d|turns:\d+|context:\d+|never)$/.test(x))
+        if (fresh && (!fresh.length || bad)) throw new Error(`--fresh: daily@04:00, turns:40, context:70 or never (not ${bad ?? 'nothing'})`)
+        const rotate = fresh && (fresh.includes('never') ? null : Object.assign({}, ...fresh.map(x => (([k, v]) => (k.startsWith('daily') ? { at: x.slice(6) } : { [k]: Number(v) }))(x.split(':'))), flags.summarize ? { summarize: true } : {}))
+        const r = await rpc('botSet', { id: b.id, ...opts, ...(rotate !== undefined && { rotate }), ...(flags.pin && { pinned: true }), ...(flags.unpin && { pinned: false }), ...(flags.rail && { railPin: true }), ...(flags['no-rail'] && { railPin: false }) })
         return out(r, `${b.name} changed`)
       }
       if (sub === 'on' || sub === 'off') return out(await rpc('botSet', { id: b.id, off: sub === 'off' }), `${b.name} ${sub}`)

@@ -5,6 +5,7 @@
 // Full behind a typed FULL; its sites; Always for this bot)
 import { useEffect, useState } from 'react'
 import { BOT_FOLDERS, type BotFolder, type BotTask, type BotView, type Schedule, type View } from '../../shared/types'
+import type { AiMsg } from '../../shared/types'
 import { api, bridge } from './api'
 import { recentGroups } from './fold'
 import { FolderField } from './SettingsProject'
@@ -320,6 +321,85 @@ export function BotPermissions({ b }: { b: BotView }) {
         </ul>
       )}
       {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+
+// R11: Fresh chat (Bot.rotate: one of daily at a time, after turns, at a % of its context; Keep a summary) and the chats it
+// ended, read here (Previous chats: botChats, its turns) or deleted
+type Fresh = '' | 'at' | 'turns' | 'context'
+const FRESH: Record<Exclude<Fresh, ''>, [string, string | number]> = { at: ['Daily at', '04:00'], turns: ['After a number of turns', 40], context: ['At a share of its context', 70] }
+export function BotFresh({ b }: { b: BotView }) {
+  const [err, setErr] = useState('')
+  const r = b.rotate
+  const mode: Fresh = r?.at ? 'at' : r?.turns ? 'turns' : r?.context ? 'context' : ''
+  const put = (m: Fresh, v?: string | number, sum = !!r?.summarize) => set(b, { rotate: m ? { [m]: v ?? FRESH[m][1], summarize: sum } : null }, setErr)
+  const now = mode && (r?.[mode] ?? FRESH[mode][1])
+  return (
+    <div className="bot-field">
+      <span>Fresh chat</span>
+      <div className="bot-projects">
+        <div className="bot-runs">
+          <select aria-label="Fresh chat" value={mode} onChange={e => void put(e.target.value as Fresh)}>
+            <option value="">Never: one long chat</option>
+            {(Object.keys(FRESH) as Exclude<Fresh, ''>[]).map(k => (
+              <option key={k} value={k}>
+                {FRESH[k][0]}
+              </option>
+            ))}
+          </select>
+          {mode === 'at' && <input type="time" key={String(now)} defaultValue={String(now)} aria-label="At" onBlur={e => e.currentTarget.value && e.currentTarget.value !== now && void put('at', e.currentTarget.value)} />}
+          {(mode === 'turns' || mode === 'context') && <input type="number" key={String(now)} min={mode === 'turns' ? 1 : 10} max={mode === 'turns' ? 1000 : 95} defaultValue={String(now)} aria-label={mode === 'turns' ? 'Turns' : 'Percent'} onBlur={e => Number(e.currentTarget.value) !== now && void put(mode, Number(e.currentTarget.value))} />}
+          {mode === 'context' && <span className="muted small">%</span>}
+        </div>
+        {mode && (
+          <label className="bot-check">
+            <input type="checkbox" checked={!!r?.summarize} onChange={e => void put(mode, now, e.target.checked)} /> Keep a summary of the old chat in its memory
+          </label>
+        )}
+        <span className="muted small">Only while it's idle and asks you nothing. Its tasks, check-ins and routines stay; the old chat is under Previous chats.</span>
+        {err && <span className="err small">{err}</span>}
+        <BotPrevious b={b} />
+      </div>
+    </div>
+  )
+}
+function BotPrevious({ b }: { b: BotView }) {
+  const [list, setList] = useState<{ name: string; at: number; turns: number }[]>([])
+  const [open, setOpen] = useState<{ name: string; chat: AiMsg[] }>()
+  const [err, setErr] = useState('')
+  const load = () => api.call<{ chats: { name: string; at: number; turns: number }[] }>('botChats', { id: b.id }).then(r => setList(r.chats), fail(setErr))
+  useEffect(() => void load(), [b.id, b.rotatedAt])
+  if (!list.length) return err ? <span className="err small">{err}</span> : null
+  return (
+    <div className="bot-prev">
+      <b className="small">Previous chats</b>
+      {list.map(c => (
+        <div key={c.name}>
+          <div className="bot-runs">
+            <button type="button" className="bot-work-open" aria-expanded={open?.name === c.name} onClick={() => (open?.name === c.name ? setOpen(undefined) : void api.call<{ chat: AiMsg[] }>('botChats', { id: b.id, name: c.name }).then(r => setOpen({ name: c.name, chat: r.chat }), fail(setErr)))}>
+              <Icon name="clock" size={12} />
+              <b>{dayClock(c.at)}</b>
+              <span className="muted small">
+                {c.turns} turn{c.turns === 1 ? '' : 's'}
+              </span>
+            </button>
+            <IconButton icon="trash" title="Delete this chat" onClick={() => void ask(`Delete ${b.name}'s chat of ${dayClock(c.at)}?`, { ok: 'Delete', danger: true }).then(ok => void (ok && api.call('botChatRm', { id: b.id, name: c.name }).then(() => (setOpen(undefined), load()), fail(setErr))))} />
+          </div>
+          {open?.name === c.name && (
+            <div className="bot-prev-chat">
+              {open.chat
+                .filter(m => m.role === 'user' || m.role === 'ai')
+                .map((m, i) => (
+                  <p key={i}>
+                    <b>{m.role === 'ai' ? b.name : m.laki ? 'Laki' : m.from ? m.from.name : 'You'}:</b> {m.text}
+                  </p>
+                ))}
+            </div>
+          )}
+        </div>
+      ))}
+      {err && <span className="err small">{err}</span>}
     </div>
   )
 }

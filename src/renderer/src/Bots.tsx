@@ -12,7 +12,7 @@ import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { BackendPick, ModelInput, modelOf, useModels } from './SettingsAgents'
 import { MemoryList } from './Project'
-import { BotArtifacts, BotCost, BotFolders, BotPermissions, BotRoutines, BotTasks, BotVault, vaultFill } from './BotTabs'
+import { BotArtifacts, BotCost, BotFolders, BotFresh, BotPermissions, BotRoutines, BotTasks, BotVault, vaultFill } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -509,6 +509,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
                 </div>
               </div>
             )}
+            <BotFresh b={b} />
             <Switch className="switch-row" on={!b.off} onChange={on => void set({ off: !on })}>
               <span>On: it takes tasks</span>
             </Switch>

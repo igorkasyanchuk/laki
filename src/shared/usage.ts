@@ -181,6 +181,9 @@ export const USAGE = `laki: coding agents in parallel git worktrees
   laki bot [ls]                               your bots (Labs: Settings › General › Pages): state, backend, last words
   laki bot new <name> [--about t] [--instructions t] [--backend id] [--profile name] [--icon i] [--group g]
   laki bot set <name> [--about t] [--instructions t] [--backend id] [--profile name] [--group g] [--pin|--unpin] [--rail|--no-rail]
+                [--fresh daily@04:00|turns:40|context:70|never] [--summarize]
+                                              --fresh: start a fresh chat then (the old one under Previous chats);
+                                              --summarize: its memory gets a summary of it first
                                               its level, folders, sites and Never ask: in the app (its Settings)
   laki bot ask <name> <text>                  hand it a task, its answer back; from an agent's tab: that workspace's
                                               message, never yours

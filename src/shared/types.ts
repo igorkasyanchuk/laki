@@ -1381,7 +1381,12 @@ export type Bot = { id: string; name: string; icon?: string; color?: string; abo
   net?: string[] // Ask me and Full: the sites its sandbox reaches (none: all)
   vault?: { name: string; note?: string; sites: string[]; at: number; body?: true }[] // its secrets' names (botVault.ts): never a value; body: it may go in a request's body too (the user's tick, in the window only), else headers only
   capToday?: { day: string; add?: number; told?: true; over?: number } // its Spend a day today (cap.ts botTick): raised by add, the 80% notice told, over since
+  rotate?: BotRotate // R11: a fresh chat on its own (botWork.ts botRotate)
+  rotatedAt?: number // its last fresh chat
 }
+// R11: a bot's fresh chat: daily at a local HH:MM, after its chat's turns, at a % of its context (a 200k window);
+// summarize: its chat summed up into one learned memory line first
+export type BotRotate = { at?: string; turns?: number; context?: number; summarize?: true }
 export type BotWakeAt = { id: string; at: number; note: string }
 export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; ws?: string[]; at: number; doneAt?: number }
 export type BotFolder = { path: string; write?: true }
@@ -2021,7 +2026,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 318
+export const API = 319
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

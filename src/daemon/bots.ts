@@ -158,6 +158,20 @@ function patch(b: Bot, o: Record<string, unknown>) {
     b.net = list.length ? list : undefined
   }
   if (o.seen !== undefined) b.seen = Number(o.seen) || now()
+  if (o.rotate !== undefined) b.rotate = rotateOf(o.rotate)
+}
+// R11: Fresh chat (botWork.ts botRotate): daily at HH:MM, after 1 to 1000 turns, at 10 to 95% of its context; none of
+// them (null, never): never
+function rotateOf(v: unknown): Bot['rotate'] {
+  if (v === null || v === 'never' || typeof v !== 'object') return undefined
+  const r = v as Record<string, unknown>
+  const has = (k: string) => r[k] !== undefined && r[k] !== null && r[k] !== ''
+  const at = has('at') ? String(r.at) : undefined
+  if (at !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) throw new Error('a fresh chat daily at a time: HH:MM, as 04:00')
+  const num = (k: string, lo: number, hi: number, what: string) => (n => (n === undefined || (Number.isInteger(n) && n >= lo && n <= hi) ? n : (() => { throw new Error(what) })()))(has(k) ? Number(r[k]) : undefined)
+  const turns = num('turns', 1, 1000, 'a fresh chat after 1 to 1000 turns')
+  const context = num('context', 10, 95, 'a fresh chat at 10 to 95% of its context')
+  return at || turns || context ? { ...(at && { at }), ...(turns && { turns }), ...(context && { context }), ...(r.summarize === true && { summarize: true as const }) } : undefined
 }
 
 // 3.9: a bot at Ask me or Full runs its CLI (or laki_bot_run's command) under sandbox-exec with a wrapped tab's profile
@@ -262,7 +276,7 @@ export function botAdd(o: { name: string; about?: string; instructions?: string;
   ;(state.bots ??= []).push(b)
   return done(b)
 }
-export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null }): Bot {
+export function botSet(o: { id: string; name?: string; about?: string; instructions?: string | null; group?: string | null; pinned?: boolean | null; railPin?: boolean | null; icon?: string | null; color?: string | null; backend?: AiBackend | null; preset?: string | null; model?: string | null; effort?: string | null; projects?: string[] | null; cap?: number | null; memory?: { id?: string; text: string; auto?: boolean }[]; off?: boolean; seen?: number; tasks?: { id: string; text?: string; state?: string }[]; wakes?: string[]; folders?: { path: string; write?: boolean }[] | null; never?: boolean | null; talk?: { closed?: boolean; to?: string[] } | null; level?: string; allowTools?: string[]; net?: string[] | null; rotate?: { at?: string; turns?: number; context?: number; summarize?: boolean } | null }): Bot {
   const b = findBot(o.id)
   const next = { ...b }
   patch(next, o) // all or nothing: one bad value changes none
@@ -375,10 +389,10 @@ export function botScope(method: string, p: Record<string, unknown>) {
 // laki_bot_remember (its chat's tool, call() gives the bot): a line of its own memory, auto (the user's are the Settings
 // tab's); MEMORY_MAX of them, the oldest auto one goes. ponytail: no compaction (memory.ts' is a project's: its repo's
 // file, its log, its run); the oldest going is the bound
-export function botRemember(o: { text?: string; bot?: string }) {
+export function botRemember(o: { text?: string; bot?: string }, len = MEMORY_AUTO_LEN) { // len: R11's summary's (botRotate)
   if (!o.bot) throw new Error("only in a bot's chat: a project's memory is laki_memory_write")
   const b = findBot(o.bot)
-  const text = String(o.text ?? '').trim().slice(0, MEMORY_AUTO_LEN)
+  const text = String(o.text ?? '').trim().slice(0, len)
   if (!text) throw new Error('what to remember (text)')
   const list = b.memory ?? []
   const autos = list.filter(m => m.auto)

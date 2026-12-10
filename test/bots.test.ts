@@ -529,3 +529,53 @@ test('bots: two bots on two claude profiles each get their own account env and s
   await rig.rpc('botAsk', { id: a.id, text: 'four' })
   assert.ok(!runs().at(-1).args.includes('--resume'), "another profile: another account's session")
 })
+
+// R11: Fresh chat: after its turns (as a turn ends), the old chat under Previous chats, its tasks kept; never with a
+// question open; summarize: one summary call (its spend) kept as one learned memory line
+test('bots: a fresh chat after 2 turns, the old one in Previous chats; an open question holds it; summarize keeps one memory line and its spend', async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, rotate: { at: '25:00' } }), /HH:MM/)
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, rotate: { turns: 0 } }), /1 to 1000 turns/)
+  await assert.rejects(rig.rpc('botSet', { id: bot.id, rotate: { context: 99 } }), /10 to 95%/)
+  assert.equal((await rig.cli('bot', 'set', 'Helper', '--fresh', 'turns:2')).code, 0)
+  assert.deepEqual((await rig.rpc('state')).bots[0].rotate, { turns: 2 })
+  await rig.rpc('botTasks', { bot: bot.id, botKey: BOT_KEY, op: 'add', text: 'ship the fix' })
+  const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
+  const chats = async () => (await rig.rpc('botChats', { id: bot.id })).chats
+  const usage = { prompt_tokens: 10, completion_tokens: 2, cost: 0.01 }
+  or.answers.push(reply({ content: 'One.' }, usage), call('laki_ask', { question: 'Merge it?', options: ['Yes', 'No'] })) // its turn ends as it asks
+  await rig.rpc('botAsk', { id: bot.id, text: 'first' })
+  await rig.rpc('botAsk', { id: bot.id, text: 'second' })
+  await sleep(600)
+  assert.deepEqual(await chats(), [], 'its question open: kept')
+  const ask = (await chat()).chat.findLast((m: any) => m.ask)
+  or.answers.push(reply({ content: 'Merged.' }, usage))
+  await rig.rpc('aiAnswer', { id: ask.ask.id, n: 0, chat: `bot:${bot.id}` })
+  const [old] = await until(async () => (x => x.length && x)(await chats()), 'the old chat kept')
+  assert.equal(old.turns, 3)
+  assert.deepEqual((await rig.rpc('botChats', { id: bot.id, name: old.name })).chat.filter((m: any) => m.role === 'user').map((m: any) => m.text), ['first', 'second', 'Yes'])
+  assert.deepEqual((await chat()).chat.map((m: any) => m.text), ['A fresh chat (after 3 turns). Open tasks: 1.'])
+  assert.equal((await rig.rpc('botTasks', { bot: bot.id, botKey: BOT_KEY })).tasks.length, 1, 'its tasks stay')
+  or.answers.push(reply({ content: 'Three.' }, usage))
+  await rig.rpc('botAsk', { id: bot.id, text: 'third' })
+  assert.deepEqual((await chat()).chat.map((m: any) => m.text), ['A fresh chat (after 3 turns). Open tasks: 1.', 'third', 'Three.'], 'the next one in the fresh chat')
+  await assert.rejects(rig.rpc('botChats', { id: bot.id, name: '../chat.json' }), /no such chat/)
+  await rig.rpc('botChatRm', { id: bot.id, name: old.name })
+  assert.deepEqual(await chats(), [])
+
+  // summarize: the summary's call counted in its spend, one memory line
+  await rig.rpc('botSet', { id: bot.id, rotate: { turns: 1, summarize: true } })
+  const spent = (await rig.rpc('state')).bots[0].spent.usd
+  or.answers.push(reply({ content: 'Four.' }, usage), reply({ content: 'The user asked for four things.' }, { prompt_tokens: 50, completion_tokens: 8, cost: 0.03 }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'fourth' })
+  await until(async () => (await chats()).length === 1, 'rotated again')
+  const b = (await rig.rpc('state')).bots[0]
+  assert.deepEqual(b.memory.map((m: any) => [m.text, m.auto]), [['From an earlier chat: The user asked for four things.', true]])
+  assert.equal(Math.round((b.spent.usd - spent) * 100) / 100, 0.04, 'its turn and the summary')
+  assert.equal((await rig.cli('bot', 'set', 'Helper', '--fresh', 'never')).code, 0)
+  assert.equal((await rig.rpc('state')).bots[0].rotate, undefined)
+})

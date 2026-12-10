@@ -89,3 +89,6 @@
 .bots-handle { position: relative; z-index: 5; flex: none; width: 6px; margin: 0 -3px; cursor: col-resize; }
 .bots-handle:hover, .bots-handle:active, .bots-handle:focus-visible { outline: none; background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; }
 .narrow .bots-handle { display: none; }
+.bot-prev { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-2); }
+.bot-prev-chat { max-height: 320px; overflow: auto; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-m); background: var(--well, var(--hover)); }
+.bot-prev-chat > p { margin: 0 0 var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }

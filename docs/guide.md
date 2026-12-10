@@ -2781,7 +2781,7 @@ nothing, its icon from the same picker as a project's. A bot's tabs: **Chat** is
 its tool calls, its answers and questions, Stop. **Memory** is what it keeps in mind: yours, and what it learned (ask
 it to remember something and it keeps it there), with *Keep it as yours* and Delete. **Settings**, its last tab:
 *General* (name and icon, color, group, *About*: who it is and how it works; *Instructions*: its rules, how
-to report and what never to do, after About in its every prompt; its scheduled tasks; On), *Runs with* (Settings ›
+to report and what never to do, after About in its every prompt; its scheduled tasks; *Fresh chat*: never, daily at a time, after a number of turns or at a share of its context, only while it's idle and asks you nothing, with *Keep a summary of the old chat in its memory*; the chats it ended under *Previous chats*, to read or delete; its tasks, check-ins and routines stay (`laki bot set <name> --fresh daily@04:00|turns:40|context:70|never [--summarize]`); On), *Runs with* (Settings ›
 AI's backend or another, any of your profiles: its account; a model, an effort), *Limits* (*Projects*: ticked, it
 acts only there, none: every project; *Spend a day* in dollars: past it, asks wait until tomorrow). A workspace a bot started says
 *created by <bot>* in its Info and its tab bar, a click to its chat. A bot follows the workspaces it started: an
