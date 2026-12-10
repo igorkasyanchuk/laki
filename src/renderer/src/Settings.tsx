@@ -105,6 +105,7 @@ const CORNERS: [string, string][] = [['', "Theme's"], ['0px', 'Square'], ['3px',
 const MARKS_AT: [NonNullable<PRMarks['at']>, string][] = [['end', "With GitHub's mark"], ['start', 'By the status circle'], ['name', 'After the name']]
 const CTX_LOOKS: [string, string][] = [['line', 'A line under its tab'], ['ring', 'A ring on its tab'], ['status', 'The status bar only'], ['off', 'Off']] // the context meter's
 const TABS_AT: [NonNullable<AppSettings['tabsAt']>, string][] = [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']]
+const PANEL_AT: [NonNullable<AppSettings['panelAt']>, string][] = [['right', 'Right'], ['bottom', 'Bottom'], ['auto', 'Auto']]
 
 export type AppSettings = Paint & {
   clock?: '12' | '24' // Appearance's Time (text.ts clock): unset, the system's
@@ -174,6 +175,7 @@ export type AppSettings = Paint & {
   keepStorage?: boolean // C5: a deleted workspace's artifacts kept (unset: kept; false: deleted with it)
   storageDays?: number // a storage folder's file not changed for this many days goes (unset: STORAGE_DAYS; 0: never)
   tabsAt?: 'top' | 'bottom' | 'left' | 'right' // where the tabs are (unset: top)
+  panelAt?: 'right' | 'bottom' | 'auto' // #4: the side panel's place (unset: right)
   finishedRows?: boolean // Needs you's finished turns as rows
   projectBadges?: boolean // #5: badges (a repo's picture, two letters) for projects with no icon; on unless false
   density?: 'compact' | 'regular' | 'roomy' // space and control heights (themes.ts)
@@ -2192,6 +2194,12 @@ export function SettingsPage(p: {
                     ))}
                   </select>
                   <Says title="Tabs" hint="Where a workspace's tabs are: over its terminals, under them or beside them" />
+                </label>
+                <label className="switch-row">
+                  <select value={s.panelAt ?? 'right'} onChange={e => set({ panelAt: e.target.value as AppSettings['panelAt'] })}>
+                    {PANEL_AT.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+                  </select>
+                  <Says title="Side panel" hint="Where Changes, Files, Review and the Preview open: beside the terminals, under them (a portrait monitor), or Auto: under them while the window is taller than wide" />
                 </label>
                 <div className="switch-row">
                   <button type="button" className="small" onClick={() => openExternal('laki://toolbar')}>

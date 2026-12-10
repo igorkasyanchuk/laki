@@ -2,7 +2,7 @@
 // resize handle. Panes are absolutely placed siblings keyed by session, so splitting never remounts a terminal.
 import { useRef, useState, type MouseEvent, type PointerEvent as PE, type ReactNode } from 'react'
 import { type Bar, type Layout, place, type Spot } from '../../shared/layout'
-import { colorVar, Kept, snapped, snapStart } from './ui'
+import { colorVar, keep, Kept, snapped, snapStart } from './ui'
 
 export type Drag = { tab: string; whole: boolean; x: number; y: number; over?: Spot; line?: { left: number; top: number; width: number; height: number } }
 // a drop's place in the panes, as parts of them: the half of the pane its edge names, the whole pane for its center.
@@ -200,6 +200,7 @@ export function PanelHandle({ onWidth, init }: { onWidth: (w: number) => void; i
       onPointerDown={grab}
       onPointerMove={e => {
         if (!held(e)) return
+        if (under(e.currentTarget)) return panelH(e.currentTarget, e.currentTarget.parentElement!.getBoundingClientRect().bottom - e.clientY)
         // as wide as you like, the terminals keep 280px (a tab strip beside them aside; CSS too, as the window narrows)
         const panel = e.currentTarget.parentElement!
         const terms = panel.parentElement!.querySelector<HTMLElement>(':scope > .term-wrap')?.offsetWidth ?? 0
@@ -208,9 +209,19 @@ export function PanelHandle({ onWidth, init }: { onWidth: (w: number) => void; i
         const w = panel.closest('.side-right') ? e.clientX - r.left : r.right - e.clientX // #9: the panel at the left, its handle on its right edge
         onWidth(Math.round(Math.max(240, Math.min(room - 280, snapped(w, room, [...(init > 1 ? [init] : []), ...PANEL_AT, ...THIRDS], e, DETENT)))))
       }}
-      onDoubleClick={() => onWidth(init)}
+      onDoubleClick={e => (under(e.currentTarget) ? panelH(e.currentTarget, PANEL_H) : onWidth(init))}
     />
   )
+}
+// #4: the side panel under the terminals (Body.tsx' panel-bottom, or panel-auto in a portrait window): its top edge sets
+// its height, 160px at least, the terminals keeping 120px; kept apart from its width
+const PANEL_H = 320
+const under = (h: Element) => !!h.closest('.body.panel-bottom, html.portrait .body.panel-auto')
+function panelH(h: Element, px: number) {
+  const body = h.closest<HTMLElement>('.body')!
+  const v = Math.round(Math.max(160, Math.min(body.clientHeight - 120, px)))
+  body.style.setProperty('--panel-h', `${v}px`)
+  keep('laki.panelH', v)
 }
 
 // the sidebar's right edge: drag to resize, double-click for the default width (a snap point too)

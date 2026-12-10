@@ -12,7 +12,7 @@ import { Glyph as ExtGlyph, inWs, status as extStatus, WidgetBody, WidgetPanel }
 import { type DbRows, edited, type FileContent, FilePreview, fileNoteText, type FilesRoot, SidePanel } from './SidePanel'
 import type { ReviewNote } from '../../shared/reviewNotes'
 import { Glyph, rollup } from './Glyph'
-import { ask, choose, Icon, IconButton } from './ui'
+import { ask, choose, Icon, IconButton, load } from './ui'
 import { sbSay } from './StatusBar'
 import { bulkAnswer } from './Needs'
 import { InfoTab } from './Info'
@@ -21,7 +21,7 @@ import { PanelHandle, Panes } from './Panes'
 import { Reader } from './Reader'
 import { SideChat } from './SideChat'
 import type { Heavy, SpendView } from './Spend'
-import { Suspense } from 'react'
+import { type CSSProperties, Suspense } from 'react'
 import { TabStrip } from './TabBar'
 import { Term } from './Term'
 import { TurnStrip } from './TurnStrip'
@@ -77,6 +77,13 @@ function pasteGuard(tab: string, text: string, from: (id: string) => TabView | u
 
 // the files merging its base in would conflict in (Stat's): FullReview's readiness chip
 const conflictsOf = (w: { stat?: { conflicts?: unknown[]; conflictsMore?: number } }) => (w.stat?.conflicts?.length ?? 0) + (w.stat?.conflictsMore ?? 0)
+// #4: a window taller than wide (html.portrait), for Settings' Side panel: Auto (CSS: the panel under the terminals, moved
+// by its class alone, nothing remounted); its height there kept apart from its width (Panes' PanelHandle)
+export const PANEL_H = 320
+const portrait = matchMedia('(orientation: portrait)')
+const portraitMark = () => document.documentElement.classList.toggle('portrait', portrait.matches)
+portraitMark()
+portrait.addEventListener('change', portraitMark)
 export function bodyOf(app: AppCtx) {
   const { phoneAt } = app
   const { artsIn, attachable, browsed, byId, call, checkHid, ciLog, closeFile, closePreview, closeTabs, copy, detachPr, dialog, done, fail, finds, floated, floatTab, full, git, group, groups, guests, hookHid, infoOf, inReader, kh, kt, label, labelApi, laterCancel, laterChange, laterNow, live, narrow, newTabActions, newWs, noBar, openIn, openProject, ownWidgets, pageSeen, paneDeps, panelApi,
@@ -112,7 +119,7 @@ export function bodyOf(app: AppCtx) {
     else done(`Archived ${gone.length}`, undo)
   }
   return (
-        <div className="body">
+        <div className={`body${settings.panelAt === 'bottom' || settings.panelAt === 'auto' ? ` panel-${settings.panelAt}` : ''}`} style={{ '--panel-h': `${load('laki.panelH', PANEL_H)}px` } as CSSProperties}>
           {tabsAt === 'left' && <TabStrip app={app} />}
           <div className="term-wrap" data-review={reviewOn && ws ? '' : undefined}>
             {group ? (

@@ -3049,7 +3049,9 @@ title large at the top and small in the glass head once you scroll.
   over the theme's: every corner it draws, its selected row, buttons and dialogs too; pills and circles stay round), *Icons* (Tabler by default, Lucide, or Laki's own; *Line width* 0.5 to 2.5, each pack's own 2; *Size* 12 to 18, 14 as
   it comes, the rest of the app's icons scaled with it; an icon you pick for a project, a Desk tab or an extension is a
   name, drawn by whichever pack is on, Laki's own where a pack lacks it), *Tabs* (top by default; bottom, under the terminals, or a column left or right of them; a phone
-  keeps them on top), *Motion* (*Low* by default: menus, dialogs and ⌘K
+  keeps them on top), *Side panel* (*Right* by default; *Bottom*: Changes, Files, Review and the Preview open under the
+  terminals, for a portrait monitor or a narrow window, its top edge dragged for its height, kept apart from its width;
+  *Auto*: under them while the window is taller than wide; terminals and pages stay as they are when it moves), *Motion* (*Low* by default: menus, dialogs and ⌘K
   scale in and fade out, a new row or tab grows in, buttons give when pressed, a workspace that needs you breathes, a
   finished one ticks once; *High*: pages and lists come in too; *Off*: nothing moves, spinners stand still, as with the
   system's *Reduce motion*), *Density* (Compact, Regular or Roomy: the space and the controls' heights; the phone page
