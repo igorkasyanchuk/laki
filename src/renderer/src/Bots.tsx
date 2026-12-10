@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList) and ⋯ (Settings, Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type AiMsg, BOT_ALLOW, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
+import { type AiMsg, BOT_ALLOW, botAllowed, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
@@ -350,7 +350,6 @@ function IconPick({ b, onPick }: { b: Pick<BotView, 'icon' | 'color'>; onPick: (
   )
 }
 type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms' | 'vault'
-const ALLOW_WORDS: Record<(typeof BOT_ALLOW)[number], string> = { ship: 'Ship a workspace (open its PR)', merge: 'Merge a PR whose checks pass', archive: 'Archive a workspace' }
 const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions'], ['vault', 'Vault']]
 function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: string[] }) {
   const [err, setErr] = useState('')
@@ -423,12 +422,17 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             <div className="bot-field">
               <span>Without asking</span>
               <div className="bot-projects">
-                {BOT_ALLOW.map(k => (
-                  <label key={k} className="bot-check">
-                    <input type="checkbox" checked={!!b.allow?.includes(k)} onChange={e => void set({ allow: e.target.checked ? [...(b.allow ?? []), k] : (b.allow ?? []).filter(x => x !== k) })} /> {ALLOW_WORDS[k]}
-                  </label>
-                ))}
-                <span className="muted small">Even from a routine or a check-in. Anything else, and deleting, waits for your Yes.</span>
+                {/* free by default (botAllowed); off: it asks first. Some only: its chat's laki_bot_allow */}
+                <Switch className="switch-row" on={botAllowed(b).length > 0} onChange={on => void set({ allow: on ? null : [] })}>
+                  <span>
+                    {botAllowed(b).length === BOT_ALLOW.length
+                      ? 'It ships, merges and archives on its own'
+                      : botAllowed(b).length
+                        ? `On its own: ${botAllowed(b).join(', ')}; it asks first to ${BOT_ALLOW.filter(x => !botAllowed(b).includes(x)).join(', ')}`
+                        : 'It asks you first to ship, merge or archive'}
+                  </span>
+                </Switch>
+                <span className="muted small">Even from a routine or a check-in. A failing PR, deleting and another bot's ask still wait for your Yes.</span>
               </div>
             </div>
             {others.length > 0 && (

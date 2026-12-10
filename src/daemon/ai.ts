@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
-import { type AskExplained, AI_CLIS, askOpen, type AiAsk, BOT_ALLOW, type BotAllow, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { type AskExplained, AI_CLIS, askOpen, type AiAsk, BOT_ALLOW, botAllowed, type BotAllow, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
 import { hidden } from './phone.ts'
@@ -1758,7 +1758,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   if (act && !act.label) throw none(act)
   // a bot's archive, the user's own message saying so (or its Without asking): done at once, Restore under it
   const b = botOf(t.id)
-  if (act?.kind === 'archive' && b && (t.own || b.allow?.includes('archive'))) return archiveNow(t, act, left())
+  if (act?.kind === 'archive' && b && (t.own || botAllowed(b).includes('archive'))) return archiveNow(t, act, left())
   const on = act?.kind === 'widget' ? widgetWhat(act.id) : undefined // what it runs, in Laki's words, before the user picks
   if (on?.on) throw new Error(`${on.name} is on already`)
   if (act && on) act.hash = on.hash // its files as asked about: a Yes needs them still
@@ -2171,7 +2171,7 @@ async function archiveAct(a: AiAct, rpc: Rpc) {
 // keep every check of theirs (the project's Pull requests, the user's gates, the head the scan saw, a secret), on the
 // turn's own rpc (the window's, Telegram's at its level)
 const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${pr.title ? ` “${pr.title.length > 80 ? `${pr.title.slice(0, 79)}…` : pr.title}”` : ''}`
-const mayNow = (t: Thread, what: BotAllow) => !!t.own || (!!botOf(t.id)?.allow?.includes(what) && !t.hops) // another bot's ask: the user's Yes still
+const mayNow = (t: Thread, what: BotAllow) => !!t.own || (!!botOf(t.id) && botAllowed(botOf(t.id)).includes(what) && !t.hops) // another bot's ask: the user's Yes still
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
 export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
 export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
@@ -2227,11 +2227,11 @@ export function aiAllow(p: { bot?: string; add?: string; rm?: string }) {
   const what = String(p.add ?? p.rm ?? '') as BotAllow
   if (!BOT_ALLOW.includes(what)) throw new Error(`what it may do without asking: ${BOT_ALLOW.join(', ')} (delete always asks)`)
   if (p.add !== undefined && !t.own) throw new Error('only the user\'s own message can change what you may do without asking')
-  const next = p.add !== undefined ? [...new Set([...(b.allow ?? []), what])] : (b.allow ?? []).filter(x => x !== what)
-  b.allow = next.length ? next : undefined
+  const next = p.add !== undefined ? BOT_ALLOW.filter(x => x === what || botAllowed(b).includes(x)) : botAllowed(b).filter(x => x !== what)
+  b.allow = next.length === BOT_ALLOW.length ? undefined : next
   save()
   viewChanged()
-  return { allow: b.allow ?? [], note: `${p.add !== undefined ? 'Added' : 'Removed'}: its Settings › General › Without asking shows it (the user unticks it there).` }
+  return { allow: botAllowed(b), note: `${p.add !== undefined ? 'Added' : 'Removed'}: its Settings › General › Without asking shows it (the user unticks it there).` }
 }
 async function lakiDoes(a: AiAct, rpc: Rpc): Promise<string> {
   const held = (r: unknown) => (r as { held?: GateHeld[] })?.held?.length ? new Error(`held: ${(r as { held: GateHeld[] }).held.map(h => `${h.name}: ${h.why}`).join('; ')}`) : undefined

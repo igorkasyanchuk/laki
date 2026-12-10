@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Bots ship, merge green PRs and archive on their own by default, from a routine or a check-in too; Settings › General › Without asking is one switch to make one ask first
 - Bots: the list beside a bot's chat resizes: drag its edge (double-click: back to its width; ← → when focused); kept
 - Frosted: the glass rim's colors follow your theme's accent; the Reader's question is a card of its own; Ship's sheet has a grabber (click: Half or Full; drag down or up); a swiped row springs back as fast as you let it go; the auto-hide rail springs; a window in the background fades its chrome and drops the workspace tints
 - Frosted in light themes: shadows take the theme's own color (no blue cast) and the tab bar's and status bar's capsules get a fine edge against a pale desktop; Settings' headings and hints wrap evenly

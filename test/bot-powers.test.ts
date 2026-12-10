@@ -41,7 +41,9 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   assert.equal(merges(), 1)
   assert.ok(!(await chat()).some((m: any) => m.ask), 'no card')
 
-  // the same words from a routine: one card; a typed "yes" is its Yes
+  // the same words from a routine, Without asking off (a bot's default: all on): one card; a typed "yes" is its Yes
+  await rig.rpc('botSet', { id: bot.id, allow: [] })
+  assert.deepEqual((await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).allow, [])
   const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'merge it', when: 'every day at 9am', name: 'Merger' })
   or.answers.push(call('laki_pr_merge', { ws: ws.id })) // the turn ends at the card: no more of the model
   await rig.rpc('scheduleRun', { id: s.id })
@@ -109,6 +111,21 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   await rig.rpc('scheduleRun', { id: s.id })
   await until(() => lastMsg(or.hits.at(-1)).includes("only the user's own message"), 'refused from a routine')
   await assert.rejects(rig.rpc('botAllow', { bot: bot.id, add: 'ship', from: { ws: ws.id, tab: tab.id } }), /what a bot may do without asking/)
+  // back to the default (all): a routine merges a green PR on its own, no card; rm from it leaves the rest
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'the refused turn ended')
+  await rig.rpc('botSet', { id: bot.id, allow: null })
+  assert.equal((await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).allow, undefined)
+  pr(check('SUCCESS'))
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await scanned('pass')
+  or.answers.push(call('laki_pr_merge', { ws: ws.id }), reply({ content: 'Merged PR #17.' }))
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(() => merges() === 3, 'merged on its own')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  assert.ok(!(await chat()).some((m: any) => m.ask && m.ask.picked === undefined), 'no card')
+  or.answers.push(call('laki_bot_allow', { rm: 'merge' }), reply({ content: 'Done.' }))
+  await ask('ask me before you merge')
+  assert.deepEqual((await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).allow, ['ship', 'archive'])
 
   // the user's words, verbatim, into the agent's prompt; the model's text never; once a message
   or.answers.push(call('laki_relay', { target: ws.id, text: 'the model wrote this' }), call('laki_relay', { target: ws.id }), reply({ content: 'Sent.' }))

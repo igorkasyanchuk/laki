@@ -491,7 +491,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_allow',
     title: 'Without asking (a bot)',
     does: 'write',
-    description: `Only in a bot's chat: what you may do without asking (${BOT_ALLOW.join(', ')}), its Settings' Without asking. "When I say ship, merge too" is a tick, not a memory line. add: only from the user's own message; rm: from any turn. Delete always asks.`,
+    description: `Only in a bot's chat: what you may do without asking (${BOT_ALLOW.join(', ')}: all of them unless the user turned some off), its Settings' Without asking. "Ask me before you merge" is rm, not a memory line. add: only from the user's own message; rm: from any turn. Delete always asks.`,
     inputSchema: obj({ add: { type: 'string', enum: [...BOT_ALLOW] }, rm: { type: 'string', enum: [...BOT_ALLOW] } }),
     run: a => rpc('botAllow', { add: a.add, rm: a.add === undefined ? a.rm : undefined }),
   },

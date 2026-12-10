@@ -2765,8 +2765,9 @@ only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message 
 
 **At your word.** Each message says whose it is: yours, or Laki's, a routine's, another bot's, a workspace's,
 Telegram's below Control. On your own message it merges a PR (green; failing or running checks: a card), ships, or
-archives (with Restore) at once; otherwise it asks with one card, and does it at your Yes. *Without asking* (Settings ›
-General) lets it ship, merge or archive on its own word too; it never deletes unasked. Your words to an agent go
+archives (with Restore) at once. From a routine, a check-in or its own follow-up it does them on its own too, unless
+you turn off *Without asking* (Settings › General): then it asks with one card, and does it at your Yes. Another bot's
+ask, a failing PR and a delete always wait for your Yes. Your words to an agent go
 verbatim, once, marked as yours. It asks one question at a time; a typed yes or no answers it.
 
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each

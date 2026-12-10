@@ -166,7 +166,7 @@ later Done lines and routines' results stay in the app.
 
 **At the user's own word** (3.8, `ai.ts`): each turn's prompt says whose it is ("[This message is the user's own.]" or
 "[This is not the user's message: it is from <origin>.]": Laki, a routine, another bot, Telegram below Control). On the
-user's own turn, or with `Bot.allow` (Without asking: ship, merge, archive; never delete) and no hand-off, `laki_pr_merge`
+user's own turn, or with `Bot.allow` (Without asking: ship, merge, archive, all of them while unset (`botAllowed`), `[]` off; never delete) and no hand-off, `laki_pr_merge`
 (`aiMerge`, `prAct`'s merge), `laki_ship` (`aiShip`) and a bot's archive act at once (the archive with a Restore card);
 otherwise one card (`card()`, `AI_LAKI_ACTS`), done at the Yes. From Telegram only a green PR merges. `laki_relay`
 (`aiRelay`) types the user's own words of this turn, verbatim and once, into an agent's tab; from anything else, a Send
