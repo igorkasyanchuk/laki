@@ -17,9 +17,7 @@ import { type CSSProperties, Fragment, type ReactNode, useLayoutEffect, useRef, 
 import { capsulesOf, collapseOf, fitTabs, TOOLBAR_GROUPS, TOOLBAR_ITEMS, toolbarOf, type ToolbarItem } from './toolbar'
 import { placesOf } from '../../shared/types'
 import { click as extClick, WidgetStrip } from './Widgets'
-import { api, openExternal } from './api'
-import { loopStages } from '../../shared/loopStage'
-import type { StageId } from '../../shared/loopStage'
+import { api } from './api'
 import { fresh } from './motion'
 import { usualText } from '../../shared/nextStep'
 
@@ -271,7 +269,6 @@ export function toolbarHere(app: AppCtx): ToolbarItem[] {
     editor: !page && !narrow,
     preview: !page && !narrow,
     share: !!tab && !tab.share && !narrow,
-    loop: !page && ws?.kind === 'worktree' && !ws.archived && !narrow,
     ship: !page && ws?.kind === 'worktree' && !narrow,
     timer: !page && canLater && !narrow,
     brief: !page && !narrow && tab?.kind === 'agent' && briefsHere(view, ws),
@@ -284,38 +281,6 @@ export function toolbarHere(app: AppCtx): ToolbarItem[] {
 // in groups (view, open elsewhere, workspace, extensions: settings.toolbar's, toolbar.ts), then ⋯ and Run, fixed. A
 // button hidden, or its group folded for room (collapseOf, from the right, whole), is an item in ⋯. A right click on
 // the bar's empty room: Customize toolbar… (the sheet, ToolbarSheet.tsx)
-// the loop rail (shared/loopStage.ts): where this worktree is in Agent → Check → Review → Ship → PR, a dot each in its
-// state's color; a click goes to that stage: its agent tab (the one asking first), the tab its Done check is under, the
-// Review tab, the Ship sheet, the PR. In ⋯ as a submenu when the bar has no room (TabBar's loopIn); Customize toolbar hides it
-const LOOP_W = 300
-function loopOf(app: AppCtx) {
-  const { openReview, selectTab, setDialog, view, ws } = app
-  const agents = ws ? view.tabs.filter(t => t.workspace === ws.id && t.kind === 'agent') : []
-  const stages = ws ? loopStages({ agents: agents.map(t => t.status), check: ws.check, stat: ws.stat, reviewed: ws.reviewed, pr: ws.pr }) : []
-  const go: Record<StageId, (() => void) | undefined> = {
-    agent: (t => t && (() => selectTab(t.id)))(agents.find(t => t.status === 'waiting') ?? agents.find(t => t.status === 'running') ?? agents[0]),
-    check: ws?.check && view.tabs.some(t => t.id === ws.check!.tab) ? (c => () => selectTab(c.tab))(ws.check) : undefined, // its tab still open
-    review: ws && (ws.stat?.files || ws.pr?.state === 'OPEN') ? () => void openReview() : undefined,
-    ship: () => setDialog('ship'),
-    pr: ws?.pr && (u => () => openExternal(u))(ws.pr.url),
-  }
-  return stages.map(s => ({ ...s, go: go[s.id] }))
-}
-const loopItems = (app: AppCtx): MenuItem[] => loopOf(app).map(s => ({ label: s.label, sub: s.tip, tone: s.state === 'warn' ? ('warn' as const) : s.state === 'done' ? ('good' as const) : undefined, off: !s.go, run: () => s.go?.() }))
-function LoopRail({ app }: { app: AppCtx }) {
-  const stages = loopOf(app)
-  return (
-    <div className="loop-rail nodrag" role="group" aria-label="Where this workspace is in the loop">
-      {stages.map(s => (
-        <button key={s.id} type="button" className="loop-step" data-state={s.state} data-tip={`${s.label}: ${s.tip}`} disabled={!s.go} onClick={() => s.go?.()}>
-          <i aria-hidden />
-          {s.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 export function TabBar({ app }: { app: AppCtx }) {
   const { call, readSwitch, devRunning, devTab, editorName, editScripts, inReader, kh, kt, layoutMenu, live, narrow, openInItems, openMenu, ownWidgets, panelShown, panelTab, project, run, runMenu, selectTab, sendLater, setDialog, setRead, setReveal, setSharing, setSideOpen, setWsId, settings, sideOpen, tab, tabsAt, toggleFull, togglePanel, view, widgetApi, ws, wsMore } = app
   const bar = useRef<HTMLDivElement>(null)
@@ -337,11 +302,8 @@ export function TabBar({ app }: { app: AppCtx }) {
   const on = shown.filter(id => here.some(x => x.id === id))
   const groups = TOOLBAR_GROUPS.map(g => ({ ...g, ids: on.filter(id => here.find(x => x.id === id)!.group === g.id) })).filter(g => g.ids.length)
   // room for the buttons: the bar less three tabs' least (--tab-min), ⋯ and Run (150), and Terminal | Reader (130) where it shows
-  // the loop rail (LOOP_W) only where the bar has room for it beside three tabs, ⋯, Run and the reader switch: else in ⋯
-  const room = barW - 3 * tabMin - 150 - (on.includes('reader') ? 130 : 0)
-  const loopIn = !!barW && room - LOOP_W >= 0
-  const folded = new Set(narrow || !barW ? [] : collapseOf(groups.map(g => ({ id: g.id, n: g.ids.filter(id => id !== 'reader' && id !== 'loop').length })), room - (on.includes('loop') && loopIn ? LOOP_W : 0)))
-  const inBar = new Set(groups.filter(g => !folded.has(g.id)).flatMap(g => g.ids).filter(id => id !== 'loop' || loopIn))
+  const folded = new Set(narrow || !barW ? [] : collapseOf(groups.map(g => ({ id: g.id, n: g.ids.filter(id => id !== 'reader').length })), barW - 3 * tabMin - 150 - (on.includes('reader') ? 130 : 0)))
+  const inBar = new Set(groups.filter(g => !folded.has(g.id)).flatMap(g => g.ids))
   const page = !ws || ws.browser !== undefined || project?.kind === 'shells'
   const later = () => sendLater(tab?.kind === 'agent' ? tab.id : undefined)
   const briefRm = (b: BriefItem) => ws && briefDelete(ws.id, b, call)
@@ -355,7 +317,6 @@ export function TabBar({ app }: { app: AppCtx }) {
     editor: { node: () => <IconButton icon="code" title={`Open in… (⌘E: ${editorName})`} onClick={e => openMenu(e, openInItems(), 'right')} />, item: () => ({ label: `Open in… (⌘E: ${editorName})`, icon: 'code', items: openInItems() }) },
     preview: { node: () => ws && <IconButton icon="globe" title={`Preview localhost:${ws.port}`} on={panelShown && panelTab === 'preview'} onClick={() => togglePanel('preview')} />, item: () => ({ label: `Preview localhost:${ws?.port}`, icon: 'globe', run: () => togglePanel('preview') }) },
     share: { node: () => tab && <IconButton icon="share" title="Share live view…" onClick={() => setSharing(tab.id)} />, item: () => ({ label: 'Share live view…', icon: 'share', run: () => tab && setSharing(tab.id) }) },
-    loop: { node: () => <LoopRail app={app} />, item: () => ({ label: 'Loop', icon: 'flow', items: loopItems(app) }) },
     ship: { node: () => <IconButton icon="ship" title="Ship: commit, push, open a PR" onClick={() => setDialog('ship')} />, item: () => ({ label: 'Ship: commit, push, open a PR', icon: 'ship', run: () => setDialog('ship') }) },
     timer: { node: () => <IconButton icon="timer" title={`${kt('Send a message later', 'later')}: to an agent or Laki AI`} keyId="later" onClick={later} />, item: () => ({ label: 'Send a message later…', icon: 'timer', hint: kh('later'), run: later }) },
     brief: {
@@ -394,9 +355,8 @@ export function TabBar({ app }: { app: AppCtx }) {
         </span>
       )}
       {tabsAt !== 'top' && <span className="spacer" />}
-      {inBar.has('loop') && BTN.loop.node() /* the loop rail: a pill of its own */}
       {inBar.has('reader') && BTN.reader.node() /* the Terminal | Reader switch: a capsule of its own (U2: a split pane has it in its header) */}
-      {capsulesOf(groups.filter(g => !folded.has(g.id) && g.id !== 'ext').map(g => ({ ...g, ids: g.ids.filter(id => id !== 'reader' && id !== 'loop') }))).map(c => (
+      {capsulesOf(groups.filter(g => !folded.has(g.id) && g.id !== 'ext').map(g => ({ ...g, ids: g.ids.filter(id => id !== 'reader') }))).map(c => (
         <ToolGroup key={c.id} id={c.id} label={c.label}>
           {c.ids.map(id => <Fragment key={id}>{BTN[id]?.node()}</Fragment>)}
         </ToolGroup>

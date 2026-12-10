@@ -8,7 +8,6 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Haptics: on a Force Touch trackpad, a light tap as a swipe arms its action, a split snaps to a third or a half, and you Allow an ask (Settings › Layout › Haptics)
 - Frosted: with full glass, menus, dialogs and ⌘K blur what's under them again (no more near-solid sheets); the tab bar's capsules share one height and centerline; the rim takes your theme's accent and lights up under the pointer on dialogs and cards; buttons and tab names sit on their optical middle
 - Workflows: Simulate works out a case from the event, shows its path on the canvas and fades the blocks it skipped; events saved as fixtures in `.laki/workflows/fixtures`; Compare with… puts two runs side by side
-- The tab bar's loop rail: where a worktree is in Agent › Check › Review › Ship › PR, and a click to each stage (Customize toolbar hides it)
 - New session and Trim and fork take what you'd typed in the Reader's box (and its attached files) to the new tab
 - `laki mcp`: a long `laki_wait`, `laki_browser` or `laki_ask` tells the client it's still working (MCP progress), and laki_state's and laki_wait's answers come as structured data too
 - Webhooks: a new "Anything else" hook is signed (the secret never travels, a copy runs nothing), and Expose to the internet asks first while a hook takes its key alone

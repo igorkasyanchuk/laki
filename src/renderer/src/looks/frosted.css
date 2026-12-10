@@ -366,17 +366,16 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
 
 /* T15: the tab bar's tabs and the status bar as floating capsules: a fill of their own, a lit top, a soft drop. Never a
    backdrop-filter: a terminal's WebGL canvas may sit under them (a blur over it repaints it each frame) */
-/* concentric capsules (macOS 26): every island in the tab bar (the tabs, the button groups, the Terminal / Reader switch,
-   the loop rail) one height on one centerline, --cap-pad in, what's inside --cap-item-h tall: a pill in a pill, its
+/* concentric capsules (macOS 26): every island in the tab bar (the tabs, the button groups, the Terminal / Reader switch)
+   one height on one centerline, --cap-pad in, what's inside --cap-item-h tall: a pill in a pill, its
    radius the outer one less the padding; one lift (--cap-lift). Only where the frame is (data-dz: not on a phone) */
 [data-look='frosted'] .app[data-dz] { --cap-h: 32px; --cap-pad: 3px; --cap-item-h: calc(var(--cap-h) - var(--cap-pad) * 2); --cap-lift: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop), var(--f-hair); }
 [data-look='frosted'] .app[data-dz] .main > .tabbar > .tab-list { align-self: center; box-sizing: border-box; height: var(--cap-h); padding: var(--cap-pad); border-radius: var(--r-pill); background: var(--f-fill); box-shadow: var(--cap-lift); backdrop-filter: none; }
 [data-look='frosted'] .app[data-dz] .main > .tabbar > .tab-list > .tab { box-sizing: border-box; height: var(--cap-item-h); }
-[data-look='frosted'] .app[data-dz] .main > .tabbar :is(.actions.capsule, .reader-switch.capsule, .loop-rail) { align-self: center; box-sizing: border-box; height: var(--cap-h); padding: calc(var(--cap-pad) - 0.5px); border-width: 0.5px; } /* its rim's hairline (the border box's) inside the padding: the item --cap-pad from its edge */
-[data-look='frosted'] .app[data-dz] .main > .tabbar :is(.actions.capsule .ib, .reader-switch.capsule button, .loop-step) { box-sizing: border-box; height: var(--cap-item-h); }
+[data-look='frosted'] .app[data-dz] .main > .tabbar :is(.actions.capsule, .reader-switch.capsule) { align-self: center; box-sizing: border-box; height: var(--cap-h); padding: calc(var(--cap-pad) - 0.5px); border-width: 0.5px; } /* its rim's hairline (the border box's) inside the padding: the item --cap-pad from its edge */
+[data-look='frosted'] .app[data-dz] .main > .tabbar :is(.actions.capsule .ib, .reader-switch.capsule button) { box-sizing: border-box; height: var(--cap-item-h); }
 [data-look='frosted'] .app[data-dz] .main > .tabbar .actions.capsule .ib { width: var(--cap-item-h); }
 [data-look='frosted'] .app[data-dz] .main > .tabbar .reader-switch.capsule button { display: inline-flex; align-items: center; justify-content: center; } /* its word on the centerline in the taller item */
-[data-look='frosted'] .app[data-dz] .main > .tabbar .loop-rail { border-color: transparent; background: var(--f-fill); box-shadow: var(--cap-lift); }
 /* the tab bar's button groups on its right and Terminals' strip at the bottom: the same capsule as the tabs' (2px in, its
    buttons' corners concentric), no blur either */
 [data-look='frosted'] .app[data-dz] .main > .tabbar .actions.capsule { --pad: var(--cap-pad); border-color: transparent; background: var(--f-fill); box-shadow: var(--cap-lift); backdrop-filter: none; }

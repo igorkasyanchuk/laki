@@ -1450,18 +1450,6 @@ button.nw-chip:hover, .nw-chip.on { background: var(--hover); }
 .created-by { flex: none; align-self: center; display: inline-flex; align-items: center; gap: var(--sp-2); max-width: 240px; margin: 0 4px 0 8px; padding: var(--sp-1) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-2); white-space: nowrap; cursor: var(--cur-act); } /* the tab bar's Created by @lead */
 .created-by b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 600; }
 .created-by:hover { border-color: var(--accent); color: var(--fg); }
-/* the loop rail (TabBar.tsx LoopRail, shared/loopStage.ts): Agent → Check → Review → Ship → PR, a dot each in its state's color */
-.loop-rail { flex: none; align-self: center; display: inline-flex; align-items: center; padding: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); }
-.loop-step { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 0; padding: var(--sp-1) var(--sp-2); border: none; border-radius: var(--r-pill); background: none; color: var(--muted); font-size: var(--fs-1); white-space: nowrap; cursor: var(--cur-act); }
-.loop-step + .loop-step::before { content: '›'; margin-right: var(--sp-1); color: var(--muted); opacity: 0.6; }
-.loop-step:hover:enabled { background: var(--hover); color: var(--fg); }
-.loop-step:disabled { cursor: default; }
-.loop-step i { width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; }
-.loop-step[data-state='done'] i { border-color: var(--done); background: var(--done); }
-.loop-step[data-state='active'] { color: var(--fg); }
-.loop-step[data-state='active'] i { border-color: var(--accent); background: var(--accent); }
-.loop-step[data-state='warn'] { color: var(--waiting); }
-.loop-step[data-state='warn'] i { border-color: var(--waiting); background: var(--waiting); }
 .ws-plan { flex: none; font-size: var(--fs-1); font-variant-numeric: tabular-nums; color: var(--muted); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); line-height: 15px; } /* its plan's n/m on the sidebar row */
 .queue-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--pane-r) var(--sp-2) var(--pane-x); color: var(--muted); } /* its icon on the terminal's text edge, its words on --pane-x2 */
 .queue-head > .icon-svg { width: var(--pane-icon); flex: none; }

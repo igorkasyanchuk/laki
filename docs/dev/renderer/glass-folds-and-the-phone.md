@@ -33,8 +33,8 @@
   `nativeGlass` from main's `--laki-native-glass`: guards.ts `nativeGlass`, Darwin 25+, Reduce transparency off and an
   Electron with a Liquid Glass material, GLASS_API: none yet, Electron 45 included) takes `--panel-blur` away too.
 - **Concentric capsules** (Frosted, the tab bar): `--cap-h` 32px, `--cap-pad` 3px, `--cap-item-h` (the one less twice
-  the other), `--cap-lift`: the tabs, the button groups, the Terminal / Reader switch and the loop rail one height on
-  one centerline, each item a pill inside a pill.
+  the other), `--cap-lift`: the tabs, the button groups, and the Terminal / Reader switch one height on one
+  centerline, each item a pill inside a pill.
 - **Folds** (ui.tsx `Fold`): Needs you and a project's workspaces open and shut on `--spring-soft` (a grid row 0fr to
   1fr: 260 ms open, 180 ms shut), their rows kept while it shuts; between folds `display: contents`, nothing clipped. A
   Reader tool run is a `<details>`: `::details-content` with `interpolate-size`. The side panel slides out in 160 ms

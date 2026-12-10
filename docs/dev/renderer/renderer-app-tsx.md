@@ -8,9 +8,6 @@
     flat; the sidebar's top row too), `capsulesOf` joins a group of one to the next (the last to the one before: no capsule of one icon; the Terminal |
     Reader switch and the extensions' strip stay their own), `collapseOf` folds groups from the right into ⋯ by the bar's width (one
     ResizeObserver); a hidden or folded button's `BTN[id].item` is in ⋯. ⋯ and Run are fixed, never items.
-    The `loop` item is the loop rail (`LoopRail`, `shared/loopStage.ts` `loopStages`: a worktree's stages from its agent
-    tabs, `check`, `stat`, `reviewed` and `pr`; `loopOf` each stage's click), a pill of its own before the capsules, shown
-    while the bar has `LOOP_W` beside three tabs, ⋯, Run and the reader switch, else ⋯ › Loop, a submenu of the stages.
     `ToolbarSheet.tsx` (Dialog `toolbar`, `laki://toolbar`, main's View › Customize Toolbar…, the bar's right click,
     Settings › Appearance) saves each change. The tabs over the terminals are in `.tab-list` (flex 1, `overflow: clip`; empty, with no workspace open: hidden, its room kept):
     `fitTabs` (each `--tab-min`, the selected one always shown, the rest behind `.tab-more`'s +n, its menu, its mark the
