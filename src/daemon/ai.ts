@@ -1548,18 +1548,22 @@ async function boxOf(o: Opts, perm = false, read: () => (string | undefined)[] =
 }
 // a bot in its sandbox can't read daemon.json (the daemon's key to everything), so its laki mcp runs out here, reached
 // through this turn's unix socket in the temp folder (nc -U): what reaches it gets the bot's own tools, which its CLI has
-// anyway. Gone as the turn ends
+// anyway. One connection at a time (its CLI's, from the turn's start): another process of yours that finds the socket
+// gets nothing while it's held. Gone as the turn ends. ponytail: no peer check (node has no getpeereid)
 type Bridge = { path: string; server: { command: string; args: string[]; env: Record<string, string> }; close: () => void }
 async function mcpBridge(m: { command: string; args: string[]; env: Record<string, string> }): Promise<Bridge> {
   const path = join(realpathSync(tmpdir()), `laki-mcp-${randomBytes(8).toString('hex')}.sock`)
   const kids = new Set<ChildProcess>()
+  let held = false
   const srv = createServer(sock => {
+    if (held) return void sock.destroy() // one at a time: the bot's CLI's
+    held = true
     const c = spawn(m.command, m.args, { env: { ...process.env, ...m.env }, stdio: ['pipe', 'pipe', 'ignore'] })
     kids.add(c)
     own(c, 'Laki AI · laki mcp', 'ai')
     sock.pipe(c.stdin!).on('error', () => c.kill())
     c.stdout!.pipe(sock)
-    sock.on('close', () => c.kill()).on('error', () => c.kill())
+    sock.on('close', () => ((held = false), c.kill())).on('error', () => c.kill())
     c.on('exit', () => (kids.delete(c), sock.destroy()))
   })
   await new Promise<void>((ok, no) => srv.once('error', no).listen(path, () => ok()))
