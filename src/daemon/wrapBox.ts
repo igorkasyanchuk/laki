@@ -12,7 +12,8 @@ import { accountEnv, accountFor } from './accounts.ts'
 import { changed, claudePlugin, gitWrites, hookFiles, localHooks, presetOf, q, rtOf, sandboxed, state } from './core.ts'
 import { dir, inRig } from './dir.ts'
 import { statusDir, statusSh } from './meters.ts'
-import { proxyFor, proxyUp } from './netProxy.ts'
+import { proxyFor, proxyPort, proxyUp } from './netProxy.ts'
+import { peerOn } from './callers.ts'
 import { daemonPort } from './remote.ts'
 import { piDir } from './share.ts'
 import { sharedFor as skillsShared, shareOn } from './shareSkills.ts'
@@ -89,10 +90,14 @@ export function wrapCmd(tab: Tab, line: string, env: Record<string, string>): { 
   })
   const via = presetOf(tab)?.net === 'list' ? proxyFor(tab.id) : undefined // its hosts through Laki's proxy (netProxy.ts), nothing else out
   const proxy: Record<string, string> = via ? { HTTPS_PROXY: via, HTTP_PROXY: via, https_proxy: via, http_proxy: via, NO_PROXY: 'localhost,127.0.0.1', no_proxy: 'localhost,127.0.0.1' } : {}
-  const out: Record<string, string> = { ...env, ...proxy, LAKI_SB_PROFILE: text, LAKI_SB_CMD: line, ...(daemonPort && { LAKI_DAEMON_PORT: String(daemonPort) }) }
+  // S9: the profile in a 0600 file of the tab's keys (gone with them), never its argv (ps aux) nor its env; its paths stay
+  // -D parameters (sandbox-exec -f takes them as -p does), so no path is ever spliced into the profile's text
+  const sb = join(keysDir(tab.id), 'sandbox.sb')
+  writeAtomic(sb, text, 0o600)
+  const out: Record<string, string> = { ...env, ...proxy, LAKI_SB_FILE: sb, LAKI_SB_CMD: line, ...(daemonPort && { LAKI_DAEMON_PORT: String(daemonPort) }) }
   const ds: string[] = []
   for (let i = 1; i < params.length; i += 2) (out[`LAKI_SB_D${ds.length}`] = params[i]), ds.push(`-D "$LAKI_SB_D${ds.length}"`)
-  return { cmd: `${q(bin)} -p "$LAKI_SB_PROFILE" ${ds.join(' ')} /bin/sh -c "$LAKI_SB_CMD"`, env: out }
+  return { cmd: `${q(bin)} -f "$LAKI_SB_FILE" ${ds.join(' ')} /bin/sh -c "$LAKI_SB_CMD"`, env: out }
 }
 // a write the wrapper refused, as the tab printed it (Operation not permitted for a path out of where it works): the
 // tab's boxed, its card's Restart without the wrapper
@@ -119,6 +124,8 @@ export const netProxyUp = () =>
       return netList(f => existsSync(join(ws.path, f)), t.preset ?? '', state.projects.find(p => p.id === ws.project)?.netAllow)
     },
     ports: () => (daemonPort ? [daemonPort] : []), // localhost's, through the proxy: never the daemon's
+    // S9: the password's own tab's process (a sibling's that read it with ps eww: refused); a bot's: in no tab nor terminal
+    verifyPeer: async (port, id) => (p => (id.startsWith('bot-') ? p.none : p.tab?.id === id))(await peerOn(port, proxyPort() ?? 0)),
     refused: (id, host) => {
       const r = rtOf(id)
       if (r.boxed?.host === host) return

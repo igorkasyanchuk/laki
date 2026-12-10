@@ -1,7 +1,7 @@
 // How agents start: the prompt as an env var (never shell-quoted), agent variables, presets, model, effort, permission and fast mode.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -238,7 +238,7 @@ test('a model and effort go into the agent\'s flags (a wrong one makes nothing);
   await assert.rejects(rig.rpc('wsNew', { project: p.id, name: 'u', preset: 'codex', effort: 'ultra' }), /effort ultra\?/)
   assert.deepEqual(await rig.rpc('agentModels', { agent: 'codex' }), [{ id: 'gpt-x', name: 'GPT-X', efforts: ['medium', 'ultra'], def: true }])
   assert.equal((await rig.rpc('wsNew', { project: p.id, name: 'u', preset: 'codex', effort: 'ultra' })).id, 'u')
-  assert.deepEqual(await rig.rpc('agentModels', { agent: 'gemini' }), [])
+  assert.deepEqual(await rig.rpc('agentModels', { agent: 'gemini' }), [{ id: 'fake-a', name: 'Fake A', def: true }, { id: 'fake-b', name: 'Fake B' }]) // agy's, over ACP (acpBuiltIn)
 })
 
 test("a permission mode and fast mode go into the agent's flags, kept for restarts and forks", async t => {
@@ -494,9 +494,11 @@ test('wrapper sandbox: a wrapped agy starts through sandbox-exec; a missing one 
   const run = await until(() => rig.fakeLog().find(l => l.bin === 'agy'), 'agy, through the wrapper')
   assert.ok(run.args.some((a: string) => a.endsWith('\n\nhello'))) // after Laki's note (core.ts memoryFirst)
   const said = readFileSync(args, 'utf8').split('\0')
-  assert.equal(said[0], '-p')
-  assert.match(said[1], /^\(version 1\)\n\(allow default\)/)
-  assert.ok(!said[1].includes(rig.home), 'no path in the profile')
+  assert.equal(said[0], '-f') // S9: the profile in a 0600 file of its keys, never on its argv (ps aux)
+  assert.equal(statSync(said[1]).mode & 0o777, 0o600)
+  const profile = readFileSync(said[1], 'utf8')
+  assert.match(profile, /^\(version 1\)\n\(allow default\)/)
+  assert.ok(!profile.includes(rig.home), 'no path in the profile')
   assert.ok(said.some(x => x.endsWith(`=${realpathSync(ws.path)}`) && /^P\d+=/.test(x)), 'its worktree, realpath-ed, a parameter')
   // its worktree's git folder: the files git commit writes, never the folder (a config.worktree there would run as you in Laki's git)
   const own = realpathSync(resolve(ws.path, readFileSync(join(ws.path, '.git'), 'utf8').match(/^gitdir:\s*(.+)$/m)![1].trim()))
@@ -524,14 +526,22 @@ test("wrapper sandbox's network: listed hosts through Laki's proxy, another refu
   const run = await until(() => rig.fakeLog().find(l => l.bin === 'agy'), 'agy, through the wrapper')
   const tab = run.tab as string
   assert.match(run.proxy ?? '', new RegExp(`^http://${tab}:[0-9a-f]{36}@127\\.0\\.0\\.1:\\d+$`), 'its own proxy URL')
-  assert.match(readFileSync(args, 'utf8').split('\0')[1], /\(deny network-outbound\)/)
+  assert.match(readFileSync(readFileSync(args, 'utf8').split('\0')[1], 'utf8'), /\(deny network-outbound\)/)
   const u = new URL(run.proxy)
-  const connectTo = (host: string) =>
-    new Promise<string>((ok, fail) => {
-      const s = connect(Number(u.port), '127.0.0.1', () => s.write(`CONNECT ${host}:443 HTTP/1.1\r\nProxy-Authorization: Basic ${Buffer.from(`${u.username}:${u.password}`).toString('base64')}\r\n\r\n`))
-      s.once('data', d => (s.destroy(), ok(String(d).split('\r\n')[0])))
-      s.on('error', fail)
-    })
+  // S9: its password from another process (this test's, as a sibling tab that read it with ps eww): refused
+  const fromHere = await new Promise<string>((ok, fail) => {
+    const s = connect(Number(u.port), '127.0.0.1', () => s.write(`CONNECT evil.example:443 HTTP/1.1\r\nProxy-Authorization: Basic ${Buffer.from(`${u.username}:${u.password}`).toString('base64')}\r\n\r\n`))
+    s.once('data', d => (s.destroy(), ok(String(d).split('\r\n')[0])))
+    s.on('error', fail)
+  })
+  assert.match(fromHere, / 407 /)
+  // from its own process: the agent's turn makes the CONNECT
+  let n = 0
+  const connectTo = async (host: string) => {
+    n++
+    await rig.rpc('send', { target: tab, text: `connect ${host}` })
+    return (await until(() => rig.fakeLog().filter(l => l.connect === host)[n - 1], `its CONNECT to ${host}`)).status as string
+  }
   await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === tab)?.status === 'idle', 'its turn done') // a card shows on a tab that waits or is done
   assert.match(await connectTo('evil.example'), / 403 /)
   const boxed = await until(async () => (await rig.rpc('state')).tabs.find((x: { id: string }) => x.id === tab)?.boxed, 'its card')

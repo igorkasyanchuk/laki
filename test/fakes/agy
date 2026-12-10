@@ -38,6 +38,15 @@ const turn = all => {
   process.stdout.write('⠋ Thinking... (esc to cancel)\r\n')
   if (t === 'signin') return void setTimeout(() => (say('blocked:kind=auth'), process.stdout.write('Select login method:\r\n> 1. Google OAuth\r\n  2. Use a Google Cloud project\r\n')), 200)
   if (t.startsWith('ask')) return void setTimeout(() => ((asking = t), say('blocked:kind=permission'), process.stdout.write('Allow this command?\r\n❯ 1. Allow once\r\n  2. Deny\r\n')), 200)
+  // "connect <host>": a CONNECT through its HTTPS_PROXY from its own process (netProxy.ts checks it's the tab's), the status line in FAKE_LOG
+  if (t.startsWith('connect ')) {
+    const u = new URL(process.env.HTTPS_PROXY || 'http://x:y@127.0.0.1:1')
+    const s = require('net').connect(Number(u.port), '127.0.0.1', () => s.write(`CONNECT ${t.slice(8)}:443 HTTP/1.1\r\nProxy-Authorization: Basic ${Buffer.from(`${u.username}:${u.password}`).toString('base64')}\r\n\r\n`))
+    const out = st => (fs.appendFileSync(process.env.FAKE_LOG || '/dev/null', JSON.stringify({ bin: 'agy', connect: t.slice(8), status: st }) + '\n'), process.stdout.write(`answer: ${st}\r\n> `), say('done'))
+    s.once('data', d => (s.destroy(), out(String(d).split('\r\n')[0])))
+    s.on('error', e => out(String(e)))
+    return
+  }
   if (t.startsWith('fail')) return void setTimeout(() => (process.stdout.write('Error: the model is overloaded\r\n> '), say('error')), 300)
   setTimeout(() => (process.stdout.write(`answer: ${t}\r\n> `), say('done')), 300)
 }

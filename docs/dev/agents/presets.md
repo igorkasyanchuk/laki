@@ -75,8 +75,9 @@ The macOS wrapper sandbox (a profile's `wrap: 'macos'`, `shared/wrap.ts`; Settin
 preset set <name> --wrap|--no-wrap`): for an agent whose own sandbox is off or that has none (wrap.ts' header lists each
 agent's, from its docs: OpenCode has none; agy's `--sandbox` and Grok's are theirs, off unless a profile's flags (Grok's env too) turn them
 on, `ownBoxOn`). wrapBox.ts' `wrapped(tab)` (core re-exports it, `sandboxBin`, `realOf`, `WRAP_MISSING`, `netProxyUp`) (a Mac, this Mac's workspace, not `sandboxed`, not `ownBoxOn`, the tab's
-`wrap` not false) makes `agentCmd` return `wrapCmd`: `<sandbox-exec> -p "$LAKI_SB_PROFILE" -D "$LAKI_SB_D0" … /bin/sh -c
-"$LAKI_SB_CMD"`, the profile and every path in the tab's env, never in the line. `wrapProfile`: allow default, deny writes
+`wrap` not false) makes `agentCmd` return `wrapCmd`: `<sandbox-exec> -f "$LAKI_SB_FILE" -D "$LAKI_SB_D0" … /bin/sh -c
+"$LAKI_SB_CMD"`, every path in the tab's env, never in the line; the profile in a 0600 `tabkeys/<tab>/sandbox.sb` (S9:
+never on argv, where `ps aux` reads it; gone with the tab's keys). `wrapProfile`: allow default, deny writes
 but the worktree, `gitWrites`' folders, /tmp and $TMPDIR's folder, the agent's own (`AGENT_WRITES`), its storage folder, its
 account's folder, claude's status line folder; deny reads of Laki's whole data folder (`file-read-data` only: its files
 and listings, never a stat, so a worktree or storage folder in it is still walked to; trusted clients' tokens and any
@@ -92,7 +93,9 @@ as it is; `list`): `(deny network-outbound)` but `(remote ip "localhost:*")`, a 
 and the tab's env gets `HTTPS_PROXY`, `HTTP_PROXY` (and their lower case, curl's) as `daemon/netProxy.ts`' URL for it,
 `NO_PROXY=localhost,127.0.0.1`. netProxy: node:http on 127.0.0.1, one per daemon (`netProxyUp` before `restoreAll`,
 main.ts), a CONNECT or a plain http request answered only with the tab's own `Proxy-Authorization` (Basic, its id and a
-password new each start: `proxyFor`; another tab's or none: 407) to a host on its list now (core's hook: `netList` as
+password new each start: `proxyFor`; another tab's or none: 407; S9: its `verifyPeer` hook, wrapBox's, checks the
+connection's process is that tab's own (callers.ts `peerOn`: lsof, up its parents) or, for a bot's, in no tab or terminal,
+once a connection: a password read off a sibling's env with `ps eww` is refused, 407) to a host on its list now (core's hook: `netList` as
 claude's, its project's `netAllow` read at each request, `hostOn`: the name or a `*.`'s subdomain); else 403 and its
 card (`boxed` with `host`, `wrap`: *Allow this domain in this project*, `projectNetAllow`, the user's alone, AGENT_NO).
 Any port of a listed host (a list is hosts only, `NET_HOST`); a CONNECT's port outside 1 to 65535 is 400 before

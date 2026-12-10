@@ -30,7 +30,7 @@ test("a tab's keys: 0600 files, not in its env (ps eww); its hooks deliver; a wr
   await rig.rpc('presetSave', { name: 'gem-box', add: true, set: { agent: 'gemini', wrap: true } })
   const boxed = await rig.rpc('wsNew', { project: p.id, preset: 'gem-box', prompt: 'hello', name: 'boxed' })
   const bt = (await until(() => rig.tab(boxed.id))).id
-  await until(() => existsSync(args) && readFileSync(args, 'utf8').includes('(version 1)'), 'its profile')
+  await until(() => existsSync(args) && readFileSync(args, 'utf8').startsWith('-f\0'), 'its profile')
   const said = readFileSync(args, 'utf8').split('\0')
   const at = said.indexOf('/bin/sh')
   const cat = (f: string) => spawnSync('/usr/bin/sandbox-exec', [...said.slice(0, at), '/bin/cat', f], { encoding: 'utf8' })

@@ -6,7 +6,10 @@
 // private network's (netAddr.ts: DNS rebinding, a cloud's metadata address), then connected to at the address checked;
 // localhost, listed by name, is this Mac's but for the daemon's and the proxy's own ports. Out of core's import cycle
 // (stdlib and netAddr.ts only): test/net-proxy.test.ts runs it alone.
-// ponytail: the URL is in the agent's environment, which another process of yours can read (as LAKI_HOOK is)
+// S9: the URL is in the agent's environment, which another process of yours can read (ps eww): verifyPeer (wrapBox.ts)
+// checks a connection's process is the tab's own (or, for a bot's, in no tab), so a sibling tab's borrowed password is
+// refused (407). Once per connection: a keep-alive one that names another tab later is refused too.
+// ponytail: an lsof per new connection (an agent's few keep-alive tunnels); a per-pid cache if one makes hundreds
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { writeAtomic } from '../shared/conn.ts'
@@ -16,8 +19,9 @@ import { connect, type AddressInfo, type Socket } from 'node:net'
 import { publicAddr } from './netAddr.ts'
 
 // list: a tab's hosts now (undefined: no such tab, or not one on a list); refused: a host it asked for that isn't.
-// lookup: a listed host's one address on the internet, else it throws (publicAddr; tests' own DNS); ports: the daemon's
-export type ProxyHooks = { list: (tab: string) => string[] | undefined; refused: (tab: string, host: string) => void; lookup?: (host: string) => Promise<LookupAddress>; ports?: () => number[] }
+// lookup: a listed host's one address on the internet, else it throws (publicAddr; tests' own DNS); ports: the daemon's;
+// verifyPeer: the connection from this port (its other end) is the tab's own process, else refused (none: not checked)
+export type ProxyHooks = { list: (tab: string) => string[] | undefined; refused: (tab: string, host: string) => void; lookup?: (host: string) => Promise<LookupAddress>; ports?: () => number[]; verifyPeer?: (port: number, tab: string) => Promise<boolean> }
 let server: Server | undefined
 let file = ''
 let hooks: ProxyHooks = { list: () => undefined, refused: () => {} }
@@ -40,7 +44,17 @@ function whoOf(req: IncomingMessage) {
   const list = hooks.list(tab)
   return list && { tab, list }
 }
+// the tab a connection was checked for: a later request on it naming another is refused, never checked again
+const checked = new WeakMap<Socket, string>()
+async function peerOk(sock: Socket, tab: string) {
+  const was = checked.get(sock)
+  if (was !== undefined) return was === tab
+  const ok = !hooks.verifyPeer || (await hooks.verifyPeer(sock.remotePort ?? 0, tab).catch(() => false)) // can't tell: refused
+  if (ok) checked.set(sock, tab)
+  return ok
+}
 const AUTH = 'proxy-authenticate: Basic realm="laki"\r\n'
+const NOT_YOURS = "x-laki: Laki's wrapper sandbox: this proxy password is another tab's\r\n"
 const no = (s: Socket, code: number, what: string, extra = '') => s.end(`HTTP/1.1 ${code} ${what}\r\n${extra}content-length: 0\r\nconnection: close\r\n\r\n`)
 const why = (host: string) => `Laki's wrapper sandbox: ${host} isn't on this profile's list (its card: Allow this domain in this project)`
 const notOut = (host: string) => `Laki's wrapper sandbox: ${host} is this Mac's or a private network's address, or has none`
@@ -59,6 +73,10 @@ function onConnect(req: IncomingMessage, sock: Socket, head: Buffer) {
   sock.on('error', () => sock.destroy())
   const who = whoOf(req)
   if (!who) return no(sock, 407, 'Proxy Authentication Required', AUTH)
+  void peerOk(sock, who.tab).then(ok => (ok ? tunnel(req, sock, head, who) : sock.destroyed || no(sock, 407, 'Proxy Authentication Required', AUTH + NOT_YOURS)))
+}
+function tunnel(req: IncomingMessage, sock: Socket, head: Buffer, who: { tab: string; list: string[] }) {
+  if (sock.destroyed) return
   const at = /^(\[[0-9a-f:.]+\]|[^:[\]\s]+):(\d{1,5})$/i.exec(req.url ?? '')
   if (!at) return no(sock, 400, 'Bad Request')
   // a port net.connect takes (0 or past 65535 throws in this listener: the agent never answered, the daemon's trouble)
@@ -92,6 +110,10 @@ function onConnect(req: IncomingMessage, sock: Socket, head: Buffer) {
 function onRequest(req: IncomingMessage, res: ServerResponse) {
   const who = whoOf(req)
   if (!who) return void res.writeHead(407, { 'proxy-authenticate': 'Basic realm="laki"' }).end()
+  void peerOk(req.socket, who.tab).then(ok => (ok ? fetchFor(req, res, who) : res.destroyed || void res.writeHead(407, { 'proxy-authenticate': 'Basic realm="laki"', 'x-laki': "Laki's wrapper sandbox: this proxy password is another tab's" }).end()))
+}
+function fetchFor(req: IncomingMessage, res: ServerResponse, who: { tab: string; list: string[] }) {
+  if (res.destroyed) return
   const u = URL.canParse(req.url ?? '') ? new URL(req.url!) : undefined
   if (u?.protocol !== 'http:') return void res.writeHead(400).end('a proxy request: http://host/path, or CONNECT for https')
   const host = u.hostname.replace(/^\[|\]$/g, '')

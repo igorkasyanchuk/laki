@@ -74,11 +74,11 @@ export async function termStart(proc = process.platform === 'linux' ? '/proc' : 
     if (t) termAllow(t, true)
   }
 }
-async function peerInfo(port: number, proc = process.platform === 'linux' ? '/proc' : ''): Promise<Peer> {
+async function peerInfo(port: number, proc = process.platform === 'linux' ? '/proc' : '', server = daemonPort): Promise<Peer> {
   let pid: number | undefined
   let up: (p: number) => Promise<number>
   if (proc) {
-    pid = await procPeer(port, daemonPort, proc)
+    pid = await procPeer(port, server, proc)
     up = p => procParent(p, proc)
   } else {
     // macOS's own, by path: a daemon with no PATH (the app's, its login shell failing) still finds them
@@ -117,6 +117,8 @@ export const peerPid = async (port: number, proc = process.platform === 'linux' 
 // T1: a trusted client's process (main.ts' clientCalls): the tab it runs in, or none (in no tab: the client itself);
 // throws WHO only when it can't be found at all
 export const peerTab = async (port: number, proc = process.platform === 'linux' ? '/proc' : '') => (await peerInfo(port, proc)).tab
+// S9: a connection to another of the daemon's servers (netProxy.ts' port): its tab, or whether it's in none (no terminal of its own either)
+export const peerOn = async (port: number, server: number) => (p => ({ tab: p.tab, none: !p.tab && !p.term }))(await peerInfo(port, undefined, server))
 // who a local connection is: its tab, a terminal of its own (term: asked about once, main.ts' termAsk), or neither (yours: the daemon's own)
 export async function peerWho(port: number, proc = process.platform === 'linux' ? '/proc' : ''): Promise<{ tab?: Tab; term?: Term }> {
   const p = await peerInfo(port, proc)

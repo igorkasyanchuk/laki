@@ -134,3 +134,47 @@ test("the proxy: a listed name that resolves to this Mac or a LAN is refused, ne
   for (const p of [daemon, Number(new URL(one).port)]) assert.match((await ask(one, CONNECT(`localhost:${p}`))).status, /^HTTP\/1\.1 403/, String(p))
   assert.ok(!looked.includes('localhost'), 'localhost never looked up')
 })
+
+// S9: a password read off a sibling's env (ps eww) is no good from another process: verifyPeer (wrapBox.ts: lsof, the
+// tab's own process) refuses it (407), once per connection; a keep-alive connection that names another tab later too
+test("the proxy: a tab's password from another process is refused (verifyPeer), checked once a connection", async t => {
+  const home = mkdtempSync(join(tmpdir(), 'laki-proxy-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const echo = createServer(s => s.on('data', d => s.write(`${d}!`)))
+  const web = httpServer((q, r) => r.end(`got ${q.url}`))
+  await Promise.all([new Promise<void>(r => echo.listen(0, '127.0.0.1', r)), new Promise<void>(r => web.listen(0, '127.0.0.1', r))])
+  t.after(() => (echo.close(), web.closeAllConnections(), web.close()))
+  const port = (echo.address() as AddressInfo).port
+  const webPort = (web.address() as AddressInfo).port
+  let me = 'tab1' // the process that's calling, as lsof would tell
+  const asked: number[] = []
+  await proxyUp(join(home, 'net-proxy.json'), { list: () => ['localhost'], refused: () => {}, verifyPeer: async (port, tab) => (asked.push(port), tab === me) })
+  t.after(proxyDown)
+  const one = proxyFor('tab1')
+  const two = proxyFor('tab2')
+  const CONNECT = (p: string) => `CONNECT localhost:${port} HTTP/1.1\r\nHost: localhost\r\nProxy-Authorization: Basic ${auth(p)}\r\n\r\n`
+  assert.equal((await ask(one, CONNECT(one), 'hi')).rest, 'hi!', 'its own')
+  assert.ok(asked.length === 1 && asked[0] > 0, "the connection's port asked about")
+  const r = await ask(one, CONNECT(two))
+  assert.match(r.status, /^HTTP\/1\.1 407/, "tab2's password from tab1's process")
+  assert.equal((await ask(one, `GET http://localhost:${webPort}/x HTTP/1.1\r\nHost: localhost\r\nProxy-Authorization: Basic ${auth(two)}\r\nConnection: close\r\n\r\n`)).status.slice(0, 12), 'HTTP/1.1 407', 'plain http too')
+  // one keep-alive connection: tab1's request passes, then tab2's on it is refused without asking again
+  const lines = await new Promise<string>((ok, fail) => {
+    const s = connect(Number(new URL(one).port), '127.0.0.1', () => s.write(`GET http://localhost:${webPort}/a HTTP/1.1\r\nHost: localhost\r\nProxy-Authorization: Basic ${auth(one)}\r\n\r\n`))
+    let got = ''
+    s.on('data', d => {
+      got += d
+      if (got.includes('got /a') && !got.includes('407')) (me = 'tab2'), s.write(`GET http://localhost:${webPort}/b HTTP/1.1\r\nHost: localhost\r\nProxy-Authorization: Basic ${auth(two)}\r\n\r\n`)
+      if (got.includes('407')) (s.destroy(), ok(got))
+    })
+    s.on('error', fail)
+    s.on('end', () => ok(got))
+  })
+  assert.match(lines, /got \/a[^]*HTTP\/1\.1 407/)
+  assert.ok(!lines.includes('got /b'))
+  // a check that throws (lsof found no process): refused
+  me = ''
+  await proxyDown()
+  await proxyUp(join(home, 'net-proxy.json'), { list: () => ['localhost'], refused: () => {}, verifyPeer: async () => { throw new Error("couldn't tell") } })
+  assert.match((await ask(one, CONNECT(one))).status, /^HTTP\/1\.1 407/)
+})
