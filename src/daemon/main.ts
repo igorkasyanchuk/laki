@@ -100,7 +100,7 @@ import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
-import { flowAnswer, flowEvent, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
+import { fixtureApi, flowAnswer, flowEvent, flowTrace, flowTest, flowForget, flowGet, flowHistory, flowList, flowPause, flowRestore, flowResume, flowRevert, flowRm, flowSave, flowStart, flowStop, flowHold, flowFirst, flowStopAll, flowTick, flowTrash, flowTrashTidy, flowTrust, flowTrustDiff, flowWaitEnd, flowExport, flowImport, flowImportSave, flowStep, flowBreak, flowVarSet } from './workflow.ts'
 import { eventsWait, factsTick, scanWidgets, stopAgents, widgetRemix, widgetRestore, widgetTrash, widgetTrashTidy, widgetSlug, widgetUndo, widgetAction, widgetEvent, widgetGrantRm, widgetPush, widgetStreamStop, widgetAsks, widgetPermission, widgetToolAnswer, answered, widgetToolCall, widgetTools, widgetCheck, widgetDev, widgetFileSave, widgetFiles, widgetMock, widgetNew, widgetFromTerm, widgetPage, widgetReload, widgetRender, widgetRm, widgetRun, widgetRuns, widgetAnnotations, widgetStore, widgetTerm, termStop, widgetSet, widgetsStop, widgetTick, widgetWhat, widgetWrite, widgetFull, widgetLogs, widgetLog, widgetLogClear, widgetEmit, widgetEvents } from './widgets.ts'
 import { memoryCompact, memoryCompactLog, memoryTick } from './memory.ts'
 import { device, sim, simSweep } from './device.ts'
@@ -322,8 +322,7 @@ const api = {
   botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Never ask, its own chat's; on only from the user's own message
   // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run;
   // call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
-  ...botWork.botWorkApi,
-  ...vaultMod.vaultApi,
+  ...botWork.botWorkApi, ...vaultMod.vaultApi, ...fixtureApi, // fixtureApi: a workflow's fixtures (workflow.ts)
   botCost: async (p: { id: string }) => botsMod.botCost(p.id, await aiUsage(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()), metersMod.botDays(botsMod.findBot(p.id).id, '')), // Settings › Limits: today's and this month's
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
@@ -919,6 +918,7 @@ const api = {
   flowAnswer: (p: In<typeof flowAnswer>) => (notAgent(p, "answer a workflow's question"), flowAnswer(p)),
   flowTest: (p: In<typeof flowTest>) => flowTest(p), // the inspector's Test: one AI call, decision or webhook, alone
   flowGet: (p: In<typeof flowGet>) => flowGet(p),
+  flowTrace: (p: In<typeof flowTrace>) => flowTrace(p),
   flowTrustDiff: (p: In<typeof flowTrustDiff>) => flowTrustDiff(p), // the trust sheet: what you allowed and what's there now; the user's
   flowForget: async (p: In<typeof flowForget> & { from?: unknown }) => (await runAsk(p, 'delete'), flowForget(p)),
   flowTick: (p: { now?: number }) => flowTick(p.now), // tests move the clock

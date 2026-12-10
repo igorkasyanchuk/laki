@@ -18,7 +18,8 @@ import { agentVars, eventOk, findAction, flowsOn, isAgent, type GateHeld, mergeA
 import { stamp } from '../shared/when.ts'
 import { valuesMasked } from '../shared/secrets.ts'
 import { redact } from './share.ts'
-import { type Branch, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
+import { repoRead, repoWrite } from './projectMemory.ts'
+import { type Branch, simTrace, queueOrder, settingsOnly, varsPeek, type Span, SPANS_MAX, EACH_CAP, EACH_MAX, itemsOf, itemVars, ACTIONS, AGENT_TIMEOUT, leftWords, pauseText, waitEnd, apiQuestions, budgetOf, budgetText, CALL_DEPTH, type Calls, filesFinder, dollars, minutes, type Budget, bypassIn, permOf, permWords, jsonFill, varsFill, fillData, outsideVar, BAD_EXITS, NUM_TESTS, SHOWN_MAX, blockName, branchLabel, branchOf, check, DECIDE_MODELS, exitsOf, fill, FLOW_ENDED, holds, ID, inputVals, jsonAsk, lastJson, OUTWARD, outAsk, outsOf, parse, RETRY_KINDS, SURE, runOf, QUEUE_MAX, PAUSE_AFTER, STATS_RECENT, statsView, RUNS_AT_ONCE, shellFill, TURNS, type Block, type FlowHeard, type FlowRun, type FlowStatus, type FlowWait, type Workflow, type WorkflowItem, type WorkflowSource, flowPortable, flowSummary, portableFill, portableInputs } from '../shared/workflow.ts'
 import { capOver } from './cap.ts'
 import { addTab, rtOf, answer as coreAnswer, broadcast, changed, findProject, input as coreInput, findWs, modelCheck, modelKnown, plainEnv, presets, prOf, projectConfig, runDev, save, send as coreSend, sessions, settingUp, shell, state, storageOf, tabStatus, turnEnds, turnWaits, within, unsavedWhy, wsArchive, wsNew, proofIn } from './core.ts'
 import { ship } from './ship.ts'
@@ -434,6 +435,8 @@ export function flowGet(o: { id: string }): FlowRun {
   if (!r) throw new Error(`no workflow run ${o.id}`)
   return r
 }
+// a simulation's trace (shared/workflow.ts simTrace), for a caller of the API; the page works it out from flowGet's run
+export const flowTrace = (o: { id: string }) => simTrace(flowGet({ id: String(o?.id ?? '') }))
 
 // a log entry: its time and line, then what went with it (a prompt, an answer, a command's output) on the lines after
 function say(r: FlowRun, line: string, detail?: string) {
@@ -678,7 +681,7 @@ function simStart(o: Start) {
   const start = wf.blocks.find(b => b.kind === 'start')!
   const inputs = inputVals(start.inputs, Object.fromEntries(Object.entries(o.inputs ?? {}).map(([k, v]) => [k, String(v ?? '')])))
   const { source, path, text, problems, byAgent: _, untrusted: _u, changed: _c, skipped: _s, stats: _t, events: _e, budget: _b, ...flow } = wf
-  const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, where: wf.where, session: wf.session, sim: { ...(old && { from: old.id }), ...(answers && { answers }), n: {}, sent: [] }, task, trigger: 'simulate', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), status: 'running', visits: {}, vars: { task, project: proj.name, ...inputs }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
+  const r: FlowRun = { id: randomUUID().slice(0, 8), workflow: wf.id, source, flow: JSON.parse(JSON.stringify(flow)), project: proj.id, where: wf.where, session: wf.session, sim: { ...(old && { from: old.id }), ...(answers && { answers }), n: {}, sent: [] }, task, trigger: 'simulate', ...((o.agent || o.by === 'agent') && { by: o.agent || 'agent' }), status: 'running', visits: {}, vars: { task, project: proj.name, ...inputs, ...(o.event && eventVars(o.event)) }, tabs: {}, turns: 0, decisions: [], log: [], started: Date.now() }
   if (lined.inner.length) Object.assign(r, { inner: lined.inner, calls: lined.calls })
   runs().push(r)
   say(r, `${wf.name} (simulated): ${task || 'started'}`)
@@ -743,7 +746,35 @@ async function simWork(r: FlowRun, b: Block, vars: Record<string, string>) {
   if (ways.length === 1) return leave(r, b, ways[0], 'its one way')
   if (given !== undefined) return leave(r, b, given, `your answer${Array.isArray(a) ? ` (visit ${n})` : ''}`)
   if (was) return leave(r, b, was.exit, `as run ${sim.from} went (visit ${n})`)
+  const how = await simDecide(r, b, vars).catch(() => undefined)
+  if (!live(r) || r.cur !== b.id) return // stopped meanwhile (a matches test waits on the worker)
+  if (how) return leave(r, b, how.exit, how.why)
   ask(r, 'sim', `${blockName(b)}: which way does it go?`, what || undefined, [...ways, 'Stop the run'])
+}
+// a choice's or a case's way worked out as a run would (held: a matches test in the worker), when every value it tests
+// is known: a Start's input, the task, an event's field (a fixture's too), a variable a block before set. A js: branch
+// (it runs only in a real run), or a value nothing simulated set, is yours to pick: undefined
+async function simDecide(r: FlowRun, b: Block, vars: Record<string, string>): Promise<{ exit: string; why: string } | undefined> {
+  const known = (of = '') => !!of && [of, `steps.${of}.answer`, `steps.${of}.output`].some(k => k in vars)
+  const is = (of: string, v: string) => `${of} is ${clip(v.replace(/\s+/g, ' ').trim() || 'empty', 60)}`
+  if (b.kind === 'choice') {
+    const [yes, no] = b.options ?? []
+    if (!known(b.of) || !yes || !no) return
+    const v = valueOf(r, vars, b.of)
+    const ok = await held(v, b.test, b.value ?? '')
+    return { exit: (ok ? yes : no).label, why: `evaluated: ${is(b.of!, v)}: ${ok ? '' : 'not '}${b.test ?? 'contains'} "${b.value ?? ''}"` }
+  }
+  if (b.kind !== 'case') return
+  for (const o of b.options ?? []) {
+    const br = branchOf(o.label)
+    if (!br) return
+    if (br === 'else') return { exit: o.label, why: 'evaluated: nothing above matched: else' }
+    if (br.test === 'js') return
+    const of = br.of ?? b.of ?? ''
+    if (!known(of)) return
+    const v = valueOf(r, vars, of)
+    if (await held(v, br.test, br.value)) return { exit: o.label, why: `evaluated: ${is(of, v)}: ${br.test} ${NUM_TESTS.includes(br.test) ? br.value : `"${br.value}"`}` }
+  }
 }
 
 // a run gets its workspace (the one it was given, checked again: a queued one waited; else a new worktree or the
@@ -2732,7 +2763,7 @@ function sampleOf(name: string): Record<string, unknown> {
 // last real one of its project, unless use: sample; else a sample), its {{event.…}}, each only when: test, whether it
 // would start and why not; go: started the way a real one would be (fromEvent), its trigger "try <name>". A person's
 // start: an untrusted repo workflow runs from the app's sheet (editor), never from the CLI; never a skip or a pause
-export async function flowEvent(o: Ref & { event?: string; payload?: Record<string, unknown>; use?: 'last' | 'sample'; ws?: string; go?: boolean; dry?: boolean; editor?: boolean; by?: 'agent'; agent?: string; budget?: string; inputs?: Record<string, string> }) {
+export async function flowEvent(o: Ref & { event?: string; payload?: Record<string, unknown>; use?: 'last' | 'sample'; fixture?: string; ws?: string; go?: boolean; dry?: boolean; simulate?: boolean; editor?: boolean; by?: 'agent'; agent?: string; budget?: string; inputs?: Record<string, string> }) {
   on()
   const pick = o.ws ? picked(o.ws, o.project) : undefined
   const wf = flowFind({ id: o.id, source: o.source, project: pick?.project ?? o.project }) // the workspace's project's first, as flowStart
@@ -2745,8 +2776,11 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
   const project = pick?.project ?? wf.project ?? (o.project ? findProject(o.project).id : undefined)
   const last = [...heard.entries()].filter(([k]) => (project ? k === `${project}:${name}` : k.endsWith(`:${name}`))).map(([, v]) => v).sort((a, b) => b.at - a.at)[0]
   // an agent's try: never the last real one (another workspace's answer or question, which screen and send ask for)
-  const from = o.payload ? 'given' : o.use !== 'sample' && last && o.by !== 'agent' ? 'last' : 'sample'
-  let payload: Record<string, unknown> = from === 'given' ? { event: name, at: Date.now(), ...o.payload } : from === 'last' ? last!.payload : sampleOf(name)
+  // a fixture's (.laki/workflows/fixtures), the repo's: data, in its own project (never a workspace it names: the one you
+  // picked, below)
+  const fixed = o.fixture !== undefined && !o.payload ? (({ ws: _w, ...f }) => ({ ...f, event: name, at: Date.now(), project: { id: project!, name: findProject(project!).name } }))(fixtureRead(project, o.fixture)) : undefined
+  const from = o.payload ? 'given' : fixed ? 'fixture' : o.use !== 'sample' && last && o.by !== 'agent' ? 'last' : 'sample'
+  let payload: Record<string, unknown> = from === 'given' ? { event: name, at: Date.now(), ...o.payload } : fixed ? fixed : from === 'last' ? last!.payload : sampleOf(name)
   if (pick && from !== 'last') payload = { ...payload, ws: eventWs(pick) } // the workspace you picked is the event's
   const wsId = (payload.ws as { id?: unknown } | undefined)?.id
   const ws = state.workspaces.find(w => w.id === wsId)
@@ -2767,8 +2801,67 @@ export async function flowEvent(o: Ref & { event?: string; payload?: Record<stri
   }
   if (!o.go) return res
   if (!h || 'why' in h) throw new Error(res.why)
+  if (o.simulate) return { ...res, run: (await flowStart({ ...h.start, simulate: {}, ...(o.inputs && { inputs: o.inputs }) })).id } // a dry run's trace: nothing runs, its ways worked out from the event where they can be
   const run = await flowStart({ ...h.start, dry: !!o.dry, ...(o.by && { by: o.by }), ...(o.budget !== undefined && { budget: o.budget }), ...(o.inputs && { inputs: o.inputs }) }) // its Start's inputs, as Run's sheet has them
   return { ...res, run: run.id }
+}
+// fixtures: saved events a dry run or a try starts from (flowEvent's fixture), each a JSON object in the project's
+// checkout at .laki/workflows/fixtures/<name>.json, shared through git as its workflows are. Read and written only as
+// plain files in plain folders (projectMemory.ts repoRead, repoWrite: no link on the way followed, nothing outside the
+// repo), FIXTURE_MAX each; the names they may have: FIX_NAME. A repo's fixture is data: what a run would be told, never run
+const FIXTURES = '.laki/workflows/fixtures'
+const FIXTURE_MAX = 64 << 10
+const FIXTURES_LISTED = 100
+const FIX_NAME = /^[\w][\w.-]{0,79}$/
+const fixtureName = (v: unknown) => (n => (FIX_NAME.test(n) && !n.endsWith('.') ? n : (() => { throw new Error("a fixture's name: letters, digits, . _ or - (80 at most)") })()))(String(v ?? '').trim().replace(/\.json$/i, ''))
+function fixtureRoot(project?: string) {
+  if (!project) throw new Error('which project? (a fixture is in its checkout)')
+  const p = findProject(project)
+  if (p.host || p.kind) throw new Error(`${p.name}: fixtures are a checkout's on this Mac`)
+  return p
+}
+function fixtureRead(project: string | undefined, name: unknown): Record<string, unknown> {
+  const p = fixtureRoot(project)
+  const n = fixtureName(name)
+  const text = repoRead(p.path, `${FIXTURES}/${n}.json`)
+  if (text === undefined) throw new Error(`no fixture ${n} in ${p.name} (${FIXTURES}/${n}.json: a plain file there, ${FIXTURE_MAX >> 10} KB at most)`)
+  if (text.length > FIXTURE_MAX) throw new Error(`${n}.json: ${FIXTURE_MAX >> 10} KB at most`)
+  let v: unknown
+  try {
+    v = JSON.parse(text)
+  } catch (e) {
+    throw new Error(`${n}.json: not JSON (${(e as Error).message})`)
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`${n}.json: an event, a JSON object`)
+  return v as Record<string, unknown>
+}
+// each string in it redacted (share.ts redact: a token's or a key's shape masked), as the events' log keeps a why
+const redactDeep = (v: unknown): unknown => (typeof v === 'string' ? redact(v) : Array.isArray(v) ? v.map(redactDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x)])) : v)
+export const fixtureApi = {
+  // the project's fixtures, by name, with the event each says it is
+  flowFixtures: (o: { project?: string }) => {
+    const p = fixtureRoot(o?.project)
+    let names: string[]
+    try {
+      names = readdirSync(join(p.path, FIXTURES)).filter(f => /\.json$/i.test(f)).map(f => f.slice(0, -5)).filter(n => FIX_NAME.test(n)).sort().slice(0, FIXTURES_LISTED)
+    } catch {
+      return { fixtures: [] }
+    }
+    return { fixtures: names.flatMap(name => { try { const v = fixtureRead(p.id, name); return [{ name, ...(typeof v.event === 'string' && { event: v.event }) }] } catch { return [] } }) }
+  },
+  // Save the last one as a fixture: the newest payload of that event heard in the project (since Laki started), its
+  // strings redacted, into the checkout; a fixture of that name is replaced
+  flowFixtureSave: (o: { project?: string; name?: unknown; event?: unknown }) => {
+    const p = fixtureRoot(o?.project)
+    const name = fixtureName(o.name)
+    const ev = String(o.event ?? '')
+    const last = heard.get(`${p.id}:${ev}`)
+    if (!ev || !last) throw new Error(`no ${ev || 'event'} heard in ${p.name} since Laki started: nothing to save`)
+    const text = `${JSON.stringify(redactDeep({ ...last.payload, event: ev }), null, 2)}\n`
+    if (text.length > FIXTURE_MAX) throw new Error(`that ${ev} is over ${FIXTURE_MAX >> 10} KB: not saved`)
+    repoWrite(p.path, `${FIXTURES}/${name}.json`, text)
+    return { name, path: join(p.path, FIXTURES, `${name}.json`) }
+  },
 }
 flowHooks.find = o => flowFind(o)
 // Answer from the phone (core's phoneTick): what a run waits on now (its block, question and choices: a push for an

@@ -11,7 +11,7 @@ import { type Agent, FAST, findAction, mergeActions, neverAsks, PERMS, WIDGET_EV
 import { ago } from '../../shared/widget'
 import { Grouped } from './Schedules'
 import { queueOrder, barsOf, EACH_BODY, EACH_CAP, EACH_KINDS, EACH_MAX, ACTIONS, AGENT_TIMEOUT, askMinutes, askWait, leftWords, DONES, TURNS, budgetOf, budgetText, type Budget, dollars, minutes, apiQuestions, bypassIn, flowVars, permOf, permWords, VAR_NAME, QTYPE_INFO, renameBlock, routesOf, workflowAsk, BAD_EXITS, BLOCK_NAMES, DECIDE_MODELS, type DecideQ, fromApi, NUM_TESTS, QTYPES, SURE, blockName, branchLabel, branchOf, type Block, type BlockKind, check, type Calls, hints, PAR_KINDS, PAR_MAX, PAR_MIN, EXITS, exitsOf, FLOW_ENDED, type FlowRun, type FlowView, flowView, MAX_BLOCKS, optioned, parse, RESULTS, runOf, SESSIONS, TESTS, toFile, WAITS, WHERES, METHODS, OUT_KINDS, OUT_NAME, OUT_TAKEN, RETRY_KINDS, RETRY_MAX, RUNS_AT_ONCE, inputsOf, inputText, type Shown, type Workflow, type WorkflowItem, type WorkflowSource, trustLines, trustSays, type TrustLine, whenProblem, pauseKeys, pauseText, type WorkHours, WORK_HOURS, type Pause, type PortableInput } from '../../shared/workflow'
-import { budgetFix } from '../../shared/workflow'
+import { budgetFix, simTrace } from '../../shared/workflow'
 import type { Past } from '../../shared/workflow'
 import { tabAgent } from '../../shared/install'
 import { pageNow } from './api'
@@ -460,7 +460,7 @@ export function WorkflowsPage({ view, projects, presets, actions, at: first, nav
       ) : (
         <div className="wf-page">
           {at.kind === 'run' ? (
-            <RunView key={at.id} id={at.id} entry={run} ahead={run ? queued.filter(x => x.id !== run.id && queueOrder(x, run) < 0 && runOf(x, { id: run.workflow, source: run.source, project: run.project })).length : 0} api={api} pname={pname} ws={view.workspaces} tabs={view.tabs.map(t => t.id)} onGone={() => setAt({ kind: 'index' })} onDelete={r => removeRun(r).then(y => y && setAt({ kind: 'index' }))} onAgain={again} />
+            <RunView key={at.id} id={at.id} entry={run} ahead={run ? queued.filter(x => x.id !== run.id && queueOrder(x, run) < 0 && runOf(x, { id: run.workflow, source: run.source, project: run.project })).length : 0} api={api} pname={pname} ws={view.workspaces} tabs={view.tabs.map(t => t.id)} onGone={() => setAt({ kind: 'index' })} onDelete={r => removeRun(r).then(y => y && setAt({ kind: 'index' }))} onAgain={again} others={run ? (view.flows ?? []).filter(x => x.id !== run.id && ended(x) && runOf(x, { id: run.workflow, source: run.source, project: run.project })) : []} />
           ) : cur ? (
             <Editor
               key={`${cur.source}/${cur.project}/${cur.id}`}
@@ -680,7 +680,7 @@ function subOf(b: Block, wf: Workflow) {
   }
 }
 
-type Lit = { state: Record<string, 'running' | 'waiting' | 'done' | 'failed'>; taken: Set<string>; visits: Record<string, number>; live?: string; kids?: Record<string, string>; took?: Record<string, string> } // live: the arrow it just took, while it runs; kids: a parallel's children's exits; took: each block's time and cost, under it
+type Lit = { state: Record<string, 'running' | 'waiting' | 'done' | 'failed'>; taken: Set<string>; visits: Record<string, number>; live?: string; kids?: Record<string, string>; took?: Record<string, string>; skipped?: Set<string> } // live: the arrow it just took, while it runs; kids: a parallel's children's exits; took: each block's time and cost, under it
 // a call's own (onCall): the workflow it runs, by its name, and Open
 type CallLink = (ref: string) => { name: string; open: () => void } | undefined
 
@@ -809,6 +809,7 @@ function Canvas({ wf, sel, many = [], onPick, onMany, onMove, onMenu, onDrop, on
               style={{ left: x, top: y, ['--kc' as string]: `var(--tc-${KIND_COLOR[b.kind]})` }}
               data-kind={b.kind}
               data-state={st}
+              data-skipped={lit?.skipped?.has(b.id) || undefined}
               onPointerDown={e => down(e, b)}
               onPointerMove={move}
               onPointerUp={up}
@@ -2675,18 +2676,28 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
     if (item.source === 'builtin' || item.byAgent || item.untrusted || parse(item.text, item.id).problems.length) return api.toast(`This run only: open ${item.name} and save it to keep it`)
     void api.call('flowSave', { id: item.id, source: item.source, project: item.project, text: toFile({ ...item, budget: { ...item.budget, ...b } }) }).then(onSaved, e => api.toast((e as Error).message))
   }
-  const [ev, setEv] = useState<'' | 'last' | 'sample'>('')
+  const [ev, setEv] = useState<'' | 'last' | 'sample' | 'fixture'>('')
   const [tried, setTried] = useState<Tried | null>(null)
   const [last, setLast] = useState<Tried['last']>()
-  const evWs = ev === 'sample' ? fixed || ws : ''
-  const ask = (use: 'last' | 'sample') => ({ id: item.id, source: item.source, project, use, ...(evWs && { ws: evWs }), editor: true })
+  // fixtures: the project's saved events (.laki/workflows/fixtures/*.json), this workflow's event's first
+  const [fixtures, setFixtures] = useState<{ name: string; event?: string }[]>([])
+  const [fixture, setFixture] = useState('')
+  const loadFixtures = () => item.on && project ? api.call<{ fixtures: { name: string; event?: string }[] }>('flowFixtures', { project }).then(x => setFixtures([...x.fixtures].sort((a, b) => +(b.event === item.on) - +(a.event === item.on))), () => setFixtures([])) : setFixtures([])
+  useEffect(() => void loadFixtures(), [project])
+  const fx = fixtures.some(f => f.name === fixture) ? fixture : fixtures[0]?.name ?? ''
+  const saveFixture = () => {
+    const name = `${item.on}-${new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}`.replace(/[^\w.-]/g, '-')
+    void api.call<{ name: string; path: string }>('flowFixtureSave', { project, event: item.on, name }).then(x => (api.toast(`Saved as ${x.path}`), void loadFixtures(), setFixture(x.name)), e => api.toast((e as Error).message))
+  }
+  const evWs = ev === 'sample' || ev === 'fixture' ? fixed || ws : ''
+  const ask = (use: '' | 'last' | 'sample' | 'fixture') => ({ id: item.id, source: item.source, project, use: use === 'last' ? use : 'sample', ...(use === 'fixture' && fx && { fixture: fx }), ...(evWs && { ws: evWs }), editor: true })
   useEffect(() => void (item.on && api.call<Tried>('flowEvent', { id: item.id, source: item.source, project, use: 'sample' }).then(t => (setLast(t.last), !t.last && setEv(e => (e === 'last' ? '' : e))), () => {})), [project]) // the project's last one
-  useEffect(() => void (ev ? api.call<Tried>('flowEvent', ask(ev)).then(t => (setTried(t), setErr('')), e => (setTried(null), setErr((e as Error).message))) : setTried(null)), [ev, evWs, project])
+  useEffect(() => void (ev ? api.call<Tried>('flowEvent', ask(ev)).then(t => (setTried(t), setErr('')), e => (setTried(null), setErr((e as Error).message))) : setTried(null)), [ev, evWs, project, fx])
   const go = () => {
     setBusy(true)
     setErr('')
     if (ev)
-      return void api.call<Tried>('flowEvent', { ...ask(ev), go: true, dry, budget, ...(inputs.length && { inputs: vals }) }).then(
+      return void api.call<Tried>('flowEvent', { ...ask(ev), go: true, ...(sim ? { simulate: true } : { dry, budget }), ...(inputs.length && { inputs: vals }) }).then(
         r => onStarted(r.run!),
         e => (setBusy(false), setErr((e as Error).message)),
       )
@@ -2728,7 +2739,7 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
             <span className="wf-hint">{from ? 'Each block takes the way it took at that visit in that run; past what the run did, you pick' : 'A block with one way takes it'}</span>
           </label>
         )}
-        {item.on && !sim && (
+        {item.on && (
           <div className="wf-field">
             <span>As if on an event</span>
             <div className="seg wf-ev">
@@ -2737,12 +2748,27 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
                 {last ? `The last one, ${ago(last.at)}${last.ws ? ` in ${last.ws}` : ''}` : 'The last one'}
               </button>
               <button type="button" className={ev === 'sample' ? 'on' : ''} onClick={() => setEv('sample')}>A sample</button>
+              <button type="button" className={ev === 'fixture' ? 'on' : ''} disabled={!fixtures.length} onClick={() => setEv('fixture')} data-tip={fixtures.length ? 'A saved event, from the project’s .laki/workflows/fixtures' : 'None saved in this project: .laki/workflows/fixtures/<name>.json'}>
+                A fixture
+              </button>
             </div>
+            {ev === 'fixture' && (
+              <select className="wf-fixture" value={fx} onChange={e => setFixture(e.target.value)} aria-label="Fixture">
+                {fixtures.map(f => (
+                  <option key={f.name} value={f.name}>{f.name}{f.event && f.event !== item.on ? ` (${f.event})` : ''}</option>
+                ))}
+              </select>
+            )}
+            {last && (
+              <button type="button" className="btn ghost wf-fixture-save" onClick={saveFixture} data-tip={`Into ${projects.find(p => p.id === project)?.name ?? 'the project'}’s .laki/workflows/fixtures, its text redacted: a dry run can start from it again, and git shares it`}>
+                <Icon name="save" size={11} /> Save the last one as a fixture
+              </button>
+            )}
           </div>
         )}
-        {((item.where === 'here' && ev !== 'last') || ev === 'sample') && !fix && !sim && (
+        {((item.where === 'here' && ev !== 'last') || ev === 'sample' || ev === 'fixture') && !fix && !sim && (
           <label className="wf-field">
-            <span>{ev === 'sample' ? 'The event’s workspace' : 'Workspace'}</span>
+            <span>{ev === 'sample' || ev === 'fixture' ? 'The event’s workspace' : 'Workspace'}</span>
             <select value={ws} onChange={e => setWs(e.target.value)}>
               <option value="">pick one</option>
               {choices.map(w => (
@@ -2847,7 +2873,49 @@ function StartRun({ item, sim, projects, presets, workspaces, tabs, fixed, api, 
 
 // ---------- a run: where it is, what it asks, its decisions, variables and log
 
-function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onAgain }: { id: string; entry?: FlowView; ahead: number; api: WorkflowsApi; pname: (id?: string) => string; ws: WorkspaceView[]; tabs: string[]; onGone: () => void; onDelete: (r: FlowView) => void; onAgain: (id: string, block?: string) => void }) {
+// two runs of a workflow side by side (a run's Compare with…): their time, cost and turns, then each block whose way
+// differs: the exits each took there, in order (— : never came to it)
+function RunDiff({ a, b, onClose }: { a: FlowRun; b: FlowRun; onClose: () => void }) {
+  const took = (r: FlowRun) => (r.ended ? dur(r.ended - r.started) : '—')
+  const ways = (r: FlowRun) => r.decisions.filter(d => !d.block.includes('/')).reduce<Record<string, string[]>>((o, d) => ((o[d.block] ??= []).push(d.exit), o), {})
+  const wa = ways(a)
+  const wb = ways(b)
+  const blocks = [...new Set([...Object.keys(wa), ...Object.keys(wb)])].filter(k => (wa[k] ?? []).join() !== (wb[k] ?? []).join())
+  const name = (k: string) => (x => (x ? blockName(x) : k))(a.flow.blocks.find(x => x.id === k) ?? b.flow.blocks.find(x => x.id === k))
+  const rows: [string, string, string][] = [
+    ['Status', statusWords(a), statusWords(b)],
+    ['Took', took(a), took(b)],
+    ['Working time', dur(a.spent ?? 0), dur(b.spent ?? 0)],
+    ['Cost', dollars(a.cost ?? 0), dollars(b.cost ?? 0)],
+    ['Agent turns', String(a.turns), String(b.turns)],
+    ['Blocks', String(a.decisions.length), String(b.decisions.length)],
+  ]
+  return (
+    <div className="wf-diff" role="region" aria-label={`Run ${a.id} and run ${b.id}`}>
+      <div className="wf-diff-head">
+        <b>Run {a.id} and run {b.id}</b>
+        <span className="grow" />
+        <IconButton icon="x" title="Close the comparison" onClick={onClose} />
+      </div>
+      <table>
+        <thead>
+          <tr><th /><th>This run{a.sim ? ' (simulated)' : ''}</th><th>Run {b.id}{b.sim ? ' (simulated)' : ''}</th></tr>
+        </thead>
+        <tbody>
+          {rows.map(([k, x, y]) => (
+            <tr key={k} data-same={x === y || undefined}><th>{k}</th><td>{x}</td><td>{y}</td></tr>
+          ))}
+          <tr className="wf-diff-sub"><th colSpan={3}>{blocks.length ? `Went another way at ${blocks.length} block${blocks.length === 1 ? '' : 's'}` : 'The same way at every block'}</th></tr>
+          {blocks.map(k => (
+            <tr key={k}><th>{name(k)}</th><td>{wa[k]?.join(' → ') ?? '—'}</td><td>{wb[k]?.join(' → ') ?? '—'}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onAgain, others = [] }: { others?: FlowView[]; id: string; entry?: FlowView; ahead: number; api: WorkflowsApi; pname: (id?: string) => string; ws: WorkspaceView[]; tabs: string[]; onGone: () => void; onDelete: (r: FlowView) => void; onAgain: (id: string, block?: string) => void }) {
   const [r, setR] = useState<FlowRun | null>(null)
   const [menu, openMenu] = useMenu()
   const [tab, setTab] = useState<'decisions' | 'state' | 'sent'>('decisions')
@@ -2855,6 +2923,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
   const [typed, setTyped] = useState('')
   const [pick, setPick] = useState<string | null>(null)
   const [win, setWin] = useState<Shown | null>(null) // what a Show you showed, again
+  const [vs, setVs] = useState<FlowRun | null>(null) // Compare with: another run of it, side by side
   // again as the view says it moved (status, block, a decision)
   useEffect(() => void api.call<FlowRun>('flowGet', { id }).then(setR, onGone), [id, entry?.status, entry?.cur, entry?.decisions, entry?.at, entry?.wait?.kind, entry?.turns, entry?.hold])
   // the log while it goes: every few seconds (an agent's turn adds lines without moving the view)
@@ -2875,7 +2944,10 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
   })
   const per: Record<string, { ms: number; usd: number }> = {} // each block's visits' time and cost, together
   for (const d of r.decisions) if (!d.block.includes('/')) (p => ((p.ms += d.ms ?? 0), (p.usd += d.usd ?? 0)))((per[d.block] ??= { ms: 0, usd: 0 }))
-  lit.took = Object.fromEntries(Object.entries(per).flatMap(([k, v]) => (t => (t ? [[k, t]] : []))(r.sim ? 'simulated' : [v.ms >= 1000 && dur(v.ms), v.usd > 0 && dollars(v.usd)].filter(Boolean).join(' · '))))
+  const trace = r.sim ? simTrace(r) : undefined // a dry run's path: each block's way (and why), the blocks it never came to
+  const way = Object.fromEntries((trace?.visited ?? []).map(t => [t.block, t]))
+  lit.took = Object.fromEntries(Object.entries(per).flatMap(([k, v]) => (t => (t ? [[k, t]] : []))(r.sim ? (way[k] ? `→ ${way[k].exit}${way[k].branchReason.startsWith('evaluated') ? ' · evaluated' : way[k].you ? ' · you picked' : ''}` : 'simulated') : [v.ms >= 1000 && dur(v.ms), v.usd > 0 && dollars(v.usd)].filter(Boolean).join(' · '))))
+  if (trace && over) lit.skipped = new Set(trace.skipped)
   const parked = r.wait?.kind === 'hold' ? r.wait : undefined // Pause after this block: before cur (not entered yet), or before the end
   if (r.cur && !parked) lit.state[top(r.cur)!] = r.status === 'waiting' ? 'waiting' : r.status === 'running' || r.status === 'paused' ? 'running' : r.status === 'failed' ? 'failed' : 'done'
   const last = r.decisions.at(-1)
@@ -2933,6 +3005,14 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
           <button className="btn" onClick={() => hold(true)} data-tip="The block it's on finishes; no next block, retry or archive starts until Resume"><Icon name="pause" size={11} /> Pause after this block</button>
         ))}
         {!over && <button className="btn" onClick={stop} data-tip="Ends the run now; its agents stay as they are, in their tabs"><Icon name="stop" size={11} /> Stop run</button>}
+        {over && others.length > 0 && (
+          <select className="wf-vs" value={vs?.id ?? ''} aria-label="Compare with another run" onChange={e => (e.target.value ? api.call<FlowRun>('flowGet', { id: e.target.value }).then(setVs, x => api.toast((x as Error).message)) : setVs(null))}>
+            <option value="">Compare with…</option>
+            {others.slice(0, 30).map(x => (
+              <option key={x.id} value={x.id}>Run {x.id}{x.sim ? ' (simulated)' : ''}: {statusWords(x)}, {ago(x.started)}</option>
+            ))}
+          </select>
+        )}
         {over && !r.sim && (
           <button className="btn" onClick={() => onAgain(r.id)} data-tip="A new run: its task and inputs, the workflow as it is now. A block’s right click: Run from here">
             <Icon name="refresh" size={11} /> Run again
@@ -2940,6 +3020,7 @@ function RunView({ id, entry, ahead, api, pname, ws, tabs, onGone, onDelete, onA
         )}
         <IconButton icon="trash" title="Delete this run" className="danger" onClick={() => onDelete(entry ?? flowView(r))} />
       </div>
+      {vs && <RunDiff a={r} b={vs} onClose={() => setVs(null)} />}
       <div className="wf-meters">
         <Meter label="Agent turns" now={r.turns} max={r.flow.turns ?? TURNS} say={`${r.turns} of ${r.flow.turns ?? TURNS}`} />
         <Meter label="Working time" now={r.spent ?? 0} max={r.budget?.ms} say={`${dur(r.spent ?? 0)}${r.budget?.ms ? ` of ${minutes(r.budget.ms)}` : ''}`} tip="Not while it waits for you, a usage limit or its turn" />

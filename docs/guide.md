@@ -2377,6 +2377,12 @@ takes a way: the only one it has, else the way a run of it went at that visit (*
 pick on the run's page (`--answer test=fail`, once for every visit, again for the next ones). Loops, a block's *at
 most* and the ends work as in a run, so you see which path it takes before anything happens. A simulation doesn't
 count in a workflow's stats or its *at once*, and tells you nothing outside its page; the CLI exits 0 when it ends done.
+A choice or a case whose values are known (the task, an input, the event's fields) takes the way it would in a run, marked
+*evaluated*; on the canvas each block shows the way it went, and once it ends the blocks it never came to are faded. A
+workflow with *on:* simulates as if on an event too: the last one, a sample, or *A fixture*, an event saved in the
+project's `.laki/workflows/fixtures/<name>.json` (*Save the last one as a fixture* writes one, its secrets masked; git
+shares them). An ended run's *Compare with…* puts another run of it beside it: time, cost, turns and each block that
+went another way.
 
 Each workflow's row says how its runs went: how many, ✓ the share of the last 30 days' that ended done, ⏱ a done run's
 median time and $ what a run spends on average (at API prices: its AI calls, decisions and Claude's and Codex's turns). A workflow

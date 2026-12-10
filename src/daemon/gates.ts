@@ -201,6 +201,8 @@ export const GATES: Record<string, Gate> = {
   flowDraft: { who: 'from', agent: 'own', remote: 'full' },
   flowEvent: { who: 'caller', agent: 'ok', remote: 'full' },
   flowExport: { who: 'from', agent: { no: "export the user's workflow (the user shares it: its ⋯ › Share…)" }, remote: 'full' },
+  flowFixtures: { who: 'open', agent: 'ok', remote: 'answer', read: true },
+  flowFixtureSave: { who: 'from', agent: { no: "save an event into the user's repo as a workflow fixture (the user does, from Run's sheet)" }, remote: 'full' },
   flowFirst: { who: 'from', agent: { no: 'move a workflow run ahead of the queue' }, remote: 'full' },
   flowForget: { who: 'from', agent: 'ok', remote: 'full' },
   flowGet: { who: 'open', agent: 'ok', remote: 'answer', read: true },
@@ -219,6 +221,7 @@ export const GATES: Record<string, Gate> = {
   flowStop: { who: 'from', agent: 'ok', remote: 'full' },
   flowTest: { who: 'from', agent: { no: "test a workflow's block (a model call or a webhook, as the user)" }, remote: 'full' },
   flowTrash: { who: 'open', agent: 'ok', remote: 'full' },
+  flowTrace: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   flowTrust: { who: 'caller', agent: 'ok', remote: 'full' },
   flowTrustDiff: { who: 'from', agent: { no: 'read the text the user allowed a workflow at (it would shape its change to it)' }, remote: 'answer', read: true }, // answer: the trust sheet's diff, it reads
   flowVarSet: { who: 'from', agent: { no: "change a workflow run's variables (the user does, while it's paused)" }, remote: 'full' },

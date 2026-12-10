@@ -95,6 +95,22 @@ own. Out of: `going` (at once, the queue), `tally`, `spend`, `ask`'s broadcast a
 CLI's `--dry-run`) is `simulate: {}`. What each would be sent is `scrub`bed and `redact`ed. A decision's `usd` is its
 span's cost: RunView's badge under each block (its visits' time and cost; *simulated*). The CLI's `--simulate [--from <run>] [--answer block=exit…]`
 waits until it ends or asks, prints the path and what each would be sent; exit 0 at done. `test/workflow-simulate.test.ts`.
+Its ways worked out (`simDecide`, after the answers and the run replayed, before asking): a choice or a case whose
+every tested value is known (a Start input, the task, an event's field: `simStart` adds `eventVars(o.event)`, a variable
+a block before set) takes the way a run would (`held`, a matches test in the worker), its why `evaluated: <var> is
+<value>: <test>`; a `js:` branch or an unknown value is still yours to pick. The trace (`simTrace`, shared/workflow.ts:
+`visited` in order, each with its `exit`, `branchReason` (the decision's why), `resolvedInputs` (that visit's `sim.sent`)
+and `you`; `skipped`: the top-level blocks never come to, `cur`'s end counting as come to): `flowTrace` for a caller,
+RunView's own from `flowGet` (each block's badge `→ <exit>` · *evaluated* or *you picked*; ended, the skipped ones faded,
+`data-skipped`). Fixtures (`fixtureApi`): events saved as `.laki/workflows/fixtures/<name>.json` in the project's
+checkout (git shares them); `flowFixtures` lists them (100 at most, each with the event it says), `flowEvent`'s
+`fixture` reads one as its payload (`fixtureRead`: a name only, `FIX_NAME`; `repoRead`: a plain file in plain folders,
+every folder on the way checked, so a link anywhere is refused; 64 KB; a JSON object; its `ws` dropped (the one you
+picked instead), its `project` the fixture's own), `flowFixtureSave` writes the project's newest `heard` payload of an
+event (`redactDeep`: every string `redact`ed; `repoWrite`). Run's sheet: *A fixture* and its picker, *Save the last one
+as a fixture* (named `<event>-<date>-<time>`), and in Simulate the event too (`flowEvent` `go` with `simulate`). RunView's
+*Compare with…* (the workflow's other ended runs): `RunDiff`, status, time, cost, turns and blocks side by side, then
+each block whose ways differ. `test/workflow.test.ts` (dry-run trace).
 An SSH host's workspace runs a run block there (`onHost`: ssh on the host's connection, `sh -s` with hosts.ts
 `hostScript` on its stdin: its folder, the project's env and the run's values exported, quoted as data; not this Mac's
 env). A host whose connection went is connected first (`hostFirst`: `hostUp` once, the log's *connecting to <host>*);

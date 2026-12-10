@@ -339,3 +339,18 @@
   }
   @media (prefers-reduced-motion: no-preference) { html:not([data-motion='none'])[data-look='frosted'] .wf-index > section > .sched-head::before { transition: opacity 0.2s; } }
 }
+/* a dry run's path: the blocks it never came to faded, the ones it went through as they are */
+.wf-node[data-skipped] { opacity: 0.45; border-style: dashed; }
+.wf-fixture { margin-top: var(--sp-1); }
+.wf-fixture-save { justify-self: start; margin-top: var(--sp-1); }
+.wf-vs { max-width: 220px; height: var(--h-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Compare with: two runs side by side */
+.wf-diff { margin: var(--sp-2) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--panel); font-size: var(--fs-2); }
+.wf-diff-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--line); }
+.wf-diff table { width: 100%; border-collapse: collapse; }
+.wf-diff th, .wf-diff td { padding: var(--sp-1) var(--sp-3); text-align: left; font-weight: normal; }
+.wf-diff tbody th { color: var(--muted); width: 28%; }
+.wf-diff thead th { color: var(--muted); font-size: var(--fs-1); }
+.wf-diff tr[data-same] td { color: var(--muted); }
+.wf-diff td { font-variant-numeric: tabular-nums; }
+.wf-diff-sub th { border-top: 1px solid var(--line); color: var(--fg); font-weight: 600; }

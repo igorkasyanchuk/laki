@@ -66,7 +66,7 @@ variables (`{{vars.REPO}}`), a workflow's or global. A schedule can start one, a
 you (a change of only its settings, such as its budget or inputs' defaults, keeps it running). Each run keeps its decisions and log: run it again, or again from any block; pause it after the block it's on
 and resume later; a run in a workspace you have, its
 worktree archived when it's done, each agent block's permission mode, a deleted one in the trash for 30 days,
-`laki flow check` for a repo's CI, and each workflow's runs at a glance (one failing by itself 5 times pauses;
+`laki flow check` for a repo's CI, a dry run's path on the canvas (its cases worked out from the event or a saved fixture), two runs compared side by side, and each workflow's runs at a glance (one failing by itself 5 times pauses;
 `laki flow on` turns it on again). Eight templates to start from (fix CI, review a PR, feature to PR, an issue labelled, review requested…); PR events from GitHub (labelled, your review asked, new commits) and `except: @bots`; events from outside too: a GitHub issue labelled, or a webhook (Settings › Tunnels › *Webhooks*, signatures checked), and a try as if
 on an event, the last one or a sample (`laki flow run --event`), questions answered from the phone, a run parked at a
 breakpoint pushed there with *Continue*, *Step* and *Stop*, and a budget of time and AI money per run (`budget: 60 min,

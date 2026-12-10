@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { apiQuestions, shellFill, inputVals, branchOf, check, exitsOf, FLOW_ENDED, flowPortable, flowSummary, flowVars, fromApi, holds, jsonFill, outsOf, parse, portableInputs, renameBlock, runOf, toFile, varsFill } from '../src/shared/workflow.ts'
+import { apiQuestions, shellFill, inputVals, branchOf, check, exitsOf, FLOW_ENDED, flowPortable, flowSummary, flowVars, fromApi, holds, jsonFill, outsOf, parse, portableInputs, renameBlock, runOf, simTrace, toFile, varsFill } from '../src/shared/workflow.ts'
 import { valuesMasked } from '../src/shared/secrets.ts'
 import { fresh, sleep, until } from './helpers.ts'
 import { AGENT, FLOW } from './flows.ts'
@@ -1457,4 +1457,77 @@ test("History's diff: a version against the file now, its perm:, budget: and tur
   assert.equal(trustSays(d), '2 permission or budget lines changed')
   assert.equal(trustSays(trustLines(was, was.replace('npm test', 'npm t'))), '1 command changed')
   assert.equal(trustSays(trustLines(was, was.replace('next: done', 'next: end'))), '')
+})
+
+// a dry run's trace (workflow.ts simDecide, flowTrace; shared simTrace): a case worked out from the event, here a
+// fixture's (.laki/workflows/fixtures, read only as a plain file there); no command, request or agent; visited,
+// skipped, what each block would be sent, why each way. Save the last one as a fixture: redacted, a name, no link
+test('workflow dry-run trace: a fixture’s event decides the case; no command or webhook runs; visited, skipped, inputs, reasons; fixtures checked', async t => {
+  let hits = 0
+  const srv = createServer((_q, res) => (hits++, res.end('{}'))).listen(0, '127.0.0.1')
+  t.after(() => srv.close())
+  await new Promise(ok => srv.once('listening', ok))
+  const at = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
+  const rig = await fresh(t)
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { workflows: true })
+  const text = `# Deploy\nruns in: main · on: custom.deploy\n\n## start\ninput: task\nnext: which\n\n## which\ncase: event.data.env\n- equals "prod" → build\n- equals "staging" → done\n- else → bad\n\n## build\nrun: touch ran.txt && echo {{event.data.env}}\nok: hook\nfail: bad\n\n## hook\nwebhook: ${at}/hook\n> {"env": "{{event.data.env}}"}\nok: done\nerror: bad\n\n## done\nend: success\n\n## bad\nend: failed\n`
+  await rig.rpc('flowSave', { id: 'deploy', text })
+  const fx = join(rig.repo, '.laki', 'workflows', 'fixtures')
+  mkdirSync(fx, { recursive: true })
+  writeFileSync(join(fx, 'prod.json'), JSON.stringify({ event: 'custom.deploy', data: { env: 'prod' } }))
+  writeFileSync(join(fx, 'staging.json'), JSON.stringify({ event: 'custom.deploy', data: { env: 'staging' } }))
+  writeFileSync(join(fx, 'list.json'), '[1, 2]') // not an event: left out
+  writeFileSync(join(rig.env.HOME, 'outside.json'), JSON.stringify({ event: 'custom.deploy', data: { env: 'outside' } }))
+  symlinkSync(join(rig.env.HOME, 'outside.json'), join(fx, 'link.json'))
+  assert.deepEqual((await rig.rpc('flowFixtures', { project: p.id })).fixtures, [{ name: 'prod', event: 'custom.deploy' }, { name: 'staging', event: 'custom.deploy' }])
+
+  const sim = async (fixture: string) => (await rig.rpc('flowEvent', { id: 'deploy', project: p.id, fixture, go: true, simulate: true, editor: true })).run
+  // prod: the case worked out (evaluated), then the command and the webhook are yours to pick: neither runs
+  const id = await sim('prod')
+  let r = await until(async () => (x => x.status === 'waiting' && x)(await rig.rpc('flowGet', { id })), 'it asks at build')
+  assert.equal(r.cur, 'build')
+  assert.equal(r.decisions[1].exit, 'equals "prod"')
+  assert.match(r.decisions[1].why, /^evaluated: event\.data\.env is prod: equals "prod"/)
+  await rig.rpc('flowAnswer', { id, n: 0 })
+  await until(async () => (await rig.rpc('flowGet', { id })).cur === 'hook', 'it asks at hook')
+  await rig.rpc('flowAnswer', { id, n: 0 })
+  r = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id })), 'it ends')
+  const trace = await rig.rpc('flowTrace', { id })
+  assert.deepEqual(trace.visited.map((s: any) => `${s.block}:${s.exit}`), ['start:next', 'which:equals "prod"', 'build:ok', 'hook:ok'])
+  assert.deepEqual(trace.skipped, ['bad'])
+  assert.equal(trace.visited[2].resolvedInputs, '$ touch ran.txt && echo prod')
+  assert.match(trace.visited[3].resolvedInputs, /"env": "prod"/)
+  assert.equal(trace.visited[2].you, true)
+  assert.ok(!existsSync(join(rig.repo, 'ran.txt')), 'the command never ran')
+  assert.equal(hits, 0, 'the webhook never sent')
+  // staging: straight to done, never asked; build and hook skipped
+  const st = await sim('staging')
+  r = await until(async () => (x => x.status === 'done' && x)(await rig.rpc('flowGet', { id: st })), 'staging ends')
+  assert.deepEqual((await rig.rpc('flowTrace', { id: st })).skipped, ['build', 'hook', 'bad'])
+  assert.deepEqual(simTrace(r).visited.map((s: any) => s.block), ['start', 'which'], 'the page’s own, from flowGet')
+
+  // only a plain file in .laki/workflows/fixtures, by a name: no path, no link out, no folder linked in
+  await assert.rejects(rig.rpc('flowEvent', { id: 'deploy', project: p.id, fixture: '../../outside' }), /a fixture's name/)
+  await assert.rejects(rig.rpc('flowEvent', { id: 'deploy', project: p.id, fixture: 'link' }), /no fixture link/)
+  await assert.rejects(rig.rpc('flowEvent', { id: 'deploy', project: p.id, fixture: 'list' }), /an event, a JSON object/)
+  const other = join(rig.env.HOME, 'other')
+  mkdirSync(join(other, '.laki'), { recursive: true })
+  symlinkSync(join(rig.repo, '.laki', 'workflows'), join(other, '.laki', 'workflows'))
+  const o = await rig.rpc('projectAdd', { path: other })
+  assert.deepEqual((await rig.rpc('flowFixtures', { project: o.id })).fixtures, [], 'a linked folder on the way: none')
+  await assert.rejects(rig.rpc('flowEvent', { id: 'deploy', project: o.id, fixture: 'prod' }), /no fixture prod/)
+
+  // Save the last one as a fixture: the newest heard in the project, its strings redacted
+  await assert.rejects(rig.rpc('flowFixtureSave', { project: p.id, name: 'qa', event: 'custom.deploy' }), /no custom\.deploy heard/)
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'here' })
+  await rig.rpc('widgetEmit', { name: 'deploy', data: { env: 'qa', note: 'API_TOKEN=fake-tok-1234567' }, ws: ws.id }) // qa: else, its failed end
+  await assert.rejects(rig.rpc('flowFixtureSave', { project: p.id, name: '../qa', event: 'custom.deploy' }), /a fixture's name/)
+  const saved = await rig.rpc('flowFixtureSave', { project: p.id, name: 'qa', event: 'custom.deploy' })
+  const kept = readFileSync(join(fx, 'qa.json'), 'utf8')
+  assert.match(saved.path, /\/repo\/.laki\/workflows\/fixtures\/qa\.json$/)
+  assert.match(kept, /"env": "qa"/)
+  assert.ok(!kept.includes('fake-tok-1234567'), kept)
+  await until(async () => (await rig.rpc('flowFixtures', { project: p.id })).fixtures.length === 3, 'listed')
+  await until(async () => !(await rig.rpc('state')).flows?.some((x: any) => x.status === 'running'), 'the qa run ends', 15000)
 })

@@ -25,16 +25,18 @@ export const inRepo = (p?: Project) => !!p?.inRepo && !p.host && !p.kind
 // .laki or its file as a link (a branch's .laki/memory.md -> ~/.zshrc, or .laki -> ~; a hard link an agent made in its
 // worktree): never read or written through it, a repo's or an agent's worktree's links are anyone's
 const LINKED = (rel: string) => `${rel} isn't a plain file in a folder of its own (a link to a file elsewhere?): not written`
+// every folder on the way checked, not only the last (.laki/workflows/fixtures: .laki or workflows a link is refused too)
 function repoFile(root: string, rel: string): string | undefined {
   const not = (p: string, dir: boolean) => (s => !!s && !(dir ? s.isDirectory() : s.isFile() && s.nlink <= 1))(lstatSync(p, { throwIfNoEntry: false }))
-  return not(join(root, dirname(rel)), true) || not(join(root, rel), false) ? undefined : join(root, rel)
+  const dirs = dirname(rel).split('/').map((_, i, a) => a.slice(0, i + 1).join('/'))
+  return dirs.some(d => not(join(root, d), true)) || not(join(root, rel), false) ? undefined : join(root, rel)
 }
 // read as repoWrite writes: opened O_NOFOLLOW, then read only once it's still the file checked, a plain one in a folder
 // of its own (swapped for a link to ~/.ssh/id_rsa between the check and the open: refused, never an agent's memory);
 // over REPO_READ_MAX bytes, or grown as it's read: as if missing. ponytail: .laki itself swapped for a link and back
 // between the checks
 const REPO_READ_MAX = 1 << 20
-function repoRead(root: string, rel: string): string | undefined {
+export function repoRead(root: string, rel: string): string | undefined {
   const f = repoFile(root, rel)
   if (!f) return undefined
   let fd: number | undefined
@@ -56,7 +58,7 @@ function repoRead(root: string, rel: string): string | undefined {
 }
 // opened without O_TRUNC, then emptied only once it's still the file checked in a folder of its own (.laki swapped for a
 // link meanwhile: refused, nothing emptied). ponytail: a swap there and back between that check and the write
-function repoWrite(root: string, rel: string, text: string) {
+export function repoWrite(root: string, rel: string, text: string) {
   if (!repoFile(root, rel)) throw new Error(LINKED(rel))
   mkdirSync(join(root, dirname(rel)), { recursive: true })
   const f = repoFile(root, rel)

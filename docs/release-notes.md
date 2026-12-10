@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Workflows: Simulate works out a case from the event, shows its path on the canvas and fades the blocks it skipped; events saved as fixtures in `.laki/workflows/fixtures`; Compare with… puts two runs side by side
 - The tab bar's loop rail: where a worktree is in Agent › Check › Review › Ship › PR, and a click to each stage (Customize toolbar hides it)
 - New session and Trim and fork take what you'd typed in the Reader's box (and its attached files) to the new tab
 - `laki mcp`: a long `laki_wait`, `laki_browser` or `laki_ask` tells the client it's still working (MCP progress), and laki_state's and laki_wait's answers come as structured data too
