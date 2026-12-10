@@ -7,7 +7,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { SHEET_CONTRAST, SHEET_PAGES, SHEET_PHONE, sheetSel } from '../shared/sheetPages.ts'
-import { rpc } from '../shared/conn.ts'
+import { dataDir, rpc } from '../shared/conn.ts'
 import { spawnSync } from 'node:child_process'
 import type { View } from '../shared/types.ts'
 import { moreWin, openLink, panelW, quickW, RENDERER, tellWith } from './index.ts'
@@ -166,6 +166,14 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
       await waitFor(() => hasText('.bots-page .seg button', 'Workspaces 1'), 'its Workspaces tab')
       await clickText('.bots-page .seg button', 'Workspaces')
     }, async () => (await hasText('.bot-work-row', 'bot-work')) && (await hasText('.bot-work-row', 'of 20'))],
+    // its Activity tab: what it did on its own (acts.jsonl, as the daemon's botActs.ts writes it), by day, the origin at the right
+    ['bots-acts', async () => {
+      const v = await rpc<View>('state')
+      const [b, w] = [v.bots![0], v.workspaces.find(x => x.name === 'bot-work')!]
+      mkdirSync(join(dataDir(), 'bots', b.id), { recursive: true })
+      writeFileSync(join(dataDir(), 'bots', b.id, 'acts.jsonl'), `${JSON.stringify({ at: Date.now(), kind: 'archive', ws: w.id, project: w.project, label: 'bot-work', origin: 'routine: Tidy' })}\n`)
+      await clickText('.bots-page .seg button', 'Activity')
+    }, async () => (await hasText('.bot-acts .bot-work-row', 'Archived bot-work')) && (await hasText('.bot-acts .bot-work-row', 'routine: Tidy'))],
     ['workflows', async () => {
       const v = await rpc<View>('state') // bots-work's bot and its workspace gone: the bots step starts from none
       for (const b of v.bots ?? []) await rpc('botRm', { id: b.id })

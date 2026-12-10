@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
-import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type BotAct, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
 import { hidden } from './phone.ts'
@@ -44,6 +44,7 @@ import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
 import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
+import { botAct } from './botActs.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
 const keyPath = join(dir, 'ai-key')
@@ -381,7 +382,7 @@ export function aiMayAlert(chat?: string) {
 
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
-type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number; origin?: string /* Bots' Activity: where a turn not the user's own came from */ } // hops: the hand-offs this turn came through (another bot's, an agent's, Telegram's below Control) // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -664,7 +665,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   }
   say(t, 'user', ask, images, p.laki)
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
-  Object.assign(t, { own: !from, said: from ? undefined : ask, relayed: false, rpc, hops: p.sender ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
+  Object.assign(t, { own: !from, origin: from && originOf(p, ask, from), said: from ? undefined : ask, relayed: false, rpc, hops: p.sender ? Math.max(1, Number(p.hops) || 1) : from && !p.laki ? 1 : 0 }) // an agent's ask, Telegram below Control: a hand-off too (only Laki's wake-ups and routines are a bot's own turn)
   t.asked = false
   t.signal = ctl.signal
   t.shots = undefined
@@ -1767,7 +1768,20 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   if (act && !act.label) throw none(act)
   // a bot's archive, on the user's own message or its own turn (no hand-off): done at once, Restore under it
   const b = botOf(t.id)
-  if (act?.kind === 'archive' && b && mayNow(t)) return archiveNow(t, act, left())
+  let others: string[] = [] // a bot's own turn: the workspaces it didn't start (its card says so; never ask refuses them)
+  if (act?.kind === 'archive' && b) {
+    const all = act.items ?? [{ id: act.id, label: act.label }]
+    const now = all.filter(i => mayNow(t, state.workspaces.find(w => w.id === i.id)))
+    others = all.filter(i => !now.includes(i)).map(i => i.id)
+    if (others.length && neverAsks(t)) {
+      for (const i of all) if (others.includes(i.id)) out.push(refuseMine(bare(i.label), 'not archived'))
+      if (!now.length) throw new Error(out.join('; '))
+      if (now.length > 1) act.items = now
+      else Object.assign(act, { id: now[0].id, label: now[0].label }), delete act.items
+      others = []
+    }
+    if (!others.length) return archiveNow(t, act, left())
+  }
   const on = act?.kind === 'widget' ? widgetWhat(act.id) : undefined // what it runs, in Laki's words, before the user picks
   if (on?.on) throw new Error(`${on.name} is on already`)
   if (act && on) act.hash = on.hash // its files as asked about: a Yes needs them still
@@ -1791,7 +1805,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
     changed(t)
     return { asked: open.ask.id, note: `Added to the question the user already has: one list of ${items.length}, a box each, one Yes. Next time give them all at once (ids).${left()} End your turn now, without more words.` }
   }
-  const text = act ? (on ? turnOn(act, on.text) : askText(act)) : String(p.text ?? '').trim().slice(0, 2000)
+  const text = act ? (on ? turnOn(act, on.text) : askText(act) + (others.length ? NOT_MINE : '')) : String(p.text ?? '').trim().slice(0, 2000)
   if (!text) throw new Error('a question')
   // each option with its look (an extension's chat: how it would show), the same option once
   const given = (Array.isArray(p.options) ? p.options : []).map((o, i) => [String(o).trim().slice(0, 200), lookOf(Array.isArray(p.looks) ? p.looks[i] : undefined)] as const).filter(([o], i, all) => o && all.findIndex(x => x[0] === o) === i).slice(0, 6)
@@ -1822,8 +1836,9 @@ const NEVER_Q = 'never ask is on: no questions. Decide yourself by your instruct
 const NEVER_DEL = "never ask is on, and a delete needs the user's Yes: it isn't done. Say in a line what you'd delete"
 const NEVER_YES = 'Never ask is on: no card for the user; Laki does it as soon as your turn ends. Go on, then say in one line what you did.'
 // a card Laki puts up itself (a merge, a ship, the user's words to an agent): its question and buttons, one open a chat
-function card(t: Thread, text: string, options: string[], act: AiAct) {
+function card(t: Thread, text: string, options: string[], act: AiAct, refuse?: string /* never ask's No: another's workspace (notMine) */) {
   const auto = neverAsks(t) && act.kind !== 'vault' // a secret is the user's to type, never ask or not
+  if (auto && refuse) throw new Error(refuse)
   if (auto && act.kind === 'relay') throw new Error("never ask is on, so no Send card: words go as the user's only from their own message. Message the agent as yourself (laki_send)")
   const shut = auto ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
@@ -1841,7 +1856,7 @@ async function archiveNow(t: Thread, act: AiAct, left: string) {
   for (const i of act.items ?? [{ id: act.id, label: act.label }]) {
     const name = /“(.*)”$/s.exec(i.label)?.[1] ?? i.label
     await archiveAct({ ...act, id: i.id }, t.rpc ?? aiHooks.local!).then(
-      () => (done.push(name), t.chat.push({ role: 'ai', text: `Archived ${name}.`, at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options: ['Restore'], act: { kind: 'restore', id: i.id, label: name } } })),
+      () => (done.push(name), botDid(t, { kind: 'archive', ws: i.id, label: name }), t.chat.push({ role: 'ai', text: `Archived ${name}.`, at: (t.at = Date.now()), ask: { id: randomBytes(6).toString('hex'), options: ['Restore'], act: { kind: 'restore', id: i.id, label: name } } })),
       e => no.push(`${name}: ${(e as Error).message}`),
     )
   }
@@ -1926,6 +1941,7 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
       i.said = '…'
       changed(t)
       i.said = await doOne(act, i.id, i.text, rpc, v).then(() => done, e => `not ${done}: ${(e as Error).message}`)
+      if (auto && act.kind === 'archive' && i.said === done) botDid(t, { kind: 'archive', ws: i.id, label: bare(i.label), auto: true })
     }
     const ok = ticked.filter(i => i.said === done)
     const no = ticked.filter(i => i.said !== done)
@@ -1968,6 +1984,9 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
   }
   if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc, p.auto)
   if (act.kind === 'vault' && Number(p.n) === 0 && !vaultSaved(act.id, act.label, m.at)) throw new Error("type it on the card in Laki's window (or the bot's Settings › Vault): only there does it go to the vault")
+  // never ask's Yes as the turn ends: only a workspace the bot started (card() refuses another's; this holds it at the act)
+  const target = act.kind === 'relay' ? undefined : state.workspaces.find(w => w.id === act.id)
+  if (p.auto && ['merge', 'automerge', 'ship', 'archive'].includes(act.kind) && notMine(t, target)) throw new Error(refuseMine(act.label, 'not done'))
   m.ask.picked = pick
   if (!p.auto) say(t, 'user', pick)
   const on = act.kind === 'widget'
@@ -1997,6 +2016,7 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
       const r = JSON.parse(act.text ?? '{}') as { rm?: string } & Record<string, unknown>
       if (r.rm) await rpc('scheduleRm', { id: r.rm })
       else await rpc('scheduleSet', { ...r, askBot: act.id })
+      if (p.auto) botDid(t, { kind: 'routine', label: `${r.rm ? 'Removed' : 'Saved'} ${bare(act.label)}`, auto: true })
       say(t, 'ai', `${r.rm ? 'Removed' : 'Saved'} the routine ${act.label}.`)
       return { done: true }
     }
@@ -2006,11 +2026,12 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
     }
     if (act.kind === 'file') {
       await rpc('botFileAct', { id: act.id, ...JSON.parse(act.text ?? '{}') })
+      if (p.auto) botDid(t, { kind: 'file', label: bare(act.label), auto: true })
       say(t, 'ai', `Done: ${act.label}.`)
       return { done: true }
     }
     if (act.kind === 'merge' || act.kind === 'automerge' || act.kind === 'ship' || act.kind === 'relay') {
-      say(t, 'ai', await lakiDoes(act, rpc))
+      say(t, 'ai', await lakiDoes(act, rpc, p.auto ? { t, auto: true } : undefined))
       return { done: true }
     }
     if (act.kind === 'run') {
@@ -2025,6 +2046,7 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
     }
     if (act.kind === 'archive') {
       await archiveAct(act, rpc)
+      if (p.auto) botDid(t, { kind: 'archive', ws: act.id, label: bare(act.label), auto: true })
       say(t, 'ai', `Archived ${act.label}: Archived in the sidebar brings it back.`)
       return { archived: true }
     }
@@ -2190,7 +2212,25 @@ async function archiveAct(a: AiAct, rpc: Rpc) {
 // keep every check of theirs (the project's Pull requests, the user's gates, the head the scan saw, a secret), on the
 // turn's own rpc (the window's, Telegram's at its level)
 const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${pr.title ? ` “${pr.title.length > 80 ? `${pr.title.slice(0, 79)}…` : pr.title}”` : ''}`
-const mayNow = (t: Thread) => !!t.own || (!!botOf(t.id) && !t.hops) // a bot's own turn too (a routine, a check-in); another bot's ask: the user's Yes still (never ask: at once, its card's)
+// a bot's own turn (a routine, a check-in, a wake-up: no hand-off) acts at once only on a workspace it started (ws.fromBot,
+// unfollowed or stopped too): another's waits for the user's Yes, its card saying so; never ask refuses it (notMine)
+const mine = (t: Thread, ws?: { fromBot?: { id: string } }) => (b => !!b && ws?.fromBot?.id === b.id)(botOf(t.id))
+const mayNow = (t: Thread, ws?: { fromBot?: { id: string } }) => !!t.own || (!t.hops && mine(t, ws))
+const notMine = (t: Thread, ws?: { fromBot?: { id: string } }) => !t.own && !!botOf(t.id) && !mine(t, ws)
+const NOT_MINE = " It isn't a workspace I started."
+// Bots' Activity (botActs.ts): what a bot did on a turn not the user's own message, where that turn came from
+const originOf = (p: { sender?: { name: string }; origin?: string; laki?: boolean }, ask: string, from: string) =>
+  p.sender ? `another bot: ${p.sender.name}` : p.origin === 'a routine' ? `routine: ${/^\[Routine: ([^\]\n]*)\]/.exec(ask)?.[1] ?? '?'}` : p.laki ? (/^- Your check-in:/m.test(ask) ? 'check-in' : 'wake-up') : from.startsWith('Telegram') ? 'Telegram' : from
+const bare = (label: string) => /“(.*)”$/s.exec(label)?.[1] ?? label // a card's label, its name alone
+type Did = { kind: BotAct['kind']; ws?: string; label: string; auto?: boolean }
+function botDid(t: Thread, a: Did) {
+  const b = botOf(t.id)
+  if (!b || t.own) return
+  const ws = a.ws ? state.workspaces.find(w => w.id === a.ws) : undefined
+  botAct(b.id, { kind: a.kind, ...(ws && { ws: ws.id, project: ws.project }), label: a.label, origin: t.origin ?? 'Laki', ...(a.auto && { auto: true as const }) })
+}
+export const aiBotDid = (chat: string, a: Did) => botDid(thread(chat), a) // botWork's botMessage, main.ts' send
+const refuseMine = (what: string, not: string) => `${what} is not my workspace's and never ask is on: ${not}. Say so in a line`
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
 export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
 export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
@@ -2205,17 +2245,20 @@ export async function aiMerge(p: { ws?: string; method?: string; chat?: string }
   const red = pr.checks === 'fail' || pr.checks === 'cancelled'
   if ((red || pr.checks === 'pending') && tgRpcs.has(turnRpc(t))) throw new Error(`${a.label}'s checks ${red ? 'failed' : 'are running'}: from Telegram only a green PR merges`)
   if (red && neverAsks(t)) throw new Error(`${a.label}'s checks are failing and never ask is on: not merged. Say so in a line`)
-  if (red) return card(t, `${a.label}'s checks are failing: merge anyway?`, ['Yes, merge anyway', "No, don't"], a)
-  if (pr.checks === 'pending') return card(t, `${a.label}'s checks are running: merge when they pass?`, ['Yes, when they pass', "No, don't"], { ...a, kind: 'automerge' })
-  if (!mayNow(t)) return card(t, `Merge ${a.label}${method ? ` (${method})` : ''}? ${pr.checks === 'pass' ? 'Its checks passed.' : 'It has no checks.'}`, ['Yes, merge it', "No, don't"], a)
-  return { done: await lakiDoes(a, turnRpc(t)), note: 'Say it in one line.' }
+  const other = notMine(t, ws) ? NOT_MINE : ''
+  const no = other ? refuseMine(`PR #${pr.number}`, 'not merged') : undefined
+  if (red) return card(t, `${a.label}'s checks are failing: merge anyway?${other}`, ['Yes, merge anyway', "No, don't"], a)
+  if (pr.checks === 'pending') return card(t, `${a.label}'s checks are running: merge when they pass?${other}`, ['Yes, when they pass', "No, don't"], { ...a, kind: 'automerge' }, no)
+  if (!mayNow(t, ws)) return card(t, `Merge ${a.label}${method ? ` (${method})` : ''}? ${pr.checks === 'pass' ? 'Its checks passed.' : 'It has no checks.'}${other}`, ['Yes, merge it', "No, don't"], a, no)
+  return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
 }
 export async function aiShip(p: { ws?: string; message?: string; chat?: string }) {
   const t = asking(p.chat)
   const ws = findWs(String(p.ws ?? ''))
   const a: AiAct = { kind: 'ship', id: ws.id, label: ws.name || ws.id, text: String(p.message ?? '').trim().slice(0, 2000) || ws.name || ws.id }
-  if (!mayNow(t)) return card(t, `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?`, ['Yes, ship it', "No, don't"], a)
-  return { done: await lakiDoes(a, turnRpc(t)), note: 'Say it in one line.' }
+  const other = notMine(t, ws)
+  if (!mayNow(t, ws)) return card(t, `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?${other ? NOT_MINE : ''}`, ['Yes, ship it', "No, don't"], a, other ? refuseMine(a.label, 'not shipped') : undefined)
+  return { done: await lakiDoes(a, turnRpc(t), { t }), note: 'Say it in one line.' }
 }
 // the user's own words from this turn, verbatim, into an agent's prompt (user: true; the model's text never goes), once a
 // message, to a workspace the bot started or one their message names; card: the text shown, sent as theirs on Send (laki_relay)
@@ -2249,7 +2292,13 @@ export function aiAllow(p: { bot?: string; never?: boolean }) {
   viewChanged()
   return { never: !!b.never, note: `Never ask ${b.never ? 'on' : 'off'}: its Settings › General shows it (the user turns it ${b.never ? 'off' : 'on'} there).` }
 }
-async function lakiDoes(a: AiAct, rpc: Rpc): Promise<string> {
+// by: its turn, when the bot did it (aiMerge, aiShip; never ask's Yes): Bots' Activity logs it, the user's own word not
+async function lakiDoes(a: AiAct, rpc: Rpc, by?: { t: Thread; auto?: boolean }): Promise<string> {
+  const r = await lakiDo(a, rpc)
+  if (by) botDid(by.t, { kind: a.kind === 'automerge' ? 'merge' : (a.kind as BotAct['kind']), ws: a.kind === 'relay' ? state.tabs.find(x => x.id === a.id)?.workspace : a.id, label: a.kind === 'automerge' ? `${a.label} (when green)` : a.label, auto: by.auto })
+  return r
+}
+async function lakiDo(a: AiAct, rpc: Rpc): Promise<string> {
   const held = (r: unknown) => (r as { held?: GateHeld[] })?.held?.length ? new Error(`held: ${(r as { held: GateHeld[] }).held.map(h => `${h.name}: ${h.why}`).join('; ')}`) : undefined
   if (a.kind === 'merge') {
     const no = held(await rpc('prAct', { ws: a.id, act: 'merge', ...(a.text && { method: a.text }) }))

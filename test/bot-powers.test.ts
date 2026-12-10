@@ -368,3 +368,110 @@ test("bot pages: its own specs from its chat, the Specs page off; nobody else's"
   await assert.rejects(rig.rpc('planList', {}), /Specs & Brainstorms are off/, "a project's still need the Specs page")
   assert.ok((await rig.rpc('botArtifacts', { id: a.id })).some((x: any) => x.name === join('docs', 'specs', made.slug, 'README.md')))
 })
+
+// Its own work only: on its own turn (a wake-up, a routine, a check-in) a bot merges, ships and archives at once only a
+// workspace it started; another's (the same project) is a card that says so and waits for the user's Yes; the user's
+// own message names any; never ask refuses another's with a line it can say
+test("bot powers: on its own turn only the workspaces it started act at once; another's is a card; never ask refuses it", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('projectSet', { id: p.id, config: { pr: { land: true } } })
+  const bot = await rig.rpc('botAdd', { name: 'Maintainer', projects: [p.id] })
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id })
+  const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'docs' })
+  const tab = await until(() => rig.tab(mine.id), 'its agent')
+  const wsOf = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id)
+  const actsFile = join(rig.data, 'bots', bot.id, 'acts.jsonl')
+  mkdirSync(join(rig.data, 'bots', bot.id), { recursive: true })
+  writeFileSync(actsFile, Array.from({ length: 499 }, (_, i) => JSON.stringify({ at: i + 1, kind: 'send', label: `old ${i}`, origin: 'wake-up' })).join('\n') + '\n') // its Activity: the newest 500 kept
+  for (const [w, n] of [[mine, 17], [other, 58]] as const) writeFileSync(join(rig.env.FAKE_GH, `pr-${(await wsOf(w.id)).branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: n, title: `PR ${n}`, state: 'OPEN', url: `https://github.com/o/r/pull/${n}`, headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: check('SUCCESS') }))
+  for (const w of [mine, other]) await rig.rpc('prRefresh', { ws: w.id })
+  await until(async () => (await wsOf(mine.id)).pr?.checks === 'pass' && (await wsOf(other.id)).pr?.checks === 'pass', 'both green')
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat
+  const idle = () => until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn ended')
+  const merged = (n: number) => (readFileSync(rig.env.FAKE_LOG, 'utf8').match(new RegExp(`gh pr merge [^\\n]*/pull/${n}\\n`, 'g')) ?? []).length
+  const open = async () => (await chat()).filter((m: any) => m.ask && m.ask.picked === undefined)
+  const no = async () => {
+    const [c] = await open()
+    await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: c.ask.id, n: 1 })
+  }
+
+  // a wake-up (its agent's turn ended): its own PR merged at once, the other's a card that says so, nothing merged
+  or.answers.push(calls(['laki_pr_merge', { ws: mine.id }], ['laki_pr_merge', { ws: other.id }]))
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'Merge PR #58 too.' } })
+  await until(async () => (await open()).length === 1, 'the card')
+  await idle()
+  await rig.rpc('botFollow', { id: bot.id, ws: mine.id, on: false }) // each turn here is the test's
+  assert.equal(merged(17), 1, 'its own: at once')
+  assert.equal((await open())[0].text, 'Merge PR #58 “PR 58”? Its checks passed. It isn\'t a workspace I started.')
+  assert.equal(merged(58), 0)
+  await no()
+
+  // a routine: its own shipped at once (no card), the other's a card
+  const s = await rig.rpc('scheduleSet', { askBot: bot.id, prompt: 'ship them', when: 'every day at 9am', name: 'Shipper' })
+  or.answers.push(call('laki_ship', { ws: mine.id, message: 'Bump' }), call('laki_ship', { ws: other.id, message: 'Docs' }))
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await open()).length === 1, 'the card')
+  await idle()
+  assert.match((await open())[0].text, /^Ship docs \(commit, push, open its PR\) as “Docs”\? It isn't a workspace I started\.$/)
+  assert.ok(!(await chat()).some((m: any) => m.ask?.act?.kind === 'ship' && m.ask.act.id === mine.id), 'its own: no card')
+  await no()
+
+  // a check-in: its own archived at once (Restore under it), the other's a card
+  const w = await rig.rpc('botWake', { in: '2h', note: 'tidy up', bot: bot.id })
+  or.answers.push(call('laki_archive', { id: mine.id }), call('laki_archive', { id: other.id }))
+  await rig.rpc('scheduleTick', { now: Date.parse(w.at) + 1000 })
+  await until(async () => (await open()).some((m: any) => m.ask.act?.kind === 'archive'), 'the card')
+  await idle()
+  assert.equal((await wsOf(mine.id)).archived, true, 'its own: at once')
+  assert.ok(!(await wsOf(other.id)).archived)
+  assert.match((await open()).find((m: any) => m.ask.act?.kind === 'archive').text, /It isn't a workspace I started\.$/)
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: (await chat()).findLast((m: any) => m.ask?.act?.kind === 'restore').ask.id, n: 0 })
+  await no()
+
+  // the user's own message: the other's PR merged at once, as before
+  or.answers.push(call('laki_pr_merge', { ws: other.id }), reply({ content: 'Merged PR #58.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'merge docs' })
+  assert.equal(merged(58), 1)
+  assert.equal((await open()).length, 0)
+
+  // never ask: another's merge, ship and archive refused from a routine (nothing done, no card), its own done
+  or.answers.push(call('laki_bot_allow', { never: true }), reply({ content: 'On.' }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'never ask me' })
+  await rig.rpc('scheduleSet', { id: s.id, prompt: 'all of it' })
+  or.answers.push(calls(['laki_pr_merge', { ws: other.id }], ['laki_ship', { ws: other.id, message: 'Docs' }], ['laki_archive', { id: other.id }], ['laki_pr_merge', { ws: mine.id }], ['laki_bot_routine', { op: 'add', name: 'PRs', prompt: 'look at the PRs', when: 'every day at 10am' }]), reply({ content: 'Left docs alone.' }))
+  await rig.rpc('scheduleRun', { id: s.id })
+  await until(async () => (await chat()).some((m: any) => m.text === 'Left docs alone.'), 'its turn')
+  await idle()
+  const results = or.hits.at(-1)!.body.messages.filter((m: any) => m.role === 'tool').map(text).join('\n')
+  assert.match(results, /PR #58 is not my workspace's and never ask is on: not merged/)
+  assert.match(results, /docs is not my workspace's and never ask is on: not shipped/)
+  assert.match(results, /docs is not my workspace's and never ask is on: not archived/)
+  assert.equal(merged(58), 1, 'not again')
+  assert.equal(merged(17), 2, 'its own: merged')
+  assert.ok(!(await wsOf(other.id)).archived)
+  assert.equal((await open()).length, 0, 'no card')
+
+  // its Activity: what it did on its own, newest first, where each turn came from; the user's own word not in it; a
+  // never ask Yes marked; the newest 500 kept; the window's alone
+  await until(async () => (await rig.rpc('state')).schedules.some((x: any) => x.name === 'PRs'), 'the routine saved as its turn ended')
+  const { acts, more } = await rig.rpc('botActs', { id: bot.id })
+  assert.deepEqual(acts.slice(0, 4).map((a: any) => [a.kind, a.label, a.origin, !!a.auto]), [
+    ['routine', 'Saved PRs', 'routine: Shipper', true],
+    ['merge', 'PR #17 “PR 17”', 'routine: Shipper', false],
+    ['archive', 'deps', 'check-in', false],
+    ['merge', 'PR #17 “PR 17”', 'wake-up', false], // its ship failed (nothing to push here): not done, not in it
+  ])
+  assert.equal(acts[1].ws, mine.id)
+  assert.equal(acts[4].label, 'old 498', 'the user\'s merge of docs: not in it')
+  assert.equal(acts.length, 100)
+  assert.equal(more, true)
+  assert.equal(readFileSync(actsFile, 'utf8').trim().split('\n').length, 500)
+  assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === bot.id).actsToday, 4)
+  await assert.rejects(rig.rpc('botActs', { id: bot.id, from: { ws: mine.id, tab: tab.id } }), /a bot's activity/)
+})

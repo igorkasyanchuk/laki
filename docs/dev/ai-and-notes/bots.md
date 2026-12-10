@@ -166,13 +166,27 @@ later Done lines and routines' results stay in the app.
 
 **At the user's own word** (3.8, `ai.ts`): each turn's prompt says whose it is ("[This message is the user's own.]" or
 "[This is not the user's message: it is from <origin>.]": Laki, a routine, another bot, Telegram below Control). On the
-user's own turn, or a bot's own (a routine, a check-in) with no hand-off, `laki_pr_merge`
+user's own turn, or a bot's own (a routine, a check-in, a wake-up) with no hand-off on a workspace it started
+(`mayNow(t, ws)`: `ws.fromBot` is this bot, unfollowed or stopped too), `laki_pr_merge`
 (`aiMerge`, `prAct`'s merge), `laki_ship` (`aiShip`) and a bot's archive act at once (the archive with a Restore card);
-otherwise one card (`card()`, `AI_LAKI_ACTS`), done at the Yes. `Bot.never` (Never ask me; `laki_bot_allow`, on only from the user's own message): `laki_ask` refused (`NEVER_Q`), a delete refused, a failing PR not merged, a relay card refused; every other card, and a question with an act, is pushed and kept in `t.autoYes`, then answered Yes (`aiAnswer`'s `auto`: no user line) once the turn ends, not after a Stop; a vault card still waits. From Telegram only a green PR merges. `laki_relay`
+otherwise one card (`card()`, `AI_LAKI_ACTS`), done at the Yes; on a bot's own turn another's workspace's card ends
+"It isn't a workspace I started." (`notMine`), and Never ask refuses it (`card()`'s `refuse`, `refuseMine`: "PR #58 is
+not my workspace's and never ask is on: not merged"), held again at the act (`aiAnswer`'s `auto`). `Bot.never` (Never ask me; `laki_bot_allow`, on only from the user's own message): `laki_ask` refused (`NEVER_Q`), a delete refused, a failing PR not merged, a relay card refused; every other card, and a question with an act, is pushed and kept in `t.autoYes`, then answered Yes (`aiAnswer`'s `auto`: no user line) once the turn ends, not after a Stop; a vault card still waits. From Telegram only a green PR merges. `laki_relay`
 (`aiRelay`) types the user's own words of this turn, verbatim and once, into an agent's tab; from anything else, a Send
 card. One open question a chat (`oneQuestion`): the same again draws "already asked", another is refused; the turn's
 text after a question isn't shown; a typed yes or no answers it (`typedPick`), any other message closes it as answered
 in words. A bot's "Nothing new" draws no line.
+
+**Activity** (`botActs.ts`): what a bot did on a turn that wasn't the user's own message, one JSON line each in
+`<data>/bots/<id>/acts.jsonl` (0600, the newest 500, trimmed on write; to the Trash with the bot): `BotAct` (kind: merge,
+ship, archive, relay, send, message, routine, file; its workspace and project; a label of 120 characters, secrets
+masked; origin: wake-up, check-in, `routine: <name>`, `another bot: <name>`, Telegram, from the turn's `Thread.origin`;
+`auto`: Never ask's Yes). Written by `ai.ts` `botDid` (skipped on `t.own`): `lakiDoes`' `by` (`aiMerge`, `aiShip`,
+never ask's Yes), `archiveNow`, `aiAnswer`'s and `answerMany`'s auto Yes (archive, routine, file), `botMessage`
+(`aiBotDid`), main.ts' `call` for a bot's `send`. `botActs` (the window's, read; a phone at the AI page's level):
+newest first, 100 a page (`before`), Recording mode drops a private project's rows; `BotView.actsToday` (since local
+midnight, in memory, the file read once a bot): the list's "n on its own today". The Activity tab (`Bots.tsx`
+`BotActivity`): by day, a click opens the workspace or a merge's PR, an archive's Restore while it's archived.
 
 **Costs** (Part 4): `AiCall.bot` (a bot chat's asks; `plan` a CLI's: no dollars, Usage's "on your plan") and the usage
 ledger's `bot` (`meters.ts` `botMark`: a chat of a workspace a bot started, set as a Laki tab claims it, kept after the

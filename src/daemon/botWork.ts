@@ -11,13 +11,14 @@ import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import { type Bot, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
-import { aiCard, aiPermission, aiTurn } from './ai.ts'
+import { aiBotDid, aiCard, aiPermission, aiTurn } from './ai.ts'
 import { execGroup } from './resources.ts'
 import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
-import { botBox, botChat, botDir, botMay, botReport, botRun, findBot } from './bots.ts'
+import { botBox, botChat, botDir, botMade, botMay, botReport, botRun, findBot } from './bots.ts'
+import { botActs } from './botActs.ts'
 import { changed, checks, findWs, prOf, rtOf, save, state } from './core.ts'
 import { keepIn } from './pasted.ts'
 
@@ -131,6 +132,7 @@ export async function botMessage(o: { bot?: string; to?: string; text?: string; 
   save()
   const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
   const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: turn.hops + 1, files })
+  aiBotDid(botChat(from.id), { kind: 'message', label: to.name })
   const later = () =>
     p.then(
       r => botReport(from.id, `From ${to.name}:`, r.text?.trim() || '(no answer)'),
@@ -385,4 +387,11 @@ export async function botShell(o: { bot?: string; cmd?: string; cwd?: string }) 
 }
 
 // main.ts' api: these methods as they are (GATES has each one's row)
-export const botWorkApi = { botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm }
+// main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
+export function botCalled(bot: string, method: string, params: { target?: unknown } | undefined, r: unknown) {
+  if (method === 'wsNew' || method === 'wsFan') for (const w of [r].flat() as { id?: string }[]) botMade(w, bot)
+  if (method !== 'send') return
+  const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === params?.target)?.workspace ?? params?.target))
+  aiBotDid(botChat(bot), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
+}
+export const botWorkApi = { botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm }

@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList; Settings) and ⋯ (Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type AiMsg, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
+import { type AiMsg, type BotAct, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
@@ -36,8 +36,8 @@ export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'>; 
 
 // a row's status mark, as a workspace row's (Glyph): working, asks you, failed, news since you looked, else idle
 const markOf = (b: BotView) => (b.state === 'working' ? 'running' : b.state === 'asks' ? 'waiting' : b.failed ? 'exited' : b.unread ? 'done' : 'idle')
-type Tab = 'chat' | 'tasks' | 'routines' | 'work' | 'arts' | 'memory' | 'settings'
-const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['routines', 'Routines'], ['work', 'Workspaces'], ['arts', 'Artifacts'], ['memory', 'Memory'], ['settings', 'Settings']]
+type Tab = 'chat' | 'tasks' | 'routines' | 'work' | 'acts' | 'arts' | 'memory' | 'settings'
+const TABS: [Tab, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['routines', 'Routines'], ['work', 'Workspaces'], ['acts', 'Activity'], ['arts', 'Artifacts'], ['memory', 'Memory'], ['settings', 'Settings']]
 // a row's time, as short as a sidebar row's: today's clock, else the day
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
 
@@ -87,6 +87,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
       </span>
       <span className="bot-end">
         {x.at && <span className="muted small">{short(x.at)}</span>}
+        {!!x.actsToday && <span className="bot-chip muted small">{x.actsToday} on its own today</span>}
         {x.unread && <span className="bot-dot" role="img" aria-label="unread" />}
       </span>
     </button>
@@ -162,6 +163,8 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
                 <BotArtifacts key={b.id} b={b} />
               ) : tab === 'work' ? (
                 <BotWork key={b.id} b={b} view={view} />
+              ) : tab === 'acts' ? (
+                <BotActivity key={b.id} b={b} view={view} />
               ) : tab === 'memory' ? (
                 <div className="ai-thread" key={b.id}>
                   <div className="ai-col bot-mem-tab">
@@ -219,6 +222,63 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
               })}
           </section>
         ))}
+      {err && <div className="ai-err">{err}</div>}
+    </div>
+  )
+}
+
+// Activity: what it did on its own (a wake-up, a check-in, a routine, another bot, Telegram; never your own word: the
+// chat has those), by day, newest first (botActs); a click opens the workspace, a merge's its PR; an archive's Restore
+// while the workspace is still archived
+const DID: Record<BotAct['kind'], string> = { merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:' }
+function BotActivity({ b, view }: { b: BotView; view: View }) {
+  const [acts, setActs] = useState<BotAct[]>()
+  const [more, setMore] = useState(false)
+  const [err, setErr] = useState('')
+  const load = (before?: number) =>
+    api.call<{ acts: BotAct[]; more: boolean }>('botActs', { id: b.id, ...(before && { before }) }).then(r => (setActs(a => (before ? [...(a ?? []), ...r.acts] : r.acts)), setMore(r.more)), fail(setErr))
+  useEffect(() => void load(), [b.id, b.actsToday])
+  if (!acts) return err ? <div className="ai-err">{err}</div> : null
+  if (!acts.length) return <p className="muted bot-work-none">Nothing done on its own yet.</p>
+  const day = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? 'Today' : new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))
+  const days = [...new Set(acts.map(a => day(a.at)))]
+  const restore = (id: string) => (setErr(''), api.call('wsRestore', { id }).catch(fail(setErr)))
+  return (
+    <div className="bot-work bot-acts">
+      {days.map(d => (
+        <section key={d} aria-label={d}>
+          <h4 className="muted small">{d}</h4>
+          {acts
+            .filter(a => day(a.at) === d)
+            .map(a => {
+              const w = view.workspaces.find(x => x.id === a.ws)
+              const pr = a.kind === 'merge' ? w?.pr?.url : undefined
+              return (
+                <div key={`${a.at}-${a.kind}-${a.label}`} className="bot-work-row">
+                  <button className="bot-work-open" disabled={!w} onClick={() => openExternal(pr ?? wsLink(a.ws!))}>
+                    <span className="muted small">{clock(a.at)}</span>
+                    <span>
+                      {DID[a.kind]} <b>{a.label}</b>
+                      {a.auto && <span className="muted small"> (never ask)</span>}
+                    </span>
+                    <span className="grow" />
+                    <span className="muted small">{a.origin}</span>
+                  </button>
+                  {a.kind === 'archive' && w?.archived && (
+                    <button className="small" onClick={() => void restore(w.id)}>
+                      Restore
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+        </section>
+      ))}
+      {more && (
+        <button className="small" onClick={() => void load(acts.at(-1)!.at)}>
+          Show more
+        </button>
+      )}
       {err && <div className="ai-err">{err}</div>}
     </div>
   )

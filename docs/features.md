@@ -82,7 +82,7 @@ $5`). *History…* shows what putting a version back would change, its commands,
   with its own About, Instructions, model or profile, memory and spend a day; a list like the workspaces' (groups,
   pins to the top and the rail). The rail's Bots: a chat each; its questions show in Needs you. A bot keeps its own
   task list and check-ins, routines (at your Yes), artifacts and pages (specs and brainstorms of its own), folders you
-  give it (Read, or Read & write), messages other bots, ships, merges a green PR and archives on its own (Never ask me: no questions at all), and at Ask me
+  give it (Read, or Read & write), messages other bots, ships, merges a green PR and archives on its own (only the workspaces it started; its Activity tab lists what it did; Never ask me: no questions at all), and at Ask me
   or Full works itself in Laki's sandbox (its work folder; your projects read only). From Telegram: *Name: task*, `/bots`. Usage
   and its Limits show what each costs (its asks and its workspaces'), its Spend a day counts both, and its vault keeps
   tokens no AI sees, filled in only in requests Laki makes to the sites you list. `laki bot`.

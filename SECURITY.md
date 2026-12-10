@@ -197,7 +197,11 @@ a bot (no agent, trusted client or Telegram; from a phone at the AI page's level
 reached; codex exec reports no cost, so it isn't counted there. The CLI backends run in its own folder
 (`<data>/bots/<id>`, 0700), not a project's. Unasked, it acts only when something happens in a workspace it
 started (a turn's end, an ask, a Done check, its PR): one turn with Laki AI's tools and rights, the agent's words given
-to it fenced and marked as data; at most 20 a workspace, within its spend a day; Stop or off ends them.
+to it fenced and marked as data; at most 20 a workspace, within its spend a day; Stop or off ends them. On such a turn
+(a wake-up, a routine, a check-in) it merges, ships and archives at once only a workspace it started: another one, even
+in the same project, is a card that says so and waits for your Yes, and with *Never ask me* it is refused, so text an
+agent wrote can't lead it to merge or ship someone else's work. Your own message to it names any. What it did on its
+own is listed in its *Activity* tab (`<data>/bots/<id>/acts.jsonl`, 0600, the newest 500; yours alone to read).
 
 ### Auto-answer rules
 

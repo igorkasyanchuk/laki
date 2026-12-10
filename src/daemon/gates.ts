@@ -111,6 +111,7 @@ export const GATES: Record<string, Gate> = {
   botArtifact: { who: 'from', agent: { no: "a bot's artifacts (its own tool)" }, remote: 'answer' },
   botArtifactRm: { who: 'from', agent: { no: "delete a bot's artifact" }, remote: 'full' },
   botArtifacts: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
+  botActs: { who: 'from', agent: { no: "a bot's activity" }, remote: 'answer', read: true },
   botCost: { who: 'from', agent: { no: "a bot's costs" }, remote: 'answer', read: true },
   botArtifactRead: { who: 'from', agent: { no: "a bot's artifacts" }, remote: 'answer', read: true },
   botFileAct: { who: 'from', agent: { no: "delete or move a file in a bot's folder (the user's Yes)" }, remote: 'full' },

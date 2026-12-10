@@ -2028,7 +2028,7 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
       const cid = (method === 'send' || method === 'answer' || method === 'wsNew') && typeof params?.cid === 'string' && params.cid ? params.cid.slice(0, 64) : undefined
       ran = true
       r = cid ? await once(c, cid, async () => h(params ?? {}, c)) : await h(params ?? {}, c)
-      if (bot && (method === 'wsNew' || method === 'wsFan')) for (const w of [r].flat() as { id?: string }[]) botsMod.botMade(w, bot)
+      if (bot) botWork.botCalled(bot, method, params, r) // what it started is its own; a send goes in its Activity
     } finally {
       running.splice(running.lastIndexOf(method), 1)
       left?.()

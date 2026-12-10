@@ -1,0 +1,68 @@
+// A bot's Activity (Bots' Activity tab): what it did on a turn that was not the user's own message (a wake-up, a
+// check-in, a routine, another bot's ask, Telegram below Control), one line each in <data>/bots/<id>/acts.jsonl (0600,
+// the newest ACTS_MAX kept), newest first. The user's own word isn't logged: the chat has it. ai.ts botDid writes,
+// botsView's actsToday counts (from memory, the file read once a bot); the folder goes to the Trash with the bot
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import type { BotAct } from '../shared/types.ts'
+import { maskSecrets } from '../shared/secrets.ts'
+import { writeAtomic } from '../shared/conn.ts'
+import { changed, log, state } from './core.ts'
+import { dir } from './dir.ts'
+import { hidden } from './phone.ts'
+
+const ACTS_MAX = 500
+const PAGE = 100
+const fileOf = (id: string) => join(dir, 'bots', id, 'acts.jsonl')
+const dayOf = (t: number) => new Date(t).toDateString()
+const today = new Map<string, { day: string; n: number }>() // bot id → its acts since local midnight
+
+function read(id: string): BotAct[] {
+  let text = ''
+  try {
+    text = readFileSync(fileOf(id), 'utf8')
+  } catch {
+    return []
+  }
+  return text.split('\n').flatMap(l => {
+    try {
+      return l ? [JSON.parse(l) as BotAct] : []
+    } catch {
+      return [] // a torn line (a crash mid-write): skipped
+    }
+  })
+}
+function count(id: string) {
+  const day = dayOf(Date.now())
+  const c = today.get(id)
+  if (c?.day === day) return c
+  const n = c ? 0 : read(id).filter(a => dayOf(a.at) === day).length // the file once; a new day: from 0
+  return (today.set(id, { day, n }), today.get(id)!)
+}
+export const actsToday = (id: string) => count(id).n
+
+export function botAct(id: string, a: Omit<BotAct, 'at'>) {
+  const row: BotAct = { at: Date.now(), ...a, label: maskSecrets(a.label.replace(/\s+/g, ' ').trim()).slice(0, 120) }
+  const f = fileOf(id)
+  try {
+    mkdirSync(dirname(f), { recursive: true, mode: 0o700 })
+    appendFileSync(f, `${JSON.stringify(row)}\n`, { mode: 0o600 })
+    const lines = readFileSync(f, 'utf8').split('\n').filter(Boolean)
+    if (lines.length > ACTS_MAX) writeAtomic(f, `${lines.slice(-ACTS_MAX).join('\n')}\n`) // ponytail: reads the file each act (500 lines), a count kept in memory if bots act often
+  } catch (e) {
+    log(`bot ${id}: its activity not written: ${(e as Error).message}`)
+  }
+  count(id).n++
+  changed()
+}
+
+// the Activity tab's page: newest first, PAGE at most, before a time; Recording mode drops a private project's rows
+export function botActs(p: { id?: string; before?: number; limit?: number }) {
+  const b = state.bots?.find(x => x.id === p.id)
+  if (!b) throw new Error(`no bot ${String(p.id)}`)
+  const limit = Math.min(PAGE, Math.max(1, Math.floor(Number(p.limit)) || PAGE))
+  const before = Number(p.before) || Infinity
+  const veiled = (a: BotAct) => (ws => hidden(ws) || (!!state.settings?.recording && !!state.projects.find(x => x.id === (a.project ?? ws?.project))?.private))(state.workspaces.find(w => w.id === a.ws))
+  const acts = read(b.id).filter(a => a.at < before && !veiled(a)).reverse()
+  return { acts: acts.slice(0, limit), more: acts.length > limit }
+}

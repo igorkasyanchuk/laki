@@ -3,6 +3,11 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Bots: a bot's Activity tab lists what it did on its own (a routine, a check-in, a wake-up), by day, with Restore on an archive; the list says "3 on its own today"
+- Bots merge, ship and archive on their own only the workspaces they started; another one asks you first, and with Never ask me it is left alone
+
 ## 0.89.0 · Dec 10, 2026
 
 - Settings › Terminal › Predict typing on SSH tabs: on a slow link what you type shows at once, underlined, until the host echoes it (Auto: past 30 ms)
