@@ -1311,6 +1311,34 @@ test('wrapProfile: the worktree and its git folder writable, ~/.ssh unreadable, 
   assert.equal(ownBoxOn('opencode', '-s'), false) // it has none
 })
 
+// every secret of home in both profiles (a wrapped tab's, a shared MCP server's): a folder's (subpath) rule, a file's
+// (literal) one, for reads and for read-data; Share my skills never opens one, nor a folder that holds one
+test('wrapProfile and mcpProfile: every SECRET_HOME folder a subpath rule, every SECRET_FILES file a literal one; no skill in or around them', async () => {
+  const { wrapProfile, mcpProfile, SECRET_HOME, SECRET_FILES } = await import('../src/shared/wrap.ts')
+  for (const rel of ['.netrc', '.npmrc', '.pypirc', '.git-credentials', '.gem/credentials', '.cargo/credentials.toml', '.docker/config.json']) assert.ok(SECRET_FILES.includes(rel), rel)
+  for (const rel of ['.kube', '.config/gcloud', '.azure', '.terraform.d', '.config/op', 'Library/Cookies', 'Library/Application Support/Google/Chrome', 'Library/Application Support/Arc', 'Library/Application Support/BraveSoftware', 'Library/Application Support/Microsoft Edge', 'Library/Application Support/Firefox', 'Library/Containers/com.apple.Safari']) assert.ok(SECRET_HOME.includes(rel), rel)
+  const home = '/Users/me'
+  const wrap = wrapProfile({ agent: 'claude', worktree: '/Users/me/wt', home, tmp: [], data: '/Users/me/.laki', skills: ['/Users/me/.docker', '/Users/me/.kube/skills', '/Users/me/Library', '/Users/me/skills'] })
+  const mcp = mcpProfile({ home, data: '/Users/me/.laki' })
+  for (const [name, { text, params }] of [['wrapProfile', wrap], ['mcpProfile', mcp]] as const) {
+    const key = (path: string) => params.find(x => x.endsWith(`=${path}`))?.split('=')[0]
+    // each rule's block: from its "(deny …" line to the next rule's
+    const blocks = text.split(/\n(?=\((?:deny|allow) )/)
+    const inRule = (rule: string, rel: string, kind: string, k: string) => blocks.some(b => b.startsWith(`(deny ${rule}`) && b.includes(`(${kind} (param "${k}"))`))
+    for (const [rel, kind] of [...SECRET_HOME.map(r => [r, 'subpath']), ...SECRET_FILES.map(r => [r, 'literal'])]) {
+      const k = key(`${home}/${rel}`)
+      assert.ok(k, `${name}: ${rel} a parameter`)
+      assert.ok(inRule('file-read*', rel, kind, k), `${name}: ${rel} (${kind}) in file-read*`)
+      assert.ok(inRule('file-read-data', rel, kind, k), `${name}: ${rel} (${kind}) in file-read-data`)
+    }
+    assert.ok(!text.includes(home), `${name}: no path in the text`)
+  }
+  // Share my skills: none in a secret, none that holds one; another folder is
+  const allowed = wrap.text.slice(wrap.text.lastIndexOf('(allow file-read*'))
+  const shared = (p: string) => wrap.params.some(x => x.endsWith(`=${p}`) && allowed.includes(`(param "${x.split('=')[0]}")`))
+  assert.deepEqual(['/Users/me/.docker', '/Users/me/.kube/skills', '/Users/me/Library', '/Users/me/skills'].map(shared), [false, false, false, true])
+})
+
 // the profile as macOS's sandbox-exec runs it: the data folder's files unread (a trusted client's token, made after the
 // profile was), its worktree and hook files in it read and walked (realpath); a worktree that holds it reads it no more
 test('wrapProfile under the real sandbox-exec: the data folder hidden whole, what it works in read back', { skip: !existsSync('/usr/bin/sandbox-exec') }, async () => {
@@ -1321,7 +1349,8 @@ test('wrapProfile under the real sandbox-exec: the data folder hidden whole, wha
     const home = join(root, 'home')
     const data = join(home, '.laki')
     const wt = join(data, 'worktrees', 'ws')
-    for (const d of [join(data, 'clients'), wt, join(home, '.ssh')]) mkdirSync(d, { recursive: true })
+    for (const d of [join(data, 'clients'), wt, join(home, '.ssh'), join(home, '.docker'), join(home, '.kube'), join(home, 'Library/Application Support/Google/Chrome/Default')]) mkdirSync(d, { recursive: true })
+    for (const f of ['.npmrc', '.netrc', '.docker/config.json', '.kube/config', 'Library/Application Support/Google/Chrome/Default/Cookies']) writeFileSync(join(home, f), 'fake-secret')
     for (const [f, t] of [[join(data, 'clients', 'c.token'), 'tok'], [join(data, 'status.sh'), '{}'], [join(wt, 'a'), 'mine'], [join(home, '.ssh', 'id'), 'key'], [join(data, 'tool-gates'), '']]) writeFileSync(f, t)
     // a worktree in the data folder, then one that holds it all (a project at ~)
     for (const worktree of [wt, home]) {
@@ -1331,6 +1360,8 @@ test('wrapProfile under the real sandbox-exec: the data folder hidden whole, wha
       assert.equal(sh(`ls '${data}' >/dev/null`), 'NO', 'its names')
       assert.equal(sh(`cat '${join(data, 'status.sh')}'`), '{}', 'a file it reads')
       assert.equal(sh(`cat '${join(home, '.ssh', 'id')}'`), 'NO', '~/.ssh')
+      for (const f of ['.npmrc', '.netrc', '.docker/config.json', '.kube/config', 'Library/Application Support/Google/Chrome/Default/Cookies']) assert.equal(sh(`cat '${join(home, f)}'`), 'NO', `~/${f}`)
+      assert.equal(sh(`test -d '${join(home, '.docker')}' && echo yes`), 'yes', "a secret file's folder: there, the file alone shut")
       assert.equal(sh(`test -e '${join(data, 'tool-gates')}' && echo yes`), 'yes', "laki hook's stat")
       if (worktree !== wt) continue
       assert.equal(sh(`cat '${join(wt, 'a')}'`), 'mine', 'its worktree')

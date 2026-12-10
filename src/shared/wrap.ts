@@ -30,8 +30,20 @@ export const AGENT_WRITES: Record<Agent, string[]> = {
   opencode: ['.local/share/opencode', '.local/state/opencode', '.config/opencode', '.opencode'],
   pi: ['.pi'], // its sessions, settings and sign-ins: ~/.pi/agent (PI_CODING_AGENT_DIR)
 }
-// what no wrapped agent reads: keys and tokens, the Keychains, every other agent's config
-export const SECRET_HOME = ['.ssh', '.aws', '.gnupg', '.config/gh', 'Library/Keychains']
+// what no wrapped agent (nor a shared MCP server) reads: keys and tokens, the Keychains, clouds' and clusters' sign-ins,
+// browsers' cookies and profiles (each a folder: a subpath rule); every other agent's config (AGENT_WRITES)
+export const SECRET_HOME = [
+  '.ssh', '.aws', '.gnupg', '.config/gh', 'Library/Keychains',
+  '.kube', '.config/gcloud', '.azure', '.terraform.d', '.config/op',
+  'Library/Cookies', 'Library/Safari', 'Library/Containers/com.apple.Safari',
+  'Library/Application Support/Google/Chrome', 'Library/Application Support/Arc', 'Library/Application Support/BraveSoftware', 'Library/Application Support/Microsoft Edge', 'Library/Application Support/Firefox',
+]
+// …and these files (a literal rule each): registries' and git's passwords, docker's sign-ins. npm without ~/.npmrc uses
+// the public registry (a private one's config goes in the project's own .npmrc); a git credential store or a .netrc
+// isn't there for git push over https (its gh or ssh sign-in is the agent's own: SECURITY.md)
+export const SECRET_FILES = ['.netrc', '.npmrc', '.pypirc', '.git-credentials', '.gem/credentials', '.cargo/credentials.toml', '.docker/config.json']
+// a home path's rule: a file's literal (a secret file, an agent's .claude.json), else a folder's subpath
+const kindOf = (rel: string) => (SECRET_FILES.includes(rel) || rel === '.claude.json' ? 'literal' : 'subpath')
 
 // a wrapped profile's network (its net): all, or its listed hosts through Laki's proxy
 export const WRAP_NET: ('all' | 'list')[] = ['all', 'list']
@@ -66,17 +78,17 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
     return `(${kind} (param "${k}"))`
   }
   const h = (rel: string) => `${o.home.replace(/\/+$/, '')}/${rel}`
-  const own = AGENT_WRITES[o.agent].map(rel => ref(h(rel), /\.json$/.test(rel) ? 'literal' : 'subpath'))
+  const own = AGENT_WRITES[o.agent].map(rel => ref(h(rel), kindOf(rel)))
   const writes = [o.worktree, ...o.tmp, ...(o.write ?? [])].map(p => ref(p))
   const git = (o.gitDirs ?? []).map(p => ref(p))
   const others = (Object.keys(AGENT_WRITES) as Agent[]).filter(a => a !== o.agent).flatMap(a => AGENT_WRITES[a]).filter(rel => !AGENT_WRITES[o.agent].includes(rel))
-  const reads = [...SECRET_HOME.map(h), ...others.map(h)].map(p => ref(p, /\.json$/.test(p) ? 'literal' : 'subpath'))
+  const reads = [...SECRET_HOME, ...SECRET_FILES, ...others].map(rel => ref(h(rel), kindOf(rel)))
   const data = o.data ? ref(o.data) : undefined
   // only what's in it: a worktree that holds the data folder (a project at ~) doesn't read it all back
   const back = data ? [o.worktree, ...(o.gitDirs ?? []), ...(o.write ?? []), ...(o.allowRead ?? [])].filter(p => p.startsWith(`${o.data!.replace(/\/+$/, '')}/`)).map(p => ref(p)) : []
   const trim = (p: string) => p.replace(/\/+$/, '')
   const within = (p: string, d: string) => p === d || p.startsWith(`${d}/`)
-  const shut = [...SECRET_HOME.map(h), ...(o.data ? [o.data] : [])].map(trim)
+  const shut = [...SECRET_HOME.map(h), ...SECRET_FILES.map(h), ...(o.data ? [o.data] : [])].map(trim)
   const deny = [...shut, ...others.map(h)].map(trim)
   const skills = [...new Set((o.skills ?? []).map(trim))].filter(p => p.startsWith('/') && !p.includes('\0') && !shut.some(d => within(p, d)) && !deny.some(d => within(d, p))).map(p => ref(p))
   const text = [
@@ -102,7 +114,7 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
   return { text, params }
 }
 // #5: a shared MCP server's process (McpServer.sandbox; daemon/mcpShare.ts): one process every agent's calls go
-// through, so a wrapped agent's tab can't reach past its own sandbox by it. It reads none of SECRET_HOME (keys, tokens,
+// through, so a wrapped agent's tab can't reach past its own sandbox by it. It reads none of SECRET_HOME and SECRET_FILES (keys, tokens,
 // the Keychains), no other agent's settings and no file in Laki's data folder (its token, each tab's key; walked
 // through: file-read-data only, as wrapProfile's), nor reaches a unix socket there; it writes as it would (its caches).
 // Paths as -D parameters, realpathed by the caller
@@ -110,7 +122,7 @@ export function mcpProfile(o: { home: string; data: string; ptySock?: string }):
   const params: string[] = []
   const ref = (path: string, kind: 'subpath' | 'literal' | 'path-literal' = 'subpath') => (k => (params.push('-D', `${k}=${path}`), `(${kind} (param "${k}"))`))(`P${params.length / 2}`)
   const h = (rel: string) => `${o.home.replace(/\/+$/, '')}/${rel}`
-  const reads = [...SECRET_HOME, ...Object.values(AGENT_WRITES).flat()].map(rel => ref(h(rel), /\.json$/.test(rel) ? 'literal' : 'subpath'))
+  const reads = [...SECRET_HOME, ...SECRET_FILES, ...Object.values(AGENT_WRITES).flat()].map(rel => ref(h(rel), kindOf(rel)))
   const data = ref(o.data)
   const text = ['(version 1)', '(allow default)', `(deny file-read-data ${data})`, `(deny file-read*\n  ${reads.join('\n  ')})`, `(deny file-read-data\n  ${reads.join('\n  ')})`, `(deny network-outbound (remote unix-socket ${data}))`, ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []), ''].join('\n')
   return { text, params }
