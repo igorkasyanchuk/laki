@@ -67,6 +67,9 @@ export type AcpTurn = {
   onText?: (text: string) => void
   onTool?: (id: string, name: string, input: unknown) => void
   permission?: (tool: string, input: unknown) => Promise<boolean> // a tool not Laki's: the chat's ask
+  own?: 'ask' | 'full' // a bot at Ask me or Full (bots.ts botBox): its own tools on, asked or not
+  wrap?: (cmd: string, args: string[]) => { cmd: string; args: string[] } // its sandbox around the process
+  boxEnv?: Record<string, string> // its proxy, when its network is a list
 }
 export type AcpDone = { text: string; session: string; in: number; out: number; cached: number; model?: string }
 
@@ -76,18 +79,18 @@ export async function acpTurn(o: AcpTurn): Promise<AcpDone> {
   const env = { ...o.env }
   let args: string[]
   if (o.backend === 'grok') {
-    const f = o.file(`---\nname: laki-ai\ndescription: Laki AI\ntools: search_tool, use_tool\n---\n${o.system}\n`, 'md')
+    const f = o.file(`---\nname: laki-ai\ndescription: Laki AI\n${o.own ? '' : 'tools: search_tool, use_tool\n'}---\n${o.system}\n`, 'md') // Ask me, Full: its own tools too
     files.push(f)
     args = ['agent', '--agent-profile', f, '--no-leader', 'stdio']
   } else if (o.backend === 'opencode') {
     const f = o.file(o.system, 'md')
     files.push(f)
-    const how = o.mcp ? 'ask' : 'deny'
+    const how = o.own === 'full' ? 'allow' : o.mcp ? 'ask' : 'deny'
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ permission: { bash: how, edit: how, webfetch: how }, instructions: [f] })
     args = ['acp']
   } else args = ['acp', '--disable-telemetry']
   try {
-    const d = await run(o, name, args, env)
+    const d = await run(o, name, args, { ...env, ...o.boxEnv })
     acpFailed.delete(o.key)
     return d
   } catch (e) {
@@ -101,7 +104,8 @@ export async function acpTurn(o: AcpTurn): Promise<AcpDone> {
 
 function run(o: AcpTurn, name: string, args: string[], env: NodeJS.ProcessEnv): Promise<AcpDone> {
   return new Promise<AcpDone>((resolve, reject) => {
-    const c: ChildProcess = spawn(name, args, { cwd: o.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
+    const r = o.wrap ? o.wrap(name, args) : { cmd: name, args }
+    const c: ChildProcess = spawn(r.cmd, r.args, { cwd: o.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: true })
     own(c, o.name, 'ai')
     let n = 0
     const waits = new Map<number, { ok: (r: Result | undefined) => void; fail: (e: Error) => void }>()

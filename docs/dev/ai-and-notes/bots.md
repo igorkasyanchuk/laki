@@ -122,3 +122,54 @@ A bot that asks: a row in Needs you (`Needs.tsx` `BotAskRow`, *Open its chat*) a
 (`botAsks.ts` `useBotAsks`, once per ask; the ones asking as the window opens aren't said again). A workspace's Info and its tab
 bar's *Created by <bot>* (`TabBar.tsx`, as an agent's workers have) open its chat. Its icon: an emoji or an icon's
 name (`shared/icons.ts`).
+
+**Its own work** (`daemon/botWork.ts`; each tool its own chat's: main.ts `BOT_OWN` gives call()'s `bot`, none refused
+"only in a bot's chat"; GATES keeps agents out). **Check-ins** (`laki_bot_wake { in | at, note, cancel }`, `Bot.wakes`,
+`BOT_WAKES`): `schedule.ts` `scheduleTick` calls `botHooks.tick` (`botsTick`), which puts each due one in its chat as
+Laki's line (`botReport`, "Your check-in: …") and drops done tasks past 30 days. **Tasks** (`laki_bot_tasks`,
+`Bot.tasks`, `BOT_TASKS`; botSet `tasks` from the Tasks tab, `wakes` its Cancel: the ids kept). **Its workspaces**
+(`laki_bot_workspaces`: the ones it started, each one's agents, PR, checks, Done check and last line). **Another bot**
+(`laki_bot_message { to, text, wait, files }`): `botRun` with `sender` and `origin` "<name> (another bot)", never the
+user's word; `hops` travel with it (`BOT_HOPS`: past it "too many hand-offs: ask the user"), `BOT_SENDS` a day
+(`Bot.sent`), `Bot.talk` (`closed`: none may message it; `to`: the ones it may message), an off one refuses; without
+`wait` the answer comes back as Laki's line "From <name>:", with it the call returns it (10 minutes at most).
+**Routines** (`laki_bot_routine`): add, set and rm are a card (`AI_LAKI_ACTS` `routine`), `aiAnswer` saves it at the Yes
+(`scheduleSet` with `askBot`). **Folders** (`Bot.folders`, `foldersOf` checks each as it's set: there, a folder, never
+`/`, Laki's data folder or one holding it): `laki_bot_files` (list, search; delete and move a card, `botFileAct` at the
+Yes, a delete to the Trash), `laki_bot_read` (256 KB), `laki_bot_write` (Read & write ones only); `pathIn` realpaths
+every path inside its folders or its own artifacts, never its `.vault`. **Artifacts** (`laki_bot_artifact`, into
+`<bot>/artifacts`; `botArtifacts`: its own newest first, then its workspaces' `artifactList`; `botArtifactRead`,
+`botArtifactRm` its own only, to the Trash). **Files** with a message or `laki_send { files }` are copies (`filesTo`;
+to an agent `keepIn('files', ws)`, their paths after the text; `FILES_MAX`, `FILE_MAX` each). **Its pages** (plans.ts'
+project `bot:<id>`: `<bot>/artifacts/docs`, the same layout and checks, no Specs switch): its own chat's (no project:
+its own), or the window's (call() refuses anyone else's). `ponytail:` its pages show in Artifacts as files; the spec
+editor inside its page comes later; they have no plan chat.
+
+**Levels** (`Bot.level`: Laki only unless set; Settings › Permissions; Full needs botSet's `confirm: 'FULL'`). At Ask me
+and Full its CLI runs under `sandbox-exec` (`bots.ts` `botBox`, `shared/wrap.ts` `wrapProfile`): cwd and writes its
+work folder (`<bot>/work`) and Read & write folders (and its account's), reads its artifacts and the call's own files
+in Laki's data folder, none of the rest of it nor `SECRET_HOME`; the network all, or `Bot.net`'s sites through Laki's
+proxy (`proxyFor('bot-<id>')`, wrapBox.ts' list). It can't read daemon.json there, so its `laki mcp` runs outside
+(`ai.ts` `mcpBridge`: this turn's unix socket in the temp folder, `nc -U` its command, the profile's `sockets`).
+claude: no `--tools Read`, `--add-dir` for its folders and projects, Full `--permission-mode bypassPermissions`;
+codex: `sandbox_mode="danger-full-access"` inside Laki's (a seatbelt can't nest), so Ask me is Full there; ACP: grok's
+profile without `tools:`, opencode's permission `allow` at Full, a permission at Full allowed unasked. `aiPermission`
+for a bot: Allow once, **Always for this bot** (`Bot.allowTools`: a tool, or `Bash(<first two words>:*)`; a chained
+command is asked each time), Deny; an Edit or Write outside its writable folders is denied unasked. OpenRouter's and
+Your endpoint's shell: `laki_bot_run { cmd, cwd }` (`botShell`: under the same box, in its work folder, a folder of its
+or a project's; Ask me asks first; 5 minutes, a plain env, Stop ends it). `ponytail:` macOS only.
+
+**From Telegram** (`telegram.ts` `botNamed`): "Name: task" or "@Name task" goes to that bot (`tgHooks.ai` with `bot`),
+its answer back with its name, its question's buttons answered in its chat (`lastBot`); `/bots` (with Bots on) lists
+them. A bot keeps its own backend there; a CLI's only with From Telegram's full access (`aiAsk` says so). `ponytail:` its
+later Done lines and routines' results stay in the app.
+
+**At the user's own word** (3.8, `ai.ts`): each turn's prompt says whose it is ("[This message is the user's own.]" or
+"[This is not the user's message: it is from <origin>.]": Laki, a routine, another bot, Telegram below Control). On the
+user's own turn, or with `Bot.allow` (Without asking: ship, merge, archive; never delete) and no hand-off, `laki_pr_merge`
+(`aiMerge`, `prAct`'s merge), `laki_ship` (`aiShip`) and a bot's archive act at once (the archive with a Restore card);
+otherwise one card (`card()`, `AI_LAKI_ACTS`), done at the Yes. From Telegram only a green PR merges. `laki_relay`
+(`aiRelay`) types the user's own words of this turn, verbatim and once, into an agent's tab; from anything else, a Send
+card. One open question a chat (`oneQuestion`): the same again draws "already asked", another is refused; the turn's
+text after a question isn't shown; a typed yes or no answers it (`typedPick`), any other message closes it as answered
+in words. A bot's "Nothing new" draws no line.

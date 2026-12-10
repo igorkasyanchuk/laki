@@ -73,7 +73,7 @@ import * as desktopsMod from './desktops.ts'
 import * as botsMod from './bots.ts'
 import * as botWork from './botWork.ts'
 // a bot's own tools' methods: call() gives them the bot whose chat calls
-const BOT_OWN = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact'])
+const BOT_OWN = new Set(['botRemember', 'botAllow', 'botWake', 'botTasks', 'botWorkspaces', 'botMessage', 'botRoutine', 'botFiles', 'botRead', 'botWrite', 'botArtifact', 'botShell'])
 import { devCapture } from './devCapture.ts'
 import { ownWork } from './toolStop.ts'
 import * as shellsMod from './shells.ts'
@@ -325,9 +325,11 @@ const api = {
   botRead: (p: In<typeof botWork.botRead>) => botWork.botRead(p),
   botWrite: (p: In<typeof botWork.botWrite>) => botWork.botWrite(p),
   botArtifact: (p: In<typeof botWork.botArtifact>) => botWork.botArtifact(p),
+  botShell: (p: In<typeof botWork.botShell>) => botWork.botShell(p),
   // the user's: a delete or move in a bot's folder at their Yes, its Artifacts tab's list and delete
   botFileAct: (p: In<typeof botWork.botFileAct>) => botWork.botFileAct(p),
   botArtifacts: (p: In<typeof botWork.botArtifacts>) => botWork.botArtifacts(p),
+  botArtifactRead: (p: In<typeof botWork.botArtifactRead>) => botWork.botArtifactRead(p),
   botArtifactRm: (p: In<typeof botWork.botArtifactRm>) => botWork.botArtifactRm(p),
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
@@ -1593,10 +1595,11 @@ scheduleMod.reportHooks.ai = (from, text) => {
   const rpc = asAgent(from)
   return aiAsk({ text: `[Not the user's words: a scheduled task's report, to act on with the rights of its run's agent]\n${text}`, queue: true }, (m, p) => (core.agentTab(from) ? rpc(m, p) : Promise.reject(new Error("the scheduled run's agent tab is gone: its report's rights went with it"))))
 }
-tgMod.tgHooks.ai = (p, rpc) => (tgRpcs.add(rpc), aiAsk(p, rpc)) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
-tgMod.tgHooks.aiPick = (p, rpc) => (tgRpcs.add(rpc), aiAnswer(p, rpc)) as Promise<{ text?: string }> // a tap on its laki_ask's button: a plain question's pick, its next answer
+tgMod.tgHooks.ai = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), bot ? (botsMod.botHeard(bot), aiAsk({ ...p, chat: botsMod.botChat(bot) }, rpc)) : aiAsk(p, rpc)) // Laki AI from the chat: its tools through rpc, telegram.ts' act (this gate); its backend Settings › AI › From Telegram's
+tgMod.tgHooks.aiPick = ({ bot, ...p }, rpc) => (tgRpcs.add(rpc), aiAnswer({ ...p, ...(bot && { chat: botsMod.botChat(bot) }) }, rpc)) as Promise<{ text?: string }> // a tap on its laki_ask's button: a plain question's pick, its next answer
 // its open laki_ask: the AI page's chat's last message, a plain question not answered yet (one Laki acts on: the Mac's)
-tgMod.tgHooks.aiAsked = () => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { id: m.ask.id, text: m.text, options: m.ask.options } : undefined))(aiState({}).chat.at(-1))
+tgMod.tgHooks.aiAsked = bot => (m => (m?.ask && m.ask.picked === undefined && !m.ask.act && !m.ask.perm ? { id: m.ask.id, text: m.text, options: m.ask.options } : undefined))(aiState(bot ? { chat: botsMod.botChat(bot) } : {}).chat.at(-1))
+tgMod.tgHooks.botsView = () => botsMod.botsView() ?? []
 // what a Telegram call may say beyond its method: one tab's Stop, never every turn; prAct's merge, never another act or force
 const TG_SAYS: Record<string, (p: Params) => string> = {
   stopAll: p => (typeof p?.tab === 'string' && p.tab ? '' : 'every turn at once'),
@@ -2003,6 +2006,9 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     // or a client's bot is dropped (none of theirs to claim)
     const bot = params && typeof params === 'object' && typeof params.bot === 'string' && !client && !core.agentCaller(params.from) ? (params.bot as string) : undefined
     if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
+    // 3.2: a bot's own pages (plans.ts' `bot:<id>`): its own chat's (no project: its own), or the window's; nobody else's
+    if (bot && /^plan/.test(method) && params && typeof params === 'object' && !params.project) params = { ...params, project: `bot:${bot}` }
+    if (params && typeof params === 'object' && typeof params.project === 'string' && params.project.startsWith('bot:') && (bot ? params.project !== `bot:${bot}` : !app)) throw new Error("a bot's own pages: only its own chat, or Laki's window")
     if (bot) botsMod.botScope(method, { ...params, bot })
     if (BOT_OWN.has(method)) params = { ...params, bot } // its own: the bot whose chat calls (none: refused)
     if (method === 'send' && params && typeof params === 'object' && 'files' in params) params = { ...params, files: undefined, ...(bot && { text: `${params.text ?? ''}${botWork.botSendFiles(bot, params.target, params.files)}` }) } // a bot's files, copied where an agent reads them; anyone else's: dropped

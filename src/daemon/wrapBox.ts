@@ -112,6 +112,7 @@ export function wrapSeen(tab: Tab, data: string) {
 export const netProxyUp = () =>
   proxyUp(join(dir, 'net-proxy.json'), {
     list: id => {
+      if (id.startsWith('bot-')) return state.bots?.find(x => `bot-${x.id}` === id && x.level)?.net // a bot's sandbox (bots.ts botBox)
       const t = state.tabs.find(x => x.id === id)
       const ws = t && state.workspaces.find(w => w.id === t.workspace)
       if (!t || !ws || !wrapped(t) || presetOf(t)?.net !== 'list') return

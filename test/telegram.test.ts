@@ -770,3 +770,36 @@ test('/find searches the chats: hits with the match bold, the next page, Show mo
   assert.doesNotMatch(t3.text, /number|claude/, 'no chat words, no agent')
   assert.equal(t3.reply_markup, undefined)
 })
+
+// 3.7: a bot by name from the chat ("Name: task", "@Name task"): its answer back, marked with its name, its question's
+// buttons answered in its chat; /bots lists them; one on a CLI backend answers only with From Telegram's full access
+test('bots by name from Telegram: Name: task and @Name; /bots; its question as buttons; a CLI bot needs full access', async t => {
+  const call = (id: string, name: string, args: object) => reply({ content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+  const or = await openrouter(t, [])
+  const { b, rig } = await paired(t, { LAKI_AI_API: or.url })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-tg' })
+  await rig.rpc('settingsSet', { bots: true })
+  const helper = await rig.rpc('botAdd', { name: 'Helper Bot' })
+  await rig.rpc('botAdd', { name: 'Coder' })
+  b.message('/bots')
+  const list = (await until(() => b.of('sendMessage').find(c => /^<b>Bots<\/b> · 2/.test(c.body.text)), 'the list'))!
+  assert.match(list.body.text, /• <b>Helper Bot<\/b>: idle/)
+  or.answers.push(reply({ content: 'Two PRs open.' }))
+  b.message('Helper Bot: check my PRs')
+  await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Helper Bot</b>: Two PRs open.'), 'its answer, its name on it')
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${helper.id}` })).chat
+  assert.match((await chat()).find((m: any) => m.role === 'user').text, /^check my PRs$/)
+  assert.match(lastUserOf(or.hits.at(-1)), /^\[This is not the user's message: it is from Telegram, below its Control level\.\]\ncheck my PRs\n/)
+  // @Name, its question as buttons; a tap answers in its chat
+  or.answers.push(call('q1', 'laki_ask', { question: 'Which repo?', options: ['api', 'web'] }), reply({ content: 'web it is.' }))
+  b.message('@Helper_Bot look at one')
+  const q = (await until(() => b.of('sendMessage').find(c => /^🤖 Which repo\?/.test(c.body.text)), 'its question'))!
+  b.tap(q.body.reply_markup.inline_keyboard[1][0].callback_data)
+  await until(() => b.of('sendMessage').some(c => c.body.text === '🤖 <b>Helper Bot</b>: web it is.'), 'its next answer')
+  assert.equal((await chat()).at(-1).text, 'web it is.')
+  // a CLI's: refused with the setting named
+  await rig.rpc('botSet', { id: helper.id, backend: 'claude' })
+  b.message('Helper Bot: again')
+  await until(() => b.of('sendMessage').some(c => /^Helper Bot: Helper Bot runs on claude -p: from Telegram only with Settings › AI › From Telegram/.test(c.body.text)), 'why not')
+})
+const lastUserOf = (hit: any) => (m => (typeof m.content === 'string' ? m.content : m.content.map((x: any) => x.text).join('')))(hit.body.messages.findLast((m: any) => m.role === 'user'))

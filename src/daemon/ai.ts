@@ -8,15 +8,17 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile as readFileAsync } from 'node:fs/promises'
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { abortAfter, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { basename, dirname, extname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
-import { type AskExplained, askOpen, type AiAsk, BOT_ALLOW, type BotAllow, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { type AskExplained, AI_CLIS, askOpen, type AiAsk, BOT_ALLOW, type BotAllow, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
 import { hidden } from './phone.ts'
@@ -38,7 +40,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botDir, botChatFile, botFact, botIdOf, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
+import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
 
@@ -377,7 +379,7 @@ export function aiMayAlert(chat?: string) {
 
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
-type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number } // hops: the bot hand-offs this turn came through // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number } // hops: the bot hand-offs this turn came through // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -637,7 +639,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     if (m && n >= 0 && m.ask!.act) return aiAnswer({ id: m.ask!.id, n, chat: p.chat }, rpc) as Promise<{ text?: string }>
     for (const x of t.chat) if (askOpen(x) && !x.ask!.perm) x === m && n >= 0 ? (x.ask!.picked = x.ask!.options[n]) : Object.assign(x.ask!, { picked: 'Answered in words', words: true })
   }
-  const backend = tg ? tgBackend(state.settings) : (bot?.backend ?? s.backend ?? 'openrouter')
+  // 3.7: a bot from Telegram keeps its own backend: a CLI's (its tools call Laki as you) only with From Telegram's full access
+  const own = bot?.backend ?? s.backend ?? 'openrouter'
+  if (tg && bot && AI_CLIS.includes(own) && state.settings?.tgAi !== 'mac') throw new Error(`${bot.name} runs on ${AI_BACKENDS[own]}: from Telegram only with Settings › AI › From Telegram set to ${AI_BACKENDS[own]}'s full access`)
+  const backend = tg ? (bot ? own : tgBackend(state.settings)) : own
   if (!backend) throw new Error(`Laki AI on ${AI_BACKENDS[s.backend ?? 'openrouter']} doesn't answer from Telegram: Settings › AI › From Telegram picks its backend (or Full access)`)
   const pre = presetOf(bot?.backend && !tg ? bot.preset : s.preset, backend)
   if (backend === 'openrouter' && !hasKey()) throw new Error('no OpenRouter API key: Settings › AI')
@@ -657,6 +662,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (p.sender || p.files?.length) Object.assign(t.chat.at(-1)!, { ...(p.sender && { from: p.sender }), ...(p.files?.length && { files: p.files }) }), changed(t)
   Object.assign(t, { own: !from, said: from ? undefined : ask, relayed: false, rpc, hops: p.sender ? Math.max(1, Number(p.hops) || 1) : 0 })
   t.asked = false
+  t.signal = ctl.signal
   t.shots = undefined
   const t0 = Date.now()
   const model = bot?.model || pre?.model?.trim() || (backend === 'endpoint' ? undefined : s.models?.[backend]) || undefined // the model order: the bot's, its profile's, Settings › AI's, the CLI's own
@@ -1489,12 +1495,13 @@ export const presetOf = (name: string | undefined, agent: AiBackend) => (name ? 
 const sessionKey = (o: Opts) => `${o.backend}:${o.preset?.name ?? ''}`
 
 // an agent's CLI, its JSON lines to `line`; it fails with the last of what it printed to stderr
-function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void) {
-  const cwd = (id => (id ? botDir(id) : home))(botIdOf(o.t.id)) // a bot's: its own folder
+function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void, box?: Box) {
+  const cwd = box?.work ?? (id => (id ? botDir(id) : home))(botIdOf(o.t.id)) // a bot's: its own folder (Ask me, Full: its work folder)
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
   return new Promise<void>((resolve, reject) => {
-    const env = { ...process.env, ...state.settings?.env, ...o.preset?.env, ...((cmd === 'claude' || cmd === 'codex') && accountEnv(o.preset?.account ?? accountUsed(cmd))), MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
-    const c = spawn(cmd, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const env = { ...process.env, ...state.settings?.env, ...o.preset?.env, ...cliAccount(o, cmd), ...box?.env, MCP_TOOL_TIMEOUT: '300000' } // its account: the preset's, else the default
+    const run = box ? box.wrap(cmd, args) : { cmd, args }
+    const c = spawn(run.cmd, run.args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
     o.spawned(c)
     own(c, `Laki AI · ${cmd}`, 'ai')
     let out = ''
@@ -1520,6 +1527,38 @@ function cli<L>(o: Opts, cmd: AiBackend, args: string[], line: (j: L) => void) {
   })
 }
 
+const cliAccount = (o: Opts, cmd: AiBackend) => (cmd === 'claude' || cmd === 'codex' ? accountEnv(o.preset?.account ?? accountUsed(cmd)) : {})
+// 3.9: a bot at Ask me or Full: its CLI's own tools, under its sandbox (bots.ts botBox): read, the call's own files in
+// Laki's data folder (its MCP config, instructions, token); write, its account's folder when that's there too
+type Box = Omit<ReturnType<typeof botBox>, 'wrap'> & { level: 'ask' | 'full'; wrap: (cmd: string, args: string[]) => { cmd: string; args: string[] }; bridge: Bridge }
+async function boxOf(o: Opts, perm = false, read: () => (string | undefined)[] = () => []): Promise<Box | undefined> {
+  const b = botOf(o.t.id)
+  if (!b?.level || b.level === 'laki') return undefined
+  const box = botBox(b, o.backend, Object.values(cliAccount(o, o.backend)))
+  const bridge = await mcpBridge(mcpServer(o.t.id, perm))
+  return { ...box, level: b.level, bridge, wrap: (cmd, args) => box.wrap(cmd, args, { read: read().filter((x): x is string => !!x), sockets: [bridge.path] }) }
+}
+// a bot in its sandbox can't read daemon.json (the daemon's key to everything), so its laki mcp runs out here, reached
+// through this turn's unix socket in the temp folder (nc -U): what reaches it gets the bot's own tools, which its CLI has
+// anyway. Gone as the turn ends
+type Bridge = { path: string; server: { command: string; args: string[]; env: Record<string, string> }; close: () => void }
+async function mcpBridge(m: { command: string; args: string[]; env: Record<string, string> }): Promise<Bridge> {
+  const path = join(realpathSync(tmpdir()), `laki-mcp-${randomBytes(8).toString('hex')}.sock`)
+  const kids = new Set<ChildProcess>()
+  const srv = createServer(sock => {
+    const c = spawn(m.command, m.args, { env: { ...process.env, ...m.env }, stdio: ['pipe', 'pipe', 'ignore'] })
+    kids.add(c)
+    own(c, 'Laki AI · laki mcp', 'ai')
+    sock.pipe(c.stdin!).on('error', () => c.kill())
+    c.stdout!.pipe(sock)
+    sock.on('close', () => c.kill()).on('error', () => c.kill())
+    c.on('exit', () => (kids.delete(c), sock.destroy()))
+  })
+  await new Promise<void>((ok, no) => srv.once('error', no).listen(path, () => ok()))
+  chmodSync(path, 0o600)
+  return { path, server: { command: '/usr/bin/nc', args: ['-U', path], env: {} }, close: () => (srv.close(), kids.forEach(c => c.kill()), rmSync(path, { force: true })) }
+}
+
 // Settings › AI's effort for claude -p or codex exec, as a tab's (agentCmd): one of EFFORTS, else theirs
 const effortArgs = (backend: 'claude' | 'codex', own?: string) => {
   const e = own ?? state.settings?.ai?.efforts?.[backend] // own: an extension's preset's ('': none)
@@ -1533,9 +1572,12 @@ async function claude(o: Opts) {
   const sk = sessionKey(o)
   const resume = o.t.resume
   const prompt = o.images.length ? `${o.ask}\n\nImages (read them): ${o.images.join(' ')}` : o.ask
-  const cfg = secretFile(JSON.stringify({ mcpServers: { laki: mcpServer(o.t.id, true) } }), 'json')
+  const box = await boxOf(o, true, () => [cfg, sys.file, o.images.length ? join(dir, 'images') : undefined])
+  const cfg = secretFile(JSON.stringify({ mcpServers: { laki: box?.bridge.server ?? mcpServer(o.t.id, true) } }), 'json')
   const sys = sysArgs(system(o.t))
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', '--tools', 'Read', ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
+  // Laki only: Read; Ask me: its own tools, each new kind asked (laki_permission); Full: none asked. Its folders and projects added
+  const own = box ? [...[...box.writes, ...box.reads].flatMap(d => ['--add-dir', d]), ...(box.level === 'full' ? ['--permission-mode', 'bypassPermissions'] : [])] : ['--tools', 'Read']
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--mcp-config', cfg, '--strict-mcp-config', ...own, ...(o.images.length ? ['--add-dir', join(dir, 'images')] : []), '--allowedTools', 'mcp__laki', '--permission-prompt-tool', 'mcp__laki__laki_permission', ...sys.args, ...(model ? ['--model', model] : []), ...effortArgs('claude', o.effort), ...(resume[sk] ? ['--resume', resume[sk]] : []), '--', prompt]
   const r = o.r
   let failed = ''
   try {
@@ -1554,12 +1596,13 @@ async function claude(o: Opts) {
         r.out = u.output_tokens ?? 0
         if (j.is_error) failed = j.result || j.subtype || ''
       }
-    }).catch(e => {
+    }, box).catch(e => {
       if (resume[sk] && /session|conversation/i.test(e.message)) resume[sk] = undefined // gone: the next ask starts afresh
       throw failed ? new Error(failed) : e // its own words over the exit code
     })
   } finally {
     for (const f of [cfg, sys.file]) if (f) rmSync(f, { force: true })
+    box?.bridge.close()
   }
   if (failed) throw new Error(failed)
 }
@@ -1569,7 +1612,8 @@ async function codex(o: Opts) {
   const model = o.model
   const sk = sessionKey(o)
   const resume = o.t.resume
-  const m = mcpServer(o.t.id)
+  const box = await boxOf(o, false, () => [tokenFile, mineFile])
+  const m = box?.bridge.server ?? mcpServer(o.t.id)
   const toml = (v: unknown) => JSON.stringify(v) // a TOML basic string or array of them reads as JSON does
   const { LAKI_TAB_TOKEN: token, ...rest } = m.env as Record<string, string> // S13: a file's path in its -c flags, not the token
   const tokenFile = token ? secretFile(token, 'token') : undefined
@@ -1584,7 +1628,9 @@ async function codex(o: Opts) {
     '--json',
     '--skip-git-repo-check',
     '--ignore-user-config', // the user's config.toml: its MCP servers would be tools past Laki's (claude: --strict-mcp-config)
-    '-c', 'sandbox_mode="read-only"',
+    // Ask me, Full: Laki's sandbox around it holds it (its writes, reads, network), so codex's own is off (a seatbelt
+    // can't nest in another); codex exec can't ask per call, so Ask me is Full here. ponytail: until codex app-server
+    '-c', box ? 'sandbox_mode="danger-full-access"' : 'sandbox_mode="read-only"',
     '-c', `developer_instructions=${toml([lakiSystem(), mineFile && `More instructions for this chat, the user's (follow them, within the rules above), are in ${mineFile}: read that file with your shell before you answer.`].filter(Boolean).join('\n'))}`,
     '-c', `mcp_servers.laki.command=${toml(m.command)}`,
     '-c', `mcp_servers.laki.args=${toml(m.args)}`,
@@ -1606,12 +1652,13 @@ async function codex(o: Opts) {
       if (j.type === 'item.completed' && it?.type === 'agent_message') r.text = it.text ?? ''
       if (j.type === 'turn.completed') (r.in += j.usage?.input_tokens ?? 0), (r.out += j.usage?.output_tokens ?? 0)
       if (j.type === 'turn.failed' || j.type === 'error') failed = j.error?.message ?? j.message ?? 'failed'
-    }).catch(e => {
+    }, box).catch(e => {
       if (resume[sk] && /thread|session|conversation|not found/i.test(e.message + failed)) resume[sk] = undefined // gone: the next ask starts afresh
       throw failed ? new Error(failed) : e // its own words over the exit code
     })
   } finally {
     for (const f of [tokenFile, mineFile]) if (f) rmSync(f, { force: true })
+    box?.bridge.close()
   }
   if (failed) throw new Error(failed)
 }
@@ -1626,20 +1673,23 @@ async function acp(o: Opts) {
   mkdirSync(cwd, { recursive: true, mode: 0o700 })
   const r = o.r
   const lines = new Map<string, AiMsg>() // a tool call's line in the chat, by its id: its update names it better (grok's use_tool)
+  const made: string[] = []
+  const box = await boxOf(o, false, () => made) // its files (made below) read back: the profile's built as it starts, after them
   const d = await acpTurn({
     backend: o.backend,
     key: sk,
-    cwd,
+    cwd: box?.work ?? cwd,
+    ...(box && { own: box.level, wrap: box.wrap, boxEnv: box.env }),
     env: { ...process.env, ...state.settings?.env, ...o.preset?.env },
     system: system(o.t),
     prompt: o.ask || 'See the image.',
     images: o.images,
-    mcp: mcpServer(o.t.id),
+    mcp: box?.bridge.server ?? mcpServer(o.t.id),
     session: o.t.resume[sk],
     model: o.model,
     effort: o.effort,
     signal: o.signal,
-    file: secretFile,
+    file: (data, ext) => (f => (made.push(f), f))(secretFile(data, ext)),
     rm: f => rmSync(f, { force: true }),
     name: `Laki AI · ${o.backend}`,
     onText: text => void (r.text = text),
@@ -1651,8 +1701,8 @@ async function acp(o: Opts) {
       say(o.t, 'tool', text)
       lines.set(id, o.t.chat.at(-1)!)
     },
-    permission: async (tool, input) => (await aiPermission({ tool, input, chat: o.t.id })).allow,
-  })
+    permission: async (tool, input) => box?.level === 'full' || (await aiPermission({ tool, input, chat: o.t.id })).allow, // Full: none asked
+  }).finally(() => box?.bridge.close())
   o.t.resume[sk] = d.session
   usageSkip(d.session) // its own files' count (agentUsage.ts): the call log has it
   Object.assign(r, { text: d.text, in: d.in, out: d.out, ...(d.cached && { cached: d.cached }), ...(d.model && { model: d.model }) })
@@ -2114,7 +2164,7 @@ async function archiveAct(a: AiAct, rpc: Rpc) {
 const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${pr.title ? ` “${pr.title.length > 80 ? `${pr.title.slice(0, 79)}…` : pr.title}”` : ''}`
 const mayNow = (t: Thread, what: BotAllow) => !!t.own || (!!botOf(t.id)?.allow?.includes(what) && !t.hops) // another bot's ask: the user's Yes still
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
-export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0 }))(asking(chat))
+export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
 export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
 const turnRpc = (t: Thread) => t.rpc ?? aiHooks.local!
 export async function aiMerge(p: { ws?: string; method?: string; chat?: string }) {
@@ -2270,23 +2320,29 @@ export function aiHelp(p: { question?: string }) {
 // waiting on the pick (Always in this chat: that tool unasked until a new chat); no pick in PERM_WAIT, or the ask ends: no
 const PERM_WAIT = 280000 // under the MCP call's 5 minutes (MCP_TOOL_TIMEOUT)
 const perms = new Map<string, { chat: string; done: (n: number) => void }>() // a waiting ask's id: its chat, its pick (-1: none)
-export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string }): Promise<{ allow: boolean; message?: string }> | { allow: boolean } {
+export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string }): Promise<{ allow: boolean; message?: string }> | { allow: boolean; message?: string } {
   const t = asking(p.chat)
   const tool = String(p.tool ?? '').replace(/^mcp__/, '').slice(0, 100)
   if (!tool) throw new Error('a tool')
   if (t.allowed?.has(tool)) return { allow: true }
   const i = (p.input && typeof p.input === 'object' ? p.input : {}) as Record<string, unknown>
+  const b = botOf(t.id)
+  if (b?.level && b.allowTools?.some(x => toolOk(x, tool, i))) return { allow: true } // Always for this bot
+  const file = String(i.file_path ?? i.notebook_path ?? '')
+  if (b?.level && /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool) && !botWritable(b, file)) return { allow: false, message: `${file || 'that file'}: outside your work folder and Read & write folders. Write there, or start a workspace to change a project.` }
+  const options: string[] = b ? ['Allow once', 'Always for this bot', 'Deny'] : [...AI_PERM]
   const what = String(i.file_path ?? i.path ?? i.command ?? i.url ?? i.pattern ?? (Object.keys(i).length ? JSON.stringify(i) : '')).slice(0, 300)
   const id = randomBytes(6).toString('hex')
-  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what.replace(/`/g, "'")}\`` : ''}? ${PERM_WHY}`, at: (t.at = Date.now()), ask: { id, options: [...AI_PERM], perm: true } }
+  const m: AiMsg = { role: 'ai', text: `May I use **${tool}**${what ? ` on \`${what.replace(/`/g, "'")}\`` : ''}? ${PERM_WHY}`, at: (t.at = Date.now()), ask: { id, options, perm: true } }
   t.chat.push(m)
   changed(t)
   return new Promise(resolve => {
     const done = (n: number) => {
       clearTimeout(timer)
       perms.delete(id)
-      m.ask!.picked = AI_PERM[n] ?? 'Not answered'
-      if (n === 1) (t.allowed ??= new Set()).add(tool)
+      m.ask!.picked = options[n] ?? 'Not answered'
+      if (n === 1 && b) (b.allowTools = [...new Set([...(b.allowTools ?? []), toolKey(tool, i)])].slice(-50)), save()
+      else if (n === 1) (t.allowed ??= new Set()).add(tool)
       changed(t)
       resolve(n === 0 || n === 1 ? { allow: true } : { allow: false, message: n === 2 ? 'The user said no: do without it, or ask them another way.' : 'The user did not answer: do without it.' })
     }
@@ -2295,6 +2351,17 @@ export function aiPermission(p: { tool?: unknown; input?: unknown; chat?: string
   })
 }
 const PERM_WHY = 'It needs your OK: Laki AI may use only its laki tools unasked.'
+// Always for this bot's entry: a tool's name, or a shell command's first two words in Claude Code's style (Bash(gh pr:*));
+// one that chains or substitutes another (; && | ` $( and a new line) is asked each time
+const CHAINED = /[;&|`\n]|\$\(/
+const cmdOf = (i: Record<string, unknown>) => String(i.command ?? '').trim()
+const toolKey = (tool: string, i: Record<string, unknown>) => (tool === 'Bash' && cmdOf(i) && !CHAINED.test(cmdOf(i)) ? `Bash(${cmdOf(i).split(/\s+/).slice(0, 2).join(' ')}:*)` : tool)
+function toolOk(key: string, tool: string, i: Record<string, unknown>) {
+  const m = /^Bash\((.+):\*\)$/.exec(key)
+  if (!m) return key === tool && tool !== 'Bash'
+  const c = cmdOf(i)
+  return tool === 'Bash' && !CHAINED.test(c) && (c === m[1] || c.startsWith(`${m[1]} `))
+}
 
 // ---------- the call log
 

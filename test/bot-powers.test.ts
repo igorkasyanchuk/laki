@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, openrouter, reply, until } from './helpers.ts'
@@ -242,4 +242,107 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   await rig.rpc('botAsk', { id: a.id, text: 'send Beta the report' })
   await until(async () => (await rig.rpc('botArtifacts', { id: b.id })).some((x: any) => x.from === 'from Alpha'), 'a copy in its Artifacts')
   await assert.rejects(rig.rpc('botArtifactRm', { id: b.id, path: join(rig.home, 'secret.txt') }), /only its own artifacts/)
+})
+
+// 3.9: three levels. Laki only keeps claude -p's Read; Ask me runs its CLI through sandbox-exec (its work folder, its laki
+// mcp reached through a socket: daemon.json unreadable there), its own tools on, each new kind asked, Always for this
+// bot kept and honored, a write out of its folders denied unasked; Full needs the typed FULL and asks nothing; laki_bot_run
+// (OpenRouter's shell) asks at Ask me, not at Full, and refuses at Laki only
+test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always for this bot; laki_bot_run', { skip: process.platform !== 'darwin' }, async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  const sbArgs = join(rig.home, 'sandbox-exec.args')
+  writeFileSync(join(rig.home, 'bin', 'sandbox-exec'), `#!/bin/sh\nprintf '%s\\0' "$@" > '${sbArgs}'\nwhile [ $# -gt 0 ]; do case "$1" in -p|-D|-f) shift 2;; *) break;; esac; done\nexec "$@"\n`, { mode: 0o755 })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Worker' })
+  await rig.rpc('botSet', { id: b.id, backend: 'claude' })
+  const chat = async () => (await rig.rpc('aiState', { chat: `bot:${b.id}` })).chat
+  const lastClaude = () => rig.fakeLog().filter(l => l.bin === 'claude' && l.args[0] === '-p').at(-1)
+
+  // Laki only: Read alone, Laki's laki mcp as it is, no sandbox
+  await rig.rpc('botAsk', { id: b.id, text: 'hello' })
+  let run = lastClaude()
+  assert.deepEqual(run.args.slice(run.args.indexOf('--tools'), run.args.indexOf('--tools') + 2), ['--tools', 'Read'])
+  assert.notEqual(run.mcp.cfg.mcpServers.laki.command, '/usr/bin/nc')
+  assert.ok(!existsSync(sbArgs))
+
+  // Full needs the typed FULL; Ask me: through sandbox-exec, its own tools on, Laki's tools through the socket
+  await assert.rejects(rig.rpc('botSet', { id: b.id, level: 'full' }), /type FULL/)
+  await assert.rejects(rig.rpc('botSet', { id: b.id, level: 'root' }), /laki, ask or full/)
+  await rig.rpc('botSet', { id: b.id, level: 'ask' })
+  await rig.rpc('botAsk', { id: b.id, text: 'hello again' })
+  run = lastClaude()
+  assert.ok(!run.args.includes('--tools') && !run.args.includes('bypassPermissions'), 'its own tools, asked')
+  assert.deepEqual(run.mcp.cfg.mcpServers.laki.command, '/usr/bin/nc')
+  assert.match((await chat()).at(-1).text, /^0 workspaces, asked: /, "Laki's tools reached through the socket")
+  const said = readFileSync(sbArgs, 'utf8').split('\0')
+  assert.equal(said[0], '-p')
+  assert.match(said[1], /\(deny file-write\*\)/)
+  assert.ok(said.some(x => x.endsWith(`=${realpathSync(join(rig.data, 'bots', b.id, 'work'))}`)), 'its work folder')
+  assert.ok(said.some(x => x.endsWith(`=${realpathSync(rig.data)}`)), "Laki's data folder, unread")
+  assert.equal(said[said.indexOf('claude') - 1].startsWith('P'), true, 'claude after the profile')
+
+  // a tool asks once; Always for this bot keeps it, and it's not asked again
+  const asked = rig.rpc('botAsk', { id: b.id, text: 'read it' })
+  const ask = await until(async () => (await chat()).findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'its ask')
+  assert.deepEqual(ask.ask.options, ['Allow once', 'Always for this bot', 'Deny'])
+  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: ask.ask.id, n: 1 })
+  await asked
+  assert.equal((await chat()).at(-1).text, 'allow: /etc/hosts')
+  assert.deepEqual((await rig.rpc('state')).bots.find((x: any) => x.id === b.id).allowTools, ['Read'])
+  await rig.rpc('botAsk', { id: b.id, text: 'read it again' })
+  assert.equal((await chat()).at(-1).text, 'allow: /etc/hosts', 'kept: not asked')
+  await rig.rpc('botSet', { id: b.id, allowTools: [] })
+  assert.equal((await rig.rpc('state')).bots.find((x: any) => x.id === b.id).allowTools, undefined, '× removes it')
+
+  // Full: none asked
+  await rig.rpc('botSet', { id: b.id, level: 'full', confirm: 'FULL' })
+  await rig.rpc('botAsk', { id: b.id, text: 'hello at full' })
+  run = lastClaude()
+  assert.deepEqual(run.args.slice(run.args.indexOf('--permission-mode'), run.args.indexOf('--permission-mode') + 2), ['--permission-mode', 'bypassPermissions'])
+
+  // laki_bot_run on OpenRouter: refused at Laki only, asked at Ask me (a chained command each time), run at Full
+  await rig.rpc('botSet', { id: b.id, backend: null, level: 'laki' })
+  or.answers.push(call('laki_bot_run', { cmd: 'echo hi' }), reply({ content: 'No.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'run echo' })
+  assert.match(lastMsg(or.hits.at(-1)), /set to Laki only/)
+  await rig.rpc('botSet', { id: b.id, level: 'ask' })
+  or.answers.push(call('laki_bot_run', { cmd: 'echo hi > out.txt && cat out.txt' }), reply({ content: 'Ran.' }))
+  const ran = rig.rpc('botAsk', { id: b.id, text: 'run echo' })
+  const q = await until(async () => (await chat()).findLast((m: any) => m.ask?.perm && m.ask.picked === undefined), 'its ask')
+  assert.match(q.text, /May I use \*\*Bash\*\* on `echo hi > out.txt && cat out.txt`/)
+  await rig.rpc('aiAnswer', { chat: `bot:${b.id}`, id: q.ask.id, n: 0 })
+  await ran
+  assert.deepEqual(JSON.parse(lastMsg(or.hits.at(-1))), { exit: 0, out: 'hi\n' })
+  assert.equal(readFileSync(join(rig.data, 'bots', b.id, 'work', 'out.txt'), 'utf8'), 'hi\n', 'in its work folder')
+  await assert.rejects(rig.rpc('botSet', { id: b.id, net: ['not a site'] }), /a site's name/)
+  await rig.rpc('botSet', { id: b.id, level: 'full', confirm: 'FULL' })
+  or.answers.push(call('laki_bot_run', { cmd: 'pwd', cwd: '/etc' }), call('laki_bot_run', { cmd: 'echo full' }), reply({ content: 'Done.' }))
+  await rig.rpc('botAsk', { id: b.id, text: 'run more' })
+  assert.match(text(or.hits.at(-1)!.body.messages.at(-3)), /\/etc: its work folder, one of its folders or a project's/)
+  assert.deepEqual(JSON.parse(lastMsg(or.hits.at(-1))), { exit: 0, out: 'full\n' })
+  assert.ok(!(await chat()).some((m: any) => m.ask?.perm && m.ask.picked === undefined), 'nothing asked at Full')
+})
+
+// 3.2: a bot's own pages (plans.ts' bot:<id>): with the Specs page off, from its own chat (no project: its own); in its
+// Artifacts; another bot's, or an agent's or the CLI's call naming one, refused
+test("bot pages: its own specs from its chat, the Specs page off; nobody else's", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true, specs: false })
+  const a = await rig.rpc('botAdd', { name: 'Writer' })
+  const b = await rig.rpc('botAdd', { name: 'Other' })
+  const made = await rig.rpc('planNew', { kind: 'spec', title: 'Week plan', text: 'ship it', bot: a.id })
+  assert.equal(made.project, `bot:${a.id}`)
+  assert.ok(made.path.startsWith(join(rig.data, 'bots', a.id, 'artifacts', 'docs', 'specs')))
+  assert.deepEqual((await rig.rpc('planList', { bot: a.id })).map((p: any) => p.title), ['Week plan'])
+  assert.match((await rig.rpc('planGet', { project: `bot:${a.id}`, kind: 'spec', slug: made.slug, bot: a.id })).markdown, /ship it/)
+  // another bot's chat: refused
+  or.answers.push(call('laki_plans', { project: `bot:${a.id}` }), reply({ content: 'No.' }))
+  await rig.rpc('botAsk', { id: b.id, text: "read Writer's plans" })
+  assert.match(lastMsg(or.hits.at(-1)), /a bot's own pages: only its own chat/)
+  await assert.rejects(rig.rpc('planList', {}), /Specs & Brainstorms are off/, "a project's still need the Specs page")
+  assert.ok((await rig.rpc('botArtifacts', { id: a.id })).some((x: any) => x.name === join('docs', 'specs', made.slug, 'README.md')))
 })

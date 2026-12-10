@@ -47,6 +47,7 @@ export type WrapIn = {
   allowRead?: string[] // read back out of it, never written: its hook and plugin files, pasted pictures (what it writes too)
   skills?: string[] // Share my skills' folders (daemon/shareSkills.ts), real paths: read though another agent's folder holds them; never one in a secret or Laki's data, nor one that holds a denied folder (~, ~/.claude)
   net?: 'all' | 'list' | 'off' // list: no network but this Mac's (the daemon, Laki's proxy: daemon/netProxy.ts, its HTTPS_PROXY); all, unset: as it is
+  sockets?: string[] // unix sockets it may reach whatever its net (a bot's laki mcp: daemon/ai.ts mcpBridge)
   ptySock?: string // the pty host's socket (proto.ts' ptySock: in the temp folder when the data folder's path is long)
 }
 // SBPL's last matching rule wins, of rules for the same operation (one for file-read-data wins over file-read*'s, as
@@ -93,6 +94,7 @@ export function wrapProfile(o: WrapIn): { text: string; params: string[] } {
     ...(data ? [`(deny file-read-data\n  ${reads.join('\n  ')})`] : []), // file-read* never wins over a file-read-data rule, before it or after
     ...(skills.length ? [`(allow file-read*\n  ${skills.join('\n  ')})`, `(allow file-read-data\n  ${skills.join('\n  ')})`] : []), // shared skills: after the denies, so they win
     ...(o.net === 'list' ? ['(deny network-outbound)', '(allow network-outbound (remote ip "localhost:*"))'] : []),
+    ...(o.sockets?.length ? [`(allow network-outbound\n  ${o.sockets.map(s => `(remote unix-socket ${ref(s, 'path-literal')})`).join('\n  ')})`] : []),
     ...(data ? [`(deny network-outbound (remote unix-socket ${data}))`] : []),
     ...(o.ptySock ? [`(deny network-outbound (remote unix-socket ${ref(o.ptySock, 'path-literal')}))`] : []),
     '',

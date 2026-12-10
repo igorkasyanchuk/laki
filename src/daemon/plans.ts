@@ -6,7 +6,7 @@
 // The app's Specs page and a project's Specs tab; MCP's laki_plans, laki_plan_read, laki_plan_new, laki_plan_write.
 // ponytail: a removed project's plans stay in <data>/plans (they're the user's documents); a project added again with
 // the same id finds them
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { readJson, SHARED, writeAtomic } from '../shared/conn.ts' // SHARED: a spec's folder is the user's (opened, sent, committed outside Laki): 0644
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { PLAN_KINDS, type Plan, type PlanFile, type PlanKind, specsOn } from '../shared/types.ts'
@@ -23,12 +23,26 @@ const WRITABLE = ['.md', '.html', '.txt', '.json', '.csv', '.svg', '.mmd'] // wh
 const MAX_WRITE = 2 << 20
 const MAX_TEXT = 2 << 20
 
-const on = () => {
-  if (!specsOn(state.settings)) throw new Error('Specs & Brainstorms are off: turn them on in Settings › General › Pages')
+// a bot's own pages (3.2): project `bot:<id>`, in <data>/bots/<id>/artifacts/docs, the same layout and checks; they need
+// no Specs switch (only its editor) and no project. Who may name one: main.ts call() (its own bot's chat, or the window)
+const BOT_REF = /^bot:([\w-]+)$/
+const botRef = (ref: unknown) => (typeof ref === 'string' ? BOT_REF.exec(ref)?.[1] : undefined)
+const idOf = (ref: string) => (botRef(ref) ? botRootOf(ref, false).id : findProject(ref).id)
+function botRootOf(ref: string, make: boolean) {
+  const id = botRef(ref)!
+  if (!state.bots?.some(b => b.id === id)) throw new Error(`no bot ${id}`)
+  const root = join(dir, 'bots', id, 'artifacts', 'docs')
+  if (make) mkdirSync(root, { recursive: true, mode: 0o700 })
+  return { id: ref, root }
+}
+const on = (ref?: unknown) => {
+  if (!botRef(ref) && !specsOn(state.settings)) throw new Error('Specs & Brainstorms are off: turn them on in Settings › General › Pages')
 }
 
 // a project's plans folder: <data>/plans/<name>-<id> (just <id> when that's its name), made at its first plan and kept
-function rootOf(ref: string, make: boolean) {
+function rootOf(ref: string, make: boolean): { root?: string } {
+  // ponytail: a bot's page has no chat of its own (planOfChat's ids are a project's)
+  if (botRef(ref)) return botRootOf(ref, make)
   const p = findProject(ref)
   if (p.kind) throw new Error('Terminals and Browsers have no specs')
   if (!p.plans && make) {
@@ -36,7 +50,7 @@ function rootOf(ref: string, make: boolean) {
     p.plans = join(dir, 'plans', name && name !== p.id ? `${name}-${p.id}` : p.id)
     save()
   }
-  return { p, root: p.plans }
+  return { root: p.plans }
 }
 
 function folderOf(o: Ref, make = false) {
@@ -109,13 +123,13 @@ function planOf(project: string, kind: PlanKind, s: string, folder: string, doc 
 // Recording mode: a private project's specs are none (its list, one opened, a file of it), as its workspaces are
 const veiled = (project: string) => !!state.settings?.recording && !!state.projects.find(p => p.id === project)?.private
 const unveiled = (o: Ref) => {
-  if (veiled(findProject(o.project).id)) throw new Error(`no ${o.kind} ${o.slug} in ${o.project}`)
+  if (veiled(idOf(o.project))) throw new Error(`no ${o.kind} ${o.slug} in ${o.project}`)
 }
 
 export function planList(o: { project?: string } = {}): Plan[] {
-  on()
+  on(o.project)
   const out: Plan[] = []
-  for (const p of o.project ? [findProject(o.project)] : state.projects) {
+  for (const p of botRef(o.project) ? [{ id: o.project!, plans: botRootOf(o.project!, false).root }] : o.project ? [findProject(o.project)] : state.projects) {
     if (!p.plans || veiled(p.id)) continue
     for (const kind of PLAN_KINDS) {
       const at = join(p.plans, FOLDER[kind])
@@ -127,13 +141,13 @@ export function planList(o: { project?: string } = {}): Plan[] {
 
 // a new one: a folder named by its title, README.md with it and text (a template's, or none: empty)
 export function planNew(o: { project: string; kind: PlanKind; title?: string; text?: string }): Plan {
-  on()
+  on(o.project)
   const title = String(o.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || (o.kind === 'brainstorm' ? 'Untitled brainstorm' : 'Untitled spec')
   if (!PLAN_KINDS.includes(o.kind)) throw new Error(`kind: spec or brainstorm, not ${o.kind}`)
   const s = freshSlug(join(rootOf(o.project, true).root!, FOLDER[o.kind]), title, o.kind)
   const folder = folderOf({ ...o, slug: s }, true)
   writeAtomic(join(folder, 'README.md'), `# ${title}\n\n${typeof o.text === 'string' && o.text.trim() ? `${o.text.trim()}\n` : ''}`, SHARED)
-  return planOf(findProject(o.project).id, o.kind, s, folder)
+  return planOf(idOf(o.project), o.kind, s, folder)
 }
 
 // a new folder's name in parent: its title's slug (fallback: none), made unique with a number (a brief's too)
@@ -146,12 +160,12 @@ export function freshSlug(parent: string, title: string, fallback: string) {
 
 // one to open: the editor's doc, README.md (outside: newer than the doc, or no doc: the editor loads it), its files
 export function planGet(o: Ref) {
-  on()
+  on(o.project)
   unveiled(o)
   const folder = folderOf(o)
   const doc = docOf(folder)
   const markdown = read(join(folder, 'README.md')) ?? ''
-  const id = findProject(o.project).id
+  const id = idOf(o.project)
   // readmeAt: README.md's time (the page loads it again as it moves); undo: planEdit's change can be taken back (since when)
   return { plan: planOf(id, o.kind, o.slug, folder, doc), doc, markdown, outside: outsideOf(folder, doc), readmeAt: mtime(join(folder, 'README.md')), undo: mtime(join(folder, '.undo.json')) || undefined, files: filesOf(folder), key: urlKey(planScope(id, o.kind, o.slug)) } // key: its prototypes' pages
 }
@@ -161,7 +175,7 @@ const planScope = (project: string, kind: string, slug: string) => `plan:${proje
 // had it: a newer one (an agent's or planEdit's change meanwhile) is never written over, the page asks which to keep.
 // keepUndo: the page's own save of what planEdit wrote (not the user's edit, which ends that undo)
 export function planSave(o: Ref & { title?: string; blocks: unknown[]; markdown?: string; seen?: number; keepUndo?: boolean }) {
-  on()
+  on(o.project)
   if (!Array.isArray(o.blocks)) throw new Error('blocks: a list')
   const folder = folderOf(o)
   const readme = join(folder, 'README.md')
@@ -170,7 +184,7 @@ export function planSave(o: Ref & { title?: string; blocks: unknown[]; markdown?
   writeAtomic(join(folder, 'spec.json'), JSON.stringify({ title, blocks: o.blocks }), SHARED)
   writeAtomic(readme, `# ${title}\n\n${String(o.markdown ?? '').trim()}\n`, SHARED)
   if (!o.keepUndo) rmSync(join(folder, '.undo.json'), { force: true })
-  return { ...planOf(findProject(o.project).id, o.kind, o.slug, folder), readmeAt: mtime(readme) }
+  return { ...planOf(idOf(o.project), o.kind, o.slug, folder), readmeAt: mtime(readme) }
 }
 const cleanTitle = (t: unknown) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 200)
 
@@ -178,7 +192,7 @@ const cleanTitle = (t: unknown) => String(t ?? '').replace(/\s+/g, ' ').trim().s
 // each edit's find (there exactly once) replaced, or all of it as text; a new title. What it was (the doc and README.md)
 // is kept as .undo.json until the user's next edit of their own: planUndo. The open page loads it at once
 export function planEdit(o: Ref & { edits?: { find: string; replace: string }[]; text?: string; title?: string }) {
-  on()
+  on(o.project)
   const folder = folderOf(o)
   const readme = join(folder, 'README.md')
   const md = read(readme) ?? ''
@@ -202,7 +216,7 @@ export function planEdit(o: Ref & { edits?: { find: string; replace: string }[];
 
 // the page's Undo of planEdit's changes: the doc and README.md as they were before the first of them
 export function planUndo(o: Ref) {
-  on()
+  on(o.project)
   const folder = folderOf(o)
   const was = readJson(join(folder, '.undo.json'))
   if (!was || typeof was.markdown !== 'string') throw new Error('nothing to undo')
@@ -215,7 +229,7 @@ export function planUndo(o: Ref) {
 
 // the page's Delete of one of its files (a brainstorm's output, an attachment), after its confirm: never the editor's own
 export function planFileRm(o: Ref & { path: string }) {
-  on()
+  on(o.project)
   const folder = folderOf(o)
   const abs = inside(folder, String(o.path ?? '').trim())
   if (OWN.includes(relative(folder, abs)) || !statSync(abs, { throwIfNoEntry: false })?.isFile()) throw new Error(`${o.path}: not a file of it to delete`)
@@ -224,7 +238,7 @@ export function planFileRm(o: Ref & { path: string }) {
 
 // a file of it: text (2 MB at most), an image as a data URL (10 MB), else its size
 export function planFile(o: Ref & { path: string }) {
-  on()
+  on(o.project)
   unveiled(o)
   return fileIn(folderOf(o), o.path)
 }
@@ -241,7 +255,7 @@ export function fileIn(folder: string, path: string) {
 
 // what's pasted, dropped or drawn in the editor (base64): files/<random>-<name>, the path for its block
 export function planUpload(o: Ref & { name: string; data: string }) {
-  on()
+  on(o.project)
   return uploadIn(folderOf(o), o.name, o.data)
 }
 // a pasted or dropped file into folder's files/ (a plan's, a brief's): its name made safe, its path checked
@@ -260,7 +274,7 @@ export function uploadIn(folder: string, name0: unknown, data: unknown) {
 // an agent's or Laki AI's output (a brainstorm's ideas, a prototype, a diagram): a text file of WRITABLE's kinds, never
 // the editor's own (spec.json, README.md: the brief is the user's)
 export function planWrite(o: Ref & { path: string; text: string }) {
-  on()
+  on(o.project)
   const folder = folderOf(o)
   const abs = inside(folder, String(o.path ?? '').trim())
   const rel = relative(folder, abs) // ./README.md and x/../spec.json are the editor's too
@@ -284,7 +298,7 @@ export function planOfChat(id: string) {
 
 // the app's Delete, after its confirm (never MCP's nor Laki AI's): the folder and everything in it
 export function planRm(o: Ref) {
-  on()
+  on(o.project)
   rmSync(folderOf(o), { recursive: true, force: true })
 }
 

@@ -5,12 +5,13 @@
 // and follows, botFollow; Memory: MemoryList) and ⋯ (Settings, Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type AiMsg, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
+import { type AiMsg, BOT_ALLOW, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
 import { BackendPick } from './SettingsAgents'
 import { MemoryList } from './Project'
+import { BotArtifacts, BotFolders, BotPermissions, BotRoutines, BotTasks } from './BotTabs'
 import { Grouped } from './Schedules'
 import { wsName } from './appCtx'
 import { isIconName } from '../../shared/icons'
@@ -35,7 +36,8 @@ export function BotIcon({ b, size = 14 }: { b: Pick<BotView, 'icon' | 'color'>; 
 
 // a row's status mark, as a workspace row's (Glyph): working, asks you, failed, news since you looked, else idle
 const markOf = (b: BotView) => (b.state === 'working' ? 'running' : b.state === 'asks' ? 'waiting' : b.failed ? 'exited' : b.unread ? 'done' : 'idle')
-type Tab = 'chat' | 'work' | 'memory' | 'settings'
+type Tab = 'chat' | 'tasks' | 'routines' | 'work' | 'arts' | 'memory' | 'settings'
+const TABS: [Exclude<Tab, 'settings'>, string][] = [['chat', 'Chat'], ['tasks', 'Tasks'], ['routines', 'Routines'], ['work', 'Workspaces'], ['arts', 'Artifacts'], ['memory', 'Memory']]
 // a row's time, as short as a sidebar row's: today's clock, else the day
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
 
@@ -47,6 +49,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   const [err, setErr] = useState('')
   const [menu, openMenu] = useMenu()
   const work = b ? followed(view, b.id).length : 0
+  const openTasks = b?.tasks?.filter(x => x.state !== 'done').length ?? 0
   const set = (id: string, o: object) => (setErr(''), api.call('botSet', { id, ...o }).catch(fail(setErr)))
   const groups = [...new Set(bots.map(x => x.group).filter((g): g is string => !!g))].sort((x, y) => x.localeCompare(y))
   const moveTo = (keys: string[], g: string) => keys.forEach(id => void set(id, { group: g || null }))
@@ -122,9 +125,9 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
                   </button>
                 ) : (
                   <div className="seg" role="tablist">
-                    {(['chat', 'work', 'memory'] as const).map(k => (
+                    {TABS.map(([k, label]) => (
                       <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-                        {k === 'chat' ? 'Chat' : k === 'work' ? (work ? `Workspaces ${work}` : 'Workspaces') : 'Memory'}
+                        {k === 'work' && work ? `${label} ${work}` : k === 'tasks' && openTasks ? `${label} ${openTasks}` : label}
                       </button>
                     ))}
                   </div>
@@ -134,6 +137,12 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
               </div>
               {tab === 'chat' ? (
                 <BotChat key={b.id} b={b} view={view} />
+              ) : tab === 'tasks' ? (
+                <BotTasks key={b.id} b={b} />
+              ) : tab === 'routines' ? (
+                <BotRoutines key={b.id} b={b} view={view} />
+              ) : tab === 'arts' ? (
+                <BotArtifacts key={b.id} b={b} />
               ) : tab === 'work' ? (
                 <BotWork key={b.id} b={b} view={view} />
               ) : tab === 'memory' ? (
@@ -318,8 +327,9 @@ function IconPick({ b, onPick }: { b: Pick<BotView, 'icon' | 'color'>; onPick: (
     </>
   )
 }
-type Part = 'general' | 'runs' | 'limits'
-const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits']]
+type Part = 'general' | 'runs' | 'limits' | 'folders' | 'perms'
+const ALLOW_WORDS: Record<(typeof BOT_ALLOW)[number], string> = { ship: 'Ship a workspace (open its PR)', merge: 'Merge a PR whose checks pass', archive: 'Archive a workspace' }
+const PARTS: [Part, string][] = [['general', 'General'], ['runs', 'Runs with'], ['limits', 'Limits'], ['folders', 'Folders'], ['perms', 'Permissions']]
 function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: string[] }) {
   const [err, setErr] = useState('')
   const [part, setPart] = useState<Part>('general')
@@ -331,6 +341,7 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
   const mine = b.projects ?? []
   const spent = b.spent?.day === dayOf(Date.now()) ? b.spent.usd : 0
   const tasks = (view.schedules ?? []).filter(s => s.askBot === b.id && !s.archived)
+  const others = (view.bots ?? []).filter(x => x.id !== b.id)
   return (
     <div className="ai-thread">
       <div className="ai-col bot-form">
@@ -388,6 +399,37 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
                 <span className="muted small">{tasks.length ? 'Each asks it in its chat at its times.' : 'None: Scheduled tasks › New, Run with › this bot.'}</span>
               </div>
             </div>
+            <div className="bot-field">
+              <span>Without asking</span>
+              <div className="bot-projects">
+                {BOT_ALLOW.map(k => (
+                  <label key={k} className="bot-check">
+                    <input type="checkbox" checked={!!b.allow?.includes(k)} onChange={e => void set({ allow: e.target.checked ? [...(b.allow ?? []), k] : (b.allow ?? []).filter(x => x !== k) })} /> {ALLOW_WORDS[k]}
+                  </label>
+                ))}
+                <span className="muted small">Even from a routine or a check-in. Anything else, and deleting, waits for your Yes.</span>
+              </div>
+            </div>
+            {others.length > 0 && (
+              <div className="bot-field">
+                <span>Other bots</span>
+                <div className="bot-projects">
+                  <label className="bot-check">
+                    <input type="checkbox" checked={!b.talk?.closed} onChange={e => void set({ talk: { ...b.talk, closed: !e.target.checked } })} /> Other bots may message it
+                  </label>
+                  <select aria-label="It may message" value={b.talk?.to ? 'some' : 'all'} onChange={e => void set({ talk: { ...b.talk, to: e.target.value === 'some' ? [] : undefined } })}>
+                    <option value="all">It may message every bot</option>
+                    <option value="some">It may message the ticked ones</option>
+                  </select>
+                  {b.talk?.to &&
+                    others.map(x => (
+                      <label key={x.id} className="bot-check">
+                        <input type="checkbox" checked={b.talk!.to!.includes(x.id)} onChange={e => void set({ talk: { ...b.talk, to: e.target.checked ? [...b.talk!.to!, x.id] : b.talk!.to!.filter(y => y !== x.id) } })} /> {x.name}
+                      </label>
+                    ))}
+                </div>
+              </div>
+            )}
             <Switch className="switch-row" on={!b.off} onChange={on => void set({ off: !on })}>
               <span>On: it takes tasks</span>
             </Switch>
@@ -434,6 +476,8 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
             </label>
           </>
         )}
+        {part === 'folders' && <BotFolders b={b} />}
+        {part === 'perms' && <BotPermissions b={b} />}
         {err && <div className="ai-err">{err}</div>}
       </div>
     </div>

@@ -106,7 +106,7 @@ const plainOf = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, 
 // main.ts' gate for what a message makes Laki do (TELEGRAM_OK at its level, remote access's answer-level checks), then the call
 type AiRpc = (method: string, params?: Record<string, unknown>) => Promise<any>
 // ai: main.ts' aiAsk; aiPick: its aiAnswer (a laki_ask button's tap); aiAsked: Laki AI's open plain question, if any
-export const tgHooks: { call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n: number; context: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: () => { id: string; text: string; options: string[] } | undefined } = {}
+export const tgHooks: { call?: (method: string, params: Record<string, unknown>) => Promise<unknown>; ai?: (p: { text: string; images: string[]; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiPick?: (p: { id: string; n: number; context: string; bot?: string }, rpc: AiRpc) => Promise<{ text?: string }>; aiAsked?: (bot?: string) => { id: string; text: string; options: string[] } | undefined; botsView?: () => { id: string; state: string; off?: boolean }[] } = {}
 // P3: trusted clients' limits (clients.ts LIMITS): messages and answers a sliding minute, workspaces a sliding hour
 const used: Record<'send' | 'ws', number[]> = { send: [], ws: [] }
 function spend(kind: 'send' | 'ws') {
@@ -461,6 +461,8 @@ async function take(u: Update, gap: boolean) {
   if (to || inWs) return void sayIn(m, inWs ? 'This workspace has no agent now.' : 'That agent is gone (or hidden now).')
   // no reply, no topic: Laki AI when you talk to it, a task asked for (➕ New task), else the workspace you talk to
   // (💬 Talk here), else where to?
+  const named = !(newIn && newIn.until > Date.now()) && state.settings?.bots ? botNamed(text) : undefined
+  if (named) return void aiGo(named.text.slice(0, 8000), [], m.message_thread_id, undefined, named)
   if (state.telegram?.focus === AI && !(newIn && newIn.until > Date.now())) return void askAi(m, heardText)
   const words = heardText ?? (await wordsOf(m).catch(e => void sayIn(m, `Not taken: ${esc(scrub((e as Error).message))}`)))
   if (!words) return
@@ -649,13 +651,14 @@ async function nav(q: Tap, gap: boolean) {
   }
   if (kind === 'q') {
     // a laki_ask button: its option goes back to Laki AI (aiAnswer), its next answer comes here; the question says what was picked
-    const q = tgHooks.aiAsked?.()
-    const why = aiNo() || (aiAt ? 'Laki AI is still answering' : '')
+    const q = tgHooks.aiAsked?.(lastBot)
+    const bot = lastBot ? state.bots?.find(b => b.id === lastBot) : undefined
+    const why = aiNo(lastBot) || (aiAt ? `${aiAtWho} is still answering` : '')
     if (why) return ans(why)
     if (!q || q.id !== a || q.options[Number(c)] === undefined) return void (ans('That question moved on: ask again'), q?.id !== a && edit('<i>That question moved on.</i>'))
     ans()
     await edit(`🤖 ${mdToTg(redact(cut(q.text, 1500)))}\n<i>Picked: ${esc(cut(q.options[Number(c)], 80))}</i>`)
-    return aiGo(q.options[Number(c)], [], undefined, { id: q.id, n: Number(c) })
+    return aiGo(q.options[Number(c)], [], undefined, { id: q.id, n: Number(c) }, bot && { id: bot.id, name: bot.name })
   }
   if (kind === 'P') return show(projectsView(Number(a) || 0))
   if (kind === 'p') return p ? show(projectView(p, Number(c) || 0)) : old()
@@ -743,11 +746,12 @@ const AI_HELLO = '🤖 <b>Laki AI</b>: ask it anything: type, or send a voice no
 const AI_WHERE = "Telegram, on their phone: answer short, in plain Markdown; laki:// links and Laki's pages don't open there. From there your tools do only what the chat may: read the workspaces, screens and diffs, message an agent, and at the Control level start a workspace; anything else is for the Mac"
 const AI_MAX = 3500
 let aiAt = 0 // our ask at work since
-function aiNo() {
+let aiAtWho = 'Laki AI' // whose (a bot's name)
+function aiNo(bot?: string) {
   const b = state.settings?.ai?.backend
   if (!levelAtLeast('answer')) return 'This chat gets pushes only now (Settings › Telegram)'
   if (state.settings?.ai?.on === false) return 'Laki AI is off: Settings › AI, on your Mac'
-  if (!tgBackend(state.settings)) return `Laki AI on ${AI_BACKENDS[b ?? 'openrouter']} doesn't answer from Telegram: Settings › AI › From Telegram picks OpenRouter or Your endpoint for it (or Full access: ${AI_BACKENDS[b ?? 'openrouter']} as on your Mac)`
+  if (!bot && !tgBackend(state.settings)) return `Laki AI on ${AI_BACKENDS[b ?? 'openrouter']} doesn't answer from Telegram: Settings › AI › From Telegram picks OpenRouter or Your endpoint for it (or Full access: ${AI_BACKENDS[b ?? 'openrouter']} as on your Mac)`
   return state.telegram?.detail ? `${plainWhy()}: Laki AI's answers could carry what's on a screen` : ''
 }
 // a tool's call from Laki AI in the chat: act's gate, and never about a workspace or project the chat doesn't show
@@ -775,8 +779,20 @@ async function askAi(m: TgMessage, heardText?: string) {
   }
   if (text || images.length) return aiGo(text, images, m.message_thread_id)
 }
-function aiGo(text: string, images: string[], thread?: number, pick?: { id: string; n: number }) {
-  const why = aiNo() || (aiAt ? 'Laki AI is still answering: send it once it has' : !tgHooks.ai ? 'not ready' : '')
+// 3.7: a bot by name ("Maintainer: check my PRs", "@Maintainer check my PRs"): the task to it, its answer and its
+// question's buttons back here (lastBot: whose question a tap answers). ponytail: its later Done lines and its routines'
+// results stay in the app
+let lastBot: string | undefined
+function botNamed(text: string): { id: string; name: string; text: string } | undefined {
+  const rx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  for (const b of [...(state.bots ?? [])].sort((x, y) => y.name.length - x.name.length)) {
+    const m = new RegExp(`^(?:@?${rx(b.name)}\\s*:|@${rx(b.name).replace(/ /g, '_?')}\\b)\\s*([\\s\\S]+)$`, 'i').exec(text)
+    if (m?.[1].trim()) return { id: b.id, name: b.name, text: m[1].trim() }
+  }
+}
+function aiGo(text: string, images: string[], thread?: number, pick?: { id: string; n: number }, bot?: { id: string; name: string }) {
+  const who0 = bot ? bot.name : 'Laki AI'
+  const why = aiNo(bot?.id) || (aiAt ? `${aiAtWho} is still answering: send it once it has` : !tgHooks.ai ? 'not ready' : '')
   if (why) return void say(esc(why), thread)
   try {
     spend('send')
@@ -784,23 +800,25 @@ function aiGo(text: string, images: string[], thread?: number, pick?: { id: stri
     return void say(esc((e as Error).message), thread)
   }
   aiAt = Date.now()
-  said(pick ? `picked for Laki AI: "${clip80(text)}"` : `asked Laki AI: "${clip80(text || '(a picture)')}"`)
+  aiAtWho = who0
+  lastBot = bot?.id
+  said(pick ? `picked for ${who0}: "${clip80(text)}"` : `asked ${who0}: "${clip80(text || '(a picture)')}"`)
   // its answer to the person who asked: nothing once unpaired or another paired meanwhile (chat() is whoever is now)
   const who = chat()
   const still = () => state.telegram?.user?.id === who
   const typing = () => void (still() && out('sendChatAction', { chat_id: who, action: 'typing', ...(thread && { message_thread_id: thread }) }).catch(() => {}))
   typing()
   const tick = setInterval(typing, 4500)
-  ;(pick && tgHooks.aiPick ? tgHooks.aiPick({ ...pick, context: AI_WHERE }, aiCall) : tgHooks.ai!({ text, images, context: AI_WHERE }, aiCall))
+  ;(pick && tgHooks.aiPick ? tgHooks.aiPick({ ...pick, context: AI_WHERE, bot: bot?.id }, aiCall) : tgHooks.ai!({ text, images, context: AI_WHERE, bot: bot?.id }, aiCall))
     .then(
       r => {
         if (!still()) return
-        const q = tgHooks.aiAsked?.() // its laki_ask: the question, a button per option
+        const q = tgHooks.aiAsked?.(bot?.id) // its laki_ask: the question, a button per option
         const t = (r.text ?? '').trim()
-        if (t || !q) void say(`${mdToTg(redact(cut(t || '(no answer)', AI_MAX)))}${t.length > AI_MAX ? "\n<i>The rest: Laki AI's page on your Mac.</i>" : ''}`, thread)
+        if (t || !q) void say(`${bot ? `🤖 <b>${esc(bot.name)}</b>: ` : ''}${mdToTg(redact(cut(t || '(no answer)', AI_MAX)))}${t.length > AI_MAX ? `\n<i>The rest: ${bot ? `${esc(bot.name)}'s chat` : "Laki AI's page"} on your Mac.</i>` : ''}`, thread)
         if (q) void out('sendMessage', { chat_id: who, text: `🤖 ${mdToTg(redact(cut(q.text, 1500)))}`, parse_mode: 'HTML', ...(thread && { message_thread_id: thread }), reply_markup: { inline_keyboard: q.options.slice(0, 6).map((o, n) => [btn(o, `nav:q:${q.id}:${n}`)]) } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
       },
-      e => still() && say(`Laki AI: ${esc(scrub((e as Error).message))}`, thread),
+      e => still() && say(`${esc(who0)}: ${esc(scrub((e as Error).message))}`, thread),
     )
     .finally(() => (clearInterval(tick), (aiAt = 0)))
 }
@@ -842,13 +860,14 @@ const COMMANDS: [string, string, TgLevel][] = [
   ['find', 'Search your agents chats: /find <words>', 'answer'],
   ['talk', 'Where your messages go: /talk <workspace>, /talk off', 'answer'],
   ['ai', 'Laki AI: /ai <question>, or /ai and then just type', 'answer'],
+  ['bots', 'Your bots and what each is doing; "Name: task" gives one a task', 'answer'],
   ['quiet', 'Do not disturb: /quiet 2h, /quiet 30m, /quiet off', 'answer'],
   ['new', 'Start a workspace: /new <project> <task>', 'control'],
   ['stop', "Stop an agent's turn: reply to its push, or /stop <workspace>", 'control'],
 ]
 const commandsSet = () => {
   if (!state.telegram?.user) return
-  out('setMyCommands', { commands: COMMANDS.filter(c => levelAtLeast(c[2])).map(([command, description]) => ({ command, description })), scope: { type: 'chat', chat_id: chat() } }).catch(e => log(`telegram: ${(e as Error).message}`))
+  out('setMyCommands', { commands: COMMANDS.filter(c => levelAtLeast(c[2]) && (c[0] !== 'bots' || !!state.settings?.bots)).map(([command, description]) => ({ command, description })), scope: { type: 'chat', chat_id: chat() } }).catch(e => log(`telegram: ${(e as Error).message}`))
 }
 // unpaired, or another person paired: the old chat's menu gone (its commands would do nothing there)
 const commandsGone = () => {
@@ -872,6 +891,12 @@ async function command(c: string, arg: string, m: TgMessage) {
     return void out('sendMessage', { chat_id: chat(), text: `${c === 'start' || c === 'help' ? '' : `No /${esc(c)}. `}${COMMANDS.filter(x => levelAtLeast(x[2])).map(x => `/${x[0]}: ${esc(x[1])}`).join('\n')}\nReply to a push to talk to its agent, or open one in /menu and 💬 Talk here: then just type, or send a voice note.`, parse_mode: 'HTML', ...(m.message_thread_id && { message_thread_id: m.message_thread_id }), reply_markup: { inline_keyboard: [[btn('📂 Projects', 'nav:P:0')]] } }).catch(e => log(`telegram: ${scrub((e as Error).message)}`))
   if (!levelAtLeast(known[2])) return void sayIn(m, `/${c} needs the Control level: Settings › Telegram, on your Mac`)
   if (c === 'menu') return void sendView(m, projectsView())
+  if (c === 'bots') {
+    const list = state.settings?.bots ? (state.bots ?? []) : []
+    if (!list.length) return void sayIn(m, state.settings?.bots ? 'No bots yet: add one on the Bots page on your Mac.' : 'Bots are off: Settings › Labs, on your Mac.')
+    const st = (id: string) => (b => (b?.off ? 'off' : b?.state === 'working' ? 'working' : b?.state === 'asks' ? 'asks you' : 'idle'))(tgHooks.botsView?.().find(x => x.id === id))
+    return void sayIn(m, `<b>Bots</b> · ${list.length}\n${list.map(b => `• <b>${esc(b.name)}</b>: ${st(b.id)}`).join('\n')}\n\n<i>“${esc(list[0].name)}: check my PRs” gives one a task.</i>`)
+  }
   if (c === 'ai') {
     const why = aiNo()
     if (why) return void sayIn(m, esc(why))

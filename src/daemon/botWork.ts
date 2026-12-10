@@ -10,10 +10,13 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import { type Bot, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
-import { aiCard, aiTurn } from './ai.ts'
+import { aiCard, aiPermission, aiTurn } from './ai.ts'
+import { execGroup } from './resources.ts'
+import { MAX_TEXT } from './files.ts'
+import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
-import { botChat, botDir, botMay, botReport, botRun, findBot } from './bots.ts'
+import { botBox, botChat, botDir, botMay, botReport, botRun, findBot } from './bots.ts'
 import { changed, checks, findWs, prOf, rtOf, save, state } from './core.ts'
 import { keepIn } from './pasted.ts'
 
@@ -273,6 +276,15 @@ export async function botArtifacts(o: { id?: string }) {
   )
   return [...own.sort((x, y) => y.at - x.at), ...theirs.flat().sort((x, y) => y.at - x.at)].slice(0, 500)
 }
+// the Artifacts tab's read in place: a text file of its own or of a workspace it started, READ_MAX at most
+export function botArtifactRead(o: { id?: string; path?: string }) {
+  const b = findBot(o.id)
+  const p = realpathSync(String(o.path ?? ''))
+  const roots = [artDir(b.id), ...state.workspaces.filter(w => w.fromBot?.id === b.id && w.storage).map(w => w.storage!)].map(r => (existsSync(r) ? realpathSync(r) : r))
+  if (!roots.some(r => within(r, p) && p !== r) || !statSync(p).isFile()) throw new Error('only its artifacts')
+  if (statSync(p).size > READ_MAX) throw new Error(`over ${READ_MAX >> 10} KB: Show in Finder`)
+  return { text: readFileSync(p, 'utf8') }
+}
 export function botArtifactRm(o: { id?: string; path?: string }) {
   const b = findBot(o.id)
   const root = realpathSync(artDir(b.id))
@@ -332,4 +344,32 @@ export function botRoutine(o: { bot?: string; op?: string; id?: string; name?: s
   const project = o.project ?? old?.project ?? b.projects?.[0]
   const r = { ...(old && { id: old.id }), name, prompt, when, ...(project && { project }) }
   return aiCard(botChat(b.id), `${old ? 'Change' : 'Add'} ${b.name}'s routine “${name}”: ${when}, “${line(prompt, 200)}”?`, [old ? 'Yes, change it' : 'Yes, add it', "No, don't"], { kind: 'routine', id: b.id, label: `“${name}”`, text: JSON.stringify(r) })
+}
+
+// ---------- 3.9 laki_bot_run: a shell command of a bot at Ask me or Full (OpenRouter's and Your endpoint's only shell),
+// under its sandbox (bots.ts botBox), in its work folder, one of its folders or a project's (read only there); Ask me
+// asks first (aiPermission's Bash: Always for this bot counts), Full doesn't; 5 minutes at most, Stop ends it (its
+// group), its output's last RUN_OUT back. Never the daemon's env: a plain one, its proxy's when its sites are a list
+const RUN_OUT = 64 << 10
+const ENV_KEEP = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TMPDIR', 'TERM']
+export async function botShell(o: { bot?: string; cmd?: string; cwd?: string }) {
+  const b = mine(o.bot)
+  if (!b.level) throw new Error("it's set to Laki only: the user can let it run commands in its Settings › Permissions (Ask me or Full)")
+  const cmd = String(o.cmd ?? '').trim()
+  if (!cmd) throw new Error('a command (cmd)')
+  const box = botBox(b, b.backend ?? state.settings?.ai?.backend ?? 'openrouter')
+  const cwd = realOf(o.cwd ? String(o.cwd) : box.work)
+  if (!existsSync(cwd) || ![box.work, ...box.writes, ...box.reads].some(d => within(realOf(d), cwd))) throw new Error(`${o.cwd}: its work folder, one of its folders or a project's`)
+  const turn = aiTurn(botChat(b.id))
+  if (b.level === 'ask') {
+    const r = await aiPermission({ tool: 'Bash', input: { command: cmd }, chat: botChat(b.id) })
+    if (!r.allow) throw new Error(r.message ?? 'The user said no.')
+  }
+  const run = box.wrap('/bin/sh', ['-c', cmd])
+  const env = { ...Object.fromEntries(ENV_KEEP.filter(k => process.env[k]).map(k => [k, process.env[k]!])), ...box.env }
+  return new Promise(resolve =>
+    execGroup(run.cmd, run.args, { cwd, env, timeout: 300e3, maxBuffer: MAX_TEXT, signal: turn.signal }, (e, out, err) =>
+      resolve({ exit: e ? (turn.signal?.aborted ? 'stopped' : e.killed ? 'over 5 minutes or too much output: stopped' : (e.code ?? 1)) : 0, out: out.slice(-RUN_OUT), ...(err && { err: err.slice(-8192) }) }),
+    ),
+  )
 }

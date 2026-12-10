@@ -32,7 +32,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
-  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots", tools: ['laki_bot_remember', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact'] },
+  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots", tools: ['laki_bot_remember', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact', 'laki_bot_run'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
 }
@@ -574,6 +574,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Only in a bot's chat: save a file to your Artifacts (the user sees them in your Artifacts tab): a report, a summary, a page (text and name), or a copy of a file of your folders (path).",
     inputSchema: obj({ name: str('its file name: report.md, week.html'), text: str('its text'), path: str('or a file to copy') }, ['name']),
     run: a => rpc('botArtifact', { name: a.name, text: a.text, path: a.path }),
+  },
+  {
+    name: 'laki_bot_run',
+    title: 'Run a command (a bot)',
+    does: 'write',
+    description: "Only in a bot's chat, at Ask me or Full (its Settings › Permissions): a shell command in Laki's sandbox, in your work folder (default), one of your folders or a project's folder (cwd). It writes only your work folder and Read & write folders; a project's is read only: to change one, start a workspace. Ask me asks the user first. 5 minutes at most; its exit code and output back.",
+    inputSchema: obj({ cmd: str('the command (sh -c)'), cwd: str('where: a folder of yours or a project path') }, ['cmd']),
+    run: a => rpc('botShell', { cmd: a.cmd, cwd: a.cwd }, 6 * 60e3),
   },
   {
     name: 'laki_pr_merge',
