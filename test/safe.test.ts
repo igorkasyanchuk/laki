@@ -14,7 +14,7 @@ test('safe mode: three young deaths; a due task waits; Turn everything on runs i
   const rig = await fresh(t, { env: { LAKI_SAFE_TEST: '1' } })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const a = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', name: 'Nightly', prompt: 'nightly', when: 'every day at 2am' })
-  const k = await rig.rpc('hookAdd', { name: 'k', kind: 'key' })
+  const k = await rig.rpc('hookAdd', { name: 'k', kind: 'key', signed: false })
   const hooked = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', name: 'On a hook', prompt: 'x', on: true, trigger: { event: 'webhook', hook: 'k' } })
   const one = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'one' })
   const from = { ws: one.id, tab: (await until(() => rig.tab(one.id))).id }

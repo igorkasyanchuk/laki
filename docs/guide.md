@@ -2170,14 +2170,25 @@ issue events once a minute while a workflow or an extension listens; a restart d
 minutes after a push (`event.branch`, `event.sha`). A PR that has a workspace here sends its event as that workspace's,
 so a workflow that runs `here` uses it. `except: @dependabot, @release-bot` on a workflow's head line skips events those
 GitHub accounts made (`event.by`). **`webhook`**: a POST to one of Settings ›
-Tunnels › *Webhooks* (a name and a secret each: GitHub's signature, Linear's, or an `X-Laki-Key` header for anything
-else, with `X-Laki-Timestamp` and `X-Laki-Id` if the sender can: one over 10 minutes old, or a copy within 10 minutes, runs nothing;
-or, better, `X-Laki-Timestamp` and `X-Laki-Signature: sha256=<hex>`, the HMAC-SHA256 of the timestamp, a dot and the body with the
-secret, so the secret never travels: *Signed only* on the hook then refuses the key alone; Settings ticks it for a new hook, and shows a ready `curl` and `openssl` example that signs one; `hookAdd` from the CLI or an extension stays unsigned unless asked; a key hook that isn't signed says its key goes in every request): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
+Tunnels › *Webhooks* (a name and a secret each: GitHub's signature, Linear's, or for anything else
+`X-Laki-Timestamp` and `X-Laki-Signature: sha256=<hex>`, the HMAC-SHA256 of the timestamp, a dot and the body with the
+secret, so the secret never travels; one over 10 minutes old, or the same signature again within 10 minutes, runs nothing.
+A new hook is *Signed only* (`hookAdd`'s `signed: false`, or unticking it, makes an old-style one that takes the
+`X-Laki-Key` header alone, with `X-Laki-Timestamp` and `X-Laki-Id` if the sender can; its row says its key goes in every
+request, and *Expose to the internet* asks you first while one is there); Settings shows a ready `curl` and `openssl`
+example that signs one, as below): `event.name`, `event.event` (GitHub's `X-GitHub-Event`), `event.body` (the request's JSON). They run on a small
 server of their own, never Laki's; *Expose to the internet* puts it, and only it, on a Cloudflare quick tunnel (its
 address changes when it starts again) or Tailscale Funnel. Each hook's row says what its last request got (`202 · 2m ago`), or why it was refused (a bad signature, a copy, too many, a locked secret), since Laki's daemon started; after 30 failed checks in a minute a hook refuses everything until that minute ends. Their text is someone else's: put it in a prompt as quoted
 context, and a run they start can't run commands, webhooks, extensions or an agent in bypass permissions. The
 *Issue labelled → a workspace with an agent* template starts from one.
+
+```sh
+SECRET='<the hook's secret>'
+BODY='{"hello":"laki"}'
+TS=$(date +%s)
+SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $NF}')
+curl -sS -X POST '<its URL>' -H 'Content-Type: application/json' -H "X-Laki-Timestamp: $TS" -H "X-Laki-Signature: sha256=$SIG" --data "$BODY"
+```
 
 A **workflow** is a graph of blocks Laki runs for a task: agents think inside their blocks, and Laki decides what
 happens between them. The blocks: *Agent* (a prompt to claude, codex or a preset, or one of Run ▾'s *agent actions*,

@@ -316,18 +316,20 @@ export function hookList() {
   return { port, ...(pub && { via: pub.via, url: pub.url, down: pub.down }), hooks: hooks().map(h => ({ ...h, local: port ? `http://127.0.0.1:${port}/hook/${h.name}` : undefined, ...(pub?.url && { url: `${pub.url}/hook/${h.name}` }), ...(lastOf.has(h.name) && { last: lastOf.get(h.name) }), ...(refusedOf.has(h.name) && { refused: refusedOf.get(h.name) }) })) }
 }
 // a new hook and its secret (shown once here; hookSecret again)
-// signed: X-Laki-Signature only (an 'Anything else' hook's; Settings › Webhooks turns it on or off later, through inHooks)
+// signed: X-Laki-Signature only, its timestamp and once within REPLAY_MS (an 'Anything else' hook's, unless signed: false,
+// the old X-Laki-Key alone; Settings › Webhooks turns it on or off later, through inHooks)
 export function hookAdd(o: { name: string; kind?: string; project?: string; signed?: boolean }) {
   const name = String(o.name ?? '').trim().toLowerCase()
   if (!NAME.test(name)) throw new Error('a name of letters, digits and -, 40 at most')
   if (hooks().some(h => h.name === name)) throw new Error(`a webhook ${name} is there already`)
   const kind = o.kind === 'github' || o.kind === 'linear' ? o.kind : 'key'
   if (o.signed === true && kind !== 'key') throw new Error("signed is an X-Laki-Key hook's: GitHub's and Linear's are signed already")
+  const sign = kind === 'key' && o.signed !== false
   if (o.project) findProject(o.project)
   const secret = randomBytes(24).toString('hex')
   mkdirSync(secretsDir(), { recursive: true, mode: 0o700 }) // its file when the Keychain is off or fails
   keySave(hookKey(name), join(secretsDir(), name), secret) // read back at once (keyRead), wrapped first where it can be
-  state.settings = { ...state.settings, inHooks: [...hooks(), { name, kind, ...(o.project && { project: o.project }), ...(o.signed === true && { signed: true }) }] }
+  state.settings = { ...state.settings, inHooks: [...hooks(), { name, kind, ...(o.project && { project: o.project }), ...(sign && { signed: true }) }] }
   save()
   hookServe()
   changed()
@@ -343,8 +345,12 @@ export function hookRm(o: { name: string }) {
   save()
   changed()
 }
-// on: its public address (cloudflared's quick tunnel changes on each start; tailscale funnel keeps the machine's name)
-export async function hookExpose(o: { on: boolean; via?: string }) {
+// on: its public address (cloudflared's quick tunnel changes on each start; tailscale funnel keeps the machine's name).
+// A key hook that isn't signed takes its secret in every request, and a copy within 10 minutes is told apart only if the
+// sender says X-Laki-Id: not on the internet unless asked again with unsigned (Settings asks you first)
+export async function hookExpose(o: { on: boolean; via?: string; unsigned?: boolean }) {
+  const open = o.on && !o.unsigned ? hooks().filter(h => h.kind === 'key' && !h.signed).map(h => h.name) : []
+  if (open.length) throw new Error(`${open.join(', ')} ${open.length > 1 ? 'take' : 'takes'} X-Laki-Key alone, its secret in every request: turn on Signed only first, or expose anyway (unsigned)`)
   pub?.stop()
   pub = undefined
   changed()

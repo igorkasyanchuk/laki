@@ -1176,6 +1176,9 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
     return () => clearInterval(t)
   }, [])
   const act = (f: () => Promise<unknown>) => (setBusy(true), setErr(''), f().then(load, e => setErr(String(e?.message ?? e))).finally(() => setBusy(false)))
+  // a key hook not signed sends its secret in every request: on the internet only once you say so
+  const expose = (on: boolean, via: string) =>
+    act(() => call('hookExpose', { on, via }).catch(async (e: Error) => (/expose anyway/.test(e.message) && (await ask(e.message.replace(/: turn on.*/, '.'), { text: 'Anyone who sees one request can send their own. Signed only on each of them keeps the secret off the wire.', ok: 'Expose anyway', danger: true })) ? call('hookExpose', { on, via, unsigned: true }) : Promise.reject(e))))
   const copy = (text: string) => void navigator.clipboard.writeText(text).catch(e => setErr(`Not copied: ${e?.message ?? e}`))
   // an X-Laki-Key hook's Signed only (inbound.ts): its X-Laki-Key alone refused. The list read again first (the poll's
   // may be 4 s old: a hook added or removed since stays so), written as settings keep it (no local, url)
@@ -1229,8 +1232,8 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
               <input type="checkbox" checked={add.signed} onChange={e => setAdd({ ...add, signed: e.target.checked })} /> Signed only
             </label>
           )}
-          {/* a new 'Anything else' hook is signed unless unticked; hookAdd's own default (the CLI's) stays unsigned */}
-          <button type="button" disabled={busy || !add.name.trim()} onClick={() => (signed => act(() => call<{ name: string; secret: string }>('hookAdd', { name: add.name, kind: add.kind, ...(add.project && { project: add.project }), ...(signed && { signed }) }).then(r => (setSecret({ ...r, signed }), setAdd({ ...add, name: '' })))))(add.kind === 'key' && add.signed)}>
+          {/* a new 'Anything else' hook is signed unless unticked (hookAdd's own default too) */}
+          <button type="button" disabled={busy || !add.name.trim()} onClick={() => (signed => act(() => call<{ name: string; secret: string }>('hookAdd', { name: add.name, kind: add.kind, ...(add.project && { project: add.project }), ...(add.kind === 'key' && { signed }) }).then(r => (setSecret({ ...r, signed }), setAdd({ ...add, name: '' })))))(add.kind === 'key' && add.signed)}>
             Add
           </button>
         </div>
@@ -1255,12 +1258,12 @@ export function WebhooksSection({ call, projects }: { call: Call; projects: { id
             </>
           ))(hookCurl((h => h?.url ?? h?.local)(st?.hooks.find(h => h.name === secret.name)) ?? `<its URL>`, secret.secret))}
         {!!st?.hooks.length && (
-          <Switch className="switch-row" on={!!st.via} onChange={on => act(() => call('hookExpose', { on, via: st.via ?? 'cloudflared' }))}>
+          <Switch className="switch-row" on={!!st.via} onChange={on => expose(on, st.via ?? 'cloudflared')}>
             <Says title="Expose to the internet" hint={st.url ? `${st.url} · a quick tunnel's address changes when it starts again (a restart): paste the new one where the hooks are sent` : st.down ? `down: ${st.down}` : 'A Cloudflare quick tunnel to the webhook server only (never Laki itself), so GitHub or Linear can reach it'} />
           </Switch>
         )}
         {!!st?.hooks.length && !st.via && (
-          <button type="button" className="link small" disabled={busy} onClick={() => act(() => call('hookExpose', { on: true, via: 'tailscale' }))}>
+          <button type="button" className="link small" disabled={busy} onClick={() => expose(true, 'tailscale')}>
             Expose with Tailscale Funnel instead
           </button>
         )}

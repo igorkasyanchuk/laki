@@ -321,3 +321,4 @@ needs no bump: `settingsSet` keeps any field.
 312: `browserImport` (`laki browser import`, its `browser`: another browser's sign-ins into Laki's Browsers or the Preview, the app's `cookieImport` event asks first, answered with `browseDone`)
 313: `mcpRelay` (a host tab's sign-in link: its callback on this Mac's localhost relayed to the host, `mcpRelay.ts`)
 314: `botActs` (a bot's Activity tab: what it did on its own, `BotAct`, newest first, 100 a page) and `BotView.actsToday`
+315: `hookAdd` makes a key hook signed unless `signed: false`; `hookExpose` refuses while a key hook isn't signed, unless `unsigned: true`

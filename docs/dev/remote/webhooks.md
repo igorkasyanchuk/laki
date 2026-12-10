@@ -9,15 +9,16 @@ one too; logged once a minute with the count refused. `hookList` adds each hook'
 Settings › Webhooks' row. Each request's check (`signed`, `timingSafeEqual`): `github` `X-Hub-Signature-256`
 (`sha256=` + HMAC-SHA256 of the raw body), `linear` `Linear-Signature` (its hex), `key` `X-Laki-Signature` (`sha256=` +
 HMAC-SHA256 of `<X-Laki-Timestamp>.<raw body>`, the timestamp as sent) when sent, else `X-Laki-Key`; a `key` hook with
-`signed` (InHook; `hookAdd`'s `signed: true`, or Settings › Webhooks' *Signed only* through `inHooks`) refuses the key
-alone. A failure 401, logged once a minute per hook (`told`), never the secret or a signature. A copy runs nothing (`replayed`, 409): GitHub's `X-GitHub-Delivery` (required: none or empty, 409) and its
+`signed` (InHook; a new `key` hook's unless `hookAdd`'s `signed: false`, or Settings › Webhooks' *Signed only* through
+`inHooks`) refuses the key alone. A failure 401, logged once a minute per hook (`told`), never the secret or a signature. A copy runs nothing (`replayed`, 409): GitHub's `X-GitHub-Delivery` (required: none or empty, 409) and its
 `X-Hub-Signature-256` (a captured body sent under a fresh delivery id is still a copy) and
 Linear's signature once each within `REPLAY_MS` (10 minutes), Linear's `webhookTimestamp` within it, a `key` hook's
 optional `X-Laki-Timestamp` (Unix ms or seconds) within it and `X-Laki-Id` once within it (with no timestamp, a copy after that runs);
 a signed one's timestamp required and its signature once within it (a copy with another `X-Laki-Id` is still refused); `<data>/hook-deliveries.json` (0600)
 keeps them through a restart (`test/inbound.test.ts`). Then `webhook` `{ name, event, body, project? }`, 202. `hookAdd` (a name,
 `NAME`; a kind; a project) keeps its secret by keychain.ts as `hook:<name>` (the Keychain where it's on, warmed at the start with the other names; else `<data>/hooks/<name>`, 0600, and a file from before is moved in as it's read; each read as the server starts, so a wrapped one unwraps as the window connects; one still locked, Laki's window closed and it not allowed With Laki closed, answers 503 `locked` and says so in the log, not as a bad signature; never state.json) and returns it once;
-`hookSecret` reads it again, `hookRm` drops both, `hookList` the hooks with their local and public URLs. `hookExpose`:
+`hookSecret` reads it again, `hookRm` drops both, `hookList` the hooks with their local and public URLs. `hookExpose`
+refuses while a `key` hook isn't signed (its secret in every request) unless `unsigned: true` (Settings asks first);
 remote.ts' `hookPublish`, a quick cloudflared tunnel to that port (`cloudflare`) or `tailscale funnel --https=8443`
 (`tailscale`, funnel, `HOOK_PORT`: remote access over tailscale keeps 443; the URL says `:8443`), its `url`, `down` when
 it went; 8443 held by another serve: tailscale refuses it and the error says how to find that one. All four but

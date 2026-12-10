@@ -122,7 +122,7 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const g = await rig.rpc('hookAdd', { name: 'gh', kind: 'github', project: p.id })
-  const k = await rig.rpc('hookAdd', { name: 'any', kind: 'key' })
+  const k = await rig.rpc('hookAdd', { name: 'any', kind: 'key', signed: false })
   await assert.rejects(rig.rpc('hookAdd', { name: 'gh' }), /there already/)
   await assert.rejects(rig.rpc('hookAdd', { name: '../x' }), /a name of letters/)
   const secretFile = join(rig.data, 'hooks', 'gh')
@@ -181,7 +181,9 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
   assert.equal((await rig.rpc('hookList')).via, undefined)
   mkdirSync(join(rig.home, 'bin'), { recursive: true })
   symlinkSync(join(import.meta.dirname, 'cloudflared'), join(rig.home, 'bin/cloudflared'))
-  const on = await rig.rpc('hookExpose', { on: true })
+  await assert.rejects(rig.rpc('hookExpose', { on: true }), /any takes X-Laki-Key alone, its secret in every request: turn on Signed only first/)
+  assert.equal((await rig.rpc('hookList')).via, undefined, 'refused: not exposed')
+  const on = await rig.rpc('hookExpose', { on: true, unsigned: true })
   assert.match(on.url, /^https:\/\/.+\.trycloudflare\.com$/)
   assert.equal(on.hooks.find((h: any) => h.name === 'gh').url, `${on.url}/hook/gh`)
   assert.ok(readFileSync(rig.env.FAKE_LOG, 'utf8').includes(`--url http://localhost:${st.port}`))
@@ -199,7 +201,7 @@ test('webhook: a good signature emits, a bad one 401, an unknown name or /rpc 40
 
 test('webhook: 30 failed checks in a minute, then every request 429 with its body never read, logged once; after the minute a signed one passes', async t => {
   const rig = await fresh(t, { env: { LAKI_HOOK_MINUTE_MS: '4000' } })
-  const k = await rig.rpc('hookAdd', { name: 'any', kind: 'key' })
+  const k = await rig.rpc('hookAdd', { name: 'any', kind: 'key', signed: false })
   const { port } = await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')
   const post = (headers: Record<string, string> = {}) => fetch(`http://127.0.0.1:${port}/hook/any`, { method: 'POST', body: '{}', headers }).then(r => r.status, () => 'reset')
   for (let i = 0; i < 30; i++) assert.equal(await post({ 'x-laki-key': 'nope' }), 401, `bad ${i + 1}`)
@@ -229,7 +231,7 @@ test('S11: a webhook delivery sent again after a restart is still refused: the r
   const gh = (id: string) => ({ 'x-hub-signature-256': `sha256=${createHmac('sha256', g.secret).update(body).digest('hex')}`, 'x-github-event': 'issues', 'x-github-delivery': id })
   const lin = JSON.stringify({ type: 'Issue', webhookTimestamp: Date.now() })
   const linH = { 'linear-signature': createHmac('sha256', l.secret).update(lin).digest('hex') }
-  const k = await rig.rpc('hookAdd', { name: 'k', kind: 'key' })
+  const k = await rig.rpc('hookAdd', { name: 'k', kind: 'key', signed: false })
   const key = (id?: string, ts: number | string = Date.now()) => ({ 'x-laki-key': k.secret, 'x-laki-timestamp': String(ts), ...(id && { 'x-laki-id': id }) })
   assert.equal(await post('/hook/gh', body, gh('d-1')), 202)
   assert.equal(await post('/hook/lin', lin, linH), 202)
@@ -252,9 +254,11 @@ test('S11: a webhook delivery sent again after a restart is still refused: the r
 
 test('webhook X-Laki-Signature: HMAC-SHA256 of timestamp.body, fresh and once; a signed hook refuses X-Laki-Key alone; an old key hook takes both', async t => {
   const rig = await fresh(t)
-  const k = await rig.rpc('hookAdd', { name: 'k', kind: 'key' })
+  const k = await rig.rpc('hookAdd', { name: 'k', kind: 'key', signed: false })
   const s = await rig.rpc('hookAdd', { name: 's', kind: 'key', signed: true })
   await assert.rejects(rig.rpc('hookAdd', { name: 'g', kind: 'github', signed: true }), /signed is an X-Laki-Key hook's/)
+  const d = await rig.rpc('hookAdd', { name: 'd', kind: 'key' })
+  assert.equal((await rig.rpc('hookList')).hooks.find((h: any) => h.name === 'd').signed, true, 'a new key hook: signed unless asked not to')
   assert.equal((await rig.rpc('hookList')).hooks.find((h: any) => h.name === 's').signed, true)
   const port = (await until(async () => (x => x.port && x)(await rig.rpc('hookList')), 'its server')).port
   const post = (path: string, b: string, headers: Record<string, string>) => fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', body: b, headers }).then(r => r.status)
@@ -263,6 +267,10 @@ test('webhook X-Laki-Signature: HMAC-SHA256 of timestamp.body, fresh and once; a
   const good = sign(s.secret, body)
   assert.equal(await post('/hook/s', body, good), 202, 'a good signature')
   assert.equal(await post('/hook/s', body, good), 409, 'the same request again: replayed')
+  const dGood = sign(d.secret, body)
+  assert.equal(await post('/hook/d', body, { 'x-laki-key': d.secret }), 401, 'signed by default: the key alone refused')
+  assert.equal(await post('/hook/d', body, dGood), 202)
+  assert.equal(await post('/hook/d', body, dGood), 409, 'signed by default: a replay refused')
   // Settings' ready example (clientRecipes.ts hookCurl): openssl's HMAC of it, sent by curl, is accepted
   const { hookCurl } = await import('../src/shared/clientRecipes.ts')
   const ex = hookCurl(`http://127.0.0.1:${port}/hook/s`, s.secret)

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Webhooks: a new "Anything else" hook is signed (the secret never travels, a copy runs nothing), and Expose to the internet asks first while a hook takes its key alone
 - Bots: a bot's Activity tab lists what it did on its own (a routine, a check-in, a wake-up), by day, with Restore on an archive; the list says "3 on its own today"
 - Bots merge, ship and archive on their own only the workspaces they started; another one asks you first, and with Never ask me it is left alone
 
