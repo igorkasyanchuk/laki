@@ -64,9 +64,9 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   // S8: hooks the branch changed that Ship's git would run as you, until you say Run them or Skip them (this ship only)
   const [hooks, setHooks] = useState<string[]>([])
   const [hookPick, setHookPick] = useState<'run' | 'skip' | ''>('')
-  const [hookView, setHookView] = useState<{ path: string; fd?: FileDiff } | null>(null)
+  const [hookView, setHookView] = useState<{ path: string; fd?: FileDiff | null /* null: not in the diff (a file git ignores) */ } | null>(null)
   const viewHook = (path: string) =>
-    hookView?.path === path ? setHookView(null) : (setHookView({ path }), call<{ diff: string }>('diff', { ws: ws.id }).then(r => setHookView(v => (v?.path === path ? { path, fd: diffByFile(r.diff).get(path) ?? NO_DIFF } : v)), () => setHookView(v => (v?.path === path ? { path, fd: NO_DIFF } : v))))
+    hookView?.path === path ? setHookView(null) : (setHookView({ path }), call<{ diff: string }>('diff', { ws: ws.id }).then(r => setHookView(v => (v?.path === path ? { path, fd: diffByFile(r.diff).get(path) ?? null } : v)), () => setHookView(v => (v?.path === path ? { path, fd: NO_DIFF } : v))))
   const [updating, setUpdating] = useState(false) // Update from <base> at work: the sheet's buttons wait
   const [drafting, setDrafting] = useState(false) // ✨ Draft from diff at work (Laki AI: shipDraftAi)
   const [mine, setMine] = useState<{ msg: string; title: string; body: string } | null>(null) // the words before Laki AI's, for Restore
@@ -296,7 +296,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
                 </button>
               </div>
             ))}
-            {hookView && <div className="sp-diff ship-diff">{hookView.fd ? <DiffRows fd={hookView.fd} split={false} cls={l => lineClass(l)} row={() => ({})} head={l => l.text} /> : <div className="muted small">Loading…</div>}</div>}
+            {hookView && <div className="sp-diff ship-diff">{hookView.fd ? <DiffRows fd={hookView.fd} split={false} cls={l => lineClass(l)} row={() => ({})} head={l => l.text} /> : <div className="muted small">{hookView.fd === null ? "Not in the branch's diff: a file git ignores, not the same as your checkout's. Read it in the workspace's folder first." : 'Loading…'}</div>}</div>}
             <div className="row small">
               <label>
                 <input type="radio" name="ship-hooks" checked={hookPick === 'run'} onChange={() => setHookPick('run')} /> Run them

@@ -27,10 +27,11 @@ export function hookSpool() {
     if (!take) continue
     try {
       if (take !== f) renameSync(f, take)
+      const own = n.replace(/\.jsonl(\.\d+\.taken)?$/, '') // its file's tab: a row naming another isn't this one's
       rows.push(...readFileSync(take, 'utf8').split('\n').flatMap(l => {
         try {
           const x = l && JSON.parse(l)
-          return x && typeof x.tab === 'string' && typeof x.state === 'string' && typeof x.at === 'number' ? [x as Late] : []
+          return x && typeof x.tab === 'string' && x.tab.replace(/[^\w.-]/g, '') === own && typeof x.state === 'string' && typeof x.at === 'number' ? [x as Late] : []
         } catch {
           return [] // a torn line
         }
@@ -42,6 +43,10 @@ export function hookSpool() {
     const ok = /^(idle|done|waiting|failed)$/.test(x.state) && state.tabs.some(t => t.id === x.tab) && hookOk(x.tab, x.key) && Date.now() - x.at < LATE_MAX && x.at > (rtOf(x.tab).hookAt ?? 0)
     if (!ok) continue
     log(`hook ${x.state} for ${x.tab}, ${Math.round((Date.now() - x.at) / 1000)} s late (kept while the daemon didn't answer): taken now`)
-    hook({ tab: x.tab, state: x.state, payload: x.payload, at: x.at })
+    try {
+      hook({ tab: x.tab, state: x.state, payload: x.payload, at: x.at })
+    } catch (e) {
+      log(`hook ${x.state} for ${x.tab}: not taken (${(e as Error).message})`) // the rest still go, and the sweep after
+    }
   }
 }

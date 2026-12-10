@@ -522,5 +522,5 @@ test("bot powers: a task's done waits on its workspace's agent, open PR and chec
   assert.equal((await A('botTasks', { op: 'done', id: task.id, force: true, why })).task.state, 'done')
   const acts = (await rig.rpc('botActs', { id: bot.id })).acts
   assert.equal(acts[0].kind, 'task')
-  assert.equal(acts[0].label, `"Bump deps" done anyway: ${why}`)
+  assert.equal(acts[0].label, `${why} ("Bump deps" marked done anyway)`)
 })

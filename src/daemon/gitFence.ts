@@ -91,9 +91,10 @@ export async function hookChanges(ws: Workspace, tree: string, g: (...args: stri
   const rel = hp && relative(ws.path, resolve(ws.path, hp))
   if (rel && !rel.startsWith('..') && !isAbsolute(rel)) dirs.add(rel)
   const from = (await g('merge-base', ws.base, 'HEAD').catch(() => '')).trim() || ws.base
-  const out = (await g('diff-tree', '-r', '-z', '--name-only', '--no-renames', from, tree, '--', ...dirs)).split('\0').filter(Boolean)
+  const specs = [...dirs].map(d => `:(literal)${d}`) // a hooksPath's own :(exclude) or * is a name, never pathspec magic
+  const out = (await g('diff-tree', '-r', '-z', '--name-only', '--no-renames', from, tree, '--', ...specs)).split('\0').filter(Boolean)
   if (ws.host || !checkout) return out
-  const loose = (await g('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ...dirs).catch(() => '')).split('\0').filter(Boolean)
+  const loose = (await g('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', ...specs).catch(() => '')).split('\0').filter(Boolean)
   const same = (f: string) => {
     try {
       return readFileSync(join(ws.path, f)).equals(readFileSync(join(checkout, f)))

@@ -94,7 +94,7 @@ and the tab's env gets `HTTPS_PROXY`, `HTTP_PROXY` (and their lower case, curl's
 `NO_PROXY=localhost,127.0.0.1`. netProxy: node:http on 127.0.0.1, one per daemon (`netProxyUp` before `restoreAll`,
 main.ts), a CONNECT or a plain http request answered only with the tab's own `Proxy-Authorization` (Basic, its id and a
 password new each start: `proxyFor`; another tab's or none: 407; S9: its `verifyPeer` hook, wrapBox's, checks the
-connection's process is that tab's own (callers.ts `peerOn`: lsof, up its parents) or, for a bot's, in no tab or terminal,
+connection's process is that tab's own (callers.ts `peerOn`: lsof, up its parents) or, for a bot's, under the daemon in no tab (never just in none: a double fork leaves its tab's tree),
 once a connection: a password read off a sibling's env with `ps eww` is refused, 407) to a host on its list now (core's hook: `netList` as
 claude's, its project's `netAllow` read at each request, `hostOn`: the name or a `*.`'s subdomain); else 403 and its
 card (`boxed` with `host`, `wrap`: *Allow this domain in this project*, `projectNetAllow`, the user's alone, AGENT_NO).

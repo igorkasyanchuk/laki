@@ -95,7 +95,7 @@ type Reply = { error?: ApiError; model?: string; usage?: Usage; text?: unknown; 
 const errOf = (e?: ApiError) => (typeof e === 'string' ? e : e?.message)
 // a line of claude -p's stream-json or codex exec's --json, as it may come
 type CliUsage = { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
-type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; name?: unknown; input?: unknown }[] }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
+type ClaudeLine = { type?: string; subtype?: string; session_id?: string; model?: string; message?: { content?: { type?: string; name?: unknown; input?: unknown }[]; usage?: CliUsage }; result?: string; is_error?: boolean; total_cost_usd?: number; usage?: CliUsage }
 type CodexLine = { type?: string; thread_id?: string; message?: string; usage?: CliUsage; item?: { type?: string; text?: string; tool?: string; arguments?: unknown }; error?: { message?: string } }
 const target = (backend = state.settings?.ai?.backend): Target => {
   if (backend !== 'endpoint') return { url: api(), key: readKey(), model: state.settings?.ai?.models?.openrouter || AI_MODEL, or: true, name: 'OpenRouter', redirect: 'follow' }
@@ -463,7 +463,7 @@ const fresh = (t: Thread) => ((t.chat = []), (t.resume = {}), (t.ended = undefin
 export function aiChatNow(chat: string) {
   const t = thread(chat)
   const c = t.chat
-  return { busy: busy.has(t.id), queued: !!t.queue?.length, asks: c.slice(c.findLastIndex(m => m.role === 'user') + 1).some(askOpen), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, text: c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
+  return { busy: busy.has(t.id), queued: !!t.queue?.length, asks: c.slice(c.findLastIndex(m => m.role === 'user') + 1).some(askOpen), turns: c.filter(m => m.role === 'user').length, from: c[0]?.at ?? t.at, lastIn: t.lastIn, text: () => c.filter(m => m.role === 'user' || m.role === 'ai').map(m => `${m.role === 'ai' ? 'You' : m.laki ? 'Laki' : 'The user'}: ${(m.text || '(an image)').slice(0, 2000)}`).join('\n\n').slice(-40_000) }
 }
 export function aiRotate(chat: string, seed: string) {
   const t = thread(chat)
@@ -625,7 +625,7 @@ export function aiState(p: { chat?: string } = {}) {
 
 // ---------- asking
 
-type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number }
+type Run = { text: string; model: string; calls: number; in: number; out: number; cached?: number; cost?: number; last?: number /* R11: the last request's prompt (cached in it): the context botRotate weighs */ }
 // r: what the ask spent so far, kept when it fails too
 type Opts = { t: Thread; ask: string; images: string[]; rpc: Rpc; signal: AbortSignal; spawned: (c: ChildProcess) => void; r: Run; backend: AiBackend; preset?: Preset; model?: string; effort?: string } // preset: the chat's profile (a bot's, else Settings › AI's); model, effort: the bot's, else the profile's, else Settings › AI's (choiceOf)
 // Telegram's asks' rpc (main.ts tgHooks: telegram.ts' act): such an ask, queued too, takes Settings › AI › From
@@ -711,7 +711,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
     throw new Error(msg)
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, tools: r.calls, ms: Date.now() - t0 })
-    if (r.in) t.lastIn = r.in + (r.cached ?? 0)
+    if (r.in) t.lastIn = r.last ?? r.in // its context now: the last request's prompt, cached tokens in it (every backend's in counts them)
     busy.delete(t.id)
     const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])
     t.autoYes = undefined
@@ -989,6 +989,7 @@ async function openrouter(o: Opts) {
     shot = undefined
     r.model = j.model || model
     r.in += j.usage?.prompt_tokens ?? 0
+    r.last = j.usage?.prompt_tokens ?? r.last
     r.out += j.usage?.completion_tokens ?? 0
     r.cached = (r.cached ?? 0) + cachedOf(j.usage)
     if (at.or) r.cost! += j.usage?.cost ?? 0
@@ -1594,6 +1595,7 @@ async function claude(o: Opts) {
     await cli<ClaudeLine>(o, 'claude', args, j => {
       if (j.session_id) (resume[sk] = j.session_id), usageSkip(j.session_id) // resumed: its transcript kept, the call log counts it
       if (j.type === 'system' && j.model) r.model = j.model
+      if (j.type === 'assistant' && j.message?.usage) r.last = (u => (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0))(j.message.usage)
       if (j.type === 'assistant')
         for (const b of j.message?.content ?? []) {
           if (b.type === 'tool_use') (r.calls++, say(o.t, 'tool', `${String(b.name).replace(/^mcp__laki__/, '')} ${JSON.stringify(b.input ?? {})}`))

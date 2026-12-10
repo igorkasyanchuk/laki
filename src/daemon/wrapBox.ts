@@ -124,8 +124,8 @@ export const netProxyUp = () =>
       return netList(f => existsSync(join(ws.path, f)), t.preset ?? '', state.projects.find(p => p.id === ws.project)?.netAllow)
     },
     ports: () => (daemonPort ? [daemonPort] : []), // localhost's, through the proxy: never the daemon's
-    // S9: the password's own tab's process (a sibling's that read it with ps eww: refused); a bot's: in no tab nor terminal
-    verifyPeer: async (port, id) => (p => (id.startsWith('bot-') ? p.none : p.tab?.id === id))(await peerOn(port, proxyPort() ?? 0)),
+    // S9: the password's own tab's process (a sibling's that read it with ps eww: refused); a bot's: under the daemon, in no tab
+    verifyPeer: async (port, id) => (p => (id.startsWith('bot-') ? p.own : p.tab?.id === id))(await peerOn(port, proxyPort() ?? 0)),
     refused: (id, host) => {
       const r = rtOf(id)
       if (r.boxed?.host === host) return

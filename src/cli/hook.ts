@@ -39,7 +39,7 @@ const closed = gated && (() => {
 })()
 const elicit = state === 'elicit'
 const wait = gated ? TOOL_WAIT : elicit ? ELICIT_WAIT : 700
-if (gated || elicit) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), wait + 100))
+if (gated || elicit) clearTimeout(quit), (quit = setTimeout(() => process.exit(0), wait + (closed ? 600 : 100))) // S11: a fail-closed deny written before it goes
 // this tab's start's (core.ts spawnTab): the daemon takes a tab's state with it only. Its file's (LAKI_HOOK_FILE: an env is
 // any process's of yours to read, a file in Laki's data folder no sandbox's), else the env's (a tab an older Laki started)
 const key = process.env.LAKI_HOOK || (f => {

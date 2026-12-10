@@ -7,7 +7,7 @@
 // localhost, listed by name, is this Mac's but for the daemon's and the proxy's own ports. Out of core's import cycle
 // (stdlib and netAddr.ts only): test/net-proxy.test.ts runs it alone.
 // S9: the URL is in the agent's environment, which another process of yours can read (ps eww): verifyPeer (wrapBox.ts)
-// checks a connection's process is the tab's own (or, for a bot's, in no tab), so a sibling tab's borrowed password is
+// checks a connection's process is the tab's own (or, for a bot's, the daemon's own: under it, in no tab), so a sibling tab's borrowed password is
 // refused (407). Once per connection: a keep-alive one that names another tab later is refused too.
 // ponytail: an lsof per new connection (an agent's few keep-alive tunnels); a per-pid cache if one makes hundreds
 import { randomBytes, timingSafeEqual } from 'node:crypto'

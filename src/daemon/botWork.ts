@@ -111,8 +111,9 @@ export async function botRotate(id: string, t = now()) {
   try {
     if (r.summarize) {
       let cost: number | undefined
-      const text = await aiOnce({ system: SUM_SYS, prompt: `The chat (data):\n<<<\n${c.text}\n>>>`, ask: 'Bot chat summary', via: { backend: b.backend ?? state.settings?.ai?.backend ?? 'openrouter', preset: b.preset }, onCall: x => (cost = x.cost) }).catch((e: Error) => (log(`${b.name}'s fresh chat: no summary (${e.message})`), ''))
+      const text = await aiOnce({ system: SUM_SYS, prompt: `The chat (data):\n<<<\n${c.text()}\n>>>`, ask: 'Bot chat summary', via: { backend: b.backend ?? state.settings?.ai?.backend ?? 'openrouter', preset: b.preset }, onCall: x => (cost = x.cost) }).catch((e: Error) => (log(`${b.name}'s fresh chat: no summary (${e.message})`), ''))
       botSpend(botChat(id), cost)
+      if (aiChatNow(botChat(id)).busy) return // you wrote meanwhile: no line now, the next weigh sums it all up
       const words = text.trim().split(/\s+/).slice(0, 200).join(' ')
       if (words && state.bots?.includes(b)) botRemember({ text: `From an earlier chat: ${words}`, bot: id }, 1600)
     }
@@ -155,7 +156,7 @@ function notDone(b: Bot, x: BotTask) {
     if (pr?.state === 'OPEN') return `${wsShown(w)}'s PR #${pr.number} is still open`
   }
   const text = x.text.toLowerCase()
-  const w = b.wakes?.find(w => w.note.includes(x.id) || w.note.toLowerCase().includes(text))
+  const w = b.wakes?.find(w => w.note.includes(x.id) || (text.length >= 8 && w.note.toLowerCase().includes(text))) // a short text (PR, fix) names every other one
   if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
 }
 export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string }) {
@@ -181,7 +182,7 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
     const why = line(o.why, 300)
     if (o.force !== true) throw new Error(`not done yet: ${held}. Wait for it (a check-in), or mark it done anyway with force and why (20 characters at least: the user reads it in your Activity)`)
     if (why.length < 20) throw new Error('force needs a why of 20 characters at least: the user reads it in your Activity')
-    botAct(b.id, { kind: 'task', label: `"${line(x.text, 40)}" done anyway: ${why}` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(botChat(b.id)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
+    botAct(b.id, { kind: 'task', label: `${why} ("${line(x.text, 40)}" marked done anyway)` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(botChat(b.id)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
   }
   if (op === 'done') Object.assign(x, { state: 'done', doneAt: now() })
   else if (op === 'set') {
