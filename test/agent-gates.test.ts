@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { AGENT_NO, AGENT_OK, AGENT_OWN, CALLER, FROM, OPEN } from '../src/daemon/gates.ts'
 import { isHiddenEvent, recorded, type View } from '../src/shared/types.ts'
-import { connect, fixtureWidgets, fresh, shared, pty, seen, sleep, tokenOf, until } from './helpers.ts'
+import { apiKeys, connect, fixtureWidgets, fresh, shared, pty, seen, sleep, tokenOf, until } from './helpers.ts'
 
 const world = shared() // one daemon for the tests that need no other (helpers.ts shared); the rest take fresh(t)
 
@@ -399,8 +399,7 @@ test("S1: /ws with daemon.json's token: a detached process 4401, an agent tab's 
 // S5: deny unless allowed: every method of api is classified (main.ts checks it as it loads; this reads its api's names)
 test('S5: every api method is in FROM, CALLER or OPEN', () => {
   const s = readFileSync(fileURLToPath(new URL('../src/daemon/main.ts', import.meta.url)), 'utf8')
-  const at = s.indexOf('const api = {') // T14: satisfies Record<string, Handler>
-  const keys = [...s.slice(at, s.indexOf('\n} satisfies', at)).matchAll(/^ {2}(\w+): /gm)].map(m => m[1])
+  const keys = apiKeys() // T14: satisfies Record<string, Handler>; a module's table spread in too
   const [from, caller, open] = [FROM, CALLER, OPEN]
   assert.ok(keys.length > 250, 'the api table read')
   assert.deepEqual(keys.filter(k => !from.has(k) && !caller.has(k) && !open.has(k)), [])

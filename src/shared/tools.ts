@@ -32,7 +32,7 @@ export const GROUPS: Record<string, { words: string; tools: string[] }> = {
   specs: { words: "specs and brainstorms; a Spec's item ticked", tools: ['laki_plans', 'laki_plan_read', 'laki_plan_new', 'laki_plan_write', 'laki_plan_edit', 'laki_spec_done'] },
   flows: { words: 'workflows: list, write, run', tools: ['laki_workflows', 'laki_workflow_write', 'laki_workflow_run'] },
   memory: { words: "Laki's memory and a project's notes", tools: ['laki_memory', 'laki_remember', 'laki_memory_write', 'laki_notes_write'] },
-  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots", tools: ['laki_bot_remember', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact', 'laki_bot_run'] },
+  bot: { words: "a bot's own: its memory, check-ins, tasks, workspaces, routines, folders, artifacts, other bots, its vault", tools: ['laki_bot_remember', 'laki_bot_allow', 'laki_bot_wake', 'laki_bot_tasks', 'laki_bot_workspaces', 'laki_bot_message', 'laki_bot_routine', 'laki_bot_files', 'laki_bot_read', 'laki_bot_write', 'laki_bot_artifact', 'laki_bot_run', 'laki_bot_vault', 'laki_bot_vault_ask', 'laki_bot_http'] },
   browser: { words: 'the agent browser, the iOS Simulator and the canvas', tools: ['laki_browser', 'laki_device', 'laki_canvas'] },
   settings: { words: "Laki's settings and its guide, found by words; Laki AI's screenshots and apps", tools: ['laki_settings_find', 'laki_help', 'laki_screenshot', 'laki_open_app'] },
 }

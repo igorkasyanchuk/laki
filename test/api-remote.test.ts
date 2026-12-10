@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import WebSocket from 'ws'
 import { REMOTE_NO, REMOTE_OK } from '../src/daemon/gates.ts'
-import { connect, farKey, fresh, until, tokenOf, farFetch, FarWs } from './helpers.ts'
+import { apiKeys, connect, farKey, fresh, until, tokenOf, farFetch, FarWs } from './helpers.ts'
 import { channel, keyOf, PAGE } from '../src/daemon/e2e.ts'
 
 test('a tunnel a killed daemon left running is stopped as the next daemon starts (L14)', async t => {
@@ -413,9 +413,7 @@ test('remote access: the page, one email for some hours, a token of its own; gon
 // a workspace's other switches), allowed at full; reading, answering, an agent's message and a new agent go through
 // M4: remote access at Full is classified as the answer level is: a method nobody listed is refused as the daemon loads
 test('M4: every api method is in REMOTE_OK or REMOTE_NO, once', () => {
-  const s = readFileSync(new URL('../src/daemon/main.ts', import.meta.url), 'utf8')
-  const at = s.indexOf('const api = {') // T14: satisfies Record<string, Handler>
-  const keys = [...s.slice(at, s.indexOf('\n} satisfies', at)).matchAll(/^ {2}(\w+): /gm)].map(m => m[1])
+  const keys = apiKeys() // T14: satisfies Record<string, Handler>; a module's table spread in too
   assert.ok(keys.length > 250, 'the api table read')
   assert.deepEqual(keys.filter(k => REMOTE_OK.has(k) === REMOTE_NO.has(k)), [], 'each in exactly one')
   assert.deepEqual([...REMOTE_OK, ...REMOTE_NO].filter(k => !keys.includes(k)), [], 'every name listed is a method')

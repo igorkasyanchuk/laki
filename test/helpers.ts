@@ -466,3 +466,20 @@ export async function openrouter(t: { after: (f: () => void) => void }, answers:
   return { hits, answers, url: `http://127.0.0.1:${(srv.address() as AddressInfo).port}` } // answers: a test adds to it as it goes
 }
 export const reply = (message: object, usage = { prompt_tokens: 100, completion_tokens: 10, cost: 0.002 }) => ({ model: 'anthropic/claude-sonnet-5.5', choices: [{ message }], usage })
+
+// main.ts' api table's methods, read from its text: each line's, and each module's table spread into it
+// (`...botWork.botWorkApi`: botWork's `export const botWorkApi = { … }`), so a gate test misses none
+export function apiKeys(): string[] {
+  const main = readFileSync(new URL('../src/daemon/main.ts', import.meta.url), 'utf8')
+  const at = main.indexOf('const api = {')
+  const table = main.slice(at, main.indexOf('\n} satisfies', at))
+  const spread = [...table.matchAll(/^ {2}\.\.\.(\w+)\.(\w+),/gm)].flatMap(([, mod, name]) => {
+    const file = new RegExp(`import \\* as ${mod} from '\\./([\\w.]+)'`).exec(main)?.[1]
+    const src = file ? readFileSync(new URL(`../src/daemon/${file}`, import.meta.url), 'utf8') : ''
+    const body = new RegExp(`export const ${name} = \\{([^}]*)\\}`).exec(src)?.[1]
+    if (!body) throw new Error(`main.ts spreads ${mod}.${name}: no \`export const ${name} = { … }\` in ${file ?? mod}`)
+    return body.split(',').map(x => x.trim()).filter(Boolean)
+  })
+  return [...[...table.matchAll(/^ {2}(\w+): /gm)].map(m => m[1]), ...spread]
+}
+

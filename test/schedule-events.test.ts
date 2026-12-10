@@ -176,11 +176,13 @@ test('T6: a transient failure tried again once, 5 minutes on; three failures in 
   await rig.rpc('scheduleTick', { now: once.next + 5 * 60e3 })
   assert.match((await runsOf(rig, once.id))[0].what, /^tried again: started in a new workspace/)
 
-  // permanent (its base gone): no retry; at 3 in a row it's off, said once, Fix at the base
+  // permanent (its base gone): no retry; at 3 in a row it's off, said once, Fix at the base. Its 3am can come before the
+  // ticks above (run before 3am): none of their runs holds a place in the queue then
+  await rig.rpc('settingsSet', { scheduleAtOnce: 0 })
   const b = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'nightly', when: 'every day at 3am', base: 'gone' })
   for (let i = 0; i < 3; i++) await rig.rpc('scheduleTick', { now: (await taskOf(rig, b.id)).next })
   r = await runsOf(rig, b.id)
-  assert.deepEqual([r.length, r.every(x => !x.ok && !x.retry)], [3, true])
+  assert.deepEqual([r.length, r.every(x => !x.ok && !x.retry)], [3, true], JSON.stringify(r))
   const off = await taskOf(rig, b.id)
   assert.deepEqual([off.on, off.next, off.fails, off.pausedField], [false, undefined, 3, 'base'])
   assert.match(off.pausedWhy, /base gone not found/)

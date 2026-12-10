@@ -442,7 +442,7 @@ test('files: any kind, its name kept (its last part, readable, never out of its 
   mkdirSync(full)
   writeFileSync(join(full, 'huge.bin'), '')
   truncateSync(join(full, 'huge.bin'), 200 << 20)
-  await assert.rejects(rig.rpc('fileSave', { name: 'one.txt', data: b64('x') }), /no room: this workspace keeps 200 MB of pasted files at most/)
+  await assert.rejects(rig.rpc('fileSave', { name: 'one.txt', data: b64('x') }), /no room: pasted files of no workspace keep 200 MB at most/)
   rmSync(full, { recursive: true })
   await rig.rpc('fileSave', { name: 'one.txt', data: b64('x') })
 })
