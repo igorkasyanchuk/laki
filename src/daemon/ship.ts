@@ -189,19 +189,41 @@ function trailersOf(ws: Workspace) {
   return lines.map(l => fillTemplate(l, vars)).filter(l => TRAILER.test(l) && !/\{\{[^}]*\}\}/.test(l)) // a variable with no value here ({{agent}}: no agent tab; {{pr}}: none yet): the line out
 }
 
-// Ship's secret check: findSecrets over the lines the commit adds (HEAD to its tree), file by file; not a deleted file,
-// a lockfile (verify.ts' PROOF_FACTS), a binary one or one over 1 MB. ok: the hashes not to count (ws.secretOk's and
-// the ones allowed this time). Its words in the log and the result are masked; nothing found costs two git calls
+// Ship's secret check: findSecrets over the lines a push would publish: each commit of the branch that neither its base
+// nor origin's copy of it has (that one's out already), oldest first (one added, then taken out, is still in its
+// history), then what it would commit (head to its tree); file by file; not a deleted file, a lockfile (verify.ts'
+// PROOF_FACTS) or a binary one. A text file over 1 MB isn't read: named in unscanned instead. ok: the hashes not to
+// count (ws.secretOk's and the ones allowed this time). Its words in the log and the result are masked; a commit's
+// finding names it (commit: its short hash). Nothing to scan costs a git call or two per range
 const SECRET_FILE_MAX = 1 << 20
-export async function shipSecrets(ws: Workspace, tree: string, ok: Set<string> = new Set(ws.secretOk)): Promise<SecretFound[]> {
-  const ns = (await git(ws, 'diff-tree', '-r', '-z', '--no-renames', '--name-status', 'HEAD', tree)).split('\0')
+const SECRET_COMMITS = 200
+export async function shipSecrets(ws: Workspace, tree: string, ok: Set<string> = new Set(ws.secretOk), head = 'HEAD'): Promise<{ found: SecretFound[]; unscanned: string[] }> {
+  const out = `refs/remotes/origin/${ws.branch}`
+  const not = [ws.base, ...((await hasRef(ws, out)) ? [out] : [])]
+  const commits = (await git(ws, 'rev-list', '--no-merges', `--max-count=${SECRET_COMMITS}`, head, '--not', ...not).catch(() => '')).split('\n').filter(Boolean).reverse()
+  const found: SecretFound[] = []
+  const unscanned = new Set<string>()
+  const seen = new Set<string>()
+  for (const [from, to, commit] of [...commits.map(c => [`${c}^`, c, c.slice(0, 7)]), [head, tree, '']]) {
+    const r = await secretsIn(ws, from, to, ok)
+    for (const f of r.unscanned) unscanned.add(f)
+    for (const f of r.found) if (!seen.has(`${f.file}\0${f.hash}`)) seen.add(`${f.file}\0${f.hash}`), found.push({ ...f, ...(commit && { commit }) })
+  }
+  return { found, unscanned: [...unscanned] }
+}
+async function secretsIn(ws: Workspace, from: string, to: string, ok: Set<string>): Promise<{ found: SecretFound[]; unscanned: string[] }> {
+  const ns = (await git(ws, 'diff-tree', '-r', '-z', '--no-renames', '--name-status', from, to)).split('\0')
   const paths: string[] = []
   for (let i = 0; i + 1 < ns.length; i += 2) if (ns[i] && ns[i][0] !== 'D' && !LOCKFILE.test(ns[i + 1])) paths.push(ns[i + 1])
-  if (!paths.length) return []
+  if (!paths.length) return { found: [], unscanned: [] }
   // in chunks (chunked): thousands of paths never make one argument list past the OS's limit
-  const small = (await inChunks(paths, part => git(ws, '--literal-pathspecs', 'ls-tree', '-l', '-z', tree, '--', ...part))).split('\0').flatMap(l => (m => (m && m[1] === 'blob' && Number(m[2]) <= SECRET_FILE_MAX ? [m[3]] : []))(/^\d+ (\w+) \w+ +(\d+|-)\t(.*)$/s.exec(l)))
-  if (!small.length) return []
-  const text = await inChunks(small, part => git(ws, '--literal-pathspecs', '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', 'HEAD', tree, '--', ...part)) // each file's diff whole in one part
+  const sized = (await inChunks(paths, part => git(ws, '--literal-pathspecs', 'ls-tree', '-l', '-z', to, '--', ...part))).split('\0').flatMap(l => (m => (m && m[1] === 'blob' ? [{ path: m[3], big: Number(m[2]) > SECRET_FILE_MAX }] : []))(/^\d+ (\w+) \w+ +(\d+|-)\t(.*)$/s.exec(l)))
+  const small = sized.filter(f => !f.big).map(f => f.path)
+  const big = sized.filter(f => f.big).map(f => f.path)
+  // a big one that's text (numstat counts its lines; a binary one's are -): said, not read
+  const unscanned = big.length ? (await inChunks(big, part => git(ws, '--literal-pathspecs', '-c', 'core.quotePath=false', 'diff-tree', '-r', '-z', '--numstat', '--no-renames', from, to, '--', ...part))).split('\0').flatMap(l => (m => (m && m[1] !== '-' ? [m[2]] : []))(/^(\d+|-)\t(?:\d+|-)\t(.*)$/s.exec(l))) : []
+  if (!small.length) return { found: [], unscanned }
+  const text = await inChunks(small, part => git(ws, '--literal-pathspecs', '-c', 'core.quotePath=false', 'diff-tree', '-r', '-p', '-U0', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', from, to, '--', ...part)) // each file's diff whole in one part
   const found: SecretFound[] = []
   let file = '', lines: string[] = [], at: number[] = [], next = 0, hunk = false
   const flush = () => {
@@ -217,7 +239,7 @@ export async function shipSecrets(ws: Workspace, tree: string, ok: Set<string> =
     else if (hunk && file && l[0] === '+') (lines.push(l.slice(1)), at.push(next++))
   }
   flush()
-  return found
+  return { found, unscanned }
 }
 
 // the last Done check as a PR's section (shared/proof.ts proofMd), masked, with its second opinion's verdict when that
@@ -258,7 +280,7 @@ export async function shipDraft(ref: string) {
   const files = await changedIn(ws, tree)
   const ahead = Number((await git(ws, 'rev-list', '--count', `${ws.base}..HEAD`).catch(() => '0')).trim()) || 0
   const { title, pr, body } = await shipWords(ws)
-  const secrets = await shipSecrets(ws, tree).catch(() => [])
+  const { found: secrets, unscanned } = await shipSecrets(ws, tree).catch(() => ({ found: [], unscanned: [] as string[] }))
   const checked = proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
   const proof = checked ? (staleProof(ws, tree) ? 'stale' : 'yes') : undefined
   const walk = await walkOf(ws) // the sheet's Add reading order (off unless you tick it)
@@ -266,7 +288,7 @@ export async function shipDraft(ref: string) {
   const grown = await grownOf(ws) // the sheet's Update description: the diff outgrew the PR's
   const closes = await closesOf(ws).catch(() => undefined) // the sheet's Close #n when merged, on
   const trailers = trailersOf(ws) // the sheet's + line under the message: what ship adds to it
-  return { title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
+  return { title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
 }
 
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {
@@ -306,6 +328,8 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // repo's default branch, as gh picks it (glab is told either way, as before)
   const base = prBase || stackBase(ws) || ws.base.replace(/^origin\//, '') // stacked: the parent's branch while its PR is open (stack.ts)
   const B = !lab && (prBase || (await hasRef(ws, `refs/remotes/origin/${base}`))) ? ' --base "$LAKI_BASE"' : ''
+  // the commit it scans goes on, read before its tree: the commit is made on it or not at all (the script's update-ref)
+  const parent = (await git(ws, 'rev-parse', 'HEAD')).trim()
   // git add -A here would go into a nested repo (noNested), so what treeOf stages, a host's worktree there
   const all = await treeOf(ws, true)
   const tree = files ? await treePick(ws, all, files) : all
@@ -320,7 +344,9 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // sheet's Not a secret named, remembered), never an agent's (main.ts agentNo)
   if (o.allowSecrets && agentCaller(o.from)) throw new Error("an agent can't ship past the secret check: it's the user's (ask them)")
   const allowed = o.allowSecrets === true ? undefined : new Set((o.allowSecrets ?? []).map(String))
-  const secrets = allowed ? await shipSecrets(ws, tree, new Set([...(ws.secretOk ?? []), ...allowed])) : []
+  const scan = allowed ? await shipSecrets(ws, tree, new Set([...(ws.secretOk ?? []), ...allowed]), parent) : { found: [], unscanned: [] }
+  const secrets = scan.found
+  if (scan.unscanned.length) wsLog(ws, `ship: not checked for secrets (text over 1 MB): ${scan.unscanned.slice(0, 5).join(', ')}${scan.unscanned.length > 5 ? '…' : ''}`)
   if (secrets.length) {
     wsLog(ws, `ship: stopped, ${secrets.length} possible secret${secrets.length === 1 ? '' : 's'}: ${secrets.slice(0, 5).map(f => `${f.file}:${f.line} (${f.kind})`).join(', ')}${secrets.length > 5 ? '…' : ''}`)
     return { secrets }
@@ -355,8 +381,24 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     // every git from here, gh's and glab's and a submodule's that one of them starts (git hands these on): no fsmonitor
     // program, whatever a repo's config names. Not core.hooksPath: Ship runs your pre-commit and pre-push hooks
     'n=${GIT_CONFIG_COUNT:-0}; export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=core.fsmonitor" "GIT_CONFIG_VALUE_$n=false"',
-    'git read-tree --reset "$LAKI_TREE"',
-    'git diff --cached --quiet || git commit -m "$LAKI_MSG"',
+    // the commit: exactly the tree Laki checked ($LAKI_TREE) on the commit it checked from ($LAKI_PARENT), never the
+    // worktree's index (the agent's to write while this runs). Your hooks run as git commit runs them, pre-commit on
+    // an index of Laki's holding that tree (one that changes it stops the ship: ship again to check that); the branch
+    // moves only from $LAKI_PARENT (update-ref's old value), else nothing is committed
+    'hook() { h=$(git rev-parse --git-path "hooks/$1") && shift && if [ -x "$h" ]; then "$h" "$@"; fi; }',
+    'trap \'rm -f "$LAKI_INDEX.c" "$LAKI_INDEX.msg"\' EXIT',
+    'if [ "$(git rev-parse "$LAKI_PARENT^{tree}")" != "$LAKI_TREE" ]; then',
+    '  m="$LAKI_INDEX.msg"; printf "%s\\n" "$LAKI_MSG" | git stripspace > "$m"',
+    '  export GIT_INDEX_FILE="$LAKI_INDEX.c"; git read-tree "$LAKI_TREE"; hook pre-commit',
+    '  [ "$(git write-tree)" = "$LAKI_TREE" ] || { echo "Ship: your pre-commit hook changed what goes in the commit: ship again to check and send that"; exit 1; }',
+    '  unset GIT_INDEX_FILE',
+    '  hook prepare-commit-msg "$m" message',
+    '  hook commit-msg "$m"',
+    '  c=$(git commit-tree "$LAKI_TREE" -p "$LAKI_PARENT" -F "$m")',
+    '  git update-ref -m "commit: $(head -n 1 "$m")" HEAD "$c" "$LAKI_PARENT" || { echo "Ship: the branch moved since Laki checked it (a commit of the agent\'s?): ship again"; exit 1; }',
+    '  git read-tree --reset HEAD || echo "Ship: the worktree\'s index is busy: git status may look off until its next add"', // the worktree's index as committed, as git commit leaves it
+    '  hook post-commit || true',
+    'fi',
     ...(mode === 'commit' ? [] : ['git push -u origin "$LAKI_BRANCH"']),
     ...(mode !== 'pr'
       ? []
@@ -372,7 +414,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const words: Record<string, string> = prTitle ? { LAKI_TITLE: prTitle, LAKI_BODY: body ?? '' } : {}
   const made = `${index}.made`
   await exec(ws, 'rm', ['-f', made]).catch(() => {}) // a ship's before that never got to its scan
-  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_INDEX: index, LAKI_MADE: made, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
+  const tab = replaceTab(ws.id, 'ship', script, { LAKI_MSG: withTrailers(message, trailersOf(ws)), LAKI_BRANCH: ws.branch, LAKI_TREE: tree, LAKI_PARENT: parent, LAKI_INDEX: index, LAKI_MADE: made, ...words, ...(reviewers.length && { LAKI_REVIEWERS: reviewers.join(',') }), ...(lab ? { LAKI_BASE: base } : { LAKI_HEAD: head, ...(B && { LAKI_BASE: base }) }), ...(repo && { LAKI_REPO: repo }) }, undefined, agent, o)
   sessions.get(tab.id)!.onExit = code => {
     changed()
     pushedMaybe(ws.id) // pushed: the timer's scans ask gh for its PR again

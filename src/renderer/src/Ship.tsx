@@ -15,7 +15,7 @@ import { ChipsInput } from './ChipsInput'
 import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[] }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[] }
 type Size = { files: number; lines: number }
 // Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
 type BodyPick = { current: string; draft: string; edited: boolean }
@@ -100,7 +100,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
   const all = d?.files ?? []
   const picked = all.filter(f => on.has(f.path))
   const nothing = !picked.length && !d?.ahead
-  const shown = found.filter(f => on.has(f.file) && !ok.has(f.hash)) // an unticked file's aren't committed
+  const shown = found.filter(f => (f.commit || on.has(f.file)) && !ok.has(f.hash)) // an unticked file's aren't committed; a commit's goes with the push
   // the primary (and ⌘↵): Open PR, Push to PR, Merge (App's prAct: its confirm, Touch ID, an extension's gate) or Merge
   // when green (its switch, asked as it's turned on), by the PR as the view has it
   const first = shipPrimary(ws.pr, !!picked.length || !!d?.ahead, { merge, land }, !!ws.autoLand)
@@ -270,19 +270,23 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             </div>
           </div>
         )}
+        {!!d?.unscanned?.length && <div className="muted small">Not checked for secrets (text over 1 MB): {d.unscanned.join(', ')}</div>}
         {!!shown.length && (
           <div className="ship-secrets" role="alert">
-            <div className="warn small">{tried ? 'Not shipped: ' : ''}{shown.length === 1 ? 'this looks like a secret' : `${shown.length} of these look like secrets`}. Leave the file out, or say it isn't one.</div>
+            <div className="warn small">{tried ? 'Not shipped: ' : ''}{shown.length === 1 ? 'this looks like a secret' : `${shown.length} of these look like secrets`}. Leave the file out, or say it isn't one.{shown.some(f => f.commit) && " One in a commit stays in the branch's history: take it out of that commit first."}</div>
             {shown.map(f => (
               <div key={`${f.file}:${f.line}:${f.hash}`} className="ship-secret small">
                 <span className="ship-name mono" title={`${f.file}:${f.line}`}>
                   {f.file}:{f.line}
+                  {f.commit && <span className="muted"> in {f.commit}</span>}
                 </span>
                 <span className="muted">{f.kind}</span>
                 <span className="mono">{f.masked}</span>
-                <button type="button" className="link" onClick={() => setOn(s => (n => (n.delete(f.file), n))(new Set(s)))}>
-                  Untick
-                </button>
+                {!f.commit && (
+                  <button type="button" className="link" onClick={() => setOn(s => (n => (n.delete(f.file), n))(new Set(s)))}>
+                    Untick
+                  </button>
+                )}
                 <button type="button" className="link" disabled={!!going} onClick={() => notSecret(f)}>
                   Not a secret
                 </button>

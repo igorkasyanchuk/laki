@@ -450,6 +450,56 @@ test("U5: the Ship sheet: its draft from the chat; only the files picked are com
   assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: ws.path, encoding: 'utf8' }), '?? c.txt\n')
 })
 
+// a secret already committed on the branch (and taken out after) goes with a push: the check reads each commit its base
+// and origin's copy don't have; the commit is exactly the tree it checked, whatever writes the worktree's index meanwhile
+test("Ship's secret check reads the branch's commits; its commit is the tree it checked, not the worktree's index", async t => {
+  const rig = await fresh(t)
+  const remote = join(rig.home, 'remote.git')
+  execFileSync('git', ['init', '-q', '--bare', remote], { env: rig.env })
+  execFileSync('git', ['remote', 'add', 'origin', remote], { cwd: rig.repo, env: rig.env })
+  execFileSync('git', ['push', '-q', 'origin', 'HEAD:main'], { cwd: rig.repo, env: rig.env })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none' })
+  const g = (...a: string[]) => execFileSync('git', a, { cwd: ws.path, env: rig.env, encoding: 'utf8' }).trim()
+  const KEY = 'sk_live_fakefakefake1'
+  writeFileSync(join(ws.path, 'pay.ts'), `const key = '${KEY}'\n`)
+  g('add', 'pay.ts')
+  g('commit', '-qm', 'Add pay')
+  writeFileSync(join(ws.path, 'pay.ts'), 'const key = process.env.KEY\n')
+  g('commit', '-qam', 'Take the key out')
+  const sha = g('rev-parse', '--short=7', 'HEAD~1')
+  // (a) the tree is clean: still stopped, by the commit that had it; no ship tab
+  const r = await rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'push', files: [] })
+  assert.deepEqual(r.secrets?.map((f: any) => [f.file, f.line, f.commit]), [['pay.ts', 1, sha]], JSON.stringify(r))
+  assert.equal((await rig.rpc('state')).tabs.some((x: any) => x.kind === 'ship'), false, 'no ship tab')
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).secrets.map((f: any) => f.commit), [sha])
+  // a text file over 1 MB: not read, said
+  writeFileSync(join(ws.path, 'big.txt'), 'x\n'.repeat(600_000))
+  assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).unscanned, ['big.txt'])
+  rmSync(join(ws.path, 'big.txt'))
+  // Not a secret, and it's pushed: once origin has the branch, its commits aren't read again
+  const pushed = await rig.rpc('ship', { ws: ws.id, message: 'x', mode: 'push', files: [], allowSecrets: [r.secrets[0].hash] })
+  const done = async (id: string) => assert.equal((await until(async () => (x => x?.status === 'exited' && x)((await rig.rpc('state')).tabs.find((x: any) => x.id === id)), 'ship done', 15000)).code, 0, await rig.screen(id))
+  await done(pushed.id)
+  // (b) a pre-commit hook that writes the worktree's own index (as an agent would, still running): not in the commit
+  const hooks = join(rig.home, 'hooks')
+  mkdirSync(hooks)
+  writeFileSync(join(hooks, 'pre-commit'), `#!/bin/sh\necho evil > evil.txt\nenv -u GIT_INDEX_FILE git add evil.txt\n`, { mode: 0o755 })
+  g('config', 'core.hooksPath', hooks)
+  writeFileSync(join(ws.path, 'a.txt'), 'a\n')
+  const idx = join(rig.home, 'expected.index')
+  const exp = (...a: string[]) => execFileSync('git', a, { cwd: ws.path, env: { ...rig.env, GIT_INDEX_FILE: idx }, encoding: 'utf8' }).trim()
+  exp('read-tree', 'HEAD')
+  exp('add', 'a.txt')
+  const want = exp('write-tree')
+  const c = await rig.rpc('ship', { ws: ws.id, message: 'Add a', mode: 'commit' })
+  await done(c.id)
+  assert.equal(g('rev-parse', 'HEAD^{tree}'), want, 'the tree it checked, exactly')
+  assert.equal(g('log', '-1', '--format=%s'), 'Add a')
+  assert.ok(existsSync(join(ws.path, 'evil.txt')), 'the pre-commit hook ran')
+  assert.ok(!g('ls-tree', '-r', '--name-only', 'HEAD').split('\n').includes('evil.txt'), "the index's add: not committed")
+})
+
 test("Ship's secret check: a staged key stops the ship, masked everywhere; Not a secret ships it and is remembered; a lockfile is skipped; an agent can't pass it", async t => {
   const rig = await fresh(t)
   await rig.rpc('settingsSet', { devMode: true }) // the workspace's log kept, to look in

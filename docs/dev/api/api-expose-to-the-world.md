@@ -17,8 +17,16 @@
   without gh's login (`ghLogin`); GitLab's none: its file has sections and groups glab's `--reviewer` doesn't take; the
   sheet's Reviewers start with them, chips to take out). An agent's `pr` ship (`agentCaller`) asks them all when it names
   no `reviewers`, and is refused one outside them (`test/ship-owners.test.ts`). The secret check (ship.ts `shipSecrets`, share.ts `findSecrets`: the masking's
-  `SECRETS`, each with its kind) runs on the lines the commit adds, HEAD to the tree it commits (`diff-tree -p -U0`): a
-  deleted file, a lockfile, a binary one or one over 1 MB skipped. Thousands of paths never make one argument list past
+  `SECRETS`, each with its kind) runs on the lines a push would publish: each commit of the branch that neither its base
+  nor `origin/<branch>` has (`rev-list --no-merges`, 200 at most, oldest first; a key added, then taken out, is still in
+  its history), then HEAD to the tree it commits (`diff-tree -p -U0`); a find in a commit carries `commit` (its short
+  hash), the sheet says it, the CLI too, and Untick isn't offered for it. A deleted file, a lockfile or a binary one
+  skipped; a text file over 1 MB isn't read but named (`shipDraft`'s `unscanned`, the sheet's line, the workspace's log
+  on a ship). The commit is exactly the tree checked, on the HEAD read before it (`LAKI_PARENT`): `commit-tree`, then
+  `update-ref HEAD <new> <parent>` (the branch moved meanwhile: nothing committed, ship again), never `git commit` on the
+  worktree's index (the agent's, still writing); pre-commit, prepare-commit-msg, commit-msg and post-commit run as git
+  commit runs them, pre-commit on a private index holding that tree (one that changes it stops the ship); the
+  worktree's index is then reset to the new HEAD (`test/daemon.test.ts`). Thousands of paths never make one argument list past
   the OS's limit (E2BIG): `ls-tree` and `diff-tree` take them in parts (`chunked`: 500 paths or 100 KB), `treePick`'s
   `update-index` reads them on its stdin (`-z --index-info`; a host's in parts of argv). A find stops `ship` before the commit with
   `{ secrets: [{ file, line, kind, masked, hash }] }` (masked: `sk_l••••`, never the match; hash: sha-256 of the

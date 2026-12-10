@@ -1835,7 +1835,7 @@ export type DiskTidyWhat = 'turns' | 'storage' | 'archives' | 'build'
 export type MergedBranch = { project: string; branch: string; rule: string }
 // Ship's secret check (core.ts shipSecrets): a token-shaped string in a line it would commit: masked, never itself; hash
 // names it for "Not a secret" (ship's allowSecrets, remembered for that workspace)
-export type SecretFound = { file: string; line: number; kind: string; masked: string; hash: string }
+export type SecretFound = { file: string; line: number; kind: string; masked: string; hash: string; commit?: string /* in a commit of the branch (short hash), not what it would commit */ }
 // events of your own (laki widget emit): custom.<name>; "custom.*" in on: answers every one
 export const CUSTOM_EVENT = /^custom\.[a-z0-9][a-z0-9._-]{0,40}$/
 export type WidgetEvent = (typeof WIDGET_EVENTS)[number] | `custom.${string}`
