@@ -163,7 +163,26 @@ async function call(name: string, args: unknown) {
   if (elicitHere(tool, (args ?? {}) as Record<string, unknown>)) await elicit(tool, (args ?? {}) as Record<string, unknown>)
   await (daemon ??= ensureDaemon().catch(e => ((daemon = undefined), Promise.reject(e))))
   const r = await tool.run(args ?? {}).catch(e => Promise.reject(client && /takes the \w+ scope/.test(String((e as Error)?.message)) ? (scopes.drop(), e) : e)) // refused by its scopes: asked again
-  return typeof r === 'string' ? r : JSON.stringify(r, null, 2)
+  if (typeof r === 'string') return r
+  const data = tool.does === 'read' && r && typeof r === 'object' && !Array.isArray(r) ? (r as object) : undefined // a read's object: structuredContent too
+  return { text: JSON.stringify(r, null, 2), data }
+}
+// tools/call: its text, a read tool's object as structuredContent too (MCP 2025-06-18; the text stays for older
+// clients); a slow tool's call with a progressToken hears notifications/progress every PROGRESS_MS until it answers
+const SLOW = new Set(['laki_wait', 'laki_browser', 'laki_ask'])
+const PROGRESS_MS = () => Number(process.env.LAKI_MCP_PROGRESS_MS) || 5000 // tests' knob
+async function toolCall(p: { name?: unknown; arguments?: unknown; _meta?: { progressToken?: unknown } } = {}) {
+  const token = p._meta?.progressToken
+  let n = 0
+  const tick = (typeof token === 'string' || typeof token === 'number') && SLOW.has(String(p.name)) ? setInterval(() => out({ method: 'notifications/progress', params: { progressToken: token, progress: ++n, message: `${String(p.name)}: still working (${Math.round((n * PROGRESS_MS()) / 1000)} s)` } }), PROGRESS_MS()) : undefined
+  try {
+    const r = await call(String(p.name), p.arguments)
+    return typeof r === 'string' ? { content: [{ type: 'text', text: r }] } : { content: [{ type: 'text', text: r.text }], ...(r.data && { structuredContent: r.data }) }
+  } catch (e) {
+    return { content: [{ type: 'text', text: (e as Error).message }], isError: true }
+  } finally {
+    clearInterval(tick) // before its answer goes: no progress after it
+  }
 }
 
 // ---------- resources and prompts. Resources: a workspace's diff and live plan, a project's memory, read through the
@@ -365,11 +384,7 @@ async function answer(m: any): Promise<object | undefined> {
       return { description: t.name.trim(), messages: [{ role: 'user', content: { type: 'text', text: templated(t, typeof args.prompt === 'string' ? args.prompt : '', vars) } }] }
     }
     case 'tools/call':
-      try {
-        return { content: [{ type: 'text', text: await call(m.params?.name, m.params?.arguments) }] }
-      } catch (e) {
-        return { content: [{ type: 'text', text: (e as Error).message }], isError: true }
-      }
+      return toolCall(m.params)
   }
 }
 

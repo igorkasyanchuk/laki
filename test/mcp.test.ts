@@ -125,3 +125,36 @@ test("laki mcp: a subscribed diff is told of an edit that keeps its numbers (the
   assert.notEqual(now.fp, was)
   assert.deepEqual([now.add, now.del, now.files], [1, 0, 1])
 })
+
+// tools/call: a read tool's object is structuredContent beside its text (laki_state, laki_wait); a slow tool called with a
+// progressToken hears notifications/progress until it answers, none after; without one, none
+test('laki mcp: structuredContent for a read; notifications/progress for a slow call with a progressToken, none without', async t => {
+  const rig = await world(t)
+  rig.env.LAKI_MCP_PROGRESS_MS = '200'
+  delete rig.env.LAKI_TAB
+  delete rig.env.LAKI_WORKSPACE
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'work' } })
+  const c = client(rig, t)
+  c.send({ id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } })
+  await c.answer(0)
+  c.send({ id: 1, method: 'tools/call', params: { name: 'laki_state', arguments: {} } })
+  const st = (await c.answer(1)).result
+  assert.ok(st.structuredContent && !Array.isArray(st.structuredContent), 'an object')
+  assert.deepEqual(JSON.parse(st.content[0].text), st.structuredContent, 'the same as its text')
+  c.send({ id: 2, method: 'tools/call', params: { name: 'laki_wait', arguments: { targets: [ws.id], minutes: 0.02 }, _meta: { progressToken: 'w1' } } })
+  const w = (await c.answer(2)).result
+  assert.equal(w.structuredContent.timedOut, true)
+  const heard = c.said('notifications/progress')
+  assert.ok(heard.length >= 2, `${heard.length} progress notes`)
+  assert.ok(heard.every((m: any, i: number) => m.params.progressToken === 'w1' && m.params.progress === i + 1), 'its token, rising')
+  const n = heard.length
+  c.send({ id: 3, method: 'tools/call', params: { name: 'laki_wait', arguments: { targets: [ws.id], minutes: 0.02 } } })
+  await c.answer(3)
+  await sleep(400)
+  assert.equal(c.said('notifications/progress').length, n, 'none without a progressToken, none after an answer')
+  c.send({ id: 4, method: 'tools/call', params: { name: 'laki_diff', arguments: { ws: ws.id } } })
+  assert.equal((await c.answer(4)).result.structuredContent, undefined, 'a text answer: text only')
+})

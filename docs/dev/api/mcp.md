@@ -8,6 +8,10 @@ answer). Each listed tool carries a `title` and MCP's
 annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`, all said: shared/tools.ts `mcpHints` of a `Tool`'s required
 `title`, `does` and `world`); an extension's tool is never read only, destructive by MCP's default, open world. A tool
 marked `does: 'read'` calls only gates.ts `READ_METHODS` (test/read-tools.test.ts reads each one's `run`: a write there fails it).
+`tools/call` (`toolCall`): a read tool's object answer (`laki_state`, `laki_wait`) is `structuredContent` too, beside
+the same JSON as text (a text answer, `laki_diff`'s, text only); `laki_wait`, `laki_browser` and `laki_ask` called with
+`_meta.progressToken` send `notifications/progress` (that token, progress 1, 2, …) every `PROGRESS_MS` (5 s;
+`LAKI_MCP_PROGRESS_MS` tests') until the answer, never after it (test/mcp.test.ts).
 Elicitation (`elicit`): a client whose `initialize` declares `capabilities.elicitation`, outside a Laki tab (no
 `LAKI_TAB`; not Laki AI's or an extension's permission server), gets an `elicitation/create` (one sentence naming the
 object: `elicitWhat`; a schema of one boolean, `allow`) before a `does: 'delete'` tool runs (its `asks` narrows it:
