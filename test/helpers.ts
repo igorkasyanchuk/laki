@@ -183,6 +183,7 @@ export async function fresh(t: TestContext, o: { setup?: string; config?: object
     LAKI_PAGE: join(home, 'page'), // the page remote access serves: a test's own, never the build
     LAKI_TAILSCALE_APP: join(home, 'no-tailscale'), // the Mac app's place: none here, whatever this Mac has
     LAKI_TEST_PARENT: String(process.pid), // the daemon goes when this test process does (killed midway too)
+    LAKI_TEST_BOT_KEY: BOT_KEY, // a test's call as a bot's own tool (botWork.ts botOfCall): `bot` with botKey BOT_KEY
     LAKI_PORT_SCAN_MS: '300',
     LAKI_PR_SCAN_MS: '500',
     LAKI_STAT_SCAN_MS: '300',
@@ -443,6 +444,9 @@ export async function connect(rig: { info(): { port: number; token: string }; ap
     },
   }
 }
+
+// the rig's key for a test's call as a bot's own tool, outside its turn (fresh()'s LAKI_TEST_BOT_KEY)
+export const BOT_KEY = 'rig-bot-key'
 
 // a fake OpenRouter: each request to `answers`' next (or what `answer` gives for its body), recorded
 export async function openrouter(t: { after: (f: () => void) => void }, answers: object[], answer?: (body: any) => object) {

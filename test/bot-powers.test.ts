@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const calls = (...xs: [string, object][]) => reply({ content: '', tool_calls: xs.map(([name, args]) => ({ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) })
@@ -22,7 +22,7 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   await rig.rpc('settingsSet', { bots: true })
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   const bot = await rig.rpc('botAdd', { name: 'Maintainer', projects: [p.id] })
-  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id, botKey: BOT_KEY })
   const tab = await until(() => rig.tab(ws.id), 'its agent')
   await rig.rpc('botFollow', { id: bot.id, ws: ws.id, on: false }) // its PR's events wake it no more: each turn here is the test's
   const pr = (checks: object[]) => writeFileSync(join(rig.env.FAKE_GH, 'pr.json'), JSON.stringify({ number: 17, title: 'Bump deps', state: 'OPEN', url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: checks }))
@@ -110,7 +110,7 @@ test("bot powers: merge at the user's own word, a card from a routine, failing a
   await rig.rpc('scheduleRun', { id: s.id })
   await until(() => lastMsg(or.hits.at(-1)).includes("only the user's own message"), 'refused from a routine')
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'the refused turn ended')
-  await assert.rejects(rig.rpc('botAllow', { bot: bot.id, never: true, from: { ws: ws.id, tab: tab.id } }), /what a bot may do without asking/)
+  await assert.rejects(rig.rpc('botAllow', { bot: bot.id, botKey: BOT_KEY, never: true, from: { ws: ws.id, tab: tab.id } }), /what a bot may do without asking/)
   or.answers.push(call('laki_bot_allow', { never: true }), reply({ content: 'On.' }))
   await ask('never ask me')
   const never = async () => (await rig.rpc('state')).bots.find((b: any) => b.id === bot.id).never
@@ -168,7 +168,7 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   const a = await rig.rpc('botAdd', { name: 'Alpha' })
   const b = await rig.rpc('botAdd', { name: 'Beta' })
   const chatOf = async (id: string) => (await rig.rpc('aiState', { chat: `bot:${id}` })).chat
-  const tool = (id: string) => (name: string, args: object) => rig.rpc(name, { ...args, bot: id }) // as its chat's tool would (call() gives its bot)
+  const tool = (id: string) => (name: string, args: object) => rig.rpc(name, { ...args, bot: id, botKey: BOT_KEY }) // as its chat's tool would (call() gives its bot)
   const A = tool(a.id)
   // its tools outside its chat's turn: refused (only while its ask works) or an agent's: no
   await assert.rejects(rig.rpc('botWake', { in: '1h', note: 'x' }), /only in a bot's chat/)
@@ -190,7 +190,7 @@ test('bot powers: check-ins, tasks, its workspaces; messages between bots; routi
   await rig.rpc('botSet', { id: a.id, tasks: [{ id: task.id, text: 'Review PR #17 again', state: 'done' }] })
   assert.deepEqual((await A('botTasks', {})).tasks.map((x: any) => [x.text, x.state]), [['Review PR #17 again', 'done']])
   // its workspaces: the ones it started
-  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one', bot: a.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one', bot: a.id, botKey: BOT_KEY })
   await rig.rpc('botFollow', { id: a.id, ws: ws.id, on: false }) // its events wake it no more: each turn here is the test's
   await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'other' })
   assert.deepEqual((await A('botWorkspaces', {})).map((x: any) => x.id), [ws.id])
@@ -356,11 +356,11 @@ test("bot pages: its own specs from its chat, the Specs page off; nobody else's"
   await rig.rpc('settingsSet', { bots: true, specs: false })
   const a = await rig.rpc('botAdd', { name: 'Writer' })
   const b = await rig.rpc('botAdd', { name: 'Other' })
-  const made = await rig.rpc('planNew', { kind: 'spec', title: 'Week plan', text: 'ship it', bot: a.id })
+  const made = await rig.rpc('planNew', { kind: 'spec', title: 'Week plan', text: 'ship it', bot: a.id, botKey: BOT_KEY })
   assert.equal(made.project, `bot:${a.id}`)
   assert.ok(made.path.startsWith(join(rig.data, 'bots', a.id, 'artifacts', 'docs', 'specs')))
-  assert.deepEqual((await rig.rpc('planList', { bot: a.id })).map((p: any) => p.title), ['Week plan'])
-  assert.match((await rig.rpc('planGet', { project: `bot:${a.id}`, kind: 'spec', slug: made.slug, bot: a.id })).markdown, /ship it/)
+  assert.deepEqual((await rig.rpc('planList', { bot: a.id, botKey: BOT_KEY })).map((p: any) => p.title), ['Week plan'])
+  assert.match((await rig.rpc('planGet', { project: `bot:${a.id}`, kind: 'spec', slug: made.slug, bot: a.id, botKey: BOT_KEY })).markdown, /ship it/)
   // another bot's chat: refused
   or.answers.push(call('laki_plans', { project: `bot:${a.id}` }), reply({ content: 'No.' }))
   await rig.rpc('botAsk', { id: b.id, text: "read Writer's plans" })
@@ -381,7 +381,7 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('projectSet', { id: p.id, config: { pr: { land: true } } })
   const bot = await rig.rpc('botAdd', { name: 'Maintainer', projects: [p.id] })
-  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id })
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id, botKey: BOT_KEY })
   const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'docs' })
   const tab = await until(() => rig.tab(mine.id), 'its agent')
   const wsOf = async (id: string) => (await rig.rpc('state')).workspaces.find((w: any) => w.id === id)
@@ -423,7 +423,7 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   await no()
 
   // a check-in: its own archived at once (Restore under it), the other's a card
-  const w = await rig.rpc('botWake', { in: '2h', note: 'tidy up', bot: bot.id })
+  const w = await rig.rpc('botWake', { in: '2h', note: 'tidy up', bot: bot.id, botKey: BOT_KEY })
   or.answers.push(call('laki_archive', { id: mine.id }), call('laki_archive', { id: other.id }))
   await rig.rpc('scheduleTick', { now: Date.parse(w.at) + 1000 })
   await until(async () => (await open()).some((m: any) => m.ask.act?.kind === 'archive'), 'the card')

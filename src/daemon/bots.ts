@@ -5,7 +5,7 @@
 // aiRpc: bot), so main.ts keeps them to its projects (botScope) and a workspace it starts has fromBot (botMade). The
 // user's alone (GATES). Off (the setting, or Laki AI): nothing of them shows and an ask is refused; their data stays.
 // It follows the work (botsWire): what happens in a workspace it started wakes it, as one message from Laki
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, sep } from 'node:path'
@@ -34,6 +34,11 @@ export const botIdOf = (chat?: string) => BOT_CHAT.exec(chat ?? '')?.[1]
 export const botDir = (id: string) => join(dir, 'bots', id)
 export const botChatFile = (id: string) => join(botDir(id), 'chat.json')
 export const botOf = (chat?: string) => (id => (id ? state.bots?.find(b => b.id === id) : undefined))(botIdOf(chat))
+// its laki mcp's key (ai.ts mcpServer's LAKI_AI_KEY): a call over /rpc that names the bot shows it (botWork.ts botOfCall);
+// minted once a run, never on disk, never in the view
+const keys = new Map<string, string>()
+export const botKey = (id: string) => keys.get(id) ?? (k => (keys.set(id, k), k))(randomBytes(24).toString('hex'))
+export const botKeyOk = (id: string, key: unknown) => keys.has(id) && typeof key === 'string' && key.length === keys.get(id)!.length && timingSafeEqual(Buffer.from(key), Buffer.from(keys.get(id)!))
 export function findBot(id: unknown) {
   const b = state.bots?.find(b => b.id === id)
   if (!b) throw new Error(`no bot ${String(id)}`)

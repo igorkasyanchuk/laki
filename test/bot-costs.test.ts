@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { GATES } from '../src/daemon/gates.ts'
-import { fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
 const said = (m: any) => (typeof m.content === 'string' ? m.content : (m.content ?? []).map((x: any) => x.text).join(''))
@@ -37,7 +37,7 @@ test("a bot's costs: its asks and its workspaces' agents (a deleted one's too), 
   assert.deepEqual(ai.filter(r => r.bot === bot.id).map(r => [r.from, r.cost]), [['bots', 0.5]])
 
   // a workspace it started: its agent's $0.85 counts toward it
-  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w', bot: bot.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'w', bot: bot.id, botKey: BOT_KEY })
   await rig.rpc('botFollow', { id: bot.id, ws: ws.id, on: false })
   const tab = await until(async () => (x => x?.resumeId && x)(await rig.tab(ws.id)), 'its chat')
   const dir = join(rig.home, '.claude/projects/-tmp-repo')

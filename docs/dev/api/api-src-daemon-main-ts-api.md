@@ -73,6 +73,7 @@ agents call* (SettingsAgents.tsx `AgentCalls`). Tested in `test/tool-days.test.t
   (Laki AI's `aiAsk` on its chat `bot:<id>`), `botStop { id }`, `botFollow { id, ws, on }` (API 303: the Work tab's Stop
   following, Follow again): the user's alone (an agent, a trusted client, Telegram:
   refused; a phone: `botAsk`, `botStop` at answer). A tool call's `bot` (`shared/tools.ts`, a bot's chat) is taken off
-  before the handler: an agent's or a client's dropped, else `bots.ts` `botScope` keeps it to the bot's projects, and
+  before the handler and kept only from that bot's own turn (`botWork.ts` `botOfCall`: Laki AI's tools in the daemon,
+  or its `laki mcp`'s with its key; never remote access's, a client's or an agent's), then `bots.ts` `botScope` keeps it to the bot's projects, and
   a workspace its `wsNew` or `wsFan` makes gets `fromBot`. `botRemember { text }` is a bot's own tool's
   (`laki_bot_remember`): call() gives it the calling bot, none refused. Tested in `test/bots.test.ts`.

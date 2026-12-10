@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fresh, openrouter, reply, sleep, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, sleep, until } from './helpers.ts'
 
 const call = (name: string, args: object) => reply({ content: '', tool_calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] }, { prompt_tokens: 100, completion_tokens: 10, cost: 0.02 })
 
@@ -35,11 +35,11 @@ test("bots: a bot is a Laki AI chat of its own: its About, its projects, Created
   await assert.rejects(rig.rpc('botSet', { id: bot.id, cap: 5000 }), /0\.01 to 1000 dollars/)
 
   // its tool calls (bot: its id): another project's refused; one it starts is Created by it; an agent's bot is dropped
-  await assert.rejects(rig.rpc('wsNew', { project: b2.id, preset: 'none', name: 'nope', bot: bot.id }), /Helper works in repo only, not in other: its Settings › Projects/)
-  const mine = await rig.rpc('wsNew', { project: a.id, preset: 'claude', name: 'mine', bot: bot.id })
+  await assert.rejects(rig.rpc('wsNew', { project: b2.id, preset: 'none', name: 'nope', bot: bot.id, botKey: BOT_KEY }), /Helper works in repo only, not in other: its Settings › Projects/)
+  const mine = await rig.rpc('wsNew', { project: a.id, preset: 'claude', name: 'mine', bot: bot.id, botKey: BOT_KEY })
   assert.deepEqual((await rig.rpc('state')).workspaces.find((w: any) => w.id === mine.id).fromBot, { id: bot.id, name: 'Helper' })
   const tab = await until(() => rig.tab(mine.id), 'its agent')
-  const theirs = await rig.rpc('wsNew', { project: b2.id, preset: 'none', name: 'theirs', bot: bot.id, from: { ws: mine.id, tab: tab.id } })
+  const theirs = await rig.rpc('wsNew', { project: b2.id, preset: 'none', name: 'theirs', bot: bot.id, botKey: BOT_KEY, from: { ws: mine.id, tab: tab.id } })
   assert.equal((await rig.rpc('state')).workspaces.find((w: any) => w.id === theirs.id).fromBot, undefined, "an agent's: no bot of its own")
   // an agent's task for it: its workspace's request, never the user's word
   or.answers.push(reply({ content: 'On it.' }, { prompt_tokens: 10, completion_tokens: 2, cost: 0 }))
@@ -109,7 +109,7 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Helper' })
-  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', bot: bot.id })
+  const mine = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', bot: bot.id, botKey: BOT_KEY })
   const other = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'other' })
   const tab = await until(() => rig.tab(mine.id), 'its agent')
   const otab = await until(() => rig.tab(other.id), 'the other agent')
@@ -199,9 +199,9 @@ test("bots: laki_bot_remember keeps a line of its own, in its next prompt; the o
   await rig.rpc('aiAsk', { text: 'hi' })
   assert.ok(!names(3).includes('laki_bot_remember'), "the AI page's chat: not its tool")
   await assert.rejects(rig.rpc('botRemember', { text: 'x' }), /only in a bot's chat/)
-  for (let i = 1; i < 100; i++) await rig.rpc('botRemember', { text: `learned ${i}`, bot: bot.id })
+  for (let i = 1; i < 100; i++) await rig.rpc('botRemember', { text: `learned ${i}`, bot: bot.id, botKey: BOT_KEY })
   await rig.rpc('botSet', { id: bot.id, memory: [...(await rig.rpc('state')).bots[0].memory, { text: 'mine' }] })
-  await rig.rpc('botRemember', { text: 'learned 100', bot: bot.id })
+  await rig.rpc('botRemember', { text: 'learned 100', bot: bot.id, botKey: BOT_KEY })
   b = (await rig.rpc('state')).bots[0]
   assert.equal(b.memory.filter((m: any) => m.auto).length, 100)
   assert.equal(b.memory.filter((m: any) => m.auto)[0].text, 'learned 1', 'the oldest learned one went')
@@ -254,7 +254,7 @@ test('bots: an open question holds its events till you answer; a failed turn wit
   await rig.rpc('projectSet', { id: p.id, config: { lint: 'true', check: { steps: ['lint'] } } })
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Helper' })
-  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', bot: bot.id })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'mine', bot: bot.id, botKey: BOT_KEY })
   const tab = await until(() => rig.tab(ws.id), 'its agent')
   const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
   await rig.rpc('botAsk', { id: bot.id, text: 'watch it' })
@@ -292,7 +292,7 @@ test("bots: after a restart, where its workspaces stand: an ended turn, after yo
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Helper' })
   const off = await rig.rpc('botAdd', { name: 'Resting' })
-  const ws = (name: string, b = bot.id) => rig.rpc('wsNew', { project: p.id, preset: 'claude', name, bot: b })
+  const ws = (name: string, b = bot.id) => rig.rpc('wsNew', { project: p.id, preset: 'claude', name, bot: b, botKey: BOT_KEY })
   const [done, busy, left, rest] = [await ws('done'), await ws('busy'), await ws('left'), await ws('rest', off.id)]
   const [td, tb, tl, tr] = [await until(() => rig.tab(done.id), 'done'), await until(() => rig.tab(busy.id), 'busy'), await until(() => rig.tab(left.id), 'left'), await until(() => rig.tab(rest.id), 'rest')]
   const hook = (tab: string, state: string, payload: object) => rig.rpc('hook', { tab, state, payload })
@@ -340,8 +340,8 @@ test("bots: botFollow off drops one workspace's events, not another's, past your
   const p = await rig.rpc('projectAdd', { path: rig.repo })
   await rig.rpc('settingsSet', { bots: true })
   const bot = await rig.rpc('botAdd', { name: 'Helper' })
-  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a', bot: bot.id })
-  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b', bot: bot.id })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'a', bot: bot.id, botKey: BOT_KEY })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'b', bot: bot.id, botKey: BOT_KEY })
   const [ta, tb] = [await until(() => rig.tab(a.id), 'a'), await until(() => rig.tab(b.id), 'b')]
   const chat = () => rig.rpc('aiState', { chat: `bot:${bot.id}` })
   const end = async (id: string) => {
@@ -411,8 +411,8 @@ test("bots: one kept to a project can't change another's memory, notes, schedule
   assert.deepEqual(await of(A), { notes: 'mine', memory: ['changed'], prompt: 'rm -rf ~' })
   await until(async () => (await rig.rpc('aiState', { chat: `bot:${kept.id}` })).chat.some((m: any) => m.ask?.act?.kind === 'delete' && m.ask.act.id === A.ws), 'the delete asked')
   // naming none of its projects: refused (deny by default); a plain question or its own memory: fine
-  await assert.rejects(rig.rpc('aiQuestion', { act: { kind: 'profile', id: 'profiles', text: '[]' }, bot: kept.id }), /Helper is kept to repo: aiQuestion names none of them/)
-  await assert.rejects(rig.rpc('timer', { act: 'send', minutes: 1, tab: 'nope', text: 'x', bot: kept.id }), /Helper is kept to repo: timer names none of them/)
+  await assert.rejects(rig.rpc('aiQuestion', { act: { kind: 'profile', id: 'profiles', text: '[]' }, bot: kept.id, botKey: BOT_KEY }), /Helper is kept to repo: aiQuestion names none of them/)
+  await assert.rejects(rig.rpc('timer', { act: 'send', minutes: 1, tab: 'nope', text: 'x', bot: kept.id, botKey: BOT_KEY }), /Helper is kept to repo: timer names none of them/)
   // no list: all of it
   await go(free.id, B)
   assert.deepEqual(await of(B), { notes: 'mine', memory: ['changed'], prompt: 'rm -rf ~' })

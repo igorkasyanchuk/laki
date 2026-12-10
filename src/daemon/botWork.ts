@@ -17,11 +17,32 @@ import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
-import { botBox, botChat, botDir, botMade, botMay, botReport, botRun, findBot } from './bots.ts'
+import { botBox, botChat, botDir, botKeyOk, botMade, botMay, botReport, botRun, findBot } from './bots.ts'
+import { inRig } from './dir.ts'
 import { botActs } from './botActs.ts'
 import { changed, checks, findWs, prOf, rtOf, save, state } from './core.ts'
 import { keepIn } from './pasted.ts'
 
+// Laki AI's tool calls made in this process (main.ts aiRpcOf: a bot's chat on OpenRouter or an endpoint): their params,
+// which a request's never are
+const made = new WeakSet<object>()
+export const aiMade = <T>(p: T) => (p && typeof p === 'object' && made.add(p), p)
+export const isAiMade = (p: unknown) => !!p && typeof p === 'object' && made.has(p)
+// whose bot a call is (main.ts call()): params.bot only from its own chat's turn, as Laki AI's tools in this process
+// (ai) or its laki mcp's with its key (local: never remote access's), and only while that turn works. The rig's tests
+// may call as its tool with LAKI_TEST_BOT_KEY (dir.ts inRig: never the app's daemon)
+export function botOfCall(p: { bot?: unknown; botKey?: unknown }, ai: boolean, local: boolean) {
+  const id = p.bot
+  if (typeof id !== 'string' || !id) return undefined
+  if (local && inRig() && !!process.env.LAKI_TEST_BOT_KEY && p.botKey === process.env.LAKI_TEST_BOT_KEY) return id
+  if (!ai && !(local && botKeyOk(id, p.botKey))) return undefined
+  try {
+    aiTurn(botChat(id))
+    return id
+  } catch {
+    return undefined // its chat idle (or no such bot): nobody's turn to act in
+  }
+}
 const done = <T>(r: T) => (save(), changed(), r)
 const line = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const dayOf = (t: number) => (d => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`)(new Date(t))

@@ -37,8 +37,15 @@ if (process.env.LAKI_TAB_TOKEN_FILE && !process.env.LAKI_TAB_TOKEN) {
     process.exit(1)
   }
 }
+if (process.env.LAKI_AI_KEY_FILE && !process.env.LAKI_AI_KEY) {
+  try {
+    process.env.LAKI_AI_KEY = readFileSync(process.env.LAKI_AI_KEY_FILE, 'utf8').trim() // a bot's key, as the token above
+  } catch {}
+}
 let daemon: Promise<unknown> | undefined
-const own = process.env.LAKI_AI === '1' ? aiRpc(conn, process.env.LAKI_AI_CHAT) : conn // Laki AI's claude or codex runs this laki mcp, for that chat
+// a bot's chat's: each call shows its key (LAKI_AI_KEY): the daemon takes its bot only with it (botWork.ts botOfCall)
+const keyed: Rpc = (method, params, ms) => conn(method, process.env.LAKI_AI_KEY && params && typeof params === 'object' && 'bot' in params ? { ...params, botKey: process.env.LAKI_AI_KEY } : params, ms)
+const own = process.env.LAKI_AI === '1' ? aiRpc(keyed, process.env.LAKI_AI_CHAT) : conn // Laki AI's claude or codex runs this laki mcp, for that chat
 // Laki AI's claude -p (LAKI_AI_PERM) asks through it (--permission-prompt-tool) before a tool it may not use unasked: the user's pick in
 // the chat, as claude wants it back. An extension's (LAKI_PERM_EXT, its id): the app's dialog, and only this tool here
 const permission: Tool = {

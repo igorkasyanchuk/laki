@@ -42,7 +42,7 @@ import { chatRead, usageSkip } from './meters.ts'
 import { BLAME_SYSTEM, blameInput, blameOf } from '../shared/promptBlame.ts'
 import { redact } from './share.ts'
 import { explainWhat } from '../shared/ask.ts'
-import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
+import { botBox, botWritable, botDir, botChatFile, botFact, botIdOf, botKey, botMay, botOf, botSpend, botSystem, botsWake } from './bots.ts'
 import type { BotWake } from './bots.ts'
 import { botAct } from './botActs.ts'
 import { acpFailed, acpTurn, isAcp } from './aiAcp.ts'
@@ -1475,7 +1475,7 @@ const asTab = (chat: string): Record<string, string> => {
   if (!token) throw new Error("the agent's tab is gone")
   return { LAKI_TAB_TOKEN: token }
 }
-const mcpServer = (chat: string, perm = false) => mcpWith({ ...asTab(chat), LAKI_AI: '1', LAKI_AI_CHAT: chat, ...(skilled() && { LAKI_AI_SKILL: '1' }), ...(perm && { LAKI_AI_PERM: '1' }) })
+const mcpServer = (chat: string, perm = false) => mcpWith({ ...asTab(chat), LAKI_AI: '1', LAKI_AI_CHAT: chat, ...(botIdOf(chat) && { LAKI_AI_KEY: botKey(botIdOf(chat)!) }), ...(skilled() && { LAKI_AI_SKILL: '1' }), ...(perm && { LAKI_AI_PERM: '1' }) }) // a bot's: its key (bots.ts botKey), its tool calls its own
 // S13: what holds a tab's token (claude's --mcp-config, codex's token) goes in a 0600 file, its path in argv: any process
 // of yours reads argv with ps. Out of `home` (claude's cwd: its Read takes that unasked); gone as the child ends, and a
 // crash's left over goes at this daemon's first
@@ -1628,13 +1628,14 @@ async function codex(o: Opts) {
   const box = await boxOf(o, false, () => [tokenFile, mineFile])
   const m = box?.bridge.server ?? mcpServer(o.t.id)
   const toml = (v: unknown) => JSON.stringify(v) // a TOML basic string or array of them reads as JSON does
-  const { LAKI_TAB_TOKEN: token, ...rest } = m.env as Record<string, string> // S13: a file's path in its -c flags, not the token
+  const { LAKI_TAB_TOKEN: token, LAKI_AI_KEY: key, ...rest } = m.env as Record<string, string> // S13: a file's path in its -c flags, not the token (nor a bot's key)
   const tokenFile = token ? secretFile(token, 'token') : undefined
+  const keyFile = key ? secretFile(key, 'key') : undefined
   // its developer_instructions go on argv (codex has no file for them: core's codexMemory), so only Laki's own text
   // does: the user's part in a 0600 file the note names, gone as the call ends
   const mine = userSystem(o.t)
   const mineFile = mine ? secretFile(mine, 'md') : undefined
-  const env = `{${Object.entries({ ...rest, ...(tokenFile && { LAKI_TAB_TOKEN_FILE: tokenFile }) }).map(([k, v]) => `${k}=${toml(v)}`).join(',')}}`
+  const env = `{${Object.entries({ ...rest, ...(tokenFile && { LAKI_TAB_TOKEN_FILE: tokenFile }), ...(keyFile && { LAKI_AI_KEY_FILE: keyFile }) }).map(([k, v]) => `${k}=${toml(v)}`).join(',')}}`
   const args = [
     'exec',
     ...(resume[sk] ? ['resume', resume[sk]!] : []),
@@ -1670,7 +1671,7 @@ async function codex(o: Opts) {
       throw failed ? new Error(failed) : e // its own words over the exit code
     })
   } finally {
-    for (const f of [tokenFile, mineFile]) if (f) rmSync(f, { force: true })
+    for (const f of [tokenFile, keyFile, mineFile]) if (f) rmSync(f, { force: true })
     box?.bridge.close()
   }
   if (failed) throw new Error(failed)

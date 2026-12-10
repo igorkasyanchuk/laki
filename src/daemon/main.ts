@@ -1400,7 +1400,7 @@ const takesFrom = (method: string) => FROM.has(method) || (RECORDED.has(method) 
 // Laki AI's tools as their asker calls: the Mac's (a window, the CLI) one rpc, each remote access socket its own (its
 // gates), the same one each time, so a message queued behind another's ask runs with its own sender's (ai.ts drain)
 // and one sender's in a row stay one ask
-const localAi = (method: string, params: unknown) => call(method, params) as Promise<any>
+const localAi = (method: string, params: unknown) => call(method, botWork.aiMade(params)) as Promise<any>
 aiHooks.local = localAi // ai.ts: the queue it keeps across a restart runs with it
 aiHooks.tgControl = () => tgMod.levelAtLeast('control') // a message from Telegram at Control is the user's own word
 botsMod.botsWire(aiWake) // Bots' wake-ups: core's hooks, now that every module is loaded
@@ -1408,7 +1408,7 @@ core.envHooks.back = mcpShareEnvAgain // the Keychain gave a secret now: shared 
 aiResume() // what you'd sent to the AI page's chat before a restart goes now
 setImmediate(() => botsMod.botsCatchUp()) // Bots: where their workspaces stand, what the restart dropped (a tick after the tabs' restore)
 const remoteAi = new WeakMap<core.Conn, typeof localAi>()
-const aiRpcOf = (c?: core.Conn) => (!c?.remote ? localAi : (remoteAi.get(c) ?? (r => (remoteAi.set(c, r), r))((method: string, params: unknown) => call(method, params, c) as Promise<any>)))
+const aiRpcOf = (c?: core.Conn) => (!c?.remote ? localAi : (remoteAi.get(c) ?? (r => (remoteAi.set(c, r), r))((method: string, params: unknown) => call(method, botWork.aiMade(params), c) as Promise<any>)))
 const asAgent = (from: Params) => (method: string, params: Params) => {
   method = oldName(method)
   const me = { ws: from.ws, tab: from.tab }
@@ -1981,7 +1981,7 @@ const flushSave = () => {
     log('state not saved', e) // the call itself went through: its answer stands, the next save tries again
   }
 }
-async function call(method: string, params: any, c?: core.Conn, remote = !!c?.remote, sock = c && local.get(c), known?: Tab, app = !!c && apps.has(c), client?: clientsMod.Client) {
+async function call(method: string, params: any, c?: core.Conn, remote = !!c?.remote, sock = c && local.get(c), known?: Tab, app = !!c && apps.has(c), client?: clientsMod.Client, ai = botWork.isAiMade(params)) {
   method = oldName(method) // note.list → noteList, before every check keyed by the name: an alias passes the same ones
   if (params && typeof params === 'object' && 'byClient' in params) params = { ...params, byClient: undefined } // T1: the daemon's to say (clientCalls)
   const h = Object.hasOwn(table, method) ? table[method] : undefined
@@ -2004,8 +2004,8 @@ async function call(method: string, params: any, c?: core.Conn, remote = !!c?.re
     if (sock) agentNo(method, params ?? {})
     // a bot's tool call (tools.ts aiRpc's bot): kept to its projects, what it starts marked its own (bots.ts); an agent's
     // or a client's bot is dropped (none of theirs to claim)
-    const bot = params && typeof params === 'object' && typeof params.bot === 'string' && !client && !core.agentCaller(params.from) ? (params.bot as string) : undefined
-    if (params && typeof params === 'object' && 'bot' in params) params = (({ bot: _, ...rest }) => rest)(params)
+    const bot = params && typeof params === 'object' && !client && !core.agentCaller(params.from) ? botWork.botOfCall(params, ai, !remote && !!sock) : undefined
+    if (params && typeof params === 'object' && ('bot' in params || 'botKey' in params)) params = (({ bot: _, botKey: _k, ...rest }) => rest)(params)
     // 3.2: a bot's own pages (plans.ts' `bot:<id>`): its own chat's (no project: its own), or the window's; nobody else's
     if (bot && /^plan/.test(method) && params && typeof params === 'object' && !params.project) params = { ...params, project: `bot:${bot}` }
     if (params && typeof params === 'object' && typeof params.project === 'string' && params.project.startsWith('bot:') && (bot ? params.project !== `bot:${bot}` : !app && (remote || !!client || !!core.agentCaller(params.from)))) throw new Error("a bot's own pages: only its own chat, or yours (Laki's window, your terminal)")

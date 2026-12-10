@@ -95,6 +95,9 @@ if (args[0] === '-p') {
   const b = prompt.startsWith('Brainstorm session') && /laki_plan_read \(project (\S+), kind brainstorm, slug (\S+)\)/.exec(prompt)
   if (b) return require('./mcp.cjs')(mcpCfg().mcpServers.laki, 'laki_plan_write', { project: b[1], kind: 'brainstorm', slug: b[2], path: 'ideas.md', text: '# Two options' }).then(text =>
     out({ type: 'result', subtype: 'success', is_error: false, result: `wrote ${JSON.parse(text).path}`, session_id: session, total_cost_usd: 0.01, usage: { input_tokens: 1, output_tokens: 1 } }))
+  // "tool <name> <json>" (a bot's chat: after its origin line): that laki tool through the --mcp-config server, its answer the result
+  const tl = /^tool (\S+) (.*)$/s.exec(prompt.replace(/^\[This[^\n]*\]\n/, ''))
+  if (tl) return require('./mcp.cjs')(mcpCfg().mcpServers.laki, tl[1], JSON.parse(tl[2])).then(text => out({ type: 'result', subtype: 'success', is_error: false, result: text, session_id: session, usage: {} }))
   // "read…": a Read it may not do unasked, through --permission-prompt-tool, as the real one: what the user said, back
   if (prompt.replace(/^\[This[^\n]*\]\n/, '').startsWith('read')) { // a bot's chat: after its origin line
     const via = args[args.indexOf('--permission-prompt-tool') + 1]

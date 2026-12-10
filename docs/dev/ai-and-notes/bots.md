@@ -41,8 +41,14 @@ The chat is read and answered with Laki AI's own methods on `bot:<id>` (`aiState
 their gates keep an agent to its own chat.
 
 **Its tools carry its id** (`shared/tools.ts` `aiRpc`): every call from a `bot:` chat gets `bot: <id>`, through
-OpenRouter's loop and through `laki mcp` (`LAKI_AI_CHAT`) alike. `main.ts` `call` takes it off before the handler: an
-agent's or a trusted client's is dropped (none of theirs to claim); else `botScope(method, params)` finds what the call
+OpenRouter's loop and through `laki mcp` (`LAKI_AI_CHAT`) alike. `main.ts` `call` takes it off before the handler and
+keeps it only from that bot's own turn (`botWork.ts` `botOfCall`, while its chat works): a call Laki AI's tools make in the
+daemon (`aiRpcOf`'s params, marked `aiMade`: a request's never are), or its `laki mcp`'s over `/rpc` on this Mac with its
+key (`bots.ts` `botKey`, minted once a run, in the server's env as `LAKI_AI_KEY`; codex's as a 0600 file, `LAKI_AI_KEY_FILE`;
+the box's bridge runs it out of the sandbox). Remote access's (a phone at any level), Telegram's, a trusted client's, an
+agent's, a call of yours with no key or a wrong one, or any while its chat is idle: dropped, so `BOT_OWN`'s refuse (only in
+a bot's chat). The rig's tests may call as its tool with `botKey` `LAKI_TEST_BOT_KEY` (`dir.ts` `inRig` only;
+`test/bot-rpc-gate.test.ts` turns it off). Else `botScope(method, params)` finds what the call
 names: its keys (`project`, `ws`, `workspace`, `on`, `workspaces`, `target`, `targets`, `tab`, `tabs`, `refs`; `id` and `ids`
 as a workspace, else a tab; `<ws>/<tab>`; each item of a list, an object's own keys too), or `BOT_WHERE`'s way for a method
 whose id is something else (`projectSet`: a project, laki_notes_write and laki_memory_write; `scheduleSet`,

@@ -3,7 +3,7 @@
 // report to a bot (reportTo 'bot:<id>') is one line in its chat; a deleted bot's task is off with its note
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fresh, openrouter, reply, until } from './helpers.ts'
+import { BOT_KEY, fresh, openrouter, reply, until } from './helpers.ts'
 
 test("schedule: a task for a bot asks its chat at its time, ends with its answer; skipped past its spend a day; the user's alone; a report to a bot; its bot gone: off", async t => {
   const usage = { prompt_tokens: 10, completion_tokens: 2, cost: 0.02 }
@@ -49,7 +49,7 @@ test("schedule: a task for a bot asks its chat at its time, ends with its answer
   const from = { ws: ws.id, tab: tab.id }
   await assert.rejects(rig.rpc('scheduleSet', { askBot: 'Helper', prompt: 'x', when: 'every day at 9am', from }), /an agent can't make or change a task that asks a bot/)
   await assert.rejects(rig.rpc('scheduleSet', { project: p.id, preset: 'claude', prompt: 'x', when: 'every day at 9am', reportTo: `bot:${bot.id}`, from }), /an agent can't/)
-  await assert.rejects(rig.rpc('scheduleSet', { id: s.id, prompt: 'Merge them all', bot: bot.id }), /a bot can't make or change/, 'nor a bot its own')
+  await assert.rejects(rig.rpc('scheduleSet', { id: s.id, prompt: 'Merge them all', bot: bot.id, botKey: BOT_KEY }), /a bot can't make or change/, 'nor a bot its own')
 
   // a report to a bot: one line in its chat, its agent's answer quoted
   const rep = await rig.rpc('scheduleSet', { project: p.id, preset: 'claude', ws: 'new', prompt: 'verbatim Two packages are behind', when: 'every day at 3am', name: 'Deps', reportTo: 'bot:Helper' })
