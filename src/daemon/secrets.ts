@@ -42,6 +42,7 @@ const scopeOf = (scope: string) => (scope === '*' ? '_all' : scope) // _: no pro
 // the file's name joins them with a dot, which no slug has: shop + api-key and shop-api + key are two files
 const keyOf = (k: { scope: string; label: string }) => ({ name: `secret:${scopeOf(k.scope)}:${norm(k.label)}`, file: join(dataDir, 'secrets', `${scopeOf(k.scope)}.${norm(k.label)}`) })
 keyFiles(() => (state.secretsKept ?? []).map(k => (x => [x.name, x.file] as [string, string])(keyOf(k)))) // keychain.ts keySweep's
+export const keptNames = (st?: { secretsKept?: { scope: string; label: string }[] }) => (st?.secretsKept ?? []).map(k => keyOf(k).name) // R2: main.ts' kcWarm
 export const keptFor = (project: string | undefined, label: string) =>
   (l => (project && l.find(k => k.scope === project && norm(k.label) === norm(label))) || l.find(k => k.scope === '*' && norm(k.label) === norm(label)))(state.secretsKept ?? [])
 function keep(scope: string, label: string, value: string) {

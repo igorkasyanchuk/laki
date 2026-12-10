@@ -319,6 +319,7 @@ export const claudeVersion = () => has.v
 // (settings.quotaSources' token: true, one kept); token '' removes it, none keeps it. The user's only (gates.ts)
 const quotaKey = (id: string) => [`quota-${id}`, join(dir, `quota-${id}.key`)] as const
 keyFiles(() => readdirSync(dir).flatMap(f => (m => (m ? [[...quotaKey(m[1])] as [string, string]] : []))(/^quota-(q[0-9a-f]{8})\.key$/.exec(f)))) // keychain.ts keySweep's
+export const quotaNames = (st?: { settings?: { quotaSources?: { id: string }[] } }) => (st?.settings?.quotaSources ?? []).map(q => quotaKey(q.id)[0]) // R2: main.ts' kcWarm
 export const quotaToken = (id: string) => (/^q[0-9a-f]{8}$/.test(id) ? keyRead(...quotaKey(id)) : '')
 export function quotaSourceSet(p: { id?: unknown; name?: unknown; url?: unknown; token?: unknown }): QuotaSource {
   const list = state.settings?.quotaSources ?? []

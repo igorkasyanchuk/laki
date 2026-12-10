@@ -86,6 +86,7 @@ import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
 import { alertShow } from './alerts.ts'
 import { hookCause, type HookWhy, nativeAgrees } from './hookHealth.ts'
+import { hookSpool } from './hookSpool.ts'
 import { spotlightSet, tmSet } from './backup.ts'
 import { ownBoxOn, WRAP_NET } from '../shared/wrap.ts'
 import { mcpOk } from '../shared/mcp.ts'
@@ -4143,6 +4144,7 @@ export const agentOf = (ws: Workspace) => tabsOf(ws.id).find(t => tracked(t) && 
 const BG_MAX = 60 * 60_000, COMPACT_MAX = 5 * 60_000 // a pause on subagents past this: the screen's word again
 const modeAt = new WeakMap<Session, number>() // lastOutput already checked for claudeMode once settled (>500 ms)
 export function sweepRunning(now = Date.now()) {
+  hookSpool() // R2: turn ends and asks laki hook kept while the daemon didn't answer
   for (const t of state.tabs) {
     const s = sessions.get(t.id)
     const r = rt.get(t.id)

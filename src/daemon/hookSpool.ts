@@ -1,0 +1,47 @@
+// R2: a turn's end or an ask (claude's Stop, StopFailure and Notification, codex's notify) the daemon didn't answer
+// (restarting, an update, a stall): laki hook keeps it in <data>/hooks-late/<tab>.jsonl (src/cli/hook.ts), and this
+// replays them, oldest first, as the daemon starts and with each sweep (core's sweepRunning), so its Done check, done
+// notice, workflow step and bots still happen. Each by its key (the tab's live start's, hookOk: a start before's is
+// dropped), within LATE_MAX, and never one the daemon took already (at its last hook's time or before: it answered, the
+// hook just didn't hear). In core's cycle: nothing here reads another module's binding as it loads
+import { readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { dir } from './dir.ts'
+import { hook, hookOk, log, rtOf, state } from './core.ts'
+
+const LATE_MAX = 30 * 60_000
+type Late = { tab: string; state: string; payload?: unknown; key?: string; at: number }
+export function hookSpool() {
+  const d = join(dir, 'hooks-late')
+  let names: string[]
+  try {
+    names = readdirSync(d)
+  } catch {
+    return // none
+  }
+  const rows: Late[] = []
+  for (const n of names) {
+    // taken first (a rename), so a laki hook appending meanwhile starts a file of its own; one left by a crash mid-replay too
+    const f = join(d, n)
+    const take = n.endsWith('.jsonl') ? `${f}.${process.pid}.taken` : n.endsWith('.taken') ? f : ''
+    if (!take) continue
+    try {
+      if (take !== f) renameSync(f, take)
+      rows.push(...readFileSync(take, 'utf8').split('\n').flatMap(l => {
+        try {
+          const x = l && JSON.parse(l)
+          return x && typeof x.tab === 'string' && typeof x.state === 'string' && typeof x.at === 'number' ? [x as Late] : []
+        } catch {
+          return [] // a torn line
+        }
+      }))
+      rmSync(take, { force: true })
+    } catch {}
+  }
+  for (const x of rows.sort((a, b) => a.at - b.at)) {
+    const ok = /^(idle|done|waiting|failed)$/.test(x.state) && state.tabs.some(t => t.id === x.tab) && hookOk(x.tab, x.key) && Date.now() - x.at < LATE_MAX && x.at > (rtOf(x.tab).hookAt ?? 0)
+    if (!ok) continue
+    log(`hook ${x.state} for ${x.tab}, ${Math.round((Date.now() - x.at) / 1000)} s late (kept while the daemon didn't answer): taken now`)
+    hook({ tab: x.tab, state: x.state, payload: x.payload, at: x.at })
+  }
+}

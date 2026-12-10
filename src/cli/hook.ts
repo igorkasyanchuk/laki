@@ -6,7 +6,7 @@
 // the tool-gates file says {"failClosed":true} (S11: an extension asked for it): then a deny saying try again. And
 // claude's Elicitation (#1, state elicit: an MCP server's form or link): while its card waits, ELICIT_WAIT at most (the
 // agent waits for you either way); no answer, or the daemon gone: nothing printed, claude asks in its own dialog
-import { existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dataDir, rpc } from '../shared/conn.ts'
 
@@ -50,6 +50,14 @@ const key = process.env.LAKI_HOOK || (f => {
 // at: when this hook started (the process's start), so the daemon can tell one run in the background that comes late
 const NONE = Symbol('no answer')
 const got = await rpc('hook', { tab, state, payload, at: Math.round(performance.timeOrigin), ...(key && { key }) }, wait).catch(() => NONE)
+// R2: a turn's end or an ask the daemon didn't answer (restarting, stalled) kept for it to replay (daemon/hookSpool.ts),
+// so its Done check and notices still come; with the key only (the replay checks it); never fails or waits
+if (got === NONE && key && /^(idle|done|waiting|failed)$/.test(state))
+  try {
+    const d = join(dataDir(), 'hooks-late')
+    mkdirSync(d, { recursive: true, mode: 0o700 })
+    appendFileSync(join(d, `${tab.replace(/[^\w.-]/g, '')}.jsonl`), `${JSON.stringify({ tab, state, payload, key, at: Math.round(performance.timeOrigin) })}\n`, { mode: 0o600 })
+  } catch {} // a sandbox that can't write there: lost, as before
 // S11: a fail-closed gate and no answer (the daemon restarting or stalled): claude's deny, so the call waits for Laki
 const said = got === NONE ? (closed ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: "Laki's tool gate didn't answer: try again once Laki is back" } } : undefined) : got
 // a pipe's write past its buffer ends later (macOS): exit once it's out, a second at most
