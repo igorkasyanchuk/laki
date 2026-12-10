@@ -16,15 +16,18 @@
      grey in both, so the white or accent pick in it reads as raised */
   --f-fill: light-dark(rgb(255 255 255 / 0.72), color-mix(in srgb, var(--fg) 9%, transparent)); --f-fill-up: light-dark(rgb(255 255 255 / 0.88), color-mix(in srgb, var(--fg) 15%, transparent));
   --f-well: color-mix(in srgb, var(--fg) 9%, transparent); --f-well-up: color-mix(in srgb, var(--fg) 15%, transparent);
-  --f-up: 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), transparent), 0 1px 2px light-dark(rgb(20 20 40 / 0.1), transparent);
+  --f-up: 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), transparent), 0 1px 2px light-dark(color-mix(in oklch, var(--f-ink) 10%, transparent), transparent);
+  /* Daylight: a light theme's shadows from its own text color, darkened (a warm theme's warm, a neutral one's grey: no
+     blue cast), and its capsules held off a pale desktop by --f-hair; dark themes keep theirs */
+  --f-ink: color-mix(in oklch, var(--fg) 45%, #000); --f-hair: 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.08), transparent);
   --f-edge: var(--line); --f-hi: light-dark(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0.09));
-  --f-drop: light-dark(rgb(30 30 50 / 0.16), rgb(0 0 0 / 0.38)); --f-ring: color-mix(in oklch, var(--accent) 38%, transparent);
+  --f-drop: light-dark(color-mix(in oklch, var(--f-ink) 16%, transparent), rgb(0 0 0 / 0.38)); --f-ring: color-mix(in oklch, var(--accent) 38%, transparent);
   /* T18: concentric corners, as macOS 26 draws a window: its corner --f-win-r, every card on it (the rail, the list,
      Terminals' strip, the main card, what's under the tab bar, the terminals) that less the gap between them, one --f-r
      (Corners' --rs wins); the traffic lights' row is --lights-h tall (main/index.ts LIGHTS_H); T25: in light mode a float
      is lifted by a hairline and two soft drops (a white glass on white reads flat with one), in dark by one deep drop */
   --lights-h: 40px; --f-win-r: 26px; --f-r: var(--rs, calc(var(--f-win-r) - var(--f-gap)));
-  --f-lift: 0 0 0 1px light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.06)), 0 2px 6px light-dark(rgb(20 20 40 / 0.08), transparent), 0 18px 48px -12px light-dark(rgb(20 20 40 / 0.26), rgb(0 0 0 / 0.55));
+  --f-lift: 0 0 0 1px light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.06)), 0 2px 6px light-dark(color-mix(in oklch, var(--f-ink) 8%, transparent), transparent), 0 18px 48px -12px light-dark(color-mix(in oklch, var(--f-ink) 26%, transparent), rgb(0 0 0 / 0.55));
   --proj-divider: none; }
 [data-look='frosted'].glass body { background: transparent; }
 [data-look='frosted'].glass body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
@@ -357,17 +360,17 @@ html[data-motion='none'][data-look='frosted'] :is(.seg, .settings-nav).slid::bef
 
 /* T15: the tab bar's tabs and the status bar as floating capsules: a fill of their own, a lit top, a soft drop. Never a
    backdrop-filter: a terminal's WebGL canvas may sit under them (a blur over it repaints it each frame) */
-[data-look='frosted'] .app[data-dz] .main > .tabbar > .tab-list { padding: 2px; border-radius: var(--r-pill); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop); backdrop-filter: none; }
+[data-look='frosted'] .app[data-dz] .main > .tabbar > .tab-list { padding: 2px; border-radius: var(--r-pill); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop), var(--f-hair); backdrop-filter: none; }
 /* the tab bar's button groups on its right and Terminals' strip at the bottom: the same capsule as the tabs' (2px in, its
    buttons' corners concentric), no blur either */
-[data-look='frosted'] .app[data-dz] .main > .tabbar .actions.capsule { --pad: 2px; padding: 2px; border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop); backdrop-filter: none; }
-[data-look='frosted'] .app[data-dz] .tabstrip.bottom { height: 34px; margin: var(--sp-1) var(--f-gap) var(--f-gap); padding: 0 2px; border-radius: var(--r-pill); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop); backdrop-filter: none; }
+[data-look='frosted'] .app[data-dz] .main > .tabbar .actions.capsule { --pad: 2px; padding: 2px; border-color: transparent; background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop), var(--f-hair); backdrop-filter: none; }
+[data-look='frosted'] .app[data-dz] .tabstrip.bottom { height: 34px; margin: var(--sp-1) var(--f-gap) var(--f-gap); padding: 0 2px; border-radius: var(--r-pill); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop), var(--f-hair); backdrop-filter: none; }
 /* ⌘K: its corners concentric with Frosted's 16px (the list's rows in by its padding), the row you're on a lit glass pill
    with an accent ring (its 135° rim and lift: the floats' rules) */
 [data-look='frosted'] :is(.modal.palette, .modal.palette .palette-list) { --r-out: var(--rs, 16px); }
 [data-look='frosted'] .palette-item.sel { background: var(--f-fill-up); box-shadow: inset 0 1px 0 var(--f-hi), inset 0 0 0 1px color-mix(in oklch, var(--accent) 34%, transparent); }
 @supports (corner-shape: squircle) { [data-look='frosted'] :is(.modal.palette, .palette-item) { corner-shape: squircle; } }
-[data-look='frosted'] .app[data-dz] .main > .status:not(.wide) { margin: 0 var(--f-gap) var(--f-gap); border: none; border-radius: var(--r-pill); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop); backdrop-filter: none; }
+[data-look='frosted'] .app[data-dz] .main > .status:not(.wide) { margin: 0 var(--f-gap) var(--f-gap); border: none; border-radius: var(--r-pill); background: var(--f-fill); box-shadow: inset 0 1px 0 var(--f-hi), 0 6px 18px -10px var(--f-drop), var(--f-hair); backdrop-filter: none; }
 
 /* T25: what floats, lifted (--f-lift) */
 [data-look='frosted'] :is(.menu, .modal, .toast, .tunnel-pop, .ws-peek, .link-peek, .finder) { box-shadow: inset 0 1px 0 var(--f-hi), var(--f-lift); }
