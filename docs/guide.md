@@ -2795,7 +2795,8 @@ spend a day, or with the bot off, the run is skipped, saying why; a deleted bot'
 Its Settings › General list its scheduled tasks with their next run (`laki schedule add --bot <name> "<when>" "<task>"`).
 A bot's question shows in Needs you and as a notification. Agents can't make or change a bot, nor make a task that
 asks one or reports to one; an agent may hand one a task (`laki bot ask`), and the bot hears it as that workspace's
-request, never yours. Off, the rail's Bots goes and every ask is refused; the bots are kept.
+request, never yours. A bot that sends a task to a workspace it didn't start hears when that agent's turn ends (once,
+no waiting); the agent may tell it itself, `laki bot tell "done: PR open"` (its MCP tool, `laki_tell_bot`). Off, the rail's Bots goes and every ask is refused; the bots are kept.
 
 **Its own work.** Its **Tasks** tab is its task list (it keeps it with its tools; tick, edit or delete one, *Show
 done*), with its check-ins (*in 2h, look at the checks*: Cancel). **Routines** are its scheduled tasks (on or off, *Run

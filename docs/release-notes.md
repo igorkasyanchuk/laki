@@ -15,6 +15,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 - Keys still in a plain file (from before the Keychain, or one it refused) move into it as Laki starts; one that can't shows in Settings › Security with Try again, and in laki doctor
 - Backups carry your bots (their chats, Activity and artifacts), never their vault's secrets: those stay on this Mac, by name in the backup
 - Laki AI and bots on Antigravity get Laki's key tools up front (the rest as they need them), and the Model field lists what agy, Grok and OpenCode have: type a name (Neon) and it takes the id
+- A bot that sends a task to one of your sessions hears when it's done, no waiting or check-ins; the session's agent can tell it too (`laki bot tell`)
 
 ## 0.90.0 · Dec 10, 2026
 

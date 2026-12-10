@@ -327,7 +327,7 @@ const api = {
   aiMerge: (p: In<typeof aiMerge>) => aiMerge(p), // laki_pr_merge: Laki merges (the status bar's Merge), at the user's own word or one card
   aiShip: (p: In<typeof aiShip>) => aiShip(p), // laki_ship: Laki ships, the same way
   aiRelay: (p: In<typeof aiRelay>) => aiRelay(p), // laki_send's user: the user's own words, verbatim, into an agent's prompt; or a Send card
-  botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), // and its wake-ups: none until your next message
+  botStop: (p: { id?: string }) => (b => (botsMod.botQuiet(b.id), aiStop({ chat: botsMod.botChat(b.id) })))(botsMod.findBot(p?.id)), botTell: (p: In<typeof botsMod.botTell>) => botsMod.botTell(p), // and its wake-ups: none until your next message
   desktopAdd: (p: In<typeof desktopsMod.desktopAdd>) => desktopsMod.desktopAdd({ name: p?.name }), // Desktops (Labs; desktops.ts)
   desktopSet: (p: In<typeof desktopsMod.desktopSet>) => desktopsMod.desktopSet({ id: p?.id, name: p?.name }),
   desktopRm: (p: In<typeof desktopsMod.desktopRm>) => desktopsMod.desktopRm({ id: p?.id, ...(p?.to !== undefined && { to: p.to }) }),

@@ -1655,6 +1655,7 @@ async function main() {
       const str = (k: string) => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined)
       const o = { about: str('about'), instructions: str('instructions'), backend: str('backend'), preset: str('profile'), icon: str('icon'), group: str('group') }
       const opts = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
+      if (sub === 'tell') return (r => out(r, `told ${r.told}`))(await rpc<{ told: string }>('botTell', { text: [name, ...words].join(' '), from: caller() })) // its workspace's bot: an agent's tab's
       if (sub === 'ls') {
         const bots = (await view()).bots ?? []
         return out(bots, bots.map((b: BotView) => `${{ working: '●', asks: '?', idle: ' ' }[b.state]} ${b.name}${b.off ? ' (off)' : ''}${b.over ? ' (over its spend a day)' : ''}  ${AI_BACKENDS[b.backend ?? 'openrouter']}${b.last ? `  ${b.last}` : ''}`).join('\n') || 'no bots yet: laki bot new <name> (Bots: Settings › General › Pages)')

@@ -17,7 +17,7 @@ import { MAX_TEXT } from './files.ts'
 import { realOf } from './wrapBox.ts'
 import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
-import { botBox, botChat, botDir, botKeyOk, botMade, botMay, botReport, botRun, findBot } from './bots.ts'
+import { botBox, botChat, botDir, botKeyOk, botMade, botMay, botReport, botRun, botSent, findBot } from './bots.ts'
 import { inRig } from './dir.ts'
 import { botActs } from './botActs.ts'
 import { changed, checks, findWs, prOf, rtOf, save, state } from './core.ts'
@@ -413,6 +413,7 @@ export function botCalled(bot: string, method: string, params: { target?: unknow
   if (method === 'wsNew' || method === 'wsFan') for (const w of [r].flat() as { id?: string }[]) botMade(w, bot)
   if (method !== 'send') return
   const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === params?.target)?.workspace ?? params?.target))
+  botSent(w, bot) // its agent's next turn end wakes it (bots.ts)
   aiBotDid(botChat(bot), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
 }
 export const botWorkApi = { botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm }

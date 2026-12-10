@@ -24,7 +24,7 @@ export const mcpHints = (t: Pick<Tool, 'title' | 'does' | 'world'>) => ({ title:
 // a laki_more({ group }) away (mcp.ts); a tool runs only once its group is open, as it's listed. --all, LAKI_MCP_ALL=1 and Laki AI's
 // own backends list them all. Every tool has one (test/cli-more.test.ts)
 export const GROUPS: Record<string, { words: string; tools: string[] }> = {
-  core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits', tools: ['laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits'] },
+  core: { words: 'state, a new workspace, a message, a screen, wait, a diff, ask the user, alerts, progress, plan limits, tell your bot', tools: ['laki_state', 'laki_new_workspace', 'laki_suggest', 'laki_send', 'laki_screen', 'laki_wait', 'laki_diff', 'laki_ask', 'laki_ask_agent', 'laki_alert', 'laki_progress', 'laki_secret', 'laki_limits', 'laki_tell_bot'] },
   sessions: { words: 'tabs, panes, shells and run scripts, names, stop, archive, open in, projects, profiles, notices', tools: ['laki_name', 'laki_new_tab', 'laki_update_when_idle', 'laki_stop', 'laki_remove', 'laki_archive', 'laki_delete', 'laki_open_in', 'laki_rename', 'laki_shell', 'laki_run', 'laki_panes', 'laki_actions', 'laki_run_action', 'laki_templates', 'laki_profiles', 'laki_find', 'laki_project', 'laki_notice', 'laki_ui', 'laki_script', 'laki_restore'] },
   prs: { words: "pull requests: a workspace's PR, its draft, the PR list; Laki AI's merge, ship and the user's words to an agent", tools: ['laki_attach_pr', 'laki_pr_draft', 'laki_prs', 'laki_pr_merge', 'laki_ship', 'laki_relay'] },
   schedule: { words: 'scheduled tasks, reminders, timers, to-dos', tools: ['laki_schedules', 'laki_schedule_add', 'laki_schedule_set', 'laki_reminder', 'laki_timer', 'laki_todo_add'] },
@@ -413,6 +413,14 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     description: "Say how far along your task is, shown on your tab in Laki: an estimate of the whole task (0-100) and what you're on. When LAKI_PROGRESS is set, call it every 20-30 seconds of work; 100 when done.",
     inputSchema: obj({ pct: { type: 'number', description: '0 to 100: how much of the whole task is done' }, note: str('what you are on now, a few words') }, ['pct']),
     run: a => rpc('progress', { tab: process.env.LAKI_TAB, pct: a.pct, note: a.note }),
+  },
+  {
+    name: 'laki_tell_bot',
+    title: 'Tell its bot',
+    does: 'write',
+    description: "Tell the Laki bot that works with your workspace (it started it, or sent you your task) something now: done, blocked, a question for it. It wakes with your words. Your turn's end it hears anyway.",
+    inputSchema: obj({ text: str('what to tell it, a few lines') }, ['text']),
+    run: a => rpc('botTell', { text: a.text }),
   },
   {
     name: 'laki_limits',

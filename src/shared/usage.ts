@@ -184,6 +184,8 @@ export const USAGE = `laki: coding agents in parallel git worktrees
                                               its level, folders, sites and Never ask: in the app (its Settings)
   laki bot ask <name> <text>                  hand it a task, its answer back; from an agent's tab: that workspace's
                                               message, never yours
+  laki bot tell <text>                        from an agent's tab: tell the bot that works with its workspace (it
+                                              started it, or sent its task): done, blocked, a question
   laki bot tasks|routines|artifacts|workspaces|vault <name>   its task list | routines | files | workspaces | vault's
                                               names and sites (a value: typed in the app only)
   laki bot on|off|rm <name>                   turn it on or off | delete it (yours only)

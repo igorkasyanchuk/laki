@@ -180,6 +180,53 @@ test('bots: what happens in a workspace it started wakes it once, as Laki; two w
   assert.equal(or.hits.length, 25)
 })
 
+// B: a workspace it didn't start, that it messages (send): its agent's next turn end wakes it once, as Laki (no wait,
+// no check-in); then none until it sends again. Its agent tells it itself (botTell: laki_tell_bot, laki bot tell); an
+// agent of a workspace no bot works with: refused
+test("bots: a workspace it messaged wakes it at its agent's turn end, once; its agent tells it itself; none with no bot", async t => {
+  const or = await openrouter(t, [], () => reply({ content: 'Seen.' }, { prompt_tokens: 10, completion_tokens: 2, cost: 0.001 }))
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { bots: true })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const yours = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'yours' })
+  const tab = await until(() => rig.tab(yours.id), 'its agent')
+  const end = async (last: string) => {
+    await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+    await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: last } })
+  }
+  const lakis = async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).chat.filter((m: any) => m.laki)
+  await assert.rejects(rig.rpc('botTell', { text: 'done', from: { tab: tab.id } }), /no bot works with this workspace/)
+  await end('before it sent')
+  await sleep(400)
+  assert.equal(or.hits.length, 0, 'not its workspace yet')
+  await rig.rpc('send', { target: tab.id, text: 'fix the typo', bot: bot.id, botKey: BOT_KEY })
+  const ws = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === yours.id)
+  assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper' })
+  assert.equal((await ws()).fromBot, undefined, 'not Created by it')
+  await end('Fixed the typo.')
+  await until(() => or.hits.length === 1, 'woken at its turn end')
+  const [first] = await lakis()
+  assert.match(first.text, /^\[Laki\] What happened in the workspaces you work with\./)
+  assert.match(first.text, /\n- "yours" \(repo\): claude ended its turn\. Its last answer:\n```text\nFixed the typo\.\n```/)
+  assert.equal((await ws()).botWith, undefined, 'told once')
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn over')
+  await end('the user typed more')
+  await sleep(500)
+  assert.equal(or.hits.length, 1, 'none after: until it sends again')
+  // its agent tells it: woken with its words (quoted), its turn end still told after
+  await rig.rpc('send', { target: tab.id, text: 'and the docs', bot: bot.id, botKey: BOT_KEY })
+  assert.deepEqual(await rig.rpc('botTell', { text: 'Blocked: which docs?', from: { tab: tab.id } }), { told: 'Helper' })
+  await until(() => or.hits.length === 2, 'woken by its agent')
+  assert.match((await lakis()).at(-1).text, /claude tells you:\n```text\nBlocked: which docs\?\n```/)
+  assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper' }, 'its turn end still to tell')
+  await assert.rejects(rig.rpc('botTell', { text: 'x' }), /from an agent's tab/)
+  await assert.rejects(rig.rpc('botTell', { text: ' ', from: { tab: tab.id } }), /what to tell it/)
+  // its prompt says not to wait
+  assert.match(or.hits[0].body.messages[0].content[0]?.text ?? or.hits[0].body.messages[0].content, /never wait on an agent \(no laki_wait, no laki_bot_wake for it\)/)
+})
+
 // its own memory (laki_bot_remember, a bot's chat's tool only): a line kept as learned, in its next prompt after its
 // About; past MEMORY_MAX the oldest learned one goes; anyone else's call is refused
 test("bots: laki_bot_remember keeps a line of its own, in its next prompt; the oldest learned one goes past 100; a bot's chat's only", async t => {

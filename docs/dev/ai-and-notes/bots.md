@@ -66,7 +66,11 @@ gets `Workspace.fromBot { id, name }` (`botMade`). `ponytail:` what it reads (`l
 core's hooks for the moments a workspace changes: `turnEnds` (a turn's end, a usage limit, an error; a clean end with a Done
 check to follow (`checkHooks.will`, not a goal's tab: the goal checks it, no Done check runs): its answer is held for it, a tick later), `turnWaits` (the agent asks the user), `checkEnds` (verify.ts
 `say`: passed, failed, over to you) and `prChanges` (pr.ts `prEvents`, the extensions' pr.* events: opened, checks
-failed or passed, a review, merged, closed). Only for a workspace with `fromBot`, its bot there and on, Bots on: an event
+failed or passed, a review, merged, closed). Only for a workspace with `fromBot`, or `botWith` (a bot's send to a workspace
+it didn't start, `botSent` from botWork.ts `botCalled`: its next turn end, question or Done check end is told once, an
+event with `end` drops it, no `wakes` counted; the bot's prompt says not to wait on an agent, no `laki_wait` nor
+`laki_bot_wake` for it), its bot there and on, Bots on. An agent tells its workspace's bot itself with `laki_tell_bot`
+(`laki bot tell <text>`, `botTell`: its own tab by `from`; none works with it: refused), a line of the same queue: an event
 line (the workspace's name in quotes, a line: an agent may rename it; the project by name; the tab by its agent (`agentOf`: its title is the agent's words), what
 happened, the agent's words, a check's output and its CI's check names fenced as `shared/fence.ts` `fenced`, up to
 400 characters) queued for the bot (`EVENTS_MAX` 20, the oldest go), then `botsWake`: a bot whose chat is free, with no question of its
