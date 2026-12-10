@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.90.0 · Dec 10, 2026
 
 - Haptics: on a Force Touch trackpad, a light tap as a swipe arms its action, a split snaps to a third or a half, and you Allow an ask (Settings › Layout › Haptics)
 - Frosted: with full glass, menus, dialogs and ⌘K blur what's under them again (no more near-solid sheets); the tab bar's capsules share one height and centerline; the rim takes your theme's accent and lights up under the pointer on dialogs and cards; buttons and tab names sit on their optical middle
