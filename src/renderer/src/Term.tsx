@@ -18,7 +18,7 @@ import { Modal } from './panels'
 import { FONT_SIZE, fontStack, termLook } from './settingsBase'
 import { clock, wordTrim } from './text'
 import { termTheme, transparent } from './themes'
-import { BigPic, closeTo, Icon, type IconName, openFrom } from './ui'
+import { ask, BigPic, closeTo, Icon, type IconName, openFrom } from './ui'
 import { still } from './motion'
 import { glideCursor, glideTheme } from './termCursor'
 import { cellRange, wrappedLine } from './termLines'
@@ -244,7 +244,7 @@ export function Term({
     const ours = (e: MouseEvent) => e.metaKey || !tracked() || !bridge
     // #8: a sign-in link whose callback is this machine's localhost: on an SSH host's tab the daemon catches it here
     // for the host first (mcpRelay.ts), then it opens
-    const openLink = (uri: string) => void (/[?&]redirect_uri=http(%3A|:)(%2F|\/){2}(localhost|127\.0\.0\.1)/i.test(uri) ? api.call('mcpRelay', { tab, url: uri }).catch(e => console.warn('Laki: sign-in relay', e)) : Promise.resolve()).finally(() => openExternal(uri))
+    const openLink = (uri: string) => void (/[?&]redirect_uri=http(%3A|:)(%2F|\/){2}(localhost|127\.0\.0\.1)/i.test(uri) ? api.call('mcpRelay', { tab, url: uri }).catch(e => void ask("This sign-in can't finish on the host", { text: (e as Error).message, ok: 'OK' })) : Promise.resolve()).finally(() => openExternal(uri))
     term.element?.querySelector('.xterm-screen')?.addEventListener('mousedown', e => {
       const m = e as MouseEvent
       if (!m.metaKey || m.button !== 0 || !over || !tracked()) return

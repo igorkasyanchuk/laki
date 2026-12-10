@@ -88,8 +88,8 @@ contextBridge.exposeInMainWorld('laki', {
     ipcRenderer.on('agent-frame', f)
     return () => void ipcRenderer.removeListener('agent-frame', f)
   },
-  cookieBrowsers: (): Promise<object[]> => ipcRenderer.invoke('cookie-browsers'), // #2: the browsers on this Mac and their profiles
-  cookieImport: (o: object): Promise<object | null> => ipcRenderer.invoke('cookie-import', o), // #2: their sign-ins into Laki's
+  ...(process.platform === 'darwin' && { cookieBrowsers: (): Promise<object[]> => ipcRenderer.invoke('cookie-browsers') }), // #2: the browsers on this Mac and their profiles
+  ...(process.platform === 'darwin' && { cookieImport: (o: object): Promise<object | null> => ipcRenderer.invoke('cookie-import', o) }), // #2: their sign-ins into Laki's
   updateBack: (): Promise<string> => ipcRenderer.invoke('update-back'), // #G1: Go back: '' as it relaunches, else why not
   onUpdate: (cb: (s: object) => void) => {
     const f = (_e: unknown, s: object) => cb(s)

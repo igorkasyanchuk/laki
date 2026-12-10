@@ -10,7 +10,7 @@ import type { IDisposable, Terminal } from '@xterm/xterm'
 
 export type PredictMode = 'off' | 'auto' | 'always'
 export const SLOW_MS = 30
-const KEY = /^[\x20-\x7e -ɏͰ-ԯ]{1,8}$/ // one cell each: Latin, Greek, Cyrillic
+const KEY = /^[\x20-\x7e\u00a0-\u024f\u0370-\u052f]{1,8}$/ // one cell each: Latin, Greek, Cyrillic
 
 export function predictTyping(term: Terminal, mode: () => PredictMode | undefined) {
   const screen = term.element?.querySelector<HTMLElement>('.xterm-screen')

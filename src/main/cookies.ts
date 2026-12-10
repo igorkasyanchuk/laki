@@ -163,7 +163,6 @@ export const electronCookie = (c: Cookie) => ({
   ...(c.expires && { expirationDate: c.expires }),
 })
 
-// the import's cookies, those of the sites asked for that haven't expired, Google's counted apart
 // a profile by its folder or its name (laki browser import --profile Work), else the browser's first
 export function profileOf(from: string, profile?: string) {
   const b = browsersFound().find(x => x.id === from)
@@ -172,6 +171,7 @@ export function profileOf(from: string, profile?: string) {
   if (!p && want) throw new Error(`${b?.name ?? from} has no profile ${profile}${b ? `: ${b.profiles.map(x => x.name).join(', ')}` : ''}`)
   return p?.dir
 }
+// the import's cookies, those of the sites asked for that haven't expired, Google's counted apart
 export async function cookiesOf(o: { from: string; profile?: string; sites?: string[] }) {
   const profile = o.from === 'safari' ? '' : profileOf(o.from, o.profile)
   const all = o.from === 'safari' ? safariCookies() : o.from === 'firefox' ? await firefoxCookies(profile ?? '') : await chromiumCookies(o.from, profile || 'Default')

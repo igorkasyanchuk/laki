@@ -94,7 +94,8 @@ ipcMain.handle('browse', async (e, r: Browse) => {
   if (!a) agentWins.set(r.ws, (a = { tabs: [], at: 0, errors: [], blocked: [], turn: Promise.resolve() }))
   const entry = a
   clearTimeout(entry.idle)
-  entry.idle = setTimeout(() => {
+  entry.idle = setTimeout(function end() {
+    if (entry.held) return void (entry.idle = setTimeout(end, 10 * 60e3)) // #1: yours (Take over): kept while you have it
     if (agentWins.get(r.ws) === entry) agentWins.delete(r.ws)
     agentEnd(entry)
   }, 10 * 60e3)
@@ -105,7 +106,8 @@ ipcMain.handle('browse', async (e, r: Browse) => {
     return browseOp(entry, r)
   })
   // #1: its frame before the next op (that op's own screenshot never sees the mask); the answer doesn't wait for it
-  entry.turn = r.live && !['tabs', 'console', 'network'].includes(r.op) ? go.then(() => frame(entry, r), () => frame(entry, r, true)) : go.catch(() => {})
+  const framed = (failed = false) => Promise.race([frame(entry, r, failed), new Promise(ok => setTimeout(ok, 3000))]) // a page stuck (an alert): the next op runs anyway
+  entry.turn = r.live && !['tabs', 'console', 'network'].includes(r.op) ? go.then(() => framed(), () => framed(true)) : go.catch(() => {})
   return go
 })
 // #1 Live view: the page after each op, a small JPEG for the app window's card (AgentLive.tsx), passwords and card

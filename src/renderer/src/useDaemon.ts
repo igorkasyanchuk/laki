@@ -301,9 +301,10 @@ export function useDaemon(a: DaemonCtx) {
         if (viewRef.current?.settings?.aiGlow !== false && !document.documentElement.classList.contains('away')) setGlow({ tab: shownTabs.current.includes(m.tab) ? m.tab : undefined, n: Date.now() })
       } else if (m.ev === 'uninstalled') {
         bridge?.uninstalled?.(!!m.cask) // B3: the app goes with it (main asks: to the Trash)
-      } else if (m.ev === 'cookieImport' && bridge?.cookieImport) {
+      } else if (m.ev === 'cookieImport') {
         // #2: laki browser import: yours to allow here first, then main reads and sets them; the counts back to the daemon
         const { req: id, from, profile, sites, to } = m
+        if (!bridge?.cookieImport) return void api.call('browseDone', { id, ok: false, error: 'importing sign-ins is for Laki on a Mac' }).catch(e => console.warn('Laki: the import’s answer didn’t reach the daemon', e))
         const where = to === 'preview' ? 'the Preview' : to === 'both' ? "Laki's Browsers and the Preview" : "Laki's Browsers"
         choose(`Import ${from}'s sign-ins?`, `laki browser import asks to copy ${sites?.length ? `the cookies of ${sites.join(', ')}` : 'every site’s cookies'} from ${from}${profile ? ` (${profile})` : ''} into ${where}.`, [{ label: 'Import', primary: true }, { label: 'Not now' }])
           .then(i => (i === 0 ? bridge!.cookieImport!({ from, profile, sites, to }) : Promise.reject(new Error('You said no'))))

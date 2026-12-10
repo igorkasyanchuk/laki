@@ -875,12 +875,13 @@ export const ALERT_WAIT = 30 * 60_000 // laki alert's wait for your pick, then t
 export const HIDDEN = /[\p{Cf}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800]|[^\P{Cc}\t\n]|[^\P{Zs} ]/u
 // a paste's or another agent's text without HIDDEN's kind (tag characters, zero-width ones, direction marks, controls:
 // what can carry words you can't see), keeping what the text needs: a joiner inside an emoji or between letters of a
-// script that joins (Persian, Indic), a flag's tag sequence (🏴, tags, U+E007F); another space is a space. removed: how
+// script that joins (Persian, Indic), a flag's tag sequence (🏴, 2 to 7 lowercase or digit tags, U+E007F: gbsct; any other
+// tag text goes); another space is a space. removed: how
 // many went (a line break's \r isn't one)
 const JOINS = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F]|(?![\p{Script=Latin}\p{Script=Common}])[\p{L}\p{M}]/u
 export function stripHidden(s: string): { text: string; removed: number } {
   let removed = 0
-  const text = s.replace(/\r\n?/g, '\n').replace(/\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}|[\u200C\u200D]|[\p{Cf}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800]|[^\P{Cc}\t\n]|[^\P{Zs} ]/gu, (m: string, at: number, all: string) => {
+  const text = s.replace(/\r\n?/g, '\n').replace(/\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{2,7}\u{E007F}|[\u200C\u200D]|[\p{Cf}\u2028\u2029\u115F\u1160\u3164\uFFA0\u2800]|[^\P{Cc}\t\n]|[^\P{Zs} ]/gu, (m: string, at: number, all: string) => {
     if (m.length > 2) return m // a flag
     if (/^\p{Zs}$/u.test(m)) return ' '
     if ((m === '\u200C' || m === '\u200D') && JOINS.test(Array.from(all.slice(Math.max(0, at - 2), at)).pop() ?? '') && JOINS.test(String.fromCodePoint(all.codePointAt(at + 1) ?? 32))) return m
