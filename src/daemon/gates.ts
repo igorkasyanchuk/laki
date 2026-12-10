@@ -263,6 +263,7 @@ export const GATES: Record<string, Gate> = {
   mcpShareStats: { who: 'from', agent: { no: "read the shared MCP servers' status (the user's, in Settings)" }, remote: 'no' },
   mcpShareRestart: { who: 'from', agent: { no: "restart a shared MCP server (every agent's: the user's, in Settings)" }, remote: 'no' },
   mcpSignIn: { who: 'from', agent: { no: "signing an agent's MCP server in is yours" }, remote: 'full' },
+  mcpRelay: { who: 'from', agent: { no: "catch a sign-in's callback on this Mac (the user's click on its link)" }, remote: 'no' }, // #8
   meme: { who: 'open', agent: 'ok', remote: 'answer', read: true },
   memoryAdd: { who: 'from', agent: 'own', remote: 'full' },
   memoryCompact: { who: 'from', agent: { no: 'compact memories (they go to a model)' }, remote: 'full' },

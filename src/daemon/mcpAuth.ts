@@ -98,9 +98,13 @@ export async function mcpSignIn(p: { tab?: unknown; name?: unknown; act?: unknow
   if (!new RegExp(`^${NAME}$`).test(name)) throw new Error(`${name}: not a server name Laki runs a login for`)
   const running = r.mcpAuth.login?.name === name && state.tabs.find(t => t.id === r.mcpAuth!.login!.tab)
   if (running && (s => !s?.exited || s.exitCode === 0)(sessions.get(running.id))) return { ws: running.workspace, tab: running.id, again: true } // its login runs, or took and its agent restarts once free: that tab, not a second one
-  const acct = accountNamed(accountFor(tab, presetOf(tab)?.account) ?? '')
+  // #8: an agent on an SSH host signs in there: its login in its own workspace (a click on its link relays the callback),
+  // the host's own codex home (an account's folder is this Mac's)
+  const own = state.workspaces.find(w => w.id === tab.workspace)
+  const there = !!own?.host && own.codespace === undefined
+  const acct = there ? undefined : accountNamed(accountFor(tab, presetOf(tab)?.account) ?? '')
   const cmd = `${acct ? `${ENV.codex}=${q(acct.dir)} ` : ''}codex mcp login ${q(name)}`
-  let ws = state.workspaces.find(w => w.name === 'sign in' && w.term && !w.archived)
+  let ws = there ? own : state.workspaces.find(w => w.name === 'sign in' && w.term && !w.archived)
   if (!ws) {
     ws = await quickNew({ kind: 'shells' })
     ws.name = 'sign in'

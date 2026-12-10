@@ -185,7 +185,7 @@ export function Term({
       // (a phone, no bridge) a tap opens a web one. main opens http(s) only
       linkHandler: {
         allowNonHttpProtocols: true,
-        activate: (e, uri) => (/^https?:/i.test(uri) ? (e.metaKey || !bridge) && openExternal(uri) : filePath(uri) && (e.metaKey || (e.ctrlKey && !tracked())) && file.current?.(filePath(uri))),
+        activate: (e, uri) => (/^https?:/i.test(uri) ? (e.metaKey || !bridge) && openLink(uri) : filePath(uri) && (e.metaKey || (e.ctrlKey && !tracked())) && file.current?.(filePath(uri))),
         hover: (e, uri) => ((over = true), !peekOn(e, uri) && box.current && (box.current.title = `${filePath(uri) || uri}\n⌘-click to open`)),
         leave: () => ((over = false), peekOff(), box.current && (box.current.title = '')),
       },
@@ -193,7 +193,7 @@ export function Term({
     const fit = new FitAddon()
     term.loadAddon(fit)
     // a plain URL (its words are its address): a click, ⌘-click when an app has the mouse (codex opens its own: `ours`)
-    term.loadAddon(new WebLinksAddon((e, uri) => ours(e) && openExternal(uri), { hover: (e, uri) => ((over = true), !peekOn(e, uri) && box.current && (box.current.title = uri)), leave: () => ((over = false), peekOff(), box.current && (box.current.title = '')) }))
+    term.loadAddon(new WebLinksAddon((e, uri) => ours(e) && openLink(uri), { hover: (e, uri) => ((over = true), !peekOn(e, uri) && box.current && (box.current.title = uri)), leave: () => ((over = false), peekOff(), box.current && (box.current.title = '')) }))
     term.registerLinkProvider({
       provideLinks: (y, cb) => {
         // the whole line row y is in: a path wrapped over rows is one link on each of them (termLines.ts)
@@ -236,6 +236,9 @@ export function Term({
     // a browser elsewhere (a phone) a tap is ours too: the app's would open on the Mac
     const tracked = () => term.modes.mouseTrackingMode !== 'none'
     const ours = (e: MouseEvent) => e.metaKey || !tracked() || !bridge
+    // #8: a sign-in link whose callback is this machine's localhost: on an SSH host's tab the daemon catches it here
+    // for the host first (mcpRelay.ts), then it opens
+    const openLink = (uri: string) => void (/[?&]redirect_uri=http(%3A|:)(%2F|\/){2}(localhost|127\.0\.0\.1)/i.test(uri) ? api.call('mcpRelay', { tab, url: uri }).catch(e => console.warn('Laki: sign-in relay', e)) : Promise.resolve()).finally(() => openExternal(uri))
     term.element?.querySelector('.xterm-screen')?.addEventListener('mousedown', e => {
       const m = e as MouseEvent
       if (!m.metaKey || m.button !== 0 || !over || !tracked()) return

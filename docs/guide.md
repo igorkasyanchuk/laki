@@ -2873,6 +2873,11 @@ settings) and shows a server icon; the toolbar's ⋯ › *Copy path* gives `devb
 - The workspace's `$PORT` on your Mac reaches the same port on the host: the preview, the toolbar's globe and Expose
   to the world work as they do here. Ports a dev server picks itself aren't forwarded, and the status bar lists none
   of a host's listening ports.
+- An agent there signing in to an MCP server (`codex mcp login`, Claude Code's `/mcp`): click its sign-in link in the
+  tab, and the page's last step, a redirect to `localhost:<port>/callback`, is caught on your Mac and handed to the host,
+  so the sign-in finishes there; the page says *Signed in on devbox, you can close this tab*. Only that link's port and
+  state, only for its one callback or 5 minutes; a tab closed meanwhile says *Sign-in cancelled*. A link copied into a
+  browser by hand isn't caught. The band's *Sign in* runs `codex mcp login` on the host, in the agent's workspace.
 - Pasted images, attached files and the preview's screenshots are copied to the host for its agent.
 - *Open in*: VS Code, Cursor or Windsurf open the folder there (their Remote - SSH).
 - If the connection drops, the host's tabs end; Enter starts each again (agents resume their chat). With the project's

@@ -37,6 +37,7 @@ import * as baseSyncMod from './baseSync.ts'
 import * as askStreak from './askStreak.ts'
 import { signIn } from './signin.ts'
 import { mcpAuthTick, mcpSignIn } from './mcpAuth.ts'
+import { mcpRelay } from './mcpRelay.ts'
 import { mcpShareEnvAgain, mcpShareHttp, mcpShareLogs, mcpShareRestart, mcpShareStats, mcpShareStop } from './mcpShare.ts'
 import * as shipMod from './ship.ts'
 import * as archiveMod from './archive.ts'
@@ -656,6 +657,7 @@ const api = {
   keptRm: (p: In<typeof artifactsMod.keptRm>) => artifactsMod.keptRm(p),
   signIn: (p: In<typeof signIn>) => signIn({ tab: p.tab, act: p.act }),
   mcpSignIn: (p: In<typeof mcpSignIn>) => mcpSignIn({ tab: p.tab, name: p.name, act: p.act }), // an MCP server's band: Sign in (the agent's own login), Dismiss
+  mcpRelay: (p: In<typeof mcpRelay>) => mcpRelay(p), // #8: a host tab's sign-in link clicked: its callback caught here for the host
   keptOpen: (p: In<typeof artifactsMod.keptOpen>) => artifactsMod.keptOpen(p),
   dataBackup: (p: In<typeof backupMod.dataBackup>) => backupMod.dataBackup(p).then(r => (backupMod.weeklyOffer(r.file), r)), // laki backup: the user's data in a .tgz (dataBackup.ts); the weekly one offered once after
   dataRestore: (p: In<typeof backupMod.dataRestore>) => backupMod.dataRestore(p, () => shutdown()), // laki restore: dryRun says what changes; else staged, moved in as the daemon restarts

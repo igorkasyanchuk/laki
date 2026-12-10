@@ -251,8 +251,10 @@ export async function toHost(host: string, h: HostRun, text?: string) {
 export function forward(ws: Workspace, on = true) {
   if (!ws.host || !ws.port || !hosts.has(ws.host)) return
   const L = `${ws.port}:localhost:${ws.port}`
-  run('ssh', ['-S', ctlOf(ws.host), '-O', on ? 'forward' : 'cancel', '-L', L, ws.host], { timeout: 10000 }).catch(e => log(`ssh ${ws.host}: ${on ? 'forward' : 'cancel'} -L ${L}: ${String(e.stderr || e.message).trim()}`))
+  sshForward(ws.host, L, on).catch(e => log(`ssh ${ws.host}: ${on ? 'forward' : 'cancel'} -L ${L}: ${String(e.stderr || e.message).trim()}`))
 }
+// a -L forward through the host's connection, or its end (mcpRelay.ts' one callback too)
+export const sshForward = (host: string, L: string, on = true) => run('ssh', ['-S', ctlOf(host), '-O', on ? 'forward' : 'cancel', '-L', L, host], { timeout: 10000 })
 
 // .laki.json of folders on SSH hosts, read there when a project or workspace comes, a tab starts (once) and at each PR
 // scan: projectConfig runs in every view. null: none there (or not JSON)

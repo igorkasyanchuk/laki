@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- An agent on an SSH host can finish an MCP sign-in: click its link in the tab and the page's callback to localhost reaches the host instead of a dead page
 - Import sign-ins from Chrome, Arc, Brave, Edge, Safari or Firefox (a Browser page's ⋯, Settings › Security, or laki browser import): the sites you're signed in to there are signed in in Laki's Browsers and the Preview too
 - Settings › Appearance › Side panel: Bottom puts Changes, Files, Review and the Preview under the terminals (a portrait monitor), Auto does it while the window is taller than wide; its height is kept on its own
 - Laki replaced while it runs (brew upgrade --cask laki, a dmg copied over it): it says so and offers Restart, and a page that couldn't load because of it offers Restart instead of an error

@@ -23,6 +23,12 @@ A project with `host` (`projectAdd` `host:path`, `REMOTE` in `shared/types.ts`: 
   payload holds whole files). Nothing listens on the host, and nothing there reaches the daemon.
 - `forward`: each live workspace's `$PORT` (`ssh -O forward -L port:localhost:port`) when the host connects and in
   `wsNew`/`wsRestore`; cancelled in `teardown`.
+- `mcpRelay` (#8, `mcpRelay.ts`): a host tab's sign-in link clicked (Term.tsx' `openLink`, before it opens: a link whose
+  `redirect_uri` is `http://localhost:<port>`) listens on this Mac's 127.0.0.1:<port> for that path and the link's
+  `state`, one callback or 5 minutes; the callback goes to the host's localhost:<port> through a short `-L` from a free
+  port here (`sshForward`), and the page says *Signed in on <host>* or why not; a tab closed meanwhile: *Sign-in
+  cancelled*. No token (a browser's redirect has none): the state, the path, 127.0.0.1 and the 5 minutes gate it.
+  `mcpSignIn`'s codex login runs in the agent's own workspace on a host (its codex home there, not an account's here).
 - `.laki.json` there: `hostCfg` (null: none), the project's folder's, read by `readHostCfg`/`readHostCfgs` (project add, `wsNew`, `wsRestore`,
   a tab's start when not read yet, each PR scan: `hostSync`, which also follows the branch); `projectConfig` reads the
   cache. `wsArchive` needs the host up (teardown there would fail quietly); `diff` gets new files' diffs in one call.
