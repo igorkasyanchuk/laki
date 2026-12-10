@@ -102,7 +102,7 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
   t.after(() => srv.close())
   const port = (srv.address() as { port: number }).port
-  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_KEYCHAIN: '1' } })
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url, LAKI_KEYCHAIN: '1', LAKI_TEST_DNS: JSON.stringify({ 'evil.example': '127.0.0.1', 'meta.example': '169.254.169.254' }) } })
   writeFileSync(join(rig.home, 'bin', 'security'), readFileSync(new URL('./fakes/keychain-security', import.meta.url), 'utf8'), { mode: 0o755 })
   await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
   await rig.rpc('settingsSet', { bots: true })
@@ -112,19 +112,19 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   const toolSaid = () => said(or.hits.at(-1)!.body.messages.findLast((m: any) => m.role === 'tool'))
 
   // laki_bot_vault_ask: a card; Save without the value typed in the window is refused; the window's botVaultSet, then Save
-  or.answers.push(call('laki_bot_vault_ask', { name: 'GH_TOKEN', note: 'GitHub', sites: ['127.0.0.1'] }))
+  or.answers.push(call('laki_bot_vault_ask', { name: 'GH_TOKEN', note: 'GitHub', sites: [`127.0.0.1:${port}`] }))
   await rig.rpc('botAsk', { id: bot.id, text: 'you need a token' })
   await idle()
   const card = (await chat()).findLast((m: any) => m.ask?.act?.kind === 'vault')
-  assert.match(card.text, /Keeper asks for a secret, GH_TOKEN \(GitHub\), for 127\.0\.0\.1/)
+  assert.match(card.text, new RegExp(`Keeper asks for a secret, GH_TOKEN \\(GitHub\\), for 127\\.0\\.0\\.1:${port}`))
   await assert.rejects(rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 }), /type it on the card in Laki's window/)
   await assert.rejects(rig.rpc('botVaultSet', { id: bot.id, name: 'gh token', sites: ['x.com'], value: SECRET }), /a name like GITHUB_TOKEN/)
   await assert.rejects(rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', sites: [], value: SECRET }), /at least one/)
-  const set = await rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', note: 'GitHub', sites: ['127.0.0.1'], value: SECRET })
+  const set = await rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', note: 'GitHub', sites: [`127.0.0.1:${port}`], value: SECRET })
   assert.match(set.where, /Keychain/)
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: card.ask.id, n: 0 })
   assert.equal((await chat()).at(-1).text, 'Saved GH_TOKEN to the vault.')
-  assert.deepEqual((await rig.rpc('botVault', { id: bot.id })).secrets.map((s: any) => [s.name, s.sites]), [['GH_TOKEN', ['127.0.0.1']]])
+  assert.deepEqual((await rig.rpc('botVault', { id: bot.id })).secrets.map((s: any) => [s.name, s.sites]), [['GH_TOKEN', [`127.0.0.1:${port}`]]])
   const items = () => readdirSync(join(rig.home, 'keychain')).filter(f => f.includes(`bot:${bot.id}:`))
   assert.equal(items().length, 1, 'a Keychain item')
 
@@ -153,6 +153,17 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   await refused({ url: `http://localhost:${port}/echo`, headers: hdr }, /localhost is none of its vault's sites/)
   await refused({ url: 'http://example.com/', headers: hdr }, /https only/)
   await refused({ url: `http://127.0.0.1:${port}/{{vault:GH_TOKEN}}` }, /never the address/)
+  // never this Mac, a LAN or a cloud's metadata by a name or an address (the name's every address checked, that one
+  // connected to); this Mac's only by the port listed, never Laki's own; a bare localhost isn't a site
+  await assert.rejects(rig.rpc('botVaultSet', { id: bot.id, name: 'LOCAL', sites: ['localhost'], value: SECRET }), /localhost with its port \(localhost:3000\)/)
+  await rig.rpc('botVaultSet', { id: bot.id, name: 'META', sites: ['evil.example', 'meta.example', '169.254.169.254', `localhost:${rig.info().port}`], value: 'fake-meta-value' })
+  const meta = { Authorization: 'Bearer {{vault:META}}' }
+  const reached = seen.length
+  await refused({ url: 'https://evil.example/echo', headers: meta }, /evil\.example isn't on the internet/)
+  await refused({ url: 'https://meta.example/latest/meta-data/', headers: meta }, /meta\.example isn't on the internet/)
+  await refused({ url: 'https://169.254.169.254/latest/meta-data/', headers: meta }, /169\.254\.169\.254 isn't on the internet/)
+  await refused({ url: `http://localhost:${rig.info().port}/rpc`, method: 'POST', headers: meta, body: '{}' }, new RegExp(`localhost:${rig.info().port} is Laki's own`))
+  assert.equal(seen.length, reached, 'none of them reached')
   // never anywhere else: a message, another tool; a secret typed in its chat is refused
   await refused({ url: `http://127.0.0.1:${port}/echo`, headers: { Authorization: 'Bearer {{vault:NOPE}}' } }, /no secret NOPE in its vault/)
   or.answers.push(call('laki_bot_artifact', { name: 'x.txt', text: 'token {{vault:GH_TOKEN}}' }), reply({ content: 'ok' }))
@@ -166,16 +177,16 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   const sent = seen.length
   await refused(inBody, /GH_TOKEN goes in a header only, not the body[^]*Settings › Vault › May go in the body/)
   assert.equal(seen.length, sent, 'nothing sent')
-  or.answers.push(call('laki_bot_vault_ask', { name: 'GH_TOKEN', sites: ['127.0.0.1'], body: true }))
+  or.answers.push(call('laki_bot_vault_ask', { name: 'GH_TOKEN', sites: [`127.0.0.1:${port}`], body: true }))
   await rig.rpc('botAsk', { id: bot.id, text: 'let it go in the body' })
   await idle()
   const asked = (await chat()).findLast((m: any) => m.ask?.act?.kind === 'vault')
-  assert.deepEqual(JSON.parse(asked.ask.act.text), { name: 'GH_TOKEN', sites: ['127.0.0.1'] }, "its ask: no body, whatever it said")
+  assert.deepEqual(JSON.parse(asked.ask.act.text), { name: 'GH_TOKEN', sites: [`127.0.0.1:${port}`] }, "its ask: no body, whatever it said")
   await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: asked.ask.id, n: 1 })
-  await rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', note: 'GitHub', sites: ['127.0.0.1'], value: SECRET, body: true })
+  await rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', note: 'GitHub', sites: [`127.0.0.1:${port}`], value: SECRET, body: true })
   await rig.stop()
   await rig.start()
-  assert.equal((await rig.rpc('botVault', { id: bot.id })).secrets[0].body, true, 'kept across a restart')
+  assert.equal((await rig.rpc('botVault', { id: bot.id })).secrets.find((s: any) => s.name === 'GH_TOKEN').body, true, 'kept across a restart')
   await refused(inBody, /\\"body\\":\\"secret=\[vault:GH_TOKEN\]\\"/)
   assert.equal(seen.at(-1)!.body, `secret=${SECRET}`, 'the site got it')
   // the window's alone
@@ -187,7 +198,7 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   for (const s of all) assert.ok(!s.includes(SECRET), 'never written or sent')
   // the CLI: its names and sites, never a value; ask from a terminal answers
   let r = await rig.cli('bot', 'vault', 'keeper')
-  assert.match(r.out, /^GH_TOKEN {2}127\.0\.0\.1 {2}GitHub$/m)
+  assert.match(r.out, new RegExp(`^GH_TOKEN {2}127\\.0\\.0\\.1:${port} {2}GitHub$`, 'm'))
   assert.ok(!r.out.includes(SECRET))
   r = await rig.cli('bot', 'ls')
   assert.match(r.out, /Keeper {2}OpenRouter/)

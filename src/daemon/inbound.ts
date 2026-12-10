@@ -291,6 +291,7 @@ function onRequest(req: IncomingMessage, res: ServerResponse) {
     reply(202, { ok: true })
   })
 }
+export const hookPort = () => port // botVault.ts: never a bot's site
 export function hookServe() {
   if (server || !hooks().length) return
   for (const h of hooks()) secretOf(h.name) // read now: a wrapped one unwraps as the window connects, not on its first request

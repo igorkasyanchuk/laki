@@ -15,6 +15,10 @@ import { botChat, botDir, findBot } from './bots.ts'
 import { changed, save, state } from './core.ts'
 import { keyRead, keysWhere, keyWrite, keyWriteSafe } from './keychain.ts'
 import { MAX_TEXT } from './files.ts'
+import { hookPort } from './inbound.ts'
+import { fetchPublic } from './netAddr.ts'
+import { proxyPort } from './netProxy.ts'
+import { daemonPort } from './remote.ts'
 
 export const VAULT_MAX = 20
 const NAME = /^[A-Z][A-Z0-9_]{0,63}$/
@@ -24,6 +28,7 @@ const HTTP_MS = 30e3
 const REDIRECTS = 3
 export const VAULT_REF = /\{\{vault:([A-Z][A-Z0-9_]{0,63})\}\}/g
 export const HAS_REF = /\{\{\s*vault:/i
+const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 const item = (b: Bot, name: string) => `bot:${b.id}:${name}`
 const fileOf = (b: Bot, name: string) => join(botDir(b.id), '.vault', name)
@@ -33,6 +38,8 @@ const sitesOf = (v: unknown) => {
   if (!list.length) throw new Error('the sites it may go to (api.github.com): at least one')
   const bad = list.find(s => !SITE.test(s))
   if (bad) throw new Error(`not a site: ${bad} (a host, like api.github.com)`)
+  const bare = list.find(s => LOCAL.has(s))
+  if (bare) throw new Error(`${bare} with its port (${bare}:3000): this Mac's sites go by port`)
   return [...new Set(list)].slice(0, 20)
 }
 
@@ -91,11 +98,12 @@ export function botVaultAsk(o: { bot?: string; name?: string; note?: string; sit
 // its Save (aiAnswer): the window saved it since the card came
 export const vaultSaved = (id: string, name: string, since: number) => !!state.bots?.find(b => b.id === id)?.vault?.some(v => v.name === name && v.at >= since)
 
-// laki_bot_http: a request Laki makes itself, to its vault's sites only; {{vault:NAME}} in a header filled in where that
+// laki_bot_http: a request Laki makes itself, to its vault's sites only (on the internet: fetchPublic, each name's every
+// address checked, then that one connected to, so no name that resolves to this Mac, a LAN, link-local or a cloud's
+// metadata address; this Mac's by its port, listed so, never Laki's own: the daemon's, the sandbox proxy's, the webhooks'); {{vault:NAME}} in a header filled in where that
 // secret's sites hold the host, in the body only for one the user let go there (body: a site that echoes what it's sent,
 // a gist or an issue, would publish it); https (http for this Mac); a redirect only to where the same holds; the
 // answer capped and each of its values swapped for [vault:NAME]
-const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 export async function botHttp(o: { bot?: string; method?: string; url?: string; headers?: Record<string, unknown>; body?: string }) {
   if (typeof o.bot !== 'string' || !o.bot) throw new Error("only in a bot's chat")
   const b = findBot(o.bot)
@@ -118,8 +126,11 @@ export async function botHttp(o: { bot?: string; method?: string; url?: string; 
       throw new Error(`not an address: ${raw}`)
     }
     const host = u.host.toLowerCase()
-    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOCAL.has(u.hostname))) throw new Error('https only (http for this Mac)')
-    const allowed = (v: NonNullable<Bot['vault']>[number]) => v.sites.includes(host) || v.sites.includes(u.hostname)
+    const local = LOCAL.has(u.hostname)
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('https only (http for this Mac)')
+    if (local && !u.port) throw new Error(`${u.hostname} with its port: this Mac's sites go by port`)
+    if (local && [daemonPort, proxyPort(), hookPort()].includes(Number(u.port))) throw new Error(`${host} is Laki's own: never a bot's site`)
+    const allowed = (v: NonNullable<Bot['vault']>[number]) => v.sites.includes(host) || (!local && v.sites.includes(u.hostname))
     if (!b.vault?.some(allowed)) throw new Error(`${u.hostname} is none of its vault's sites: the user lists them (Settings › Vault)`)
     for (const n of used) if (!allowed(b.vault!.find(v => v.name === n)!)) throw new Error(`${n} is not for ${u.hostname}: its sites are ${b.vault!.find(v => v.name === n)!.sites.join(', ')}`)
     return u
@@ -134,7 +145,7 @@ export async function botHttp(o: { bot?: string; method?: string; url?: string; 
   const ctl = AbortSignal.any([AbortSignal.timeout(HTTP_MS), ...(signal ? [signal] : [])])
   let r: Response
   for (let hop = 0; ; hop++) {
-    r = await fetch(url, { ...sent, redirect: 'manual', signal: ctl })
+    r = LOCAL.has(url.hostname) ? await fetch(url, { ...sent, redirect: 'manual', signal: ctl }) : await fetchPublic(url.toString(), { ...sent, signal: ctl }) // no redirect followed by either: each hop checked here
     const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
     if (!to) break
     await r.body?.cancel()

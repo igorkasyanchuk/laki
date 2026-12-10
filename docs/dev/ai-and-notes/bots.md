@@ -211,6 +211,12 @@ but `botHttp` is refused (call()); the `vault` card's Save needs the window's `b
 where to allow it (a site that keeps what it's sent, a gist or an issue, would publish it). Only the window sets it
 (`botVaultSet`'s `body`: Settings › Vault's tick, or the card's in `Ai.tsx`, which sends the card's name, note and sites
 only: `botVaultAsk` never carries the bot's word for it). Tested in `test/bot-costs.test.ts`.
+**Where `botHttp` goes**: a site on the internet through `netAddr.ts` `fetchPublic` (https; the name's every address
+checked, then that one connected to: no name resolving to this Mac, a LAN, link-local or a cloud's metadata address, no
+such address written out; each redirect hop checked again); this Mac's (`localhost`, `127.0.0.1`) by its port, listed
+so (`sitesOf` refuses a bare one), and never Laki's own (`remote.ts` `daemonPort`, `netProxy.ts` `proxyPort`,
+`inbound.ts` `hookPort`). Tested in `test/bot-costs.test.ts` (`LAKI_TEST_DNS` names that resolve to this Mac and to
+169.254.169.254).
 `ponytail:` where the Keychain isn't used, a CLI's own Read at Laki only could read a `.vault` file.
 
 **CLI** (`laki bot`): ls, new, set, ask (an agent's: `origin` its workspace, `botHeard` not called), tasks, routines,

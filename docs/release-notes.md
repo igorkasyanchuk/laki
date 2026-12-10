@@ -7,6 +7,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 - Bots: a vault secret fills a request's headers only, unless you tick May go in the body for it (Settings › Vault, or the bot's ask card)
 - Bots: a bot's own tools answer only its own turn: never a phone's remote access, Telegram or a call that only names the bot
+- Bots: laki_bot_http never reaches this Mac, your network or a cloud's metadata through a name, and this Mac only by the port you list (localhost:3000), never Laki's own
 - Bots at Ask me and Full: their tools' socket takes only the turn's own key, so another process that finds it gets nothing
 
 ## 0.90.0 · Dec 10, 2026

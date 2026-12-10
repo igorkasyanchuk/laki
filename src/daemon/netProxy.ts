@@ -142,4 +142,5 @@ export function proxyFor(tab: string): string {
 export function proxyDrop(tab: string) {
   if (pass.delete(tab)) keep()
 }
+export const proxyPort = () => (server?.address() as AddressInfo | null)?.port // botVault.ts: never a bot's site
 export const proxyDown = () => new Promise<void>(ok => (server ? (server.closeAllConnections(), server.close(() => ok()), (server = undefined)) : ok()))
