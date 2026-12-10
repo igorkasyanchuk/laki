@@ -2727,7 +2727,7 @@ The rail's *Bots* (after AI; ⌘K: *Bots*, *New bot…*, *Bot: <name>*; `laki://
 like the workspaces: its list has a row per bot as the sidebar's rows (a status mark: working, asks you, failed, news;
 its icon, name and last words, the time, a dot for what you haven't read), *Pinned* ones first, then the ones in no
 group, then each group under a head that folds (drag a row onto a head, ⌘-click to pick several; a group's ⋯ turns
-them all on or off). A row's right click has the bot's ⋯: *Settings*, *Move to group*, *Pin to the top*, *Pin to the
+them all on or off); drag its right edge to resize it (a double-click: back to its width). A row's right click has the bot's ⋯: *Settings*, *Move to group*, *Pin to the top*, *Pin to the
 rail* (its icon there with a dot while it works, asks or has news; the rail holds 5 pins in all, with workspaces,
 specs and brainstorms), *Turn off*, *Delete…* (its chat goes to the Trash; the workspaces it started stay). *+ New
 bot* starts from a Maintainer, a Reviewer or a Release helper (each with an About and Instructions to edit), or from

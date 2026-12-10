@@ -83,3 +83,7 @@
 /* a bot's vault card (Ai.tsx Message) and its Settings › Vault (BotTabs.tsx) */
 .ai-vault { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-2); }
 .bot-vault { display: flex; flex-direction: column; gap: var(--sp-3); }
+/* the list's right edge: drag to resize (Bots.tsx), a line in the accent while over it, as the sidebar's */
+.bots-handle { position: relative; z-index: 5; flex: none; width: 6px; margin: 0 -3px; cursor: col-resize; }
+.bots-handle:hover, .bots-handle:active, .bots-handle:focus-visible { outline: none; background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; }
+.narrow .bots-handle { display: none; }

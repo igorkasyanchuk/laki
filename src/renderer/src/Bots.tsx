@@ -19,7 +19,7 @@ import { Glyph, rollup, SAID } from './Glyph'
 import { linkWorkspaces, wsLink } from './links'
 import { clock, dayClock, prPill } from './text'
 import { PromptInput, useDraft } from './PromptInput'
-import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, type MenuItem, Page, Switch, useMenu } from './ui'
+import { ask as confirm, askText, colorVar, Icon, IconButton, iconItems, keep, load as kept, type MenuItem, Page, snapped, snapStart, Switch, useMenu } from './ui'
 import './bots.css'
 
 type ChatData = { chat: AiMsg[]; busy: boolean; queue?: string[] }
@@ -42,8 +42,14 @@ const TABS: [Exclude<Tab, 'settings'>, string][] = [['chat', 'Chat'], ['tasks', 
 const short = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }))
 
 // at: a bot's id, 'new' (New bot), '' (the first one)
+// the bots list's width: its right edge dragged (a Mac's detents at its default, 280 and 340: within 6px, ⌥ held: none),
+// ← → on it when focused, a double-click back to the default; kept
+const LIST_W = 230 // styles.css .ai-chats
+const listW = (w: number) => Math.round(Math.min(480, Math.max(180, Number(w) || LIST_W)))
 export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View; onClose: () => void; onPick: (id: string) => void }) {
   const bots = view.bots ?? []
+  const [listWidth, setListWidth] = useState(() => listW(kept('laki.botsListW', LIST_W)))
+  const widthTo = (w: number, save = false) => (setListWidth(listW(w)), save && keep('laki.botsListW', listW(w)))
   const b = at === 'new' ? undefined : (bots.find(x => x.id === at) ?? (at ? undefined : bots[0]))
   const [tab, setTab] = useState<Tab>('chat')
   const [err, setErr] = useState('')
@@ -88,7 +94,7 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
   return (
     <Page title="Bots" head={<b>Bots</b>} onClose={onClose} wide esc={false /* a page to stay on: Esc is the composer's */} close={false} flush>
       <div className="ai-page ai-split bots-page">
-        <aside className="ai-chats bots-list" aria-label="Bots">
+        <aside className="ai-chats bots-list" aria-label="Bots" style={{ width: listWidth }}>
           <button className="ai-new primary" onClick={() => onPick('new')}>
             <Icon name="plus" size={12} /> New bot
           </button>
@@ -107,6 +113,22 @@ export function BotsPage({ at, view, onClose, onPick }: { at: string; view: View
           )}
           <Grouped items={bots.filter(x => !x.pinned)} keyOf={x => x.id} groupOf={x => x.group} onOf={x => !x.off} row={row} store="laki.botGroups" what="bots" onMove={moveTo} onTurn={(keys, on) => keys.forEach(id => void set(id, { off: !on }))} rowMenu={(k, move) => (x => (x ? botMenu(x, move) : []))(bots.find(x => x.id === k))} />
         </aside>
+        <div
+          className="bots-handle"
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label="Bots list width"
+          aria-valuenow={listWidth}
+          aria-valuemin={180}
+          aria-valuemax={480}
+          data-tip="Drag to resize · double-click to reset"
+          onPointerDown={e => (e.currentTarget.setPointerCapture(e.pointerId), e.preventDefault(), snapStart())}
+          onPointerMove={e => e.currentTarget.hasPointerCapture(e.pointerId) && widthTo(snapped(e.clientX - e.currentTarget.previousElementSibling!.getBoundingClientRect().left, 0, [LIST_W, 280, 340], e, 6))}
+          onPointerUp={() => keep('laki.botsListW', listWidth)}
+          onDoubleClick={() => widthTo(LIST_W, true)}
+          onKeyDown={e => (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (e.preventDefault(), widthTo(listWidth + (e.key === 'ArrowRight' ? 16 : -16), true))}
+        />
         <div className="ai-main">
           {!b ? (
             at && at !== 'new' ? (
