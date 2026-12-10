@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { connect, fresh, seen, until } from './helpers.ts'
+import { execFileSync } from 'node:child_process'
 
 test('#B2: a backup each interval, the newest four of its own kept, a foreign file and your own backup never removed; a missing folder: one notice', async t => {
   const rig = await fresh(t, { env: { LAKI_BACKUP_MS: '1500' } })
@@ -101,4 +102,49 @@ test("a restore's state.json keeps this Mac's own keys: written whole (writeAtom
   assert.equal(statSync(join(into, 'state.json')).mode & 0o777, 0o600)
   assert.deepEqual(readdirSync(into).filter(f => f.endsWith('.tmp')), [])
   rmSync(home, { recursive: true, force: true })
+})
+
+// L: a bot's folder in a backup (its chat, Activity and artifacts), never its vault (the secrets' files: excluded, their
+// names in the manifest only); an archive with a .vault in it refused; restored on this Mac, its vault stays
+test("a backup carries each bot's chat, Activity and artifacts, never its vault; an archive with a .vault refused; restored here, the vault stays", async t => {
+  const rig = await fresh(t)
+  const app = await connect(rig)
+  t.after(() => app.ws.close())
+  await rig.rpc('settingsSet', { bots: true })
+  const b = await rig.rpc('botAdd', { name: 'Keeper' })
+  const d = join(rig.data, 'bots', b.id)
+  writeFileSync(join(d, 'acts.jsonl'), '{"at":1,"kind":"ask","label":"carry me"}\n')
+  mkdirSync(join(d, 'artifacts'), { recursive: true })
+  writeFileSync(join(d, 'artifacts', 'report.md'), '# Week\n')
+  writeFileSync(join(d, 'chat.json'), '{"said":[{"role":"user","text":"carry me"}]}')
+  const SECRET = 'ghp_fake_vault_carry'
+  await app.call('botVaultSet', { id: b.id, name: 'GH_TOKEN', sites: 'api.github.com', value: SECRET })
+  assert.ok(existsSync(join(d, '.vault', 'GH_TOKEN')), 'a file here (no Keychain in a test world)')
+  const file = join(rig.home, 'b.tgz')
+  const { manifest } = await rig.rpc('dataBackup', { file })
+  assert.equal(manifest.counts.bots, 1)
+  assert.ok(manifest.secrets.names.includes(`bot:${b.id}:GH_TOKEN`), 'its name, for setting it again')
+  const names = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }).split('\n').map(n => n.replace(/^\.\//, '').replace(/\/$/, ''))
+  for (const f of ['chat.json', 'acts.jsonl', 'artifacts/report.md']) assert.ok(names.includes(`bots/${b.id}/${f}`), f)
+  assert.ok(!names.some(n => n.split('/').includes('.vault')), names.join(' '))
+  const out = mkdtempSync(join(rig.home, 'x-'))
+  execFileSync('tar', ['-xzf', file, '-C', out])
+  assert.throws(() => execFileSync('grep', ['-rlF', SECRET, out]), (e: { status?: number }) => e.status === 1, 'the value in no file of it')
+  // an archive with a .vault: refused before anything is extracted
+  const bad = mkdtempSync(join(rig.home, 'bad-'))
+  mkdirSync(join(bad, 'bots', 'b1', '.vault'), { recursive: true })
+  writeFileSync(join(bad, 'manifest.json'), JSON.stringify({ laki: '1.0.0', stateV: 1, made: Date.now(), counts: {} }))
+  writeFileSync(join(bad, 'state.json'), '{}')
+  writeFileSync(join(bad, 'bots', 'b1', '.vault', 'K'), 'fake-secret')
+  execFileSync('tar', ['-czf', `${bad}.tgz`, '-C', bad, 'manifest.json', 'state.json', 'bots'])
+  await assert.rejects(rig.rpc('dataRestore', { file: `${bad}.tgz`, dryRun: true }), /not a Laki backup: it has .*\.vault/)
+  // restored on this Mac: its files back, its vault still its own
+  writeFileSync(join(d, 'artifacts', 'report.md'), '# Changed\n')
+  await rig.rpc('dataRestore', { file, force: true })
+  await until(() => !existsSync(join(rig.data, 'daemon.lock')), 'the restore moved in and the daemon gone')
+  await rig.stop()
+  await rig.start()
+  assert.equal(readFileSync(join(d, 'artifacts', 'report.md'), 'utf8'), '# Week\n')
+  assert.equal(readFileSync(join(d, '.vault', 'GH_TOKEN'), 'utf8').trim(), SECRET, 'the vault kept on this Mac')
+  assert.deepEqual((await rig.rpc('botVault', { id: b.id })).secrets.map((s: any) => s.name), ['GH_TOKEN'])
 })

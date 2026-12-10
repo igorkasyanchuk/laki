@@ -1,7 +1,8 @@
 // laki backup / laki restore (Settings › General › Backup): the user's data in one .tgz, by the system's tar (macOS's
 // bsdtar, Linux's GNU tar). In it: manifest.json first (the Laki that made it, the state's schema, counts), then
 // state.json (the view's state as it is in memory, without this Mac's remote access: MACHINE), notes and To-dos, specs
-// and brainstorms, workflows, extensions' folders, Laki AI's chats, the prompt history and the Review tab's unsent comments: KEEP, an allowlist, so the
+// and brainstorms, workflows, extensions' folders, Laki AI's chats, the prompt history, the Review tab's unsent comments and
+// bots' folders (never a .vault: a bot's secrets stay on this Mac, its vault kept as this Mac restores): KEEP, an allowlist, so the
 // rest of the data folder (daemon.json's token, pty.json, tap-key, Laki AI's keys, accounts, logs, temp files, the
 // trash: core.ts' DATA_SECRETS and the like) never goes in. Restore takes only KEEP's names back (anything else in the
 // archive, a link or a path out of it, is refused or dropped), refuses one from a newer state schema and, unless
@@ -21,9 +22,9 @@ import { BACKUP_KEEP as KEEP, dir } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast'] as const // this Mac's remote access and tunnels: their keys stay here
-const SKIP = ['*.tmp', '*.broken-*', '._*'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies
-export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments', number>
-// secrets: the names whose values stay in this Mac's Keychain (envKeys.ts), never in the archive
+const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive)
+export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots', number>
+// secrets: the names whose values stay in this Mac's Keychain (envKeys.ts; a bot's vault: bot:<id>:<NAME>), never in the archive
 export type Manifest = { laki: string; stateV: number; made: number; counts: Counts; secrets?: { names: string[]; note: string } }
 
 const entries = (d: string) => {
@@ -51,6 +52,7 @@ export function countsOf(root: string, s: { projects?: unknown[]; workspaces?: u
     extensions: entries(join(root, 'widgets')).length,
     aiChats: entries(join(root, 'ai-chats')).length + (existsSync(join(root, 'ai-chat.json')) ? 1 : 0),
     prompts: (a => (Array.isArray(a) ? a.length : 0))(json(join(root, 'prompts.json'))),
+    bots: entries(join(root, 'bots')).length,
     reviewComments: entries(join(root, 'review-notes')).filter(n => n.endsWith('.json')).reduce((n, f) => n + (a => (Array.isArray(a) ? a.length : 0))(json(join(root, 'review-notes', f))?.notes), 0),
   }
 }
@@ -82,8 +84,8 @@ export async function dataBackup(p: { file?: unknown }) {
     const s: Record<string, unknown> = JSON.parse(envJson({ ...state, v: STATE_V })) // secret values null: the Keychain has them (manifest's secrets)
     for (const k of MACHINE) delete s[k]
     const counts = countsOf(dir, state)
-    const names = envKept()
-    const manifest: Manifest = { laki: VERSION, stateV: STATE_V, made: Date.now(), counts, ...(names.length && { secrets: { names, note: "Their values aren't in this archive: they stay in this Mac's Keychain (or its data folder's env-keys). Restored on this Mac, they're read back from there; on another Mac, set each one again in Settings (its env, a profile's or a project's, the phone push)." } }) }
+    const names = [...envKept(), ...(state.bots ?? []).flatMap(b => (b.vault ?? []).map(v => `bot:${b.id}:${v.name}`))]
+    const manifest: Manifest = { laki: VERSION, stateV: STATE_V, made: Date.now(), counts, ...(names.length && { secrets: { names, note: "Their values aren't in this archive: they stay in this Mac's Keychain (or its data folder's env-keys and each bot's vault folder). Restored on this Mac, they're read back from there; on another Mac, set each one again in Settings (its env, a profile's or a project's, the phone push, a bot's Vault)." } }) }
     writeFileSync(join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 })
     writeFileSync(join(stage, 'state.json'), JSON.stringify(s, null, 2), { mode: 0o600 })
     const rest = KEEP.filter(n => n !== 'state.json' && existsSync(join(dir, n)))
@@ -168,6 +170,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     const parts = n.split('/')
     if (!n || parts.at(-1)?.startsWith('._')) continue
     if (isAbsolute(raw) || parts.includes('..') || !['manifest.json', ...KEEP].includes(parts[0])) throw new Error(`not a Laki backup: it has ${raw}`)
+    if (parts.includes('.vault')) throw new Error(`not a Laki backup: it has ${raw} (a bot's vault is never in one)`)
   }
   // only plain files and folders, before anything is extracted (tar -tv's first letter): a link, soft or hard (one to a
   // file of yours would be written through), a FIFO or a device is refused; drop() after the extract stays as a second line
@@ -240,6 +243,11 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
       for (const k of MACHINE) if (was[k] !== undefined) now[k] = was[k]
       writeAtomic(join(into, 'state.json'), JSON.stringify(now, null, 2), 0o600) // a crash mid-write leaves the old or the new, never half (writeAtomic syncs the folder)
     }
+    // a bot's vault on this Mac (its secrets' files, never in a backup): kept for the same bot restored
+    for (const id of entries(join(aside, 'bots')))
+      try {
+        if (existsSync(join(aside, 'bots', id, '.vault')) && existsSync(join(into, 'bots', id)) && !existsSync(join(into, 'bots', id, '.vault'))) renameSync(join(aside, 'bots', id, '.vault'), join(into, 'bots', id, '.vault'))
+      } catch {} // left in aside: the restore stands
     log(`restore: done; what was here is in ${aside}`)
     return true
   } catch (e) {
