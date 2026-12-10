@@ -527,9 +527,9 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_tasks',
     title: 'Its tasks (a bot)',
     does: 'write',
-    description: `Only in a bot's chat: your own task list (the user sees it in your Tasks tab): add one, set its text or state (open, waiting, done), mark it done, list them. ${BOT_TASKS} at most; done ones drop off after 30 days.`,
-    inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'list'] }, id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" } }, ['op']),
-    run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, ws: a.ws }),
+    description: `Only in a bot's chat: your own task list (the user sees it in your Tasks tab): add one, set its text or state (open, waiting, done), mark it done, list them. ${BOT_TASKS} at most; done ones drop off after 30 days. Done waits while its workspaces' agents work or ask, their PR is open or a check-in names it; force with why (20+ characters, shown to the user) marks it anyway.`,
+    inputSchema: obj({ op: { type: 'string', enum: ['add', 'set', 'done', 'list'] }, id: str('set, done: its id'), text: str('add, set: the task'), state: { type: 'string', enum: ['open', 'waiting', 'done'] }, ws: { type: 'array', items: { type: 'string' }, description: "the workspaces it's about" }, force: { type: 'boolean', description: 'done while its work is still open' }, why: str('with force: why it is done anyway (20+ characters)') }, ['op']),
+    run: a => rpc('botTasks', { op: a.op, id: a.id, text: a.text, state: a.state, ws: a.ws, force: a.force, why: a.why }),
   },
   {
     name: 'laki_bot_workspaces',

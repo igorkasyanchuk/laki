@@ -481,3 +481,46 @@ test("bot powers: on its own turn only the workspaces it started act at once; an
   await until(async () => (await wsOf(mine.id)).archived === true, 'archived as the turn ended')
   assert.ok(!(await chat()).some((m: any) => / It isn't a workspace I started\.$/.test(m.text ?? '') && m.ask?.act?.id === mine.id), 'its own: never said not to be')
 })
+
+// R13: a bot's done waits while its work isn't over (an agent at work or asking, an open PR, a check-in that names it);
+// force with a why of 20+ characters marks it anyway, the why in its Activity; the user's tick is never held
+test("bot powers: a task's done waits on its workspace's agent, open PR and check-in; force with why; the user's tick isn't held", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  mkdirSync(rig.env.FAKE_GH)
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Maintainer', projects: [p.id] })
+  const ws = await rig.rpc('wsNew', { project: p.id, preset: 'claude', name: 'deps', bot: bot.id, botKey: BOT_KEY })
+  const tab = await until(async () => (x => x?.status === 'idle' && x)(await rig.tab(ws.id)), 'its agent up')
+  await rig.rpc('botFollow', { id: bot.id, ws: ws.id, on: false }) // no wake-ups: each turn here is the test's
+  const A = (name: string, args: object) => rig.rpc(name, { ...args, bot: bot.id, botKey: BOT_KEY })
+  const branch = (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).branch
+  const pr = (state: string) => writeFileSync(join(rig.env.FAKE_GH, `pr-${branch.replace(/\//g, '_')}.json`), JSON.stringify({ number: 17, title: 'Bump deps', state, url: 'https://github.com/o/r/pull/17', headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: check('SUCCESS') }))
+  pr('OPEN')
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.state === 'OPEN', 'its PR read')
+  const task = (await A('botTasks', { op: 'add', text: 'Bump deps', ws: [ws.id] })).task
+  await assert.rejects(A('botTasks', { op: 'done', id: task.id }), /not done yet: deps's PR #17 is still open/)
+  await assert.rejects(A('botTasks', { op: 'set', id: task.id, state: 'done' }), /PR #17 is still open/)
+  await assert.rejects(A('botTasks', { op: 'done', id: task.id, force: true, why: 'it is fine' }), /20 characters/)
+  // the user's tick: never held
+  const two = (await A('botTasks', { op: 'add', text: 'Second', ws: [ws.id] })).task
+  await rig.rpc('botSet', { id: bot.id, tasks: [{ id: task.id }, { id: two.id, state: 'done' }] }) // the Tasks tab's whole list
+  assert.equal((await A('botTasks', { op: 'list' })).tasks.find((x: any) => x.id === two.id).state, 'done')
+  // its agent at work; then a check-in that names it
+  pr('MERGED')
+  await rig.rpc('prRefresh', { ws: ws.id })
+  await until(async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === ws.id).pr?.state === 'MERGED', 'merged')
+  await rig.rpc('hook', { tab: tab.id, state: 'running', payload: { hook_event_name: 'UserPromptSubmit', prompt: 'x' } })
+  await assert.rejects(A('botTasks', { op: 'done', id: task.id }), /its agent in deps is still working/)
+  await rig.rpc('hook', { tab: tab.id, state: 'idle', payload: { hook_event_name: 'Stop' } })
+  await A('botWake', { in: '2h', note: 'see whether bump deps landed' })
+  await assert.rejects(A('botTasks', { op: 'done', id: task.id }), /your check-in for .* is about it/)
+  const why = 'The user merged it by hand and said so in chat.'
+  assert.equal((await A('botTasks', { op: 'done', id: task.id, force: true, why })).task.state, 'done')
+  const acts = (await rig.rpc('botActs', { id: bot.id })).acts
+  assert.equal(acts[0].kind, 'task')
+  assert.equal(acts[0].label, `"Bump deps" done anyway: ${why}`)
+})

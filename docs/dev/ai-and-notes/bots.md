@@ -236,3 +236,8 @@ now also for OpenRouter's) of at most 200 words, kept by `botRemember` as one le
 `aiRotate` writes the chat to `<bot>/chats/<ISO>.json` (0600) and starts a fresh one with its line *A fresh chat (why).
 Open tasks: n.*; `rotatedAt` on the bot. Previous chats: `botChats { id, name? }` (the list, or one), `botChatRm`
 (GATES: the user's; a name matches `CHATS_RE`, never a path).
+
+R13: a bot's own done (`botTasks` op `done`, or `set` to `done`) waits while the task's work isn't over (`notDone`: an
+agent of its `ws` at work or asking, their PR `OPEN` as the daemon last read it, a check-in whose note names the task's
+id or text); `force` with a `why` of 20 characters marks it anyway, kept in its Activity (`kind: 'task'`). The Tasks
+tab's tick (`botSet tasks`) is never held.

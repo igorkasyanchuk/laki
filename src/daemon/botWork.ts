@@ -19,7 +19,7 @@ import { artifactList } from './artifacts.ts'
 import { trashRoot } from './archive.ts'
 import { botBox, botChat, botDir, botKeyOk, botMade, botMay, botRemember, botReport, botRun, botSent, botSpend, findBot } from './bots.ts'
 import { inRig } from './dir.ts'
-import { botActs } from './botActs.ts'
+import { botAct, botActs } from './botActs.ts'
 import { changed, checks, findWs, log, prOf, rtOf, save, state } from './core.ts'
 import { keepIn } from './pasted.ts'
 
@@ -142,7 +142,23 @@ export function botChatRm(o: { id: string; name: string }) {
 }
 
 // ---------- its own task list: open, waiting (on an agent, a review, you), done
-export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown }) {
+// R13: a bot's own done (op done, or state done) waits while its work isn't over: an agent of the task's workspaces at
+// work or asking, its PR still open (the daemon's last read: no GitHub call), a check-in that names it. force with a why
+// (20 characters at least) marks it anyway, the why in its Activity. The user's tick (botSet tasks) is never held
+function notDone(b: Bot, x: BotTask) {
+  for (const id of x.ws ?? []) {
+    const w = state.workspaces.find(y => y.id === id)
+    if (!w || w.archived) continue
+    const busy = state.tabs.find(t => t.workspace === id && t.kind === 'agent' && (s => s === 'running' || s === 'waiting')(rtOf(t.id).status))
+    if (busy) return `its agent in ${wsShown(w)} is ${rtOf(busy.id).status === 'waiting' ? 'asking you something' : 'still working'}`
+    const pr = prOf(id)
+    if (pr?.state === 'OPEN') return `${wsShown(w)}'s PR #${pr.number} is still open`
+  }
+  const text = x.text.toLowerCase()
+  const w = b.wakes?.find(w => w.note.includes(x.id) || w.note.toLowerCase().includes(text))
+  if (w) return `your check-in for ${new Date(w.at).toLocaleString()} is about it`
+}
+export function botTasks(o: { bot?: string; op?: string; id?: string; text?: string; state?: string; ws?: unknown; force?: boolean; why?: string }) {
   const b = mine(o.bot)
   const list = (b.tasks ??= [])
   const op = o.op ?? 'list'
@@ -160,6 +176,13 @@ export function botTasks(o: { bot?: string; op?: string; id?: string; text?: str
   }
   const x = list.find(x => x.id === o.id)
   if (!x) throw new Error(`no task ${String(o.id)}: laki_bot_tasks list`)
+  const held = x.state !== 'done' && (op === 'done' || (op === 'set' && st === 'done')) && notDone(b, x)
+  if (held) {
+    const why = line(o.why, 300)
+    if (o.force !== true) throw new Error(`not done yet: ${held}. Wait for it (a check-in), or mark it done anyway with force and why (20 characters at least: the user reads it in your Activity)`)
+    if (why.length < 20) throw new Error('force needs a why of 20 characters at least: the user reads it in your Activity')
+    botAct(b.id, { kind: 'task', label: `"${line(x.text, 40)}" done anyway: ${why}` /* 120 characters kept: its why first */, origin: (() => { try { return aiTurn(botChat(b.id)).own ? 'your message' : 'on its own' } catch { return 'on its own' } })() }) // no turn at work: a test's tool call
+  }
   if (op === 'done') Object.assign(x, { state: 'done', doneAt: now() })
   else if (op === 'set') {
     if (o.text !== undefined) x.text = line(o.text, 300) || x.text

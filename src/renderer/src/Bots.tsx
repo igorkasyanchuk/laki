@@ -231,7 +231,7 @@ function BotWork({ b, view }: { b: BotView; view: View }) {
 // Activity: what it did on its own (a wake-up, a check-in, a routine, another bot, Telegram; never your own word: the
 // chat has those), by day, newest first (botActs); a click opens the workspace, a merge's its PR; an archive's Restore
 // while the workspace is still archived
-const DID: Record<BotAct['kind'], string> = { merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:' }
+const DID: Record<BotAct['kind'], string> = { merge: 'Merged', ship: 'Shipped', archive: 'Archived', relay: 'Passed your words to', send: 'Messaged', message: 'Messaged', routine: 'Routine:', file: 'File:', 'vault-http': 'Request:', task: 'Task:' }
 function BotActivity({ b, view }: { b: BotView; view: View }) {
   const [acts, setActs] = useState<BotAct[]>()
   const [more, setMore] = useState(false)
