@@ -117,6 +117,8 @@ test("a backup carries each bot's chat, Activity and artifacts, never its vault;
   mkdirSync(join(d, 'artifacts'), { recursive: true })
   writeFileSync(join(d, 'artifacts', 'report.md'), '# Week\n')
   writeFileSync(join(d, 'chat.json'), '{"said":[{"role":"user","text":"carry me"}]}')
+  mkdirSync(join(d, 'work'), { recursive: true })
+  writeFileSync(join(d, 'work', '.env'), 'X=fake-secret') // its tools' folder: never in a backup, kept here
   const SECRET = 'ghp_fake_vault_carry'
   await app.call('botVaultSet', { id: b.id, name: 'GH_TOKEN', sites: 'api.github.com', value: SECRET })
   assert.ok(existsSync(join(d, '.vault', 'GH_TOKEN')), 'a file here (no Keychain in a test world)')
@@ -126,7 +128,7 @@ test("a backup carries each bot's chat, Activity and artifacts, never its vault;
   assert.ok(manifest.secrets.names.includes(`bot:${b.id}:GH_TOKEN`), 'its name, for setting it again')
   const names = execFileSync('tar', ['-tzf', file], { encoding: 'utf8' }).split('\n').map(n => n.replace(/^\.\//, '').replace(/\/$/, ''))
   for (const f of ['chat.json', 'acts.jsonl', 'artifacts/report.md']) assert.ok(names.includes(`bots/${b.id}/${f}`), f)
-  assert.ok(!names.some(n => n.split('/').includes('.vault')), names.join(' '))
+  assert.ok(!names.some(n => n.split('/').includes('.vault') || n.startsWith(`bots/${b.id}/work`)), names.join(' '))
   const out = mkdtempSync(join(rig.home, 'x-'))
   execFileSync('tar', ['-xzf', file, '-C', out])
   assert.throws(() => execFileSync('grep', ['-rlF', SECRET, out]), (e: { status?: number }) => e.status === 1, 'the value in no file of it')
@@ -146,6 +148,7 @@ test("a backup carries each bot's chat, Activity and artifacts, never its vault;
   await rig.start()
   assert.equal(readFileSync(join(d, 'artifacts', 'report.md'), 'utf8'), '# Week\n')
   assert.equal(readFileSync(join(d, '.vault', 'GH_TOKEN'), 'utf8').trim(), SECRET, 'the vault kept on this Mac')
+  assert.equal(readFileSync(join(d, 'work', '.env'), 'utf8'), 'X=fake-secret', 'its work folder too')
   assert.deepEqual((await rig.rpc('botVault', { id: b.id })).secrets.map((s: any) => s.name), ['GH_TOKEN'])
   // a backup from before bots went in (none in it): this Mac's bots stay where they are
   rmSync(join(out, 'bots'), { recursive: true })

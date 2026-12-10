@@ -4,7 +4,8 @@
   `remote`, `remoteDevices`, `tunnels`: this Mac's), and dir.ts' `BACKUP_KEEP` (notes, To-dos, plans, workflows,
   widgets, Laki AI's chats, prompts.json, review-notes: the Review tab's unsent comments, `counts.reviewComments`; bots:
   each one's chat.json, acts.jsonl and artifacts, `counts.bots`), `*.tmp`, `*.broken-*`, `._*` and any `.vault` (a bot's
-  secrets' files: `bots/*/.vault`, `*/.vault`) left out, the vault's names in `manifest.secrets.names` (`bot:<id>:<NAME>`); an allowlist, so nothing of `DATA_SECRETS` but state.json, notes, prompts,
+  secrets' files: `bots/*/.vault`, `*/.vault`) and a bot's work folder (`bots/*/work`: what its tools made; this Mac's kept for
+  the same bot restored, as its vault) left out, the vault's names in `manifest.secrets.names` (`bot:<id>:<NAME>`); an allowlist, so nothing of `DATA_SECRETS` but state.json, notes, prompts,
   the AI chats and review-notes goes in (DATA_SECRETS is what an agent's Read never reads, not what a backup leaves out).
   Not `turns`: their refs (`refs/laki/turns/*`) live in each repo, so an index copied without them would offer rewinds
   that fail; the help, Settings and the restore sheet say they stay on this Mac. `dataRestore` (`file`, `dryRun`, `force`):

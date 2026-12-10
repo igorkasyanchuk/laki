@@ -227,11 +227,12 @@ export function keySweep(): KeyLeft[] {
     const v = fileOf(path)
     if (!v) continue
     const one = ONE_LINE.test(v)
-    if (one && !refused) {
+    const asked = one && !refused
+    if (asked) {
       kept.delete(name) // read from its file again: the one to keep
       keyRead(name, path)
     }
-    if (existsSync(path)) (refused ||= one), left.push({ name, file: relative(dir, path), why: one ? "the Keychain didn't take it" : 'it has more than one line' })
+    if (existsSync(path)) (refused ||= one), left.push({ name, file: relative(dir, path), why: asked ? "the Keychain didn't take it" : one ? 'not asked: the Keychain refused one before it' : 'it has more than one line' })
   }
   return left
 }

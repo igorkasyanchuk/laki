@@ -94,7 +94,7 @@ test('key files in plain text: moved into the Keychain as the daemon starts; one
   writeFileSync(join(rig.home, 'security-fails'), '')
   await rig.start()
   const v = await rig.rpc('stateOwn')
-  assert.deepEqual(v.secretsLeft.map((k: any) => [k.name, k.file, k.why]).sort(), [['endpoint', 'ai-endpoint-key', "the Keychain didn't take it"], ['openrouter', 'ai-key', "the Keychain didn't take it"], ['telegram', 'telegram-token', 'it has more than one line']])
+  assert.deepEqual(v.secretsLeft.map((k: any) => [k.name, k.file, k.why]).sort(), [['endpoint', 'ai-endpoint-key', 'not asked: the Keychain refused one before it'], ['openrouter', 'ai-key', "the Keychain didn't take it"], ['telegram', 'telegram-token', 'it has more than one line']])
   assert.match(doctorText(doctorRows(await rig.rpc('doctor'))), /3 keys in plain text, not in the Keychain: .*ai-key \(the Keychain didn't take it\)[^]*fix: Settings › Security: Try again/)
   assert.ok(existsSync(join(rig.data, 'ai-key')), 'kept while the Keychain refuses it')
   // the Keychain back: Try again moves them; the file gone only once it's there

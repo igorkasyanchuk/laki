@@ -201,7 +201,7 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   await end('before it sent')
   await sleep(400)
   assert.equal(or.hits.length, 0, 'not its workspace yet')
-  await rig.rpc('send', { target: tab.id, text: 'fix the typo', bot: bot.id, botKey: BOT_KEY })
+  await rig.rpc('send', { target: tab.id, text: 'fix the typo', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
   const ws = async () => (await rig.rpc('state')).workspaces.find((w: any) => w.id === yours.id)
   assert.deepEqual((await ws()).botWith, { id: bot.id, name: 'Helper', tab: tab.id })
   assert.equal((await ws()).fromBot, undefined, 'not Created by it')
@@ -216,7 +216,8 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   await sleep(500)
   assert.equal(or.hits.length, 1, 'none after: until it sends again')
   // its agent tells it: woken with its words (quoted), its turn end still told after
-  await rig.rpc('send', { target: tab.id, text: 'and the docs', bot: bot.id, botKey: BOT_KEY })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: {} }) // the fake's own prompt hook for what was typed: idle again
+  await rig.rpc('send', { target: tab.id, text: 'and the docs', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
   assert.deepEqual(await rig.rpc('botTell', { text: 'Blocked: which docs?', from: { tab: tab.id } }), { told: 'Helper' })
   await until(() => or.hits.length === 2, 'woken by its agent')
   assert.match((await lakis()).at(-1).text, /claude tells you:\n```text\nBlocked: which docs\?\n```/)
@@ -237,9 +238,16 @@ test("bots: a workspace it messaged wakes it at its agent's turn end, once; its 
   assert.ok(!(await lakis()).at(-1).text.includes('the running one'), 'not the turn before its message')
   // its agent tells it TELL_MAX (5) times a task, then no more
   await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'free')
-  await rig.rpc('send', { target: tab.id, text: 'more', bot: bot.id, botKey: BOT_KEY })
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: {} }) // idle, whatever the fake said of what was typed
+  await rig.rpc('send', { target: tab.id, text: 'more', mode: 'queue', bot: bot.id, botKey: BOT_KEY })
   for (let i = 0; i < 5; i++) await rig.rpc('botTell', { text: `note ${i}`, from: { tab: tab.id } })
   await assert.rejects(rig.rpc('botTell', { text: 'note 5', from: { tab: tab.id } }), /you told Helper 5 times for this task/)
+  // laki_ask_agent's send (no mode): its answer is the tool's result, nobody told at its end
+  await until(async () => !(await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'free again')
+  await rig.rpc('hook', { tab: tab.id, state: 'done', payload: { last_assistant_message: 'more: done' } })
+  await until(async () => !(await ws()).botWith, 'that task told')
+  await rig.rpc('send', { target: tab.id, text: 'a question', whenIdle: true, agent: true, bot: bot.id, botKey: BOT_KEY })
+  assert.equal((await ws()).botWith, undefined, 'an ask sets none')
   // its prompt says not to wait
   assert.match(or.hits[0].body.messages[0].content[0]?.text ?? or.hits[0].body.messages[0].content, /never wait on an agent \(no laki_wait, no laki_bot_wake for it\)/)
 })

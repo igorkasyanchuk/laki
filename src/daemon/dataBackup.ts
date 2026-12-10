@@ -22,7 +22,7 @@ import { BACKUP_KEEP as KEEP, dir } from './dir.ts'
 import { envJson, envKept } from './envKeys.ts'
 
 const MACHINE = ['remote', 'remoteDevices', 'tunnels', 'backupLast'] as const // this Mac's remote access and tunnels: their keys stay here
-const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive)
+const SKIP = ['*.tmp', '*.broken-*', '._*', 'bots/*/.vault', '*/.vault', 'bots/*/work'] // writeAtomic's temp files, a store set aside, macOS's AppleDouble copies, a bot's vault (its secrets' files: never in an archive), its work folder (what its tools made: clones, packages, a .env)
 export type Counts = Record<'projects' | 'workspaces' | 'notes' | 'specs' | 'workflows' | 'extensions' | 'aiChats' | 'prompts' | 'reviewComments' | 'bots', number>
 // secrets: the names whose values stay in this Mac's Keychain (envKeys.ts; a bot's vault: bot:<id>:<NAME>), never in the archive
 export type Manifest = { laki: string; stateV: number; made: number; counts: Counts; secrets?: { names: string[]; note: string } }
@@ -245,12 +245,13 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
       for (const k of MACHINE) if (was[k] !== undefined) now[k] = was[k]
       writeAtomic(join(into, 'state.json'), JSON.stringify(now, null, 2), 0o600) // a crash mid-write leaves the old or the new, never half (writeAtomic syncs the folder)
     }
-    // a bot's vault on this Mac (its secrets' files, never in a backup): kept for the same bot restored
+    // a bot's vault and work folder on this Mac (never in a backup): kept for the same bot restored
     for (const id of entries(join(aside, 'bots')))
-      try {
-        if (existsSync(join(aside, 'bots', id, '.vault')) && existsSync(join(into, 'bots', id)) && !existsSync(join(into, 'bots', id, '.vault'))) renameSync(join(aside, 'bots', id, '.vault'), join(into, 'bots', id, '.vault'))
-      } catch {} // left in aside: the restore stands
-    log(`restore: done; what was here is in ${aside} (a bot's vault there too, when that bot isn't in the backup)`)
+      for (const f of ['.vault', 'work'])
+        try {
+          if (existsSync(join(aside, 'bots', id, f)) && existsSync(join(into, 'bots', id)) && !existsSync(join(into, 'bots', id, f))) renameSync(join(aside, 'bots', id, f), join(into, 'bots', id, f))
+        } catch {} // left in aside: the restore stands
+    log(`restore: done; what was here is in ${aside} (a bot's vault and work folder there too, when that bot isn't in the backup)`)
     return true
   } catch (e) {
     const stuck: string[] = []

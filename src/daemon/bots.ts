@@ -486,9 +486,10 @@ const refusedSaid = new Map<string, string>() // bot id → the refusal it said 
 // a workspace it started and still follows, else one it messaged (botWith: with), the bot there and on
 function followed(id?: string) {
   const ws = state.workspaces.find(w => w.id === id && !w.archived)
-  const fb = ws?.fromBot && !ws.fromBot.stopped && !ws.fromBot.unfollowed ? ws.fromBot.id : undefined
-  const b = ws && state.bots?.find(x => x.id === (fb ?? ws.botWith?.id))
-  return ws && b && !b.off ? { ws, b, with: !fb } : undefined
+  const live = (x?: string) => (b => (b && !b.off ? b : undefined))(state.bots?.find(y => y.id === x))
+  const fb = ws?.fromBot && !ws.fromBot.stopped && !ws.fromBot.unfollowed ? live(ws.fromBot.id) : undefined
+  const b = fb ?? live(ws?.botWith?.id) // the one that started it off: one that messaged it still follows
+  return ws && b ? { ws, b, with: !fb } : undefined
 }
 // a tab by its agent (claude, codex, a preset's name): its own name its title can change (an agent's words, never in Laki's)
 const agentOf = (tab: Tab) => (tab.kind === 'agent' && tab.preset) || 'its agent'

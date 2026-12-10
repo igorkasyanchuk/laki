@@ -409,11 +409,13 @@ export async function botShell(o: { bot?: string; cmd?: string; cwd?: string }) 
 
 // main.ts' api: these methods as they are (GATES has each one's row)
 // main.ts' call, once a bot's tool call went: a workspace it started is its own (botMade); a send goes in its Activity
-export function botCalled(bot: string, method: string, params: { target?: unknown } | undefined, r: unknown) {
+// laki_send's (a mode) sets who's told of its end; laki_ask_agent's (none) has its answer as the tool's result already
+export function botCalled(bot: string, method: string, params: { target?: unknown; mode?: unknown } | undefined, r: unknown) {
   if (method === 'wsNew' || method === 'wsFan') for (const w of [r].flat() as { id?: string }[]) botMade(w, bot)
   if (method !== 'send') return
-  const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === params?.target)?.workspace ?? params?.target))
-  botSent(w, bot, (r as { tab?: string } | undefined)?.tab, r as { queued?: unknown; steered?: unknown }) // that tab's next turn end wakes it (bots.ts)
+  const tab = (r as { tab?: string } | undefined)?.tab // @name, ws/tab: the tab it went to
+  const w = state.workspaces.find(x => x.id === (state.tabs.find(t => t.id === (tab ?? params?.target))?.workspace ?? params?.target))
+  if (params?.mode) botSent(w, bot, tab, r as { queued?: unknown; steered?: unknown }) // that tab's next turn end wakes it (bots.ts)
   aiBotDid(botChat(bot), { kind: 'send', ws: w?.id, label: w ? wsShown(w) : String(params?.target ?? '') })
 }
 export const botWorkApi = { botActs, botWake, botTasks, botWorkspaces, botMessage, botRoutine, botFiles, botRead, botWrite, botArtifact, botShell, botFileAct, botArtifacts, botArtifactRead, botArtifactRm }
