@@ -175,8 +175,7 @@ export type AppSettings = Paint & {
   keepStorage?: boolean // C5: a deleted workspace's artifacts kept (unset: kept; false: deleted with it)
   storageDays?: number // a storage folder's file not changed for this many days goes (unset: STORAGE_DAYS; 0: never)
   tabsAt?: 'top' | 'bottom' | 'left' | 'right' // where the tabs are (unset: top)
-  panelAt?: 'right' | 'bottom' | 'auto' // #4: the side panel's place (unset: right)
-  agentLive?: boolean // #1: the agent browser's Live view (unset: on)
+  panelAt?: 'right' | 'bottom' | 'auto'; agentLive?: boolean; predictTyping?: 'off' | 'auto' | 'always' // #4: the side panel's place (unset: right); #1: the agent browser's Live view (unset: on); #9 (unset: off)
   finishedRows?: boolean // Needs you's finished turns as rows
   projectBadges?: boolean // #5: badges (a repo's picture, two letters) for projects with no icon; on unless false
   density?: 'compact' | 'regular' | 'roomy' // space and control heights (themes.ts)
@@ -2983,6 +2982,7 @@ export function SettingsPage(p: {
                   <Switch className="switch-row" on={s.termSmooth !== false} onChange={v => set({ termSmooth: v })}>
                     <Says title="Smooth scrolling" hint="Your scrolling glides (a wheel, Page Up and Down, a jump to the end); new output follows at once. Not with Motion: None or Reduce motion" />
                   </Switch>
+                  {row('Predict typing on SSH tabs', 'On a slow link what you type shows at once, underlined, until the host echoes it. Auto: once its echo takes over 30 ms', 'predictTyping', 'off', ['off', 'auto', 'always'], v => ({ off: 'Off', auto: 'Auto', always: 'Always' })[v])}
                   <Switch className="switch-row" on={s.termCursorGlide === true} onChange={v => set({ termCursorGlide: v })}>
                     <Says title="Smooth cursor" hint="The cursor glides to where it goes as you type and move; fast output snaps it. Not with Motion: None or Reduce motion" />
                   </Switch>

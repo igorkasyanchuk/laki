@@ -160,6 +160,7 @@ export function bodyOf(app: AppCtx) {
                     theme={theme}
                     look={termLook(settings)}
                     glide={settings.termCursorGlide === true}
+                    predict={(w => (w?.host && w.codespace === undefined ? settings.predictTyping : undefined))(view?.workspaces.find(x => x.id === byId(id)?.workspace)) /* #9: an SSH host's tab */}
                     onFile={path => paneNow.current.openPath(id, path)}
                     onReply={replyTo(id).length ? (text, at) => setReply({ tab: id, text, ...at }) : undefined}
                     onSelection={(text, how) => paneNow.current.selectionTo(id)(text, how)}

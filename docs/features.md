@@ -207,6 +207,8 @@ $5`). *History…* shows what putting a version back would change, its commands,
 
 ## Terminals, hosts and browsers
 
+- **Typing that keeps up on slow SSH links**: Settings › Terminal › *Predict typing on SSH tabs* (Auto: past 30 ms of
+  echo) shows what you type at once, underlined, until the host's echo draws it.
 - **Sign-ins from your browser**: Chrome, Arc, Brave, Edge, Safari or Firefox's cookies, for every site or a few, into
   Laki's Browsers and the Preview (a Browser page's ⋯, Settings › Security, `laki browser import`), so staging and admin
   pages are signed in before an agent tests them; Google's stay put, the agent browser keeps none.

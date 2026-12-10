@@ -185,6 +185,7 @@ export const FIND: [string, string, string?][] = [
   ['terminal', 'Smooth scrolling', 'glide animate animation smooth scroll wheel page up down motion'],
   ['terminal', 'Blinking cursor', 'blink'],
   ['terminal', 'Copy selected text', 'clipboard selection'],
+  ['terminal', 'Predict typing on SSH tabs', 'predict typing ssh host slow link latency echo lag mosh local echo'],
   ['terminal', 'Programs may copy to the clipboard', 'osc 52 osc52 clipboard copy vim tmux ssh neovim remote yank'],
   ['terminal', 'Recent pictures on a terminal', 'image screenshot paste drop chips thumbnail picture reveal finder'],
   ['terminal', 'A file path clicked', 'file link open editor preview line'],

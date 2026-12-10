@@ -7,6 +7,8 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef, useState } from 'react'
+import { predictTyping } from './termPredict'
+import type { PredictMode } from './termPredict'
 import { api, bridge, openExternal } from './api'
 import { FindBar } from './Find'
 import { type Big, IMAGE, LinkPeek, MD, type Peek, peekOf, TEXT } from './LinkPeek'
@@ -71,6 +73,7 @@ export function Term({
   savePicture,
   onClip,
   pasteGuard,
+  predict,
 }: {
   tab: string
   active?: boolean
@@ -95,9 +98,12 @@ export function Term({
   savePicture?: (f: File) => Promise<string> // a pasted picture kept (imageSave): its path, typed in as a drop's
   onClip?: (text: string) => void // OSC 52: a program's copy (vim's, tmux's, over ssh), parsed (shared/osc52.ts); none: dropped
   pasteGuard?: (text: string) => Promise<'safe' | 'as-is' | undefined> | undefined // text to paste: a promise when it asks first (Body's: another tab's program copied it)
+  predict?: PredictMode // #9: an SSH host's tab: Settings › Terminal › Predict typing (termPredict.ts)
   glide?: boolean // Settings › Terminal › Smooth cursor (termCursor.ts), off under Motion: None and Reduce motion
 }) {
   const copy = useRef(copyOnSelect)
+  const predictMode = useRef(predict)
+  predictMode.current = predict
   copy.current = copyOnSelect
   const edit = useRef(editKeys)
   edit.current = editKeys
@@ -315,8 +321,9 @@ export function Term({
         if (alive && !quiet) term.write(`\r\n\x1b[2m[${(e as Error).message}]\x1b[0m\r\n`) // quiet: a closed tab's, going
       }
     }
+    const pred = predictTyping(term, () => predictMode.current) // #9
     const off = api.on(m => {
-      if (m.tab === tab && m.ev === 'data') term.write(m.d)
+      if (m.tab === tab && m.ev === 'data') term.write(m.d, pred.output)
       else if (m.tab === tab && m.ev === 'responder') responder = m.on
       else if (m.tab === tab && m.ev === 'exit' && m.code === -1) attach(true) // the daemon replaced its session (a restart, a wake): the new one's
       else if (m.ev === 'open') attach()
@@ -343,7 +350,7 @@ export function Term({
       return e.type === 'keydown' ? (down = true) : e.type === 'keyup' ? !(down = false) : down
     })
     if (readOnly) term.options.disableStdin = true
-    term.onData(d => readOnly || api.send('input', { tab, data: d }))
+    term.onData(d => readOnly || (pred.input(d), api.send('input', { tab, data: d })))
     term.onBinary(d => readOnly || api.send('input', { tab, data: d }))
     term.onResize(({ cols, rows }) => sizing() && api.send('resize', { tab, cols, rows }))
     // a selection goes to the clipboard as you make it (Settings: Copy selected text)
@@ -376,6 +383,7 @@ export function Term({
       if (peers.size) [...peers.keys()].at(-1)!() // another view of it here: it stays attached, as that one
       else views.delete(tab), api.send('detach', { tab })
       off()
+      pred.dispose()
       cancelAnimationFrame(raf)
       ro.disconnect()
       window.removeEventListener('focus', mine)

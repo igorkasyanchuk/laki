@@ -1072,6 +1072,7 @@ export type Settings = {
   worktrees?: string // where new worktrees go: <it>/<project>/<workspace> (unset: <data>/worktrees; a project's own folder wins)
   syncBase?: '' | 'origin' | 'ff' // a new worktree's base fetched from origin first: origin, start off origin's copy (your branch untouched); ff, your branch fast-forwarded to it when it can be, else origin's (unset or '': off, the local branch as it is)
   tabsAt?: 'top' | 'bottom' | 'left' | 'right' // where the tabs are (unset: top)
+  predictTyping?: 'off' | 'auto' | 'always' // #9: an SSH host's tab shows what you type before its echo (renderer's termPredict.ts; unset: off)
   agentLive?: boolean // #1: the agent browser's Live view (a card with the page after each op; unset: on)
   panelAt?: 'right' | 'bottom' | 'auto' // #4: the side panel beside the terminals (unset), under them, or under them in a window taller than wide (Body.tsx)
   density?: 'compact' | 'regular' | 'roomy' // Appearance's Density: space and control heights (renderer's themes.ts, styles.css --density); unset: regular

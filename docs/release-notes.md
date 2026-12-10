@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Settings › Terminal › Predict typing on SSH tabs: on a slow link what you type shows at once, underlined, until the host echoes it (Auto: past 30 ms)
 - Live view of the agent browser: a card shows the page after each of an agent's steps, Take over gives you the page, ← → go through its last steps
 - An agent on an SSH host can finish an MCP sign-in: click its link in the tab and the page's callback to localhost reaches the host instead of a dead page
 - Import sign-ins from Chrome, Arc, Brave, Edge, Safari or Firefox (a Browser page's ⋯, Settings › Security, or laki browser import): the sites you're signed in to there are signed in in Laki's Browsers and the Preview too
