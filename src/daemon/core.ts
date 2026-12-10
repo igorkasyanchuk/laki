@@ -3,7 +3,6 @@
 // modules that import it and that it imports: hosts, pr, files, remote, resources, artifacts, meters, phone,
 // schedule (main.ts and the others import each directly, not through core.ts). None of the modules in this cycle
 // reads another's const or let as it loads (test/load-order.test.ts); the data folder is dir.ts', out of it.
-import { now as clock } from '../shared/clock.ts'
 import { type Sent, sentEqual, viewSnap } from '../shared/viewPatch.ts'
 import { artHostOk } from '../shared/artHosts.ts'
 import { trailersOk } from '../shared/prTemplate.ts'
@@ -11,7 +10,6 @@ import { noteStates } from '../shared/reviewNotes.ts'
 import type { ReviewNote } from '../shared/reviewNotes.ts'
 import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { chmod, copyFile, lstat, readdir, readFile, readlink, symlink } from 'node:fs/promises'
 import { accessSync, chmodSync, constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, release, userInfo } from 'node:os'
 import type { ElicitView } from '../shared/elicit.ts'
@@ -24,9 +22,9 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url'
 import { logTail, priorOf, readJson, writeAtomic } from '../shared/conn.ts'
 import { envAllowOf, envSplit } from '../shared/env.ts'
-import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, type DigestRow, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
-  SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, agentVars, ANSWER_WHY, answerOk, API,
-  type Doctor, doctorRows, doctorText, EFFORTS, FAST, GOAL_SAYS, type GoalState, fillVars, type Card, type ClosedTab, flowsOn, type Gate,
+import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, MASK, type TurnMark, LABS, CLAUDE_MODES, claudeMode, type NativeSeen,
+  SEP_WHERE, type SepWhere, actionSlug, againOnEnter, checkOk, type CheckRun, type Proof, type Agent, AGENTS, ALIAS, ANSWER_WHY, answerOk, API,
+  type Doctor, doctorRows, doctorText, EFFORTS, FAST, GOAL_SAYS, type GoalState, type Card, type ClosedTab, flowsOn, type Gate,
   type GateHeld, isAccountAgent, isAgent, latin, nonLatin, type LogLine, type Memory, MEMORY_MAX, neverAsks, permInArgs,
   PERMS, SANDBOX, SANDBOX_NO, sandboxOff, sandboxStop, type Boxed, NET_OK, NET_NO, NET_HOST, type PR, type PRAllow, prAllows, PR_OFF, prefixOk, RESET_AGENTS, type Preset,
   ownPriceOk, priceYours, prIn, type Proc, type Project, type ProjectConfig, RAIL_PINS, refsIn, REMOTE, rowsOf, RUN_SCRIPTS, type RunAction, type RunScript,
@@ -35,7 +33,6 @@ import { AGENT_NAMES, agentBin, aliasFlags, LIMIT_AGENTS, endpointOk, MASK, type
 import { CAPS } from '../shared/caps.ts'
 import { VERSION } from '../shared/version.ts'
 import { emojiOf, isIconName, lookOf, setIconLook } from '../shared/icons.ts'
-import { type Edge, groupsOf, type Layout, move, tabsOf as paneTabs } from '../shared/layout.ts'
 import { planDone, planFrom, type TabPlan } from '../shared/todos.ts'
 import { loopCmd, loopFeed, loopNew, type LoopSeen } from '../shared/loop.ts'
 import { usual, USUAL_KEEP, USUAL_MIN } from '../shared/nextStep.ts'
@@ -52,15 +49,13 @@ import { diagRedact as redactDiag } from '../shared/secrets.ts'
 import { agentLogDrop } from './agentLog.ts'
 import { branchGone } from './branchTidy.ts'
 import { busyLoad, worked } from './worked.ts'
-import { copiedKeep, copiedOf } from './copied.ts'
+import { copiedOf } from './copied.ts'
 import { envRestore, envRetry, envScrub, envUnread } from './envKeys.ts'
 import { keysHeld, keysLocked, keysWhere, onKeys, setHeadless } from './keychain.ts'
 import * as screensMod from './screens.ts'
 import { STATE_V } from '../shared/update.ts'
 import * as cs from './codespace.ts'
 import * as gitlab from './gitlab.ts'
-import { limitReset } from './limits.ts'
-import { procParent, procPeer, procSession, procTty } from './peer.ts'
 import { type Client, Session } from './session.ts'
 import { HostPty, ptyForget, ptyGone, ptyHooks, ptyList, ptyLost, ptyOn, ptyPid, ptyTakes, ptyUp, ptyVersion, ptyWhy } from './ptyHost.ts'
 import { AcpPty } from './acp.ts'
@@ -69,23 +64,23 @@ import { COPILOT, CURSOR } from '../shared/install.ts'
 import { type SignedOut, signedOutView, turnSignedOut } from './signin.ts'
 import type { McpAuth } from './mcpAuth.ts'
 import { PTY_PROTO, ptySock } from '../ptyhost/proto.ts'
-import { appBinOk, helperBin, lsAppExe } from '../shared/helper.ts'
+import { helperBin } from '../shared/helper.ts'
 import { type GateBy, toolGate, toolGateOn, urlKey, scanWidgets, widgetEvent, widgetGates, widgetHome, widgetsGone, widgetsOff, widgetsView, widgetTick, widgetTools } from './widgets.ts'
 import { artifacts, canvases, keepPublished, links, type Published, publishedBy } from './artifacts.ts'
 import { asleep, isLive, restoredAt, sleepNow, wake } from './resources.ts'
 import { phone, phoneLong, prune, pushed } from './phone.ts'
 import { tgMigrate, tgView, tgWsGone } from './telegram.ts'
-import { daemonPort, remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
+import { remoteAwake, remoteDevices, remoteView, shareLink, stopShares, stopTunnels, tunnelsOf } from './remote.ts'
 import { stuck, stuckScan } from './stuck.ts'
 import { bgHold, bgHoldScan } from './bgHold.ts'
 import { mcpShareStop, mcpShareWhere } from './mcpShare.ts'
 import { bgLeft, wsGoneAdd, goalOf, goalSeen, kidEnd, kidsAtWork, meterRead, meterView, ownStatusLine, piCtx, statusDir, statusGone, statusOn, statusSh, todayView } from './meters.ts'
 import { scanNow } from './usageScan.ts'
 import { resetsSeen } from './usage.ts'
-import { capOver, capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
+import { capParse, capSet, capSettings, capToolEnd, capView, costWarnParse, promptWaits, wsCost } from './cap.ts'
 import { reviewDrop, undoDrop, archiveBack, archiveDrop, archiveHas, archiveKeep, brokenOf, collisions, pageable, scanOverlaps, scanStats, stats, viewWs } from './files.ts'
-import { flowFiles, hhmm, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
-import { away, broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts, toHost } from './hosts.ts'
+import { flowFiles, pendingTick, pendingView, REMINDERS_DONE, RUNS_SHOWN, schedulesView, startPending } from './schedule.ts'
+import { broken, cloudCheck, cloudNew, csGone, forward, hostCfg, hosts, hostScript, hostTab, hostTabGone, hostUp, live, mac, making, readHostCfg, readHostCfgs, slot, sshIn, sshOpts } from './hosts.ts'
 import { ghRepos, gitOps, headOf, prFromSaid, prSeen, prSoon, relate, retry, scanPRs, unrelate } from './pr.ts'
 import { ticketOf } from './tickets.ts'
 import { managedView, policy, policyAgent, policySettings, policyTick } from './policy.ts'
@@ -95,7 +90,7 @@ import { spotlightSet, tmSet } from './backup.ts'
 import { ownBoxOn, WRAP_NET } from '../shared/wrap.ts'
 import { mcpOk } from '../shared/mcp.ts'
 import { toolsNew } from './wsTools.ts'
-import { SHELL_DIRS, SHELL_KINDS, shellKind, shellWord } from '../shared/shells.ts'
+import { SHELL_DIRS, SHELL_KINDS, shellKind } from '../shared/shells.ts'
 import { proxyDrop } from './netProxy.ts'
 import { BLOCK, isolationEnv, PORT_BASE } from '../shared/isolation.ts'
 import { safeOn, safeView } from './safe.ts'
@@ -103,8 +98,14 @@ import { ASKS, BUSY, CHAT_GONE, escEnded } from '../shared/screens.ts'
 import { newerThanTested, TESTED } from '../shared/agentTested.ts'
 import { keysDir, netProxyUp, realOf, sandboxBin, tabKeysPut, WRAP_MISSING, wrapped, wrapSeen } from './wrapBox.ts'
 import { diskFullNow, lastSaved, save, saveErrNow, saveFlush, saveNow, saveStop } from './stateSave.ts'
-import { agentCmd, mcpOf, memoryFirst, promptLater, ungated } from './agentCmd.ts'
+import { agentCmd, mcpOf, promptLater, ungated } from './agentCmd.ts'
 export { agentCmd, codexMemory, mcpOf, memoryFirst } from './agentCmd.ts' // an agent's command line (agentCmd.ts), as other modules import it from here
+import { checkLimit, deliver, dndNote, dndOn, fallback, send, steerable, textFor, typeInto, varsIn } from './queue.ts'
+import { copyIncludes, spareDrop, spareMake, spareTake, unsaved } from './worktreeOps.ts'
+export * from './queue.ts' // send, the queue, Quiet, limits' continue (queue.ts), as other modules import them from here
+export * from './worktreeOps.ts' // a new worktree's copies, the spare, import, wsPeek (worktreeOps.ts), as other modules import them from here
+export * from './callers.ts' // who's calling (callers.ts), as other modules import it from here
+export * from './layouts.ts' // layouts and uiDo (layouts.ts), as other modules import them from here
 export { APPS, apps, BROWSERS, openIn, openPath } from './openIn.ts' // Open in's, as other modules import them from here
 export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.json's writes (stateSave.ts), as other modules import them from here
 export { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
@@ -830,7 +831,7 @@ export const tabStatus = (id: string): Status => rt.get(id)?.status ?? 'idle'
 // an agent whose turns Laki follows: by its hooks (HOOKED), or by its screen (sweepRunning)
 export const tracked = (t: Tab) => t.kind === 'agent' && (isAgent(t.preset) || t.preset === 'acp')
 // a hook, notify or plugin says when a turn ends (Runtime.hooked: one came); the rest by OSC 7501 or their screen
-const HOOKED = new Set(['claude', 'codex', 'opencode', 'pi'])
+export const HOOKED = new Set(['claude', 'codex', 'opencode', 'pi'])
 // BUSY: what an agent shows while it works, on screen or in its window title (shared/screens.ts, with the other words
 // read off a screen): a quiet screen without it means the turn is over; ASKS: grok's title while a permission prompt waits
 const QUIET = Number(process.env.LAKI_QUIET_MS) || 4000 // a turn with no hook: idle this long after its last output (tests' shorter)
@@ -2497,7 +2498,7 @@ function untitled(w: Workspace) {
 
 // an agent tab still named as it started ("claude 2") takes its first prompt's words: "claude: fix the login"; in an
 // untitled workspace the prompt names the workspace instead (a host's tabs never: its running hook sends no payload)
-function titleFrom(tab: Tab, prompt: unknown) {
+export function titleFrom(tab: Tab, prompt: unknown) {
   if (tab.titled || tab.kind !== 'agent' || typeof prompt !== 'string') return
   const task = taskTitle(prompt)
   if (!task || /^\/\S*$/.test(task)) return // a bare /command (/clear, /model) says nothing of the task
@@ -2648,7 +2649,7 @@ export function bgGet() {
 // a new workspace first in its project's sidebar ('top'), or first under one of its seps (its id; one gone since: the
 // top): with seps, the project's rows; and the workspaces' own order (a project without seps), it alone moved, so the
 // others (Pinned's too) keep theirs. The caller saves
-function placeWs(ws: Workspace, place?: string) {
+export function placeWs(ws: Workspace, place?: string) {
   if (!place) return
   const p = findProject(ws.project)
   const rest = state.workspaces.filter(w => w !== ws)
@@ -3317,53 +3318,6 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
   return ws
 }
 
-// worktrees made outside Laki (git worktree list): the project's ⋯ › Import worktrees… lists them, worktreeImport makes
-// each picked one a workspace as it is (no setup, nothing copied: it's set up already; archive and delete remove it as
-// any other's). Each on a branch, in a folder that's there, not the project's own nor one of Laki's (archived too)
-// ponytail: this Mac's git projects only, branches only (a detached one is left out)
-export async function worktreeList(projectRef: string) {
-  const p = findProject(projectRef)
-  if (p.git === false || p.host || p.kind) return []
-  const real = (x: string) => {
-    try {
-      return realpathSync(x)
-    } catch {
-      return x
-    }
-  }
-  const have = new Set(state.workspaces.filter(w => w.project === p.id).map(w => real(w.path)))
-  const main = real(p.path)
-  const out = await git(p, 'worktree', 'list', '--porcelain')
-  return out
-    .split(/\n\n+/)
-    .map(b => Object.fromEntries(b.split('\n').map(l => [l.split(' ')[0], l.slice(l.indexOf(' ') + 1)])) as Record<string, string>)
-    .filter(e => e.worktree && e.branch?.startsWith('refs/heads/') && !('bare' in e) && !('prunable' in e) && existsSync(e.worktree))
-    .map(e => ({ path: e.worktree, branch: e.branch.slice('refs/heads/'.length) }))
-    .filter(e => real(e.path) !== main && !have.has(real(e.path)))
-}
-export async function worktreeImport(o: { project: string; paths: string[] }) {
-  const p = findProject(o.project)
-  const list = await worktreeList(p.id)
-  const picked = [...new Set(Array.isArray(o.paths) ? o.paths : [])].map(path => list.find(x => x.path === path) ?? path)
-  const bad = picked.find(x => typeof x === 'string')
-  if (bad !== undefined) throw new Error(`${bad} isn't a worktree of ${p.name} that Laki can import`)
-  if (!picked.length) throw new Error('which worktrees? none picked')
-  const { main } = await branches(p.id)
-  const made: Workspace[] = []
-  for (const e of picked as { path: string; branch: string }[]) {
-    const ws: Workspace = { id: await uniqueWsId(slug(basename(e.path)), p), project: p.id, path: e.path, branch: e.branch, base: main || e.branch, kind: 'worktree', port: allocPort(), created: Date.now(), imported: true }
-    state.workspaces.push(ws)
-    placeWs(ws)
-    made.push(ws)
-    wsLog(ws, `imported: ${e.path}, branch ${e.branch}`)
-  }
-  save()
-  changed()
-  for (const ws of made) widgetEvent('workspace.new', { imported: true }, ws.id)
-  void scanPRs() // their PRs now, not at the minute's scan
-  return made
-}
-
 // a later start: a time from now on (a minute's slack), or limit for LIMIT_AGENTS (their plan limits); an agent to
 // start, not in a codespace (it may not be up then)
 export function startCheck(at: unknown, preset: string, agent: string, codespace?: string) {
@@ -3402,147 +3356,6 @@ export async function projectTrust(o: { id: string; hash?: string }) {
     if (setup && (ws.host || existsSync(ws.path)) && !ws.noSetup) runSetup(ws, setup)
   }
   return { hash, trusted: true }
-}
-
-// a real path (realpathSync's) in a real folder, or the folder itself
-export const within = (root: string, p: string) => p === root || p.startsWith(root + sep)
-
-// files git doesn't keep (.env…) that a new worktree needs: what .worktreeinclude (gitignore-style, at the repo's root)
-// and .laki.json's copy match in the main checkout (git ls-files does the matching), with their modes, before setup
-// and the agent start; with settings.copyIgnored every ignored file, with copyUntracked the untracked ones too. One
-// already in the worktree stays; a symlink counts only when it points inside the repo. A failure is a line in
-// daemon.log, not a failed workspace. Copied one by one, awaited: node_modules' thousands don't hold the daemon up
-// ponytail: file by file (each one's link and place checked); whole folders are the clone's below (F7), and a spare
-// worktree is kept ready only with Settings' Keep a spare worktree (spareMake, below)
-// F7: whole folders cloned into a new worktree: .laki.json's `clone`, and with Settings' Clone dependency folders the
-// ones a package manager fills (CLONE_DIRS), where the repo's root has them. One cp -c -R each (APFS's clonefile; Linux:
-// --reflink=auto): no bytes copied until either side writes; on a filesystem without clones cp copies, by itself. A
-// folder git has files of is in the worktree already and is left; links inside stay links (cp -R doesn't follow them)
-// ponytail: its time in the workspace's log and daemon.log, not its size (a du of node_modules takes as long as the clone)
-export const CLONE_DIRS = ['node_modules', '.venv', 'venv', 'vendor/bundle', 'target', 'Pods', '.gradle']
-async function cloneDirs(proj: Project, ws: Workspace) {
-  const own = projectConfig(ws).clone
-  const list = [...new Set([...(Array.isArray(own) ? own : []).filter((p): p is string => typeof p === 'string'), ...(state.settings?.cloneDeps ? CLONE_DIRS : [])].map(p => p.trim().replace(/\/+$/, '')).filter(Boolean))]
-  for (const rel of list) {
-    const began = Date.now()
-    try {
-      if (isAbsolute(rel) || rel.split('/').includes('..')) continue
-      const root = realpathSync(proj.path)
-      const to = realpathSync(ws.path)
-      const src = join(root, rel)
-      const dst = join(to, rel)
-      if (!lstatSync(src, { throwIfNoEntry: false })?.isDirectory() || lstatSync(dst, { throwIfNoEntry: false })) continue // no folder of its own there (a link isn't one), or the worktree has it (git's files)
-      let up = dirname(dst) // as copyIncludes: nothing through a folder linked out of the repo or the worktree
-      while (!existsSync(up)) up = dirname(up)
-      if (!within(root, realpathSync(src)) || !within(to, realpathSync(up))) continue
-      mkdirSync(dirname(dst), { recursive: true })
-      await run('cp', process.platform === 'darwin' ? ['-cR', src, dst] : ['--reflink=auto', '-R', src, dst], { timeout: 10 * 60_000 })
-      ws.cloned = [...new Set([...(ws.cloned ?? []), rel])]
-      wsLog(ws, `cloned ${rel} in ${Date.now() - began} ms`)
-      log(`cloned ${rel} into ${ws.id} in ${Date.now() - began} ms`)
-    } catch (e) {
-      log(`clone into ${ws.id}: ${rel}: ${firstLine(e)}`)
-    }
-  }
-}
-
-// F7: a spare worktree per project (Settings' Keep a spare worktree, off): made in the background, detached at the
-// checkout's commit, its ignored files cloned and copied in. The next new workspace takes it (git worktree move, then
-// its branch off the base there: a checkout of what differs, not of the whole tree) and another is made. Not for a
-// host's project, one with submodules (git can't move those), nor on a battery under 20%. It is `.spare` in the
-// project's worktrees folder: a full checkout's space (its clones: none); projectRm and the setting turned off remove it
-const sparePath = (proj: Project) => join(worktreesOf(proj), '.spare')
-const sparing = new Set<string>()
-export const spareBusy = () => sparing.size
-const onPower = () => (process.platform !== 'darwin' ? Promise.resolve(true) : run('pmset', ['-g', 'batt']).then(r => !/Battery Power/.test(r.stdout) || Number(/(\d+)%/.exec(r.stdout)?.[1] ?? 100) >= 20, () => true))
-export async function spareDrop(proj: Project) {
-  if (!proj.host && existsSync(sparePath(proj))) await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', sparePath(proj))).catch(() => rmSync(sparePath(proj), { recursive: true, force: true }))
-}
-export async function spareMake(proj: Project) {
-  const path = sparePath(proj)
-  if (!state.settings?.spareWorktree || proj.host || proj.kind || proj.git === false || sparing.has(proj.id) || !state.projects.includes(proj) || existsSync(join(proj.path, '.gitmodules'))) return
-  sparing.add(proj.id)
-  try {
-    const head = await git(proj, 'rev-parse', 'HEAD')
-    if (existsSync(path)) return void ((await git({ path }, 'rev-parse', 'HEAD')) === head || (await git({ path }, 'checkout', '--detach', head))) // the checkout moved on: there again
-    if (!(await onPower())) return
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-    await worktreeAdd(proj, '--detach', path, head)
-    await copyIncludes(proj, { id: `${proj.id}.spare`, path, project: proj.id } as Workspace)
-    log(`spare worktree for ${proj.id}: ready`)
-  } catch (e) {
-    log(`spare worktree for ${proj.id}: ${firstLine(e)}`)
-    await spareDrop(proj)
-  } finally {
-    sparing.delete(proj.id)
-  }
-}
-async function spareTake(proj: Project, path: string, branch: string, base: string, noTrack: boolean) {
-  const spare = sparePath(proj)
-  if (!state.settings?.spareWorktree || proj.host || sparing.has(proj.id) || !existsSync(spare)) return false
-  try {
-    await worktreeDo(proj, () => git(proj, 'worktree', 'move', spare, path))
-    await git({ path }, 'switch', '-c', branch, ...(noTrack ? ['--no-track'] : []), base)
-    return true
-  } catch (e) {
-    log(`spare worktree for ${proj.id} not taken: ${firstLine(e)}`)
-    await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', existsSync(path) ? path : spare)).catch(() => {})
-    return false
-  }
-}
-export const spareTick = () => void state.projects.map(p => (state.settings?.spareWorktree ? spareMake(p) : spareDrop(p)).catch(() => {}))
-
-export async function copyIncludes(proj: Project, ws: Workspace) {
-  await cloneDirs(proj, ws)
-  const list = projectConfig(ws).copy
-  const pats = (Array.isArray(list) ? list : []).filter((p): p is string => typeof p === 'string' && !!p.trim()).map(p => `--exclude=${p.trim()}`)
-  const file = join(proj.path, '.worktreeinclude')
-  if (existsSync(file)) pats.push(`--exclude-from=${file}`)
-  const { copyIgnored, copyUntracked } = state.settings ?? {}
-  if (!pats.length && !copyIgnored && !copyUntracked) return
-  const copied: string[] = []
-  const began = Date.now()
-  try {
-    const root = realpathSync(proj.path)
-    const to = realpathSync(ws.path)
-    const ls = (...a: string[]) => git(proj, 'ls-files', '-z', '--others', ...a).then(o => o.split('\0').filter(Boolean))
-    const rels = new Set([
-      ...(pats.length ? await ls('--ignored', ...pats) : []), // .worktreeinclude's and copy's, ignored or not
-      ...(copyIgnored ? await ls('--ignored', '--exclude-standard') : []),
-      ...(copyUntracked ? await ls('--exclude-standard') : []),
-    ])
-    for (const rel of rels) {
-      const dst = join(ws.path, rel)
-      try {
-        if (lstatSync(dst, { throwIfNoEntry: false })) continue
-        const from = join(proj.path, rel)
-        const src = realpathSync(from)
-        // a relative link into the repo stays a link (node_modules/.bin's, pnpm's packages): to the worktree's own copy
-        const link = lstatSync(from).isSymbolicLink() && !isAbsolute(readlinkSync(from))
-        if (!within(root, src) || (!link && !statSync(src).isFile())) {
-          log(`copy into ${ws.id}: skipped ${rel} (a link out of the repo, or not a file)`)
-          continue
-        }
-        let up = dirname(dst) // its nearest folder there already: one the worktree links elsewhere gets nothing, not even a folder
-        while (!existsSync(up)) up = dirname(up)
-        if (!within(to, realpathSync(up))) continue
-        mkdirSync(dirname(dst), { recursive: true })
-        if (!within(to, realpathSync(dirname(dst)))) continue
-        if (link) await symlink(readlinkSync(from), dst)
-        else {
-          await copyFile(src, dst, fsConstants.COPYFILE_FICLONE) // F7: a clone where the filesystem has them (APFS, btrfs, XFS): no bytes copied, its own file as soon as either is written; else a plain copy, by itself
-          await chmod(dst, statSync(src).mode & 0o7777)
-        }
-        copied.push(rel)
-      } catch (e) {
-        log(`copy into ${ws.id}: ${rel}: ${(e as Error).message}`)
-      }
-    }
-    copiedKeep(proj, ws, rels) // copied.ts: what it copied, for Update when the checkout's changes
-  } catch (e) {
-    log(`copy into ${ws.id}: ${(e as Error).message}`)
-  }
-  if (copied.length) log(`copied into ${ws.id} in ${Date.now() - began} ms: ${copied.length > 50 ? `${copied.length} files` : copied.join(', ')}`)
 }
 
 // its tunnels, shares, forwarded port and terminals stopped (teardown's start, wsRepair's forget)
@@ -3642,80 +3455,6 @@ export async function wsRm(ref: string, o: { dropArtifacts?: boolean } = {}) { /
   changed()
   if (!state.wsTrash?.some(r => r.id === ws.id && r.project === ws.project)) await branchGone(ws, { prMerged })
 }
-// what deleting a worktree workspace takes with it, for the app's question: its uncommitted paths (the folder goes), its
-// commits not in the base and, of those, the ones on no remote (the branch keeps them); a git that fails, or a local one,
-// says nothing of it. subs, ignored: unsaved's, only when there are some
-export async function wsPeek(ref: string): Promise<{ dirty?: number; ahead?: number; unpushed?: number; subs?: string[]; ignored?: string[]; files?: string[] }> {
-  const ws = findWs(ref)
-  if (ws.kind !== 'worktree' || ws.archived || away(ws) || state.projects.find(p => p.id === ws.project)?.git === false || !(ws.host || existsSync(ws.path))) return {}
-  const count = (args: string[]) => git(ws, ...args).then(s => Number(s) || 0, () => undefined)
-  const [left, ahead, unpushed] = await Promise.all([
-    unsaved(ws).catch(() => undefined),
-    count(['rev-list', '--count', `${ws.base}..HEAD`]),
-    count(['rev-list', '--count', 'HEAD', '--not', ws.base, '--remotes']),
-  ])
-  const files = left?.files.filter(f => !left.subs.includes(f)).slice(0, 10) // E3: the dialog names them (a submodule's line is subs')
-  return { dirty: left?.dirty, ahead, unpushed, ...(left?.subs.length && { subs: left.subs }), ...(left?.ignored.length && { ignored: left.ignored }), ...(files?.length && { files }) }
-}
-
-// what goes with a removed worktree: `dirty`, git status' lines (untracked ones whatever your status.showUntrackedFiles
-// says), and what that status doesn't count:
-// - subs: the submodules with uncommitted work (noNested keeps status out of them). Asked without the submodule's own
-//   config or hooks, which an agent can write (core.fsmonitor: a program): git under a git dir of Laki's, made here and
-//   empty but for HEAD (the commit the worktree records), over the submodule's files, its objects and a copy of its
-//   index (the stat data: only what changed is hashed; one git can't read: the commit's tree, all of it hashed). -c
-//   flags over its config instead would leave its filter.<name>.clean, which status runs too. One that fails counts
-// - ignored: ignored files and folders, but the ones a setup script makes again (REBUILT, at any depth) and the ones your
-//   checkout has the same (copyIncludes' .env: nothing of the worktree's own). ponytail: on a host every one counts
-//   (nothing is copied there; a setup script's .env keeps Archive on merge off: archive it yourself), and an ignored
-//   file inside a submodule doesn't
-const REBUILT = new Set(['node_modules', 'dist', 'build', '.next', 'target', '.venv', 'coverage', '__pycache__', '.cache', 'tmp', 'log', '.DS_Store'])
-const SUB_STATUS = [
-  'set -e',
-  'cd -- "$2"',
-  '[ -e .git ] || exit 0', // never checked out: nothing of yours in it
-  `gd=.git; [ -d .git ] || gd=$(sed -n 's/^gitdir: //p' .git)`,
-  `t=$(mktemp -d); trap 'rm -rf "$t"' EXIT`,
-  'mkdir "$t/refs"; echo "$1" > "$t/HEAD"',
-  'export GIT_DIR="$t" GIT_WORK_TREE="$PWD" GIT_OBJECT_DIRECTORY="$(cd "$gd" && pwd)/objects" GIT_INDEX_FILE="$t/index"',
-  'st() { git -c core.fsmonitor=false --no-optional-locks status --porcelain --untracked-files=normal --ignore-submodules=dirty; }', // fsmonitor: yours (global) would start its daemon on the temp git dir
-  '{ cp "$gd/index" "$t/index" && st; } 2>/dev/null || { rm -f "$t/index"; git read-tree HEAD; st; }',
-].join('\n')
-// a worktree's file or folder that the checkout has too, the same (a folder: all that's in it; a file of another time: by
-// its bytes, up to 16 MB)
-async function same(a: string, b: string, room = { left: 64 << 20 }): Promise<boolean> { // ponytail: 64 MB read per ask at most (wsPeek's hover, each Archive if clean); past it they count as not the same: you're asked
-  try {
-    const [x, y] = [await lstat(a), await lstat(b)]
-    if (x.isSymbolicLink()) return y.isSymbolicLink() && (await readlink(a)) === (await readlink(b))
-    if (x.isDirectory()) {
-      if (!y.isDirectory()) return false
-      for (const n of await readdir(a)) if (!(await same(join(a, n), join(b, n), room))) return false
-      return true
-    }
-    return x.isFile() && y.isFile() && x.size === y.size && (x.mtimeMs === y.mtimeMs || (x.size <= 16 << 20 && (room.left -= 2 * x.size) >= 0 && (await readFile(a)).equals(await readFile(b))))
-  } catch {
-    return false
-  }
-}
-export async function unsaved(ws: Workspace) {
-  const lines = (await git(ws, '-c', 'core.quotePath=false', '--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal', '--ignored=matching')).split('\n').filter(Boolean) // matching: pkg/node_modules/, not a pkg/ that has nothing else
-  const mine = lines.filter(l => l.startsWith('!! ')).map(l => l.slice(3).replace(/\/$/, ''))
-  const root = ws.host ? '' : findProject(ws.project).path
-  const ignored: string[] = []
-  const room = { left: 64 << 20 }
-  for (const rel of mine) if (!rel.split('/').some(s => REBUILT.has(s)) && !(root && (await same(join(ws.path, rel), join(root, rel), room)))) ignored.push(rel)
-  const subs: string[] = []
-  for (const l of (await git(ws, 'ls-files', '-s', '-z')).split('\0').filter(l => l.startsWith('160000 '))) {
-    const path = l.slice(l.indexOf('\t') + 1)
-    if (!subs.includes(path) && (await exec(ws, 'sh', ['-c', SUB_STATUS, 'sh', l.split(' ')[1], path], { timeout: 30000 }).then(r => r.stdout.trim(), () => '?'))) subs.push(path)
-  }
-  const files = lines.filter(l => !l.startsWith('!! ')).map(l => l.replace(/^\S{1,2}\s+/, '').replace(/^.* -> /, '').replace(/\/$/, '')) // XY, then the path (git()'s trim took the first line's space); a rename's new name
-  return { dirty: lines.length - mine.length, subs, ignored, files }
-}
-// wsArchive's { dirty } in words, for a log: why it stays
-export const unsavedWhy = (r: { dirty?: number; subs?: string[]; ignored?: string[] }) =>
-  [(r.dirty ?? 0) > (r.subs?.length ?? 0) + (r.ignored?.length ?? 0) && 'uncommitted changes', r.subs && `uncommitted work in a submodule (${r.subs.join(', ')})`, r.ignored && `ignored files your checkout doesn't have (${r.ignored.slice(0, 3).join(', ')}${r.ignored.length > 3 ? '…' : ''})`].filter(Boolean).join(', ')
-// the archives due within a day (the view's archivedSoon)
 export const soonList = () => state.workspaces.filter(w => w.archived && w.soon).map(w => ({ id: w.id, name: w.name ?? w.id, what: w.soon!.what }))
 
 // wsArchive is wsRm that keeps the workspace's record (branch, agents' resume ids) for wsRestore.
@@ -4339,285 +4078,7 @@ export function progress(o: { tab?: string; pct: number | string; note?: string 
   return { ok: true, ...p }
 }
 
-// ---------- typing into agents, queue
-
-// typeInto pastes text and presses Enter (enter: false leaves it in the prompt). One message at a time per tab: a
-// queued delivery and a send at the same moment must not interleave their text and Enters.
-const typing = new WeakMap<Session, Promise<void>>()
-// no escapes (a \x1b[201~ in it would end the paste and type the rest as keys), nor other controls (a CI log's
-// ⌃C or ⌃D would be keys to the agent): only tab and newline stay
-export const noKeys = (t: string) => t.replace(/\x1b(\[[0-?]*[ -/]*[@-~])?/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
-const noPaste = new WeakSet<Session>()
-export function typeInto(s: Session, text: string | Promise<string>, enter = true) {
-  const next = (typing.get(s) ?? Promise.resolve()).then(async () => {
-    const t = noKeys(await text)
-    // several lines left at a prompt (the Reader's Run): a shell that just started turns bracketed paste on with its
-    // first prompt, so they wait for it (2 s at most), else they'd land as one line
-    // (once per terminal: one that never turned it on, bash 3.2 or sh, isn't waited for again)
-    if (!enter && /[\r\n]/.test(t) && !noPaste.has(s)) {
-      for (let i = 0; i < 40 && !s.term.modes.bracketedPasteMode && !s.exited; i++) await new Promise(r => setTimeout(r, 50))
-      if (!s.term.modes.bracketedPasteMode) noPaste.add(s)
-    }
-    await new Promise<void>(done => {
-      s.write(s.term.modes.bracketedPasteMode ? `\x1b[200~${t}\x1b[201~` : enter ? t : t.replace(/[\r\n]+/g, ' '))
-      if (!enter) return done()
-      setTimeout(() => {
-        s.write('\r') // as a separate key, so it isn't part of the paste
-        if (!prompted.has(s)) prompted.set(s, Date.now())
-        setTimeout(done, 50)
-      }, 150)
-    })
-  })
-  typing.set(s, next)
-  return next
-}
-
-// what's typed into a tab: on an SSH host, with the images and files it names copied there (toHost); never fails
-// the agent variables ({{branch}}…, shared/types.ts AGENT_VARS) in a text going to a tab: an action's, a template's,
-// a scheduled prompt's (vars), never a message as typed
-// a workspace's agent variables (no tab's): varsIn's, and a scope workspace extension's env and {{workspace.…}}
-export const wsVars = (ws: Workspace, tab?: Tab) => agentVars(ws, { project: state.projects.find(p => p.id === ws.project)?.name, pr: prOf(ws.id)?.url ?? ws.prUrl, tab })
-export function varsIn(tab: Tab, text: string) {
-  const ws = state.workspaces.find(w => w.id === tab.workspace)
-  if (!ws || !text.includes('{{')) return text
-  const vars = wsVars(ws, tab)
-  // a shell runs what it's typed: a value it would read as code (a branch named a;$(…), a tab's name) goes in quoted,
-  // as the tab's own shell reads it (shared/shells.ts shellWord: POSIX, fish's or nushell's; a host's: POSIX)
-  if (tab.kind === 'shell') for (const [k, v] of Object.entries(vars)) if (v && !/^[\w@+=:,./-]+$/.test(v)) vars[k] = ws.host ? q(v) : shellWord(v, shellKind(tab.shell ?? shell))
-  return fillVars(text, vars)
-}
-
-function textFor(tab: Tab, text: string): string | Promise<string> {
-  const host = state.workspaces.find(w => w.id === tab.workspace)?.host
-  if (!host || !['images', 'files'].some(sub => text.includes(join(dir, sub)))) return text
-  return hostUp(host).then(h => toHost(host, h, text).then(t => t ?? text), () => text)
-}
-
-// enter: false types it into the prompt for the user to finish (the preview's picked element): no turn starts
-// agent: only an agent's tab, and not typed into a question it asks (MCP's laki_send, Laki AI's: a model steered by
-// what it reads must not run a shell command or answer a permission prompt)
-// steer: the user's own follow-up from the app (Send later, Reader, a reply, a review comment): with its profile's Send into
-// the running turn it goes in now; Laki's own sends (PR fixes, workflows, laki ask, schedules) keep turn boundaries: queued
-export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean }) {
-  const tab = resolveTarget(p.target)
-  if (p.vars) p = { ...p, text: varsIn(tab, p.text) } // an action's: its {{branch}}… now, queued or not
-  if (p.agent && !tracked(tab)) throw new Error(`${tab.name} isn't an agent: an agent's messages go to agents only (ask the user to run it there)`)
-  if (p.agent && !p.whenIdle && rtOf(tab.id).status === 'waiting') throw new Error(`${tab.name} is asking the user something: only they answer it (or send with when_idle)`) // a trusted client's to an agent too (main.ts' agentSend sets agent)
-  if (p.enter === false && asleep.has(tab.id)) throw new Error(`${tab.name} is asleep: look at it to wake it, then send again`)
-  const woke = wake(tab.id) // running until it's up: what's sent waits for that (below)
-  const s = sessions.get(tab.id)
-  if ((!s || s.exited) && !(woke && asleep.has(tab.id))) throw new Error(`${tab.name} isn't running`) // still asleep: its workspace's Resume first (resources.ts wake), queued
-  const r = rtOf(tab.id)
-  if (p.enter === false) {
-    if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`) // the text would be keys to its question
-    return typeInto(s!, textFor(tab, p.text), false), { tab: tab.id, sent: true } // never asleep here (above)
-  }
-  if (tracked(tab) && capOver(tab.workspace)) {
-    // over its workspace's spend cap (cap.ts): it waits in the queue until you add to the cap or remove it
-    tab.queue = [...(tab.queue ?? []), p.text]
-    save()
-    changed()
-    return { tab: tab.id, queued: tab.queue.length, over: true }
-  }
-  if (p.whenIdle || woke) {
-    if (!tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
-    // its profile's Send into the running turn (claude, codex, on unless false: both read what's typed while they work): typed now,
-    // unless it asks something, hit a limit, is waking, or has a queue (that goes first, in order)
-    if (p.steer && r.status === 'running' && !r.limit && !woke && !tab.queue?.length && steerable(tab)) {
-      typeInto(s!, textFor(tab, p.text)) // not woke: its live session
-      changed()
-      return { tab: tab.id, sent: true, steered: true }
-    }
-    if (r.status !== 'idle' || r.limit || tab.queue?.length) {
-      if (!tab.queue?.length) delete tab.queueHeld // a new queue: not held by an old Stop all
-      tab.queue = [...(tab.queue ?? []), p.text]
-      save()
-      changed()
-      return { tab: tab.id, queued: tab.queue.length }
-    }
-  }
-  typeInto(s!, textFor(tab, noteFirst(tab, p.text))) // woken ones are running: queued above
-  promptTyped(tab, p.text)
-  if (tracked(tab)) r.status = 'running'
-  changed()
-  return { tab: tab.id, sent: true }
-}
-const steerable = (tab: Tab) => (tab.preset === 'claude' || tab.preset === 'codex') && presetOf(tab)?.steer !== false
-// #4: laki send's modes, and the result says which happened: queue (the default: after its turn, now when it's idle),
-// steer (into the running turn where its agent reads what's typed while it works: claude's and codex's, unless its
-// profile's Send into the running turn is off; else interrupted), interrupt (the turn stopped with Esc, as queueNow's,
-// then typed, ahead of its queue). One that asks the user something, is at a limit, asleep or over its spend cap is
-// never stopped: send's own rules queue it. A terminal has no turns: now
-export const SEND_MODES = ['queue', 'steer', 'interrupt'] as const
-export async function sendMode(p: Parameters<typeof send>[0], mode: (typeof SEND_MODES)[number]) {
-  const tab = resolveTarget(p.target)
-  if (!tracked(tab)) return send(p) // its whenIdle as said (--queue, --when-idle): refused, a terminal has no turns
-  const r = rtOf(tab.id)
-  const s = sessions.get(tab.id)
-  const busy = r.status === 'running' && !r.limit && !asleep.has(tab.id) && !!s && !s.exited && !capOver(tab.workspace)
-  if (mode === 'queue' || !busy) return send({ ...p, whenIdle: true })
-  if (mode === 'steer' && steerable(tab)) return send({ ...p, whenIdle: true, steer: true }) // a queue ahead of it: queued after it, as it says
-  input(tab.id, '\x1b')
-  for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
-  // its end not seen yet (codex says none on an Esc: sweepRunning's), or it asks something now: queued, it goes as the
-  // turn's end is seen, never lost after the Esc
-  if (rtOf(tab.id).status !== 'idle') return { ...send({ ...p, whenIdle: true }), interrupted: true }
-  return { ...send({ ...p, whenIdle: false }), interrupted: true }
-}
-// agy's new chat started with no prompt: the first message Laki types carries the note (agentCmd's noteDue), once
-export function noteFirst(tab: Tab, text: string) {
-  const r = rtOf(tab.id)
-  if (!r.noteDue) return text
-  const note = r.noteDue
-  delete r.noteDue
-  return memoryFirst(note, text)
-}
-// an agent with no hooks (agy, grok) says no prompt it took: what Laki types into it stands for its UserPromptSubmit
-// (the workspace's title, A1b's goal paused by yours). ponytail: one typed in its terminal by hand isn't seen
-function promptTyped(tab: Tab, text: string) {
-  if (!tracked(tab) || HOOKED.has(tab.preset!) || tab.preset === 'acp' || rtOf(tab.id).hooked) return
-  titleFrom(tab, text)
-  checkHooks.prompt?.(tab, text)
-}
-
-function deliver(id: string) {
-  const tab = state.tabs.find(t => t.id === id)
-  const s = sessions.get(id)
-  const r = rt.get(id)
-  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace)) return false
-  const msg = tab.queue.shift()!
-  if (!tab.queue.length) delete tab.queue
-  save()
-  wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)
-  typeInto(s, textFor(tab, noteFirst(tab, msg)))
-  promptTyped(tab, msg)
-  r.status = 'running'
-  changed()
-  return true
-}
-
-// U8: Stop all agents (⌘K, the menu): each agent turn under way gets its own interrupt key (Esc, as a long turn's Stop
-// does), nothing is killed; what was queued for it stays, held (queueHeld) until its Resume queue
-export function stopAll(only?: string) {
-  const tabs = state.tabs.filter(t => t.kind === 'agent' && (!only || t.id === only) && rt.get(t.id)?.status === 'running' && sessions.get(t.id) && !sessions.get(t.id)!.exited)
-  for (const t of tabs) {
-    if (t.queue?.length) t.queueHeld = true
-    input(t.id, '\x1b')
-  }
-  if (tabs.length) save(), changed()
-  log(`stop all: ${tabs.map(t => t.id).join(', ') || 'none running'}`)
-  return { stopped: tabs.map(t => t.id) }
-}
-export function queueResume(target: string) {
-  const tab = resolveTarget(target)
-  delete tab.queueHeld
-  save()
-  changed()
-  deliver(tab.id)
-  return { tab: tab.id, queued: tab.queue?.length ?? 0 }
-}
-
-// U8: Quiet, was Do not disturb (state.dnd: until when, the PRs as it began, what ended or asked meanwhile). While on,
-// the window notifies nothing (the view's dnd: api.ts notify), no card, no sound, and no phone push goes (phone.ts), but
-// an important workspace's ask and laki alert's card; asks still show in Needs you. Yours only (gates.ts: no agent; the
-// phone may). As it ends (dndTick, or End now): one notice in Laki's window, the digest, and one notification of its
-// counts (tray.ts quietSummary), from what the daemon has; nothing when nothing happened; no model
-export const dndOn = () => (state.dnd?.until ?? 0) > Date.now()
-const prSnap = () => Object.fromEntries(state.workspaces.filter(w => !w.archived && prs.get(w.id)).map(w => [w.id, `${prs.get(w.id)!.state}:${prs.get(w.id)!.checks ?? ''}`]))
-const DND_LOG = 200
-function dndNote(tab: Tab, kind: 'done' | 'wait', text: string) {
-  if (!dndOn() || !tracked(tab)) return
-  const line = text.split('\n').find(l => l.trim())?.trim().slice(0, 140) ?? ''
-  state.dnd!.log = [...state.dnd!.log.filter(x => x.tab !== tab.id || x.kind !== kind), { kind, tab: tab.id, text: line }].slice(-DND_LOG) // a tab's last of each
-}
 turnEnds.add((tab, o) => void (o.limit || dndNote(tab, 'done', o.failed ? `stopped: ${o.last ?? ''}` : (o.last ?? ''))))
-export function dndSet(o: { minutes?: unknown; until?: unknown; off?: unknown; seen?: unknown; on?: unknown }) {
-  if (o.seen) return delete state.digest, save(), changed(), { seen: true }
-  if (o.off) return dndEnd()
-  const until = o.on === true ? Date.now() + 7 * 864e5 - 60_000 : typeof o.until === 'number' ? o.until : Date.now() + Math.max(1, Math.min(24 * 60, Number(o.minutes) || Number(state.settings?.quietMinutes) || 60)) * 60_000 // none: Settings › Notifications' default // on: until it's off (laki quiet on: macOS Focus's Shortcuts automation); ponytail: a week, the most a Quiet takes
-  if (!(until > Date.now()) || until > Date.now() + 7 * 864e5) throw new Error('until when? 30 minutes, an hour, or a time in the next week')
-  state.dnd = { since: state.dnd?.since ?? Date.now(), until, ...(o.on === true && { open: true }), prs: state.dnd?.prs ?? prSnap(), log: state.dnd?.log ?? [] }
-  save()
-  changed()
-  return { until, ...(o.on === true && { open: true }) }
-}
-// what happened meanwhile: the tabs that wait still (their ask's first line), the turns that ended (their answer's), the
-// PRs that moved
-export function dndDigest(d: NonNullable<State['dnd']>): DigestRow[] {
-  const wsName = (id: string) => state.workspaces.find(w => w.id === id)?.name ?? id
-  const at = (id: string) => (t => t && { ws: t.workspace, tab: t.id, name: `${wsName(t.workspace)} · ${t.name}` })(state.tabs.find(t => t.id === id))
-  const said = new Map(d.log.filter(x => x.kind === 'wait').map(x => [x.tab, x.text])) // its last ask's words; one that waited before it began has none
-  const waits = state.tabs.filter(t => tracked(t) && rt.get(t.id)?.status === 'waiting').map(t => ({ kind: 'wait' as const, ...at(t.id)!, text: said.get(t.id) ?? '' }))
-  const done = d.log.filter(x => x.kind === 'done').flatMap(x => (a => (a ? [{ kind: 'done' as const, ...a, text: x.text }] : []))(at(x.tab)))
-  const moved = state.workspaces.flatMap(w => {
-    const pr = prs.get(w.id)
-    const now = pr && `${pr.state}:${pr.checks ?? ''}`
-    if (!pr || w.archived || now === d.prs[w.id]) return []
-    return [{ kind: 'pr' as const, ws: w.id, name: `#${pr.number} · ${w.name ?? w.id}`, text: pr.state === 'MERGED' ? 'merged' : pr.state === 'CLOSED' ? 'closed' : pr.checks === 'pass' ? 'checks pass' : pr.checks === 'fail' ? 'checks fail' : d.prs[w.id] ? 'checks running' : 'opened' }]
-  })
-  return [...waits, ...done, ...moved]
-}
-// it ends: the digest is kept (state.digest, the view's) until you close its card in Laki's window (dndSet { seen })
-export function dndEnd() {
-  const d = state.dnd
-  if (!d) return { ended: false }
-  delete state.dnd
-  const rows = dndDigest(d)
-  if (rows.length) state.digest = { since: d.since, until: Date.now(), rows } // nothing happened: no new card or notification (an earlier one, not closed yet, stays)
-  save()
-  changed()
-  return { ended: true, lines: rows.map(r => `${r.kind === 'wait' ? 'Waits' : r.kind === 'done' ? 'Finished' : 'PR'}: ${r.name}${r.text ? `: ${r.text}` : ''}`) }
-}
-export const dndTick = () => void (state.dnd && !dndOn() && dndEnd())
-
-export function clearQueue(target: string) {
-  const tab = resolveTarget(target)
-  delete tab.queue
-  delete tab.queueHeld
-  save()
-  changed()
-}
-
-// the queue as the user left it (edited, reordered, some removed: the pane's strip); `was`, the list it started from:
-// a delivery or another edit meanwhile refuses it. Blank ones go; none left is a clear
-export function queueSet(p: { tab: string; queue: unknown; was: unknown }) {
-  const tab = resolveTarget(String(p.tab ?? ''))
-  const list = (v: unknown) => (Array.isArray(v) && v.every(x => typeof x === 'string') ? (v as string[]) : null)
-  const next = list(p.queue)
-  const was = list(p.was)
-  if (!next || !was) throw new Error('queue and was: lists of messages')
-  if (JSON.stringify(was) !== JSON.stringify(tab.queue ?? [])) throw new Error('changed since you opened it')
-  const q = next.filter(t => t.trim())
-  if (q.length && !tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
-  if (q.length) tab.queue = q
-  else delete tab.queue
-  save()
-  changed()
-  return { queue: q }
-}
-
-// the first queued one now: the turn under way stopped (Esc, as a workflow's timeout does), then delivered
-export async function queueNow(target: string) {
-  const tab = resolveTarget(String(target ?? ''))
-  if (!tab.queue?.length) throw new Error(`nothing is queued for ${tab.name}`)
-  const r = rtOf(tab.id)
-  if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`) // Esc would answer it
-  if (r.limit) throw new Error(`${tab.name} is at its plan limit: it goes as that resets`)
-  // asleep, or a restart's not started yet: woken, the first one goes as it settles (sweepRunning delivers)
-  if (asleep.has(tab.id)) {
-    if (!wake(tab.id)) throw new Error(`${tab.name} can't be woken: open it`)
-    return { tab: tab.id, sent: true, queued: tab.queue.length }
-  }
-  if (sessions.get(tab.id)?.exited) throw new Error(`${tab.name} has ended: ⏎ in it starts it again, and its queue goes then`)
-  if (r.status === 'running') {
-    input(tab.id, '\x1b')
-    for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
-    if (rtOf(tab.id).status !== 'idle') throw new Error(`${tab.name} didn't stop: try again, or wait for its turn to end`)
-  }
-  if (!deliver(tab.id)) throw new Error(`${tab.name} isn't ready for it: try again in a moment`)
-  return { tab: tab.id, sent: true, queued: tab.queue?.length ?? 0 }
-}
-
 // input from a client's keyboard. Agents but claude don't say when a turn starts: Enter does.
 // what xterm sends on its own, not a key: focus in/out and mouse reports (modes the agent left on)
 const REPORTS = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})+$/
@@ -4668,93 +4129,6 @@ export function resize(id: string, cols: number, rows: number, c?: Client) {
   const s = sessions.get(id)
   if (c) s?.resizeFor(c, cols, rows)
   else s?.resize(cols, rows)
-}
-
-// ---------- usage limits (Claude's StopFailure, codex's screen): continue after the reset
-
-function checkLimit(tab: Tab, text: string) {
-  const s = sessions.get(tab.id)
-  const r = rtOf(tab.id)
-  const now = new Date(clock()) // the rig's LAKI_NOW too
-  let t = limitReset(text, now)
-  // codex, grok, agy, opencode: a notice at the bottom of its screen, below the one handled already
-  if (!t && tab.preset !== 'claude' && s && (t = limitReset(s.screenText(8, r.seen), now))) r.seen = s.lineCount()
-  // a time gone by: "9am" at noon is tomorrow's, but "3pm" read at 15:00:01 has just reset
-  if (t && t <= now) t = now.getTime() - t.getTime() < 5 * 60e3 ? now : new Date(new Date(t).setDate(t.getDate() + 1)) // the next day's same time: 23 or 25 hours on a DST night
-  if (!t) return
-  // limit.hit once per limit: a turn's end clears r.limit first, and "in 2 hours" read again is the same one
-  const key = `${tab.id}:${tab.account ?? ''}` // by account: the one it fell back to may reset at the same time
-  const fresh = Math.abs((limitSent.get(key) ?? 0) - t.getTime()) > 60_000
-  if (fresh) widgetEvent('limit.hit', { agent: tab.preset, until: t.getTime() }, tab.workspace, tab)
-  limitSent.set(key, t.getTime())
-  r.limit = t.getTime()
-  if (fresh) setTimeout(() => fallback(tab, t!.getTime()), Number(process.env.LAKI_FALLBACK_MS) || 1000) // tests' shorter; after the turn's end is told (a workflow pauses on it, and goes on at the next one)
-}
-const limitSent = new Map<string, number>() // ponytail: a closed tab's stays (a number each)
-
-// Auto fallback (settings.limitFallback, Settings › Agents & profiles): a claude or codex tab at its plan limit restarts
-// on the next of its agent's accounts in your order that isn't at a limit itself or paused (limitFallbackPaused) (its
-// chat resumes there: accounts share chats) and goes on with "continue", instead of waiting for the reset. An account a
-// tab hit the limit on is skipped until that resets; with every one at its limit, it tries again as the first of them
-// resets. One that can't switch says why as its last line (the tab's, Needs you's card), the same line replaced once a
-// switch works. ponytail: an account's limit as Laki's tabs met it, not the plan limits' own numbers
-const accountAt = new Map<string, number>() // agent:account → when its limit resets
-export const fallbackPaused = (id: string) => (x => Array.isArray(x) && x.includes(id))(state.settings?.limitFallbackPaused)
-export function fallback(tab: Tab, until: number, now = Date.now()): string | undefined {
-  const agent = tab.preset
-  const r = rt.get(tab.id)
-  if (!isAccountAgent(agent) || !r?.limit || !state.tabs.includes(tab)) return // gone on already, or closed
-  const here = accountFor(tab, presetOf(tab)?.account)!
-  accountAt.set(`${agent}:${here}`, until)
-  const order = (x => (Array.isArray(x) ? x.filter((id): id is string => typeof id === 'string') : []))(state.settings?.limitFallback?.[agent])
-  if (!order.length) return // off
-  const name = (id: string) => accounts().find(a => a.id === id)?.name ?? 'Default'
-  const stays = (why: string) => {
-    rtOf(tab.id).last = `At its plan limit on ${name(here)}${r.limit! > 1 ? ` until ${hhmm(r.limit!)}` : ''}, and it doesn't switch: ${why}.`
-    wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; no switch: ${why}`), changed()
-  }
-  const w = findWs(tab.workspace)
-  if (w.host) return void stays(w.codespace !== undefined ? "a codespace doesn't switch accounts" : "a workspace on an SSH host doesn't switch accounts")
-  const ids = accountIds(agent)
-  // the ones after this one first, then from the top: a tab on the 2nd goes on on the 3rd, the 1st after the last
-  const from = order.indexOf(here)
-  const others = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].filter(id => id !== here && ids.includes(id))
-  const open = others.filter(id => !fallbackPaused(id))
-  const next = open.find(id => !((accountAt.get(`${agent}:${id}`) ?? 0) > now))
-  if (!next) {
-    if (!others.length) return void stays('no other account in the fallback order')
-    if (!open.length) return void stays(`the other${others.length > 1 ? 's are' : ' is'} paused`)
-    const soon = Math.min(...open.map(id => accountAt.get(`${agent}:${id}`) ?? Infinity))
-    if (soon < until) setTimeout(() => fallback(tab, until), soon - now + 1000) // another frees first: on there then
-    return void stays(`${open.length > 1 ? 'every other account is' : `${name(open[0])} is`} at its limit too${soon < until ? ` (${open.length > 1 ? 'the first' : 'it'} frees at ${hhmm(soon)})` : ''}`)
-  }
-  try {
-    tabAccount({ tab: tab.id, account: next })
-  } catch (e) {
-    return void stays(`the switch to ${name(next)} failed (${(e as Error).message})`)
-  }
-  rtOf(tab.id).limit = undefined
-  rtOf(tab.id).last = `At its plan limit on ${name(here)}: it goes on on ${name(next)}.`
-  wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; goes on on ${name(next)}`)
-  const s = sessions.get(tab.id)
-  if (s) whenPrompt(s, () => (typeInto(s, 'continue'), (rtOf(tab.id).status = 'running'), changed()))
-  changed()
-  return next
-}
-
-export const RESUME_AFTER = 60_000
-
-export function watchLimits(now = Date.now()) {
-  for (const [id, r] of rt) {
-    if (!r.limit || now < r.limit + RESUME_AFTER) continue
-    r.limit = undefined
-    const s = sessions.get(id)
-    if (s && !s.exited && r.status === 'idle' && !/continuing automatically/i.test(s.screenText(8))) {
-      typeInto(s, 'continue')
-      r.status = 'running'
-    }
-    changed()
-  }
 }
 
 // ---------- turns that end without a hook, shells' commands, who calls
@@ -4810,7 +4184,7 @@ export function sweepRunning(now = Date.now()) {
 // tab's view has hookless, the likely why (hookHealth.ts), until a hook comes (hook). Every 30 s (main.ts)
 const HEARS = new Set(['claude', 'opencode', 'pi'])
 const DEAF_AFTER = 2 * 60_000
-const prompted = new WeakMap<Session, number>() // a session's first prompt: a new start asks again
+export const prompted = new WeakMap<Session, number>() // a session's first prompt: a new start asks again
 const deaf = new WeakMap<Session, HookWhy>()
 const heardIn = new WeakSet<Session>() // sessions a hook came from: per start, not per tab (a restart under a moved app hears none)
 const heard = new Map<string, number>() // each agent's last hook (Settings › Agents & profiles), this daemon's
@@ -4973,140 +4347,6 @@ export const fromAgent = (agent?: string) => (agent ? { from: { agent } } : {}) 
 export type Cause = { run?: string; hops?: number }
 export const causeRun = (c: Cause) => (c.run ? { run: c.run } : {})
 export const causeEv = (agent: string | undefined, c: Cause) => ({ ...fromAgent(agent), ...(c.hops && { hops: c.hops }) })
-// M5: the tab a local connection comes from, by its process, not its env (an agent's env -u LAKI_TAB changes nothing):
-// the socket's other end (lsof; Linux: /proc, procPeer), up its parents (ps; /proc/<pid>/stat) to a tab's own process.
-// undefined: a process of yours in no tab: one with a terminal of its own that isn't a Laki tab's (your Terminal's, an
-// editor's, an ssh session's), or one the daemon started (Laki AI's laki mcp, an extension's script). S1: one with
-// neither (a setsid and a double fork out of its tab, a launchd job, an app's MCP server) throws WHO, as one with no
-// process at all does (it closed, or the port can't be read): main.ts refuses the call, never takes it for yours. The
-// app's own window and calls carry its token instead (main.ts' appToken). ponytail: an lsof and a ps per connection
-// asked about (gates.ts' FROM and CALLER methods only); a process that gives itself a new terminal (script, expect, a
-// tmux server it starts) is asked about once in Laki's window before its calls are yours (Term, termOk: main.ts' termAsk);
-// a user per agent is the real fix
-export const WHO = "couldn't tell who's calling: try again"
-// S1: a terminal that isn't a tab's, by its tty and its session's leader (pid and start time): a new pty an agent gives
-// itself (script, expect, tmux) is another one, never the one you allowed. cmd: the leader's; chain: the caller and its parents
-export type Term = { key: string; tty: string; leader: number; cmd: string; chain: string[] }
-type Peer = { pid: number; tab?: Tab; term?: Term; own?: boolean } // term: a terminal of its own, not a tab's; own: the daemon's child
-const base = (c: string) => c.trim().split('/').pop() || '?'
-async function termOf(pid: number, tty: string, up: (p: number) => Promise<number>, proc: string): Promise<Term | undefined> {
-  const pids = [pid]
-  for (let p = await up(pid), n = 0; p > 1 && n < 6; p = await up(p), n++) pids.push(p)
-  if (proc) {
-    const s = await procSession(pid, proc)
-    if (!s) return
-    const name = async (p: number) => base(await readFile(join(proc, String(p), 'comm'), 'utf8').catch(() => '?'))
-    return { key: `${tty}:${s.leader}:${s.start}`, tty, leader: s.leader, cmd: await name(s.leader), chain: await Promise.all(pids.map(name)) }
-  }
-  // macOS's ps has no session id: the leader is the process on that tty whose state says so (s)
-  const rows = (await run('/bin/ps', ['-t', tty, '-o', 'pid=,stat=,lstart=,comm=']).catch(e => ({ stdout: String(e?.stdout ?? '') }))).stdout.split('\n').map(l => /^\s*(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\S+\s+\S+\s+\S+)\s+(.*)$/.exec(l))
-  const lead = rows.find(m => m && m[2].includes('s'))
-  if (!lead) return // its session's leader is gone: nobody's terminal any more
-  const names = psRows((await run('/bin/ps', ['-o', 'pid=,comm=', '-p', pids.join(',')]).catch(e => ({ stdout: String(e?.stdout ?? '') }))).stdout)
-  return { key: `${tty}:${lead[1]}:${lead[3].replace(/\s+/g, ' ')}`, tty, leader: Number(lead[1]), cmd: base(lead[4]), chain: pids.map(p => base(names.get(p) ?? '?')) }
-}
-// the terminals you allowed (and the one the daemon was started from), in memory: gone with the daemon, with its leader
-// (gone when it exits), what the card showed, when it was allowed and its last call (termList, Settings › Security ›
-// Terminals). An allowed one with no call for 12 hours goes too (start: the daemon's own, kept: headless has no window to ask in)
-type TermOk = { leader: number; tty: string; cmd: string; chain: string[]; at: number; lastAt: number; start?: true }
-const termsOk = new Map<string, TermOk>()
-export const TERM_IDLE = 12 * 3600_000
-const alive = (pid: number) => { try { return process.kill(pid, 0) } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM' } } // EPERM: root's login
-const termPrune = (now = Date.now()) => {
-  for (const [k, e] of termsOk) if (!alive(e.leader) || (!e.start && now - e.lastAt > TERM_IDLE)) termsOk.delete(k)
-}
-export const termOk = (t: Term) => (termPrune(), termsOk.has(t.key))
-export const termSeen = (t: Term) => void (e => e && (e.lastAt = Date.now()))(termsOk.get(t.key)) // main.ts' termAsk: its call passed
-export const termAllow = (t: Term, start?: true) => void termsOk.set(t.key, { leader: t.leader, tty: t.tty, cmd: t.cmd, chain: t.chain, at: Date.now(), lastAt: Date.now(), ...(start && { start }) })
-export const termList = () => (termPrune(), [...termsOk].map(([key, e]) => ({ key, ...e })).sort((a, b) => b.lastAt - a.lastAt))
-export function termRevoke(key: unknown) {
-  const e = typeof key === 'string' ? termsOk.get(key) : undefined
-  if (!e) throw new Error('no such terminal (it closed, or was revoked)')
-  if (e.start) throw new Error('the terminal that started Laki stays allowed until it closes')
-  termsOk.delete(key as string)
-  return { ok: true }
-}
-// the terminal the daemon itself was started from (laki daemon, --headless, the CLI's first call: LAKI_START_PID): yours
-// from the start. ponytail: whoever starts the daemon names it; an agent that can start Laki's daemon is past this gate anyway
-export async function termStart(proc = process.platform === 'linux' ? '/proc' : '') {
-  for (const pid of new Set([process.pid, Number(process.env.LAKI_START_PID) || 0])) {
-    if (pid <= 1) continue
-    const tty = (await ttys([pid], proc)).get(pid)
-    const up = proc ? (p: number) => procParent(p, proc) : async (p: number) => Number((await run('/bin/ps', ['-o', 'ppid=', '-p', String(p)]).catch(() => ({ stdout: '' }))).stdout) || 0
-    const t = tty && (await termOf(pid, tty, up, proc).catch(() => undefined))
-    if (t) termAllow(t, true)
-  }
-}
-async function peerInfo(port: number, proc = process.platform === 'linux' ? '/proc' : ''): Promise<Peer> {
-  let pid: number | undefined
-  let up: (p: number) => Promise<number>
-  if (proc) {
-    pid = await procPeer(port, daemonPort, proc)
-    up = p => procParent(p, proc)
-  } else {
-    // macOS's own, by path: a daemon with no PATH (the app's, its login shell failing) still finds them
-    const lsof = await run('/usr/sbin/lsof', ['-nP', `-iTCP@127.0.0.1:${port}`, '-sTCP:ESTABLISHED', '-Fpn']).catch(e => ({ stdout: String(e?.stdout ?? '') }))
-    let p = 0 // the process whose end is that port's (ours, the daemon's, has the other)
-    for (const l of lsof.stdout.split('\n')) if (l[0] === 'p') p = Number(l.slice(1)); else if (l.startsWith(`n127.0.0.1:${port}->`)) pid = p
-    const { stdout } = pid && pid !== process.pid ? await run('/bin/ps', ['-axo', 'pid=,ppid=']).catch(() => ({ stdout: '' })) : { stdout: '' }
-    const pp = new Map([...psRows(stdout)].map(([p, x]) => [p, Number(x)]))
-    up = async p => pp.get(p) ?? 0
-  }
-  if (!pid) throw new Error(WHO)
-  if (pid === process.pid) return { pid, own: true } // the daemon's own process: laki serve's, in it (yours)
-  const roots = new Map<number, string>()
-  for (const [id, s] of sessions) if (!s.exited) roots.set(s.pty.pid, id)
-  const tabOf = (id?: string) => state.tabs.find(t => t.id === id)
-  for (let p = pid, n = 0; p > 1 && n < 100; p = await up(p), n++) {
-    if (roots.has(p)) return { pid, tab: tabOf(roots.get(p)) }
-    if (p === process.pid) return { pid, own: true } // under the daemon, not under a tab's terminal
-  }
-  // #14: one that left its tab's tree (a double fork: launchd's then) keeps its terminal: the tab whose PTY that is. One
-  // lookup for it and every tab's own process
-  const tty = await ttys([pid, ...roots.keys()], proc)
-  const mine = tty.get(pid)
-  if (!mine) return { pid }
-  for (const [p, id] of roots) if (tty.get(p) === mine) return { pid, tab: tabOf(id) }
-  return { pid, term: await termOf(pid, mine, up, proc) }
-}
-// each process's controlling terminal, none left out when it has none: ps's tty (?? for none); Linux: /proc/<pid>/stat's tty_nr
-async function ttys(pids: number[], proc: string) {
-  if (proc) return new Map((await Promise.all(pids.map(async p => [p, await procTty(p, proc)] as const))).filter(([, t]) => t))
-  const rows = psRows((await run('/bin/ps', ['-o', 'pid=,tty=', '-p', pids.join(',')]).catch(e => ({ stdout: String(e?.stdout ?? '') }))).stdout) // ps exits 1 when one's gone
-  return new Map([...rows].filter(([, t]) => t && !/^\?+$/.test(t)))
-}
-// T13: a bound client's caller (main.ts' clientBound): its process id; throws WHO when it can't be found
-export const peerPid = async (port: number, proc = process.platform === 'linux' ? '/proc' : '') => (await peerInfo(port, proc)).pid
-// T1: a trusted client's process (main.ts' clientCalls): the tab it runs in, or none (in no tab: the client itself);
-// throws WHO only when it can't be found at all
-export const peerTab = async (port: number, proc = process.platform === 'linux' ? '/proc' : '') => (await peerInfo(port, proc)).tab
-// who a local connection is: its tab, a terminal of its own (term: asked about once, main.ts' termAsk), or neither (yours: the daemon's own)
-export async function peerWho(port: number, proc = process.platform === 'linux' ? '/proc' : ''): Promise<{ tab?: Tab; term?: Term }> {
-  const p = await peerInfo(port, proc)
-  if (p.tab || p.term || p.own) return { tab: p.tab, term: p.term }
-  throw Object.assign(new Error(WHO), { pid: p.pid }) // S1: in no tab, with no terminal of its own, not the daemon's: an agent's that left its tab, as likely as yours
-}
-// S1: the app's own process asking for its token (main.ts' appPair: a daemon the app didn't start, the CLI's or the
-// one an earlier app left running): a GUI app on this daemon's own binary that LaunchServices knows has finished
-// launching (Electron run as node, open --env ELECTRON_RUN_AS_NODE=1 too, never signals it), in no tab; this daemon on
-// the helper inside the bundle: the outer app's binary (helper.ts appBinOk). Linux: its
-// binary, and no ELECTRON_RUN_AS_NODE in the environment it started with. ponytail: a native addon loaded into Electron
-// run as node could signal it too; the app's binary without the runAsNode fuse (SECURITY.md) is the real fix
-export async function appPeer(port: number, proc = process.platform === 'linux' ? '/proc' : ''): Promise<boolean> {
-  if (!process.versions.electron) return false // a daemon on plain node: the app (Electron) is never on its binary, any node script is (Linux)
-  const p = await peerInfo(port, proc).catch(() => undefined)
-  if (!p || p.tab || p.own) return false
-  const bin = realpathSync(process.execPath)
-  if (proc) {
-    const exe = await readlink(join(proc, String(p.pid), 'exe')).catch(() => '')
-    const env = await readFile(join(proc, String(p.pid), 'environ'), 'utf8').catch(() => 'ELECTRON_RUN_AS_NODE=')
-    return appBinOk(exe, bin) && !env.split('\0').some(l => l.startsWith('ELECTRON_RUN_AS_NODE='))
-  }
-  const asn = (await run('/usr/bin/lsappinfo', ['find', `pid=${p.pid}`]).catch(() => ({ stdout: '' }))).stdout.trim()
-  if (!asn) return false
-  const at = lsAppExe((await run('/usr/bin/lsappinfo', ['info', '-long', asn]).catch(() => ({ stdout: '' }))).stdout, p.pid)
-  return !!at && (() => { try { return appBinOk(realpathSync(at), bin) } catch { return false } })()
-}
 let shellTicking = false // a tick waits on ps and screens: the next one doesn't start meanwhile
 export async function shellTick() {
   if (shellTicking) return
@@ -5160,97 +4400,6 @@ async function shellScan() {
   busyShells.clear()
   for (const id of now) busyShells.add(id)
   changed()
-}
-
-// ---------- layouts: each workspace's tabs as the app shows them, a split tree of sessions each (shared/layout.ts),
-// kept here so every window, the phone, the CLI and Laki AI see one arrangement
-
-// a workspace's tabs: the stored ones less ended sessions, then one per session in none
-export const layoutOf = (ws: string) => groupsOf(state.layouts?.[ws], tabsOf(ws).map(t => t.id))
-
-// a Layout from a client: its shape checked, its sessions this workspace's, its splits within 10-90%
-function layoutCheck(l: unknown, depth = 0): Layout | null {
-  if (!l || typeof l !== 'object' || depth > 20) return null
-  const x = l as Record<string, unknown>
-  if (typeof x.tab === 'string') return { tab: x.tab }
-  if (x.dir !== 'row' && x.dir !== 'col') return null
-  const a = layoutCheck(x.a, depth + 1)
-  const b = layoutCheck(x.b, depth + 1)
-  return a && b ? { dir: x.dir, a, b, at: Math.min(0.9, Math.max(0.1, Number(x.at) || 0.5)) } : null
-}
-export function layoutSet(p: { ws: string; groups: unknown }) {
-  const ws = findWs(p.ws)
-  if (!Array.isArray(p.groups)) throw new Error('groups: a list of tabs')
-  const groups = groupsOf(p.groups.map(g => layoutCheck(g)).filter((g): g is Layout => !!g), tabsOf(ws.id).map(t => t.id))
-  state.layouts = { ...state.layouts, [ws.id]: groups }
-  save()
-  changed()
-  return groups
-}
-
-// the pane a viewer is on in that workspace: the newest focused window's, else any's
-function paneOn(ws: string) {
-  const mine = (c: Conn) => (c.view?.tab && state.tabs.find(t => t.id === c.view!.tab)?.workspace === ws ? c.view.tab : undefined)
-  const cs = [...clients].reverse()
-  return cs.filter(c => c.view?.focused).map(mine).find(Boolean) ?? cs.map(mine).find(Boolean)
-}
-
-// a new tab's place: beside a pane (edge: right unless said), or with settings.splitNew beside the pane you're on;
-// else a tab of its own (beside: null)
-export function layoutPlace(t: Tab, beside?: string | null, edge: Edge = 'right') {
-  const near = beside === null ? undefined : (beside ?? (state.settings?.splitNew ? paneOn(t.workspace) : undefined))
-  if (!near || near === t.id) return
-  const groups = layoutOf(t.workspace)
-  if (!groups.some(g => paneTabs(g).includes(near))) return
-  layoutSet({ ws: t.workspace, groups: move(groups, t.id, false, { pane: near, edge: EDGES.includes(edge) ? edge : 'right' }) })
-}
-const EDGES: Edge[] = ['left', 'right', 'top', 'bottom']
-
-// Laki AI's and the CLI's: move a pane beside another (a split), or to a tab of its own
-export function layoutMove(p: { tab: string; beside?: string; edge?: Edge }) {
-  const t = findTab(p.tab)
-  const groups = layoutOf(t.workspace)
-  if (!p.beside) return layoutSet({ ws: t.workspace, groups: move(groups, t.id, false, 'bar') })
-  const b = findTab(p.beside)
-  if (b.workspace !== t.workspace) throw new Error(`${b.name} is in another workspace`)
-  if (b.id === t.id) throw new Error('beside itself?')
-  return layoutSet({ ws: t.workspace, groups: move(groups, t.id, false, { pane: b.id, edge: p.edge && EDGES.includes(p.edge) ? p.edge : 'right' }) })
-}
-
-// the app's windows select a tab (Laki AI's "show me"): every window on the socket (the phone's too)
-export function tabFocus(p: { tab: string }) {
-  const t = findTab(p.tab)
-  broadcast({ ev: 'focus', tab: t.id })
-  return { ok: true }
-}
-
-// Q13: the app's window moved as the user asks Laki AI (laki_ui): a workspace or tab shown, a laki:// link opened (a
-// page, a Settings section: links select and fill in, never create or run), the tab full screen or back, a side panel
-// tab shown or the panel shut, the open page closed. Said to every window; App's 'ui' does it
-export const UI_PANELS = ['info', 'files', 'changes', 'commits', 'issue', 'canvas', 'review', 'preview', 'side', 'none'] as const
-export function uiDo(p: { do?: unknown; ws?: unknown; tab?: unknown; link?: unknown; on?: unknown; panel?: unknown }) {
-  if (p.do === 'show') {
-    const t = typeof p.tab === 'string' && p.tab ? findTab(p.tab) : undefined
-    const w = t ? findWs(t.workspace) : findWs(String(p.ws ?? ''))
-    if (w.archived) throw new Error(`${w.name || w.id} is archived: Restore brings it back`)
-    const tab = t ?? state.tabs.find(x => x.workspace === w.id && x.kind === 'agent') ?? state.tabs.find(x => x.workspace === w.id)
-    if (!tab) throw new Error(`${w.name || w.id} has no tabs`)
-    broadcast({ ev: 'ui', do: 'show', tab: tab.id })
-    return { shown: tab.id }
-  }
-  if (p.do === 'link') {
-    const link = String(p.link ?? '')
-    if (!/^laki:\/\/[\w/?=&%.#:-]{1,500}$/.test(link)) throw new Error('a laki:// link: laki://settings/voice, laki://board, laki://ws/<id>…')
-    broadcast({ ev: 'ui', do: 'link', link })
-    return { opened: link }
-  }
-  if (p.do === 'full_screen') return broadcast({ ev: 'ui', do: 'full_screen', on: p.on !== false }), { full: p.on !== false }
-  if (p.do === 'panel') {
-    if (!UI_PANELS.includes(p.panel as (typeof UI_PANELS)[number])) throw new Error(`a panel: ${UI_PANELS.join(', ')}`)
-    return broadcast({ ev: 'ui', do: 'panel', panel: p.panel }), { panel: p.panel }
-  }
-  if (p.do === 'close') return broadcast({ ev: 'ui', do: 'close' }), { closed: true }
-  throw new Error('do: show, link, full_screen, panel or close')
 }
 
 // ---------- accounts (accounts.ts): a tab moved to another, a sign-in

@@ -181,7 +181,7 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   { id } | { all }` (record and ref), `wsTrashTidy` (hourly and at start: past `settings.wsTrashDays`, `WS_TRASH_DAYS` 30;
   0: none kept, none tidied). All `AGENT_NO`; `wsTrashRm` `REMOTE_NO`. SSH hosts and codespaces aren't kept.
 - `wsArchive` `ifClean`: archives only with nothing uncommitted (the worktree goes, and that with it), else returns
-  `{ dirty }`, the count of all it'd lose, with `subs` and `ignored` when there are some. core.ts `unsaved`: status'
+  `{ dirty }`, the count of all it'd lose, with `subs` and `ignored` when there are some. worktreeOps.ts `unsaved`: status'
   lines (`--untracked-files=normal`, whatever your config says), and what `noNested`'s status doesn't count:
   - `subs`: the submodules (the worktree's index's gitlinks, checked out) with uncommitted work. `SUB_STATUS` asks
     without the submodule's own config or hooks, which an agent can write: git under a temp git dir of Laki's (only a

@@ -1,4 +1,4 @@
-// Auto fallback (core.ts fallback, settings.limitFallback): a tab at its plan limit goes on on the next account in your
+// Auto fallback (queue.ts fallback, settings.limitFallback): a tab at its plan limit goes on on the next account in your
 // order; none left, it waits for the reset. A model the installed claude is too old for (accounts.ts modelRefused):
 // kept from the API's error, said in words, out of the model list until an update.
 import assert from 'node:assert/strict'

@@ -120,7 +120,7 @@ test(`main.ts' api: ${TYPED_MIN} handlers with typed params at least`, () => {
 // params: kept to the few that must, never above this ceiling (lower it as they go; raise it only on purpose)
 // core.ts is the model and keeps growing: past CORE_MAX lines, put the new code in a topic module of its own (ship.ts,
 // archive.ts, wrapBox.ts, gitFence.ts, stateSave.ts, openIn.ts, hosts.ts…), as src/daemon/AGENTS.md lists them. Lowering it is always fine, in the same commit
-const CORE_MAX = 5454
+const CORE_MAX = 4600
 test(`core.ts: ${CORE_MAX} lines at most`, () => {
   const n = readFileSync(new URL('../src/daemon/core.ts', import.meta.url), 'utf8').split('\n').length - 1
   assert.ok(n <= CORE_MAX, `core.ts has ${n} lines, CORE_MAX ${CORE_MAX}: put the new code in a topic module of its own (src/daemon/AGENTS.md), or move some out`)
@@ -131,7 +131,7 @@ test(`core.ts: ${CORE_MAX} lines at most`, () => {
 // App*.tsx part or a hook; styles.css: a lazy page's own file). Lowering one is always fine, in the same commit
 const MAX_LINES: [string, number][] = [
   ['src/daemon/main.ts', 2600], // MAIN_MAX
-  ['src/renderer/src/Settings.tsx', 3550], // SETTINGS_MAX
+  ['src/renderer/src/Settings.tsx', 3070], // SETTINGS_MAX
   ['src/renderer/src/App.tsx', 2400], // APP_MAX
   ['src/renderer/src/styles.css', 4500], // STYLES_MAX
 ]

@@ -2174,7 +2174,7 @@ test('parseForgeUrl: GitHub PRs and issues, GitLab MRs and issues (any host, nes
   assert.deepEqual(refs.map(forgeLabel), ['PR #1 · o/r', 'MR !2 · g/r'])
 })
 
-test("sendQueues: the Reader's Send reads Queue when a follow-up would wait, as core.ts send decides", async () => {
+test("sendQueues: the Reader's Send reads Queue when a follow-up would wait, as queue.ts send decides", async () => {
   const { sendQueues } = await import('../src/shared/types.ts')
   const t = { kind: 'agent' as const, status: 'running' as const }
   assert.equal(sendQueues({ ...t, steers: true }), false, 'claude or codex mid-turn: into the turn')

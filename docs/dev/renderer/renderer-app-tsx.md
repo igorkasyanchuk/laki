@@ -341,5 +341,5 @@ counted) slides the rail out over the page on pointer enter or keyboard focus, b
 its pin (`.rail-auto-pin`) sets the setting back. The rail's right click has *Hide the rail* / *Keep the rail docked*.
 
 The Reader's Send reads *Queue* (a clock, *Goes after this turn*) when `types.ts sendQueues` says a send would wait, as
-core.ts `send` decides: an agent tab not idle, at a limit, with a queue or asleep, unless it's running, `steers`
+queue.ts `send` decides: an agent tab not idle, at a limit, with a queue or asleep, unless it's running, `steers`
 (the view's, API 275: claude and codex take a follow-up mid-turn) and nothing else holds it.

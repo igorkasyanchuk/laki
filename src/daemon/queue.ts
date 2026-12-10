@@ -1,0 +1,384 @@
+// Typing into agents, send and its modes, the queue, Quiet, and a usage limit's continue after the reset, out of core.ts (test/docs.test.ts
+// CORE_MAX); core re-exports what other modules import from it. In core's cycle: nothing here reads another module's
+// binding as it loads (test/load-order.test.ts).
+import { join } from 'node:path'
+import type { DigestRow, State, Tab, Workspace } from '../shared/types.ts'
+import { agentVars, fillVars, isAccountAgent } from '../shared/types.ts'
+import { now as clock } from '../shared/clock.ts'
+import { shellKind, shellWord } from '../shared/shells.ts'
+import type { Session } from './session.ts'
+import { HOOKED, changed, checkHooks, findWs, input, log, prOf, presetOf, prompted, prs, q, resolveTarget, rt, rtOf, sessions, shell, state, tabAccount, titleFrom, tracked, whenPrompt, wsLog } from './core.ts'
+import { accountFor, accountIds, accounts } from './accounts.ts'
+import { asleep, wake } from './resources.ts'
+import { capOver } from './cap.ts'
+import { dir } from './dir.ts'
+import { hhmm } from './schedule.ts'
+import { hostUp, toHost } from './hosts.ts'
+import { limitReset } from './limits.ts'
+import { memoryFirst } from './agentCmd.ts'
+import { save } from './stateSave.ts'
+import { widgetEvent } from './widgets.ts'
+// ---------- typing into agents, queue
+
+// typeInto pastes text and presses Enter (enter: false leaves it in the prompt). One message at a time per tab: a
+// queued delivery and a send at the same moment must not interleave their text and Enters.
+const typing = new WeakMap<Session, Promise<void>>()
+// no escapes (a \x1b[201~ in it would end the paste and type the rest as keys), nor other controls (a CI log's
+// ⌃C or ⌃D would be keys to the agent): only tab and newline stay
+export const noKeys = (t: string) => t.replace(/\x1b(\[[0-?]*[ -/]*[@-~])?/g, '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
+const noPaste = new WeakSet<Session>()
+export function typeInto(s: Session, text: string | Promise<string>, enter = true) {
+  const next = (typing.get(s) ?? Promise.resolve()).then(async () => {
+    const t = noKeys(await text)
+    // several lines left at a prompt (the Reader's Run): a shell that just started turns bracketed paste on with its
+    // first prompt, so they wait for it (2 s at most), else they'd land as one line
+    // (once per terminal: one that never turned it on, bash 3.2 or sh, isn't waited for again)
+    if (!enter && /[\r\n]/.test(t) && !noPaste.has(s)) {
+      for (let i = 0; i < 40 && !s.term.modes.bracketedPasteMode && !s.exited; i++) await new Promise(r => setTimeout(r, 50))
+      if (!s.term.modes.bracketedPasteMode) noPaste.add(s)
+    }
+    await new Promise<void>(done => {
+      s.write(s.term.modes.bracketedPasteMode ? `\x1b[200~${t}\x1b[201~` : enter ? t : t.replace(/[\r\n]+/g, ' '))
+      if (!enter) return done()
+      setTimeout(() => {
+        s.write('\r') // as a separate key, so it isn't part of the paste
+        if (!prompted.has(s)) prompted.set(s, Date.now())
+        setTimeout(done, 50)
+      }, 150)
+    })
+  })
+  typing.set(s, next)
+  return next
+}
+
+// what's typed into a tab: on an SSH host, with the images and files it names copied there (toHost); never fails
+// the agent variables ({{branch}}…, shared/types.ts AGENT_VARS) in a text going to a tab: an action's, a template's,
+// a scheduled prompt's (vars), never a message as typed
+// a workspace's agent variables (no tab's): varsIn's, and a scope workspace extension's env and {{workspace.…}}
+export const wsVars = (ws: Workspace, tab?: Tab) => agentVars(ws, { project: state.projects.find(p => p.id === ws.project)?.name, pr: prOf(ws.id)?.url ?? ws.prUrl, tab })
+export function varsIn(tab: Tab, text: string) {
+  const ws = state.workspaces.find(w => w.id === tab.workspace)
+  if (!ws || !text.includes('{{')) return text
+  const vars = wsVars(ws, tab)
+  // a shell runs what it's typed: a value it would read as code (a branch named a;$(…), a tab's name) goes in quoted,
+  // as the tab's own shell reads it (shared/shells.ts shellWord: POSIX, fish's or nushell's; a host's: POSIX)
+  if (tab.kind === 'shell') for (const [k, v] of Object.entries(vars)) if (v && !/^[\w@+=:,./-]+$/.test(v)) vars[k] = ws.host ? q(v) : shellWord(v, shellKind(tab.shell ?? shell))
+  return fillVars(text, vars)
+}
+
+export function textFor(tab: Tab, text: string): string | Promise<string> {
+  const host = state.workspaces.find(w => w.id === tab.workspace)?.host
+  if (!host || !['images', 'files'].some(sub => text.includes(join(dir, sub)))) return text
+  return hostUp(host).then(h => toHost(host, h, text).then(t => t ?? text), () => text)
+}
+
+// enter: false types it into the prompt for the user to finish (the preview's picked element): no turn starts
+// agent: only an agent's tab, and not typed into a question it asks (MCP's laki_send, Laki AI's: a model steered by
+// what it reads must not run a shell command or answer a permission prompt)
+// steer: the user's own follow-up from the app (Send later, Reader, a reply, a review comment): with its profile's Send into
+// the running turn it goes in now; Laki's own sends (PR fixes, workflows, laki ask, schedules) keep turn boundaries: queued
+export function send(p: { target: string; text: string; whenIdle?: boolean; enter?: boolean; agent?: boolean; vars?: boolean; steer?: boolean }) {
+  const tab = resolveTarget(p.target)
+  if (p.vars) p = { ...p, text: varsIn(tab, p.text) } // an action's: its {{branch}}… now, queued or not
+  if (p.agent && !tracked(tab)) throw new Error(`${tab.name} isn't an agent: an agent's messages go to agents only (ask the user to run it there)`)
+  if (p.agent && !p.whenIdle && rtOf(tab.id).status === 'waiting') throw new Error(`${tab.name} is asking the user something: only they answer it (or send with when_idle)`) // a trusted client's to an agent too (main.ts' agentSend sets agent)
+  if (p.enter === false && asleep.has(tab.id)) throw new Error(`${tab.name} is asleep: look at it to wake it, then send again`)
+  const woke = wake(tab.id) // running until it's up: what's sent waits for that (below)
+  const s = sessions.get(tab.id)
+  if ((!s || s.exited) && !(woke && asleep.has(tab.id))) throw new Error(`${tab.name} isn't running`) // still asleep: its workspace's Resume first (resources.ts wake), queued
+  const r = rtOf(tab.id)
+  if (p.enter === false) {
+    if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`) // the text would be keys to its question
+    return typeInto(s!, textFor(tab, p.text), false), { tab: tab.id, sent: true } // never asleep here (above)
+  }
+  if (tracked(tab) && capOver(tab.workspace)) {
+    // over its workspace's spend cap (cap.ts): it waits in the queue until you add to the cap or remove it
+    tab.queue = [...(tab.queue ?? []), p.text]
+    save()
+    changed()
+    return { tab: tab.id, queued: tab.queue.length, over: true }
+  }
+  if (p.whenIdle || woke) {
+    if (!tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
+    // its profile's Send into the running turn (claude, codex, on unless false: both read what's typed while they work): typed now,
+    // unless it asks something, hit a limit, is waking, or has a queue (that goes first, in order)
+    if (p.steer && r.status === 'running' && !r.limit && !woke && !tab.queue?.length && steerable(tab)) {
+      typeInto(s!, textFor(tab, p.text)) // not woke: its live session
+      changed()
+      return { tab: tab.id, sent: true, steered: true }
+    }
+    if (r.status !== 'idle' || r.limit || tab.queue?.length) {
+      if (!tab.queue?.length) delete tab.queueHeld // a new queue: not held by an old Stop all
+      tab.queue = [...(tab.queue ?? []), p.text]
+      save()
+      changed()
+      return { tab: tab.id, queued: tab.queue.length }
+    }
+  }
+  typeInto(s!, textFor(tab, noteFirst(tab, p.text))) // woken ones are running: queued above
+  promptTyped(tab, p.text)
+  if (tracked(tab)) r.status = 'running'
+  changed()
+  return { tab: tab.id, sent: true }
+}
+export const steerable = (tab: Tab) => (tab.preset === 'claude' || tab.preset === 'codex') && presetOf(tab)?.steer !== false
+// #4: laki send's modes, and the result says which happened: queue (the default: after its turn, now when it's idle),
+// steer (into the running turn where its agent reads what's typed while it works: claude's and codex's, unless its
+// profile's Send into the running turn is off; else interrupted), interrupt (the turn stopped with Esc, as queueNow's,
+// then typed, ahead of its queue). One that asks the user something, is at a limit, asleep or over its spend cap is
+// never stopped: send's own rules queue it. A terminal has no turns: now
+export const SEND_MODES = ['queue', 'steer', 'interrupt'] as const
+export async function sendMode(p: Parameters<typeof send>[0], mode: (typeof SEND_MODES)[number]) {
+  const tab = resolveTarget(p.target)
+  if (!tracked(tab)) return send(p) // its whenIdle as said (--queue, --when-idle): refused, a terminal has no turns
+  const r = rtOf(tab.id)
+  const s = sessions.get(tab.id)
+  const busy = r.status === 'running' && !r.limit && !asleep.has(tab.id) && !!s && !s.exited && !capOver(tab.workspace)
+  if (mode === 'queue' || !busy) return send({ ...p, whenIdle: true })
+  if (mode === 'steer' && steerable(tab)) return send({ ...p, whenIdle: true, steer: true }) // a queue ahead of it: queued after it, as it says
+  input(tab.id, '\x1b')
+  for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
+  // its end not seen yet (codex says none on an Esc: sweepRunning's), or it asks something now: queued, it goes as the
+  // turn's end is seen, never lost after the Esc
+  if (rtOf(tab.id).status !== 'idle') return { ...send({ ...p, whenIdle: true }), interrupted: true }
+  return { ...send({ ...p, whenIdle: false }), interrupted: true }
+}
+// agy's new chat started with no prompt: the first message Laki types carries the note (agentCmd's noteDue), once
+export function noteFirst(tab: Tab, text: string) {
+  const r = rtOf(tab.id)
+  if (!r.noteDue) return text
+  const note = r.noteDue
+  delete r.noteDue
+  return memoryFirst(note, text)
+}
+// an agent with no hooks (agy, grok) says no prompt it took: what Laki types into it stands for its UserPromptSubmit
+// (the workspace's title, A1b's goal paused by yours). ponytail: one typed in its terminal by hand isn't seen
+function promptTyped(tab: Tab, text: string) {
+  if (!tracked(tab) || HOOKED.has(tab.preset!) || tab.preset === 'acp' || rtOf(tab.id).hooked) return
+  titleFrom(tab, text)
+  checkHooks.prompt?.(tab, text)
+}
+
+export function deliver(id: string) {
+  const tab = state.tabs.find(t => t.id === id)
+  const s = sessions.get(id)
+  const r = rt.get(id)
+  if (!tab?.queue?.length || tab.queueHeld || !s || s.exited || r?.status !== 'idle' || r.limit || capOver(tab.workspace)) return false
+  const msg = tab.queue.shift()!
+  if (!tab.queue.length) delete tab.queue
+  save()
+  wsLog({ id: tab.workspace }, `to ${tab.name}: a queued message typed in${tab.queue?.length ? ` (${tab.queue.length} more waiting)` : ''}: ${msg.split('\n')[0].slice(0, 120)}`)
+  typeInto(s, textFor(tab, noteFirst(tab, msg)))
+  promptTyped(tab, msg)
+  r.status = 'running'
+  changed()
+  return true
+}
+
+// U8: Stop all agents (⌘K, the menu): each agent turn under way gets its own interrupt key (Esc, as a long turn's Stop
+// does), nothing is killed; what was queued for it stays, held (queueHeld) until its Resume queue
+export function stopAll(only?: string) {
+  const tabs = state.tabs.filter(t => t.kind === 'agent' && (!only || t.id === only) && rt.get(t.id)?.status === 'running' && sessions.get(t.id) && !sessions.get(t.id)!.exited)
+  for (const t of tabs) {
+    if (t.queue?.length) t.queueHeld = true
+    input(t.id, '\x1b')
+  }
+  if (tabs.length) save(), changed()
+  log(`stop all: ${tabs.map(t => t.id).join(', ') || 'none running'}`)
+  return { stopped: tabs.map(t => t.id) }
+}
+export function queueResume(target: string) {
+  const tab = resolveTarget(target)
+  delete tab.queueHeld
+  save()
+  changed()
+  deliver(tab.id)
+  return { tab: tab.id, queued: tab.queue?.length ?? 0 }
+}
+
+// U8: Quiet, was Do not disturb (state.dnd: until when, the PRs as it began, what ended or asked meanwhile). While on,
+// the window notifies nothing (the view's dnd: api.ts notify), no card, no sound, and no phone push goes (phone.ts), but
+// an important workspace's ask and laki alert's card; asks still show in Needs you. Yours only (gates.ts: no agent; the
+// phone may). As it ends (dndTick, or End now): one notice in Laki's window, the digest, and one notification of its
+// counts (tray.ts quietSummary), from what the daemon has; nothing when nothing happened; no model
+export const dndOn = () => (state.dnd?.until ?? 0) > Date.now()
+const prSnap = () => Object.fromEntries(state.workspaces.filter(w => !w.archived && prs.get(w.id)).map(w => [w.id, `${prs.get(w.id)!.state}:${prs.get(w.id)!.checks ?? ''}`]))
+const DND_LOG = 200
+export function dndNote(tab: Tab, kind: 'done' | 'wait', text: string) {
+  if (!dndOn() || !tracked(tab)) return
+  const line = text.split('\n').find(l => l.trim())?.trim().slice(0, 140) ?? ''
+  state.dnd!.log = [...state.dnd!.log.filter(x => x.tab !== tab.id || x.kind !== kind), { kind, tab: tab.id, text: line }].slice(-DND_LOG) // a tab's last of each
+}
+export function dndSet(o: { minutes?: unknown; until?: unknown; off?: unknown; seen?: unknown; on?: unknown }) {
+  if (o.seen) return delete state.digest, save(), changed(), { seen: true }
+  if (o.off) return dndEnd()
+  const until = o.on === true ? Date.now() + 7 * 864e5 - 60_000 : typeof o.until === 'number' ? o.until : Date.now() + Math.max(1, Math.min(24 * 60, Number(o.minutes) || Number(state.settings?.quietMinutes) || 60)) * 60_000 // none: Settings › Notifications' default // on: until it's off (laki quiet on: macOS Focus's Shortcuts automation); ponytail: a week, the most a Quiet takes
+  if (!(until > Date.now()) || until > Date.now() + 7 * 864e5) throw new Error('until when? 30 minutes, an hour, or a time in the next week')
+  state.dnd = { since: state.dnd?.since ?? Date.now(), until, ...(o.on === true && { open: true }), prs: state.dnd?.prs ?? prSnap(), log: state.dnd?.log ?? [] }
+  save()
+  changed()
+  return { until, ...(o.on === true && { open: true }) }
+}
+// what happened meanwhile: the tabs that wait still (their ask's first line), the turns that ended (their answer's), the
+// PRs that moved
+export function dndDigest(d: NonNullable<State['dnd']>): DigestRow[] {
+  const wsName = (id: string) => state.workspaces.find(w => w.id === id)?.name ?? id
+  const at = (id: string) => (t => t && { ws: t.workspace, tab: t.id, name: `${wsName(t.workspace)} · ${t.name}` })(state.tabs.find(t => t.id === id))
+  const said = new Map(d.log.filter(x => x.kind === 'wait').map(x => [x.tab, x.text])) // its last ask's words; one that waited before it began has none
+  const waits = state.tabs.filter(t => tracked(t) && rt.get(t.id)?.status === 'waiting').map(t => ({ kind: 'wait' as const, ...at(t.id)!, text: said.get(t.id) ?? '' }))
+  const done = d.log.filter(x => x.kind === 'done').flatMap(x => (a => (a ? [{ kind: 'done' as const, ...a, text: x.text }] : []))(at(x.tab)))
+  const moved = state.workspaces.flatMap(w => {
+    const pr = prs.get(w.id)
+    const now = pr && `${pr.state}:${pr.checks ?? ''}`
+    if (!pr || w.archived || now === d.prs[w.id]) return []
+    return [{ kind: 'pr' as const, ws: w.id, name: `#${pr.number} · ${w.name ?? w.id}`, text: pr.state === 'MERGED' ? 'merged' : pr.state === 'CLOSED' ? 'closed' : pr.checks === 'pass' ? 'checks pass' : pr.checks === 'fail' ? 'checks fail' : d.prs[w.id] ? 'checks running' : 'opened' }]
+  })
+  return [...waits, ...done, ...moved]
+}
+// it ends: the digest is kept (state.digest, the view's) until you close its card in Laki's window (dndSet { seen })
+export function dndEnd() {
+  const d = state.dnd
+  if (!d) return { ended: false }
+  delete state.dnd
+  const rows = dndDigest(d)
+  if (rows.length) state.digest = { since: d.since, until: Date.now(), rows } // nothing happened: no new card or notification (an earlier one, not closed yet, stays)
+  save()
+  changed()
+  return { ended: true, lines: rows.map(r => `${r.kind === 'wait' ? 'Waits' : r.kind === 'done' ? 'Finished' : 'PR'}: ${r.name}${r.text ? `: ${r.text}` : ''}`) }
+}
+export const dndTick = () => void (state.dnd && !dndOn() && dndEnd())
+
+export function clearQueue(target: string) {
+  const tab = resolveTarget(target)
+  delete tab.queue
+  delete tab.queueHeld
+  save()
+  changed()
+}
+
+// the queue as the user left it (edited, reordered, some removed: the pane's strip); `was`, the list it started from:
+// a delivery or another edit meanwhile refuses it. Blank ones go; none left is a clear
+export function queueSet(p: { tab: string; queue: unknown; was: unknown }) {
+  const tab = resolveTarget(String(p.tab ?? ''))
+  const list = (v: unknown) => (Array.isArray(v) && v.every(x => typeof x === 'string') ? (v as string[]) : null)
+  const next = list(p.queue)
+  const was = list(p.was)
+  if (!next || !was) throw new Error('queue and was: lists of messages')
+  if (JSON.stringify(was) !== JSON.stringify(tab.queue ?? [])) throw new Error('changed since you opened it')
+  const q = next.filter(t => t.trim())
+  if (q.length && !tracked(tab)) throw new Error(`${tab.name} doesn't report when it's done (agents do): send it now`)
+  if (q.length) tab.queue = q
+  else delete tab.queue
+  save()
+  changed()
+  return { queue: q }
+}
+
+// the first queued one now: the turn under way stopped (Esc, as a workflow's timeout does), then delivered
+export async function queueNow(target: string) {
+  const tab = resolveTarget(String(target ?? ''))
+  if (!tab.queue?.length) throw new Error(`nothing is queued for ${tab.name}`)
+  const r = rtOf(tab.id)
+  if (r.status === 'waiting') throw new Error(`${tab.name} is asking you something: answer it first`) // Esc would answer it
+  if (r.limit) throw new Error(`${tab.name} is at its plan limit: it goes as that resets`)
+  // asleep, or a restart's not started yet: woken, the first one goes as it settles (sweepRunning delivers)
+  if (asleep.has(tab.id)) {
+    if (!wake(tab.id)) throw new Error(`${tab.name} can't be woken: open it`)
+    return { tab: tab.id, sent: true, queued: tab.queue.length }
+  }
+  if (sessions.get(tab.id)?.exited) throw new Error(`${tab.name} has ended: ⏎ in it starts it again, and its queue goes then`)
+  if (r.status === 'running') {
+    input(tab.id, '\x1b')
+    for (let i = 0; i < 50 && rtOf(tab.id).status === 'running'; i++) await new Promise(ok => setTimeout(ok, 100))
+    if (rtOf(tab.id).status !== 'idle') throw new Error(`${tab.name} didn't stop: try again, or wait for its turn to end`)
+  }
+  if (!deliver(tab.id)) throw new Error(`${tab.name} isn't ready for it: try again in a moment`)
+  return { tab: tab.id, sent: true, queued: tab.queue?.length ?? 0 }
+}
+
+// ---------- usage limits (Claude's StopFailure, codex's screen): continue after the reset
+
+export function checkLimit(tab: Tab, text: string) {
+  const s = sessions.get(tab.id)
+  const r = rtOf(tab.id)
+  const now = new Date(clock()) // the rig's LAKI_NOW too
+  let t = limitReset(text, now)
+  // codex, grok, agy, opencode: a notice at the bottom of its screen, below the one handled already
+  if (!t && tab.preset !== 'claude' && s && (t = limitReset(s.screenText(8, r.seen), now))) r.seen = s.lineCount()
+  // a time gone by: "9am" at noon is tomorrow's, but "3pm" read at 15:00:01 has just reset
+  if (t && t <= now) t = now.getTime() - t.getTime() < 5 * 60e3 ? now : new Date(new Date(t).setDate(t.getDate() + 1)) // the next day's same time: 23 or 25 hours on a DST night
+  if (!t) return
+  // limit.hit once per limit: a turn's end clears r.limit first, and "in 2 hours" read again is the same one
+  const key = `${tab.id}:${tab.account ?? ''}` // by account: the one it fell back to may reset at the same time
+  const fresh = Math.abs((limitSent.get(key) ?? 0) - t.getTime()) > 60_000
+  if (fresh) widgetEvent('limit.hit', { agent: tab.preset, until: t.getTime() }, tab.workspace, tab)
+  limitSent.set(key, t.getTime())
+  r.limit = t.getTime()
+  if (fresh) setTimeout(() => fallback(tab, t!.getTime()), Number(process.env.LAKI_FALLBACK_MS) || 1000) // tests' shorter; after the turn's end is told (a workflow pauses on it, and goes on at the next one)
+}
+const limitSent = new Map<string, number>() // ponytail: a closed tab's stays (a number each)
+
+// Auto fallback (settings.limitFallback, Settings › Agents & profiles): a claude or codex tab at its plan limit restarts
+// on the next of its agent's accounts in your order that isn't at a limit itself or paused (limitFallbackPaused) (its
+// chat resumes there: accounts share chats) and goes on with "continue", instead of waiting for the reset. An account a
+// tab hit the limit on is skipped until that resets; with every one at its limit, it tries again as the first of them
+// resets. One that can't switch says why as its last line (the tab's, Needs you's card), the same line replaced once a
+// switch works. ponytail: an account's limit as Laki's tabs met it, not the plan limits' own numbers
+const accountAt = new Map<string, number>() // agent:account → when its limit resets
+export const fallbackPaused = (id: string) => (x => Array.isArray(x) && x.includes(id))(state.settings?.limitFallbackPaused)
+export function fallback(tab: Tab, until: number, now = Date.now()): string | undefined {
+  const agent = tab.preset
+  const r = rt.get(tab.id)
+  if (!isAccountAgent(agent) || !r?.limit || !state.tabs.includes(tab)) return // gone on already, or closed
+  const here = accountFor(tab, presetOf(tab)?.account)!
+  accountAt.set(`${agent}:${here}`, until)
+  const order = (x => (Array.isArray(x) ? x.filter((id): id is string => typeof id === 'string') : []))(state.settings?.limitFallback?.[agent])
+  if (!order.length) return // off
+  const name = (id: string) => accounts().find(a => a.id === id)?.name ?? 'Default'
+  const stays = (why: string) => {
+    rtOf(tab.id).last = `At its plan limit on ${name(here)}${r.limit! > 1 ? ` until ${hhmm(r.limit!)}` : ''}, and it doesn't switch: ${why}.`
+    wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; no switch: ${why}`), changed()
+  }
+  const w = findWs(tab.workspace)
+  if (w.host) return void stays(w.codespace !== undefined ? "a codespace doesn't switch accounts" : "a workspace on an SSH host doesn't switch accounts")
+  const ids = accountIds(agent)
+  // the ones after this one first, then from the top: a tab on the 2nd goes on on the 3rd, the 1st after the last
+  const from = order.indexOf(here)
+  const others = [...order.slice(from + 1), ...order.slice(0, Math.max(from, 0))].filter(id => id !== here && ids.includes(id))
+  const open = others.filter(id => !fallbackPaused(id))
+  const next = open.find(id => !((accountAt.get(`${agent}:${id}`) ?? 0) > now))
+  if (!next) {
+    if (!others.length) return void stays('no other account in the fallback order')
+    if (!open.length) return void stays(`the other${others.length > 1 ? 's are' : ' is'} paused`)
+    const soon = Math.min(...open.map(id => accountAt.get(`${agent}:${id}`) ?? Infinity))
+    if (soon < until) setTimeout(() => fallback(tab, until), soon - now + 1000) // another frees first: on there then
+    return void stays(`${open.length > 1 ? 'every other account is' : `${name(open[0])} is`} at its limit too${soon < until ? ` (${open.length > 1 ? 'the first' : 'it'} frees at ${hhmm(soon)})` : ''}`)
+  }
+  try {
+    tabAccount({ tab: tab.id, account: next })
+  } catch (e) {
+    return void stays(`the switch to ${name(next)} failed (${(e as Error).message})`)
+  }
+  rtOf(tab.id).limit = undefined
+  rtOf(tab.id).last = `At its plan limit on ${name(here)}: it goes on on ${name(next)}.`
+  wsLog({ id: tab.workspace }, `${tab.name}: at its plan limit on ${name(here)}; goes on on ${name(next)}`)
+  const s = sessions.get(tab.id)
+  if (s) whenPrompt(s, () => (typeInto(s, 'continue'), (rtOf(tab.id).status = 'running'), changed()))
+  changed()
+  return next
+}
+
+export const RESUME_AFTER = 60_000
+
+export function watchLimits(now = Date.now()) {
+  for (const [id, r] of rt) {
+    if (!r.limit || now < r.limit + RESUME_AFTER) continue
+    r.limit = undefined
+    const s = sessions.get(id)
+    if (s && !s.exited && r.status === 'idle' && !/continuing automatically/i.test(s.screenText(8))) {
+      typeInto(s, 'continue')
+      r.status = 'running'
+    }
+    changed()
+  }
+}
