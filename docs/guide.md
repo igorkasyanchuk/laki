@@ -2765,10 +2765,12 @@ only the ones ticked), 50 a day, at most 3 hand-offs in a chain; such a message 
 
 **At your word.** Each message says whose it is: yours, or Laki's, a routine's, another bot's, a workspace's,
 Telegram's below Control. On your own message it merges a PR (green; failing or running checks: a card), ships, or
-archives (with Restore) at once. From a routine, a check-in or its own follow-up it does them on its own too, unless
-you turn off *Without asking* (Settings › General): then it asks with one card, and does it at your Yes. Another bot's
-ask, a failing PR and a delete always wait for your Yes. Your words to an agent go
-verbatim, once, marked as yours. It asks one question at a time; a typed yes or no answers it.
+archives (with Restore) at once, and from a routine, a check-in or its own follow-up too. The rest (another bot's ask,
+a failing PR, a routine, a delete) it asks about with one card, and does at your Yes; one question at a time, a typed
+yes or no answers it. *Never ask me* (Settings › General, or "never ask me" in its chat) stops the asking: it decides
+by its instructions and memory, does what a card would have asked as its turn ends and says what it chose; a delete,
+a failing PR's merge and your words passed to an agent it leaves to you, and a secret is still yours to type. Your
+words to an agent go verbatim, once, marked as yours.
 
 **Permissions.** Settings › Permissions: *Laki only* (Laki's tools, no shell), *Ask me* (its CLI's own tools too, each
 new kind of action asked once: *Allow once*, *Always for this bot*, *Deny*) or *Full* (type FULL to turn it on). At Ask
@@ -2792,7 +2794,7 @@ off them isn't followed), with each value scrubbed from the answer. A secret typ
 *Save to vault…* takes it there; from Telegram, add it in the app. Deleting the bot deletes its vault.
 
 `laki bot ls`, `bot new`, `bot set`, `bot ask <name> "<task>"`, `bot tasks|routines|artifacts|workspaces|vault <name>`,
-`bot on|off|rm`; its level, folders, sites, vault and Without asking are set in the app.
+`bot on|off|rm`; its level, folders, sites, vault and Never ask me are set in the app.
 
 ### Notes
 

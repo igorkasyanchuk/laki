@@ -1337,7 +1337,7 @@ export type Bot = { id: string; name: string; icon?: string; color?: string; abo
   group?: string // the list's group (Grouped)
   pinned?: number // Pinned, above the groups: when, their order
   railPin?: number // on the rail, with pinned workspaces, specs and brainstorms (RAIL_PINS in all): when, their order
-  allow?: BotAllow[] // Without asking: what it does on its own word too (a routine, a green PR); unset: all of BOT_ALLOW (botAllowed), []: none; delete never
+  never?: true // Never ask: no cards and no questions, it decides by its instructions and memory (ai.ts neverAsks); unset, it ships, merges a green PR and archives on its own and asks for the rest
   wakes?: BotWakeAt[] // its check-ins (laki_bot_wake), BOT_WAKES at most
   tasks?: BotTask[] // its own task list (laki_bot_tasks), BOT_TASKS at most
   folders?: BotFolder[] // folders it may read (write: Read & write), BOT_FOLDERS at most
@@ -1349,9 +1349,6 @@ export type Bot = { id: string; name: string; icon?: string; color?: string; abo
   vault?: { name: string; note?: string; sites: string[]; at: number }[] // its secrets' names (botVault.ts): never a value
   capToday?: { day: string; add?: number; told?: true; over?: number } // its Spend a day today (cap.ts botTick): raised by add, the 80% notice told, over since
 }
-export const BOT_ALLOW = ['ship', 'merge', 'archive'] as const
-export type BotAllow = (typeof BOT_ALLOW)[number]
-export const botAllowed = (b?: { allow?: BotAllow[] }): readonly BotAllow[] => b?.allow ?? BOT_ALLOW // free by default: the user turns it off
 export type BotWakeAt = { id: string; at: number; note: string }
 export type BotTask = { id: string; text: string; state: 'open' | 'waiting' | 'done'; ws?: string[]; at: number; doneAt?: number }
 export type BotFolder = { path: string; write?: true }
@@ -1983,7 +1980,7 @@ export type Blame = { commits: { sha: string; author: string; at: number; summar
 // tab only (a terminal's goes now). The Reader's Send reads Queue then
 export const sendQueues = (t: Pick<TabView, 'kind' | 'runs' | 'status' | 'limit' | 'queue' | 'steers' | 'asleep'>) =>
   (t.kind === 'agent' || !!t.runs) && (t.status !== 'idle' || !!t.limit || !!t.queue?.length || !!t.asleep) && !(t.status === 'running' && t.steers && !t.limit && !t.queue?.length && !t.asleep)
-export const API = 310
+export const API = 311
 export const REPO = 'https://github.com/igorkasyanchuk/laki' // About's and Help's links, the widget schema's raw URL
 declare const __VERSION__: string | undefined
 declare const __RELEASE__: boolean | undefined

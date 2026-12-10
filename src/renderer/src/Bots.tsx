@@ -5,7 +5,7 @@
 // and follows, botFollow; Memory: MemoryList) and ⋯ (Settings, Move to group, pins, on or off, Delete). Settings: General,
 // Runs with, Limits (botSet). New bot: a starter's About and Instructions to edit
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { type AiMsg, BOT_ALLOW, botAllowed, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
+import { type AiMsg, BOT_STARTERS, type BotView, EFFORTS, TAB_COLORS, type View, WAKE_MAX } from '../../shared/types'
 import { sendKeyName, sendTip } from '../../shared/keys'
 import { api, openExternal } from './api'
 import { BACKENDS, Message, openAsks, Tools, turns } from './Ai'
@@ -420,19 +420,16 @@ function BotSettings({ b, view, groups }: { b: BotView; view: View; groups: stri
               </div>
             </div>
             <div className="bot-field">
-              <span>Without asking</span>
+              <span>Asking you</span>
               <div className="bot-projects">
-                {/* free by default (botAllowed); off: it asks first. Some only: its chat's laki_bot_allow */}
-                <Switch className="switch-row" on={botAllowed(b).length > 0} onChange={on => void set({ allow: on ? null : [] })}>
-                  <span>
-                    {botAllowed(b).length === BOT_ALLOW.length
-                      ? 'It ships, merges and archives on its own'
-                      : botAllowed(b).length
-                        ? `On its own: ${botAllowed(b).join(', ')}; it asks first to ${BOT_ALLOW.filter(x => !botAllowed(b).includes(x)).join(', ')}`
-                        : 'It asks you first to ship, merge or archive'}
-                  </span>
+                <Switch className="switch-row" on={!!b.never} onChange={on => void set({ never: on })}>
+                  <span>Never ask me</span>
                 </Switch>
-                <span className="muted small">Even from a routine or a check-in. A failing PR, deleting and another bot's ask still wait for your Yes.</span>
+                <span className="muted small">
+                  {b.never
+                    ? 'It decides by its instructions and memory and says what it chose. A delete, a failing PR and a secret stay yours.'
+                    : 'It ships, merges a green PR and archives on its own, and asks you about the rest. "Never ask me" in its chat turns this on.'}
+                </span>
               </div>
             </div>
             {others.length > 0 && (

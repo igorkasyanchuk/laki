@@ -318,7 +318,7 @@ const api = {
     (b => (ws => (ws || botsMod.botHeard(b.id), aiAsk({ chat: botsMod.botChat(b.id), text: p?.text, images: p?.images, queue: p?.queue, ...(ws && { origin: `the agent of workspace ${(w => (w ? wsShown(w) : ws))(core.state.workspaces.find(x => x.id === ws))}` }) }, aiRpcOf(c))))(core.agentCaller(p?.from)))(botsMod.findBot(p?.id)), // its tools as yours (or the phone's), kept to its projects (call's botScope)
   botFollow: (p: In<typeof botsMod.botFollow>) => botsMod.botFollow({ id: String(p?.id ?? ''), ws: String(p?.ws ?? ''), on: p?.on === true }), // the Work tab's Stop following, Follow again
   botRemember: (p: { text?: string; bot?: string }) => botsMod.botRemember(p), // laki_bot_remember: a bot's chat's only (call() gives its bot)
-  botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Without asking, its own chat's; add only from the user's own message
+  botAllow: (p: In<typeof aiAllow>) => aiAllow(p), // laki_bot_allow: Never ask, its own chat's; on only from the user's own message
   // a bot's own tools (botWork.ts: check-ins, tasks, its workspaces, another bot, routines, folders, artifacts, laki_bot_run;
   // call() gives its bot), and the window's (a delete or move at the user's Yes, its Artifacts tab); its vault (botVault.ts)
   ...botWork.botWorkApi,

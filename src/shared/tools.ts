@@ -7,7 +7,7 @@ import { describe, type Edge, groupsOf, tabsOf } from './layout.ts'
 import { dist, norm } from './talk.ts'
 import { BRAINSTORM_OUTPUT, DIAGRAM_IN_DOC } from './plans.ts'
 import { FIND, HELP, isBasic, SECTIONS } from './settingsMap.ts'
-import { AI_ACTS, AI_ITEMS, BOT_ALLOW, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
+import { AI_ACTS, AI_ITEMS, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BrowseDid, browseSays, creatorOf, DEVICE_OPS, EFFORTS, isAgent, SECRET_WAIT, ALERT_WAIT, type Memory, MEMORY_AUTO_LEN, MEMORY_MAX, cellsOf, mergeActions, placesOf, prRef, rowsOf, templated, templatesFor, type View, WIDGET_PLACES, type WidgetView, recorded } from './types.ts'
 import { logSays, type PageLogged } from './pageLog.ts'
 import { atOrThrow, stamp } from './when.ts'
 import { WORKFLOW_FORMAT } from './workflow.ts'
@@ -489,11 +489,11 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
   },
   {
     name: 'laki_bot_allow',
-    title: 'Without asking (a bot)',
+    title: 'Never ask (a bot)',
     does: 'write',
-    description: `Only in a bot's chat: what you may do without asking (${BOT_ALLOW.join(', ')}: all of them unless the user turned some off), its Settings' Without asking. "Ask me before you merge" is rm, not a memory line. add: only from the user's own message; rm: from any turn. Delete always asks.`,
-    inputSchema: obj({ add: { type: 'string', enum: [...BOT_ALLOW] }, rm: { type: 'string', enum: [...BOT_ALLOW] } }),
-    run: a => rpc('botAllow', { add: a.add, rm: a.add === undefined ? a.rm : undefined }),
+    description: `Only in a bot's chat: its Settings' Never ask me. On: you put up no cards and ask no questions, you decide by your instructions and memory. "Never ask me", "stop asking" is never: true (only from the user's own message), not a memory line; "ask me again" is never: false (from any turn).`,
+    inputSchema: obj({ never: { type: 'boolean', description: 'true: never ask; false: ask again' } }, ['never']),
+    run: a => rpc('botAllow', { never: a.never === true }),
   },
   {
     name: 'laki_relay',
@@ -611,7 +611,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_pr_merge',
     title: "Merge a workspace's PR (Laki AI)",
     does: 'write', world: true,
-    description: "Laki AI and bots only: Laki merges a workspace's PR, as its status bar's Merge does (the project's Pull requests settings, the user's gates, the head its last scan saw). At once when the user's own message says so (or a bot's Without asking has merge); else the user gets one card. Failing checks: a merge-anyway card; running: merge when they pass. Never ask the workspace's agent to merge.",
+    description: "Laki AI and bots only: Laki merges a workspace's PR, as its status bar's Merge does (the project's Pull requests settings, the user's gates, the head its last scan saw). At once when the user's own message says so (or it's a bot's own turn: a routine, a check-in); else the user gets one card. Failing checks: a merge-anyway card; running: merge when they pass. Never ask the workspace's agent to merge.",
     inputSchema: obj({ ws: str("the workspace's id"), method: { type: 'string', enum: ['squash', 'merge', 'rebase'], description: "default: the project's last" } }, ['ws']),
     run: a => rpc('aiMerge', { ws: a.ws, method: a.method }),
   },
@@ -619,7 +619,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_ship',
     title: 'Ship a workspace (Laki AI)',
     does: 'write', world: true,
-    description: "Laki AI and bots only: Laki ships a workspace (commit, push, open its PR), as its Ship does, with its secret check and the user's gates. At once when the user's own message says so (or a bot's Without asking has ship); else one card. Held or a secret found: say it once in plain words, never retry.",
+    description: "Laki AI and bots only: Laki ships a workspace (commit, push, open its PR), as its Ship does, with its secret check and the user's gates. At once when the user's own message says so (or it's a bot's own turn: a routine, a check-in); else one card. Held or a secret found: say it once in plain words, never retry.",
     inputSchema: obj({ ws: str("the workspace's id"), message: str('the commit message (default: its name)') }, ['ws']),
     run: a => rpc('aiShip', { ws: a.ws, message: a.message }),
   },

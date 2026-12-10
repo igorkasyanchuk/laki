@@ -20,7 +20,7 @@ import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
 import { aiRpc, botOnly, groupRule, type Rpc, skillTools, SKILL, type Tool, tools, wsLose } from '../shared/tools.ts'
-import { type AskExplained, AI_CLIS, askOpen, type AiAsk, BOT_ALLOW, botAllowed, type BotAllow, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
+import { type AskExplained, AI_CLIS, askOpen, type AiAsk, AI_BACKENDS, type AiBackendRow, type Bot, docUrl, endpointOk, AGENTS, AI_ACTS, AI_ITEMS, type AiItem, AI_PERM, AI_MODEL, PERMS, aiOn, tgBackend, VOICE_MODEL, type VoiceModel, voiceFillers, voiceFix, voiceOn, voicePrice, AI_CONTEXT_MAX as CONTEXT_MAX, AI_STEPS, type AiAct, type AiBackend, type GateHeld, type AiCall, type AiCredits, type AiFrom, aiFromOf, type AiLook, type AiMsg, type AiPast, aiTotals, type StudioChat, type View, EFFORTS, type Preset, type Agent, SANDBOX, SANDBOX_NO, sandboxOff } from '../shared/types.ts'
 import { BRAINSTORM_METHOD, PLAN_CHAT_IDLE } from '../shared/plans.ts'
 import { broadcast, changed as viewChanged, cliArgv, clients, exec, findWs, git, save, memoryOf, modelCheck, onPath, presets, promptList, prs, rt, sessions, state, toolStop } from './core.ts'
 import { hidden } from './phone.ts'
@@ -381,7 +381,7 @@ export function aiMayAlert(chat?: string) {
 
 // resume: claude's session, codex's thread, by sessionKey: the next ask goes on with it. at: the last message.
 // ended: a spec's or brainstorm's chat unused PLAN_CHAT_IDLE: the next ask starts it again, empty
-type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number } // hops: the bot hand-offs this turn came through // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
+type Thread = { id: string; file: string; chat: AiMsg[]; resume: Record<string, string | undefined>; at: number; ended?: number; sum?: Sum; about?: string; allowed?: Set<string>; asked?: boolean; autoYes?: string[] /* Never ask: its cards, Yes once the turn ends */; signal?: AbortSignal /* its turn's: Stop (laki_bot_run's command ends with it) */; shots?: string[]; queue?: Queued[]; own?: boolean; said?: string; relayed?: boolean; rpc?: Rpc; hops?: number } // hops: the bot hand-offs this turn came through // own: this turn is the user's own message (said: its words; relayed: they went to an agent once, laki_send user); rpc: its caller's // about: a widget chat's brief for this ask (aboutWidget); allowed: the tools Always in this chat let its agent use
 const threads = new Map<string, Thread>()
 // what you send while it answers (aiAsk queue): the next ask as the answer ends (any end, Stop too); aiUnqueue drops one
 // first. rpc: its sender's own (your window's, a phone's with remote access's gates): it runs with it, never with the ask
@@ -691,6 +691,10 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   } finally {
     Object.assign(call, { model: r.model, in: r.in, out: r.out, ...(r.cached && { cachedIn: r.cached }), cost: r.cost, tools: r.calls, ms: Date.now() - t0 })
     busy.delete(t.id)
+    const yes = ctl.signal.aborted ? [] : (t.autoYes ?? [])
+    t.autoYes = undefined
+    // never ask: its cards' Yes, now its turn is over (not after a Stop), each past its checks before drain starts another
+    for (const id of yes) aiAnswer({ id, n: 0, chat: t.id, auto: true }, rpc).catch(() => {}) // an act's error: said in the chat by aiAnswer; answered by hand meanwhile: nothing to do
     botSpend(t.id, call.plan ? undefined : r.cost) // a bot's spend a day: a plan's asks cost no dollars
     for (const p of perms.values()) if (p.chat === t.id) p.done(-1) // its agent is gone: nothing waits on them
     try {
@@ -1732,6 +1736,7 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const ids = p.act?.kind === 'run' && Array.isArray(p.act.ids) ? [...new Set(p.act.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, 12) : [] // Q13: one command in several shells
   const act: AiAct | undefined = p.act && (AI_ACTS as readonly string[]).includes(p.act.kind) && typeof p.act.id === 'string' && p.act.id ? { kind: p.act.kind, id: p.act.id, project: typeof p.act.project === 'string' ? p.act.project : undefined, label: '', ...(ids.length > 1 && { ids }), ...(p.act.kind === 'run' && { text: String(p.act.text ?? '').slice(0, RUN_MAX) }), ...(p.act.kind === 'profile' && { text: JSON.stringify(profilesOf(p.act.text)) }), ...(p.act.kind === 'delete' && { text: loseText(p.act.text) }) } : undefined
   if (act?.kind === 'run' && !act.text?.trim()) throw new Error('what to run? the command is empty')
+  if (neverAsks(t) && (!act || act.kind === 'delete')) throw new Error(act ? NEVER_DEL : NEVER_Q)
   const none = (a: { kind: AiAct['kind']; id: string }) => new Error(`no ${a.kind === 'widget' ? 'extension' : a.kind === 'archive' ? 'workspace (not archived)' : a.kind === 'delete' ? 'workspace' : a.kind} ${a.id}${a.kind === 'memory' ? ' in that project' : ''}`)
   // several of one kind in one question (Q14): each named from Laki's own state, the same one once
   const out: string[] = []
@@ -1756,9 +1761,9 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   }
   if (act) act.label = whatOf(act) ?? '' // the thing itself, never the model's words: a Yes removes what it says
   if (act && !act.label) throw none(act)
-  // a bot's archive, the user's own message saying so (or its Without asking): done at once, Restore under it
+  // a bot's archive, on the user's own message or its own turn (no hand-off): done at once, Restore under it
   const b = botOf(t.id)
-  if (act?.kind === 'archive' && b && (t.own || botAllowed(b).includes('archive'))) return archiveNow(t, act, left())
+  if (act?.kind === 'archive' && b && mayNow(t)) return archiveNow(t, act, left())
   const on = act?.kind === 'widget' ? widgetWhat(act.id) : undefined // what it runs, in Laki's words, before the user picks
   if (on?.on) throw new Error(`${on.name} is on already`)
   if (act && on) act.hash = on.hash // its files as asked about: a Yes needs them still
@@ -1789,10 +1794,11 @@ export async function aiQuestion(p: { text?: string; options?: unknown[]; looks?
   const options = act ? (on ? ['Yes, turn it on', 'No, leave it off'] : askOptions(act)) : given.map(([o]) => o)
   if (options.length < 2) throw new Error('2 to 6 options')
   const looks = act || !given.some(([, l]) => l) ? undefined : given.map(([, l]) => l)
-  const shut = oneQuestion(t, text, options)
+  const shut = neverAsks(t) ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
   const id = randomBytes(6).toString('hex')
   t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id, options, act, ...(looks && { looks }) } })
+  if (neverAsks(t)) return (t.autoYes = [...(t.autoYes ?? []), id]), changed(t), { done: id, note: NEVER_YES }
   t.asked = true
   changed(t)
   return { asked: id, note: act ? `The user sees ${act.items ? `the ${act.items.length} listed, a box each, and ` : ''}Yes / No buttons; a Yes ${on ? 'turns it on' : act.kind === 'run' ? 'runs it, Laki does' : act.kind === 'profile' ? 'saves them, Laki does' : act.kind === 'archive' ? `archives ${act.items ? 'the ticked ones' : 'it'}, Laki does` : act.kind === 'delete' ? `deletes ${act.items ? 'the ticked ones' : 'it'}, Laki does` : `removes ${act.items ? 'the ticked ones' : 'it'}`} (you do not).${left()} End your turn now, without more words.` : 'The user sees the options as buttons. End your turn now, without more words: their pick comes as the next message.' }
@@ -1805,12 +1811,21 @@ function oneQuestion(t: Thread, text: string, options: string[]) {
   if (norm(open.text) === norm(text) && open.ask!.options.map(norm).join('|') === options.map(norm).join('|')) return { asked: open.ask!.id, note: 'already asked: end your turn now, without more words' }
   throw new Error('one question at a time: end your turn and wait for the answer')
 }
+// Never ask (a bot's Settings): no questions, its cards Yes as its turn ends (aiAsk), a delete and a failing PR's merge
+// left to the user
+const neverAsks = (t: Thread) => !!botOf(t.id)?.never
+const NEVER_Q = 'never ask is on: no questions. Decide yourself by your instructions and memory, act, and say what you chose in one line'
+const NEVER_DEL = "never ask is on, and a delete needs the user's Yes: it isn't done. Say in a line what you'd delete"
+const NEVER_YES = 'Never ask is on: no card for the user; Laki does it as soon as your turn ends. Go on, then say in one line what you did.'
 // a card Laki puts up itself (a merge, a ship, the user's words to an agent): its question and buttons, one open a chat
 function card(t: Thread, text: string, options: string[], act: AiAct) {
-  const shut = oneQuestion(t, text, options)
+  const auto = neverAsks(t) && act.kind !== 'vault' // a secret is the user's to type, never ask or not
+  if (auto && act.kind === 'relay') throw new Error("never ask is on, so no Send card: words go as the user's only from their own message. Message the agent as yourself (laki_send)")
+  const shut = auto ? undefined : oneQuestion(t, text, options)
   if (shut) return shut
   const id = randomBytes(6).toString('hex')
   t.chat.push({ role: 'ai', text, at: (t.at = Date.now()), ask: { id, options, act } })
+  if (auto) return (t.autoYes = [...(t.autoYes ?? []), id]), changed(t), { done: id, note: NEVER_YES }
   t.asked = true
   changed(t)
   return { asked: id, note: 'The user sees the card with its buttons; Laki does it on their pick. End your turn now, without more words.' }
@@ -1882,7 +1897,7 @@ async function doOne(a: AiAct, id: string, shown: string | undefined, rpc: Rpc, 
 }
 // the Yes to several: the ticked ones (only: their ids; none given: all), one after another, each one's outcome on its
 // line as it comes, then one answer saying what became of them
-async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rpc) {
+async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rpc, auto?: boolean) {
   const act = m.ask!.act!
   const items = act.items!
   const ticked = n !== 0 ? [] : Array.isArray(only) ? items.filter(i => only.includes(i.id)) : items
@@ -1890,7 +1905,7 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
   if (n === 0) m.ask!.options[0] = `Yes, ${VERB(act)} ${ticked.length}` // as picked: the ticked ones
   m.ask!.picked = m.ask!.options[n]
   for (const i of items) if (!ticked.includes(i)) i.said = 'kept'
-  say(t, 'user', n === 0 && ticked.length < items.length ? `Yes, ${VERB(act)} ${ticked.length} of ${items.length}` : m.ask!.options[n])
+  if (!auto) say(t, 'user', n === 0 && ticked.length < items.length ? `Yes, ${VERB(act)} ${ticked.length} of ${items.length}` : m.ask!.options[n])
   if (n !== 0) return say(t, 'ai', `Kept all ${items.length}.`), { kept: true }
   const done = DONE(act)
   // at work until the last one (50 may take minutes): the page's Stop ends it between two, the rest stay; no ask or new
@@ -1921,7 +1936,7 @@ async function answerMany(t: Thread, m: AiMsg, n: number, only: unknown, rpc: Rp
 }
 
 // the user's pick (the AI page's buttons): a removal is done here on Yes; any other pick goes on as the next ask
-export async function aiAnswer(p: { id: string; n: number; chat?: string; only?: string[]; context?: string }, rpc: Rpc) {
+export async function aiAnswer(p: { id: string; n: number; chat?: string; only?: string[]; context?: string; auto?: boolean /* never ask's Yes: no user line */ }, rpc: Rpc) {
   const t = thread(p.chat)
   const chat = t.chat
   const m = chat.find(m => m.ask?.id === p.id)
@@ -1947,10 +1962,10 @@ export async function aiAnswer(p: { id: string; n: number; chat?: string; only?:
     if (busy.has(t.id)) (m.ask.picked = pick), changed(t) // refused: the buttons stay, for another try
     return r
   }
-  if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc)
+  if (act.items) return answerMany(t, m, Number(p.n), p.only, rpc, p.auto)
   if (act.kind === 'vault' && Number(p.n) === 0 && !vaultSaved(act.id, act.label, m.at)) throw new Error("type it on the card in Laki's window (or the bot's Settings › Vault): only there does it go to the vault")
   m.ask.picked = pick
-  say(t, 'user', pick)
+  if (!p.auto) say(t, 'user', pick)
   const on = act.kind === 'widget'
   const NOT: Partial<Record<AiAct['kind'], string>> = { run: 'Not run.', profile: 'Not saved.', merge: 'Not merged.', automerge: 'Not merged.', ship: 'Not shipped.', relay: 'Not sent.', routine: 'Not saved.', vault: 'Not saved.' }
   if (Number(p.n) !== 0) return say(t, 'ai', on ? `Left ${act.label} off.` : (NOT[act.kind] ?? `Kept ${act.label}.`)), { kept: true }
@@ -2167,11 +2182,11 @@ async function archiveAct(a: AiAct, rpc: Rpc) {
 }
 
 // ---------- Laki merges, ships and passes the user's words on, never the workspace's agent (laki_pr_merge, laki_ship,
-// laki_send's user): at the user's own message (t.own) or a bot's Without asking, at once; else one card. prAct and ship
+// laki_send's user): at the user's own message (t.own) or a bot's own turn (no hand-off), at once; else one card (never ask: Yes as the turn ends). prAct and ship
 // keep every check of theirs (the project's Pull requests, the user's gates, the head the scan saw, a secret), on the
 // turn's own rpc (the window's, Telegram's at its level)
 const prWords = (pr: { number: number; title?: string }) => `PR #${pr.number}${pr.title ? ` “${pr.title.length > 80 ? `${pr.title.slice(0, 79)}…` : pr.title}”` : ''}`
-const mayNow = (t: Thread, what: BotAllow) => !!t.own || (!!botOf(t.id) && botAllowed(botOf(t.id)).includes(what) && !t.hops) // another bot's ask: the user's Yes still
+const mayNow = (t: Thread) => !!t.own || (!!botOf(t.id) && !t.hops) // a bot's own turn too (a routine, a check-in); another bot's ask: the user's Yes still (never ask: at once, its card's)
 // a bot's tool asks about its turn (botWork.ts): the user's own or not, the hand-offs it came through; a card of its own
 export const aiTurn = (chat: string) => (t => ({ own: !!t.own, hops: t.hops ?? 0, signal: t.signal }))(asking(chat))
 export const aiCard = (chat: string, text: string, options: string[], act: AiAct) => card(asking(chat), text, options, act)
@@ -2185,16 +2200,17 @@ export async function aiMerge(p: { ws?: string; method?: string; chat?: string }
   const a: AiAct = { kind: 'merge', id: ws.id, label: prWords(pr), ...(method && { text: method }) }
   const red = pr.checks === 'fail' || pr.checks === 'cancelled'
   if ((red || pr.checks === 'pending') && tgRpcs.has(turnRpc(t))) throw new Error(`${a.label}'s checks ${red ? 'failed' : 'are running'}: from Telegram only a green PR merges`)
+  if (red && neverAsks(t)) throw new Error(`${a.label}'s checks are failing and never ask is on: not merged. Say so in a line`)
   if (red) return card(t, `${a.label}'s checks are failing: merge anyway?`, ['Yes, merge anyway', "No, don't"], a)
   if (pr.checks === 'pending') return card(t, `${a.label}'s checks are running: merge when they pass?`, ['Yes, when they pass', "No, don't"], { ...a, kind: 'automerge' })
-  if (!mayNow(t, 'merge')) return card(t, `Merge ${a.label}${method ? ` (${method})` : ''}? ${pr.checks === 'pass' ? 'Its checks passed.' : 'It has no checks.'}`, ['Yes, merge it', "No, don't"], a)
+  if (!mayNow(t)) return card(t, `Merge ${a.label}${method ? ` (${method})` : ''}? ${pr.checks === 'pass' ? 'Its checks passed.' : 'It has no checks.'}`, ['Yes, merge it', "No, don't"], a)
   return { done: await lakiDoes(a, turnRpc(t)), note: 'Say it in one line.' }
 }
 export async function aiShip(p: { ws?: string; message?: string; chat?: string }) {
   const t = asking(p.chat)
   const ws = findWs(String(p.ws ?? ''))
   const a: AiAct = { kind: 'ship', id: ws.id, label: ws.name || ws.id, text: String(p.message ?? '').trim().slice(0, 2000) || ws.name || ws.id }
-  if (!mayNow(t, 'ship')) return card(t, `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?`, ['Yes, ship it', "No, don't"], a)
+  if (!mayNow(t)) return card(t, `Ship ${a.label} (commit, push, open its PR) as “${a.text!.split('\n')[0].slice(0, 100)}”?`, ['Yes, ship it', "No, don't"], a)
   return { done: await lakiDoes(a, turnRpc(t)), note: 'Say it in one line.' }
 }
 // the user's own words from this turn, verbatim, into an agent's prompt (user: true; the model's text never goes), once a
@@ -2219,19 +2235,15 @@ export async function aiRelay(p: { target?: string; text?: string; card?: boolea
   t.relayed = true
   return { done: await lakiDoes({ ...a, text: t.said }, turnRpc(t)), note: 'Their words went as theirs. Say it in one line.' }
 }
-// laki_bot_allow: Without asking, from the user's own message only (rm: from any turn)
-export function aiAllow(p: { bot?: string; add?: string; rm?: string }) {
+// laki_bot_allow: Never ask, turned on only from the user's own message (off: from any turn)
+export function aiAllow(p: { bot?: string; never?: boolean }) {
   const b = botOf(`bot:${p.bot ?? ''}`)
   if (!b) throw new Error("only in a bot's chat")
-  const t = asking(`bot:${b.id}`)
-  const what = String(p.add ?? p.rm ?? '') as BotAllow
-  if (!BOT_ALLOW.includes(what)) throw new Error(`what it may do without asking: ${BOT_ALLOW.join(', ')} (delete always asks)`)
-  if (p.add !== undefined && !t.own) throw new Error('only the user\'s own message can change what you may do without asking')
-  const next = p.add !== undefined ? BOT_ALLOW.filter(x => x === what || botAllowed(b).includes(x)) : botAllowed(b).filter(x => x !== what)
-  b.allow = next.length === BOT_ALLOW.length ? undefined : next
+  if (p.never === true && !asking(`bot:${b.id}`).own) throw new Error("only the user's own message can turn on never ask")
+  b.never = p.never === true || undefined
   save()
   viewChanged()
-  return { allow: botAllowed(b), note: `${p.add !== undefined ? 'Added' : 'Removed'}: its Settings › General › Without asking shows it (the user unticks it there).` }
+  return { never: !!b.never, note: `Never ask ${b.never ? 'on' : 'off'}: its Settings › General shows it (the user turns it ${b.never ? 'off' : 'on'} there).` }
 }
 async function lakiDoes(a: AiAct, rpc: Rpc): Promise<string> {
   const held = (r: unknown) => (r as { held?: GateHeld[] })?.held?.length ? new Error(`held: ${(r as { held: GateHeld[] }).held.map(h => `${h.name}: ${h.why}`).join('; ')}`) : undefined

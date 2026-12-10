@@ -166,9 +166,9 @@ later Done lines and routines' results stay in the app.
 
 **At the user's own word** (3.8, `ai.ts`): each turn's prompt says whose it is ("[This message is the user's own.]" or
 "[This is not the user's message: it is from <origin>.]": Laki, a routine, another bot, Telegram below Control). On the
-user's own turn, or with `Bot.allow` (Without asking: ship, merge, archive, all of them while unset (`botAllowed`), `[]` off; never delete) and no hand-off, `laki_pr_merge`
+user's own turn, or a bot's own (a routine, a check-in) with no hand-off, `laki_pr_merge`
 (`aiMerge`, `prAct`'s merge), `laki_ship` (`aiShip`) and a bot's archive act at once (the archive with a Restore card);
-otherwise one card (`card()`, `AI_LAKI_ACTS`), done at the Yes. From Telegram only a green PR merges. `laki_relay`
+otherwise one card (`card()`, `AI_LAKI_ACTS`), done at the Yes. `Bot.never` (Never ask me; `laki_bot_allow`, on only from the user's own message): `laki_ask` refused (`NEVER_Q`), a delete refused, a failing PR not merged, a relay card refused; every other card, and a question with an act, is pushed and kept in `t.autoYes`, then answered Yes (`aiAnswer`'s `auto`: no user line) once the turn ends, not after a Stop; a vault card still waits. From Telegram only a green PR merges. `laki_relay`
 (`aiRelay`) types the user's own words of this turn, verbatim and once, into an agent's tab; from anything else, a Send
 card. One open question a chat (`oneQuestion`): the same again draws "already asked", another is refused; the turn's
 text after a question isn't shown; a typed yes or no answers it (`typedPick`), any other message closes it as answered
@@ -191,4 +191,4 @@ but `botHttp` is refused (call()); the `vault` card's Save needs the window's `b
 
 **CLI** (`laki bot`): ls, new, set, ask (an agent's: `origin` its workspace, `botHeard` not called), tasks, routines,
 artifacts, workspaces, vault, on, off, rm; `laki plan --bot <name>` (`bot:<id>`: the user's terminal too, never an
-agent's, a client's or remote access). `botSet`'s level, folders, sites and Without asking: the window's alone (call()).
+agent's, a client's or remote access). `botSet`'s level, folders, sites and Never ask: the window's alone (call()).
