@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import { chmod, copyFile, lstat, readFile, readdir, readlink, symlink } from 'node:fs/promises'
 import { constants as fsConstants, existsSync, lstatSync, mkdirSync, readlinkSync, realpathSync, rmSync, statSync } from 'node:fs'
 import type { Project, Workspace } from '../shared/types.ts'
-import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, log, placeWs, projectConfig, slug, state, uniqueWsId, worktreeAdd, worktreeDo, worktreesOf, wsLog } from './core.ts'
+import { allocPort, branches, changed, exec, findProject, findWs, firstLine, git, log, placeWs, projectConfig, SAFE_GIT, slug, state, uniqueWsId, worktreeAdd, worktreeDo, worktreesOf, wsLog } from './core.ts'
 import { away } from './hosts.ts'
 import { copiedKeep } from './copied.ts'
 import { run } from './toolStop.ts'
@@ -112,7 +112,7 @@ const sparing = new Set<string>()
 export const spareBusy = () => sparing.size
 const onPower = () => (process.platform !== 'darwin' ? Promise.resolve(true) : run('pmset', ['-g', 'batt']).then(r => !/Battery Power/.test(r.stdout) || Number(/(\d+)%/.exec(r.stdout)?.[1] ?? 100) >= 20, () => true))
 export async function spareDrop(proj: Project) {
-  if (!proj.host && existsSync(sparePath(proj))) await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', sparePath(proj))).catch(() => rmSync(sparePath(proj), { recursive: true, force: true }))
+  if (!proj.host && existsSync(sparePath(proj))) await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'remove', '--force', sparePath(proj))).catch(() => rmSync(sparePath(proj), { recursive: true, force: true }))
 }
 export async function spareMake(proj: Project) {
   const path = sparePath(proj)
@@ -120,7 +120,7 @@ export async function spareMake(proj: Project) {
   sparing.add(proj.id)
   try {
     const head = await git(proj, 'rev-parse', 'HEAD')
-    if (existsSync(path)) return void ((await git({ path }, 'rev-parse', 'HEAD')) === head || (await git({ path }, 'checkout', '--detach', head))) // the checkout moved on: there again
+    if (existsSync(path)) return void ((await git({ path }, 'rev-parse', 'HEAD')) === head || (await git({ path }, ...SAFE_GIT, 'checkout', '--detach', head))) // the checkout moved on: there again
     if (!(await onPower())) return
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     await worktreeAdd(proj, '--detach', path, head)
@@ -137,12 +137,12 @@ export async function spareTake(proj: Project, path: string, branch: string, bas
   const spare = sparePath(proj)
   if (!state.settings?.spareWorktree || proj.host || sparing.has(proj.id) || !existsSync(spare)) return false
   try {
-    await worktreeDo(proj, () => git(proj, 'worktree', 'move', spare, path))
-    await git({ path }, 'switch', '-c', branch, ...(noTrack ? ['--no-track'] : []), base)
+    await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'move', spare, path))
+    await git({ path }, ...SAFE_GIT, 'switch', '-c', branch, ...(noTrack ? ['--no-track'] : []), base)
     return true
   } catch (e) {
     log(`spare worktree for ${proj.id} not taken: ${firstLine(e)}`)
-    await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', existsSync(path) ? path : spare)).catch(() => {})
+    await worktreeDo(proj, () => git(proj, ...SAFE_GIT, 'worktree', 'remove', '--force', existsSync(path) ? path : spare)).catch(() => {})
     return false
   }
 }

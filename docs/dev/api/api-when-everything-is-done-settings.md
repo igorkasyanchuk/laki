@@ -219,7 +219,8 @@ newest first), `keptOpen` (`dir`, `file?`, `finder?`), `keptRm` (`dir` or `all`)
   prompt given, the name `issue-<n>-<slug>`; the workspace keeps `issue`;
 - a PR (`wsNew` `pr`: a URL or number; not local, not a race): `prHead` (`gh pr view <ref> --json …`; `ghSays` turns gh's
   failures into a line: not installed, signed out, not found), then `worktree add --detach` and `gh pr checkout <url>
-  --branch <b>` in it (`b`: the head branch, a fork's `<owner>/<branch>`, likewise a PR of another remote's repo on its
+  --branch <b>` in it, its git fenced as `SAFE_GIT` is (`gitFence.ts` `safeGitEnv`: `GIT_CONFIG_COUNT`, through `env` on an
+  SSH host: no repo hook nor fsmonitor runs, a fork's PR's; so the spare worktree's checkout, move, switch and remove) (`b`: the head branch, a fork's `<owner>/<branch>`, likewise a PR of another remote's repo on its
   own branch: upstream's `feature` is `acme/feature` beside origin's; refused when a workspace or the repo has it
   checked out: "already checked out in workspace <id>", which the app offers to open). A prompt that names a PR
   (`prIn`, no `pr`: `fromPRLink`) only links it: the workspace keeps `linked` as `prUrl` and `prLinked` (`autoPR` skips it, the app shows no

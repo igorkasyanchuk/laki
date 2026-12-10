@@ -111,7 +111,7 @@ export { diskFullNow, save, saveErrNow, saveFlush, saveNow, saveStop } // state.
 export { netProxyUp, realOf, sandboxBin, WRAP_MISSING, wrapped } // the wrapper sandbox's, as other modules import them from here
 import { inRepo, memoryOf, memorySet, notesOf, notesSet } from './projectMemory.ts'
 export { REPO_MEMORY, REPO_NOTES, byTab, inRepo, memoryAdd, memoryNote, memoryOf, memoryParse, memoryParts, memoryRm, memoryRoot, memorySet, memoryText, notesOf, notesSet } from './projectMemory.ts' // a project's memory and notes (projectMemory.ts), as other modules import them from here
-import { gitGuard, gitTampered, gitWrites, SAFE_GIT, worktreeLock } from './gitFence.ts'
+import { gitGuard, gitTampered, gitWrites, SAFE_GIT, safeGitEnv, worktreeLock } from './gitFence.ts'
 export { gitGuard, gitTampered, gitWrites, SAFE_GIT } // a sandboxed agent's git folders (gitFence.ts), as other modules import them from here
 import { chatFile, keepChats, rmStorage, storageOf, storageRoot } from './storage.ts'
 import { peek } from './browse.ts'
@@ -3252,7 +3252,7 @@ async function makeWs(o: NewWs, step: (text: string) => void): Promise<Workspace
     if (pr) {
       // gh pr checkout makes the branch (from a fork too, with its remote) where the worktree is; by URL: a number
       // would be gh's default repo's
-      await exec(at, 'gh', ['pr', 'checkout', pr.url, '--branch', local!], { timeout: 120000 }).catch(async e => {
+      await (proj.host ? exec(at, 'env', [...Object.entries(safeGitEnv()).map(([k, v]) => `${k}=${v}`), 'gh', 'pr', 'checkout', pr.url, '--branch', local!], { timeout: 120000 }) : exec(at, 'gh', ['pr', 'checkout', pr.url, '--branch', local!], { timeout: 120000, env: safeGitEnv(process.env) })).catch(async e => { // its git: no repo hook (post-checkout) nor fsmonitor, a fork's too
         await worktreeDo(proj, () => git(proj, 'worktree', 'remove', '--force', path)).catch(() => {})
         throw new Error(`gh pr checkout ${pr.number}: ${ghSays(e, `PR ${pr.number}`)}`)
       })

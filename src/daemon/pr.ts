@@ -125,7 +125,7 @@ export async function branchCard(p: { ws: string; act: string }) {
   if (!w.turnBranch || w.turnBranch === w.branch) return {} // answered meanwhile, or it moved back
   if (p.act === 'keep') return (w.turnBranch = w.branch), save(), changed(), {}
   if (p.act !== 'back') throw new Error('act: keep or back')
-  await git(w, 'checkout', w.turnBranch, '--').catch(e => {
+  await git(w, ...SAFE_GIT, 'checkout', w.turnBranch, '--').catch(e => { // no repo hook (post-checkout) nor fsmonitor
     throw new Error(`git checkout ${w.turnBranch}: ${firstLine(e)}`) // uncommitted changes in the way, say
   })
   if (w.host) await hostSync(w)

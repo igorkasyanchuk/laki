@@ -9,6 +9,12 @@ import type { Workspace } from '../shared/types.ts'
 // git Laki runs as you in a repo an agent wrote to: its hooks (a repo's own .git/hooks, core.hooksPath: husky's in its tree)
 // and fsmonitor (a program core.fsmonitor names) off. Remotes and their credentials as they are (fetch, push still work)
 export const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
+// SAFE_GIT for a git another program runs (gh pr checkout's): the same two through GIT_CONFIG_COUNT (as -c, over the
+// repo's config), after any the env has already. As `K=V` words for `env` on an SSH host (exec's env is this Mac's only)
+export function safeGitEnv(env: NodeJS.ProcessEnv = {}): Record<string, string> {
+  const n = Number(env.GIT_CONFIG_COUNT) || 0
+  return { ...(env as Record<string, string>), GIT_CONFIG_COUNT: String(n + 2), [`GIT_CONFIG_KEY_${n}`]: 'core.fsmonitor', [`GIT_CONFIG_VALUE_${n}`]: 'false', [`GIT_CONFIG_KEY_${n + 1}`]: 'core.hooksPath', [`GIT_CONFIG_VALUE_${n + 1}`]: '/dev/null' }
+}
 // a worktree's own folder: what git add, commit, switch, reset and merge write (each file and its lock), its reflog and
 // refs; not a rebase's or a cherry-pick's sequence (rebase-merge, sequencer: a todo's exec lines), which asks
 // ponytail: a git op writing elsewhere there fails in the sandbox and asks: git stash and git commit <paths> (a temp index

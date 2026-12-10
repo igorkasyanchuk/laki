@@ -907,6 +907,35 @@ test('F7: dependency folders are cloned whole into a new worktree; a spare workt
 })
 
 
+// a repo's hooks (core.hooksPath, as husky's) never run as Laki makes a workspace: the spare worktree's moves and
+// switch, nor gh pr checkout's git (its env: GIT_CONFIG_COUNT), a fork's PR too
+test("no repo hook runs as a workspace is made: the spare worktree's checkout and switch, a PR's gh pr checkout", async t => {
+  const rig = await fresh(t)
+  const ran = join(rig.home, 'hook-ran')
+  const hooks = join(rig.home, 'githooks')
+  mkdirSync(hooks)
+  for (const h of ['post-checkout', 'reference-transaction']) writeFileSync(join(hooks, h), `#!/bin/sh\necho ${h} >> '${ran}'\n`, { mode: 0o755 })
+  execFileSync('git', ['config', 'core.hooksPath', hooks], { cwd: rig.repo })
+  const p = await rig.rpc('projectAdd', { path: rig.repo })
+  await rig.rpc('settingsSet', { spareWorktree: true })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'one' })
+  const spare = join(a.path, '..', '.spare')
+  await until(async () => existsSync(join(spare, '.git')) && (await rig.rpc('spareTick', { peek: true })).making === 0, 'the spare')
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', name: 'two' }) // the spare, moved and switched
+  assert.ok(!existsSync(spare) || readFileSync(join(b.path, '.git'), 'utf8').length > 0)
+  await rig.rpc('settingsSet', { spareWorktree: false })
+  await rig.rpc('spareTick')
+  await until(() => !existsSync(spare), 'the spare removed')
+  // a PR's workspace: gh pr checkout's own git, a fork's
+  mkdirSync(rig.env.FAKE_GH, { recursive: true })
+  writeFileSync(join(rig.env.FAKE_GH, 'prhead.json'), JSON.stringify({ number: 8, title: 'x', url: 'https://github.com/o/r/pull/8', headRefName: 'feat', baseRefName: 'main', isCrossRepository: true, headRepositoryOwner: { login: 'alice' } }))
+  writeFileSync(join(rig.env.FAKE_GH, 'checkout'), 'feat')
+  const pr = await rig.rpc('wsNew', { project: p.id, preset: 'none', pr: '8' })
+  assert.ok(existsSync(pr.path), 'its worktree')
+  assert.match(rig.fakeLog().map(l => JSON.stringify(l)).join('\n') + readFileSync(rig.env.FAKE_LOG, 'utf8'), /gh pr checkout https:\/\/github\.com\/o\/r\/pull\/8/)
+  assert.ok(!existsSync(ran), `no hook ran: ${existsSync(ran) ? readFileSync(ran, 'utf8') : ''}`)
+})
+
 test('R1, R2: laki rm typed in your shell tab says what goes too; a clean archive drops an older kept ref; Restore onto a branch that moved keeps its commits', async t => {
   const rig = await fresh(t)
   const p = await rig.rpc('projectAdd', { path: rig.repo })
