@@ -48,12 +48,12 @@ export function botAct(id: string, a: Omit<BotAct, 'at'>) {
   try {
     mkdirSync(dirname(f), { recursive: true, mode: 0o700 })
     appendFileSync(f, `${JSON.stringify(row)}\n`, { mode: 0o600 })
+    c.n++ // written: counted
     const lines = readFileSync(f, 'utf8').split('\n').filter(Boolean)
     if (lines.length > ACTS_MAX) writeAtomic(f, `${lines.slice(-ACTS_MAX).join('\n')}\n`) // ponytail: reads the file each act (500 lines), a count kept in memory if bots act often
   } catch (e) {
     log(`bot ${id}: its activity not written: ${(e as Error).message}`)
   }
-  c.n++
   changed()
 }
 
@@ -65,5 +65,7 @@ export function botActs(p: { id?: string; before?: number; limit?: number }) {
   const before = Number(p.before) || Infinity
   const veiled = (a: BotAct) => (ws => hidden(ws) || (!!state.settings?.recording && !!state.projects.find(x => x.id === (a.project ?? ws?.project))?.private))(state.workspaces.find(w => w.id === a.ws))
   const acts = read(b.id).filter(a => a.at < before && !veiled(a)).reverse()
-  return { acts: acts.slice(0, limit), more: acts.length > limit }
+  let n = limit
+  while (n < acts.length && acts[n].at === acts[n - 1].at) n++ // the page ends between two times: the next asks for before it
+  return { acts: acts.slice(0, n), more: acts.length > n }
 }
