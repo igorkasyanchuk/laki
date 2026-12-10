@@ -58,6 +58,8 @@ export function ModelInput({ said, value, placeholder, onSave }: { said?: AgentM
   const list = useId()
   const [v, setV] = useState(value ?? '')
   useEffect(() => setV(value ?? ''), [value])
+  // one saved before the list came (a name: Neon): its id once the list says which
+  useEffect(() => (m => void (m && value && m.id !== value.trim() && onSave(m.id)))(modelOf(said, value ?? '')), [said])
   const t = v.trim()
   const m = modelOf(said, t)
   return (

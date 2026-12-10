@@ -527,7 +527,7 @@ export type Workspace = {
   fromTab?: string // …and that agent's tab (the one that ran laki new): Created by on the worker, its asks in that tab
   suggests?: Suggestion[] // #5: tasks its agents suggested (laki suggest, daemon/suggest.ts): the open ones' cards, the answered kept to refuse again
   client?: string // T1: the trusted client (an app outside Laki: laki client) that started it, by its name then: Created by
-  botWith?: { id: string; name: string } // Bots: a bot that messaged its agent and didn't start it: told of its next turn end or question, once (bots.ts botSent)
+  botWith?: { id: string; name: string; tab?: string; skip?: number; told?: number } // Bots: a bot that messaged its agent (tab) and didn't start it: told of that tab's next turn end or question, once (bots.ts botSent: skip, the ends before its message's turn; told, its agent's laki_tell_bot)
   fromBot?: { id: string; name: string; wakes?: number; stopped?: true; unfollowed?: true } // Bots: the bot that started it (its tools' wsNew), by its name then: Created by, a click to its chat. wakes: the times its events woke the bot (bots.ts WAKE_MAX); stopped: followed no more (the limit, Stop, Done:) until your next message to it; unfollowed: you stopped following it here (the bot's Work tab), your messages don't bring it back, Follow again does
   autoArchived?: number // the merged PR it was archived for (settings.archiveMerged): once, so an Undo stays
   touchedAt?: number // settings.archiveIdle's: the last look it saw, or when it was restored (ms)

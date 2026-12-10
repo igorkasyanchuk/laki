@@ -67,8 +67,9 @@ core's hooks for the moments a workspace changes: `turnEnds` (a turn's end, a us
 check to follow (`checkHooks.will`, not a goal's tab: the goal checks it, no Done check runs): its answer is held for it, a tick later), `turnWaits` (the agent asks the user), `checkEnds` (verify.ts
 `say`: passed, failed, over to you) and `prChanges` (pr.ts `prEvents`, the extensions' pr.* events: opened, checks
 failed or passed, a review, merged, closed). Only for a workspace with `fromBot`, or `botWith` (a bot's send to a workspace
-it didn't start, `botSent` from botWork.ts `botCalled`: its next turn end, question or Done check end is told once, an
-event with `end` drops it, no `wakes` counted; the bot's prompt says not to wait on an agent, no `laki_wait` nor
+it didn't start, `botSent` from botWork.ts `botCalled`: that tab's next turn end, question or Done check end is told
+once (`event`'s end: done, ask; a failed check's working keeps it), no `wakes` counted; `skip`: the ends before its
+message's own turn, a send queued behind a running one; its agent's tells capped at 5 a task, `told`; the bot's prompt says not to wait on an agent, no `laki_wait` nor
 `laki_bot_wake` for it), its bot there and on, Bots on. An agent tells its workspace's bot itself with `laki_tell_bot`
 (`laki bot tell <text>`, `botTell`: its own tab by `from`; none works with it: refused), a line of the same queue: an event
 line (the workspace's name in quotes, a line: an agent may rename it; the project by name; the tab by its agent (`agentOf`: its title is the agent's words), what

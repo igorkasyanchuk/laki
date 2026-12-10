@@ -261,7 +261,8 @@ function acpAsk(pre?: Preset): Promise<AgentModel[]> {
 }
 // Laki AI's own ACP backends (aiAcp.ts ACP_CMD: agy, grok, opencode; a profile of one: its env) asked as an ACP profile
 // is, for Laki AI's and a bot's model fields. ponytail: agy's session/new is a conversation in its history, as above
-const acpBuiltIn = (b: AcpBackend, pre?: Preset) => acpList(`acp:${b}:${JSON.stringify(pre?.env ?? {})}`, ACP_CMD[b], ACP_LIST[b], pre?.env)
+const acpBuiltIn = (b: AcpBackend, pre?: Preset) =>
+  acpList(`acp:${b}:${JSON.stringify(pre?.env ?? {})}`, ACP_CMD[b], ACP_LIST[b], pre?.env).then(l => (l.forEach(m => m.efforts?.forEach(e => (effortsSaid.get(b) ?? effortsSaid.set(b, new Set()).get(b)!).add(e))), l)) // a bot's effort may be one of them (bots.ts)
 function acpList(key: string, cmd: string, args: string[], more?: Record<string, string>): Promise<AgentModel[]> {
   const had = modelsSeen.get(key)
   if (had && Date.now() - had.at < (had.short ? MODELS_RETRY : MODELS_KEPT)) return had.list
