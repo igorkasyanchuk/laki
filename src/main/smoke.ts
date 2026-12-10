@@ -70,6 +70,7 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
   let swiped = '' // row-swipe's tab
   let designWas: View['settings']['design'] = 'classic' // schedule-title's: the design before it
   let calWas: boolean | undefined // calendar's: the Calendar page's switch before it, put back by usage
+  let helper: { bot: string; ws: string; project: string } | undefined // bots-work's bot and workspace, for bots-acts (the view lists bots only with Laki AI on)
   const cart = () => readFileSync(join(ws.cart.path, 'src/cart.js'), 'utf8')
   const checkout = () => join(ws.co.path, 'src/checkout.js')
   const steps: [string, (() => Promise<unknown>) | null, string | (() => Promise<boolean>)][] = [
@@ -161,17 +162,18 @@ export async function uiSmoke(w: BrowserWindow, dir: string) {
     ['bots-work', async () => {
       await rpc('settingsSet', { bots: true })
       const b = await rpc<{ id: string }>('botAdd', { name: 'Helper' })
-      await rpc('wsNew', { project: (await rpc<View>('state')).projects.find(p => !p.kind)!.id, preset: 'none', name: 'bot-work', ...({ bot: b.id } as object) }) // as its tools' wsNew does (call() gives a bot's chat its bot)
+      const project = (await rpc<View>('state')).projects.find(p => !p.kind)!.id
+      const w = await rpc<{ id: string }>('wsNew', { project, preset: 'none', name: 'bot-work', ...({ bot: b.id } as object) }) // as its tools' wsNew does (call() gives a bot's chat its bot)
+      helper = { bot: b.id, ws: w.id, project }
       await link(`laki://bots/${b.id}`)()
       await waitFor(() => hasText('.bots-page .seg button', 'Workspaces 1'), 'its Workspaces tab')
       await clickText('.bots-page .seg button', 'Workspaces')
     }, async () => (await hasText('.bot-work-row', 'bot-work')) && (await hasText('.bot-work-row', 'of 20'))],
     // its Activity tab: what it did on its own (acts.jsonl, as the daemon's botActs.ts writes it), by day, the origin at the right
     ['bots-acts', async () => {
-      const v = await rpc<View>('state')
-      const [b, w] = [v.bots![0], v.workspaces.find(x => x.name === 'bot-work')!]
-      mkdirSync(join(dataDir(), 'bots', b.id), { recursive: true })
-      writeFileSync(join(dataDir(), 'bots', b.id, 'acts.jsonl'), `${JSON.stringify({ at: Date.now(), kind: 'archive', ws: w.id, project: w.project, label: 'bot-work', origin: 'routine: Tidy' })}\n`)
+      if (!helper) throw new Error('bots-work made no bot')
+      mkdirSync(join(dataDir(), 'bots', helper.bot), { recursive: true })
+      writeFileSync(join(dataDir(), 'bots', helper.bot, 'acts.jsonl'), `${JSON.stringify({ at: Date.now(), kind: 'archive', ws: helper.ws, project: helper.project, label: 'bot-work', origin: 'routine: Tidy' })}\n`)
       await clickText('.bots-page .seg button', 'Activity')
     }, async () => (await hasText('.bot-acts .bot-work-row', 'Archived bot-work')) && (await hasText('.bot-acts .bot-work-row', 'routine: Tidy'))],
     ['workflows', async () => {
