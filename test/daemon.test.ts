@@ -541,7 +541,15 @@ test("Ship's secret check: a staged key stops the ship, masked everywhere; Not a
   const s = await rig.rpc('ship', { ws: ws.id, message: 'Add pay', mode: 'commit', allowSecrets: [r.secrets[0].hash] })
   assert.ok(s.id)
   await until(async () => execFileSync('git', ['log', '-1', '--format=%s'], { cwd: ws.path, encoding: 'utf8' }).trim() === 'Add pay', 'committed')
+  // S10: for that file only: the same key in another file is still stopped, said where it was allowed
   writeFileSync(join(ws.path, 'more.ts'), `export const k = '${KEY}'\n`)
+  const more = (await rig.rpc('shipDraft', { ws: ws.id })).secrets
+  assert.deepEqual(more.map((f: any) => [f.file, f.line, f.note]), [['more.ts', 1, 'previously marked not a secret in pay.ts']])
+  assert.notEqual(more[0].hash, r.secrets[0].hash)
+  // pay.ts again (a line changed beside it): still clear
+  rmSync(join(ws.path, 'more.ts'))
+  writeFileSync(join(ws.path, 'pay.ts'), `const a = 2\nconst key = '${KEY}'\n`)
+  execFileSync('git', ['reset', '-q', '--soft', 'HEAD~1'], { cwd: ws.path, env: rig.env })
   assert.deepEqual((await rig.rpc('shipDraft', { ws: ws.id })).secrets, [])
   // the real value is in no result, log or view
   const logs = JSON.stringify(await rig.rpc('logs', { key: `ws:${ws.id}` }))

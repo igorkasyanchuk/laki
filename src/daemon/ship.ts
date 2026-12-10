@@ -233,7 +233,11 @@ async function secretsIn(ws: Workspace, from: string, to: string, ok: Set<string
   const found: SecretFound[] = []
   let file = '', lines: string[] = [], at: number[] = [], next = 0, hunk = false
   const flush = () => {
-    if (file && lines.length) for (const f of findSecrets(lines.join('\n'), ws.id)) if (!ok.has(f.hash)) found.push({ file, ...f, line: at[f.line - 1] })
+    // S10: a Not a secret holds for its file only; the same value said so elsewhere (or before S10, a hash of the value
+    // alone: its first half) still stops it, said where
+    if (file && lines.length)
+      for (const f of findSecrets(lines.join('\n'), ws.id, file))
+        if (!ok.has(f.hash)) found.push({ file, ...f, line: at[f.line - 1], ...((v => [...ok].some(h => h.startsWith(v)) && { note: `previously marked not a secret in ${(w => (w && w !== file ? w : 'this workspace'))(ws.secretAt?.[v])}` })(f.hash.slice(0, 16))) })
     lines = []
     at = []
   }
@@ -353,14 +357,19 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   // sheet's Not a secret named, remembered), never an agent's (main.ts agentNo)
   if (o.allowSecrets && agentCaller(o.from)) throw new Error("an agent can't ship past the secret check: it's the user's (ask them)")
   const allowed = o.allowSecrets === true ? undefined : new Set((o.allowSecrets ?? []).map(String))
-  const scan = allowed ? await shipSecrets(ws, tree, new Set([...(ws.secretOk ?? []), ...allowed]), parent) : { found: [], unscanned: [] }
-  const secrets = scan.found
+  const scan = allowed ? await shipSecrets(ws, tree, new Set(ws.secretOk ?? []), parent) : { found: [], unscanned: [] }
+  const secrets = scan.found.filter(f => !allowed?.has(f.hash))
   if (scan.unscanned.length) wsLog(ws, `ship: not checked for secrets (too much to read): ${scan.unscanned.slice(0, 5).join(', ')}${scan.unscanned.length > 5 ? '…' : ''}`)
   if (secrets.length) {
     wsLog(ws, `ship: stopped, ${secrets.length} possible secret${secrets.length === 1 ? '' : 's'}: ${secrets.slice(0, 5).map(f => `${f.file}:${f.line} (${f.kind})`).join(', ')}${secrets.length > 5 ? '…' : ''}`)
     return { secrets }
   }
-  if (allowed?.size) (ws.secretOk = [...new Set([...(ws.secretOk ?? []), ...allowed])].slice(-200)), save()
+  if (allowed?.size) {
+    ws.secretOk = [...new Set([...(ws.secretOk ?? []), ...allowed])].slice(-200)
+    for (const f of scan.found) if (allowed.has(f.hash)) (ws.secretAt ??= {})[f.hash.slice(0, 16)] = f.file // S10: the note's where
+    ws.secretAt = ws.secretAt && Object.fromEntries(Object.entries(ws.secretAt).slice(-200))
+    save()
+  }
   if (o.allowSecrets === true) wsLog(ws, 'ship: secret check skipped, you said ship anyway')
   // S8: hooks the branch added or changed run only at your yes (allowHooks: the sheet's Run them, laki ship
   // --allow-hooks), never an agent's or over remote access (main.ts agentNo, remoteNo)

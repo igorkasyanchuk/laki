@@ -546,8 +546,9 @@ export function daysRows(chats: Record<string, { ws: string; bot?: string; agent
 export const redact = (t: string) => SECRETS.reduce((s, [re, to]) => s.replace(re, to), t)
 // Ship's secret check (core.ts shipSecrets): each of SECRETS' shapes in the text, by its line (1-based, where it starts),
 // with its kind and itself masked (one masked whole keeps its first 4 characters: sk_l••••), and hash, salt's and its
-// sha-256 (a "Not a secret" is remembered by it). One match where two shapes overlap (PASSWORD=sk-…). Never the match
-export function findSecrets(text: string, salt = ''): Omit<SecretFound, 'file'>[] {
+// sha-256 (a "Not a secret" is remembered by it); S10: with a scope (its file), the value's half and the scope's, so one
+// said in pay.ts lets that file's alone through. One match where two shapes overlap (PASSWORD=sk-…). Never the match
+export function findSecrets(text: string, salt = '', scope?: string): Omit<SecretFound, 'file'>[] {
   const out: (Omit<SecretFound, 'file'> & { at: number })[] = []
   const took: [number, number][] = []
   for (const [re, to, kind] of SECRETS)
@@ -556,7 +557,7 @@ export function findSecrets(text: string, salt = ''): Omit<SecretFound, 'file'>[
       if (took.some(([a, b]) => at < b && end > a)) continue
       took.push([at, end])
       const masked = to === '••••' ? `${m[0].slice(0, 4)}••••` : m[0].replace(re, to)
-      out.push({ at, line: 0, kind, masked: masked.length > 80 ? `${masked.slice(0, 40)}…${masked.slice(-8)}` : masked, hash: createHash('sha256').update(`${salt}\0${m[0]}`).digest('hex').slice(0, 32) })
+      out.push({ at, line: 0, kind, masked: masked.length > 80 ? `${masked.slice(0, 40)}…${masked.slice(-8)}` : masked, hash: (h => (scope === undefined ? h(`${salt}\0${m[0]}`).slice(0, 32) : h(`${salt}\0${m[0]}`).slice(0, 16) + h(`${salt}\0${scope}\0${m[0]}`).slice(0, 16)))((x: string) => createHash('sha256').update(x).digest('hex')) })
     }
   out.sort((x, y) => x.at - y.at)
   let line = 1, i = 0

@@ -5,6 +5,7 @@ the biggest first, and end a line with `[Try it](laki://…)` to give it a Try b
 
 ## Next
 
+- Ship: Not a secret holds for that file only: the same key in another file is still stopped, saying where you allowed it
 - Ship stops when the branch changed a git hook it would run as you (.husky, a hooks folder in the repo), and runs or skips them only at your yes
 - Bots: a vault secret fills a request's headers only, unless you tick May go in the body for it (Settings › Vault, or the bot's ask card)
 - Bots: a bot's own tools answer only its own turn: never a phone's remote access, Telegram or a call that only names the bot

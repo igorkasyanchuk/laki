@@ -512,7 +512,8 @@ export type Workspace = {
   mergedAt?: number // when its PR merged (gh's mergedAt, else when the scan first saw it merged): Usage's cost per merged PR
   busy?: { from: number; to?: number } // its agents' last working stretch (core.ts worked): PR comments under your name made then are the agent's, after a restart too; never in the view (wsOut)
   prBody?: { pr: number; hash: string; files: number; lines: number } // Ship's PR as it made it: its body's hash, the diff's files and lines then (ship.ts' Update description)
-  secretOk?: string[] // Ship's secret check: the hashes of what you said is not a secret (findSecrets'), here only; never in the view (wsOut)
+  secretOk?: string[] // Ship's secret check: the hashes of what you said is not a secret (findSecrets': its value's and its file's, S10), here only; never in the view (wsOut)
+  secretAt?: Record<string, string> // S10: the file each value (its hash's first half) was said not a secret in, for the note in another file's; never in the view
   autoLand?: boolean // merge when green: Laki merges the PR (its project's last way) once all checks pass, no conflicts, not a draft, approved if it must be
   fix?: PRFix // what autoFix/autoReview/autoMerge/autoLand did already
   race?: string // one prompt fanned out to several agents: the workspaces of one race share it (Compare)
@@ -1848,7 +1849,7 @@ export type MergedBranch = { project: string; branch: string; rule: string }
 // names it for "Not a secret" (ship's allowSecrets, remembered for that workspace)
 // a key's file keychain.ts keySweep couldn't move into the Keychain: its name, its file (in the data folder), why; never its value
 export type KeyLeft = { name: string; file: string; why: string }
-export type SecretFound = { file: string; line: number; kind: string; masked: string; hash: string; commit?: string /* in a commit of the branch (short hash), not what it would commit */ }
+export type SecretFound = { file: string; line: number; kind: string; masked: string; hash: string; commit?: string /* in a commit of the branch (short hash), not what it would commit */; note?: string /* S10: the same value said not a secret in another file */ }
 // events of your own (laki widget emit): custom.<name>; "custom.*" in on: answers every one
 export const CUSTOM_EVENT = /^custom\.[a-z0-9][a-z0-9._-]{0,40}$/
 export type WidgetEvent = (typeof WIDGET_EVENTS)[number] | `custom.${string}`

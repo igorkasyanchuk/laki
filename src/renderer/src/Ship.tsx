@@ -317,7 +317,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
                   {f.file}:{f.line}
                   {f.commit && <span className="muted"> in {f.commit}</span>}
                 </span>
-                <span className="muted">{f.kind}</span>
+                <span className="muted">{f.kind}{f.note && ` (${f.note})`}</span>
                 <span className="mono">{f.masked}</span>
                 {!f.commit && (
                   <button type="button" className="link" onClick={() => setOn(s => (n => (n.delete(f.file), n))(new Set(s)))}>
