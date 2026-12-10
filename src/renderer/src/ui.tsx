@@ -1717,16 +1717,18 @@ export function Num({ value, format }: { value: number | string; format?: (v: nu
 let lit: HTMLElement | null = null
 let litRect: DOMRect | null = null
 const LIT_BASE = '.capsule, .finder, .modal.palette'
-const LIT_FROST = ".capsule, .finder, .modal.palette, html[data-look='frosted'] :is(button.primary, .board-card, .wf-node), html[data-look='frosted'].glass .app[data-dz] :is(.need, .side-panel, .rail, .sidebar)" // T19: the primary buttons, a board's cards, a workflow's blocks too // a Needs you card in the list: it, not the list
+const LIT_FROST = ".capsule, .finder, .modal.palette, html[data-look='frosted'] :is(button.primary, .board-card, .wf-node, .modal), html[data-look='frosted'].glass .app[data-dz] :is(.need, .side-panel, .rail, .sidebar)" // T19: the primary buttons, a board's cards, a workflow's blocks too // a Needs you card in the list: it, not the list
 let litAt: { x: number; y: number } | null = null
 let litFrame = 0
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const still = window.matchMedia?.('(hover: none), (prefers-reduced-motion: reduce)') // a touch screen, Reduce motion: no light follows a pointer
   const dropRect = () => (litRect = null)
   window.addEventListener('resize', dropRect, { passive: true })
   window.addEventListener('scroll', dropRect, { capture: true, passive: true })
   window.addEventListener(
     'pointermove',
     e => {
+      if (still?.matches) return void (lit?.removeAttribute('data-lit'), (lit = null))
       litAt = { x: e.clientX, y: e.clientY }
       const sel = document.documentElement.dataset.look === 'frosted' ? LIT_FROST : LIT_BASE
       const over = (e.target as Element | null)?.closest?.(sel) as HTMLElement | null

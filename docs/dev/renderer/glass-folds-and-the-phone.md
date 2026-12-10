@@ -22,6 +22,17 @@
   dialogs, capsules (not a terminal's or the status bar's, which have fills of their own) and primary buttons draw it
   as a second background on the border box under the fill's padding box. Kept with glass-full; Reduce transparency:
   the flat edge.
+  Its far corner's tints are the accent's (`oklch(from var(--accent) …)`), so a warm, green, rose or grey theme's rim
+  is its own. The pointer lights the rim alone (a 1px ring, `mask-composite: exclude`) on capsules, ⌘K, dialogs and a
+  board's cards (ui.tsx `LIT_FROST`); none on a touch screen or with Reduce motion (ui.tsx stops following the pointer,
+  `--glass-light` none), Reduce transparency, Motion: None or the window away.
+- **Two blurs** (Frosted): `--panel-blur` (the page's floats; none in glass-full, where a CSS blur over the window's
+  native one costs the compositor and flickers) and `--overlay-blur` (`blur(18px) saturate(1.45)`: menus, dialogs, ⌘K,
+  toasts and the Reader's box, kept in glass-full over a 78–84% fill, so they read as glass, not a 90% sheet). Reduce
+  transparency and Increase contrast: solid, no blur.
+- **Concentric capsules** (Frosted, the tab bar): `--cap-h` 32px, `--cap-pad` 3px, `--cap-item-h` (the one less twice
+  the other), `--cap-lift`: the tabs, the button groups, the Terminal / Reader switch and the loop rail one height on
+  one centerline, each item a pill inside a pill.
 - **Folds** (ui.tsx `Fold`): Needs you and a project's workspaces open and shut on `--spring-soft` (a grid row 0fr to
   1fr: 260 ms open, 180 ms shut), their rows kept while it shuts; between folds `display: contents`, nothing clipped. A
   Reader tool run is a `<details>`: `::details-content` with `interpolate-size`. The side panel slides out in 160 ms

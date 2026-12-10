@@ -4118,6 +4118,10 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
   :where(.rail-count, .ws-pill, .ws-plan, .lp-state, .nw-send-n, .ws-sep.tinted .ws-name) { text-box: trim-both cap alphabetic; }
   .rail-count, .ws-pill, .ws-plan, .lp-state, .nw-send-n { padding-block: calc((1lh - 1cap) / 2); }
   .ws-sep.tinted .ws-name { padding-block: calc(var(--sp-1) + (1lh - 1cap) / 2); }
+  /* a row's buttons (a dialog's, Settings'), a tab's name and the status bar's cost pill too: each keeps its height (the
+     trim given back as padding, 4px and more past a cap: room for a descender, Ї's or Й's mark, under a tab's clip) */
+  :is(.row, .row-buttons) > button { text-box: trim-both cap alphabetic; padding-block: calc(var(--sp-2) + (1lh - 1cap) / 2); }
+  :is(.tab .mid > span, .status .sb-cost) { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); }
 }
 
 /* V13: view transitions that keep the place (ui.tsx morph, rowsMorph). The root has no name: only what's named is
@@ -4167,8 +4171,8 @@ html.glass-full { --cap-bg: color-mix(in srgb, var(--panel) min(100%, calc(var(-
 /* text-wrap: balance for the short lines that are read at a glance (titles, toasts, card questions, an empty page's
    words: about four lines at most), pretty for paragraphs (no word alone on the last line). Never terminals, code,
    diffs or table cells */
-:is(.modal-title, .whats-new li > .md > p, .toast, .need-q, .empty > p, .note-empty > p, .settings-main h2, .set-head > h3) { text-wrap: balance; }
-:is(.rd-agent .md p, .rd-agent .md li, .note-page .bn-editor p, .switch-text .muted, .help-card, .set-head > p, .settings-main > h2 + p, .settings-main > .set-title + p) { text-wrap: pretty; }
+:is(.modal-title, .whats-new li > .md > p, .toast, .need-q, .empty > p, .note-empty > p, .settings-main h2, .set-head > h3, .set-title, .tip-title, .page-title-l) { text-wrap: balance; }
+:is(.rd-agent .md p, .rd-agent .md li, .note-page .bn-editor p, .switch-text .muted, .help-card, .set-head > p, .settings-main > h2 + p, .settings-main > .set-title + p, .modal p.muted, .wf-hint, .tip-rows, .board-text) { text-wrap: pretty; }
 
 /* ui.tsx Num: a number rolling to its new value, a column per position (tabular figures), each rolling digit's old and
    new in one cell, the old out and the new in on --spring; a blank (a digit coming or going) keeps its column's room
