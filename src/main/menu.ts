@@ -8,7 +8,7 @@ import { type DockAgent, dockAgents, dockMenu, handoffUrl, menuModelOk, type Nat
 import { hhmm, quietChoices, TRAY_PX, TRAY_STATES, trayBitmap, type TrayInfo, type TrayState, trayTip, trayTitle } from '../shared/tray.ts'
 import { join } from 'node:path'
 import { type KeyId, keyMap } from '../shared/keys.ts'
-import { protectFloats } from './floater.ts'
+import { fnCut, protectFloats } from './floater.ts'
 import { rpc } from '../shared/conn.ts'
 import { screenItems, screenshot } from './shots.ts'
 import { writeFileSync } from 'node:fs'
@@ -29,7 +29,7 @@ ipcMain.handle('menu-popup', (e, model: unknown, x: unknown, y: unknown) => {
           ? { type: 'separator' }
           : { label: it.label, sublabel: it.sublabel, enabled: it.enabled !== false, ...(it.sub ? { submenu: build(it.sub) } : { type: it.checked ? 'checkbox' : 'normal', checked: !!it.checked, click: () => ((picked = it.id), done(picked)) }) },
       )
-    Menu.buildFromTemplate(build(m)).popup({ window: w, x: Math.round(x), y: Math.round(y), callback: () => setTimeout(() => done(picked), 50) }) // a click comes before or after the close: whichever is first answers
+    Menu.buildFromTemplate(build(m)).once('menu-will-show', fnCut).popup({ window: w, x: Math.round(x), y: Math.round(y), callback: () => setTimeout(() => done(picked), 50) }) // a click comes before or after the close: whichever is first answers
   })
 })
 
@@ -352,5 +352,5 @@ export const appMenu = () => Menu.setApplicationMenu(
         { label: 'Get Started Again…', click: () => openLink('laki://onboard') }, // the first steps, after Don't show again too
       ],
     },
-  ]),
+  ]).on('menu-will-show', fnCut), // the menu bar opened while Fn is down: its hold ends (floater.ts fnCut)
 )

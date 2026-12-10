@@ -70,7 +70,7 @@ contextBridge.exposeInMainWorld('laki', {
   sidebarState: (shown: boolean) => ipcRenderer.send('sidebar-state', shown), // View's Hide Sidebar or Show Sidebar
   selected: (tab: string, ws: string) => ipcRenderer.send('win-sel', tab, ws), // this window's tab and workspace ('' none): main routes a notification's tab or a link to the window showing it
   newWindowOn: (on: boolean) => ipcRenderer.send('new-window-on', on), // Labs' New Window: File › New Window shown
-  onFn: (cb: (down: boolean) => void) => ipcRenderer.on('fn', (_e, down: boolean) => cb(down === true)),
+  onFn: (cb: (down: boolean | 'cut') => void) => ipcRenderer.on('fn', (_e, down: unknown) => cb(down === 'cut' ? 'cut' : down === true)),
   // the quick bar's: show and tell's picture (Laki's Microphone access, macOS dictation on), or the editor's drawing on it
   onTell: (cb: (t: object) => void) => {
     ipcRenderer.on('quick-tell', (_e, t: object) => cb(t))

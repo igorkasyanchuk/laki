@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dropText } from '../src/renderer/src/text.ts'
-import { cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
+import { followDelay, FOLLOW_IDLE, FOLLOW_IDLE_S, FOLLOW_MAX, FOLLOW_MS, cardQueue, cardRect, floatChip, flowChip, coversScreen, DONE_FOLD, dotsText, fullScreen, hasNotch, islandDisplay, lifeStep, NOTCH, NOTCH_MAX, NOTCH_MIN, notchOf, type Pin, PIN_GRACE, type PinEv, pillRect, pinStep, pinWhat, plainLines, replyOf, tookText, type Win, WING } from '../src/shared/island.ts'
 
 // a MacBook's built-in screen (a 38-point menu bar around its notch), an external one (24), one with a full-screen app
 const macbook = { bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 38, width: 1512, height: 944 }, internal: true }
@@ -182,4 +182,12 @@ test("floatChip: a card's diff and cost, either alone, none with nothing changed
   assert.equal(floatChip({ add: 0, del: 4 }, 0), '+0 −4')
   assert.equal(floatChip(undefined, 1.5), '$1.50')
   assert.equal(floatChip({ add: 0, del: 0 }, 0.001), undefined)
+})
+
+test("Follow active display's looks: each second while the pointer moves, backing off to 4 s while it's still, 15 s once the Mac is idle", () => {
+  assert.equal(followDelay(FOLLOW_MS, true, 0), FOLLOW_MS)
+  assert.deepEqual([1000, 2000, 4000].map(ms => followDelay(ms, false, 5)), [2000, 4000, FOLLOW_MAX])
+  assert.equal(followDelay(FOLLOW_MAX, true, 5), FOLLOW_MS, 'moving again: back to each second')
+  assert.equal(followDelay(FOLLOW_MS, true, FOLLOW_IDLE_S), FOLLOW_IDLE, 'idle: a look every 15 s')
+  assert.equal(followDelay(FOLLOW_IDLE, false, 2), FOLLOW_MAX, 'awake again, the pointer still')
 })

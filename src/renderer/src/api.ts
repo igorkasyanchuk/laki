@@ -85,7 +85,7 @@ type Bridge = {
   selected?(tab: string, ws: string): void // this window's selection: main's show and openLink route to the window showing it
   newWindowOn?(on: boolean): void // Labs' New Window (settings.newWindow): File › New Window shown (menu.ts)
   fnWatch?(on: boolean): void // hold Fn: main watches Fn for this page (voice.ts; Chromium drops Fn's key events on macOS)
-  onFn?(cb: (down: boolean) => void): void
+  onFn?(cb: (down: boolean | 'cut') => void): void // 'cut': a native menu opened while Fn was down
   onTell?(cb: (t: { png: string; mic?: string; dictation?: boolean; note?: string; edited?: boolean; quiet?: boolean }) => void): void // the quick bar's: show and tell's picture (and the editor's, edited)
   quickAnnotate?(png: string): void // its E: the picture in the editor first, back here
   privacyPane?(which: 'microphone' | 'screen'): void // System Settings › Privacy & Security's pane

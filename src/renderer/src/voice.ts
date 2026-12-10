@@ -266,7 +266,7 @@ async function insert(text: string, el: HTMLElement | null, may: boolean, force 
 // window's blur ends it as a keyup would. Q6: two quick taps lock it on (settings' lock unset or on; the bar: Locked),
 // the next Fn stops it and inserts; ⌥Fn opens the last transcripts. The keys' rules are talk.ts' fnStep (pure, tested).
 // Esc drops any recording, the mic button's too, or what's being written down
-// (ponytail: a keyup lost without a blur, Fn let go over a native menu, records on until the next Fn or MAX_MS). Neither Fn nor that Esc gets
+// A native menu opening while it's held (main's 'cut'), or the page hidden, ends it as a blur does. Neither Fn nor that Esc gets
 // to xterm or the app's keys: listening from the module's load, before App's own capture-phase keys, in every window
 // that has a prompt (the app, the new-workspace and AI windows)
 let fn: FnState = FN0
@@ -301,7 +301,7 @@ function fnDown() {
 // macOS: Fn from main (preload's onFn), its own key events never reach a page; elsewhere, or a build without it, keydown's
 let fnAsked: boolean | undefined
 const fnAsk = () => fnOn() !== fnAsked && bridge?.fnWatch && bridge.fnWatch((fnAsked = fnOn()))
-bridge?.onFn?.(on => (on ? fnOn() && fnDown() : fn.held && fnEv('up')))
+bridge?.onFn?.(on => (on === 'cut' ? fnLost() : on ? fnOn() && fnDown() : fn.held && fnEv('up')))
 // immediate: the app's other window listeners (Settings' Esc, popovers') come after this one, on the same target
 const eat = (e: KeyboardEvent) => (e.preventDefault(), e.stopImmediatePropagation())
 window.addEventListener('keyup', e => void (down.delete(e.code), e.key === 'Alt' && (alt = false)), true)
@@ -335,4 +335,11 @@ window.addEventListener(
   },
   true,
 )
-window.addEventListener('blur', () => (down.clear(), (alt = false), fn.held && fnEv('blur', true))) // typed, not sent: Fn wasn't let go
+// typed, not sent: Fn wasn't let go
+function fnLost() {
+  down.clear()
+  alt = false
+  if (fn.held) fnEv('blur', true)
+}
+window.addEventListener('blur', fnLost)
+document.addEventListener('visibilitychange', () => document.hidden && fnLost())

@@ -147,3 +147,13 @@ export function turnRing(started: number | undefined, usual: number | undefined,
   const left = Math.round((usual - took) / 60_000)
   return { p: Math.min(1, took / usual), long, words: long ? 'running long' : left >= 1 ? `about ${left} min left` : 'almost done' }
 }
+
+// Follow active display's next look at the pointer (floater.ts followScreen): FOLLOW_MS while it moves, twice as long
+// each time it hasn't (FOLLOW_MAX at most: a screen change after a still spell waits that long), FOLLOW_IDLE once the
+// Mac has had no key or pointer FOLLOW_IDLE_S. The app's focus, a screen come or gone, the drop shown or the Mac awake
+// again look at once; hidden, none
+export const FOLLOW_MS = 1000
+export const FOLLOW_MAX = 4000
+export const FOLLOW_IDLE = 15000
+export const FOLLOW_IDLE_S = 60
+export const followDelay = (last: number, moved: boolean, idleS: number) => (idleS >= FOLLOW_IDLE_S ? FOLLOW_IDLE : moved ? FOLLOW_MS : Math.min(FOLLOW_MAX, Math.max(FOLLOW_MS, last * 2)))

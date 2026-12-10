@@ -4,8 +4,9 @@
 // floater, card, menu, voice, talkW)
 import { AI_TO, NOTE_TO, SEL_SKIP, selectionOf, selLabel, talkDefault, type TalkFlow, talkShot, TODO_TO, withSelection } from '../shared/talk.ts'
 import { budgetText, type WorkflowItem } from '../shared/workflow.ts'
-import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, screen, session, systemPreferences, webContents } from 'electron'
+import { app, BrowserWindow, type BrowserWindowConstructorOptions, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, systemPreferences, webContents } from 'electron'
 import { BROWSER, floatTimes, local, protectedKind } from './guards.ts'
+import { followDelay, FOLLOW_MS } from '../shared/island.ts'
 import { type CardEvent, type CardLife, cardQueue, type FlowChip, cardRect, coversScreen, fullScreen, hasNotch, islandDisplay, type IslandOn, lifeStep, pillRect, type Pin, type PinEv, pinStep, type Rect, type Win } from '../shared/island.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -216,12 +217,23 @@ function snap(animate = false, len = barLen(), to?: { x: number; y: number }) {
   setBarBounds({ ...barAt, ...sized(len) }, animate)
   sendBarSide(side)
 }
-// Follow active display (floaterFollow): each second, the drop goes to the screen the pointer is on, at the same edge
-// and the same share of the way down; home (floater.json) stays where you left it. Not while you're on it, its card or
-// its menu. ponytail: a 1 s poll of the pointer (macOS tells an app no active screen)
+// Follow active display (floaterFollow): the drop goes to the screen the pointer is on, at the same edge and the same
+// share of the way down; home (floater.json) stays where you left it. Not while you're on it, its card or its menu.
+// macOS tells an app no active screen: it looks at the pointer, less often while it's still or the Mac idle
+// (followDelay), at once on the app's focus, a screen come or gone, the drop shown or the Mac awake; hidden, never
 let followT: NodeJS.Timeout | undefined
+let followMs = FOLLOW_MS
+let pointerWas = ''
+const followArm = () => floats.follow && (clearTimeout(followT), (followMs = FOLLOW_MS), (followT = setTimeout(followScreen, 50)))
 function followScreen() {
-  if (!floater?.isVisible() || !barAt || floats.at === 'notch' || dragFrom || hover || menu?.isVisible() || pinned.tab) return
+  followT = undefined
+  if (!floats.follow || !floater?.isVisible()) return // shown again: followArm
+  const p = screen.getCursorScreenPoint()
+  const at = `${p.x},${p.y}`
+  followMs = followDelay(followMs, at !== pointerWas, powerMonitor.getSystemIdleTime())
+  pointerWas = at
+  followT = setTimeout(followScreen, followMs)
+  if (!barAt || floats.at === 'notch' || dragFrom || hover || menu?.isVisible() || pinned.tab) return
   const to = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
   const from = screen.getDisplayNearestPoint(barAt)
   if (to.id === from.id) return
@@ -233,9 +245,12 @@ function followScreen() {
 // a screen gone (or, for the island, come or changed: the built-in one with the lid shut, a resolution): placed again
 app.whenReady().then(() => {
   const again = () => (floats.at === 'notch' ? floater?.isVisible() && placeFloater() : snap())
-  screen.on('display-removed', again)
-  screen.on('display-added', () => floats.at === 'notch' && again())
+  screen.on('display-removed', () => (again(), followArm()))
+  screen.on('display-added', () => (floats.at === 'notch' && again(), followArm()))
   screen.on('display-metrics-changed', () => floats.at === 'notch' && again())
+  for (const ev of ['resume', 'unlock-screen'] as const) powerMonitor.on(ev as 'resume', followArm)
+  app.on('browser-window-focus', followArm)
+  app.on('browser-window-blur', followArm)
 })
 export function placeFloater() {
   const notch = floats.at === 'notch'
@@ -252,6 +267,7 @@ export function placeFloater() {
     lastBarSide = ''
     f.webContents.on('did-finish-load', () => (floats.at === 'notch' ? islandAt() : snap(), sendFloats()))
     f.on('closed', () => floater === f && ((floater = null), (dragFrom = null), (lastBarSide = '')))
+    f.on('show', followArm)
   } else sendFloats()
   if (notch) islandAt(d)
   if (!floater.isVisible()) floater.showInactive()
@@ -296,7 +312,8 @@ ipcMain.on('floats', (e, items: unknown, colors: unknown, opts: unknown) => {
     ...(o.flow && typeof o.flow === 'object' && Number.isInteger(o.flow.n) && o.flow.n > 0 && { flow: { n: Math.min(99, o.flow.n), asks: o.flow.asks === true, tip: String(o.flow.tip ?? '').slice(0, 400) } }),
     ...(o.route && typeof o.route === 'object' && Array.isArray(o.route.projects) && { route: { projects: o.route.projects.slice(0, 200), aiWord: typeof o.route.aiWord === 'string' ? o.route.aiWord.slice(0, 40) : undefined, fixes: typeof o.route.fixes === 'string' ? o.route.fixes.slice(0, 20000) : undefined, note: o.route.note !== false, todo: o.route.todo !== false } }),
   }
-  if (!!floats.follow !== !!followT) followT = floats.follow ? setInterval(followScreen, 1000) : (clearInterval(followT), undefined)
+  if (!floats.follow) (clearTimeout(followT), (followT = undefined))
+  else if (!followT) followArm()
   if (holdWas !== !!floats.hold) fnWatch() // Q15: its watch on or off
   if (convoWas && !floats.talkConvo && talkW && !talkW.isDestroyed()) talkW.webContents.send('talk-note', { tab: '', kind: 'end', text: '', list: [] }) // Q14: Quiet, Recording mode or the switch off: an open conversation ends
   if (!floats.cards && hover?.tab !== TIP) (hover = null), card?.hide()
@@ -1032,6 +1049,10 @@ const fnWant = new Set<Electron.WebContents>()
 let fnProc: ChildProcess | null = null
 let fnFails = 0 // quick exits in a row: at 3 it waits until Laki is in front again (osascript refused, say)
 let flags = 0 // the watch's last word (1 Fn, 2 Right Option)
+let fnTo: Electron.WebContents | undefined // the page Fn's down went to
+// a native menu opening (Menu's menu-will-show) while Fn is down: its page ends the hold as a blur (typed, not sent);
+// macOS may give that menu Fn's let-go
+export const fnCut = () => void (fnTo && !fnTo.isDestroyed() && fnTo.send('fn', 'cut'), (fnTo = undefined))
 function fnWatch() {
   const on = mac && (((front || fnFocus()) && fnWant.size > 0) || !!floats.hold)
   if (!on) return void (fnProc?.kill(), (fnProc = null), holdFlag(false), front || fnFocus() || (fnFails = 0))
@@ -1053,8 +1074,9 @@ function fnWatch() {
       const n = Number(l)
       const d = n ^ flags
       flags = n
-      const to = BrowserWindow.getFocusedWindow()?.webContents
+      const to = n & 1 ? BrowserWindow.getFocusedWindow()?.webContents : fnTo && !fnTo.isDestroyed() ? fnTo : BrowserWindow.getFocusedWindow()?.webContents // its up: the page that had its down, the focus where it may (a menu, another window)
       if (d & 1 && to && fnWant.has(to)) to.send('fn', !!(n & 1))
+      if (d & 1) fnTo = n & 1 && to && fnWant.has(to) ? to : undefined
       if (d & 2) holdFlag(!!(n & 2) && !!floats.hold)
     }
   })

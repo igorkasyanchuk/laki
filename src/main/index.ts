@@ -21,7 +21,7 @@ import { AGENT_BROWSER, APP_ORIGIN, chooseWindow, linkTarget, APP_SCHEME, appFil
 import { signed, updater } from './update.ts'
 import { backTidy } from './back.ts'
 import './agentBrowser.ts' // its IPC (browse): registered as it loads
-import { guardFloat, holdKey, pin, talk, voice } from './floater.ts'
+import { fnCut, guardFloat, holdKey, pin, talk, voice } from './floater.ts'
 import { annotate, screenshot } from './shots.ts'
 import { addCard, type Card, cards, cardWin, dropCards, sendCards } from './cards.ts'
 import { appMenu, badgeClear, keysNow, quietOn, tray, trayIcon, trayMenu, trayNow } from './menu.ts'
@@ -354,7 +354,7 @@ function spellMenu(wc: Electron.WebContents) {
       { label: 'Cut', role: 'cut', enabled: p.editFlags.canCut },
       { label: 'Copy', role: 'copy', enabled: p.editFlags.canCopy },
       { label: 'Paste', role: 'paste', enabled: p.editFlags.canPaste },
-    ]).popup({ window: BrowserWindow.fromWebContents(wc) ?? undefined })
+    ]).once('menu-will-show', fnCut).popup({ window: BrowserWindow.fromWebContents(wc) ?? undefined })
   })
 }
 // Electron grants a page every permission by default: the preview (which links can take anywhere) gets none of the

@@ -141,6 +141,10 @@ test('Q6: Fn: held opens and its release inserts; two quick taps lock, the next 
   // another key while held drops it; a blur while held inserts
   assert.deepEqual(run([['down', 0], ['held', 200], ['key', 300], ['up', 400]]).out, ['open@200', 'drop@300'])
   assert.deepEqual(run([['down', 0], ['held', 200], ['blur', 300]]).out, ['open@200', 'insert@300'])
+  // a native menu opened while held (main's 'cut', a blur): the let-go it took never comes; nothing records on, and a
+  // press before the mic opened never opens it (its timer late)
+  assert.deepEqual(run([['down', 0], ['held', 200], ['blur', 300], ['held', 600], ['up', 9000]]).out, ['open@200', 'insert@300'])
+  assert.deepEqual(run([['down', 0], ['blur', 100], ['held', 200]]).out, [])
   // a locked one ended by itself (Esc, the cap): Fn after starts afresh, a tap after doesn't stop anything
   assert.deepEqual(run([['down', 0], ['up', 80], ['down', 200], ['up', 260], ['end', 3000], ['down', 4000], ['up', 4050]]).out, ['lock@260'])
   // the recording ended while Fn is held (the mic button): its release does nothing
