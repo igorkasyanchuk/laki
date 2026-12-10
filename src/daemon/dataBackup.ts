@@ -186,6 +186,7 @@ export async function dataRestore(p: { file?: unknown; dryRun?: boolean; force?:
     if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('not a Laki backup: its state.json is unreadable')
     const dropped = drop(stage)
     const [here, there] = [countsOf(dir, state), countsOf(stage, s)]
+    if (!existsSync(join(stage, 'bots'))) there.bots = here.bots // none in it: this Mac's stay (moveIn)
     const rows = (Object.keys(manifest.counts ?? {}) as (keyof Counts)[]).map(what => ({ what, now: here[what], backup: there[what] }))
     const aside = join(dir, `backup-before-restore-${stamp()}`)
     if (p.dryRun) return { dryRun: true, manifest, rows, dropped, aside }
@@ -232,6 +233,7 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
   try {
     mkdirSync(aside, { recursive: true, mode: 0o700 })
     for (const name of names) {
+      if (name === 'bots' && !existsSync(join(stage, name))) continue // a backup from before bots went in (or none then): this Mac's stay, not set aside
       const m = { name, hadOld: false, hadNew: false }
       moved.push(m)
       if (existsSync(join(into, name))) renameSync(join(into, name), join(aside, name)), (m.hadOld = true)
@@ -248,7 +250,7 @@ export function moveIn(stage: string, aside: string, into = dir, names: readonly
       try {
         if (existsSync(join(aside, 'bots', id, '.vault')) && existsSync(join(into, 'bots', id)) && !existsSync(join(into, 'bots', id, '.vault'))) renameSync(join(aside, 'bots', id, '.vault'), join(into, 'bots', id, '.vault'))
       } catch {} // left in aside: the restore stands
-    log(`restore: done; what was here is in ${aside}`)
+    log(`restore: done; what was here is in ${aside} (a bot's vault there too, when that bot isn't in the backup)`)
     return true
   } catch (e) {
     const stuck: string[] = []

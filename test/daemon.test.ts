@@ -504,6 +504,16 @@ test("Ship's secret check reads the branch's commits; its commit is the tree it 
   assert.match(g('cat-file', 'commit', 'HEAD'), /^gpgsig -----BEGIN PGP SIGNATURE-----/m, 'signed')
   assert.ok(existsSync(join(ws.path, 'evil.txt')), 'the pre-commit hook ran')
   assert.ok(!g('ls-tree', '-r', '--name-only', 'HEAD').split('\n').includes('evil.txt'), "the index's add: not committed")
+  // the push sends the commit it checked: one made after it (a post-commit hook's, as an agent's would be) stays here
+  const later = join(rig.home, 'hooks2')
+  mkdirSync(later)
+  writeFileSync(join(later, 'post-commit'), '#!/bin/sh\ngit -c core.hooksPath=/dev/null commit -q --allow-empty -m later\n', { mode: 0o755 })
+  g('config', 'core.hooksPath', later)
+  writeFileSync(join(ws.path, 'b.txt'), 'b\n')
+  const pu = await rig.rpc('ship', { ws: ws.id, message: 'Add b', mode: 'push' })
+  await done(pu.id)
+  assert.equal(g('log', '-1', '--format=%s'), 'later', 'made here after the check')
+  assert.equal(execFileSync('git', ['log', '-1', '--format=%s', ws.branch], { cwd: remote, encoding: 'utf8' }).trim(), 'Add b', 'not pushed')
 })
 
 test("Ship's secret check: a staged key stops the ship, masked everywhere; Not a secret ships it and is remembered; a lockfile is skipped; an agent can't pass it", async t => {

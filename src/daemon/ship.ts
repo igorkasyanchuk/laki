@@ -285,7 +285,7 @@ export async function shipDraft(ref: string) {
   const files = await changedIn(ws, tree)
   const ahead = Number((await git(ws, 'rev-list', '--count', `${ws.base}..HEAD`).catch(() => '0')).trim()) || 0
   const { title, pr, body } = await shipWords(ws)
-  const { found: secrets, unscanned } = await shipSecrets(ws, tree).catch(() => ({ found: [], unscanned: [] as string[] }))
+  const { found: secrets, unscanned, failed } = await shipSecrets(ws, tree).then(r => ({ ...r, failed: false }), () => ({ found: [], unscanned: [] as string[], failed: true })) // failed: the sheet says it couldn't check (Ship stops on it)
   const checked = proofOf(ws, tree, true) // the sheet's Add what Laki checked: on when it's current
   const proof = checked ? (staleProof(ws, tree) ? 'stale' : 'yes') : undefined
   const walk = await walkOf(ws) // the sheet's Add reading order (off unless you tick it)
@@ -293,7 +293,7 @@ export async function shipDraft(ref: string) {
   const grown = await grownOf(ws) // the sheet's Update description: the diff outgrew the PR's
   const closes = await closesOf(ws).catch(() => undefined) // the sheet's Close #n when merged, on
   const trailers = trailersOf(ws) // the sheet's + line under the message: what ship adds to it
-  return { title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
+  return { title: pr, message: title, body, files, ahead, base: ws.base.replace(/^origin\//, ''), branch: ws.branch, secrets, ...(unscanned.length && { unscanned }), ...(failed && { secretsFailed: true }), ...(proof && { proof, checked }), ...(walk && { walk }), ...(owners.length && { owners }), ...(grown && { grown }), ...(closes && { closes }), ...(trailers.length && { trailers }) }
 }
 
 export async function ship(ref: string, message: string, o: ShipOpts = {}): Promise<Tab | { held: GateHeld[] } | { secrets: SecretFound[] }> {

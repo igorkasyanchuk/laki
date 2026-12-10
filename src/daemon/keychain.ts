@@ -222,12 +222,16 @@ export const keysLeft = () => left
 export function keySweep(): KeyLeft[] {
   left = []
   if (!keychainOn()) return left
+  let refused = false // once it refuses one (or doesn't answer: 5 s a call), the rest aren't asked: the start doesn't wait on each
   for (const [name, path] of listers.flatMap(f => { try { return f() } catch { return [] } })) {
     const v = fileOf(path)
     if (!v) continue
-    kept.delete(name) // read from its file again: the one to keep
-    keyRead(name, path)
-    if (existsSync(path)) left.push({ name, file: relative(dir, path), why: !ONE_LINE.test(v) ? 'it has more than one line' : retry.has(name) ? "the Keychain didn't answer" : "the Keychain didn't take it" })
+    const one = ONE_LINE.test(v)
+    if (one && !refused) {
+      kept.delete(name) // read from its file again: the one to keep
+      keyRead(name, path)
+    }
+    if (existsSync(path)) (refused ||= one), left.push({ name, file: relative(dir, path), why: one ? "the Keychain didn't take it" : 'it has more than one line' })
   }
   return left
 }

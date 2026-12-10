@@ -15,7 +15,7 @@ import { ChipsInput } from './ChipsInput'
 import './ship.css'
 import { Ghosts, keep, load as kept } from './ui'
 
-type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[] }
+type Draft = { title: string; message: string; body: string; files: { path: string; status: string; add: number; del: number }[]; ahead: number; base: string; branch: string; secrets?: SecretFound[]; unscanned?: string[]; secretsFailed?: true; proof?: 'yes' | 'stale'; checked?: string; walk?: string; owners?: string[]; grown?: { was: Size; now: Size }; closes?: { number: number; title: string }; trailers?: string[] }
 type Size = { files: number; lines: number }
 // Update description (shipBody): the PR's description now, the new draft, edited (not the one Laki wrote: you pick)
 type BodyPick = { current: string; draft: string; edited: boolean }
@@ -232,7 +232,9 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
               <b>{prTitle.trim() || msg.trim() || d?.title || 'No title yet'}</b>
               <span className={shown.length ? 'warn' : 'muted'}>
                 {' · '}
-                {!d ? 'checking for secrets…' : shown.length ? (
+                {!d ? 'checking for secrets…' : d.secretsFailed ? (
+                  <span className="warn">couldn't check for secrets</span>
+                ) : shown.length ? (
                   <button type="button" className="link" onClick={() => setDet('full')}>
                     {shown.length === 1 ? '1 looks like a secret' : `${shown.length} look like secrets`}
                   </button>
