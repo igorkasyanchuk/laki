@@ -42,7 +42,10 @@ what the view shows on the tab's runtime:
   chunks of argv: `gEach`), then `git restore --source=<before> --worktree --pathspec-from-file=- --pathspec-file-nul`,
   the paths on its stdin (`restore`; a host's in chunks: thousands of paths never past E2BIG; `turnRewind` the same)
   and its added files removed, `inside`). ponytail: the card is the last turn per tab,
-  in memory; this Mac's git workspaces only;
+  in memory; this Mac's git workspaces only. R3: a turn's start, once `treeOf` has it, is in `<data>/turns/inflight.json`
+  (0600, `{ [tab]: { ws, before, at, asked } }`, out once `turnEnded` begins; closed tabs' by `turnsTidy`): `turnsAdopt`,
+  right after `ptyAdopt`, takes back each kept terminal's still running or asking, so a restart or update mid-turn
+  still gives its card, kept turn and Undo (the tree object waits in the repo, git's gc grace);
 - every turn kept (F1, `settings.turnsKept`: 50 unset, 0 none, 500 at most; `KEEP_DAYS` 14): `turnEnded` hands each
   turn that changed files to `turnKeep`: `<data>/turns/<ws>.json` (`{ repo, next, turns: TurnKept[] }`: n, tab, name,
   the prompt's first line (`rt.asked`) and started (both read as `turnEnded` begins, before its snapshots: a queued

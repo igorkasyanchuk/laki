@@ -89,7 +89,7 @@ import { planEdit, planFile, planFileRm, planGet, planList, planNew, planPage, p
 import { noteFile, noteGet, noteList, noteNew, noteRestore, noteRm, noteSave, noteTrashTidy, noteUpload, todoListGet, todoListSave } from './notes.ts'
 import { checkAgain, checkStop, checkTidy, goalClear, goalSet, opinionLast, proofShot, runSecondOpinion } from './verify.ts'
 import { contextExcise } from './excise.ts'
-import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
+import { reviewDiff, reviewMark, longStop, longTurnTick, sideAsk, sideNew, sideState, tabHandover, turnDiff, turnFork, turnList, turnRewind, turnsAdopt, turnsDrop, turnsKept, turnsTidy, turnUndo } from './turns.ts' // turnStarts, turnEnds: each turn's changes, the next prompt
 import { alertAnswer, alertMacOnly, alertShow, alertsLoad, alertsSeen, noticesTo } from './alerts.ts'
 import { capRaises, capTick, wsCapRaise } from './cap.ts'
 import { suggest, suggestAnswer } from './suggest.ts'
@@ -244,7 +244,7 @@ alertsLoad() // the notices kept, and what waited as the last daemon went (alert
 policyTick() // a managed policy: before any tab starts again (spawnTab checks it), then every 5 minutes
 core.writeHooks()
 ptyEarly(earlyHost)
-await core.ptyAdopt() // R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again
+await core.ptyAdopt(); turnsAdopt() // R6: terminals that outlived the last daemon (settings.ptyHost), before the rest start again; R3: their turns' starts
 tabKeysTidy(new Set(core.state.tabs.map(t => t.id))) // a closed tab's keys a crash left (wrapBox.ts)
 await core.netProxyUp().catch((e: Error) => log(`wrapper sandbox's network proxy: ${e.message}`)) // its port and passwords: a kept terminal's go on
 core.restoreAll()

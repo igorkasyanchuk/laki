@@ -251,18 +251,47 @@ const wsFor = (tab: Tab) => {
 }
 const cutOf = (id: string) => cuts.get(id) ?? (cuts.set(id, {}), cuts.get(id)!)
 const said = (ws: Workspace, e: unknown) => (wsLog(ws, `turn's changes: ${(e as Error).message}`), undefined)
+// R3: each tab's turn in flight, its start's tree, in <data>/turns/inflight.json (0600): a daemon started again mid-turn
+// (an update, a restart; its terminal kept: ptyAdopt) takes it back (turnsAdopt), so the turn's card, kept turn and Undo
+// still come. The tree stays in the repo's objects as git's gc grace keeps any (2 weeks)
+type Flight = { ws: string; before: string; at: number; asked?: string }
+const flightFile = join(turnDir, 'inflight.json')
+const fly = (f: (m: Record<string, Flight>) => void) => {
+  try {
+    const m = readJson<Record<string, Flight>>(flightFile) ?? {}
+    f(m)
+    mkdirSync(turnDir, { recursive: true, mode: 0o700 })
+    writeAtomic(flightFile, JSON.stringify(m), 0o600)
+  } catch {}
+}
 turnStarts.add(tab => {
   const ws = wsFor(tab)
   if (!ws) return
   const c = cutOf(tab.id)
-  c.start = treeOf(ws).catch(e => said(ws, e))
-  c.at = Date.now()
+  const at = (c.at = Date.now())
+  // kept once it's known, unless the turn ended first (turnEnded clears at before it waits on start)
+  c.start = treeOf(ws).then(before => (before && c.at === at && fly(m => void (m[tab.id] = { ws: ws.id, before, at, asked: firstLine(rtOf(tab.id).asked) })), before)).catch(e => said(ws, e))
   c.turn = rtOf(tab.id).changes = undefined // the card is the last turn's: not while the next one works or asks
 })
 turnEnds.add(tab => {
   const ws = wsFor(tab)
   if (ws) void turnEnded(tab, ws)
 })
+// main.ts, right after core.ptyAdopt: a kept terminal's turn still running or asking takes its start back; the rest let go
+export function turnsAdopt() {
+  fly(m => {
+    for (const [id, f] of Object.entries(m)) {
+      const tab = state.tabs.find(t => t.id === id)
+      const r = rtOf(id)
+      if (!tab || tab.workspace !== f.ws || !sessions.has(id) || !(r.status === 'running' || r.status === 'waiting') || typeof f.before !== 'string') {
+        delete m[id]
+        continue
+      }
+      Object.assign(cutOf(id), { start: Promise.resolve(f.before), at: f.at })
+      r.asked ??= f.asked
+    }
+  })
+}
 async function turnEnded(tab: Tab, ws: Workspace) {
   const c = cutOf(tab.id)
   const start = c.start
@@ -271,6 +300,7 @@ async function turnEnded(tab: Tab, ws: Workspace) {
   const at = c.at
   const asked = firstLine(rtOf(tab.id).asked)
   c.start = c.at = undefined
+  if (at) fly(m => void delete m[tab.id])
   try {
     const before = (await start) ?? c.last
     const after = await treeOf(ws)
@@ -477,7 +507,8 @@ export function turnsTidy() {
   const live = new Set(state.workspaces.filter(w => !w.archived).map(w => `${w.id}.index`))
   const here = new Set(state.workspaces.map(w => `${w.id}.json`)) // F1: kept turns stay while the workspace does, archived too
   for (const f of existsSync(turnDir) ? readdirSync(turnDir) : []) {
-    if (f.endsWith('.json')) {
+    if (f === 'inflight.json') fly(m => { for (const id of Object.keys(m)) if (!state.tabs.some(t => t.id === id)) delete m[id] }) // R3: closed tabs'
+    else if (f.endsWith('.json')) {
       if (!here.has(f)) turnsGone(f.slice(0, -5))
     } else if (!live.has(f)) rmSync(join(turnDir, f), { force: true })
   }
