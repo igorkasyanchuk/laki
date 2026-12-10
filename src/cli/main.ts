@@ -1677,8 +1677,8 @@ async function main() {
         return out(rs, rs.map(x => `${x.on === false ? '○' : '●'} ${x.name || x.prompt}  ${x.when ?? ''}`).join('\n') || 'no routines')
       }
       if (sub === 'artifacts') {
-        const r = await rpc<{ own: { path: string; name: string }[]; ws?: { name: string; files: { path: string }[] }[] }>('botArtifacts', { id: b.id })
-        return out(r, r.own.map(f => f.path).join('\n') || 'no files yet')
+        const r = await rpc<{ path: string; from: string }[]>('botArtifacts', { id: b.id })
+        return out(r, r.map(f => `${f.from}  ${f.path}`).join('\n') || 'no files yet')
       }
       if (sub === 'vault') {
         const r = await rpc<{ secrets: { name: string; note?: string; sites: string[] }[]; where: string }>('botVault', { id: b.id })

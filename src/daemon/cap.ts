@@ -293,6 +293,7 @@ function dayEnd() {
 // it; a new day, a raise past it or its cap gone lifts it. Needs you's Raise on one of its workspaces raises the bot's
 function botTick() {
   const day = today()
+  for (const w of state.workspaces) if (w.capBot && !state.bots?.some(b => b.id === w.capBot)) botLift(w.capBot) // its bot deleted: let go
   for (const b of state.bots ?? []) {
     if (b.capToday && b.capToday.day !== day) (b.capToday = undefined), botLift(b.id), save()
     const at = botCapToday(b)
@@ -330,7 +331,7 @@ const botTell = (b: Bot, text: string, choices?: string[], mac?: string[], then?
 // today's raise (the notice's, Needs you's on one of its workspaces): under it again, its workspaces go on
 function botRaise(id: string, usd: number, go?: boolean) {
   const b = state.bots?.find(x => x.id === id)
-  if (!b || b.cap === undefined) return
+  if (!b || b.cap === undefined) return botLift(id, go) // its bot gone, or its cap: nothing holds them
   const d = (b.capToday = b.capToday?.day === today() ? b.capToday : { day: today() })
   d.add = Math.round(((d.add ?? 0) + usd) * 100) / 100
   if (d.over && botSpent(b) < botCapToday(b)!) (d.over = undefined), botLift(id, go)

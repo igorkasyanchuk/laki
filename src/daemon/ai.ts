@@ -388,7 +388,7 @@ const threads = new Map<string, Thread>()
 // it waited behind. The Mac's (aiHooks.local's) are kept in the chat's file too (`queued`) and go as it loads again after a
 // restart (aiResume: the AI page's chat as the daemon starts; another chat as it's opened). ponytail: a phone's or
 // Telegram's aren't kept: their sender's gates don't outlive its socket, and a restart never runs them with the Mac's
-type Queued = { text: string; images: string[]; context?: string; rpc: Rpc }
+type Queued = { text: string; images: string[]; context?: string; rpc: Rpc; origin?: string; laki?: boolean } // origin, laki: whose it is when not the user's, kept to its turn
 export const aiHooks: { local?: Rpc; tgControl?: () => boolean } = {} // main.ts: the Mac's own rpc (a window's, the CLI's); Telegram at its Control level
 const QUEUE_MAX = 10
 // the chats whose ask is at work, each its stop: one ask per chat, AI_AT_ONCE chats at a time (a new extension starts
@@ -629,7 +629,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   if (bot && secretsIn(ask).length) throw new Error(`a secret in it (${secretsIn(ask)[0].kind}): it never goes to ${bot.name}. ${tgRpcs.has(rpc) ? "Add it in Laki's window: the bot's Settings › Vault" : 'Save to vault… keeps it for its requests'}`)
   if (p.queue && busy.has(t.id)) {
     if ((t.queue ??= []).length >= QUEUE_MAX) throw new Error(`${QUEUE_MAX} messages wait already: let it answer first`)
-    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc })
+    t.queue.push({ text: ask, images, context: typeof p.context === 'string' ? p.context : undefined, rpc, ...(p.origin && { origin: p.origin }), ...(p.laki && { laki: true }) })
     changed(t)
     return { queued: t.queue.length }
   }
@@ -639,7 +639,7 @@ export async function aiAsk(p: { text?: string; images?: string[]; chat?: string
   // typed instead of tapped: a short yes or no (or an option's words) answers the open question; anything else closes it
   if (!from && !images.length) {
     const m = t.chat.findLast(x => askOpen(x) && !x.ask!.perm)
-    const n = m ? typedPick(m.ask!, ask) : -1
+    const n = m && !(tg && m.ask!.act) ? typedPick(m.ask!, ask) : -1 // from Telegram, words close a card it shows no buttons for
     if (m && n >= 0 && m.ask!.act) return aiAnswer({ id: m.ask!.id, n, chat: p.chat }, rpc) as Promise<{ text?: string }>
     for (const x of t.chat) if (askOpen(x) && !x.ask!.perm) x === m && n >= 0 ? (x.ask!.picked = x.ask!.options[n]) : Object.assign(x.ask!, { picked: 'Answered in words', words: true })
   }
@@ -714,13 +714,13 @@ export const aiWake: BotWake = {
 function drain(t: Thread) {
   if (quitting) return
   const q = t.queue ?? []
-  const n = q.findIndex(x => x.rpc !== q[0].rpc)
+  const n = q.findIndex(x => x.rpc !== q[0].rpc || x.origin !== q[0].origin || !!x.laki !== !!q[0].laki) // one sender's in a row: never the user's word for another's
   const next = q.splice(0, n < 0 ? q.length : n)
   changed(t)
   if (!next.length) return
   const text = next.map(q => q.text).filter(Boolean).join('\n\n')
   setImmediate(() =>
-    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context }, next[0].rpc).catch(e => {
+    aiAsk({ chat: t.id, text, images: next.flatMap(q => q.images), context: next.findLast(q => q.context)?.context, origin: next[0].origin, laki: next[0].laki }, next[0].rpc).catch(e => {
       if (t.chat.findLast(m => m.role === 'user')?.text === text) return // it asked: its end went on to the rest
       if (busy.has(t.id)) return void ((t.queue ??= []).unshift(...next), changed(t))
       say(t, 'error', `Not sent (${(e as Error).message}): ${text}`)

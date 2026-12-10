@@ -9,7 +9,7 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { now } from '../shared/clock.ts'
-import { type Bot } from '../shared/types.ts'
+import type { Bot } from '../shared/types.ts'
 import { aiCard, aiTurn } from './ai.ts'
 import { botChat, botDir, findBot } from './bots.ts'
 import { changed, save, state } from './core.ts'
@@ -126,22 +126,40 @@ export async function botHttp(o: { bot?: string; method?: string; url?: string; 
     return v
   })
   let url = check(String(o.url ?? ''))
-  const sent = { method, headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, fill(v)])), ...(body !== undefined && { body: fill(body) }) }
+  let sent: { method: string; headers: Record<string, string>; body?: string } = { method, headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, fill(v)])), ...(body !== undefined && { body: fill(body) }) }
   const ctl = AbortSignal.any([AbortSignal.timeout(HTTP_MS), ...(signal ? [signal] : [])])
   let r: Response
   for (let hop = 0; ; hop++) {
     r = await fetch(url, { ...sent, redirect: 'manual', signal: ctl })
     const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null
     if (!to) break
+    await r.body?.cancel()
     if (hop >= REDIRECTS) throw new Error(`more than ${REDIRECTS} redirects`)
     try {
       url = check(new URL(to, url).toString())
     } catch (e) {
-      throw new Error(`a redirect off its site, not followed: ${(e as Error).message}`)
+      throw new Error(`a redirect off its site, not followed: ${scrub(b, (e as Error).message)}`) // its Location may echo a value
     }
+    // a 303, or a 301 or 302 after a POST: on as a GET, without the body (as a browser does)
+    if (sent.method !== 'HEAD' && (r.status === 303 || ((r.status === 301 || r.status === 302) && sent.method === 'POST'))) sent = { method: 'GET', headers: sent.headers }
   }
-  const text = method === 'HEAD' ? '' : (await r.text()).slice(0, MAX_TEXT)
-  return { status: r.status, url: url.toString(), type: r.headers.get('content-type') ?? '', body: scrub(b, text), via: `${method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
+  const text = sent.method === 'HEAD' ? '' : await capped(r, MAX_TEXT)
+  return { status: r.status, url: scrub(b, url.toString()), type: r.headers.get('content-type') ?? '', body: scrub(b, text), via: `${sent.method} ${url.host}${used.size ? ` with ${[...used].join(', ')}` : ''}` }
+}
+// an answer read only as far as it's kept (a huge one never fills the daemon's memory): max characters, 4 bytes each at most
+async function capped(r: Response, max: number) {
+  const rd = r.body?.getReader()
+  if (!rd) return ''
+  const parts: Uint8Array[] = []
+  let n = 0
+  while (n < max * 4) {
+    const { done, value } = await rd.read()
+    if (done) break
+    parts.push(value)
+    n += value.length
+  }
+  await rd.cancel().catch(() => undefined) // the rest unread: nothing to tell
+  return Buffer.concat(parts).toString('utf8').slice(0, max)
 }
 // each of its values out of what the model sees (as it is, and as a URL or base64 would carry it)
 export function scrub(b: Bot, text: string) {

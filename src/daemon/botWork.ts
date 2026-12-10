@@ -6,7 +6,8 @@
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { move } from '../shared/conn.ts'
 import { now } from '../shared/clock.ts'
 import { parseAt, parseWhen } from '../shared/when.ts'
 import { type Bot, BOT_HOPS, BOT_SENDS, BOT_TASKS, BOT_WAKES, type BotTask, FILE_MAX, wsShown } from '../shared/types.ts'
@@ -130,15 +131,19 @@ export async function botMessage(o: { bot?: string; to?: string; text?: string; 
   save()
   const said = files.length ? `${text}\n\nFiles (copies, in your Artifacts):\n${files.map(f => `- ${f}`).join('\n')}` : text
   const p = botRun(to.id, said, () => {}, { origin: `${from.name} (another bot)`, sender: { bot: from.id, name: from.name }, hops: turn.hops + 1, files })
+  const later = () =>
+    p.then(
+      r => botReport(from.id, `From ${to.name}:`, r.text?.trim() || '(no answer)'),
+      e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`),
+    )
   if (o.wait) {
     let timer: NodeJS.Timeout | undefined
-    const r = await Promise.race([p, new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error(`${to.name} didn't answer in 10 minutes: its answer comes as Laki's line`)), WAIT_MS)))]).finally(() => clearTimeout(timer))
-    return { from: to.name, answer: r.text ?? '(no answer)' }
+    const r = await Promise.race([p, new Promise<undefined>(ok => (timer = setTimeout(() => ok(undefined), WAIT_MS)))]).finally(() => clearTimeout(timer))
+    if (r) return { from: to.name, answer: r.text ?? '(no answer)' }
+    void later() // 10 minutes: its answer still comes, as Laki's line
+    return { sent: to.name, note: `${to.name} didn't answer in 10 minutes: its answer comes to you as a message from Laki ([From ${to.name}]).` }
   }
-  p.then(
-    r => botReport(from.id, `From ${to.name}:`, r.text?.trim() || '(no answer)'),
-    e => botReport(from.id, `${to.name} didn't answer: ${(e as Error).message}`),
-  )
+  void later()
   return { sent: to.name, note: `${to.name} has it; its answer comes to you as a message from Laki ([From ${to.name}]).` }
 }
 
@@ -155,11 +160,16 @@ function pathIn(b: Bot, p: unknown, o: { write?: boolean; own?: boolean } = {}) 
   try {
     real = realpathSync(abs)
   } catch {
-    real = join(realpathSync(dirname(abs)), basename(abs)) // a new file: its folder's real path
+    // not there yet: its nearest folder that is, real, then the rest (botWrite makes them); never a dangling link
+    const rest: string[] = []
+    let d = resolve(abs)
+    while (!existsSync(d) && dirname(d) !== d) rest.unshift(basename(d)), (d = dirname(d))
+    real = join(realpathSync(d), ...rest)
+    if (lstatSync(real, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${raw}: a link to nowhere`)
   }
   const roots = [...(b.folders ?? []).filter(f => !o.write || f.write).map(f => f.path), ...(o.own ? [realpathSync(botDir(b.id))] : [])]
   if (!roots.some(r => within(r, real))) throw new Error(`${raw}: not in ${o.write ? 'a Read & write folder' : 'its folders'} of ${b.name}'s (its Settings › Folders)`)
-  if (within(realpathSync(botDir(b.id)), real) && relative(realpathSync(botDir(b.id)), real).split(sep)[0] === '.vault') throw new Error('not its vault')
+  if (within(realpathSync(botDir(b.id)), real) && relative(realpathSync(botDir(b.id)), real).split(sep)[0].toLowerCase() === '.vault') throw new Error('not its vault') // any case: APFS doesn't mind
   return real
 }
 const SKIP = new Set(['node_modules', '.git', '.vault', 'dist', 'out', '.next', 'target'])
@@ -224,13 +234,13 @@ export function botFileAct(o: { id?: string; op?: string; path?: string; to?: st
   if (o.op === 'move') {
     const to = pathIn(b, o.to, { write: true })
     if (existsSync(to)) throw new Error(`${to} is there already`)
-    renameSync(from, to)
+    move(from, to) // another disk too
     return { moved: to }
   }
   if (o.op !== 'delete') throw new Error('op: delete or move')
   const bin = join(trashRoot(), `bot-file-${Date.now()}`)
   mkdirSync(bin, { recursive: true, mode: 0o700 })
-  renameSync(from, join(bin, basename(from)))
+  move(from, join(bin, basename(from)))
   return { trashed: from }
 }
 
@@ -309,7 +319,7 @@ export function filesTo(b: Bot, into: string, v: unknown): string[] {
   mkdirSync(into, { recursive: true, mode: 0o700 })
   return from.map(f => {
     const to = join(into, `${Date.now().toString(36)}-${basename(f)}`)
-    if (statSync(f).isDirectory()) cpSync(f, to, { recursive: true, dereference: false, filter: s => !lstatSync(s).isSymbolicLink() })
+    if (statSync(f).isDirectory()) cpSync(f, to, { recursive: true, dereference: false, filter: s => !lstatSync(s).isSymbolicLink() && basename(s).toLowerCase() !== '.vault' }) // its own folder: never its vault
     else copyFileSync(f, to)
     return to
   })

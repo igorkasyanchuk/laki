@@ -96,6 +96,7 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
     seen.push({ path: q.url, auth: q.headers.authorization, body })
     if (q.url === '/off') return r.writeHead(302, { location: `http://localhost:${port}/echo` }).end()
     if (q.url === '/on') return r.writeHead(302, { location: '/echo' }).end()
+    if (q.url === '/leak') return r.writeHead(303, { location: `/echo?t=${SECRET}` }).end()
     r.end(JSON.stringify({ got: q.headers.authorization, body, b64: Buffer.from(SECRET).toString('base64') }))
   })
   await new Promise<void>(ok => srv.listen(0, '127.0.0.1', ok))
@@ -143,6 +144,9 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   }
   const hdr = { Authorization: 'Bearer {{vault:GH_TOKEN}}' }
   await refused({ url: `http://127.0.0.1:${port}/on`, headers: hdr }, /\\"got\\":\\"Bearer \[vault:GH_TOKEN\]\\"/)
+  // a redirect that echoes a value in its address: scrubbed there too; a 303 after a POST goes on as a GET, no body
+  await refused({ url: `http://127.0.0.1:${port}/leak`, method: 'POST', headers: hdr, body: 'x=1' }, /echo\?t=\[vault:GH_TOKEN\]/)
+  assert.deepEqual([seen.at(-1)!.path?.startsWith('/echo?t='), seen.at(-1)!.body], [true, ''])
   const n = seen.length
   await refused({ url: `http://127.0.0.1:${port}/off`, headers: hdr }, /a redirect off its site, not followed: localhost is none of its vault's sites/)
   assert.equal(seen.length, n + 1, 'localhost never reached')
@@ -170,6 +174,8 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   assert.ok(!r.out.includes(SECRET))
   r = await rig.cli('bot', 'ls')
   assert.match(r.out, /Keeper {2}OpenRouter/)
+  r = await rig.cli('bot', 'artifacts', 'Keeper')
+  assert.deepEqual([r.code, r.out.trim()], [0, 'no files yet'], r.err)
   or.answers.push(reply({ content: 'Hello from Keeper.' }))
   r = await rig.cli('bot', 'ask', 'Keeper', 'say', 'hello')
   assert.equal(r.out.trim(), 'Hello from Keeper.')
@@ -177,4 +183,23 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   r = await rig.cli('bot', 'rm', 'Keeper')
   assert.equal(r.code, 0, r.err)
   assert.equal(items().length, 0)
+})
+
+test("an agent's ask queued behind a bot's work stays its workspace's request, never the user's word", async t => {
+  const or = await openrouter(t, [])
+  const rig = await fresh(t, { env: { LAKI_AI_API: or.url } })
+  await rig.rpc('aiKey', { key: 'sk-or-v1-fake' })
+  await rig.rpc('settingsSet', { bots: true })
+  const a = await rig.rpc('projectAdd', { path: rig.repo })
+  const bot = await rig.rpc('botAdd', { name: 'Helper' })
+  const ws = await rig.rpc('wsNew', { project: a.id, preset: 'claude', name: 'mine' })
+  const tab = await until(() => rig.tab(ws.id), 'its agent')
+  const delta = (d: object) => ({ model: 'fake', choices: [{ delta: d }] })
+  or.answers.push({ sse: [delta({ content: 'Slow' }), delta({ content: ' one.' }), delta({})], gap: 500 }, reply({ content: 'Queued one.' }))
+  const first = rig.rpc('botAsk', { id: bot.id, text: 'slow one' })
+  await until(async () => (await rig.rpc('aiState', { chat: `bot:${bot.id}` })).busy, 'its turn')
+  assert.deepEqual(await rig.rpc('botAsk', { id: bot.id, text: 'queued hi', queue: true, from: { ws: ws.id, tab: tab.id } }), { queued: 1 })
+  await first
+  await until(() => or.hits.length === 2, 'the queued one')
+  assert.match(said(or.hits[1].body.messages.findLast((m: any) => m.role === 'user')), /^\[This is not the user's message: it is from the agent of workspace mine\.\]\nqueued hi/)
 })
