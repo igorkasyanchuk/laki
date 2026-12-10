@@ -816,7 +816,7 @@ export function ProjectSection(p: {
       )}
       {p.onAllow && <AllowRules rules={p.project.allow ?? []} onSave={p.onAllow} />}
       {p.onAlwaysAsk && <AlwaysAsk globs={p.project.alwaysAsk ?? []} onSave={p.onAlwaysAsk} />}
-      {p.project.git && !p.project.host && <ProjectSkills id={p.project.id} value={p.project.skills} />}
+      <ProjectSkills id={p.project.id} value={p.project.skills} />
       {!p.noNotes && (
         <Group title="Notes" hint="Markdown, yours: links, how to run it, who to ask. The project's ⋯ › Notes shows them; agents never see them">
           <textarea className="mono notes-field" rows={Math.min(16, Math.max(4, notes.split('\n').length + 1))} value={notes} aria-label="Notes" placeholder="# Links&#10;- Staging: https://…" onChange={e => setNotes(e.target.value)} />

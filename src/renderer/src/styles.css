@@ -3793,7 +3793,6 @@ html[data-motion='high'] :is(.board-card, .ach-card):hover { translate: 0 -2px; 
    go to a neutral, as AppKit's do when a window isn't key. The accent as text (links: --accent-ink, resolved on <html>)
    and the status colors (running, waiting, error) stay: they're information. On .app: applyTheme's are <html>'s own */
 html.away .app { --accent: color-mix(in srgb, var(--fg) 24%, var(--panel)); --accent-fg: var(--fg); --sel: color-mix(in srgb, var(--fg) 10%, var(--panel)); }
-html.away :is(.main.ws-tint, .app.proj-tint) { --ws-mix: 0%; --proj-mix: 0%; } /* a workspace's and project's tints: decorative, gone too */
 @media (prefers-reduced-motion: no-preference) { .app :is(.rail, .sidebar, .tabbar, .status) { transition: background-color 180ms ease-out, border-color 180ms ease-out, color 180ms ease-out; } } /* away and back: a cross-fade */
 
 /* hold ⌘ (KeyOverlay.tsx): a veil, a badge at each element's top right, a strip of the keys with nothing on screen */
@@ -4100,6 +4099,7 @@ html.away .main.ws-tint { --ws-rim: 0%; } /* the rim's light goes with the glass
 html:not(.opaque, .glass-full) .app.proj-tint { --proj-mix: 5%; }
 .app.proj-tint .capsule { --muted: color-mix(in srgb, var(--muted) 65%, var(--fg)); } /* its hints a step toward its text, as .main.ws-tint's: they read on the tinted fill */
 @media (prefers-reduced-transparency: reduce) { html .app.proj-tint { --proj-mix: 0%; } }
+html.away .main.ws-tint, html.away .app.proj-tint { --ws-mix: 0%; --proj-mix: 0%; } /* the window away (V9): the tints, decorative, go too; after the ones above, as specific */
 html[data-motion='none'] :is(.main, .app.proj-tint) { transition: none; }
 html[data-motion='none'] { --glass-light: transparent; }
 @media (prefers-reduced-transparency: reduce) { :root { --glass-hi: transparent; --glass-lo: transparent; --glass-rim: transparent; --glass-light: transparent; } }
