@@ -7,7 +7,7 @@
 // that can reach Laki from outside the window, the riskiest first, each with the one button that closes it.
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, bridge } from './api'
-import { Group } from './SettingsKit'
+import { Group, Says } from './SettingsKit'
 import { Ghosts, ask, IconButton, Switch } from './ui'
 import { RECIPE_IDS, RECIPES } from '../../shared/clientRecipes'
 import { RISK_WORDS, whatsOpen } from '../../shared/whatsOpen'
@@ -256,7 +256,7 @@ export function BrowserGate({ mode, allow, onMode, onAllow, live, onLive }: { mo
   return (
     <Group title="Agent browser" hint="Before an agent's step in laki browser that looks consequential (pay, send or post, delete, change an account), a card asks you: Allow once, Always on this site, Deny. A denial tells the agent not to try again and to ask you">
       <Switch className="switch-row" on={live} onChange={onLive}>
-        Live view <span className="muted small">a card with the page after each of an agent's steps, Take over and its last steps</span>
+        <Says title="Live view" hint="A card in the corner of the terminals with the page after each of an agent's steps: Take over, and its last steps" />
       </Switch>
       <label className="row">
         Ask first

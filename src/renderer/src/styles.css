@@ -1709,7 +1709,7 @@ button.fold-more { padding: 0; min-height: 20px; font-size: var(--fs-2); }
 :is(.body.panel-bottom, html.portrait .body.panel-auto) > .term-wrap { grid-area: 1 / 2; }
 :is(.body.panel-bottom, html.portrait .body.panel-auto) > .tabstrip.right { grid-area: 1 / 3; }
 :is(.body.panel-bottom, html.portrait .body.panel-auto) > .pv-wrap { grid-area: 1 / 4; }
-:is(.body.panel-bottom, html.portrait .body.panel-auto) > .side-panel { grid-area: 2 / 1 / 3 / -1; width: auto !important; max-width: none; height: var(--panel-h); max-height: calc(100% - 120px); border-left: 0; border-top: 1px solid var(--line); }
+:is(.body.panel-bottom, html.portrait .body.panel-auto) > .side-panel { grid-area: 2 / 1 / 3 / -1; width: auto !important; max-width: none; height: min(var(--panel-h), calc(100dvh - 200px)); /* the terminals keep some room (a % here is of its own row) */ border-left: 0; border-top: 1px solid var(--line); }
 :is(.body.panel-bottom, html.portrait .body.panel-auto) > .side-panel > .sp-handle { inset: -3px 0 auto; width: auto; height: 6px; cursor: row-resize; }
 :is(.body.panel-bottom, html.portrait .body.panel-auto) > .side-panel > .sp-handle:is(:hover, :active) { background: linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat; }
 .sp-tabs { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-3) var(--sp-3) 0; border-bottom: 1px solid var(--line); }

@@ -17,7 +17,7 @@
 /* the tunnel popup's who-can-open choice and its list; a tunnel's link in the info panel */
 .tunnel-head b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tunnel-radios { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.tunnel-radios label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; }
+.tunnel-radios label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
 .tunnel-who { display: flex; flex-wrap: wrap; gap: 4px; }
 .tunnel-who .chip { padding: 1px 8px; border: 1px solid var(--line); border-radius: var(--r-chip); background: var(--hover); font-size: var(--fs-2); }
 .tunnel-who .chip.bad { border-color: var(--error); color: var(--error); }

@@ -101,6 +101,7 @@
 /* #25: the chat's wide blocks (the measure above) and a code block's head (its language, Copy, Run) held at the top
    as a long one scrolls by */
 .rd-box.capsule { max-width: var(--rd-measure); }
+.reader > .paste-hidden { width: 100%; max-width: var(--rd-measure); margin-inline: auto; } /* #6: on the box's column */
 /* a turn's box spans the pane, its content kept on the column by its padding: content-visibility (styles.css) clips
    what it paints to its box, so a wide block past the column is drawn only inside it */
 .reader-scroll .rd-agent { margin-inline: calc((100% - 100cqi) / 2); padding-inline: calc((100cqi - 100%) / 2); }
