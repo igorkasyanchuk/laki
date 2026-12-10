@@ -270,7 +270,7 @@ export function ShipSheet({ ws, title, busy, land, merge, call, onClose, onShip,
             </div>
           </div>
         )}
-        {!!d?.unscanned?.length && <div className="muted small">Not checked for secrets (text over 1 MB): {d.unscanned.join(', ')}</div>}
+        {!!d?.unscanned?.length && <div className="muted small">Not checked for secrets (too much to read: a text file over 1 MB, a branch past 200 commits): {d.unscanned.join(', ')}</div>}
         {!!shown.length && (
           <div className="ship-secrets" role="alert">
             <div className="warn small">{tried ? 'Not shipped: ' : ''}{shown.length === 1 ? 'this looks like a secret' : `${shown.length} of these look like secrets`}. Leave the file out, or say it isn't one.{shown.some(f => f.commit) && " One in a commit stays in the branch's history: take it out of that commit first."}</div>

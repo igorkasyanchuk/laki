@@ -18,7 +18,7 @@ import { MAX_TEXT } from './files.ts'
 import { hookPort } from './inbound.ts'
 import { fetchPublic } from './netAddr.ts'
 import { proxyPort } from './netProxy.ts'
-import { daemonPort } from './remote.ts'
+import { daemonPort, sharePort } from './remote.ts'
 
 export const VAULT_MAX = 20
 const NAME = /^[A-Z][A-Z0-9_]{0,63}$/
@@ -129,9 +129,9 @@ export async function botHttp(o: { bot?: string; method?: string; url?: string; 
     const local = LOCAL.has(u.hostname)
     if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('https only (http for this Mac)')
     if (local && !u.port) throw new Error(`${u.hostname} with its port: this Mac's sites go by port`)
-    if (local && [daemonPort, proxyPort(), hookPort()].includes(Number(u.port))) throw new Error(`${host} is Laki's own: never a bot's site`)
+    if (local && [daemonPort, proxyPort(), hookPort(), sharePort()].includes(Number(u.port))) throw new Error(`${host} is Laki's own: never a bot's site`)
     const allowed = (v: NonNullable<Bot['vault']>[number]) => v.sites.includes(host) || (!local && v.sites.includes(u.hostname))
-    if (!b.vault?.some(allowed)) throw new Error(`${u.hostname} is none of its vault's sites: the user lists them (Settings › Vault)`)
+    if (!b.vault?.some(allowed)) throw new Error(local && b.vault?.some(v => v.sites.includes(u.hostname)) ? `${host}: its vault lists ${u.hostname} without a port, and this Mac's sites go by port: the user lists ${host} (Settings › Vault)` : `${u.hostname} is none of its vault's sites: the user lists them (Settings › Vault)`)
     for (const n of used) if (!allowed(b.vault!.find(v => v.name === n)!)) throw new Error(`${n} is not for ${u.hostname}: its sites are ${b.vault!.find(v => v.name === n)!.sites.join(', ')}`)
     return u
   }

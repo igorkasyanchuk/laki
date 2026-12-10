@@ -690,13 +690,13 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
           </>
         )}
         {vault && !answered && (
-          <label className="ai-vault">
+          <div className="ai-vault">
             <input type="password" autoComplete="off" value={secret} placeholder={`${vault.label}'s value`} aria-label={`${vault.label}'s value`} onChange={e => setSecret(e.target.value)} />
-            <span className="small">
-              <input type="checkbox" checked={inBody} onChange={e => setInBody(e.target.checked)} aria-label="May go in the body" /> May go in the body
-            </span>
+            <label className="small">
+              <input type="checkbox" checked={inBody} onChange={e => setInBody(e.target.checked)} /> May go in the body
+            </label>
             {vaultErr && <span className="warn small">{vaultErr}</span>}
-          </label>
+          </div>
         )}
         {m.ask && (
           // its options: one pick, then they stay as they were picked

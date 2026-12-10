@@ -492,6 +492,7 @@ type ShareRun = Tail & { id: string; tab: string; ws: string; until?: number; v:
 const shares = new Map<string, ShareRun>()
 type Sharing = { server: Server; cf?: Cf; base: Promise<string | undefined> } // base: the tunnel's URL
 let sharing: Sharing | undefined
+export const sharePort = () => (sharing?.server.address() as { port: number } | null)?.port // botVault.ts: never a bot's site
 const shareOf = (tab: string) => [...shares.values()].find(s => s.tab === tab)
 export const shareLink = (tab: string) => (s => s && sharedAt ? { url: `${sharedAt}/s/${s.id}`, ...(s.until && { until: s.until }) } : undefined)(shareOf(tab))
 export const SHARE_HOURS = [1, 8, 24, 0] // how long a link lasts: 0, until you stop it

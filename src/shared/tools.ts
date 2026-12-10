@@ -1484,5 +1484,7 @@ const AI_BY = ['screen', 'browse', 'send', 'flowSave'] // said as Laki AI's: its
 // chat: the Laki AI chat whose ask runs these tools: its questions and permission asks go there (several may work at once);
 // a write names it too: one that's on stays on only from its own page's chat (widget:<id>, the user's), else off
 // a bot's chat (bot:<id>): every call carries its id, so the daemon keeps it to its projects and marks what it starts (bots.ts)
-const botOf = (chat: string | undefined, p: unknown) => (chat?.startsWith('bot:') ? { ...(p && typeof p === 'object' ? p : {}), bot: chat.slice(4) } : p)
+// a bot's chat names its bot; any other chat's call names none, whatever its tool's input said (main.ts botOfCall takes
+// an in-process call's bot as given)
+const botOf = (chat: string | undefined, p: unknown) => (chat?.startsWith('bot:') ? { ...(p && typeof p === 'object' ? p : {}), bot: chat.slice(4) } : p && typeof p === 'object' && ('bot' in p || 'botKey' in p) ? (({ bot: _, botKey: _k, ...rest }) => rest)(p as Record<string, unknown>) : p)
 export const aiRpc = (rpc: Rpc, chat?: string): Rpc => (method, params, ms) => (m => rpc(method, botOf(chat, AI_BY.includes(m) ? { ...params, by: 'ai' } : m === 'widgetWrite' || m === 'alertShow' ? { ...params, by: 'ai', chat } : chat !== undefined && (m === 'aiQuestion' || m === 'aiPermission' || m === 'aiShot' || m === 'aiOpenApp' || m === 'aiMerge' || m === 'aiShip' || m === 'aiRelay') ? { ...params, chat } : params), ms).then(r => (m === 'state' ? recorded(r) : r)))(oldName(method)) // by the old name: a namespaced one gets the same

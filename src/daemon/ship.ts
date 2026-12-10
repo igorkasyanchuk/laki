@@ -191,8 +191,9 @@ function trailersOf(ws: Workspace) {
 
 // Ship's secret check: findSecrets over the lines a push would publish: each commit of the branch that neither its base
 // nor origin's copy of it has (that one's out already), oldest first (one added, then taken out, is still in its
-// history), then what it would commit (head to its tree); file by file; not a deleted file, a lockfile (verify.ts'
-// PROOF_FACTS) or a binary one. A text file over 1 MB isn't read: named in unscanned instead. ok: the hashes not to
+// history; a merge's own lines aren't read: ponytail, a remerge diff if that's needed), then what it would commit (head
+// to its tree); file by file; not a deleted file, a lockfile (verify.ts' PROOF_FACTS) or a binary one. A text file over 1 MB
+// isn't read: named in unscanned instead. ok: the hashes not to
 // count (ws.secretOk's and the ones allowed this time). Its words in the log and the result are masked; a commit's
 // finding names it (commit: its short hash). Nothing to scan costs a git call or two per range
 const SECRET_FILE_MAX = 1 << 20
@@ -200,12 +201,16 @@ const SECRET_COMMITS = 200
 export async function shipSecrets(ws: Workspace, tree: string, ok: Set<string> = new Set(ws.secretOk), head = 'HEAD'): Promise<{ found: SecretFound[]; unscanned: string[] }> {
   const out = `refs/remotes/origin/${ws.branch}`
   const not = [ws.base, ...((await hasRef(ws, out)) ? [out] : [])]
-  const commits = (await git(ws, 'rev-list', '--no-merges', `--max-count=${SECRET_COMMITS}`, head, '--not', ...not).catch(() => '')).split('\n').filter(Boolean).reverse()
+  // each with its parent (none: a root commit's, against the empty tree); a failure stops the check, never skips it
+  const listed = (await git(ws, 'rev-list', '--no-merges', '--parents', `--max-count=${SECRET_COMMITS + 1}`, head, '--not', ...not)).split('\n').filter(Boolean).map(l => l.split(' '))
+  const commits = listed.slice(0, SECRET_COMMITS).reverse()
   const found: SecretFound[] = []
   const unscanned = new Set<string>()
+  // ponytail: the newest 200 only; older ones named, not read (a branch that far from its base is rare)
+  if (listed.length > SECRET_COMMITS) unscanned.add(`the commits before ${commits[0][0].slice(0, 7)}`)
   const seen = new Set<string>()
-  for (const [from, to, commit] of [...commits.map(c => [`${c}^`, c, c.slice(0, 7)]), [head, tree, '']]) {
-    const r = await secretsIn(ws, from, to, ok)
+  for (const [from, to, commit] of [...commits.map(([c, p]) => [p ?? '', c, c.slice(0, 7)]), [head, tree, '']]) {
+    const r = await secretsIn(ws, from || (await git(ws, 'hash-object', '-t', 'tree', '/dev/null')).trim(), to, ok) // a root commit's: the empty tree (sha1's or sha256's)
     for (const f of r.unscanned) unscanned.add(f)
     for (const f of r.found) if (!seen.has(`${f.file}\0${f.hash}`)) seen.add(`${f.file}\0${f.hash}`), found.push({ ...f, ...(commit && { commit }) })
   }
@@ -346,7 +351,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
   const allowed = o.allowSecrets === true ? undefined : new Set((o.allowSecrets ?? []).map(String))
   const scan = allowed ? await shipSecrets(ws, tree, new Set([...(ws.secretOk ?? []), ...allowed]), parent) : { found: [], unscanned: [] }
   const secrets = scan.found
-  if (scan.unscanned.length) wsLog(ws, `ship: not checked for secrets (text over 1 MB): ${scan.unscanned.slice(0, 5).join(', ')}${scan.unscanned.length > 5 ? '…' : ''}`)
+  if (scan.unscanned.length) wsLog(ws, `ship: not checked for secrets (too much to read): ${scan.unscanned.slice(0, 5).join(', ')}${scan.unscanned.length > 5 ? '…' : ''}`)
   if (secrets.length) {
     wsLog(ws, `ship: stopped, ${secrets.length} possible secret${secrets.length === 1 ? '' : 's'}: ${secrets.slice(0, 5).map(f => `${f.file}:${f.line} (${f.kind})`).join(', ')}${secrets.length > 5 ? '…' : ''}`)
     return { secrets }
@@ -387,6 +392,7 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     // moves only from $LAKI_PARENT (update-ref's old value), else nothing is committed
     'hook() { h=$(git rev-parse --git-path "hooks/$1") && shift && if [ -x "$h" ]; then "$h" "$@"; fi; }',
     'trap \'rm -f "$LAKI_INDEX.c" "$LAKI_INDEX.msg"\' EXIT',
+    'w="$LAKI_PARENT"', // what's pushed: the commit checked (or made on it), never what HEAD is by then
     'if [ "$(git rev-parse "$LAKI_PARENT^{tree}")" != "$LAKI_TREE" ]; then',
     '  m="$LAKI_INDEX.msg"; printf "%s\\n" "$LAKI_MSG" | git stripspace > "$m"',
     '  export GIT_INDEX_FILE="$LAKI_INDEX.c"; git read-tree "$LAKI_TREE"; hook pre-commit',
@@ -394,12 +400,14 @@ export async function ship(ref: string, message: string, o: ShipOpts = {}): Prom
     '  unset GIT_INDEX_FILE',
     '  hook prepare-commit-msg "$m" message',
     '  hook commit-msg "$m"',
-    '  c=$(git commit-tree "$LAKI_TREE" -p "$LAKI_PARENT" -F "$m")',
+    '  s=; if [ "$(git config --bool commit.gpgsign || true)" = true ]; then s=-S; fi', // signed as git commit signs (commit-tree doesn't read commit.gpgsign)
+    '  c=$(git commit-tree $s "$LAKI_TREE" -p "$LAKI_PARENT" -F "$m")',
     '  git update-ref -m "commit: $(head -n 1 "$m")" HEAD "$c" "$LAKI_PARENT" || { echo "Ship: the branch moved since Laki checked it (a commit of the agent\'s?): ship again"; exit 1; }',
     '  git read-tree --reset HEAD || echo "Ship: the worktree\'s index is busy: git status may look off until its next add"', // the worktree's index as committed, as git commit leaves it
+    '  w="$c"',
     '  hook post-commit || true',
     'fi',
-    ...(mode === 'commit' ? [] : ['git push -u origin "$LAKI_BRANCH"']),
+    ...(mode === 'commit' ? [] : ['git push origin "$w:refs/heads/$LAKI_BRANCH"', 'git branch -q -u "origin/$LAKI_BRANCH" "$LAKI_BRANCH" 2>/dev/null || true']),
     ...(mode !== 'pr'
       ? []
       : [

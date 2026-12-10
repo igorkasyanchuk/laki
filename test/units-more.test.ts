@@ -1324,12 +1324,12 @@ test('wrapProfile and mcpProfile: every SECRET_HOME folder a subpath rule, every
     const key = (path: string) => params.find(x => x.endsWith(`=${path}`))?.split('=')[0]
     // each rule's block: from its "(deny …" line to the next rule's
     const blocks = text.split(/\n(?=\((?:deny|allow) )/)
-    const inRule = (rule: string, rel: string, kind: string, k: string) => blocks.some(b => b.startsWith(`(deny ${rule}`) && b.includes(`(${kind} (param "${k}"))`))
+    const inRule = (rule: string, kind: string, k: string) => blocks.some(b => b.startsWith(`(deny ${rule}`) && b.includes(`(${kind} (param "${k}"))`))
     for (const [rel, kind] of [...SECRET_HOME.map(r => [r, 'subpath']), ...SECRET_FILES.map(r => [r, 'literal'])]) {
       const k = key(`${home}/${rel}`)
       assert.ok(k, `${name}: ${rel} a parameter`)
-      assert.ok(inRule('file-read*', rel, kind, k), `${name}: ${rel} (${kind}) in file-read*`)
-      assert.ok(inRule('file-read-data', rel, kind, k), `${name}: ${rel} (${kind}) in file-read-data`)
+      assert.ok(inRule('file-read*', kind, k), `${name}: ${rel} (${kind}) in file-read*`)
+      assert.ok(inRule('file-read-data', kind, k), `${name}: ${rel} (${kind}) in file-read-data`)
     }
     assert.ok(!text.includes(home), `${name}: no path in the text`)
   }
@@ -1351,6 +1351,9 @@ test('wrapProfile under the real sandbox-exec: the data folder hidden whole, wha
     const wt = join(data, 'worktrees', 'ws')
     for (const d of [join(data, 'clients'), wt, join(home, '.ssh'), join(home, '.docker'), join(home, '.kube'), join(home, 'Library/Application Support/Google/Chrome/Default')]) mkdirSync(d, { recursive: true })
     for (const f of ['.npmrc', '.netrc', '.docker/config.json', '.kube/config', 'Library/Application Support/Google/Chrome/Default/Cookies']) writeFileSync(join(home, f), 'fake-secret')
+    mkdirSync(join(root, 'dotfiles'))
+    writeFileSync(join(root, 'dotfiles', 'pypirc'), 'fake-secret')
+    symlinkSync(join(root, 'dotfiles', 'pypirc'), join(home, '.pypirc')) // a dotfiles link: macOS won't follow a denied link
     for (const [f, t] of [[join(data, 'clients', 'c.token'), 'tok'], [join(data, 'status.sh'), '{}'], [join(wt, 'a'), 'mine'], [join(home, '.ssh', 'id'), 'key'], [join(data, 'tool-gates'), '']]) writeFileSync(f, t)
     // a worktree in the data folder, then one that holds it all (a project at ~)
     for (const worktree of [wt, home]) {
@@ -1360,7 +1363,7 @@ test('wrapProfile under the real sandbox-exec: the data folder hidden whole, wha
       assert.equal(sh(`ls '${data}' >/dev/null`), 'NO', 'its names')
       assert.equal(sh(`cat '${join(data, 'status.sh')}'`), '{}', 'a file it reads')
       assert.equal(sh(`cat '${join(home, '.ssh', 'id')}'`), 'NO', '~/.ssh')
-      for (const f of ['.npmrc', '.netrc', '.docker/config.json', '.kube/config', 'Library/Application Support/Google/Chrome/Default/Cookies']) assert.equal(sh(`cat '${join(home, f)}'`), 'NO', `~/${f}`)
+      for (const f of ['.npmrc', '.netrc', '.pypirc', '.docker/config.json', '.kube/config', 'Library/Application Support/Google/Chrome/Default/Cookies']) assert.equal(sh(`cat '${join(home, f)}'`), 'NO', `~/${f}`)
       assert.equal(sh(`test -d '${join(home, '.docker')}' && echo yes`), 'yes', "a secret file's folder: there, the file alone shut")
       assert.equal(sh(`test -e '${join(data, 'tool-gates')}' && echo yes`), 'yes', "laki hook's stat")
       if (worktree !== wt) continue
@@ -2111,6 +2114,11 @@ test("laki_schedule_set: only what's given, by scheduleSet's names; Laki AI's wo
   assert.deepEqual(Object.fromEntries(Object.entries(sent[0][1]).filter(([, v]) => v !== undefined)), { id: 's1', preset: 'codex', ws: 'same', fresh: true, workflow: 'nightly', notify: 'always', missed: 'skip', maxMinutes: 30, keep: 2, keepTabs: 1, group: 'Ops' })
   await aiRpc(rpc)('flowSave', { id: 'x', text: '', by: 'agent' })
   assert.equal(sent[1][1].by, 'ai')
+  // a bot's chat names its bot over the input's; any other chat's names none (a tool's input passed whole: laki_ui)
+  await aiRpc(rpc, 'bot:b1')('uiDo', { bot: 'b2', op: 'x' })
+  assert.deepEqual(sent[2][1], { bot: 'b1', op: 'x' })
+  await aiRpc(rpc, 'ai:c1')('uiDo', { bot: 'b2', botKey: 'k', op: 'x' })
+  assert.deepEqual(sent[3][1], { op: 'x' })
 })
 
 test('Continue on phone: continueLink has the origin and the spot only; shortcutOf routes it once unlocked, a pairing k beside it skipped', async () => {

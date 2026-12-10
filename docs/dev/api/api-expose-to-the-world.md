@@ -19,10 +19,12 @@
   no `reviewers`, and is refused one outside them (`test/ship-owners.test.ts`). The secret check (ship.ts `shipSecrets`, share.ts `findSecrets`: the masking's
   `SECRETS`, each with its kind) runs on the lines a push would publish: each commit of the branch that neither its base
   nor `origin/<branch>` has (`rev-list --no-merges`, 200 at most, oldest first; a key added, then taken out, is still in
-  its history), then HEAD to the tree it commits (`diff-tree -p -U0`); a find in a commit carries `commit` (its short
-  hash), the sheet says it, the CLI too, and Untick isn't offered for it. A deleted file, a lockfile or a binary one
-  skipped; a text file over 1 MB isn't read but named (`shipDraft`'s `unscanned`, the sheet's line, the workspace's log
-  on a ship). The commit is exactly the tree checked, on the HEAD read before it (`LAKI_PARENT`): `commit-tree`, then
+  its history; a root commit against the empty tree; a merge's own lines aren't read; a rev-list that fails stops the
+  ship), then HEAD to the tree it commits (`diff-tree -p -U0`); a find in a commit carries `commit` (its short hash), the
+  sheet says it, the CLI too, and Untick isn't offered for it. A deleted file, a lockfile or a binary one skipped; a text
+  file over 1 MB isn't read but named, as are the commits past the 200 newest (`shipDraft`'s `unscanned`, the sheet's
+  line, the workspace's log on a ship). The push sends that commit (`<sha>:refs/heads/<branch>`, then its upstream set),
+  never what HEAD is by then; signed when `commit.gpgsign` is on (commit-tree's `-S`: it doesn't read that setting). The commit is exactly the tree checked, on the HEAD read before it (`LAKI_PARENT`): `commit-tree`, then
   `update-ref HEAD <new> <parent>` (the branch moved meanwhile: nothing committed, ship again), never `git commit` on the
   worktree's index (the agent's, still writing); pre-commit, prepare-commit-msg, commit-msg and post-commit run as git
   commit runs them, pre-commit on a private index holding that tree (one that changes it stops the ship); the

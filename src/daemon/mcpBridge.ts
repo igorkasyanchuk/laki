@@ -45,6 +45,7 @@ export async function mcpBridge(m: Server, keyFile: (nonce: string) => string, s
       c.stdout!.pipe(sock)
       sock.on('close', () => ((held = false), c.kill()))
       c.on('exit', () => (kids.delete(c), sock.destroy()))
+      c.on('error', () => (kids.delete(c), sock.destroy())) // not started (its program gone): that connection closed, the daemon as it was
     }
     sock.on('data', first).on('error', () => sock.destroy()).on('close', () => clearTimeout(late))
   })
