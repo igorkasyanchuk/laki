@@ -3,7 +3,7 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
-## Next
+## 0.89.0 · Dec 10, 2026
 
 - Settings › Terminal › Predict typing on SSH tabs: on a slow link what you type shows at once, underlined, until the host echoes it (Auto: past 30 ms)
 - Live view of the agent browser: a card shows the page after each of an agent's steps, Take over gives you the page, ← → go through its last steps
