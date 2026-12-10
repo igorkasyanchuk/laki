@@ -3690,7 +3690,10 @@ tab). Saved as you type:
   Claude Code's question shows as a card under the tab and in Needs you, with its fields, *Accept*, *Decline* and
   *Cancel* (*Answer in the terminal* shows Claude's own instead). A workspace's ⋯ › Workspace › *Tools…* picks which of
   them its agents get, and which skills Claude Code and Codex leave out, from each agent's next start (`laki new
-  --mcp a,b --no-mcp c --no-skill d`; workers an agent starts take its workspace's choice). Settings › Agent skill ›
+  --mcp a,b --no-mcp c --no-skill d`; workers an agent starts take its workspace's choice). A project's Settings ›
+  *Skills* sets the skills its new workspaces start without (*Leave out*, or *Leave out the ones unused in 30 days* from
+  the audit below, at a click); its `.laki.json` adds `"skills": {"deny": [...], "allow": [...]}` once you trust it
+  (allow wins); a workspace's own Tools… still wins, and its *Defaults* are the project's. Settings › Agent skill ›
   *Share my skills between agents*: the skills you wrote for one agent (`~/.claude/skills`, `~/.codex/skills`,
   `~/.agents/skills`…) work in Claude Code and Pi tabs too, for that session only, nothing copied into their folders;
   Codex and Grok, which load only their own, get a list of them (name, what it's for, its SKILL.md) to read when one fits

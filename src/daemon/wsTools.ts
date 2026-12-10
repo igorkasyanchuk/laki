@@ -3,8 +3,8 @@
 // start (core.ts mcpOf, and shared/mcp.ts skillsOffArgs on its argv). A worker an agent starts (laki new from its
 // tab) takes its workspace's choice unless it names its own
 import { MCP_NAME } from '../shared/mcp.ts'
-import type { Workspace } from '../shared/types.ts'
-import { changed, findWs, save, state } from './core.ts'
+import type { Project, SkillProfile, Workspace } from '../shared/types.ts'
+import { changed, findProject, findWs, save, state, trustedCfg } from './core.ts'
 
 const SKILL = /^[\w.:-]{1,80}$/
 const mcpOk = (x: unknown): Record<string, boolean> | undefined => {
@@ -22,13 +22,32 @@ export function toolsNew(ws: Workspace, o: { mcp?: unknown; skillsOff?: unknown;
   const asked = mcpOk(o.mcp)
   const own = asked && o.fromTab ? (l => (l.length ? Object.fromEntries(l) : undefined))(Object.entries(asked).filter(([, on]) => !on)) : asked
   ws.mcp = own && o.from ? { ...lead?.mcp, ...own } : (own ?? (lead?.mcp && { ...lead.mcp }))
-  ws.skillsOff = skillsOk(o.skillsOff) ?? (lead?.skillsOff && [...lead.skillsOff])
+  ws.skillsOff = skillsOk(o.skillsOff) ?? (lead ? lead.skillsOff && [...lead.skillsOff] : projectSkillsOff(state.projects.find(p => p.id === ws.project)))
 }
-// Tools…: the whole choice (null: back to the defaults)
+// a project's skills off for its new workspaces: its Settings' and its trusted .laki.json's deny, less either's allow
+// (allow wins); none: undefined
+export function projectSkillsOff(p?: Project): string[] | undefined {
+  if (!p) return
+  const c = trustedCfg(p).skills
+  const of = (k: keyof SkillProfile) => [...(skillsOk(p.skills?.[k]) ?? []), ...(skillsOk(c?.[k]) ?? [])]
+  const allow = new Set(of('allow'))
+  return skillsOk(of('deny').filter(n => !allow.has(n)))
+}
+// the project's Settings › Skills: the whole profile (a list empty or null: none)
+export function projectSkills(p: { id: string; allow?: unknown; deny?: unknown }) {
+  const pr = findProject(p.id)
+  const allow = skillsOk(p.allow)
+  const deny = skillsOk(p.deny)
+  pr.skills = allow || deny ? { ...(allow && { allow }), ...(deny && { deny }) } : undefined
+  save()
+  changed()
+  return { skills: pr.skills ?? {}, off: projectSkillsOff(pr) ?? [] }
+}
+// Tools…: the whole choice (null: back to the defaults, its project's skills)
 export function wsTools(p: { id: string; mcp?: unknown; skillsOff?: unknown }) {
   const w = findWs(p.id)
   if (p.mcp !== undefined) w.mcp = mcpOk(p.mcp)
-  if (p.skillsOff !== undefined) w.skillsOff = skillsOk(p.skillsOff)
+  if (p.skillsOff !== undefined) w.skillsOff = p.skillsOff === null ? projectSkillsOff(state.projects.find(x => x.id === w.project)) : skillsOk(p.skillsOff)
   save()
   changed()
   return { mcp: w.mcp ?? {}, skillsOff: w.skillsOff ?? [] }

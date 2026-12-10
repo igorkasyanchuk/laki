@@ -10,6 +10,8 @@ import { emojiOf, emojiWords } from '../../shared/icons'
 import { ALWAYS_ASK_EG, type AllowRule, RULE_TOOLS, rulePattern } from '../../shared/ask'
 import { MCP_AGENTS, MCP_NAME, type McpServer } from '../../shared/mcp'
 import { ago } from '../../shared/widget'
+import type { SkillAuditView } from '../../shared/skillAudit'
+import type { SkillProfile } from '../../shared/types'
 import { TRAILER, TRAILERS_MAX } from '../../shared/prTemplate'
 import { FolderGone } from './FolderGone'
 
@@ -134,7 +136,7 @@ export function FolderField({ value, placeholder, label, onChange }: { value?: s
   )
 }
 const unansweredFail = (e: Error) => void ask("That didn't work", { text: e.message, ok: 'OK' }) // Questions an agent moved past: the switch snaps back, this says why
-export type ProjectInfo = { unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
+export type ProjectInfo = { skills?: SkillProfile /* its new workspaces' skills (wsTools.ts) */; unanswered?: number /* Needs you › Unanswered: days kept (unanswered.ts) */; id: string; name: string; path: string; git: boolean; host?: string; keepRunning?: boolean; config?: ProjectConfig; repoTemplates?: Template[]; notes?: string; memory?: Memory[]; color?: string; icon?: string; allow?: AllowRule[]; alwaysAsk?: string[]; costWarn?: CostWarn; gone?: boolean; hasSubmodules?: boolean }
 
 // a project's MCP servers (shared/mcp.ts): each a name, a command (its args one per line) or a URL, its env, and the
 // profiles it's on for (all when none is picked); Claude Code and Codex take them by flags as a tab starts, the others
@@ -620,6 +622,56 @@ function AlwaysAsk({ globs, onSave }: { globs: string[]; onSave: (globs: string[
   )
 }
 
+// its Skills: the ones its new workspaces' agents start without (Claude Code's and Codex's; deny) and the ones never
+// left out (allow wins: its .laki.json's deny too); a workspace's Tools… still picks its own. Turn off unused: every
+// skill no chat loaded in 30 days (Settings › Agent skill's audit), at a click
+function ProjectSkills({ id, value }: { id: string; value?: SkillProfile }) {
+  const [name, setName] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const deny = value?.deny ?? []
+  const allow = value?.allow ?? []
+  const save = (s: SkillProfile) => api.call('projectSkills', { id, ...s }).then(() => (setErr(''), true), (e: Error) => (setErr(e.message), false))
+  const add = (n = name.trim()) => n && !deny.includes(n) && void save({ allow: allow.filter(x => x !== n), deny: [...deny, n] }).then(ok => ok && setName(''))
+  const unused = () => {
+    setBusy(true)
+    api
+      .call<SkillAuditView>('skillAudit')
+      .then(a => {
+        const idle = a.skills.filter(s => s.flags.includes('unused') || s.flags.includes('idle')).map(s => s.name).filter(n => !deny.includes(n) && !allow.includes(n))
+        return idle.length ? save({ allow, deny: [...deny, ...new Set(idle)] }) : (setErr('None unused in 30 days'), false)
+      }, (e: Error) => setErr(e.message))
+      .finally(() => setBusy(false))
+  }
+  const chips = (l: string[], drop: (n: string) => SkillProfile, tip: string) =>
+    l.map(n => (
+      <div key={n} className="switch-row allow-rule">
+        <code className="grow">{n}</code>
+        <IconButton icon="x" title={tip} onClick={() => void save(drop(n))} />
+      </div>
+    ))
+  return (
+    <Group title="Skills" hint="The skills its new workspaces' agents start without (Claude Code and Codex), so every start reads fewer: a workspace's Tools… still picks its own. Its .laki.json's skills (deny, allow) add to these once you trust it">
+      <div className="setting-box">
+        {chips(deny, n => ({ allow, deny: deny.filter(x => x !== n) }), 'On again')}
+        {allow.length > 0 && <div className="muted small">Never left out: {allow.join(', ')}</div>}
+        <div className="switch-row allow-rule">
+          <input className="mono grow" value={name} aria-label="Skill's name" placeholder="a skill's name" onChange={e => (setName(e.target.value), setErr(''))} onKeyDown={e => e.key === 'Enter' && add()} />
+          <button type="button" disabled={!name.trim()} onClick={() => add()}>
+            Leave out
+          </button>
+        </div>
+        <div className="row-buttons">
+          <button type="button" className="link small" disabled={busy} onClick={unused}>
+            Leave out the ones unused in 30 days
+          </button>
+        </div>
+      </div>
+      {err && <div className="warn small">{err}</div>}
+    </Group>
+  )
+}
+
 // F7: what keeps two workspaces of the project apart (shared/isolation.ts): the variables every tab, setup, run, Done
 // check and teardown gets, and examples to copy for common stacks; Teardown (Scripts) takes them down on archive
 const ISO_VARS: [string, string][] = [
@@ -764,6 +816,7 @@ export function ProjectSection(p: {
       )}
       {p.onAllow && <AllowRules rules={p.project.allow ?? []} onSave={p.onAllow} />}
       {p.onAlwaysAsk && <AlwaysAsk globs={p.project.alwaysAsk ?? []} onSave={p.onAlwaysAsk} />}
+      {p.project.git && !p.project.host && <ProjectSkills id={p.project.id} value={p.project.skills} />}
       {!p.noNotes && (
         <Group title="Notes" hint="Markdown, yours: links, how to run it, who to ask. The project's ⋯ › Notes shows them; agents never see them">
           <textarea className="mono notes-field" rows={Math.min(16, Math.max(4, notes.split('\n').length + 1))} value={notes} aria-label="Notes" placeholder="# Links&#10;- Staging: https://…" onChange={e => setNotes(e.target.value)} />

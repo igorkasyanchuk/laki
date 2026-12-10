@@ -1,6 +1,7 @@
 // #6: a workspace's MCP servers and skills: on or off over the default, at its agents' next start; a worker takes its lead's
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { fresh, until } from './helpers.ts'
 
@@ -36,4 +37,25 @@ test("#6 tools per workspace: a server off, another on past its profile filter, 
   const out = (await rig.cli('new', p.id, '--local', '--no-mcp', 'docs,github', '--no-skill', 'deploy', '--prompt', 'flags')).out
   const made = (await rig.rpc('state')).workspaces.find((x: any) => out.startsWith(x.id))
   assert.deepEqual([made.mcp, made.skillsOff], [{ docs: false, github: false }, ['deploy']])
+})
+
+test("a project's skills: its new workspaces start without its deny (its .laki.json's once trusted), allow wins; a workspace's own list or its lead's wins over it; Tools…' defaults are its", async t => {
+  const rig = await fresh(t)
+  writeFileSync(join(rig.repo, '.laki.json'), JSON.stringify({ skills: { deny: ['from-file', 'kept'] } }))
+  const p = await rig.rpc('projectAdd', { path: rig.repo, untrusted: true })
+  const off = async (id: string) => (await rig.rpc('state')).workspaces.find((x: any) => x.id === id).skillsOff
+  assert.deepEqual(await rig.rpc('projectSkills', { id: p.id, deny: ['deploy', 'kept', '../x'], allow: ['kept'] }), { skills: { allow: ['kept'], deny: ['deploy', 'kept'] }, off: ['deploy'] })
+  const a = await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true, name: 'a' })
+  assert.deepEqual(await off(a.id), ['deploy'], 'its Settings: allow wins; the file not trusted yet')
+  await rig.rpc('projectTrust', { id: p.id, hash: (await rig.rpc('projectTrust', { id: p.id })).hash })
+  const b = await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true, another: true, name: 'b' })
+  assert.deepEqual(await off(b.id), ['deploy', 'from-file'], "the file's too, once trusted; its kept still allowed")
+  const c = await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true, another: true, name: 'c', skillsOff: ['other'] })
+  assert.deepEqual(await off(c.id), ['other'], 'its own list wins')
+  const d = await rig.rpc('wsNew', { project: p.id, preset: 'none', local: true, name: 'd', another: true, from: c.id })
+  assert.deepEqual(await off(d.id), ['other'], "a worker: its lead's")
+  assert.deepEqual(await rig.rpc('wsTools', { id: c.id, skillsOff: null }), { mcp: {}, skillsOff: ['deploy', 'from-file'] }, "Tools…' defaults: the project's")
+  assert.deepEqual((await rig.rpc('wsTools', { id: c.id, skillsOff: [] })).skillsOff, [], 'none, by choice')
+  await rig.rpc('projectSkills', { id: p.id, deny: [] })
+  assert.equal((await rig.rpc('state')).projects.find((x: any) => x.id === p.id).skills, undefined)
 })

@@ -95,7 +95,7 @@ import { suggest, suggestAnswer } from './suggest.ts'
 import { kcWarm, keychainOn, setHeadless, setWrapper, wrapping } from './keychain.ts'
 import { envNames, envPreWrap } from './envKeys.ts'
 import { elicitAnswer } from './elicit.ts'
-import { wsTools } from './wsTools.ts'
+import { projectSkills, wsTools } from './wsTools.ts'
 import { gatedBrowse, gateLog } from './browserGate.ts'
 import { scriptLogs } from './scriptLogs.ts'
 import { secretAsk, secretForget, secretGive, secretKeep, secretsTidy } from './secrets.ts'
@@ -486,6 +486,7 @@ const api = {
   secretGive: (p: In<typeof secretGive>) => secretGive(p),
   elicitAnswer: (p: In<typeof elicitAnswer>) => elicitAnswer(p), // #1: an MCP server's card answered
   wsTools: (p: In<typeof wsTools>) => wsTools(p), // #6: a workspace's MCP servers and skills
+  projectSkills: (p: In<typeof projectSkills>) => projectSkills(p), // a project's skills off for its new workspaces
   secretForget: (p: In<typeof secretForget>) => secretForget(p), // Settings' kept secrets: Remove (the user's)
   secretKeep: (p: In<typeof secretKeep>) => secretKeep(p), // a prompt box's Pass as a secret: the value into a 0600 file, its path back (the user's, a phone's)
   secretsTidy: (p: { now?: number }) => secretsTidy(p.now), // tests move the clock

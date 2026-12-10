@@ -44,7 +44,9 @@ prompt instead); SECURITY.md says so; gemini, grok and opencode none yet (the pa
 #6 A workspace's tools (`daemon/wsTools.ts`): `ws.mcp` (a server's name → on or off over the default: `mcpFor`'s
 third argument, in `mcpOf`) and `ws.skillsOff` (`skillsOffArgs`: claude's `--disallowedTools Skill(<name>)`, codex's
 `-c skills.config=[{name=…,enabled=false}]`), set by Tools… (`wsTools`) or `laki new --mcp/--no-mcp/--no-skill`; a
-workspace an agent makes takes its own workspace's (`toolsNew`, by `from`). #5 Share my skills (`shareSkills.ts`): the
+workspace an agent makes takes its own workspace's (`toolsNew`, by `from`); any other with no list of its own, its
+project's (`projectSkillsOff`: `Project.skills` from Settings › Skills, `projectSkills`, and the trusted `.laki.json`'s
+`skills`; deny less allow), which is also Tools…' Defaults (`skillsOff: null`). #5 Share my skills (`shareSkills.ts`): the
 other agents' skills a Claude Code tab lacks are links in `<data>/shared-skills/skills` (a plugin, `--plugin-dir`),
 rebuilt at each start; a Pi tab gets `--skill` each. Codex and Grok can't take one for a session: `sharedIndex` (each
 SKILL.md's front matter, shared/skillAudit.ts `skillIndex`: name, the description's first line, its real path) goes in

@@ -537,6 +537,7 @@ export const GATES: Record<string, Gate> = {
   wsSplitApply: { who: 'from', agent: { no: 'split a workspace into a stack of new ones (the user does: laki split --apply, Ship)' }, remote: 'full' },
   wsStat: { who: 'from', agent: 'own', remote: 'answer', read: true, client: { scope: 'read', ws: 'ws' } },
   wsTools: { who: 'from', agent: { no: "change a workspace's MCP servers and skills (the user does: its Tools…)" }, remote: 'answer' },
+  projectSkills: { who: 'from', agent: { no: "change a project's skills (the user does: its Settings › Skills)" }, remote: 'no' },
   wsTrashList: { who: 'from', agent: { no: 'read the deleted workspaces the user can bring back' }, remote: 'full' },
   wsTrashRestore: { who: 'from', agent: { no: 'bring back a deleted workspace (the user does, from Settings › Resources)' }, remote: 'full' },
   wsTrashRm: { who: 'from', agent: { no: "empty the deleted workspaces' trash (the user does, in Settings › Resources)" }, remote: 'no' },
