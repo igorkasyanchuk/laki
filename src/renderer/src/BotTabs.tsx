@@ -200,13 +200,13 @@ export const vaultFill: { v?: string } = {}
 export function BotVault({ b }: { b: BotView }) {
   const [err, setErr] = useState('')
   const [where, setWhere] = useState('')
-  const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; old?: true } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
+  const [form, setForm] = useState<{ name: string; note: string; sites: string; value: string; body?: boolean; old?: true } | null>(() => (vaultFill.v ? ((v => ({ name: '', note: '', sites: '', value: v }))(vaultFill.v)) : null))
   useEffect(() => void (vaultFill.v = undefined), [])
   useEffect(() => void api.call('botVault', { id: b.id }).then(r => setWhere(r.where), fail(setErr)), [b.id, b.vault?.length])
   const save = () =>
     form &&
     (setErr(''),
-    api.call('botVaultSet', { id: b.id, name: form.name.trim(), note: form.note, sites: form.sites, value: form.value }).then(r => (setWhere(r.where), setForm(null)), fail(setErr)))
+    api.call('botVaultSet', { id: b.id, name: form.name.trim(), note: form.note, sites: form.sites, value: form.value, body: !!form.body }).then(r => (setWhere(r.where), setForm(null)), fail(setErr)))
   const rm = (name: string) => void ask(`Delete ${name}?`, { text: `${b.name} can't use it after this.`, ok: 'Delete', danger: true }).then(ok => void (ok && api.call('botVaultRm', { id: b.id, name }).catch(fail(setErr))))
   return (
     <div className="bot-vault">
@@ -215,9 +215,9 @@ export function BotVault({ b }: { b: BotView }) {
         <div key={v.name} className="bot-routine">
           <span className="bot-text">
             <b className="mono">{v.name}</b>
-            <span className="muted small">{[v.note, v.sites.join(', ')].filter(Boolean).join(' · ')}</span>
+            <span className="muted small">{[v.note, v.sites.join(', '), v.body && 'may go in the body'].filter(Boolean).join(' · ')}</span>
           </span>
-          <button className="link small" onClick={() => setForm({ name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', old: true })}>
+          <button className="link small" onClick={() => setForm({ name: v.name, note: v.note ?? '', sites: v.sites.join(', '), value: '', body: !!v.body, old: true })}>
             Replace
           </button>
           <IconButton icon="trash" title="Delete" onClick={() => rm(v.name)} />
@@ -229,6 +229,9 @@ export function BotVault({ b }: { b: BotView }) {
           <input value={form.note} placeholder="What it's for (optional)" aria-label="Note" onChange={e => setForm({ ...form, note: e.target.value })} />
           <input value={form.sites} placeholder="Sites it may go to: api.github.com" aria-label="Sites" onChange={e => setForm({ ...form, sites: e.target.value })} />
           <input type="password" autoComplete="off" value={form.value} placeholder="Its value" aria-label="Value" onChange={e => setForm({ ...form, value: e.target.value })} />
+          <label className="small" title="Off: headers only. On for one a site needs in the body (an OAuth client_secret): a site that keeps what it's sent could publish it">
+            <input type="checkbox" checked={!!form.body} onChange={e => setForm({ ...form, body: e.target.checked })} /> May go in the body
+          </label>
           <div className="bot-rt-starters">
             <button className="primary" disabled={!form.name || !form.sites.trim() || !form.value} onClick={save}>
               Save

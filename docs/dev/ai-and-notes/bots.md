@@ -207,6 +207,10 @@ raises the bot's; a new day or a raise past it lifts it (`botLift`).
 **The vault** (`botVault.ts`): above. A secret in a bot's message is refused (`aiAsk`: `secretsIn`; the box's
 `useSecretHint` `vault`: *Save to vault…* opens Settings › Vault with it filled in); `{{vault:` in any call of a bot's
 but `botHttp` is refused (call()); the `vault` card's Save needs the window's `botVaultSet` since it came (`vaultSaved`).
+**May go in the body** (`Bot.vault[].body`): off, a secret fills only a header; `botHttp` refuses one in the body, naming
+where to allow it (a site that keeps what it's sent, a gist or an issue, would publish it). Only the window sets it
+(`botVaultSet`'s `body`: Settings › Vault's tick, or the card's in `Ai.tsx`, which sends the card's name, note and sites
+only: `botVaultAsk` never carries the bot's word for it). Tested in `test/bot-costs.test.ts`.
 `ponytail:` where the Keychain isn't used, a CLI's own Read at Laki only could read a `.vault` file.
 
 **CLI** (`laki bot`): ls, new, set, ask (an agent's: `origin` its workspace, `botHeard` not called), tasks, routines,

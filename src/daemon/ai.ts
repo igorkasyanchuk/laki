@@ -10,12 +10,10 @@ import { vaultSaved } from './botVault.ts'
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFile as readFileAsync } from 'node:fs/promises'
-import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { abortAfter, readJson, rotateLog, writeAtomic } from '../shared/conn.ts'
 import { basename, dirname, extname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import { helpFind, helpParts, type HelpPart } from '../shared/help.ts'
 import { claudeNoteFile } from './agentCli.ts'
 import { device, screenShot } from './device.ts'
@@ -33,6 +31,7 @@ import { type HunkRef, hunksOf, type Walk, walkCheck, walkFold, walkInput, walkP
 import { dir, walkFile } from './dir.ts'
 import { keyRead, keyWrite, keyWriteSafe } from './keychain.ts'
 import { execGroup, own } from './resources.ts'
+import { type Bridge, mcpBridge } from './mcpBridge.ts'
 import { accountEnv, accountUsed, accountView } from './accounts.ts'
 import { planGet, planOfChat } from './plans.ts'
 import { widgetChatFile, widgetCheck, widgetFiles, widgetHome, widgetLogs, widgetsView, widgetWhat } from './widgets.ts'
@@ -1544,34 +1543,9 @@ async function boxOf(o: Opts, perm = false, read: () => (string | undefined)[] =
   const b = botOf(o.t.id)
   if (!b?.level || b.level === 'laki') return undefined
   const box = botBox(b, o.backend, Object.values(cliAccount(o, o.backend)))
-  const bridge = await mcpBridge(mcpServer(o.t.id, perm))
-  return { ...box, level: b.level, bridge, wrap: (cmd, args) => box.wrap(cmd, args, { read: read().filter((x): x is string => !!x), sockets: [bridge.path] }) }
+  const bridge = await mcpBridge(mcpServer(o.t.id, perm), nonce => secretFile(nonce, 'nonce'), c => own(c, 'Laki AI · laki mcp', 'ai')) // mcpBridge.ts: its laki mcp out of the sandbox, for the turn's nonce only
+  return { ...box, level: b.level, bridge, wrap: (cmd, args) => box.wrap(cmd, args, { read: [...read().filter((x): x is string => !!x), bridge.key], sockets: [bridge.path] }) }
 }
-// a bot in its sandbox can't read daemon.json (the daemon's key to everything), so its laki mcp runs out here, reached
-// through this turn's unix socket in the temp folder (nc -U): what reaches it gets the bot's own tools, which its CLI has
-// anyway. One connection at a time (its CLI's, from the turn's start): another process of yours that finds the socket
-// gets nothing while it's held. Gone as the turn ends. ponytail: no peer check (node has no getpeereid)
-type Bridge = { path: string; server: { command: string; args: string[]; env: Record<string, string> }; close: () => void }
-async function mcpBridge(m: { command: string; args: string[]; env: Record<string, string> }): Promise<Bridge> {
-  const path = join(realpathSync(tmpdir()), `laki-mcp-${randomBytes(8).toString('hex')}.sock`)
-  const kids = new Set<ChildProcess>()
-  let held = false
-  const srv = createServer(sock => {
-    if (held) return void sock.destroy() // one at a time: the bot's CLI's
-    held = true
-    const c = spawn(m.command, m.args, { env: { ...process.env, ...m.env }, stdio: ['pipe', 'pipe', 'ignore'] })
-    kids.add(c)
-    own(c, 'Laki AI · laki mcp', 'ai')
-    sock.pipe(c.stdin!).on('error', () => c.kill())
-    c.stdout!.pipe(sock)
-    sock.on('close', () => ((held = false), c.kill())).on('error', () => c.kill())
-    c.on('exit', () => (kids.delete(c), sock.destroy()))
-  })
-  await new Promise<void>((ok, no) => srv.once('error', no).listen(path, () => ok()))
-  chmodSync(path, 0o600)
-  return { path, server: { command: '/usr/bin/nc', args: ['-U', path], env: {} }, close: () => (srv.close(), kids.forEach(c => c.kill()), rmSync(path, { force: true })) }
-}
-
 // Settings › AI's effort for claude -p or codex exec, as a tab's (agentCmd): one of EFFORTS, else theirs
 const effortArgs = (backend: 'claude' | 'codex', own?: string) => {
   const e = own ?? state.settings?.ai?.efforts?.[backend] // own: an extension's preset's ('': none)

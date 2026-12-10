@@ -286,7 +286,7 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   await rig.rpc('botAsk', { id: b.id, text: 'hello' })
   let run = lastClaude()
   assert.deepEqual(run.args.slice(run.args.indexOf('--tools'), run.args.indexOf('--tools') + 2), ['--tools', 'Read'])
-  assert.notEqual(run.mcp.cfg.mcpServers.laki.command, '/usr/bin/nc')
+  assert.notEqual(run.mcp.cfg.mcpServers.laki.command, '/bin/sh')
   assert.ok(!existsSync(sbArgs))
 
   // Full needs the typed FULL; Ask me: through sandbox-exec, its own tools on, Laki's tools through the socket
@@ -296,7 +296,7 @@ test('bot levels: Laki only, Ask me, Full; the sandbox around its CLI; Always fo
   await rig.rpc('botAsk', { id: b.id, text: 'hello again' })
   run = lastClaude()
   assert.ok(!run.args.includes('--tools') && !run.args.includes('bypassPermissions'), 'its own tools, asked')
-  assert.deepEqual(run.mcp.cfg.mcpServers.laki.command, '/usr/bin/nc')
+  assert.deepEqual([run.mcp.cfg.mcpServers.laki.command, run.mcp.cfg.mcpServers.laki.args[1]], ['/bin/sh', '{ cat "$1"; exec cat; } | exec /usr/bin/nc -U "$2"'], 'the turn\'s nonce first (mcpBridge.ts)')
   assert.match((await chat()).at(-1).text, /^0 workspaces, asked: /, "Laki's tools reached through the socket")
   const said = readFileSync(sbArgs, 'utf8').split('\0')
   assert.equal(said[0], '-p')

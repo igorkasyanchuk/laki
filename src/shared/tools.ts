@@ -603,7 +603,7 @@ export const tools = (rpc: Rpc, from?: string, who?: string): Tool[] => [ // who
     name: 'laki_bot_http',
     title: 'A request with your vault (a bot)',
     does: 'write',
-    description: "Only in a bot's chat: an HTTPS request Laki makes for you to one of your vault's sites (http for localhost only). Put {{vault:NAME}} in a header or the body (never the address): Laki fills in that secret for its own sites only; any other host is refused, and a redirect off its site isn't followed. The answer's body (cut at 1 MB) has each of your secrets replaced by [vault:NAME].",
+    description: "Only in a bot's chat: an HTTPS request Laki makes for you to one of your vault's sites (http for localhost only). Put {{vault:NAME}} in a header (never the address; the body only for a secret the user marked May go in the body): Laki fills in that secret for its own sites only; any other host is refused, and a redirect off its site isn't followed. The answer's body (cut at 1 MB) has each of your secrets replaced by [vault:NAME].",
     inputSchema: obj({ method: str('GET (default), POST, PUT, PATCH, DELETE or HEAD'), url: str('https://api.github.com/user'), headers: { type: 'object', description: '{"Authorization": "Bearer {{vault:GITHUB_TOKEN}}"}' }, body: str('the body, as text (JSON as a string)') }, ['url']),
     run: a => rpc('botHttp', { method: a.method, url: a.url, headers: a.headers, body: a.body }, 60e3),
   },

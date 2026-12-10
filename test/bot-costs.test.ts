@@ -161,6 +161,23 @@ test("a bot's vault: the value to no AI, chat, log or file of Laki's; laki_bot_h
   assert.match(toolSaid(), /a vault secret goes only into laki_bot_http's request/)
   await assert.rejects(rig.rpc('botAsk', { id: bot.id, text: `use ${SECRET}` }), /a secret in it \(GitHub token\): it never goes to Keeper/)
 
+  // the body: a secret goes there only once the user ticks May go in the body (the window's, kept); never the bot's word
+  const inBody = { url: `http://127.0.0.1:${port}/echo`, method: 'POST', headers: hdr, body: 'secret={{vault:GH_TOKEN}}' }
+  const sent = seen.length
+  await refused(inBody, /GH_TOKEN goes in a header only, not the body[^]*Settings › Vault › May go in the body/)
+  assert.equal(seen.length, sent, 'nothing sent')
+  or.answers.push(call('laki_bot_vault_ask', { name: 'GH_TOKEN', sites: ['127.0.0.1'], body: true }))
+  await rig.rpc('botAsk', { id: bot.id, text: 'let it go in the body' })
+  await idle()
+  const asked = (await chat()).findLast((m: any) => m.ask?.act?.kind === 'vault')
+  assert.deepEqual(JSON.parse(asked.ask.act.text), { name: 'GH_TOKEN', sites: ['127.0.0.1'] }, "its ask: no body, whatever it said")
+  await rig.rpc('aiAnswer', { chat: `bot:${bot.id}`, id: asked.ask.id, n: 1 })
+  await rig.rpc('botVaultSet', { id: bot.id, name: 'GH_TOKEN', note: 'GitHub', sites: ['127.0.0.1'], value: SECRET, body: true })
+  await rig.stop()
+  await rig.start()
+  assert.equal((await rig.rpc('botVault', { id: bot.id })).secrets[0].body, true, 'kept across a restart')
+  await refused(inBody, /\\"body\\":\\"secret=\[vault:GH_TOKEN\]\\"/)
+  assert.equal(seen.at(-1)!.body, `secret=${SECRET}`, 'the site got it')
   // the window's alone
   for (const m of ['botVaultSet', 'botVaultRm'] as const) assert.deepEqual([GATES[m].remote, typeof GATES[m].agent], ['no', 'object'])
   // the value: in no chat, AI call, log, the model's requests or Laki's files

@@ -1368,7 +1368,7 @@ export type Bot = { id: string; name: string; icon?: string; color?: string; abo
   level?: BotLevel // what it may do itself (Laki only unless set): its CLI's own tools, asked or not, in Laki's sandbox
   allowTools?: string[] // Always for this bot: a tool, or a command's first words (Bash(gh pr:*))
   net?: string[] // Ask me and Full: the sites its sandbox reaches (none: all)
-  vault?: { name: string; note?: string; sites: string[]; at: number }[] // its secrets' names (botVault.ts): never a value
+  vault?: { name: string; note?: string; sites: string[]; at: number; body?: true }[] // its secrets' names (botVault.ts): never a value; body: it may go in a request's body too (the user's tick, in the window only), else headers only
   capToday?: { day: string; add?: number; told?: true; over?: number } // its Spend a day today (cap.ts botTick): raised by add, the 80% notice told, over since
 }
 export type BotWakeAt = { id: string; at: number; note: string }

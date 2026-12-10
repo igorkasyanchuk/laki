@@ -37,7 +37,8 @@ const sitesOf = (v: unknown) => {
 }
 
 // the window's: a secret added or replaced (its value never logged, never in the view)
-export async function botVaultSet(o: { id?: string; name?: string; note?: string; sites?: unknown; value?: string }) {
+// body: May go in the body, ticked (main.ts' call(): the window's alone, so never the bot's own word)
+export async function botVaultSet(o: { id?: string; name?: string; note?: string; sites?: unknown; value?: string; body?: unknown }) {
   const b = findBot(o.id)
   const name = String(o.name ?? '').trim()
   if (!NAME.test(name)) throw new Error('a name like GITHUB_TOKEN: capitals, digits and _')
@@ -47,7 +48,7 @@ export async function botVaultSet(o: { id?: string; name?: string; note?: string
   const was = b.vault?.find(v => v.name === name)
   if (!was && (b.vault?.length ?? 0) >= VAULT_MAX) throw new Error(`${VAULT_MAX} secrets at most: delete one first`)
   await keyWriteSafe(item(b, name), fileOf(b, name), value)
-  const v = { name, ...(String(o.note ?? '').trim() && { note: String(o.note).trim().slice(0, 200) }), sites, at: now() }
+  const v = { name, ...(String(o.note ?? '').trim() && { note: String(o.note).trim().slice(0, 200) }), sites, at: now(), ...(o.body === true && { body: true as const }) }
   b.vault = [...(b.vault ?? []).filter(x => x.name !== name), v]
   save()
   changed()
@@ -70,14 +71,14 @@ export function vaultDrop(b: Bot) {
   const d = join(botDir(b.id), '.vault')
   if (existsSync(d)) rmSync(d, { recursive: true, force: true })
 }
-// laki_bot_vault (its own) and Settings › Vault (the window's): names, notes and sites; never a value
+// laki_bot_vault (its own) and Settings › Vault (the window's): names, notes, sites and May go in the body; never a value
 export function botVault(o: { id?: string; bot?: string }) {
   const b = findBot(o.bot ?? o.id)
-  return { secrets: (b.vault ?? []).map(({ name, note, sites, at }) => ({ name, ...(note && { note }), sites, at })), where: keysWhere() }
+  return { secrets: (b.vault ?? []).map(({ name, note, sites, at, body }) => ({ name, ...(note && { note }), sites, at, ...(body && { body }) })), where: keysWhere() }
 }
 
-// laki_bot_vault_ask: a masked card in its chat (Ai.tsx: the value typed there goes to botVaultSet, the window's); the
-// bot hears only Saved or Not saved
+// laki_bot_vault_ask: a masked card in its chat (Ai.tsx: the value typed there goes to botVaultSet, the window's, with
+// May go in the body as the user ticks it there: never the bot's word); the bot hears only Saved or Not saved
 export function botVaultAsk(o: { bot?: string; name?: string; note?: string; sites?: unknown }) {
   if (typeof o.bot !== 'string' || !o.bot) throw new Error("only in a bot's chat")
   const b = findBot(o.bot)
@@ -90,8 +91,9 @@ export function botVaultAsk(o: { bot?: string; name?: string; note?: string; sit
 // its Save (aiAnswer): the window saved it since the card came
 export const vaultSaved = (id: string, name: string, since: number) => !!state.bots?.find(b => b.id === id)?.vault?.some(v => v.name === name && v.at >= since)
 
-// laki_bot_http: a request Laki makes itself, to its vault's sites only; {{vault:NAME}} in a header or the body filled
-// in where that secret's sites hold the host; https (http for this Mac); a redirect only to where the same holds; the
+// laki_bot_http: a request Laki makes itself, to its vault's sites only; {{vault:NAME}} in a header filled in where that
+// secret's sites hold the host, in the body only for one the user let go there (body: a site that echoes what it's sent,
+// a gist or an issue, would publish it); https (http for this Mac); a redirect only to where the same holds; the
 // answer capped and each of its values swapped for [vault:NAME]
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 export async function botHttp(o: { bot?: string; method?: string; url?: string; headers?: Record<string, unknown>; body?: string }) {
@@ -103,9 +105,11 @@ export async function botHttp(o: { bot?: string; method?: string; url?: string; 
   const headers = Object.fromEntries(Object.entries(o.headers && typeof o.headers === 'object' ? o.headers : {}).map(([k, v]) => [String(k), String(v)]))
   const body = o.body === undefined || method === 'GET' || method === 'HEAD' ? undefined : String(o.body)
   if (body && body.length > 1 << 20) throw new Error('a body of 1 MB at most')
-  const used = new Set([...Object.values(headers), body ?? ''].flatMap(s => [...s.matchAll(VAULT_REF)].map(m => m[1])))
+  const refs = (list: string[]) => list.flatMap(s => [...s.matchAll(VAULT_REF)].map(m => m[1]))
+  const used = new Set([...refs(Object.values(headers)), ...refs([body ?? ''])])
   if ([...Object.keys(headers), String(o.url ?? '')].some(s => HAS_REF.test(s))) throw new Error('a secret goes in a header or the body, never the address')
   for (const n of used) if (!b.vault?.some(v => v.name === n)) throw new Error(`no secret ${n} in its vault: the user adds it (Settings › Vault)`)
+  for (const n of new Set(refs([body ?? '']))) if (!b.vault!.find(v => v.name === n)!.body) throw new Error(`${n} goes in a header only, not the body: the user allows it there (Settings › Vault › May go in the body)`)
   const check = (raw: string) => {
     let u: URL
     try {

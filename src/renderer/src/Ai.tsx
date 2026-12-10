@@ -626,10 +626,11 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
   // a bot's laki_bot_vault_ask: its value typed here, masked, straight to botVaultSet (the window's); then Save answers
   const vault = m.ask?.act?.kind === 'vault' ? m.ask.act : undefined
   const [secret, setSecret] = useState('')
+  const [inBody, setInBody] = useState(false) // May go in the body: the user's tick here, never the bot's word
   const [vaultErr, setVaultErr] = useState('')
   const pick = (n: number) =>
     vault && n === 0
-      ? void api.call('botVaultSet', { id: vault.id, ...(JSON.parse(vault.text ?? '{}') as { name: string; note?: string; sites: string[] }), value: secret }).then(() => (setSecret(''), onPick(m.ask!.id, 0)), (e: Error) => setVaultErr(e.message))
+      ? void (({ name, note, sites }: { name: string; note?: string; sites: string[] }) => api.call('botVaultSet', { id: vault.id, name, note, sites, value: secret, body: inBody }))(JSON.parse(vault.text ?? '{}')).then(() => (setSecret(''), onPick(m.ask!.id, 0)), (e: Error) => setVaultErr(e.message))
       : onPick(m.ask!.id, n, items && n === 0 && off.size ? ticked.map(i => i.id) : undefined)
   if (m.role === 'error') return <div className="ai-msg ai-error">{m.text}</div>
   // a bot's wake-up (Bots): Laki's small line of what happened, the whole of it (the quoted answers) a click away
@@ -691,6 +692,9 @@ export function Message({ m, link, busy, onPick }: { m: AiMsg; link: (text: stri
         {vault && !answered && (
           <label className="ai-vault">
             <input type="password" autoComplete="off" value={secret} placeholder={`${vault.label}'s value`} aria-label={`${vault.label}'s value`} onChange={e => setSecret(e.target.value)} />
+            <span className="small">
+              <input type="checkbox" checked={inBody} onChange={e => setInBody(e.target.checked)} aria-label="May go in the body" /> May go in the body
+            </span>
             {vaultErr && <span className="warn small">{vaultErr}</span>}
           </label>
         )}

@@ -3,6 +3,12 @@
 version it builds, with the date. A version's first three lines are its What's new card after an update (U13): put
 the biggest first, and end a line with `[Try it](laki://…)` to give it a Try button there. -->
 
+## Next
+
+- Bots: a vault secret fills a request's headers only, unless you tick May go in the body for it (Settings › Vault, or the bot's ask card)
+- Bots: a bot's own tools answer only its own turn: never a phone's remote access, Telegram or a call that only names the bot
+- Bots at Ask me and Full: their tools' socket takes only the turn's own key, so another process that finds it gets nothing
+
 ## 0.90.0 · Dec 10, 2026
 
 - Haptics: on a Force Touch trackpad, a light tap as a swipe arms its action, a split snaps to a third or a half, and you Allow an ask (Settings › Layout › Haptics)
