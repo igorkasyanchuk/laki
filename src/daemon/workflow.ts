@@ -2841,32 +2841,31 @@ function fixtureRead(project: string | undefined, name: unknown): Record<string,
 }
 // each string in it redacted (share.ts redact: a token's or a key's shape masked), as the events' log keeps a why
 const redactDeep = (v: unknown): unknown => (typeof v === 'string' ? redact(v) : Array.isArray(v) ? v.map(redactDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x)])) : v)
-export const fixtureApi = {
-  // the project's fixtures, by name, with the event each says it is
-  flowFixtures: (o: { project?: string }) => {
-    const p = fixtureRoot(o?.project)
-    let names: string[]
-    try {
-      names = readdirSync(join(p.path, FIXTURES)).filter(f => /\.json$/i.test(f)).map(f => f.slice(0, -5)).filter(n => FIX_NAME.test(n)).sort().slice(0, FIXTURES_LISTED)
-    } catch {
-      return { fixtures: [] }
-    }
-    return { fixtures: names.flatMap(name => { try { const v = fixtureRead(p.id, name); return [{ name, ...(typeof v.event === 'string' && { event: v.event }) }] } catch { return [] } }) }
-  },
-  // Save the last one as a fixture: the newest payload of that event heard in the project (since Laki started), its
-  // strings redacted, into the checkout; a fixture of that name is replaced
-  flowFixtureSave: (o: { project?: string; name?: unknown; event?: unknown }) => {
-    const p = fixtureRoot(o?.project)
-    const name = fixtureName(o.name)
-    const ev = String(o.event ?? '')
-    const last = heard.get(`${p.id}:${ev}`)
-    if (!ev || !last) throw new Error(`no ${ev || 'event'} heard in ${p.name} since Laki started: nothing to save`)
-    const text = `${JSON.stringify(redactDeep({ ...last.payload, event: ev }), null, 2)}\n`
-    if (text.length > FIXTURE_MAX) throw new Error(`that ${ev} is over ${FIXTURE_MAX >> 10} KB: not saved`)
-    repoWrite(p.path, `${FIXTURES}/${name}.json`, text)
-    return { name, path: join(p.path, FIXTURES, `${name}.json`) }
-  },
+// the project's fixtures, by name, with the event each says it is
+const flowFixtures = (o: { project?: string }) => {
+  const p = fixtureRoot(o?.project)
+  let names: string[]
+  try {
+    names = readdirSync(join(p.path, FIXTURES)).filter(f => /\.json$/i.test(f)).map(f => f.slice(0, -5)).filter(n => FIX_NAME.test(n)).sort().slice(0, FIXTURES_LISTED)
+  } catch {
+    return { fixtures: [] }
+  }
+  return { fixtures: names.flatMap(name => { try { const v = fixtureRead(p.id, name); return [{ name, ...(typeof v.event === 'string' && { event: v.event }) }] } catch { return [] } }) }
 }
+// Save the last one as a fixture: the newest payload of that event heard in the project (since Laki started), its
+// strings redacted, into the checkout; a fixture of that name is replaced
+const flowFixtureSave = (o: { project?: string; name?: unknown; event?: unknown }) => {
+  const p = fixtureRoot(o?.project)
+  const name = fixtureName(o.name)
+  const ev = String(o.event ?? '')
+  const last = heard.get(`${p.id}:${ev}`)
+  if (!ev || !last) throw new Error(`no ${ev || 'event'} heard in ${p.name} since Laki started: nothing to save`)
+  const text = `${JSON.stringify(redactDeep({ ...last.payload, event: ev }), null, 2)}\n`
+  if (text.length > FIXTURE_MAX) throw new Error(`that ${ev} is over ${FIXTURE_MAX >> 10} KB: not saved`)
+  repoWrite(p.path, `${FIXTURES}/${name}.json`, text)
+  return { name, path: join(p.path, FIXTURES, `${name}.json`) }
+}
+export const fixtureApi = { flowFixtures, flowFixtureSave }
 flowHooks.find = o => flowFind(o)
 // Answer from the phone (core's phoneTick): what a run waits on now (its block, question and choices: a push for an
 // earlier question with the same choices never answers this one), and a tap's answer

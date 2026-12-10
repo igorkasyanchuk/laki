@@ -473,11 +473,12 @@ export function apiKeys(): string[] {
   const main = readFileSync(new URL('../src/daemon/main.ts', import.meta.url), 'utf8')
   const at = main.indexOf('const api = {')
   const table = main.slice(at, main.indexOf('\n} satisfies', at))
-  const spread = [...table.matchAll(/^ {2}\.\.\.(\w+)\.(\w+),/gm)].flatMap(([, mod, name]) => {
-    const file = new RegExp(`import \\* as ${mod} from '\\./([\\w.]+)'`).exec(main)?.[1]
+  // a line of spreads (`...mod.table,` or a named import's `...table,`), several to a line
+  const spread = [...table.matchAll(/^ {2}\.\.\..*$/gm)].flatMap(([line]) => [...line.matchAll(/\.\.\.(?:(\w+)\.)?(\w+),/g)]).flatMap(([, mod, name]) => {
+    const file = (mod ? new RegExp(`import \\* as ${mod} from '\\./([\\w.]+)'`) : new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '\\./([\\w.]+)'`)).exec(main)?.[1]
     const src = file ? readFileSync(new URL(`../src/daemon/${file}`, import.meta.url), 'utf8') : ''
     const body = new RegExp(`export const ${name} = \\{([^}]*)\\}`).exec(src)?.[1]
-    if (!body) throw new Error(`main.ts spreads ${mod}.${name}: no \`export const ${name} = { … }\` in ${file ?? mod}`)
+    if (!body) throw new Error(`main.ts spreads ${mod ? `${mod}.` : ''}${name}: no \`export const ${name} = { … }\` in ${file ?? mod ?? name}`)
     return body.split(',').map(x => x.trim()).filter(Boolean)
   })
   return [...[...table.matchAll(/^ {2}(\w+): /gm)].map(m => m[1]), ...spread]
